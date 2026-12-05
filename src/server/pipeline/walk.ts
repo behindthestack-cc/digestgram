@@ -4,7 +4,7 @@ import { judgeLevel, type GateChannel, type GateConfig, type GateResult } from '
 import { postKey } from './digestCorpus.js';
 import type { RunLedger } from './runLedger.js';
 import type { TgChannel } from '../telegram.js';
-import type { Usage } from '../llm.js';
+import type { ClassifyOptions, JevInput, JevOutcome } from './jev.js';
 import { errorMessage } from '../util.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 
@@ -26,25 +26,11 @@ export interface TelegramPort {
   similarChannels(channel: TgChannel, limit: number): Promise<TgChannel[]>;
 }
 
-/** A post the walk hands to Jev. */
-export interface WalkJevInput {
-  key: string;
-  channel: string;
-  text: string;
-}
-
-export interface WalkJevOutcome {
-  verdicts: Map<string, JevVerdict>;
-  usage: Usage;
-  calls: number;
-}
-
-export interface WalkJevCallbacks {
-  onBatch: (info: { batch: number; total: number; posts: number }) => void;
-  onBatchError: (info: { batch: number; total: number; error: string }) => void;
-}
-
-export type WalkClassify = (inputs: WalkJevInput[], callbacks: WalkJevCallbacks) => Promise<WalkJevOutcome>;
+/** What the walk asks of Jev: the classifier's input, callbacks and the part of its outcome the walk reads. */
+export type WalkClassify = (
+  inputs: JevInput[],
+  callbacks: Required<ClassifyOptions>,
+) => Promise<Pick<JevOutcome, 'verdicts' | 'usage' | 'calls'>>;
 
 export interface WalkSeed {
   title: string;
@@ -120,7 +106,7 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
 
     const level: { node: Node; postsFetched: number; postsAfterPrefilter: number }[] = [];
     const verdictsByChannel = new Map<string, JevVerdict[]>();
-    const jevInputs: WalkJevInput[] = [];
+    const jevInputs: JevInput[] = [];
 
     // Pass A — read posts, run the deterministic prefilter
     for (const node of frontier) {

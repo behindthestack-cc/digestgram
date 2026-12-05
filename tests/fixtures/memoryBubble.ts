@@ -3,17 +3,17 @@ import type { TelegramPort } from '../../src/server/pipeline/walk.js';
 import type { TgChannel } from '../../src/server/telegram.js';
 
 /**
- * An in-memory bubble: the walk's Telegram port over a small graph, for tests.
+ * An in-memory bubble: the walk's Telegram port over a small set of channels, for tests.
  * It needs no Telegram login and mocks no module. Every port call is recorded, in order.
  */
 
 export interface MemoryChannel {
-  /** Public username. Defaults to the graph key; `null` makes a channel without one. */
+  /** Public username. Defaults to the channel key; `null` makes a channel without one. */
   username?: string | null;
   title?: string;
   /** Post texts, newest first. Defaults to no posts. */
   posts?: string[];
-  /** Graph keys of this channel's similar channels, in the order Telegram answers. */
+  /** Channel keys of this channel's similar channels, in the order Telegram answers. */
   similar?: string[];
   /** Reading this channel's posts throws. */
   readFails?: boolean;
@@ -21,8 +21,8 @@ export interface MemoryChannel {
   similarFails?: boolean;
 }
 
-/** The graph: channel key -> channel. The key is also the channel's `tgId`. */
-export type MemoryGraph = Record<string, MemoryChannel>;
+/** The channels: channel key -> channel. The key is also the channel's `tgId`. */
+export type MemoryBubbleChannels = Record<string, MemoryChannel>;
 
 export type PortCall =
   | { call: 'resolveSeed'; username: string }
@@ -36,14 +36,16 @@ export interface MemoryBubble extends TelegramPort {
   onCall?: (call: PortCall) => void;
 }
 
-export function createMemoryBubble(graph: MemoryGraph, postDate = 1_700_000_000): MemoryBubble {
-  for (const [key, spec] of Object.entries(graph)) {
+const POST_DATE = 1_700_000_000;
+
+export function createMemoryBubble(channels: MemoryBubbleChannels): MemoryBubble {
+  for (const [key, spec] of Object.entries(channels)) {
     for (const other of spec.similar ?? []) {
-      if (!graph[other]) throw new Error(`Channel ${key} lists unknown similar channel ${other}`);
+      if (!channels[other]) throw new Error(`Channel ${key} lists unknown similar channel ${other}`);
     }
   }
   const channelOf = (key: string): TgChannel => {
-    const spec = graph[key];
+    const spec = channels[key];
     if (!spec) throw new Error(`Unknown channel ${key}`);
     return {
       tgId: key,
@@ -63,7 +65,7 @@ export function createMemoryBubble(graph: MemoryGraph, postDate = 1_700_000_000)
       const call: PortCall = { call: 'resolveSeed', username };
       bubble.calls.push(call);
       bubble.onCall?.(call);
-      const key = Object.keys(graph).find((k) => channelOf(k).username === username);
+      const key = Object.keys(channels).find((k) => channelOf(k).username === username);
       if (!key) throw new Error(`Cannot resolve @${username}`);
       return channelOf(key);
     },
@@ -71,13 +73,13 @@ export function createMemoryBubble(graph: MemoryGraph, postDate = 1_700_000_000)
       const call: PortCall = { call: 'readPosts', channel: keyOf(channel), limit, sinceUnix };
       bubble.calls.push(call);
       bubble.onCall?.(call);
-      const spec = graph[keyOf(channel)];
+      const spec = channels[keyOf(channel)];
       if (spec?.readFails) throw new Error(`Cannot read ${keyOf(channel)}`);
       return (spec?.posts ?? []).slice(0, limit).map(
         (text, i): NewPost => ({
           channelTgId: keyOf(channel),
           msgId: i + 1,
-          date: postDate - i,
+          date: POST_DATE - i,
           text,
           views: 1000,
           forwards: 0,
@@ -91,7 +93,7 @@ export function createMemoryBubble(graph: MemoryGraph, postDate = 1_700_000_000)
       const call: PortCall = { call: 'similarChannels', channel: keyOf(channel), limit };
       bubble.calls.push(call);
       bubble.onCall?.(call);
-      const spec = graph[keyOf(channel)];
+      const spec = channels[keyOf(channel)];
       if (spec?.similarFails) throw new Error(`Cannot list similar channels of ${keyOf(channel)}`);
       return (spec?.similar ?? []).slice(0, limit).map(channelOf);
     },

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadPipeline, type Pipeline } from './fixtures/bubble.js';
-import { createMemoryBubble, type MemoryBubble, type MemoryGraph, type PortCall } from './fixtures/memoryBubble.js';
+import { createMemoryBubble, type MemoryBubble, type MemoryBubbleChannels, type PortCall } from './fixtures/memoryBubble.js';
 import type { WalkClassify, WalkSeed, WalkSettings } from '../src/server/pipeline/walk.js';
 import type { JevVerdict } from '../src/shared/types.js';
 
@@ -48,10 +48,10 @@ describe('walkBubble on an in-memory bubble', () => {
   }
 
   /** Everything seen at the interface: the call log, the pauses and their shared timeline. */
-  async function walk(graph: MemoryGraph, opts: Options = {}) {
+  async function walk(bubbleChannels: MemoryBubbleChannels, opts: Options = {}) {
     const runId = ledgerModule.createRun(projectId, MODELS);
     const ledger = ledgerModule.openRunLedger(runId);
-    const bubble: MemoryBubble = createMemoryBubble(graph);
+    const bubble: MemoryBubble = createMemoryBubble(bubbleChannels);
     const pauses: number[] = [];
     const timeline: string[] = [];
     const classified: string[][] = [];
@@ -67,7 +67,7 @@ describe('walkBubble on an in-memory bubble', () => {
         for (const input of inputs) verdicts.set(input.key, input.text.includes('[off-topic]') ? DROP : KEEP);
         return { verdicts, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 }, calls: 1 };
       });
-    const seeds: WalkSeed[] = (opts.seeds ?? [Object.keys(graph)[0] as string]).map((u) => ({ title: `seed ${u}`, username: u }));
+    const seeds: WalkSeed[] = (opts.seeds ?? [Object.keys(bubbleChannels)[0] as string]).map((u) => ({ title: `seed ${u}`, username: u }));
     const settings: WalkSettings = {
       sinceUnix: SINCE,
       depth: 1,
@@ -133,7 +133,7 @@ describe('walkBubble on an in-memory bubble', () => {
     ]);
   });
 
-  it('2. queues a diamond join once, reads it once and writes both edges', async () => {
+  it('2. queues a diamond channel once, reads it once and writes both edges', async () => {
     const w = await walk(
       { a: lively('a', ['b', 'c']), b: lively('b', ['d']), c: lively('c', ['d']), d: lively('d') },
       { settings: { depth: 2 } },
