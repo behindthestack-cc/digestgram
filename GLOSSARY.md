@@ -4,6 +4,20 @@ Digestgram writes digests of a Telegram channel bubble by walking Telegram's sim
 
 ## Language
 
+### The project
+
+**Project**:
+A bubble someone wants digested: the brief that says what it is about, its seeds and its project settings. Runs and digests belong to a project.
+_Avoid_: workspace, feed
+
+**Brief**:
+A project's statement of what it is about: description, interview answers, keywords, topic statement and exclusions. The filters and the writer are held to it.
+_Avoid_: prompt, topic (the topic statement is one part of the brief)
+
+**Project settings**:
+A project's own values for its next run: walk depth, lookback, posts per channel, the channel and similar-channel caps, digest language and model effort.
+_Avoid_: walk settings (the UI's heading, but language and effort are not part of the walk), config (that is the app-wide file)
+
 ### The walk
 
 **Bubble**:
