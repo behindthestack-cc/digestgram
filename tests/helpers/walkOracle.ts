@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, vi } from 'vitest';
-import { channel, defaultWorld, good, now, patchedConfig, setWorld, tmp, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
+import { channel, defaultWorld, now, patchedConfig, setWorld, tmp, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
 import { normalise, PIN_JEV, recorded } from './runLedgerOracle.js';
 
 /**
@@ -136,18 +136,29 @@ export async function runWalkScenario(pipeline: Pipeline, s: WalkScenario): Prom
 // ---------------------------------------------------------------- scenario worlds
 
 const HIGH = '[rel=0.9] [sig=2.4]';
-const TAGS = [
-  'tariffs', 'buffers', 'auctions', 'settlement', 'indexation', 'carbon', 'merger', 'port fees', 'subsidy', 'insurers',
-  'pensions', 'airlines', 'ferries', 'harvest', 'bathhouse', 'swaps', 'custody', 'remittances', 'mortgages', 'stablecoins',
-  'derivatives', 'treasuries', 'ratings', 'audits', 'clearing', 'pledges', 'quotas', 'levies', 'tenders', 'grants',
+/** Distinct wording, so the prefilter's near-duplicate check keeps every post. */
+const SENTENCES = [
+  'Grain exporters now face a revised tariff schedule starting in March, officials said on Tuesday.',
+  'Capital buffers for mid-sized lenders will rise by half a point, according to the new draft rules.',
+  'Treasury auctioned ten-year bonds at a yield slightly above analyst forecasts this morning.',
+  'The central bank board voted to change reserve requirements for commercial lenders next quarter.',
+  'Exchanges will shorten settlement cycles for equities, cutting counterparty exposure noticeably.',
+  'Unions and employers agreed on wage indexation tied to a trimmed inflation basket for two years.',
+  'Senators approved a carbon price floor that phases in over five annual steps from January.',
+  'The competition court opened a second-phase review of the proposed grocery chain merger.',
+  'A port authority lowered container handling fees for off-peak night shifts beginning in April.',
+  'The fuel subsidy programme gets an extra budget line, and households will see it on bills.',
+  'Insurance supervisors asked life insurers to hold larger reserves against longevity risk.',
+  'Parliament passed a bill that links pension indexing to wage growth rather than consumer prices.',
+  'The national airline won licences for six new long-haul routes after a lengthy regulatory review.',
+  'Ferry operators on the northern lakes will switch to winter timetables two weeks earlier than planned.',
+  'Beekeepers reported a record honey harvest, crediting a mild spring and unusually long flowering season.',
+  'Archaeologists in the valley uncovered a Roman bathhouse with intact mosaics under a potato field.',
 ];
-let tagN = 0;
+let sentenceN = 0;
 /** Two distinctly worded, high-scoring posts, so the channel passes the expansion gate. */
 function strong(): { text: string; views: number }[] {
-  return [0, 1].map((i) => {
-    const tag = TAGS[tagN++ % TAGS.length];
-    return { text: `${good(100 + tagN, `${tag} ${tag}`)} ${HIGH}`, views: 5000 - i * 1000 };
-  });
+  return [0, 1].map((i) => ({ text: `${SENTENCES[sentenceN++ % SENTENCES.length]} ${HIGH}`, views: 5000 - i * 1000 }));
 }
 
 let idN = 100;
@@ -164,6 +175,8 @@ function worldOf(names: string[], similar: Record<string, string[]>, extra: Part
 const seedOf = (w: World, u: string): SeedSpec => ({ title: (w.channels[u] as { title: string }).title, username: u, tgId: (w.channels[u] as { tgId: string }).tgId });
 
 export function walkScenarios(): { scenario: WalkScenario; beforeStart?: 'fetch-throws-b' | 'similar-throws-a' | 'similar-throws-beta' }[] {
+  sentenceN = 0;
+  idN = 100;
   const out: ReturnType<typeof walkScenarios> = [];
   const add = (scenario: WalkScenario, beforeStart?: 'fetch-throws-b' | 'similar-throws-a' | 'similar-throws-beta') => out.push({ scenario, beforeStart });
 

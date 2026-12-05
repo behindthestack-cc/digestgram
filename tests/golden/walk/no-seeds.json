@@ -1,0 +1,194 @@
+{
+  "calls": [
+    {
+      "resolve": "missing"
+    }
+  ],
+  "rowsWritten": [
+    {
+      "status": "running",
+      "phase": "resolve_seeds",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 0,
+          "channelsFetched": 0,
+          "channelsExpanded": 0,
+          "channelsGatedOut": 0,
+          "postsFetched": 0,
+          "postsAfterPrefilter": 0,
+          "postsAfterJev": 0,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 0,
+          "jevInputTokens": 0,
+          "jevCostUsd": 0,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0
+        },
+        "depthReached": 0,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "failed",
+      "phase": "failed",
+      "error": "None of the seed channels could be resolved.",
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 0,
+          "channelsFetched": 0,
+          "channelsExpanded": 0,
+          "channelsGatedOut": 0,
+          "postsFetched": 0,
+          "postsAfterPrefilter": 0,
+          "postsAfterJev": 0,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 0,
+          "jevInputTokens": 0,
+          "jevCostUsd": 0,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0
+        },
+        "depthReached": 0,
+        "startedAt": "<time>",
+        "finishedAt": "<time>",
+        "durationMs": "<time>",
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    }
+  ],
+  "finalRow": {
+    "status": "failed",
+    "phase": "failed",
+    "error": "None of the seed channels could be resolved.",
+    "digestId": null,
+    "stats": {
+      "funnel": {
+        "channelsDiscovered": 0,
+        "channelsFetched": 0,
+        "channelsExpanded": 0,
+        "channelsGatedOut": 0,
+        "postsFetched": 0,
+        "postsAfterPrefilter": 0,
+        "postsAfterJev": 0,
+        "postsAfterLlm": 0,
+        "postsInDigest": 0
+      },
+      "cost": {
+        "jevCalls": 0,
+        "jevInputTokens": 0,
+        "jevCostUsd": 0,
+        "chatCalls": 0,
+        "chatInputTokens": 0,
+        "chatOutputTokens": 0,
+        "chatCostUsd": 0,
+        "totalUsd": 0
+      },
+      "depthReached": 0,
+      "startedAt": "<time>",
+      "finishedAt": "<time>",
+      "durationMs": "<time>",
+      "llmFilterUsed": false,
+      "models": {
+        "planner": "minimax/minimax-m4",
+        "filter": "test/filter",
+        "writer": "test/writer",
+        "jev": "typesafe/jev-1.14"
+      }
+    }
+  },
+  "channels": [],
+  "events": [
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Resolving seed channels",
+      "data": {
+        "phase": "resolve_seeds"
+      }
+    },
+    {
+      "type": "log",
+      "level": "warn",
+      "message": "Seed @missing could not be resolved: unknown channel missing"
+    },
+    {
+      "type": "error",
+      "level": "error",
+      "message": "None of the seed channels could be resolved."
+    },
+    {
+      "type": "error",
+      "level": "error",
+      "message": "None of the seed channels could be resolved.",
+      "data": {
+        "digestId": null,
+        "stats": {
+          "funnel": {
+            "channelsDiscovered": 0,
+            "channelsFetched": 0,
+            "channelsExpanded": 0,
+            "channelsGatedOut": 0,
+            "postsFetched": 0,
+            "postsAfterPrefilter": 0,
+            "postsAfterJev": 0,
+            "postsAfterLlm": 0,
+            "postsInDigest": 0
+          },
+          "cost": {
+            "jevCalls": 0,
+            "jevInputTokens": 0,
+            "jevCostUsd": 0,
+            "chatCalls": 0,
+            "chatInputTokens": 0,
+            "chatOutputTokens": 0,
+            "chatCostUsd": 0,
+            "totalUsd": 0
+          },
+          "depthReached": 0,
+          "startedAt": "<time>",
+          "finishedAt": "<time>",
+          "durationMs": "<time>",
+          "llmFilterUsed": false,
+          "models": {
+            "planner": "minimax/minimax-m4",
+            "filter": "test/filter",
+            "writer": "test/writer",
+            "jev": "typesafe/jev-1.14"
+          }
+        }
+      }
+    }
+  ],
+  "posts": [],
+  "edges": []
+}
