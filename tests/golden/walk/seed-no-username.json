@@ -67,7 +67,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -107,7 +108,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -147,7 +149,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -187,7 +190,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -227,7 +231,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -267,7 +272,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -307,7 +313,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -347,7 +354,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -387,7 +395,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -427,7 +436,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -467,7 +477,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -507,7 +518,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -547,7 +559,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -587,7 +600,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -627,7 +641,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -667,7 +682,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -707,7 +723,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -747,7 +764,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     },
     {
@@ -787,7 +805,8 @@
           "filter": "test/filter",
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
-        }
+        },
+        "appVersion": "<app-version>"
       }
     }
   ],
@@ -828,7 +847,8 @@
         "filter": "test/filter",
         "writer": "test/writer",
         "jev": "typesafe/jev-1.14"
-      }
+      },
+      "appVersion": "<app-version>"
     }
   },
   "channels": [
@@ -1230,7 +1250,8 @@
             "filter": "test/filter",
             "writer": "test/writer",
             "jev": "typesafe/jev-1.14"
-          }
+          },
+          "appVersion": "<app-version>"
         }
       }
     }

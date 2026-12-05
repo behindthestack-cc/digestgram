@@ -6,6 +6,7 @@ import { absolutePath, getConfig, loadConfig } from './config.js';
 import { getDb } from './db.js';
 import { buildApp } from './api.js';
 import * as tg from './telegram.js';
+import { startupLine } from './version.js';
 
 async function main(): Promise<void> {
   const cfg = loadConfig();
@@ -45,7 +46,7 @@ async function main(): Promise<void> {
   process.on('SIGTERM', shutdown);
 
   await app.listen({ host: cfg.server.host, port: cfg.server.port });
-  console.log(`Digestgram running on http://${cfg.server.host}:${cfg.server.port}`);
+  console.log(startupLine(cfg.server.host, cfg.server.port));
   console.log(`  database : ${absolutePath(cfg.storage.dbPath)}`);
   console.log(`  config   : ${path.relative(process.cwd(), absolutePath('config/config.yaml'))}`);
 }

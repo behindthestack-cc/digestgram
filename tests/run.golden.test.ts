@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { normalise } from './helpers/runLedgerOracle.js';
 import {
   channel,
   defaultWorld,
@@ -25,26 +26,6 @@ import {
 
 const GOLDEN_DIR = path.join(process.cwd(), 'tests', 'golden');
 const CAPTURE = process.env.CAPTURE_GOLDEN === '1';
-
-// ---------------------------------------------------------------- normalisation
-
-const ID_KEYS = new Set(['id', 'runId', 'projectId', 'digestId', 'postId']);
-const TIME_KEYS = new Set(['ts', 'createdAt', 'updatedAt', 'startedAt', 'finishedAt', 'durationMs']);
-
-/** Replace ids and timestamps with placeholders, at any depth. Floats are left alone. */
-function normalise(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(normalise);
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) {
-      if (v !== null && v !== undefined && ID_KEYS.has(k)) out[k] = '<id>';
-      else if (v !== null && v !== undefined && TIME_KEYS.has(k)) out[k] = '<time>';
-      else out[k] = normalise(v);
-    }
-    return out;
-  }
-  return value;
-}
 
 // ---------------------------------------------------------------- scenarios
 

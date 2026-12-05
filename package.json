@@ -1,6 +1,6 @@
 {
   "name": "digestgram",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Build LLM-written digests of Telegram channel bubbles by walking the similar-channels graph.",
@@ -9,7 +9,7 @@
     "dev:client": "vite",
     "build": "vite build",
     "start": "tsx src/server/main.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.client.json",
+    "typecheck": "tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.client.json && tsc --noEmit -p tsconfig.tests.json",
     "test": "vitest run",
     "probe": "tsx scripts/live-probe.ts"
   },

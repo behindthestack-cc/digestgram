@@ -1,5 +1,8 @@
 import React from 'react';
 import { ChevronDown, Info, Loader2 } from 'lucide-react';
+import { SectionTitle } from './SectionTitle';
+
+export { SectionTitle };
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ');
 
@@ -345,15 +348,6 @@ export function Stat({ label, value, hint }: { label: string; value: React.React
       <p className="text-[11.5px] font-medium tracking-wide text-muted uppercase">{label}</p>
       <p className="mt-1 text-[19px] font-semibold text-ink tabular-nums">{value}</p>
       {hint ? <p className="mt-0.5 text-[12px] text-muted">{hint}</p> : null}
-    </div>
-  );
-}
-
-export function SectionTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
-  return (
-    <div className="mb-3 flex items-center justify-between gap-4">
-      <h3 className="text-[11.5px] font-semibold tracking-wider text-muted uppercase">{children}</h3>
-      {action}
     </div>
   );
 }

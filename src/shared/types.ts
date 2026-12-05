@@ -263,6 +263,8 @@ export interface RunStats {
   durationMs: number | null;
   llmFilterUsed: boolean;
   models: { planner: string; filter: string; writer: string; jev: string };
+  /** The app version that ran this run. Absent on runs stored before the stamp. */
+  appVersion?: string;
 }
 
 export interface RunSummary {
@@ -333,6 +335,8 @@ export interface DigestMeta {
   costUsd: number;
   generatedAt: string;
   depth: number;
+  /** The app version that wrote this digest. Absent on digests stored before the stamp. */
+  appVersion?: string;
 }
 
 export interface DigestSummary {

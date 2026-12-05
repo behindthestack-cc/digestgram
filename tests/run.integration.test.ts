@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { appVersion } from '../src/server/version.js';
 import { loadPipeline, patchedConfig, tmp, waitForRun as waitFor, type Pipeline } from './fixtures/bubble.js';
 
 describe('pipeline run (Telegram and models mocked)', () => {
@@ -90,6 +91,11 @@ describe('pipeline run (Telegram and models mocked)', () => {
     expect(digest?.html).toContain('https://t.me/'); // quotes link to their source posts
     expect(digest?.meta.postsConsidered).toBe(13);
     expect(digest?.meta.models.jev).toBe('typesafe/jev-1.14');
+
+    // --- the version stamps (the goldens normalise appVersion, so this is where it is checked for real)
+    expect(appVersion()).toMatch(/^\d+\.\d+\.\d+/);
+    expect(run.stats.appVersion).toBe(appVersion());
+    expect(digest?.meta.appVersion).toBe(appVersion());
 
     // --- events were persisted for the UI
     const events = db.listEvents(runId);
