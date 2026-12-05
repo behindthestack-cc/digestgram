@@ -1,0 +1,1481 @@
+{
+  "calls": [
+    {
+      "resolve": "a"
+    },
+    {
+      "describe": "a"
+    },
+    {
+      "read": "a",
+      "limit": 50,
+      "sinceOffset": -2592000
+    },
+    {
+      "pause": 250,
+      "runRowWrites": 4
+    },
+    {
+      "similar": "a",
+      "limit": 10
+    },
+    {
+      "read": "b",
+      "limit": 50,
+      "sinceOffset": -2592000
+    },
+    {
+      "pause": 250,
+      "runRowWrites": 10
+    },
+    {
+      "read": "c",
+      "limit": 50,
+      "sinceOffset": -2592000
+    },
+    {
+      "pause": 250,
+      "runRowWrites": 11
+    }
+  ],
+  "rowsWritten": [
+    {
+      "status": "running",
+      "phase": "resolve_seeds",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 0,
+          "channelsFetched": 0,
+          "channelsExpanded": 0,
+          "channelsGatedOut": 0,
+          "postsFetched": 0,
+          "postsAfterPrefilter": 0,
+          "postsAfterJev": 0,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 0,
+          "jevInputTokens": 0,
+          "jevCostUsd": 0,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0
+        },
+        "depthReached": 0,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "resolve_seeds",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 1,
+          "channelsFetched": 0,
+          "channelsExpanded": 0,
+          "channelsGatedOut": 0,
+          "postsFetched": 0,
+          "postsAfterPrefilter": 0,
+          "postsAfterJev": 0,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 0,
+          "jevInputTokens": 0,
+          "jevCostUsd": 0,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0
+        },
+        "depthReached": 0,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "crawl",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 1,
+          "channelsFetched": 0,
+          "channelsExpanded": 0,
+          "channelsGatedOut": 0,
+          "postsFetched": 0,
+          "postsAfterPrefilter": 0,
+          "postsAfterJev": 0,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 0,
+          "jevInputTokens": 0,
+          "jevCostUsd": 0,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0
+        },
+        "depthReached": 0,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "crawl",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 1,
+          "channelsFetched": 1,
+          "channelsExpanded": 0,
+          "channelsGatedOut": 0,
+          "postsFetched": 2,
+          "postsAfterPrefilter": 2,
+          "postsAfterJev": 0,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 0,
+          "jevInputTokens": 0,
+          "jevCostUsd": 0,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0
+        },
+        "depthReached": 0,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "jev",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 1,
+          "channelsFetched": 1,
+          "channelsExpanded": 0,
+          "channelsGatedOut": 0,
+          "postsFetched": 2,
+          "postsAfterPrefilter": 2,
+          "postsAfterJev": 0,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 0,
+          "jevInputTokens": 0,
+          "jevCostUsd": 0,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0
+        },
+        "depthReached": 0,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "jev",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 1,
+          "channelsFetched": 1,
+          "channelsExpanded": 0,
+          "channelsGatedOut": 0,
+          "postsFetched": 2,
+          "postsAfterPrefilter": 2,
+          "postsAfterJev": 2,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 1,
+          "jevInputTokens": 800,
+          "jevCostUsd": 0.0002,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0.0002
+        },
+        "depthReached": 0,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "jev",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 3,
+          "channelsFetched": 1,
+          "channelsExpanded": 1,
+          "channelsGatedOut": 0,
+          "postsFetched": 2,
+          "postsAfterPrefilter": 2,
+          "postsAfterJev": 2,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 1,
+          "jevInputTokens": 800,
+          "jevCostUsd": 0.0002,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0.0002
+        },
+        "depthReached": 0,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "jev",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 3,
+          "channelsFetched": 1,
+          "channelsExpanded": 1,
+          "channelsGatedOut": 0,
+          "postsFetched": 2,
+          "postsAfterPrefilter": 2,
+          "postsAfterJev": 2,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 1,
+          "jevInputTokens": 800,
+          "jevCostUsd": 0.0002,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0.0002
+        },
+        "depthReached": 0,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "crawl",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 3,
+          "channelsFetched": 1,
+          "channelsExpanded": 1,
+          "channelsGatedOut": 0,
+          "postsFetched": 2,
+          "postsAfterPrefilter": 2,
+          "postsAfterJev": 2,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 1,
+          "jevInputTokens": 800,
+          "jevCostUsd": 0.0002,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0.0002
+        },
+        "depthReached": 0,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "crawl",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 3,
+          "channelsFetched": 2,
+          "channelsExpanded": 1,
+          "channelsGatedOut": 0,
+          "postsFetched": 4,
+          "postsAfterPrefilter": 4,
+          "postsAfterJev": 2,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 1,
+          "jevInputTokens": 800,
+          "jevCostUsd": 0.0002,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0.0002
+        },
+        "depthReached": 1,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "crawl",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 3,
+          "channelsFetched": 3,
+          "channelsExpanded": 1,
+          "channelsGatedOut": 0,
+          "postsFetched": 6,
+          "postsAfterPrefilter": 6,
+          "postsAfterJev": 2,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 1,
+          "jevInputTokens": 800,
+          "jevCostUsd": 0.0002,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0.0002
+        },
+        "depthReached": 1,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "jev",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 3,
+          "channelsFetched": 3,
+          "channelsExpanded": 1,
+          "channelsGatedOut": 0,
+          "postsFetched": 6,
+          "postsAfterPrefilter": 6,
+          "postsAfterJev": 2,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 1,
+          "jevInputTokens": 800,
+          "jevCostUsd": 0.0002,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0.0002
+        },
+        "depthReached": 1,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "jev",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 3,
+          "channelsFetched": 3,
+          "channelsExpanded": 1,
+          "channelsGatedOut": 0,
+          "postsFetched": 6,
+          "postsAfterPrefilter": 6,
+          "postsAfterJev": 6,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 2,
+          "jevInputTokens": 1600,
+          "jevCostUsd": 0.0004,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0.0004
+        },
+        "depthReached": 1,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "jev",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 3,
+          "channelsFetched": 3,
+          "channelsExpanded": 1,
+          "channelsGatedOut": 0,
+          "postsFetched": 6,
+          "postsAfterPrefilter": 6,
+          "postsAfterJev": 6,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 2,
+          "jevInputTokens": 1600,
+          "jevCostUsd": 0.0004,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0.0004
+        },
+        "depthReached": 1,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "llm_filter",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 3,
+          "channelsFetched": 3,
+          "channelsExpanded": 1,
+          "channelsGatedOut": 0,
+          "postsFetched": 6,
+          "postsAfterPrefilter": 6,
+          "postsAfterJev": 6,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 2,
+          "jevInputTokens": 1600,
+          "jevCostUsd": 0.0004,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0.0004
+        },
+        "depthReached": 1,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "llm_filter",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 3,
+          "channelsFetched": 3,
+          "channelsExpanded": 1,
+          "channelsGatedOut": 0,
+          "postsFetched": 6,
+          "postsAfterPrefilter": 6,
+          "postsAfterJev": 6,
+          "postsAfterLlm": 5,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 2,
+          "jevInputTokens": 1600,
+          "jevCostUsd": 0.0004,
+          "chatCalls": 1,
+          "chatInputTokens": 500,
+          "chatOutputTokens": 200,
+          "chatCostUsd": 0.0005,
+          "totalUsd": 0.0009
+        },
+        "depthReached": 1,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": true,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "write",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 3,
+          "channelsFetched": 3,
+          "channelsExpanded": 1,
+          "channelsGatedOut": 0,
+          "postsFetched": 6,
+          "postsAfterPrefilter": 6,
+          "postsAfterJev": 6,
+          "postsAfterLlm": 5,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 2,
+          "jevInputTokens": 1600,
+          "jevCostUsd": 0.0004,
+          "chatCalls": 1,
+          "chatInputTokens": 500,
+          "chatOutputTokens": 200,
+          "chatCostUsd": 0.0005,
+          "totalUsd": 0.0009
+        },
+        "depthReached": 1,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": true,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "write",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 3,
+          "channelsFetched": 3,
+          "channelsExpanded": 1,
+          "channelsGatedOut": 0,
+          "postsFetched": 6,
+          "postsAfterPrefilter": 6,
+          "postsAfterJev": 6,
+          "postsAfterLlm": 5,
+          "postsInDigest": 5
+        },
+        "cost": {
+          "jevCalls": 2,
+          "jevInputTokens": 1600,
+          "jevCostUsd": 0.0004,
+          "chatCalls": 2,
+          "chatInputTokens": 1000,
+          "chatOutputTokens": 400,
+          "chatCostUsd": 0.001,
+          "totalUsd": 0.0014
+        },
+        "depthReached": 1,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": true,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "render",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 3,
+          "channelsFetched": 3,
+          "channelsExpanded": 1,
+          "channelsGatedOut": 0,
+          "postsFetched": 6,
+          "postsAfterPrefilter": 6,
+          "postsAfterJev": 6,
+          "postsAfterLlm": 5,
+          "postsInDigest": 5
+        },
+        "cost": {
+          "jevCalls": 2,
+          "jevInputTokens": 1600,
+          "jevCostUsd": 0.0004,
+          "chatCalls": 2,
+          "chatInputTokens": 1000,
+          "chatOutputTokens": 400,
+          "chatCostUsd": 0.001,
+          "totalUsd": 0.0014
+        },
+        "depthReached": 1,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": true,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    },
+    {
+      "status": "done",
+      "phase": "done",
+      "error": null,
+      "digestId": "<id>",
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 3,
+          "channelsFetched": 3,
+          "channelsExpanded": 1,
+          "channelsGatedOut": 0,
+          "postsFetched": 6,
+          "postsAfterPrefilter": 6,
+          "postsAfterJev": 6,
+          "postsAfterLlm": 5,
+          "postsInDigest": 5
+        },
+        "cost": {
+          "jevCalls": 2,
+          "jevInputTokens": 1600,
+          "jevCostUsd": 0.0004,
+          "chatCalls": 2,
+          "chatInputTokens": 1000,
+          "chatOutputTokens": 400,
+          "chatCostUsd": 0.001,
+          "totalUsd": 0.0014
+        },
+        "depthReached": 1,
+        "startedAt": "<time>",
+        "finishedAt": "<time>",
+        "durationMs": "<time>",
+        "llmFilterUsed": true,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        }
+      }
+    }
+  ],
+  "finalRow": {
+    "status": "done",
+    "phase": "done",
+    "error": null,
+    "digestId": "<id>",
+    "stats": {
+      "funnel": {
+        "channelsDiscovered": 3,
+        "channelsFetched": 3,
+        "channelsExpanded": 1,
+        "channelsGatedOut": 0,
+        "postsFetched": 6,
+        "postsAfterPrefilter": 6,
+        "postsAfterJev": 6,
+        "postsAfterLlm": 5,
+        "postsInDigest": 5
+      },
+      "cost": {
+        "jevCalls": 2,
+        "jevInputTokens": 1600,
+        "jevCostUsd": 0.0004,
+        "chatCalls": 2,
+        "chatInputTokens": 1000,
+        "chatOutputTokens": 400,
+        "chatCostUsd": 0.001,
+        "totalUsd": 0.0014
+      },
+      "depthReached": 1,
+      "startedAt": "<time>",
+      "finishedAt": "<time>",
+      "durationMs": "<time>",
+      "llmFilterUsed": true,
+      "models": {
+        "planner": "minimax/minimax-m4",
+        "filter": "test/filter",
+        "writer": "test/writer",
+        "jev": "typesafe/jev-1.14"
+      }
+    }
+  },
+  "channels": [
+    {
+      "username": "a",
+      "depth": 0,
+      "status": "expanded",
+      "score": 0.79,
+      "reason": null,
+      "stats": {
+        "postsFetched": 2,
+        "postsAfterPrefilter": 2,
+        "postsAfterJev": 2,
+        "meanRelevance": 0.9,
+        "meanSignal": 0.7999999999999999,
+        "keptRatio": 1
+      }
+    },
+    {
+      "username": "b",
+      "depth": 1,
+      "status": "fetched",
+      "score": 0.79,
+      "reason": null,
+      "stats": {
+        "postsFetched": 2,
+        "postsAfterPrefilter": 2,
+        "postsAfterJev": 2,
+        "meanRelevance": 0.9,
+        "meanSignal": 0.7999999999999999,
+        "keptRatio": 1
+      }
+    },
+    {
+      "username": "c",
+      "depth": 1,
+      "status": "fetched",
+      "score": 0.79,
+      "reason": null,
+      "stats": {
+        "postsFetched": 2,
+        "postsAfterPrefilter": 2,
+        "postsAfterJev": 2,
+        "meanRelevance": 0.9,
+        "meanSignal": 0.7999999999999999,
+        "keptRatio": 1
+      }
+    }
+  ],
+  "events": [
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Resolving seed channels",
+      "data": {
+        "phase": "resolve_seeds"
+      }
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "A — queued",
+      "data": {
+        "tgId": "109",
+        "title": "A",
+        "username": "a",
+        "depth": 0,
+        "status": "queued",
+        "score": null,
+        "reason": null,
+        "stats": {
+          "postsFetched": 0,
+          "postsAfterPrefilter": 0,
+          "postsAfterJev": 0,
+          "meanRelevance": 0,
+          "meanSignal": 0,
+          "keptRatio": 0
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Walking the bubble",
+      "data": {
+        "phase": "crawl"
+      }
+    },
+    {
+      "type": "log",
+      "level": "info",
+      "message": "Depth 0: 1 channel(s) to read."
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "A — fetched",
+      "data": {
+        "tgId": "109",
+        "title": "A",
+        "username": "a",
+        "depth": 0,
+        "status": "fetched",
+        "score": null,
+        "reason": null,
+        "stats": {
+          "postsFetched": 2,
+          "postsAfterPrefilter": 2,
+          "postsAfterJev": 0,
+          "meanRelevance": 0,
+          "meanSignal": 0,
+          "keptRatio": 0
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "posts",
+      "level": "info",
+      "message": "A: 2 posts, 2 after prefilter",
+      "data": {
+        "tgId": "109",
+        "title": "A",
+        "fetched": 2,
+        "kept": 2
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Classifying posts with Jev",
+      "data": {
+        "phase": "jev"
+      }
+    },
+    {
+      "type": "jev",
+      "level": "info",
+      "message": "Jev batch 1/1: 2 posts classified",
+      "data": {
+        "batch": 1,
+        "total": 1,
+        "posts": 2
+      }
+    },
+    {
+      "type": "jev",
+      "level": "success",
+      "message": "Jev kept 2 of 2 posts so far",
+      "data": {
+        "kept": 2,
+        "considered": 2,
+        "costUsd": 0.0002
+      }
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "B — queued",
+      "data": {
+        "tgId": "110",
+        "title": "B",
+        "username": "b",
+        "depth": 1,
+        "status": "queued",
+        "score": null,
+        "reason": null,
+        "stats": {
+          "postsFetched": 0,
+          "postsAfterPrefilter": 0,
+          "postsAfterJev": 0,
+          "meanRelevance": 0,
+          "meanSignal": 0,
+          "keptRatio": 0
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "C — queued",
+      "data": {
+        "tgId": "111",
+        "title": "C",
+        "username": "c",
+        "depth": 1,
+        "status": "queued",
+        "score": null,
+        "reason": null,
+        "stats": {
+          "postsFetched": 0,
+          "postsAfterPrefilter": 0,
+          "postsAfterJev": 0,
+          "meanRelevance": 0,
+          "meanSignal": 0,
+          "keptRatio": 0
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "A — expanded",
+      "data": {
+        "tgId": "109",
+        "title": "A",
+        "username": "a",
+        "depth": 0,
+        "status": "expanded",
+        "score": 0.79,
+        "reason": null,
+        "stats": {
+          "postsFetched": 2,
+          "postsAfterPrefilter": 2,
+          "postsAfterJev": 2,
+          "meanRelevance": 0.9,
+          "meanSignal": 0.7999999999999999,
+          "keptRatio": 1
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "expand",
+      "level": "info",
+      "message": "A → 2 new similar channel(s)",
+      "data": {
+        "tgId": "109",
+        "title": "A",
+        "added": 2,
+        "suggested": 4,
+        "score": 0.79
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Walking the bubble",
+      "data": {
+        "phase": "crawl"
+      }
+    },
+    {
+      "type": "log",
+      "level": "info",
+      "message": "Depth 1: 2 channel(s) to read."
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "B — fetched",
+      "data": {
+        "tgId": "110",
+        "title": "B",
+        "username": "b",
+        "depth": 1,
+        "status": "fetched",
+        "score": null,
+        "reason": null,
+        "stats": {
+          "postsFetched": 2,
+          "postsAfterPrefilter": 2,
+          "postsAfterJev": 0,
+          "meanRelevance": 0,
+          "meanSignal": 0,
+          "keptRatio": 0
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "posts",
+      "level": "info",
+      "message": "B: 2 posts, 2 after prefilter",
+      "data": {
+        "tgId": "110",
+        "title": "B",
+        "fetched": 2,
+        "kept": 2
+      }
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "C — fetched",
+      "data": {
+        "tgId": "111",
+        "title": "C",
+        "username": "c",
+        "depth": 1,
+        "status": "fetched",
+        "score": null,
+        "reason": null,
+        "stats": {
+          "postsFetched": 2,
+          "postsAfterPrefilter": 2,
+          "postsAfterJev": 0,
+          "meanRelevance": 0,
+          "meanSignal": 0,
+          "keptRatio": 0
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "posts",
+      "level": "info",
+      "message": "C: 2 posts, 2 after prefilter",
+      "data": {
+        "tgId": "111",
+        "title": "C",
+        "fetched": 2,
+        "kept": 2
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Classifying posts with Jev",
+      "data": {
+        "phase": "jev"
+      }
+    },
+    {
+      "type": "jev",
+      "level": "info",
+      "message": "Jev batch 1/1: 4 posts classified",
+      "data": {
+        "batch": 1,
+        "total": 1,
+        "posts": 4
+      }
+    },
+    {
+      "type": "jev",
+      "level": "success",
+      "message": "Jev kept 6 of 4 posts so far",
+      "data": {
+        "kept": 6,
+        "considered": 4,
+        "costUsd": 0.0004
+      }
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "B — fetched",
+      "data": {
+        "tgId": "110",
+        "title": "B",
+        "username": "b",
+        "depth": 1,
+        "status": "fetched",
+        "score": 0.79,
+        "reason": null,
+        "stats": {
+          "postsFetched": 2,
+          "postsAfterPrefilter": 2,
+          "postsAfterJev": 2,
+          "meanRelevance": 0.9,
+          "meanSignal": 0.7999999999999999,
+          "keptRatio": 1
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "C — fetched",
+      "data": {
+        "tgId": "111",
+        "title": "C",
+        "username": "c",
+        "depth": 1,
+        "status": "fetched",
+        "score": 0.79,
+        "reason": null,
+        "stats": {
+          "postsFetched": 2,
+          "postsAfterPrefilter": 2,
+          "postsAfterJev": 2,
+          "meanRelevance": 0.9,
+          "meanSignal": 0.7999999999999999,
+          "keptRatio": 1
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Filtering with a language model",
+      "data": {
+        "phase": "llm_filter"
+      }
+    },
+    {
+      "type": "llm",
+      "level": "info",
+      "message": "Filter batch 1/1: 5 kept",
+      "data": {
+        "batch": 1,
+        "total": 1,
+        "kept": 5
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Writing the digest",
+      "data": {
+        "phase": "write"
+      }
+    },
+    {
+      "type": "llm",
+      "level": "success",
+      "message": "Digest written by test/writer",
+      "data": {
+        "model": "test/writer",
+        "posts": 5,
+        "costUsd": 0.0005
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Rendering the document",
+      "data": {
+        "phase": "render"
+      }
+    },
+    {
+      "type": "cost",
+      "level": "info",
+      "message": "Total cost $0.00140",
+      "data": {
+        "cost": {
+          "jevCalls": 2,
+          "jevInputTokens": 1600,
+          "jevCostUsd": 0.0004,
+          "chatCalls": 2,
+          "chatInputTokens": 1000,
+          "chatOutputTokens": 400,
+          "chatCostUsd": 0.001,
+          "totalUsd": 0.0014
+        }
+      }
+    },
+    {
+      "type": "done",
+      "level": "success",
+      "message": "Digest ready (5 posts from 3 channels)",
+      "data": {
+        "digestId": "<id>",
+        "stats": {
+          "funnel": {
+            "channelsDiscovered": 3,
+            "channelsFetched": 3,
+            "channelsExpanded": 1,
+            "channelsGatedOut": 0,
+            "postsFetched": 6,
+            "postsAfterPrefilter": 6,
+            "postsAfterJev": 6,
+            "postsAfterLlm": 5,
+            "postsInDigest": 5
+          },
+          "cost": {
+            "jevCalls": 2,
+            "jevInputTokens": 1600,
+            "jevCostUsd": 0.0004,
+            "chatCalls": 2,
+            "chatInputTokens": 1000,
+            "chatOutputTokens": 400,
+            "chatCostUsd": 0.001,
+            "totalUsd": 0.0014
+          },
+          "depthReached": 1,
+          "startedAt": "<time>",
+          "finishedAt": "<time>",
+          "durationMs": "<time>",
+          "llmFilterUsed": true,
+          "models": {
+            "planner": "minimax/minimax-m4",
+            "filter": "test/filter",
+            "writer": "test/writer",
+            "jev": "typesafe/jev-1.14"
+          }
+        }
+      }
+    }
+  ],
+  "posts": [
+    {
+      "channel": "109",
+      "msgId": 1,
+      "text": "Exchanges will shorten settlement cycles for equities, cutting counterparty exposure noticeably. [rel=0.9] [sig=2.4]",
+      "prefilter": "keep",
+      "prefilterReason": null,
+      "jev": {
+        "relevance": 0.9,
+        "signal": 0.7999999999999999,
+        "kind": "news",
+        "keep": true,
+        "reason": null
+      }
+    },
+    {
+      "channel": "109",
+      "msgId": 2,
+      "text": "Unions and employers agreed on wage indexation tied to a trimmed inflation basket for two years. [rel=0.9] [sig=2.4]",
+      "prefilter": "keep",
+      "prefilterReason": null,
+      "jev": {
+        "relevance": 0.9,
+        "signal": 0.7999999999999999,
+        "kind": "news",
+        "keep": true,
+        "reason": null
+      }
+    },
+    {
+      "channel": "110",
+      "msgId": 1,
+      "text": "Senators approved a carbon price floor that phases in over five annual steps from January. [rel=0.9] [sig=2.4]",
+      "prefilter": "keep",
+      "prefilterReason": null,
+      "jev": {
+        "relevance": 0.9,
+        "signal": 0.7999999999999999,
+        "kind": "news",
+        "keep": true,
+        "reason": null
+      }
+    },
+    {
+      "channel": "110",
+      "msgId": 2,
+      "text": "The competition court opened a second-phase review of the proposed grocery chain merger. [rel=0.9] [sig=2.4]",
+      "prefilter": "keep",
+      "prefilterReason": null,
+      "jev": {
+        "relevance": 0.9,
+        "signal": 0.7999999999999999,
+        "kind": "news",
+        "keep": true,
+        "reason": null
+      }
+    },
+    {
+      "channel": "111",
+      "msgId": 1,
+      "text": "A port authority lowered container handling fees for off-peak night shifts beginning in April. [rel=0.9] [sig=2.4]",
+      "prefilter": "keep",
+      "prefilterReason": null,
+      "jev": {
+        "relevance": 0.9,
+        "signal": 0.7999999999999999,
+        "kind": "news",
+        "keep": true,
+        "reason": null
+      }
+    },
+    {
+      "channel": "111",
+      "msgId": 2,
+      "text": "The fuel subsidy programme gets an extra budget line, and households will see it on bills. [rel=0.9] [sig=2.4]",
+      "prefilter": "keep",
+      "prefilterReason": null,
+      "jev": {
+        "relevance": 0.9,
+        "signal": 0.7999999999999999,
+        "kind": "news",
+        "keep": true,
+        "reason": null
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "109",
+      "to": "110"
+    },
+    {
+      "from": "109",
+      "to": "111"
+    },
+    {
+      "from": "109",
+      "to": "112"
+    },
+    {
+      "from": "109",
+      "to": "113"
+    }
+  ]
+}
