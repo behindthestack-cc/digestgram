@@ -39,6 +39,7 @@ function normalise(value: unknown): unknown {
     for (const [k, v] of Object.entries(value)) {
       if (v !== null && v !== undefined && ID_KEYS.has(k)) out[k] = '<id>';
       else if (v !== null && v !== undefined && TIME_KEYS.has(k)) out[k] = '<time>';
+      else if (k === 'appVersion' && typeof v === 'string') out[k] = '<app-version>';
       else out[k] = normalise(v);
     }
     return out;
