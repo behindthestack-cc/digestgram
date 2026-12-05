@@ -159,6 +159,7 @@ src/server/
     jev.ts                stage 2
     llmFilter.ts          stage 3
     expansionGate.ts      the expansion gate: judgeLevel decides which channels get expanded
+    digestCorpus.ts       digest corpus selection: selectDigestCorpus, behind a filter port and a reporter
     writer.ts             stage 4
     renderer.ts           document → HTML
     replay.ts             replayWriterInput: a stored run's writer input, for the diagnostic scripts
@@ -166,21 +167,21 @@ src/server/
 src/client/               React UI (setup wizard, project wizard, live run, digest reader)
 tests/                    unit tests + a full pipeline integration test with mocks
   fixtures/               the shared bubble fixture and its Telegram and model fakes
-  golden/                 the frozen golden oracle for the walk
-scripts/                  probe and replay diagnostics, capture-golden.ts
+  golden/                 the frozen golden oracles: the walk, and golden/digest-corpus/ for the writer calls
+scripts/                  probe and replay diagnostics, capture-golden.ts (captures both goldens)
 ```
 
 ## Tests
 
 ```bash
-npm test          # 92 tests
+npm test          # 138 tests
 npm run typecheck
 ```
 
 `tests/run.integration.test.ts` runs the whole pipeline against mocked Telegram and model
 responses and asserts the walk, the gate, the funnel, the cost ledger and the stored digest.
 `tests/run.golden.test.ts` replays the same walk against the frozen oracle in `tests/golden/`.
-`tests/replay.test.ts` checks the replay against the digest-corpus goldens. `tests/expansionGate.test.ts` covers the gate on its own. `tests/api.test.ts` covers the HTTP layer (bodyless POSTs, malformed JSON, status codes).
+`tests/digestCorpus.golden.test.ts` records every outbound chat call, the stored filter verdicts and the digest row per scenario against the frozen goldens in `tests/golden/digest-corpus/`. `tests/digestCorpus.test.ts` covers `selectDigestCorpus` on its own with a stub filter port and no database (stage decision, fallback, budget, caps, reporter calls). `tests/replay.test.ts` checks the replay against the digest-corpus goldens. `tests/expansionGate.test.ts` covers the gate on its own. `tests/api.test.ts` covers the HTTP layer (bodyless POSTs, malformed JSON, status codes).
 
 ## Live smoke probe
 
@@ -196,7 +197,7 @@ npm run probe -- neurosphera       # any public channel
 It uses the same session and configuration as the app, so it also tells you whether the
 Telegram session is still valid.
 
-`scripts/capture-golden.ts` rewrites the golden oracle in `tests/golden/`; run it only deliberately,
+`scripts/capture-golden.ts` rewrites both golden oracles in `tests/golden/` (the walk and the digest corpus); run it only deliberately,
 when the walk's behaviour is meant to change.
 
 Two more diagnostics replay a stored run without re-crawling. They replay the run's writer input

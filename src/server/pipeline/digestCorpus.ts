@@ -1,4 +1,5 @@
 import { truncate } from '../util.js';
+import type { AppConfig } from '../config.js';
 import type { Usage } from '../llm.js';
 import type { ChannelRecord, LlmVerdict, PostRecord } from '../../shared/types.js';
 import type { FilterInput } from './llmFilter.js';
@@ -23,12 +24,19 @@ export const POST_OVERHEAD_CHARS = 160;
 /** Length of the mechanical gist of a post the filter model gave no verdict. */
 const MECHANICAL_GIST_CHARS = 160;
 
-export interface CorpusSettings {
-  filterStage: 'auto' | 'always' | 'never';
-  autoSkipFilterMaxChars: number;
-  maxItemsForWriter: number;
-  writerMaxInputChars: number;
-  writerPostChars: number;
+/** The five knobs the selection reads, narrowed from the config. */
+export type CorpusSettings = Pick<AppConfig['llm'], 'filterStage' | 'autoSkipFilterMaxChars' | 'writerMaxInputChars'> &
+  Pick<AppConfig['digest'], 'maxItemsForWriter' | 'writerPostChars'>;
+
+/** The selection settings of a config; a replay forces the stage. */
+export function corpusSettings(cfg: AppConfig, filterStage?: CorpusSettings['filterStage']): CorpusSettings {
+  return {
+    filterStage: filterStage ?? cfg.llm.filterStage,
+    autoSkipFilterMaxChars: cfg.llm.autoSkipFilterMaxChars,
+    writerMaxInputChars: cfg.llm.writerMaxInputChars,
+    maxItemsForWriter: cfg.digest.maxItemsForWriter,
+    writerPostChars: cfg.digest.writerPostChars,
+  };
 }
 
 export interface FilterCallbacks {
@@ -78,9 +86,10 @@ export interface CorpusOutput {
   verdicts: StoredVerdict[];
 }
 
-const NO_USAGE: Usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+export const NO_USAGE: Usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
 
-function postKey(p: PostRecord): string {
+/** The key a post goes by in the filter port, the writer selection and the stored sources. */
+export function postKey(p: { channelTgId: string; msgId: number }): string {
   return `${p.channelTgId}:${p.msgId}`;
 }
 
@@ -100,17 +109,17 @@ export async function selectDigestCorpus(input: CorpusInput, ports: CorpusPorts)
   let usage = NO_USAGE;
   const verdicts: StoredVerdict[] = [];
 
-  const corpusChars = survivors.reduce((sum, p) => sum + p.text.length, 0);
+  const survivingChars = survivors.reduce((sum, p) => sum + p.text.length, 0);
   const skipFilter =
-    settings.filterStage === 'never' || (settings.filterStage === 'auto' && corpusChars <= settings.autoSkipFilterMaxChars);
+    settings.filterStage === 'never' || (settings.filterStage === 'auto' && survivingChars <= settings.autoSkipFilterMaxChars);
 
   if (skipFilter) {
     reporter.event(
       'info',
       settings.filterStage === 'never'
         ? 'LLM filter disabled by configuration — the writer model reads the posts directly.'
-        : `Corpus is small (${corpusChars.toLocaleString('en-US')} chars) — skipping the filter model, the writer reads the posts directly.`,
-      { chars: corpusChars, skipped: true },
+        : `Corpus is small (${survivingChars.toLocaleString('en-US')} chars) — skipping the filter model, the writer reads the posts directly.`,
+      { chars: survivingChars, skipped: true },
     );
   } else {
     reporter.filterStarted();

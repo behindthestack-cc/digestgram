@@ -1,7 +1,9 @@
 import { getConfig } from '../config.js';
+import { effectiveEffort } from '../appSettings.js';
+import { formatUtc } from '../util.js';
 import * as db from '../db.js';
 import type { ReasoningEffort } from '../../shared/types.js';
-import { NO_SURVIVORS_MESSAGE, selectDigestCorpus, type FilterPort } from './digestCorpus.js';
+import { NO_SURVIVORS_MESSAGE, NO_USAGE, corpusSettings, postKey, selectDigestCorpus, type FilterPort } from './digestCorpus.js';
 import { topicForProject } from './jev.js';
 import type { WriterInput } from './writer.js';
 
@@ -11,10 +13,24 @@ import type { WriterInput } from './writer.js';
  * the filter port, so the diagnostic scripts send what the run sent.
  */
 
+/** Where a reconstructed value came from. */
+export const SOURCES = {
+  config: 'current config',
+  project: 'current project',
+  digestMeta: 'digest meta',
+  runStats: 'run stats',
+  runStatsStart: 'run stats (the run never finished; its start)',
+  runStatsLookback: 'run stats and current project lookbackHours',
+  caller: 'caller',
+  settingsOrConfig: 'Settings override or config.yaml',
+} as const;
+
+export type ProvenanceSource = (typeof SOURCES)[keyof typeof SOURCES];
+
 export interface Provenance {
   field: string;
   value: unknown;
-  source: string;
+  source: ProvenanceSource;
 }
 
 export interface Replay {
@@ -23,21 +39,16 @@ export interface Replay {
   provenance: Provenance[];
 }
 
-const CONFIG = 'current config';
-const PROJECT = 'current project';
-
-const utc = (d: Date) => d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
-
-/** The filter port that answers from the verdicts stored for the run. */
-function replayFilterPort(runId: string): FilterPort {
+/** The filter port that answers from the verdicts stored for the run, keep or drop. */
+export function replayFilterPort(runId: string): FilterPort {
   return async (inputs) => {
-    const stored = new Map(db.listPosts(runId, { stage: 'llm', limit: 5000 }).map((p) => [`${p.channelTgId}:${p.msgId}`, p.llm]));
+    const stored = new Map(db.listPosts(runId, { limit: 5000 }).map((p) => [postKey(p), p.llm]));
     const verdicts = new Map();
     for (const input of inputs) {
       const verdict = stored.get(input.key);
       if (verdict) verdicts.set(input.key, verdict);
     }
-    return { verdicts, calls: 0, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 } };
+    return { verdicts, calls: 0, usage: NO_USAGE };
   };
 }
 
@@ -50,10 +61,9 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
   if (survivors.length === 0) throw new Error(NO_SURVIVORS_MESSAGE);
 
   const cfg = getConfig();
-  const settings = { ...cfg.llm, ...cfg.digest };
-  const filterStage = run.stats.llmFilterUsed ? 'always' : 'never';
+  const settings = corpusSettings(cfg, run.stats.llmFilterUsed ? 'always' : 'never');
   const provenance: Provenance[] = [
-    { field: 'filterStage', value: filterStage, source: 'run stats' },
+    { field: 'filterStage', value: settings.filterStage, source: SOURCES.runStats },
     {
       field: 'selection settings',
       value: {
@@ -62,12 +72,12 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
         writerMaxInputChars: settings.writerMaxInputChars,
         writerPostChars: settings.writerPostChars,
       },
-      source: CONFIG,
+      source: SOURCES.config,
     },
   ];
 
   const selected = await selectDigestCorpus(
-    { posts: survivors, channels: db.listChannels(runId), settings: { ...settings, filterStage } },
+    { posts: survivors, channels: db.listChannels(runId), settings },
     {
       filter: replayFilterPort(runId),
       reporter: { filterStarted() {}, event() {}, onBatch() {}, onBatchError() {} },
@@ -81,38 +91,39 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
   if (digest) {
     ({ projectName, windowFrom, windowTo } = digest.meta);
     provenance.push(
-      { field: 'projectName', value: projectName, source: 'digest meta' },
-      { field: 'windowFrom', value: windowFrom, source: 'digest meta' },
-      { field: 'windowTo', value: windowTo, source: 'digest meta' },
+      { field: 'projectName', value: projectName, source: SOURCES.digestMeta },
+      { field: 'windowFrom', value: windowFrom, source: SOURCES.digestMeta },
+      { field: 'windowTo', value: windowTo, source: SOURCES.digestMeta },
     );
   } else {
     projectName = project.name;
     const start = new Date(run.stats.startedAt).getTime() - project.settings.lookbackHours * 3600_000;
-    windowFrom = utc(new Date(Math.floor(start / 1000) * 1000));
-    windowTo = utc(new Date(run.stats.finishedAt ?? run.stats.startedAt));
+    windowFrom = formatUtc(new Date(Math.floor(start / 1000) * 1000));
+    windowTo = formatUtc(new Date(run.stats.finishedAt ?? run.stats.startedAt));
     provenance.push(
-      { field: 'projectName', value: projectName, source: PROJECT },
-      { field: 'windowFrom', value: windowFrom, source: 'run stats and current project lookbackHours' },
-      { field: 'windowTo', value: windowTo, source: run.stats.finishedAt ? 'run stats' : 'run stats (the run never finished; its start)' },
+      { field: 'projectName', value: projectName, source: SOURCES.project },
+      { field: 'windowFrom', value: windowFrom, source: SOURCES.runStatsLookback },
+      { field: 'windowTo', value: windowTo, source: run.stats.finishedAt ? SOURCES.runStats : SOURCES.runStatsStart },
     );
   }
 
   const topic = topicForProject(project);
   const language = project.settings.language || cfg.digest.language;
   const reasoningEffort = options.effort ?? project.settings.reasoningEffort;
+  const effortSource = options.effort ? SOURCES.caller : project.settings.reasoningEffort ? SOURCES.project : SOURCES.settingsOrConfig;
   provenance.push(
-    { field: 'description', value: project.brief.description, source: PROJECT },
-    { field: 'topic', value: topic.topic, source: PROJECT },
-    { field: 'exclusions', value: topic.exclusions, source: PROJECT },
+    { field: 'description', value: project.brief.description, source: SOURCES.project },
+    { field: 'topic', value: topic.topic, source: SOURCES.project },
+    { field: 'exclusions', value: topic.exclusions, source: SOURCES.project },
     {
       field: 'language',
       value: language,
-      source: project.settings.language ? PROJECT : CONFIG,
+      source: project.settings.language ? SOURCES.project : SOURCES.config,
     },
     {
       field: 'reasoningEffort',
-      value: reasoningEffort ?? null,
-      source: options.effort ? 'caller' : PROJECT,
+      value: effectiveEffort(reasoningEffort),
+      source: effortSource,
     },
   );
 

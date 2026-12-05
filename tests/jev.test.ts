@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildBatches, buildRequest, parseAnswers, type JevInput } from '../src/server/pipeline/jev.js';
+import { buildBatches, buildRequest, parseAnswers, topicForProject, type JevInput } from '../src/server/pipeline/jev.js';
 import { extractJson } from '../src/server/llm.js';
 
 const topic = { topic: 'Russian central bank policy and the rouble', exclusions: 'memes' };
@@ -111,5 +111,20 @@ describe('extractJson', () => {
 
   it('throws when there is no JSON at all', () => {
     expect(() => extractJson('no json here')).toThrow();
+  });
+});
+
+describe('topicForProject', () => {
+  it('prefers the trimmed topic statement, then the description, then a name fallback', () => {
+    const brief = (b: object) => ({ name: 'Bub', brief: b as never });
+    expect(topicForProject(brief({ topicStatement: ' TS ', description: 'D', exclusions: ['a', '', 'b'] }))).toEqual({
+      topic: 'TS',
+      exclusions: 'a; b',
+    });
+    expect(topicForProject(brief({ topicStatement: ' ', description: ' D ' })).topic).toBe('D');
+    expect(topicForProject(brief({ description: '' }))).toEqual({
+      topic: 'Posts from the Telegram bubble "Bub"',
+      exclusions: '',
+    });
   });
 });

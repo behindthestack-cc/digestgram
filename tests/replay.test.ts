@@ -154,7 +154,7 @@ describe('replayWriterInput', () => {
     expect(provenance).toContainEqual({ field: 'windowFrom', value: '2025-02-12 12:00 UTC', source: 'run stats and current project lookbackHours' });
     expect(provenance).toContainEqual({ field: 'windowTo', value: '2025-03-14 12:00 UTC', source: 'run stats' });
     expect(provenance.find((p) => p.field === 'topic')?.source).toBe('current project');
-    expect(provenance.find((p) => p.field === 'reasoningEffort')?.source).toBe('current project');
+    expect(provenance.find((p) => p.field === 'reasoningEffort')?.source).toBe('Settings override or config.yaml');
     void db;
   });
 
@@ -179,6 +179,32 @@ describe('replayWriterInput', () => {
     } finally {
       writeGlobalSettings({ reasoningEffort: null });
     }
+  });
+
+  it('names the effective effort and its source when neither caller nor project sets one', { timeout: 30_000 }, async () => {
+    const { runId } = await storeRun('effort-global', []);
+    const { writeGlobalSettings } = await import('../src/server/appSettings.js');
+    writeGlobalSettings({ reasoningEffort: 'medium' });
+    try {
+      const { provenance } = await replayWriterInput(runId);
+      const effort = provenance.find((p) => p.field === 'reasoningEffort');
+      expect(effort).toEqual({ field: 'reasoningEffort', value: 'medium', source: 'Settings override or config.yaml' });
+    } finally {
+      writeGlobalSettings({ reasoningEffort: null });
+    }
+  });
+
+  it('replays every stored filter verdict, including the ones that drop a post', { timeout: 30_000 }, async () => {
+    const { runId } = await storeRun('verdicts', []);
+    const { replayFilterPort } = await import('../src/server/pipeline/replay.js');
+    const survivors = pipeline.db.listPosts(runId, { stage: 'jev', limit: 5000 });
+    const inputs = survivors.map((p) => ({ key: `${p.channelTgId}:${p.msgId}`, channel: 'c', text: p.text, views: p.views, signal: 0, relevance: 0 }));
+    const { verdicts, calls } = await replayFilterPort(runId)(inputs, { onBatch() {}, onBatchError() {} });
+    const all = [...verdicts.values()];
+    expect(calls).toBe(0);
+    expect(all.some((v) => v.keep === false)).toBe(true);
+    expect(all.some((v) => v.keep === true)).toBe(true);
+    expect(verdicts.size).toBe(survivors.length);
   });
 
   it('throws for a missing run', async () => {
