@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { FolderKanban, Plus, Trash2, ArrowRight, AlertTriangle } from 'lucide-react';
-import { api, type Project } from '../api';
+import { api } from '../api';
+import type { ProjectSummary } from '../../shared/types';
 import { navigate, useApp } from '../App';
 import { Button, Callout, Card, EmptyState, Pill, Spinner, formatRelative } from '../ui';
 
 export function ProjectsPage() {
   const { status } = useApp();
-  const [projects, setProjects] = useState<Project[] | null>(null);
+  const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -16,7 +17,7 @@ export function ProjectsPage() {
       .catch((err) => setError((err as Error).message));
   }, []);
 
-  const remove = async (project: Project) => {
+  const remove = async (project: ProjectSummary) => {
     if (!window.confirm(`Delete “${project.name}” with all its runs and digests?`)) return;
     await api.deleteProject(project.id);
     setProjects((prev) => (prev ?? []).filter((p) => p.id !== project.id));

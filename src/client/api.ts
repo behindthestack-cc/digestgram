@@ -7,24 +7,14 @@ import type {
   GlobalSettings,
   Id,
   PostRecord,
+  Project,
   ProjectBrief,
   ProjectSettings,
+  ProjectSummary,
   QuestionnaireQuestion,
   RunSummary,
   SetupStatus,
 } from '../shared/types';
-
-export interface Project {
-  id: Id;
-  name: string;
-  brief: ProjectBrief;
-  seeds: { tgId: string; username: string | null; title: string; participants: number | null }[];
-  settings: ProjectSettings;
-  createdAt: string;
-  updatedAt: string;
-  runCount?: number;
-  digestCount?: number;
-}
 
 export interface SeedCandidate extends ChannelCandidate {
   recommended: boolean;
@@ -109,7 +99,7 @@ export const api = {
     post<{ candidates: SeedCandidate[]; keywordsUsed: string[]; model: string | null }>('/api/planner/seeds', input),
 
   // projects
-  projects: () => request<{ projects: Project[] }>('/api/projects'),
+  projects: () => request<{ projects: ProjectSummary[] }>('/api/projects'),
   createProject: (input: {
     name: string;
     brief: ProjectBrief;

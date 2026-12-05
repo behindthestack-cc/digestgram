@@ -168,6 +168,28 @@ export interface ProjectBrief {
   exclusions: string[];
 }
 
+export interface Seed {
+  tgId: string;
+  username: string | null;
+  title: string;
+  participants: number | null;
+}
+
+export interface Project {
+  id: Id;
+  name: string;
+  brief: ProjectBrief;
+  seeds: Seed[];
+  settings: ProjectSettings;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectSummary extends Project {
+  runCount: number;
+  digestCount: number;
+}
+
 export type ReasoningEffort = 'minimal' | 'low' | 'medium' | 'high';
 
 /** An effort as offered in the global settings; 'none' sends no `reasoning` field at all. */

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Play, Trash2, ArrowRight, ArrowLeft, BookOpen, RefreshCw } from 'lucide-react';
-import { api, type Project } from '../api';
+import { api } from '../api';
+import type { Project } from '../../shared/types';
 import { navigate, useApp } from '../App';
 import {
   Button,
