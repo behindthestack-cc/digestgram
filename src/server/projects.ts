@@ -39,6 +39,10 @@ const createSchema = z.object({
 // Each top-level field optional (not nullable); no top-level default, so `{}` parses to `{}`.
 const patchSchema = createSchema.partial();
 
+function invalidMessage(error: z.ZodError): string {
+  return error.issues[0]?.message ?? 'Invalid project';
+}
+
 // ------------------------------------------------------------------ rows
 
 function rowToProject(row: Row): Project {
@@ -86,7 +90,7 @@ export type CreateProjectResult = { ok: true; project: Project } | { ok: false; 
 /** Validates an untrusted body against the create schema and inserts the parsed value. */
 export function createProjectFrom(body: unknown): CreateProjectResult {
   const parsed = createSchema.safeParse(body);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid project' };
+  if (!parsed.success) return { ok: false, error: invalidMessage(parsed.error) };
   return { ok: true, project: createProject(parsed.data) };
 }
 
@@ -108,9 +112,7 @@ export function listProjects(): ProjectSummary[] {
 }
 
 /** Unvalidated update, private: patchProject is the only caller. */
-function updateProject(id: Id, patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>>): Project | null {
-  const current = getProject(id);
-  if (!current) return null;
+function updateProject(current: Project, patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>>): Project {
   const next = { ...current, ...patch };
   getDb()
     .prepare(
@@ -123,9 +125,9 @@ function updateProject(id: Id, patch: Partial<Pick<Project, 'name' | 'brief' | '
       JSON.stringify(next.seeds),
       JSON.stringify(next.settings),
       nowIso(),
-      id,
+      current.id,
     );
-  return getProject(id);
+  return getProject(current.id)!;
 }
 
 export type PatchProjectResult =
@@ -135,12 +137,11 @@ export type PatchProjectResult =
 
 /** Existence first, then validates `body` against the patch schema; each field present replaces the stored value whole (ADR 0001). */
 export function patchProject(id: Id, body: unknown): PatchProjectResult {
-  if (!getProject(id)) return { ok: false, notFound: true };
+  const current = getProject(id);
+  if (!current) return { ok: false, notFound: true };
   const parsed = patchSchema.safeParse(body);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid project' };
-  const project = updateProject(id, parsed.data);
-  if (!project) return { ok: false, notFound: true };
-  return { ok: true, project };
+  if (!parsed.success) return { ok: false, error: invalidMessage(parsed.error) };
+  return { ok: true, project: updateProject(current, parsed.data) };
 }
 
 export function deleteProject(id: Id): void {
