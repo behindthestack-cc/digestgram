@@ -21,6 +21,20 @@ export interface JevTopic {
   exclusions: string;
 }
 
+/** The topic the Jev, the filter model and the writer judge posts against. */
+export function topicForProject(project: {
+  name: string;
+  brief: { topicStatement?: string; description?: string; exclusions?: string[] };
+}): JevTopic {
+  return {
+    topic:
+      project.brief.topicStatement?.trim() ||
+      project.brief.description?.trim() ||
+      `Posts from the Telegram bubble "${project.name}"`,
+    exclusions: (project.brief.exclusions ?? []).filter(Boolean).join('; '),
+  };
+}
+
 export interface JevOutcome {
   verdicts: Map<string, JevVerdict>;
   usage: Usage;
