@@ -16,6 +16,14 @@ _Avoid_: hop, layer, ring
 A post that passed both the prefilter and Jev, and so may reach the digest.
 _Avoid_: kept post, post after Jev ("kept" is only a per-stage verb: the prefilter keeps a post, Jev keeps a post)
 
+**Filter model**:
+The cheap chat-model pass over the surviving posts that gives each one a filter verdict; it may be skipped.
+_Avoid_: LLM filter (Jev is an LLM too), cheap filter
+
+**Filter verdict**:
+The filter model's keep or drop, one-line gist and importance for one surviving post.
+_Avoid_: LLM verdict
+
 ### The expansion gate
 
 **Expansion gate**:
@@ -37,3 +45,17 @@ _Avoid_: using it for a channel that passed the gate but was not expanded (that 
 **Expansion refused**:
 A channel that passed the expansion gate but that the walk could not or would not expand, such as one with no public username, one met after the join cap was reached, or one whose similar channels could not be fetched.
 _Avoid_: gated out, held back
+
+### The writer's input
+
+**Digest corpus**:
+The ranked posts the writer may read: the surviving posts the filter model kept, or all surviving posts when the filter model was skipped or kept nothing.
+_Avoid_: corpus (alone, it is ambiguous with the surviving posts), posts after filter
+
+**Writer selection**:
+The head of the digest corpus that fits the writer's item cap and input budget: the posts the writer actually reads.
+_Avoid_: posts in digest (the writer may not cite all of them)
+
+**Replay**:
+Rebuilding a stored run's writer selection from its stored filter verdicts, without crawling or calling the filter model again.
+_Avoid_: rerun, re-crawl
