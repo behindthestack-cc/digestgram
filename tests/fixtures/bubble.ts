@@ -1,0 +1,226 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { vi } from 'vitest';
+import type { RunSummary } from '../../src/shared/types.js';
+
+// A throwaway database, using the real configuration with a few overrides.
+export const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-test-'));
+process.env.CONFIG_PATH = path.join(tmp, 'config.yaml');
+
+export function patchedConfig(extra: [string, string][] = []): string {
+  const real = fs.readFileSync(path.join(process.cwd(), 'config', 'config.yaml'), 'utf8');
+  const overrides: [string, string][] = [
+    ['./data/digestgram.sqlite', path.join(tmp, 'test.sqlite')],
+    ['./data/telegram.session', path.join(tmp, 'telegram.session')],
+    ['lookbackHours: 72', 'lookbackHours: 720'],
+    ['filterModel: minimax/minimax-m3.1-flash', 'filterModel: test/filter'],
+    ['writerModel: minimax/minimax-m4', 'writerModel: test/writer'],
+    ['filterStage: auto', 'filterStage: always'],
+    ['filterBatchPosts: 20', 'filterBatchPosts: 10'],
+    ...extra,
+  ];
+  let out = real;
+  for (const [from, to] of overrides) {
+    if (!out.includes(from)) throw new Error(`config.yaml no longer contains "${from}" — update this test`);
+    out = out.replace(from, to);
+  }
+  return out;
+}
+fs.writeFileSync(process.env.CONFIG_PATH, patchedConfig());
+
+export const now = Math.floor(Date.now() / 1000);
+
+export function channel(id: string, username: string, title: string) {
+  return {
+    tgId: id,
+    username,
+    title,
+    participants: 50_000,
+    verified: false,
+    about: `${title} is a channel about finance.`,
+    entity: { id },
+  };
+}
+
+export type WorldChannel = ReturnType<typeof channel>;
+export interface World {
+  channels: Record<string, WorldChannel>;
+  similar: Record<string, string[]>;
+  posts: Record<string, { text: string; views: number }[]>;
+}
+
+export function good(n: number, tag: string) {
+  return `The central bank published decision number ${n} about ${tag} and changed the reserve requirement.`;
+}
+
+/** The default fixture world: alpha -> beta, gamma; beta -> delta; gamma -> beta. */
+export const defaultWorld: World = {
+  channels: {
+    alpha: channel('1', 'alpha', 'Alpha'),
+    beta: channel('2', 'beta', 'Beta'),
+    gamma: channel('3', 'gamma', 'Gamma'),
+    delta: channel('4', 'delta', 'Delta'),
+  },
+  similar: {
+    alpha: ['beta', 'gamma'],
+    beta: ['delta'],
+    gamma: ['beta'],
+    delta: [],
+  },
+  posts: {
+    alpha: [
+      { text: good(1, 'rates'), views: 9000 },
+      { text: good(2, 'liquidity'), views: 8000 },
+      { text: good(3, 'bond auctions'), views: 7000 },
+      { text: 'Розыгрыш среди подписчиков! Подпишись на канал и получи приз.', views: 500 },
+      { text: 'ok', views: 10 },
+    ],
+    beta: [
+      { text: good(4, 'payments'), views: 4000 },
+      { text: good(5, 'instant transfers'), views: 3000 },
+      { text: 'A [noise] joke about the market and nothing else at all.', views: 100 },
+    ],
+    gamma: [
+      { text: 'A [noise] post with no substance whatsoever, just vibes.', views: 50 },
+      { text: 'Another [noise] remark that carries no information.', views: 60 },
+      { text: 'Реклама: скидка на курс по инвестициям только сегодня.', views: 70 },
+    ],
+    delta: [
+      { text: good(6, 'card fees'), views: 2000 },
+      { text: good(7, 'interchange'), views: 1500 },
+    ],
+  },
+};
+
+/** The world the fakes serve. Mutable so a scenario can swap it. */
+export let world: World = defaultWorld;
+export function setWorld(w: World): void {
+  world = w;
+}
+
+vi.mock('../../src/server/telegram.js', () => ({
+  status: vi.fn(async () => ({
+    hasCredentials: true,
+    authorized: true,
+    user: { id: '1', username: 'tester', firstName: 'Test', premium: false },
+    pendingAuth: false,
+  })),
+  resolveChannel: vi.fn(async (username: string) => {
+    const ch = world.channels[username.replace(/^@/, '')];
+    if (!ch) throw new Error(`unknown channel ${username}`);
+    return ch;
+  }),
+  describeChannel: vi.fn(async (ch: unknown) => ch),
+  similarChannels: vi.fn(async (ch: { username: string }, limit: number) =>
+    (world.similar[ch.username] ?? []).slice(0, limit).map((u) => world.channels[u] as WorldChannel),
+  ),
+  fetchPosts: vi.fn(async (ch: { tgId: string; username: string }, opts: { limit: number }) =>
+    (world.posts[ch.username] ?? []).slice(0, opts.limit).map((p, i) => ({
+      channelTgId: ch.tgId,
+      msgId: i + 1,
+      date: now - i * 60,
+      text: p.text,
+      views: p.views,
+      forwards: 0,
+      isForward: false,
+      hasMedia: false,
+      links: [],
+    })),
+  ),
+  disconnect: vi.fn(async () => {}),
+}));
+
+vi.mock('../../src/server/llm.js', async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown>;
+  return {
+    ...actual,
+    // Jev: typed answers per post, one question per post per dimension.
+    decide: vi.fn(async (opts: { state: { posts: { id: string; text: string }[] }; questions: Record<string, unknown> }) => {
+      const answers: Record<string, unknown> = {};
+      const byId = new Map(opts.state.posts.map((p) => [p.id, p.text]));
+      for (const key of Object.keys(opts.questions)) {
+        const [, id] = key.split('_');
+        const text = byId.get(id as string) ?? '';
+        const noise = text.includes('[noise]');
+        // Scenario posts can pin Jev's answers: "[rel=0.3]" and "[sig=1.2]" (signal on the 0..3 scale).
+        const rel = text.match(/\[rel=([0-9.]+)\]/);
+        const sig = text.match(/\[sig=([0-9.]+)\]/);
+        if (key.startsWith('rel_')) answers[key] = { type: 'noul', noul: rel ? Number(rel[1]) : noise ? 0.1 : 0.92 };
+        if (key.startsWith('sig_')) answers[key] = { type: 'score', score: sig ? Number(sig[1]) : noise ? 0.2 : 2.4, confidence: 0.9 };
+        if (key.startsWith('kind_')) answers[key] = { type: 'choice', choice: noise ? 'other' : 'news', confidence: 0.9 };
+      }
+      return {
+        answers,
+        model: 'typesafe/jev-1.14',
+        usage: { inputTokens: 800, outputTokens: 60, costUsd: 0.0002 },
+      };
+    }),
+    // Chat models: a filter reply for the cheap model, a document for the writer.
+    chat: vi.fn(async (opts: { model: string; user: string }) => {
+      const usage = { inputTokens: 500, outputTokens: 200, costUsd: 0.0005 };
+      if (opts.model === 'test/filter') {
+        const ids = [...opts.user.matchAll(/"id":\s*"(p\d+)"/g)].map((m) => m[1]);
+        return {
+          model: opts.model,
+          usage,
+          text: JSON.stringify({
+            items: ids.map((id, i) => ({
+              id,
+              keep: i !== 0, // drop the first post of every batch to exercise the filter
+              gist: `Gist for ${id}`,
+              topic: 'policy',
+              importance: 4,
+            })),
+          }),
+        };
+      }
+      return {
+        model: opts.model,
+        usage,
+        text: JSON.stringify({
+          title: 'Central banks tighten and payments shift',
+          subtitle: 'A week of decisions',
+          summary: 'Three decisions landed and payment fees moved. One channel read the timing as coordinated.',
+          themes: ['rates', 'payments'],
+          sections: [
+            {
+              id: 'what_happened',
+              heading: 'What happened',
+              blocks: [
+                { type: 'paragraph', text: 'The **central bank** changed the reserve requirement.' },
+                { type: 'bullets', items: ['Reserve requirement changed', 'Card fees moved'] },
+                { type: 'quote', text: 'The decision was unanimous.', postId: 'q0' },
+              ],
+            },
+          ],
+          notable: [{ postId: 'q0', why: 'First detailed breakdown.' }],
+        }),
+      };
+    }),
+  };
+});
+
+export interface Pipeline {
+  db: typeof import('../../src/server/db.js');
+  startRun: typeof import('../../src/server/pipeline/run.js').startRun;
+  llm: typeof import('../../src/server/llm.js');
+}
+
+/** Import the pipeline after the fakes are registered. */
+export async function loadPipeline(): Promise<Pipeline> {
+  const db = await import('../../src/server/db.js');
+  const run = await import('../../src/server/pipeline/run.js');
+  const llm = await import('../../src/server/llm.js');
+  return { db, startRun: run.startRun, llm };
+}
+
+export async function waitForRun(db: Pipeline['db'], id: string, timeoutMs = 20000): Promise<RunSummary> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const run = db.getRun(id);
+    if (run && run.status !== 'running') return run;
+    if (Date.now() > deadline) throw new Error('run did not finish in time');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
