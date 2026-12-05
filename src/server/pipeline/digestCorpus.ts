@@ -1,0 +1,173 @@
+import { truncate } from '../util.js';
+import type { Usage } from '../llm.js';
+import type { ChannelRecord, LlmVerdict, PostRecord } from '../../shared/types.js';
+import type { FilterInput } from './llmFilter.js';
+import type { WriterInput, WriterPost } from './writer.js';
+
+/**
+ * Digest corpus selection: from a run's surviving posts, decide what the writer model
+ * reads. Ranks the posts, decides whether the filter model runs, keeps what it keeps (or
+ * falls back to every surviving post), and builds the writer selection and channel list.
+ * Pure computation behind two ports: it never touches the database.
+ */
+
+/** The filter model sees at most this many of the ranked surviving posts. */
+export const FILTER_INPUT_CAP = 400;
+/** Chars charged against the writer budget per post on top of its text and gist. */
+export const POST_OVERHEAD_CHARS = 160;
+
+/** Length of the mechanical gist of a post the filter model gave no verdict. */
+const MECHANICAL_GIST_CHARS = 160;
+
+export interface CorpusSettings {
+  filterStage: 'auto' | 'always' | 'never';
+  autoSkipFilterMaxChars: number;
+  maxItemsForWriter: number;
+  writerMaxInputChars: number;
+  writerPostChars: number;
+}
+
+export interface FilterCallbacks {
+  onBatch: (info: { batch: number; total: number; kept: number }) => void;
+  onBatchError: (info: { batch: number; total: number; error: string }) => void;
+}
+
+export interface FilterResult {
+  verdicts: Map<string, LlmVerdict>;
+  calls: number;
+  usage: Usage;
+}
+
+export type FilterPort = (inputs: FilterInput[], callbacks: FilterCallbacks) => Promise<FilterResult>;
+
+export interface CorpusReporter extends FilterCallbacks {
+  filterStarted(): void;
+  event(level: 'info' | 'warn', message: string, data?: Record<string, unknown>): void;
+}
+
+export interface CorpusPorts {
+  filter: FilterPort;
+  reporter: CorpusReporter;
+}
+
+export interface CorpusInput {
+  /** Surviving posts in `listPosts` order; any `llm` field on them is ignored. */
+  posts: PostRecord[];
+  channels: ChannelRecord[];
+  settings: CorpusSettings;
+}
+
+export interface StoredVerdict {
+  channelTgId: string;
+  msgId: number;
+  verdict: LlmVerdict;
+}
+
+export interface CorpusOutput {
+  corpus: PostRecord[];
+  selection: WriterPost[];
+  channels: WriterInput['channels'];
+  filterUsed: boolean;
+  calls: number;
+  usage: Usage;
+  /** Every verdict the filter port returned, in surviving-post order. */
+  verdicts: StoredVerdict[];
+}
+
+const NO_USAGE: Usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+
+function postKey(p: PostRecord): string {
+  return `${p.channelTgId}:${p.msgId}`;
+}
+
+function rank(p: PostRecord): number {
+  return 0.55 * (p.jev?.signal ?? 0) + 0.45 * (p.jev?.relevance ?? 0);
+}
+
+export async function selectDigestCorpus(input: CorpusInput, ports: CorpusPorts): Promise<CorpusOutput> {
+  const { settings, channels } = input;
+  const { reporter } = ports;
+  const survivors: PostRecord[] = input.posts.map((p) => ({ ...p, llm: null }));
+  survivors.sort((a, b) => rank(b) - rank(a) || b.views - a.views);
+
+  let corpus = survivors;
+  let filterUsed = false;
+  let calls = 0;
+  let usage = NO_USAGE;
+  const verdicts: StoredVerdict[] = [];
+
+  const corpusChars = survivors.reduce((sum, p) => sum + p.text.length, 0);
+  const skipFilter =
+    settings.filterStage === 'never' || (settings.filterStage === 'auto' && corpusChars <= settings.autoSkipFilterMaxChars);
+
+  if (skipFilter) {
+    reporter.event(
+      'info',
+      settings.filterStage === 'never'
+        ? 'LLM filter disabled by configuration — the writer model reads the posts directly.'
+        : `Corpus is small (${corpusChars.toLocaleString('en-US')} chars) — skipping the filter model, the writer reads the posts directly.`,
+      { chars: corpusChars, skipped: true },
+    );
+  } else {
+    reporter.filterStarted();
+    const inputs: FilterInput[] = survivors.slice(0, FILTER_INPUT_CAP).map((p) => ({
+      key: postKey(p),
+      channel: p.channelTitle ?? p.channelTgId,
+      text: p.text,
+      views: p.views,
+      signal: p.jev?.signal ?? 0,
+      relevance: p.jev?.relevance ?? 0,
+    }));
+    const outcome = await ports.filter(inputs, { onBatch: reporter.onBatch, onBatchError: reporter.onBatchError });
+    filterUsed = true;
+    calls = outcome.calls;
+    usage = outcome.usage;
+
+    const kept: PostRecord[] = [];
+    for (const post of survivors) {
+      const verdict = outcome.verdicts.get(postKey(post));
+      if (!verdict) continue;
+      verdicts.push({ channelTgId: post.channelTgId, msgId: post.msgId, verdict });
+      if (verdict.keep) kept.push({ ...post, llm: verdict });
+    }
+    if (kept.length === 0) {
+      reporter.event('warn', 'The filter model kept nothing — falling back to the Jev-approved posts.');
+    } else {
+      corpus = kept;
+      kept.sort((a, b) => (b.llm?.importance ?? 0) - (a.llm?.importance ?? 0) || rank(b) - rank(a));
+    }
+  }
+
+  const selection: WriterPost[] = [];
+  let budget = settings.writerMaxInputChars;
+  for (const post of corpus) {
+    if (selection.length >= settings.maxItemsForWriter) break;
+    const text = truncate(post.text, settings.writerPostChars);
+    const cost = text.length + (post.llm?.gist?.length ?? 0) + POST_OVERHEAD_CHARS;
+    if (budget - cost < 0 && selection.length > 0) break;
+    budget -= cost;
+    const derived = 1 + Math.round(4 * rank(post));
+    selection.push({
+      key: postKey(post),
+      channel: post.channelTitle ?? post.channelTgId,
+      username: post.channelUsername ?? null,
+      date: post.date,
+      views: post.views,
+      importance: post.llm?.importance ?? derived,
+      gist: post.llm?.gist ?? truncate(post.text.replace(/\s+/g, ' '), MECHANICAL_GIST_CHARS),
+      text,
+    });
+  }
+
+  return {
+    corpus,
+    selection,
+    channels: channels
+      .filter((c) => c.status !== 'queued' && c.status !== 'failed')
+      .map((c) => ({ title: c.title, username: c.username, participants: c.participants })),
+    filterUsed,
+    calls,
+    usage,
+    verdicts,
+  };
+}

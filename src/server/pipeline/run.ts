@@ -4,11 +4,12 @@ import { publish } from '../events.js';
 import * as tg from '../telegram.js';
 import { Prefilter } from './prefilter.js';
 import { judgeLevel, type GateChannel, type GateResult } from './expansionGate.js';
-import { classifyWithJev, type JevInput, type JevTopic } from './jev.js';
-import { filterWithLlm, type FilterInput } from './llmFilter.js';
-import { writeDigest, type WriterPost } from './writer.js';
+import { classifyWithJev, topicForProject, type JevInput, type JevTopic } from './jev.js';
+import { selectDigestCorpus } from './digestCorpus.js';
+import { filterWithLlm } from './llmFilter.js';
+import { writeDigest } from './writer.js';
 import { renderDigestHtml, type SourceInfo } from './renderer.js';
-import { errorMessage, formatUsd, sleep, truncate } from '../util.js';
+import { errorMessage, formatUsd, sleep } from '../util.js';
 import type { Project } from '../db.js';
 import type { ChannelRecord, Id, JevVerdict, PostRecord, RunPhase, RunStats } from '../../shared/types.js';
 
@@ -88,13 +89,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
   };
   const cancelled = () => cancelledRuns.has(runId);
 
-  const topic: JevTopic = {
-    topic:
-      project.brief.topicStatement?.trim() ||
-      project.brief.description?.trim() ||
-      `Posts from the Telegram bubble "${project.name}"`,
-    exclusions: (project.brief.exclusions ?? []).filter(Boolean).join('; '),
-  };
+  const topic: JevTopic = topicForProject(project);
 
   let joins = 0;
   /** Channels whose posts have been read. */
@@ -330,90 +325,40 @@ async function execute(runId: Id, project: Project): Promise<void> {
         'No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml.',
       );
     }
-    const rank = (p: PostRecord) => 0.55 * (p.jev?.signal ?? 0) + 0.45 * (p.jev?.relevance ?? 0);
-    survivors.sort((a, b) => rank(b) - rank(a) || b.views - a.views);
 
-    // ---------------------------------------------------------- cheap LLM filter
-    let corpus = survivors;
-    const corpusChars = survivors.reduce((sum, p) => sum + p.text.length, 0);
-    const skipFilter =
-      cfg.llm.filterStage === 'never' ||
-      (cfg.llm.filterStage === 'auto' && corpusChars <= cfg.llm.autoSkipFilterMaxChars);
-
-    if (skipFilter) {
-      emit(
-        'llm',
-        'info',
-        cfg.llm.filterStage === 'never'
-          ? 'LLM filter disabled by configuration — the writer model reads the posts directly.'
-          : `Corpus is small (${corpusChars.toLocaleString('en-US')} chars) — skipping the filter model, the writer reads the posts directly.`,
-        { chars: corpusChars, skipped: true },
-      );
-    } else {
-      setPhase('llm_filter');
-      const inputs: FilterInput[] = survivors.slice(0, 400).map((p) => ({
-        key: postKey(p.channelTgId, p.msgId),
-        channel: p.channelTitle ?? p.channelTgId,
-        text: p.text,
-        views: p.views,
-        signal: p.jev?.signal ?? 0,
-        relevance: p.jev?.relevance ?? 0,
-      }));
-      const outcome = await filterWithLlm(inputs, topic, {
-        reasoningEffort: settings.reasoningEffort,
-        onBatch: ({ batch, total, kept }) =>
-          emit('llm', 'info', `Filter batch ${batch}/${total}: ${kept} kept`, { batch, total, kept }),
-        onBatchError: ({ batch, total, error }) =>
-          emit('llm', 'warn', `Filter batch ${batch}/${total} failed: ${error}`, { batch, total }),
-      });
-      stats.cost.chatCalls += outcome.calls;
-      stats.cost.chatInputTokens += outcome.usage.inputTokens;
-      stats.cost.chatOutputTokens += outcome.usage.outputTokens;
-      stats.cost.chatCostUsd += outcome.usage.costUsd;
+    // ---------------------------------------------------------- digest corpus
+    const selected = await selectDigestCorpus(
+      { posts: survivors, channels: db.listChannels(runId), settings: { ...cfg.llm, ...cfg.digest } },
+      {
+        filter: (inputs, callbacks) =>
+          filterWithLlm(inputs, topic, { reasoningEffort: settings.reasoningEffort, ...callbacks }),
+        reporter: {
+          filterStarted: () => setPhase('llm_filter'),
+          event: (level, message, data) => emit('llm', level, message, data),
+          onBatch: ({ batch, total, kept }) =>
+            emit('llm', 'info', `Filter batch ${batch}/${total}: ${kept} kept`, { batch, total, kept }),
+          onBatchError: ({ batch, total, error }) =>
+            emit('llm', 'warn', `Filter batch ${batch}/${total} failed: ${error}`, { batch, total }),
+        },
+      },
+    );
+    if (selected.filterUsed) {
+      stats.cost.chatCalls += selected.calls;
+      stats.cost.chatInputTokens += selected.usage.inputTokens;
+      stats.cost.chatOutputTokens += selected.usage.outputTokens;
+      stats.cost.chatCostUsd += selected.usage.costUsd;
       stats.cost.totalUsd = stats.cost.jevCostUsd + stats.cost.chatCostUsd;
       stats.llmFilterUsed = true;
-
-      const kept: PostRecord[] = [];
-      for (const post of survivors) {
-        const verdict = outcome.verdicts.get(postKey(post.channelTgId, post.msgId));
-        if (!verdict) continue;
-        db.setLlmVerdict(runId, post.channelTgId, post.msgId, verdict);
-        if (verdict.keep) kept.push({ ...post, llm: verdict });
+      for (const { channelTgId, msgId, verdict } of selected.verdicts) {
+        db.setLlmVerdict(runId, channelTgId, msgId, verdict);
       }
-      if (kept.length === 0) {
-        emit('llm', 'warn', 'The filter model kept nothing — falling back to the Jev-approved posts.');
-      } else {
-        corpus = kept;
-        kept.sort((a, b) => (b.llm?.importance ?? 0) - (a.llm?.importance ?? 0) || rank(b) - rank(a));
-      }
-      stats.funnel.postsAfterLlm = corpus.length;
-      persist();
     }
-    if (!stats.llmFilterUsed) stats.funnel.postsAfterLlm = corpus.length;
+    stats.funnel.postsAfterLlm = selected.corpus.length;
+    if (selected.filterUsed) persist();
 
     // ---------------------------------------------------------- writer
     setPhase('write');
-    const channels = db.listChannels(runId).filter((c) => c.status !== 'queued' && c.status !== 'failed');
-    const writerPosts: WriterPost[] = [];
-    let budget = cfg.llm.writerMaxInputChars;
-    for (const post of corpus) {
-      if (writerPosts.length >= cfg.digest.maxItemsForWriter) break;
-      const text = truncate(post.text, cfg.digest.writerPostChars);
-      const cost = text.length + (post.llm?.gist?.length ?? 0) + 160;
-      if (budget - cost < 0 && writerPosts.length > 0) break;
-      budget -= cost;
-      const derived = 1 + Math.round(4 * rank(post));
-      writerPosts.push({
-        key: postKey(post.channelTgId, post.msgId),
-        channel: post.channelTitle ?? post.channelTgId,
-        username: post.channelUsername ?? null,
-        date: post.date,
-        views: post.views,
-        importance: post.llm?.importance ?? derived,
-        gist: post.llm?.gist ?? truncate(post.text.replace(/\s+/g, ' '), 160),
-        text,
-      });
-    }
+    const { selection: writerPosts, channels } = selected;
 
     const windowTo = new Date();
     const windowFrom = new Date(sinceUnix * 1000);
@@ -426,7 +371,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
       language: settings.language || cfg.digest.language,
       windowFrom: windowFrom.toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
       windowTo: windowTo.toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
-      channels: channels.map((c) => ({ title: c.title, username: c.username, participants: c.participants })),
+      channels,
       posts: writerPosts,
     });
     stats.cost.chatCalls += 1;
