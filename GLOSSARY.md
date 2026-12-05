@@ -6,6 +6,22 @@ Digestgram writes digests of a Telegram channel bubble by walking Telegram's sim
 
 ### The walk
 
+**Bubble**:
+The channels a project is about, reached from its seeds by following Telegram's similar channels.
+_Avoid_: graph, network
+
+**Seed**:
+A channel the project names as a starting point of the walk.
+_Avoid_: root, start channel
+
+**Walk**:
+A run's breadth-first reading of the bubble, level by level, from the seeds down to the project's depth.
+_Avoid_: crawl, BFS
+
+**Similar channels**:
+The channels Telegram recommends for a channel.
+_Avoid_: recommendations, neighbours
+
 **Level**:
 The channels whose posts are read at one depth of the walk; the expansion gate judges them together.
 _Avoid_: hop, layer, ring
@@ -41,6 +57,14 @@ _Avoid_: scoring window
 **Gated out**:
 A channel that failed the expansion gate: too few surviving posts, or a channel score below the threshold.
 _Avoid_: using it for a channel that passed the gate but was not expanded (that is Expansion refused)
+
+**Expanded**:
+A channel that passed the expansion gate and whose similar channels the walk fetched.
+_Avoid_: joined (requesting similar channels does not always join the channel)
+
+**Join cap**:
+The most channels a run may expand. Despite its name it counts expansions, not the channels actually joined (see issue #4).
+_Avoid_: join limit
 
 **Expansion refused**:
 A channel that passed the expansion gate but that the walk could not or would not expand, such as one with no public username, one met after the join cap was reached, or one whose similar channels could not be fetched.
