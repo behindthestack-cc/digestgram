@@ -36,6 +36,9 @@ const createSchema = z.object({
   }),
 });
 
+// Each top-level field optional (not nullable); no top-level default, so `{}` parses to `{}`.
+const patchSchema = createSchema.partial();
+
 // ------------------------------------------------------------------ rows
 
 function rowToProject(row: Row): Project {
@@ -104,8 +107,8 @@ export function listProjects(): ProjectSummary[] {
   return rows.map((r) => ({ ...rowToProject(r), runCount: Number(r.run_count ?? 0), digestCount: Number(r.digest_count ?? 0) }));
 }
 
-/** Unvalidated update; exported only for the patch route until it validates. */
-export function updateProject(id: Id, patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>>): Project | null {
+/** Unvalidated update, private: patchProject is the only caller. */
+function updateProject(id: Id, patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>>): Project | null {
   const current = getProject(id);
   if (!current) return null;
   const next = { ...current, ...patch };
@@ -123,6 +126,21 @@ export function updateProject(id: Id, patch: Partial<Pick<Project, 'name' | 'bri
       id,
     );
   return getProject(id);
+}
+
+export type PatchProjectResult =
+  | { ok: true; project: Project }
+  | { ok: false; error: string }
+  | { ok: false; notFound: true };
+
+/** Existence first, then validates `body` against the patch schema; each field present replaces the stored value whole (ADR 0001). */
+export function patchProject(id: Id, body: unknown): PatchProjectResult {
+  if (!getProject(id)) return { ok: false, notFound: true };
+  const parsed = patchSchema.safeParse(body);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid project' };
+  const project = updateProject(id, parsed.data);
+  if (!project) return { ok: false, notFound: true };
+  return { ok: true, project };
 }
 
 export function deleteProject(id: Id): void {

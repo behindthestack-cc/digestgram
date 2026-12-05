@@ -7,7 +7,7 @@ import { replay, subscribe } from './events.js';
 import { listModels, verifyKey } from './llm.js';
 import { buildBrief, generateQuestionnaire, suggestSeeds } from './planner.js';
 import { cancelRun, startRun } from './pipeline/run.js';
-import { createProjectFrom } from './projects.js';
+import { createProjectFrom, patchProject } from './projects.js';
 import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } from './secrets.js';
 import * as tg from './telegram.js';
 import { errorMessage } from './util.js';
@@ -262,16 +262,10 @@ export function buildApp(): FastifyInstance {
   });
 
   app.patch('/api/projects/:id', async (req, reply) => {
-    const id = (req.params as { id: Id }).id;
-    const body = req.body as Record<string, unknown>;
-    const patch: Record<string, unknown> = {};
-    if (typeof body.name === 'string') patch.name = body.name;
-    if (body.brief) patch.brief = body.brief;
-    if (body.seeds) patch.seeds = body.seeds;
-    if (body.settings) patch.settings = body.settings;
-    const project = db.updateProject(id, patch);
-    if (!project) return fail(reply, 'Project not found.', 404);
-    return reply.send({ project });
+    const result = patchProject((req.params as { id: Id }).id, req.body);
+    if (result.ok) return reply.send({ project: result.project });
+    if ('notFound' in result) return fail(reply, 'Project not found.', 404);
+    return fail(reply, result.error, 400);
   });
 
   app.delete('/api/projects/:id', async (req, reply) => {
