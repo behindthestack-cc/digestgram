@@ -1,6 +1,6 @@
 /**
  * Writes the golden oracle files in tests/golden/ (the expansion gate) and tests/golden/digest-corpus/
- * (digest corpus selection) by running both golden tests in capture mode.
+ * (digest corpus selection) and tests/golden/digest-corpus-run/ (its run stats and events) by running the golden tests in capture mode.
  *
  *   npx tsx scripts/capture-golden.ts
  *
@@ -9,7 +9,7 @@
  */
 import { spawnSync } from 'node:child_process';
 
-const result = spawnSync('npx', ['vitest', 'run', 'tests/run.golden.test.ts', 'tests/digestCorpus.golden.test.ts'], {
+const result = spawnSync('npx', ['vitest', 'run', 'tests/run.golden.test.ts', 'tests/digestCorpus.golden.test.ts', 'tests/digestCorpus.run.golden.test.ts'], {
   stdio: 'inherit',
   env: { ...process.env, CAPTURE_GOLDEN: '1' },
 });
