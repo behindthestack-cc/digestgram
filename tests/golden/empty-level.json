@@ -1,0 +1,314 @@
+{
+  "run": {
+    "status": "failed",
+    "phase": "failed",
+    "error": "No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml.",
+    "digestId": null,
+    "stats": {
+      "funnel": {
+        "channelsDiscovered": 2,
+        "channelsFetched": 2,
+        "channelsExpanded": 0,
+        "channelsGatedOut": 2,
+        "postsFetched": 2,
+        "postsAfterPrefilter": 0,
+        "postsAfterJev": 0,
+        "postsAfterLlm": 0,
+        "postsInDigest": 0
+      },
+      "cost": {
+        "jevCalls": 0,
+        "jevInputTokens": 0,
+        "jevCostUsd": 0,
+        "chatCalls": 0,
+        "chatInputTokens": 0,
+        "chatOutputTokens": 0,
+        "chatCostUsd": 0,
+        "totalUsd": 0
+      },
+      "depthReached": 0,
+      "startedAt": "<time>",
+      "finishedAt": "<time>",
+      "durationMs": "<time>",
+      "llmFilterUsed": false,
+      "models": {
+        "planner": "minimax/minimax-m4",
+        "filter": "test/filter",
+        "writer": "test/writer",
+        "jev": "typesafe/jev-1.14"
+      }
+    }
+  },
+  "channels": [
+    {
+      "tgId": "50",
+      "username": "void",
+      "title": "Void",
+      "about": "Void is a channel about finance.",
+      "participants": 50000,
+      "depth": 0,
+      "discoveredVia": null,
+      "status": "gated_out",
+      "score": 0,
+      "reason": "score 0 below 0",
+      "stats": {
+        "postsFetched": 2,
+        "postsAfterPrefilter": 0,
+        "postsAfterJev": 0,
+        "meanRelevance": 0,
+        "meanSignal": 0,
+        "keptRatio": 0
+      }
+    },
+    {
+      "tgId": "51",
+      "username": "silent",
+      "title": "Silent",
+      "about": "Silent is a channel about finance.",
+      "participants": 50000,
+      "depth": 0,
+      "discoveredVia": null,
+      "status": "gated_out",
+      "score": 0,
+      "reason": "score 0 below 0",
+      "stats": {
+        "postsFetched": 0,
+        "postsAfterPrefilter": 0,
+        "postsAfterJev": 0,
+        "meanRelevance": 0,
+        "meanSignal": 0,
+        "keptRatio": 0
+      }
+    }
+  ],
+  "events": [
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Resolving seed channels",
+      "data": {
+        "phase": "resolve_seeds"
+      }
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "Void — queued",
+      "data": {
+        "tgId": "50",
+        "title": "Void",
+        "username": "void",
+        "depth": 0,
+        "status": "queued",
+        "score": null,
+        "reason": null,
+        "stats": {
+          "postsFetched": 0,
+          "postsAfterPrefilter": 0,
+          "postsAfterJev": 0,
+          "meanRelevance": 0,
+          "meanSignal": 0,
+          "keptRatio": 0
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "Silent — queued",
+      "data": {
+        "tgId": "51",
+        "title": "Silent",
+        "username": "silent",
+        "depth": 0,
+        "status": "queued",
+        "score": null,
+        "reason": null,
+        "stats": {
+          "postsFetched": 0,
+          "postsAfterPrefilter": 0,
+          "postsAfterJev": 0,
+          "meanRelevance": 0,
+          "meanSignal": 0,
+          "keptRatio": 0
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Walking the bubble",
+      "data": {
+        "phase": "crawl"
+      }
+    },
+    {
+      "type": "log",
+      "level": "info",
+      "message": "Depth 0: 2 channel(s) to read."
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "Void — fetched",
+      "data": {
+        "tgId": "50",
+        "title": "Void",
+        "username": "void",
+        "depth": 0,
+        "status": "fetched",
+        "score": null,
+        "reason": null,
+        "stats": {
+          "postsFetched": 2,
+          "postsAfterPrefilter": 0,
+          "postsAfterJev": 0,
+          "meanRelevance": 0,
+          "meanSignal": 0,
+          "keptRatio": 0
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "posts",
+      "level": "info",
+      "message": "Void: 2 posts, 0 after prefilter",
+      "data": {
+        "tgId": "50",
+        "title": "Void",
+        "fetched": 2,
+        "kept": 0
+      }
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "Silent — fetched",
+      "data": {
+        "tgId": "51",
+        "title": "Silent",
+        "username": "silent",
+        "depth": 0,
+        "status": "fetched",
+        "score": null,
+        "reason": null,
+        "stats": {
+          "postsFetched": 0,
+          "postsAfterPrefilter": 0,
+          "postsAfterJev": 0,
+          "meanRelevance": 0,
+          "meanSignal": 0,
+          "keptRatio": 0
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "posts",
+      "level": "info",
+      "message": "Silent: 0 posts, 0 after prefilter",
+      "data": {
+        "tgId": "51",
+        "title": "Silent",
+        "fetched": 0,
+        "kept": 0
+      }
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "Void — gated_out",
+      "data": {
+        "tgId": "50",
+        "title": "Void",
+        "username": "void",
+        "depth": 0,
+        "status": "gated_out",
+        "score": 0,
+        "reason": "score 0 below 0",
+        "stats": {
+          "postsFetched": 2,
+          "postsAfterPrefilter": 0,
+          "postsAfterJev": 0,
+          "meanRelevance": 0,
+          "meanSignal": 0,
+          "keptRatio": 0
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "Silent — gated_out",
+      "data": {
+        "tgId": "51",
+        "title": "Silent",
+        "username": "silent",
+        "depth": 0,
+        "status": "gated_out",
+        "score": 0,
+        "reason": "score 0 below 0",
+        "stats": {
+          "postsFetched": 0,
+          "postsAfterPrefilter": 0,
+          "postsAfterJev": 0,
+          "meanRelevance": 0,
+          "meanSignal": 0,
+          "keptRatio": 0
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "error",
+      "level": "error",
+      "message": "No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml."
+    },
+    {
+      "type": "error",
+      "level": "error",
+      "message": "No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml.",
+      "data": {
+        "digestId": null,
+        "stats": {
+          "funnel": {
+            "channelsDiscovered": 2,
+            "channelsFetched": 2,
+            "channelsExpanded": 0,
+            "channelsGatedOut": 2,
+            "postsFetched": 2,
+            "postsAfterPrefilter": 0,
+            "postsAfterJev": 0,
+            "postsAfterLlm": 0,
+            "postsInDigest": 0
+          },
+          "cost": {
+            "jevCalls": 0,
+            "jevInputTokens": 0,
+            "jevCostUsd": 0,
+            "chatCalls": 0,
+            "chatInputTokens": 0,
+            "chatOutputTokens": 0,
+            "chatCostUsd": 0,
+            "totalUsd": 0
+          },
+          "depthReached": 0,
+          "startedAt": "<time>",
+          "finishedAt": "<time>",
+          "durationMs": "<time>",
+          "llmFilterUsed": false,
+          "models": {
+            "planner": "minimax/minimax-m4",
+            "filter": "test/filter",
+            "writer": "test/writer",
+            "jev": "typesafe/jev-1.14"
+          }
+        }
+      }
+    }
+  ]
+}
