@@ -7,6 +7,7 @@ import { replay, subscribe } from './events.js';
 import { listModels, verifyKey } from './llm.js';
 import { buildBrief, generateQuestionnaire, suggestSeeds } from './planner.js';
 import { cancelRun, startRun } from './pipeline/run.js';
+import { createProjectFrom } from './projects.js';
 import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } from './secrets.js';
 import * as tg from './telegram.js';
 import { errorMessage } from './util.js';
@@ -245,41 +246,9 @@ export function buildApp(): FastifyInstance {
   app.get('/api/projects', async (_req, reply) => reply.send({ projects: db.listProjects() }));
 
   app.post('/api/projects', async (req, reply) => {
-    const schema = z.object({
-      name: z.string().trim().min(2).max(120),
-      brief: z.object({
-        description: z.string().default(''),
-        answers: z
-          .array(z.object({ questionId: z.string(), question: z.string(), answer: z.string() }))
-          .default([]),
-        keywords: z.array(z.string()).default([]),
-        topicStatement: z.string().default(''),
-        exclusions: z.array(z.string()).default([]),
-      }),
-      seeds: z
-        .array(
-          z.object({
-            tgId: z.string(),
-            username: z.string().nullable(),
-            title: z.string(),
-            participants: z.number().nullable().default(null),
-          }),
-        )
-        .min(1, 'Pick at least one seed channel.'),
-      settings: z.object({
-        depth: z.number().int().min(0).max(4),
-        lookbackHours: z.number().int().min(1).max(24 * 90),
-        postsPerChannel: z.number().int().min(10).max(400),
-        maxChannelsTotal: z.number().int().min(1).max(300),
-        maxSimilarPerChannel: z.number().int().min(1).max(50),
-        language: z.string().default('auto'),
-        reasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
-      }),
-    });
-    const parsed = schema.safeParse(req.body);
-    if (!parsed.success) return fail(reply, parsed.error.issues[0]?.message ?? 'Invalid project');
-    const project = db.createProject(parsed.data);
-    return reply.code(201).send({ project });
+    const result = createProjectFrom(req.body);
+    if (!result.ok) return fail(reply, result.error);
+    return reply.code(201).send({ project: result.project });
   });
 
   app.get('/api/projects/:id', async (req, reply) => {
