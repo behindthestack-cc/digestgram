@@ -9,8 +9,7 @@ import type {
   JevVerdict,
   LlmVerdict,
   PostRecord,
-  ProjectBrief,
-  ProjectSettings,
+  Project,
   RunEvent,
   RunPhase,
   RunStats,
@@ -20,6 +19,8 @@ import type {
 import { getDb, json, newId, nowIso, type Row } from './sqlite.js';
 
 export { getDb, newId, nowIso };
+export { createProject, deleteProject, getProject, listProjects, updateProject } from './projects.js';
+export type { Project };
 
 // ------------------------------------------------------------------ settings
 
@@ -39,96 +40,6 @@ export function setSetting(key: string, value: string | null): void {
        ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     )
     .run(key, value);
-}
-
-// ------------------------------------------------------------------ projects
-
-export interface Project {
-  id: Id;
-  name: string;
-  brief: ProjectBrief;
-  seeds: { tgId: string; username: string | null; title: string; participants: number | null }[];
-  settings: ProjectSettings;
-  createdAt: string;
-  updatedAt: string;
-}
-
-function rowToProject(row: Row): Project {
-  return {
-    id: row.id as string,
-    name: row.name as string,
-    brief: json<ProjectBrief>(row.brief_json, {
-      description: '',
-      answers: [],
-      keywords: [],
-      topicStatement: '',
-      exclusions: [],
-    }),
-    seeds: json(row.seeds_json, []),
-    settings: json<ProjectSettings>(row.settings_json, {
-      depth: 1,
-      lookbackHours: 72,
-      postsPerChannel: 100,
-      maxChannelsTotal: 60,
-      maxSimilarPerChannel: 12,
-      language: 'auto',
-    }),
-    createdAt: row.created_at as string,
-    updatedAt: row.updated_at as string,
-  };
-}
-
-export function createProject(p: Omit<Project, 'id' | 'createdAt' | 'updatedAt'>): Project {
-  const id = newId('prj');
-  const ts = nowIso();
-  getDb()
-    .prepare(
-      `INSERT INTO projects (id, name, brief_json, seeds_json, settings_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(id, p.name, JSON.stringify(p.brief), JSON.stringify(p.seeds), JSON.stringify(p.settings), ts, ts);
-  return getProject(id)!;
-}
-
-export function getProject(id: Id): Project | null {
-  const row = getDb().prepare('SELECT * FROM projects WHERE id = ?').get(id) as Row | undefined;
-  return row ? rowToProject(row) : null;
-}
-
-export function listProjects(): (Project & { runCount: number; digestCount: number })[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT p.*,
-              (SELECT COUNT(*) FROM runs r WHERE r.project_id = p.id) AS run_count,
-              (SELECT COUNT(*) FROM digests d WHERE d.project_id = p.id) AS digest_count
-       FROM projects p ORDER BY p.created_at DESC`,
-    )
-    .all() as Row[];
-  return rows.map((r) => ({ ...rowToProject(r), runCount: Number(r.run_count ?? 0), digestCount: Number(r.digest_count ?? 0) }));
-}
-
-export function updateProject(id: Id, patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>>): Project | null {
-  const current = getProject(id);
-  if (!current) return null;
-  const next = { ...current, ...patch };
-  getDb()
-    .prepare(
-      `UPDATE projects SET name = ?, brief_json = ?, seeds_json = ?, settings_json = ?, updated_at = ?
-       WHERE id = ?`,
-    )
-    .run(
-      next.name,
-      JSON.stringify(next.brief),
-      JSON.stringify(next.seeds),
-      JSON.stringify(next.settings),
-      nowIso(),
-      id,
-    );
-  return getProject(id);
-}
-
-export function deleteProject(id: Id): void {
-  getDb().prepare('DELETE FROM projects WHERE id = ?').run(id);
 }
 
 // ------------------------------------------------------------------ runs

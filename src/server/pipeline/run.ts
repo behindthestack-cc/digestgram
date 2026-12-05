@@ -10,7 +10,7 @@ import { writeDigest } from './writer.js';
 import { cancelRun, createRun, openRunLedger } from './runLedger.js';
 import { renderDigestHtml, type SourceInfo } from './renderer.js';
 import { errorMessage, formatUtc, sleep } from '../util.js';
-import type { Project } from '../db.js';
+import type { Project } from '../../shared/types.js';
 import type { Id, PostRecord } from '../../shared/types.js';
 
 export { cancelRun };
