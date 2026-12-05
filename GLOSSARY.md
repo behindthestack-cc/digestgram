@@ -84,6 +84,10 @@ _Avoid_: posts in digest (the writer may not cite all of them)
 Rebuilding a stored run's writer selection from its stored filter verdicts, without crawling or calling the filter model again.
 _Avoid_: rerun, re-crawl
 
+**Repair round**:
+The writer's second request, which tells the model why its first answer was rejected.
+_Avoid_: retry (the gateway retries empty answers and failed requests on its own, without telling the model anything), repair attempt
+
 ### The run
 
 **Funnel**:
