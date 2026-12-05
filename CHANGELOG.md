@@ -6,7 +6,9 @@ change or a new feature is a minor bump and a fix-only release is a patch bump; 
 "Versions and upgrading" in the README. Breaking changes get their own "Breaking" section with the
 manual steps.
 
-## [0.2.0]
+## [Unreleased]
+
+## [0.2.0] - 2026-12-05
 
 Spec: [#32](https://github.com/behindthestack-cc/digestgram/issues/32), semantic versioning.
 
@@ -21,6 +23,10 @@ Spec: [#32](https://github.com/behindthestack-cc/digestgram/issues/32), semantic
 
 - The Telegram client reports the app's real version as its `appVersion` instead of a hardcoded `0.1.0`.
 
-## [0.1.0]
+## [0.1.0] - 2026-12-05
 
 Initial prototype.
+
+[Unreleased]: https://github.com/behindthestack-cc/digestgram/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/behindthestack-cc/digestgram/releases/tag/v0.1.0
