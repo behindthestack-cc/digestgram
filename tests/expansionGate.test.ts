@@ -4,7 +4,10 @@ import type { JevVerdict } from '../src/shared/types.js';
 
 const DEFAULTS: GateConfig = { expandMinKeptPosts: 2, expandMinChannelScore: 0.35, gateSamplePosts: 30 };
 
-function v(relevance: number, signal: number, keep = true): JevVerdict {
+/** Thresholds at 0: every channel with posts at a classified level passes. */
+const OPEN_GATE = { expandMinKeptPosts: 0, expandMinChannelScore: 0 } satisfies Partial<GateConfig>;
+
+function verdict(relevance: number, signal: number, keep = true): JevVerdict {
   return { relevance, signal, kind: null, keep, reason: null };
 }
 
@@ -28,7 +31,7 @@ describe('judgeLevel', () => {
   describe('score branch', () => {
     it('expands a channel with enough surviving posts and a high enough score', () => {
       // 0.5*0.8 + 0.3*0.6 + 0.2*min(1, 2/4) = 0.4 + 0.18 + 0.1
-      const r = judgeOne(channel('a', [v(0.8, 0.6), v(0.8, 0.6)]));
+      const r = judgeOne(channel('a', [verdict(0.8, 0.6), verdict(0.8, 0.6)]));
       expect(r).toEqual({
         tgId: 'a',
         expand: true,
@@ -44,52 +47,52 @@ describe('judgeLevel', () => {
       });
     });
 
-    it('refuses with a score reason when the kept count passes but the score is too low', () => {
+    it('is gated out with a score reason when the surviving-post count passes but the score is too low', () => {
       // 0.5*0.1 + 0.3*0.1 + 0.2*0.5 = 0.18
-      const r = judgeOne(channel('a', [v(0.1, 0.1), v(0.1, 0.1)]), { expandMinKeptPosts: 2 });
+      const r = judgeOne(channel('a', [verdict(0.1, 0.1), verdict(0.1, 0.1)]), { expandMinKeptPosts: 2 });
       expect(r.expand).toBe(false);
       expect(r.score).toBe(0.18);
       if (!r.expand) expect(r.reason).toBe('score 0.18 below 0.35');
     });
 
-    it('saturates the kept-count term at 1', () => {
+    it('saturates the surviving-post term at 1', () => {
       // 0.5*1 + 0.3*1 + 0.2*1
-      expect(judgeOne(channel('a', [v(1, 1), v(1, 1), v(1, 1), v(1, 1), v(1, 1)])).score).toBe(1);
+      expect(judgeOne(channel('a', [verdict(1, 1), verdict(1, 1), verdict(1, 1), verdict(1, 1), verdict(1, 1)])).score).toBe(1);
     });
   });
 
-  describe('kept-count boundary (expandMinKeptPosts, inclusive)', () => {
-    const three = (kept: number) =>
-      channel('a', [v(0.9, 0.9, kept > 0), v(0.9, 0.9, kept > 1), v(0.9, 0.9, kept > 2), v(0.9, 0.9, kept > 3)]);
+  describe('surviving-post boundary (expandMinKeptPosts, inclusive)', () => {
+    const withSurvivors = (surviving: number) =>
+      channel('a', [verdict(0.9, 0.9, surviving > 0), verdict(0.9, 0.9, surviving > 1), verdict(0.9, 0.9, surviving > 2), verdict(0.9, 0.9, surviving > 3)]);
 
-    it('refuses below the threshold with the surviving-post reason', () => {
-      const r = judgeOne(three(2), { expandMinKeptPosts: 3, expandMinChannelScore: 0 });
+    it('is gated out below the threshold with the surviving-post reason', () => {
+      const r = judgeOne(withSurvivors(2), { ...OPEN_GATE, expandMinKeptPosts: 3 });
       expect(r.expand).toBe(false);
       if (!r.expand) expect(r.reason).toBe('only 2 surviving post(s), needs 3');
     });
 
     it('expands exactly at the threshold', () => {
-      expect(judgeOne(three(3), { expandMinKeptPosts: 3, expandMinChannelScore: 0 }).expand).toBe(true);
+      expect(judgeOne(withSurvivors(3), { ...OPEN_GATE, expandMinKeptPosts: 3 }).expand).toBe(true);
     });
 
     it('expands above the threshold', () => {
-      expect(judgeOne(three(4), { expandMinKeptPosts: 3, expandMinChannelScore: 0 }).expand).toBe(true);
+      expect(judgeOne(withSurvivors(4), { ...OPEN_GATE, expandMinKeptPosts: 3 }).expand).toBe(true);
     });
 
-    it('prefers the kept-count reason when both checks fail', () => {
-      const r = judgeOne(channel('a', [v(0, 0, true)]), { expandMinKeptPosts: 5, expandMinChannelScore: 0.9 });
+    it('prefers the surviving-post reason when both checks fail', () => {
+      const r = judgeOne(channel('a', [verdict(0, 0, true)]), { expandMinKeptPosts: 5, expandMinChannelScore: 0.9 });
       if (!r.expand) expect(r.reason).toBe('only 1 surviving post(s), needs 5');
     });
   });
 
   describe('score boundary (expandMinChannelScore, inclusive)', () => {
-    const c = () => channel('a', [v(0.1, 0.1), v(0.1, 0.1)]); // score 0.18
+    const c = () => channel('a', [verdict(0.1, 0.1), verdict(0.1, 0.1)]); // score 0.18
 
     it('expands when the score equals the threshold', () => {
       expect(judgeOne(c(), { expandMinChannelScore: 0.18 }).expand).toBe(true);
     });
 
-    it('refuses just below the score', () => {
+    it('is gated out just below the score', () => {
       const r = judgeOne(c(), { expandMinChannelScore: 0.181 });
       expect(r.expand).toBe(false);
       if (!r.expand) expect(r.reason).toBe('score 0.18 below 0.181');
@@ -97,34 +100,34 @@ describe('judgeLevel', () => {
   });
 
   describe('gate sample', () => {
-    // 4 verdicts, 3 kept. Sample of 2 sees rel 1 and 0.5, sig 0.5 and 0.5.
-    const posts = () => [v(1, 0.5, true), v(0.5, 0.5, false), v(0, 0, true), v(0, 0, true)];
+    // 4 verdicts, 3 surviving. Sample of 2 sees rel 1 and 0.5, sig 0.5 and 0.5.
+    const posts = () => [verdict(1, 0.5, true), verdict(0.5, 0.5, false), verdict(0, 0, true), verdict(0, 0, true)];
 
     it('averages over the first gateSamplePosts verdicts, dropped posts included', () => {
-      const r = judgeOne(channel('a', posts()), { gateSamplePosts: 2, expandMinKeptPosts: 0, expandMinChannelScore: 0 });
+      const r = judgeOne(channel('a', posts()), { ...OPEN_GATE, gateSamplePosts: 2 });
       expect(r.stats.meanRelevance).toBe(0.75);
       expect(r.stats.meanSignal).toBe(0.5);
     });
 
     it('counts surviving posts over all verdicts, not only the sample', () => {
-      const r = judgeOne(channel('a', posts()), { gateSamplePosts: 2, expandMinKeptPosts: 0, expandMinChannelScore: 0 });
+      const r = judgeOne(channel('a', posts()), { ...OPEN_GATE, gateSamplePosts: 2 });
       expect(r.stats.postsAfterJev).toBe(3);
     });
 
     it('uses every verdict when the sample is larger than the verdict list', () => {
-      const r = judgeOne(channel('a', posts()), { gateSamplePosts: 100, expandMinKeptPosts: 0, expandMinChannelScore: 0 });
+      const r = judgeOne(channel('a', posts()), { ...OPEN_GATE, gateSamplePosts: 100 });
       expect(r.stats.meanRelevance).toBe(0.375);
       expect(r.stats.meanSignal).toBe(0.25);
     });
 
     it.each([0, -5])('treats a sample size of %i as 1', (size) => {
-      const r = judgeOne(channel('a', posts()), { gateSamplePosts: size, expandMinKeptPosts: 0, expandMinChannelScore: 0 });
+      const r = judgeOne(channel('a', posts()), { ...OPEN_GATE, gateSamplePosts: size });
       expect(r.stats.meanRelevance).toBe(1);
       expect(r.stats.meanSignal).toBe(0.5);
     });
 
     it('sums the means in verdict order', () => {
-      const r = judgeOne(channel('a', [v(0.1, 0.2), v(0.2, 0.4), v(0.7, 0.9)]), { expandMinKeptPosts: 0, expandMinChannelScore: 0 });
+      const r = judgeOne(channel('a', [verdict(0.1, 0.2), verdict(0.2, 0.4), verdict(0.7, 0.9)]), OPEN_GATE);
       expect(r.stats.meanRelevance).toBe((0.1 + 0.2 + 0.7) / 3);
       expect(r.stats.meanSignal).toBe((0.2 + 0.4 + 0.9) / 3);
     });
@@ -132,15 +135,12 @@ describe('judgeLevel', () => {
 
   describe('keptRatio', () => {
     it('is surviving posts over posts fetched', () => {
-      const r = judgeOne(channel('a', [v(0.5, 0.5), v(0.5, 0.5), v(0.5, 0.5, false)], { postsFetched: 4 }), {
-        expandMinKeptPosts: 0,
-        expandMinChannelScore: 0,
-      });
+      const r = judgeOne(channel('a', [verdict(0.5, 0.5), verdict(0.5, 0.5), verdict(0.5, 0.5, false)], { postsFetched: 4 }), OPEN_GATE);
       expect(r.stats.keptRatio).toBe(0.5);
     });
 
     it('is 0 when nothing was fetched', () => {
-      const r = judgeOne(channel('a', [v(0.5, 0.5)], { postsFetched: 0 }), { expandMinKeptPosts: 0, expandMinChannelScore: 0 });
+      const r = judgeOne(channel('a', [verdict(0.5, 0.5)], { postsFetched: 0 }), OPEN_GATE);
       expect(r.stats.keptRatio).toBe(0);
     });
   });
@@ -151,7 +151,7 @@ describe('judgeLevel', () => {
       channel('b', [], { postsFetched: 0, postsAfterPrefilter: 0 }),
     ];
 
-    it('refuses every channel with zeroed Jev stats under default thresholds', () => {
+    it('gates out every channel with zeroed Jev stats under default thresholds', () => {
       const results = judgeLevel(empty(), DEFAULTS);
       expect(results).toEqual([
         {
@@ -171,8 +171,8 @@ describe('judgeLevel', () => {
       ]);
     });
 
-    it('still refuses with both thresholds at 0', () => {
-      const results = judgeLevel(empty(), { expandMinKeptPosts: 0, expandMinChannelScore: 0, gateSamplePosts: 30 });
+    it('still gates out with both thresholds at 0', () => {
+      const results = judgeLevel(empty(), { ...OPEN_GATE, gateSamplePosts: 30 });
       expect(results.map((r) => r.expand)).toEqual([false, false]);
       for (const r of results) {
         expect(r.score).toBe(0);
@@ -187,11 +187,11 @@ describe('judgeLevel', () => {
 
   describe('channel with no verdicts at a non-empty level', () => {
     const level = () => [
-      channel('a', [v(0.9, 0.9), v(0.9, 0.9)]),
+      channel('a', [verdict(0.9, 0.9), verdict(0.9, 0.9)]),
       channel('b', [], { postsFetched: 5, postsAfterPrefilter: 3 }),
     ];
 
-    it('keeps zero means and is refused under default thresholds', () => {
+    it('keeps zero means and is gated out under default thresholds', () => {
       const [, b] = judgeLevel(level(), DEFAULTS);
       expect(b).toEqual({
         tgId: 'b',
@@ -203,7 +203,7 @@ describe('judgeLevel', () => {
     });
 
     it('passes the gate with thresholds at 0, since only an empty level is special', () => {
-      const [a, b] = judgeLevel(level(), { expandMinKeptPosts: 0, expandMinChannelScore: 0, gateSamplePosts: 30 });
+      const [a, b] = judgeLevel(level(), { ...OPEN_GATE, gateSamplePosts: 30 });
       expect(a?.expand).toBe(true);
       expect(b?.expand).toBe(true);
     });
@@ -212,7 +212,7 @@ describe('judgeLevel', () => {
   describe('contract', () => {
     it('returns one result per input channel in input order', () => {
       const results = judgeLevel(
-        [channel('c', [v(0.9, 0.9), v(0.9, 0.9)]), channel('a', [v(0, 0)]), channel('b', [v(0.9, 0.9), v(0.9, 0.9)])],
+        [channel('c', [verdict(0.9, 0.9), verdict(0.9, 0.9)]), channel('a', [verdict(0, 0)]), channel('b', [verdict(0.9, 0.9), verdict(0.9, 0.9)])],
         DEFAULTS,
       );
       expect(results.map((r) => r.tgId)).toEqual(['c', 'a', 'b']);
@@ -220,7 +220,7 @@ describe('judgeLevel', () => {
     });
 
     it('returns fresh stats and does not mutate the input', () => {
-      const input = [channel('a', [v(0.9, 0.9), v(0.4, 0.2, false)], { postsFetched: 3 })];
+      const input = [channel('a', [verdict(0.9, 0.9), verdict(0.4, 0.2, false)], { postsFetched: 3 })];
       const before = JSON.parse(JSON.stringify(input));
       const first = judgeLevel(input, DEFAULTS);
       expect(input).toEqual(before);

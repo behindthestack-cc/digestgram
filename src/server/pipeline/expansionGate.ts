@@ -22,15 +22,15 @@ export type GateResult =
  * Channel score in 0..1: how relevant and how signal-rich its posts are, with a
  * saturation term so a channel that only posted twice cannot score like a busy one.
  */
-function scoreChannel(stats: ChannelStats, minKept: number): number {
-  const saturation = Math.min(1, stats.postsAfterJev / Math.max(1, minKept * 2));
+function scoreChannel(stats: ChannelStats, minSurviving: number): number {
+  const saturation = Math.min(1, stats.postsAfterJev / Math.max(1, minSurviving * 2));
   return Math.round((0.5 * stats.meanRelevance + 0.3 * stats.meanSignal + 0.2 * saturation) * 1000) / 1000;
 }
 
 /**
  * The expansion gate: decide, for every channel read at one level, whether the walk
  * may ask Telegram for its similar channels. Depth-free and pure; results come back
- * in input order. A level where no post passed the prefilter refuses every channel.
+ * in input order. A level where no post passed the prefilter gates out every channel.
  */
 export function judgeLevel(channels: GateChannel[], gate: GateConfig): GateResult[] {
   const levelClassified = channels.some((c) => c.postsAfterPrefilter > 0);
