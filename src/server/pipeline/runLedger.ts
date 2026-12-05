@@ -1,0 +1,247 @@
+import * as db from '../db.js';
+import { publish } from '../events.js';
+import { formatUsd } from '../util.js';
+import type { Usage } from '../llm.js';
+import type { GateResult } from './expansionGate.js';
+import type { ChannelRecord, Id, RunEvent, RunPhase, RunStats } from '../../shared/types.js';
+
+/**
+ * The run ledger: the run's observable record (stats, channel rows, event
+ * stream, terminal state). One ledger per run. The run orchestrator reports to
+ * it and reads the stats only through the read-only `stats` view.
+ */
+
+/** A channel as the ledger needs to record it. */
+export interface LedgerNode {
+  channel: {
+    tgId: string;
+    username: string | null;
+    title: string;
+    about: string | null;
+    participants: number | null;
+  };
+  depth: number;
+  discoveredVia: string | null;
+}
+
+type DeepReadonly<T> = { readonly [K in keyof T]: DeepReadonly<T[K]> };
+export type RunStatsView = DeepReadonly<RunStats>;
+
+/** A gate result that kept the channel from expanding (it carries a reason). */
+export type GateOutcome = Extract<GateResult, { expand: false }>;
+/** What the ledger stores of any gate result. */
+export type GateScore = Pick<GateResult, 'score' | 'stats'>;
+
+const PHASE_LABEL: Record<RunPhase, string> = {
+  queued: 'Queued',
+  resolve_seeds: 'Resolving seed channels',
+  crawl: 'Walking the bubble',
+  jev: 'Classifying posts with Jev',
+  llm_filter: 'Filtering with a language model',
+  write: 'Writing the digest',
+  render: 'Rendering the document',
+  done: 'Done',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+};
+
+/** The terminal event each end status publishes. */
+const END_EVENT: Record<
+  'done' | 'failed' | 'cancelled',
+  { type: RunEvent['type']; level: RunEvent['level']; message: (stats: RunStats, error: string | null) => string }
+> = {
+  done: {
+    type: 'done',
+    level: 'success',
+    message: (stats) => `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
+  },
+  failed: { type: 'error', level: 'error', message: (_stats, error) => error ?? 'Run failed' },
+  cancelled: { type: 'error', level: 'warn', message: () => 'Run cancelled' },
+};
+
+const cancelRequests = new Set<Id>();
+
+/** Record a cancel request for a run. */
+export function cancelRun(runId: Id): void {
+  cancelRequests.add(runId);
+}
+
+/** Create the run row with its initial stats (empty stats plus the models). */
+export function createRun(projectId: Id, models: RunStats['models']): Id {
+  const stats = db.emptyStats();
+  stats.models = models;
+  return db.createRun(projectId, stats);
+}
+
+export interface RunLedger {
+  /** Read-only live view of the stats the ledger mutates. */
+  readonly stats: RunStatsView;
+  phase(p: RunPhase): void;
+
+  discovered(node: LedgerNode): void;
+  read(node: LedgerNode, counts: { postsFetched: number; postsAfterPrefilter: number }): void;
+  readFailed(node: LedgerNode, reason: string): void;
+  gatedOut(node: LedgerNode, gate: GateOutcome): void;
+  /** Stored as `gated_out` but not counted as gated out in the funnel. */
+  expansionRefused(node: LedgerNode, gate: GateScore, reason: string): void;
+  expanded(node: LedgerNode, gate: GateScore): void;
+  judgedAtLastLevel(node: LedgerNode, gate: GateScore): void;
+
+  /** Writes `depthReached` (keeps the deepest). */
+  levelStarted(depth: number): void;
+  /** Adds to `funnel.postsAfterJev`. */
+  survived(n: number): void;
+  /** Sets `funnel.postsAfterLlm` and `llmFilterUsed`. */
+  digestCorpusSelected(n: number, opts: { filterModelRan: boolean }): void;
+  /** Sets `funnel.postsInDigest`. */
+  writerSelection(n: number): void;
+
+  chargeJev(calls: number, usage: Usage): void;
+  chargeChat(calls: number, usage: Usage): void;
+
+  event(type: RunEvent['type'], level: RunEvent['level'], message: string, data?: Record<string, unknown>): void;
+  checkpoint(): void;
+  cancelRequested(): boolean;
+
+  done(digestId: Id): void;
+  fail(message: string): void;
+  cancelled(): void;
+  release(): void;
+}
+
+/** Open the ledger of an existing run; the duration clock starts now. */
+export function openRunLedger(runId: Id): RunLedger {
+  const stats: RunStats = db.getRun(runId)?.stats ?? db.emptyStats();
+  const startedAt = Date.now();
+
+  const emit: RunLedger['event'] = (type, level, message, data) => publish(runId, { type, level, message, data });
+
+  const saveChannel = (node: LedgerNode, patch: Partial<ChannelRecord> & { status: ChannelRecord['status'] }) => {
+    const record: ChannelRecord = {
+      tgId: node.channel.tgId,
+      username: node.channel.username,
+      title: node.channel.title,
+      about: node.channel.about,
+      participants: node.channel.participants,
+      depth: node.depth,
+      discoveredVia: node.discoveredVia,
+      status: patch.status,
+      score: patch.score ?? null,
+      reason: patch.reason ?? null,
+      stats: patch.stats ?? db.emptyChannelStats(),
+    };
+    db.upsertChannel(runId, record);
+    emit('channel', 'info', `${record.title} — ${record.status}`, {
+      tgId: record.tgId,
+      title: record.title,
+      username: record.username,
+      depth: record.depth,
+      status: record.status,
+      score: record.score,
+      reason: record.reason,
+      stats: record.stats,
+      participants: record.participants,
+    });
+  };
+
+  const finish = (status: 'done' | 'failed' | 'cancelled', digestId: Id | null, error: string | null = null): void => {
+    stats.finishedAt = new Date().toISOString();
+    stats.durationMs = Date.now() - startedAt;
+    db.updateRun(runId, { status, phase: status, stats, error, digestId });
+    const end = END_EVENT[status];
+    publish(runId, {
+      type: end.type,
+      level: end.level,
+      message: end.message(stats, error),
+      data: { digestId, stats },
+    });
+  };
+
+  return {
+    stats,
+    phase(p) {
+      db.updateRun(runId, { phase: p });
+      emit('phase', 'info', PHASE_LABEL[p], { phase: p });
+    },
+
+    discovered(node) {
+      stats.funnel.channelsDiscovered++;
+      saveChannel(node, { status: 'queued' });
+    },
+    read(node, counts) {
+      const channelStats = db.emptyChannelStats();
+      channelStats.postsFetched = counts.postsFetched;
+      channelStats.postsAfterPrefilter = counts.postsAfterPrefilter;
+      stats.funnel.postsFetched += counts.postsFetched;
+      stats.funnel.postsAfterPrefilter += counts.postsAfterPrefilter;
+      stats.funnel.channelsFetched++;
+      saveChannel(node, { status: 'fetched', stats: channelStats });
+    },
+    readFailed(node, reason) {
+      saveChannel(node, { status: 'failed', reason });
+    },
+    gatedOut(node, gate) {
+      stats.funnel.channelsGatedOut++;
+      saveChannel(node, { status: 'gated_out', score: gate.score, stats: gate.stats, reason: gate.reason });
+    },
+    expansionRefused(node, gate, reason) {
+      saveChannel(node, { status: 'gated_out', score: gate.score, stats: gate.stats, reason });
+    },
+    expanded(node, gate) {
+      stats.funnel.channelsExpanded++;
+      saveChannel(node, { status: 'expanded', score: gate.score, stats: gate.stats });
+    },
+    judgedAtLastLevel(node, gate) {
+      saveChannel(node, { status: 'fetched', score: gate.score, stats: gate.stats });
+    },
+
+    levelStarted(depth) {
+      stats.depthReached = Math.max(stats.depthReached, depth);
+    },
+    survived(n) {
+      stats.funnel.postsAfterJev += n;
+    },
+    digestCorpusSelected(n, { filterModelRan }) {
+      if (filterModelRan) stats.llmFilterUsed = true;
+      stats.funnel.postsAfterLlm = n;
+    },
+    writerSelection(n) {
+      stats.funnel.postsInDigest = n;
+    },
+
+    chargeJev(calls, usage) {
+      stats.cost.jevCalls += calls;
+      stats.cost.jevInputTokens += usage.inputTokens;
+      stats.cost.jevCostUsd += usage.costUsd;
+      stats.cost.totalUsd = stats.cost.jevCostUsd + stats.cost.chatCostUsd;
+    },
+    chargeChat(calls, usage) {
+      stats.cost.chatCalls += calls;
+      stats.cost.chatInputTokens += usage.inputTokens;
+      stats.cost.chatOutputTokens += usage.outputTokens;
+      stats.cost.chatCostUsd += usage.costUsd;
+      stats.cost.totalUsd = stats.cost.jevCostUsd + stats.cost.chatCostUsd;
+    },
+
+    event: emit,
+    checkpoint() {
+      db.updateRun(runId, { stats });
+    },
+    cancelRequested: () => cancelRequests.has(runId),
+
+    done(digestId) {
+      emit('cost', 'info', `Total cost ${formatUsd(stats.cost.totalUsd)}`, { cost: stats.cost });
+      finish('done', digestId);
+    },
+    fail(message) {
+      emit('error', 'error', message);
+      finish('failed', null, message);
+    },
+    cancelled() {
+      finish('cancelled', null);
+    },
+    release() {
+      cancelRequests.delete(runId);
+    },
+  };
+}
