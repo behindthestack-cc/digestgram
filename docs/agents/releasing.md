@@ -20,7 +20,9 @@ A change is breaking only if an existing **install** needs a manual step afterwa
 
 Add the entry to `CHANGELOG.md` (Keep a Changelog format) before bumping, in its own commit or in the spec's last commit:
 
-- A `## [X.Y.Z]` heading and a link to the spec issue (for a standalone fix, the issue it closes).
+- While the work is in progress, entries go under `## [Unreleased]`. When releasing, move them under a new `## [X.Y.Z] - YYYY-MM-DD` heading (the release date) and leave `## [Unreleased]` empty above it.
+- A link to the spec issue (for a standalone fix, the issue it closes).
+- Update the link references at the bottom of the file: point `[Unreleased]` at `compare/vX.Y.Z...HEAD` and add `[X.Y.Z]: .../compare/v<previous>...vX.Y.Z`.
 - `Added`, `Changed`, `Fixed` lists as needed.
 - When the release has a breaking change, a `### Breaking` section with the manual upgrade steps, in the order the person must do them.
 

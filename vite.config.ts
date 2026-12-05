@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { configDefaults } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
@@ -12,6 +13,9 @@ export default defineConfig({
   root: '.',
   // Client render tests run in node (no jsdom): same automatic JSX runtime as the tsconfigs.
   esbuild: { jsx: 'automatic' },
+  // Agent worktrees under .claude/ hold copies of the tests; keep them out of the main checkout's run.
+  // Spread, because vitest bundles its own vite types, so `test` is not a known key of this defineConfig.
+  ...{ test: { exclude: [...configDefaults.exclude, '.claude/**'] } },
   build: {
     outDir: 'dist/client',
     emptyOutDir: true,
