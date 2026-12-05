@@ -160,11 +160,13 @@ src/server/
     llmFilter.ts          stage 3
     expansionGate.ts      the expansion gate: judgeLevel decides which channels get expanded
     digestCorpus.ts       digest corpus selection: selectDigestCorpus, behind a filter port and a reporter
+    walk.ts               the walk: walkBubble reads a bubble level by level behind a three-operation Telegram port
+    mtprotoTelegram.ts    the MTProto adapter for that port, a thin layer over telegram.ts
     writer.ts             stage 4
     renderer.ts           document → HTML
     replay.ts             replayWriterInput: a stored run's writer input, for the diagnostic scripts
     runLedger.ts          the run ledger: the run's stats, channel rows, event stream and terminal state; run.ts reports to it
-    run.ts                orchestrator
+    run.ts                orchestrator: lookback, walk, digest corpus, writer, render and store
 src/client/               React UI (setup wizard, project wizard, live run, digest reader)
 tests/                    unit tests + a full pipeline integration test with mocks
   fixtures/               the shared bubble fixture and its Telegram and model fakes
