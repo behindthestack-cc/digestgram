@@ -15,3 +15,7 @@ The five default triage labels: `needs-triage`, `needs-info`, `ready-for-agent`,
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Releasing
+
+One version in `package.json`, a `CHANGELOG.md` entry per release, tags `vX.Y.Z` and GitHub releases. See `docs/agents/releasing.md`.

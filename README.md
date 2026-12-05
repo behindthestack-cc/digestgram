@@ -143,15 +143,24 @@ The writer dominates. On the same 55-post corpus, `reasoningEffort: minimal` wro
 digest in 62 s for $0.017 versus 115 s for $0.041 at `low` — roughly 2× faster and 2.4×
 cheaper, at the price of a slightly thinner synthesis.
 
+## Versions and upgrading
+
+The app version lives in `package.json` (`version`) and is the one source of truth: it is printed in the startup line, shown in the footer of the navigation sidebar on every page (`GET /api/version` feeds it), used as the Telegram client's `appVersion`, and stamped on every new run and digest (the digest sidebar shows it next to the models and the cost; older runs and digests carry no stamp). Releases are tagged `vX.Y.Z` and published on GitHub with the notes from [`CHANGELOG.md`](CHANGELOG.md), which lists what changed in each version.
+
+Digestgram is on the 0.x line: a breaking change or a new feature is a minor bump, a fix-only release is a patch bump, and 1.0 comes once the data directory is settled. A **breaking change** is one after which an existing install needs a manual step before it works again: its data directory (SQLite database, Telegram session, stored settings), the `config/config.yaml` keys or the `.env` variables. Changes to the UI, the HTTP API (`/api/*`) and the digests written by new runs are never breaking (see `GLOSSARY.md`). Breaking changes are listed under a "Breaking" heading in the changelog, with the manual steps. A version bump never changes your stored data by itself.
+
+The release procedure for agents is in [`docs/agents/releasing.md`](docs/agents/releasing.md).
+
 ## Project layout
 
 ```
 config/config.yaml        all tunables
 src/server/
-  api.ts                  HTTP API (Fastify) + SSE run events
+  api.ts                  HTTP API (Fastify) + SSE run events; GET /api/version answers { version }
   config.ts, secrets.ts   YAML + env, secret resolution
   sqlite.ts               the SQLite connection: getDb, schema migration, json, newId, nowIso, Row
   projects.ts             the project: the one schema for create and patch (patch derived), createProjectFrom, patchProject (validated, return a result), trusted createProject, reads, deleteProject, row mapping with fallbacks; the update is private
+  version.ts              appVersion(): package.json's version, resolved from the module's own file (also right in the Docker image); startupLine(host, port)
   db.ts                   SQLite queries; re-exports getDb, newId, nowIso and the project functions
   telegram.ts             MTProto: auth, search, join, similar channels, posts
   llm.ts                  OpenRouter chat + decisions clients
@@ -170,7 +179,9 @@ src/server/
     replay.ts             replayWriterInput: a stored run's writer input, for the diagnostic scripts
     runLedger.ts          the run ledger: the run's stats, channel rows, event stream and terminal state; run.ts reports to it
     run.ts                orchestrator: lookback, walk, digest corpus, writer, render and store
-src/client/               React UI (setup wizard, project wizard, live run, digest reader)
+src/client/               React UI (setup wizard, project wizard, live run, digest reader); AppVersion.tsx is the navigation sidebar's version footer, DigestVersion.tsx the digest sidebar's version row
+CHANGELOG.md              what changed in each release (Keep a Changelog)
+docs/agents/releasing.md  the release procedure for agents
 tests/                    unit tests + a full pipeline integration test with mocks
   fixtures/               the shared bubble fixture and its Telegram and model fakes, memoryBubble.ts (the in-memory bubble for the walk's unit tests)
   helpers/                shared test helpers (runLedgerOracle.ts: the run ledger oracle's scenarios and normalisation; walkOracle.ts: the walk oracle's scenarios and recorder; structuredChatOracle.ts: the structured chat oracle's fetch recorder, reply builders, console capture and normalisation)
@@ -181,7 +192,7 @@ scripts/                  probe and replay diagnostics, capture-golden.ts (captu
 ## Tests
 
 ```bash
-npm test          # 353 tests
+npm test          # 364 tests
 npm run typecheck
 ```
 
@@ -193,6 +204,8 @@ responses and asserts the walk, the gate, the funnel, the cost ledger and the st
 `tests/projects.test.ts` and `tests/projects.routes.test.ts` are the project oracle, captured from the code before the project module was extracted and never edited since; they reach the code only through the database facade (`src/server/db.ts`) and HTTP. `tests/projects.test.ts` runs on a temporary SQLite and pins the fallbacks for a brief, settings or seeds column that is empty or does not parse (an empty brief, depth 1 / 72 hours / 100 posts / 60 channels / 12 similar / language `auto`, no seeds, and a parsable partial object read back as stored), the list's `runCount` and `digestCount`, the `createProject` and `getProject` round trip, and the delete cascade (runs, digests and the channel, edge, post and event rows of the runs). `tests/projects.routes.test.ts` drives `buildApp()` with `app.inject` on a temporary database and config and pins `POST /api/projects` (the 201 body and its defaults, and the 400 `{ error }` and exact message for each refusal), both GETs with the 404, `DELETE`, and the valid-body `PATCH` cases (a full `settings`, `name`, `brief` or `seeds` read back through GET, an unknown id answers 404), including the byte-identical check: a project created in the wizard's shape, then the full-settings PATCH the Project page sends, with the exact response body and the exact stored `settings_json` string. Generated ids and timestamps are checked by shape, never by value.
 
 `tests/projects.patch.test.ts` pins the validated `PATCH /api/projects/:id` through `buildApp()` and `app.inject` on a temporary database and config. The rule (ADR 0001): each of `name`, `brief`, `seeds` and `settings` that is sent is validated as on create and replaces the stored value whole, with no deep merge; a field sent as `null`, partial settings, `seeds: []`, an out-of-range value, and a null, string, array or missing body are a 400 `{ error }` with the zod message and leave the row unchanged; an unknown id is a 404 whatever the body; `{}` is a 200 that only bumps `updatedAt`; and the six accepted changes to stored values (trimmed name, defaulted brief fields, stripped unknown keys, `null` participants, language `auto`, schema key order).
+
+The version work (spec #32) adds these tests. `tests/version.test.ts` covers `appVersion()` (it returns `package.json`'s version whatever the working directory) and the startup line (version, host and port). `tests/telegram.options.test.ts` checks that the Telegram client options report the app version and keep the device model. `tests/api.test.ts` covers `GET /api/version`. `tests/versionStamp.old-rows.test.ts` reads run and digest rows stored without `appVersion` through the temporary SQLite and checks the field is absent and the rest unchanged; `tests/run.integration.test.ts` asserts that a new run and its digest are stored with the real version. The golden oracles replace the version with a placeholder, so a version bump never needs a recapture. `tests/appVersion.render.test.tsx` and `tests/digestVersion.render.test.tsx` are the first client render tests: they render the sidebar footer and the digest sidebar's version row with `react-dom/server` in node (no jsdom), including the absent-version cases (nothing rendered, no placeholder).
 
 ## Live smoke probe
 
