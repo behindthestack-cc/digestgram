@@ -4,14 +4,15 @@
  *
  *   npx tsx scripts/capture-golden.ts
  *
- * and tests/golden/run-ledger/ (the run row phase by phase, cancel requests, failures).
+ * and tests/golden/run-ledger/ (the run row phase by phase, cancel requests, failures)
+ * and tests/golden/walk/ (the walk's Telegram call log, posts, verdicts and edges).
  *
  * Run it only on purpose, against code whose behaviour is the one to pin. `npm test` and CI
  * never set CAPTURE_GOLDEN.
  */
 import { spawnSync } from 'node:child_process';
 
-const result = spawnSync('npx', ['vitest', 'run', 'tests/run.golden.test.ts', 'tests/digestCorpus.golden.test.ts', 'tests/digestCorpus.run.golden.test.ts', 'tests/run.ledger.golden.test.ts', 'tests/run.ledger.render.golden.test.ts'], {
+const result = spawnSync('npx', ['vitest', 'run', 'tests/run.golden.test.ts', 'tests/digestCorpus.golden.test.ts', 'tests/digestCorpus.run.golden.test.ts', 'tests/run.ledger.golden.test.ts', 'tests/run.ledger.render.golden.test.ts', 'tests/walk.golden.test.ts'], {
   stdio: 'inherit',
   env: { ...process.env, CAPTURE_GOLDEN: '1' },
 });
