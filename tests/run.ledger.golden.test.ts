@@ -102,4 +102,16 @@ describe('run ledger golden oracle', () => {
     }) as never);
     restores.push(() => chat.mockImplementation(original as never));
   });
+
+  // Not one of the cancel or failure scenarios: the similar-channels call for beta throws, so its
+  // expansion is refused. It is stored as gated_out but is not counted as gated out in the funnel.
+  scenario('expansion-refused', [], async () => {
+    const similar = (await tg()).similarChannels;
+    const original = similar.getMockImplementation() as (ch: { username: string }, limit: number) => unknown;
+    similar.mockImplementation((async (ch: { username: string }, limit: number) => {
+      if (ch.username === 'beta') throw new Error('similar channels unavailable on purpose');
+      return original(ch, limit);
+    }) as never);
+    restores.push(() => similar.mockImplementation(original as never));
+  });
 });
