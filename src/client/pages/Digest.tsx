@@ -3,6 +3,7 @@ import { Download, ExternalLink, Printer, Trash2, ArrowLeft } from 'lucide-react
 import { api } from '../api';
 import { navigate } from '../App';
 import { Button, Callout, Card, CardHeader, InlineList, SectionTitle, Spinner, formatDateTime, formatNumber, formatUsd } from '../ui';
+import { DigestVersion } from '../DigestVersion';
 import type { Digest } from '../../shared/types';
 
 export function DigestPage({ id }: { id: string }) {
@@ -152,6 +153,7 @@ export function DigestPage({ id }: { id: string }) {
                 <SectionTitle>Cost</SectionTitle>
                 <p className="font-medium text-ink tabular-nums">{formatUsd(m.costUsd)}</p>
               </div>
+              <DigestVersion version={m.appVersion} />
               {digest.doc.themes.length > 0 ? (
                 <div>
                   <SectionTitle>Themes</SectionTitle>
