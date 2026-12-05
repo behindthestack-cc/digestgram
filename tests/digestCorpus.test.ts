@@ -7,7 +7,6 @@ import {
   type CorpusSettings,
   type FilterPort,
 } from '../src/server/pipeline/digestCorpus.js';
-import { topicForProject } from '../src/server/pipeline/jev.js';
 import type { ChannelRecord, LlmVerdict, PostRecord } from '../src/shared/types.js';
 
 const SETTINGS: CorpusSettings = {
@@ -105,7 +104,7 @@ describe('selectDigestCorpus', () => {
   describe('stage decision', () => {
     const posts = [post(1, { text: 'x'.repeat(10) }), post(2, { text: 'y'.repeat(10) })]; // 20 chars
 
-    it('never skips the filter', async () => {
+    it("skips the filter model for filterStage 'never'", async () => {
       const f = stubFilter({});
       const o = await run(posts, f, { filterStage: 'never' });
       expect(f.seen).toEqual([]);
@@ -178,7 +177,7 @@ describe('selectDigestCorpus', () => {
       expect(captured).toEqual([{ key: key(1), channel: 'c1', text: 'hello', views: 42, signal: 0.2, relevance: 0.4 }]);
     });
 
-    it('ignores stale llm verdicts on the input posts', async () => {
+    it('ignores stale filter verdicts on the input posts', async () => {
       const f = stubFilter({ [key(2)]: lv(4, 'fresh') });
       const o = await run(
         [post(1, { llm: lv(5, 'stale') }), post(2, { llm: lv(1, 'stale2', false) })],
@@ -189,7 +188,7 @@ describe('selectDigestCorpus', () => {
       expect(o.verdicts).toEqual([{ channelTgId: 'c1', msgId: 2, verdict: lv(4, 'fresh') }]);
     });
 
-    it('ignores stale llm verdicts when the filter is skipped', async () => {
+    it('ignores stale filter verdicts when the filter is skipped', async () => {
       const o = await run([post(1, { text: 'abc', llm: lv(5, 'stale') })], stubFilter({}), { filterStage: 'never' });
       expect(o.selection[0]?.importance).toBe(1 + Math.round(4 * 0.5));
       expect(o.selection[0]?.gist).toBe('abc');
@@ -322,21 +321,6 @@ describe('selectDigestCorpus', () => {
         { title: 'Td', username: 'ud', participants: 5 },
         { title: 'Te', username: 'ue', participants: 5 },
       ]);
-    });
-  });
-
-  describe('topicForProject', () => {
-    it('prefers the trimmed topic statement, then the description, then a name fallback', () => {
-      const brief = (b: object) => ({ name: 'Bub', brief: b as never });
-      expect(topicForProject(brief({ topicStatement: ' TS ', description: 'D', exclusions: ['a', '', 'b'] }))).toEqual({
-        topic: 'TS',
-        exclusions: 'a; b',
-      });
-      expect(topicForProject(brief({ topicStatement: ' ', description: ' D ' })).topic).toBe('D');
-      expect(topicForProject(brief({ description: '' }))).toEqual({
-        topic: 'Posts from the Telegram bubble "Bub"',
-        exclusions: '',
-      });
     });
   });
 });

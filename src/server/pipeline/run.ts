@@ -5,11 +5,11 @@ import * as tg from '../telegram.js';
 import { Prefilter } from './prefilter.js';
 import { judgeLevel, type GateChannel, type GateResult } from './expansionGate.js';
 import { classifyWithJev, topicForProject, type JevInput, type JevTopic } from './jev.js';
-import { NO_SURVIVORS_MESSAGE, selectDigestCorpus } from './digestCorpus.js';
+import { NO_SURVIVORS_MESSAGE, corpusSettings, postKey, selectDigestCorpus } from './digestCorpus.js';
 import { filterWithLlm } from './llmFilter.js';
 import { writeDigest } from './writer.js';
 import { renderDigestHtml, type SourceInfo } from './renderer.js';
-import { errorMessage, formatUsd, sleep } from '../util.js';
+import { errorMessage, formatUsd, formatUtc, sleep } from '../util.js';
 import type { Project } from '../db.js';
 import type { ChannelRecord, Id, JevVerdict, PostRecord, RunPhase, RunStats } from '../../shared/types.js';
 
@@ -36,10 +36,6 @@ const cancelledRuns = new Set<Id>();
 
 export function cancelRun(runId: Id): void {
   cancelledRuns.add(runId);
-}
-
-function postKey(channelTgId: string, msgId: number): string {
-  return `${channelTgId}:${msgId}`;
 }
 
 export interface StartRunResult {
@@ -180,7 +176,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
           db.setPrefilterVerdict(runId, post.channelTgId, post.msgId, verdict.keep ? 'keep' : 'drop', verdict.reason);
           if (!verdict.keep) continue;
           kept++;
-          const key = postKey(post.channelTgId, post.msgId);
+          const key = postKey(post);
           jevInputs.push({ key, channel: node.channel.title, text: post.text });
         }
 
@@ -326,7 +322,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
 
     // ---------------------------------------------------------- digest corpus
     const selected = await selectDigestCorpus(
-      { posts: survivors, channels: db.listChannels(runId), settings: { ...cfg.llm, ...cfg.digest } },
+      { posts: survivors, channels: db.listChannels(runId), settings: corpusSettings(cfg) },
       {
         filter: (inputs, callbacks) =>
           filterWithLlm(inputs, topic, { reasoningEffort: settings.reasoningEffort, ...callbacks }),
@@ -367,8 +363,8 @@ async function execute(runId: Id, project: Project): Promise<void> {
       topic: topic.topic,
       exclusions: topic.exclusions,
       language: settings.language || cfg.digest.language,
-      windowFrom: windowFrom.toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
-      windowTo: windowTo.toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
+      windowFrom: formatUtc(windowFrom),
+      windowTo: formatUtc(windowTo),
       channels,
       posts: writerPosts,
     });
@@ -390,7 +386,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
     const allPosts = db.listPosts(runId, { limit: 6000 });
     const sources = new Map<string, SourceInfo>();
     for (const post of allPosts) {
-      sources.set(postKey(post.channelTgId, post.msgId), {
+      sources.set(postKey(post), {
         url: post.url,
         channel: post.channelTitle ?? post.channelTgId,
         username: post.channelUsername ?? null,
@@ -403,8 +399,8 @@ async function execute(runId: Id, project: Project): Promise<void> {
     const meta = {
       projectName: project.name,
       topicStatement: topic.topic,
-      windowFrom: windowFrom.toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
-      windowTo: windowTo.toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
+      windowFrom: formatUtc(windowFrom),
+      windowTo: formatUtc(windowTo),
       channelsCount: stats.funnel.channelsFetched,
       postsConsidered: stats.funnel.postsFetched,
       postsInDigest: writerPosts.length,
@@ -414,7 +410,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
         jev: cfg.jev.enabled ? cfg.jev.model : null,
       },
       costUsd: stats.cost.totalUsd,
-      generatedAt: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
+      generatedAt: formatUtc(new Date()),
       depth: stats.depthReached,
     };
 

@@ -49,3 +49,8 @@ export function errorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   return String(err);
 }
+
+/** `YYYY-MM-DD HH:MM UTC`, the format of the run's window and generation stamps. */
+export function formatUtc(d: Date): string {
+  return d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+}

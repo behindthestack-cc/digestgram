@@ -5,6 +5,7 @@
  * Usage: npx tsx scripts/verify-writer.ts <runId> [effort]
  */
 import 'dotenv/config';
+import { effectiveEffort } from '../src/server/appSettings.js';
 import { getConfig } from '../src/server/config.js';
 import { getDb } from '../src/server/db.js';
 import { replayWriterInput } from '../src/server/pipeline/replay.js';
@@ -23,7 +24,7 @@ for (const p of provenance) console.log(`  ${p.field} = ${JSON.stringify(p.value
 
 console.log(
   `run ${runId}: ${writerPosts.length} posts, ${cfg.digest.writerPostChars} chars each, ` +
-    `effort=${input.reasoningEffort ?? cfg.llm.reasoningEffort}, maxTokens=${cfg.llm.writerMaxTokens}, timeout=${cfg.llm.writerTimeoutMs} ms`,
+    `effort=${effectiveEffort(input.reasoningEffort) ?? 'none'}, maxTokens=${cfg.llm.writerMaxTokens}, timeout=${cfg.llm.writerTimeoutMs} ms`,
 );
 
 const started = Date.now();
