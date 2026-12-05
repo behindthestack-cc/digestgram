@@ -6,7 +6,7 @@
  *
  * and tests/golden/run-ledger/ (the run row phase by phase, cancel requests, failures)
  * and tests/golden/walk/ (the walk's Telegram call log, posts, verdicts and edges)
-and tests/golden/structured-chat/ (the five structured chat call sites: requests, results and console lines per upstream reply).
+ * and tests/golden/structured-chat/ (the five structured chat call sites: requests, results and console lines per upstream reply).
  *
  * Run it only on purpose, against code whose behaviour is the one to pin. `npm test` and CI
  * never set CAPTURE_GOLDEN.
