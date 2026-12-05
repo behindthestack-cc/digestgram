@@ -3,13 +3,14 @@ import * as db from '../db.js';
 import { publish } from '../events.js';
 import * as tg from '../telegram.js';
 import { Prefilter } from './prefilter.js';
+import { judgeLevel, type GateChannel, type GateResult } from './expansionGate.js';
 import { classifyWithJev, type JevInput, type JevTopic } from './jev.js';
 import { filterWithLlm, type FilterInput } from './llmFilter.js';
 import { writeDigest, type WriterPost } from './writer.js';
 import { renderDigestHtml, type SourceInfo } from './renderer.js';
 import { errorMessage, formatUsd, sleep, truncate } from '../util.js';
 import type { Project } from '../db.js';
-import type { ChannelRecord, ChannelStats, Id, PostRecord, RunPhase, RunStats } from '../../shared/types.js';
+import type { ChannelRecord, Id, JevVerdict, PostRecord, RunPhase, RunStats } from '../../shared/types.js';
 
 interface Node {
   channel: tg.TgChannel;
@@ -36,28 +37,8 @@ export function cancelRun(runId: Id): void {
   cancelledRuns.add(runId);
 }
 
-function emptyChannelStats(): ChannelStats {
-  return {
-    postsFetched: 0,
-    postsAfterPrefilter: 0,
-    postsAfterJev: 0,
-    meanRelevance: 0,
-    meanSignal: 0,
-    keptRatio: 0,
-  };
-}
-
 function postKey(channelTgId: string, msgId: number): string {
   return `${channelTgId}:${msgId}`;
-}
-
-/**
- * Channel score in 0..1: how relevant and how signal-rich its posts are, with a
- * saturation term so a channel that only posted twice cannot score like a busy one.
- */
-function scoreChannel(stats: ChannelStats, minKept: number): number {
-  const saturation = Math.min(1, stats.postsAfterJev / Math.max(1, minKept * 2));
-  return Math.round((0.5 * stats.meanRelevance + 0.3 * stats.meanSignal + 0.2 * saturation) * 1000) / 1000;
 }
 
 export interface StartRunResult {
@@ -134,7 +115,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
       status: patch.status,
       score: patch.score ?? null,
       reason: patch.reason ?? null,
-      stats: patch.stats ?? emptyChannelStats(),
+      stats: patch.stats ?? db.emptyChannelStats(),
     };
     db.upsertChannel(runId, record);
     emit('channel', 'info', `${record.title} — ${record.status}`, {
@@ -178,15 +159,9 @@ async function execute(runId: Id, project: Project): Promise<void> {
       stats.depthReached = Math.max(stats.depthReached, depth);
       emit('log', 'info', `Depth ${depth}: ${frontier.length} channel(s) to read.`);
 
-      interface LevelChannel {
-        node: Node;
-        stats: ChannelStats;
-        score: number;
-        gatePassed: boolean;
-      }
-      const level: LevelChannel[] = [];
+      const level: { node: Node; postsFetched: number; postsAfterPrefilter: number }[] = [];
+      const verdictsByChannel = new Map<string, JevVerdict[]>();
       const jevInputs: JevInput[] = [];
-      const keyToChannel = new Map<string, string>();
 
       // Pass A — read posts, run the deterministic prefilter
       for (const node of frontier) {
@@ -211,19 +186,17 @@ async function execute(runId: Id, project: Project): Promise<void> {
           if (!verdict.keep) continue;
           kept++;
           const key = postKey(post.channelTgId, post.msgId);
-          keyToChannel.set(key, node.channel.tgId);
           jevInputs.push({ key, channel: node.channel.title, text: post.text });
         }
 
-        const channelStats = emptyChannelStats();
+        const channelStats = db.emptyChannelStats();
         channelStats.postsFetched = posts.length;
         channelStats.postsAfterPrefilter = kept;
         stats.funnel.postsFetched += posts.length;
         stats.funnel.postsAfterPrefilter += kept;
         stats.funnel.channelsFetched++;
 
-        const described = posts.length > 0 ? node.channel : node.channel;
-        level.push({ node: { ...node, channel: described }, stats: channelStats, score: 0, gatePassed: false });
+        level.push({ node, postsFetched: posts.length, postsAfterPrefilter: kept });
         saveChannel(node, { status: 'fetched', stats: channelStats });
         emit('posts', 'info', `${node.channel.title}: ${posts.length} posts, ${kept} after prefilter`, {
           tgId: node.channel.tgId,
@@ -251,37 +224,15 @@ async function execute(runId: Id, project: Project): Promise<void> {
         stats.cost.jevCostUsd += outcome.usage.costUsd;
         stats.cost.totalUsd = stats.cost.jevCostUsd + stats.cost.chatCostUsd;
 
-        const perChannel = new Map<string, { rel: number[]; sig: number[]; kept: number }>();
         for (const input of jevInputs) {
           const verdict = outcome.verdicts.get(input.key);
           if (!verdict) continue;
           const [channelTgId, msgId] = input.key.split(':');
           db.setJevVerdict(runId, channelTgId as string, Number(msgId), verdict);
-          const bucket = perChannel.get(channelTgId as string) ?? { rel: [], sig: [], kept: 0 };
-          bucket.rel.push(verdict.relevance);
-          bucket.sig.push(verdict.signal);
-          if (verdict.keep) {
-            bucket.kept++;
-            stats.funnel.postsAfterJev++;
-          }
-          perChannel.set(channelTgId as string, bucket);
-        }
-
-        for (const item of level) {
-          const bucket = perChannel.get(item.node.channel.tgId);
-          if (bucket) {
-            const sample = Math.min(bucket.rel.length, Math.max(1, cfg.crawl.gateSamplePosts));
-            const rel = bucket.rel.slice(0, sample);
-            const sig = bucket.sig.slice(0, sample);
-            item.stats.meanRelevance = rel.reduce((a, b) => a + b, 0) / rel.length;
-            item.stats.meanSignal = sig.reduce((a, b) => a + b, 0) / sig.length;
-            item.stats.postsAfterJev = bucket.kept;
-          }
-          item.stats.keptRatio =
-            item.stats.postsFetched > 0 ? item.stats.postsAfterJev / item.stats.postsFetched : 0;
-          item.score = scoreChannel(item.stats, cfg.crawl.expandMinKeptPosts);
-          item.gatePassed =
-            item.stats.postsAfterJev >= cfg.crawl.expandMinKeptPosts && item.score >= cfg.crawl.expandMinChannelScore;
+          const bucket = verdictsByChannel.get(channelTgId as string) ?? [];
+          bucket.push(verdict);
+          if (verdict.keep) stats.funnel.postsAfterJev++;
+          verdictsByChannel.set(channelTgId as string, bucket);
         }
 
         emit('jev', 'success', `Jev kept ${stats.funnel.postsAfterJev} of ${jevInputs.length} posts so far`, {
@@ -294,23 +245,28 @@ async function execute(runId: Id, project: Project): Promise<void> {
 
       if (cancelled()) break;
 
+      const gateInputs: GateChannel[] = level.map(({ node, postsFetched, postsAfterPrefilter }) => ({
+        tgId: node.channel.tgId,
+        postsFetched,
+        postsAfterPrefilter,
+        verdicts: verdictsByChannel.get(node.channel.tgId) ?? [],
+      }));
+      const gateResults = judgeLevel(gateInputs, cfg.crawl);
+      // judgeLevel answers in input order; pair each result with its node.
+      const judged: { node: Node; item: GateResult }[] = level.map(({ node }, i) => {
+        const item = gateResults[i];
+        if (!item) throw new Error(`Expansion gate returned no result for ${node.channel.tgId}`);
+        return { node, item };
+      });
+
       // Pass C — only channels that survived the gate get their similar channels pulled
       const nextFrontier: Node[] = [];
       if (depth < settings.depth) {
-        for (const item of level) {
+        for (const { node, item } of judged) {
           if (cancelled()) break;
-          const node = item.node;
-          if (!item.gatePassed) {
+          if (!item.expand) {
             stats.funnel.channelsGatedOut++;
-            saveChannel(node, {
-              status: 'gated_out',
-              score: item.score,
-              stats: item.stats,
-              reason:
-                item.stats.postsAfterJev < cfg.crawl.expandMinKeptPosts
-                  ? `only ${item.stats.postsAfterJev} surviving post(s), needs ${cfg.crawl.expandMinKeptPosts}`
-                  : `score ${item.score} below ${cfg.crawl.expandMinChannelScore}`,
-            });
+            saveChannel(node, { status: 'gated_out', score: item.score, stats: item.stats, reason: item.reason });
             continue;
           }
           if (!node.channel.username) {
@@ -353,8 +309,8 @@ async function execute(runId: Id, project: Project): Promise<void> {
           persist();
         }
       } else {
-        for (const item of level) {
-          saveChannel(item.node, { status: 'fetched', score: item.score, stats: item.stats });
+        for (const { node, item } of judged) {
+          saveChannel(node, { status: 'fetched', score: item.score, stats: item.stats });
         }
       }
 

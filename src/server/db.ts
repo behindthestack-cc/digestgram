@@ -346,6 +346,17 @@ export function listRuns(projectId?: Id): RunSummary[] {
   return rows.map(rowToRunSummary);
 }
 
+export function emptyChannelStats(): ChannelStats {
+  return {
+    postsFetched: 0,
+    postsAfterPrefilter: 0,
+    postsAfterJev: 0,
+    meanRelevance: 0,
+    meanSignal: 0,
+    keptRatio: 0,
+  };
+}
+
 export function emptyStats(): RunStats {
   return {
     funnel: {
@@ -427,14 +438,7 @@ export function listChannels(runId: Id): ChannelRecord[] {
     status: r.status as ChannelRecord['status'],
     score: (r.score as number) ?? null,
     reason: (r.reason as string) ?? null,
-    stats: json<ChannelStats>(r.stats_json, {
-      postsFetched: 0,
-      postsAfterPrefilter: 0,
-      postsAfterJev: 0,
-      meanRelevance: 0,
-      meanSignal: 0,
-      keptRatio: 0,
-    }),
+    stats: json<ChannelStats>(r.stats_json, emptyChannelStats()),
   }));
 }
 
