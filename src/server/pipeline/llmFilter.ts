@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { getConfig } from '../config.js';
 import { addUsage, zeroUsage, type Usage } from '../llm.js';
-import { chatJson, parseJsonReply } from '../structuredChat.js';
+import { chatJson, parseJsonReply, type ParseResult } from '../structuredChat.js';
 import { chunk, mapPool, truncate } from '../util.js';
 import type { LlmVerdict } from '../../shared/types.js';
 import type { JevTopic } from './jev.js';
@@ -68,10 +68,13 @@ function formatIssues(issues: { path: PropertyKey[]; message: string }[]): strin
   return issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
 }
 
+function itemsOrThrow(result: ParseResult<z.infer<typeof ResponseSchema>>): z.infer<typeof ItemSchema>[] {
+  if (!result.ok) throw new Error(result.kind === 'schema' ? formatIssues(result.issues) : result.message);
+  return 'items' in result.data ? result.data.items : result.data;
+}
+
 export function parseFilterResponse(text: string): z.infer<typeof ItemSchema>[] {
-  const parsed = parseJsonReply(text, ResponseSchema);
-  if (!parsed.ok) throw new Error(parsed.kind === 'schema' ? formatIssues(parsed.issues) : parsed.message);
-  return 'items' in parsed.data ? parsed.data.items : parsed.data;
+  return itemsOrThrow(parseJsonReply(text, ResponseSchema));
 }
 
 function systemPrompt(): string {
@@ -139,8 +142,7 @@ export async function filterWithLlm(
       }, ResponseSchema);
       calls++;
       usage = addUsage(usage, res.usage);
-      if (!res.ok) throw new Error(res.kind === 'schema' ? formatIssues(res.issues) : res.message);
-      const items = 'items' in res.data ? res.data.items : res.data;
+      const items = itemsOrThrow(res);
       const byId = new Map(items.map((item) => [item.id, item]));
       let kept = 0;
       for (const post of batch) {
