@@ -159,8 +159,8 @@ async function execute(runId: Id, project: Project): Promise<void> {
       stats.depthReached = Math.max(stats.depthReached, depth);
       emit('log', 'info', `Depth ${depth}: ${frontier.length} channel(s) to read.`);
 
-      const level: Node[] = [];
-      const gateInputs: GateChannel[] = [];
+      const level: { node: Node; postsFetched: number; postsAfterPrefilter: number }[] = [];
+      const verdictsByChannel = new Map<string, JevVerdict[]>();
       const jevInputs: JevInput[] = [];
 
       // Pass A — read posts, run the deterministic prefilter
@@ -196,8 +196,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
         stats.funnel.postsAfterPrefilter += kept;
         stats.funnel.channelsFetched++;
 
-        level.push(node);
-        gateInputs.push({ tgId: node.channel.tgId, postsFetched: posts.length, postsAfterPrefilter: kept, verdicts: [] });
+        level.push({ node, postsFetched: posts.length, postsAfterPrefilter: kept });
         saveChannel(node, { status: 'fetched', stats: channelStats });
         emit('posts', 'info', `${node.channel.title}: ${posts.length} posts, ${kept} after prefilter`, {
           tgId: node.channel.tgId,
@@ -225,7 +224,6 @@ async function execute(runId: Id, project: Project): Promise<void> {
         stats.cost.jevCostUsd += outcome.usage.costUsd;
         stats.cost.totalUsd = stats.cost.jevCostUsd + stats.cost.chatCostUsd;
 
-        const verdictsByChannel = new Map<string, JevVerdict[]>();
         for (const input of jevInputs) {
           const verdict = outcome.verdicts.get(input.key);
           if (!verdict) continue;
@@ -236,7 +234,6 @@ async function execute(runId: Id, project: Project): Promise<void> {
           if (verdict.keep) stats.funnel.postsAfterJev++;
           verdictsByChannel.set(channelTgId as string, bucket);
         }
-        for (const input of gateInputs) input.verdicts = verdictsByChannel.get(input.tgId) ?? [];
 
         emit('jev', 'success', `Jev kept ${stats.funnel.postsAfterJev} of ${jevInputs.length} posts so far`, {
           kept: stats.funnel.postsAfterJev,
@@ -248,14 +245,25 @@ async function execute(runId: Id, project: Project): Promise<void> {
 
       if (cancelled()) break;
 
-      const gateResults: GateResult[] = judgeLevel(gateInputs, cfg.crawl);
+      const gateInputs: GateChannel[] = level.map(({ node, postsFetched, postsAfterPrefilter }) => ({
+        tgId: node.channel.tgId,
+        postsFetched,
+        postsAfterPrefilter,
+        verdicts: verdictsByChannel.get(node.channel.tgId) ?? [],
+      }));
+      const gateResults = judgeLevel(gateInputs, cfg.crawl);
+      // judgeLevel answers in input order; pair each result with its node.
+      const judged: { node: Node; item: GateResult }[] = level.map(({ node }, i) => {
+        const item = gateResults[i];
+        if (!item) throw new Error(`Expansion gate returned no result for ${node.channel.tgId}`);
+        return { node, item };
+      });
 
       // Pass C — only channels that survived the gate get their similar channels pulled
       const nextFrontier: Node[] = [];
       if (depth < settings.depth) {
-        for (const [i, node] of level.entries()) {
+        for (const { node, item } of judged) {
           if (cancelled()) break;
-          const item = gateResults[i] as GateResult;
           if (!item.expand) {
             stats.funnel.channelsGatedOut++;
             saveChannel(node, { status: 'gated_out', score: item.score, stats: item.stats, reason: item.reason });
@@ -301,8 +309,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
           persist();
         }
       } else {
-        for (const [i, node] of level.entries()) {
-          const item = gateResults[i] as GateResult;
+        for (const { node, item } of judged) {
           saveChannel(node, { status: 'fetched', score: item.score, stats: item.stats });
         }
       }
