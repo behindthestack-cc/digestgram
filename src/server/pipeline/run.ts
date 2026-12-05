@@ -9,6 +9,7 @@ import { filterWithLlm } from './llmFilter.js';
 import { writeDigest } from './writer.js';
 import { cancelRun, createRun, openRunLedger } from './runLedger.js';
 import { renderDigestHtml, type SourceInfo } from './renderer.js';
+import { appVersion } from '../version.js';
 import { errorMessage, formatUtc, sleep } from '../util.js';
 import type { Id, PostRecord, Project } from '../../shared/types.js';
 
@@ -164,6 +165,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
       costUsd: stats.cost.totalUsd,
       generatedAt: formatUtc(new Date()),
       depth: stats.depthReached,
+      appVersion: appVersion(),
     };
 
     const html = renderDigestHtml({ doc: written.doc, meta, sources });

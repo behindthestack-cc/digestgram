@@ -1,6 +1,7 @@
 import * as db from '../db.js';
 import { publish } from '../events.js';
 import { formatUsd } from '../util.js';
+import { appVersion } from '../version.js';
 import type { Usage } from '../llm.js';
 import type { GateResult } from './expansionGate.js';
 import type { ChannelRecord, Id, RunEvent, RunPhase, RunStats } from '../../shared/types.js';
@@ -70,6 +71,7 @@ export function cancelRun(runId: Id): void {
 export function createRun(projectId: Id, models: RunStats['models']): Id {
   const stats = db.emptyStats();
   stats.models = models;
+  stats.appVersion = appVersion();
   return db.createRun(projectId, stats);
 }
 
