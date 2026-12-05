@@ -3,10 +3,20 @@
 // spreading the actual module and replacing `chat`, and the settings tests replace the gateway
 // module with only `chat` and `extractJson`. An operation defined inside llm.ts would call the
 // gateway's own unmocked `chat` and would be missing from the second mock. Living here, it
-// imports `chat` from './llm.js' and every mock reaches it.
+// imports `chat` from './llm.js' and every mock reaches it. The settings tests' mock offers only
+// `chat` and `extractJson`, so the module uses nothing else from the gateway at runtime (that is
+// why usage is summed here).
 import type { z } from 'zod';
-import { addUsage, chat, extractJson, zeroUsage } from './llm.js';
+import { chat, extractJson } from './llm.js';
 import type { ChatOptions, Usage } from './llm.js';
+
+function addUsage(a: Usage, b: Usage): Usage {
+  return {
+    inputTokens: a.inputTokens + b.inputTokens,
+    outputTokens: a.outputTokens + b.outputTokens,
+    costUsd: a.costUsd + b.costUsd,
+  };
+}
 
 export type ParseFailure =
   | { ok: false; kind: 'unparseable'; message: string }
@@ -53,7 +63,7 @@ export async function chatJson<S extends z.ZodType>(
 ): Promise<ChatJsonResult<z.output<S>>> {
   const rounds = repair?.rounds ?? 0;
   let user = opts.user;
-  let usage = zeroUsage;
+  let usage: Usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
   for (let attempt = 0; ; attempt++) {
     const res = await chat({ ...opts, user, json: true });
     usage = addUsage(usage, res.usage);

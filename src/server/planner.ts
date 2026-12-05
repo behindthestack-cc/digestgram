@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { plannerEffort } from './appSettings.js';
 import { getConfig } from './config.js';
-import { chat, extractJson } from './llm.js';
+import { chatJson } from './structuredChat.js';
 import { truncate } from './util.js';
 import * as tg from './telegram.js';
 import type { ChannelCandidate, QuestionnaireQuestion } from '../shared/types.js';
@@ -102,7 +102,7 @@ function fallbackQuestionnaire(description: string): QuestionnaireResult {
 export async function generateQuestionnaire(description: string): Promise<QuestionnaireResult> {
   const cfg = getConfig();
   try {
-    const res = await chat({
+    const res = await chatJson({
       model: cfg.llm.plannerModel,
       // The questionnaire decides what the whole digest is held to, so it thinks harder than
       // the pipeline stages do (llm.plannerReasoningEffort, "high" by default).
@@ -116,15 +116,16 @@ export async function generateQuestionnaire(description: string): Promise<Questi
         '{"questions":[{"id":"scope","question":"...","why":"one short sentence","kind":"text|choice|multi","options":["only for choice/multi"],"placeholder":"only for text"}],"keywords":["..."],"topicDraft":"one sentence restating the bubble"}',
       ].join('\n'),
       user: `Bubble description: ${description}`,
-      json: true,
       temperature: 0.3,
-    });
-    const parsed = QuestionnaireSchema.safeParse(extractJson(res.text));
-    if (!parsed.success) return fallbackQuestionnaire(description);
+    }, QuestionnaireSchema);
+    if (!res.ok) {
+      if (res.kind === 'schema') return fallbackQuestionnaire(description);
+      throw new Error(res.message);
+    }
     return {
-      questions: parsed.data.questions,
-      keywords: parsed.data.keywords.slice(0, 10),
-      topicDraft: parsed.data.topicDraft,
+      questions: res.data.questions,
+      keywords: res.data.keywords.slice(0, 10),
+      topicDraft: res.data.topicDraft,
       model: res.model,
       fallback: false,
     };
@@ -151,7 +152,7 @@ export interface BriefResult {
 export async function buildBrief(input: BriefInput): Promise<BriefResult> {
   const cfg = getConfig();
   try {
-    const res = await chat({
+    const res = await chatJson({
       model: cfg.llm.plannerModel,
       reasoningEffort: plannerEffort(),
       system: [
@@ -160,12 +161,10 @@ export async function buildBrief(input: BriefInput): Promise<BriefResult> {
         'Answer with JSON only: {"topicStatement":"...","exclusions":["..."],"keywords":["..."]}',
       ].join('\n'),
       user: JSON.stringify(input, null, 1),
-      json: true,
       temperature: 0.2,
-    });
-    const parsed = BriefSchema.safeParse(extractJson(res.text));
-    if (!parsed.success) throw new Error('invalid brief JSON');
-    return { ...parsed.data, keywords: parsed.data.keywords.slice(0, 10), model: res.model, fallback: false };
+    }, BriefSchema);
+    if (!res.ok) throw new Error(res.kind === 'schema' ? 'invalid brief JSON' : res.message);
+    return { ...res.data, keywords: res.data.keywords.slice(0, 10), model: res.model, fallback: false };
   } catch (err) {
     console.warn('[planner] brief fell back:', (err as Error).message);
     const answered = input.answers.map((a) => a.answer).filter(Boolean).join(' ');
@@ -263,7 +262,7 @@ export async function suggestSeeds(input: {
   const reasons = new Map<string, { recommended: boolean; reason: string }>();
   if (candidates.length > 0) {
     try {
-      const res = await chat({
+      const res = await chatJson({
         model: cfg.llm.plannerModel,
         system: [
           'You choose entry-point channels for walking a Telegram bubble.',
@@ -285,13 +284,12 @@ export async function suggestSeeds(input: {
           null,
           1,
         ),
-        json: true,
         temperature: 0.2,
-      });
+      }, RankingSchema);
       model = res.model;
-      const parsed = RankingSchema.safeParse(extractJson(res.text));
-      if (parsed.success) {
-        for (const pick of parsed.data.picks) {
+      if (!res.ok && res.kind === 'unparseable') throw new Error(res.message);
+      if (res.ok) {
+        for (const pick of res.data.picks) {
           reasons.set(pick.username.replace(/^@/, '').toLowerCase(), {
             recommended: pick.recommended,
             reason: pick.reason,

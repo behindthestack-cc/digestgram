@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { getConfig } from '../config.js';
-import { addUsage, chat, extractJson, zeroUsage, type Usage } from '../llm.js';
+import { addUsage, zeroUsage, type Usage } from '../llm.js';
+import { chatJson, parseJsonReply } from '../structuredChat.js';
 import { chunk, mapPool, truncate } from '../util.js';
 import type { LlmVerdict } from '../../shared/types.js';
 import type { JevTopic } from './jev.js';
@@ -63,10 +64,13 @@ const ItemSchema = z.object({
 
 const ResponseSchema = z.union([z.object({ items: z.array(ItemSchema) }), z.array(ItemSchema)]);
 
+function formatIssues(issues: { path: PropertyKey[]; message: string }[]): string {
+  return issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+}
+
 export function parseFilterResponse(text: string): z.infer<typeof ItemSchema>[] {
-  const raw = extractJson(text);
-  const parsed = ResponseSchema.safeParse(raw);
-  if (!parsed.success) throw new Error(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+  const parsed = parseJsonReply(text, ResponseSchema);
+  if (!parsed.ok) throw new Error(parsed.kind === 'schema' ? formatIssues(parsed.issues) : parsed.message);
   return 'items' in parsed.data ? parsed.data.items : parsed.data;
 }
 
@@ -126,17 +130,17 @@ export async function filterWithLlm(
     const ids = new Map<string, string>();
     batch.forEach((p, idx) => ids.set(p.key, `p${idx}`));
     try {
-      const res = await chat({
+      const res = await chatJson({
         model: cfg.llm.filterModel,
         system: systemPrompt(),
         user: userPrompt(batch, ids, topic),
-        json: true,
         temperature: 0.1,
         reasoningEffort: opts.reasoningEffort,
-      });
+      }, ResponseSchema);
       calls++;
       usage = addUsage(usage, res.usage);
-      const items = parseFilterResponse(res.text);
+      if (!res.ok) throw new Error(res.kind === 'schema' ? formatIssues(res.issues) : res.message);
+      const items = 'items' in res.data ? res.data.items : res.data;
       const byId = new Map(items.map((item) => [item.id, item]));
       let kept = 0;
       for (const post of batch) {
