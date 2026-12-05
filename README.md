@@ -179,7 +179,7 @@ scripts/                  probe and replay diagnostics, capture-golden.ts (captu
 ## Tests
 
 ```bash
-npm test          # TESTCOUNT tests
+npm test          # 317 tests
 npm run typecheck
 ```
 
