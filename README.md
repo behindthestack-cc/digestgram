@@ -169,14 +169,14 @@ src/client/               React UI (setup wizard, project wizard, live run, dige
 tests/                    unit tests + a full pipeline integration test with mocks
   fixtures/               the shared bubble fixture and its Telegram and model fakes
   helpers/                shared test helpers (runLedgerOracle.ts: the run ledger oracle's scenarios and normalisation)
-  golden/                 the frozen golden oracles: the walk, golden/digest-corpus/ and golden/digest-corpus-run/ for the digest corpus, golden/run-ledger/ for the run row
+  golden/                 the frozen golden oracles: the walk, golden/digest-corpus/ and golden/digest-corpus-run/ for the digest corpus, golden/run-ledger/ for the run row, golden/walk/ for the walk's Telegram calls
 scripts/                  probe and replay diagnostics, capture-golden.ts (captures all golden sets)
 ```
 
 ## Tests
 
 ```bash
-npm test          # 171 tests
+npm test          # 184 tests
 npm run typecheck
 ```
 
@@ -184,7 +184,7 @@ npm run typecheck
 responses and asserts the walk, the gate, the funnel, the cost ledger and the stored digest.
 `tests/run.golden.test.ts` replays the same walk against the frozen oracle in `tests/golden/`.
 `tests/digestCorpus.golden.test.ts` records every outbound chat call, the stored filter verdicts and the digest row per scenario against the frozen goldens in `tests/golden/digest-corpus/`. `tests/digestCorpus.test.ts` covers `selectDigestCorpus` on its own with a stub filter port and no database (stage decision, fallback, budget, caps, reporter calls). `tests/replay.test.ts` checks the replay against the digest-corpus goldens. `tests/expansionGate.test.ts` covers the gate on its own. `tests/api.test.ts` covers the HTTP layer (bodyless POSTs, malformed JSON, status codes).
-`tests/run.ledger.golden.test.ts` replays the run scenarios (the full walk, cancel requests at each stage, expansion refused, a failing writer or render) and records the run row phase by phase, the channel rows and the event stream against the frozen goldens in `tests/golden/run-ledger/`; `tests/run.ledger.render.golden.test.ts` does the same for the one scenario with a failing digest renderer (its own file because the mock is per file). `tests/runLedger.test.ts` covers the ledger on its own through the temporary SQLite (rows and mirroring events, funnel counts, cost total, phase, terminal states, cancel requests).
+`tests/run.ledger.golden.test.ts` replays the run scenarios (the full walk, cancel requests at each stage, expansion refused, a failing writer or render) and records the run row phase by phase, the channel rows and the event stream against the frozen goldens in `tests/golden/run-ledger/`; `tests/run.ledger.render.golden.test.ts` does the same for the one scenario with a failing digest renderer (its own file because the mock is per file). `tests/walk.golden.test.ts` replays 13 walk scenarios (seeds, failures, caps, already-read and already-queued candidates) and records the ordered log of Telegram calls and pauses, the run row, events, channel rows, stored posts with their prefilter and Jev verdicts and the bubble edges in insertion order against the frozen goldens in `tests/golden/walk/` (recorder in `tests/helpers/walkOracle.ts`). `tests/runLedger.test.ts` covers the ledger on its own through the temporary SQLite (rows and mirroring events, funnel counts, cost total, phase, terminal states, cancel requests).
 
 ## Live smoke probe
 
@@ -200,7 +200,7 @@ npm run probe -- neurosphera       # any public channel
 It uses the same session and configuration as the app, so it also tells you whether the
 Telegram session is still valid.
 
-`scripts/capture-golden.ts` runs the five golden test files in capture mode and rewrites three golden sets: the walk (`tests/golden/`), the digest corpus (`tests/golden/digest-corpus/`, plus `digest-corpus-run/` for its run stats and events) and the run ledger (`tests/golden/run-ledger/`); run it only deliberately,
+`scripts/capture-golden.ts` runs the six golden test files in capture mode and rewrites these golden sets: the expansion gate (`tests/golden/`), the digest corpus (`tests/golden/digest-corpus/`, plus `digest-corpus-run/` for its run stats and events) the run ledger (`tests/golden/run-ledger/`) and the walk (`tests/golden/walk/`); run it only deliberately,
 when the pinned behaviour is meant to change.
 
 Two more diagnostics replay a stored run without re-crawling. They replay the run's writer input
