@@ -1,6 +1,5 @@
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
-import { publish } from '../events.js';
 import * as tg from '../telegram.js';
 import { Prefilter } from './prefilter.js';
 import { judgeLevel, type GateChannel, type GateResult } from './expansionGate.js';
@@ -8,10 +7,11 @@ import { classifyWithJev, topicForProject, type JevInput, type JevTopic } from '
 import { NO_SURVIVORS_MESSAGE, corpusSettings, postKey, selectDigestCorpus } from './digestCorpus.js';
 import { filterWithLlm } from './llmFilter.js';
 import { writeDigest } from './writer.js';
+import { cancelRun, createRun, openRunLedger } from './runLedger.js';
 import { renderDigestHtml, type SourceInfo } from './renderer.js';
-import { errorMessage, formatUsd, formatUtc, sleep } from '../util.js';
+import { errorMessage, formatUtc, sleep } from '../util.js';
 import type { Project } from '../db.js';
-import type { ChannelRecord, Id, JevVerdict, PostRecord, RunPhase, RunStats } from '../../shared/types.js';
+import type { Id, JevVerdict, PostRecord } from '../../shared/types.js';
 
 interface Node {
   channel: tg.TgChannel;
@@ -19,24 +19,7 @@ interface Node {
   discoveredVia: string | null;
 }
 
-const PHASE_LABEL: Record<RunPhase, string> = {
-  queued: 'Queued',
-  resolve_seeds: 'Resolving seed channels',
-  crawl: 'Walking the bubble',
-  jev: 'Classifying posts with Jev',
-  llm_filter: 'Filtering with a language model',
-  write: 'Writing the digest',
-  render: 'Rendering the document',
-  done: 'Done',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
-};
-
-const cancelledRuns = new Set<Id>();
-
-export function cancelRun(runId: Id): void {
-  cancelledRuns.add(runId);
-}
+export { cancelRun };
 
 export interface StartRunResult {
   runId: Id;
@@ -51,14 +34,12 @@ export async function startRun(projectId: Id): Promise<StartRunResult> {
   if (!status.authorized) throw new Error('Telegram is not connected. Finish the setup wizard first.');
 
   const cfg = getConfig();
-  const stats = db.emptyStats();
-  stats.models = {
+  const runId = createRun(projectId, {
     planner: cfg.llm.plannerModel,
     filter: cfg.llm.filterModel,
     writer: cfg.llm.writerModel,
     jev: cfg.jev.model,
-  };
-  const runId = db.createRun(projectId, stats);
+  });
   void execute(runId, project).catch((err) => {
     console.error(`[run ${runId}] crashed:`, err);
   });
@@ -68,22 +49,9 @@ export async function startRun(projectId: Id): Promise<StartRunResult> {
 async function execute(runId: Id, project: Project): Promise<void> {
   const cfg = getConfig();
   const settings = project.settings;
-  const stats: RunStats = db.getRun(runId)?.stats ?? db.emptyStats();
-  const startedAt = Date.now();
+  const ledger = openRunLedger(runId);
+  const stats = ledger.stats;
   const prefilter = new Prefilter();
-
-  const persist = () => db.updateRun(runId, { stats });
-  const emit = (
-    type: Parameters<typeof publish>[1]['type'],
-    level: Parameters<typeof publish>[1]['level'],
-    message: string,
-    data?: Record<string, unknown>,
-  ) => publish(runId, { type, level, message, data });
-  const setPhase = (phase: RunPhase) => {
-    db.updateRun(runId, { phase });
-    emit('phase', 'info', PHASE_LABEL[phase], { phase });
-  };
-  const cancelled = () => cancelledRuns.has(runId);
 
   const topic: JevTopic = topicForProject(project);
 
@@ -94,61 +62,32 @@ async function execute(runId: Id, project: Project): Promise<void> {
   const queued = new Set<string>();
   const sinceUnix = Math.floor((Date.now() - settings.lookbackHours * 3600_000) / 1000);
 
-  const saveChannel = (node: Node, patch: Partial<ChannelRecord> & { status: ChannelRecord['status'] }) => {
-    const record: ChannelRecord = {
-      tgId: node.channel.tgId,
-      username: node.channel.username,
-      title: node.channel.title,
-      about: node.channel.about,
-      participants: node.channel.participants,
-      depth: node.depth,
-      discoveredVia: node.discoveredVia,
-      status: patch.status,
-      score: patch.score ?? null,
-      reason: patch.reason ?? null,
-      stats: patch.stats ?? db.emptyChannelStats(),
-    };
-    db.upsertChannel(runId, record);
-    emit('channel', 'info', `${record.title} — ${record.status}`, {
-      tgId: record.tgId,
-      title: record.title,
-      username: record.username,
-      depth: record.depth,
-      status: record.status,
-      score: record.score,
-      reason: record.reason,
-      stats: record.stats,
-      participants: record.participants,
-    });
-  };
-
   try {
     // ---------------------------------------------------------- seeds
-    setPhase('resolve_seeds');
+    ledger.phase('resolve_seeds');
     let frontier: Node[] = [];
     for (const seed of project.seeds) {
       if (!seed.username) {
-        emit('log', 'warn', `Seed "${seed.title}" has no public username and was skipped.`);
+        ledger.event('log', 'warn', `Seed "${seed.title}" has no public username and was skipped.`);
         continue;
       }
       try {
         const channel = await tg.describeChannel(await tg.resolveChannel(seed.username));
         frontier.push({ channel, depth: 0, discoveredVia: null });
-        stats.funnel.channelsDiscovered++;
-        saveChannel(frontier[frontier.length - 1] as Node, { status: 'queued' });
+        ledger.discovered(frontier[frontier.length - 1] as Node);
       } catch (err) {
-        emit('log', 'warn', `Seed @${seed.username} could not be resolved: ${errorMessage(err)}`);
+        ledger.event('log', 'warn', `Seed @${seed.username} could not be resolved: ${errorMessage(err)}`);
       }
     }
     if (frontier.length === 0) throw new Error('None of the seed channels could be resolved.');
-    persist();
+    ledger.checkpoint();
 
     // ---------------------------------------------------------- walk
     for (let depth = 0; depth <= settings.depth && frontier.length > 0; depth++) {
-      if (cancelled()) break;
-      setPhase('crawl');
-      stats.depthReached = Math.max(stats.depthReached, depth);
-      emit('log', 'info', `Depth ${depth}: ${frontier.length} channel(s) to read.`);
+      if (ledger.cancelRequested()) break;
+      ledger.phase('crawl');
+      ledger.levelStarted(depth);
+      ledger.event('log', 'info', `Depth ${depth}: ${frontier.length} channel(s) to read.`);
 
       const level: { node: Node; postsFetched: number; postsAfterPrefilter: number }[] = [];
       const verdictsByChannel = new Map<string, JevVerdict[]>();
@@ -156,7 +95,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
 
       // Pass A — read posts, run the deterministic prefilter
       for (const node of frontier) {
-        if (cancelled()) break;
+        if (ledger.cancelRequested()) break;
         if (read.has(node.channel.tgId)) continue;
         read.add(node.channel.tgId);
 
@@ -164,8 +103,8 @@ async function execute(runId: Id, project: Project): Promise<void> {
         try {
           posts = await tg.fetchPosts(node.channel, { limit: settings.postsPerChannel, sinceUnix });
         } catch (err) {
-          saveChannel(node, { status: 'failed', reason: errorMessage(err) });
-          emit('log', 'warn', `Could not read @${node.channel.username ?? node.channel.title}: ${errorMessage(err)}`);
+          ledger.readFailed(node, errorMessage(err));
+          ledger.event('log', 'warn', `Could not read @${node.channel.username ?? node.channel.title}: ${errorMessage(err)}`);
           continue;
         }
 
@@ -180,41 +119,32 @@ async function execute(runId: Id, project: Project): Promise<void> {
           jevInputs.push({ key, channel: node.channel.title, text: post.text });
         }
 
-        const channelStats = db.emptyChannelStats();
-        channelStats.postsFetched = posts.length;
-        channelStats.postsAfterPrefilter = kept;
-        stats.funnel.postsFetched += posts.length;
-        stats.funnel.postsAfterPrefilter += kept;
-        stats.funnel.channelsFetched++;
-
         level.push({ node, postsFetched: posts.length, postsAfterPrefilter: kept });
-        saveChannel(node, { status: 'fetched', stats: channelStats });
-        emit('posts', 'info', `${node.channel.title}: ${posts.length} posts, ${kept} after prefilter`, {
+        ledger.read(node, { postsFetched: posts.length, postsAfterPrefilter: kept });
+        ledger.event('posts', 'info', `${node.channel.title}: ${posts.length} posts, ${kept} after prefilter`, {
           tgId: node.channel.tgId,
           title: node.channel.title,
           fetched: posts.length,
           kept,
         });
-        persist();
+        ledger.checkpoint();
         await sleep(250);
       }
 
-      if (cancelled()) break;
+      if (ledger.cancelRequested()) break;
 
       // Pass B — Jev decides, per post, whether it belongs in this digest
       if (jevInputs.length > 0) {
-        setPhase('jev');
+        ledger.phase('jev');
         const outcome = await classifyWithJev(jevInputs, topic, {
           onBatch: ({ batch, total, posts }) =>
-            emit('jev', 'info', `Jev batch ${batch}/${total}: ${posts} posts classified`, { batch, total, posts }),
+            ledger.event('jev', 'info', `Jev batch ${batch}/${total}: ${posts} posts classified`, { batch, total, posts }),
           onBatchError: ({ batch, total, error }) =>
-            emit('jev', 'warn', `Jev batch ${batch}/${total} failed: ${error}`, { batch, total }),
+            ledger.event('jev', 'warn', `Jev batch ${batch}/${total} failed: ${error}`, { batch, total }),
         });
-        stats.cost.jevCalls += outcome.calls;
-        stats.cost.jevInputTokens += outcome.usage.inputTokens;
-        stats.cost.jevCostUsd += outcome.usage.costUsd;
-        stats.cost.totalUsd = stats.cost.jevCostUsd + stats.cost.chatCostUsd;
+        ledger.chargeJev(outcome.calls, outcome.usage);
 
+        let jevKept = 0;
         for (const input of jevInputs) {
           const verdict = outcome.verdicts.get(input.key);
           if (!verdict) continue;
@@ -222,19 +152,20 @@ async function execute(runId: Id, project: Project): Promise<void> {
           db.setJevVerdict(runId, channelTgId as string, Number(msgId), verdict);
           const bucket = verdictsByChannel.get(channelTgId as string) ?? [];
           bucket.push(verdict);
-          if (verdict.keep) stats.funnel.postsAfterJev++;
+          if (verdict.keep) jevKept++;
           verdictsByChannel.set(channelTgId as string, bucket);
         }
 
-        emit('jev', 'success', `Jev kept ${stats.funnel.postsAfterJev} of ${jevInputs.length} posts so far`, {
+        ledger.survived(jevKept);
+        ledger.event('jev', 'success', `Jev kept ${stats.funnel.postsAfterJev} of ${jevInputs.length} posts so far`, {
           kept: stats.funnel.postsAfterJev,
           considered: jevInputs.length,
           costUsd: stats.cost.jevCostUsd,
         });
-        persist();
+        ledger.checkpoint();
       }
 
-      if (cancelled()) break;
+      if (ledger.cancelRequested()) break;
 
       const gateInputs: GateChannel[] = level.map(({ node, postsFetched, postsAfterPrefilter }) => ({
         tgId: node.channel.tgId,
@@ -254,18 +185,17 @@ async function execute(runId: Id, project: Project): Promise<void> {
       const nextFrontier: Node[] = [];
       if (depth < settings.depth) {
         for (const { node, item } of judged) {
-          if (cancelled()) break;
+          if (ledger.cancelRequested()) break;
           if (!item.expand) {
-            stats.funnel.channelsGatedOut++;
-            saveChannel(node, { status: 'gated_out', score: item.score, stats: item.stats, reason: item.reason });
+            ledger.gatedOut(node, item);
             continue;
           }
           if (!node.channel.username) {
-            saveChannel(node, { status: 'gated_out', score: item.score, stats: item.stats, reason: 'no public username' });
+            ledger.expansionRefused(node, item, 'no public username');
             continue;
           }
           if (joins >= cfg.telegram.maxJoinsPerRun) {
-            saveChannel(node, { status: 'gated_out', score: item.score, stats: item.stats, reason: 'join cap reached' });
+            ledger.expansionRefused(node, item, 'join cap reached');
             continue;
           }
 
@@ -278,15 +208,13 @@ async function execute(runId: Id, project: Project): Promise<void> {
               if (read.has(candidate.tgId) || queued.has(candidate.tgId)) continue;
               if (stats.funnel.channelsDiscovered >= settings.maxChannelsTotal) continue;
               queued.add(candidate.tgId);
-              stats.funnel.channelsDiscovered++;
               added++;
               const child: Node = { channel: candidate, depth: depth + 1, discoveredVia: node.channel.tgId };
               nextFrontier.push(child);
-              saveChannel(child, { status: 'queued' });
+              ledger.discovered(child);
             }
-            stats.funnel.channelsExpanded++;
-            saveChannel(node, { status: 'expanded', score: item.score, stats: item.stats });
-            emit('expand', 'info', `${node.channel.title} → ${added} new similar channel(s)`, {
+            ledger.expanded(node, item);
+            ledger.event('expand', 'info', `${node.channel.title} → ${added} new similar channel(s)`, {
               tgId: node.channel.tgId,
               title: node.channel.title,
               added,
@@ -294,23 +222,23 @@ async function execute(runId: Id, project: Project): Promise<void> {
               score: item.score,
             });
           } catch (err) {
-            saveChannel(node, { status: 'gated_out', score: item.score, stats: item.stats, reason: errorMessage(err) });
-            emit('log', 'warn', `No similar channels for ${node.channel.title}: ${errorMessage(err)}`);
+            ledger.expansionRefused(node, item, errorMessage(err));
+            ledger.event('log', 'warn', `No similar channels for ${node.channel.title}: ${errorMessage(err)}`);
           }
-          persist();
+          ledger.checkpoint();
         }
       } else {
         for (const { node, item } of judged) {
-          saveChannel(node, { status: 'fetched', score: item.score, stats: item.stats });
+          ledger.judgedAtLastLevel(node, item);
         }
       }
 
       frontier = nextFrontier;
-      persist();
+      ledger.checkpoint();
     }
 
-    if (cancelled()) {
-      finish('cancelled', null);
+    if (ledger.cancelRequested()) {
+      ledger.cancelled();
       return;
     }
 
@@ -327,31 +255,26 @@ async function execute(runId: Id, project: Project): Promise<void> {
         filter: (inputs, callbacks) =>
           filterWithLlm(inputs, topic, { reasoningEffort: settings.reasoningEffort, ...callbacks }),
         reporter: {
-          filterStarted: () => setPhase('llm_filter'),
-          event: (level, message, data) => emit('llm', level, message, data),
+          filterStarted: () => ledger.phase('llm_filter'),
+          event: (level, message, data) => ledger.event('llm', level, message, data),
           onBatch: ({ batch, total, kept }) =>
-            emit('llm', 'info', `Filter batch ${batch}/${total}: ${kept} kept`, { batch, total, kept }),
+            ledger.event('llm', 'info', `Filter batch ${batch}/${total}: ${kept} kept`, { batch, total, kept }),
           onBatchError: ({ batch, total, error }) =>
-            emit('llm', 'warn', `Filter batch ${batch}/${total} failed: ${error}`, { batch, total }),
+            ledger.event('llm', 'warn', `Filter batch ${batch}/${total} failed: ${error}`, { batch, total }),
         },
       },
     );
     if (selected.filterUsed) {
-      stats.cost.chatCalls += selected.calls;
-      stats.cost.chatInputTokens += selected.usage.inputTokens;
-      stats.cost.chatOutputTokens += selected.usage.outputTokens;
-      stats.cost.chatCostUsd += selected.usage.costUsd;
-      stats.cost.totalUsd = stats.cost.jevCostUsd + stats.cost.chatCostUsd;
-      stats.llmFilterUsed = true;
+      ledger.chargeChat(selected.calls, selected.usage);
       for (const { channelTgId, msgId, verdict } of selected.verdicts) {
         db.setLlmVerdict(runId, channelTgId, msgId, verdict);
       }
     }
-    stats.funnel.postsAfterLlm = selected.corpus.length;
-    if (selected.filterUsed) persist();
+    ledger.digestCorpusSelected(selected.corpus.length, { filterModelRan: selected.filterUsed });
+    if (selected.filterUsed) ledger.checkpoint();
 
     // ---------------------------------------------------------- writer
-    setPhase('write');
+    ledger.phase('write');
     const { selection: writerPosts, channels } = selected;
 
     const windowTo = new Date();
@@ -368,21 +291,17 @@ async function execute(runId: Id, project: Project): Promise<void> {
       channels,
       posts: writerPosts,
     });
-    stats.cost.chatCalls += 1;
-    stats.cost.chatInputTokens += written.usage.inputTokens;
-    stats.cost.chatOutputTokens += written.usage.outputTokens;
-    stats.cost.chatCostUsd += written.usage.costUsd;
-    stats.cost.totalUsd = stats.cost.jevCostUsd + stats.cost.chatCostUsd;
-    stats.funnel.postsInDigest = writerPosts.length;
-    emit('llm', 'success', `Digest written by ${written.model}${written.repaired ? ' (after one repair round)' : ''}`, {
+    ledger.chargeChat(1, written.usage);
+    ledger.writerSelection(writerPosts.length);
+    ledger.event('llm', 'success', `Digest written by ${written.model}${written.repaired ? ' (after one repair round)' : ''}`, {
       model: written.model,
       posts: writerPosts.length,
       costUsd: written.usage.costUsd,
     });
-    persist();
+    ledger.checkpoint();
 
     // ---------------------------------------------------------- render + store
-    setPhase('render');
+    ledger.phase('render');
     const allPosts = db.listPosts(runId, { limit: 6000 });
     const sources = new Map<string, SourceInfo>();
     for (const post of allPosts) {
@@ -426,30 +345,11 @@ async function execute(runId: Id, project: Project): Promise<void> {
       meta,
     });
 
-    emit('cost', 'info', `Total cost ${formatUsd(stats.cost.totalUsd)}`, { cost: stats.cost });
-    finish('done', digest.id);
+    ledger.done(digest.id);
   } catch (err) {
     const message = errorMessage(err);
-    emit('error', 'error', message);
-    finish('failed', null, message);
+    ledger.fail(message);
   } finally {
-    cancelledRuns.delete(runId);
-  }
-
-  function finish(status: 'done' | 'failed' | 'cancelled', digestId: Id | null, error: string | null = null): void {
-    stats.finishedAt = new Date().toISOString();
-    stats.durationMs = Date.now() - startedAt;
-    db.updateRun(runId, { status, phase: status === 'done' ? 'done' : status, stats, error, digestId });
-    publish(runId, {
-      type: status === 'done' ? 'done' : 'error',
-      level: status === 'done' ? 'success' : status === 'cancelled' ? 'warn' : 'error',
-      message:
-        status === 'done'
-          ? `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`
-          : status === 'cancelled'
-            ? 'Run cancelled'
-            : error ?? 'Run failed',
-      data: { digestId, stats },
-    });
+    ledger.release();
   }
 }
