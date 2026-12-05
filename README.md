@@ -151,7 +151,7 @@ src/server/
   api.ts                  HTTP API (Fastify) + SSE run events
   config.ts, secrets.ts   YAML + env, secret resolution
   sqlite.ts               the SQLite connection: getDb, schema migration, json, newId, nowIso, Row
-  projects.ts             the project: shape mapping with fallbacks, create schema, createProjectFrom, CRUD
+  projects.ts             the project: the one schema for create and patch (patch derived), createProjectFrom, patchProject (validated, return a result), trusted createProject, reads, deleteProject, row mapping with fallbacks; the update is private
   db.ts                   SQLite queries; re-exports getDb, newId, nowIso and the project functions
   telegram.ts             MTProto: auth, search, join, similar channels, posts
   llm.ts                  OpenRouter chat + decisions clients

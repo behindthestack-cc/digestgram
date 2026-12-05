@@ -9,7 +9,6 @@ import type {
   JevVerdict,
   LlmVerdict,
   PostRecord,
-  Project,
   RunEvent,
   RunPhase,
   RunStats,
@@ -20,7 +19,6 @@ import { getDb, json, newId, nowIso, type Row } from './sqlite.js';
 
 export { getDb, newId, nowIso };
 export { createProject, deleteProject, getProject, listProjects } from './projects.js';
-export type { Project };
 
 // ------------------------------------------------------------------ settings
 

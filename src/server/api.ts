@@ -265,7 +265,7 @@ export function buildApp(): FastifyInstance {
     const result = patchProject((req.params as { id: Id }).id, req.body);
     if (result.ok) return reply.send({ project: result.project });
     if ('notFound' in result) return fail(reply, 'Project not found.', 404);
-    return fail(reply, result.error, 400);
+    return fail(reply, result.error);
   });
 
   app.delete('/api/projects/:id', async (req, reply) => {
