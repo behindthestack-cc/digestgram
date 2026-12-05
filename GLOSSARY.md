@@ -115,3 +115,13 @@ _Avoid_: LLM cost (Jev is an LLM too), spend
 **Cancel request**:
 A request to stop a running run. It is honoured only while the walk is under way, once the step in progress finishes; a request that arrives after the walk has ended is ignored, and the run goes on to write its digest.
 _Avoid_: abort, stop
+
+### Releases
+
+**Install**:
+One copy of Digestgram that someone runs, together with its data directory (database, Telegram session) and its configuration (`config.yaml` and `.env`).
+_Avoid_: deployment, instance
+
+**Breaking change**:
+A change after which an existing install, or its data, needs a manual step before it works again. Changes to the UI, the HTTP API and the digests written by new runs are never breaking.
+_Avoid_: major change, incompatible change
