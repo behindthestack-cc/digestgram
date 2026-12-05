@@ -14,6 +14,7 @@ import {
   PanelLeftOpen,
 } from 'lucide-react';
 import { api } from './api';
+import { AppVersion } from './AppVersion';
 import { breakableId, cx, Pill, Spinner } from './ui';
 import type { SetupStatus } from '../shared/types';
 import { SetupPage } from './pages/Setup';
@@ -251,11 +252,13 @@ function ModelList({ status }: { status: SetupStatus | null }) {
 function DesktopSidebar({
   route,
   status,
+  version,
   collapsed,
   onToggle,
 }: {
   route: Route;
   status: SetupStatus | null;
+  version: string | null;
   collapsed: boolean;
   onToggle: () => void;
 }) {
@@ -274,6 +277,7 @@ function DesktopSidebar({
             <StatusDot ok={status?.telegram.authorized} label="Telegram" />
             <StatusDot ok={status?.openrouter.hasKey} label="OpenRouter" />
           </div>
+          <AppVersion version={version} compact />
           <button
             type="button"
             onClick={onToggle}
@@ -300,6 +304,7 @@ function DesktopSidebar({
       <div className="mt-auto space-y-3 pt-6">
         <ConnectionsCard status={status} />
         <ModelList status={status} />
+        <AppVersion version={version} />
         <button
           type="button"
           onClick={onToggle}
@@ -321,6 +326,7 @@ export function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const [status, setStatus] = useState<SetupStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const [version, setVersion] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<boolean>(readCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -337,6 +343,11 @@ export function App() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // The version is fetched once; if the request fails the footer simply shows nothing.
+  useEffect(() => {
+    api.version().then((v) => setVersion(v.version), () => {});
+  }, []);
 
   useEffect(() => {
     const onHash = () => setRoute(parseHash(window.location.hash));
@@ -435,10 +446,11 @@ export function App() {
           <div className="mt-auto space-y-3 pt-6">
             <ConnectionsCard status={status} />
             <ModelList status={status} />
+            <AppVersion version={version} />
           </div>
         </aside>
 
-        <DesktopSidebar route={route} status={status} collapsed={collapsed} onToggle={toggleCollapsed} />
+        <DesktopSidebar route={route} status={status} version={version} collapsed={collapsed} onToggle={toggleCollapsed} />
 
         <main className="min-w-0 flex-1">
           {loading && !status ? (
