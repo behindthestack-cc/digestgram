@@ -1,0 +1,72 @@
+{
+  "requests": [
+    {
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "body": {
+        "model": "minimax/minimax-m3.1-flash",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are the filtering editor of a news digest built from Telegram channels.\nYou receive posts that already passed cheaper filters. Your job is to decide which ones deserve a place in the digest and to write a factual one-sentence gist for each.\nRules:\n- Drop posts that add nothing: reposts without commentary, banter, self-promotion, vague teasers, duplicated news already covered by a better post in the same batch.\n- Keep posts with concrete facts, numbers, decisions, releases, conflicts, or substantive analysis.\n- A gist must state what happened, in one sentence, without hype and without inventing anything not present in the post.\n- `topic` is a short tag of 1-3 words.\n- `importance` is 1 (trivial) to 5 (must lead the digest).\nAnswer with JSON only: {\"items\":[{\"id\":\"p0\",\"keep\":true,\"gist\":\"...\",\"topic\":\"...\",\"importance\":4}]}"
+          },
+          {
+            "role": "user",
+            "content": "Digest topic: Applied AI\nExclude: memes\nPosts:\n[\n {\n  \"id\": \"p0\",\n  \"channel\": \"Channel 0\",\n  \"views\": 1000,\n  \"text\": \"Post number 0 about a model release with some detail.\"\n },\n {\n  \"id\": \"p1\",\n  \"channel\": \"Channel 1\",\n  \"views\": 2000,\n  \"text\": \"Post number 1 about a model release with some detail.\"\n },\n {\n  \"id\": \"p2\",\n  \"channel\": \"Channel 2\",\n  \"views\": 3000,\n  \"text\": \"Post number 2 about a model release with some detail.\"\n }\n]\nReturn one item per post id, in the same order."
+          }
+        ],
+        "temperature": 0.1,
+        "response_format": {
+          "type": "json_object"
+        },
+        "reasoning": {
+          "effort": "low"
+        }
+      }
+    }
+  ],
+  "outcome": {
+    "returned": {
+      "verdicts": {
+        "post-0": {
+          "keep": true,
+          "gist": "A release.",
+          "topic": "release",
+          "importance": 4
+        },
+        "post-1": {
+          "keep": false,
+          "gist": "Banter.",
+          "topic": "chat",
+          "importance": 1
+        },
+        "post-2": {
+          "keep": true,
+          "gist": "Post number 2 about a model release with some detail.",
+          "topic": "",
+          "importance": 3
+        }
+      },
+      "usage": {
+        "inputTokens": 120,
+        "outputTokens": 30,
+        "costUsd": 0.002
+      },
+      "calls": 1,
+      "failures": 0,
+      "batches": [
+        {
+          "batch": 1,
+          "total": 1,
+          "kept": 2
+        }
+      ],
+      "batchErrors": []
+    }
+  },
+  "console": [
+    {
+      "level": "info",
+      "line": "[llm] minimax/minimax-m3.1-flash: 120 in / 30 out tokens, $0.00200, #.#s, effort=low"
+    }
+  ]
+}

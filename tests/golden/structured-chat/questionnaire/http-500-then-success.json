@@ -1,0 +1,86 @@
+{
+  "requests": [
+    {
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "body": {
+        "model": "minimax/minimax-m4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You help someone set up a digest of a Telegram \"bubble\" — a cluster of channels with overlapping audiences.\nGiven a short description of the bubble, ask the 4-6 questions that most change what the digest should contain.\nAsk about scope, exclusions, languages, geography, time window, and what counts as signal. Never ask for the seeds themselves — a search tool handles that.\nAlso propose 4-8 short search keywords (1-3 words each, in the language the channels use) that would surface such channels in Telegram search.\nAnswer with JSON only:\n{\"questions\":[{\"id\":\"scope\",\"question\":\"...\",\"why\":\"one short sentence\",\"kind\":\"text|choice|multi\",\"options\":[\"only for choice/multi\"],\"placeholder\":\"only for text\"}],\"keywords\":[\"...\"],\"topicDraft\":\"one sentence restating the bubble\"}"
+          },
+          {
+            "role": "user",
+            "content": "Bubble description: A bubble of AI and machine learning news channels in Russian"
+          }
+        ],
+        "temperature": 0.3,
+        "response_format": {
+          "type": "json_object"
+        },
+        "reasoning": {
+          "effort": "high"
+        }
+      }
+    },
+    {
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "body": {
+        "model": "minimax/minimax-m4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You help someone set up a digest of a Telegram \"bubble\" — a cluster of channels with overlapping audiences.\nGiven a short description of the bubble, ask the 4-6 questions that most change what the digest should contain.\nAsk about scope, exclusions, languages, geography, time window, and what counts as signal. Never ask for the seeds themselves — a search tool handles that.\nAlso propose 4-8 short search keywords (1-3 words each, in the language the channels use) that would surface such channels in Telegram search.\nAnswer with JSON only:\n{\"questions\":[{\"id\":\"scope\",\"question\":\"...\",\"why\":\"one short sentence\",\"kind\":\"text|choice|multi\",\"options\":[\"only for choice/multi\"],\"placeholder\":\"only for text\"}],\"keywords\":[\"...\"],\"topicDraft\":\"one sentence restating the bubble\"}"
+          },
+          {
+            "role": "user",
+            "content": "Bubble description: A bubble of AI and machine learning news channels in Russian"
+          }
+        ],
+        "temperature": 0.3,
+        "response_format": {
+          "type": "json_object"
+        },
+        "reasoning": {
+          "effort": "high"
+        }
+      }
+    }
+  ],
+  "outcome": {
+    "returned": {
+      "questions": [
+        {
+          "id": "scope",
+          "question": "What should be covered?",
+          "why": "Sets scope.",
+          "kind": "text",
+          "placeholder": "e.g. launches"
+        },
+        {
+          "id": "lang",
+          "question": "Which languages?",
+          "why": "",
+          "kind": "multi",
+          "options": [
+            "English",
+            "Russian"
+          ]
+        }
+      ],
+      "keywords": [
+        "ai news",
+        "machine learning"
+      ],
+      "topicDraft": "AI news channels.",
+      "model": "oracle/model-a",
+      "fallback": false
+    }
+  },
+  "console": [
+    {
+      "level": "info",
+      "line": "[llm] minimax/minimax-m4: 120 in / 30 out tokens, $0.00200, #.#s, effort=high"
+    }
+  ]
+}
