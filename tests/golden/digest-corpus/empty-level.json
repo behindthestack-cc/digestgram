@@ -1,0 +1,20 @@
+{
+  "run": {
+    "status": "failed",
+    "error": "No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml."
+  },
+  "chatCalls": [],
+  "filterVerdicts": [
+    {
+      "channelTgId": "50",
+      "msgId": 1,
+      "llm": null
+    },
+    {
+      "channelTgId": "50",
+      "msgId": 2,
+      "llm": null
+    }
+  ],
+  "digest": null
+}
