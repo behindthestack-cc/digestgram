@@ -1,19 +1,21 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadPipeline, type Pipeline } from './fixtures/bubble.js';
-import type { RunEvent } from '../src/shared/types.js';
+import type { ChannelStats, RunEvent, RunStats } from '../src/shared/types.js';
 
-type Ledger = typeof import('../src/server/pipeline/runLedger.js');
+type LedgerModule = typeof import('../src/server/pipeline/runLedger.js');
+type RunLedger = import('../src/server/pipeline/runLedger.js').RunLedger;
+type LedgerNode = import('../src/server/pipeline/runLedger.js').LedgerNode;
 
 const MODELS = { planner: 'p', filter: 'f', writer: 'w', jev: 'j' };
 
 describe('run ledger (through the temporary SQLite)', () => {
   let db: Pipeline['db'];
-  let L: Ledger;
+  let ledgerModule: LedgerModule;
   let projectId: string;
 
   beforeAll(async () => {
     ({ db } = await loadPipeline());
-    L = await import('../src/server/pipeline/runLedger.js');
+    ledgerModule = await import('../src/server/pipeline/runLedger.js');
     projectId = db.createProject({
       name: 'Ledger',
       brief: { description: 'd', answers: [], keywords: [], topicStatement: 't', exclusions: [] },
@@ -29,17 +31,18 @@ describe('run ledger (through the temporary SQLite)', () => {
     }).id;
   });
 
-  const node = (id: string, depth = 0) => ({
-    channel: { tgId: id, username: `u${id}`, title: `T${id}`, about: 'about', participants: 10 } as never,
+  const node = (id: string, depth = 0): LedgerNode => ({
+    channel: { tgId: id, username: `u${id}`, title: `T${id}`, about: 'about', participants: 10 },
     depth,
     discoveredVia: depth ? '1' : null,
   });
   const fresh = () => {
-    const runId = L.createRun(projectId, MODELS);
-    return { runId, ledger: L.openRunLedger(runId) };
+    const runId = ledgerModule.createRun(projectId, MODELS);
+    return { runId, ledger: ledgerModule.openRunLedger(runId) };
   };
   const events = (runId: string): RunEvent[] => db.listEvents(runId);
-  const gate = { score: 0.4, stats: { postsFetched: 3, postsAfterPrefilter: 2, postsAfterJev: 1, meanRelevance: 0.5, meanSignal: 0.5, keptRatio: 0.5 }, reason: 'weak' };
+  const channelStats: ChannelStats = { postsFetched: 3, postsAfterPrefilter: 2, postsAfterJev: 1, meanRelevance: 0.5, meanSignal: 0.5, keptRatio: 0.5 };
+  const gate = { tgId: '7', score: 0.4, stats: channelStats, expand: false as const, reason: 'weak' };
 
   it('createRun stores the models on a running run', () => {
     const { runId } = fresh();
@@ -50,9 +53,9 @@ describe('run ledger (through the temporary SQLite)', () => {
 
   it('keeps the run cost total at exactly Jev cost plus chat cost', () => {
     const { runId, ledger } = fresh();
-    ledger.chargeJev(2, { inputTokens: 100, costUsd: 0.1 });
+    ledger.chargeJev(2, { inputTokens: 100, outputTokens: 0, costUsd: 0.1 });
     ledger.chargeChat(1, { inputTokens: 10, outputTokens: 5, costUsd: 0.2 });
-    ledger.chargeJev(1, { inputTokens: 50, costUsd: 0.3 });
+    ledger.chargeJev(1, { inputTokens: 50, outputTokens: 0, costUsd: 0.3 });
     ledger.chargeChat(3, { inputTokens: 1, outputTokens: 2, costUsd: 0.7 });
     const c = ledger.stats.cost;
     expect(c.jevCalls).toBe(3);
@@ -69,21 +72,21 @@ describe('run ledger (through the temporary SQLite)', () => {
   });
 
   it.each([
-    ['discovered', 'queued', { channelsDiscovered: 1 }, (l: any, n: any) => l.discovered(n)],
+    ['discovered', 'queued', { channelsDiscovered: 1 }, (l: RunLedger, n: LedgerNode) => l.discovered(n)],
     [
       'read',
       'fetched',
       { channelsFetched: 1, postsFetched: 5, postsAfterPrefilter: 3 },
-      (l: any, n: any) => l.read(n, { postsFetched: 5, postsAfterPrefilter: 3 }),
+      (l: RunLedger, n: LedgerNode) => l.read(n, { postsFetched: 5, postsAfterPrefilter: 3 }),
     ],
-    ['readFailed', 'failed', {}, (l: any, n: any) => l.readFailed(n, 'boom')],
-    ['gatedOut', 'gated_out', { channelsGatedOut: 1 }, (l: any, n: any) => l.gatedOut(n, gate)],
-    ['expansionRefused', 'gated_out', {}, (l: any, n: any) => l.expansionRefused(n, gate, 'join cap reached')],
-    ['expanded', 'expanded', { channelsExpanded: 1 }, (l: any, n: any) => l.expanded(n, gate)],
-    ['judgedAtLastLevel', 'fetched', {}, (l: any, n: any) => l.judgedAtLastLevel(n, gate)],
+    ['readFailed', 'failed', {}, (l: RunLedger, n: LedgerNode) => l.readFailed(n, 'boom')],
+    ['gatedOut', 'gated_out', { channelsGatedOut: 1 }, (l: RunLedger, n: LedgerNode) => l.gatedOut(n, gate)],
+    ['expansionRefused', 'gated_out', {}, (l: RunLedger, n: LedgerNode) => l.expansionRefused(n, gate, 'join cap reached')],
+    ['expanded', 'expanded', { channelsExpanded: 1 }, (l: RunLedger, n: LedgerNode) => l.expanded(n, gate)],
+    ['judgedAtLastLevel', 'fetched', {}, (l: RunLedger, n: LedgerNode) => l.judgedAtLastLevel(n, gate)],
   ])('%s writes one row, one mirroring channel event and its funnel count', (_name, status, counts, act) => {
     const { runId, ledger } = fresh();
-    const before = JSON.parse(JSON.stringify(ledger.stats.funnel));
+    const before: RunStats['funnel'] = JSON.parse(JSON.stringify(ledger.stats.funnel));
     act(ledger, node('7'));
     const rows = db.listChannels(runId);
     expect(rows).toHaveLength(1);
@@ -92,7 +95,7 @@ describe('run ledger (through the temporary SQLite)', () => {
     expect(ch).toHaveLength(1);
     expect(ch[0]!.data).toMatchObject({ tgId: '7', status, title: 'T7', depth: 0, score: rows[0]!.score, reason: rows[0]!.reason });
     expect(ch[0]!.message).toBe(`T7 — ${status}`);
-    expect(ledger.stats.funnel).toEqual({ ...before, ...Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, (before as any)[k] + v])) });
+    expect(ledger.stats.funnel).toEqual({ ...before, ...Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, before[k as keyof RunStats['funnel']] + v])) });
   });
 
   it('expansionRefused stores gated_out with its reason and does not count as gated out', () => {
@@ -161,7 +164,7 @@ describe('run ledger (through the temporary SQLite)', () => {
     const a = fresh();
     const b = fresh();
     expect(a.ledger.cancelRequested()).toBe(false);
-    L.cancelRun(a.runId);
+    ledgerModule.cancelRun(a.runId);
     expect(a.ledger.cancelRequested()).toBe(true);
     expect(b.ledger.cancelRequested()).toBe(false);
     a.ledger.release();

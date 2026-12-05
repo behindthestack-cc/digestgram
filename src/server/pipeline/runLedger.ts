@@ -1,7 +1,9 @@
 import * as db from '../db.js';
 import { publish } from '../events.js';
 import { formatUsd } from '../util.js';
-import type { ChannelRecord, ChannelStats, Id, RunEvent, RunPhase, RunStats } from '../../shared/types.js';
+import type { Usage } from '../llm.js';
+import type { GateResult } from './expansionGate.js';
+import type { ChannelRecord, Id, RunEvent, RunPhase, RunStats } from '../../shared/types.js';
 
 /**
  * The run ledger: the run's observable record (stats, channel rows, event
@@ -25,20 +27,10 @@ export interface LedgerNode {
 type DeepReadonly<T> = { readonly [K in keyof T]: DeepReadonly<T[K]> };
 export type RunStatsView = DeepReadonly<RunStats>;
 
-export interface JevUsage {
-  inputTokens: number;
-  costUsd: number;
-}
-export interface ChatUsage {
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-}
-export interface GateOutcome {
-  score: number;
-  stats: ChannelStats;
-  reason: string;
-}
+/** A gate result that kept the channel from expanding (it carries a reason). */
+export type GateOutcome = Extract<GateResult, { expand: false }>;
+/** What the ledger stores of any gate result. */
+export type GateScore = Pick<GateResult, 'score' | 'stats'>;
 
 const PHASE_LABEL: Record<RunPhase, string> = {
   queued: 'Queued',
@@ -51,6 +43,20 @@ const PHASE_LABEL: Record<RunPhase, string> = {
   done: 'Done',
   failed: 'Failed',
   cancelled: 'Cancelled',
+};
+
+/** The terminal event each end status publishes. */
+const END_EVENT: Record<
+  'done' | 'failed' | 'cancelled',
+  { type: RunEvent['type']; level: RunEvent['level']; message: (stats: RunStats, error: string | null) => string }
+> = {
+  done: {
+    type: 'done',
+    level: 'success',
+    message: (stats) => `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
+  },
+  failed: { type: 'error', level: 'error', message: (_stats, error) => error ?? 'Run failed' },
+  cancelled: { type: 'error', level: 'warn', message: () => 'Run cancelled' },
 };
 
 const cancelRequests = new Set<Id>();
@@ -77,9 +83,9 @@ export interface RunLedger {
   readFailed(node: LedgerNode, reason: string): void;
   gatedOut(node: LedgerNode, gate: GateOutcome): void;
   /** Stored as `gated_out` but not counted as gated out in the funnel. */
-  expansionRefused(node: LedgerNode, gate: Pick<GateOutcome, 'score' | 'stats'>, reason: string): void;
-  expanded(node: LedgerNode, gate: Pick<GateOutcome, 'score' | 'stats'>): void;
-  judgedAtLastLevel(node: LedgerNode, gate: Pick<GateOutcome, 'score' | 'stats'>): void;
+  expansionRefused(node: LedgerNode, gate: GateScore, reason: string): void;
+  expanded(node: LedgerNode, gate: GateScore): void;
+  judgedAtLastLevel(node: LedgerNode, gate: GateScore): void;
 
   /** Writes `depthReached` (keeps the deepest). */
   levelStarted(depth: number): void;
@@ -90,8 +96,8 @@ export interface RunLedger {
   /** Sets `funnel.postsInDigest`. */
   writerSelection(n: number): void;
 
-  chargeJev(calls: number, usage: JevUsage): void;
-  chargeChat(calls: number, usage: ChatUsage): void;
+  chargeJev(calls: number, usage: Usage): void;
+  chargeChat(calls: number, usage: Usage): void;
 
   event(type: RunEvent['type'], level: RunEvent['level'], message: string, data?: Record<string, unknown>): void;
   checkpoint(): void;
@@ -142,15 +148,11 @@ export function openRunLedger(runId: Id): RunLedger {
     stats.finishedAt = new Date().toISOString();
     stats.durationMs = Date.now() - startedAt;
     db.updateRun(runId, { status, phase: status, stats, error, digestId });
+    const end = END_EVENT[status];
     publish(runId, {
-      type: status === 'done' ? 'done' : 'error',
-      level: status === 'done' ? 'success' : status === 'cancelled' ? 'warn' : 'error',
-      message:
-        status === 'done'
-          ? `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`
-          : status === 'cancelled'
-            ? 'Run cancelled'
-            : error ?? 'Run failed',
+      type: end.type,
+      level: end.level,
+      message: end.message(stats, error),
       data: { digestId, stats },
     });
   };
