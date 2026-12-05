@@ -5,7 +5,7 @@ import * as tg from '../telegram.js';
 import { Prefilter } from './prefilter.js';
 import { judgeLevel, type GateChannel, type GateResult } from './expansionGate.js';
 import { classifyWithJev, topicForProject, type JevInput, type JevTopic } from './jev.js';
-import { selectDigestCorpus } from './digestCorpus.js';
+import { NO_SURVIVORS_MESSAGE, selectDigestCorpus } from './digestCorpus.js';
 import { filterWithLlm } from './llmFilter.js';
 import { writeDigest } from './writer.js';
 import { renderDigestHtml, type SourceInfo } from './renderer.js';
@@ -321,9 +321,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
     // ---------------------------------------------------------- corpus
     const survivors: PostRecord[] = db.listPosts(runId, { stage: 'jev', limit: 5000 });
     if (survivors.length === 0) {
-      throw new Error(
-        'No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml.',
-      );
+      throw new Error(NO_SURVIVORS_MESSAGE);
     }
 
     // ---------------------------------------------------------- digest corpus

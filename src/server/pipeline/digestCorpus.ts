@@ -11,6 +11,10 @@ import type { WriterInput, WriterPost } from './writer.js';
  * Pure computation behind two ports: it never touches the database.
  */
 
+/** The run's error when no post survived the prefilter and the Jev. */
+export const NO_SURVIVORS_MESSAGE =
+  'No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml.';
+
 /** The filter model sees at most this many of the ranked surviving posts. */
 export const FILTER_INPUT_CAP = 400;
 /** Chars charged against the writer budget per post on top of its text and gist. */
