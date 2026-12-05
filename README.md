@@ -161,6 +161,7 @@ src/server/
     expansionGate.ts      the expansion gate: judgeLevel decides which channels get expanded
     writer.ts             stage 4
     renderer.ts           document → HTML
+    replay.ts             replayWriterInput: a stored run's writer input, for the diagnostic scripts
     run.ts                orchestrator
 src/client/               React UI (setup wizard, project wizard, live run, digest reader)
 tests/                    unit tests + a full pipeline integration test with mocks
@@ -179,7 +180,7 @@ npm run typecheck
 `tests/run.integration.test.ts` runs the whole pipeline against mocked Telegram and model
 responses and asserts the walk, the gate, the funnel, the cost ledger and the stored digest.
 `tests/run.golden.test.ts` replays the same walk against the frozen oracle in `tests/golden/`.
-`tests/expansionGate.test.ts` covers the gate on its own. `tests/api.test.ts` covers the HTTP layer (bodyless POSTs, malformed JSON, status codes).
+`tests/replay.test.ts` checks the replay against the digest-corpus goldens. `tests/expansionGate.test.ts` covers the gate on its own. `tests/api.test.ts` covers the HTTP layer (bodyless POSTs, malformed JSON, status codes).
 
 ## Live smoke probe
 
@@ -198,7 +199,12 @@ Telegram session is still valid.
 `scripts/capture-golden.ts` rewrites the golden oracle in `tests/golden/`; run it only deliberately,
 when the walk's behaviour is meant to change.
 
-Two more diagnostics replay a stored run without re-crawling:
+Two more diagnostics replay a stored run without re-crawling. They replay the run's writer input
+(`replayWriterInput` in `src/server/pipeline/replay.ts`): the same posts, order, importance, gists,
+truncation and channel list the run sent, from its stored filter verdicts. Values the run did not
+store are reconstructed (window, project fields, language, effort, selection settings) and printed
+with their source (digest meta, run stats, current project, current config). The effort argument
+of `verify-writer` wins over a Settings override:
 
 ```bash
 npx tsx scripts/verify-writer.ts <runId> [minimal|low|medium|high]   # writer only, with timing and cost
