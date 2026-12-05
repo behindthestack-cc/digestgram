@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { absolutePath, getConfig } from './config.js';
 import { getSetting, setSetting } from './db.js';
 import { setSecret, telegramCredentials } from './secrets.js';
+import { appVersion } from './version.js';
 import type { ChannelCandidate } from '../shared/types.js';
 import type { NewPost } from './db.js';
 
@@ -194,6 +195,17 @@ function friendlyAuthError(err: Any): TelegramError {
 
 // ------------------------------------------------------------------ lifecycle
 
+export function telegramClientOptions() {
+  return {
+    connectionRetries: 4,
+    requestRetries: 2,
+    autoReconnect: true,
+    deviceModel: 'Digestgram',
+    appVersion: appVersion(),
+    systemVersion: process.platform,
+  };
+}
+
 async function ensureClient(): Promise<Any> {
   const creds = telegramCredentials();
   if (!creds) throw new TelegramError('Telegram api_id / api_hash are not configured yet.', 'NO_CREDENTIALS');
@@ -209,14 +221,12 @@ async function ensureClient(): Promise<Any> {
       /* ignore */
     }
   }
-  client = new TelegramClient(new StringSession(loadSession()), creds.apiId, creds.apiHash, {
-    connectionRetries: 4,
-    requestRetries: 2,
-    autoReconnect: true,
-    deviceModel: 'Digestgram',
-    appVersion: '0.1.0',
-    systemVersion: process.platform,
-  });
+  client = new TelegramClient(
+    new StringSession(loadSession()),
+    creds.apiId,
+    creds.apiHash,
+    telegramClientOptions(),
+  );
   clientCredsKey = key;
   await withTimeout(client.connect(), 15_000, 'connect');
   saveSession();
