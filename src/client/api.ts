@@ -49,6 +49,7 @@ const post = <T>(path: string, body?: unknown) =>
 
 export const api = {
   status: () => request<SetupStatus>('/api/status'),
+  version: () => request<{ version: string }>('/api/version'),
 
   // setup
   saveTelegramCredentials: (apiId: string, apiHash: string) =>
