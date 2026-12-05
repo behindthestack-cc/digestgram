@@ -114,4 +114,9 @@ describe('run ledger golden oracle', () => {
     }) as never);
     restores.push(() => similar.mockImplementation(original as never));
   });
+
+  // A cancel request recorded inside the first filter-model chat call, after the walk: ignored.
+  scenario('cancel-during-filter', [], async () => {
+    trigger(vi.mocked(pipeline.llm.chat), (opts) => (opts as { model: string }).model === 'test/filter', cancelIt);
+  });
 });
