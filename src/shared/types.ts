@@ -1,0 +1,331 @@
+// Shared domain types (server + client). No runtime imports here.
+
+export type Id = string;
+
+// ---------------------------------------------------------------- setup
+
+export interface TelegramStatus {
+  hasCredentials: boolean;
+  credentialsSource: 'env' | 'app' | null;
+  authorized: boolean;
+  phone: string | null;
+  user: { id: string; username: string | null; firstName: string | null; premium: boolean } | null;
+  pendingAuth: boolean;
+}
+
+export interface OpenRouterStatus {
+  hasKey: boolean;
+  keySource: 'env' | 'app' | null;
+  models: { planner: string; filter: string; writer: string; jev: string };
+}
+
+export interface SetupStatus {
+  telegram: TelegramStatus;
+  openrouter: OpenRouterStatus;
+  ready: boolean;
+  config: PublicConfig;
+}
+
+export interface PublicConfig {
+  crawl: {
+    maxDepth: number;
+    maxSimilarPerChannel: number;
+    maxChannelsTotal: number;
+    postsPerChannel: number;
+    lookbackHours: number;
+    expandMinKeptPosts: number;
+    expandMinChannelScore: number;
+  };
+  prefilter: {
+    minTextLength: number;
+    minViews: number;
+    dropForwards: boolean;
+    dropAdPatterns: boolean;
+    nearDuplicateThreshold: number;
+    languages: string[];
+  };
+  jev: {
+    enabled: boolean;
+    model: string;
+    relevanceThreshold: number;
+    minSignal: number;
+    maxPostsPerRequest: number;
+  };
+  llm: {
+    plannerModel: string;
+    filterModel: string;
+    writerModel: string;
+    filterStage: 'auto' | 'always' | 'never';
+    autoSkipFilterMaxChars: number;
+    temperature: number;
+    /** Default reasoning effort for new projects (null = send nothing). */
+    reasoningEffort: ReasoningEffort | null;
+    /** Effort for the planner's questionnaire and brief (null = send nothing). */
+    plannerReasoningEffort: ReasoningEffort | null;
+  };
+  digest: {
+    language: string;
+    maxItemsForWriter: number;
+    sections: string[];
+  };
+  telegram: { joinPublicChannels: boolean; maxJoinsPerRun: number };
+}
+
+// ---------------------------------------------------------------- channels & posts
+
+export interface ChannelCandidate {
+  tgId: string;
+  username: string | null;
+  title: string;
+  participants: number | null;
+  verified: boolean;
+  about?: string | null;
+}
+
+export type ChannelStatus =
+  | 'queued'
+  | 'skipped'
+  | 'joined'
+  | 'fetched'
+  | 'gated_out'
+  | 'expanded'
+  | 'failed';
+
+export interface ChannelRecord {
+  tgId: string;
+  username: string | null;
+  title: string;
+  about: string | null;
+  participants: number | null;
+  depth: number;
+  discoveredVia: string | null;
+  status: ChannelStatus;
+  score: number | null;
+  reason: string | null;
+  stats: ChannelStats;
+}
+
+export interface ChannelStats {
+  postsFetched: number;
+  postsAfterPrefilter: number;
+  postsAfterJev: number;
+  meanRelevance: number;
+  meanSignal: number;
+  keptRatio: number;
+}
+
+export interface PostRecord {
+  id: number;
+  channelTgId: string;
+  channelTitle?: string;
+  channelUsername?: string | null;
+  msgId: number;
+  date: number;
+  text: string;
+  views: number;
+  forwards: number;
+  isForward: boolean;
+  hasMedia: boolean;
+  links: string[];
+  url: string;
+  prefilter: 'keep' | 'drop';
+  prefilterReason: string | null;
+  jev: JevVerdict | null;
+  llm: LlmVerdict | null;
+}
+
+export interface JevVerdict {
+  relevance: number;
+  signal: number;
+  kind: string | null;
+  keep: boolean;
+  reason: string | null;
+}
+
+export interface LlmVerdict {
+  keep: boolean;
+  gist: string;
+  topic: string;
+  importance: number;
+}
+
+// ---------------------------------------------------------------- planner
+
+export interface QuestionnaireQuestion {
+  id: string;
+  question: string;
+  why: string;
+  kind: 'text' | 'choice' | 'multi';
+  options?: string[];
+  placeholder?: string;
+}
+
+export interface ProjectBrief {
+  description: string;
+  answers: { questionId: string; question: string; answer: string }[];
+  keywords: string[];
+  topicStatement: string;
+  exclusions: string[];
+}
+
+export type ReasoningEffort = 'minimal' | 'low' | 'medium' | 'high';
+
+/** An effort as offered in the global settings; 'none' sends no `reasoning` field at all. */
+export type EffortChoice = ReasoningEffort | 'none';
+
+export interface GlobalSettings {
+  /** Effective default for every chat call without its own effort (filter, writer, seeds). */
+  reasoningEffort: EffortChoice;
+  /** Effective effort for the planner's questionnaire and brief. */
+  plannerReasoningEffort: EffortChoice;
+  /** Whether each value comes from the app (stored in SQLite) or from config/config.yaml. */
+  source: { reasoningEffort: 'app' | 'yaml'; plannerReasoningEffort: 'app' | 'yaml' };
+  /** What config/config.yaml says, so the UI can offer "back to the file". */
+  yaml: { reasoningEffort: EffortChoice; plannerReasoningEffort: EffortChoice };
+}
+
+export interface ProjectSettings {
+  depth: number;
+  lookbackHours: number;
+  postsPerChannel: number;
+  maxChannelsTotal: number;
+  maxSimilarPerChannel: number;
+  language: string;
+  /** How hard the reasoning models think for this project (defaults to llm.reasoningEffort). */
+  reasoningEffort?: ReasoningEffort;
+}
+
+// ---------------------------------------------------------------- runs
+
+export type RunPhase =
+  | 'queued'
+  | 'resolve_seeds'
+  | 'crawl'
+  | 'jev'
+  | 'llm_filter'
+  | 'write'
+  | 'render'
+  | 'done'
+  | 'failed'
+  | 'cancelled';
+
+export interface RunFunnel {
+  channelsDiscovered: number;
+  channelsFetched: number;
+  channelsExpanded: number;
+  channelsGatedOut: number;
+  postsFetched: number;
+  postsAfterPrefilter: number;
+  postsAfterJev: number;
+  postsAfterLlm: number;
+  postsInDigest: number;
+}
+
+export interface RunCost {
+  jevCalls: number;
+  jevInputTokens: number;
+  jevCostUsd: number;
+  chatCalls: number;
+  chatInputTokens: number;
+  chatOutputTokens: number;
+  chatCostUsd: number;
+  totalUsd: number;
+}
+
+export interface RunStats {
+  funnel: RunFunnel;
+  cost: RunCost;
+  depthReached: number;
+  startedAt: string;
+  finishedAt: string | null;
+  durationMs: number | null;
+  llmFilterUsed: boolean;
+  models: { planner: string; filter: string; writer: string; jev: string };
+}
+
+export interface RunSummary {
+  id: Id;
+  projectId: Id;
+  projectName: string;
+  status: 'running' | 'done' | 'failed' | 'cancelled';
+  phase: RunPhase;
+  stats: RunStats;
+  error: string | null;
+  digestId: Id | null;
+  createdAt: string;
+}
+
+export interface RunEvent {
+  id: number;
+  ts: number;
+  type:
+    | 'phase'
+    | 'channel'
+    | 'posts'
+    | 'prefilter'
+    | 'jev'
+    | 'llm'
+    | 'expand'
+    | 'log'
+    | 'cost'
+    | 'done'
+    | 'error';
+  level: 'info' | 'warn' | 'error' | 'success';
+  message: string;
+  data?: Record<string, unknown>;
+}
+
+// ---------------------------------------------------------------- digest
+
+export type DigestBlock =
+  | { type: 'paragraph'; text: string }
+  | { type: 'bullets'; items: string[] }
+  | { type: 'quote'; text: string; postId?: string }
+  | { type: 'callout'; title: string; text: string }
+  | { type: 'numbered'; items: string[] };
+
+export interface DigestSection {
+  id: string;
+  heading: string;
+  blocks: DigestBlock[];
+}
+
+export interface DigestDoc {
+  title: string;
+  subtitle: string;
+  summary: string;
+  themes: string[];
+  sections: DigestSection[];
+  notable: { postId: string; why: string }[];
+}
+
+export interface DigestMeta {
+  projectName: string;
+  topicStatement: string;
+  windowFrom: string;
+  windowTo: string;
+  channelsCount: number;
+  postsConsidered: number;
+  postsInDigest: number;
+  models: { writer: string; filter: string | null; jev: string | null };
+  costUsd: number;
+  generatedAt: string;
+  depth: number;
+}
+
+export interface DigestSummary {
+  id: Id;
+  projectId: Id;
+  projectName: string;
+  runId: Id;
+  title: string;
+  subtitle: string;
+  summary: string;
+  meta: DigestMeta;
+  createdAt: string;
+}
+
+export interface Digest extends DigestSummary {
+  html: string;
+  doc: DigestDoc;
+}

@@ -1,0 +1,163 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
+import { api } from '../api';
+import { useApp } from '../App';
+import { Button, Callout, Card, CardHeader, Field, SectionTitle, Select, Spinner } from '../ui';
+import { GLOBAL_EFFORT_OPTIONS, GLOBAL_INFO } from '../settingsCopy';
+import type { EffortChoice, GlobalSettings } from '../../shared/types';
+
+type Field_ = 'reasoningEffort' | 'plannerReasoningEffort';
+
+export function SettingsPage() {
+  const { status, refresh } = useApp();
+  const [settings, setSettings] = useState<GlobalSettings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<Field_ | 'reset' | null>(null);
+
+  useEffect(() => {
+    api
+      .settings()
+      .then(setSettings)
+      .catch((err) => setError((err as Error).message));
+  }, []);
+
+  const save = useCallback(
+    async (patch: { reasoningEffort?: EffortChoice | null; plannerReasoningEffort?: EffortChoice | null }, field: Field_ | 'reset') => {
+      setBusy(field);
+      setError(null);
+      try {
+        setSettings(await api.saveSettings(patch));
+        // The status carries the effective defaults to the project page and the wizard.
+        await refresh();
+      } catch (err) {
+        setError((err as Error).message);
+      } finally {
+        setBusy(null);
+      }
+    },
+    [refresh],
+  );
+
+  if (error && !settings) return <Callout tone="bad">{error}</Callout>;
+  if (!settings) return <Spinner />;
+
+  const fromApp = settings.source.reasoningEffort === 'app' || settings.source.plannerReasoningEffort === 'app';
+
+  const hint = (field: Field_) =>
+    settings.source[field] === 'app'
+      ? `Set here — config/config.yaml says “${settings.yaml[field]}”.`
+      : 'From config/config.yaml.';
+
+  return (
+    <div className="space-y-6">
+      <header>
+        <h1 className="text-[22px] font-semibold tracking-tight text-ink">Settings</h1>
+        <p className="mt-1 text-[13.5px] text-muted">
+          Global defaults for every project. Changes are stored in the app’s database and override{' '}
+          <code className="font-mono text-[12.5px]">config/config.yaml</code> without rewriting the file, so your comments
+          and hand-tuned values stay untouched.
+        </p>
+      </header>
+
+      {error ? <Callout tone="bad">{error}</Callout> : null}
+
+      <Card>
+        <CardHeader
+          title="Reasoning effort"
+          subtitle="How hard the reasoning models think before they answer. More thinking is slower and costs more tokens."
+          action={
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<RotateCcw className="h-3.5 w-3.5" />}
+              disabled={!fromApp || busy !== null}
+              loading={busy === 'reset'}
+              onClick={() => void save({ reasoningEffort: null, plannerReasoningEffort: null }, 'reset')}
+            >
+              Back to config.yaml
+            </Button>
+          }
+        />
+        <div className="grid gap-5 p-5 sm:grid-cols-2">
+          <Field label="Default effort" info={GLOBAL_INFO.reasoningEffort} hint={hint('reasoningEffort')}>
+            <Select
+              value={settings.reasoningEffort}
+              disabled={busy !== null}
+              onChange={(e) => void save({ reasoningEffort: e.target.value as EffortChoice }, 'reasoningEffort')}
+            >
+              {GLOBAL_EFFORT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label} — {o.note}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Planner effort" info={GLOBAL_INFO.plannerReasoningEffort} hint={hint('plannerReasoningEffort')}>
+            <Select
+              value={settings.plannerReasoningEffort}
+              disabled={busy !== null}
+              onChange={(e) => void save({ plannerReasoningEffort: e.target.value as EffortChoice }, 'plannerReasoningEffort')}
+            >
+              {GLOBAL_EFFORT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label} — {o.note}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        <p className="border-t border-rule px-5 py-3 text-[12.5px] leading-relaxed text-muted">
+          A project can still pick its own effort under <strong>Walk settings → Model effort</strong>; it overrides the
+          default effort for that project’s filter and writer.
+        </p>
+      </Card>
+
+      {status ? (
+        <Card>
+          <CardHeader title="Tuning" subtitle="Read-only — these live in config/config.yaml." />
+          <div className="grid gap-5 p-5 sm:grid-cols-3">
+            <div>
+              <SectionTitle>Crawl</SectionTitle>
+              <dl className="space-y-1.5 text-[13px]">
+                <Row k="default depth" v={status.config.crawl.maxDepth} />
+                <Row k="similar per channel" v={status.config.crawl.maxSimilarPerChannel} />
+                <Row k="max channels" v={status.config.crawl.maxChannelsTotal} />
+                <Row k="posts per channel" v={status.config.crawl.postsPerChannel} />
+                <Row k="lookback" v={`${status.config.crawl.lookbackHours}h`} />
+              </dl>
+            </div>
+            <div>
+              <SectionTitle>Gate</SectionTitle>
+              <dl className="space-y-1.5 text-[13px]">
+                <Row k="min kept posts" v={status.config.crawl.expandMinKeptPosts} />
+                <Row k="min channel score" v={status.config.crawl.expandMinChannelScore} />
+                <Row k="Jev relevance ≥" v={status.config.jev.relevanceThreshold} />
+                <Row k="Jev signal ≥" v={status.config.jev.minSignal} />
+                <Row k="near-dup ≥" v={status.config.prefilter.nearDuplicateThreshold} />
+              </dl>
+            </div>
+            <div>
+              <SectionTitle>Models</SectionTitle>
+              <dl className="space-y-1.5 text-[13px]">
+                <Row k="planner" v={status.config.llm.plannerModel} mono />
+                <Row k="filter" v={status.config.llm.filterModel} mono />
+                <Row k="writer" v={status.config.llm.writerModel} mono />
+                <Row k="jev" v={status.config.jev.model} mono />
+                <Row k="filter stage" v={status.config.llm.filterStage} />
+              </dl>
+            </div>
+          </div>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
+function Row({ k, v, mono }: { k: string; v: React.ReactNode; mono?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-muted">{k}</dt>
+      <dd className={mono ? 'font-mono text-[12px] text-ink' : 'font-medium text-ink tabular-nums'}>{v}</dd>
+    </div>
+  );
+}

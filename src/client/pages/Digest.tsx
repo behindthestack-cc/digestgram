@@ -1,0 +1,190 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Download, ExternalLink, Printer, Trash2, ArrowLeft } from 'lucide-react';
+import { api } from '../api';
+import { navigate } from '../App';
+import { Button, Callout, Card, CardHeader, InlineList, SectionTitle, Spinner, formatDateTime, formatNumber, formatUsd } from '../ui';
+import type { Digest } from '../../shared/types';
+
+export function DigestPage({ id }: { id: string }) {
+  const [digest, setDigest] = useState<Digest | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [frameHeight, setFrameHeight] = useState(640);
+
+  /**
+   * Grow the frame to its document instead of scrolling inside a fixed box: a short digest
+   * used to leave a large empty area under the colophon.
+   */
+  const measure = useCallback(() => {
+    const doc = frame.current?.contentDocument;
+    const height = doc?.documentElement?.scrollHeight ?? 0;
+    if (height > 0) setFrameHeight(height);
+  }, []);
+
+  useEffect(() => {
+    const doc = frame.current?.contentDocument;
+    if (!doc?.documentElement) return;
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(doc.documentElement);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [measure, digest?.html]);
+
+  useEffect(() => {
+    api
+      .digest(id)
+      .then((r) => setDigest(r.digest))
+      .catch((err) => setError((err as Error).message));
+  }, [id]);
+
+  if (error) return <Callout tone="bad">{error}</Callout>;
+  if (!digest) return <Spinner />;
+
+  const download = () => {
+    const blob = new Blob([digest.html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${digest.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60) || 'digest'}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const remove = async () => {
+    if (!window.confirm('Delete this digest?')) return;
+    await api.deleteDigest(digest.id);
+    navigate('library');
+  };
+
+  const print = () => {
+    const frame = document.getElementById('digest-frame') as HTMLIFrameElement | null;
+    frame?.contentWindow?.focus();
+    frame?.contentWindow?.print();
+  };
+
+  const m = digest.meta;
+
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <button
+            type="button"
+            onClick={() => navigate('library')}
+            className="mb-1 flex cursor-pointer items-center gap-1.5 text-[12.5px] text-muted hover:text-accent"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> all digests
+          </button>
+          <h1 className="font-serif text-[26px] leading-tight font-medium text-ink">{digest.title}</h1>
+          <p className="mt-1 text-[13px] text-muted">
+            {digest.projectName} · {formatDateTime(digest.createdAt)}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Button size="sm" onClick={print} icon={<Printer className="h-3.5 w-3.5" />}>
+            Print
+          </Button>
+          <Button size="sm" onClick={download} icon={<Download className="h-3.5 w-3.5" />}>
+            Download HTML
+          </Button>
+          <a
+            className="inline-flex items-center gap-2 rounded-md border border-rule bg-card px-2.5 py-1.5 text-[13px] font-medium text-ink transition-colors hover:bg-[#f3f0e9]"
+            href={`/api/digests/${digest.id}/html`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <ExternalLink className="h-3.5 w-3.5" /> Open standalone
+          </a>
+          <Button size="sm" variant="ghost" onClick={remove} icon={<Trash2 className="h-3.5 w-3.5" />}>
+            Delete
+          </Button>
+        </div>
+      </header>
+
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
+        <div className="min-w-0 overflow-hidden rounded-lg border border-rule bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+          <iframe
+            id="digest-frame"
+            ref={frame}
+            title={digest.title}
+            srcDoc={digest.html}
+            onLoad={measure}
+            style={{ height: frameHeight }}
+            className="block w-full border-0"
+          />
+        </div>
+
+        <aside className="min-w-0 space-y-4">
+          <Card>
+            <CardHeader title="How this was made" />
+            <div className="space-y-4 p-5 text-[13px]">
+              <div>
+                <SectionTitle>Topic</SectionTitle>
+                <p className="text-ink/90">{m.topicStatement || '—'}</p>
+              </div>
+              <div>
+                <SectionTitle>Window</SectionTitle>
+                <p className="text-ink/90">
+                  {m.windowFrom} → {m.windowTo}
+                </p>
+              </div>
+              <div>
+                <SectionTitle>Funnel</SectionTitle>
+                <dl className="space-y-1">
+                  <Row k="channels read" v={formatNumber(m.channelsCount)} />
+                  <Row k="posts read" v={formatNumber(m.postsConsidered)} />
+                  <Row k="posts in digest" v={formatNumber(m.postsInDigest)} />
+                  <Row k="depth" v={m.depth} />
+                </dl>
+              </div>
+              <div>
+                <SectionTitle>Models</SectionTitle>
+                <div className="space-y-1">
+                  {m.models.writer ? <ModelRow label="writer" id={m.models.writer} /> : null}
+                  {m.models.filter ? <ModelRow label="filter" id={m.models.filter} /> : null}
+                  {m.models.jev ? <ModelRow label="jev" id={m.models.jev} /> : null}
+                </div>
+              </div>
+              <div>
+                <SectionTitle>Cost</SectionTitle>
+                <p className="font-medium text-ink tabular-nums">{formatUsd(m.costUsd)}</p>
+              </div>
+              {digest.doc.themes.length > 0 ? (
+                <div>
+                  <SectionTitle>Themes</SectionTitle>
+                  <InlineList items={digest.doc.themes} />
+                </div>
+              ) : null}
+              <a className="block text-accent underline" href={`#/run/${digest.runId}`}>
+                Inspect the run →
+              </a>
+            </div>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Row({ k, v }: { k: string; v: React.ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-muted">{k}</dt>
+      <dd className="font-medium text-ink tabular-nums">{v}</dd>
+    </div>
+  );
+}
+
+function ModelRow({ label, id }: { label: string; id: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-2">
+      <span className="shrink-0 text-muted">{label}</span>
+      <span className="min-w-0 truncate font-mono text-[11.5px] text-ink" title={id}>
+        {id}
+      </span>
+    </div>
+  );
+}

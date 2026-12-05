@@ -1,0 +1,295 @@
+import { z } from 'zod';
+import { getConfig } from '../config.js';
+import { addUsage, chat, extractJson, zeroUsage, type Usage } from '../llm.js';
+import { truncate } from '../util.js';
+import { detectScript } from './prefilter.js';
+import type { DigestBlock, DigestDoc, DigestSection } from '../../shared/types.js';
+
+/**
+ * Stage 4: the writer model. It receives only the surviving posts, each with a stable
+ * short id, and must return a typed document. The document is validated and, if invalid,
+ * the model gets one repair round with the validation error.
+ */
+
+export interface WriterPost {
+  key: string;
+  channel: string;
+  username: string | null;
+  date: number;
+  views: number;
+  importance: number;
+  gist: string;
+  text: string;
+}
+
+export interface WriterInput {
+  /** Overrides llm.reasoningEffort for this digest (per project). */
+  reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high' | null;
+  projectName: string;
+  description: string;
+  topic: string;
+  exclusions: string;
+  language: string;
+  windowFrom: string;
+  windowTo: string;
+  channels: { title: string; username: string | null; participants: number | null }[];
+  posts: WriterPost[];
+}
+
+export interface WriterOutcome {
+  doc: DigestDoc;
+  usage: Usage;
+  model: string;
+  repaired: boolean;
+}
+
+const BlockSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('paragraph'), text: z.string().min(1) }),
+  z.object({ type: z.literal('bullets'), items: z.array(z.string().min(1)).min(1) }),
+  z.object({ type: z.literal('numbered'), items: z.array(z.string().min(1)).min(1) }),
+  z.object({ type: z.literal('quote'), text: z.string().min(1), postId: z.string().optional() }),
+  z.object({ type: z.literal('callout'), title: z.string(), text: z.string().min(1) }),
+]);
+
+const SectionSchema = z.object({
+  id: z.string().min(1),
+  heading: z.string().min(1),
+  blocks: z.array(BlockSchema).min(1),
+});
+
+const DocSchema = z.object({
+  title: z.string().min(3),
+  subtitle: z.string().default(''),
+  summary: z.string().min(10),
+  themes: z.array(z.string()).default([]),
+  sections: z.array(SectionSchema).min(1),
+  notable: z.array(z.object({ postId: z.string(), why: z.string() })).default([]),
+});
+
+const BLOCK_ALIASES: Record<string, DigestBlock['type']> = {
+  paragraph: 'paragraph',
+  text: 'paragraph',
+  prose: 'paragraph',
+  bullets: 'bullets',
+  bullet: 'bullets',
+  list: 'bullets',
+  unordered_list: 'bullets',
+  numbered: 'numbered',
+  ordered_list: 'numbered',
+  steps: 'numbered',
+  quote: 'quote',
+  blockquote: 'quote',
+  callout: 'callout',
+  note: 'callout',
+  highlight: 'callout',
+};
+
+function asString(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return '';
+}
+
+function asStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((v) => (typeof v === 'string' ? v : asString(v))).filter((v) => v.trim() !== '');
+}
+
+/** Accept the shapes models actually produce (snake_case, aliases, stray nesting). */
+export function normalizeDoc(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const src = raw as Record<string, unknown>;
+  const sectionsRaw = Array.isArray(src.sections) ? src.sections : [];
+  const sections: DigestSection[] = sectionsRaw.map((s, i) => {
+    const sec = (s ?? {}) as Record<string, unknown>;
+    const blocksRaw = Array.isArray(sec.blocks) ? sec.blocks : [];
+    const blocks: DigestBlock[] = blocksRaw
+      .map((b): DigestBlock | null => {
+        const blk = (b ?? {}) as Record<string, unknown>;
+        const type = BLOCK_ALIASES[String(blk.type ?? '').toLowerCase()] ?? 'paragraph';
+        const postId = asString(blk.postId ?? blk.post_id ?? blk.source ?? blk.sourcePostId) || undefined;
+        if (type === 'bullets' || type === 'numbered') {
+          const items = asStringArray(blk.items ?? blk.points ?? blk.list);
+          return items.length > 0 ? { type, items } : null;
+        }
+        if (type === 'quote') {
+          const text = asString(blk.text ?? blk.quote ?? blk.content);
+          return text ? { type, text, postId } : null;
+        }
+        if (type === 'callout') {
+          const text = asString(blk.text ?? blk.body ?? blk.content);
+          return text ? { type, title: asString(blk.title ?? blk.heading), text } : null;
+        }
+        const text = asString(blk.text ?? blk.content ?? blk.body);
+        return text ? { type: 'paragraph', text } : null;
+      })
+      .filter((b): b is DigestBlock => b !== null);
+    return {
+      id: asString(sec.id) || `section_${i + 1}`,
+      heading: asString(sec.heading ?? sec.title) || `Section ${i + 1}`,
+      blocks,
+    };
+  });
+
+  const notableRaw = Array.isArray(src.notable) ? src.notable : [];
+  return {
+    title: asString(src.title),
+    subtitle: asString(src.subtitle ?? src.sub_title),
+    summary: asString(src.summary ?? src.abstract ?? src.tldr),
+    themes: asStringArray(src.themes ?? src.topics ?? src.tags),
+    sections,
+    notable: notableRaw
+      .map((n) => {
+        const item = (n ?? {}) as Record<string, unknown>;
+        return {
+          postId: asString(item.postId ?? item.post_id ?? item.id),
+          why: asString(item.why ?? item.reason ?? item.note),
+        };
+      })
+      .filter((n) => n.postId !== '' && n.why !== ''),
+  };
+}
+
+function resolveLanguage(input: WriterInput): string {
+  if (input.language && input.language !== 'auto') return input.language;
+  const sample = input.posts
+    .slice(0, 20)
+    .map((p) => p.text)
+    .join(' ');
+  return detectScript(sample) === 'cyrillic' ? 'ru' : 'en';
+}
+
+export function systemPrompt(language: string): string {
+  return [
+    'You are the editor-in-chief of a digest about one specific Telegram "bubble" — a cluster of channels that talk to each other and share an audience.',
+    'You receive the posts that survived strict filtering, each with an id. Write a digest that reads like a well-edited briefing: dense, factual, no hype, no filler.',
+    'Hard rules:',
+    '- Use only the supplied posts. Never invent facts, numbers, names or quotes. If sources disagree, say so.',
+    '- Attribute claims to channels by name when it matters.',
+    '- Quote only with the `quote` block and set `postId` to the id of the post you quote.',
+    `- Write every string in ${language}.`,
+    '- Prefer specifics (numbers, dates, names) over generalities.',
+    '- Stay within a length budget: the whole digest is at most ~900 words. At most 5 blocks per section, paragraphs of 2-4 sentences, one line per bullet or numbered item, at most 5 entries in `notable`.',
+    '- Do not repeat the same fact in more than one section; a fact belongs where it matters most.',
+    'Return JSON only, matching this shape exactly:',
+    '{',
+    '  "title": "string",',
+    '  "subtitle": "string, one line",',
+    '  "summary": "2-3 sentences: what mattered in this window",',
+    '  "themes": ["3-6 short phrases"],',
+    '  "sections": [',
+    '    { "id": "one of the requested ids", "heading": "string", "blocks": [',
+    '        { "type": "paragraph", "text": "..." },',
+    '        { "type": "bullets", "items": ["...", "..."] },',
+    '        { "type": "numbered", "items": ["...", "..."] },',
+    '        { "type": "quote", "text": "verbatim excerpt", "postId": "q3" },',
+    '        { "type": "callout", "title": "short label", "text": "..." }',
+    '    ] }',
+    '  ],',
+    '  "notable": [ { "postId": "q3", "why": "one sentence" } ]',
+    '}',
+    'Inline emphasis may use **bold** and *italic*.',
+  ].join('\n');
+}
+
+export function userPrompt(input: WriterInput, ids: Map<string, string>): string {
+  const cfg = getConfig();
+  const sections = cfg.digest.sections.length
+    ? cfg.digest.sections
+    : ['what_happened', 'signals', 'notable_posts'];
+  const posts = input.posts.map((p) => ({
+    id: ids.get(p.key),
+    channel: p.channel,
+    when: new Date(p.date * 1000).toISOString().slice(0, 16).replace('T', ' '),
+    views: p.views,
+    importance: p.importance,
+    gist: p.gist,
+    text: truncate(p.text, cfg.digest.writerPostChars),
+  }));
+  return [
+    `Bubble: ${input.projectName}`,
+    `What the reader wants: ${input.topic}`,
+    input.description ? `Reader's description: ${input.description}` : '',
+    input.exclusions ? `Explicitly exclude: ${input.exclusions}` : '',
+    `Window: ${input.windowFrom} → ${input.windowTo}`,
+    `Channels in the bubble (${input.channels.length}): ${input.channels
+      .slice(0, 40)
+      .map((c) => c.title)
+      .join(', ')}`,
+    '',
+    `Requested sections, in this order (use these ids): ${sections.join(', ')}`,
+    'Omit a section only if the posts contain nothing for it. Add at most one extra section if the material clearly demands it.',
+    '',
+    `Posts (${posts.length}):`,
+    JSON.stringify(posts, null, 1),
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/** Replace the model's short ids (q0, q1, …) with the real post keys. */
+function translateIds(doc: DigestDoc, ids: Map<string, string>): DigestDoc {
+  const byShortId = new Map([...ids].map(([key, short]) => [short, key]));
+  const real = (id: string | undefined): string | undefined => {
+    if (!id) return undefined;
+    return byShortId.get(id);
+  };
+  return {
+    ...doc,
+    sections: doc.sections.map((s) => ({
+      ...s,
+      blocks: s.blocks.map((b) => (b.type === 'quote' ? { ...b, postId: real(b.postId) } : b)),
+    })),
+    notable: doc.notable
+      .map((n) => ({ postId: real(n.postId) ?? '', why: n.why }))
+      .filter((n) => n.postId !== ''),
+  };
+}
+
+export async function writeDigest(input: WriterInput): Promise<WriterOutcome> {
+  const cfg = getConfig();
+  const language = resolveLanguage(input);
+  const ids = new Map<string, string>();
+  input.posts.forEach((p, i) => ids.set(p.key, `q${i}`));
+
+  let usage = zeroUsage;
+  let repaired = false;
+  let lastError = '';
+  let raw: unknown = null;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const user =
+      attempt === 0
+        ? userPrompt(input, ids)
+        : `${userPrompt(input, ids)}\n\nYour previous answer was rejected: ${lastError}\nReturn corrected JSON only.`;
+    const res = await chat({
+      model: cfg.llm.writerModel,
+      system: systemPrompt(language),
+      user,
+      json: true,
+      temperature: cfg.llm.temperature,
+      maxTokens: cfg.llm.writerMaxTokens,
+      timeoutMs: cfg.llm.writerTimeoutMs,
+      reasoningEffort: input.reasoningEffort,
+    });
+    usage = addUsage(usage, res.usage);
+    try {
+      raw = extractJson(res.text);
+      const normalized = normalizeDoc(raw);
+      const parsed = DocSchema.safeParse(normalized);
+      if (!parsed.success) {
+        lastError = parsed.error.issues
+          .slice(0, 6)
+          .map((i) => `${i.path.join('.') || 'root'}: ${i.message}`)
+          .join('; ');
+        continue;
+      }
+      return { doc: translateIds(parsed.data as DigestDoc, ids), usage, model: res.model, repaired: attempt > 0 };
+    } catch (err) {
+      lastError = (err as Error).message;
+    }
+    repaired = true;
+  }
+
+  throw new Error(`The writer model did not return a valid digest document (${lastError}).`);
+}

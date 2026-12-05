@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-paper: #fbfaf7;
+  --color-card: #ffffff;
+  --color-ink: #17171a;
+  --color-muted: #6b6b74;
+  --color-rule: #e4e1d8;
+  --color-accent: #b4432b;
+  --color-accent-soft: #f6e9e4;
+  --color-ok: #2f7d5d;
+  --color-ok-soft: #e6f2ec;
+  --color-warn: #a8752a;
+  --color-warn-soft: #f7efe0;
+  --color-bad: #b3261e;
+  --color-bad-soft: #f8e6e4;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 14.5px;
+    line-height: 1.55;
+    margin: 0;
+  }
+  ::selection {
+    background: var(--color-accent-soft);
+  }
+}
+
+/* subtle scrollbars for log panes */
+.thin-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: #d8d4c9;
+  border-radius: 999px;
+}
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+.animate-pulse-dot {
+  animation: pulse-dot 1.4s ease-in-out infinite;
+}

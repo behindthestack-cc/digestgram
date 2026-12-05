@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/
+*.session
+*.session-journal
+.env
+.env.local
+.DS_Store
+*.log

@@ -1,0 +1,207 @@
+# Digestgram
+
+Builds LLM-written digests of Telegram channel "bubbles" by walking Telegram's own
+similar-channels graph, filtering aggressively at every step, and storing the result as a
+rich HTML document you can reopen any time.
+
+```
+seeds ──▶ walk similar channels ──▶ deterministic prefilter ──▶ Jev classifier
+              ▲                            │                        │
+              └──── expansion gate ◀───────┴────────────────────────┘
+                                                                    ▼
+                              cheap filter model ──▶ writer model ──▶ HTML digest (SQLite)
+```
+
+## Why?
+
+We wanted to test MiniMax's models on real work. So we built Digestgram, something we'd been meaning to try for a while. minimax/minimax-m4 runs the interview, writes the brief and writes the digest, while minimax/minimax-m3.1-flash does the cheap filtering.
+
+Everything else is there to give those two models a realistic workload: the Telegram walk, the deterministic prefilter, the Jev classifier and the expansion gate. That means hundreds of raw posts, with the expensive calls saved for what survives the filters. 
+
+Heads up: this was vibe-coded in one sitting, and MiniMax M4 wrote the code too. So the model was tested twice, as the coding agent that built the app and as the model running inside it. There was no spec, no design review and no collaboration, just under an hour of coding and about $5 in API tokens for everything, test runs included. The figures under Reasoning models and Cost are real measurements from that session. It works, but treat it as a prototype.
+
+## Screenshots
+
+![Projects](docs/screenshots/projects.jpg)
+
+*Projects — a project is one bubble: a description, seed channels and a walk depth. Every run writes a digest you can reopen.*
+
+![The planner's interview](docs/screenshots/wizard.jpg)
+
+*New project — `minimax/minimax-m4` interviews you before anything is crawled; the answers become the topic statement the classifier and the writer are held to.*
+
+![Project page](docs/screenshots/project.jpg)
+
+*Project — the brief (topic statement, exclusions, keywords), the seed channels, and the walk settings for the next run, including a per-project model effort.*
+
+![A stored digest](docs/screenshots/digest.jpg)
+
+*Digest — the stored HTML document: summary, themes, sections with their sources. The sidebar shows the funnel, the models and what the run cost.*
+
+![Digest library](docs/screenshots/library.jpg)
+
+*Digests — every digest is a database row with its sources, funnel and cost, readable any time later.*
+
+![Settings](docs/screenshots/settings.jpg)
+
+*Settings — global reasoning effort for the pipeline and for the planner, overridable at runtime without touching `config/config.yaml`.*
+
+## Requirements
+
+- Node.js 22+ (developed on 26)
+- A Telegram **user** account (not a bot) and an application from <https://my.telegram.org>
+- An OpenRouter key from <https://openrouter.ai/settings/keys>
+
+> Telegram only exposes "similar channels" (`channels.getChannelRecommendations`) to user
+> accounts, and returns the full list only for channels the account has joined. That is why
+> the app logs in as you and joins public channels while walking. Non-Premium accounts get a
+> shorter list per channel.
+
+## Quick start
+
+```bash
+npm install
+cp .env.example .env      # fill in TELEGRAM_API_ID, TELEGRAM_API_HASH, TELEGRAM_PHONE, OPENROUTER_API_KEY
+npm run build             # builds the web UI
+npm start                 # http://127.0.0.1:4477
+```
+
+Then open <http://127.0.0.1:4477> and follow the **Setup** wizard. You can also leave `.env`
+empty and enter both keys in the wizard; they are stored in the local SQLite database.
+
+For development: `npm run dev` (API, with reload) and `npm run dev:client` (Vite on :5173,
+proxying `/api`).
+
+## The four stages
+
+| # | Stage | Model | What it does |
+|---|-------|-------|--------------|
+| 1 | Deterministic prefilter | none | Drops empty/link-only/emoji-only posts, ads matching regexes, posts outside the language allow-list, low-view posts and near-duplicates (64-bit simhash) across the whole bubble. |
+| 2 | Jev classifier | `typesafe/jev-1.14` | A typed decision model on OpenRouter's decisions endpoint. Per post it returns P(relevant), a 0–3 signal score and a kind. Dozens of posts per request. |
+| 3 | Cheap filter | `minimax/minimax-m3.1-flash` | Writes a one-line gist, a topic tag and an importance score for every survivor. Skipped automatically when the corpus is small. |
+| 4 | Writer | `minimax/minimax-m4` | Produces a structured document, validated with a schema (one repair round), then rendered to standalone HTML. |
+
+**The expansion gate.** Before a channel's similar channels are requested, its posts must
+survive stages 1 and 2 (`crawl.expandMinKeptPosts`, `crawl.expandMinChannelScore`). Channels
+that fail are not expanded, so dead ends never multiply. This is what keeps a depth-2 walk
+from turning into hundreds of channels.
+
+## Configuration
+
+Everything is in [`config/config.yaml`](config/config.yaml) — crawl limits, the gate,
+prefilter rules and regexes, Jev thresholds, model ids, digest sections. Secrets come from
+`.env` or the wizard. Invalid regexes in `adPatterns` are skipped with a warning; `(?i)` and
+`\b` are supported (the latter is made Unicode-aware).
+
+Notable knobs:
+
+- `crawl.maxDepth` — default walk depth (each project overrides it in the UI)
+- `crawl.expandMinKeptPosts` / `expandMinChannelScore` — the gate
+- `jev.relevanceThreshold` / `jev.minSignal` — per-post keep rule
+- `llm.filterStage` — `auto` (skip the filter model for small corpora), `always`, `never`
+- `llm.reasoningEffort` — see below; `minimal` | `low` | `medium` | `high` | `null`. Every project can override it under **Walk settings → Model effort**; the global value preselects the dropdown for new projects.
+- `llm.plannerReasoningEffort` — effort for the planner's questionnaire and brief, `high` by default: both shape every later stage.
+
+Both efforts can be changed at runtime on the **Settings** page. The app stores the change in
+SQLite and it wins over `config/config.yaml`, so the file (comments included) is never rewritten;
+**Back to config.yaml** drops the override again.
+- `digest.writerPostChars` — how much of each post the writer sees (the filter already wrote a gist)
+- `llm.writerMaxTokens` / `llm.writerTimeoutMs` — output budget and timeout for the writer
+- `telegram.maxRequestsPerSecond`, `floodWaitMaxSeconds`, `maxJoinsPerRun` — politeness
+
+### Reasoning models
+
+`minimax/minimax-m4` reasons before it answers. Left uncapped it puts **every** completion
+token into `reasoning`, stops with `finish_reason: length` and returns an empty `content` —
+measured on a 55-post writer prompt: 8 000 reasoning tokens and no digest, and 16 000 tokens
+still produced nothing. `llm.reasoningEffort` is therefore sent with every chat request;
+`low` is the default for the pipeline stages and `high` for the planner's questionnaire and
+brief. `reasoning.max_tokens` is silently ignored by this provider and
+`reasoning.enabled: false` is rejected ("Reasoning is mandatory for this endpoint").
+
+If a response still comes back empty, `chat()` retries: it lowers the effort when the budget
+went into reasoning, and grows `max_tokens` when the answer itself was cut off.
+
+The planner asks for **4–7 seed hubs**; if the model returns fewer, unranked candidates are
+topped up by size (channels it explicitly rejected are never promoted).
+
+## Cost
+
+Jev is billed per input token only (output is free) and is the cheapest stage by far. A
+depth-2 run over a few dozen channels is typically well under a dollar; every run reports
+its exact cost, and the digest shows it too.
+
+Measured on a live depth-1 run (8 channels, 226 posts, 51 in the digest):
+
+| Stage | Calls | Cost |
+|-------|-------|------|
+| Jev | 7 | $0.0052 |
+| Cheap filter (`minimax-m3.1-flash`) | 4 | $0.0050 |
+| Writer (`minimax-m4`, effort `low`) | 1 | $0.033 – $0.041 |
+
+The writer dominates. On the same 55-post corpus, `reasoningEffort: minimal` wrote a valid
+digest in 62 s for $0.017 versus 115 s for $0.041 at `low` — roughly 2× faster and 2.4×
+cheaper, at the price of a slightly thinner synthesis.
+
+## Project layout
+
+```
+config/config.yaml        all tunables
+src/server/
+  api.ts                  HTTP API (Fastify) + SSE run events
+  config.ts, secrets.ts   YAML + env, secret resolution
+  db.ts                   SQLite schema and queries
+  telegram.ts             MTProto: auth, search, join, similar channels, posts
+  llm.ts                  OpenRouter chat + decisions clients
+  planner.ts              interview, brief, seed suggestions
+  pipeline/
+    prefilter.ts          stage 1
+    jev.ts                stage 2
+    llmFilter.ts          stage 3
+    writer.ts             stage 4
+    renderer.ts           document → HTML
+    run.ts                orchestrator
+src/client/               React UI (setup wizard, project wizard, live run, digest reader)
+tests/                    unit tests + a full pipeline integration test with mocks
+```
+
+## Tests
+
+```bash
+npm test          # 62 tests
+npm run typecheck
+```
+
+`tests/run.integration.test.ts` runs the whole pipeline against mocked Telegram and model
+responses and asserts the walk, the gate, the funnel, the cost ledger and the stored digest.
+`tests/api.test.ts` covers the HTTP layer (bodyless POSTs, malformed JSON, status codes).
+
+## Live smoke probe
+
+With `.env` filled in and a completed Telegram login, this checks every external integration
+against the real services and prints real numbers — resolve, describe, read posts, prefilter,
+similar channels, and one real Jev batch with its cost:
+
+```bash
+npm run probe                      # defaults to @DeepTechNET
+npm run probe -- neurosphera       # any public channel
+```
+
+It uses the same session and configuration as the app, so it also tells you whether the
+Telegram session is still valid.
+
+Two more diagnostics replay a stored run without re-crawling:
+
+```bash
+npx tsx scripts/verify-writer.ts <runId> [minimal|low|medium|high]   # writer only, with timing and cost
+npx tsx scripts/diagnose-reasoning.ts <runId> [posts]                # compare reasoning settings
+```
+
+## Notes and limits
+
+- Telegram's API terms ask that data not be used to train AI models; this app only reads
+  public channels to write digests for you.
+- The app joins public channels it walks (required for similar-channel data) and never posts.
+  `telegram.maxJoinsPerRun` caps that per run.
+- `FLOOD_WAIT` errors are retried up to `telegram.floodWaitMaxSeconds`; beyond that the run
+  stops with a clear message instead of hammering the API.

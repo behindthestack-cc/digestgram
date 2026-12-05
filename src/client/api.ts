@@ -1,0 +1,147 @@
+import type {
+  ChannelCandidate,
+  ChannelRecord,
+  Digest,
+  DigestSummary,
+  EffortChoice,
+  GlobalSettings,
+  Id,
+  PostRecord,
+  ProjectBrief,
+  ProjectSettings,
+  QuestionnaireQuestion,
+  RunSummary,
+  SetupStatus,
+} from '../shared/types';
+
+export interface Project {
+  id: Id;
+  name: string;
+  brief: ProjectBrief;
+  seeds: { tgId: string; username: string | null; title: string; participants: number | null }[];
+  settings: ProjectSettings;
+  createdAt: string;
+  updatedAt: string;
+  runCount?: number;
+  digestCount?: number;
+}
+
+export interface SeedCandidate extends ChannelCandidate {
+  recommended: boolean;
+  reason: string;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    ...init,
+    // Only declare JSON when there is a body: Fastify rejects an empty body that claims
+    // to be JSON, which would break bodyless POSTs such as "start run" and "cancel".
+    headers: init?.body === undefined ? undefined : { 'Content-Type': 'application/json' },
+  });
+  const text = await res.text();
+  let data: unknown = {};
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new Error(`Unexpected response from ${path}`);
+    }
+  }
+  if (!res.ok) {
+    const message = (data as { error?: string }).error ?? `Request failed (${res.status})`;
+    throw new Error(message);
+  }
+  return data as T;
+}
+
+const post = <T>(path: string, body?: unknown) =>
+  request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
+
+export const api = {
+  status: () => request<SetupStatus>('/api/status'),
+
+  // setup
+  saveTelegramCredentials: (apiId: string, apiHash: string) =>
+    post<SetupStatus>('/api/setup/telegram/credentials', { apiId, apiHash }),
+  sendCode: (phone: string) => post<{ ok: boolean; isCodeViaApp: boolean }>('/api/setup/telegram/send-code', { phone }),
+  verifyCode: (code: string) =>
+    post<{ ok: boolean; needsPassword: boolean; hint: string | null; status: SetupStatus }>(
+      '/api/setup/telegram/verify-code',
+      { code },
+    ),
+  verifyPassword: (password: string) => post<{ ok: boolean; status: SetupStatus }>('/api/setup/telegram/verify-password', { password }),
+  logout: () => post<SetupStatus>('/api/setup/telegram/logout'),
+  saveOpenRouterKey: (apiKey: string) =>
+    post<{
+      ok: boolean;
+      error?: string;
+      verification?: {
+        key: { label: string; usageUsd: number | null; limitUsd: number | null } | null;
+        chat: { model: string; ok: boolean; latencyMs: number; error?: string };
+        decisions: { model: string; ok: boolean; latencyMs: number; answer?: unknown; error?: string };
+      };
+      status: SetupStatus;
+    }>('/api/setup/openrouter', { apiKey }),
+  verifyModels: () => post<NonNullable<Awaited<ReturnType<typeof api.saveOpenRouterKey>>['verification']>>('/api/setup/verify'),
+  models: () => request<{ chat: ModelInfo[]; decisions: ModelInfo[] }>('/api/models'),
+
+  // global settings
+  settings: () => request<GlobalSettings>('/api/settings'),
+  saveSettings: (patch: { reasoningEffort?: EffortChoice | null; plannerReasoningEffort?: EffortChoice | null }) =>
+    post<GlobalSettings>('/api/settings', patch),
+
+  // telegram
+  searchChannels: (q: string, limit = 20) =>
+    request<{ results: ChannelCandidate[] }>(`/api/telegram/search?q=${encodeURIComponent(q)}&limit=${limit}`),
+
+  // planner
+  questionnaire: (description: string) =>
+    post<{ questions: QuestionnaireQuestion[]; keywords: string[]; topicDraft: string; model: string | null; fallback: boolean }>(
+      '/api/planner/questionnaire',
+      { description },
+    ),
+  brief: (input: { description: string; answers: { question: string; answer: string }[]; keywords: string[] }) =>
+    post<{ topicStatement: string; exclusions: string[]; keywords: string[]; model: string | null; fallback: boolean }>(
+      '/api/planner/brief',
+      input,
+    ),
+  suggestSeeds: (input: { description: string; topicStatement: string; keywords: string[]; limit?: number }) =>
+    post<{ candidates: SeedCandidate[]; keywordsUsed: string[]; model: string | null }>('/api/planner/seeds', input),
+
+  // projects
+  projects: () => request<{ projects: Project[] }>('/api/projects'),
+  createProject: (input: {
+    name: string;
+    brief: ProjectBrief;
+    seeds: Project['seeds'];
+    settings: ProjectSettings;
+  }) => post<{ project: Project }>('/api/projects', input),
+  project: (id: Id) => request<{ project: Project; runs: RunSummary[]; digests: DigestSummary[] }>(`/api/projects/${id}`),
+  updateProject: (id: Id, patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>>) =>
+    request<{ project: Project }>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteProject: (id: Id) => request<{ ok: boolean }>(`/api/projects/${id}`, { method: 'DELETE' }),
+
+  // runs
+  startRun: (projectId: Id) => post<{ runId: Id }>(`/api/projects/${projectId}/runs`),
+  run: (id: Id) => request<{ run: RunSummary; channels: ChannelRecord[]; edges: { from: string; to: string }[] }>(`/api/runs/${id}`),
+  runs: (projectId?: Id) => request<{ runs: RunSummary[] }>(`/api/runs${projectId ? `?projectId=${projectId}` : ''}`),
+  posts: (id: Id, stage: string, channel?: string) =>
+    request<{ posts: PostRecord[] }>(
+      `/api/runs/${id}/posts?stage=${stage}${channel ? `&channel=${encodeURIComponent(channel)}` : ''}`,
+    ),
+  cancelRun: (id: Id) => post<{ ok: boolean }>(`/api/runs/${id}/cancel`),
+
+  // digests
+  digests: (projectId?: Id) => request<{ digests: DigestSummary[] }>(`/api/digests${projectId ? `?projectId=${projectId}` : ''}`),
+  digest: (id: Id) => request<{ digest: Digest }>(`/api/digests/${id}`),
+  deleteDigest: (id: Id) => request<{ ok: boolean }>(`/api/digests/${id}`, { method: 'DELETE' }),
+};
+
+export interface ModelInfo {
+  id: string;
+  name: string;
+  contextLength: number;
+  promptPrice: number | null;
+  completionPrice: number | null;
+  description: string;
+}

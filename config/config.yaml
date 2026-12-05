@@ -1,0 +1,129 @@
+# ------------------------------------------------------------------
+# Digestgram — configuration
+# Secrets are read from environment variables (see .env.example) or
+# entered in the setup wizard; everything else is tuned here.
+# ------------------------------------------------------------------
+
+server:
+  host: 127.0.0.1
+  port: 4477
+  # Where the built web UI is served from
+  publicDir: ./dist/client
+
+storage:
+  # SQLite database: projects, channel graph, posts, runs, digests
+  dbPath: ./data/digestgram.sqlite
+  # MTProto session of the logged-in Telegram account (created by the wizard)
+  sessionPath: ./data/telegram.session
+
+telegram:
+  # Quoted on purpose: an unquoted +49… phone number is parsed by YAML as an integer and
+  # loses its plus sign.
+  apiId: "${TELEGRAM_API_ID}"
+  apiHash: "${TELEGRAM_API_HASH}"
+  phone: "${TELEGRAM_PHONE}"
+  # channels.getChannelRecommendations only returns the full list for channels the
+  # account has joined, so public channels are joined on demand when we walk them.
+  joinPublicChannels: true
+  # Politeness / flood protection
+  maxRequestsPerSecond: 1
+  floodWaitMaxSeconds: 120
+  # Hard ceiling of joins per run, to stay unobtrusive on your account
+  maxJoinsPerRun: 40
+
+crawl:
+  # Default walk depth; each project can override it in the UI.
+  # 0 = seeds only, 1 = seeds + their similar channels, 2 = one more hop, ...
+  maxDepth: 2
+  # Similar-channel fan-out per node
+  maxSimilarPerChannel: 12
+  # Global safety cap on channels per run
+  maxChannelsTotal: 80
+  # How many recent posts to pull per channel, and how far back to look
+  postsPerChannel: 100
+  lookbackHours: 72
+  # --- the expansion gate -------------------------------------------------
+  # A channel is only asked for ITS similar channels when it survived filtering:
+  expandMinKeptPosts: 2        # at least this many posts survived prefilter + Jev
+  expandMinChannelScore: 0.35  # and its 0..1 relevance/signal score reaches this
+  gateSamplePosts: 30          # posts per channel used to compute that score
+
+# Stage 1 — deterministic pre-filtering (no network, no cost)
+prefilter:
+  minTextLength: 40
+  minViews: 0
+  dropForwards: false
+  dropLinkOnly: true
+  # Near-duplicate detection across the whole bubble (0..1 similarity).
+  # 0.78 catches reposts whose intro was edited; raise it to be stricter.
+  nearDuplicateThreshold: 0.78
+  dropAdPatterns: true
+  adPatterns:
+    - "(?i)\\b(розыгрыш|giveaway|конкурс|разыгрываем)\\b"
+    - "(?i)\\b(скидка|промокод|promo ?code)\\b"
+    - "(?i)\\b(подпишись|подпишитесь|subscribe)\\b.{0,40}\\b(канал|channel)\\b"
+    - "(?i)\\b(реклама|advert|спонсор|sponsored)\\b"
+    - "(?i)\\b(заработок|инвестиц|крипт|airdrop)\\b.{0,30}\\b(доход|прибыль|profit)\\b"
+  # Optional language allow-list; empty = keep everything.
+  # Supported: ru uk be bg sr (cyrillic) · en de fr es it pt pl nl tr (latin)
+  languages: []
+
+# Stage 2 — the Jev classifier (TypeSafe decision model via OpenRouter's decisions endpoint)
+jev:
+  enabled: true
+  model: typesafe/jev-1.14
+  # Keep a post when P(relevant) >= relevanceThreshold AND normalised signal >= minSignal
+  relevanceThreshold: 0.55
+  minSignal: 0.35
+  # One request can gate dozens of posts; stay inside Jev's fast mode
+  maxPostsPerRequest: 30
+  maxCharsPerRequest: 18000
+  maxCharsPerPost: 900
+  askKind: true
+  requestTimeoutMs: 60000
+
+# Stage 3 + 4 — chat models via OpenRouter
+llm:
+  baseUrl: https://openrouter.ai/api/v1
+  apiKey: "${OPENROUTER_API_KEY}"
+  # Interviews the user and ranks seed candidates
+  plannerModel: minimax/minimax-m4
+  # Cheap second filter over the Jev survivors
+  filterModel: minimax/minimax-m3.1-flash
+  # Writes the digest itself
+  writerModel: minimax/minimax-m4
+  temperature: 0.2
+  maxConcurrency: 4
+  requestTimeoutMs: 180000
+  # auto  = skip the cheap filter when the surviving corpus is small
+  # always / never force the stage on or off
+  filterStage: auto
+  autoSkipFilterMaxChars: 12000
+  filterBatchPosts: 20
+  writerMaxInputChars: 60000
+  # Output budget for the writer (a full digest is long)
+  writerMaxTokens: 16000
+  # The writer can generate for minutes on a large corpus — do not abort it at the
+  # general request timeout, or the retry pays for the same digest twice.
+  writerTimeoutMs: 900000
+  # Reasoning models (minimax/minimax-m4 is one) spend the entire max_tokens budget on
+  # reasoning and return an empty answer unless the effort is capped. "low" keeps the
+  # reasoning short and leaves the budget for the digest itself. null = send nothing.
+  reasoningEffort: low
+  # The planner's questionnaire and brief shape every later stage, so they think harder.
+  # Both can be changed at runtime under Settings in the app (stored in SQLite, and
+  # overriding the values here without rewriting this file).
+  plannerReasoningEffort: high
+
+digest:
+  # auto | en | ru | de | ...
+  language: auto
+  # Upper bound of posts handed to the writer model
+  maxItemsForWriter: 60
+  # Characters of each post the writer sees. The filter model already wrote a gist, so the
+  # writer does not need the full text — a shorter prompt is faster and cheaper.
+  writerPostChars: 420
+  sections:
+    - what_happened
+    - signals
+    - notable_posts

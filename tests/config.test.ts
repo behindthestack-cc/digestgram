@@ -1,0 +1,105 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { interpolate, loadConfig, publicConfig } from '../src/server/config.js';
+import { normalizeDoc } from '../src/server/pipeline/writer.js';
+
+describe('interpolate', () => {
+  it('substitutes variables and defaults', () => {
+    const env = { A: 'value', EMPTY: '' };
+    expect(interpolate('x=${A} y=${MISSING} z=${EMPTY:-fallback} w=${MISSING:-d}', env)).toBe(
+      'x=value y= z=fallback w=d',
+    );
+  });
+});
+
+describe('loadConfig', () => {
+  const cfg = loadConfig();
+
+  it('reads config/config.yaml with defaults applied', () => {
+    expect(cfg.server.port).toBe(4477);
+    expect(cfg.crawl.expandMinKeptPosts).toBeGreaterThan(0);
+    expect(cfg.jev.model).toMatch(/^typesafe\/jev/);
+    expect(cfg.llm.writerModel).toBe('minimax/minimax-m4');
+  });
+
+  it('never exposes secrets or paths through publicConfig', () => {
+    const pub = JSON.stringify(publicConfig(cfg));
+    expect(pub).not.toContain('apiKey');
+    expect(pub).not.toContain('apiHash');
+    expect(pub).not.toContain('dbPath');
+    expect(pub).not.toContain('sessionPath');
+  });
+});
+
+describe('numeric and null scalars in config.yaml', () => {
+  it('keeps quoted interpolations intact and coerces bare numbers', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-config-'));
+    const file = path.join(tmp, 'config.yaml');
+    fs.writeFileSync(
+      file,
+      `telegram:
+  apiId: 38601234
+  apiHash: 51c0ffee51c0ffee51c0ffee51c0ffee
+  phone: "+4915112345678"
+llm:
+  apiKey: \${SOMETHING_UNSET}
+`,
+    );
+    const previous = process.env.CONFIG_PATH;
+    process.env.CONFIG_PATH = file;
+    try {
+      const cfg = loadConfig();
+      expect(cfg.telegram.apiId).toBe('38601234');
+      expect(cfg.telegram.phone).toBe('+4915112345678');
+      expect(cfg.telegram.apiHash).toBe('51c0ffee51c0ffee51c0ffee51c0ffee');
+      expect(cfg.llm.apiKey).toBeUndefined();
+    } finally {
+      if (previous === undefined) delete process.env.CONFIG_PATH;
+      else process.env.CONFIG_PATH = previous;
+      loadConfig();
+    }
+  });
+
+  it('ships a config whose telegram scalars are quoted', () => {
+    // An unquoted +49… is parsed as an integer and silently loses its plus sign.
+    const shipped = fs.readFileSync(path.join(process.cwd(), 'config', 'config.yaml'), 'utf8');
+    for (const key of ['apiId', 'apiHash', 'phone', 'apiKey']) {
+      const line = shipped.split('\n').find((l) => l.trim().startsWith(`${key}:`));
+      expect(line, `${key} must be quoted in config.yaml`).toMatch(/:\s*"/);
+    }
+  });
+});
+
+describe('normalizeDoc', () => {  it('accepts snake_case, aliases and missing fields', () => {
+    const normalized = normalizeDoc({
+      title: 'T',
+      summary: 'S',
+      sections: [
+        {
+          id: 'signals',
+          title: 'Signals',
+          blocks: [
+            { type: 'list', points: ['a', 'b'] },
+            { type: 'blockquote', quote: 'quoted', post_id: 'q1' },
+            { type: 'note', heading: 'Note', body: 'body' },
+            { type: 'text', content: 'plain' },
+            { type: 'bullets', items: [] },
+          ],
+        },
+      ],
+      notable: [{ post_id: 'q1', reason: 'because' }, { id: '', why: '' }],
+      topics: ['one', 'two'],
+    }) as {
+      sections: { blocks: { type: string; postId?: string }[] }[];
+      notable: { postId: string }[];
+      themes: string[];
+    };
+
+    expect(normalized.sections[0]?.blocks.map((b) => b.type)).toEqual(['bullets', 'quote', 'callout', 'paragraph']);
+    expect(normalized.sections[0]?.blocks[1]?.postId).toBe('q1');
+    expect(normalized.notable).toEqual([{ postId: 'q1', why: 'because' }]);
+    expect(normalized.themes).toEqual(['one', 'two']);
+  });
+});
