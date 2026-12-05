@@ -158,23 +158,28 @@ src/server/
     prefilter.ts          stage 1
     jev.ts                stage 2
     llmFilter.ts          stage 3
+    expansionGate.ts      the expansion gate: judgeLevel decides which channels get expanded
     writer.ts             stage 4
     renderer.ts           document → HTML
     run.ts                orchestrator
 src/client/               React UI (setup wizard, project wizard, live run, digest reader)
 tests/                    unit tests + a full pipeline integration test with mocks
+  fixtures/               the shared bubble fixture and its Telegram and model fakes
+  golden/                 the frozen golden oracle for the walk
+scripts/                  probe and replay diagnostics, capture-golden.ts
 ```
 
 ## Tests
 
 ```bash
-npm test          # 62 tests
+npm test          # 92 tests
 npm run typecheck
 ```
 
 `tests/run.integration.test.ts` runs the whole pipeline against mocked Telegram and model
 responses and asserts the walk, the gate, the funnel, the cost ledger and the stored digest.
-`tests/api.test.ts` covers the HTTP layer (bodyless POSTs, malformed JSON, status codes).
+`tests/run.golden.test.ts` replays the same walk against the frozen oracle in `tests/golden/`.
+`tests/expansionGate.test.ts` covers the gate on its own. `tests/api.test.ts` covers the HTTP layer (bodyless POSTs, malformed JSON, status codes).
 
 ## Live smoke probe
 
@@ -189,6 +194,9 @@ npm run probe -- neurosphera       # any public channel
 
 It uses the same session and configuration as the app, so it also tells you whether the
 Telegram session is still valid.
+
+`scripts/capture-golden.ts` rewrites the golden oracle in `tests/golden/`; run it only deliberately,
+when the walk's behaviour is meant to change.
 
 Two more diagnostics replay a stored run without re-crawling:
 
