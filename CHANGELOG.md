@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to Digestgram are listed here, newest first. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While the version is 0.x, a breaking
+change or a new feature is a minor bump and a fix-only release is a patch bump; see
+"Versions and upgrading" in the README. Breaking changes get their own "Breaking" section with the
+manual steps.
+
+## [0.2.0]
+
+Spec: [#32](https://github.com/behindthestack-cc/digestgram/issues/32), semantic versioning.
+
+### Added
+
+- The app version is printed in the startup line (`Digestgram 0.2.0 running on http://...`) and shown in the footer of the navigation sidebar on every page.
+- `GET /api/version` answers `{ version }`. The version is read from `package.json` relative to the module, so it is also right inside the Docker image.
+- Every new run and every new digest is stamped with the app version that produced it (`appVersion` in the stored run stats and digest meta, no schema change). The digest sidebar shows it as a "Version" row; digests and runs stored before this release carry no stamp and show no row.
+- The release procedure for agents, in `docs/agents/releasing.md`.
+
+### Changed
+
+- The Telegram client reports the app's real version as its `appVersion` instead of a hardcoded `0.1.0`.
+
+## [0.1.0]
+
+Initial prototype.
