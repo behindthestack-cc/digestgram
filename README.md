@@ -150,7 +150,8 @@ config/config.yaml        all tunables
 src/server/
   api.ts                  HTTP API (Fastify) + SSE run events
   config.ts, secrets.ts   YAML + env, secret resolution
-  db.ts                   SQLite schema and queries
+  sqlite.ts               the SQLite connection: getDb, schema migration, json, newId, nowIso, Row
+  db.ts                   SQLite queries; re-exports getDb, newId, nowIso
   telegram.ts             MTProto: auth, search, join, similar channels, posts
   llm.ts                  OpenRouter chat + decisions clients
   structuredChat.ts       parseJsonReply and chatJson: JSON chat calls with repair rounds, next to llm.ts so gateway mocks still reach it; the planner, the filter and the writer call the model only through it
