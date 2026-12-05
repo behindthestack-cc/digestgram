@@ -1,0 +1,287 @@
+{
+  "run": {
+    "status": "done",
+    "phase": "done",
+    "error": null,
+    "stats": {
+      "funnel": {
+        "channelsDiscovered": 1,
+        "channelsFetched": 1,
+        "channelsExpanded": 1,
+        "channelsGatedOut": 0,
+        "postsFetched": 8,
+        "postsAfterPrefilter": 8,
+        "postsAfterJev": 8,
+        "postsAfterLlm": 7,
+        "postsInDigest": 2
+      },
+      "cost": {
+        "jevCalls": 1,
+        "jevInputTokens": 800,
+        "jevCostUsd": 0.0002,
+        "chatCalls": 2,
+        "chatInputTokens": 1000,
+        "chatOutputTokens": 400,
+        "chatCostUsd": 0.001,
+        "totalUsd": 0.0012000000000000001
+      },
+      "depthReached": 0,
+      "startedAt": "<time>",
+      "finishedAt": "<time>",
+      "durationMs": "<time>",
+      "llmFilterUsed": true,
+      "models": {
+        "planner": "minimax/minimax-m4",
+        "filter": "test/filter",
+        "writer": "test/writer",
+        "jev": "typesafe/jev-1.14"
+      }
+    }
+  },
+  "events": [
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Resolving seed channels",
+      "data": {
+        "phase": "resolve_seeds"
+      }
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "Corpus — queued",
+      "data": {
+        "tgId": "60",
+        "title": "Corpus",
+        "username": "corpus",
+        "depth": 0,
+        "status": "queued",
+        "score": null,
+        "reason": null,
+        "stats": {
+          "postsFetched": 0,
+          "postsAfterPrefilter": 0,
+          "postsAfterJev": 0,
+          "meanRelevance": 0,
+          "meanSignal": 0,
+          "keptRatio": 0
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Walking the bubble",
+      "data": {
+        "phase": "crawl"
+      }
+    },
+    {
+      "type": "log",
+      "level": "info",
+      "message": "Depth 0: 1 channel(s) to read."
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "Corpus — fetched",
+      "data": {
+        "tgId": "60",
+        "title": "Corpus",
+        "username": "corpus",
+        "depth": 0,
+        "status": "fetched",
+        "score": null,
+        "reason": null,
+        "stats": {
+          "postsFetched": 8,
+          "postsAfterPrefilter": 8,
+          "postsAfterJev": 0,
+          "meanRelevance": 0,
+          "meanSignal": 0,
+          "keptRatio": 0
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "posts",
+      "level": "info",
+      "message": "Corpus: 8 posts, 8 after prefilter",
+      "data": {
+        "tgId": "60",
+        "title": "Corpus",
+        "fetched": 8,
+        "kept": 8
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Classifying posts with Jev",
+      "data": {
+        "phase": "jev"
+      }
+    },
+    {
+      "type": "jev",
+      "level": "info",
+      "message": "Jev batch 1/1: 8 posts classified",
+      "data": {
+        "batch": 1,
+        "total": 1,
+        "posts": 8
+      }
+    },
+    {
+      "type": "jev",
+      "level": "success",
+      "message": "Jev kept 8 of 8 posts so far",
+      "data": {
+        "kept": 8,
+        "considered": 8,
+        "costUsd": 0.0002
+      }
+    },
+    {
+      "type": "channel",
+      "level": "info",
+      "message": "Corpus — expanded",
+      "data": {
+        "tgId": "60",
+        "title": "Corpus",
+        "username": "corpus",
+        "depth": 0,
+        "status": "expanded",
+        "score": 0.804,
+        "reason": null,
+        "stats": {
+          "postsFetched": 8,
+          "postsAfterPrefilter": 8,
+          "postsAfterJev": 8,
+          "meanRelevance": 0.817125,
+          "meanSignal": 0.65,
+          "keptRatio": 1
+        },
+        "participants": 50000
+      }
+    },
+    {
+      "type": "expand",
+      "level": "info",
+      "message": "Corpus → 0 new similar channel(s)",
+      "data": {
+        "tgId": "60",
+        "title": "Corpus",
+        "added": 0,
+        "suggested": 0,
+        "score": 0.804
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Filtering with a language model",
+      "data": {
+        "phase": "llm_filter"
+      }
+    },
+    {
+      "type": "llm",
+      "level": "info",
+      "message": "Filter batch 1/1: 7 kept",
+      "data": {
+        "batch": 1,
+        "total": 1,
+        "kept": 7
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Writing the digest",
+      "data": {
+        "phase": "write"
+      }
+    },
+    {
+      "type": "llm",
+      "level": "success",
+      "message": "Digest written by test/writer",
+      "data": {
+        "model": "test/writer",
+        "posts": 2,
+        "costUsd": 0.0005
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
+      "message": "Rendering the document",
+      "data": {
+        "phase": "render"
+      }
+    },
+    {
+      "type": "cost",
+      "level": "info",
+      "message": "Total cost $0.00120",
+      "data": {
+        "cost": {
+          "jevCalls": 1,
+          "jevInputTokens": 800,
+          "jevCostUsd": 0.0002,
+          "chatCalls": 2,
+          "chatInputTokens": 1000,
+          "chatOutputTokens": 400,
+          "chatCostUsd": 0.001,
+          "totalUsd": 0.0012000000000000001
+        }
+      }
+    },
+    {
+      "type": "done",
+      "level": "success",
+      "message": "Digest ready (2 posts from 1 channels)",
+      "data": {
+        "digestId": "<id>",
+        "stats": {
+          "funnel": {
+            "channelsDiscovered": 1,
+            "channelsFetched": 1,
+            "channelsExpanded": 1,
+            "channelsGatedOut": 0,
+            "postsFetched": 8,
+            "postsAfterPrefilter": 8,
+            "postsAfterJev": 8,
+            "postsAfterLlm": 7,
+            "postsInDigest": 2
+          },
+          "cost": {
+            "jevCalls": 1,
+            "jevInputTokens": 800,
+            "jevCostUsd": 0.0002,
+            "chatCalls": 2,
+            "chatInputTokens": 1000,
+            "chatOutputTokens": 400,
+            "chatCostUsd": 0.001,
+            "totalUsd": 0.0012000000000000001
+          },
+          "depthReached": 0,
+          "startedAt": "<time>",
+          "finishedAt": "<time>",
+          "durationMs": "<time>",
+          "llmFilterUsed": true,
+          "models": {
+            "planner": "minimax/minimax-m4",
+            "filter": "test/filter",
+            "writer": "test/writer",
+            "jev": "typesafe/jev-1.14"
+          }
+        }
+      }
+    }
+  ]
+}

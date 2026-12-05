@@ -1,14 +1,15 @@
 /**
- * Verify the writer on a stored run's real corpus: full writeDigest path (prompt, effort,
+ * Verify the writer on a stored run's replayed writer input: full writeDigest path (prompt, effort,
  * validation, id translation) with timing and cost. Optionally compare reasoning efforts.
  *
  * Usage: npx tsx scripts/verify-writer.ts <runId> [effort]
  */
 import 'dotenv/config';
+import { effectiveEffort } from '../src/server/appSettings.js';
 import { getConfig } from '../src/server/config.js';
-import { getDb, listChannels, listPosts } from '../src/server/db.js';
-import { truncate } from '../src/server/util.js';
-import { writeDigest, type WriterInput, type WriterPost } from '../src/server/pipeline/writer.js';
+import { getDb } from '../src/server/db.js';
+import { replayWriterInput } from '../src/server/pipeline/replay.js';
+import { writeDigest } from '../src/server/pipeline/writer.js';
 
 const runId = process.argv[2];
 const effort = process.argv[3] as 'minimal' | 'low' | 'medium' | 'high' | undefined;
@@ -16,36 +17,14 @@ if (!runId) throw new Error('usage: verify-writer.ts <runId> [effort]');
 
 getDb();
 const cfg = getConfig();
-if (effort) cfg.llm.reasoningEffort = effort;
 
-const all = listPosts(runId, { stage: 'llm', limit: 500 });
-const channels = listChannels(runId);
-const writerPosts: WriterPost[] = all.slice(0, cfg.digest.maxItemsForWriter).map((p) => ({
-  key: `${p.channelTgId}:${p.msgId}`,
-  channel: p.channelTitle ?? p.channelTgId,
-  username: p.channelUsername ?? null,
-  date: p.date,
-  views: p.views,
-  importance: 5,
-  gist: truncate(p.text.replace(/\s+/g, ' '), 160),
-  text: truncate(p.text, cfg.digest.writerPostChars),
-}));
-
-const input: WriterInput = {
-  projectName: 'AI и технологии (live check)',
-  description: '',
-  topic: 'Дайджест русскоязычных Telegram-каналов: новости и аналитика об ИИ, нейросетях и технологиях',
-  exclusions: 'Реклама курсов, розыгрыши, крипто-сигналы, вакансии',
-  language: 'ru',
-  windowFrom: '2026-12-01 23:00 UTC',
-  windowTo: '2026-12-04 23:00 UTC',
-  channels: channels.map((c) => ({ title: c.title, username: c.username, participants: c.participants })),
-  posts: writerPosts,
-};
+const { input, provenance } = await replayWriterInput(runId, { effort });
+const writerPosts = input.posts;
+for (const p of provenance) console.log(`  ${p.field} = ${JSON.stringify(p.value)}  <- ${p.source}`);
 
 console.log(
   `run ${runId}: ${writerPosts.length} posts, ${cfg.digest.writerPostChars} chars each, ` +
-    `effort=${cfg.llm.reasoningEffort}, maxTokens=${cfg.llm.writerMaxTokens}, timeout=${cfg.llm.writerTimeoutMs} ms`,
+    `effort=${effectiveEffort(input.reasoningEffort) ?? 'none'}, maxTokens=${cfg.llm.writerMaxTokens}, timeout=${cfg.llm.writerTimeoutMs} ms`,
 );
 
 const started = Date.now();

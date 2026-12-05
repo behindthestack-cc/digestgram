@@ -1,4 +1,4 @@
-import { globalEffort } from './appSettings.js';
+import { effectiveEffort, globalEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { openRouterKey } from './secrets.js';
 
@@ -125,7 +125,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
   // Reasoning models must be told how hard to think. Left alone, minimax/minimax-m4 puts
   // every completion token into `reasoning`, stops on finish_reason=length and returns an
   // empty `content` — which used to fail the whole run.
-  let effort: string | null = opts.reasoningEffort !== undefined ? opts.reasoningEffort : globalEffort();
+  let effort: string | null = effectiveEffort(opts.reasoningEffort);
   if (effort) body.reasoning = { effort };
 
   const url = `${cfg.llm.baseUrl.replace(/\/$/, '')}/chat/completions`;
