@@ -10,6 +10,8 @@ const apiPort = process.env.PORT ?? '4477';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   root: '.',
+  // Client render tests run in node (no jsdom): same automatic JSX runtime as the tsconfigs.
+  esbuild: { jsx: 'automatic' },
   build: {
     outDir: 'dist/client',
     emptyOutDir: true,
