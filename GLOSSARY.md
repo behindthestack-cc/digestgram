@@ -59,3 +59,17 @@ _Avoid_: posts in digest (the writer may not cite all of them)
 **Replay**:
 Rebuilding a stored run's writer selection from its stored filter verdicts, without crawling or calling the filter model again.
 _Avoid_: rerun, re-crawl
+
+### The run
+
+**Funnel**:
+A run's counts of channels and posts at each stage: channels discovered, read, expanded and gated out; posts read, kept by the prefilter, surviving, in the digest corpus and in the writer selection. A channel whose expansion was refused counts as read, but neither as expanded nor as gated out.
+_Avoid_: stats (a run's stats also hold its run cost and timings), pipeline counts
+
+**Run cost**:
+What a run spent on models, charged either to Jev or to chat (the filter model and the writer), with the two added up as its total.
+_Avoid_: LLM cost (Jev is an LLM too), spend
+
+**Cancel request**:
+A request to stop a running run. It is honoured only while the walk is under way, once the step in progress finishes; a request that arrives after the walk has ended is ignored, and the run goes on to write its digest.
+_Avoid_: abort, stop
