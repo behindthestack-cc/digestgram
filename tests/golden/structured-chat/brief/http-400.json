@@ -1,0 +1,46 @@
+{
+  "requests": [
+    {
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "body": {
+        "model": "minimax/minimax-m4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You turn a user interview into a precise brief for a Telegram bubble digest.\nProduce a topic statement of 1-2 sentences that the classifier and the writer will be held to, a list of explicit exclusions, and 4-8 search keywords (1-3 words, in the language the channels post in).\nAnswer with JSON only: {\"topicStatement\":\"...\",\"exclusions\":[\"...\"],\"keywords\":[\"...\"]}"
+          },
+          {
+            "role": "user",
+            "content": "{\n \"description\": \"AI and machine learning news\",\n \"answers\": [\n  {\n   \"question\": \"What should be covered?\",\n   \"answer\": \"releases and research\"\n  },\n  {\n   \"question\": \"Anything to ignore?\",\n   \"answer\": \"\"\n  }\n ],\n \"keywords\": [\n  \"ai news\",\n  \"machine learning\",\n  \"llm\"\n ]\n}"
+          }
+        ],
+        "temperature": 0.2,
+        "response_format": {
+          "type": "json_object"
+        },
+        "reasoning": {
+          "effort": "high"
+        }
+      }
+    }
+  ],
+  "outcome": {
+    "returned": {
+      "topicStatement": "AI and machine learning news — releases and research",
+      "exclusions": [],
+      "keywords": [
+        "ai news",
+        "machine learning",
+        "llm"
+      ],
+      "model": null,
+      "fallback": true
+    }
+  },
+  "console": [
+    {
+      "level": "warn",
+      "line": "[planner] brief fell back: OpenRouter 400: bad request from oracle"
+    }
+  ]
+}

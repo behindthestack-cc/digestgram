@@ -1,0 +1,104 @@
+{
+  "requests": [
+    {
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "body": {
+        "model": "minimax/minimax-m4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You choose entry-point channels for walking a Telegram bubble.\nGiven a brief and a list of channels found by keyword search, mark the ones that look like genuine hubs of that bubble (large, on-topic, active) and explain each pick in one short sentence.\nRecommend between 4 and 7 channels: enough distinct hubs to start the walk from, never more than 7. If fewer than 4 candidates are on-topic, recommend only those. Mark every other channel you judge as recommended:false. Answer with JSON only:\n{\"picks\":[{\"username\":\"channel_username\",\"recommended\":true,\"reason\":\"...\"}]}"
+          },
+          {
+            "role": "user",
+            "content": "{\n \"brief\": \"Releases and research in applied AI.\",\n \"description\": \"AI and machine learning news\",\n \"channels\": [\n  {\n   \"username\": \"ai_hub\",\n   \"title\": \"AI Hub\",\n   \"subscribers\": 90000,\n   \"about\": \"About AI Hub\"\n  },\n  {\n   \"username\": \"ml_daily\",\n   \"title\": \"ML Daily\",\n   \"subscribers\": 40000,\n   \"about\": \"About ML Daily\"\n  },\n  {\n   \"username\": \"memes_ai\",\n   \"title\": \"AI Memes\",\n   \"subscribers\": 120000,\n   \"about\": \"About AI Memes\"\n  },\n  {\n   \"username\": \"papers_ru\",\n   \"title\": \"Papers\",\n   \"subscribers\": 15000,\n   \"about\": \"About Papers\"\n  },\n  {\n   \"username\": \"tiny_lab\",\n   \"title\": \"Tiny Lab\",\n   \"subscribers\": 900,\n   \"about\": \"About Tiny Lab\"\n  },\n  {\n   \"username\": \"no_name\",\n   \"title\": \"Private\",\n   \"subscribers\": 5000,\n   \"about\": \"About Private\"\n  }\n ]\n}"
+          }
+        ],
+        "temperature": 0.2,
+        "response_format": {
+          "type": "json_object"
+        },
+        "reasoning": {
+          "effort": "low"
+        }
+      }
+    }
+  ],
+  "outcome": {
+    "returned": {
+      "candidates": [
+        {
+          "tgId": "3",
+          "username": "memes_ai",
+          "title": "AI Memes",
+          "participants": 120000,
+          "verified": false,
+          "about": "About AI Memes",
+          "recommended": true,
+          "reason": "One of the largest channels found for these keywords."
+        },
+        {
+          "tgId": "1",
+          "username": "ai_hub",
+          "title": "AI Hub",
+          "participants": 90000,
+          "verified": false,
+          "about": "About AI Hub",
+          "recommended": true,
+          "reason": "One of the largest channels found for these keywords."
+        },
+        {
+          "tgId": "2",
+          "username": "ml_daily",
+          "title": "ML Daily",
+          "participants": 40000,
+          "verified": false,
+          "about": "About ML Daily",
+          "recommended": true,
+          "reason": "One of the largest channels found for these keywords."
+        },
+        {
+          "tgId": "4",
+          "username": "papers_ru",
+          "title": "Papers",
+          "participants": 15000,
+          "verified": false,
+          "about": "About Papers",
+          "recommended": true,
+          "reason": "One of the largest channels found for these keywords."
+        },
+        {
+          "tgId": "6",
+          "username": "no_name",
+          "title": "Private",
+          "participants": 5000,
+          "verified": false,
+          "about": "About Private",
+          "recommended": false,
+          "reason": ""
+        },
+        {
+          "tgId": "5",
+          "username": "tiny_lab",
+          "title": "Tiny Lab",
+          "participants": 900,
+          "verified": false,
+          "about": "About Tiny Lab",
+          "recommended": false,
+          "reason": ""
+        }
+      ],
+      "keywordsUsed": [
+        "ai news",
+        "machine learning"
+      ],
+      "model": null
+    }
+  },
+  "console": [
+    {
+      "level": "warn",
+      "line": "[planner] seed ranking fell back: OpenRouter 400: bad request from oracle"
+    }
+  ]
+}

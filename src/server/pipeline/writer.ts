@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { getConfig } from '../config.js';
-import { addUsage, chat, extractJson, zeroUsage, type Usage } from '../llm.js';
+import { type Usage } from '../llm.js';
+import { chatJson, type ParseFailure } from '../structuredChat.js';
 import { truncate } from '../util.js';
 import { detectScript } from './prefilter.js';
 import type { DigestBlock, DigestDoc, DigestSection } from '../../shared/types.js';
@@ -252,44 +253,32 @@ export async function writeDigest(input: WriterInput): Promise<WriterOutcome> {
   const ids = new Map<string, string>();
   input.posts.forEach((p, i) => ids.set(p.key, `q${i}`));
 
-  let usage = zeroUsage;
-  let repaired = false;
-  let lastError = '';
-  let raw: unknown = null;
-
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const user =
-      attempt === 0
-        ? userPrompt(input, ids)
-        : `${userPrompt(input, ids)}\n\nYour previous answer was rejected: ${lastError}\nReturn corrected JSON only.`;
-    const res = await chat({
+  const res = await chatJson(
+    {
       model: cfg.llm.writerModel,
       system: systemPrompt(language),
-      user,
-      json: true,
+      user: userPrompt(input, ids),
       temperature: cfg.llm.temperature,
       maxTokens: cfg.llm.writerMaxTokens,
       timeoutMs: cfg.llm.writerTimeoutMs,
       reasoningEffort: input.reasoningEffort,
-    });
-    usage = addUsage(usage, res.usage);
-    try {
-      raw = extractJson(res.text);
-      const normalized = normalizeDoc(raw);
-      const parsed = DocSchema.safeParse(normalized);
-      if (!parsed.success) {
-        lastError = parsed.error.issues
-          .slice(0, 6)
-          .map((i) => `${i.path.join('.') || 'root'}: ${i.message}`)
-          .join('; ');
-        continue;
-      }
-      return { doc: translateIds(parsed.data as DigestDoc, ids), usage, model: res.model, repaired: attempt > 0 };
-    } catch (err) {
-      lastError = (err as Error).message;
-    }
-    repaired = true;
+    },
+    DocSchema,
+    {
+      normalize: normalizeDoc,
+      repair: { rounds: 1, prompt: (failure) => `${userPrompt(input, ids)}\n\nYour previous answer was rejected: ${failureReason(failure)}\nReturn corrected JSON only.` },
+    },
+  );
+  if (!res.ok) {
+    throw new Error(`The writer model did not return a valid digest document (${failureReason(res)}).`);
   }
+  return { doc: translateIds(res.data as DigestDoc, ids), usage: res.usage, model: res.model, repaired: res.repaired };
+}
 
-  throw new Error(`The writer model did not return a valid digest document (${lastError}).`);
+function failureReason(failure: ParseFailure): string {
+  if (failure.kind === 'unparseable') return failure.message;
+  return failure.issues
+    .slice(0, 6)
+    .map((i) => `${i.path.join('.') || 'root'}: ${i.message}`)
+    .join('; ');
 }
