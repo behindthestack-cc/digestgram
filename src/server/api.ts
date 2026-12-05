@@ -11,6 +11,7 @@ import { createProjectFrom, patchProject } from './projects.js';
 import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } from './secrets.js';
 import * as tg from './telegram.js';
 import { errorMessage } from './util.js';
+import { appVersion } from './version.js';
 import type { Id, SetupStatus } from '../shared/types.js';
 
 function fail(reply: FastifyReply, err: unknown, status = 400) {
@@ -70,6 +71,7 @@ export function buildApp(): FastifyInstance {
 
   // ---------------------------------------------------------------- status & setup
   app.get('/api/status', async (_req, reply) => reply.send(await status()));
+  app.get('/api/version', async (_req, reply) => reply.send({ version: appVersion() }));
 
   app.post('/api/setup/telegram/credentials', async (req, reply) => {
     const schema = z.object({

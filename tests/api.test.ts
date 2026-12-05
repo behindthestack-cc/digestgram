@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/server/api.js';
+import { appVersion } from '../src/server/version.js';
 
 // A throwaway database and session, so the test never touches the user's data.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-api-'));
@@ -26,6 +27,12 @@ describe('HTTP API', () => {
 
   afterAll(async () => {
     await app.close();
+  });
+
+  it('answers GET /api/version with the app version', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/version' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ version: appVersion() });
   });
 
   it('accepts a bodyless POST that declares a JSON content type', async () => {
