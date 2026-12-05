@@ -153,7 +153,7 @@ src/server/
   db.ts                   SQLite schema and queries
   telegram.ts             MTProto: auth, search, join, similar channels, posts
   llm.ts                  OpenRouter chat + decisions clients
-  structuredChat.ts       parseJsonReply and chatJson: JSON chat calls with repair rounds, next to llm.ts so gateway mocks still reach it
+  structuredChat.ts       parseJsonReply and chatJson: JSON chat calls with repair rounds, next to llm.ts so gateway mocks still reach it; the planner, the filter and the writer call the model only through it
   planner.ts              interview, brief, seed suggestions
   pipeline/
     prefilter.ts          stage 1
