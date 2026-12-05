@@ -160,6 +160,8 @@ vi.mock('../../src/server/llm.js', async (importOriginal) => {
     chat: vi.fn(async (opts: { model: string; user: string }) => {
       const usage = { inputTokens: 500, outputTokens: 200, costUsd: 0.0005 };
       if (opts.model === 'test/filter') {
+        // A batch holding a post marked [filter=fail] fails as a whole.
+        if (opts.user.includes('[filter=fail]')) throw new Error('filter batch failed on purpose');
         const ids = [...opts.user.matchAll(/"id":\s*"(p\d+)"/g)].map((m) => m[1]);
         return {
           model: opts.model,

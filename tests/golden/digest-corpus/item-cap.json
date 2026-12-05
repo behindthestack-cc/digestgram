@@ -1,0 +1,188 @@
+{
+  "run": {
+    "status": "done",
+    "error": null
+  },
+  "chatCalls": [
+    {
+      "model": "test/filter",
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are the filtering editor of a news digest built from Telegram channels.\nYou receive posts that already passed cheaper filters. Your job is to decide which ones deserve a place in the digest and to write a factual one-sentence gist for each.\nRules:\n- Drop posts that add nothing: reposts without commentary, banter, self-promotion, vague teasers, duplicated news already covered by a better post in the same batch.\n- Keep posts with concrete facts, numbers, decisions, releases, conflicts, or substantive analysis.\n- A gist must state what happened, in one sentence, without hype and without inventing anything not present in the post.\n- `topic` is a short tag of 1-3 words.\n- `importance` is 1 (trivial) to 5 (must lead the digest).\nAnswer with JSON only: {\"items\":[{\"id\":\"p0\",\"keep\":true,\"gist\":\"...\",\"topic\":\"...\",\"importance\":4}]}"
+        },
+        {
+          "role": "user",
+          "content": "Digest topic: Central bank policy and payment regulation\nExclude: memes\nPosts:\n[\n {\n  \"id\": \"p0\",\n  \"channel\": \"Corpus\",\n  \"views\": 3000,\n  \"text\": \"Grain exporters now face a revised tariff schedule starting in March, officials said on Tuesday. [rel=0.9] [sig=2.4]\"\n },\n {\n  \"id\": \"p1\",\n  \"channel\": \"Corpus\",\n  \"views\": 8000,\n  \"text\": \"The coach of the local team shared a long story about his grandmother and her garden tomatoes. [rel=0.99] [sig=1.95]\"\n },\n {\n  \"id\": \"p2\",\n  \"channel\": \"Corpus\",\n  \"views\": 4000,\n  \"text\": \"A famous mayor spent the weekend repainting a lighthouse and posting about the colour choices. [rel=0.56] [sig=3.0]\"\n },\n {\n  \"id\": \"p3\",\n  \"channel\": \"Corpus\",\n  \"views\": 5000,\n  \"text\": \"Singer Lila posted twelve photos of her new couch, and fans argued over the cushions all night. [rel=0.987] [sig=1.95]\"\n },\n {\n  \"id\": \"p4\",\n  \"channel\": \"Corpus\",\n  \"views\": 6000,\n  \"text\": \"Treasury auctioned ten-year bonds at a yield slightly above analyst forecasts this morning. [rel=0.85] [sig=2.2]\"\n },\n {\n  \"id\": \"p5\",\n  \"channel\": \"Corpus\",\n  \"views\": 2000,\n  \"text\": \"The central bank board voted to change reserve requirements for commercial lenders next quarter. [rel=0.95] [sig=1.4]\"\n },\n {\n  \"id\": \"p6\",\n  \"channel\": \"Corpus\",\n  \"views\": 9000,\n  \"text\": \"Capital buffers for mid-sized lenders will rise by half a point, according to the new draft rules. [rel=0.6] [sig=1.5]\"\n },\n {\n  \"id\": \"p7\",\n  \"channel\": \"Corpus\",\n  \"views\": 7000,\n  \"text\": \"Our chef tested seven soup recipes today; the pumpkin one with chilli was surprisingly good. [rel=0.7] [sig=1.2]\"\n }\n]\nReturn one item per post id, in the same order."
+        }
+      ],
+      "options": {
+        "json": true,
+        "temperature": 0.1
+      }
+    },
+    {
+      "model": "test/writer",
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are the editor-in-chief of a digest about one specific Telegram \"bubble\" — a cluster of channels that talk to each other and share an audience.\nYou receive the posts that survived strict filtering, each with an id. Write a digest that reads like a well-edited briefing: dense, factual, no hype, no filler.\nHard rules:\n- Use only the supplied posts. Never invent facts, numbers, names or quotes. If sources disagree, say so.\n- Attribute claims to channels by name when it matters.\n- Quote only with the `quote` block and set `postId` to the id of the post you quote.\n- Write every string in en.\n- Prefer specifics (numbers, dates, names) over generalities.\n- Stay within a length budget: the whole digest is at most ~900 words. At most 5 blocks per section, paragraphs of 2-4 sentences, one line per bullet or numbered item, at most 5 entries in `notable`.\n- Do not repeat the same fact in more than one section; a fact belongs where it matters most.\nReturn JSON only, matching this shape exactly:\n{\n  \"title\": \"string\",\n  \"subtitle\": \"string, one line\",\n  \"summary\": \"2-3 sentences: what mattered in this window\",\n  \"themes\": [\"3-6 short phrases\"],\n  \"sections\": [\n    { \"id\": \"one of the requested ids\", \"heading\": \"string\", \"blocks\": [\n        { \"type\": \"paragraph\", \"text\": \"...\" },\n        { \"type\": \"bullets\", \"items\": [\"...\", \"...\"] },\n        { \"type\": \"numbered\", \"items\": [\"...\", \"...\"] },\n        { \"type\": \"quote\", \"text\": \"verbatim excerpt\", \"postId\": \"q3\" },\n        { \"type\": \"callout\", \"title\": \"short label\", \"text\": \"...\" }\n    ] }\n  ],\n  \"notable\": [ { \"postId\": \"q3\", \"why\": \"one sentence\" } ]\n}\nInline emphasis may use **bold** and *italic*."
+        },
+        {
+          "role": "user",
+          "content": "Bubble: Corpus item-cap\nWhat the reader wants: Central bank policy and payment regulation\nReader's description: Channels about central banks and payments\nExplicitly exclude: memes\nWindow: 2025-02-12 12:00 UTC → 2025-03-14 12:00 UTC\nChannels in the bubble (1): Corpus\nRequested sections, in this order (use these ids): what_happened, signals, notable_posts\nOmit a section only if the posts contain nothing for it. Add at most one extra section if the material clearly demands it.\nPosts (3):\n[\n {\n  \"id\": \"q0\",\n  \"channel\": \"Corpus\",\n  \"when\": \"2025-03-14 11:57\",\n  \"views\": 8000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p1\",\n  \"text\": \"The coach of the local team shared a long story about his grandmother and her garden tomatoes. [rel=0.99] [sig=1.95]\"\n },\n {\n  \"id\": \"q1\",\n  \"channel\": \"Corpus\",\n  \"when\": \"2025-03-14 11:58\",\n  \"views\": 4000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p2\",\n  \"text\": \"A famous mayor spent the weekend repainting a lighthouse and posting about the colour choices. [rel=0.56] [sig=3.0]\"\n },\n {\n  \"id\": \"q2\",\n  \"channel\": \"Corpus\",\n  \"when\": \"2025-03-14 11:56\",\n  \"views\": 5000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p3\",\n  \"text\": \"Singer Lila posted twelve photos of her new couch, and fans argued over the cushions all night. [rel=0.987] [sig=1.95]\"\n }\n]"
+        }
+      ],
+      "options": {
+        "json": true,
+        "temperature": 0.2,
+        "maxTokens": 16000,
+        "timeoutMs": 900000
+      }
+    }
+  ],
+  "filterVerdicts": [
+    {
+      "channelTgId": "60",
+      "msgId": 1,
+      "llm": {
+        "keep": false,
+        "gist": "Gist for p0",
+        "topic": "policy",
+        "importance": 4
+      }
+    },
+    {
+      "channelTgId": "60",
+      "msgId": 2,
+      "llm": {
+        "keep": true,
+        "gist": "Gist for p6",
+        "topic": "policy",
+        "importance": 4
+      }
+    },
+    {
+      "channelTgId": "60",
+      "msgId": 3,
+      "llm": {
+        "keep": true,
+        "gist": "Gist for p2",
+        "topic": "policy",
+        "importance": 4
+      }
+    },
+    {
+      "channelTgId": "60",
+      "msgId": 4,
+      "llm": {
+        "keep": true,
+        "gist": "Gist for p1",
+        "topic": "policy",
+        "importance": 4
+      }
+    },
+    {
+      "channelTgId": "60",
+      "msgId": 5,
+      "llm": {
+        "keep": true,
+        "gist": "Gist for p3",
+        "topic": "policy",
+        "importance": 4
+      }
+    },
+    {
+      "channelTgId": "60",
+      "msgId": 6,
+      "llm": {
+        "keep": true,
+        "gist": "Gist for p7",
+        "topic": "policy",
+        "importance": 4
+      }
+    },
+    {
+      "channelTgId": "60",
+      "msgId": 7,
+      "llm": {
+        "keep": true,
+        "gist": "Gist for p4",
+        "topic": "policy",
+        "importance": 4
+      }
+    },
+    {
+      "channelTgId": "60",
+      "msgId": 8,
+      "llm": {
+        "keep": true,
+        "gist": "Gist for p5",
+        "topic": "policy",
+        "importance": 4
+      }
+    }
+  ],
+  "digest": {
+    "title": "Central banks tighten and payments shift",
+    "subtitle": "A week of decisions",
+    "summary": "Three decisions landed and payment fees moved. One channel read the timing as coordinated.",
+    "doc": {
+      "title": "Central banks tighten and payments shift",
+      "subtitle": "A week of decisions",
+      "summary": "Three decisions landed and payment fees moved. One channel read the timing as coordinated.",
+      "themes": [
+        "rates",
+        "payments"
+      ],
+      "sections": [
+        {
+          "id": "<id>",
+          "heading": "What happened",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "The **central bank** changed the reserve requirement."
+            },
+            {
+              "type": "bullets",
+              "items": [
+                "Reserve requirement changed",
+                "Card fees moved"
+              ]
+            },
+            {
+              "type": "quote",
+              "text": "The decision was unanimous.",
+              "postId": "<id>"
+            }
+          ]
+        }
+      ],
+      "notable": [
+        {
+          "postId": "<id>",
+          "why": "First detailed breakdown."
+        }
+      ]
+    },
+    "meta": {
+      "projectName": "Corpus item-cap",
+      "topicStatement": "Central bank policy and payment regulation",
+      "windowFrom": "2025-02-12 12:00 UTC",
+      "windowTo": "2025-03-14 12:00 UTC",
+      "channelsCount": 1,
+      "postsConsidered": 8,
+      "postsInDigest": 3,
+      "models": {
+        "writer": "test/writer",
+        "filter": "test/filter",
+        "jev": "typesafe/jev-1.14"
+      },
+      "costUsd": 0.0012000000000000001,
+      "generatedAt": "2025-03-14 12:00 UTC",
+      "depth": 0
+    },
+    "html": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\" />\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n<title>Central banks tighten and payments shift</title>\n<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\" />\n<link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin />\n<link href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap\" rel=\"stylesheet\" />\n<style>\n  :root {\n    --paper: #fbfaf7;\n    --ink: #17171a;\n    --muted: #6b6b74;\n    --rule: #e4e1d8;\n    --accent: #b4432b;\n    --accent-soft: #f6e9e4;\n    --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;\n    --serif: 'Newsreader', 'Iowan Old Style', Georgia, 'Times New Roman', serif;\n  }\n  * { box-sizing: border-box; }\n  body {\n    margin: 0;\n    background: var(--paper);\n    color: var(--ink);\n    font-family: var(--serif);\n    font-size: 18px;\n    line-height: 1.62;\n    -webkit-font-smoothing: antialiased;\n  }\n  .page { max-width: 780px; margin: 0 auto; padding: 64px 28px 96px; }\n  header.masthead { border-bottom: 1px solid var(--rule); padding-bottom: 28px; margin-bottom: 36px; }\n  .kicker {\n    font-family: var(--sans); font-size: 12px; letter-spacing: .14em; text-transform: uppercase;\n    color: var(--accent); font-weight: 600; margin: 0 0 14px;\n  }\n  h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1.12; font-weight: 600; margin: 0 0 12px; letter-spacing: -0.01em; }\n  .subtitle { font-size: 20px; color: var(--muted); margin: 0 0 22px; font-style: italic; }\n  .dateline { font-family: var(--sans); font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 18px; }\n  .dateline span { white-space: nowrap; }\n  .summary {\n    background: #fff; border: 1px solid var(--rule); border-left: 3px solid var(--accent);\n    padding: 20px 24px; border-radius: 4px; margin: 0 0 28px; font-size: 19px;\n  }\n  .summary p { margin: 0; }\n  .themes { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0 0 32px; }\n  .themes li {\n    font-family: var(--sans); font-size: 12.5px; font-weight: 500; color: var(--muted);\n    border: 1px solid var(--rule); border-radius: 999px; padding: 5px 12px; background: #fff;\n  }\n  nav.toc { font-family: var(--sans); font-size: 13.5px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 16px 0; margin: 0 0 40px; }\n  nav.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; }\n  nav.toc a { color: var(--muted); text-decoration: none; }\n  nav.toc a:hover { color: var(--accent); }\n  h2 { font-size: 25px; font-weight: 600; margin: 44px 0 14px; letter-spacing: -0.005em; scroll-margin-top: 24px; }\n  section { scroll-margin-top: 24px; }\n  p { margin: 0 0 16px; }\n  ul, ol { margin: 0 0 18px; padding-left: 22px; }\n  li { margin-bottom: 8px; }\n  a { color: var(--accent); text-underline-offset: 2px; }\n  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .88em; background: #f1eee6; padding: 1px 5px; border-radius: 3px; }\n  figure.quote { margin: 22px 0; padding: 4px 0 4px 22px; border-left: 2px solid var(--rule); }\n  figure.quote blockquote { margin: 0 0 8px; font-style: italic; font-size: 19px; }\n  figure.quote cite { font-family: var(--sans); font-size: 12.5px; font-style: normal; color: var(--muted); }\n  figure.quote cite a { color: var(--muted); }\n  aside.callout { background: var(--accent-soft); border-radius: 4px; padding: 16px 20px; margin: 22px 0; }\n  aside.callout p { margin: 0; font-size: 17px; }\n  aside.callout .callout-title { font-family: var(--sans); font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; color: var(--accent); margin-bottom: 6px; }\n  ol.notable, ol.sources { font-family: var(--sans); font-size: 14px; padding-left: 20px; }\n  ol.notable li, ol.sources li { margin-bottom: 14px; }\n  .why { display: block; color: var(--ink); font-family: var(--serif); font-size: 17px; margin: 2px 0; }\n  .meta { color: var(--muted); font-size: 12.5px; }\n  .excerpt { color: var(--muted); font-family: var(--serif); font-size: 15.5px; margin: 4px 0 0; }\n  footer.colophon { margin-top: 64px; padding-top: 22px; border-top: 1px solid var(--rule); font-family: var(--sans); font-size: 12.5px; color: var(--muted); }\n  footer.colophon dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0; }\n  footer.colophon dt { font-weight: 600; color: var(--ink); }\n  footer.colophon dd { margin: 0; }\n  @media print {\n    body { background: #fff; font-size: 11.5pt; }\n    .page { padding: 0; max-width: none; }\n    nav.toc { display: none; }\n    a { color: inherit; text-decoration: none; }\n  }\n</style>\n</head>\n<body>\n<article class=\"page\">\n  <header class=\"masthead\">\n    <p class=\"kicker\">Corpus item-cap · digestgram</p>\n    <h1>Central banks tighten and payments shift</h1>\n    <p class=\"subtitle\">A week of decisions</p>\n    <div class=\"dateline\">\n      <span>2025-02-12 12:00 UTC → 2025-03-14 12:00 UTC</span>\n      <span>1 channels</span>\n      <span>3 posts in digest</span>\n      <span>depth 0</span>\n    </div>\n  </header>\n\n  <div class=\"summary\"><p>Three decisions landed and payment fees moved. One channel read the timing as coordinated.</p></div>\n  <ul class=\"themes\"><li>rates</li><li>payments</li></ul>\n  <nav class=\"toc\"><ol><li><a href=\"#what-happened\">What happened</a></li></ol></nav>\n\n  <section id=\"what-happened\">\n<h2>What happened</h2>\n<p>The <strong>central bank</strong> changed the reserve requirement.</p>\n<ul><li>Reserve requirement changed</li><li>Card fees moved</li></ul>\n<figure class=\"quote\"><blockquote>The decision was unanimous.</blockquote><cite><a href=\"https://t.me/corpus/4\" target=\"_blank\" rel=\"noopener noreferrer\">Corpus</a> · 2025-03-14 11:57 UTC</cite></figure>\n</section>\n  <section id=\"notable\">\n<h2>Worth opening</h2>\n<ol class=\"notable\"><li><a href=\"https://t.me/corpus/4\" target=\"_blank\" rel=\"noopener noreferrer\">Corpus</a>\n            <span class=\"why\">First detailed breakdown.</span>\n            <span class=\"meta\">2025-03-14 11:57 UTC · 8,000 views</span></li></ol>\n</section>\n  <section id=\"sources\">\n<h2>Sources</h2>\n<ol class=\"sources\"><li><a href=\"https://t.me/corpus/4\" target=\"_blank\" rel=\"noopener noreferrer\">Corpus</a>\n            <span class=\"meta\">2025-03-14 11:57 UTC · 8,000 views</span>\n            <p class=\"excerpt\">The coach of the local team shared a long story about his grandmother and her garden tomatoes. [rel=0.99] [sig=1.95]</p></li></ol>\n</section>\n\n  <footer class=\"colophon\">\n    <dl>\n      <dt>Topic</dt><dd>Central bank policy and payment regulation</dd>\n      <dt>Funnel</dt><dd>8 posts read → 3 in digest</dd>\n      <dt>Models</dt><dd>test/writer · test/filter · typesafe/jev-1.14</dd>\n      <dt>Cost</dt><dd>$0.00120</dd>\n      <dt>Generated</dt><dd>2025-03-14 12:00 UTC</dd>\n    </dl>\n  </footer>\n</article>\n</body>\n</html>"
+  }
+}
