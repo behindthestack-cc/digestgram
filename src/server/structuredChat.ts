@@ -1,0 +1,65 @@
+// Structured chat: ask a model for a JSON answer, extract, normalise, validate, and optionally
+// repair. It is deliberately NOT part of llm.ts. The bubble fixture mocks the gateway module by
+// spreading the actual module and replacing `chat`, and the settings tests replace the gateway
+// module with only `chat` and `extractJson`. An operation defined inside llm.ts would call the
+// gateway's own unmocked `chat` and would be missing from the second mock. Living here, it
+// imports `chat` from './llm.js' and every mock reaches it.
+import type { z } from 'zod';
+import { addUsage, chat, extractJson, zeroUsage } from './llm.js';
+import type { ChatOptions, Usage } from './llm.js';
+
+export type ParseFailure =
+  | { ok: false; kind: 'unparseable'; message: string }
+  | { ok: false; kind: 'schema'; issues: z.ZodError['issues'] };
+
+export type ParseResult<T> = { ok: true; data: T } | ParseFailure;
+
+/** Extract, then normalise, then validate. Pure: never throws for a bad reply. */
+export function parseJsonReply<S extends z.ZodType>(
+  text: string,
+  schema: S,
+  normalize?: (value: unknown) => unknown,
+): ParseResult<z.output<S>> {
+  let value: unknown;
+  try {
+    value = extractJson(text);
+    if (normalize) value = normalize(value);
+  } catch (err) {
+    return { ok: false, kind: 'unparseable', message: (err as Error).message };
+  }
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) return { ok: false, kind: 'schema', issues: parsed.error.issues };
+  return { ok: true, data: parsed.data };
+}
+
+export interface ChatJsonOptions {
+  normalize?: (value: unknown) => unknown;
+  /** After a parse failure with rounds left, ask again with `prompt(failure)` as the user message. */
+  repair?: { rounds: number; prompt: (failure: ParseFailure) => string };
+}
+
+export type ChatJsonResult<T> =
+  | { ok: true; data: T; model: string; usage: Usage; repaired: boolean }
+  | (ParseFailure & { model: string; usage: Usage });
+
+/**
+ * Chat with a JSON response format and parse the answer. Parse failures are returned as values;
+ * anything `chat` throws propagates unchanged at any attempt.
+ */
+export async function chatJson<S extends z.ZodType>(
+  opts: Omit<ChatOptions, 'json'>,
+  schema: S,
+  { normalize, repair }: ChatJsonOptions = {},
+): Promise<ChatJsonResult<z.output<S>>> {
+  const rounds = repair?.rounds ?? 0;
+  let user = opts.user;
+  let usage = zeroUsage;
+  for (let attempt = 0; ; attempt++) {
+    const res = await chat({ ...opts, user, json: true });
+    usage = addUsage(usage, res.usage);
+    const parsed = parseJsonReply(res.text, schema, normalize);
+    if (parsed.ok) return { ok: true, data: parsed.data, model: res.model, usage, repaired: attempt > 0 };
+    if (attempt >= rounds || !repair) return { ...parsed, model: res.model, usage };
+    user = repair.prompt(parsed);
+  }
+}
