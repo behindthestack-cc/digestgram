@@ -1,4 +1,6 @@
-import type { DigestDoc } from '../../src/shared/types.js';
+import { HANDLE, LINK, NUMBER } from '../../src/server/pipeline/proofread.js';
+import { unicodeBounds } from '../../src/shared/languages.js';
+import type { DigestBlock, DigestDoc } from '../../src/shared/types.js';
 
 /**
  * The writer A/B script's metric functions (spec #38, ticket #56): pure functions over a digest
@@ -12,9 +14,6 @@ export interface SpellChecker {
 
 const MARKDOWN_MARKS = /\*+/g;
 const SENTENCE_END = /(?<=[.!?…]["»”')]*)\s+(?=[\p{Lu}\p{N}"«“¿¡(])/u;
-const NUMBER = /\p{Nd}+(?:[.,:]\p{Nd}+)*/gu;
-const LINK = /(?:https?:\/\/|www\.|t\.me\/)\S+/giu;
-const HANDLE = /@[\p{L}\p{N}_]+/gu;
 const WORD = /\p{L}+(?:['’-]\p{L}+)*/gu;
 
 export function splitSentences(text: string): string[] {
@@ -48,7 +47,6 @@ export function numbersInSentence(sentence: string): number {
 }
 
 // JS `\b` only knows ASCII letters, so patterns use « (word start) and » (word end), as in the language table.
-const unicodeBounds = (source: string): string => source.replace(/«/g, '(?<![\\p{L}\\p{N}])').replace(/»/g, '(?![\\p{L}\\p{N}])');
 /** Cue words match in any case. */
 const insensitive = (sources: string[]): RegExp => new RegExp(sources.map(unicodeBounds).join('|'), 'giu');
 /**
@@ -62,8 +60,13 @@ const ATTRIBUTION: Record<string, RegExp[]> = {
   en: [
     insensitive(['«according to»']),
     sensitive([
-      '«(?:said|says|told|reported|reports|claimed|claims|alleged|alleges|stated|states|announced|cited|citing|noted|wrote)»',
-      '«(?:[Pp]er|[Vv]ia)\\s+\\p{Lu}',
+      '«(?:said|says|told|reported|reports|claimed|claims|alleged|alleges|stated|announced|cited|noted|wrote)»',
+      // "states" is a verb only before "that" ("member states" and "Gulf states" are nouns); a sentence-opening "Citing" is capital.
+      '«states»(?=\\s+that»)',
+      '«[Cc]iting»',
+      '«[Pp]er\\s+\\p{Lu}',
+      // "via" names a source after a comma or at the start ("..., via Reuters"), not a tool ("ships via Composer").
+      '(?<=(?:^|[,;(—])\\s*)«[Vv]ia»\\s+\\p{Lu}',
     ]),
   ],
   es: [
@@ -108,6 +111,24 @@ export interface DigestProse {
   strings: string[];
 }
 
+/**
+ * What a block says: its kind, its strings in reading order and a callout's title. The one place that
+ * knows the block types: the metrics and the report's digest text both read blocks through it.
+ */
+export function blockStrings(block: DigestBlock): { kind: 'paragraph' | 'list' | 'callout' | 'quote'; title?: string; texts: string[] } {
+  switch (block.type) {
+    case 'paragraph':
+      return { kind: 'paragraph', texts: [block.text] };
+    case 'bullets':
+    case 'numbered':
+      return { kind: 'list', texts: block.items };
+    case 'callout':
+      return { kind: 'callout', title: block.title, texts: [block.text] };
+    case 'quote':
+      return { kind: 'quote', texts: [block.text] };
+  }
+}
+
 export function digestProse(doc: DigestDoc): DigestProse {
   const paragraphs: string[] = [];
   const running: string[] = [doc.summary];
@@ -115,17 +136,12 @@ export function digestProse(doc: DigestDoc): DigestProse {
   for (const section of doc.sections) {
     strings.push(section.heading);
     for (const b of section.blocks) {
-      if (b.type === 'paragraph') {
-        paragraphs.push(b.text);
-        running.push(b.text);
-        strings.push(b.text);
-      } else if (b.type === 'bullets' || b.type === 'numbered') {
-        running.push(...b.items);
-        strings.push(...b.items);
-      } else if (b.type === 'callout') {
-        running.push(b.text);
-        strings.push(b.title, b.text);
-      }
+      const { kind, title, texts } = blockStrings(b);
+      // A quote is the post's own words, not the writer's.
+      if (kind === 'quote') continue;
+      if (kind === 'paragraph') paragraphs.push(...texts);
+      running.push(...texts);
+      strings.push(...(title === undefined ? [] : [title]), ...texts);
     }
   }
   for (const n of doc.notable) {

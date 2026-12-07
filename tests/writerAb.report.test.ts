@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_MODELS, HELP, oldPromptInput, parseAbArgs, renderReport, runWriterAb } from '../scripts/writerAb/ab.js';
+import { DEFAULT_MODELS, HELP, oldPromptInput, oldPromptLanguage, parseAbArgs, renderReport, runWriterAb } from '../scripts/writerAb/ab.js';
+import { oldWriterPrompts } from '../scripts/writerAb/oldWriterPrompt.js';
 import type { DigestDoc } from '../src/shared/types.js';
 
 /** The writer A/B script: arguments, the four variants, and the Markdown report. */
@@ -168,12 +169,38 @@ describe('spelling is not measured only when there is no dictionary', () => {
 });
 
 describe('old prompt language note', () => {
-  it('says the old prompt asked for English when "auto" resolved to another language than ru or en', async () => {
-    const result = await runWriterAb({ models: [], language: 'es', write: async () => { throw new Error('x'); }, proofread: async () => { throw new Error('x'); }, spellChecker: null });
-    const note = /The old prompt detects only ru and en, so it asked for English; its figures are measured as es\./;
-    expect(renderReport({ runId: 'r', models: [], language: 'es', requestedLanguage: 'auto', result })).toMatch(note);
-    expect(renderReport({ runId: 'r', models: [], language: 'es', requestedLanguage: 'es', result })).not.toMatch(note);
-    expect(renderReport({ runId: 'r', models: [], language: 'ru', requestedLanguage: 'auto', result })).not.toMatch(note);
+  const noPorts = { models: [], write: async () => { throw new Error('x'); }, proofread: async () => { throw new Error('x'); }, spellChecker: null };
+  const note = (oldLanguage: string, language: string) => `The old prompt detects only ru and en, so it asked for ${oldLanguage}; its figures are measured as ${language}.`;
+  const base = { projectName: 'P', language: 'auto', windowFrom: 'a', windowTo: 'b', channels: [] };
+  const posts = (text: string) => [{ key: 'k', channel: 'c', date: 0, views: 0, importance: 0, gist: '', text }];
+  const asked = (language: string, text: string) => oldPromptLanguage(oldWriterPrompts({ ...base, language, description: 'D', topic: 'T', exclusions: '', posts: posts(text) }).system);
+
+  it('names the language the old prompt asked for, when it differs from the one measured', async () => {
+    const result = await runWriterAb({ ...noPorts, language: 'es' });
+    expect(renderReport({ runId: 'r', models: [], language: 'es', oldLanguage: 'en', result })).toContain(note('en', 'es'));
+    expect(renderReport({ runId: 'r', models: [], language: 'es', oldLanguage: 'es', result })).not.toContain('The old prompt detects only');
+    expect(renderReport({ runId: 'r', models: [], language: 'ru', result })).not.toContain('The old prompt detects only');
+  });
+
+  it('reads the language from the frozen old prompt itself', () => {
+    expect(asked('es', 'Hola')).toBe('es');
+    expect(asked('auto', 'Правительство объявило')).toBe('ru');
+    expect(asked('auto', 'The government said')).toBe('en');
+  });
+
+  it('on an "auto" Ukrainian bubble the old prompt asked for ru (the cyrillic rule), and the note says so', async () => {
+    const result = await runWriterAb({ ...noPorts, language: 'uk' });
+    const oldLanguage = asked('auto', 'Уряд учора оголосив, що ціни на енергію зростуть.');
+    expect(oldLanguage).toBe('ru');
+    expect(renderReport({ runId: 'r', models: [], language: 'uk', oldLanguage, result })).toContain(note('ru', 'uk'));
+  });
+
+  it('on "auto" Russian posts heavy with links the old prompt asked for en, and the note appears', async () => {
+    const result = await runWriterAb({ ...noPorts, language: 'ru' });
+    const links = 'https://www.php.net/releases/8.4/ https://github.com/php/php-src/pull/12345 https://wiki.php.net/rfc/property-hooks https://externals.io/message/123456 Вышел релиз.';
+    const oldLanguage = asked('auto', links);
+    expect(oldLanguage).toBe('en');
+    expect(renderReport({ runId: 'r', models: [], language: 'ru', oldLanguage, result })).toContain(note('en', 'ru'));
   });
 });
 

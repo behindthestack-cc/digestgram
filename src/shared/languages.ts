@@ -23,10 +23,8 @@ export interface LanguageEntry {
 
 // JS `\b` only knows ASCII letters, so patterns use « (word start) and » (word end),
 // turned into Unicode-aware lookarounds here.
-const spans = (sources: string[]): RegExp[] =>
-  sources.map(
-    (src) => new RegExp(src.replace(/«/g, '(?<![\\p{L}\\p{N}])').replace(/»/g, '(?![\\p{L}\\p{N}])'), 'iu'),
-  );
+export const unicodeBounds = (source: string): string => source.replace(/«/g, '(?<![\\p{L}\\p{N}])').replace(/»/g, '(?![\\p{L}\\p{N}])');
+const spans = (sources: string[]): RegExp[] => sources.map((src) => new RegExp(unicodeBounds(src), 'iu'));
 
 const w = (s: string): string[] => s.split(/\s+/).filter(Boolean);
 

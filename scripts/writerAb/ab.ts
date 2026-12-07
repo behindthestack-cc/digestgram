@@ -4,7 +4,7 @@ import type { DigestDoc } from '../../src/shared/types.js';
 import { briefFilterRules } from '../../src/shared/brief.js';
 import type { ProjectBrief } from '../../src/shared/types.js';
 import { oldTopicPair, type OldWriterInput } from './oldWriterPrompt.js';
-import { digestProse, measureDigest, spellingErrors, type DigestMetrics, type SpellChecker } from './metrics.js';
+import { blockStrings, digestProse, measureDigest, spellingErrors, type DigestMetrics, type SpellChecker } from './metrics.js';
 
 /**
  * The writer A/B script's core (spec #38, ticket #56): arguments, the variants (old and new
@@ -148,13 +148,19 @@ function digestText(doc: DigestDoc): string {
   for (const s of doc.sections) {
     lines.push('', `*${s.heading}*`);
     for (const b of s.blocks) {
-      if (b.type === 'paragraph') lines.push('', b.text);
-      else if (b.type === 'bullets' || b.type === 'numbered') lines.push('', ...b.items.map((i) => `- ${i}`));
-      else if (b.type === 'callout') lines.push('', `${b.title}: ${b.text}`);
-      else lines.push('', `> ${b.text}`);
+      const { kind, title, texts } = blockStrings(b);
+      if (kind === 'list') lines.push('', ...texts.map((t) => `- ${t}`));
+      else if (kind === 'callout') lines.push('', `${title}: ${texts[0]}`);
+      else if (kind === 'quote') lines.push('', `> ${texts[0]}`);
+      else lines.push('', texts[0]!);
     }
   }
   return lines.join('\n');
+}
+
+/** The language the frozen old prompt asked for, read from the prompt itself: it detects only ru and en when the setting is "auto". */
+export function oldPromptLanguage(oldSystemPrompt: string): string | undefined {
+  return oldSystemPrompt.match(/Write every string in (\S+?)\.(?:\n|$)/)?.[1];
 }
 
 /**
@@ -173,8 +179,8 @@ export function renderReport(args: {
   runId: string;
   models: string[];
   language: string;
-  /** The project's digest language setting: "auto" is detected by the new writer, the frozen old prompt detects only ru and en. */
-  requestedLanguage?: string;
+  /** The language the old prompt asked for (`oldPromptLanguage`). The frozen old prompt detects only ru and en, so on "auto" it can differ from `language`. */
+  oldLanguage?: string;
   result: AbResult;
 }): string {
   const { result } = args;
@@ -185,8 +191,8 @@ export function renderReport(args: {
     '',
     'Old prompt: the frozen writer prompt from before spec #38. New prompt: the live writer. Each digest is proofread by the proofreading pass (the same proofreader for every variant).',
     '',
-    ...(args.requestedLanguage === 'auto' && args.language !== 'ru' && args.language !== 'en'
-      ? [`The old prompt detects only ru and en, so it asked for English; its figures are measured as ${args.language}.`, '']
+    ...(args.oldLanguage !== undefined && args.oldLanguage !== args.language
+      ? [`The old prompt detects only ru and en, so it asked for ${args.oldLanguage}; its figures are measured as ${args.language}.`, '']
       : []),
     '## Style metrics',
     '',

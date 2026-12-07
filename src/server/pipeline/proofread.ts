@@ -17,9 +17,10 @@ const KEPT_KEYS = new Set(['id', 'postId', 'type']);
 /** A proofread string may differ from its original by at most this share of the original's length. */
 const MAX_LENGTH_CHANGE = 0.15;
 
-const NUMBER = /\p{Nd}+(?:[.,:]\p{Nd}+)*/gu;
-const HANDLE = /@[\p{L}\p{N}_]+/gu;
-const LINK = /(?:https?:\/\/|www\.|t\.me\/)[^\s)>\]]+/giu;
+/** The fact patterns the guard compares; the writer A/B metrics read numbers, handles and links the same way. */
+export const NUMBER = /\p{Nd}+(?:[.,:]\p{Nd}+)*/gu;
+export const HANDLE = /@[\p{L}\p{N}_]+/gu;
+export const LINK = /(?:https?:\/\/|www\.|t\.me\/)[^\s)>\]]+/giu;
 
 function facts(text: string): string {
   const links = (text.match(LINK) ?? []).map((l) => l.replace(/[.,;:!?]+$/, ''));
