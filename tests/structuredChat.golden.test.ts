@@ -146,6 +146,53 @@ suite(
     }),
 );
 
+// The follow-up paths (#52): an unclear own language answer and an over-long coverage lead the next round.
+suite(
+  'round-followup',
+  matrix({
+    valid: JSON.stringify({ questions: [roundQuestion('sections', 'brief.sections', 'releases; research')] }),
+    schemaBreak: JSON.stringify({ questions: [{ id: 'depth', question: 'How deep?', recommended: '1', target: 'settings.depth' }] }),
+  }),
+  () =>
+    interview.runInterviewRound({
+      description: roundDescription,
+      lookup: roundLookup,
+      rounds: [
+        {
+          questions: [roundQuestion('lang', 'settings.language', 'ru'), roundQuestion('cov', 'brief.coverage', 'a')],
+          answers: [
+            { questionId: 'lang', question: 'Question lang?', answer: 'Spanish and French', round: 1, how: 'own', target: 'settings.language' },
+            { questionId: 'cov', question: 'Question cov?', answer: 'a\nb\nc\nd\ne\nf', round: 1, how: 'own', target: 'brief.coverage' },
+          ],
+          note: '',
+        },
+      ],
+      action: 'next',
+    }),
+);
+
+// The summary's fallback: the planner breaks, the summary is built from the answers (all coverage kept).
+suite(
+  'summary-fallback',
+  matrix({ schemaBreak: JSON.stringify({ language: 'klingon', topicStatement: '', sections: [] }) }),
+  () =>
+    interview.runInterviewRound({
+      description: roundDescription,
+      lookup: roundLookup,
+      rounds: [
+        {
+          questions: [roundQuestion('cov', 'brief.coverage', 'a'), roundQuestion('f', 'brief.filterRules', 'ads')],
+          answers: [
+            { questionId: 'cov', question: 'Question cov?', answer: 'a\nb\nc\nd\ne\nf', round: 1, how: 'own', target: 'brief.coverage' },
+            { questionId: 'f', question: 'Question f?', answer: 'ads\nmemes', round: 1, how: 'own', target: 'brief.filterRules' },
+          ],
+          note: '',
+        },
+      ],
+      action: 'good_enough',
+    }),
+);
+
 // ------------------------------------------------------------------ brief
 
 suite(

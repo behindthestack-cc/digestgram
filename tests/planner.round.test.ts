@@ -165,12 +165,12 @@ describe('POST /api/planner/round', () => {
     expect(body.summary.filterRules).toEqual(['Исключать посты, которые являются рекламой.']);
   });
 
-  it('summary: planner effort, coverage ranked and capped at five, written from the lookup', async () => {
+  it('summary: planner effort, coverage kept whole, written from the lookup', async () => {
     const rounds = [answered(1, [q('lang', 'settings.language', { recommended: 'ru' })])];
     chatMock.mockResolvedValueOnce(reply(summaryJson({ coverage: ['1', '2', '3', '4', '5', '6'] })));
     const res = await post({ description, lookup, rounds, action: 'good_enough' });
     expect(chatMock.mock.calls[0]![0]).toMatchObject({ json: true, reasoningEffort: 'high' });
-    expect(res.json().summary.coverage).toEqual(['1', '2', '3', '4', '5']);
+    expect(res.json().summary.coverage).toEqual(['1', '2', '3', '4', '5', '6']);
     expect(userOf(0)).toContain('Сводка.');
     expect(userOf(0)).toContain('Hub');
     expect(systemOf(0)).toContain('Исключать посты, которые');
@@ -240,5 +240,109 @@ describe('POST /api/planner/round', () => {
     const done = (await post({ description, lookup: offline, rounds: [answered(1, first.questions)], action: 'next' })).json();
     expect(chatMock).not.toHaveBeenCalled();
     expect(done).toMatchObject({ done: true, builtWithoutPlanner: true });
+  });
+
+  // ---------------------------------------------------------------- T11b: validation (#52)
+  const own = (round: number, x: ReturnType<typeof q>, answer: string) => ({
+    questions: [x],
+    answers: [{ questionId: x.id, question: x.question, answer, round, how: 'own', target: x.target }],
+    note: '',
+  });
+  const langQ = q('lang', 'settings.language', { kind: 'choice', recommended: 'ru' });
+
+  it('a language own answer naming no known language leads the next round with an "I read this as" choice', async () => {
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('x', 'brief.sections')])));
+    const body = (await next([own(1, langQ, 'klingon')])).json();
+    const first = body.questions[0];
+    expect(first).toMatchObject({ kind: 'choice', target: 'settings.language', recommended: 'ru' });
+    expect(first.question).toMatch(/I read this as/);
+    expect(first.options).toEqual(expect.arrayContaining(['en', 'ru', 'uk', 'es']));
+    expect(body.questions.map((x: { id: string }) => x.id)).toContain('x');
+  });
+
+  it('a language own answer naming two languages is confirmed, never guessed', async () => {
+    chatMock.mockResolvedValueOnce(reply(roundJson([])));
+    const body = (await next([own(1, langQ, 'Spanish and French')])).json();
+    expect(body.done).toBe(false);
+    expect(body.questions[0]).toMatchObject({ target: 'settings.language', kind: 'choice' });
+    expect(body.questions[0].question).toMatch(/I read this as/);
+  });
+
+  it('a language own answer with exactly one match is used in the summary', async () => {
+    chatMock.mockResolvedValueOnce(reply(summaryJson({ language: 'en' })));
+    const body = (await post({ description, lookup, rounds: [own(1, langQ, 'Deutsch')], action: 'good_enough' })).json();
+    expect(userOf(0)).toContain('"digestLanguage": "de"');
+    expect(body.summary.language).toBe('de');
+  });
+
+  it('a recommended language that is not a table code leaves a later language question without a recommendation', async () => {
+    const r1 = answered(1, [q('c', 'brief.coverage')]);
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('l2', 'settings.language', { kind: 'choice', recommended: 'Spanish' })])));
+    const body = (await next([r1])).json();
+    expect(body.questions[0]).toMatchObject({ id: 'l2', recommended: '' });
+  });
+
+  it('more than five coverage topics make the next round ask to pick and rank five', async () => {
+    const cov = q('cov', 'brief.coverage');
+    const r1 = own(1, cov, 'a\nb\nc\nd\ne\nf');
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('x', 'brief.sections')])));
+    const body = (await next([r1])).json();
+    expect(body.questions[0]).toMatchObject({ target: 'brief.coverage', recommended: 'a\nb\nc\nd\ne' });
+    expect(body.questions[0].question).toMatch(/five/i);
+    // Answered: no further pick question.
+    const pick = { ...body.questions[0] };
+    const r2 = own(2, pick, 'f\na\nb\nc\nd');
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('y', 'brief.sections')])));
+    const again = (await next([r1, r2])).json();
+    expect(again.questions.map((x: { target: string }) => x.target)).toEqual(['brief.sections']);
+  });
+
+  it('at the round cap the summary keeps every coverage topic', async () => {
+    const rounds = [own(1, q('cov', 'brief.coverage'), '1\n2\n3\n4\n5\n6\n7'), ...[2, 3, 4].map((n) => answered(n, [q(`q${n}`, 'context')]))];
+    chatMock.mockResolvedValueOnce(reply(summaryJson({ coverage: ['1', '2', '3', '4', '5', '6', '7'] })));
+    const body = (await next(rounds)).json();
+    expect(chatMock).toHaveBeenCalledTimes(1);
+    expect(body.summary.coverage).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+
+    chatMock.mockReset();
+    chatMock.mockResolvedValue(reply('nope'));
+    const fallback = (await next(rounds)).json();
+    expect(fallback.builtWithoutPlanner).toBe(true);
+    expect(fallback.summary.coverage).toHaveLength(7);
+  });
+
+  it('own filter-rule answers go to the summary call to be rewritten into drop-rule form', async () => {
+    chatMock.mockResolvedValueOnce(reply(summaryJson()));
+    await post({ description, lookup, rounds: [own(1, q('f', 'brief.filterRules'), 'no ads please')], action: 'good_enough' });
+    expect(userOf(0)).toContain('no ads please');
+    expect(userOf(0)).toContain('"target": "brief.filterRules"');
+    expect(systemOf(0)).toMatch(/Rewrite every own answer for a "brief\.filterRules" question/);
+  });
+
+  it('the planner prompts carry the brief-check examples that name something visible in one post', async () => {
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('c', 'brief.coverage')])));
+    await next();
+    expect(systemOf(0)).toContain('Drop posts that repeat a claim without naming any source');
+    expect(systemOf(0)).toMatch(/verifiable/);
+    chatMock.mockResolvedValueOnce(reply(summaryJson()));
+    await post({ description, lookup, rounds: [], action: 'good_enough' });
+    expect(systemOf(1)).toContain('Drop posts that repeat a claim without naming any source');
+    expect(systemOf(1)).toContain('Presos políticos');
+    expect(systemOf(1)).toMatch(/never a perspective or stance/);
+    expect(systemOf(1)).toContain('Renewal of the supreme court');
+  });
+
+  it('with the planner unreachable, an unclear language answer is confirmed before the summary; no cadence or depth is asked', async () => {
+    const offline = { ...lookup, model: null, channels: [] };
+    const first = (await post({ description, lookup: offline, rounds: [], action: 'next' })).json();
+    const text = JSON.stringify(first.questions);
+    expect(text).not.toMatch(/cadence|depth|how often|daily|weekly/i);
+    expect(first.questions[1].question).toMatch(/one per line/i);
+    const r1 = answered(1, first.questions);
+    r1.answers[0] = { ...r1.answers[0]!, answer: 'klingon', how: 'own' };
+    const second = (await post({ description, lookup: offline, rounds: [r1], action: 'next' })).json();
+    expect(second).toMatchObject({ done: false, round: 2 });
+    expect(second.questions[0].question).toMatch(/I read this as/);
+    expect(chatMock).not.toHaveBeenCalled();
   });
 });
