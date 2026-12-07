@@ -120,16 +120,28 @@ describe('the brief at the project module edge', () => {
     if (r.ok) expect(r.project.brief.exclusions).toEqual(['crypto']);
   });
 
-  it('refuses more than five coverage topics and an unknown answer how', () => {
-    expect(projects.createProjectFrom(body({ ...NEW_BRIEF, coverage: ['1', '2', '3', '4', '5', '6'] })).ok).toBe(false);
+  it('stores six coverage topics on create and patch, as the brief check only warns', () => {
+    const six = ['1', '2', '3', '4', '5', '6'];
+    const created = projects.createProjectFrom(body({ ...NEW_BRIEF, coverage: six }));
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(projects.getProject(created.project.id)!.brief.coverage).toEqual(six);
+    const patched = projects.patchProject(created.project.id, { brief: { ...NEW_BRIEF, coverage: [...six, '7'] } });
+    expect(patched.ok).toBe(true);
+    expect(projects.getProject(created.project.id)!.brief.coverage).toEqual([...six, '7']);
+  });
+
+  it('refuses an unknown answer how', () => {
     const bad = { ...NEW_BRIEF, answers: [{ questionId: 'q', question: 'q', answer: 'a', how: 'nope' }] };
     expect(projects.createProjectFrom(body(bad)).ok).toBe(false);
   });
 
   it('reads legacy exclusions as the filter rules when there are none, without rewriting', () => {
     for (const f of FIXTURES) {
+      const copy = { ...f, id: `${f.id}_legacy` };
+      insertFixture(copy);
       const stored = JSON.parse(f.brief_json) as ProjectBrief;
-      expect(briefs.briefFilterRules(projects.getProject(f.id)!.brief)).toEqual(stored.exclusions);
+      expect(briefs.briefFilterRules(projects.getProject(copy.id)!.brief)).toEqual(stored.exclusions);
     }
     expect(briefs.briefFilterRules({ ...NEW_BRIEF, exclusions: ['old'] })).toEqual(['Drop posts that promote crypto.']);
     expect(briefs.briefFilterRules({ ...NEW_BRIEF, filterRules: undefined, exclusions: ['old'] })).toEqual(['old']);
