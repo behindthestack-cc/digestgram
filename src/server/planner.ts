@@ -179,7 +179,6 @@ export async function buildBrief(input: BriefInput): Promise<BriefResult> {
   }
 }
 
-
 // ------------------------------------------------------------------ lookup
 
 const LookupSchema = z.object({
@@ -191,6 +190,9 @@ const LookupSchema = z.object({
 export const LOOKUP_CHANNELS = 3;
 export const LOOKUP_POSTS = 10;
 const EXCERPT_CHARS = 300;
+
+/** The planner model answered, but not with a usable lookup (as opposed to not answering). */
+class UnusableAnswer extends Error {}
 
 function descriptionKeywords(description: string): string[] {
   const words = description
@@ -216,6 +218,7 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
   let costUsd = 0;
   let model: string | null = null;
 
+  const userPrompt = `Bubble description: ${description}`;
   const ask = async (webSearch: boolean) => {
     const res = await chatJson(
       {
@@ -226,17 +229,25 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
           webSearch ? 'Search the web for what the bubble is about: who and what it covers, and the facts a newcomer would need.' : 'Use what you know about what the bubble is about.',
           'Answer with JSON only: {"keywords":["4-8 Telegram search terms, 1-3 words each, in the language the channels post in"],"factSheet":"a short fact sheet, at most 150 words, written in the language of the description"}',
         ].join('\n'),
-        user: `Bubble description: ${description}`,
+        user: userPrompt,
         temperature: 0.3,
         ...(webSearch ? { webSearch: true } : {}),
       },
       LookupSchema,
-      { repair: { rounds: 1, prompt: () => 'Your answer was not valid JSON of the requested shape. Return corrected JSON only.' } },
+      {
+        repair: {
+          rounds: 1,
+          prompt: (failure) =>
+            `${userPrompt}\n\nYour previous answer was rejected: ${
+              failure.kind === 'schema' ? failure.issues.map((i) => `${i.path.join('.') || 'answer'}: ${i.message}`).join('; ') : failure.message
+            }\nReturn corrected JSON only.`,
+        },
+      },
     );
     costUsd += res.usage.costUsd;
     searchCount += res.searchCount ?? 0;
     model = res.model;
-    if (!res.ok) throw new Error(res.kind === 'schema' ? 'invalid lookup JSON' : res.message);
+    if (!res.ok) throw new UnusableAnswer(res.kind === 'schema' ? 'invalid lookup JSON' : res.message);
     return res;
   };
 
@@ -258,7 +269,11 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
     factSheet = res.data.factSheet.trim();
   } catch (err) {
     console.warn('[planner] lookup fell back:', (err as Error).message);
-    warnings.push(`The planner model could not be reached (${(err as Error).message}); keywords come from the description.`);
+    warnings.push(
+      err instanceof UnusableAnswer
+        ? `The planner model did not return usable JSON (${err.message}); keywords come from the description.`
+        : `The planner model could not be reached (${(err as Error).message}); keywords come from the description.`,
+    );
     keywords = descriptionKeywords(description);
   }
 
@@ -293,6 +308,7 @@ async function readChannels(keywords: string[], warnings: string[]): Promise<Loo
   const out: LookupChannel[] = [];
   for (const ch of largest) {
     let excerpts: string[] = [];
+    let about = ch.about;
     try {
       const posts = await tg.fetchPosts(ch, { limit: LOOKUP_POSTS, sinceUnix: 0 });
       excerpts = posts.map((p) => truncate(p.text, EXCERPT_CHARS)).filter(Boolean);
@@ -300,7 +316,13 @@ async function readChannels(keywords: string[], warnings: string[]): Promise<Loo
       console.warn(`[planner] lookup read of ${ch.username} failed:`, (err as Error).message);
       warnings.push(`Could not read the posts of @${ch.username}.`);
     }
-    out.push({ ...tg.toCandidate(ch), excerpts });
+    try {
+      // The description makes the seed ranking far better; the seeds step reuses it as it is.
+      about = (await tg.describeChannel(ch)).about;
+    } catch {
+      /* keep the channel without one */
+    }
+    out.push({ ...tg.toCandidate(ch), about, excerpts });
   }
   return out;
 }

@@ -82,7 +82,7 @@
           "title": "AI Memes",
           "participants": 120000,
           "verified": false,
-          "about": null,
+          "about": "About AI Memes",
           "excerpts": [
             "Latest post of AI Memes"
           ]
@@ -93,7 +93,7 @@
           "title": "AI Hub",
           "participants": 90000,
           "verified": false,
-          "about": null,
+          "about": "About AI Hub",
           "excerpts": [
             "Latest post of AI Hub"
           ]
@@ -104,7 +104,7 @@
           "title": "ML Daily",
           "participants": 40000,
           "verified": false,
-          "about": null,
+          "about": "About ML Daily",
           "excerpts": [
             "Latest post of ML Daily"
           ]

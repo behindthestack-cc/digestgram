@@ -44,7 +44,7 @@
           },
           {
             "role": "user",
-            "content": "Your answer was not valid JSON of the requested shape. Return corrected JSON only."
+            "content": "Bubble description: A bubble of AI and machine learning news channels in Russian\n\nYour previous answer was rejected: Model reply contains malformed JSON: Unexpected token ',', \"{\"broken\": [1, 2,, }\" is not valid JSON\nReturn corrected JSON only."
           }
         ],
         "temperature": 0.3,
@@ -100,7 +100,7 @@
           },
           {
             "role": "user",
-            "content": "Your answer was not valid JSON of the requested shape. Return corrected JSON only."
+            "content": "Bubble description: A bubble of AI and machine learning news channels in Russian\n\nYour previous answer was rejected: Model reply contains malformed JSON: Unexpected token ',', \"{\"broken\": [1, 2,, }\" is not valid JSON\nReturn corrected JSON only."
           }
         ],
         "temperature": 0.3,
@@ -130,7 +130,7 @@
       "costUsd": 0.008,
       "warnings": [
         "Web search failed (Model reply contains malformed JSON: Unexpected token ',', \"{\"broken\": [1, 2,, }\" is not valid JSON); the lookup went on without it.",
-        "The planner model could not be reached (Model reply contains malformed JSON: Unexpected token ',', \"{\"broken\": [1, 2,, }\" is not valid JSON); keywords come from the description."
+        "The planner model did not return usable JSON (Model reply contains malformed JSON: Unexpected token ',', \"{\"broken\": [1, 2,, }\" is not valid JSON); keywords come from the description."
       ],
       "model": "oracle/model-a"
     }
