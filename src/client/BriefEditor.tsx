@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Save, Trash2, X } from 'lucide-react';
 import type { ProjectBrief } from '../shared/types';
 import { briefFilterRules, briefInNewShape } from '../shared/brief';
+import { checkBrief } from '../shared/briefCheck';
 import { Button, Input, SectionTitle, Textarea } from './ui';
 
 /** Move the item at `index` by `by` places; out-of-range moves leave the list as it is. */
@@ -125,8 +126,9 @@ function Chips({ items, onChange }: { items: string[]; onChange: (items: string[
 /**
  * The Project page's "Edit brief" mode. It edits the brief's fields and saves the whole brief
  * in the new shape (ADR 0001, ADR 0002): an old brief's exclusions become filter rules. The
- * description and the answers are shown read-only and collapsed. `warnings` is the place for
- * the live brief check (ticket #49); the editor adds no rules of its own.
+ * description and the answers are shown read-only and collapsed. The brief check runs on the
+ * brief as edited and its warnings show live; they never block saving. `warnings` adds extra
+ * ones from the caller.
  */
 export function BriefEditor({
   brief,
@@ -134,12 +136,15 @@ export function BriefEditor({
   onCancel,
   saving,
   warnings = [],
+  language = 'auto',
 }: {
   brief: ProjectBrief;
   onSave: (brief: ProjectBrief) => void;
   onCancel?: () => void;
   saving?: boolean;
   warnings?: string[];
+  /** The project's digest language, for the brief check. */
+  language?: string;
 }) {
   const [topicStatement, setTopicStatement] = useState(brief.topicStatement);
   const [sourceNote, setSourceNote] = useState(brief.sourceNote ?? '');
@@ -148,18 +153,9 @@ export function BriefEditor({
   const [filterRules, setFilterRules] = useState(briefFilterRules(brief));
   const [keywords, setKeywords] = useState(brief.keywords);
 
-  const save = () =>
-    onSave(
-      briefInNewShape({
-        ...brief,
-        topicStatement,
-        sourceNote,
-        coverage,
-        sections,
-        filterRules,
-        keywords,
-      }),
-    );
+  const edited: ProjectBrief = { ...brief, topicStatement, sourceNote, coverage, sections, filterRules, keywords };
+  const shown = [...checkBrief(briefInNewShape(edited), language), ...warnings];
+  const save = () => onSave(briefInNewShape(edited));
 
   return (
     <div className="space-y-4">
@@ -187,9 +183,9 @@ export function BriefEditor({
       <Chips items={keywords} onChange={setKeywords} />
 
       <div data-brief-warnings="" aria-live="polite">
-        {warnings.length > 0 ? (
+        {shown.length > 0 ? (
           <ul className="list-disc pl-4 text-[13px] text-warn">
-            {warnings.map((w) => (
+            {shown.map((w) => (
               <li key={w}>{w}</li>
             ))}
           </ul>

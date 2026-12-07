@@ -73,4 +73,25 @@ describe('Brief editor', () => {
     expect(html).toContain('Too many topics');
     expect(html).not.toMatch(/interview/i);
   });
+
+  it('shows the brief check\'s warnings live and still offers Save', () => {
+    const weak: ProjectBrief = { ...NEW_BRIEF, sections: ['Decisions'], filterRules: ['Ads and sponsored content'] };
+    const html = render(weak, { language: 'en' });
+    const region = html.match(/data-brief-warnings[^>]*>([\s\S]*?)<details/)?.[1] ?? '';
+    expect(region).toMatch(/Sections/);
+    expect(region).toContain('Ads and sponsored content');
+    expect(html).toContain('Save brief');
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>[^<]*Save brief/);
+  });
+
+  it('shows no warnings for a good brief', () => {
+    const html = render(NEW_BRIEF, { language: 'en' });
+    expect(html.match(/data-brief-warnings[^>]*>([\s\S]*?)<details/)?.[1]).not.toContain('<li>');
+  });
+
+  it('checks an old brief\'s exclusions as filter rules', () => {
+    const html = render(OLD_BRIEF, { language: 'en' });
+    expect(html).toContain('&quot;crypto&quot;');
+    expect(html).toContain('Filter rule should start with');
+  });
 });

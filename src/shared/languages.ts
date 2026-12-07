@@ -52,7 +52,7 @@ export const LANGUAGES: Record<LanguageCode, LanguageEntry> = {
     stopwords: w('и в не на что он с как это по но они к у из за от то все так его же для вы бы был было были при или уже если только после также которые этом'),
     vagueWords: w('важное важные интересное интересные разное всякое значимое релевантное прочее'),
     writingInstructionWords: w('пиши пишите напиши стиль тон тоне коротко кратко формально абзац абзацы пунктами'),
-    timeSpanPatterns: spans([String.raw`«(за\s+)?последн\p{L}*\s+(\d+\s+)?(час(?!т)|дн(?!ев)|сут|недел|месяц|год(?![ощ])|лет)`, String.raw`«\d+\s*(час(?!т)|дн|недел|месяц)`, String.raw`«(сегодня|вчера|на этой неделе)»`]),
+    timeSpanPatterns: spans([String.raw`«(за\s+)?последн\p{L}*\s+(\d+\s+)?(час(?!т)|дн(?!ев)|сут|недел|месяц|год(?![ощ])|лет»)`, String.raw`«\d+\s*(час(?!т)|дн|недел|месяц)`, String.raw`«(сегодня|вчера|на этой неделе)»`]),
     dropPhrase: 'Исключать посты, которые',
   },
   uk: {
@@ -64,7 +64,7 @@ export const LANGUAGES: Record<LanguageCode, LanguageEntry> = {
     stopwords: w('і в не на що він з як це по але вони до у із за від то все так його же для ви би був було були при або вже якщо тільки після також які цьому та є їх'),
     vagueWords: w('важливе важливі цікаве цікаві різне всяке значуще релевантне інше'),
     writingInstructionWords: w('пиши пишіть напиши стиль тон тоні коротко стисло формально абзац абзаци пунктами'),
-    timeSpanPatterns: spans([String.raw`«(за\s+)?останн\p{L}*\s+(\d+\s+)?(годин(?!н)|дн|доб|тижн|тижд|місяц|рок(?!ов)|рік)`, String.raw`«\d+\s*(годин|дн|тижн|місяц)`, String.raw`«(сьогодні|вчора|цього тижня)»`]),
+    timeSpanPatterns: spans([String.raw`«(за\s+)?останн\p{L}*\s+(\d+\s+)?(годин(?!н)|дн|доб(а|и|у|і|ою)»|тижн|тижд|місяц|рок(?!ов)|рік)`, String.raw`«\d+\s*(годин|дн|тижн|місяц)`, String.raw`«(сьогодні|вчора|цього тижня)»`]),
     dropPhrase: 'Виключати дописи, які',
   },
   es: {
@@ -136,7 +136,7 @@ export const LANGUAGES: Record<LanguageCode, LanguageEntry> = {
     stopwords: w('i w nie na z do to że się o jest jak po co ale tak za od przez dla czy ich już jego być tylko może jej ten tego tym przy lub jako te też który która które gdy podczas wszystko posty odrzucaj'),
     vagueWords: w('ważne ważny interesujące interesujący istotne różne rzeczy wszelkie'),
     writingInstructionWords: w('pisz napisz styl ton zwięźle formalnie akapit akapity punktami'),
-    timeSpanPatterns: spans([String.raw`«ostatni(e|ch|ego|m|ej)?\s+(\d+\s+)?(godzin|dni|dzień|dob[aęy]|tygodni|tydzień|miesi[ąę]c|lat|rok(u)?»)`, String.raw`«\d+\s*(godzin|dni|tygodni|miesi[ąę]c)`, String.raw`«(dzisiaj|dziś|wczoraj|w tym tygodniu)»`]),
+    timeSpanPatterns: spans([String.raw`«ostatni(a|ą|e|ch|ego|ej|m)?\s+(\d+\s+)?(godzin|dni|dzień|dob[aęy]|tygodni|tydzień|miesi[ąę]c|lat|rok(u)?»)`, String.raw`«\d+\s*(godzin|dni|tygodni|miesi[ąę]c)`, String.raw`«(dzisiaj|dziś|wczoraj|w tym tygodniu)»`]),
     dropPhrase: 'Odrzucaj posty, które',
   },
   nl: {
