@@ -228,6 +228,8 @@ export function applySeedTargets(
 export async function suggestSeeds(input: {
   description: string;
   topicStatement: string;
+  /** Ranked coverage; added to the ranking request only when there is some. */
+  coverage?: string[];
   keywords: string[];
   limit?: number;
 }): Promise<SeedSuggestion> {
@@ -274,6 +276,7 @@ export async function suggestSeeds(input: {
           {
             brief: input.topicStatement,
             description: input.description,
+            ...(input.coverage?.length ? { coverage: input.coverage } : {}),
             channels: candidates.map((c) => ({
               username: c.username,
               title: c.title,

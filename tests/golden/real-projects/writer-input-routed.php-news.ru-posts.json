@@ -1,0 +1,55 @@
+{
+  "reasoningEffort": "low",
+  "projectName": "PHP news",
+  "topic": "A weekly digest of meaningful new developments across the global PHP ecosystem, including core releases and RFC outcomes, frameworks, libraries, Composer, tooling, testing, performance, security, migration guidance, popular discussions, and community events. Include regional highlights from English-, German-, Russian-, and Spanish-language communities.",
+  "coverage": [],
+  "sections": [],
+  "sourceNote": "",
+  "language": "en",
+  "windowFrom": "2025-03-13 12:00 UTC",
+  "windowTo": "2025-03-14 12:00 UTC",
+  "channels": [
+    {
+      "title": "Alpha",
+      "username": "alpha",
+      "participants": 1200
+    },
+    {
+      "title": "Beta",
+      "username": "beta",
+      "participants": 800
+    }
+  ],
+  "posts": [
+    {
+      "key": "fixed:1",
+      "channel": "Alpha",
+      "username": "alpha",
+      "date": 1741953600,
+      "views": 1000,
+      "importance": 5,
+      "gist": "Gist of post 1",
+      "text": "Центральный банк опубликовал решение номер 1 по ставкам и изменил норматив резервирования."
+    },
+    {
+      "key": "fixed:2",
+      "channel": "Beta",
+      "username": "beta",
+      "date": 1741957200,
+      "views": 2000,
+      "importance": 4,
+      "gist": "Gist of post 2",
+      "text": "Центральный банк опубликовал решение номер 2 по инфляции и изменил норматив резервирования."
+    },
+    {
+      "key": "fixed:3",
+      "channel": "Alpha",
+      "username": "alpha",
+      "date": 1741960800,
+      "views": 3000,
+      "importance": 3,
+      "gist": "Gist of post 3",
+      "text": "Центральный банк опубликовал решение номер 3 по ликвидности и изменил норматив резервирования."
+    }
+  ]
+}

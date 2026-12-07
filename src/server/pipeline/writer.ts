@@ -4,7 +4,8 @@ import { type Usage } from '../llm.js';
 import { chatJson, type ParseFailure } from '../structuredChat.js';
 import { truncate } from '../util.js';
 import { detectScript } from './prefilter.js';
-import type { DigestBlock, DigestDoc, DigestSection } from '../../shared/types.js';
+import { topicForProject } from './jev.js';
+import type { DigestBlock, DigestDoc, DigestSection, Project } from '../../shared/types.js';
 
 /**
  * Stage 4: the writer model. It receives only the surviving posts, each with a stable
@@ -27,14 +28,43 @@ export interface WriterInput {
   /** Overrides llm.reasoningEffort for this digest (per project). */
   reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high' | null;
   projectName: string;
-  description: string;
+  /** The brief fields the writer may see (ADR 0002): never the description, answers, keywords or filter rules. */
   topic: string;
-  exclusions: string;
+  coverage: string[];
+  sections: string[];
+  sourceNote: string;
   language: string;
   windowFrom: string;
   windowTo: string;
   channels: { title: string; username: string | null; participants: number | null }[];
   posts: WriterPost[];
+}
+
+/** The one place a writer input is built, so a run and a replay give the writer the same input. */
+export function buildWriterInput(args: {
+  project: Pick<Project, 'name' | 'brief'>;
+  reasoningEffort?: WriterInput['reasoningEffort'];
+  language: string;
+  windowFrom: string;
+  windowTo: string;
+  channels: WriterInput['channels'];
+  posts: WriterPost[];
+}): WriterInput {
+  const { project, ...rest } = args;
+  const fields = topicForProject(project);
+  return {
+    reasoningEffort: rest.reasoningEffort,
+    projectName: project.name,
+    topic: fields.topicStatement,
+    coverage: fields.coverage,
+    sections: fields.sections,
+    sourceNote: fields.sourceNote,
+    language: rest.language,
+    windowFrom: rest.windowFrom,
+    windowTo: rest.windowTo,
+    channels: rest.channels,
+    posts: rest.posts,
+  };
 }
 
 export interface WriterOutcome {
@@ -195,9 +225,7 @@ export function systemPrompt(language: string): string {
 
 export function userPrompt(input: WriterInput, ids: Map<string, string>): string {
   const cfg = getConfig();
-  const sections = cfg.digest.sections.length
-    ? cfg.digest.sections
-    : ['what_happened', 'signals', 'notable_posts'];
+  const configSections = cfg.digest.sections.length ? cfg.digest.sections : ['what_happened', 'signals', 'notable_posts'];
   const posts = input.posts.map((p) => ({
     id: ids.get(p.key),
     channel: p.channel,
@@ -210,15 +238,19 @@ export function userPrompt(input: WriterInput, ids: Map<string, string>): string
   return [
     `Bubble: ${input.projectName}`,
     `What the reader wants: ${input.topic}`,
-    input.description ? `Reader's description: ${input.description}` : '',
-    input.exclusions ? `Explicitly exclude: ${input.exclusions}` : '',
+    input.coverage.length
+      ? `Coverage, most important first: ${input.coverage.map((c, i) => `${i + 1}. ${c}`).join('; ')}`
+      : '',
+    input.sourceNote ? `Source note: ${input.sourceNote}` : '',
     `Window: ${input.windowFrom} → ${input.windowTo}`,
     `Channels in the bubble (${input.channels.length}): ${input.channels
       .slice(0, 40)
       .map((c) => c.title)
       .join(', ')}`,
     '',
-    `Requested sections, in this order (use these ids): ${sections.join(', ')}`,
+    input.sections.length
+      ? `Requested sections, in this order: ${input.sections.join(' | ')}. Use each one word for word as the section's \`heading\`, and set \`id\` to a short lowercase slug of it.`
+      : `Requested sections, in this order (use these ids): ${configSections.join(', ')}`,
     'Omit a section only if the posts contain nothing for it. Add at most one extra section if the material clearly demands it.',
     '',
     `Posts (${posts.length}):`,

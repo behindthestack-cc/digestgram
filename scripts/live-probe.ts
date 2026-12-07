@@ -79,8 +79,9 @@ async function main() {
   line(`sending ${inputs.length} posts in one request…`);
   t = performance.now();
   const outcome = await classifyWithJev(inputs, {
-    topic: 'AI, machine learning and technology news and analysis',
-    exclusions: 'advertising, giveaways, course sales, recruitment, crypto trading signals',
+    topicStatement: 'AI, machine learning and technology news and analysis',
+    coverage: [],
+    filterRules: ['advertising, giveaways, course sales, recruitment, crypto trading signals'],
   });
   const all = [...outcome.verdicts.values()];
   const keep = all.filter((v) => v.keep);

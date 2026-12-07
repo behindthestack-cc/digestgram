@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildBatches, buildRequest, parseAnswers, topicForProject, type JevInput } from '../src/server/pipeline/jev.js';
 import { extractJson } from '../src/server/llm.js';
 
-const topic = { topic: 'Russian central bank policy and the rouble', exclusions: 'memes' };
+const topic = { topicStatement: 'Russian central bank policy and the rouble', coverage: [], filterRules: ['memes'] };
 
 function inputs(n: number, chars = 100): JevInput[] {
   return Array.from({ length: n }, (_, i) => ({
@@ -49,7 +49,7 @@ describe('buildRequest', () => {
     ]);
     expect(req.index.get('p1')).toBe('chan:2');
     const state = req.state as { digest_topic: string; posts: { id: string }[] };
-    expect(state.digest_topic).toBe(topic.topic);
+    expect(state.digest_topic).toBe(topic.topicStatement);
     expect(state.posts.map((p) => p.id)).toEqual(['p0', 'p1', 'p2']);
   });
 
@@ -118,13 +118,13 @@ describe('topicForProject', () => {
   it('prefers the trimmed topic statement, then the description, then a name fallback', () => {
     const brief = (b: object) => ({ name: 'Bub', brief: b as never });
     expect(topicForProject(brief({ topicStatement: ' TS ', description: 'D', exclusions: ['a', '', 'b'] }))).toEqual({
-      topic: 'TS',
-      exclusions: 'a; b',
+      topicStatement: 'TS',
+      coverage: [],
+      sections: [],
+      filterRules: ['a', 'b'],
+      sourceNote: '',
     });
-    expect(topicForProject(brief({ topicStatement: ' ', description: ' D ' })).topic).toBe('D');
-    expect(topicForProject(brief({ description: '' }))).toEqual({
-      topic: 'Posts from the Telegram bubble "Bub"',
-      exclusions: '',
-    });
+    expect(topicForProject(brief({ topicStatement: ' ', description: ' D ' })).topicStatement).toBe('D');
+    expect(topicForProject(brief({ description: '' })).topicStatement).toBe('Posts from the Telegram bubble "Bub"');
   });
 });

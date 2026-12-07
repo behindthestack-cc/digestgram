@@ -4,8 +4,7 @@ import { formatUtc } from '../util.js';
 import * as db from '../db.js';
 import type { ReasoningEffort } from '../../shared/types.js';
 import { NO_SURVIVORS_MESSAGE, NO_USAGE, corpusSettings, postKey, selectDigestCorpus, type FilterPort } from './digestCorpus.js';
-import { topicForProject } from './jev.js';
-import type { WriterInput } from './writer.js';
+import { buildWriterInput, type WriterInput } from './writer.js';
 
 /**
  * Replay of a stored run: rebuild the writer input the run sent, from what the run stored
@@ -108,14 +107,23 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
     );
   }
 
-  const topic = topicForProject(project);
   const language = project.settings.language || cfg.digest.language;
   const reasoningEffort = options.effort ?? project.settings.reasoningEffort;
   const effortSource = options.effort ? SOURCES.caller : project.settings.reasoningEffort ? SOURCES.project : SOURCES.settingsOrConfig;
+  const input = buildWriterInput({
+    project: { name: projectName, brief: project.brief },
+    reasoningEffort,
+    language,
+    windowFrom,
+    windowTo,
+    channels: selected.channels,
+    posts: selected.selection,
+  });
   provenance.push(
-    { field: 'description', value: project.brief.description, source: SOURCES.project },
-    { field: 'topic', value: topic.topic, source: SOURCES.project },
-    { field: 'exclusions', value: topic.exclusions, source: SOURCES.project },
+    { field: 'topic', value: input.topic, source: SOURCES.project },
+    { field: 'coverage', value: input.coverage, source: SOURCES.project },
+    { field: 'sections', value: input.sections, source: SOURCES.project },
+    { field: 'sourceNote', value: input.sourceNote, source: SOURCES.project },
     {
       field: 'language',
       value: language,
@@ -129,18 +137,7 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
   );
 
   return {
-    input: {
-      reasoningEffort,
-      projectName,
-      description: project.brief.description,
-      topic: topic.topic,
-      exclusions: topic.exclusions,
-      language,
-      windowFrom,
-      windowTo,
-      channels: selected.channels,
-      posts: selected.selection,
-    },
+    input,
     provenance,
   };
 }
