@@ -33,7 +33,7 @@ const searchChannels = vi.fn(async (_q: string) => channels);
 const fetchPosts = vi.fn(async (ch: { tgId: string }, _o: unknown) =>
   Array.from({ length: 10 }, (_, i) => ({ text: `post ${i} of ${ch.tgId} ` + 'x'.repeat(2000) })),
 );
-const describeChannel = vi.fn(async (c: unknown) => c);
+const describeChannel = vi.fn(async (c: { title: string }) => ({ ...c, about: `About ${c.title}` }));
 vi.mock('../src/server/telegram.js', () => ({
   status: async () => ({ hasCredentials: true, authorized: tgState.authorized, user: null, pendingAuth: false }),
   searchChannels,
@@ -126,6 +126,33 @@ describe('POST /api/planner/lookup', () => {
     expect(searchChannels).not.toHaveBeenCalled();
   });
 
+  it('fills each read channel\'s description, so seed ranking sees it', async () => {
+    chatMock.mockResolvedValueOnce(reply(good));
+    const body = (await post({ description })).json();
+    expect(body.channels.map((c: { about: string }) => c.about)).toEqual(['About Chan 4', 'About Chan 2', 'About Chan 3']);
+  });
+
+  it('the repair round carries the description and the reason the answer was rejected', async () => {
+    chatMock.mockResolvedValueOnce(reply('not json at all')).mockResolvedValueOnce(reply(good));
+    const body = (await post({ description })).json();
+    expect(body.keywords).toEqual(['ai news', 'llm']);
+    const repair = chatMock.mock.calls[1]![0].user as string;
+    expect(repair).toContain(description);
+    expect(repair).toContain('Your previous answer was rejected:');
+    expect(repair.endsWith('Return corrected JSON only.')).toBe(true);
+  });
+
+  it('says when the model answered but not usably, and when it was unreachable', async () => {
+    chatMock.mockResolvedValue(reply('still not json'));
+    const bad = (await post({ description })).json();
+    expect(bad.warnings.join(' ')).toMatch(/did not return usable JSON/);
+    expect(bad.warnings.join(' ')).not.toMatch(/could not be reached/);
+    chatMock.mockReset();
+    chatMock.mockRejectedValue(new Error('network down'));
+    const down = (await post({ description })).json();
+    expect(down.warnings.join(' ')).toMatch(/could not be reached/);
+  });
+
   it('goes on without web search when the search call fails', async () => {
     chatMock.mockRejectedValueOnce(new Error('search tool down')).mockResolvedValueOnce({ ...reply(good), citations: undefined, searchCount: undefined });
     const body = (await post({ description })).json();
@@ -138,7 +165,7 @@ describe('POST /api/planner/lookup', () => {
 });
 
 describe('POST /api/planner/seeds with lookup channels', () => {
-  it('reuses the lookup channels and keeps the old request working', async () => {
+  it('reuses the lookup channels, with their description, in the seed ranking', async () => {
     chatMock.mockReset();
     chatMock.mockRejectedValue(new Error('no ranking'));
     const app = buildApp();
@@ -153,6 +180,8 @@ describe('POST /api/planner/seeds with lookup channels', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().candidates.map((c: { username: string }) => c.username)).toContain('found');
+    // (the ranking call is rejected above; the request it got is what matters)
+    expect(chatMock.mock.calls[0]![0].user).toContain('"about": "x"');
     await app.close();
   });
 });
