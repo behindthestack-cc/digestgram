@@ -71,6 +71,20 @@ describe('attributionsPerParagraph', () => {
     expect(attributionsPerParagraph(paragraphs, 'en')).toEqual({ perParagraph: [3, 0], average: 1.5, supported: true });
   });
 
+  it('does not count "per cent", "via the" or "United States" as attributions', () => {
+    for (const text of ['Inflation rose 3 per cent in March.', 'Goods travel via the canal.', 'The United States raised tariffs on steel.']) {
+      expect(attributionsPerParagraph([text], 'en').perParagraph).toEqual([0]);
+    }
+  });
+
+  it('counts real English attributions, a capitalised source after per or via included', () => {
+    expect(attributionsPerParagraph(['Prices rose, according to Reuters.'], 'en').perParagraph).toEqual([1]);
+    expect(attributionsPerParagraph(['The ministry said the plan is final.'], 'en').perParagraph).toEqual([1]);
+    expect(attributionsPerParagraph(['Per Reuters, prices rose.'], 'en').perParagraph).toEqual([1]);
+    expect(attributionsPerParagraph(['Prices rose, via Reuters.'], 'en').perParagraph).toEqual([1]);
+    expect(attributionsPerParagraph(['According to the ministry, prices rose.'], 'en').perParagraph).toEqual([1]);
+  });
+
   it('counts Spanish attributions', () => {
     const r = attributionsPerParagraph(['Según Reuters, el banco subió la tasa. El ministro afirmó que era necesario.'], 'es');
     expect(r).toMatchObject({ perParagraph: [2], supported: true });
@@ -121,6 +135,17 @@ describe('spellingErrors', () => {
 
   it('counts glued words', () => {
     expect(spellingErrors(['The bank raised its rate onTuesday.'], { correct: (w) => w !== 'onTuesday' })).toBe(1);
+  });
+
+  it('checks each part of a hyphenated word', () => {
+    const known = new Set(['из', 'за', 'по', 'прежнему', 'long', 'term', 'plan']);
+    const checker = { correct: (w: string) => known.has(w) };
+    expect(spellingErrors(['из-за по-прежнему long-term plan'], checker)).toBe(0);
+    expect(spellingErrors(['из-зa plan'], checker)).toBe(1);
+  });
+
+  it('accepts a hyphenated word the dictionary knows whole', () => {
+    expect(spellingErrors(['well-known'], { correct: (w) => w === 'well-known' })).toBe(0);
   });
 
   it('skips capitalised words, handles, links, numbers and one-letter tokens', () => {

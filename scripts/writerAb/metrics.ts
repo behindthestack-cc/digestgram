@@ -48,27 +48,39 @@ export function numbersInSentence(sentence: string): number {
 }
 
 // JS `\b` only knows ASCII letters, so patterns use « (word start) and » (word end), as in the language table.
-const pattern = (sources: string[]): RegExp =>
-  new RegExp(sources.map((s) => s.replace(/«/g, '(?<![\\p{L}\\p{N}])').replace(/»/g, '(?![\\p{L}\\p{N}])')).join('|'), 'giu');
+const unicodeBounds = (source: string): string => source.replace(/«/g, '(?<![\\p{L}\\p{N}])').replace(/»/g, '(?![\\p{L}\\p{N}])');
+/** Cue words match in any case. */
+const insensitive = (sources: string[]): RegExp => new RegExp(sources.map(unicodeBounds).join('|'), 'giu');
+/**
+ * Patterns that need a capital letter to mean anything ("per Reuters", not "per cent"): the `i` flag
+ * would make \p{Lu} match any letter, so these are case-sensitive. Verbs are lower case, as mid-sentence cues are ("States" in "United States" is a noun).
+ */
+const sensitive = (sources: string[]): RegExp => new RegExp(sources.map(unicodeBounds).join('|'), 'gu');
 
 /** Per-language attribution patterns: a source named in the text. es, en and ru first; other languages are not measured. */
-const ATTRIBUTION: Record<string, RegExp> = {
-  en: pattern([
-    '«according to»',
-    '«(?:said|says|told|reported|reports|claimed|claims|alleged|alleges|stated|states|announced|cited|citing|noted|wrote)»',
-    '«(?:per|via)\\s+\\p{Lu}',
-  ]),
-  es: pattern([
-    '«según»',
-    '«de acuerdo con»',
-    '«(?:dijo|dice|afirmó|afirma|aseguró|asegura|informó|informa|señaló|señala|declaró|declara|indicó|indica|reportó|reporta|anunció|citando)»',
-  ]),
-  ru: pattern([
-    '«по данным»',
-    '«по словам»',
-    '«по информации»',
-    '«(?:сообщил\\p{L}*|сообщает|заявил\\p{L}*|заявляет|утверждает|утверждал\\p{L}*|рассказал\\p{L}*|отметил\\p{L}*|пишет|пишут|написал\\p{L}*|подчеркнул\\p{L}*)»',
-  ]),
+const ATTRIBUTION: Record<string, RegExp[]> = {
+  en: [
+    insensitive(['«according to»']),
+    sensitive([
+      '«(?:said|says|told|reported|reports|claimed|claims|alleged|alleges|stated|states|announced|cited|citing|noted|wrote)»',
+      '«(?:[Pp]er|[Vv]ia)\\s+\\p{Lu}',
+    ]),
+  ],
+  es: [
+    insensitive([
+      '«según»',
+      '«de acuerdo con»',
+      '«(?:dijo|dice|afirmó|afirma|aseguró|asegura|informó|informa|señaló|señala|declaró|declara|indicó|indica|reportó|reporta|anunció|citando)»',
+    ]),
+  ],
+  ru: [
+    insensitive([
+      '«по данным»',
+      '«по словам»',
+      '«по информации»',
+      '«(?:сообщил\\p{L}*|сообщает|заявил\\p{L}*|заявляет|утверждает|утверждал\\p{L}*|рассказал\\p{L}*|отметил\\p{L}*|пишет|пишут|написал\\p{L}*|подчеркнул\\p{L}*)»',
+    ]),
+  ],
 };
 
 export interface Attributions {
@@ -80,9 +92,9 @@ export interface Attributions {
 }
 
 export function attributionsPerParagraph(paragraphs: string[], language: string): Attributions {
-  const re = ATTRIBUTION[language];
-  if (!re) return { perParagraph: paragraphs.map(() => 0), average: 0, supported: false };
-  const perParagraph = paragraphs.map((p) => (p.match(re) ?? []).length);
+  const res = ATTRIBUTION[language];
+  if (!res) return { perParagraph: paragraphs.map(() => 0), average: 0, supported: false };
+  const perParagraph = paragraphs.map((p) => res.reduce((n, re) => n + (p.match(re) ?? []).length, 0));
   const average = perParagraph.length ? perParagraph.reduce((a, b) => a + b, 0) / perParagraph.length : 0;
   return { perParagraph, average, supported: true };
 }
@@ -127,6 +139,14 @@ export function digestProse(doc: DigestDoc): DigestProse {
   };
 }
 
+const skipped = (word: string): boolean => word.length < 2 || /^\p{Lu}/u.test(word);
+
+/** nspell does not break words at hyphens, as hunspell does: a hyphenated word is right when the dictionary knows it or every part passes. */
+function isSpelledRight(word: string, checker: SpellChecker): boolean {
+  if (skipped(word) || checker.correct(word)) return true;
+  return word.includes('-') && word.split('-').every((part) => skipped(part) || checker.correct(part));
+}
+
 /**
  * Words the dictionary rejects. Capitalised words (names, sentence starts), @handles, links, numbers and
  * one-letter tokens are not counted: a dictionary cannot judge them, and counting them would bury the
@@ -137,8 +157,7 @@ export function spellingErrors(strings: string[], checker: SpellChecker): number
   for (const s of strings) {
     const text = s.replace(MARKDOWN_MARKS, '').replace(LINK, ' ').replace(HANDLE, ' ');
     for (const word of text.match(WORD) ?? []) {
-      if (word.length < 2 || /^\p{Lu}/u.test(word)) continue;
-      if (!checker.correct(word)) errors++;
+      if (!isSpelledRight(word, checker)) errors++;
     }
   }
   return errors;

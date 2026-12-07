@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_MODELS, HELP, parseAbArgs, renderReport, runWriterAb } from '../scripts/writerAb/ab.js';
+import { DEFAULT_MODELS, HELP, oldPromptInput, parseAbArgs, renderReport, runWriterAb } from '../scripts/writerAb/ab.js';
 import type { DigestDoc } from '../src/shared/types.js';
 
 /** The writer A/B script: arguments, the four variants, and the Markdown report. */
@@ -105,5 +105,69 @@ describe('runWriterAb and renderReport', () => {
     expect(report).toContain('boom');
     expect(report).toContain('proofreader down');
     expect(report).toMatch(/spelling.*not measured/i);
+  });
+});
+
+describe('cost of an unusable proofreading answer', () => {
+  it('counts the usage an error from the proofreading port carries', async () => {
+    const result = await runWriterAb({
+      models: ['a/one'],
+      language: 'en',
+      write: async () => ({ doc: doc('Markets fell.'), usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.5 } }),
+      proofread: async () => {
+        throw Object.assign(new Error('not JSON'), { usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.125 } });
+      },
+      spellChecker: null,
+    });
+    expect(result.variants[1].costUsd).toBeCloseTo(0.625, 6);
+    expect(result.totalCostUsd).toBeCloseTo(1.25, 6);
+  });
+});
+
+describe('spelling is not measured only when there is no dictionary', () => {
+  const failing = {
+    models: ['a/one'],
+    language: 'en',
+    write: async () => {
+      throw new Error('boom');
+    },
+    proofread: async () => {
+      throw new Error('unused');
+    },
+  };
+
+  it('does not blame a missing dictionary when every writer call failed', async () => {
+    const result = await runWriterAb({ ...failing, spellChecker: { correct: () => true } });
+    expect(result.spellingMeasured).toBe(true);
+    expect(renderReport({ runId: 'r', models: ['a/one'], language: 'en', result })).not.toMatch(/no hunspell dictionary/);
+  });
+
+  it('says so when there is no dictionary', async () => {
+    const result = await runWriterAb({ ...failing, spellChecker: null });
+    expect(result.spellingMeasured).toBe(false);
+    expect(renderReport({ runId: 'r', models: ['a/one'], language: 'de', result })).toMatch(/no hunspell dictionary for the digest language "de"/);
+  });
+});
+
+describe('old prompt language note', () => {
+  it('says the old prompt asked for English when "auto" resolved to another language than ru or en', async () => {
+    const result = await runWriterAb({ models: [], language: 'es', write: async () => { throw new Error('x'); }, proofread: async () => { throw new Error('x'); }, spellChecker: null });
+    const note = /The old prompt detects only ru and en, so it asked for English; its figures are measured as es\./;
+    expect(renderReport({ runId: 'r', models: [], language: 'es', requestedLanguage: 'auto', result })).toMatch(note);
+    expect(renderReport({ runId: 'r', models: [], language: 'es', requestedLanguage: 'es', result })).not.toMatch(note);
+    expect(renderReport({ runId: 'r', models: [], language: 'ru', requestedLanguage: 'auto', result })).not.toMatch(note);
+  });
+});
+
+describe('oldPromptInput', () => {
+  const base = { projectName: 'P', language: 'en', windowFrom: 'a', windowTo: 'b', channels: [], posts: [] };
+  it('gives the old prompt the filter rules of a brief saved in the new shape as exclusions', () => {
+    const input = oldPromptInput({ name: 'P', brief: { description: 'D', topicStatement: 'T', filterRules: ['Drop posts that sell ads', 'Drop memes'] } as never }, base);
+    expect(input).toMatchObject({ description: 'D', topic: 'T', exclusions: 'Drop posts that sell ads; Drop memes' });
+  });
+
+  it('keeps reading the legacy exclusions of an old-shape brief', () => {
+    const input = oldPromptInput({ name: 'P', brief: { description: 'D', exclusions: ['ads', 'memes'] } as never }, base);
+    expect(input).toMatchObject({ topic: 'D', exclusions: 'ads; memes' });
   });
 });

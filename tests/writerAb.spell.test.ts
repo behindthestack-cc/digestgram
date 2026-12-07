@@ -23,6 +23,17 @@ describe('loadSpellChecker', () => {
     expect(spellingErrors(['Банк повисил ставку на два пункта.'], checker!)).toBe(1);
   });
 
+  it('does not count correct hyphenated words as errors (ru, es, en)', async () => {
+    const ru = await loadSpellChecker('ru');
+    expect(spellingErrors(['Банк по-прежнему держит ставку из-за инфляции, сообщил пресс-секретарь.'], ru!)).toBe(0);
+    expect(spellingErrors(['Банк по-прежнему держит ставку из-зa инфляции.'], ru!)).toBeGreaterThanOrEqual(1);
+    const es = await loadSpellChecker('es');
+    expect(spellingErrors(['El plan es económico-social y claro.'], es!)).toBe(0);
+    const en = await loadSpellChecker('en');
+    expect(spellingErrors(['The long-term plan, a so-called reset, was well-known.'], en!)).toBe(0);
+    expect(spellingErrors(['The lng-term plan.'], en!)).toBe(1);
+  });
+
   it('has no dictionary for other languages: not measured', async () => {
     expect(await loadSpellChecker('de')).toBeNull();
   });

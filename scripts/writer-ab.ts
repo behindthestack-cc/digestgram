@@ -15,8 +15,8 @@ import * as db from '../src/server/db.js';
 import { proofreadDigest } from '../src/server/pipeline/proofread.js';
 import { replayWriterInput } from '../src/server/pipeline/replay.js';
 import { resolveLanguage, writeDigest } from '../src/server/pipeline/writer.js';
-import { HELP, parseAbArgs, renderReport, runWriterAb } from './writerAb/ab.js';
-import { oldTopicPair, oldWriterPrompts } from './writerAb/oldWriterPrompt.js';
+import { HELP, oldPromptInput, parseAbArgs, renderReport, runWriterAb } from './writerAb/ab.js';
+import { oldWriterPrompts } from './writerAb/oldWriterPrompt.js';
 import { loadSpellChecker } from './writerAb/spell.js';
 
 const argv = process.argv.slice(2);
@@ -49,19 +49,17 @@ const run = db.getRun(runId);
 const project = run ? db.getProject(run.projectId) : null;
 if (!project) throw new Error(`The project of run ${runId} no longer exists.`);
 
-// The old prompt gets what the old writer got: the description, the legacy topic pair and the config's section ids.
-const pair = oldTopicPair({ name: project.name, brief: project.brief });
-const old = oldWriterPrompts({
-  projectName: input.projectName,
-  description: project.brief.description ?? '',
-  topic: pair.topic,
-  exclusions: pair.exclusions,
-  language: input.language,
-  windowFrom: input.windowFrom,
-  windowTo: input.windowTo,
-  channels: input.channels,
-  posts: input.posts,
-});
+// The old prompt gets what the old writer got: the description, the legacy topic pair (a new-shape brief's filter rules as exclusions) and the config's section ids.
+const old = oldWriterPrompts(
+  oldPromptInput(project, {
+    projectName: input.projectName,
+    language: input.language,
+    windowFrom: input.windowFrom,
+    windowTo: input.windowTo,
+    channels: input.channels,
+    posts: input.posts,
+  }),
+);
 
 const language = resolveLanguage(input);
 console.error(`Run ${runId}: ${input.posts.length} posts in the writer selection, digest language ${language}, models ${args.models.join(', ')}.`);
@@ -74,7 +72,7 @@ const result = await runWriterAb({
   spellChecker: await loadSpellChecker(language),
 });
 
-const report = renderReport({ runId, models: args.models, language, result });
+const report = renderReport({ runId, models: args.models, language, requestedLanguage: input.language, result });
 if (args.out) fs.writeFileSync(args.out, report);
 else process.stdout.write(report);
 console.error(`Total cost: $${result.totalCostUsd.toFixed(4)}${args.out ? ` (report written to ${args.out})` : ''}`);

@@ -1,6 +1,9 @@
 import { parseArgs } from 'node:util';
 import type { Usage } from '../../src/server/llm.js';
 import type { DigestDoc } from '../../src/shared/types.js';
+import { briefFilterRules } from '../../src/shared/brief.js';
+import type { ProjectBrief } from '../../src/shared/types.js';
+import { oldTopicPair, type OldWriterInput } from './oldWriterPrompt.js';
 import { digestProse, measureDigest, spellingErrors, type DigestMetrics, type SpellChecker } from './metrics.js';
 
 /**
@@ -71,6 +74,8 @@ export interface Variant {
 
 export interface AbResult {
   variants: Variant[];
+  /** False when there is no dictionary for the digest language. */
+  spellingMeasured: boolean;
   totalCostUsd: number;
 }
 
@@ -110,10 +115,13 @@ export async function runWriterAb(ports: AbPorts): Promise<AbResult> {
         variant.after = measure(proofread.doc);
       } catch (err) {
         variant.proofreadError = message(err);
+        // An answer that was paid for but unusable carries its usage on the error.
+        const usage = (err as { usage?: Usage }).usage;
+        if (usage) variant.costUsd += usage.costUsd;
       }
     }
   }
-  return { variants, totalCostUsd: variants.reduce((sum, v) => sum + v.costUsd, 0) };
+  return { variants, spellingMeasured: ports.spellChecker !== null, totalCostUsd: variants.reduce((sum, v) => sum + v.costUsd, 0) };
 }
 
 const fixed = (n: number, digits = 1): string => n.toFixed(digits);
@@ -146,7 +154,26 @@ function digestText(doc: DigestDoc): string {
   return lines.join('\n');
 }
 
-export function renderReport(args: { runId: string; models: string[]; language: string; result: AbResult }): string {
+/**
+ * The input the frozen old prompt gets: what the old writer got. A brief saved in the new shape keeps
+ * its filter rules as the old prompt's exclusions; an old-shape brief keeps its legacy exclusions.
+ */
+export function oldPromptInput(
+  project: { name: string; brief: ProjectBrief },
+  base: Omit<OldWriterInput, 'description' | 'topic' | 'exclusions'>,
+): OldWriterInput {
+  const pair = oldTopicPair({ name: project.name, brief: { ...project.brief, exclusions: briefFilterRules(project.brief) } });
+  return { ...base, description: project.brief.description ?? '', topic: pair.topic, exclusions: pair.exclusions };
+}
+
+export function renderReport(args: {
+  runId: string;
+  models: string[];
+  language: string;
+  /** The project's digest language setting: "auto" is detected by the new writer, the frozen old prompt detects only ru and en. */
+  requestedLanguage?: string;
+  result: AbResult;
+}): string {
   const { result } = args;
   const out: string[] = [
     '# Writer A/B report',
@@ -155,6 +182,9 @@ export function renderReport(args: { runId: string; models: string[]; language: 
     '',
     'Old prompt: the frozen writer prompt from before spec #38. New prompt: the live writer. Each digest is proofread by the proofreading pass (the same proofreader for every variant).',
     '',
+    ...(args.requestedLanguage === 'auto' && args.language !== 'ru' && args.language !== 'en'
+      ? [`The old prompt detects only ru and en, so it asked for English; its figures are measured as ${args.language}.`, '']
+      : []),
     '## Style metrics',
     '',
     '| Prompt | Model | Stage | Attributions per paragraph | Words per sentence (avg) | Words per sentence (p90) | Sentences with more than two numbers | Spelling errors |',
@@ -165,7 +195,7 @@ export function renderReport(args: { runId: string; models: string[]; language: 
     if (v.after) out.push(`| ${row(v, 'proofread', v.after)} |`);
   }
   out.push('', '## Spelling errors before proofreading, and after', '');
-  if (result.variants.every((v) => v.before?.spellingErrors == null)) {
+  if (!result.spellingMeasured) {
     out.push(`Spelling errors are not measured: there is no hunspell dictionary for the digest language "${args.language}" (es, en and ru have one).`);
   } else {
     out.push('| Prompt | Model | Spelling errors before proofreading | After |', '|---|---|---|---|');
