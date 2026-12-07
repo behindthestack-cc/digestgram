@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { getConfig } from '../config.js';
 import { type Usage } from '../llm.js';
-import { chatJson } from '../structuredChat.js';
+import { chatJson, UnusableAnswer } from '../structuredChat.js';
 import { instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
 import type { DigestDoc } from '../../shared/types.js';
 
@@ -76,16 +76,6 @@ export interface ProofreadOutcome {
   model: string;
 }
 
-/** The model answered, but not with a JSON document. The call was paid for, so its usage travels with the error. */
-export class ProofreadUnusable extends Error {
-  constructor(
-    message: string,
-    readonly usage: Usage,
-  ) {
-    super(message);
-  }
-}
-
 /** Throws when the call fails or its answer is not JSON; the caller keeps the original document. */
 export async function proofreadDigest(
   doc: DigestDoc,
@@ -105,7 +95,7 @@ export async function proofreadDigest(
     z.object({}).passthrough(),
   );
   if (!res.ok) {
-    throw new ProofreadUnusable(
+    throw new UnusableAnswer(
       `The proofreading model did not return a JSON document (${res.kind === 'unparseable' ? res.message : 'not an object'}).`,
       res.usage,
     );

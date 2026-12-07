@@ -89,6 +89,9 @@ export interface AbPorts {
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
+/** The cost an `UnusableAnswer` (or any error carrying a usage) already paid; zero for other errors. */
+const paidUsage = (err: unknown): number => (err as { usage?: Usage }).usage?.costUsd ?? 0;
+
 export async function runWriterAb(ports: AbPorts): Promise<AbResult> {
   const measure = (doc: DigestDoc): Measured => ({
     doc,
@@ -105,6 +108,8 @@ export async function runWriterAb(ports: AbPorts): Promise<AbResult> {
         written = await ports.write(prompt, model);
       } catch (err) {
         variant.error = message(err);
+        // A call that failed after its repair round was still paid for: its usage travels on the error.
+        variant.costUsd += paidUsage(err);
         continue;
       }
       variant.costUsd += written.usage.costUsd;
@@ -115,9 +120,7 @@ export async function runWriterAb(ports: AbPorts): Promise<AbResult> {
         variant.after = measure(proofread.doc);
       } catch (err) {
         variant.proofreadError = message(err);
-        // An answer that was paid for but unusable carries its usage on the error.
-        const usage = (err as { usage?: Usage }).usage;
-        if (usage) variant.costUsd += usage.costUsd;
+        variant.costUsd += paidUsage(err);
       }
     }
   }

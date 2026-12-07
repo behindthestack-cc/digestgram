@@ -124,6 +124,24 @@ describe('cost of an unusable proofreading answer', () => {
   });
 });
 
+describe('cost of a writer call that failed after its repair round', () => {
+  it('counts the usage the error from the write port carries', async () => {
+    const result = await runWriterAb({
+      models: ['a/one'],
+      language: 'en',
+      write: async (prompt) => {
+        if (prompt === 'old') throw Object.assign(new Error('not a digest'), { usage: { inputTokens: 3, outputTokens: 3, costUsd: 0.25 } });
+        return { doc: doc('Markets fell.'), usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.5 } };
+      },
+      proofread: async (d) => ({ doc: d, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.125 }, model: 'f/m' }),
+      spellChecker: null,
+    });
+    expect(result.variants[0].error).toBe('not a digest');
+    expect(result.variants[0].costUsd).toBeCloseTo(0.25, 6);
+    expect(result.totalCostUsd).toBeCloseTo(0.875, 6);
+  });
+});
+
 describe('spelling is not measured only when there is no dictionary', () => {
   const failing = {
     models: ['a/one'],

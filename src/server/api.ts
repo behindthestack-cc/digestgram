@@ -7,7 +7,8 @@ import { replay, subscribe } from './events.js';
 import { listModels, verifyKey } from './llm.js';
 import { InterviewRequestError, runInterviewRound, EditedSummarySchema } from './interview.js';
 import { lookupBubble, suggestSeeds } from './planner.js';
-import { SampleFailed, writeSample } from './sample.js';
+import { writeSample } from './sample.js';
+import { UnusableAnswer } from './structuredChat.js';
 import { cancelRun, startRun } from './pipeline/run.js';
 import { createProjectFrom, patchProject } from './projects.js';
 import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } from './secrets.js';
@@ -18,7 +19,8 @@ import { QUESTION_TARGETS, type Id, type SetupStatus } from '../shared/types.js'
 
 function fail(reply: FastifyReply, err: unknown, status = 400) {
   const message = errorMessage(err);
-  return reply.code(status).send({ error: message });
+  // A model that answered unusably was still paid for: the wizard adds its cost to the planner spend.
+  return reply.code(status).send({ error: message, ...(err instanceof UnusableAnswer ? { costUsd: err.usage.costUsd } : {}) });
 }
 
 async function status(): Promise<SetupStatus> {
@@ -333,7 +335,6 @@ export function buildApp(): FastifyInstance {
     try {
       return reply.send(await writeSample({ ...parsed.data, brief: { answers: [], keywords: [], ...parsed.data.brief } }));
     } catch (err) {
-      if (err instanceof SampleFailed) return reply.code(502).send({ error: err.message, costUsd: err.costUsd });
       return fail(reply, err, 502);
     }
   });

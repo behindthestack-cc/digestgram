@@ -8,7 +8,8 @@ import { mtprotoTelegram } from './mtprotoTelegram.js';
 import { NO_SURVIVORS_MESSAGE, corpusSettings, postKey, selectDigestCorpus } from './digestCorpus.js';
 import { filterWithLlm } from './llmFilter.js';
 import { buildWriterInput, resolveLanguage, writeDigest } from './writer.js';
-import { ProofreadUnusable, proofreadDigest } from './proofread.js';
+import { proofreadDigest } from './proofread.js';
+import { UnusableAnswer } from '../structuredChat.js';
 import { cancelRun, createRun, openRunLedger } from './runLedger.js';
 import { renderDigestHtml, type SourceInfo } from './renderer.js';
 import { lookbackHoursSchema } from '../projects.js';
@@ -160,7 +161,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
         });
       } catch (err) {
         // An answer that was not a document was still paid for.
-        if (err instanceof ProofreadUnusable) ledger.chargeChat(1, err.usage);
+        if (err instanceof UnusableAnswer) ledger.chargeChat(1, err.usage);
         ledger.event('llm', 'warn', `Proofreading failed, the digest keeps the writer's wording: ${errorMessage(err)}`);
       }
       ledger.checkpoint();

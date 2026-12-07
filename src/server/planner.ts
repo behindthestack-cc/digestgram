@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { plannerEffort } from './appSettings.js';
 import { getConfig } from './config.js';
-import { chatJson } from './structuredChat.js';
+import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
 import { truncate } from './util.js';
 import * as tg from './telegram.js';
 import type { ChannelCandidate } from '../shared/types.js';
@@ -36,9 +36,6 @@ const LookupSchema = z.object({
 export const LOOKUP_CHANNELS = 3;
 export const LOOKUP_POSTS = 10;
 const EXCERPT_CHARS = 300;
-
-/** The planner model answered, but not with a usable lookup (as opposed to not answering). */
-class UnusableAnswer extends Error {}
 
 function descriptionKeywords(description: string): string[] {
   const words = description
@@ -80,20 +77,12 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
         ...(webSearch ? { webSearch: true } : {}),
       },
       LookupSchema,
-      {
-        repair: {
-          rounds: 1,
-          prompt: (failure) =>
-            `${userPrompt}\n\nYour previous answer was rejected: ${
-              failure.kind === 'schema' ? failure.issues.map((i) => `${i.path.join('.') || 'answer'}: ${i.message}`).join('; ') : failure.message
-            }\nReturn corrected JSON only.`,
-        },
-      },
+      { repair: repairFor(userPrompt) },
     );
     costUsd += res.usage.costUsd;
     searchCount += res.searchCount ?? 0;
     model = res.model;
-    if (!res.ok) throw new UnusableAnswer(res.kind === 'schema' ? 'invalid lookup JSON' : res.message);
+    if (!res.ok) throw new UnusableAnswer(res.kind === 'schema' ? 'invalid lookup JSON' : res.message, res.usage);
     return res;
   };
 

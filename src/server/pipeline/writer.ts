@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { getConfig } from '../config.js';
 import { type Usage } from '../llm.js';
-import { chatJson, type ParseFailure } from '../structuredChat.js';
+import { chatJson, UnusableAnswer, type ParseFailure } from '../structuredChat.js';
 import { truncate } from '../util.js';
 import { detectLanguage, instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
 import { topicForProject } from './brief.js';
@@ -351,7 +351,7 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
     },
   );
   if (!res.ok) {
-    throw new Error(`The writer model did not return a valid digest document (${failureReason(res)}).`);
+    throw new UnusableAnswer(`The writer model did not return a valid digest document (${failureReason(res)}).`, res.usage);
   }
   return { doc: translateIds(res.data as DigestDoc, ids), usage: res.usage, model: res.model, repaired: res.repaired };
 }
