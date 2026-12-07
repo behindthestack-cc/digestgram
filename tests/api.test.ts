@@ -102,7 +102,8 @@ describe('HTTP API', () => {
       const id = await projectId();
       for (const payload of [{ lookbackHours: 24 }, undefined]) {
         const res = await start(id, payload);
-        expect(res.json().error).not.toMatch(/window/i);
+        expect(res.statusCode).toBe(400);
+        expect(res.json().error).toMatch(/Telegram is not connected/);
       }
     });
   });
