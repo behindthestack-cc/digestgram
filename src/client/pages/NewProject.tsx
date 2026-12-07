@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Search, Sparkles, X, Loader2, Star } from 'lucide-react';
-import { api, type SeedCandidate } from '../api';
+import { api, paidCost, type SeedCandidate } from '../api';
 import { navigate, useApp } from '../App';
 import {
   Button,
@@ -91,9 +91,9 @@ export function NewProjectPage() {
       setOpen(null);
       setDrafts({});
       setNote('');
-        setSummary(null);
+      setSummary(null);
       setBuiltWithoutPlanner(false);
-        setRoundError(null);
+      setRoundError(null);
       setStep(1);
       await callRound(found, [], 'next');
     } catch (err) {
@@ -136,6 +136,7 @@ export function NewProjectPage() {
       }
       setAnswered([...answered, recordCorrection(correction)]);
     } catch (err) {
+      setSpendUsd((spent) => spent + paidCost(err));
       setRoundError((err as Error).message);
     } finally {
       setBusy(null);
@@ -163,6 +164,7 @@ export function NewProjectPage() {
         setOpen({ round: res.round, questions: res.questions });
       }
     } catch (err) {
+      setSpendUsd((spent) => spent + paidCost(err));
       setRoundError((err as Error).message);
     } finally {
       setBusy(null);
@@ -265,7 +267,7 @@ export function NewProjectPage() {
       // Nothing shown matches the brief now; Regenerate stays enabled, and a paid answer still counts.
       setSample(null);
       setSampleError((err as Error).message);
-      setSpendUsd((v) => v + ((err as { costUsd?: number }).costUsd ?? 0));
+      setSpendUsd((v) => v + paidCost(err));
     } finally {
       setSampleLoading(false);
     }

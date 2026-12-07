@@ -274,7 +274,7 @@ export function InterviewSummaryEditor({
   correctionUsed: boolean;
   busy: boolean;
   onChange: (summary: InterviewSummary) => void;
-  /** Absent when there is no planner round to correct (a skipped interview). */
+  /** Absent when there is no planner round to correct (a skipped interview). Not offered for a summary built without the planner either: the correction needs it. */
   onCorrect?: (correction: string) => void;
   onConfirm: () => void;
 }) {
@@ -317,7 +317,7 @@ export function InterviewSummaryEditor({
 
         <BriefWarnings warnings={checkBrief(summaryBrief(summary), summary.language)} />
 
-        {!onCorrect ? null : correctionUsed ? (
+        {!onCorrect || builtWithoutPlanner ? null : correctionUsed ? (
           <p className="text-[12.5px] text-muted">The correction round was used. Edit the fields above for anything else.</p>
         ) : (
           <Field label="Not quite: …" hint="Say what is off. The planner revises your edited brief, once.">
