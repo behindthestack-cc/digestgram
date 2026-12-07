@@ -279,7 +279,7 @@ export function buildApp(): FastifyInstance {
   app.post('/api/projects/:id/runs', async (req, reply) => {
     try {
       const body = req.body as { lookbackHours?: unknown } | null | undefined;
-      const res = await startRun((req.params as { id: Id }).id, { lookbackHours: body?.lookbackHours as number | undefined });
+      const res = await startRun((req.params as { id: Id }).id, { lookbackHours: body?.lookbackHours });
       return reply.code(202).send(res);
     } catch (err) {
       return fail(reply, err);

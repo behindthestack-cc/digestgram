@@ -1,15 +1,7 @@
 import React, { useState } from 'react';
 import { Play } from 'lucide-react';
 import { Button, Select } from './ui';
-
-/** The windows "Run now" offers, the same as the project settings'. */
-export const WINDOW_OPTIONS: { hours: number; label: string }[] = [
-  { hours: 24, label: '24 hours' },
-  { hours: 48, label: '2 days' },
-  { hours: 72, label: '3 days' },
-  { hours: 168, label: '7 days' },
-  { hours: 336, label: '14 days' },
-];
+import { WINDOW_OPTIONS } from './settingsCopy';
 
 /**
  * "Run now" with a window select, prefilled with the project's lookback. The chosen window
