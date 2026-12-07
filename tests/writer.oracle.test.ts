@@ -9,9 +9,10 @@ import { oldTopicPair, oldWriterPrompts } from '../scripts/writerAb/oldWriterPro
  *      (scripts/writerAb/oldWriterPrompt.ts) for both rows, fed by the frozen topic pair and an input
  *      built here from the stored project, independent of the live topic helper and of family (b).
  *      Permanent: no later ticket changes it.
- *  (b) writer-input.* (frozen, the writer input before #44), writer-input-routed.* (the input since #44)
- *      and writer-prompts.* (the live prompts, captured at the gateway boundary; re-recorded by the
- *      writer tickets #44, #45, #47).
+ *  (b) writer-input.* (the test's frozen mirror of the writer input the run built before #44),
+ *      writer-input-routed.* (the input buildWriterInput builds since #44) and writer-prompts.* (the
+ *      live prompts, the only part captured at the gateway boundary; re-recorded by the writer
+ *      tickets #44, #45, #47).
  */
 
 type Recorded = { system?: string; user: string };
@@ -27,7 +28,6 @@ vi.mock('../src/server/llm.js', async (importOriginal) => {
     }),
   };
 });
-
 
 const projects = await loadRealProjects();
 const { writeDigest, buildWriterInput } = await import('../src/server/pipeline/writer.js');
