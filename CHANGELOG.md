@@ -11,6 +11,7 @@ manual steps.
 ### Added
 
 - The digest language select, in the new-project wizard and on the Project page, offers "auto" plus Spanish, German, French, Italian, Portuguese, Polish, Dutch, Turkish, Ukrainian, Russian and English. Existing values stay valid.
+- A writer A/B script, `scripts/writer-ab.ts`, replays one stored run's writer selection through the frozen old writer prompt and the new one with two writer models, proofreads each digest and writes a Markdown report: attributions per paragraph, average and p90 words per sentence, sentences with more than two numbers, spelling errors before and after the proofreading pass (hunspell dictionaries for es, en and ru, dev dependencies) and the total cost. It opens the database read-only.
 
 ### Changed
 

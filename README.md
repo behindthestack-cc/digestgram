@@ -186,7 +186,7 @@ tests/                    unit tests + a full pipeline integration test with moc
   fixtures/               the shared bubble fixture and its Telegram and model fakes, memoryBubble.ts (the in-memory bubble for the walk's unit tests), real-projects.json (the two real local project rows, exactly as stored)
   helpers/                shared test helpers (runLedgerOracle.ts: the run ledger oracle's scenarios and normalisation; walkOracle.ts: the walk oracle's scenarios and recorder; structuredChatOracle.ts: the structured chat oracle's fetch recorder, reply builders, console capture and normalisation; realProjectsOracle.ts: the real-projects oracles' throwaway config, project loader, fixed posts and golden comparison)
   golden/                 the frozen golden oracles: the expansion gate's scenario files at its root, golden/digest-corpus/ and golden/digest-corpus-run/ for the digest corpus, golden/run-ledger/ for the run row, golden/walk/ for the walk's Telegram calls, golden/structured-chat/ for the five structured chat call sites, golden/real-projects/ for the two real projects' Jev request, filter prompts, writer input and prompts and the gateway request bodies
-scripts/                  probe and replay diagnostics, capture-golden.ts (captures all golden sets), writerAb/ (the frozen old writer prompt for the writer A/B script)
+scripts/                  probe and replay diagnostics, capture-golden.ts (captures all golden sets), writer-ab.ts (the writer A/B script: old vs new prompt, two models, proofread, Markdown report; needs live OpenRouter calls and reads `--db` read-only, so point it at a copy), writerAb/ (the frozen old writer prompt and the script's metrics)
 ```
 
 ## Tests
@@ -236,6 +236,7 @@ of `verify-writer` wins over a Settings override:
 ```bash
 npx tsx scripts/verify-writer.ts <runId> [minimal|low|medium|high]   # writer only, with timing and cost
 npx tsx scripts/diagnose-reasoning.ts <runId> [posts]                # compare reasoning settings
+npx tsx scripts/writer-ab.ts --db <copy.sqlite> [--run <id>] [--models a,b] [--out report.md]   # writer A/B
 ```
 
 ## Notes and limits

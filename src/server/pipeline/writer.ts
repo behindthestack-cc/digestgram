@@ -313,17 +313,26 @@ function translateIds(doc: DigestDoc, ids: Map<string, string>): DigestDoc {
   };
 }
 
-export async function writeDigest(input: WriterInput): Promise<WriterOutcome> {
+/** What a caller may change for one call: the model, and the prompt pair (the writer A/B script runs the frozen old prompt). */
+export interface WriteDigestOptions {
+  model?: string;
+  prompts?: { system: string; user: string };
+}
+
+export async function writeDigest(input: WriterInput, options: WriteDigestOptions = {}): Promise<WriterOutcome> {
   const cfg = getConfig();
   const language = resolveLanguage(input);
   const ids = new Map<string, string>();
   input.posts.forEach((p, i) => ids.set(p.key, `q${i}`));
 
+  const system = options.prompts?.system ?? systemPrompt(language);
+  const user = options.prompts?.user ?? userPrompt(input, ids);
+
   const res = await chatJson(
     {
-      model: cfg.llm.writerModel,
-      system: systemPrompt(language),
-      user: userPrompt(input, ids),
+      model: options.model ?? cfg.llm.writerModel,
+      system,
+      user,
       temperature: cfg.llm.temperature,
       maxTokens: cfg.llm.writerMaxTokens,
       timeoutMs: cfg.llm.writerTimeoutMs,
@@ -332,7 +341,7 @@ export async function writeDigest(input: WriterInput): Promise<WriterOutcome> {
     DocSchema,
     {
       normalize: normalizeDoc,
-      repair: { rounds: 1, prompt: (failure) => `${userPrompt(input, ids)}\n\nYour previous answer was rejected: ${failureReason(failure)}\nReturn corrected JSON only.` },
+      repair: { rounds: 1, prompt: (failure) => `${user}\n\nYour previous answer was rejected: ${failureReason(failure)}\nReturn corrected JSON only.` },
     },
   );
   if (!res.ok) {
