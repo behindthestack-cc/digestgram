@@ -1,5 +1,5 @@
 import type { LanguageCode } from './languages.js';
-import type { ChannelCandidate, InterviewAnswer, QuestionTarget } from './types.js';
+import type { ChannelCandidate, InterviewAnswer, ProjectBrief, QuestionTarget, Seed } from './types.js';
 
 /**
  * The planner's shared types: the lookup and (extended by later tickets) the interview rounds.
@@ -95,3 +95,21 @@ export type RoundResponse =
       /** True when the planner could not write the summary: it was built from the answers. */
       builtWithoutPlanner: boolean;
     };
+
+// ------------------------------------------------------------------ the sample paragraph
+
+/** `POST /api/planner/sample`: the brief, the chosen seeds and the settings step's language and effort. */
+export interface SampleRequest {
+  brief: ProjectBrief;
+  seeds: Seed[];
+  language: string;
+  reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high' | null;
+}
+
+/** The sample paragraph with what it cost. When it was skipped, `paragraph` is empty and `note` says why. */
+export interface SampleResponse {
+  paragraph: string;
+  costUsd: number;
+  postsUsed: number;
+  note?: string;
+}

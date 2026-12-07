@@ -182,7 +182,7 @@ export function normalizeDoc(raw: unknown): unknown {
 }
 
 /** A chosen language code is used as is; "auto" (or an unknown stored value) is detected from the first 20 posts. */
-export function resolveLanguage(input: WriterInput): LanguageCode {
+export function resolveLanguage(input: Pick<WriterInput, 'language'> & { posts: Pick<WriterPost, 'text'>[] }): LanguageCode {
   if (input.language && Object.hasOwn(LANGUAGES, input.language)) return input.language as LanguageCode;
   const sample = input.posts
     .slice(0, 20)
@@ -191,21 +191,47 @@ export function resolveLanguage(input: WriterInput): LanguageCode {
   return detectLanguage(sample);
 }
 
-export function systemPrompt(language: LanguageCode): string {
+/**
+ * The writer's hard rules, shared by the digest and the sample paragraph. The rules about
+ * the digest's shape (quotes, length budget, repeated facts) are left out of the sample.
+ */
+export function writerRules(language: LanguageCode, forDigest = true): string[] {
   return [
-    'You are the editor-in-chief of a digest about one specific Telegram "bubble" — a cluster of channels that talk to each other and share an audience.',
-    'You receive the posts that survived strict filtering, each with an id. Write a digest that reads like a well-edited briefing: clear, plain and factual, no hype, no filler.',
-    'Hard rules:',
     '- Use only the supplied posts. Never invent facts, numbers, names or quotes. If sources disagree, say so.',
     "- State facts directly. Name a source in the text only for an allegation, a contested claim or one outlet's exclusive, at most once per paragraph, and never chained (no \"X, citing Y, said Z reported\").",
     '- One fact per sentence, under ~25 words, at most two numbers per sentence.',
     '- Use plain words. No stock phrases or filler openers (such as the dominant event of the week, gained relevance, to put this in context).',
     '- Never reuse the wording of the brief (what the reader wants, coverage or source note); say it in your own words. The digest must never adopt the stance of the sources: report what a channel claims as its claim, not as fact.',
     '- Cover the 5-7 most important stories rather than cramming everything in. Choose them by the importance of their posts and the number of channels carrying them.',
-    '- Quote only with the `quote` block and set `postId` to the id of the post you quote.',
+    ...(forDigest ? ['- Quote only with the `quote` block and set `postId` to the id of the post you quote.'] : []),
     `- ${LANGUAGES[language].instructionSentence}`,
-    '- Stay within a length budget: the whole digest is at most ~900 words. At most 5 blocks per section, paragraphs of 2-4 sentences, one line per bullet or numbered item, at most 5 entries in `notable`.',
-    '- Do not repeat the same fact in more than one section; a fact belongs where it matters most.',
+    ...(forDigest
+      ? [
+          '- Stay within a length budget: the whole digest is at most ~900 words. At most 5 blocks per section, paragraphs of 2-4 sentences, one line per bullet or numbered item, at most 5 entries in `notable`.',
+          '- Do not repeat the same fact in more than one section; a fact belongs where it matters most.',
+        ]
+      : []),
+  ];
+}
+
+/** The sample paragraph's system prompt: the writer's rules, asking for one paragraph. */
+export function sampleSystemPrompt(language: LanguageCode): string {
+  return [
+    'You are the editor-in-chief of a digest about one specific Telegram "bubble" — a cluster of channels that talk to each other and share an audience.',
+    'You receive a few posts that survived strict filtering. Write one paragraph that shows what a digest of this bubble reads like: clear, plain and factual, no hype, no filler.',
+    'Hard rules:',
+    ...writerRules(language, false),
+    '- Write exactly one paragraph of 3-5 sentences, with no heading or list.',
+    'Return JSON only: { "paragraph": "string" }',
+  ].join('\n');
+}
+
+export function systemPrompt(language: LanguageCode): string {
+  return [
+    'You are the editor-in-chief of a digest about one specific Telegram "bubble" — a cluster of channels that talk to each other and share an audience.',
+    'You receive the posts that survived strict filtering, each with an id. Write a digest that reads like a well-edited briefing: clear, plain and factual, no hype, no filler.',
+    'Hard rules:',
+    ...writerRules(language),
     'When the request names section ids instead of headings, each id means:',
     '- what_happened: the main events of the window, stated as facts',
     '- signals: early signs of what comes next: plans, announcements, shifts in position',
