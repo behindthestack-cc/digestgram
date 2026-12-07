@@ -65,52 +65,6 @@
           "effort": "high"
         }
       }
-    },
-    {
-      "url": "https://openrouter.ai/api/v1/chat/completions",
-      "body": {
-        "model": "minimax/minimax-m4",
-        "messages": [
-          {
-            "role": "system",
-            "content": "You look up a Telegram \"bubble\" (a cluster of channels with overlapping audiences) before the user is interviewed about it.\nUse what you know about what the bubble is about.\nAnswer with JSON only: {\"keywords\":[\"4-8 Telegram search terms, 1-3 words each, in the language the channels post in\"],\"factSheet\":\"a short fact sheet, at most 150 words, written in the language of the description\"}"
-          },
-          {
-            "role": "user",
-            "content": "Bubble description: A bubble of AI and machine learning news channels in Russian"
-          }
-        ],
-        "temperature": 0.3,
-        "response_format": {
-          "type": "json_object"
-        },
-        "reasoning": {
-          "effort": "high"
-        }
-      }
-    },
-    {
-      "url": "https://openrouter.ai/api/v1/chat/completions",
-      "body": {
-        "model": "minimax/minimax-m4",
-        "messages": [
-          {
-            "role": "system",
-            "content": "You look up a Telegram \"bubble\" (a cluster of channels with overlapping audiences) before the user is interviewed about it.\nUse what you know about what the bubble is about.\nAnswer with JSON only: {\"keywords\":[\"4-8 Telegram search terms, 1-3 words each, in the language the channels post in\"],\"factSheet\":\"a short fact sheet, at most 150 words, written in the language of the description\"}"
-          },
-          {
-            "role": "user",
-            "content": "Bubble description: A bubble of AI and machine learning news channels in Russian\n\nYour previous answer was rejected: Model reply contains no JSON.\nReturn corrected JSON only."
-          }
-        ],
-        "temperature": 0.3,
-        "response_format": {
-          "type": "json_object"
-        },
-        "reasoning": {
-          "effort": "high"
-        }
-      }
     }
   ],
   "outcome": {
@@ -127,27 +81,14 @@
       "sources": [],
       "channels": [],
       "searchCount": 0,
-      "costUsd": 0.008,
+      "costUsd": 0.004,
       "warnings": [
-        "Web search failed (Model reply contains no JSON.); the lookup went on without it.",
         "The planner model did not return usable JSON (Model reply contains no JSON.); keywords come from the description."
       ],
       "model": "oracle/model-a"
     }
   },
   "console": [
-    {
-      "level": "info",
-      "line": "[llm] minimax/minimax-m4: 120 in / 30 out tokens, $0.00200, #.#s, effort=high"
-    },
-    {
-      "level": "info",
-      "line": "[llm] minimax/minimax-m4: 120 in / 30 out tokens, $0.00200, #.#s, effort=high"
-    },
-    {
-      "level": "warn",
-      "line": "[planner] web search failed: Model reply contains no JSON."
-    },
     {
       "level": "info",
       "line": "[llm] minimax/minimax-m4: 120 in / 30 out tokens, $0.00200, #.#s, effort=high"

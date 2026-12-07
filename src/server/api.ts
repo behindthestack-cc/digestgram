@@ -5,7 +5,7 @@ import { getConfig, publicConfig } from './config.js';
 import * as db from './db.js';
 import { replay, subscribe } from './events.js';
 import { listModels, verifyKey } from './llm.js';
-import { InterviewRequestError, runInterviewRound } from './interview.js';
+import { InterviewRequestError, runInterviewRound, SummarySchema } from './interview.js';
 import { buildBrief, generateQuestionnaire, lookupBubble, suggestSeeds } from './planner.js';
 import { cancelRun, startRun } from './pipeline/run.js';
 import { createProjectFrom, patchProject } from './projects.js';
@@ -13,7 +13,6 @@ import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } 
 import * as tg from './telegram.js';
 import { errorMessage } from './util.js';
 import { appVersion } from './version.js';
-import type { RoundRequest } from '../shared/planner.js';
 import { QUESTION_TARGETS, type Id, type SetupStatus } from '../shared/types.js';
 
 function fail(reply: FastifyReply, err: unknown, status = 400) {
@@ -295,13 +294,14 @@ export function buildApp(): FastifyInstance {
       .max(8),
     action: z.enum(['next', 'good_enough', 'correct']),
     correction: z.string().optional(),
+    summary: SummarySchema.optional(),
   });
 
   app.post('/api/planner/round', async (req, reply) => {
     const parsed = RoundBody.safeParse(req.body);
     if (!parsed.success) return fail(reply, 'Invalid interview request.');
     try {
-      return reply.send(await runInterviewRound(parsed.data as RoundRequest));
+      return reply.send(await runInterviewRound(parsed.data));
     } catch (err) {
       return fail(reply, err, err instanceof InterviewRequestError ? 400 : 502);
     }
