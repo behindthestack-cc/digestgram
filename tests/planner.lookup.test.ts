@@ -153,6 +153,14 @@ describe('POST /api/planner/lookup', () => {
     expect(down.warnings.join(' ')).toMatch(/could not be reached/);
   });
 
+  it('an unusable (non-JSON) reply is a planner answer problem: no web search warning, no second round of calls', async () => {
+    chatMock.mockResolvedValue(reply('still not json'));
+    const body = (await post({ description })).json();
+    expect(chatMock).toHaveBeenCalledTimes(2); // the call and its one repair round
+    expect(body.warnings.join(' ')).not.toMatch(/Web search failed/);
+    expect(body.warnings.join(' ')).toMatch(/did not return usable JSON/);
+  });
+
   it('goes on without web search when the search call fails', async () => {
     chatMock.mockRejectedValueOnce(new Error('search tool down')).mockResolvedValueOnce({ ...reply(good), citations: undefined, searchCount: undefined });
     const body = (await post({ description })).json();

@@ -258,6 +258,8 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
         res = await ask(true);
         sources = res.citations ?? [];
       } catch (err) {
+        // The model answered, just not usably: that is not a web search failure.
+        if (err instanceof UnusableAnswer) throw err;
         console.warn('[planner] web search failed:', (err as Error).message);
         warnings.push(`Web search failed (${(err as Error).message}); the lookup went on without it.`);
         res = await ask(false);
