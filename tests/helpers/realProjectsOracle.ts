@@ -10,7 +10,7 @@ import type { Project } from '../../src/shared/types.js';
  * every oracle uses. Importing this file points CONFIG_PATH at the throwaway config.
  */
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-t0-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-real-projects-'));
 const real = fs.readFileSync(path.join(process.cwd(), 'config', 'config.yaml'), 'utf8');
 process.env.CONFIG_PATH = path.join(tmp, 'config.yaml');
 fs.writeFileSync(

@@ -26,7 +26,7 @@ const createSchema = z.object({
       .default([]),
     keywords: z.array(z.string()).default([]),
     topicStatement: z.string().default(''),
-    coverage: z.array(z.string()).max(5).optional(),
+    coverage: z.array(z.string()).optional(),
     sections: z.array(z.string()).optional(),
     filterRules: z.array(z.string()).optional(),
     sourceNote: z.string().optional(),
@@ -34,7 +34,7 @@ const createSchema = z.object({
     /** Legacy key, still accepted. */
     exclusions: z.array(z.string()).optional(),
   })
-    // A brief in the old shape keeps its stored `exclusions: []`; one with filter rules needs no legacy key.
+    // A body with neither filter rules nor exclusions still stores `exclusions: []`, as before #43; one with filter rules gets no legacy key.
     .transform((b) => (b.exclusions === undefined && b.filterRules === undefined ? { ...b, exclusions: [] } : b)),
   seeds: z
     .array(

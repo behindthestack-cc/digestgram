@@ -22,6 +22,7 @@ import {
   formatUsd,
 } from '../ui';
 import { LanguageSelect } from '../LanguageSelect';
+import { briefFilterRules } from '../../shared/brief';
 import { EFFORT_OPTIONS, SETTINGS_INFO, WINDOW_OPTIONS } from '../settingsCopy';
 import type { DigestSummary, ReasoningEffort, RunSummary } from '../../shared/types';
 
@@ -134,11 +135,11 @@ export function ProjectPage({ id }: { id: string }) {
               <SectionTitle>Topic statement</SectionTitle>
               <p className="text-[13.5px] text-ink/90">{project.brief.topicStatement || '—'}</p>
             </div>
-            {(project.brief.exclusions ?? []).length > 0 ? (
+            {briefFilterRules(project.brief).length > 0 ? (
               <div>
                 <SectionTitle>Exclusions</SectionTitle>
                 <ul className="list-disc pl-4 text-[13.5px] text-ink/90">
-                  {(project.brief.exclusions ?? []).map((x) => (
+                  {briefFilterRules(project.brief).map((x) => (
                     <li key={x}>{x}</li>
                   ))}
                 </ul>
