@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Search, Sparkles, X, Loader2, Star } from 'lucide-react';
 import { api, type SeedCandidate } from '../api';
 import { navigate, useApp } from '../App';
@@ -18,9 +18,10 @@ import {
 } from '../ui';
 import { AnsweredRounds, DescribeStep, InterviewSummaryEditor, LookupPanel, OpenRound, RoundFailure, summaryBrief } from '../Interview';
 import { correctionRequest, goodEnoughRound, recordRound, skippedSummary, type AnswerDraft } from '../../shared/interviewAnswers';
-import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord, RoundResponse } from '../../shared/planner';
+import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord, RoundResponse, SampleResponse } from '../../shared/planner';
 import { briefToSave } from '../../shared/brief';
 import { LanguageAndLookback } from '../SettingsStepFields';
+import { SamplePanel } from '../SamplePanel';
 import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy';
 import type {
   ChannelCandidate,
@@ -29,7 +30,7 @@ import type {
   ReasoningEffort,
 } from '../../shared/types';
 
-const STEPS = ['Describe', 'Interview', 'Seeds', 'Settings'];
+const STEPS = ['Describe', 'Interview', 'Seeds', 'Settings & sample'];
 
 type DoneRound = Extract<RoundResponse, { done: true }>;
 
@@ -76,6 +77,11 @@ export function NewProjectPage() {
     reasoningEffort: status?.config.llm.reasoningEffort ?? 'low',
   });
   const [createError, setCreateError] = useState<string | null>(null);
+  const [sample, setSample] = useState<SampleResponse | null>(null);
+  const [sampleLoading, setSampleLoading] = useState(false);
+  const [sampleError, setSampleError] = useState<string | null>(null);
+  /** What the shown sample was written from; Regenerate is enabled again once this no longer matches. */
+  const [sampleKey, setSampleKey] = useState<string | null>(null);
 
   const ready = status?.ready ?? false;
 
@@ -248,6 +254,37 @@ export function NewProjectPage() {
   };
 
   // ---------------------------------------------------------------- step 3
+  const currentSampleKey = summary
+    ? JSON.stringify([summaryBrief(summary), [...selected.keys()], settings.language, settings.reasoningEffort])
+    : '';
+  const writeSample = async () => {
+    if (!summary || selected.size === 0) return;
+    const key = currentSampleKey;
+    setSampleError(null);
+    setSampleLoading(true);
+    try {
+      const res = await api.sample({
+        brief: { ...summaryBrief(summary), description },
+        seeds: [...selected.values()].map((c) => ({ tgId: c.tgId, username: c.username, title: c.title, participants: c.participants })),
+        language: settings.language,
+        reasoningEffort: settings.reasoningEffort,
+      });
+      setSample(res);
+      setSampleKey(key);
+      setSpendUsd((v) => v + res.costUsd);
+    } catch (err) {
+      setSampleError((err as Error).message);
+      setSampleKey(key);
+    } finally {
+      setSampleLoading(false);
+    }
+  };
+  // The sample is written once when the step is reached; Regenerate does it again after an edit.
+  useEffect(() => {
+    if (step === 3 && sampleKey === null) void writeSample();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
   const create = async () => {
     setCreateError(null);
     setBusy('create');
@@ -586,6 +623,15 @@ export function NewProjectPage() {
               {createError ? <Callout tone="bad">{createError}</Callout> : null}
             </div>
           </Card>
+
+          <SamplePanel
+            sample={sample}
+            loading={sampleLoading}
+            error={sampleError}
+            canRegenerate={sampleKey !== currentSampleKey}
+            spendUsd={spendUsd}
+            onRegenerate={writeSample}
+          />
 
           <div className="flex gap-2">
             <Button onClick={() => setStep(2)} icon={<ArrowLeft className="h-4 w-4" />}>

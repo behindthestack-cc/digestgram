@@ -7,6 +7,7 @@ import { replay, subscribe } from './events.js';
 import { listModels, verifyKey } from './llm.js';
 import { InterviewRequestError, runInterviewRound, SummarySchema } from './interview.js';
 import { buildBrief, generateQuestionnaire, lookupBubble, suggestSeeds } from './planner.js';
+import { writeSample } from './sample.js';
 import { cancelRun, startRun } from './pipeline/run.js';
 import { createProjectFrom, patchProject } from './projects.js';
 import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } from './secrets.js';
@@ -334,6 +335,33 @@ export function buildApp(): FastifyInstance {
       return reply.send(await suggestSeeds(parsed.data));
     } catch (err) {
       return fail(reply, err);
+    }
+  });
+
+  app.post('/api/planner/sample', async (req, reply) => {
+    const parsed = z
+      .object({
+        brief: z.object({
+          description: z.string().default(''),
+          topicStatement: z.string().default(''),
+          coverage: z.array(z.string()).optional(),
+          sections: z.array(z.string()).optional(),
+          filterRules: z.array(z.string()).optional(),
+          exclusions: z.array(z.string()).optional(),
+          sourceNote: z.string().optional(),
+        }),
+        seeds: z
+          .array(z.object({ tgId: z.string(), username: z.string().nullable(), title: z.string(), participants: z.number().nullable() }))
+          .min(1),
+        language: z.string().default('auto'),
+        reasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).nullable().optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) return fail(reply, 'Invalid sample request.');
+    try {
+      return reply.send(await writeSample({ ...parsed.data, brief: { answers: [], keywords: [], ...parsed.data.brief } }));
+    } catch (err) {
+      return fail(reply, err, 502);
     }
   });
 
