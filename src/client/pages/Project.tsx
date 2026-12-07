@@ -133,11 +133,11 @@ export function ProjectPage({ id }: { id: string }) {
               <SectionTitle>Topic statement</SectionTitle>
               <p className="text-[13.5px] text-ink/90">{project.brief.topicStatement || '—'}</p>
             </div>
-            {project.brief.exclusions.length > 0 ? (
+            {(project.brief.exclusions ?? []).length > 0 ? (
               <div>
                 <SectionTitle>Exclusions</SectionTitle>
                 <ul className="list-disc pl-4 text-[13.5px] text-ink/90">
-                  {project.brief.exclusions.map((x) => (
+                  {(project.brief.exclusions ?? []).map((x) => (
                     <li key={x}>{x}</li>
                   ))}
                 </ul>

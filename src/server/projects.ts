@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { QUESTION_TARGETS } from '../shared/types.js';
 import type { Id, Project, ProjectBrief, ProjectSettings, ProjectSummary } from '../shared/types.js';
 import { getDb, json, newId, nowIso, type Row } from './sqlite.js';
 
@@ -12,12 +13,29 @@ const createSchema = z.object({
   brief: z.object({
     description: z.string().default(''),
     answers: z
-      .array(z.object({ questionId: z.string(), question: z.string(), answer: z.string() }))
+      .array(
+        z.object({
+          questionId: z.string(),
+          question: z.string(),
+          answer: z.string(),
+          round: z.number().int().min(1).optional(),
+          how: z.enum(['recommended', 'own', 'doesnt_matter']).optional(),
+          target: z.enum(QUESTION_TARGETS).optional(),
+        }),
+      )
       .default([]),
     keywords: z.array(z.string()).default([]),
     topicStatement: z.string().default(''),
-    exclusions: z.array(z.string()).default([]),
-  }),
+    coverage: z.array(z.string()).max(5).optional(),
+    sections: z.array(z.string()).optional(),
+    filterRules: z.array(z.string()).optional(),
+    sourceNote: z.string().optional(),
+    roundNotes: z.array(z.string()).optional(),
+    /** Legacy key, still accepted. */
+    exclusions: z.array(z.string()).optional(),
+  })
+    // A brief in the old shape keeps its stored `exclusions: []`; one with filter rules needs no legacy key.
+    .transform((b) => (b.exclusions === undefined && b.filterRules === undefined ? { ...b, exclusions: [] } : b)),
   seeds: z
     .array(
       z.object({
