@@ -4,7 +4,7 @@ import { type Usage } from '../llm.js';
 import { chatJson, UnusableAnswer, type ParseFailure } from '../structuredChat.js';
 import { truncate } from '../util.js';
 import { detectLanguage, instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
-import { topicForProject } from './brief.js';
+import { rankedCoverageLine, topicForProject } from './brief.js';
 import type { DigestBlock, DigestDoc, DigestSection, Project } from '../../shared/types.js';
 
 /**
@@ -206,10 +206,12 @@ export function writerRules(language: LanguageCode | string, forDigest = true): 
     '- One fact per sentence, under ~25 words, at most two numbers per sentence.',
     '- Use plain words. No stock phrases or filler openers (such as the dominant event of the week, gained relevance, to put this in context).',
     '- Never reuse the wording of the brief (what the reader wants, coverage or source note); say it in your own words. The digest must never adopt the stance of the sources: report what a channel claims as its claim, not as fact.',
-    ...(forDigest ? [
-      '- Cover the 5-7 most important stories rather than cramming everything in. Choose them by the importance of their posts and the number of channels carrying them.',
-    ] : []),
-    ...(forDigest ? ['- Quote only with the `quote` block and set `postId` to the id of the post you quote.'] : []),
+    ...(forDigest
+      ? [
+          '- Cover the 5-7 most important stories rather than cramming everything in. Choose them by the importance of their posts and the number of channels carrying them.',
+          '- Quote only with the `quote` block and set `postId` to the id of the post you quote.',
+        ]
+      : []),
     `- ${instructionSentenceFor(language)}`,
     ...(forDigest
       ? [
@@ -279,7 +281,7 @@ export function userPrompt(input: WriterInput, ids: Map<string, string>): string
     `Bubble: ${input.projectName}`,
     `What the reader wants: ${input.topic}`,
     input.coverage.length
-      ? `Coverage, most important first: ${input.coverage.map((c, i) => `${i + 1}. ${c}`).join('; ')}\nCoverage rank breaks ties and sets the order. A story outside coverage gets in only when it dominates the window.`
+      ? `${rankedCoverageLine(input)}\nCoverage rank breaks ties and sets the order. A story outside coverage gets in only when it dominates the window.`
       : '',
     input.sourceNote ? `Source note: ${input.sourceNote}` : '',
     `Window: ${input.windowFrom} → ${input.windowTo}`,

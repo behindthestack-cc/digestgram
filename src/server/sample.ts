@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getConfig } from './config.js';
+import { telegramConnected } from './planner.js';
 import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
 import { truncate } from './util.js';
 import * as tg from './telegram.js';
@@ -41,17 +42,9 @@ function skipped(note: string): SampleResponse {
   return { paragraph: '', costUsd: 0, postsUsed: 0, note };
 }
 
-async function connected(): Promise<boolean> {
-  try {
-    return (await tg.status()).authorized;
-  } catch {
-    return false;
-  }
-}
-
 export async function writeSample(input: SampleRequest): Promise<SampleResponse> {
   const cfg = getConfig();
-  if (!(await connected())) return skipped('Telegram is not connected, so no sample was written.');
+  if (!(await telegramConnected())) return skipped('Telegram is not connected, so no sample was written.');
 
   // One prefilter for all seeds, as in a run, so duplicates across the seeds drop too.
   const prefilter = new Prefilter();

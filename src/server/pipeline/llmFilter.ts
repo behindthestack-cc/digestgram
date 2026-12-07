@@ -4,7 +4,7 @@ import { addUsage, zeroUsage, type Usage } from '../llm.js';
 import { chatJson, parseJsonReply, type ParseResult } from '../structuredChat.js';
 import { chunk, mapPool, truncate } from '../util.js';
 import type { LlmVerdict } from '../../shared/types.js';
-import { filterRulesText, rankedCoverageLine, type BriefFields } from './brief.js';
+import { filterRulesText, rankedCoverageLine, type FilterBrief } from './brief.js';
 
 /**
  * Stage 3: a cheap chat model turns the Jev survivors into editor's notes — keep/drop,
@@ -92,7 +92,6 @@ function systemPrompt(): string {
 }
 
 /** What the filter model sees of the brief: the topic statement, the ranked coverage and the filter rules. */
-export type FilterBrief = Pick<BriefFields, 'topicStatement' | 'coverage' | 'filterRules'>;
 
 function userPrompt(batch: FilterInput[], ids: Map<string, string>, brief: FilterBrief): string {
   const posts = batch.map((p) => ({

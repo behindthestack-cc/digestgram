@@ -3,7 +3,7 @@ import { getConfig } from '../config.js';
 import { type Usage } from '../llm.js';
 import { chatJson, UnusableAnswer } from '../structuredChat.js';
 import { instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
-import type { DigestDoc } from '../../shared/types.js';
+import type { DigestDoc, ReasoningEffort } from '../../shared/types.js';
 
 /**
  * The proofreading pass: a cheap model call after the writer that may fix only spelling,
@@ -80,7 +80,7 @@ export interface ProofreadOutcome {
 /** Throws when the call fails or its answer is not JSON; the caller keeps the original document. */
 export async function proofreadDigest(
   doc: DigestDoc,
-  opts: { language: LanguageCode | string; reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high' | null },
+  opts: { language: LanguageCode | string; reasoningEffort?: ReasoningEffort | null },
 ): Promise<ProofreadOutcome> {
   const cfg = getConfig();
   const res = await chatJson(

@@ -1,5 +1,5 @@
 import type { ProjectBrief } from '../../shared/types.js';
-import { briefFilterRules } from '../../shared/brief.js';
+import { briefFilterRules, cleaned } from '../../shared/brief.js';
 
 /** The brief's fields and the helpers every stage builds its own input from (ADR 0002). */
 
@@ -13,7 +13,8 @@ export interface BriefFields {
   sourceNote: string;
 }
 
-const clean = (items: string[] | undefined): string[] => (items ?? []).map((s) => s.trim()).filter(Boolean);
+/** The brief fields the filters read: Jev and the filter model. */
+export type FilterBrief = Pick<BriefFields, 'topicStatement' | 'coverage' | 'filterRules'>;
 
 /** The project's brief fields. Filter rules fall back to the legacy exclusions; nothing is rewritten. */
 export function topicForProject(project: {
@@ -24,8 +25,8 @@ export function topicForProject(project: {
   return {
     topicStatement:
       b.topicStatement?.trim() || b.description?.trim() || `Posts from the Telegram bubble "${project.name}"`,
-    coverage: clean(b.coverage),
-    sections: clean(b.sections),
+    coverage: cleaned(b.coverage),
+    sections: cleaned(b.sections),
     filterRules: (briefFilterRules(b)).filter(Boolean),
     sourceNote: b.sourceNote?.trim() ?? '',
   };

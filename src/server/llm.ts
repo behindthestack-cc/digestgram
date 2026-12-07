@@ -1,6 +1,8 @@
 import { effectiveEffort, globalEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { openRouterKey } from './secrets.js';
+import type { LookupSource } from '../shared/planner.js';
+import type { ReasoningEffort } from '../shared/types.js';
 
 export class LlmError extends Error {
   constructor(
@@ -99,17 +101,13 @@ export interface ChatOptions {
   json?: boolean;
   timeoutMs?: number;
   /** Overrides llm.reasoningEffort for this call. */
-  reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high' | null;
+  reasoningEffort?: ReasoningEffort | null;
   /** Let the model search the web (OpenRouter's `openrouter:web_search` server tool). */
   webSearch?: boolean;
 }
 
 /** A `url_citation` annotation of a web-searched answer. */
-export interface Citation {
-  url: string;
-  title: string;
-  content: string;
-}
+export type Citation = LookupSource;
 
 export interface ChatResult {
   text: string;

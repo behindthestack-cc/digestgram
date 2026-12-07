@@ -1,4 +1,4 @@
-import { briefToSave } from './brief.js';
+import { briefToSave, cleaned } from './brief.js';
 import { detectLanguage } from './languages.js';
 import type { InterviewSummary, LookupResult, RoundQuestion, RoundRecord, RoundRequest } from './planner.js';
 import type { InterviewAnswer, ProjectBrief } from './types.js';
@@ -148,13 +148,13 @@ export function wizardBrief(summary: InterviewSummary, description: string, roun
     ...summaryBrief(summary),
     description,
     answers: rounds.flatMap((r) => r.answers),
-    roundNotes: rounds.map((r) => r.note.trim()).filter(Boolean),
+    roundNotes: cleaned(rounds.map((r) => r.note)),
   });
 }
 
 /** The ranked coverage the seed ranking gets: no blank rows. */
 export function seedCoverage(summary: InterviewSummary): string[] {
-  return summary.coverage.map((t) => t.trim()).filter(Boolean);
+  return cleaned(summary.coverage);
 }
 
 /** The mark that the one correction round was used (the endpoint is stateless and refuses a second one). */

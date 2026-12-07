@@ -118,14 +118,17 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
   return { keywords, factSheet, sources, channels, searchCount, costUsd, warnings, model };
 }
 
-async function readChannels(keywords: string[], warnings: string[]): Promise<LookupChannel[]> {
-  let connected = false;
+/** True when Telegram is authorised; an unreachable client counts as not connected. */
+export async function telegramConnected(): Promise<boolean> {
   try {
-    connected = (await tg.status()).authorized;
+    return (await tg.status()).authorized;
   } catch {
-    connected = false;
+    return false;
   }
-  if (!connected) {
+}
+
+async function readChannels(keywords: string[], warnings: string[]): Promise<LookupChannel[]> {
+  if (!(await telegramConnected())) {
     warnings.push('Telegram is not connected, so no channels were looked up.');
     return [];
   }

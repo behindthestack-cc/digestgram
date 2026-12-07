@@ -12,6 +12,7 @@ import {
   type RoundRequest,
   type RoundResponse,
 } from '../shared/planner.js';
+import { cleaned } from '../shared/brief.js';
 import { QUESTION_TARGETS, type InterviewAnswer } from '../shared/types.js';
 
 /**
@@ -47,7 +48,7 @@ export const SummarySchema = z.object({
   keywords: z.array(z.string()).default([]),
 });
 
-const cleaned = z.array(z.string()).transform((a) => a.map((x) => x.trim()).filter(Boolean));
+const cleanedList = z.array(z.string()).transform(cleaned);
 
 /**
  * The edited summary of a correction, in the shape the summary editor produces: the brief check
@@ -56,11 +57,11 @@ const cleaned = z.array(z.string()).transform((a) => a.map((x) => x.trim()).filt
 export const EditedSummarySchema = z.object({
   language: z.enum(LANGUAGE_CODES as [LanguageCode, ...LanguageCode[]]),
   topicStatement: z.string(),
-  coverage: cleaned,
-  sections: cleaned,
-  filterRules: cleaned,
+  coverage: cleanedList,
+  sections: cleanedList,
+  filterRules: cleanedList,
   sourceNote: z.string(),
-  keywords: cleaned,
+  keywords: cleanedList,
 });
 
 // The brief check's rules, as the planner is told them: it writes fields that pass the check.
