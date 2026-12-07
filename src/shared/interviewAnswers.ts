@@ -1,5 +1,5 @@
 import { detectLanguage } from './languages.js';
-import type { InterviewSummary, RoundQuestion, RoundRecord } from './planner.js';
+import type { InterviewSummary, LookupResult, RoundQuestion, RoundRecord, RoundRequest } from './planner.js';
 import type { InterviewAnswer } from './types.js';
 
 /**
@@ -44,6 +44,11 @@ export function setOwnAnswer(_q: RoundQuestion, draft: AnswerDraft, own: string)
 /** "Doesn't matter" pressed. */
 export function doesntMatter(draft: AnswerDraft): AnswerDraft {
   return { ...draft, doesntMatter: true };
+}
+
+/** "Doesn't matter" pressed again takes it back; the draft is otherwise as it was. */
+export function toggleDoesntMatter(draft: AnswerDraft): AnswerDraft {
+  return draft.doesntMatter ? { ...draft, doesntMatter: false } : doesntMatter(draft);
 }
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
@@ -109,4 +114,15 @@ export function skippedSummary(description: string): InterviewSummary {
     sourceNote: '',
     keywords: [],
   };
+}
+
+/** The "Not quite" request: the correction starts from the summary as the user has edited it. */
+export function correctionRequest(
+  description: string,
+  lookup: LookupResult,
+  rounds: RoundRecord[],
+  summary: InterviewSummary,
+  correction: string,
+): RoundRequest {
+  return { description, lookup, rounds, action: 'correct', correction, summary };
 }
