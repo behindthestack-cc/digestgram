@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANGUAGES, LANGUAGE_CODES, detectLanguage, matchLanguageName } from '../src/shared/languages';
+import { LANGUAGES, LANGUAGE_CODES, detectLanguage, matchLanguageName } from '../src/shared/languages.js';
 
 const CODES = ['en', 'ru', 'uk', 'es', 'de', 'fr', 'it', 'pt', 'pl', 'nl', 'tr'];
 
@@ -14,7 +14,7 @@ describe('language table', () => {
     expect(e.label.length).toBeGreaterThan(0);
     expect(e.endonym.length).toBeGreaterThan(0);
     expect(e.names.length).toBeGreaterThan(0);
-    expect(e.instruction.length).toBeGreaterThan(20);
+    expect(e.instructionSentence.length).toBeGreaterThan(20);
     expect(e.stopwords.length).toBeGreaterThanOrEqual(15);
     expect(e.vagueWords.length).toBeGreaterThan(0);
     expect(e.writingInstructionWords.length).toBeGreaterThan(0);
@@ -26,7 +26,7 @@ describe('language table', () => {
 describe('detector recognises the table', () => {
   it.each(CODES)('%s instruction sentence and drop phrase', (code) => {
     const e = LANGUAGES[code as keyof typeof LANGUAGES];
-    expect(detectLanguage(e.instruction)).toBe(code);
+    expect(detectLanguage(e.instructionSentence)).toBe(code);
     expect(detectLanguage(e.dropPhrase + ' …')).toBe(code);
   });
 });
@@ -50,6 +50,11 @@ describe('auto-detection', () => {
     expect(detectLanguage(text)).toBe(code);
   });
 
+  it('falls back to Russian, never English, for unclear Cyrillic', () => {
+    expect(detectLanguage('Привет')).toBe('ru');
+    expect(detectLanguage('Бла бла')).toBe('ru');
+  });
+
   it('tells Ukrainian from Russian on short text', () => {
     expect(detectLanguage('Це їх вибір, який ми поважаємо')).toBe('uk');
     expect(detectLanguage('Это их выбор, который мы уважаем')).toBe('ru');
@@ -59,6 +64,10 @@ describe('auto-detection', () => {
     ['empty', ''],
     ['digits and links', '12345 https://t.me/x 67890'],
     ['unknown latin words', 'Zork blimf quandle vexo'],
+    ['a tie on one shared stopword', 'Messi en Paris'],
+    ['one stopword hit only', 'Ukraine war frontline updates'],
+    ['one hit again', 'Tesla a Berlin'],
+    ['italian-looking loan word', 'Post-election protests, Georgian opposition'],
     ['Chinese', '政府昨天宣布能源价格将在下个季度上涨'],
     ['Arabic', 'أعلنت الحكومة أمس أن أسعار الطاقة سترتفع'],
   ])('falls back to English for %s', (_n, text) => {
@@ -80,6 +89,17 @@ describe('name matching', () => {
     ['Nederlands', 'nl'],
     ['português', 'pt'],
     ['English', 'en'],
+    ['английский', 'en'],
+    ['англійська', 'en'],
+    ['Englisch', 'en'],
+    ['anglais', 'en'],
+    ['inglés', 'en'],
+    ['inglês', 'en'],
+    ['испанский', 'es'],
+    ['іспанська', 'es'],
+    ['украинский', 'uk'],
+    ['польский', 'pl'],
+    ['турецька', 'tr'],
   ])('%s -> %s', (answer, code) => {
     expect(matchLanguageName(answer)).toEqual({ status: 'match', code });
   });
@@ -90,5 +110,28 @@ describe('name matching', () => {
 
   it.each(['Klingon', '', 'whatever the channels use'])('reports %j as unknown', (answer) => {
     expect(matchLanguageName(answer)).toEqual({ status: 'unknown' });
+  });
+});
+
+const TIME_SPANS: Record<string, { yes: string[]; no: string[] }> = {
+  en: { yes: ['last week', 'past 3 days', 'today', '48 hours'], no: ['the government announced prices'] },
+  ru: { yes: ['за последние 3 дня', 'сегодня', 'вчера', 'на этой неделе', 'последние дни', '7 дней'], no: ['правительство объявило цены'] },
+  uk: { yes: ['за останні дні', 'останні тижні', 'сьогодні', 'вчора', 'цього тижня', '7 днів'], no: ['уряд оголосив ціни'] },
+  es: { yes: ['últimos 7 días', 'últimas semanas', 'la última semana', 'hoy', 'ayer'], no: ['el gobierno anunció precios'] },
+  de: { yes: ['letzte Woche', 'in den letzten 3 Tagen', 'heute', 'gestern'], no: ['die Regierung kündigte Preise an'] },
+  fr: { yes: ['dernières heures', 'les 3 derniers jours', "aujourd'hui", 'hier'], no: ['le gouvernement a annoncé des prix'] },
+  it: { yes: ['ultime ore', 'ultimi 7 giorni', 'oggi', 'ieri'], no: ['il governo ha annunciato i prezzi'] },
+  pt: { yes: ['últimas horas', 'últimos 7 dias', 'hoje', 'ontem'], no: ['o governo anunciou preços'] },
+  pl: { yes: ['dziś', 'dzisiaj', 'wczoraj', 'ostatnie 3 dni', 'ostatnich tygodni'], no: ['rząd ogłosił ceny'] },
+  nl: { yes: ['afgelopen week', 'laatste 3 dagen', 'vandaag', 'gisteren'], no: ['de regering kondigde prijzen aan'] },
+  tr: { yes: ['son 3 gün', 'bugün', 'dün', 'bu hafta'], no: ['hükümet fiyatları açıkladı'] },
+};
+
+describe('time-span patterns', () => {
+  it.each(CODES)('%s matches realistic phrases and not unrelated text', (code) => {
+    const e = LANGUAGES[code as keyof typeof LANGUAGES];
+    const hit = (t: string) => e.timeSpanPatterns.some((re) => re.test(t));
+    for (const t of TIME_SPANS[code].yes) expect(hit(t), t).toBe(true);
+    for (const t of TIME_SPANS[code].no) expect(hit(t), t).toBe(false);
   });
 });
