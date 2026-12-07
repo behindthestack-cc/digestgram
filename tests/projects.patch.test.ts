@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/server/api.js';
 import * as db from '../src/server/db.js';
+import { briefInNewShape, briefToSave } from '../src/shared/brief.js';
 
 // PATCH /api/projects/:id (spec #25, ticket 4; ADR 0001): validated as on create, each field
 // present replaces the stored value whole. Route seam: buildApp() and app.inject on a throwaway
@@ -247,6 +248,57 @@ describe('PATCH /api/projects/:id', () => {
       expect(after.brief_json).toBe(before.brief_json);
       expect(after.seeds_json).toBe(before.seeds_json);
       expect(after.settings_json).toBe(before.settings_json);
+    });
+  });
+
+  describe('brief saves from the Project page', () => {
+    const storedBrief = (id: string) => JSON.parse(row(id).brief_json);
+
+    it('stores a whole new-shape brief and reloads it equal to what was saved', async () => {
+      const { id } = await create();
+      const brief = {
+        description: 'Central banks',
+        answers: [{ questionId: 'q1', question: 'Which?', answer: 'ECB', round: 1, how: 'own', target: 'brief.coverage' }],
+        keywords: ['rates'],
+        topicStatement: 'Monetary policy news.',
+        coverage: ['Rate decisions', 'Inflation', 'Bond markets', 'Currencies', 'Banking rules', 'Crypto'],
+        sections: ['Decisions', 'Markets', 'Outlook'],
+        filterRules: ['Drop posts that sell courses'],
+        sourceNote: 'Mostly official bank channels.',
+        roundNotes: ['note'],
+      };
+      const res = await patch(id, { brief });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().project.brief).toEqual(brief);
+      expect(storedBrief(id)).toEqual(brief);
+    });
+
+    it('saves a legacy brief in the new shape: exclusions become filter rules, no legacy key written', async () => {
+      const { id } = await create();
+      const saved = briefInNewShape(BRIEF);
+      const res = await patch(id, { brief: saved });
+      expect(res.statusCode).toBe(200);
+      expect(storedBrief(id)).toEqual({ ...BRIEF, exclusions: undefined, filterRules: ['crypto'] });
+      expect(row(id).brief_json).not.toContain('exclusions');
+      expect(res.json().project.brief).toEqual(saved);
+    });
+
+    it('drops blank list items on save: coverage, sections, filter rules and keywords', async () => {
+      const { id } = await create();
+      const edited = {
+        ...BRIEF,
+        coverage: ['Rates', '', '  '],
+        sections: ['', 'Decisions'],
+        filterRules: ['  Drop posts that sell courses  ', ''],
+        keywords: ['rates', ' '],
+      };
+      const res = await patch(id, { brief: briefToSave(edited) });
+      expect(res.statusCode).toBe(200);
+      const stored = storedBrief(id);
+      expect(stored.coverage).toEqual(['Rates']);
+      expect(stored.sections).toEqual(['Decisions']);
+      expect(stored.filterRules).toEqual(['Drop posts that sell courses']);
+      expect(stored.keywords).toEqual(['rates']);
     });
   });
 });

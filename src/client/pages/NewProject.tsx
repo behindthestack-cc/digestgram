@@ -14,13 +14,13 @@ import {
   SectionTitle,
   Select,
   Stepper,
-  Textarea,
   formatNumber,
 } from '../ui';
-import { AnsweredRounds, InterviewSummaryView, LookupPanel, OpenRound, RoundFailure } from '../Interview';
-import { goodEnoughRound, recordRound, type AnswerDraft } from '../../shared/interviewAnswers';
-import type { LookupResult, RoundAction, RoundQuestion, RoundRecord, RoundResponse } from '../../shared/planner';
-import { LanguageSelect } from '../LanguageSelect';
+import { AnsweredRounds, DescribeStep, InterviewSummaryEditor, LookupPanel, OpenRound, RoundFailure, summaryBrief } from '../Interview';
+import { goodEnoughRound, recordRound, skippedSummary, type AnswerDraft } from '../../shared/interviewAnswers';
+import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord, RoundResponse } from '../../shared/planner';
+import { briefToSave } from '../../shared/brief';
+import { LanguageAndLookback } from '../SettingsStepFields';
 import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy';
 import type {
   ChannelCandidate,
@@ -50,6 +50,10 @@ export function NewProjectPage() {
   const [drafts, setDrafts] = useState<Record<string, AnswerDraft>>({});
   const [note, setNote] = useState('');
   const [result, setResult] = useState<DoneRound | null>(null);
+  /** The interview summary as the user edits it. */
+  const [summary, setSummary] = useState<InterviewSummary | null>(null);
+  const [builtWithoutPlanner, setBuiltWithoutPlanner] = useState(false);
+  const [correctionUsed, setCorrectionUsed] = useState(false);
   const [spendUsd, setSpendUsd] = useState(0);
   const [roundError, setRoundError] = useState<string | null>(null);
   const [retry, setRetry] = useState<{ rounds: RoundRecord[]; action: RoundAction } | null>(null);
@@ -88,6 +92,9 @@ export function NewProjectPage() {
       setDrafts({});
       setNote('');
       setResult(null);
+      setSummary(null);
+      setBuiltWithoutPlanner(false);
+      setCorrectionUsed(false);
       setRoundError(null);
       setStep(1);
       await callRound(found, [], 'next');
@@ -98,7 +105,47 @@ export function NewProjectPage() {
     }
   };
 
+  /** "Skip, I'll write the brief myself": the editable summary, prefilled from the description, with no planner calls. */
+  const skipInterview = () => {
+    const blank = skippedSummary(description);
+    setPlannerError(null);
+    setLookup(null);
+    setSpendUsd(0);
+    setAnswered([]);
+    setOpen(null);
+    setDrafts({});
+    setNote('');
+    setResult(null);
+    setRoundError(null);
+    setSummary(blank);
+    setBuiltWithoutPlanner(false);
+    setCorrectionUsed(false);
+    setSettings((s) => ({ ...s, language: blank.language }));
+    setStep(1);
+  };
+
   // ---------------------------------------------------------------- step 1
+  /** "Not quite: …": the one correction round. A second one would be refused, so the box goes away after it. */
+  const correct = async (correction: string) => {
+    if (!lookup) return;
+    setRoundError(null);
+    setBusy('correct');
+    try {
+      const res = await api.round({ description, lookup, rounds: answered, action: 'correct', correction });
+      setSpendUsd((spent) => spent + res.costUsd);
+      if (res.done) {
+        setSummary(res.summary);
+        setBuiltWithoutPlanner(res.builtWithoutPlanner);
+        setSettings((s) => ({ ...s, language: res.summary.language }));
+      }
+      setCorrectionUsed(true);
+    } catch (err) {
+      setRoundError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   /** One call of the stateless round endpoint. A failure keeps the interview and offers Retry. */
   const callRound = async (found: LookupResult, rounds: RoundRecord[], action: RoundAction) => {
     setRoundError(null);
@@ -114,6 +161,8 @@ export function NewProjectPage() {
       if (res.done) {
         setOpen(null);
         setResult(res);
+        setSummary(res.summary);
+        setBuiltWithoutPlanner(res.builtWithoutPlanner);
         setSettings((s) => ({ ...s, language: res.summary.language }));
       } else {
         setOpen({ round: res.round, questions: res.questions });
@@ -132,7 +181,7 @@ export function NewProjectPage() {
 
   const goodEnough = () => {
     if (!lookup) return;
-    const rounds = open ? [...answered, goodEnoughRound(open.questions, open.round)] : answered;
+    const rounds = open ? [...answered, goodEnoughRound(open.questions, open.round, drafts, note)] : answered;
     void callRound(lookup, rounds, 'good_enough');
   };
 
@@ -143,9 +192,9 @@ export function NewProjectPage() {
     try {
       const res = await api.suggestSeeds({
         description,
-        topicStatement: result?.summary.topicStatement ?? description,
-        keywords: result?.summary.keywords ?? [],
-        coverage: result?.summary.coverage,
+        topicStatement: summary?.topicStatement || description,
+        keywords: summary?.keywords ?? [],
+        coverage: summary?.coverage,
         channels: lookup?.channels,
         limit: 24,
       });
@@ -203,19 +252,13 @@ export function NewProjectPage() {
     setCreateError(null);
     setBusy('create');
     try {
-      if (!result) return;
-      const { summary } = result;
-      const brief: ProjectBrief = {
+      if (!summary) return;
+      const brief: ProjectBrief = briefToSave({
+        ...summaryBrief(summary),
         description,
         answers: answered.flatMap((r) => r.answers),
-        keywords: summary.keywords,
-        topicStatement: summary.topicStatement,
-        coverage: summary.coverage,
-        sections: summary.sections,
-        filterRules: summary.filterRules,
-        sourceNote: summary.sourceNote,
         roundNotes: answered.map((r) => r.note).filter(Boolean),
-      };
+      });
       const res = await api.createProject({
         name: name.trim(),
         brief,
@@ -272,33 +315,16 @@ export function NewProjectPage() {
 
       {/* ---------------------------------------------------------- step 0 */}
       {step === 0 ? (
-        <Card>
-          <CardHeader title="What bubble do you want to follow?" subtitle="One or two sentences is enough — the planner turns it into a brief." />
-          <div className="space-y-4 p-5">
-            <Field label="Project name" required info={SETTINGS_INFO.name}>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. German fintech scene" />
-            </Field>
-            <Field label="Describe the bubble" required info={SETTINGS_INFO.description}>
-              <Textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="e.g. German-speaking Telegram channels about payments, fintech regulation and banking APIs. I care about product launches, funding and regulatory decisions — not hiring posts or memes."
-              />
-            </Field>
-            {plannerError ? <Callout tone="bad">{plannerError}</Callout> : null}
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="primary"
-                onClick={startInterview}
-                loading={busy === 'lookup'}
-                disabled={description.trim().length < 10 || name.trim().length < 2}
-                icon={<Sparkles className="h-4 w-4" />}
-              >
-                Generate the interview
-              </Button>
-            </div>
-          </div>
-        </Card>
+        <DescribeStep
+          name={name}
+          description={description}
+          busy={busy === 'lookup'}
+          error={plannerError}
+          onName={setName}
+          onDescription={setDescription}
+          onStart={startInterview}
+          onSkip={skipInterview}
+        />
       ) : null}
 
       {/* ---------------------------------------------------------- step 1 */}
@@ -321,7 +347,7 @@ export function NewProjectPage() {
             />
           ) : null}
 
-          {roundError ? (
+          {roundError && !summary ? (
             <RoundFailure
               message={roundError}
               busy={busy === 'round'}
@@ -330,16 +356,24 @@ export function NewProjectPage() {
             />
           ) : null}
 
-          {!open && !roundError && !result && busy === 'round' ? <Busy label="The planner is writing the next step…" /> : null}
+          {!open && !roundError && !summary && busy === 'round' ? <Busy label="The planner is writing the next step…" /> : null}
 
-          {result ? <InterviewSummaryView summary={result.summary} builtWithoutPlanner={result.builtWithoutPlanner} /> : null}
+          {summary ? (
+            <InterviewSummaryEditor
+              summary={summary}
+              builtWithoutPlanner={builtWithoutPlanner}
+              correctionUsed={correctionUsed}
+              busy={busy === 'correct'}
+              onChange={setSummary}
+              onCorrect={lookup ? (text) => void correct(text) : undefined}
+              onConfirm={() => setStep(2)}
+            />
+          ) : null}
+          {roundError && summary ? <Callout tone="bad">{roundError}</Callout> : null}
 
           <div className="flex gap-2">
             <Button onClick={() => setStep(0)} icon={<ArrowLeft className="h-4 w-4" />}>
               Back
-            </Button>
-            <Button variant="primary" onClick={() => setStep(2)} disabled={!result} icon={<ArrowRight className="h-4 w-4" />}>
-              Choose seed channels
             </Button>
           </div>
         </div>
@@ -495,18 +529,6 @@ export function NewProjectPage() {
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <Field label="Lookback window" info={SETTINGS_INFO.lookbackHours}>
-                  <Select
-                    value={settings.lookbackHours}
-                    onChange={(e) => setSettings((s) => ({ ...s, lookbackHours: Number(e.target.value) }))}
-                  >
-                    {windowOptionsFor(settings.lookbackHours).map((o) => (
-                      <option key={o.hours} value={o.hours}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
                 <Field label="Posts per channel" info={SETTINGS_INFO.postsPerChannel}>
                   <Input
                     type="number"
@@ -536,10 +558,17 @@ export function NewProjectPage() {
                 </Field>
               </div>
 
+              {summary ? (
+                <LanguageAndLookback
+                  language={settings.language}
+                  lookbackHours={settings.lookbackHours}
+                  defaultLookbackHours={status?.config.crawl.lookbackHours ?? 168}
+                  brief={summaryBrief(summary)}
+                  onLanguage={(language) => setSettings((s) => ({ ...s, language }))}
+                  onLookback={(lookbackHours) => setSettings((s) => ({ ...s, lookbackHours }))}
+                />
+              ) : null}
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Digest language" info={SETTINGS_INFO.language}>
-                  <LanguageSelect value={settings.language} onChange={(language) => setSettings((s) => ({ ...s, language }))} />
-                </Field>
                 <Field label="Model effort" info={SETTINGS_INFO.reasoningEffort}>
                   <Select
                     value={settings.reasoningEffort ?? 'low'}
