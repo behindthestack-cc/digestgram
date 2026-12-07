@@ -11,12 +11,94 @@ A bubble someone wants digested: the brief that says what it is about, its seeds
 _Avoid_: workspace, feed
 
 **Brief**:
-A project's statement of what it is about: description, interview answers, keywords, topic statement and exclusions. The filters and the writer are held to it.
+A project's statement of what it is about: description, interview answers, keywords, topic statement, coverage, sections, filter rules and source note. Everything in it except the description, the answers and the keywords is written in the digest language.
 _Avoid_: prompt, topic (the topic statement is one part of the brief)
+
+**Topic statement**:
+One sentence of the brief, in the digest language, saying what the digest is about.
+_Avoid_: topic (alone), topic draft
+
+**Coverage**:
+The brief's ranked list of at most five topics the digest should cover, most important first.
+_Avoid_: scope, topics
+
+**Section**:
+A heading the digest is organised under. The brief lists three to five of them, in order and in the digest language.
+_Avoid_: block (a section holds blocks), chapter
+
+**Filter rule**:
+A condition under which Jev and the filter model drop a post, phrased as "Drop posts that …". The writer never sees it.
+_Avoid_: exclusion (the earlier name for the same idea, not phrased so a filter can act on it)
+
+**Source note**:
+One or two sentences of fact about who a project's channels are, such as their stance. It is never a writing instruction.
+_Avoid_: voice note, style note
+
+**Keywords**:
+The Telegram search terms the planner finds a project's channels with, in the language the channels post in.
+_Avoid_: tags
 
 **Project settings**:
 A project's own values for its next run: walk depth, lookback, posts per channel, the channel and similar-channel caps, digest language and model effort.
 _Avoid_: walk settings (the UI's heading, but language and effort are not part of the walk), config (that is the app-wide file)
+
+**Digest language**:
+The one language a project's digest and its brief are written in, kept in its project settings. "auto" means it is detected from the writer selection.
+_Avoid_: output language, locale
+
+**Lookback**:
+How far back a project's runs read posts unless a run is given its own.
+_Avoid_: time window (it is never part of the brief), period
+
+### The interview
+
+**Planner**:
+The model that looks a bubble up, interviews the user, and drafts the brief and the seed suggestions.
+_Avoid_: wizard (that is the UI), assistant
+
+**Lookup**:
+What the planner finds out on its own before the first round: a fact sheet from a web search, and recent posts of the largest channels its keywords find on Telegram.
+_Avoid_: research, context
+
+**Interview**:
+The planner's rounds of questions that settle the user's decisions about a project, ending in the interview summary.
+_Avoid_: questionnaire (the earlier one-shot form), survey
+
+**Round**:
+One step of the interview: up to five questions whose prerequisites are settled, closed by the round note.
+_Avoid_: step (the wizard has steps), page
+
+**Recommended answer**:
+The planner's own answer to its question, prefilled, and taken as given unless the user changes it.
+_Avoid_: default, suggestion
+
+**Own answer**:
+An answer the user writes instead of, or on top of, the offered options. It outranks them, and the next round follows it up when it is unclear.
+_Avoid_: custom answer, other
+
+**Doesn't matter**:
+An answer that takes the recommended answer and tells the planner not to follow the question up.
+_Avoid_: skip, no answer
+
+**Round note**:
+What the user writes in a round's "Anything else?" box. The next round reads it.
+_Avoid_: comment, feedback
+
+**Question target**:
+The project setting or brief field an interview question's answer fills.
+_Avoid_: mapping, binding
+
+**Interview summary**:
+The brief as it will be stored, shown at the end of the interview for the user to edit and confirm.
+_Avoid_: recap
+
+**Brief check**:
+The warnings the fields a user can edit in a brief get before it is saved: mixed languages, more than five coverage topics, vague words, writing instructions or time spans. The description and the interview answers are not checked, and the check never blocks saving.
+_Avoid_: validation, lint
+
+**Sample paragraph**:
+One paragraph the writer drafts from a few posts of the chosen seeds before a project is saved, so the user can judge the brief by its output.
+_Avoid_: preview, test digest
 
 ### The walk
 
@@ -102,14 +184,24 @@ _Avoid_: rerun, re-crawl
 The writer's second request, which tells the model why its first answer was rejected.
 _Avoid_: retry (the gateway retries empty answers and failed requests on its own, without telling the model anything), repair attempt
 
+### After the writer
+
+**Proofreading pass**:
+A cheap model call after the writer that may fix only spelling, grammar and glued words in the digest. A string whose numbers, links or post ids changed keeps its original wording.
+_Avoid_: copy edit, second pass, repair round (that is the writer's own second request)
+
 ### The run
+
+**Window**:
+The time span a run reads posts from: the project's lookback, or the lookback given to that run.
+_Avoid_: lookback (that is the project's default), date range
 
 **Funnel**:
 A run's counts of channels and posts at each stage: channels discovered, read, expanded and gated out; posts read, kept by the prefilter, surviving, in the digest corpus and in the writer selection. A channel whose expansion was refused counts as read, but neither as expanded nor as gated out.
 _Avoid_: stats (a run's stats also hold its run cost and timings), pipeline counts
 
 **Run cost**:
-What a run spent on models, charged either to Jev or to chat (the filter model and the writer), with the two added up as its total.
+What a run spent on models, charged either to Jev or to chat (the filter model, the writer and the proofreading pass), with the two added up as its total.
 _Avoid_: LLM cost (Jev is an LLM too), spend
 
 **Cancel request**:
