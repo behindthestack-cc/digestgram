@@ -489,6 +489,19 @@ describe('POST /api/planner/round', () => {
       });
     }
 
+    it('the planner-less fallback summary (no sections) goes back in a correction: 200', async () => {
+      chatMock.mockReset();
+      chatMock.mockResolvedValue(reply('nope'));
+      const built = (await post({ description, lookup, rounds: [answered(1, [q('cov', 'brief.coverage')])], action: 'good_enough' })).json();
+      expect(built.builtWithoutPlanner).toBe(true);
+      expect(built.summary.sections).toEqual([]);
+      chatMock.mockReset();
+      chatMock.mockResolvedValueOnce(reply(summaryJson()));
+      const res = await post({ description, lookup, rounds: [], action: 'correct', correction: 'Добавь модели', summary: built.summary });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().builtWithoutPlanner).toBe(false);
+    });
+
     it('a summary with a wrong type, or not an object, is a 400', async () => {
       expect((await correct({ ...base, coverage: 'Чипы' })).statusCode).toBe(400);
       expect((await correct({ ...base, topicStatement: 7 })).statusCode).toBe(400);
