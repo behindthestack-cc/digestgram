@@ -106,13 +106,18 @@ describe('a run proofreads its digest', () => {
   it('keeps the original document when the answer is not JSON', async () => {
     await configure();
     vi.mocked(pipeline.llm.chat).mockImplementation(async (opts) => {
-      if (opts.system?.startsWith('You are a proofreader')) return { model: opts.model, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 }, text: 'Sorry, I cannot.' };
+      if (opts.system?.startsWith('You are a proofreader')) return { model: opts.model, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.0007 }, text: 'Sorry, I cannot.' };
       return chatImpl(opts);
     });
     const { run, events, digest } = await runProject();
     expect(run.status).toBe('done');
     expect(digest?.summary).toContain('Three decisions landed');
     expect(events.some((e) => e.level === 'warn' && /proofread/i.test(e.message))).toBe(true);
+    // The unusable answer was paid for: its cost is on the chat side (writer + filter + the proofread call).
+    await configure([['proofread: true', 'proofread: false']]);
+    const { run: without } = await runProject();
+    expect(run.stats.cost.chatCalls).toBe(without.stats.cost.chatCalls + 1);
+    expect(run.stats.cost.chatCostUsd).toBeCloseTo(without.stats.cost.chatCostUsd + 0.0007, 10);
   });
 
   it('stores the proofread digest when the guard takes a fix', async () => {
