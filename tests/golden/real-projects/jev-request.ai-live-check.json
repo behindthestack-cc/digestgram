@@ -1,11 +1,7 @@
 {
-  "topic": {
-    "topic": "A weekly digest of meaningful new developments across the global PHP ecosystem, including core releases and RFC outcomes, frameworks, libraries, Composer, tooling, testing, performance, security, migration guidance, popular discussions, and community events. Include regional highlights from English-, German-, Russian-, and Spanish-language communities.",
-    "exclusions": "Tutorials and how-to content; Beginner questions; Job postings; Sponsored content; General web-development news unrelated to PHP; AI-generated summaries; Deprecated technologies"
-  },
   "state": {
-    "digest_topic": "A weekly digest of meaningful new developments across the global PHP ecosystem, including core releases and RFC outcomes, frameworks, libraries, Composer, tooling, testing, performance, security, migration guidance, popular discussions, and community events. Include regional highlights from English-, German-, Russian-, and Spanish-language communities.",
-    "excluded_from_digest": "Tutorials and how-to content; Beginner questions; Job postings; Sponsored content; General web-development news unrelated to PHP; AI-generated summaries; Deprecated technologies",
+    "digest_topic": "Дайджест русскоязычных Telegram-каналов за последние 3 дня: новости и аналитика об ИИ, нейросетях и технологиях, включая релизы моделей, крупные исследования и запуски продуктов. Приоритет — материалы с цифрами и фактами; географический фокус — Россия и СНГ без жёсткой привязки к стране.",
+    "excluded_from_digest": "Реклама курсов; Розыгрыши; Крипто-сигналы; Вакансии; Материалы старше 3 дней; Публикации не на русском языке",
     "posts": [
       {
         "id": "p0",
