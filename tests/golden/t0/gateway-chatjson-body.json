@@ -1,0 +1,1 @@
+{"model":"oracle/model-a","messages":[{"role":"system","content":"You are an oracle."},{"role":"user","content":"Answer in JSON."}],"temperature":0.1,"max_tokens":800,"response_format":{"type":"json_object"},"reasoning":{"effort":"medium"}}

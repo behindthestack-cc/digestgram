@@ -1,0 +1,1 @@
+{"model":"oracle/model-a","messages":[{"role":"user","content":"Say hi."}],"temperature":0.2,"reasoning":{"effort":"low"}}
