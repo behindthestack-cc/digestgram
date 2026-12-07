@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AnsweredRounds, DescribeStep, InterviewSummaryEditor, LookupPanel, OpenRound, RoundFailure } from '../src/client/Interview.js';
+import { AnsweredRounds, DescribeStep, RoundBusy, InterviewSummaryEditor, LookupPanel, OpenRound, RoundFailure } from '../src/client/Interview.js';
 import { recordCorrection, skippedSummary, initialDraft, setOwnAnswer, doesntMatter, recordRound } from '../src/shared/interviewAnswers.js';
 import type { LookupResult, RoundQuestion } from '../src/shared/planner.js';
 
@@ -190,5 +190,14 @@ describe('answered rounds and a used correction', () => {
     const html = renderToStaticMarkup(<AnsweredRounds rounds={[rec, recordCorrection('more')]} />);
     expect(html).toContain('Round 1');
     expect(html).not.toContain('Round 2');
+  });
+});
+
+describe('the busy label of a round call', () => {
+  it('says the summary is being built for Good enough, and the next round for Next round', () => {
+    const good = renderToStaticMarkup(<RoundBusy action="good_enough" />);
+    expect(good).toContain('building the brief summary');
+    expect(good).not.toContain('next round');
+    expect(renderToStaticMarkup(<RoundBusy action="next" />)).toContain('writing the next round');
   });
 });

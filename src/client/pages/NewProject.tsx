@@ -16,7 +16,7 @@ import {
   Stepper,
   formatNumber,
 } from '../ui';
-import { AnsweredRounds, DescribeStep, InterviewSummaryEditor, LookupPanel, OpenRound, RoundFailure } from '../Interview';
+import { AnsweredRounds, DescribeStep, InterviewSummaryEditor, LookupPanel, OpenRound, RoundBusy, RoundFailure } from '../Interview';
 import { correctionRequest, correctionUsed, goodEnoughRound, recordCorrection, recordRound, seedCoverage, skippedSummary, summaryBrief, wizardBrief, type AnswerDraft } from '../../shared/interviewAnswers';
 import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord, SampleResponse } from '../../shared/planner';
 import { LanguageAndLookback } from '../SettingsStepFields';
@@ -377,7 +377,7 @@ export function NewProjectPage() {
             />
           ) : null}
 
-          {!open && !roundError && !summary && busy === 'round' ? <Busy label="The planner is writing the next round…" /> : null}
+          {!open && !roundError && !summary && busy === 'round' ? <RoundBusy action={retry?.action ?? 'next'} /> : null}
 
           {summary ? (
             <InterviewSummaryEditor

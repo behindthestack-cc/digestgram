@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { ArrowRight, RotateCcw, Sparkles } from 'lucide-react';
+import { ArrowRight, Loader2, RotateCcw, Sparkles } from 'lucide-react';
 import { Button, Callout, Card, CardHeader, Field, Input, Pill, SectionTitle, Textarea, formatNumber, formatUsd } from './ui';
 import { LANGUAGES } from '../shared/languages';
 import { SETTINGS_INFO } from './settingsCopy';
 import { summaryBrief, chooseOption, initialDraft, setOwnAnswer, toggleDoesntMatter, type AnswerDraft } from '../shared/interviewAnswers';
-import type { InterviewSummary, LookupResult, RoundQuestion, RoundRecord } from '../shared/planner';
+import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord } from '../shared/planner';
 import type { ProjectBrief, QuestionTarget } from '../shared/types';
 import { checkBrief } from '../shared/briefCheck';
 import { BriefWarnings, Chips, TextList } from './BriefFields';
@@ -205,6 +205,16 @@ export function RoundFailure({
         </Button>
       </div>
     </Callout>
+  );
+}
+
+/** The wait while a round call runs: "Good enough" builds the summary, the others write the next round. */
+export function RoundBusy({ action }: { action: RoundAction }) {
+  return (
+    <span className="inline-flex items-center gap-2 text-[13px] text-muted">
+      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      {action === 'next' ? 'The planner is writing the next round…' : 'The planner is building the brief summary…'}
+    </span>
   );
 }
 
