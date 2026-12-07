@@ -5,7 +5,7 @@ import { getConfig, publicConfig } from './config.js';
 import * as db from './db.js';
 import { replay, subscribe } from './events.js';
 import { listModels, verifyKey } from './llm.js';
-import { InterviewRequestError, runInterviewRound, SummarySchema } from './interview.js';
+import { InterviewRequestError, runInterviewRound, EditedSummarySchema } from './interview.js';
 import { buildBrief, generateQuestionnaire, lookupBubble, suggestSeeds } from './planner.js';
 import { writeSample } from './sample.js';
 import { cancelRun, startRun } from './pipeline/run.js';
@@ -295,7 +295,7 @@ export function buildApp(): FastifyInstance {
       .max(8),
     action: z.enum(['next', 'good_enough', 'correct']),
     correction: z.string().optional(),
-    summary: SummarySchema.optional(),
+    summary: EditedSummarySchema.optional(),
   });
 
   app.post('/api/planner/round', async (req, reply) => {
