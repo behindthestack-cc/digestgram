@@ -43,7 +43,7 @@ describe('the settings step: digest language and lookback', () => {
   it('warns about the mismatch when the language is changed away from the brief\'s', () => {
     const html = render({ language: 'es' });
     const region = html.match(/data-brief-warnings[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
-    expect(region).toMatch(/Language: .*German, not the digest language \(Spanish\)/);
+    expect(region).toMatch(/Language: .*German, unlike the digest language \(Spanish\)/);
   });
 
   it('shows only the language rule, not the other brief check warnings', () => {

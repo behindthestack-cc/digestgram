@@ -99,6 +99,13 @@ describe('brief check', () => {
       const warnings = checkBrief(brief, 'en');
       expect(warnings.some((w) => /vague/i.test(w) && /"(important|interesting|various)"/i.test(w))).toBe(true);
     });
+    it.each([
+      ['en', 'Drop posts that make claims that are not verified', 'verified'],
+      ['es', 'Descartar publicaciones con información no verificable', 'verificable'],
+    ])('flags verification words in %s', (lang, rule, word) => {
+      const warnings = checkBrief(with_({ filterRules: [rule] }), lang);
+      expect(warnings.some((w) => /vague/i.test(w) && w.includes(`"${word}"`))).toBe(true);
+    });
     it('does not look in the sections or the source note', () => {
       const warnings = checkBrief(with_({ sourceNote: 'Some important channels are run by the banks.' }), 'en');
       expect(warnings.some((w) => /vague/i.test(w))).toBe(false);
@@ -106,6 +113,25 @@ describe('brief check', () => {
     it('uses the digest language\'s words', () => {
       const warnings = checkBrief(with_({ topicStatement: 'Noticias importantes sobre los bancos centrales y los tipos.' }), 'es');
       expect(warnings.some((w) => /vague/i.test(w) && /"importantes"/.test(w))).toBe(true);
+    });
+  });
+
+  describe('time span wording', () => {
+    it('calls the project default the lookback, never the time window', () => {
+      const w = checkBrief(with_({ topicStatement: 'Central bank news from the last 7 days in Europe.' }), 'en').join(' ');
+      expect(w).toMatch(/lookback/);
+      expect(w).not.toMatch(/time window/i);
+    });
+  });
+
+  describe('language setting', () => {
+    it.each(['constructor', 'toString', '__proto__', 'hasOwnProperty', 'klingon'])('treats %s as auto', (setting) => {
+      expect(() => checkBrief(GOOD, setting)).not.toThrow();
+      expect(checkBrief(GOOD, setting)).toEqual(checkBrief(GOOD, 'auto'));
+    });
+    it('names the other fields in a sentence on auto', () => {
+      const w = checkBrief(with_({ sourceNote: 'La mayoría de los canales pertenecen a los propios bancos.' }), 'auto');
+      expect(w).toContain('Language: the source note looks Spanish, unlike the other fields (English).');
     });
   });
 
@@ -128,7 +154,7 @@ describe('brief check', () => {
   describe('6. time spans', () => {
     it.each([
       ['topic statement', with_({ topicStatement: 'Central bank news from the last 7 days in Europe.' })],
-      ['coverage', with_({ coverage: ['Rate decisions of the past week at the banks'.replace('past week', 'last 2 weeks')] })],
+      ['coverage', with_({ coverage: ['Rate decisions of the last 2 weeks at the banks'] })],
       ['section', with_({ sections: ['Decisions', 'Markets', 'News of today'] })],
       ['filter rule', with_({ filterRules: ['Drop posts that are older than 24 hours'] })],
       ['source note', with_({ sourceNote: 'Channels that posted in the last 3 months are run by banks.' })],

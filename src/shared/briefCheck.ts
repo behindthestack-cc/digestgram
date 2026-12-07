@@ -26,12 +26,12 @@ const listFields = (label: string, items: string[] | undefined): Field[] =>
 /**
  * Warnings for a brief's editable fields: language, coverage size, section count, vague words,
  * writing instructions, time spans and filter rule wording. The description and the interview
- * answers are never read. Keywords are exempt from the language rule only. `language` is the
- * project's digest language; on "auto" the fields only need to agree with each other.
+ * answers are never read. Keywords are exempt from the language rule only. `languageSetting` is the
+ * project's digest language setting; on "auto" the fields only need to agree with each other.
  */
 export function checkBrief(brief: ProjectBrief, languageSetting: string): string[] {
   // An unknown setting is treated like "auto".
-  const language: LanguageCode | 'auto' = languageSetting in LANGUAGES ? (languageSetting as LanguageCode) : 'auto';
+  const language: LanguageCode | 'auto' = Object.hasOwn(LANGUAGES, languageSetting) ? (languageSetting as LanguageCode) : 'auto';
   const topic = listFields('topic statement', brief.topicStatement ? [brief.topicStatement] : []);
   const coverage = listFields('coverage topic', brief.coverage);
   const sections = listFields('section', brief.sections);
@@ -56,8 +56,8 @@ export function checkBrief(brief: ProjectBrief, languageSetting: string): string
   const entry = LANGUAGES[target];
   for (const { f, code } of detected) {
     if (code !== target) {
-      const expected = language === 'auto' ? 'the other fields' : `the digest language (${entry.label})`;
-      warnings.push(`Language: the ${f.label} looks ${LANGUAGES[code].label}, not ${expected}.`);
+      const expected = language === 'auto' ? `the other fields (${entry.label})` : `the digest language (${entry.label})`;
+      warnings.push(`Language: the ${f.label} looks ${LANGUAGES[code].label}, unlike ${expected}.`);
     }
   }
 
@@ -91,7 +91,7 @@ export function checkBrief(brief: ProjectBrief, languageSetting: string): string
   // 6. Time spans, in any editable field.
   for (const f of [...prose, ...keywords]) {
     const hit = entry.timeSpanPatterns.map((p) => f.text.match(p)?.[0]).find(Boolean);
-    if (hit) warnings.push(`Time span "${hit}" in the ${f.label}; the time window is a project setting, not part of the brief.`);
+    if (hit) warnings.push(`Time span "${hit}" in the ${f.label}; the lookback is a project setting, not part of the brief.`);
   }
 
   // 7. Filter rule wording.
