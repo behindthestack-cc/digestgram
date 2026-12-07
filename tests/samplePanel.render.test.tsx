@@ -26,6 +26,12 @@ describe('the settings step: sample paragraph', () => {
     expect(render({ sample: null, error: 'boom', canRegenerate: false })).not.toMatch(/<button[^>]* disabled=""[^>]*>[\s\S]*?Regenerate/);
   });
 
+  it('does not show an earlier paragraph next to a failure, as if it matched the current brief', () => {
+    const html = render({ error: 'boom', canRegenerate: false });
+    expect(html).toContain('boom');
+    expect(html).not.toContain('data-sample-paragraph');
+  });
+
   it('shows the skip note instead of a paragraph when the sample was skipped', () => {
     const html = render({ sample: { paragraph: '', costUsd: 0, postsUsed: 0, note: 'Telegram is not connected, so no sample was written.' } });
     expect(html).toContain('Telegram is not connected, so no sample was written.');

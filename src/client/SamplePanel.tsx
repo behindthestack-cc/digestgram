@@ -48,8 +48,8 @@ export function SamplePanel({
       <div className="space-y-3 p-5">
         {loading ? <p className="text-[13px] text-muted">Writing the sample…</p> : null}
         {error ? <Callout tone="bad">{error}</Callout> : null}
-        {!loading && sample?.note ? <Callout tone="warn">{sample.note}</Callout> : null}
-        {!loading && sample?.paragraph ? (
+        {!loading && !error && sample?.note ? <Callout tone="warn">{sample.note}</Callout> : null}
+        {!loading && !error && sample?.paragraph ? (
           <p data-sample-paragraph className="text-[14px] leading-relaxed text-ink">
             {sample.paragraph}
           </p>
