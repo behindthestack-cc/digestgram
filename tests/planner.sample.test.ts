@@ -165,6 +165,37 @@ describe('POST /api/planner/sample', () => {
     expect(res.json().paragraph).toBe('Budget rose.');
   });
 
+  it('counts the cost of a failed proofreading call when its usage is known', async () => {
+    chatMock
+      .mockResolvedValueOnce(writerReply('Budget rose today.'))
+      .mockResolvedValueOnce({ text: 'not json at all', model: 'proof-m', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.004 } });
+    const res = await post();
+    expect(res.statusCode).toBe(200);
+    expect(res.json().paragraph).toBe('Budget rose today.');
+    expect(res.json().costUsd).toBeCloseTo(0.024, 6);
+  });
+
+  it('repairs a writer reply that is not valid JSON, and sums both calls', async () => {
+    getConfig().llm.proofread = false;
+    chatMock
+      .mockResolvedValueOnce({ text: 'Sure! Here you go', model: 'writer-m', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.01 } })
+      .mockResolvedValueOnce(writerReply('Budget rose today.', 0.02));
+    const res = await post();
+    expect(res.statusCode).toBe(200);
+    expect(res.json().paragraph).toBe('Budget rose today.');
+    expect(res.json().costUsd).toBeCloseTo(0.03, 6);
+    expect(chatMock.mock.calls[1]![0].user).toMatch(/rejected/);
+  });
+
+  it('answers with the planner error shape when the reply is still bad after the repair', async () => {
+    const bad = { text: 'nope', model: 'writer-m', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.01 } };
+    chatMock.mockResolvedValueOnce(bad).mockResolvedValueOnce(bad);
+    const res = await post();
+    expect(res.statusCode).toBe(502);
+    expect(res.json().error).toMatch(/sample paragraph/);
+    expect(chatMock).toHaveBeenCalledTimes(2);
+  });
+
   it('is skipped with a note when Telegram is not connected', async () => {
     tgState.authorized = false;
     const res = await post();
