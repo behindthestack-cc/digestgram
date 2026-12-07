@@ -174,7 +174,7 @@ export const QUESTION_TARGETS = [
 ] as const;
 export type QuestionTarget = (typeof QUESTION_TARGETS)[number];
 
-export interface BriefAnswer {
+export interface InterviewAnswer {
   questionId: string;
   question: string;
   answer: string;
@@ -186,7 +186,7 @@ export interface BriefAnswer {
 
 export interface ProjectBrief {
   description: string;
-  answers: BriefAnswer[];
+  answers: InterviewAnswer[];
   keywords: string[];
   /** One sentence, in the digest language. */
   topicStatement: string;
