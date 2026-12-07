@@ -59,8 +59,10 @@ describe('a run reads its own window', () => {
 
   it('reads an old run, stored without lookbackHours, unchanged', () => {
     const p = project(48);
-    const id = pipeline.db.createRun(p.id, pipeline.db.emptyStats());
+    const stats = { ...pipeline.db.emptyStats(), models: { planner: 'p', filter: 'f', writer: 'w', jev: 'j' } };
+    const id = pipeline.db.createRun(p.id, stats);
     const run = pipeline.db.getRun(id);
     expect(run?.stats).not.toHaveProperty('lookbackHours');
+    expect(run?.stats).toEqual(stats);
   });
 });
