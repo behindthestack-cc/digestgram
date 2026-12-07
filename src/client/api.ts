@@ -15,6 +15,7 @@ import type {
   RunSummary,
   SetupStatus,
 } from '../shared/types';
+import type { LookupChannel, LookupResult, RoundRequest, RoundResponse } from '../shared/planner';
 
 export interface SeedCandidate extends ChannelCandidate {
   recommended: boolean;
@@ -96,7 +97,16 @@ export const api = {
       '/api/planner/brief',
       input,
     ),
-  suggestSeeds: (input: { description: string; topicStatement: string; keywords: string[]; limit?: number }) =>
+  lookup: (description: string) => post<LookupResult>('/api/planner/lookup', { description }),
+  round: (input: RoundRequest) => post<RoundResponse>('/api/planner/round', input),
+  suggestSeeds: (input: {
+    description: string;
+    topicStatement: string;
+    keywords: string[];
+    coverage?: string[];
+    channels?: LookupChannel[];
+    limit?: number;
+  }) =>
     post<{ candidates: SeedCandidate[]; keywordsUsed: string[]; model: string | null }>('/api/planner/seeds', input),
 
   // projects
