@@ -25,6 +25,7 @@ const PHASES: { id: RunPhase; label: string }[] = [
   { id: 'jev', label: 'Jev' },
   { id: 'llm_filter', label: 'Filter' },
   { id: 'write', label: 'Write' },
+  { id: 'proofread', label: 'Proofread' },
   { id: 'render', label: 'Render' },
 ];
 
@@ -35,10 +36,11 @@ const PHASE_ORDER: Record<string, number> = {
   jev: 2,
   llm_filter: 3,
   write: 4,
-  render: 5,
-  done: 6,
-  failed: 6,
-  cancelled: 6,
+  proofread: 5,
+  render: 6,
+  done: 7,
+  failed: 7,
+  cancelled: 7,
 };
 
 export function RunPage({ id }: { id: string }) {
@@ -139,6 +141,7 @@ export function RunPage({ id }: { id: string }) {
   const f = run.stats.funnel;
   const currentIndex = PHASE_ORDER[run.phase] ?? -1;
   const maxPosts = Math.max(1, f.postsFetched);
+  const proofreadSkipped = events.some((e) => e.type === 'phase' && e.data?.phase === 'proofread' && e.data?.skipped === true);
 
   return (
     <div className="space-y-5">
@@ -194,6 +197,7 @@ export function RunPage({ id }: { id: string }) {
                 >
                   {state === 'active' ? <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-accent" /> : null}
                   {p.label}
+                  {p.id === 'proofread' && proofreadSkipped ? ' (skipped)' : ''}
                 </span>
                 {i < PHASES.length - 1 ? <ArrowRight className="h-3.5 w-3.5 text-rule" /> : null}
               </React.Fragment>

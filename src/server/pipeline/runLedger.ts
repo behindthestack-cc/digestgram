@@ -40,6 +40,7 @@ const PHASE_LABEL: Record<RunPhase, string> = {
   jev: 'Classifying posts with Jev',
   llm_filter: 'Filtering with a language model',
   write: 'Writing the digest',
+  proofread: 'Proofreading the digest',
   render: 'Rendering the document',
   done: 'Done',
   failed: 'Failed',

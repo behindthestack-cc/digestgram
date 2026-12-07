@@ -19,11 +19,11 @@
         "jevCalls": 1,
         "jevInputTokens": 800,
         "jevCostUsd": 0.0002,
-        "chatCalls": 2,
-        "chatInputTokens": 1000,
-        "chatOutputTokens": 400,
-        "chatCostUsd": 0.001,
-        "totalUsd": 0.0012000000000000001
+        "chatCalls": 3,
+        "chatInputTokens": 1500,
+        "chatOutputTokens": 600,
+        "chatCostUsd": 0.0015,
+        "totalUsd": 0.0017000000000000001
       },
       "depthReached": 0,
       "startedAt": "<time>",
@@ -230,6 +230,23 @@
     {
       "type": "phase",
       "level": "info",
+      "message": "Proofreading the digest",
+      "data": {
+        "phase": "proofread"
+      }
+    },
+    {
+      "type": "llm",
+      "level": "success",
+      "message": "Digest proofread by test/filter",
+      "data": {
+        "model": "test/filter",
+        "costUsd": 0.0005
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
       "message": "Rendering the document",
       "data": {
         "phase": "render"
@@ -238,17 +255,17 @@
     {
       "type": "cost",
       "level": "info",
-      "message": "Total cost $0.00120",
+      "message": "Total cost $0.00170",
       "data": {
         "cost": {
           "jevCalls": 1,
           "jevInputTokens": 800,
           "jevCostUsd": 0.0002,
-          "chatCalls": 2,
-          "chatInputTokens": 1000,
-          "chatOutputTokens": 400,
-          "chatCostUsd": 0.001,
-          "totalUsd": 0.0012000000000000001
+          "chatCalls": 3,
+          "chatInputTokens": 1500,
+          "chatOutputTokens": 600,
+          "chatCostUsd": 0.0015,
+          "totalUsd": 0.0017000000000000001
         }
       }
     },
@@ -274,11 +291,11 @@
             "jevCalls": 1,
             "jevInputTokens": 800,
             "jevCostUsd": 0.0002,
-            "chatCalls": 2,
-            "chatInputTokens": 1000,
-            "chatOutputTokens": 400,
-            "chatCostUsd": 0.001,
-            "totalUsd": 0.0012000000000000001
+            "chatCalls": 3,
+            "chatInputTokens": 1500,
+            "chatOutputTokens": 600,
+            "chatCostUsd": 0.0015,
+            "totalUsd": 0.0017000000000000001
           },
           "depthReached": 0,
           "startedAt": "<time>",
