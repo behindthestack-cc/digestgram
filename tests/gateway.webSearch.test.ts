@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import './helpers/t0Oracle.js';
+import './helpers/realProjectsOracle.js';
 
 /** Web search on chat calls (spec #38, ticket #41): the request body and the returned citations. */
 
