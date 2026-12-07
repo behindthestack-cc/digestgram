@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { answer, emptyAnswer, expectGolden, httpError, matrix, runCase, type MatrixCase, type Reply } from './helpers/structuredChatOracle.js';
+import type { QuestionTarget } from '../src/shared/types.js';
 
 /**
  * The structured chat golden oracle (spec #21): the five call sites that ask a model for JSON
@@ -101,7 +102,7 @@ const roundLookup = {
   warnings: [],
   model: 'oracle/model-a',
 };
-const roundQuestion = (id: string, target: string, recommended: string) => ({ id, question: `Question ${id}?`, kind: 'text', recommended, target });
+const roundQuestion = (id: string, target: QuestionTarget, recommended: string) => ({ id, question: `Question ${id}?`, kind: 'text' as const, recommended, target });
 
 suite(
   'round',
