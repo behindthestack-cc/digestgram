@@ -21,6 +21,7 @@ import {
   formatNumber,
   formatUsd,
 } from '../ui';
+import { LanguageSelect } from '../LanguageSelect';
 import { briefFilterRules } from '../../shared/brief';
 import { EFFORT_OPTIONS, SETTINGS_INFO, WINDOW_OPTIONS } from '../settingsCopy';
 import type { DigestSummary, ReasoningEffort, RunSummary } from '../../shared/types';
@@ -224,17 +225,7 @@ export function ProjectPage({ id }: { id: string }) {
               />
             </Field>
             <Field label="Digest language" info={SETTINGS_INFO.language}>
-              <Select
-                value={project.settings.language}
-                onChange={(e) => void patchSettings({ language: e.target.value })}
-              >
-                <option value="auto">auto</option>
-                <option value="en">English</option>
-                <option value="ru">Russian</option>
-                <option value="de">German</option>
-                <option value="fr">French</option>
-                <option value="es">Spanish</option>
-              </Select>
+              <LanguageSelect value={project.settings.language} onChange={(language) => void patchSettings({ language })} />
             </Field>
             <Field
               label="Model effort"

@@ -8,6 +8,15 @@ manual steps.
 
 ## [Unreleased]
 
+### Added
+
+- The digest language select, in the new-project wizard and on the Project page, offers "auto" plus Spanish, German, French, Italian, Portuguese, Polish, Dutch, Turkish, Ukrainian, Russian and English. Existing values stay valid.
+
+### Changed
+
+- The writer is told the digest language as a sentence written in that language, and "auto" detects the language of the first 20 posts of the writer selection, so a Spanish, Portuguese or Ukrainian bubble is no longer written in English or Russian.
+- The new-project wizard's lookback select takes its options from the same list as Run now and the Project page.
+
 ## [0.2.0] - 2026-12-05
 
 Spec: [#32](https://github.com/behindthestack-cc/digestgram/issues/32), semantic versioning.

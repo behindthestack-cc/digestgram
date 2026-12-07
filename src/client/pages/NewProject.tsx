@@ -17,7 +17,8 @@ import {
   Textarea,
   formatNumber,
 } from '../ui';
-import { EFFORT_OPTIONS, SETTINGS_INFO } from '../settingsCopy';
+import { LanguageSelect } from '../LanguageSelect';
+import { EFFORT_OPTIONS, SETTINGS_INFO, WINDOW_OPTIONS } from '../settingsCopy';
 import type {
   ChannelCandidate,
   ProjectBrief,
@@ -608,11 +609,14 @@ export function NewProjectPage() {
                     value={settings.lookbackHours}
                     onChange={(e) => setSettings((s) => ({ ...s, lookbackHours: Number(e.target.value) }))}
                   >
-                    <option value={24}>Last 24 hours</option>
-                    <option value={48}>Last 2 days</option>
-                    <option value={72}>Last 3 days</option>
-                    <option value={168}>Last 7 days</option>
-                    <option value={336}>Last 14 days</option>
+                    {(WINDOW_OPTIONS.some((o) => o.hours === settings.lookbackHours)
+                      ? WINDOW_OPTIONS
+                      : [...WINDOW_OPTIONS, { hours: settings.lookbackHours, label: `${settings.lookbackHours} hours` }]
+                    ).map((o) => (
+                      <option key={o.hours} value={o.hours}>
+                        {o.label}
+                      </option>
+                    ))}
                   </Select>
                 </Field>
                 <Field label="Posts per channel" info={SETTINGS_INFO.postsPerChannel}>
@@ -646,17 +650,7 @@ export function NewProjectPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Digest language" info={SETTINGS_INFO.language}>
-                  <Select
-                    value={settings.language}
-                    onChange={(e) => setSettings((s) => ({ ...s, language: e.target.value }))}
-                  >
-                    <option value="auto">auto</option>
-                    <option value="en">English</option>
-                    <option value="ru">Russian</option>
-                    <option value="de">German</option>
-                    <option value="fr">French</option>
-                    <option value="es">Spanish</option>
-                  </Select>
+                  <LanguageSelect value={settings.language} onChange={(language) => setSettings((s) => ({ ...s, language }))} />
                 </Field>
                 <Field label="Model effort" info={SETTINGS_INFO.reasoningEffort}>
                   <Select

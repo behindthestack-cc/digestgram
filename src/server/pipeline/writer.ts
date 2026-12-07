@@ -3,7 +3,7 @@ import { getConfig } from '../config.js';
 import { type Usage } from '../llm.js';
 import { chatJson, type ParseFailure } from '../structuredChat.js';
 import { truncate } from '../util.js';
-import { detectScript } from './prefilter.js';
+import { detectLanguage, LANGUAGES, type LanguageCode } from '../../shared/languages.js';
 import { topicForProject } from './jev.js';
 import type { DigestBlock, DigestDoc, DigestSection, Project } from '../../shared/types.js';
 
@@ -181,16 +181,17 @@ export function normalizeDoc(raw: unknown): unknown {
   };
 }
 
-function resolveLanguage(input: WriterInput): string {
-  if (input.language && input.language !== 'auto') return input.language;
+/** A chosen language code is used as is; "auto" (or an unknown stored value) is detected from the first 20 posts. */
+export function resolveLanguage(input: WriterInput): LanguageCode {
+  if (input.language && input.language in LANGUAGES) return input.language as LanguageCode;
   const sample = input.posts
     .slice(0, 20)
     .map((p) => p.text)
     .join(' ');
-  return detectScript(sample) === 'cyrillic' ? 'ru' : 'en';
+  return detectLanguage(sample);
 }
 
-export function systemPrompt(language: string): string {
+export function systemPrompt(language: LanguageCode): string {
   return [
     'You are the editor-in-chief of a digest about one specific Telegram "bubble" — a cluster of channels that talk to each other and share an audience.',
     'You receive the posts that survived strict filtering, each with an id. Write a digest that reads like a well-edited briefing: dense, factual, no hype, no filler.',
@@ -198,7 +199,7 @@ export function systemPrompt(language: string): string {
     '- Use only the supplied posts. Never invent facts, numbers, names or quotes. If sources disagree, say so.',
     '- Attribute claims to channels by name when it matters.',
     '- Quote only with the `quote` block and set `postId` to the id of the post you quote.',
-    `- Write every string in ${language}.`,
+    `- ${LANGUAGES[language].instructionSentence}`,
     '- Prefer specifics (numbers, dates, names) over generalities.',
     '- Stay within a length budget: the whole digest is at most ~900 words. At most 5 blocks per section, paragraphs of 2-4 sentences, one line per bullet or numbered item, at most 5 entries in `notable`.',
     '- Do not repeat the same fact in more than one section; a fact belongs where it matters most.',

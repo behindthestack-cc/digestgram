@@ -9,7 +9,7 @@ import { getConfig } from '../src/server/config.js';
 import { getDb } from '../src/server/db.js';
 import { replayWriterInput } from '../src/server/pipeline/replay.js';
 import { openRouterKey } from '../src/server/secrets.js';
-import { systemPrompt, userPrompt } from '../src/server/pipeline/writer.js';
+import { resolveLanguage, systemPrompt, userPrompt } from '../src/server/pipeline/writer.js';
 
 const runId = process.argv[2];
 const count = Number(process.argv[3] ?? 12);
@@ -22,7 +22,7 @@ for (const p of replayed.provenance) console.log(`  ${p.field} = ${JSON.stringif
 const input = { ...replayed.input, posts: replayed.input.posts.slice(0, count) };
 const ids = new Map<string, string>();
 input.posts.forEach((p, i) => ids.set(p.key, `q${i}`));
-const system = systemPrompt(input.language);
+const system = systemPrompt(resolveLanguage(input));
 const user = userPrompt(input, ids);
 console.log(`${input.posts.length} posts | system ${system.length} + user ${user.length} chars`);
 

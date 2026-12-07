@@ -52,7 +52,7 @@ export const LANGUAGES: Record<LanguageCode, LanguageEntry> = {
     stopwords: w('и в не на что он с как это по но они к у из за от то все так его же для вы бы был было были при или уже если только после также которые этом'),
     vagueWords: w('важное важные интересное интересные разное всякое значимое релевантное прочее'),
     writingInstructionWords: w('пиши пишите напиши стиль тон тоне коротко кратко формально абзац абзацы пунктами'),
-    timeSpanPatterns: spans([String.raw`«(за\s+)?последн\p{L}*\s+(\d+\s+)?(час|дн|сут|недел|месяц|год)`, String.raw`«\d+\s*(час(?!т)|дн|недел|месяц)`, String.raw`«(сегодня|вчера|на этой неделе)»`]),
+    timeSpanPatterns: spans([String.raw`«(за\s+)?последн\p{L}*\s+(\d+\s+)?(час(?!т)|дн(?!ев)|сут|недел|месяц|год(?![ощ])|лет)`, String.raw`«\d+\s*(час(?!т)|дн|недел|месяц)`, String.raw`«(сегодня|вчера|на этой неделе)»`]),
     dropPhrase: 'Исключать посты, которые',
   },
   uk: {
@@ -64,7 +64,7 @@ export const LANGUAGES: Record<LanguageCode, LanguageEntry> = {
     stopwords: w('і в не на що він з як це по але вони до у із за від то все так його же для ви би був було були при або вже якщо тільки після також які цьому та є їх'),
     vagueWords: w('важливе важливі цікаве цікаві різне всяке значуще релевантне інше'),
     writingInstructionWords: w('пиши пишіть напиши стиль тон тоні коротко стисло формально абзац абзаци пунктами'),
-    timeSpanPatterns: spans([String.raw`«(за\s+)?останн\p{L}*\s+(\d+\s+)?(годин|дн|тижн|тижд|місяц|рок|рік)`, String.raw`«\d+\s*(годин|дн|тижн|місяц)`, String.raw`«(сьогодні|вчора|цього тижня)»`]),
+    timeSpanPatterns: spans([String.raw`«(за\s+)?останн\p{L}*\s+(\d+\s+)?(годин(?!н)|дн|доб|тижн|тижд|місяц|рок(?!ов)|рік)`, String.raw`«\d+\s*(годин|дн|тижн|місяц)`, String.raw`«(сьогодні|вчора|цього тижня)»`]),
     dropPhrase: 'Виключати дописи, які',
   },
   es: {
@@ -76,7 +76,7 @@ export const LANGUAGES: Record<LanguageCode, LanguageEntry> = {
     stopwords: w('el la los las de del que y en un una es por con para su al lo como más pero sus le ya o fue este ha sí porque esta son entre cuando muy sin sobre también me hasta hay donde quien desde todo nos durante todos uno les ni contra otros ese eso ante ellos e esto mí antes algunos qué unos yo otro otras otra él tanto esa estos mucho quienes nada muchos cual poco ella estar estas algunas algo nosotros publicaciones'),
     vagueWords: w('importante importantes interesante interesantes relevante relevantes varios varias cosas diversos'),
     writingInstructionWords: w('escribe escriba redacta estilo tono conciso formal párrafo párrafos viñetas'),
-    timeSpanPatterns: spans([String.raw`«(últimos?|últimas?|pasad[oa]s?)\s+(\d+\s+)?(horas?|días?|semanas?|meses|años?)»`, String.raw`«(semana|mes|año)\s+pasad[oa]»`, String.raw`«\d+\s*(horas?|días?|semanas?|meses)»`, String.raw`«(hoy|ayer|esta semana|este mes)»`]),
+    timeSpanPatterns: spans([String.raw`«(últimos?|últimas?|pasad[oa]s?)\s+(\d+\s+)?(horas?|días?|semanas?|mes(es)?|años?)»`, String.raw`«(semana|mes|año)\s+pasad[oa]»`, String.raw`«\d+\s*(horas?|días?|semanas?|meses)»`, String.raw`«(hoy|ayer|esta semana|este mes)»`]),
     dropPhrase: 'Descartar publicaciones que',
   },
   de: {
@@ -100,7 +100,7 @@ export const LANGUAGES: Record<LanguageCode, LanguageEntry> = {
     stopwords: w("le la les de des du et en un une est que qui dans pour pas sur au avec se ne ce il elle son sa ses par plus où mais ou nous vous ils elles sont été était fait comme tout aux cette ces leur leurs entre aussi avoir être tous très sans sous d' l' qu' c' n' s' j'"),
     vagueWords: w('important importants importante intéressant intéressants pertinent pertinents divers diverses choses'),
     writingInstructionWords: w('écris écrivez rédige style ton concis formel paragraphe paragraphes puces'),
-    timeSpanPatterns: spans([String.raw`«(derni(er|ère)s?)\s+(\d+\s+)?(heures?|jours?|semaines?|mois|ans?)»`, String.raw`«(semaine|mois|année)\s+derni(er|ère)»`, String.raw`«\d+\s*(heures?|jours?|semaines?|mois)»`, String.raw`«(aujourd'hui|hier|cette semaine|ce mois)»`]),
+    timeSpanPatterns: spans([String.raw`«(derni(er|ère)s?)\s+(\d+\s+)?(heures?|jours?|semaines?|mois|ans?|années?)»`, String.raw`«(semaine|mois|année)\s+derni(er|ère)»`, String.raw`«\d+\s*(heures?|jours?|semaines?|mois)»`, String.raw`«(aujourd'hui|hier|cette semaine|ce mois)»`]),
     dropPhrase: 'Écarter les publications qui',
   },
   it: {
@@ -124,7 +124,7 @@ export const LANGUAGES: Record<LanguageCode, LanguageEntry> = {
     stopwords: w('o a os as de do da dos das e em um uma que é para com não por se na no ao mais como mas foi são seu sua ou ser quando muito há nos já está eu também só pelo pela até isso ela entre era depois sem mesmo aos ter seus quem nas me esse eles estão você tinha foram essa num nem suas meu às minha têm numa pelos elas havia seja qual será nós tenho lhe deles essas esses pelas este fosse dele enquanto publicações'),
     vagueWords: w('importante importantes interessante interessantes relevante relevantes vários várias coisas diversos'),
     writingInstructionWords: w('escreva escreve redija estilo tom conciso formal parágrafo parágrafos tópicos'),
-    timeSpanPatterns: spans([String.raw`«(últim[oa]s?|passad[oa]s?)\s+(\d+\s+)?(horas?|dias?|semanas?|meses|anos?)»`, String.raw`«(semana|mês|ano)\s+passad[oa]»`, String.raw`«\d+\s*(horas?|dias?|semanas?|meses)»`, String.raw`«(hoje|ontem|esta semana|este mês)»`]),
+    timeSpanPatterns: spans([String.raw`«(últim[oa]s?|passad[oa]s?)\s+(\d+\s+)?(horas?|dias?|semanas?|m[eê]s(es)?|anos?)»`, String.raw`«(semana|mês|ano)\s+passad[oa]»`, String.raw`«\d+\s*(horas?|dias?|semanas?|meses)»`, String.raw`«(hoje|ontem|esta semana|este mês)»`]),
     dropPhrase: 'Descartar publicações que',
   },
   pl: {
@@ -136,7 +136,7 @@ export const LANGUAGES: Record<LanguageCode, LanguageEntry> = {
     stopwords: w('i w nie na z do to że się o jest jak po co ale tak za od przez dla czy ich już jego być tylko może jej ten tego tym przy lub jako te też który która które gdy podczas wszystko posty odrzucaj'),
     vagueWords: w('ważne ważny interesujące interesujący istotne różne rzeczy wszelkie'),
     writingInstructionWords: w('pisz napisz styl ton zwięźle formalnie akapit akapity punktami'),
-    timeSpanPatterns: spans([String.raw`«ostatni(e|ch|ego|m)?\s+(\d+\s+)?(godzin|dni|dzień|tygodni|tydzień|miesi[ąę]c|lat)`, String.raw`«\d+\s*(godzin|dni|tygodni|miesi[ąę]c)`, String.raw`«(dzisiaj|dziś|wczoraj|w tym tygodniu)»`]),
+    timeSpanPatterns: spans([String.raw`«ostatni(e|ch|ego|m|ej)?\s+(\d+\s+)?(godzin|dni|dzień|dob[aęy]|tygodni|tydzień|miesi[ąę]c|lat|rok(u)?»)`, String.raw`«\d+\s*(godzin|dni|tygodni|miesi[ąę]c)`, String.raw`«(dzisiaj|dziś|wczoraj|w tym tygodniu)»`]),
     dropPhrase: 'Odrzucaj posty, które',
   },
   nl: {
@@ -232,7 +232,7 @@ export type LanguageMatch =
   | { status: 'unknown' };
 
 const norm = (s: string): string =>
-  ` ${s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}-]+/gu, ' ').trim()} `;
+  ` ${s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
 
 /** Turns a user's own answer into a language code, only when exactly one language is named. */
 export function matchLanguageName(answer: string): LanguageMatch {
