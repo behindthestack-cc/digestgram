@@ -9,6 +9,7 @@ import { filterWithLlm } from './llmFilter.js';
 import { writeDigest } from './writer.js';
 import { cancelRun, createRun, openRunLedger } from './runLedger.js';
 import { renderDigestHtml, type SourceInfo } from './renderer.js';
+import { lookbackHoursSchema } from '../projects.js';
 import { appVersion } from '../version.js';
 import { errorMessage, formatUtc, sleep } from '../util.js';
 import type { Id, PostRecord, Project } from '../../shared/types.js';
@@ -19,10 +20,18 @@ export interface StartRunResult {
   runId: Id;
 }
 
-export async function startRun(projectId: Id): Promise<StartRunResult> {
+export interface StartRunOptions {
+  /** This run's window in hours; the project's lookback when absent. The project is not changed. */
+  lookbackHours?: number;
+}
+
+export async function startRun(projectId: Id, options: StartRunOptions = {}): Promise<StartRunResult> {
   const project = db.getProject(projectId);
   if (!project) throw new Error('Project not found.');
   if (project.seeds.length === 0) throw new Error('Add at least one seed channel before running.');
+  const parsedWindow = lookbackHoursSchema.optional().safeParse(options.lookbackHours);
+  if (!parsedWindow.success) throw new Error('The window must be a whole number of hours between 1 and 2160.');
+  const lookbackHours = parsedWindow.data ?? project.settings.lookbackHours;
 
   const status = await tg.status();
   if (!status.authorized) throw new Error('Telegram is not connected. Finish the setup wizard first.');
@@ -33,14 +42,14 @@ export async function startRun(projectId: Id): Promise<StartRunResult> {
     filter: cfg.llm.filterModel,
     writer: cfg.llm.writerModel,
     jev: cfg.jev.model,
-  });
-  void execute(runId, project).catch((err) => {
+  }, lookbackHours);
+  void execute(runId, project, lookbackHours).catch((err) => {
     console.error(`[run ${runId}] crashed:`, err);
   });
   return { runId };
 }
 
-async function execute(runId: Id, project: Project): Promise<void> {
+async function execute(runId: Id, project: Project, lookbackHours: number): Promise<void> {
   const cfg = getConfig();
   const settings = project.settings;
   const ledger = openRunLedger(runId);
@@ -48,7 +57,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
 
   const topic: JevTopic = topicForProject(project);
 
-  const sinceUnix = Math.floor((Date.now() - settings.lookbackHours * 3600_000) / 1000);
+  const sinceUnix = Math.floor((Date.now() - lookbackHours * 3600_000) / 1000);
 
   try {
     // ---------------------------------------------------------- walk

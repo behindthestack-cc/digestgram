@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Play, Trash2, ArrowRight, ArrowLeft, BookOpen, RefreshCw } from 'lucide-react';
+import { Trash2, ArrowRight, ArrowLeft, BookOpen, RefreshCw } from 'lucide-react';
 import { api } from '../api';
 import type { Project } from '../../shared/types';
 import { navigate, useApp } from '../App';
+import { RunNow } from '../RunNow';
 import {
   Button,
   Callout,
@@ -48,11 +49,11 @@ export function ProjectPage({ id }: { id: string }) {
     void load();
   }, [load]);
 
-  const start = async () => {
+  const start = async (lookbackHours: number) => {
     setStarting(true);
     setError(null);
     try {
-      const res = await api.startRun(id);
+      const res = await api.startRun(id, lookbackHours);
       navigate(`run/${res.runId}`);
     } catch (err) {
       setError((err as Error).message);
@@ -103,15 +104,14 @@ export function ProjectPage({ id }: { id: string }) {
           <Button variant="ghost" onClick={remove} icon={<Trash2 className="h-4 w-4" />}>
             Delete
           </Button>
-          <Button
-            variant="primary"
-            onClick={start}
+          <RunNow
+            key={project.settings.lookbackHours}
+            lookbackHours={project.settings.lookbackHours}
+            onStart={(hours) => void start(hours)}
             loading={starting}
-            disabled={!status?.ready || Boolean(running)}
-            icon={<Play className="h-4 w-4" />}
-          >
-            {running ? 'Run in progress' : 'Start run'}
-          </Button>
+            disabled={!status?.ready}
+            running={Boolean(running)}
+          />
         </div>
       </header>
 

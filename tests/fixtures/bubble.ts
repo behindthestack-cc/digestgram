@@ -13,7 +13,7 @@ export function patchedConfig(extra: [string, string][] = []): string {
   const overrides: [string, string][] = [
     ['./data/digestgram.sqlite', path.join(tmp, 'test.sqlite')],
     ['./data/telegram.session', path.join(tmp, 'telegram.session')],
-    ['lookbackHours: 72', 'lookbackHours: 720'],
+    ['lookbackHours: 168', 'lookbackHours: 720'],
     ['filterModel: minimax/minimax-m3.1-flash', 'filterModel: test/filter'],
     ['writerModel: minimax/minimax-m4', 'writerModel: test/writer'],
     ['filterStage: auto', 'filterStage: always'],

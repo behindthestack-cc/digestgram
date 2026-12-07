@@ -58,7 +58,7 @@ export function NewProjectPage() {
   // step 3
   const [settings, setSettings] = useState<ProjectSettings>({
     depth: 1,
-    lookbackHours: status?.config.crawl.lookbackHours ?? 72,
+    lookbackHours: status?.config.crawl.lookbackHours ?? 168,
     postsPerChannel: status?.config.crawl.postsPerChannel ?? 100,
     maxChannelsTotal: status?.config.crawl.maxChannelsTotal ?? 60,
     maxSimilarPerChannel: status?.config.crawl.maxSimilarPerChannel ?? 12,
