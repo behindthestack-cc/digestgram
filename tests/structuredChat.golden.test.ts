@@ -174,7 +174,10 @@ suite(
 // The summary's fallback: the planner breaks, the summary is built from the answers (all coverage kept).
 suite(
   'summary-fallback',
-  matrix({ schemaBreak: JSON.stringify({ language: 'klingon', topicStatement: '', sections: [] }) }),
+  matrix({
+    valid: JSON.stringify({ language: 'klingon', topicStatement: '', sections: [] }),
+    schemaBreak: JSON.stringify({ language: 'klingon', topicStatement: '', sections: [] }),
+  }),
   () =>
     interview.runInterviewRound({
       description: roundDescription,
