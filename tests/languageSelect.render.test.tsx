@@ -24,10 +24,14 @@ describe('the digest language select (wizard and Project page)', () => {
     expect(render('auto')).toMatch(/<option value="auto" selected="">/);
   });
 
-  it.each(['klingon', 'constructor', 'toString'])('shows a stored value outside the table (%s) as auto, as the writer runs it', (value) => {
+  it.each(['klingon', 'ja'])('shows a stored value outside the table (%s) as its own selected option, as the writer is told it', (value) => {
     const html = render(value);
-    expect(html).toMatch(/<option value="auto" selected="">auto<\/option>/);
-    expect(html).not.toContain(`value="${value}"`);
-    expect(html.match(/<option /g)).toHaveLength(LANGUAGE_CODES.length + 1);
+    expect(html).toContain(`<option value="${value}" selected="">${value}</option>`);
+    expect(html).not.toMatch(/<option value="auto" selected/);
+    expect(html.match(/<option /g)).toHaveLength(LANGUAGE_CODES.length + 2);
+  });
+
+  it('shows a blank stored value as auto', () => {
+    expect(render('')).toMatch(/<option value="auto" selected="">auto<\/option>/);
   });
 });

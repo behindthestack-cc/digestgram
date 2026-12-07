@@ -3,7 +3,7 @@ import { getConfig } from '../config.js';
 import { type Usage } from '../llm.js';
 import { chatJson, type ParseFailure } from '../structuredChat.js';
 import { truncate } from '../util.js';
-import { detectLanguage, LANGUAGES, type LanguageCode } from '../../shared/languages.js';
+import { detectLanguage, instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
 import { topicForProject } from './brief.js';
 import type { DigestBlock, DigestDoc, DigestSection, Project } from '../../shared/types.js';
 
@@ -181,9 +181,13 @@ export function normalizeDoc(raw: unknown): unknown {
   };
 }
 
-/** A chosen language code is used as is; "auto" (or an unknown stored value) is detected from the first 20 posts. */
-export function resolveLanguage(input: Pick<WriterInput, 'language'> & { posts: Pick<WriterPost, 'text'>[] }): LanguageCode {
-  if (input.language && Object.hasOwn(LANGUAGES, input.language)) return input.language as LanguageCode;
+/**
+ * A chosen language is used as is: a table code, or any other stored value (it then reaches the
+ * writer as "Write every string in <value>."). "auto" or a blank value is detected from the first 20 posts.
+ */
+export function resolveLanguage(input: Pick<WriterInput, 'language'> & { posts: Pick<WriterPost, 'text'>[] }): LanguageCode | string {
+  const chosen = input.language?.trim();
+  if (chosen && chosen !== 'auto') return chosen;
   const sample = input.posts
     .slice(0, 20)
     .map((p) => p.text)
@@ -195,7 +199,7 @@ export function resolveLanguage(input: Pick<WriterInput, 'language'> & { posts: 
  * The writer's hard rules, shared by the digest and the sample paragraph. The rules about
  * the digest's shape (coverage of 5-7 stories, quotes, length budget, repeated facts) are left out of the sample.
  */
-export function writerRules(language: LanguageCode, forDigest = true): string[] {
+export function writerRules(language: LanguageCode | string, forDigest = true): string[] {
   return [
     '- Use only the supplied posts. Never invent facts, numbers, names or quotes. If sources disagree, say so.',
     "- State facts directly. Name a source in the text only for an allegation, a contested claim or one outlet's exclusive, at most once per paragraph, and never chained (no \"X, citing Y, said Z reported\").",
@@ -206,7 +210,7 @@ export function writerRules(language: LanguageCode, forDigest = true): string[] 
       '- Cover the 5-7 most important stories rather than cramming everything in. Choose them by the importance of their posts and the number of channels carrying them.',
     ] : []),
     ...(forDigest ? ['- Quote only with the `quote` block and set `postId` to the id of the post you quote.'] : []),
-    `- ${LANGUAGES[language].instructionSentence}`,
+    `- ${instructionSentenceFor(language)}`,
     ...(forDigest
       ? [
           '- Stay within a length budget: the whole digest is at most ~900 words. At most 5 blocks per section, paragraphs of 2-4 sentences, one line per bullet or numbered item, at most 5 entries in `notable`.',
@@ -217,7 +221,7 @@ export function writerRules(language: LanguageCode, forDigest = true): string[] 
 }
 
 /** The sample paragraph's system prompt: the writer's rules, asking for one paragraph. */
-export function sampleSystemPrompt(language: LanguageCode): string {
+export function sampleSystemPrompt(language: LanguageCode | string): string {
   return [
     'You are the editor-in-chief of a digest about one specific Telegram "bubble" — a cluster of channels that talk to each other and share an audience.',
     'You receive a few posts that survived strict filtering. Write one paragraph that shows what a digest of this bubble reads like: clear, plain and factual, no hype, no filler.',
@@ -228,7 +232,7 @@ export function sampleSystemPrompt(language: LanguageCode): string {
   ].join('\n');
 }
 
-export function systemPrompt(language: LanguageCode): string {
+export function systemPrompt(language: LanguageCode | string): string {
   return [
     'You are the editor-in-chief of a digest about one specific Telegram "bubble" — a cluster of channels that talk to each other and share an audience.',
     'You receive the posts that survived strict filtering, each with an id. Write a digest that reads like a well-edited briefing: clear, plain and factual, no hype, no filler.',

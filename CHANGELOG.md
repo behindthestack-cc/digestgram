@@ -35,7 +35,7 @@ Spec: [#38](https://github.com/behindthestack-cc/digestgram/issues/38), digest q
 
 - The Project page's lookback select shows a stored lookback outside its list instead of showing 24 hours.
 - Auto language detection: the writer is no longer given English or Russian for a Spanish, German, French, Italian, Portuguese, Polish, Dutch, Turkish or Ukrainian bubble; it recognises all eleven languages.
-- A stored digest language outside the language table is treated as auto instead of being passed on as is.
+- A stored digest language outside the language table is passed on to the writer as is ("Write every string in <value>."), as before; the language select shows it as an option of its own.
 
 ## [0.2.0] - 2026-12-05
 

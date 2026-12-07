@@ -86,8 +86,15 @@ describe('the writer is told the digest language as an instruction sentence', ()
     expect(await systemSentToWriter('auto', [...english, ...spanish])).toContain(LANGUAGES.en.instructionSentence);
   });
 
-  it('a stored value that is not a code is treated as auto', async () => {
-    expect(await systemSentToWriter('Spanish', [SAMPLES.es!])).toContain(LANGUAGES.es.instructionSentence);
+  it('passes a stored language outside the table to the writer as is', async () => {
+    const system = await systemSentToWriter('ja', [SAMPLES.es!]);
+    expect(system).toContain('- Write every string in ja.');
+    expect(system).not.toContain(LANGUAGES.es.instructionSentence);
+    expect(await systemSentToWriter('Spanish', [SAMPLES.es!])).toContain('- Write every string in Spanish.');
+  });
+
+  it('treats a blank stored language as auto', async () => {
+    expect(await systemSentToWriter('  ', [SAMPLES.es!, SAMPLES.es!])).toContain(LANGUAGES.es.instructionSentence);
   });
 
   it.each(LANGUAGE_CODES)('system prompt snapshot: %s', (code) => {

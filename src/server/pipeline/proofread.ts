@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { getConfig } from '../config.js';
 import { type Usage } from '../llm.js';
 import { chatJson } from '../structuredChat.js';
-import { LANGUAGES, type LanguageCode } from '../../shared/languages.js';
+import { instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
 import type { DigestDoc } from '../../shared/types.js';
 
 /**
@@ -61,12 +61,12 @@ export function applyProofread(original: DigestDoc, proofread: unknown): DigestD
   return merge(original, proofread) as DigestDoc;
 }
 
-export function proofreadSystemPrompt(language: LanguageCode): string {
+export function proofreadSystemPrompt(language: LanguageCode | string): string {
   return [
     'You are a proofreader. You receive a digest as JSON.',
     'Fix only spelling, grammar and words that are glued together. Change nothing else: no rewording, no added or removed content, no change to any number, link, @handle or post id.',
     'Return the same JSON with the same keys and structure, JSON only.',
-    LANGUAGES[language].instructionSentence,
+    instructionSentenceFor(language),
   ].join('\n');
 }
 
@@ -89,7 +89,7 @@ export class ProofreadUnusable extends Error {
 /** Throws when the call fails or its answer is not JSON; the caller keeps the original document. */
 export async function proofreadDigest(
   doc: DigestDoc,
-  opts: { language: LanguageCode; reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high' | null },
+  opts: { language: LanguageCode | string; reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high' | null },
 ): Promise<ProofreadOutcome> {
   const cfg = getConfig();
   const res = await chatJson(

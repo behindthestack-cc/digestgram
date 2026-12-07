@@ -170,6 +170,10 @@ export const LANGUAGE_CODES = Object.keys(LANGUAGES) as LanguageCode[];
 /** True when `value` is one of the table's language codes. */
 export const isLanguageCode = (value: string): value is LanguageCode => Object.hasOwn(LANGUAGES, value);
 
+/** The model's language instruction: the table's sentence, or a generic one for a stored value outside the table. */
+export const instructionSentenceFor = (language: string): string =>
+  isLanguageCode(language) ? LANGUAGES[language].instructionSentence : `Write every string in ${language}.`;
+
 const tokens = (text: string): string[] =>
   text.toLowerCase().replace(/[’`]/g, "'").match(/[\p{L}]+'?/gu) ?? [];
 
