@@ -4,6 +4,9 @@ import { getDb, json, newId, nowIso, type Row } from './sqlite.js';
 
 // ------------------------------------------------------------------ schema
 
+/** The bounds of a project's lookback; a run's own window is held to the same ones. */
+export const lookbackHoursSchema = z.number().int().min(1).max(24 * 90);
+
 const createSchema = z.object({
   name: z.string().trim().min(2).max(120),
   brief: z.object({
@@ -27,7 +30,7 @@ const createSchema = z.object({
     .min(1, 'Pick at least one seed channel.'),
   settings: z.object({
     depth: z.number().int().min(0).max(4),
-    lookbackHours: z.number().int().min(1).max(24 * 90),
+    lookbackHours: lookbackHoursSchema,
     postsPerChannel: z.number().int().min(10).max(400),
     maxChannelsTotal: z.number().int().min(1).max(300),
     maxSimilarPerChannel: z.number().int().min(1).max(50),

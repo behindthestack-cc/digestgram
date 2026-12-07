@@ -20,6 +20,7 @@ export const SOURCES = {
   digestMeta: 'digest meta',
   runStats: 'run stats',
   runStatsStart: 'run stats (the run never finished; its start)',
+  runStatsWindow: 'run stats lookbackHours',
   runStatsLookback: 'run stats and current project lookbackHours',
   caller: 'caller',
   settingsOrConfig: 'Settings override or config.yaml',
@@ -97,12 +98,12 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
     );
   } else {
     projectName = project.name;
-    const start = new Date(run.stats.startedAt).getTime() - project.settings.lookbackHours * 3600_000;
+    const start = new Date(run.stats.startedAt).getTime() - (run.stats.lookbackHours ?? project.settings.lookbackHours) * 3600_000;
     windowFrom = formatUtc(new Date(Math.floor(start / 1000) * 1000));
     windowTo = formatUtc(new Date(run.stats.finishedAt ?? run.stats.startedAt));
     provenance.push(
       { field: 'projectName', value: projectName, source: SOURCES.project },
-      { field: 'windowFrom', value: windowFrom, source: SOURCES.runStatsLookback },
+      { field: 'windowFrom', value: windowFrom, source: run.stats.lookbackHours !== undefined ? SOURCES.runStatsWindow : SOURCES.runStatsLookback },
       { field: 'windowTo', value: windowTo, source: run.stats.finishedAt ? SOURCES.runStats : SOURCES.runStatsStart },
     );
   }

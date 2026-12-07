@@ -33,6 +33,50 @@ describe('loadConfig', () => {
   });
 });
 
+describe('config defaults added for digest quality', () => {
+  function loadFrom(yaml: string) {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-config-'));
+    const file = path.join(tmp, 'config.yaml');
+    fs.writeFileSync(file, yaml);
+    const previous = process.env.CONFIG_PATH;
+    process.env.CONFIG_PATH = file;
+    try {
+      return loadConfig();
+    } finally {
+      if (previous === undefined) delete process.env.CONFIG_PATH;
+      else process.env.CONFIG_PATH = previous;
+      loadConfig();
+    }
+  }
+
+  it('a config.yaml without the new keys loads with the code defaults', () => {
+    const cfg = loadFrom('server:\n  port: 4477\n');
+    expect(cfg.crawl.lookbackHours).toBe(168);
+    expect(cfg.llm.proofread).toBe(true);
+    expect(cfg.llm.proofreadModel).toBe('');
+    expect(cfg.llm.plannerWebSearch).toBe(true);
+  });
+
+  it('an install whose config.yaml says 72 keeps 72', () => {
+    expect(loadFrom('crawl:\n  lookbackHours: 72\n').crawl.lookbackHours).toBe(72);
+  });
+
+  it('reads the new llm keys from config.yaml', () => {
+    const cfg = loadFrom('llm:\n  proofread: false\n  proofreadModel: some/model\n  plannerWebSearch: false\n');
+    expect(cfg.llm.proofread).toBe(false);
+    expect(cfg.llm.proofreadModel).toBe('some/model');
+    expect(cfg.llm.plannerWebSearch).toBe(false);
+  });
+
+  it('ships 168 hours and the new llm keys in config.yaml', () => {
+    const shipped = fs.readFileSync(path.join(process.cwd(), 'config', 'config.yaml'), 'utf8');
+    expect(shipped).toMatch(/^\s*lookbackHours: 168\s*$/m);
+    expect(shipped).toMatch(/^\s*proofread: true\s*$/m);
+    expect(shipped).toMatch(/^\s*proofreadModel: ''\s*$/m);
+    expect(shipped).toMatch(/^\s*plannerWebSearch: true\s*$/m);
+  });
+});
+
 describe('numeric and null scalars in config.yaml', () => {
   it('keeps quoted interpolations intact and coerces bare numbers', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-config-'));

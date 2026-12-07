@@ -64,7 +64,7 @@ const schema = z.object({
       maxSimilarPerChannel: num(12),
       maxChannelsTotal: num(80),
       postsPerChannel: num(100),
-      lookbackHours: num(72),
+      lookbackHours: num(168),
       /** A channel must yield at least this many surviving posts to be walked further. */
       expandMinKeptPosts: num(2),
       /** 0..1 composite score a channel needs before we ask Telegram for its similar channels. */
@@ -130,6 +130,12 @@ const schema = z.object({
        * they think harder than the rest by default.
        */
       plannerReasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).nullable().default('high'),
+      /** Run the cheap proofreading pass over the digest after the writer. */
+      proofread: z.coerce.boolean().default(true),
+      /** Model of the proofreading pass; empty means the filter model. */
+      proofreadModel: z.string().default(''),
+      /** Let the planner's lookup use web search. */
+      plannerWebSearch: z.coerce.boolean().default(true),
     })
     .prefault({}),
   digest: z

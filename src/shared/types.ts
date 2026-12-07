@@ -265,6 +265,8 @@ export interface RunStats {
   models: { planner: string; filter: string; writer: string; jev: string };
   /** The app version that ran this run. Absent on runs stored before the stamp. */
   appVersion?: string;
+  /** The window this run read, in hours. Absent on runs stored before it was recorded. */
+  lookbackHours?: number;
 }
 
 export interface RunSummary {
