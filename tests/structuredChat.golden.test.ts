@@ -25,6 +25,8 @@ vi.mock('../src/server/telegram.js', () => {
   };
   return {
     searchChannels: vi.fn(async (query: string) => found[query] ?? []),
+    status: vi.fn(async () => ({ hasCredentials: true, authorized: true, user: null, pendingAuth: false })),
+    fetchPosts: vi.fn(async (ch: { title: string }) => [{ text: `Latest post of ${ch.title}` }]),
     describeChannel: vi.fn(async (ch: { title: string }) => ({ ...ch, about: `About ${ch.title}` })),
     toCandidate: (ch: { tgId: string; username: string | null; title: string; participants: number | null; verified: boolean; about: string | null }) => ({
       tgId: ch.tgId,
@@ -72,6 +74,17 @@ suite(
     schemaBreak: JSON.stringify({ questions: [], keywords: ['ai news'] }),
   }),
   () => planner.generateQuestionnaire('A bubble of AI and machine learning news channels in Russian'),
+);
+
+// ------------------------------------------------------------------ lookup
+
+suite(
+  'lookup',
+  matrix({
+    valid: JSON.stringify({ keywords: ['ai news', 'machine learning'], factSheet: 'AI news channels cover model releases and research.' }),
+    schemaBreak: JSON.stringify({ keywords: 'nope', factSheet: 7 }),
+  }),
+  () => planner.lookupBubble('A bubble of AI and machine learning news channels in Russian'),
 );
 
 // ------------------------------------------------------------------ brief

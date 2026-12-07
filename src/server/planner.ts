@@ -5,6 +5,7 @@ import { chatJson } from './structuredChat.js';
 import { truncate } from './util.js';
 import * as tg from './telegram.js';
 import type { ChannelCandidate, QuestionnaireQuestion } from '../shared/types.js';
+import type { LookupChannel, LookupResult } from '../shared/planner.js';
 
 /**
  * The planner runs before any crawling: it interviews the user about the bubble, turns the
@@ -178,6 +179,132 @@ export async function buildBrief(input: BriefInput): Promise<BriefResult> {
   }
 }
 
+
+// ------------------------------------------------------------------ lookup
+
+const LookupSchema = z.object({
+  keywords: z.array(z.string()).default([]),
+  factSheet: z.string().default(''),
+});
+
+/** The lookup reads this many of the largest channels it finds, this many posts each. */
+export const LOOKUP_CHANNELS = 3;
+export const LOOKUP_POSTS = 10;
+const EXCERPT_CHARS = 300;
+
+function descriptionKeywords(description: string): string[] {
+  const words = description
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 3);
+  return [...new Set(words)].slice(0, 6);
+}
+
+/**
+ * What the planner finds out on its own before the first round: one planner call with web search
+ * (keywords and a fact sheet), then the largest channels those keywords find on Telegram and
+ * their latest posts, read without joining.
+ */
+export async function lookupBubble(description: string): Promise<LookupResult> {
+  const cfg = getConfig();
+  const warnings: string[] = [];
+  let keywords: string[] = [];
+  let factSheet = '';
+  let sources: LookupResult['sources'] = [];
+  let searchCount = 0;
+  let costUsd = 0;
+  let model: string | null = null;
+
+  const ask = async (webSearch: boolean) => {
+    const res = await chatJson(
+      {
+        model: cfg.llm.plannerModel,
+        reasoningEffort: plannerEffort(),
+        system: [
+          'You look up a Telegram "bubble" (a cluster of channels with overlapping audiences) before the user is interviewed about it.',
+          webSearch ? 'Search the web for what the bubble is about: who and what it covers, and the facts a newcomer would need.' : 'Use what you know about what the bubble is about.',
+          'Answer with JSON only: {"keywords":["4-8 Telegram search terms, 1-3 words each, in the language the channels post in"],"factSheet":"a short fact sheet, at most 150 words, written in the language of the description"}',
+        ].join('\n'),
+        user: `Bubble description: ${description}`,
+        temperature: 0.3,
+        ...(webSearch ? { webSearch: true } : {}),
+      },
+      LookupSchema,
+      { repair: { rounds: 1, prompt: () => 'Your answer was not valid JSON of the requested shape. Return corrected JSON only.' } },
+    );
+    costUsd += res.usage.costUsd;
+    searchCount += res.searchCount ?? 0;
+    model = res.model;
+    if (!res.ok) throw new Error(res.kind === 'schema' ? 'invalid lookup JSON' : res.message);
+    return res;
+  };
+
+  try {
+    let res;
+    if (cfg.llm.plannerWebSearch) {
+      try {
+        res = await ask(true);
+        sources = res.citations ?? [];
+      } catch (err) {
+        console.warn('[planner] web search failed:', (err as Error).message);
+        warnings.push(`Web search failed (${(err as Error).message}); the lookup went on without it.`);
+        res = await ask(false);
+      }
+    } else {
+      res = await ask(false);
+    }
+    keywords = res.data.keywords.map((k) => k.trim()).filter(Boolean).slice(0, 10);
+    factSheet = res.data.factSheet.trim();
+  } catch (err) {
+    console.warn('[planner] lookup fell back:', (err as Error).message);
+    warnings.push(`The planner model could not be reached (${(err as Error).message}); keywords come from the description.`);
+    keywords = descriptionKeywords(description);
+  }
+
+  const channels = await readChannels(keywords, warnings);
+  return { keywords, factSheet, sources, channels, searchCount, costUsd, warnings, model };
+}
+
+async function readChannels(keywords: string[], warnings: string[]): Promise<LookupChannel[]> {
+  let connected = false;
+  try {
+    connected = (await tg.status()).authorized;
+  } catch {
+    connected = false;
+  }
+  if (!connected) {
+    warnings.push('Telegram is not connected, so no channels were looked up.');
+    return [];
+  }
+  const byId = new Map<string, tg.TgChannel>();
+  for (const keyword of keywords.slice(0, 6)) {
+    try {
+      for (const ch of await tg.searchChannels(keyword, 15)) if (!byId.has(ch.tgId)) byId.set(ch.tgId, ch);
+    } catch (err) {
+      console.warn(`[planner] lookup search "${keyword}" failed:`, (err as Error).message);
+      warnings.push(`Telegram search for "${keyword}" failed.`);
+    }
+  }
+  const largest = [...byId.values()]
+    .filter((c) => c.username)
+    .sort((a, b) => (b.participants ?? 0) - (a.participants ?? 0))
+    .slice(0, LOOKUP_CHANNELS);
+  const out: LookupChannel[] = [];
+  for (const ch of largest) {
+    let excerpts: string[] = [];
+    try {
+      const posts = await tg.fetchPosts(ch, { limit: LOOKUP_POSTS, sinceUnix: 0 });
+      excerpts = posts.map((p) => truncate(p.text, EXCERPT_CHARS)).filter(Boolean);
+    } catch (err) {
+      console.warn(`[planner] lookup read of ${ch.username} failed:`, (err as Error).message);
+      warnings.push(`Could not read the posts of @${ch.username}.`);
+    }
+    out.push({ ...tg.toCandidate(ch), excerpts });
+  }
+  return out;
+}
+
 export interface SeedSuggestion {
   candidates: (ChannelCandidate & { recommended: boolean; reason: string })[];
   keywordsUsed: string[];
@@ -230,12 +357,19 @@ export async function suggestSeeds(input: {
   topicStatement: string;
   /** Ranked coverage; added to the ranking request only when there is some. */
   coverage?: string[];
+  /** Channels the lookup already found: reused before Telegram is searched again. */
+  channels?: ChannelCandidate[];
   keywords: string[];
   limit?: number;
 }): Promise<SeedSuggestion> {
   const cfg = getConfig();
   const keywords = [...new Set(input.keywords.map((k) => k.trim()).filter((k) => k.length >= 2))].slice(0, 6);
   const byId = new Map<string, tg.TgChannel>();
+  const reused = new Set<string>();
+  for (const found of input.channels ?? []) {
+    reused.add(found.tgId);
+    byId.set(found.tgId, { ...found, about: found.about ?? null, entity: null });
+  }
   for (const keyword of keywords) {
     try {
       for (const ch of await tg.searchChannels(keyword, 15)) {
@@ -253,6 +387,7 @@ export async function suggestSeeds(input: {
   const describeBudget = Math.min(candidates.length, 14);
   for (let i = 0; i < describeBudget; i++) {
     const ch = candidates[i] as tg.TgChannel;
+    if (reused.has(ch.tgId)) continue; // a lookup channel: already described, nothing to resolve
     try {
       candidates[i] = await tg.describeChannel(ch);
     } catch {
