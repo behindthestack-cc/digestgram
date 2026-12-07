@@ -17,6 +17,7 @@ fs.writeFileSync(
 interface ChatCall {
   reasoningEffort?: string | null;
   user: string;
+  system?: string;
 }
 
 const calls: ChatCall[] = [];
@@ -24,8 +25,15 @@ vi.mock('../src/server/llm.js', () => ({
   chat: vi.fn(async (opts: ChatCall) => {
     calls.push(opts);
     const isBrief = opts.user.includes('"answers"');
+    const system = opts.system ?? '';
+    const round = '{"questions":[{"id":"cov","question":"q","kind":"text","recommended":"r","target":"brief.coverage"}]}';
+    const summary = '{"language":"en","topicStatement":"t","coverage":[],"sections":["a","b","c"],"filterRules":[],"sourceNote":"","keywords":["one"]}';
     return {
-      text: isBrief
+      text: system.includes('You interview someone')
+        ? round
+        : system.includes('finished interview')
+          ? summary
+          : isBrief
         ? '{"topicStatement":"t","exclusions":[],"keywords":["one"]}'
         : '{"questions":[{"id":"scope","question":"q","kind":"text"}],"keywords":["one"],"topicDraft":"d"}',
       model: 'mock',
@@ -38,7 +46,8 @@ vi.mock('../src/server/llm.js', () => ({
 const { globalEffort, plannerEffort, readGlobalSettings, writeGlobalSettings } = await import(
   '../src/server/appSettings.js'
 );
-const { buildBrief, generateQuestionnaire } = await import('../src/server/planner.js');
+const { buildBrief, generateQuestionnaire, lookupBubble } = await import('../src/server/planner.js');
+const { runInterviewRound } = await import('../src/server/interview.js');
 
 beforeEach(() => {
   calls.length = 0;
@@ -85,6 +94,14 @@ describe('planner effort', () => {
     await generateQuestionnaire('Channels about Laravel and PHP releases, packages and tooling.');
     await buildBrief({ description: 'd', answers: [{ question: 'q', answer: 'a' }], keywords: [] });
     expect(calls.map((c) => c.reasoningEffort)).toEqual(['high', 'high']);
+  });
+
+  it('sends high effort for the lookup, the round and the summary', async () => {
+    const lookup = { keywords: [], factSheet: '', sources: [], channels: [], searchCount: 0, costUsd: 0, warnings: [], model: 'mock' };
+    await lookupBubble('Channels about Laravel and PHP releases, packages and tooling.');
+    await runInterviewRound({ description: 'Channels about Laravel and PHP releases', lookup, rounds: [], action: 'next' });
+    await runInterviewRound({ description: 'Channels about Laravel and PHP releases', lookup, rounds: [], action: 'good_enough' });
+    expect(calls.map((c) => c.reasoningEffort)).toEqual(['high', 'high', 'high']);
   });
 
   it('follows the global setting when it changes', async () => {

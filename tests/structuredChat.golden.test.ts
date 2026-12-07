@@ -41,6 +41,7 @@ vi.mock('../src/server/telegram.js', () => {
 
 const { loadConfig } = await import('../src/server/config.js');
 const planner = await import('../src/server/planner.js');
+const interview = await import('../src/server/interview.js');
 const { filterWithLlm } = await import('../src/server/pipeline/llmFilter.js');
 const { writeDigest, normalizeDoc } = await import('../src/server/pipeline/writer.js');
 
@@ -85,6 +86,63 @@ suite(
     schemaBreak: JSON.stringify({ keywords: 'nope', factSheet: 7 }),
   }),
   () => planner.lookupBubble('A bubble of AI and machine learning news channels in Russian'),
+);
+
+// ------------------------------------------------------------------ round
+
+const roundDescription = 'A bubble of AI and machine learning news channels in Russian';
+const roundLookup = {
+  keywords: ['ai news', 'machine learning'],
+  factSheet: 'AI news channels cover model releases and research.',
+  sources: [],
+  channels: [{ tgId: '1', username: 'ai_hub', title: 'AI Hub', participants: 90000, verified: false, about: null, excerpts: ['A new model was released today.'] }],
+  searchCount: 0,
+  costUsd: 0,
+  warnings: [],
+  model: 'oracle/model-a',
+};
+const roundQuestion = (id: string, target: string, recommended: string) => ({ id, question: `Question ${id}?`, kind: 'text', recommended, target });
+
+suite(
+  'round',
+  matrix({
+    valid: JSON.stringify({
+      questions: [roundQuestion('lang', 'settings.language', 'en'), roundQuestion('cov', 'brief.coverage', 'releases; research')],
+    }),
+    schemaBreak: JSON.stringify({ questions: [{ id: 'depth', question: 'How deep?', recommended: '1', target: 'settings.depth' }] }),
+  }),
+  () => interview.runInterviewRound({ description: roundDescription, lookup: roundLookup, rounds: [], action: 'next' }),
+);
+
+// ------------------------------------------------------------------ summary
+
+suite(
+  'summary',
+  matrix({
+    valid: JSON.stringify({
+      language: 'en',
+      topicStatement: 'Releases and research in applied AI.',
+      coverage: ['Model releases', 'Research'],
+      sections: ['What happened', 'Research', 'Outlook'],
+      filterRules: ['Drop posts that are advertising.'],
+      sourceNote: 'The channels are independent analysts.',
+      keywords: ['ai news'],
+    }),
+    schemaBreak: JSON.stringify({ language: 'klingon', topicStatement: '', sections: [] }),
+  }),
+  () =>
+    interview.runInterviewRound({
+      description: roundDescription,
+      lookup: roundLookup,
+      rounds: [
+        {
+          questions: [roundQuestion('cov', 'brief.coverage', 'releases; research')],
+          answers: [{ questionId: 'cov', question: 'Question cov?', answer: 'releases; research', round: 1, how: 'recommended', target: 'brief.coverage' }],
+          note: 'No crypto.',
+        },
+      ],
+      action: 'good_enough',
+    }),
 );
 
 // ------------------------------------------------------------------ brief

@@ -5,6 +5,7 @@ import { getConfig, publicConfig } from './config.js';
 import * as db from './db.js';
 import { replay, subscribe } from './events.js';
 import { listModels, verifyKey } from './llm.js';
+import { InterviewRequestError, runInterviewRound } from './interview.js';
 import { buildBrief, generateQuestionnaire, lookupBubble, suggestSeeds } from './planner.js';
 import { cancelRun, startRun } from './pipeline/run.js';
 import { createProjectFrom, patchProject } from './projects.js';
@@ -12,7 +13,8 @@ import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } 
 import * as tg from './telegram.js';
 import { errorMessage } from './util.js';
 import { appVersion } from './version.js';
-import type { Id, SetupStatus } from '../shared/types.js';
+import type { RoundRequest } from '../shared/planner.js';
+import { QUESTION_TARGETS, type Id, type SetupStatus } from '../shared/types.js';
 
 function fail(reply: FastifyReply, err: unknown, status = 400) {
   const message = errorMessage(err);
@@ -234,6 +236,74 @@ export function buildApp(): FastifyInstance {
       return reply.send(await lookupBubble(parsed.data.description));
     } catch (err) {
       return fail(reply, err);
+    }
+  });
+
+  const RoundBody = z.object({
+    description: z.string().trim().min(10),
+    lookup: z.object({
+      keywords: z.array(z.string()).default([]),
+      factSheet: z.string().default(''),
+      sources: z.array(z.object({ url: z.string(), title: z.string(), content: z.string() })).default([]),
+      channels: z
+        .array(
+          z.object({
+            tgId: z.string(),
+            username: z.string().nullable(),
+            title: z.string(),
+            participants: z.number().nullable(),
+            verified: z.boolean().default(false),
+            about: z.string().nullable().optional(),
+            excerpts: z.array(z.string()).default([]),
+          }),
+        )
+        .default([]),
+      searchCount: z.number().default(0),
+      costUsd: z.number().default(0),
+      warnings: z.array(z.string()).default([]),
+      model: z.string().nullable().default(null),
+    }),
+    rounds: z
+      .array(
+        z.object({
+          questions: z.array(
+            z.object({
+              id: z.string(),
+              question: z.string(),
+              why: z.string().optional(),
+              kind: z.enum(['text', 'choice', 'multi']),
+              options: z.array(z.string()).optional(),
+              placeholder: z.string().optional(),
+              recommended: z.string().default(''),
+              target: z.enum(QUESTION_TARGETS),
+            }),
+          ),
+          answers: z.array(
+            z.object({
+              questionId: z.string(),
+              question: z.string(),
+              answer: z.string(),
+              round: z.number().optional(),
+              how: z.enum(['recommended', 'own', 'doesnt_matter']).optional(),
+              target: z.enum(QUESTION_TARGETS).optional(),
+            }),
+          ),
+          note: z.string().default(''),
+          correction: z.string().optional(),
+        }),
+      )
+      .max(8),
+    action: z.enum(['next', 'good_enough', 'correct']),
+    correction: z.string().optional(),
+  });
+
+  app.post('/api/planner/round', async (req, reply) => {
+    const parsed = RoundBody.safeParse(req.body);
+    if (!parsed.success) return fail(reply, 'Invalid interview request.');
+    try {
+      return reply.send(await runInterviewRound(parsed.data as RoundRequest));
+    } catch (err) {
+      return fail(reply, err, err instanceof InterviewRequestError ? 400 : 502);
     }
   });
 

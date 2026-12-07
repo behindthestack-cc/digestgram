@@ -1,0 +1,244 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+
+// The interview rounds and the interview summary through the HTTP API, gateway mocked (spec #38, #51).
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-round-'));
+const real = fs.readFileSync(path.join(process.cwd(), 'config', 'config.yaml'), 'utf8');
+process.env.CONFIG_PATH = path.join(tmp, 'config.yaml');
+fs.writeFileSync(
+  process.env.CONFIG_PATH,
+  real
+    .replace('./data/digestgram.sqlite', path.join(tmp, 'test.sqlite'))
+    .replace('./data/telegram.session', path.join(tmp, 'telegram.session')),
+);
+
+const chatMock = vi.fn();
+vi.mock('../src/server/llm.js', async (orig) => ({ ...(await orig<typeof import('../src/server/llm.js')>()), chat: chatMock }));
+
+const { buildApp } = await import('../src/server/api.js');
+const { loadConfig } = await import('../src/server/config.js');
+
+const reply = (text: string, costUsd = 0.02) => ({ text, model: 'planner/m', usage: { inputTokens: 10, outputTokens: 5, costUsd } });
+const q = (id: string, target: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  question: `Question ${id}?`,
+  kind: 'text',
+  recommended: `rec ${id}`,
+  target,
+  ...extra,
+});
+const roundJson = (questions: unknown[]) => JSON.stringify({ questions });
+const summaryJson = (extra: Record<string, unknown> = {}) =>
+  JSON.stringify({
+    language: 'ru',
+    topicStatement: 'Новости ИИ.',
+    coverage: ['Релизы моделей', 'Исследования'],
+    sections: ['Главное', 'Исследования', 'Прогноз'],
+    filterRules: ['Исключать посты, которые являются рекламой.'],
+    sourceNote: 'Каналы независимых аналитиков.',
+    keywords: ['ai news'],
+    ...extra,
+  });
+
+const description = 'Каналы про новости искусственного интеллекта и машинного обучения';
+const lookup = {
+  keywords: ['ai news'],
+  factSheet: 'Сводка.',
+  sources: [],
+  channels: [{ tgId: '1', username: 'hub', title: 'Hub', participants: 10, verified: false, about: null, excerpts: ['Вышла новая модель, и это важно для рынка.'] }],
+  searchCount: 2,
+  costUsd: 0.05,
+  warnings: [],
+  model: 'planner/m',
+};
+const answered = (round: number, questions: ReturnType<typeof q>[], how = 'recommended') => ({
+  questions,
+  answers: questions.map((x) => ({ questionId: x.id, question: x.question, answer: x.recommended, round, how, target: x.target })),
+  note: '',
+});
+
+describe('POST /api/planner/round', () => {
+  let app: FastifyInstance;
+  const post = (payload: unknown) => app.inject({ method: 'POST', url: '/api/planner/round', payload: payload as object });
+  const next = (rounds: unknown[] = [], extra: Record<string, unknown> = {}) => post({ description, lookup, rounds, action: 'next', ...extra });
+  const systemOf = (i: number) => chatMock.mock.calls[i]![0].system as string;
+  const userOf = (i: number) => chatMock.mock.calls[i]![0].user as string;
+
+  beforeAll(async () => {
+    loadConfig();
+    app = buildApp();
+    await app.ready();
+  });
+  afterAll(() => app.close());
+  beforeEach(() => chatMock.mockReset());
+
+  it('rejects a malformed request', async () => {
+    expect((await post({ description, lookup, rounds: [], action: 'sideways' })).statusCode).toBe(400);
+    expect((await post({ lookup, rounds: [], action: 'next' })).statusCode).toBe(400);
+  });
+
+  it('round 1: the digest language is first, recommended by the detector, at most five questions', async () => {
+    const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => q(id, 'brief.coverage'));
+    chatMock.mockResolvedValueOnce(reply(roundJson(six)));
+    const res = await next();
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body).toMatchObject({ done: false, round: 1, costUsd: 0.02 });
+    expect(body.questions).toHaveLength(5);
+    expect(body.questions[0]).toMatchObject({ target: 'settings.language', recommended: 'ru' });
+    for (const x of body.questions) {
+      expect(['text', 'choice', 'multi']).toContain(x.kind);
+      expect(typeof x.recommended).toBe('string');
+      expect(x.target).toBeTruthy();
+    }
+  });
+
+  it('round 1: keeps the model language question and overrides its recommendation with the detected one', async () => {
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('lang', 'settings.language', { recommended: 'en' }), q('cov', 'brief.coverage')])));
+    const body = (await next()).json();
+    expect(body.questions.map((x: { id: string }) => x.id)).toEqual(['lang', 'cov']);
+    expect(body.questions[0].recommended).toBe('ru');
+  });
+
+  it('uses the planner effort and states the planner rules', async () => {
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('cov', 'brief.coverage')])));
+    await next();
+    expect(chatMock.mock.calls[0]![0]).toMatchObject({ json: true, reasoningEffort: 'high' });
+    const sys = systemOf(0);
+    expect(sys).toMatch(/facts/i);
+    expect(sys).toMatch(/own answer/i);
+    expect(sys).toMatch(/doesnt_matter/);
+    expect(sys).toMatch(/note/i);
+    expect(sys).toMatch(/language of the description/i);
+    expect(sys).toMatch(/time window|lookback/i);
+    expect(sys).toMatch(/vague|mixed languages|more than five/i);
+  });
+
+  it('later rounds read the previous answers, how they were given and the round note', async () => {
+    const r1 = answered(1, [q('lang', 'settings.language'), q('cov', 'brief.coverage')]);
+    r1.answers[1] = { ...r1.answers[1]!, answer: 'моделі та чипи', how: 'own' };
+    r1.note = 'не про крипто';
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('x', 'brief.sections')])));
+    const body = (await next([r1])).json();
+    expect(body).toMatchObject({ done: false, round: 2 });
+    expect(userOf(0)).toContain('моделі та чипи');
+    expect(userOf(0)).toContain('"own"');
+    expect(userOf(0)).toContain('не про крипто');
+    // Only the first round asks for the language.
+    expect(body.questions[0].target).toBe('brief.sections');
+  });
+
+  it('one repair round on bad JSON, then an error response', async () => {
+    chatMock.mockResolvedValueOnce(reply('nope')).mockResolvedValueOnce(reply(roundJson([q('cov', 'brief.coverage')])));
+    expect((await next()).statusCode).toBe(200);
+    expect(chatMock).toHaveBeenCalledTimes(2);
+
+    chatMock.mockReset();
+    chatMock.mockResolvedValue(reply('still not json'));
+    const bad = await next();
+    expect(bad.statusCode).toBe(502);
+    expect(chatMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('a question with an unknown target is a schema failure', async () => {
+    chatMock.mockResolvedValue(reply(roundJson([q('d', 'settings.depth')])));
+    expect((await next()).statusCode).toBe(502);
+  });
+
+  it('after round 4 the endpoint returns done with the summary and asks no more questions', async () => {
+    const rounds = [1, 2, 3, 4].map((n) => answered(n, [q(`q${n}`, 'context')]));
+    chatMock.mockResolvedValueOnce(reply(summaryJson()));
+    const body = (await next(rounds)).json();
+    expect(chatMock).toHaveBeenCalledTimes(1);
+    expect(body).toMatchObject({ done: true, costUsd: 0.02 });
+    expect(body.summary).toMatchObject({
+      language: 'ru',
+      topicStatement: 'Новости ИИ.',
+      coverage: ['Релизы моделей', 'Исследования'],
+      sourceNote: 'Каналы независимых аналитиков.',
+      keywords: ['ai news'],
+    });
+    expect(body.summary.sections).toHaveLength(3);
+    expect(body.summary.filterRules).toEqual(['Исключать посты, которые являются рекламой.']);
+  });
+
+  it('summary: planner effort, coverage ranked and capped at five, written from the lookup', async () => {
+    const rounds = [answered(1, [q('lang', 'settings.language', { recommended: 'ru' })])];
+    chatMock.mockResolvedValueOnce(reply(summaryJson({ coverage: ['1', '2', '3', '4', '5', '6'] })));
+    const res = await post({ description, lookup, rounds, action: 'good_enough' });
+    expect(chatMock.mock.calls[0]![0]).toMatchObject({ json: true, reasoningEffort: 'high' });
+    expect(res.json().summary.coverage).toEqual(['1', '2', '3', '4', '5']);
+    expect(userOf(0)).toContain('Сводка.');
+    expect(userOf(0)).toContain('Hub');
+    expect(systemOf(0)).toContain('Исключать посты, которые');
+    expect(systemOf(0)).toMatch(/digest language/i);
+  });
+
+  it('good enough takes the open round recommendations as its answers', async () => {
+    const open = { questions: [q('cov', 'brief.coverage', { recommended: 'модели; чипы' })], answers: [], note: '' };
+    chatMock.mockResolvedValueOnce(reply(summaryJson()));
+    const body = (await post({ description, lookup, rounds: [open], action: 'good_enough' })).json();
+    expect(body.done).toBe(true);
+    expect(userOf(0)).toContain('модели; чипы');
+    expect(userOf(0)).toContain('"recommended"');
+  });
+
+  it('a summary needs three to five sections: fewer is repaired once', async () => {
+    chatMock
+      .mockResolvedValueOnce(reply(summaryJson({ sections: ['Одна'] })))
+      .mockResolvedValueOnce(reply(summaryJson()));
+    const body = (await post({ description, lookup, rounds: [], action: 'good_enough' })).json();
+    expect(chatMock).toHaveBeenCalledTimes(2);
+    expect(body.summary.sections).toHaveLength(3);
+  });
+
+  it('a summary language outside the table is a failure, built without the planner', async () => {
+    chatMock.mockResolvedValue(reply(summaryJson({ language: 'klingon' })));
+    const rounds = [answered(1, [q('cov', 'brief.coverage', { recommended: 'модели\nчипы' }), q('f', 'brief.filterRules', { recommended: 'реклама' })])];
+    const body = (await post({ description, lookup, rounds, action: 'good_enough' })).json();
+    expect(body.summary).toMatchObject({
+      topicStatement: description,
+      coverage: ['модели', 'чипы'],
+      filterRules: ['реклама'],
+      sections: [],
+      sourceNote: '',
+      language: 'ru',
+    });
+    expect(body.builtWithoutPlanner).toBe(true);
+  });
+
+  it('a correction round is allowed once, even after the cap', async () => {
+    const rounds = [1, 2, 3, 4].map((n) => answered(n, [q(`q${n}`, 'context')]));
+    chatMock.mockResolvedValueOnce(reply(summaryJson({ topicStatement: 'Исправлено.' })));
+    const res = await post({ description, lookup, rounds, action: 'correct', correction: 'Только чипы' });
+    expect(res.json()).toMatchObject({ done: true, summary: { topicStatement: 'Исправлено.' } });
+    expect(userOf(0)).toContain('Только чипы');
+    expect(chatMock.mock.calls[0]![0].reasoningEffort).toBe('high');
+
+    const again = await post({
+      description,
+      lookup,
+      rounds: [...rounds, { questions: [], answers: [], note: '', correction: 'Только чипы' }],
+      action: 'correct',
+      correction: 'Ещё раз',
+    });
+    expect(again.statusCode).toBe(400);
+    expect((await post({ description, lookup, rounds, action: 'correct' })).statusCode).toBe(400);
+  });
+
+  it('with the planner unreachable: one simple static round, then a summary built from the answers', async () => {
+    const offline = { ...lookup, model: null, channels: [] };
+    const first = (await post({ description, lookup: offline, rounds: [], action: 'next' })).json();
+    expect(chatMock).not.toHaveBeenCalled();
+    expect(first.questions.map((x: { target: string }) => x.target)).toEqual(['settings.language', 'brief.coverage', 'brief.filterRules']);
+    expect(first.questions[0].recommended).toBe('ru');
+    expect(first.costUsd).toBe(0);
+
+    const done = (await post({ description, lookup: offline, rounds: [answered(1, first.questions)], action: 'next' })).json();
+    expect(chatMock).not.toHaveBeenCalled();
+    expect(done).toMatchObject({ done: true, builtWithoutPlanner: true });
+  });
+});
