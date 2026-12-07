@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Search, Sparkles, X, Loader2, Star } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Search, Sparkles, X, Star } from 'lucide-react';
 import { api, paidCost, type SeedCandidate } from '../api';
 import { navigate, useApp } from '../App';
 import {
@@ -21,7 +21,7 @@ import { correctionRequest, correctionUsed, goodEnoughRound, recordCorrection, r
 import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord, SampleResponse } from '../../shared/planner';
 import { LanguageAndLookback } from '../SettingsStepFields';
 import { SamplePanel } from '../SamplePanel';
-import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy';
+import { EFFORT_OPTIONS, SETTINGS_INFO } from '../settingsCopy';
 import type {
   ChannelCandidate,
   ProjectSettings,
@@ -677,14 +677,5 @@ function ChannelRow({
         {channel.participants ? `${formatNumber(channel.participants)} subs` : ''}
       </span>
     </button>
-  );
-}
-
-export function Busy({ label }: { label: string }) {
-  return (
-    <span className="inline-flex items-center gap-2 text-[13px] text-muted">
-      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-      {label}
-    </span>
   );
 }

@@ -38,7 +38,7 @@ export function chooseOption(q: RoundQuestion, draft: AnswerDraft, option: strin
 }
 
 /** The own-answer field (or the prefilled text box) edited. */
-export function setOwnAnswer(_q: RoundQuestion, draft: AnswerDraft, own: string): AnswerDraft {
+export function setOwnAnswer(draft: AnswerDraft, own: string): AnswerDraft {
   return { ...draft, own, doesntMatter: false };
 }
 

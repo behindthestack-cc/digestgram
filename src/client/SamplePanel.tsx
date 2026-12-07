@@ -6,7 +6,7 @@ import type { SampleResponse } from '../shared/planner';
 /**
  * The settings step's sample paragraph: what the writer drafts from a few posts of the chosen
  * seeds, with its cost and "Regenerate". Regenerate stays disabled until the brief (or the
- * seeds, language or effort it was written from) is edited.
+ * seeds, language or effort it was written from) is edited, or the last sample failed.
  */
 export function SamplePanel({
   sample,

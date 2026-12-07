@@ -56,19 +56,19 @@ describe('interview answer recording', () => {
   });
 
   it('an own answer on a single-choice question replaces the chip', () => {
-    const d = setOwnAnswer(single, initialDraft(single), 'wry and short');
+    const d = setOwnAnswer(initialDraft(single), 'wry and short');
     expect(recordAnswer(single, d, 1)).toMatchObject({ answer: 'wry and short', how: 'own' });
   });
 
   it('picking another chip on a single-choice question replaces the first and drops an own answer', () => {
-    const own = setOwnAnswer(single, initialDraft(single), 'wry');
+    const own = setOwnAnswer(initialDraft(single), 'wry');
     const d = chooseOption(single, own, 'formal');
     expect(d.chips).toEqual(['formal']);
     expect(recordAnswer(single, d, 1)).toMatchObject({ answer: 'formal', how: 'own' });
   });
 
   it('an own answer on a multi-choice question adds to the chips', () => {
-    const d = setOwnAnswer(multi, initialDraft(multi), 'Latin America');
+    const d = setOwnAnswer(initialDraft(multi), 'Latin America');
     expect(recordAnswer(multi, d, 1)).toMatchObject({ answer: 'EU; US; Latin America', how: 'own' });
   });
 
@@ -78,28 +78,28 @@ describe('interview answer recording', () => {
   });
 
   it('a prefilled text box counts as an own answer once edited', () => {
-    const d = setOwnAnswer(text, initialDraft(text), 'ads\nmemes\njobs');
+    const d = setOwnAnswer(initialDraft(text), 'ads\nmemes\njobs');
     expect(recordAnswer(text, d, 1)).toMatchObject({ answer: 'ads\nmemes\njobs', how: 'own' });
   });
 
   it('a text box edited back to the recommendation is recommended again', () => {
-    const d = setOwnAnswer(text, setOwnAnswer(text, initialDraft(text), 'x'), 'ads\nmemes');
+    const d = setOwnAnswer(setOwnAnswer(initialDraft(text), 'x'), 'ads\nmemes');
     expect(recordAnswer(text, d, 1).how).toBe('recommended');
   });
 
   it("Doesn't matter takes the recommendation and is recorded as doesnt_matter", () => {
-    const edited = setOwnAnswer(single, initialDraft(single), 'wry');
+    const edited = setOwnAnswer(initialDraft(single), 'wry');
     const a = recordAnswer(single, doesntMatter(edited), 1);
     expect(a).toMatchObject({ answer: 'dry', how: 'doesnt_matter' });
   });
 
   it('editing after Doesn\'t matter makes it an own answer again', () => {
-    const d = setOwnAnswer(single, doesntMatter(initialDraft(single)), 'wry');
+    const d = setOwnAnswer(doesntMatter(initialDraft(single)), 'wry');
     expect(recordAnswer(single, d, 1)).toMatchObject({ answer: 'wry', how: 'own' });
   });
 
   it('records a round with its note', () => {
-    const r = recordRound([single, text], { tone: setOwnAnswer(single, initialDraft(single), 'wry') }, '  also no polls ', 3);
+    const r = recordRound([single, text], { tone: setOwnAnswer(initialDraft(single), 'wry') }, '  also no polls ', 3);
     expect(r.note).toBe('also no polls');
     expect(r.questions).toEqual([single, text]);
     expect(r.answers.map((a) => [a.questionId, a.how, a.round])).toEqual([
@@ -119,7 +119,7 @@ describe('interview answer recording', () => {
   });
 
   it('Good enough keeps the edits and the note of the open round', () => {
-    const drafts = { tone: chooseOption(single, initialDraft(single), 'lively'), rules: setOwnAnswer(text, initialDraft(text), 'only ads') };
+    const drafts = { tone: chooseOption(single, initialDraft(single), 'lively'), rules: setOwnAnswer(initialDraft(text), 'only ads') };
     const r = goodEnoughRound([single, multi, text], 2, drafts, ' watch the ECB ');
     expect(r.answers.map((a) => [a.answer, a.how])).toEqual([
       ['lively', 'own'],
@@ -143,7 +143,7 @@ describe('interview answer recording', () => {
   });
 
   it("takes \"Doesn't matter\" back, keeping the draft as it was", () => {
-    const d = setOwnAnswer(text, initialDraft(text), 'only ads');
+    const d = setOwnAnswer(initialDraft(text), 'only ads');
     const on = toggleDoesntMatter(d);
     expect(on.doesntMatter).toBe(true);
     const off = toggleDoesntMatter(on);

@@ -67,10 +67,9 @@ describe('Brief editor', () => {
   });
 
   it('has a Save button, a place for warnings and no re-interview action', () => {
-    const html = render(NEW_BRIEF, { warnings: ['Too many topics'] });
+    const html = render(NEW_BRIEF);
     expect(html).toContain('Save brief');
     expect(html).toContain('data-brief-warnings');
-    expect(html).toContain('Too many topics');
     expect(html).not.toMatch(/interview/i);
   });
 

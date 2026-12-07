@@ -5,7 +5,7 @@ import { LANGUAGES } from '../shared/languages';
 import { SETTINGS_INFO } from './settingsCopy';
 import { summaryBrief, chooseOption, initialDraft, setOwnAnswer, toggleDoesntMatter, type AnswerDraft } from '../shared/interviewAnswers';
 import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord } from '../shared/planner';
-import type { ProjectBrief, QuestionTarget } from '../shared/types';
+import type { QuestionTarget } from '../shared/types';
 import { checkBrief } from '../shared/briefCheck';
 import { BriefWarnings, Chips, TextList } from './BriefFields';
 
@@ -96,7 +96,7 @@ function QuestionBlock({
       {q.kind === 'text' ? (
         <Textarea
           value={draft.own}
-          onChange={(e) => onChange(setOwnAnswer(q, draft, e.target.value))}
+          onChange={(e) => onChange(setOwnAnswer(draft, e.target.value))}
           placeholder={q.placeholder ?? ''}
           aria-label={q.question}
           className="mt-1 min-h-[70px]"
@@ -116,7 +116,7 @@ function QuestionBlock({
           <Input
             className="mt-2 max-w-md"
             value={draft.own}
-            onChange={(e) => onChange(setOwnAnswer(q, draft, e.target.value))}
+            onChange={(e) => onChange(setOwnAnswer(draft, e.target.value))}
             placeholder={q.kind === 'multi' ? 'Add your own' : 'Or answer in your own words'}
             aria-label="Your own answer"
           />

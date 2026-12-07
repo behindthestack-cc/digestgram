@@ -30,6 +30,16 @@ const listFields = (label: string, items: string[] | undefined): Field[] =>
  * project's digest language setting; on "auto" the fields only need to agree with each other.
  */
 export function checkBrief(brief: ProjectBrief, languageSetting: string): string[] {
+  const { language, others } = runChecks(brief, languageSetting);
+  return [...language, ...others];
+}
+
+/** Only the language rule's warnings: what the digest language selects show beside themselves. */
+export function checkBriefLanguage(brief: ProjectBrief, languageSetting: string): string[] {
+  return runChecks(brief, languageSetting).language;
+}
+
+function runChecks(brief: ProjectBrief, languageSetting: string): { language: string[]; others: string[] } {
   // An unknown setting is treated like "auto".
   const language: LanguageCode | 'auto' = isLanguageCode(languageSetting) ? languageSetting : 'auto';
   const topicStatement = listFields('topic statement', brief.topicStatement ? [brief.topicStatement] : []);
@@ -39,6 +49,7 @@ export function checkBrief(brief: ProjectBrief, languageSetting: string): string
   const note = listFields('source note', brief.sourceNote ? [brief.sourceNote] : []);
   const keywords = listFields('keyword', brief.keywords);
   const prose = [...topicStatement, ...coverage, ...sections, ...rules, ...note];
+  const languageWarnings: string[] = [];
   const warnings: string[] = [];
 
   // 1. Language.
@@ -61,7 +72,7 @@ export function checkBrief(brief: ProjectBrief, languageSetting: string): string
   for (const { f, code } of detected) {
     if (code !== target) {
       const expected = language === 'auto' ? `the other fields (${entry.label})` : `the digest language (${entry.label})`;
-      warnings.push(`Language: the ${f.label} looks ${LANGUAGES[code].label}, unlike ${expected}.`);
+      languageWarnings.push(`Language: the ${f.label} looks ${LANGUAGES[code].label}, unlike ${expected}.`);
     }
   }
 
@@ -106,5 +117,5 @@ export function checkBrief(brief: ProjectBrief, languageSetting: string): string
     }
   }
 
-  return warnings;
+  return { language: languageWarnings, others: warnings };
 }

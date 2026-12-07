@@ -10,22 +10,19 @@ import { BriefWarnings, Chips, TextList } from './BriefFields';
  * The Project page's "Edit brief" mode. It edits the brief's fields and saves the whole brief
  * in the new shape (ADR 0001, ADR 0002): an old brief's exclusions become filter rules. The
  * description and the answers are shown read-only and collapsed. The brief check runs on the
- * brief as edited and its warnings show live; they never block saving. `warnings` adds extra
- * ones from the caller.
+ * brief as edited and its warnings show live; they never block saving.
  */
 export function BriefEditor({
   brief,
   onSave,
   onCancel,
   saving,
-  warnings = [],
   language = 'auto',
 }: {
   brief: ProjectBrief;
   onSave: (brief: ProjectBrief) => void;
   onCancel?: () => void;
   saving?: boolean;
-  warnings?: string[];
   /** The project's digest language, for the brief check. */
   language?: string;
 }) {
@@ -39,7 +36,7 @@ export function BriefEditor({
   const edited: ProjectBrief = { ...brief, topicStatement, sourceNote, coverage, sections, filterRules, keywords };
   // An old brief without sections keeps the config's sections: it gets no section count until sections are added.
   const checked = briefInNewShape({ ...edited, sections: brief.sections === undefined && sections.length === 0 ? undefined : sections });
-  const shown = [...checkBrief(checked, language), ...warnings];
+  const shown = checkBrief(checked, language);
   const save = () => onSave(briefToSave(edited));
 
   return (

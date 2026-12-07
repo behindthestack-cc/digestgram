@@ -13,7 +13,7 @@ export function briefInNewShape(brief: ProjectBrief): ProjectBrief {
 
 const cleaned = (items: string[]) => items.map((s) => s.trim()).filter(Boolean);
 
-/** What the Project page saves: the new shape, with blank list items (coverage, sections, filter rules, keywords) dropped. */
+/** What the Project page and the wizard save: the new shape, with blank list items (coverage, sections, filter rules, keywords) dropped. */
 export function briefToSave(brief: ProjectBrief): ProjectBrief {
   const b = briefInNewShape(brief);
   return {

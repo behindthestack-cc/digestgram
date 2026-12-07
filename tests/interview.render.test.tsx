@@ -108,7 +108,7 @@ describe('an open round', () => {
     expect(html).toContain('Next round');
   });
   it('shows an own answer in place of the chip and marks Doesn\'t matter as pressed', () => {
-    const own = setOwnAnswer(Q_LANG, initialDraft(Q_LANG), 'Swiss German');
+    const own = setOwnAnswer(initialDraft(Q_LANG), 'Swiss German');
     const html = openRound({ drafts: { language: own, regions: doesntMatter(initialDraft(Q_MULTI)) } });
     expect(html).toContain('value="Swiss German"');
     expect(html).not.toMatch(/aria-pressed="true"[^>]*>German</);
@@ -131,7 +131,7 @@ describe('a failed round', () => {
 
 describe('answered rounds', () => {
   it('collapse, keeping their answers and note readable', () => {
-    const rec = recordRound([Q_LANG, Q_TEXT], { language: setOwnAnswer(Q_LANG, initialDraft(Q_LANG), 'Swiss German') }, 'no polls', 1);
+    const rec = recordRound([Q_LANG, Q_TEXT], { language: setOwnAnswer(initialDraft(Q_LANG), 'Swiss German') }, 'no polls', 1);
     const html = renderToStaticMarkup(<AnsweredRounds rounds={[rec]} />);
     expect(html).toMatch(/<details(?![^>]*\sopen)/);
     expect(html).toContain('Round 1');
@@ -176,7 +176,8 @@ describe('a skipped interview', () => {
         onConfirm={noop}
       />,
     );
-    expect(html).toMatch(new RegExp(`<textarea[^>]*aria-label="Topic statement"[^>]*>${description}</textarea>|<textarea[^>]*>${description}</textarea>`));
+    // The description is the topic statement: scoped to that field, not to any textarea.
+    expect(html).toMatch(new RegExp(`<textarea[^>]*aria-label="Topic statement"[^>]*>${description}</textarea>`));
     expect(html).toContain('Add coverage topic');
     expect(html).not.toContain('aria-label="coverage topic 1"');
     expect(html).not.toContain('aria-label="section 1"');

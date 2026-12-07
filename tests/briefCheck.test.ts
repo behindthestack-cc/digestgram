@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkBrief } from '../src/shared/briefCheck.js';
+import { checkBrief, checkBriefLanguage } from '../src/shared/briefCheck.js';
 import type { ProjectBrief } from '../src/shared/types.js';
 
 const GOOD: ProjectBrief = {
@@ -87,6 +87,17 @@ describe('brief check', () => {
     ])('gives no language warning for a short %s topic', (language, topic) => {
       const brief = with_({ topicStatement: undefined, coverage: [topic], sections: undefined, filterRules: [], sourceNote: undefined });
       expect(checkBrief(brief, language).filter((w) => /^Language/.test(w))).toEqual([]);
+    });
+  });
+
+  describe('the language rule on its own', () => {
+    it('returns only the language warnings, which checkBrief also returns', () => {
+      const brief = with_({ sourceNote: 'La mayoría de los canales pertenecen a los propios bancos.', sections: ['A'] });
+      const only = checkBriefLanguage(brief, 'en');
+      expect(only).toHaveLength(1);
+      expect(only[0]).toMatch(/source note/);
+      expect(checkBrief(brief, 'en')).toEqual(expect.arrayContaining(only));
+      expect(checkBrief(brief, 'en').length).toBeGreaterThan(1);
     });
   });
 

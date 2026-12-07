@@ -36,7 +36,7 @@ export function coverageLine(fields: Pick<BriefFields, 'coverage'>): string {
   return fields.coverage.length ? `Covers: ${fields.coverage.join('; ')}` : '';
 }
 
-/** The coverage as the filter model reads it: ranked. Empty when there is none. */
+/** The coverage as the filter model, the writer and the sample read it: ranked. Empty when there is none. */
 export function rankedCoverageLine(fields: Pick<BriefFields, 'coverage'>): string {
   return fields.coverage.length
     ? `Coverage, most important first: ${fields.coverage.map((c, i) => `${i + 1}. ${c}`).join('; ')}`
