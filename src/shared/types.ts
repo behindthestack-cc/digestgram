@@ -60,7 +60,7 @@ export interface PublicConfig {
     temperature: number;
     /** Default reasoning effort for new projects (null = send nothing). */
     reasoningEffort: ReasoningEffort | null;
-    /** Effort for the planner's questionnaire and brief (null = send nothing). */
+    /** Effort for the planner's lookup, interview rounds and summary (null = send nothing). */
     plannerReasoningEffort: ReasoningEffort | null;
   };
   digest: {
@@ -151,15 +151,6 @@ export interface LlmVerdict {
 
 // ---------------------------------------------------------------- planner
 
-export interface QuestionnaireQuestion {
-  id: string;
-  question: string;
-  why: string;
-  kind: 'text' | 'choice' | 'multi';
-  options?: string[];
-  placeholder?: string;
-}
-
 /** How an interview answer was given. */
 export type AnswerHow = 'recommended' | 'own' | 'doesnt_matter';
 
@@ -231,7 +222,7 @@ export type EffortChoice = ReasoningEffort | 'none';
 export interface GlobalSettings {
   /** Effective default for every chat call without its own effort (filter, writer, seeds). */
   reasoningEffort: EffortChoice;
-  /** Effective effort for the planner's questionnaire and brief. */
+  /** Effective effort for the planner's lookup, interview rounds and summary. */
   plannerReasoningEffort: EffortChoice;
   /** Whether each value comes from the app (stored in SQLite) or from config/config.yaml. */
   source: { reasoningEffort: 'app' | 'yaml'; plannerReasoningEffort: 'app' | 'yaml' };

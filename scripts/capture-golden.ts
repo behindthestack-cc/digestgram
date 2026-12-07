@@ -1,4 +1,5 @@
 /**
+ * Runs the twelve golden suites (the files listed in the vitest call below) in capture mode.
  * Writes the golden oracle files in tests/golden/ (the expansion gate) and tests/golden/digest-corpus/
  * (digest corpus selection) and tests/golden/digest-corpus-run/ (its run stats and events) by running the golden tests in capture mode.
  *
@@ -6,8 +7,8 @@
  *
  * and tests/golden/run-ledger/ (the run row phase by phase, cancel requests, failures)
  * and tests/golden/walk/ (the walk's Telegram call log, posts, verdicts and edges)
- * and tests/golden/structured-chat/ (the five structured chat call sites: requests, results and console lines per upstream reply)
- * and tests/golden/real-projects/ (Jev's request, the filter prompts, the gateway request bodies and the writer prompts for the two real local projects, and the writer's system prompt per digest language).
+ * and tests/golden/structured-chat/ (the structured chat call sites: requests, results and console lines per upstream reply)
+ * and tests/golden/real-projects/ (Jev's request, the filter prompts, the gateway request bodies and the writer prompts for the two real local projects, the `*.new-shape.json` goldens of the brief-routed input and prompts, and the writer's system prompt per digest language).
  *
  * Run it only on purpose, against code whose behaviour is the one to pin. `npm test` and CI
  * never set CAPTURE_GOLDEN.

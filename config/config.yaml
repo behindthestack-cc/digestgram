@@ -110,7 +110,7 @@ llm:
   # reasoning and return an empty answer unless the effort is capped. "low" keeps the
   # reasoning short and leaves the budget for the digest itself. null = send nothing.
   reasoningEffort: low
-  # The planner's questionnaire and brief shape every later stage, so they think harder.
+  # The planner's lookup, interview rounds and summary shape every later stage, so they think harder.
   # Both can be changed at runtime under Settings in the app (stored in SQLite, and
   # overriding the values here without rewriting this file).
   plannerReasoningEffort: high
