@@ -221,7 +221,10 @@ suite(
 // The summary's fallback: the planner breaks, the summary is built from the answers (all coverage kept).
 suite(
   'summary-fallback',
-  matrix({ valid: '', schemaBreak: JSON.stringify({ language: 'klingon', topicStatement: '', sections: [] }) }).filter((c) => ['schema-break', 'http-400'].includes(c.name)),
+  [
+    { name: 'schema-break', replies: [answer(JSON.stringify({ language: 'klingon', topicStatement: '', sections: [] }))] },
+    { name: 'http-400', replies: [httpError(400, 'bad request from oracle')] },
+  ],
   () =>
     interview.runInterviewRound({
       description: roundDescription,

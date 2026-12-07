@@ -4,6 +4,8 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/server/api.js';
+import { initialDraft, recordRound, setOwnAnswer, wizardBrief } from '../src/shared/interviewAnswers.js';
+import type { InterviewSummary, RoundQuestion } from '../src/shared/planner.js';
 
 // The wizard's create: a project is created with the brief in the new shape (answers with round,
 // how and target, and the round notes). buildApp() and app.inject on a throwaway database and config.
@@ -18,21 +20,25 @@ fs.writeFileSync(
     .replace('./data/telegram.session', path.join(tmp, 'telegram.session')),
 );
 
-const BRIEF = {
-  description: 'Deutsche Kanäle über Zahlungen und Fintech.',
-  answers: [
-    { questionId: 'language', question: 'Which language?', answer: 'de', round: 1, how: 'recommended', target: 'settings.language' },
-    { questionId: 'topics', question: 'Which topics?', answer: 'Zahlungen\nRegulierung', round: 1, how: 'own', target: 'brief.coverage' },
-    { questionId: 'rules', question: 'What to drop?', answer: 'ads', round: 2, how: 'doesnt_matter', target: 'brief.filterRules' },
-  ],
-  keywords: ['fintech', 'zahlungen'],
+// The brief the wizard builds from an edited summary, the answers of two rounds and their notes.
+const QUESTIONS: RoundQuestion[] = [
+  { id: 'language', question: 'Which language?', kind: 'choice', options: ['de', 'en'], recommended: 'de', target: 'settings.language' },
+  { id: 'topics', question: 'Which topics?', kind: 'text', recommended: 'Zahlungen', target: 'brief.coverage' },
+];
+const ROUNDS = [
+  recordRound(QUESTIONS, { topics: setOwnAnswer(QUESTIONS[1]!, initialDraft(QUESTIONS[1]!), 'Zahlungen\nRegulierung') }, 'Fokus auf die Schweiz', 1),
+  recordRound([QUESTIONS[0]!], {}, '', 2),
+];
+const SUMMARY: InterviewSummary = {
+  language: 'de',
   topicStatement: 'Fintech-Nachrichten aus dem DACH-Raum.',
-  coverage: ['Zahlungen', 'Regulierung'],
+  coverage: ['Zahlungen', 'Regulierung', ''],
   sections: ['Zahlungen', 'Regulierung', 'Finanzierung'],
   filterRules: ['Beiträge verwerfen, die Kurse bewerben'],
   sourceNote: 'Meist Branchenkanäle.',
-  roundNotes: ['Fokus auf die Schweiz'],
+  keywords: ['fintech', 'zahlungen'],
 };
+const BRIEF = wizardBrief(SUMMARY, 'Deutsche Kanäle über Zahlungen und Fintech.', ROUNDS);
 const SETTINGS = {
   depth: 1,
   lookbackHours: 168,
@@ -63,6 +69,13 @@ describe('POST /api/projects from the wizard', () => {
     const got = await app.inject({ method: 'GET', url: `/api/projects/${res.json().project.id}` });
     const { brief, settings } = got.json().project;
     expect(brief).toEqual(BRIEF);
+    expect(brief.coverage).toEqual(['Zahlungen', 'Regulierung']);
+    expect(brief.roundNotes).toEqual(['Fokus auf die Schweiz']);
+    expect(brief.answers.map((a: { round: number; how: string; target: string }) => [a.round, a.how, a.target])).toEqual([
+      [1, 'recommended', 'settings.language'],
+      [1, 'own', 'brief.coverage'],
+      [2, 'recommended', 'settings.language'],
+    ]);
     expect(brief).not.toHaveProperty('exclusions');
     expect(settings.language).toBe('de');
     expect(settings.lookbackHours).toBe(168);
