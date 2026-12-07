@@ -160,12 +160,45 @@ export interface QuestionnaireQuestion {
   placeholder?: string;
 }
 
+/** How an interview answer was given. */
+export type AnswerHow = 'recommended' | 'own' | 'doesnt_matter';
+
+/** The setting or brief field an interview question's answer fills. */
+export const QUESTION_TARGETS = [
+  'settings.language',
+  'brief.coverage',
+  'brief.filterRules',
+  'brief.sections',
+  'brief.topic',
+  'context',
+] as const;
+export type QuestionTarget = (typeof QUESTION_TARGETS)[number];
+
+export interface BriefAnswer {
+  questionId: string;
+  question: string;
+  answer: string;
+  /** The interview round the answer was given in. */
+  round?: number;
+  how?: AnswerHow;
+  target?: QuestionTarget;
+}
+
 export interface ProjectBrief {
   description: string;
-  answers: { questionId: string; question: string; answer: string }[];
+  answers: BriefAnswer[];
   keywords: string[];
+  /** One sentence, in the digest language. */
   topicStatement: string;
-  exclusions: string[];
+  /** Ranked, most important first, at most five. */
+  coverage?: string[];
+  sections?: string[];
+  /** "Drop posts that ..." rules. */
+  filterRules?: string[];
+  sourceNote?: string;
+  roundNotes?: string[];
+  /** Legacy key: read as the filter rules when `filterRules` is absent. */
+  exclusions?: string[];
 }
 
 export interface Seed {
