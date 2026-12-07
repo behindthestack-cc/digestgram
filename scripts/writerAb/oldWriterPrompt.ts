@@ -112,3 +112,21 @@ export function oldWriterPrompts(input: OldWriterInput): { system: string; user:
   input.posts.forEach((p, i) => ids.set(p.key, `q${i}`));
   return { system: oldSystemPrompt(oldResolveLanguage(input)), user: oldUserPrompt(input, ids) };
 }
+
+/**
+ * The old topic/exclusions pair, frozen: what `topicForProject` (src/server/pipeline/jev.ts) returned at
+ * a8112c2 and fed to the old writer prompt. #56 (T14) uses it to feed the old prompt after the live
+ * helper changes.
+ */
+export function oldTopicPair(project: {
+  name: string;
+  brief: { topicStatement?: string; description?: string; exclusions?: string[] };
+}): { topic: string; exclusions: string } {
+  return {
+    topic:
+      project.brief.topicStatement?.trim() ||
+      project.brief.description?.trim() ||
+      `Posts from the Telegram bubble "${project.name}"`,
+    exclusions: (project.brief.exclusions ?? []).filter(Boolean).join('; '),
+  };
+}

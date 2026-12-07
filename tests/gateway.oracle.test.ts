@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import './helpers/t0Oracle.js';
+import { expectGoldenText } from './helpers/realProjectsOracle.js';
 
 /**
  * The gateway oracle (spec #38, ticket #39): the exact bytes of the request bodies chat and
@@ -39,12 +39,12 @@ afterEach(() => {
 it('chat sends this exact body', async () => {
   await chat({ model: 'oracle/model-a', system: 'You are an oracle.', user: 'Say hi.', temperature: 0.3, maxTokens: 500, reasoningEffort: 'low' });
   expect(sent).toHaveLength(1);
-  await expect(sent[0] + '\n').toMatchFileSnapshot('./golden/t0/gateway-chat-body.json');
+  expectGoldenText('gateway-chat-body.json', sent[0] + '\n');
 });
 
 it('chat with only a user message and the config defaults sends this exact body', async () => {
   await chat({ model: 'oracle/model-a', user: 'Say hi.' });
-  await expect(sent[0] + '\n').toMatchFileSnapshot('./golden/t0/gateway-chat-minimal-body.json');
+  expectGoldenText('gateway-chat-minimal-body.json', sent[0] + '\n');
 });
 
 it('chatJson sends this exact body', async () => {
@@ -53,5 +53,5 @@ it('chatJson sends this exact body', async () => {
     z.object({ ok: z.boolean() }),
   );
   expect(sent).toHaveLength(1);
-  await expect(sent[0] + '\n').toMatchFileSnapshot('./golden/t0/gateway-chatjson-body.json');
+  expectGoldenText('gateway-chatjson-body.json', sent[0] + '\n');
 });

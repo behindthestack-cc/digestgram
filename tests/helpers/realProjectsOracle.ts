@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { expect } from 'vitest';
 import type { Project } from '../../src/shared/types.js';
 
 /**
- * Shared machinery of the T0 oracles (spec #38, ticket #39): a throwaway config and database,
+ * Shared machinery of the real-projects oracles (spec #38, ticket #39): a throwaway config and database,
  * the two real local projects loaded from their committed rows, and the fixed posts and window
  * every oracle uses. Importing this file points CONFIG_PATH at the throwaway config.
  */
@@ -88,4 +89,28 @@ export function writerPosts(texts: string[]) {
     gist: `Gist of post ${i + 1}`,
     text,
   }));
+}
+
+// ------------------------------------------------------------------ golden files
+
+const GOLDEN_DIR = path.join(process.cwd(), 'tests', 'golden', 'real-projects');
+const CAPTURE = process.env.CAPTURE_GOLDEN === '1';
+
+export const asJson = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
+
+/**
+ * Compares `text` byte for byte with tests/golden/real-projects/<name>. Written only under
+ * CAPTURE_GOLDEN=1 (scripts/capture-golden.ts); without it a missing golden file fails.
+ */
+export function expectGoldenText(name: string, text: string): void {
+  const goldenFile = path.join(GOLDEN_DIR, name);
+  if (CAPTURE) {
+    fs.mkdirSync(GOLDEN_DIR, { recursive: true });
+    fs.writeFileSync(goldenFile, text);
+    return;
+  }
+  if (!fs.existsSync(goldenFile)) {
+    throw new Error(`Golden file missing: ${goldenFile}. Capture it with scripts/capture-golden.ts.`);
+  }
+  expect(text).toBe(fs.readFileSync(goldenFile, 'utf8'));
 }
