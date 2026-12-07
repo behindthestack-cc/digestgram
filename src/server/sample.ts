@@ -5,7 +5,7 @@ import { truncate } from './util.js';
 import * as tg from './telegram.js';
 import type { NewPost } from './db.js';
 import { Prefilter } from './pipeline/prefilter.js';
-import { topicForProject } from './pipeline/brief.js';
+import { rankedCoverageLine, topicForProject } from './pipeline/brief.js';
 import { ProofreadUnusable, proofreadDigest } from './pipeline/proofread.js';
 import { resolveLanguage, sampleSystemPrompt } from './pipeline/writer.js';
 import type { DigestDoc } from '../shared/types.js';
@@ -22,7 +22,6 @@ export const SAMPLE_POSTS_PER_SEED = 20;
 export const SAMPLE_POSTS = 5;
 
 interface SamplePost {
-  seed: number;
   channel: string;
   post: NewPost;
 }
@@ -34,6 +33,16 @@ export function chooseSamplePosts(perSeed: SamplePost[][], count = SAMPLE_POSTS)
   const tops = sorted.flatMap((posts) => posts.slice(0, 1)).sort(byViews);
   const rest = sorted.flatMap((posts) => posts.slice(1)).sort(byViews);
   return [...tops, ...rest].slice(0, count);
+}
+
+/** The sample failed after the model answered: the answer was paid for, so its cost travels with the error. */
+export class SampleFailed extends Error {
+  constructor(
+    message: string,
+    readonly costUsd: number,
+  ) {
+    super(message);
+  }
 }
 
 const SampleSchema = z.object({ paragraph: z.string().trim().min(10) });
@@ -57,7 +66,7 @@ export async function writeSample(input: SampleRequest): Promise<SampleResponse>
   // One prefilter for all seeds, as in a run, so duplicates across the seeds drop too.
   const prefilter = new Prefilter();
   const perSeed: SamplePost[][] = [];
-  for (const [seed, s] of input.seeds.entries()) {
+  for (const s of input.seeds) {
     if (!s.username) continue;
     try {
       const ch = await tg.resolveChannel(s.username);
@@ -66,7 +75,7 @@ export async function writeSample(input: SampleRequest): Promise<SampleResponse>
         prefilter
           .apply(posts)
           .filter((r) => r.verdict.keep)
-          .map((r) => ({ seed, channel: ch.title, post: r.post })),
+          .map((r) => ({ channel: ch.title, post: r.post })),
       );
     } catch (err) {
       console.warn(`[planner] sample read of @${s.username} failed:`, (err as Error).message);
@@ -86,7 +95,7 @@ export async function writeSample(input: SampleRequest): Promise<SampleResponse>
   }));
   const user = [
     `What the reader wants: ${fields.topicStatement}`,
-    fields.coverage.length ? `Coverage, most important first: ${fields.coverage.map((c, i) => `${i + 1}. ${c}`).join('; ')}` : '',
+    rankedCoverageLine(fields),
     fields.sourceNote ? `Source note: ${fields.sourceNote}` : '',
     fields.sections.length ? `The digest is organised under these sections: ${fields.sections.join(' | ')}` : '',
   ]
@@ -115,7 +124,7 @@ export async function writeSample(input: SampleRequest): Promise<SampleResponse>
       },
     },
   );
-  if (!res.ok) throw new Error('The writer model did not return a sample paragraph.');
+  if (!res.ok) throw new SampleFailed('The writer model did not return a sample paragraph.', res.usage.costUsd);
   let paragraph = res.data.paragraph;
   let costUsd = res.usage.costUsd;
 

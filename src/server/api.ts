@@ -7,7 +7,7 @@ import { replay, subscribe } from './events.js';
 import { listModels, verifyKey } from './llm.js';
 import { InterviewRequestError, runInterviewRound, EditedSummarySchema } from './interview.js';
 import { lookupBubble, suggestSeeds } from './planner.js';
-import { writeSample } from './sample.js';
+import { SampleFailed, writeSample } from './sample.js';
 import { cancelRun, startRun } from './pipeline/run.js';
 import { createProjectFrom, patchProject } from './projects.js';
 import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } from './secrets.js';
@@ -333,6 +333,7 @@ export function buildApp(): FastifyInstance {
     try {
       return reply.send(await writeSample({ ...parsed.data, brief: { answers: [], keywords: [], ...parsed.data.brief } }));
     } catch (err) {
+      if (err instanceof SampleFailed) return reply.code(502).send({ error: err.message, costUsd: err.costUsd });
       return fail(reply, err, 502);
     }
   });

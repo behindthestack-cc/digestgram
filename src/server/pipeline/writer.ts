@@ -193,7 +193,7 @@ export function resolveLanguage(input: Pick<WriterInput, 'language'> & { posts: 
 
 /**
  * The writer's hard rules, shared by the digest and the sample paragraph. The rules about
- * the digest's shape (quotes, length budget, repeated facts) are left out of the sample.
+ * the digest's shape (coverage of 5-7 stories, quotes, length budget, repeated facts) are left out of the sample.
  */
 export function writerRules(language: LanguageCode, forDigest = true): string[] {
   return [
@@ -202,7 +202,9 @@ export function writerRules(language: LanguageCode, forDigest = true): string[] 
     '- One fact per sentence, under ~25 words, at most two numbers per sentence.',
     '- Use plain words. No stock phrases or filler openers (such as the dominant event of the week, gained relevance, to put this in context).',
     '- Never reuse the wording of the brief (what the reader wants, coverage or source note); say it in your own words. The digest must never adopt the stance of the sources: report what a channel claims as its claim, not as fact.',
-    '- Cover the 5-7 most important stories rather than cramming everything in. Choose them by the importance of their posts and the number of channels carrying them.',
+    ...(forDigest ? [
+      '- Cover the 5-7 most important stories rather than cramming everything in. Choose them by the importance of their posts and the number of channels carrying them.',
+    ] : []),
     ...(forDigest ? ['- Quote only with the `quote` block and set `postId` to the id of the post you quote.'] : []),
     `- ${LANGUAGES[language].instructionSentence}`,
     ...(forDigest

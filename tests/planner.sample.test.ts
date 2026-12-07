@@ -146,6 +146,15 @@ describe('POST /api/planner/sample', () => {
     expect(chatMock.mock.calls[1]![0].reasoningEffort).toBe('high');
   });
 
+  it('leaves the digest-only rules out of the sample prompt', async () => {
+    chatMock.mockResolvedValueOnce(writerReply('The budget rose today.')).mockResolvedValueOnce(proofReply('The budget rose today.'));
+    await post();
+    const system: string = chatMock.mock.calls[0]![0].system;
+    expect(system).not.toContain('Cover the 5-7');
+    expect(system).not.toContain('length budget');
+    expect(system).toMatch(/exactly one paragraph/);
+  });
+
   it('skips the proofreading pass when llm.proofread is off', async () => {
     getConfig().llm.proofread = false;
     chatMock.mockResolvedValueOnce(writerReply('Teh budget rose.'));
@@ -193,6 +202,7 @@ describe('POST /api/planner/sample', () => {
     const res = await post();
     expect(res.statusCode).toBe(502);
     expect(res.json().error).toMatch(/sample paragraph/);
+    expect(res.json().costUsd).toBeCloseTo(0.02, 6); // both answers were paid for
     expect(chatMock).toHaveBeenCalledTimes(2);
   });
 

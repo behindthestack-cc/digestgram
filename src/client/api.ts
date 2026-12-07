@@ -39,7 +39,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const message = (data as { error?: string }).error ?? `Request failed (${res.status})`;
-    throw new Error(message);
+    // What a failed call still cost (the sample's writer answer, paid for but unusable) travels on the error.
+    throw Object.assign(new Error(message), { costUsd: (data as { costUsd?: number }).costUsd });
   }
   return data as T;
 }

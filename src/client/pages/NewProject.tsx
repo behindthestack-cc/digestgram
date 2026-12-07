@@ -262,8 +262,10 @@ export function NewProjectPage() {
       setSampleKey(key);
       setSpendUsd((v) => v + res.costUsd);
     } catch (err) {
+      // Nothing shown matches the brief now; Regenerate stays enabled, and a paid answer still counts.
+      setSample(null);
       setSampleError((err as Error).message);
-      setSampleKey(key);
+      setSpendUsd((v) => v + ((err as { costUsd?: number }).costUsd ?? 0));
     } finally {
       setSampleLoading(false);
     }
