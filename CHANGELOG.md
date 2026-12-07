@@ -13,7 +13,7 @@ Spec: [#38](https://github.com/behindthestack-cc/digestgram/issues/38), digest q
 ### Added
 
 - The new-project wizard runs a multi-round interview: a lookup first (web search through OpenRouter with Exa, then the three largest Telegram channels the keywords find, with its cost), then rounds of up to five questions, each with a recommended answer, an own answer and "Doesn't matter", a round note and "Good enough" from round 1, at most four rounds, ending in an editable summary with a one-time "Not quite" correction. The questions are asked in the description's language.
-- The brief is now fields written in the digest language: topic statement, coverage (at most five topics, ranked), three to five sections, filter rules ("Drop posts that ...") and a source note. A brief check warns about mixed languages, too many topics, vague words, writing instructions and time spans, and never blocks saving.
+- The brief is now fields written in the digest language: topic statement, coverage (at most five topics, ranked), three to five sections, filter rules ("Drop posts that ...") and a source note. A brief check warns about fields not in the digest language, too many topics, a section count outside three to five, filter rules that do not start with "Drop posts that ...", vague words, writing instructions and time spans, and never blocks saving.
 - A sample paragraph, written from a few posts of the chosen seeds before the project is saved, with Regenerate and its cost.
 - A cheap proofreading pass after the writer, guarded so it cannot change numbers, links or post ids, with config keys `llm.proofread` and `llm.proofreadModel`.
 - The config key `llm.plannerWebSearch` switches the lookup's web search off.
@@ -25,14 +25,15 @@ Spec: [#38](https://github.com/behindthestack-cc/digestgram/issues/38), digest q
 ### Changed
 
 - The writer follows explicit rules: facts stated directly with a source named only for an allegation, a contested claim or an exclusive, one fact per sentence, a native journalist's register, the 5-7 most important stories. It no longer sees the description, the interview answers or the filter rules, only the topic statement, coverage, sections and source note.
-- New projects start with a 7-day lookback (`crawl.lookbackHours` is 168); existing projects keep theirs. The Project page's lookback select shows a stored value outside the list instead of replacing it.
+- New projects start with a 7-day lookback (`crawl.lookbackHours` is 168); existing projects keep theirs.
 - Reasoning effort `llm.plannerReasoningEffort` now applies to the lookup, the interview rounds and the summary.
-- The writer is told the digest language as a sentence written in that language, and "auto" detects the language of the first 20 posts of the writer selection, so a Spanish, Portuguese or Ukrainian bubble is no longer written in English or Russian.
+- The writer is told the digest language as a sentence written in that language, and "auto" detects the language of the first 20 posts of the writer selection.
 - The new-project wizard's lookback select takes its options from the same list as Run now and the Project page.
 - The old one-shot interview is removed: `POST /api/planner/questionnaire` and `POST /api/planner/brief`, with their client calls. This is not breaking: old projects, settings and a `config.yaml` without the new keys load and run with no manual step.
 
 ### Fixed
 
+- The Project page's lookback select shows a stored lookback outside its list instead of showing 24 hours.
 - Auto language detection: the writer is no longer given English or Russian for a Spanish, German, French, Italian, Portuguese, Polish, Dutch, Turkish or Ukrainian bubble; it recognises all eleven languages.
 - A stored digest language outside the language table is treated as auto instead of being passed on as is.
 
