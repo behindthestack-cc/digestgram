@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   chooseOption,
+  correctionUsed,
+  recordCorrection,
+  seedCoverage,
+  wizardBrief,
   correctionRequest,
   toggleDoesntMatter,
   doesntMatter,
@@ -152,5 +156,34 @@ describe('interview answer recording', () => {
     const lookup = { keywords: [], factSheet: '', sources: [], channels: [], searchCount: 0, costUsd: 0, warnings: [], model: null };
     const req = correctionRequest('desc', lookup, [], edited, 'more about banks');
     expect(req).toEqual({ description: 'desc', lookup, rounds: [], action: 'correct', correction: 'more about banks', summary: edited });
+  });
+
+  it('builds the create brief from the summary, the answers and the round notes, dropping blanks', () => {
+    const summary = { ...skippedSummary('Deutsche Kanäle über Zahlungen und Fintech.'), coverage: ['Zahlungen', ' '], sections: ['A', 'B', 'C'], filterRules: ['Drop posts that sell courses', ''], keywords: ['fintech', ''], sourceNote: 'Note.' };
+    const r1 = recordRound([single, text], {}, ' focus on CH ', 1);
+    const r2 = recordRound([multi], {}, '', 2);
+    expect(wizardBrief(summary, 'my description', [r1, r2, recordCorrection('x')])).toEqual({
+      description: 'my description',
+      answers: [...r1.answers, ...r2.answers],
+      keywords: ['fintech'],
+      topicStatement: summary.topicStatement,
+      coverage: ['Zahlungen'],
+      sections: ['A', 'B', 'C'],
+      filterRules: ['Drop posts that sell courses'],
+      sourceNote: 'Note.',
+      roundNotes: ['focus on CH'],
+    });
+  });
+
+  it('records the used correction in the rounds, so a second one is known to be used', () => {
+    const r1 = recordRound([single], {}, '', 1);
+    expect(correctionUsed([r1])).toBe(false);
+    const rounds = [r1, recordCorrection('more banks')];
+    expect(rounds[1]).toEqual({ questions: [], answers: [], note: '', correction: 'more banks' });
+    expect(correctionUsed(rounds)).toBe(true);
+  });
+
+  it('seeds are ranked on non-blank coverage only', () => {
+    expect(seedCoverage({ ...skippedSummary('x'), coverage: ['Rates', '', '  Inflation '] })).toEqual(['Rates', 'Inflation']);
   });
 });

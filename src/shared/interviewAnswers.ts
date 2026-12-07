@@ -1,6 +1,7 @@
+import { briefToSave } from './brief.js';
 import { detectLanguage } from './languages.js';
 import type { InterviewSummary, LookupResult, RoundQuestion, RoundRecord, RoundRequest } from './planner.js';
-import type { InterviewAnswer } from './types.js';
+import type { InterviewAnswer, ProjectBrief } from './types.js';
 
 /**
  * Recording of interview answers: a pure module, so the wizard's UI only holds drafts and asks
@@ -126,3 +127,39 @@ export function correctionRequest(
 ): RoundRequest {
   return { description, lookup, rounds, action: 'correct', correction, summary };
 }
+
+/** The summary as a brief, without the description and the answers: what the brief check, the sample and the create body start from. */
+export function summaryBrief(s: InterviewSummary): ProjectBrief {
+  return {
+    description: '',
+    answers: [],
+    keywords: s.keywords,
+    topicStatement: s.topicStatement,
+    coverage: s.coverage,
+    sections: s.sections,
+    filterRules: s.filterRules,
+    sourceNote: s.sourceNote,
+  };
+}
+
+/** The create body's brief: the edited summary with the description, every answer and the round notes, blanks dropped. */
+export function wizardBrief(summary: InterviewSummary, description: string, rounds: RoundRecord[]): ProjectBrief {
+  return briefToSave({
+    ...summaryBrief(summary),
+    description,
+    answers: rounds.flatMap((r) => r.answers),
+    roundNotes: rounds.map((r) => r.note.trim()).filter(Boolean),
+  });
+}
+
+/** The ranked coverage the seed ranking gets: no blank rows. */
+export function seedCoverage(summary: InterviewSummary): string[] {
+  return summary.coverage.map((t) => t.trim()).filter(Boolean);
+}
+
+/** The mark that the one correction round was used (the endpoint is stateless and refuses a second one). */
+export function recordCorrection(correction: string): RoundRecord {
+  return { questions: [], answers: [], note: '', correction };
+}
+
+export const correctionUsed = (rounds: RoundRecord[]): boolean => rounds.some((r) => r.correction !== undefined);
