@@ -200,8 +200,8 @@ export function systemPrompt(language: LanguageCode): string {
     "- State facts directly. Name a source in the text only for an allegation, a contested claim or one outlet's exclusive, at most once per paragraph, and never chained (no \"X, citing Y, said Z reported\").",
     '- One fact per sentence, under ~25 words, at most two numbers per sentence.',
     '- Use plain words. No stock phrases or filler openers (such as the dominant event of the week, gained relevance, to put this in context).',
-    '- Never reuse the wording of the brief (the topic, coverage or source note); say it in your own words. The digest must never adopt the stance of the sources: report what a channel claims as its claim, not as fact.',
-    '- Cover the 5-7 most important stories rather than cramming everything in. Choose them by the importance of their posts and the number of channels carrying them. Coverage rank breaks ties and sets the order. A story outside coverage gets in only when it dominates the window.',
+    '- Never reuse the wording of the brief (what the reader wants, coverage or source note); say it in your own words. The digest must never adopt the stance of the sources: report what a channel claims as its claim, not as fact.',
+    '- Cover the 5-7 most important stories rather than cramming everything in. Choose them by the importance of their posts and the number of channels carrying them.',
     '- Quote only with the `quote` block and set `postId` to the id of the post you quote.',
     `- ${LANGUAGES[language].instructionSentence}`,
     '- Stay within a length budget: the whole digest is at most ~900 words. At most 5 blocks per section, paragraphs of 2-4 sentences, one line per bullet or numbered item, at most 5 entries in `notable`.',
@@ -247,7 +247,7 @@ export function userPrompt(input: WriterInput, ids: Map<string, string>): string
     `Bubble: ${input.projectName}`,
     `What the reader wants: ${input.topic}`,
     input.coverage.length
-      ? `Coverage, most important first: ${input.coverage.map((c, i) => `${i + 1}. ${c}`).join('; ')}`
+      ? `Coverage, most important first: ${input.coverage.map((c, i) => `${i + 1}. ${c}`).join('; ')}\nCoverage rank breaks ties and sets the order. A story outside coverage gets in only when it dominates the window.`
       : '',
     input.sourceNote ? `Source note: ${input.sourceNote}` : '',
     `Window: ${input.windowFrom} → ${input.windowTo}`,

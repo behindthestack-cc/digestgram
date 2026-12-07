@@ -7,11 +7,14 @@ const { systemPrompt, userPrompt } = await import('../src/server/pipeline/writer
 const { loadConfig } = await import('../src/server/config.js');
 loadConfig();
 
-function user(sections: string[]): string {
+const TIES = 'Coverage rank breaks ties and sets the order.';
+const OUTSIDE = 'A story outside coverage gets in only when it dominates the window.';
+
+function user(sections: string[], coverage: string[] = []): string {
   const posts = writerPosts(['Some post text.']);
   const ids = new Map(posts.map((p, i) => [p.key, `q${i}`]));
   return userPrompt(
-    { projectName: 'Bubble', topic: 'Topic', coverage: [], sections, sourceNote: '', language: 'en', ...fixedWindow, channels: fixedChannels, posts } as never,
+    { projectName: 'Bubble', topic: 'Topic', coverage, sections, sourceNote: '', language: 'en', ...fixedWindow, channels: fixedChannels, posts } as never,
     ids,
   );
 }
@@ -49,8 +52,10 @@ describe('writer system prompt rules', () => {
     expect(system).toMatch(/5-7 most important stories/);
     expect(system).toMatch(/importance/);
     expect(system).toMatch(/number of channels/);
-    expect(system).toMatch(/Coverage rank breaks ties and sets the order/);
-    expect(system).toMatch(/dominates the window/);
+    expect(system).not.toContain('Coverage rank breaks ties');
+    expect(system).not.toContain('outside coverage');
+    expect(system).toContain('by the importance of their posts and the number of channels carrying them');
+    expect(system).toContain('what the reader wants, coverage or source note');
   });
 
   it('keeps the ~900-word budget and drops the old attribution and specifics lines', () => {
@@ -76,5 +81,18 @@ describe('writer user prompt sections', () => {
 
   it('falls back to the config ids without brief sections', () => {
     expect(user([])).toMatch(/use these ids\): what_happened, signals, notable_posts/);
+  });
+});
+
+describe('coverage-dependent story rules ride with the coverage line', () => {
+  it('are in the writer input next to the coverage line when the brief has coverage', () => {
+    const u = user([], ['Rates', 'Inflation']);
+    expect(u).toContain(`Coverage, most important first: 1. Rates; 2. Inflation\n${TIES} ${OUTSIDE}\n`);
+  });
+
+  it('are absent without coverage', () => {
+    const u = user([]);
+    expect(u).not.toContain(TIES);
+    expect(u).not.toContain(OUTSIDE);
   });
 });
