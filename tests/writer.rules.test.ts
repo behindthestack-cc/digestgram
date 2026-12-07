@@ -55,6 +55,9 @@ describe('writer system prompt rules', () => {
     expect(system).not.toContain('Coverage rank breaks ties');
     expect(system).not.toContain('outside coverage');
     expect(system).toContain('by the importance of their posts and the number of channels carrying them');
+  });
+
+  it('names the brief parts whose wording the digest must not reuse', () => {
     expect(system).toContain('what the reader wants, coverage or source note');
   });
 

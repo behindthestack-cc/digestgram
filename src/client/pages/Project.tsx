@@ -23,7 +23,7 @@ import {
   formatUsd,
 } from '../ui';
 import { LanguageSelect } from '../LanguageSelect';
-import { EFFORT_OPTIONS, SETTINGS_INFO, WINDOW_OPTIONS } from '../settingsCopy';
+import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy';
 import type { DigestSummary, ReasoningEffort, RunSummary } from '../../shared/types';
 
 export function ProjectPage({ id }: { id: string }) {
@@ -204,7 +204,7 @@ export function ProjectPage({ id }: { id: string }) {
                 value={project.settings.lookbackHours}
                 onChange={(e) => void patchSettings({ lookbackHours: Number(e.target.value) })}
               >
-                {WINDOW_OPTIONS.map((o) => (
+                {windowOptionsFor(project.settings.lookbackHours).map((o) => (
                   <option key={o.hours} value={o.hours}>
                     {o.label}
                   </option>

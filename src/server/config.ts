@@ -126,7 +126,7 @@ const schema = z.object({
        */
       reasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).nullable().default('low'),
       /**
-       * Effort for the planner's questionnaire and brief. They shape every later stage, so
+       * Effort for the planner's lookup, interview rounds and summary. They shape every later stage, so
        * they think harder than the rest by default.
        */
       plannerReasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).nullable().default('high'),

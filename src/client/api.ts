@@ -11,7 +11,6 @@ import type {
   ProjectBrief,
   ProjectSettings,
   ProjectSummary,
-  QuestionnaireQuestion,
   RunSummary,
   SetupStatus,
 } from '../shared/types';
@@ -88,16 +87,6 @@ export const api = {
     request<{ results: ChannelCandidate[] }>(`/api/telegram/search?q=${encodeURIComponent(q)}&limit=${limit}`),
 
   // planner
-  questionnaire: (description: string) =>
-    post<{ questions: QuestionnaireQuestion[]; keywords: string[]; topicDraft: string; model: string | null; fallback: boolean }>(
-      '/api/planner/questionnaire',
-      { description },
-    ),
-  brief: (input: { description: string; answers: { question: string; answer: string }[]; keywords: string[] }) =>
-    post<{ topicStatement: string; exclusions: string[]; keywords: string[]; model: string | null; fallback: boolean }>(
-      '/api/planner/brief',
-      input,
-    ),
   lookup: (description: string) => post<LookupResult>('/api/planner/lookup', { description }),
   round: (input: RoundRequest) => post<RoundResponse>('/api/planner/round', input),
   sample: (input: SampleRequest) => post<SampleResponse>('/api/planner/sample', input),
