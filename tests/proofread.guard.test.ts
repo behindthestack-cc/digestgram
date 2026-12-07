@@ -110,4 +110,29 @@ describe('proofread guard', () => {
     expect(applyProofread(original, 'nonsense')).toEqual(original);
     expect(applyProofread(original, null)).toEqual(original);
   });
+
+  it('keeps the original when two numbers were swapped', () => {
+    const original = docWith('Rates rose from 4.5 to 5.25 percent this week.');
+    expect(paragraph(applyProofread(original, docWith('Rates rose from 5.25 to 4.5 percent this week.')))).toBe('Rates rose from 4.5 to 5.25 percent this week.');
+  });
+
+  it('keeps the original when two @handles were swapped', () => {
+    const original = docWith('Both @alphanews and @betadesk reported the vote today.');
+    expect(paragraph(applyProofread(original, docWith('Both @betadesk and @alphanews reported the vote today.')))).toBe('Both @alphanews and @betadesk reported the vote today.');
+  });
+
+  it('keeps the original when two links were swapped', () => {
+    const original = docWith('Read https://a.example/one and https://b.example/two now.');
+    expect(paragraph(applyProofread(original, docWith('Read https://b.example/two and https://a.example/one now.')))).toBe('Read https://a.example/one and https://b.example/two now.');
+  });
+
+  it('keeps the original array when the model dropped an item', () => {
+    const original = docWith(ORIGINAL, { themes: ['alpha one', 'alpha two', 'alpha six'] });
+    expect(applyProofread(original, docWith(ORIGINAL, { themes: ['alpha one', 'alpha six'] })).themes).toEqual(['alpha one', 'alpha two', 'alpha six']);
+  });
+
+  it('keeps the original array when the model added an item', () => {
+    const original = docWith(ORIGINAL, { themes: ['alpha one', 'alpha two'] });
+    expect(applyProofread(original, docWith(ORIGINAL, { themes: ['alpha one', 'alpha two', 'alpha six'] })).themes).toEqual(['alpha one', 'alpha two']);
+  });
 });

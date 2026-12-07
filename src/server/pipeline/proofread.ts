@@ -26,7 +26,7 @@ function facts(text: string): string {
   const rest = text.replace(LINK, ' ');
   const numbers = rest.match(NUMBER) ?? [];
   const handles = rest.match(HANDLE) ?? [];
-  return JSON.stringify([numbers.sort(), handles.sort(), links.sort()]);
+  return JSON.stringify([numbers, handles, links]);
 }
 
 /** The proofread string when it is safe to take, otherwise the original. */
@@ -44,7 +44,9 @@ function merge(original: unknown, proofread: unknown, key?: string): unknown {
     return typeof proofread === 'string' ? guard(original, proofread) : original;
   }
   if (Array.isArray(original)) {
-    const returned = Array.isArray(proofread) ? proofread : [];
+    // A model that dropped or added an item leaves no safe pairing by position: keep the whole array.
+    if (!Array.isArray(proofread) || proofread.length !== original.length) return original;
+    const returned = proofread;
     return original.map((item, i) => merge(item, returned[i]));
   }
   if (original && typeof original === 'object') {
