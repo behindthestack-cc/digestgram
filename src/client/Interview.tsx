@@ -1,17 +1,17 @@
 import React, { useState } from 'react';
 import { ArrowRight, Loader2, RotateCcw, Sparkles } from 'lucide-react';
 import { Button, Callout, Card, CardHeader, Field, Input, Pill, SectionTitle, Textarea, formatNumber, formatUsd } from './ui';
-import { LANGUAGES } from '../shared/languages';
+import { LANGUAGES, isLanguageCode } from '../shared/languages';
 import { SETTINGS_INFO } from './settingsCopy';
 import { summaryBrief, chooseOption, initialDraft, setOwnAnswer, toggleDoesntMatter, type AnswerDraft } from '../shared/interviewAnswers';
 import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord } from '../shared/planner';
-import type { ProjectBrief, QuestionTarget } from '../shared/types';
+import type { QuestionTarget } from '../shared/types';
 import { checkBrief } from '../shared/briefCheck';
 import { BriefWarnings, Chips, TextList } from './BriefFields';
 
 /** The language question's options are table codes: show each with its name. */
 function optionLabel(target: QuestionTarget | undefined, option: string): string {
-  return target === 'settings.language' && Object.hasOwn(LANGUAGES, option) ? LANGUAGES[option as keyof typeof LANGUAGES].label : option;
+  return target === 'settings.language' && isLanguageCode(option) ? LANGUAGES[option].label : option;
 }
 
 const GOOD_ENOUGH = 'Good enough, build the brief';
@@ -96,7 +96,7 @@ function QuestionBlock({
       {q.kind === 'text' ? (
         <Textarea
           value={draft.own}
-          onChange={(e) => onChange(setOwnAnswer(q, draft, e.target.value))}
+          onChange={(e) => onChange(setOwnAnswer(draft, e.target.value))}
           placeholder={q.placeholder ?? ''}
           aria-label={q.question}
           className="mt-1 min-h-[70px]"
@@ -116,7 +116,7 @@ function QuestionBlock({
           <Input
             className="mt-2 max-w-md"
             value={draft.own}
-            onChange={(e) => onChange(setOwnAnswer(q, draft, e.target.value))}
+            onChange={(e) => onChange(setOwnAnswer(draft, e.target.value))}
             placeholder={q.kind === 'multi' ? 'Add your own' : 'Or answer in your own words'}
             aria-label="Your own answer"
           />
@@ -274,7 +274,7 @@ export function InterviewSummaryEditor({
   correctionUsed: boolean;
   busy: boolean;
   onChange: (summary: InterviewSummary) => void;
-  /** Absent when there is no planner round to correct (a skipped interview). */
+  /** Absent when there is no planner round to correct (a skipped interview). Not offered for a summary built without the planner either: the correction needs it. */
   onCorrect?: (correction: string) => void;
   onConfirm: () => void;
 }) {
@@ -290,7 +290,7 @@ export function InterviewSummaryEditor({
       <div className="space-y-4 p-5">
         <div>
           <SectionTitle>Digest language</SectionTitle>
-          <p className="text-[13.5px] text-ink">{LANGUAGES[summary.language]?.label ?? summary.language}</p>
+          <p className="text-[13.5px] text-ink">{isLanguageCode(summary.language) ? LANGUAGES[summary.language].label : summary.language}</p>
         </div>
         <div>
           <SectionTitle>Topic statement</SectionTitle>
@@ -317,7 +317,7 @@ export function InterviewSummaryEditor({
 
         <BriefWarnings warnings={checkBrief(summaryBrief(summary), summary.language)} />
 
-        {!onCorrect ? null : correctionUsed ? (
+        {!onCorrect || builtWithoutPlanner ? null : correctionUsed ? (
           <p className="text-[12.5px] text-muted">The correction round was used. Edit the fields above for anything else.</p>
         ) : (
           <Field label="Not quite: …" hint="Say what is off. The planner revises your edited brief, once.">

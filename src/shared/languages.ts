@@ -23,10 +23,8 @@ export interface LanguageEntry {
 
 // JS `\b` only knows ASCII letters, so patterns use « (word start) and » (word end),
 // turned into Unicode-aware lookarounds here.
-const spans = (sources: string[]): RegExp[] =>
-  sources.map(
-    (src) => new RegExp(src.replace(/«/g, '(?<![\\p{L}\\p{N}])').replace(/»/g, '(?![\\p{L}\\p{N}])'), 'iu'),
-  );
+export const unicodeBounds = (source: string): string => source.replace(/«/g, '(?<![\\p{L}\\p{N}])').replace(/»/g, '(?![\\p{L}\\p{N}])');
+const spans = (sources: string[]): RegExp[] => sources.map((src) => new RegExp(unicodeBounds(src), 'iu'));
 
 const w = (s: string): string[] => s.split(/\s+/).filter(Boolean);
 
@@ -167,6 +165,13 @@ export const LANGUAGES: Record<LanguageCode, LanguageEntry> = {
 
 export const LANGUAGE_CODES = Object.keys(LANGUAGES) as LanguageCode[];
 
+/** True when `value` is one of the table's language codes. */
+export const isLanguageCode = (value: string): value is LanguageCode => Object.hasOwn(LANGUAGES, value);
+
+/** The model's language instruction: the table's sentence, or a generic one for a stored value outside the table. */
+export const instructionSentenceFor = (language: string): string =>
+  isLanguageCode(language) ? LANGUAGES[language].instructionSentence : `Write every string in ${language}.`;
+
 const tokens = (text: string): string[] =>
   text.toLowerCase().replace(/[’`]/g, "'").match(/[\p{L}]+'?/gu) ?? [];
 
@@ -188,6 +193,15 @@ const RU_LETTERS = /[ыэёъ]/giu;
  * Other scripts give English.
  */
 export function detectLanguage(input: string): LanguageCode {
+  return detectConfidently(input) ?? 'en';
+}
+
+/**
+ * Like `detectLanguage`, but null where the detector has no clear lead (unclear Latin text, or a
+ * script outside the table) instead of falling back to English. The brief check reads only
+ * confident detections; the writer's auto language keeps the fallback.
+ */
+export function detectConfidently(input: string): LanguageCode | null {
   const text = input.replace(/https?:\/\/\S+|t\.me\/\S+|@\w+/gi, ' ');
   const lower = text.toLowerCase();
   let latin = 0;
@@ -196,7 +210,7 @@ export function detectLanguage(input: string): LanguageCode {
     if (/[a-zÀ-ɏ]/.test(ch)) latin++;
     else if (/[Ѐ-ӿ]/.test(ch)) cyr++;
   }
-  if (latin + cyr === 0) return 'en';
+  if (latin + cyr === 0) return null;
   if (cyr > latin) {
     const uk = (lower.match(UK_LETTERS) ?? []).length;
     const ru = (lower.match(RU_LETTERS) ?? []).length;
@@ -223,7 +237,7 @@ export function detectLanguage(input: string): LanguageCode {
     }
   }
   // A language wins only with a clear lead: at least two stopword hits, strictly more than any other.
-  return bestScore >= 2 && bestScore > runnerUp ? best : 'en';
+  return bestScore >= 2 && bestScore > runnerUp ? best : null;
 }
 
 export type LanguageMatch =

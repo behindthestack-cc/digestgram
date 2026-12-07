@@ -18,9 +18,6 @@ export const SETTINGS_INFO = {
   name: 'Only for you — it labels the project in the sidebar and on every digest.',
   description:
     'What these channels talk about, in which language, and what would make a digest useful. The planner turns this into a brief.',
-  topicStatement: 'The contract every model is held to: what belongs in the digest.',
-  exclusions: 'Never include these. They are filter rules: Jev and the filter model drop matching posts, and the writer never sees them.',
-  keywords: 'Used to search Telegram for seed channels. Two or three words each works best.',
   seeds:
     'Where the walk starts. Pick the hubs of the bubble — the app finds the rest through Telegram’s similar-channels graph.',
 } as const;
@@ -45,7 +42,7 @@ export const GLOBAL_INFO = {
   reasoningEffort:
     'Applies to every model call that has no effort of its own: the cheap filter, the writer and the seed ranking. It also preselects the effort of new projects. Reasoning models spend their whole budget thinking unless this is capped, so “none” is only safe for non-reasoning models.',
   plannerReasoningEffort:
-    'Applies to the two planner steps that shape the whole run: the interview questions and the brief. The topic statement is the contract the classifier and the writer are held to, so a wrong answer here costs you the digest — “high” is the default.',
+    'Applies to the planner\'s lookup, interview rounds and summary. They shape the brief that Jev, the filter model and the writer are held to, so a wrong answer here costs you the digest — “high” is the default.',
 } as const;
 
 /** The windows the project's lookback and "Run now" offer. */

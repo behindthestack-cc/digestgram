@@ -42,6 +42,28 @@ export function parseJsonReply<S extends z.ZodType>(
   return { ok: true, data: parsed.data };
 }
 
+/**
+ * The model answered, but not usably: the calls were paid for, so their usage travels with the
+ * error. (A model that cannot be reached throws whatever `chat` throws instead.)
+ */
+export class UnusableAnswer extends Error {
+  constructor(
+    message: string,
+    readonly usage: Usage,
+  ) {
+    super(message);
+  }
+}
+
+/** One repair round: the whole request again, plus why the answer was rejected. */
+export const repairFor = (user: string) => ({
+  rounds: 1,
+  prompt: (failure: ParseFailure) =>
+    `${user}\n\nYour previous answer was rejected: ${
+      failure.kind === 'schema' ? failure.issues.map((i) => `${i.path.join('.') || 'answer'}: ${i.message}`).join('; ') : failure.message
+    }\nReturn corrected JSON only.`,
+});
+
 export interface ChatJsonOptions {
   normalize?: (value: unknown) => unknown;
   /** After a parse failure with rounds left, ask again with `prompt(failure)` as the user message. */

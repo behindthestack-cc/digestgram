@@ -120,7 +120,7 @@ export function Chips({ items, onChange }: { items: string[]; onChange: (items: 
   );
 }
 
-/** The brief check's warnings, live: the one display of the Project page editor and the wizard's summary. */
+/** The brief check's warnings, live: the one display for the Project page editor and the wizard (summary and settings step). */
 export function BriefWarnings({ warnings }: { warnings: string[] }) {
   return (
     <div data-brief-warnings="" aria-live="polite">

@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { getConfig } from '../config.js';
 import { type Usage } from '../llm.js';
-import { chatJson } from '../structuredChat.js';
-import { LANGUAGES, type LanguageCode } from '../../shared/languages.js';
-import type { DigestDoc } from '../../shared/types.js';
+import { chatJson, UnusableAnswer } from '../structuredChat.js';
+import { instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
+import type { DigestDoc, ReasoningEffort } from '../../shared/types.js';
 
 /**
  * The proofreading pass: a cheap model call after the writer that may fix only spelling,
@@ -17,9 +17,10 @@ const KEPT_KEYS = new Set(['id', 'postId', 'type']);
 /** A proofread string may differ from its original by at most this share of the original's length. */
 const MAX_LENGTH_CHANGE = 0.15;
 
-const NUMBER = /\p{Nd}+(?:[.,:]\p{Nd}+)*/gu;
-const HANDLE = /@[\p{L}\p{N}_]+/gu;
-const LINK = /(?:https?:\/\/|www\.|t\.me\/)[^\s)>\]]+/giu;
+/** The fact patterns the guard compares; the writer A/B metrics read numbers, handles and links the same way. */
+export const NUMBER = /\p{Nd}+(?:[.,:]\p{Nd}+)*/gu;
+export const HANDLE = /@[\p{L}\p{N}_]+/gu;
+export const LINK = /(?:https?:\/\/|www\.|t\.me\/)[^\s)>\]]+/giu;
 
 function facts(text: string): string {
   const links = (text.match(LINK) ?? []).map((l) => l.replace(/[.,;:!?]+$/, ''));
@@ -61,12 +62,12 @@ export function applyProofread(original: DigestDoc, proofread: unknown): DigestD
   return merge(original, proofread) as DigestDoc;
 }
 
-export function proofreadSystemPrompt(language: LanguageCode): string {
+export function proofreadSystemPrompt(language: LanguageCode | string): string {
   return [
     'You are a proofreader. You receive a digest as JSON.',
     'Fix only spelling, grammar and words that are glued together. Change nothing else: no rewording, no added or removed content, no change to any number, link, @handle or post id.',
     'Return the same JSON with the same keys and structure, JSON only.',
-    LANGUAGES[language].instructionSentence,
+    instructionSentenceFor(language),
   ].join('\n');
 }
 
@@ -76,20 +77,10 @@ export interface ProofreadOutcome {
   model: string;
 }
 
-/** The model answered, but not with a JSON document. The call was paid for, so its usage travels with the error. */
-export class ProofreadUnusable extends Error {
-  constructor(
-    message: string,
-    readonly usage: Usage,
-  ) {
-    super(message);
-  }
-}
-
 /** Throws when the call fails or its answer is not JSON; the caller keeps the original document. */
 export async function proofreadDigest(
   doc: DigestDoc,
-  opts: { language: LanguageCode; reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high' | null },
+  opts: { language: LanguageCode | string; reasoningEffort?: ReasoningEffort | null },
 ): Promise<ProofreadOutcome> {
   const cfg = getConfig();
   const res = await chatJson(
@@ -105,7 +96,7 @@ export async function proofreadDigest(
     z.object({}).passthrough(),
   );
   if (!res.ok) {
-    throw new ProofreadUnusable(
+    throw new UnusableAnswer(
       `The proofreading model did not return a JSON document (${res.kind === 'unparseable' ? res.message : 'not an object'}).`,
       res.usage,
     );

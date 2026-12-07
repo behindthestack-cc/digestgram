@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { getConfig } from '../config.js';
 import { type Usage } from '../llm.js';
-import { chatJson, type ParseFailure } from '../structuredChat.js';
+import { chatJson, UnusableAnswer, type ParseFailure } from '../structuredChat.js';
 import { truncate } from '../util.js';
-import { detectLanguage, LANGUAGES, type LanguageCode } from '../../shared/languages.js';
-import { topicForProject } from './brief.js';
+import { detectLanguage, instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
+import { rankedCoverageLine, topicForProject } from './brief.js';
 import type { DigestBlock, DigestDoc, DigestSection, Project } from '../../shared/types.js';
 
 /**
@@ -181,9 +181,13 @@ export function normalizeDoc(raw: unknown): unknown {
   };
 }
 
-/** A chosen language code is used as is; "auto" (or an unknown stored value) is detected from the first 20 posts. */
-export function resolveLanguage(input: Pick<WriterInput, 'language'> & { posts: Pick<WriterPost, 'text'>[] }): LanguageCode {
-  if (input.language && Object.hasOwn(LANGUAGES, input.language)) return input.language as LanguageCode;
+/**
+ * A chosen language is used as is: a table code, or any other stored value (it then reaches the
+ * writer as "Write every string in <value>."). "auto" or a blank value is detected from the first 20 posts.
+ */
+export function resolveLanguage(input: Pick<WriterInput, 'language'> & { posts: Pick<WriterPost, 'text'>[] }): LanguageCode | string {
+  const chosen = input.language?.trim();
+  if (chosen && chosen !== 'auto') return chosen;
   const sample = input.posts
     .slice(0, 20)
     .map((p) => p.text)
@@ -195,18 +199,20 @@ export function resolveLanguage(input: Pick<WriterInput, 'language'> & { posts: 
  * The writer's hard rules, shared by the digest and the sample paragraph. The rules about
  * the digest's shape (coverage of 5-7 stories, quotes, length budget, repeated facts) are left out of the sample.
  */
-export function writerRules(language: LanguageCode, forDigest = true): string[] {
+export function writerRules(language: LanguageCode | string, forDigest = true): string[] {
   return [
     '- Use only the supplied posts. Never invent facts, numbers, names or quotes. If sources disagree, say so.',
     "- State facts directly. Name a source in the text only for an allegation, a contested claim or one outlet's exclusive, at most once per paragraph, and never chained (no \"X, citing Y, said Z reported\").",
     '- One fact per sentence, under ~25 words, at most two numbers per sentence.',
     '- Use plain words. No stock phrases or filler openers (such as the dominant event of the week, gained relevance, to put this in context).',
     '- Never reuse the wording of the brief (what the reader wants, coverage or source note); say it in your own words. The digest must never adopt the stance of the sources: report what a channel claims as its claim, not as fact.',
-    ...(forDigest ? [
-      '- Cover the 5-7 most important stories rather than cramming everything in. Choose them by the importance of their posts and the number of channels carrying them.',
-    ] : []),
-    ...(forDigest ? ['- Quote only with the `quote` block and set `postId` to the id of the post you quote.'] : []),
-    `- ${LANGUAGES[language].instructionSentence}`,
+    ...(forDigest
+      ? [
+          '- Cover the 5-7 most important stories rather than cramming everything in. Choose them by the importance of their posts and the number of channels carrying them.',
+          '- Quote only with the `quote` block and set `postId` to the id of the post you quote.',
+        ]
+      : []),
+    `- ${instructionSentenceFor(language)}`,
     ...(forDigest
       ? [
           '- Stay within a length budget: the whole digest is at most ~900 words. At most 5 blocks per section, paragraphs of 2-4 sentences, one line per bullet or numbered item, at most 5 entries in `notable`.',
@@ -217,7 +223,7 @@ export function writerRules(language: LanguageCode, forDigest = true): string[] 
 }
 
 /** The sample paragraph's system prompt: the writer's rules, asking for one paragraph. */
-export function sampleSystemPrompt(language: LanguageCode): string {
+export function sampleSystemPrompt(language: LanguageCode | string): string {
   return [
     'You are the editor-in-chief of a digest about one specific Telegram "bubble" — a cluster of channels that talk to each other and share an audience.',
     'You receive a few posts that survived strict filtering. Write one paragraph that shows what a digest of this bubble reads like: clear, plain and factual, no hype, no filler.',
@@ -228,7 +234,7 @@ export function sampleSystemPrompt(language: LanguageCode): string {
   ].join('\n');
 }
 
-export function systemPrompt(language: LanguageCode): string {
+export function systemPrompt(language: LanguageCode | string): string {
   return [
     'You are the editor-in-chief of a digest about one specific Telegram "bubble" — a cluster of channels that talk to each other and share an audience.',
     'You receive the posts that survived strict filtering, each with an id. Write a digest that reads like a well-edited briefing: clear, plain and factual, no hype, no filler.',
@@ -275,7 +281,7 @@ export function userPrompt(input: WriterInput, ids: Map<string, string>): string
     `Bubble: ${input.projectName}`,
     `What the reader wants: ${input.topic}`,
     input.coverage.length
-      ? `Coverage, most important first: ${input.coverage.map((c, i) => `${i + 1}. ${c}`).join('; ')}\nCoverage rank breaks ties and sets the order. A story outside coverage gets in only when it dominates the window.`
+      ? `${rankedCoverageLine(input)}\nCoverage rank breaks ties and sets the order. A story outside coverage gets in only when it dominates the window.`
       : '',
     input.sourceNote ? `Source note: ${input.sourceNote}` : '',
     `Window: ${input.windowFrom} → ${input.windowTo}`,
@@ -347,7 +353,7 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
     },
   );
   if (!res.ok) {
-    throw new Error(`The writer model did not return a valid digest document (${failureReason(res)}).`);
+    throw new UnusableAnswer(`The writer model did not return a valid digest document (${failureReason(res)}).`, res.usage);
   }
   return { doc: translateIds(res.data as DigestDoc, ids), usage: res.usage, model: res.model, repaired: res.repaired };
 }

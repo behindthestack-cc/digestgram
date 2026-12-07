@@ -2,7 +2,7 @@ import { getConfig } from '../config.js';
 import { decide, zeroUsage, addUsage, type Usage } from '../llm.js';
 import { clamp, mapPool, truncate } from '../util.js';
 import type { JevVerdict } from '../../shared/types.js';
-import { coverageLine, filterRulesText, type BriefFields } from './brief.js';
+import { coverageLine, filterRulesText, type FilterBrief } from './brief.js';
 
 /**
  * Stage 2: the Jev decision model (TypeSafe "System One"), reached through OpenRouter's
@@ -72,7 +72,7 @@ export interface JevRequest {
   ids: Map<string, string>;
 }
 
-export function buildRequest(batch: JevInput[], brief: Pick<BriefFields, 'topicStatement' | 'coverage' | 'filterRules'>): JevRequest {
+export function buildRequest(batch: JevInput[], brief: FilterBrief): JevRequest {
   const cfg = getConfig().jev;
   const index = new Map<string, string>();
   const ids = new Map<string, string>();
@@ -157,7 +157,7 @@ export interface ClassifyOptions {
  * Classify every post with Jev. A failed batch is not fatal: its posts are marked as
  * undecided and dropped, and the rest of the run continues.
  */
-export async function classifyWithJev(posts: JevInput[], brief: Pick<BriefFields, 'topicStatement' | 'coverage' | 'filterRules'>, opts: ClassifyOptions = {}): Promise<JevOutcome> {
+export async function classifyWithJev(posts: JevInput[], brief: FilterBrief, opts: ClassifyOptions = {}): Promise<JevOutcome> {
   const cfg = getConfig();
   const verdicts = new Map<string, JevVerdict>();
   if (!cfg.jev.enabled || posts.length === 0) {

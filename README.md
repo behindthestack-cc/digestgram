@@ -28,11 +28,11 @@ Heads up: this was vibe-coded in one sitting, and MiniMax M4 wrote the code too.
 
 ![The planner's interview](docs/screenshots/wizard.jpg)
 
-*New project — `minimax/minimax-m4` looks the bubble up and interviews you in rounds before anything is crawled; the answers become the brief the stages are held to (see The interview).*
+*New project — `minimax/minimax-m4` looks the bubble up and interviews you in rounds before any channel is read; the answers become the brief the stages are held to (see The interview).*
 
 ![Project page](docs/screenshots/project.jpg)
 
-*Project — the brief (topic statement, coverage, sections, filter rules, source note), the seed channels, and the walk settings for the next run, including a per-project model effort.*
+*Project — the brief (topic statement, coverage, sections, filter rules, source note), the seed channels, and the project settings for the next run, including a per-project model effort.*
 
 ![A stored digest](docs/screenshots/digest.jpg)
 
@@ -156,13 +156,13 @@ The release procedure for agents is in [`docs/agents/releasing.md`](docs/agents/
 
 ## The interview
 
-The new-project wizard runs a multi-round interview, modelled on a grilling session, before anything is crawled. It ends in a brief you edit and confirm.
+The new-project wizard runs a multi-round interview, modelled on a grilling session, before any channel is read. It ends in a brief you edit and confirm.
 
 **The lookup.** Before the first round the planner looks the bubble up on its own: one planner call with web search through OpenRouter (the Exa engine, at most 5 results per search) returns Telegram search keywords and a short fact sheet, then Telegram is searched with those keywords and the three largest channels found are read, their last ten posts each, without joining the channels and truncated. Only the description goes to the web search. The wizard shows what the lookup found (sources, channels, number of searches) with its cost. If Telegram is not connected, that part is skipped with a note; if the web search fails the lookup goes on without it, and if the model is unreachable a static first round asks the digest language, the coverage and the filter rules. Switch the web search off with `llm.plannerWebSearch: false`.
 
 **Rounds.** Each round asks up to five questions whose prerequisites are settled, in the language of your description. The first question is always the digest language. Every question has a prefilled **recommended answer**, an **own answer** option (on choice, multi-choice and text questions) and **Doesn't matter**, which takes the recommendation and tells the planner not to follow the question up. Every round ends with an "Anything else?" box, the **round note**, which the next round reads. "Good enough, build the brief" is visible from the first round and takes the open round's recommendations as its answers; the interview stops after four rounds at most. Answered rounds collapse. If a round call fails, the wizard offers Retry and keeps "Good enough". "Skip, I'll write the brief myself" skips the planner and starts from a summary with your description as the topic statement and the digest language detected from it.
 
-**The summary.** The interview ends with a summary of the brief that you edit and confirm: the topic statement, coverage, sections, filter rules, source note, written in the digest language, and the keywords (Telegram search terms, in the language the channels post in). If it is not what you meant, "Not quite" revises the summary you edited, once. If the planner cannot write the summary it is built without it from your description and your coverage and filter-rule answers, and labelled "Built without the planner".
+**The summary.** The interview ends with a summary of the brief that you edit and confirm: the topic statement, coverage, sections, filter rules and source note, written in the digest language, and the keywords (Telegram search terms, in the language the channels post in). If it is not what you meant, "Not quite" revises the summary you edited, once. If the planner cannot write the summary it is built without it from your description and your coverage and filter-rule answers, and labelled "Built without the planner".
 
 **The brief.** A brief is made of fields in the digest language: a one-sentence topic statement; coverage, at most five topics, ranked; three to five sections (headings); filter rules phrased as "Drop posts that ..."; and a source note of facts about who the channels are. Each stage sees only the fields it can act on (ADR 0002): Jev gets the topic statement and coverage plus the filter rules, the filter model all three, and the writer the topic statement, coverage, sections and source note, never the description, your answers or the filter rules. Old briefs load as stored; saving one from the Project page writes it in the new shape.
 
@@ -182,7 +182,7 @@ The window is never part of the interview or the brief. Its default is a project
 
 ## The writer A/B script
 
-`scripts/writer-ab.ts` compares the old writer prompt (frozen in `scripts/writerAb/oldWriterPrompt.ts`) with the new one across two writer models on one stored run's writer selection, proofreads each digest and writes a Markdown report: attributions per paragraph, words per sentence (average and p90), sentences with more than two numbers, spelling errors before and after the proofreading pass (es, en and ru) and the total cost. It makes live OpenRouter calls and opens the database read-only, so point `--db` at a copy.
+`scripts/writer-ab.ts` compares the old writer prompt (frozen in `scripts/writerAb/oldWriterPrompt.ts`) with the new one across two writer models on one stored run's writer selection, proofreads each digest and writes a Markdown report: attributions per paragraph, words per sentence (average and p90), sentences with more than two numbers, spelling errors before and after the proofreading pass (es, en and ru) and the total cost. The report notes when the old prompt asked for another language than the one measured (it detects only ru and en, so on an `auto` language it may have asked for English or Russian). It makes live OpenRouter calls and opens the database read-only, so point `--db` at a copy.
 
 ```bash
 npx tsx scripts/writer-ab.ts --db <copy.sqlite> [--run <id>] [--models a,b] [--out report.md]
@@ -233,7 +233,7 @@ scripts/                  probe and replay diagnostics, capture-golden.ts (captu
 ## Tests
 
 ```bash
-npm test          # 849 tests
+npm test          # 885 tests
 npm run typecheck
 ```
 

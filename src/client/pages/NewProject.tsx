@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Search, Sparkles, X, Loader2, Star } from 'lucide-react';
-import { api, type SeedCandidate } from '../api';
+import { ArrowLeft, ArrowRight, Check, Search, Sparkles, X, Star } from 'lucide-react';
+import { api, paidCost, type SeedCandidate } from '../api';
 import { navigate, useApp } from '../App';
 import {
   Button,
@@ -17,11 +17,11 @@ import {
   formatNumber,
 } from '../ui';
 import { AnsweredRounds, DescribeStep, InterviewSummaryEditor, LookupPanel, OpenRound, RoundBusy, RoundFailure } from '../Interview';
-import { correctionRequest, correctionUsed, goodEnoughRound, recordCorrection, recordRound, seedCoverage, skippedSummary, summaryBrief, wizardBrief, type AnswerDraft } from '../../shared/interviewAnswers';
+import { correctionUsed, recordCorrection, recordRound, seedCoverage, skippedSummary, summaryBrief, wizardBrief, type AnswerDraft } from '../../shared/interviewAnswers';
 import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord, SampleResponse } from '../../shared/planner';
 import { LanguageAndLookback } from '../SettingsStepFields';
 import { SamplePanel } from '../SamplePanel';
-import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy';
+import { EFFORT_OPTIONS, SETTINGS_INFO } from '../settingsCopy';
 import type {
   ChannelCandidate,
   ProjectSettings,
@@ -91,9 +91,9 @@ export function NewProjectPage() {
       setOpen(null);
       setDrafts({});
       setNote('');
-        setSummary(null);
+      setSummary(null);
       setBuiltWithoutPlanner(false);
-        setRoundError(null);
+      setRoundError(null);
       setStep(1);
       await callRound(found, [], 'next');
     } catch (err) {
@@ -127,7 +127,7 @@ export function NewProjectPage() {
     setRoundError(null);
     setBusy('correct');
     try {
-      const res = await api.round(correctionRequest(description, lookup, answered, summary, correction));
+      const res = await api.round({ description, lookup, rounds: answered, action: 'correct', correction, summary });
       setSpendUsd((spent) => spent + res.costUsd);
       if (res.done) {
         setSummary(res.summary);
@@ -136,6 +136,7 @@ export function NewProjectPage() {
       }
       setAnswered([...answered, recordCorrection(correction)]);
     } catch (err) {
+      setSpendUsd((spent) => spent + paidCost(err));
       setRoundError((err as Error).message);
     } finally {
       setBusy(null);
@@ -163,6 +164,7 @@ export function NewProjectPage() {
         setOpen({ round: res.round, questions: res.questions });
       }
     } catch (err) {
+      setSpendUsd((spent) => spent + paidCost(err));
       setRoundError((err as Error).message);
     } finally {
       setBusy(null);
@@ -176,7 +178,7 @@ export function NewProjectPage() {
 
   const goodEnough = () => {
     if (!lookup) return;
-    const rounds = open ? [...answered, goodEnoughRound(open.questions, open.round, drafts, note)] : answered;
+    const rounds = open ? [...answered, recordRound(open.questions, drafts, note, open.round)] : answered;
     void callRound(lookup, rounds, 'good_enough');
   };
 
@@ -265,7 +267,7 @@ export function NewProjectPage() {
       // Nothing shown matches the brief now; Regenerate stays enabled, and a paid answer still counts.
       setSample(null);
       setSampleError((err as Error).message);
-      setSpendUsd((v) => v + ((err as { costUsd?: number }).costUsd ?? 0));
+      setSpendUsd((v) => v + paidCost(err));
     } finally {
       setSampleLoading(false);
     }
@@ -675,14 +677,5 @@ function ChannelRow({
         {channel.participants ? `${formatNumber(channel.participants)} subs` : ''}
       </span>
     </button>
-  );
-}
-
-export function Busy({ label }: { label: string }) {
-  return (
-    <span className="inline-flex items-center gap-2 text-[13px] text-muted">
-      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-      {label}
-    </span>
   );
 }

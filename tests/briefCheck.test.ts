@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkBrief } from '../src/shared/briefCheck.js';
+import { checkBrief, checkBriefLanguage } from '../src/shared/briefCheck.js';
 import type { ProjectBrief } from '../src/shared/types.js';
 
 const GOOD: ProjectBrief = {
@@ -58,6 +58,46 @@ describe('brief check', () => {
       });
       expect(checkBrief(es, 'auto')).toEqual([]);
       expect(checkBrief(es, 'es')).toEqual([]);
+    });
+  });
+
+  describe('1b. short non-English briefs', () => {
+    const venezuela = with_({
+      topicStatement: 'Noticias sobre la situación política y económica de Venezuela.',
+      coverage: [
+        'Presos políticos y excarcelaciones recientes',
+        'Sanciones petroleras de Estados Unidos',
+        'Economía venezolana, inflación y deuda externa',
+        'Economía y deuda',
+        'Migración y frontera con Colombia',
+      ],
+      sections: ['Política', 'Economía', 'Sociedad'],
+      filterRules: ['Descartar publicaciones que solo repiten consignas sin datos'],
+      sourceNote: 'La mayoría de los canales son medios independientes.',
+    });
+
+    it.each(['es', 'auto'])('gives no language warning for a Spanish brief (digest language %s)', (language) => {
+      expect(checkBrief(venezuela, language).filter((w) => /^Language/.test(w))).toEqual([]);
+    });
+
+    it.each([
+      ['pt', 'Reforma tributária no Congresso Nacional'],
+      ['pl', 'Wybory prezydenckie i kampania wyborcza kandydatów'],
+      ['tr', 'Merkez Bankası faiz kararları ve enflasyon'],
+    ])('gives no language warning for a short %s topic', (language, topic) => {
+      const brief = with_({ topicStatement: undefined, coverage: [topic], sections: undefined, filterRules: [], sourceNote: undefined });
+      expect(checkBrief(brief, language).filter((w) => /^Language/.test(w))).toEqual([]);
+    });
+  });
+
+  describe('the language rule on its own', () => {
+    it('returns only the language warnings, which checkBrief also returns', () => {
+      const brief = with_({ sourceNote: 'La mayoría de los canales pertenecen a los propios bancos.', sections: ['A'] });
+      const only = checkBriefLanguage(brief, 'en');
+      expect(only).toHaveLength(1);
+      expect(only[0]).toMatch(/source note/);
+      expect(checkBrief(brief, 'en')).toEqual(expect.arrayContaining(only));
+      expect(checkBrief(brief, 'en').length).toBeGreaterThan(1);
     });
   });
 

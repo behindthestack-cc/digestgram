@@ -1,6 +1,6 @@
-import { briefToSave } from './brief.js';
+import { briefToSave, cleaned } from './brief.js';
 import { detectLanguage } from './languages.js';
-import type { InterviewSummary, LookupResult, RoundQuestion, RoundRecord, RoundRequest } from './planner.js';
+import type { InterviewSummary, RoundQuestion, RoundRecord } from './planner.js';
 import type { InterviewAnswer, ProjectBrief } from './types.js';
 
 /**
@@ -38,7 +38,7 @@ export function chooseOption(q: RoundQuestion, draft: AnswerDraft, option: strin
 }
 
 /** The own-answer field (or the prefilled text box) edited. */
-export function setOwnAnswer(_q: RoundQuestion, draft: AnswerDraft, own: string): AnswerDraft {
+export function setOwnAnswer(draft: AnswerDraft, own: string): AnswerDraft {
   return { ...draft, own, doesntMatter: false };
 }
 
@@ -89,20 +89,6 @@ export function recordRound(
   };
 }
 
-/**
- * "Good enough, build the brief": the open round is recorded as it stands. Questions the user
- * has not touched take their recommendations; edits and the round note are kept (after a failed
- * round the open round still holds them).
- */
-export function goodEnoughRound(
-  questions: RoundQuestion[],
-  round: number,
-  drafts: Record<string, AnswerDraft | undefined> = {},
-  note = '',
-): RoundRecord {
-  return recordRound(questions, drafts, note, round);
-}
-
 /** "Skip, I'll write the brief myself": no planner calls; the description is the topic statement, everything else is empty. */
 export function skippedSummary(description: string): InterviewSummary {
   const topicStatement = description.trim();
@@ -115,17 +101,6 @@ export function skippedSummary(description: string): InterviewSummary {
     sourceNote: '',
     keywords: [],
   };
-}
-
-/** The "Not quite" request: the correction starts from the summary as the user has edited it. */
-export function correctionRequest(
-  description: string,
-  lookup: LookupResult,
-  rounds: RoundRecord[],
-  summary: InterviewSummary,
-  correction: string,
-): RoundRequest {
-  return { description, lookup, rounds, action: 'correct', correction, summary };
 }
 
 /** The summary as a brief, without the description and the answers: what the brief check, the sample and the create body start from. */
@@ -148,13 +123,13 @@ export function wizardBrief(summary: InterviewSummary, description: string, roun
     ...summaryBrief(summary),
     description,
     answers: rounds.flatMap((r) => r.answers),
-    roundNotes: rounds.map((r) => r.note.trim()).filter(Boolean),
+    roundNotes: cleaned(rounds.map((r) => r.note)),
   });
 }
 
 /** The ranked coverage the seed ranking gets: no blank rows. */
 export function seedCoverage(summary: InterviewSummary): string[] {
-  return summary.coverage.map((t) => t.trim()).filter(Boolean);
+  return cleaned(summary.coverage);
 }
 
 /** The mark that the one correction round was used (the endpoint is stateless and refuses a second one). */

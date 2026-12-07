@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { LanguageAndLookback } from '../src/client/SettingsStepFields.js';
+import { DigestLanguageField, LanguageAndLookback } from '../src/client/SettingsStepFields.js';
 import type { ProjectBrief } from '../src/shared/types.js';
 
 const noop = () => {};
@@ -56,5 +56,20 @@ describe('the settings step: digest language and lookback', () => {
     expect(html).toContain('Lookback');
     expect(html).toMatch(/<option value="72" selected="">/);
     expect(html).toMatch(/Default: 7 days|default.*7 days/i);
+  });
+});
+
+describe('the digest language field on the Project page', () => {
+  const field = (language: string, brief = BRIEF) =>
+    renderToStaticMarkup(<DigestLanguageField language={language} brief={brief} onChange={noop} />);
+
+  it('warns when the language is changed after the brief was written (story 22)', () => {
+    const region = field('es').match(/data-brief-warnings[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
+    expect(region).toMatch(/Language: .*German, unlike the digest language \(Spanish\)/);
+  });
+
+  it('shows no warning while the language fits the brief, and only the language rule', () => {
+    expect(field('de')).not.toContain('<li>');
+    expect(field('es', { ...BRIEF, sections: ['Eins'] })).not.toContain('Sections:');
   });
 });

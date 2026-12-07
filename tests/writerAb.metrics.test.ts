@@ -85,6 +85,15 @@ describe('attributionsPerParagraph', () => {
     expect(attributionsPerParagraph(['According to the ministry, prices rose.'], 'en').perParagraph).toEqual([1]);
   });
 
+  it('does not count the noun "states" or "via" before a tool, and counts a sentence-opening "Citing"', () => {
+    for (const text of ['EU member states agreed on new tariffs.', 'Gulf states raised output.', 'The release ships via Composer.', 'PHP 9 ships via PECL.']) {
+      expect(attributionsPerParagraph([text], 'en').perParagraph).toEqual([0]);
+    }
+    expect(attributionsPerParagraph(['Citing Reuters, the paper raised its forecast.'], 'en').perParagraph).toEqual([1]);
+    expect(attributionsPerParagraph(['The ministry states that the plan is final.'], 'en').perParagraph).toEqual([1]);
+    expect(attributionsPerParagraph(['Via Reuters, prices rose.'], 'en').perParagraph).toEqual([1]);
+  });
+
   it('counts Spanish attributions', () => {
     const r = attributionsPerParagraph(['Según Reuters, el banco subió la tasa. El ministro afirmó que era necesario.'], 'es');
     expect(r).toMatchObject({ perParagraph: [2], supported: true });

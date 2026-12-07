@@ -22,7 +22,7 @@ import {
   formatNumber,
   formatUsd,
 } from '../ui';
-import { LanguageSelect } from '../LanguageSelect';
+import { DigestLanguageField } from '../SettingsStepFields';
 import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy';
 import type { DigestSummary, ReasoningEffort, RunSummary } from '../../shared/types';
 
@@ -238,9 +238,7 @@ export function ProjectPage({ id }: { id: string }) {
                 onBlur={(e) => void patchSettings({ maxSimilarPerChannel: Number(e.target.value) })}
               />
             </Field>
-            <Field label="Digest language" info={SETTINGS_INFO.language}>
-              <LanguageSelect value={project.settings.language} onChange={(language) => void patchSettings({ language })} />
-            </Field>
+            <DigestLanguageField language={project.settings.language} brief={project.brief} onChange={(language) => void patchSettings({ language })} />
             <Field
               label="Model effort"
               info={SETTINGS_INFO.reasoningEffort}

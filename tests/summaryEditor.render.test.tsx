@@ -52,6 +52,12 @@ describe('the interview summary editor', () => {
     expect(render({ builtWithoutPlanner: true })).toContain('Built without the planner');
   });
 
+  it('offers no "Not quite" box for a summary built without the planner, which could not apply it', () => {
+    const html = render({ builtWithoutPlanner: true });
+    expect(html).not.toContain('aria-label="Not quite"');
+    expect(html).not.toContain('The correction round was used');
+  });
+
   it('offers the "Not quite" box once and hides it after the correction was used', () => {
     expect(render()).toContain('Not quite');
     expect(render()).toContain('aria-label="Not quite"');

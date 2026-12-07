@@ -21,6 +21,19 @@ export interface SeedCandidate extends ChannelCandidate {
   reason: string;
 }
 
+/** A failed call. `costUsd` is what it still cost: a model answered unusably, and the answer was paid for. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly costUsd?: number,
+  ) {
+    super(message);
+  }
+}
+
+/** What a failed call still cost, for the wizard's running planner spend. */
+export const paidCost = (err: unknown): number => (err instanceof ApiError ? (err.costUsd ?? 0) : 0);
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
@@ -39,8 +52,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const message = (data as { error?: string }).error ?? `Request failed (${res.status})`;
-    // What a failed call still cost (the sample's writer answer, paid for but unusable) travels on the error.
-    throw Object.assign(new Error(message), { costUsd: (data as { costUsd?: number }).costUsd });
+    throw new ApiError(message, (data as { costUsd?: number }).costUsd);
   }
   return data as T;
 }

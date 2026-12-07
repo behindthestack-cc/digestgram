@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import { getConfig } from './config.js';
-import { chatJson } from './structuredChat.js';
+import { telegramConnected } from './planner.js';
+import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
 import { truncate } from './util.js';
 import * as tg from './telegram.js';
 import type { NewPost } from './db.js';
 import { Prefilter } from './pipeline/prefilter.js';
 import { rankedCoverageLine, topicForProject } from './pipeline/brief.js';
-import { ProofreadUnusable, proofreadDigest } from './pipeline/proofread.js';
+import { proofreadDigest } from './pipeline/proofread.js';
 import { resolveLanguage, sampleSystemPrompt } from './pipeline/writer.js';
 import type { DigestDoc } from '../shared/types.js';
 import type { SampleRequest, SampleResponse } from '../shared/planner.js';
@@ -35,33 +36,15 @@ export function chooseSamplePosts(perSeed: SamplePost[][], count = SAMPLE_POSTS)
   return [...tops, ...rest].slice(0, count);
 }
 
-/** The sample failed after the model answered: the answer was paid for, so its cost travels with the error. */
-export class SampleFailed extends Error {
-  constructor(
-    message: string,
-    readonly costUsd: number,
-  ) {
-    super(message);
-  }
-}
-
 const SampleSchema = z.object({ paragraph: z.string().trim().min(10) });
 
 function skipped(note: string): SampleResponse {
   return { paragraph: '', costUsd: 0, postsUsed: 0, note };
 }
 
-async function connected(): Promise<boolean> {
-  try {
-    return (await tg.status()).authorized;
-  } catch {
-    return false;
-  }
-}
-
 export async function writeSample(input: SampleRequest): Promise<SampleResponse> {
   const cfg = getConfig();
-  if (!(await connected())) return skipped('Telegram is not connected, so no sample was written.');
+  if (!(await telegramConnected())) return skipped('Telegram is not connected, so no sample was written.');
 
   // One prefilter for all seeds, as in a run, so duplicates across the seeds drop too.
   const prefilter = new Prefilter();
@@ -114,17 +97,9 @@ export async function writeSample(input: SampleRequest): Promise<SampleResponse>
       reasoningEffort: input.reasoningEffort,
     },
     SampleSchema,
-    {
-      repair: {
-        rounds: 1,
-        prompt: (failure) =>
-          `${user}\n\nYour previous answer was rejected: ${
-            failure.kind === 'schema' ? failure.issues.map((i) => `${i.path.join('.') || 'answer'}: ${i.message}`).join('; ') : failure.message
-          }\nReturn corrected JSON only.`,
-      },
-    },
+    { repair: repairFor(user) },
   );
-  if (!res.ok) throw new SampleFailed('The writer model did not return a sample paragraph.', res.usage.costUsd);
+  if (!res.ok) throw new UnusableAnswer('The writer model did not return a sample paragraph.', res.usage);
   let paragraph = res.data.paragraph;
   let costUsd = res.usage.costUsd;
 
@@ -144,7 +119,7 @@ export async function writeSample(input: SampleRequest): Promise<SampleResponse>
       if (block?.type === 'paragraph') paragraph = block.text;
     } catch (err) {
       // Proofreading never fails the sample: the original paragraph stays, and a paid call still counts.
-      if (err instanceof ProofreadUnusable) costUsd += err.usage.costUsd;
+      if (err instanceof UnusableAnswer) costUsd += err.usage.costUsd;
       console.warn('[planner] sample proofreading failed:', (err as Error).message);
     }
   }

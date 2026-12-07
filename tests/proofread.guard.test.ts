@@ -133,6 +133,6 @@ describe('proofread guard', () => {
 
   it('keeps the original array when the model added an item', () => {
     const original = docWith(ORIGINAL, { themes: ['alpha one', 'alpha two'] });
-    expect(applyProofread(original, docWith(ORIGINAL, { themes: ['alpha one', 'alpha two', 'alpha six'] })).themes).toEqual(['alpha one', 'alpha two']);
+    expect(applyProofread(original, docWith(ORIGINAL, { themes: ['alpha six', 'alpha one', 'alpha two'] })).themes).toEqual(['alpha one', 'alpha two']);
   });
 });

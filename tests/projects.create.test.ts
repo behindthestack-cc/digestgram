@@ -26,7 +26,7 @@ const QUESTIONS: RoundQuestion[] = [
   { id: 'topics', question: 'Which topics?', kind: 'text', recommended: 'Zahlungen', target: 'brief.coverage' },
 ];
 const ROUNDS = [
-  recordRound(QUESTIONS, { topics: setOwnAnswer(QUESTIONS[1]!, initialDraft(QUESTIONS[1]!), 'Zahlungen\nRegulierung') }, 'Fokus auf die Schweiz', 1),
+  recordRound(QUESTIONS, { topics: setOwnAnswer(initialDraft(QUESTIONS[1]!), 'Zahlungen\nRegulierung') }, 'Fokus auf die Schweiz', 1),
   recordRound([QUESTIONS[0]!], {}, '', 2),
 ];
 const SUMMARY: InterviewSummary = {

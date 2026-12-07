@@ -15,7 +15,7 @@ import * as db from '../src/server/db.js';
 import { proofreadDigest } from '../src/server/pipeline/proofread.js';
 import { replayWriterInput } from '../src/server/pipeline/replay.js';
 import { resolveLanguage, writeDigest } from '../src/server/pipeline/writer.js';
-import { HELP, oldPromptInput, parseAbArgs, renderReport, runWriterAb } from './writerAb/ab.js';
+import { HELP, oldPromptInput, oldPromptLanguage, parseAbArgs, renderReport, runWriterAb } from './writerAb/ab.js';
 import { oldWriterPrompts } from './writerAb/oldWriterPrompt.js';
 import { loadSpellChecker } from './writerAb/spell.js';
 
@@ -72,7 +72,7 @@ const result = await runWriterAb({
   spellChecker: await loadSpellChecker(language),
 });
 
-const report = renderReport({ runId, models: args.models, language, requestedLanguage: input.language, result });
+const report = renderReport({ runId, models: args.models, language, oldLanguage: oldPromptLanguage(old.system), result });
 if (args.out) fs.writeFileSync(args.out, report);
 else process.stdout.write(report);
 console.error(`Total cost: $${result.totalCostUsd.toFixed(4)}${args.out ? ` (report written to ${args.out})` : ''}`);

@@ -465,6 +465,59 @@ describe('POST /api/planner/round', () => {
     expect(body.questions[0]).toMatchObject({ target: 'settings.language', recommended: 'ru' });
   });
 
+  // ---------------------------------------------------------------- final review fixes (#38)
+  it('the round prompt rules out a cadence question (a2)', async () => {
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('cov', 'brief.coverage')])));
+    await next();
+    expect(systemOf(0)).toContain('Never ask how often the digest runs; the schedule is set elsewhere.');
+  });
+
+  it('rejects an answer whose round is not a whole number from 1 (J6)', async () => {
+    for (const round of [0, 1.5, -1]) {
+      const r1 = answered(1, [q('cov', 'brief.coverage')]);
+      r1.answers[0] = { ...r1.answers[0]!, round } as never;
+      expect((await next([r1])).statusCode).toBe(400);
+    }
+    expect(chatMock).not.toHaveBeenCalled();
+  });
+
+  it('a failed round carries the cost of both paid calls in its 502 (c2)', async () => {
+    chatMock.mockResolvedValue(reply('still not json', 0.03));
+    const bad = await next();
+    expect(bad.statusCode).toBe(502);
+    expect(bad.json().costUsd).toBeCloseTo(0.06, 6);
+  });
+
+  it('drops a recommendation that matches none of the question options (c4)', async () => {
+    chatMock.mockResolvedValueOnce(
+      reply(
+        roundJson([
+          q('lang', 'settings.language'),
+          q('one', 'brief.coverage', { kind: 'choice', options: ['AI models', 'Chips'], recommended: 'AI; chips' }),
+          q('many', 'brief.coverage', { kind: 'multi', options: ['AI models', 'Chips', 'Robots'], recommended: ['Chips', 'Quantum'] }),
+          q('none', 'brief.coverage', { kind: 'multi', options: ['AI models', 'Chips'], recommended: ['Quantum'] }),
+          q('ok', 'brief.coverage', { kind: 'choice', options: ['AI models', 'Chips'], recommended: 'Chips' }),
+        ]),
+      ),
+    );
+    const byId = Object.fromEntries((await next()).json().questions.map((x: { id: string }) => [x.id, x]));
+    expect(byId.one.recommended).toBe('');
+    expect(byId.many.recommended).toBe('Chips');
+    expect(byId.none.recommended).toBe('');
+    expect(byId.ok.recommended).toBe('Chips');
+  });
+
+  it('the static fallback round recommends the language of the description, not of the excerpts (c6)', async () => {
+    const english = 'The government announced yesterday that energy prices will rise next quarter, while the opposition criticises the measure.';
+    const offline = {
+      ...lookup,
+      model: null,
+      channels: [{ ...lookup.channels[0]!, excerpts: [english, english] }],
+    };
+    const first = (await post({ description, lookup: offline, rounds: [], action: 'next' })).json();
+    expect(first.questions[0]).toMatchObject({ target: 'settings.language', recommended: 'ru' });
+  });
+
   describe('a correction accepts the summary as the editor can produce it', () => {
     const base = { language: 'ru', topicStatement: 'Моя правка.', coverage: ['Чипы'], sections: ['Один', 'Два', 'Три'], filterRules: [], sourceNote: '', keywords: [] };
     const correct = (summary: unknown) => post({ description, lookup, rounds: [], action: 'correct', correction: 'Добавь модели', summary });
