@@ -5,7 +5,7 @@ import { getConfig, publicConfig } from './config.js';
 import * as db from './db.js';
 import { replay, subscribe } from './events.js';
 import { listModels, verifyKey } from './llm.js';
-import { buildBrief, generateQuestionnaire, suggestSeeds } from './planner.js';
+import { buildBrief, generateQuestionnaire, lookupBubble, suggestSeeds } from './planner.js';
 import { cancelRun, startRun } from './pipeline/run.js';
 import { createProjectFrom, patchProject } from './projects.js';
 import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } from './secrets.js';
@@ -227,12 +227,34 @@ export function buildApp(): FastifyInstance {
     }
   });
 
+  app.post('/api/planner/lookup', async (req, reply) => {
+    const parsed = z.object({ description: z.string().trim().min(10) }).safeParse(req.body);
+    if (!parsed.success) return fail(reply, 'Describe the bubble in at least a sentence.');
+    try {
+      return reply.send(await lookupBubble(parsed.data.description));
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
+
   app.post('/api/planner/seeds', async (req, reply) => {
     const parsed = z
       .object({
         description: z.string().default(''),
         topicStatement: z.string().default(''),
         coverage: z.array(z.string()).optional(),
+        channels: z
+          .array(
+            z.object({
+              tgId: z.string(),
+              username: z.string().nullable(),
+              title: z.string(),
+              participants: z.number().nullable(),
+              verified: z.boolean().default(false),
+              about: z.string().nullable().optional(),
+            }),
+          )
+          .optional(),
         keywords: z.array(z.string()).default([]),
         limit: z.number().int().min(1).max(40).optional(),
       })
