@@ -18,6 +18,17 @@ export function getDb(): DatabaseSync {
   return db;
 }
 
+/**
+ * Open this database file read-only and make it the one `getDb` returns, with no pragma and no
+ * migration that writes. For diagnostic scripts that read a stored run (the writer A/B script).
+ */
+export function openReadOnlyDb(file: string): DatabaseSync {
+  db?.close();
+  db = new DatabaseSync(file, { readOnly: true });
+  db.exec('PRAGMA busy_timeout = 5000');
+  return db;
+}
+
 function migrate(d: DatabaseSync): void {
   d.exec(`
     CREATE TABLE IF NOT EXISTS settings (
