@@ -4,7 +4,7 @@ import { type Usage } from '../llm.js';
 import { chatJson, type ParseFailure } from '../structuredChat.js';
 import { truncate } from '../util.js';
 import { detectLanguage, LANGUAGES, type LanguageCode } from '../../shared/languages.js';
-import { topicForProject } from './jev.js';
+import { topicForProject } from './brief.js';
 import type { DigestBlock, DigestDoc, DigestSection, Project } from '../../shared/types.js';
 
 /**
@@ -183,7 +183,7 @@ export function normalizeDoc(raw: unknown): unknown {
 
 /** A chosen language code is used as is; "auto" (or an unknown stored value) is detected from the first 20 posts. */
 export function resolveLanguage(input: WriterInput): LanguageCode {
-  if (input.language && input.language in LANGUAGES) return input.language as LanguageCode;
+  if (input.language && Object.hasOwn(LANGUAGES, input.language)) return input.language as LanguageCode;
   const sample = input.posts
     .slice(0, 20)
     .map((p) => p.text)

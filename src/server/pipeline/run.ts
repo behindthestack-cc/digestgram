@@ -1,7 +1,8 @@
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import * as tg from '../telegram.js';
-import { classifyWithJev, topicForProject } from './jev.js';
+import { classifyWithJev } from './jev.js';
+import { topicForProject } from './brief.js';
 import { walkBubble } from './walk.js';
 import { mtprotoTelegram } from './mtprotoTelegram.js';
 import { NO_SURVIVORS_MESSAGE, corpusSettings, postKey, selectDigestCorpus } from './digestCorpus.js';
@@ -55,7 +56,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
   const ledger = openRunLedger(runId);
   const stats = ledger.stats;
 
-  const topic = topicForProject(project);
+  const brief = topicForProject(project);
 
   const sinceUnix = Math.floor((Date.now() - lookbackHours * 3600_000) / 1000);
 
@@ -74,7 +75,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
       },
       {
         telegram: mtprotoTelegram,
-        classify: (inputs, callbacks) => classifyWithJev(inputs, topic, callbacks),
+        classify: (inputs, callbacks) => classifyWithJev(inputs, brief, callbacks),
         pause: sleep,
         ledger,
         runId,
@@ -96,7 +97,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
       { posts: survivors, channels: db.listChannels(runId), settings: corpusSettings(cfg) },
       {
         filter: (inputs, callbacks) =>
-          filterWithLlm(inputs, topic, { reasoningEffort: settings.reasoningEffort, ...callbacks }),
+          filterWithLlm(inputs, brief, { reasoningEffort: settings.reasoningEffort, ...callbacks }),
         reporter: {
           filterStarted: () => ledger.phase('llm_filter'),
           event: (level, message, data) => ledger.event('llm', level, message, data),
@@ -159,7 +160,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
 
     const meta = {
       projectName: project.name,
-      topicStatement: topic.topicStatement,
+      topicStatement: brief.topicStatement,
       windowFrom: formatUtc(windowFrom),
       windowTo: formatUtc(windowTo),
       channelsCount: stats.funnel.channelsFetched,
