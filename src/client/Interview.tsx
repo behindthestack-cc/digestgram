@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, Loader2, RotateCcw, Sparkles } from 'lucide-react';
 import { Button, Callout, Card, CardHeader, Field, Input, Pill, SectionTitle, Textarea, formatNumber, formatUsd } from './ui';
-import { LANGUAGES } from '../shared/languages';
+import { LANGUAGES, isLanguageCode } from '../shared/languages';
 import { SETTINGS_INFO } from './settingsCopy';
 import { summaryBrief, chooseOption, initialDraft, setOwnAnswer, toggleDoesntMatter, type AnswerDraft } from '../shared/interviewAnswers';
 import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord } from '../shared/planner';
@@ -11,7 +11,7 @@ import { BriefWarnings, Chips, TextList } from './BriefFields';
 
 /** The language question's options are table codes: show each with its name. */
 function optionLabel(target: QuestionTarget | undefined, option: string): string {
-  return target === 'settings.language' && Object.hasOwn(LANGUAGES, option) ? LANGUAGES[option as keyof typeof LANGUAGES].label : option;
+  return target === 'settings.language' && isLanguageCode(option) ? LANGUAGES[option].label : option;
 }
 
 const GOOD_ENOUGH = 'Good enough, build the brief';
@@ -290,7 +290,7 @@ export function InterviewSummaryEditor({
       <div className="space-y-4 p-5">
         <div>
           <SectionTitle>Digest language</SectionTitle>
-          <p className="text-[13.5px] text-ink">{LANGUAGES[summary.language]?.label ?? summary.language}</p>
+          <p className="text-[13.5px] text-ink">{isLanguageCode(summary.language) ? LANGUAGES[summary.language].label : summary.language}</p>
         </div>
         <div>
           <SectionTitle>Topic statement</SectionTitle>

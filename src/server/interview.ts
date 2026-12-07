@@ -137,7 +137,7 @@ function detectedLanguage(req: RoundRequest): LanguageCode {
 }
 
 /** The language an answer names: a table code, or (for an own answer) exactly one language name. */
-function resolveLanguage(a: InterviewAnswer): LanguageCode | null {
+function answeredLanguage(a: InterviewAnswer): LanguageCode | null {
   const text = a.answer.trim().toLowerCase();
   if (isLanguageCode(text)) return text;
   if (a.how === 'own') {
@@ -150,9 +150,9 @@ function resolveLanguage(a: InterviewAnswer): LanguageCode | null {
 const languageAnswers = (rounds: RoundRecord[]) => rounds.flatMap((r) => r.answers).filter((a) => a.target === 'settings.language');
 
 /** The language the answers settled, latest first; the detector's guess when none did. */
-function languageHint(rounds: RoundRecord[], req: RoundRequest): LanguageCode {
+function languageHint(req: RoundRequest, rounds: RoundRecord[]): LanguageCode {
   for (const a of languageAnswers(rounds).reverse()) {
-    const code = resolveLanguage(a);
+    const code = answeredLanguage(a);
     if (code) return code;
   }
   return detectedLanguage(req);
@@ -161,7 +161,7 @@ function languageHint(rounds: RoundRecord[], req: RoundRequest): LanguageCode {
 /** The latest language answer when it is an own answer that names none or several languages. */
 function unclearLanguageAnswer(rounds: RoundRecord[]): InterviewAnswer | null {
   const last = languageAnswers(rounds).at(-1);
-  return last && last.how === 'own' && resolveLanguage(last) === null ? last : null;
+  return last && last.how === 'own' && answeredLanguage(last) === null ? last : null;
 }
 
 /**
@@ -179,7 +179,7 @@ const COVERAGE_PICK_ID = 'coverage_pick';
 const LANGUAGE_CONFIRM_ID = 'language_confirm';
 
 /** Questions that must open the next round: a language to confirm, a coverage to cut down to five. */
-function followUps(rounds: RoundRecord[], req: RoundRequest): RoundQuestion[] {
+function followUps(req: RoundRequest, rounds: RoundRecord[]): RoundQuestion[] {
   const out: RoundQuestion[] = [];
   const unclear = unclearLanguageAnswer(rounds);
   if (unclear) {
@@ -316,7 +316,7 @@ function deterministicSummary(req: RoundRequest, rounds: RoundRecord[]): Intervi
   const answers: InterviewAnswer[] = rounds.flatMap((r) => r.answers);
   const of = (target: string) => answers.filter((a) => a.target === target).flatMap((a) => items(a.answer));
   return {
-    language: languageHint(rounds, req),
+    language: languageHint(req, rounds),
     topicStatement: req.description,
     coverage: coverageTopics(rounds).topics,
     sections: [],
@@ -326,11 +326,18 @@ function deterministicSummary(req: RoundRequest, rounds: RoundRecord[]): Intervi
   };
 }
 
-async function summarize(req: RoundRequest, rounds: RoundRecord[], correction?: string, spent = 0, current?: InterviewSummary): Promise<RoundResponse> {
+/** What a summary call adds to the interview: the correction text, the cost already spent, and the edited summary a correction starts from. */
+interface SummaryOptions {
+  correction?: string;
+  spent?: number;
+  current?: InterviewSummary;
+}
+
+async function summarize(req: RoundRequest, rounds: RoundRecord[], { correction, spent = 0, current }: SummaryOptions = {}): Promise<RoundResponse> {
   let costUsd = spent;
   const fallback = (): RoundResponse => ({ done: true, summary: current ?? deterministicSummary(req, rounds), costUsd, model: null, builtWithoutPlanner: true });
   if (req.lookup.model === null) return fallback();
-  const language = current?.language ?? languageHint(rounds, req);
+  const language = current?.language ?? languageHint(req, rounds);
   try {
     const user = JSON.stringify(
       {
@@ -352,7 +359,7 @@ async function summarize(req: RoundRequest, rounds: RoundRecord[], correction?: 
     costUsd += res.usage.costUsd;
     if (!res.ok) throw new Error(res.kind === 'schema' ? 'invalid summary JSON' : res.message);
     const { keywords, ...rest } = res.data;
-    const settled = languageAnswers(rounds).some((a) => resolveLanguage(a));
+    const settled = languageAnswers(rounds).some((a) => answeredLanguage(a));
     return {
       done: true,
       summary: { ...rest, ...(settled && !current ? { language } : {}), keywords: keywords.length ? keywords : req.lookup.keywords },
@@ -375,12 +382,12 @@ export async function runInterviewRound(req: RoundRequest): Promise<RoundRespons
     const text = req.correction?.trim();
     if (!text) throw new InterviewRequestError('Say what is not quite right.');
     if (req.rounds.some((r) => r.correction !== undefined)) throw new InterviewRequestError('The correction round was already used.');
-    return summarize(req, rounds, text, 0, req.summary);
+    return summarize(req, rounds, { correction: text, current: req.summary });
   }
   if (req.action === 'good_enough') return summarize(req, rounds);
   if (rounds.length >= INTERVIEW_MAX_ROUNDS) return summarize(req, rounds);
 
-  const lead = followUps(rounds, req);
+  const lead = followUps(req, rounds);
 
   if (req.lookup.model === null) {
     // The planner was unreachable for the lookup: one simple round, then a summary from the answers.
@@ -390,6 +397,6 @@ export async function runInterviewRound(req: RoundRequest): Promise<RoundRespons
   }
 
   const next = await askRound(req, rounds, lead);
-  if (next.questions.length === 0 && rounds.length >= 1) return summarize(req, rounds, undefined, next.costUsd);
+  if (next.questions.length === 0 && rounds.length >= 1) return summarize(req, rounds, { spent: next.costUsd });
   return { done: false, round: rounds.length + 1, questions: next.questions, costUsd: next.costUsd, model: next.model };
 }
