@@ -5,7 +5,7 @@ export function briefFilterRules(brief: Pick<ProjectBrief, 'filterRules' | 'excl
   return brief.filterRules ?? brief.exclusions ?? [];
 }
 
-/** The brief as the Project page saves it: filter rules (legacy exclusions moved in) and no legacy key. */
+/** The brief in the new shape: filter rules (legacy exclusions moved in) and no legacy key. `briefToSave` builds on it. */
 export function briefInNewShape(brief: ProjectBrief): ProjectBrief {
   const { exclusions: _legacy, ...rest } = brief;
   return { ...rest, filterRules: briefFilterRules(brief) };
@@ -13,7 +13,7 @@ export function briefInNewShape(brief: ProjectBrief): ProjectBrief {
 
 const cleaned = (items: string[]) => items.map((s) => s.trim()).filter(Boolean);
 
-/** What the editor saves: the new shape, with blank list items (coverage, sections, filter rules, keywords) dropped. */
+/** What the Project page saves: the new shape, with blank list items (coverage, sections, filter rules, keywords) dropped. */
 export function briefToSave(brief: ProjectBrief): ProjectBrief {
   const b = briefInNewShape(brief);
   return {
