@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildBatches, buildRequest, parseAnswers, topicForProject, type JevInput } from '../src/server/pipeline/jev.js';
+import { buildBatches, buildRequest, parseAnswers, type JevInput } from '../src/server/pipeline/jev.js';
+import { topicForProject } from '../src/server/pipeline/brief.js';
 import { extractJson } from '../src/server/llm.js';
 
 const topic = { topicStatement: 'Russian central bank policy and the rouble', coverage: [], filterRules: ['memes'] };

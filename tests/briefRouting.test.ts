@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fixedChannels, fixedTexts, fixedWindow, writerPosts } from './helpers/realProjectsOracle.js';
+import { asJson, expectGoldenText, fixedChannels, fixedTexts, fixedWindow, writerPosts } from './helpers/realProjectsOracle.js';
 import type { Project } from '../src/shared/types.js';
 
 /**
@@ -20,7 +20,8 @@ vi.mock('../src/server/llm.js', async (importOriginal) => {
   };
 });
 
-const { topicForProject, buildRequest } = await import('../src/server/pipeline/jev.js');
+const { buildRequest } = await import('../src/server/pipeline/jev.js');
+const { topicForProject } = await import('../src/server/pipeline/brief.js');
 const { filterWithLlm } = await import('../src/server/pipeline/llmFilter.js');
 const { writeDigest, buildWriterInput } = await import('../src/server/pipeline/writer.js');
 
@@ -60,7 +61,7 @@ describe('topicForProject', () => {
 });
 
 describe('Jev', () => {
-  it('gets the topic statement plus ranked coverage, and the filter rules as exclusions', () => {
+  it('gets the topic statement plus ranked coverage, and the filter rules as excluded_from_digest', () => {
     const state = buildRequest(jevPosts, topicForProject(NEW)).state as Record<string, unknown>;
     expect(state.digest_topic).toBe('Central bank decisions. Covers: Rates; Inflation');
     expect(state.excluded_from_digest).toBe('Drop posts that sell courses.; Drop memes.');
@@ -79,19 +80,44 @@ describe('the filter model', () => {
     const lines = recorded[0]!.user.split('\n');
     expect(lines.slice(0, 3)).toEqual([
       'Digest topic: Central bank decisions.',
-      'Covers: Rates; Inflation',
+      'Coverage, most important first: 1. Rates; 2. Inflation',
       'Exclude: Drop posts that sell courses.; Drop memes.',
     ]);
   });
   it('adds the coverage line only when the brief has coverage', async () => {
     recorded.length = 0;
     await filterWithLlm(filterPosts, topicForProject(OLD), {});
-    expect(recorded[0]!.user).not.toContain('Covers');
+    expect(recorded[0]!.user).not.toContain('Coverage');
     expect(recorded[0]!.user.split('\n').slice(0, 2)).toEqual(['Digest topic: Central bank decisions.', 'Exclude: memes; ads']);
   });
 });
 
+describe('a brief in the new shape, pinned as goldens (ADR 0002 routing)', () => {
+  it("Jev's request", () => {
+    const req = buildRequest(jevPosts, topicForProject(NEW));
+    expectGoldenText('jev-request.new-shape.json', asJson({ state: req.state, questions: req.questions }));
+  });
+  it("the filter model's prompts", async () => {
+    recorded.length = 0;
+    await filterWithLlm(filterPosts, topicForProject(NEW), {});
+    expectGoldenText('filter-prompts.new-shape.json', asJson({ system: recorded[0]!.system, user: recorded[0]!.user }));
+  });
+  it('the writer input and prompts', async () => {
+    const input = buildWriterInput({ project: NEW, language: 'en', ...fixedWindow, channels: fixedChannels, posts: writerPosts(fixedTexts), reasoningEffort: null });
+    expectGoldenText('writer-input-routed.new-shape.json', asJson(input));
+    recorded.length = 0;
+    await writeDigest(input).catch(() => undefined);
+    expectGoldenText('writer-prompts.new-shape.json', asJson({ system: recorded[0]!.system, user: recorded[0]!.user }));
+  });
+});
+
 describe('the writer', () => {
+  it('treats a stored language that is an Object.prototype key as auto (#45)', async () => {
+    recorded.length = 0;
+    await writeDigest(buildWriterInput({ project: OLD, language: 'constructor', ...fixedWindow, channels: fixedChannels, posts: writerPosts(fixedTexts), reasoningEffort: null })).catch(() => undefined);
+    expect(recorded[0]!.system).not.toContain('undefined');
+  });
+
   const input = (p: Project) =>
     buildWriterInput({ project: p, language: 'en', ...fixedWindow, channels: fixedChannels, posts: writerPosts(fixedTexts), reasoningEffort: null });
 
