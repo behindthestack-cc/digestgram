@@ -1,4 +1,5 @@
-import type { RoundQuestion, RoundRecord } from './planner.js';
+import { detectLanguage } from './languages.js';
+import type { InterviewSummary, RoundQuestion, RoundRecord } from './planner.js';
 import type { InterviewAnswer } from './types.js';
 
 /**
@@ -82,7 +83,30 @@ export function recordRound(
   };
 }
 
-/** "Good enough, build the brief": the open round takes its recommendations. */
-export function goodEnoughRound(questions: RoundQuestion[], round: number): RoundRecord {
-  return recordRound(questions, {}, '', round);
+/**
+ * "Good enough, build the brief": the open round is recorded as it stands. Questions the user
+ * has not touched take their recommendations; edits and the round note are kept (after a failed
+ * round the open round still holds them).
+ */
+export function goodEnoughRound(
+  questions: RoundQuestion[],
+  round: number,
+  drafts: Record<string, AnswerDraft | undefined> = {},
+  note = '',
+): RoundRecord {
+  return recordRound(questions, drafts, note, round);
+}
+
+/** "Skip, I'll write the brief myself": no planner calls; the description is the topic statement, everything else is empty. */
+export function skippedSummary(description: string): InterviewSummary {
+  const topicStatement = description.trim();
+  return {
+    language: detectLanguage(topicStatement),
+    topicStatement,
+    coverage: [],
+    sections: [],
+    filterRules: [],
+    sourceNote: '',
+    keywords: [],
+  };
 }
