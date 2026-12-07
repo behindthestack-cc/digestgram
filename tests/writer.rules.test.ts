@@ -32,6 +32,14 @@ describe('writer system prompt rules', () => {
     expect(system).toMatch(/at most two numbers/);
   });
 
+  it('asks for clear, plain wording without stock phrases', () => {
+    expect(system).toContain('Write a digest that reads like a well-edited briefing: clear, plain and factual, no hype, no filler.');
+    expect(system).not.toMatch(/dense/);
+    expect(system).toContain(
+      '- One fact per sentence, under ~25 words, at most two numbers per sentence.\n- Use plain words. No stock phrases or filler openers (such as the dominant event of the week, gained relevance, to put this in context).',
+    );
+  });
+
   it('forbids reusing the brief wording and adopting the sources stance', () => {
     expect(system).toMatch(/Never reuse the wording of the brief/);
     expect(system).toMatch(/never adopt the stance of the sources/i);
