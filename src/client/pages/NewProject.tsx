@@ -17,7 +17,7 @@ import {
   formatNumber,
 } from '../ui';
 import { AnsweredRounds, DescribeStep, InterviewSummaryEditor, LookupPanel, OpenRound, RoundBusy, RoundFailure } from '../Interview';
-import { correctionRequest, correctionUsed, goodEnoughRound, recordCorrection, recordRound, seedCoverage, skippedSummary, summaryBrief, wizardBrief, type AnswerDraft } from '../../shared/interviewAnswers';
+import { correctionUsed, recordCorrection, recordRound, seedCoverage, skippedSummary, summaryBrief, wizardBrief, type AnswerDraft } from '../../shared/interviewAnswers';
 import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord, SampleResponse } from '../../shared/planner';
 import { LanguageAndLookback } from '../SettingsStepFields';
 import { SamplePanel } from '../SamplePanel';
@@ -127,7 +127,7 @@ export function NewProjectPage() {
     setRoundError(null);
     setBusy('correct');
     try {
-      const res = await api.round(correctionRequest(description, lookup, answered, summary, correction));
+      const res = await api.round({ description, lookup, rounds: answered, action: 'correct', correction, summary });
       setSpendUsd((spent) => spent + res.costUsd);
       if (res.done) {
         setSummary(res.summary);
@@ -178,7 +178,7 @@ export function NewProjectPage() {
 
   const goodEnough = () => {
     if (!lookup) return;
-    const rounds = open ? [...answered, goodEnoughRound(open.questions, open.round, drafts, note)] : answered;
+    const rounds = open ? [...answered, recordRound(open.questions, drafts, note, open.round)] : answered;
     void callRound(lookup, rounds, 'good_enough');
   };
 

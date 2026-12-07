@@ -5,10 +5,8 @@ import {
   recordCorrection,
   seedCoverage,
   wizardBrief,
-  correctionRequest,
   toggleDoesntMatter,
   doesntMatter,
-  goodEnoughRound,
   initialDraft,
   recordAnswer,
   recordRound,
@@ -109,7 +107,7 @@ describe('interview answer recording', () => {
   });
 
   it('Good enough takes the open round\'s recommendations', () => {
-    const r = goodEnoughRound([single, multi, text], 2);
+    const r = recordRound([single, multi, text], {}, '', 2);
     expect(r.answers.map((a) => [a.answer, a.how])).toEqual([
       ['dry', 'recommended'],
       ['EU; US', 'recommended'],
@@ -120,7 +118,7 @@ describe('interview answer recording', () => {
 
   it('Good enough keeps the edits and the note of the open round', () => {
     const drafts = { tone: chooseOption(single, initialDraft(single), 'lively'), rules: setOwnAnswer(initialDraft(text), 'only ads') };
-    const r = goodEnoughRound([single, multi, text], 2, drafts, ' watch the ECB ');
+    const r = recordRound([single, multi, text], drafts, ' watch the ECB ', 2);
     expect(r.answers.map((a) => [a.answer, a.how])).toEqual([
       ['lively', 'own'],
       ['EU; US', 'recommended'],
@@ -149,13 +147,6 @@ describe('interview answer recording', () => {
     const off = toggleDoesntMatter(on);
     expect(off).toEqual({ ...d, doesntMatter: false });
     expect(recordAnswer(text, off, 1).how).toBe('own');
-  });
-
-  it('a correction request carries the summary as the user edited it', () => {
-    const edited = skippedSummary('Deutsche Kanäle über Zahlungen und Fintech im DACH-Raum.');
-    const lookup = { keywords: [], factSheet: '', sources: [], channels: [], searchCount: 0, costUsd: 0, warnings: [], model: null };
-    const req = correctionRequest('desc', lookup, [], edited, 'more about banks');
-    expect(req).toEqual({ description: 'desc', lookup, rounds: [], action: 'correct', correction: 'more about banks', summary: edited });
   });
 
   it('builds the create brief from the summary, the answers and the round notes, dropping blanks', () => {

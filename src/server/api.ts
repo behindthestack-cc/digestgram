@@ -10,12 +10,22 @@ import { lookupBubble, suggestSeeds } from './planner.js';
 import { writeSample } from './sample.js';
 import { UnusableAnswer } from './structuredChat.js';
 import { cancelRun, startRun } from './pipeline/run.js';
-import { createProjectFrom, patchProject } from './projects.js';
+import { createProjectFrom, interviewAnswerSchema, patchProject, seedSchema } from './projects.js';
 import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } from './secrets.js';
 import * as tg from './telegram.js';
 import { errorMessage } from './util.js';
 import { appVersion } from './version.js';
 import { QUESTION_TARGETS, type Id, type SetupStatus } from '../shared/types.js';
+
+/** A Telegram channel candidate as the planner endpoints receive it. */
+const candidateSchema = z.object({
+  tgId: z.string(),
+  username: z.string().nullable(),
+  title: z.string(),
+  participants: z.number().nullable(),
+  verified: z.boolean().default(false),
+  about: z.string().nullable().optional(),
+});
 
 function fail(reply: FastifyReply, err: unknown, status = 400) {
   const message = errorMessage(err);
@@ -220,17 +230,7 @@ export function buildApp(): FastifyInstance {
       factSheet: z.string().default(''),
       sources: z.array(z.object({ url: z.string(), title: z.string(), content: z.string() })).default([]),
       channels: z
-        .array(
-          z.object({
-            tgId: z.string(),
-            username: z.string().nullable(),
-            title: z.string(),
-            participants: z.number().nullable(),
-            verified: z.boolean().default(false),
-            about: z.string().nullable().optional(),
-            excerpts: z.array(z.string()).default([]),
-          }),
-        )
+        .array(candidateSchema.extend({ excerpts: z.array(z.string()).default([]) }))
         .default([]),
       searchCount: z.number().default(0),
       costUsd: z.number().default(0),
@@ -252,16 +252,7 @@ export function buildApp(): FastifyInstance {
               target: z.enum(QUESTION_TARGETS),
             }),
           ),
-          answers: z.array(
-            z.object({
-              questionId: z.string(),
-              question: z.string(),
-              answer: z.string(),
-              round: z.number().optional(),
-              how: z.enum(['recommended', 'own', 'doesnt_matter']).optional(),
-              target: z.enum(QUESTION_TARGETS).optional(),
-            }),
-          ),
+          answers: z.array(interviewAnswerSchema),
           note: z.string().default(''),
           correction: z.string().optional(),
         }),
@@ -288,18 +279,7 @@ export function buildApp(): FastifyInstance {
         description: z.string().default(''),
         topicStatement: z.string().default(''),
         coverage: z.array(z.string()).optional(),
-        channels: z
-          .array(
-            z.object({
-              tgId: z.string(),
-              username: z.string().nullable(),
-              title: z.string(),
-              participants: z.number().nullable(),
-              verified: z.boolean().default(false),
-              about: z.string().nullable().optional(),
-            }),
-          )
-          .optional(),
+        channels: z.array(candidateSchema).optional(),
         keywords: z.array(z.string()).default([]),
         limit: z.number().int().min(1).max(40).optional(),
       })
@@ -324,9 +304,7 @@ export function buildApp(): FastifyInstance {
           exclusions: z.array(z.string()).optional(),
           sourceNote: z.string().optional(),
         }),
-        seeds: z
-          .array(z.object({ tgId: z.string(), username: z.string().nullable(), title: z.string(), participants: z.number().nullable() }))
-          .min(1),
+        seeds: z.array(seedSchema).min(1),
         language: z.string().default('auto'),
         reasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).nullable().optional(),
       })

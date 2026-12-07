@@ -472,6 +472,15 @@ describe('POST /api/planner/round', () => {
     expect(systemOf(0)).toContain('Never ask how often the digest runs; the schedule is set elsewhere.');
   });
 
+  it('rejects an answer whose round is not a whole number from 1 (J6)', async () => {
+    for (const round of [0, 1.5, -1]) {
+      const r1 = answered(1, [q('cov', 'brief.coverage')]);
+      r1.answers[0] = { ...r1.answers[0]!, round } as never;
+      expect((await next([r1])).statusCode).toBe(400);
+    }
+    expect(chatMock).not.toHaveBeenCalled();
+  });
+
   it('a failed round carries the cost of both paid calls in its 502 (c2)', async () => {
     chatMock.mockResolvedValue(reply('still not json', 0.03));
     const bad = await next();
