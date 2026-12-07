@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/server/api.js';
 import * as db from '../src/server/db.js';
-import { briefInNewShape } from '../src/shared/brief.js';
+import { briefInNewShape, briefToSave } from '../src/shared/brief.js';
 
 // The project oracle at route level: buildApp() and app.inject on a throwaway database and
 // config, set up as tests/api.test.ts does. Stored rows are read through the database facade.
@@ -272,6 +272,24 @@ describe('project routes', () => {
       expect(res.statusCode).toBe(200);
       expect(res.json().project.brief).toEqual(brief);
       expect((await get(p.id)).json().project.brief).toEqual(brief);
+    });
+
+    it('drops blank list items on save: coverage, sections, filter rules and keywords', async () => {
+      const p = await create();
+      const edited = {
+        ...BRIEF,
+        coverage: ['Rates', '', '  '],
+        sections: ['', 'Decisions'],
+        filterRules: ['  Drop posts that sell courses  ', ''],
+        keywords: ['rates', ' '],
+      };
+      const res = await patch(p.id, { brief: briefToSave(edited) });
+      expect(res.statusCode).toBe(200);
+      const stored = (await get(p.id)).json().project.brief;
+      expect(stored.coverage).toEqual(['Rates']);
+      expect(stored.sections).toEqual(['Decisions']);
+      expect(stored.filterRules).toEqual(['Drop posts that sell courses']);
+      expect(stored.keywords).toEqual(['rates']);
     });
 
     it('saves a legacy brief in the new shape: exclusions become filter rules, no legacy key written', async () => {

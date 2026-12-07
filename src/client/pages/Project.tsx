@@ -5,13 +5,13 @@ import type { Project, ProjectBrief } from '../../shared/types';
 import { navigate, useApp } from '../App';
 import { RunNow } from '../RunNow';
 import { BriefEditor } from '../BriefEditor';
+import { BriefView } from '../BriefView';
 import {
   Button,
   Callout,
   Card,
   CardHeader,
   Field,
-  InlineList,
   Input,
   Pill,
   SectionTitle,
@@ -23,7 +23,6 @@ import {
   formatUsd,
 } from '../ui';
 import { LanguageSelect } from '../LanguageSelect';
-import { briefFilterRules } from '../../shared/brief';
 import { EFFORT_OPTIONS, SETTINGS_INFO, WINDOW_OPTIONS } from '../settingsCopy';
 import type { DigestSummary, ReasoningEffort, RunSummary } from '../../shared/types';
 
@@ -35,6 +34,7 @@ export function ProjectPage({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingBrief, setSavingBrief] = useState(false);
   const [editingBrief, setEditingBrief] = useState(false);
 
   const load = useCallback(async () => {
@@ -81,7 +81,7 @@ export function ProjectPage({ id }: { id: string }) {
 
   const saveBrief = async (brief: ProjectBrief) => {
     if (!project) return;
-    setSaving(true);
+    setSavingBrief(true);
     try {
       const res = await api.updateProject(project.id, { brief });
       setProject(res.project);
@@ -90,7 +90,7 @@ export function ProjectPage({ id }: { id: string }) {
     } catch (err) {
       setError((err as Error).message);
     } finally {
-      setSaving(false);
+      setSavingBrief(false);
     }
   };
 
@@ -159,48 +159,29 @@ export function ProjectPage({ id }: { id: string }) {
           />
           {editingBrief ? (
             <div className="p-5">
-              <BriefEditor brief={project.brief} language={project.settings.language} saving={saving} onSave={(b) => void saveBrief(b)} onCancel={() => setEditingBrief(false)} />
+              <BriefEditor brief={project.brief} language={project.settings.language} saving={savingBrief} onSave={(b) => void saveBrief(b)} onCancel={() => setEditingBrief(false)} />
             </div>
           ) : (
-          <div className="space-y-4 p-5">
-            <div>
-              <SectionTitle>Topic statement</SectionTitle>
-              <p className="text-[13.5px] text-ink/90">{project.brief.topicStatement || '—'}</p>
-            </div>
-            {briefFilterRules(project.brief).length > 0 ? (
+            <div className="space-y-4 p-5">
+              <BriefView brief={project.brief} />
               <div>
-                <SectionTitle>Filter rules</SectionTitle>
-                <ul className="list-disc pl-4 text-[13.5px] text-ink/90">
-                  {briefFilterRules(project.brief).map((x) => (
-                    <li key={x}>{x}</li>
+                <SectionTitle>Seed channels ({project.seeds.length})</SectionTitle>
+                <div className="flex flex-wrap gap-1.5">
+                  {project.seeds.map((s) => (
+                    <a
+                      key={s.tgId}
+                      href={s.username ? `https://t.me/${s.username}` : undefined}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded border border-rule bg-[#f7f5ef] px-2 py-1 text-[12.5px] text-ink hover:border-accent"
+                    >
+                      {s.username ? `@${s.username}` : s.title}
+                      {s.participants ? <span className="ml-1.5 text-muted">{formatNumber(s.participants)}</span> : null}
+                    </a>
                   ))}
-                </ul>
-              </div>
-            ) : null}
-            {project.brief.keywords.length > 0 ? (
-              <div>
-                <SectionTitle>Keywords</SectionTitle>
-                <InlineList items={project.brief.keywords} />
-              </div>
-            ) : null}
-            <div>
-              <SectionTitle>Seed channels ({project.seeds.length})</SectionTitle>
-              <div className="flex flex-wrap gap-1.5">
-                {project.seeds.map((s) => (
-                  <a
-                    key={s.tgId}
-                    href={s.username ? `https://t.me/${s.username}` : undefined}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="rounded border border-rule bg-[#f7f5ef] px-2 py-1 text-[12.5px] text-ink hover:border-accent"
-                  >
-                    {s.username ? `@${s.username}` : s.title}
-                    {s.participants ? <span className="ml-1.5 text-muted">{formatNumber(s.participants)}</span> : null}
-                  </a>
-                ))}
+                </div>
               </div>
             </div>
-          </div>
           )}
         </Card>
 

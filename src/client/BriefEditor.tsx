@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Save, Trash2, X } from 'lucide-react';
 import type { ProjectBrief } from '../shared/types';
-import { briefFilterRules, briefInNewShape } from '../shared/brief';
+import { briefFilterRules, briefInNewShape, briefToSave } from '../shared/brief';
 import { checkBrief } from '../shared/briefCheck';
 import { Button, Input, SectionTitle, Textarea } from './ui';
 
@@ -155,7 +155,7 @@ export function BriefEditor({
 
   const edited: ProjectBrief = { ...brief, topicStatement, sourceNote, coverage, sections, filterRules, keywords };
   const shown = [...checkBrief(briefInNewShape(edited), language), ...warnings];
-  const save = () => onSave(briefInNewShape(edited));
+  const save = () => onSave(briefToSave(edited));
 
   return (
     <div className="space-y-4">
