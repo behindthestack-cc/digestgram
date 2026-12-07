@@ -143,7 +143,7 @@ suite(
   async () => {
     const batchErrors: unknown[] = [];
     const batches: unknown[] = [];
-    const out = await filterWithLlm(filterPosts, { topic: 'Applied AI', exclusions: 'memes' }, {
+    const out = await filterWithLlm(filterPosts, { topicStatement: 'Applied AI', coverage: [], filterRules: ['memes'] }, {
       onBatch: (i) => batches.push(i),
       onBatchError: (i) => batchErrors.push(i),
     });
@@ -166,9 +166,10 @@ const writerPosts = [0, 1].map((i) => ({
 
 const writerInput = {
   projectName: 'AI bubble',
-  description: 'AI news',
   topic: 'Applied AI',
-  exclusions: 'memes',
+  coverage: ['Model releases', 'Research'],
+  sections: ['What happened', 'Outlook'],
+  sourceNote: 'The channels are independent analysts.',
   language: 'en',
   windowFrom: '2025-03-13 12:00 UTC',
   windowTo: '2025-03-14 12:00 UTC',

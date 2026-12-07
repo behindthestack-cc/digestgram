@@ -17,8 +17,8 @@
         }
       ],
       "options": {
-        "json": true,
-        "temperature": 0.1
+        "temperature": 0.1,
+        "json": true
       }
     },
     {
@@ -30,14 +30,14 @@
         },
         {
           "role": "user",
-          "content": "Bubble: Corpus gate-sample\nWhat the reader wants: Central bank policy and payment regulation\nReader's description: Channels about central banks and payments\nExplicitly exclude: memes\nWindow: 2025-02-12 12:00 UTC → 2025-03-14 12:00 UTC\nChannels in the bubble (2): Sampled, Kid\nRequested sections, in this order (use these ids): what_happened, signals, notable_posts\nOmit a section only if the posts contain nothing for it. Add at most one extra section if the material clearly demands it.\nPosts (3):\n[\n {\n  \"id\": \"q0\",\n  \"channel\": \"Sampled\",\n  \"when\": \"2025-03-14 11:57\",\n  \"views\": 6000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p1\",\n  \"text\": \"The coach of the local team shared a long story about his grandmother and her garden tomatoes. [rel=0.9] [sig=2.4]\"\n },\n {\n  \"id\": \"q1\",\n  \"channel\": \"Kid\",\n  \"when\": \"2025-03-14 12:00\",\n  \"views\": 5000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p2\",\n  \"text\": \"Our chef tested seven soup recipes today; the pumpkin one with chilli was surprisingly good. [rel=0.9] [sig=2.4]\"\n },\n {\n  \"id\": \"q2\",\n  \"channel\": \"Sampled\",\n  \"when\": \"2025-03-14 11:56\",\n  \"views\": 5000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p3\",\n  \"text\": \"Singer Lila posted twelve photos of her new couch, and fans argued over the cushions all night. [rel=0.9] [sig=2.4]\"\n }\n]"
+          "content": "Bubble: Corpus gate-sample\nWhat the reader wants: Central bank policy and payment regulation\nWindow: 2025-02-12 12:00 UTC → 2025-03-14 12:00 UTC\nChannels in the bubble (2): Sampled, Kid\nRequested sections, in this order (use these ids): what_happened, signals, notable_posts\nOmit a section only if the posts contain nothing for it. Add at most one extra section if the material clearly demands it.\nPosts (3):\n[\n {\n  \"id\": \"q0\",\n  \"channel\": \"Sampled\",\n  \"when\": \"2025-03-14 11:57\",\n  \"views\": 6000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p1\",\n  \"text\": \"The coach of the local team shared a long story about his grandmother and her garden tomatoes. [rel=0.9] [sig=2.4]\"\n },\n {\n  \"id\": \"q1\",\n  \"channel\": \"Kid\",\n  \"when\": \"2025-03-14 12:00\",\n  \"views\": 5000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p2\",\n  \"text\": \"Our chef tested seven soup recipes today; the pumpkin one with chilli was surprisingly good. [rel=0.9] [sig=2.4]\"\n },\n {\n  \"id\": \"q2\",\n  \"channel\": \"Sampled\",\n  \"when\": \"2025-03-14 11:56\",\n  \"views\": 5000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p3\",\n  \"text\": \"Singer Lila posted twelve photos of her new couch, and fans argued over the cushions all night. [rel=0.9] [sig=2.4]\"\n }\n]"
         }
       ],
       "options": {
-        "json": true,
         "temperature": 0.2,
         "maxTokens": 16000,
-        "timeoutMs": 900000
+        "timeoutMs": 900000,
+        "json": true
       }
     }
   ],

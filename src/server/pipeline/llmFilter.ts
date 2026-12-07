@@ -4,7 +4,7 @@ import { addUsage, zeroUsage, type Usage } from '../llm.js';
 import { chatJson, parseJsonReply, type ParseResult } from '../structuredChat.js';
 import { chunk, mapPool, truncate } from '../util.js';
 import type { LlmVerdict } from '../../shared/types.js';
-import type { JevTopic } from './jev.js';
+import { coverageLine, filterRulesText, type BriefFields } from './jev.js';
 
 /**
  * Stage 3: a cheap chat model turns the Jev survivors into editor's notes — keep/drop,
@@ -91,7 +91,10 @@ function systemPrompt(): string {
   ].join('\n');
 }
 
-function userPrompt(batch: FilterInput[], ids: Map<string, string>, topic: JevTopic): string {
+/** What the filter model sees of the brief: the topic statement, the ranked coverage and the filter rules. */
+export type FilterBrief = Pick<BriefFields, 'topicStatement' | 'coverage' | 'filterRules'>;
+
+function userPrompt(batch: FilterInput[], ids: Map<string, string>, topic: FilterBrief): string {
   const posts = batch.map((p) => ({
     id: ids.get(p.key),
     channel: p.channel,
@@ -99,8 +102,9 @@ function userPrompt(batch: FilterInput[], ids: Map<string, string>, topic: JevTo
     text: truncate(p.text, 900),
   }));
   return [
-    `Digest topic: ${topic.topic}`,
-    topic.exclusions ? `Exclude: ${topic.exclusions}` : '',
+    `Digest topic: ${topic.topicStatement}`,
+    coverageLine(topic),
+    filterRulesText(topic) ? `Exclude: ${filterRulesText(topic)}` : '',
     '',
     'Posts:',
     JSON.stringify(posts, null, 1),
@@ -113,7 +117,7 @@ function userPrompt(batch: FilterInput[], ids: Map<string, string>, topic: JevTo
 
 export async function filterWithLlm(
   posts: FilterInput[],
-  topic: JevTopic,
+  topic: FilterBrief,
   opts: {
     onBatch?: (info: { batch: number; total: number; kept: number }) => void;
     onBatchError?: (info: { batch: number; total: number; error: string }) => void;

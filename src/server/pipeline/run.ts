@@ -1,12 +1,12 @@
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import * as tg from '../telegram.js';
-import { classifyWithJev, topicForProject, type JevTopic } from './jev.js';
+import { classifyWithJev, topicForProject } from './jev.js';
 import { walkBubble } from './walk.js';
 import { mtprotoTelegram } from './mtprotoTelegram.js';
 import { NO_SURVIVORS_MESSAGE, corpusSettings, postKey, selectDigestCorpus } from './digestCorpus.js';
 import { filterWithLlm } from './llmFilter.js';
-import { writeDigest } from './writer.js';
+import { buildWriterInput, writeDigest } from './writer.js';
 import { cancelRun, createRun, openRunLedger } from './runLedger.js';
 import { renderDigestHtml, type SourceInfo } from './renderer.js';
 import { lookbackHoursSchema } from '../projects.js';
@@ -55,7 +55,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
   const ledger = openRunLedger(runId);
   const stats = ledger.stats;
 
-  const topic: JevTopic = topicForProject(project);
+  const topic = topicForProject(project);
 
   const sinceUnix = Math.floor((Date.now() - lookbackHours * 3600_000) / 1000);
 
@@ -122,18 +122,17 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
 
     const windowTo = new Date();
     const windowFrom = new Date(sinceUnix * 1000);
-    const written = await writeDigest({
-      reasoningEffort: settings.reasoningEffort,
-      projectName: project.name,
-      description: project.brief.description,
-      topic: topic.topic,
-      exclusions: topic.exclusions,
-      language: settings.language || cfg.digest.language,
-      windowFrom: formatUtc(windowFrom),
-      windowTo: formatUtc(windowTo),
-      channels,
-      posts: writerPosts,
-    });
+    const written = await writeDigest(
+      buildWriterInput({
+        project,
+        reasoningEffort: settings.reasoningEffort,
+        language: settings.language || cfg.digest.language,
+        windowFrom: formatUtc(windowFrom),
+        windowTo: formatUtc(windowTo),
+        channels,
+        posts: writerPosts,
+      }),
+    );
     ledger.chargeChat(1, written.usage);
     ledger.writerSelection(writerPosts.length);
     ledger.event('llm', 'success', `Digest written by ${written.model}${written.repaired ? ' (after one repair round)' : ''}`, {
@@ -160,7 +159,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
 
     const meta = {
       projectName: project.name,
-      topicStatement: topic.topic,
+      topicStatement: topic.topicStatement,
       windowFrom: formatUtc(windowFrom),
       windowTo: formatUtc(windowTo),
       channelsCount: stats.funnel.channelsFetched,

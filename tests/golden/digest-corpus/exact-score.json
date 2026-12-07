@@ -17,8 +17,8 @@
         }
       ],
       "options": {
-        "json": true,
-        "temperature": 0.1
+        "temperature": 0.1,
+        "json": true
       }
     },
     {
@@ -30,14 +30,14 @@
         },
         {
           "role": "user",
-          "content": "Bubble: Corpus exact-score\nWhat the reader wants: Central bank policy and payment regulation\nReader's description: Channels about central banks and payments\nExplicitly exclude: memes\nWindow: 2025-02-12 12:00 UTC → 2025-03-14 12:00 UTC\nChannels in the bubble (2): Edge, Kid\nRequested sections, in this order (use these ids): what_happened, signals, notable_posts\nOmit a section only if the posts contain nothing for it. Add at most one extra section if the material clearly demands it.\nPosts (2):\n[\n {\n  \"id\": \"q0\",\n  \"channel\": \"Edge\",\n  \"when\": \"2025-03-14 12:00\",\n  \"views\": 9000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p1\",\n  \"text\": \"Grain exporters now face a revised tariff schedule starting in March, officials said on Tuesday. [rel=0.8] [sig=2.4]\"\n },\n {\n  \"id\": \"q1\",\n  \"channel\": \"Edge\",\n  \"when\": \"2025-03-14 11:59\",\n  \"views\": 8000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p2\",\n  \"text\": \"Capital buffers for mid-sized lenders will rise by half a point, according to the new draft rules. [rel=0.8] [sig=2.4]\"\n }\n]"
+          "content": "Bubble: Corpus exact-score\nWhat the reader wants: Central bank policy and payment regulation\nWindow: 2025-02-12 12:00 UTC → 2025-03-14 12:00 UTC\nChannels in the bubble (2): Edge, Kid\nRequested sections, in this order (use these ids): what_happened, signals, notable_posts\nOmit a section only if the posts contain nothing for it. Add at most one extra section if the material clearly demands it.\nPosts (2):\n[\n {\n  \"id\": \"q0\",\n  \"channel\": \"Edge\",\n  \"when\": \"2025-03-14 12:00\",\n  \"views\": 9000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p1\",\n  \"text\": \"Grain exporters now face a revised tariff schedule starting in March, officials said on Tuesday. [rel=0.8] [sig=2.4]\"\n },\n {\n  \"id\": \"q1\",\n  \"channel\": \"Edge\",\n  \"when\": \"2025-03-14 11:59\",\n  \"views\": 8000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p2\",\n  \"text\": \"Capital buffers for mid-sized lenders will rise by half a point, according to the new draft rules. [rel=0.8] [sig=2.4]\"\n }\n]"
         }
       ],
       "options": {
-        "json": true,
         "temperature": 0.2,
         "maxTokens": 16000,
-        "timeoutMs": 900000
+        "timeoutMs": 900000,
+        "json": true
       }
     }
   ],

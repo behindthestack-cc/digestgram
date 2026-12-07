@@ -17,8 +17,8 @@
         }
       ],
       "options": {
-        "json": true,
-        "temperature": 0.1
+        "temperature": 0.1,
+        "json": true
       }
     },
     {
@@ -30,14 +30,14 @@
         },
         {
           "role": "user",
-          "content": "Bubble: Corpus fixture-run\nWhat the reader wants: Central bank policy and payment regulation\nReader's description: Channels about central banks and payments\nExplicitly exclude: memes\nWindow: 2025-02-12 12:00 UTC → 2025-03-14 12:00 UTC\nChannels in the bubble (4): Alpha, Beta, Gamma, Delta\nRequested sections, in this order (use these ids): what_happened, signals, notable_posts\nOmit a section only if the posts contain nothing for it. Add at most one extra section if the material clearly demands it.\nPosts (6):\n[\n {\n  \"id\": \"q0\",\n  \"channel\": \"Alpha\",\n  \"when\": \"2025-03-14 11:59\",\n  \"views\": 8000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p1\",\n  \"text\": \"The central bank published decision number 2 about liquidity and changed the reserve requirement.\"\n },\n {\n  \"id\": \"q1\",\n  \"channel\": \"Alpha\",\n  \"when\": \"2025-03-14 11:58\",\n  \"views\": 7000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p2\",\n  \"text\": \"The central bank published decision number 3 about bond auctions and changed the reserve requirement.\"\n },\n {\n  \"id\": \"q2\",\n  \"channel\": \"Beta\",\n  \"when\": \"2025-03-14 12:00\",\n  \"views\": 4000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p3\",\n  \"text\": \"The central bank published decision number 4 about payments and changed the reserve requirement.\"\n },\n {\n  \"id\": \"q3\",\n  \"channel\": \"Beta\",\n  \"when\": \"2025-03-14 11:59\",\n  \"views\": 3000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p4\",\n  \"text\": \"The central bank published decision number 5 about instant transfers and changed the reserve requirement.\"\n },\n {\n  \"id\": \"q4\",\n  \"channel\": \"Delta\",\n  \"when\": \"2025-03-14 12:00\",\n  \"views\": 2000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p5\",\n  \"text\": \"The central bank published decision number 6 about card fees and changed the reserve requirement.\"\n },\n {\n  \"id\": \"q5\",\n  \"channel\": \"Delta\",\n  \"when\": \"2025-03-14 11:59\",\n  \"views\": 1500,\n  \"importance\": 4,\n  \"gist\": \"Gist for p6\",\n  \"text\": \"The central bank published decision number 7 about interchange and changed the reserve requirement.\"\n }\n]"
+          "content": "Bubble: Corpus fixture-run\nWhat the reader wants: Central bank policy and payment regulation\nWindow: 2025-02-12 12:00 UTC → 2025-03-14 12:00 UTC\nChannels in the bubble (4): Alpha, Beta, Gamma, Delta\nRequested sections, in this order (use these ids): what_happened, signals, notable_posts\nOmit a section only if the posts contain nothing for it. Add at most one extra section if the material clearly demands it.\nPosts (6):\n[\n {\n  \"id\": \"q0\",\n  \"channel\": \"Alpha\",\n  \"when\": \"2025-03-14 11:59\",\n  \"views\": 8000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p1\",\n  \"text\": \"The central bank published decision number 2 about liquidity and changed the reserve requirement.\"\n },\n {\n  \"id\": \"q1\",\n  \"channel\": \"Alpha\",\n  \"when\": \"2025-03-14 11:58\",\n  \"views\": 7000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p2\",\n  \"text\": \"The central bank published decision number 3 about bond auctions and changed the reserve requirement.\"\n },\n {\n  \"id\": \"q2\",\n  \"channel\": \"Beta\",\n  \"when\": \"2025-03-14 12:00\",\n  \"views\": 4000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p3\",\n  \"text\": \"The central bank published decision number 4 about payments and changed the reserve requirement.\"\n },\n {\n  \"id\": \"q3\",\n  \"channel\": \"Beta\",\n  \"when\": \"2025-03-14 11:59\",\n  \"views\": 3000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p4\",\n  \"text\": \"The central bank published decision number 5 about instant transfers and changed the reserve requirement.\"\n },\n {\n  \"id\": \"q4\",\n  \"channel\": \"Delta\",\n  \"when\": \"2025-03-14 12:00\",\n  \"views\": 2000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p5\",\n  \"text\": \"The central bank published decision number 6 about card fees and changed the reserve requirement.\"\n },\n {\n  \"id\": \"q5\",\n  \"channel\": \"Delta\",\n  \"when\": \"2025-03-14 11:59\",\n  \"views\": 1500,\n  \"importance\": 4,\n  \"gist\": \"Gist for p6\",\n  \"text\": \"The central bank published decision number 7 about interchange and changed the reserve requirement.\"\n }\n]"
         }
       ],
       "options": {
-        "json": true,
         "temperature": 0.2,
         "maxTokens": 16000,
-        "timeoutMs": 900000
+        "timeoutMs": 900000,
+        "json": true
       }
     }
   ],

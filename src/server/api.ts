@@ -232,6 +232,7 @@ export function buildApp(): FastifyInstance {
       .object({
         description: z.string().default(''),
         topicStatement: z.string().default(''),
+        coverage: z.array(z.string()).optional(),
         keywords: z.array(z.string()).default([]),
         limit: z.number().int().min(1).max(40).optional(),
       })

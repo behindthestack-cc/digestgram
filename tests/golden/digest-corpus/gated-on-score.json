@@ -17,8 +17,8 @@
         }
       ],
       "options": {
-        "json": true,
-        "temperature": 0.1
+        "temperature": 0.1,
+        "json": true
       }
     },
     {
@@ -30,14 +30,14 @@
         },
         {
           "role": "user",
-          "content": "Bubble: Corpus gated-on-score\nWhat the reader wants: Central bank policy and payment regulation\nReader's description: Channels about central banks and payments\nExplicitly exclude: memes\nWindow: 2025-02-12 12:00 UTC → 2025-03-14 12:00 UTC\nChannels in the bubble (1): Weak\nRequested sections, in this order (use these ids): what_happened, signals, notable_posts\nOmit a section only if the posts contain nothing for it. Add at most one extra section if the material clearly demands it.\nPosts (1):\n[\n {\n  \"id\": \"q0\",\n  \"channel\": \"Weak\",\n  \"when\": \"2025-03-14 11:59\",\n  \"views\": 8000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p1\",\n  \"text\": \"Capital buffers for mid-sized lenders will rise by half a point, according to the new draft rules. [rel=0.6] [sig=1.2]\"\n }\n]"
+          "content": "Bubble: Corpus gated-on-score\nWhat the reader wants: Central bank policy and payment regulation\nWindow: 2025-02-12 12:00 UTC → 2025-03-14 12:00 UTC\nChannels in the bubble (1): Weak\nRequested sections, in this order (use these ids): what_happened, signals, notable_posts\nOmit a section only if the posts contain nothing for it. Add at most one extra section if the material clearly demands it.\nPosts (1):\n[\n {\n  \"id\": \"q0\",\n  \"channel\": \"Weak\",\n  \"when\": \"2025-03-14 11:59\",\n  \"views\": 8000,\n  \"importance\": 4,\n  \"gist\": \"Gist for p1\",\n  \"text\": \"Capital buffers for mid-sized lenders will rise by half a point, according to the new draft rules. [rel=0.6] [sig=1.2]\"\n }\n]"
         }
       ],
       "options": {
-        "json": true,
         "temperature": 0.2,
         "maxTokens": 16000,
-        "timeoutMs": 900000
+        "timeoutMs": 900000,
+        "json": true
       }
     }
   ],
