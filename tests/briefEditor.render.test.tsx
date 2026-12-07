@@ -93,5 +93,6 @@ describe('Brief editor', () => {
     const html = render(OLD_BRIEF, { language: 'en' });
     expect(html).toContain('&quot;crypto&quot;');
     expect(html).toContain('Filter rule should start with');
+    expect(html).not.toContain('Sections:');
   });
 });

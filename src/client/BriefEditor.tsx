@@ -154,7 +154,9 @@ export function BriefEditor({
   const [keywords, setKeywords] = useState(brief.keywords);
 
   const edited: ProjectBrief = { ...brief, topicStatement, sourceNote, coverage, sections, filterRules, keywords };
-  const shown = [...checkBrief(briefInNewShape(edited), language), ...warnings];
+  // An old brief without sections keeps the config's sections: it gets no section count until sections are added.
+  const checked = briefInNewShape({ ...edited, sections: brief.sections === undefined && sections.length === 0 ? undefined : sections });
+  const shown = [...checkBrief(checked, language), ...warnings];
   const save = () => onSave(briefToSave(edited));
 
   return (
