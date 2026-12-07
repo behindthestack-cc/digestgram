@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/server/api.js';
 import * as db from '../src/server/db.js';
+import { briefInNewShape } from '../src/shared/brief.js';
 
 // The project oracle at route level: buildApp() and app.inject on a throwaway database and
 // config, set up as tests/api.test.ts does. Stored rows are read through the database facade.
@@ -252,6 +253,36 @@ describe('project routes', () => {
       expect(res.statusCode).toBe(200);
       expect(res.json().project.name).toBe('Renamed');
       expect((await get(p.id)).json().project.name).toBe('Renamed');
+    });
+
+    it('stores a whole new-shape brief and reloads it equal to what was saved', async () => {
+      const p = await create();
+      const brief = {
+        description: 'Central banks',
+        answers: [{ questionId: 'q1', question: 'Which?', answer: 'ECB', round: 1, how: 'own', target: 'brief.coverage' }],
+        keywords: ['rates'],
+        topicStatement: 'Monetary policy news.',
+        coverage: ['Rate decisions', 'Inflation', 'Bond markets', 'Currencies', 'Banking rules', 'Crypto'],
+        sections: ['Decisions', 'Markets', 'Outlook'],
+        filterRules: ['Drop posts that sell courses'],
+        sourceNote: 'Mostly official bank channels.',
+        roundNotes: ['note'],
+      };
+      const res = await patch(p.id, { brief });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().project.brief).toEqual(brief);
+      expect((await get(p.id)).json().project.brief).toEqual(brief);
+    });
+
+    it('saves a legacy brief in the new shape: exclusions become filter rules, no legacy key written', async () => {
+      const p = await create();
+      const saved = briefInNewShape(BRIEF);
+      const res = await patch(p.id, { brief: saved });
+      expect(res.statusCode).toBe(200);
+      const stored = (db.getDb().prepare('SELECT brief_json FROM projects WHERE id = ?').get(p.id) as { brief_json: string }).brief_json;
+      expect(JSON.parse(stored)).toEqual({ ...BRIEF, exclusions: undefined, filterRules: ['crypto'] });
+      expect(stored).not.toContain('exclusions');
+      expect((await get(p.id)).json().project.brief).toEqual(saved);
     });
 
     it('replaces the brief, read back through GET', async () => {
