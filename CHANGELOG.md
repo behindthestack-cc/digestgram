@@ -8,12 +8,14 @@ manual steps.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
 Spec: [#38](https://github.com/behindthestack-cc/digestgram/issues/38), digest quality.
 
 ### Added
 
 - The new-project wizard runs a multi-round interview: a lookup first (web search through OpenRouter with Exa, then the three largest Telegram channels the keywords find, with its cost), then rounds of up to five questions, each with a recommended answer, an own answer and "Doesn't matter", a round note and "Good enough" from round 1, at most four rounds, ending in an editable summary with a one-time "Not quite" correction. The questions are asked in the description's language.
-- The brief is now fields written in the digest language: topic statement, coverage (at most five topics, ranked), three to five sections, filter rules ("Drop posts that ...") and a source note. A brief check warns about fields not in the digest language, too many topics, a section count outside three to five, filter rules that do not start with "Drop posts that ...", vague words, writing instructions and time spans, and never blocks saving.
+- The brief is now fields written in the digest language: topic statement, coverage (ranked; five or fewer recommended), three to five sections, filter rules ("Drop posts that ...") and a source note. A brief check warns about fields not in the digest language, too many topics, a section count outside three to five, filter rules that do not start with "Drop posts that ...", vague words, writing instructions and time spans, and never blocks saving.
 - A sample paragraph, written from a few posts of the chosen seeds before the project is saved, with Regenerate and its cost.
 - A cheap proofreading pass after the writer, guarded so it cannot change numbers, links or post ids, with config keys `llm.proofread` and `llm.proofreadModel`.
 - The config key `llm.plannerWebSearch` switches the lookup's web search off.
@@ -56,6 +58,7 @@ Spec: [#32](https://github.com/behindthestack-cc/digestgram/issues/32), semantic
 
 Initial prototype.
 
-[Unreleased]: https://github.com/behindthestack-cc/digestgram/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/behindthestack-cc/digestgram/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/behindthestack-cc/digestgram/releases/tag/v0.1.0
