@@ -451,9 +451,7 @@ describe('POST /api/planner/round', () => {
     expect(userOf(0)).not.toContain('currentSummary');
   });
 
-  it('a current summary that breaks the summary schema is a 400; a failing planner keeps the edited summary', async () => {
-    const bad = await post({ description, lookup, rounds: [], action: 'correct', correction: 'x', summary: { ...edited, sections: ['Один'] } });
-    expect(bad.statusCode).toBe(400);
+  it('a failing planner keeps the edited summary', async () => {
     chatMock.mockResolvedValue(reply('nope'));
     const body = (await post({ description, lookup, rounds: [], action: 'correct', correction: 'x', summary: edited })).json();
     expect(body.builtWithoutPlanner).toBe(true);
@@ -465,5 +463,36 @@ describe('POST /api/planner/round', () => {
     const body = (await next()).json();
     expect(body.questions[0].question).toBe('На каком языке писать дайджест?');
     expect(body.questions[0]).toMatchObject({ target: 'settings.language', recommended: 'ru' });
+  });
+
+  describe('a correction accepts the summary as the editor can produce it', () => {
+    const base = { language: 'ru', topicStatement: 'Моя правка.', coverage: ['Чипы'], sections: ['Один', 'Два', 'Три'], filterRules: [], sourceNote: '', keywords: [] };
+    const correct = (summary: unknown) => post({ description, lookup, rounds: [], action: 'correct', correction: 'Добавь модели', summary });
+    const cases: [string, Record<string, unknown>][] = [
+      ['a planner-less summary with no sections', { ...base, sections: [] }],
+      ['two sections', { ...base, sections: ['Один', 'Два'] }],
+      ['six sections', { ...base, sections: ['1', '2', '3', '4', '5', '6'] }],
+      ['no coverage at all', { ...base, coverage: [] }],
+      ['a blank coverage row', { ...base, coverage: ['Чипы', '  ', ''] }],
+    ];
+    for (const [name, summary] of cases) {
+      it(`${name}: 200, and the correction applies to the cleaned summary`, async () => {
+        chatMock.mockReset();
+        chatMock.mockResolvedValueOnce(reply(summaryJson()));
+        const res = await correct(summary);
+        expect(res.statusCode).toBe(200);
+        expect(userOf(0)).toContain('Добавь модели');
+        const sent = JSON.parse(userOf(0)).currentSummary;
+        expect(sent.sections).toEqual((summary.sections as string[]).filter((x) => x.trim()));
+        expect(sent.coverage).not.toContain('');
+        expect(sent.coverage).not.toContain('  ');
+      });
+    }
+
+    it('a summary with a wrong type, or not an object, is a 400', async () => {
+      expect((await correct({ ...base, coverage: 'Чипы' })).statusCode).toBe(400);
+      expect((await correct({ ...base, topicStatement: 7 })).statusCode).toBe(400);
+      expect((await correct('summary')).statusCode).toBe(400);
+    });
   });
 });

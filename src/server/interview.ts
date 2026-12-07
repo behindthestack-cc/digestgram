@@ -47,6 +47,22 @@ export const SummarySchema = z.object({
   keywords: z.array(z.string()).default([]),
 });
 
+const cleaned = z.array(z.string()).transform((a) => a.map((x) => x.trim()).filter(Boolean));
+
+/**
+ * The edited summary of a correction, in the shape the summary editor produces: the brief check
+ * only warns, so any number of sections and coverage topics is accepted (blank rows are dropped).
+ */
+export const EditedSummarySchema = z.object({
+  language: z.enum(LANGUAGE_CODES as [LanguageCode, ...LanguageCode[]]),
+  topicStatement: z.string(),
+  coverage: cleaned,
+  sections: cleaned,
+  filterRules: cleaned,
+  sourceNote: z.string(),
+  keywords: cleaned,
+});
+
 // The brief check's rules, as the planner is told them: it writes fields that pass the check.
 const BRIEF_CHECK_RULES = [
   'The brief check warns about: mixed languages in one field, more than five coverage topics, vague words ("important", "interesting", "various", "verified", "verifiable"), writing instructions ("write concisely", a tone or a style), and time spans ("last week", "past 24 hours").',
