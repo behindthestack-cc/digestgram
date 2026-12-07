@@ -48,9 +48,9 @@ export function effectiveEffort(explicit: ReasoningEffort | null | undefined): R
 }
 
 /**
- * Effort for the planner's lookup, interview rounds and summary. These two shape everything downstream —
- * the topic statement is the contract the classifier and the writer are held to — so they
- * think harder than the rest by default.
+ * Effort for the planner's lookup, interview rounds and summary. They shape everything downstream
+ * (the brief is what Jev, the filter model and the writer are held to), so they think
+ * harder than the rest by default.
  */
 export function plannerEffort(): ReasoningEffort | null {
   const cfg = getConfig();
