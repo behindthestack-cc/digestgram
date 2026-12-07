@@ -21,7 +21,7 @@ import {
   formatNumber,
   formatUsd,
 } from '../ui';
-import { EFFORT_OPTIONS, SETTINGS_INFO } from '../settingsCopy';
+import { EFFORT_OPTIONS, SETTINGS_INFO, WINDOW_OPTIONS } from '../settingsCopy';
 import type { DigestSummary, ReasoningEffort, RunSummary } from '../../shared/types';
 
 export function ProjectPage({ id }: { id: string }) {
@@ -188,11 +188,11 @@ export function ProjectPage({ id }: { id: string }) {
                 value={project.settings.lookbackHours}
                 onChange={(e) => void patchSettings({ lookbackHours: Number(e.target.value) })}
               >
-                <option value={24}>24 hours</option>
-                <option value={48}>2 days</option>
-                <option value={72}>3 days</option>
-                <option value={168}>7 days</option>
-                <option value={336}>14 days</option>
+                {WINDOW_OPTIONS.map((o) => (
+                  <option key={o.hours} value={o.hours}>
+                    {o.label}
+                  </option>
+                ))}
               </Select>
             </Field>
             <Field label="Posts per channel" info={SETTINGS_INFO.postsPerChannel}>

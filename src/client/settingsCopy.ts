@@ -47,3 +47,12 @@ export const GLOBAL_INFO = {
   plannerReasoningEffort:
     'Applies to the two planner steps that shape the whole run: the interview questions and the brief. The topic statement is the contract the classifier and the writer are held to, so a wrong answer here costs you the digest — “high” is the default.',
 } as const;
+
+/** The windows the project's lookback and "Run now" offer. */
+export const WINDOW_OPTIONS: { hours: number; label: string }[] = [
+  { hours: 24, label: '24 hours' },
+  { hours: 48, label: '2 days' },
+  { hours: 72, label: '3 days' },
+  { hours: 168, label: '7 days' },
+  { hours: 336, label: '14 days' },
+];

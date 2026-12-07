@@ -21,8 +21,8 @@ export interface StartRunResult {
 }
 
 export interface StartRunOptions {
-  /** This run's window in hours; the project's lookback when absent. The project is not changed. */
-  lookbackHours?: number;
+  /** This run's window in hours, validated by startRun; the project's lookback when absent. The project is not changed. */
+  lookbackHours?: unknown;
 }
 
 export async function startRun(projectId: Id, options: StartRunOptions = {}): Promise<StartRunResult> {
