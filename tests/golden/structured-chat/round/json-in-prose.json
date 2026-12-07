@@ -1,0 +1,70 @@
+{
+  "requests": [
+    {
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "body": {
+        "model": "minimax/minimax-m4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You interview someone about a Telegram \"bubble\" (a cluster of channels with overlapping audiences) to settle what its digest should be.\nFacts are your job, decisions are the user's: use the lookup for facts and ask only decisions, never something the lookup already tells you.\nAsk at most 5 questions per round, and only questions whose prerequisites are settled: never ask what depends on an answer the user has not given yet. Ask nothing that earlier rounds already settled.\nEvery question has a kind (\"text\", \"choice\" or \"multi\"), a recommended answer (for \"multi\", the recommended options joined by \"; \"), and a target: where its answer goes.\nTargets: \"settings.language\", \"brief.coverage\", \"brief.filterRules\", \"brief.sections\", \"brief.topic\", \"context\". \"context\" shapes the brief without filling one field. Use no other target.\nAnswers carry how they were given. An own answer outranks the options; follow it up in this round when it is unclear, and do not guess what the user meant. A \"doesnt_matter\" answer takes the recommended answer: never follow it up.\nRead the previous round's note: it is what the questions missed. Cover it in this round.\nWrite questions, options and recommended answers in the language of the description.\nNever ask about the time window, the lookback, the depth of the walk, posts per channel, channel caps or reasoning effort. The planner writes the source note itself, so never ask for it.\nFor \"settings.language\" the recommended answer is a language code. For \"brief.filterRules\" ask what to drop; the rules are written later as \"Drop posts that ...\".\nThe brief check warns about: mixed languages in one field, more than five coverage topics, vague words (\"important\", \"interesting\", \"various\"), writing instructions (\"write concisely\", a tone or a style), and time spans (\"last week\", \"past 24 hours\").\nWrite brief fields that raise none of these warnings.\nIf nothing is left to settle, answer with no questions.\nAnswer with JSON only: {\"questions\":[{\"id\":\"short_id\",\"question\":\"...\",\"why\":\"one short sentence\",\"kind\":\"text|choice|multi\",\"options\":[\"only for choice/multi\"],\"placeholder\":\"only for text\",\"recommended\":\"...\",\"target\":\"...\"}]}"
+          },
+          {
+            "role": "user",
+            "content": "{\n \"description\": \"A bubble of AI and machine learning news channels in Russian\",\n \"lookup\": {\n  \"keywords\": [\n   \"ai news\",\n   \"machine learning\"\n  ],\n  \"factSheet\": \"AI news channels cover model releases and research.\",\n  \"channels\": [\n   {\n    \"title\": \"AI Hub\",\n    \"username\": \"ai_hub\",\n    \"participants\": 90000,\n    \"about\": null,\n    \"excerpts\": [\n     \"A new model was released today.\"\n    ]\n   }\n  ]\n },\n \"round\": 1,\n \"previousRounds\": []\n}"
+          }
+        ],
+        "temperature": 0.3,
+        "response_format": {
+          "type": "json_object"
+        },
+        "reasoning": {
+          "effort": "high"
+        }
+      }
+    }
+  ],
+  "outcome": {
+    "returned": {
+      "done": false,
+      "round": 1,
+      "questions": [
+        {
+          "id": "lang",
+          "question": "Question lang?",
+          "kind": "choice",
+          "options": [
+            "en",
+            "ru",
+            "uk",
+            "es",
+            "de",
+            "fr",
+            "it",
+            "pt",
+            "pl",
+            "nl",
+            "tr"
+          ],
+          "recommended": "en",
+          "target": "settings.language"
+        },
+        {
+          "id": "cov",
+          "question": "Question cov?",
+          "kind": "text",
+          "recommended": "releases; research",
+          "target": "brief.coverage"
+        }
+      ],
+      "costUsd": 0.002,
+      "model": "oracle/model-a"
+    }
+  },
+  "console": [
+    {
+      "level": "info",
+      "line": "[llm] minimax/minimax-m4: 120 in / 30 out tokens, $0.00200, #.#s, effort=high"
+    }
+  ]
+}

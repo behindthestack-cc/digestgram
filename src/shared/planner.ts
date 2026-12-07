@@ -1,4 +1,5 @@
-import type { ChannelCandidate } from './types.js';
+import type { LanguageCode } from './languages.js';
+import type { ChannelCandidate, InterviewAnswer, QuestionTarget } from './types.js';
 
 /**
  * The planner's shared types: the lookup and (extended by later tickets) the interview rounds.
@@ -29,3 +30,66 @@ export interface LookupResult {
   warnings: string[];
   model: string | null;
 }
+
+// ------------------------------------------------------------------ the interview
+
+/** How many questions a round may hold, and how many rounds an interview may run. */
+export const ROUND_MAX_QUESTIONS = 5;
+export const INTERVIEW_MAX_ROUNDS = 4;
+
+/** One question of a round. `recommended` is the prefilled recommended answer. */
+export interface RoundQuestion {
+  id: string;
+  question: string;
+  why?: string;
+  kind: 'text' | 'choice' | 'multi';
+  options?: string[];
+  placeholder?: string;
+  recommended: string;
+  target: QuestionTarget;
+}
+
+/**
+ * One round as the client keeps it. A record with a `correction` and no questions marks that the
+ * one correction round was used (the endpoint is stateless).
+ */
+export interface RoundRecord {
+  questions: RoundQuestion[];
+  answers: InterviewAnswer[];
+  /** The round note. */
+  note: string;
+  correction?: string;
+}
+
+export type RoundAction = 'next' | 'good_enough' | 'correct';
+
+export interface RoundRequest {
+  description: string;
+  lookup: LookupResult;
+  rounds: RoundRecord[];
+  action: RoundAction;
+  correction?: string;
+}
+
+/** The interview summary: the brief as it will be stored. */
+export interface InterviewSummary {
+  /** The digest language, a code of the language table. */
+  language: LanguageCode;
+  topicStatement: string;
+  coverage: string[];
+  sections: string[];
+  filterRules: string[];
+  sourceNote: string;
+  keywords: string[];
+}
+
+export type RoundResponse =
+  | { done: false; round: number; questions: RoundQuestion[]; costUsd: number; model: string | null }
+  | {
+      done: true;
+      summary: InterviewSummary;
+      costUsd: number;
+      model: string | null;
+      /** True when the planner could not write the summary: it was built from the answers. */
+      builtWithoutPlanner: boolean;
+    };
