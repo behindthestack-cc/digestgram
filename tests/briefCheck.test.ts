@@ -61,6 +61,35 @@ describe('brief check', () => {
     });
   });
 
+  describe('1b. short non-English briefs', () => {
+    const venezuela = with_({
+      topicStatement: 'Noticias sobre la situación política y económica de Venezuela.',
+      coverage: [
+        'Presos políticos y excarcelaciones recientes',
+        'Sanciones petroleras de Estados Unidos',
+        'Economía venezolana, inflación y deuda externa',
+        'Economía y deuda',
+        'Migración y frontera con Colombia',
+      ],
+      sections: ['Política', 'Economía', 'Sociedad'],
+      filterRules: ['Descartar publicaciones que solo repiten consignas sin datos'],
+      sourceNote: 'La mayoría de los canales son medios independientes.',
+    });
+
+    it.each(['es', 'auto'])('gives no language warning for a Spanish brief (digest language %s)', (language) => {
+      expect(checkBrief(venezuela, language).filter((w) => /^Language/.test(w))).toEqual([]);
+    });
+
+    it.each([
+      ['pt', 'Reforma tributária no Congresso Nacional'],
+      ['pl', 'Wybory prezydenckie i kampania wyborcza kandydatów'],
+      ['tr', 'Merkez Bankası faiz kararları ve enflasyon'],
+    ])('gives no language warning for a short %s topic', (language, topic) => {
+      const brief = with_({ topicStatement: undefined, coverage: [topic], sections: undefined, filterRules: [], sourceNote: undefined });
+      expect(checkBrief(brief, language).filter((w) => /^Language/.test(w))).toEqual([]);
+    });
+  });
+
   describe('2. coverage', () => {
     it('flags more than five topics, not five', () => {
       const five = ['One topic here', 'Two topic here', 'Three topic here', 'Four topic here', 'Five topic here'];
