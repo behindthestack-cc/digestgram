@@ -8,9 +8,9 @@ import type { ChannelCandidate } from '../shared/types.js';
 import type { LookupChannel, LookupResult } from '../shared/planner.js';
 
 /**
- * The planner runs before any crawling: it interviews the user about the bubble, turns the
- * answers into an explicit search/topic statement, and proposes seed channels by searching
- * Telegram with keywords and letting the model rank what came back.
+ * The planner's lookup (keywords, a fact sheet and the largest channels) and the seed
+ * suggestions: it proposes seed channels by searching Telegram with keywords and letting the
+ * model rank what came back. The interview is in interview.ts.
  */
 
 const RankingSchema = z.object({
