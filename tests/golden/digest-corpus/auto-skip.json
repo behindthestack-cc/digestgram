@@ -17,10 +17,10 @@
         }
       ],
       "options": {
+        "json": true,
         "temperature": 0.2,
         "maxTokens": 16000,
-        "timeoutMs": 900000,
-        "json": true
+        "timeoutMs": 900000
       }
     }
   ],
