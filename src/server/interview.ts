@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { plannerEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { chatJson } from './structuredChat.js';
-import { detectLanguage, LANGUAGE_CODES, LANGUAGES, type LanguageCode } from '../shared/languages.js';
+import { detectLanguage, LANGUAGE_CODES, LANGUAGES, matchLanguageName, type LanguageCode } from '../shared/languages.js';
 import {
   INTERVIEW_MAX_ROUNDS,
   ROUND_MAX_QUESTIONS,
@@ -36,13 +36,12 @@ const QuestionSchema = z.object({
 
 const RoundSchema = z.object({ questions: z.array(QuestionSchema).max(12) });
 
-const list = (max: number) =>
-  z.preprocess((v) => (Array.isArray(v) ? v.slice(0, max) : v), z.array(z.string().min(1)).max(max));
 
 const SummarySchema = z.object({
   language: z.enum(LANGUAGE_CODES as [LanguageCode, ...LanguageCode[]]),
   topicStatement: z.string().trim().min(1),
-  coverage: list(5).default([]),
+  // Never cut silently: more than five topics are asked about in a pick-and-rank round, and kept when the cap is reached.
+  coverage: z.array(z.string().min(1)).default([]),
   sections: z.array(z.string().min(1)).min(3).max(5),
   filterRules: z.array(z.string()).default([]),
   sourceNote: z.string().default(''),
@@ -51,7 +50,8 @@ const SummarySchema = z.object({
 
 // The brief check's rules, as the planner is told them: it writes fields that pass the check.
 const BRIEF_CHECK_RULES = [
-  'The brief check warns about: mixed languages in one field, more than five coverage topics, vague words ("important", "interesting", "various"), writing instructions ("write concisely", a tone or a style), and time spans ("last week", "past 24 hours").',
+  'The brief check warns about: mixed languages in one field, more than five coverage topics, vague words ("important", "interesting", "various", "verified", "verifiable"), writing instructions ("write concisely", a tone or a style), and time spans ("last week", "past 24 hours").',
+  'A filter rule must name something visible in a single post, for example "Drop posts that repeat a claim without naming any source". Never write a rule about a property the filters cannot check, such as whether a claim is verified or verifiable.',
   'Write brief fields that raise none of these warnings.',
 ];
 
@@ -76,8 +76,12 @@ const summarySystem = (language: LanguageCode): string =>
     'You turn a finished interview about a Telegram "bubble" into the brief that the digest filters and writer will be given.',
     `The digest language is ${LANGUAGES[language].label} (code "${language}"). Write the topic statement, coverage, sections, filter rules and source note in it. Keywords are the exception: they are Telegram search terms, in the language the channels post in.`,
     'Answers carry how they were given: an own answer outranks the options. Use the interview answers and the round notes; the facts come from the lookup.',
-    'Fields: "language" (the code of the digest language), "topicStatement" (one sentence), "coverage" (at most five topics, ranked, most important first), "sections" (three to five headings, in order), "filterRules", "sourceNote" (one or two sentences of fact about who the channels are, written from the lookup; never a writing instruction) and "keywords" (4-8 search terms).',
-    `Write every filter rule in drop-rule form, starting with "${LANGUAGES[language].dropPhrase}". Rewrite the user's own exclusions into that form.`,
+    'Fields: "language" (the code of the digest language), "topicStatement", "coverage", "sections", "filterRules", "sourceNote" and "keywords" (4-8 search terms).',
+    '"topicStatement" is one sentence on what the digest is about. Never how to write it, and never a perspective or stance to take: where the sources stand belongs in the source note, stated as a fact.',
+    '"coverage" is a ranked list of concrete subjects, most important first, never categories so broad they cover everything (not "Politics" but "Renewal of the supreme court"). Keep what the interview settled; do not drop topics yourself.',
+    '"sections" are three to five short, concrete, non-overlapping headings named after this bubble\'s own subjects (for example "Presos políticos", "Economía y deuda"), never generic labels such as "What happened" or "Signals".',
+    '"sourceNote" is one or two sentences of fact about who the channels are, written from the lookup; never a writing instruction.',
+    `Write every filter rule in drop-rule form, starting with "${LANGUAGES[language].dropPhrase}". Rewrite every own answer for a "brief.filterRules" question into that form, so the user sees it rewritten in the summary.`,
     ...BRIEF_CHECK_RULES,
     'Never put the time window, the depth or the caps in the brief.',
     'Answer with JSON only: {"language":"...","topicStatement":"...","coverage":["..."],"sections":["..."],"filterRules":["..."],"sourceNote":"...","keywords":["..."]}',
@@ -108,9 +112,74 @@ function detectedLanguage(req: RoundRequest): LanguageCode {
   return detectLanguage([req.description, ...req.lookup.channels.flatMap((c) => c.excerpts)].join('\n'));
 }
 
+/** The language an answer names: a table code, or (for an own answer) exactly one language name. */
+function resolveLanguage(a: InterviewAnswer): LanguageCode | null {
+  const text = a.answer.trim().toLowerCase();
+  if ((LANGUAGE_CODES as string[]).includes(text)) return text as LanguageCode;
+  if (a.how === 'own') {
+    const m = matchLanguageName(a.answer);
+    if (m.status === 'match') return m.code;
+  }
+  return null;
+}
+
+const languageAnswers = (rounds: RoundRecord[]) => rounds.flatMap((r) => r.answers).filter((a) => a.target === 'settings.language');
+
+/** The language the answers settled, latest first; the detector's guess when none did. */
 function languageHint(rounds: RoundRecord[], req: RoundRequest): LanguageCode {
-  const given = rounds.flatMap((r) => r.answers).find((a) => a.target === 'settings.language')?.answer.trim().toLowerCase();
-  return given && (LANGUAGE_CODES as string[]).includes(given) ? (given as LanguageCode) : detectedLanguage(req);
+  for (const a of languageAnswers(rounds).reverse()) {
+    const code = resolveLanguage(a);
+    if (code) return code;
+  }
+  return detectedLanguage(req);
+}
+
+/** The latest language answer when it is an own answer that names none or several languages. */
+function unclearLanguageAnswer(rounds: RoundRecord[]): InterviewAnswer | null {
+  const last = languageAnswers(rounds).at(-1);
+  return last && last.how === 'own' && resolveLanguage(last) === null ? last : null;
+}
+
+const topicsOf = (text: string): string[] => text.split(/[\n;]/).map((l) => l.trim()).filter(Boolean);
+
+/** Every coverage topic the answers name; a pick-and-rank answer replaces what came before it. */
+function coverageTopics(rounds: RoundRecord[]): { topics: string[]; picked: boolean } {
+  const answers = rounds.flatMap((r) => r.answers).filter((a) => a.target === 'brief.coverage' && a.how !== 'doesnt_matter');
+  const pickAt = answers.map((a) => a.questionId).lastIndexOf(COVERAGE_PICK_ID);
+  if (pickAt >= 0) return { topics: topicsOf(answers[pickAt]!.answer), picked: true };
+  return { topics: [...new Set(answers.flatMap((a) => topicsOf(a.answer)))], picked: false };
+}
+
+const COVERAGE_PICK_ID = 'coverage_pick';
+const LANGUAGE_CONFIRM_ID = 'language_confirm';
+
+/** Questions that must open the next round: a language to confirm, a coverage to cut down to five. */
+function followUps(rounds: RoundRecord[], req: RoundRequest): RoundQuestion[] {
+  const out: RoundQuestion[] = [];
+  const unclear = unclearLanguageAnswer(rounds);
+  if (unclear) {
+    const m = matchLanguageName(unclear.answer);
+    const guess = m.status === 'ambiguous' ? m.codes[0]! : detectedLanguage(req);
+    out.push({
+      id: LANGUAGE_CONFIRM_ID,
+      question: `I read this as ${LANGUAGES[guess].label} ("${guess}") from your answer "${unclear.answer.trim()}", correct? Pick the digest language.`,
+      kind: 'choice',
+      options: LANGUAGE_CODES,
+      recommended: guess,
+      target: 'settings.language',
+    });
+  }
+  const { topics, picked } = coverageTopics(rounds);
+  if (!picked && topics.length > 5) {
+    out.push({
+      id: COVERAGE_PICK_ID,
+      question: `Your answers name ${topics.length} topics, and the digest covers five at most. Pick and rank five, most important first, one per line.`,
+      kind: 'text',
+      recommended: topics.slice(0, 5).join('\n'),
+      target: 'brief.coverage',
+    });
+  }
+  return out;
 }
 
 function languageQuestion(language: LanguageCode, model?: z.output<typeof QuestionSchema>): RoundQuestion {
@@ -148,7 +217,7 @@ function staticRound(req: RoundRequest): RoundQuestion[] {
   ];
 }
 
-async function askRound(req: RoundRequest, rounds: RoundRecord[]): Promise<{ questions: RoundQuestion[]; costUsd: number; model: string }> {
+async function askRound(req: RoundRequest, rounds: RoundRecord[], lead: RoundQuestion[]): Promise<{ questions: RoundQuestion[]; costUsd: number; model: string }> {
   const number = rounds.length + 1;
   const res = await chatJson(
     {
@@ -169,10 +238,14 @@ async function askRound(req: RoundRequest, rounds: RoundRecord[]): Promise<{ que
     kind: q.kind,
     ...(q.options ? { options: q.options } : {}),
     ...(q.placeholder ? { placeholder: q.placeholder } : {}),
-    recommended: q.recommended,
+    // A recommended language that is not a table code is no recommendation at all.
+    recommended: q.target === 'settings.language' && !(LANGUAGE_CODES as string[]).includes(q.recommended.trim().toLowerCase()) ? '' : q.recommended,
     target: q.target,
   }));
-  if (number === 1) {
+  if (lead.length) {
+    const kinds = new Set(lead.map((l) => l.target));
+    questions = [...lead, ...questions.filter((x) => !(x.target === 'settings.language' && kinds.has('settings.language')))];
+  } else if (number === 1) {
     const modelLang = res.data.questions.find((q) => q.target === 'settings.language');
     questions = [languageQuestion(detectedLanguage(req), modelLang), ...questions.filter((q) => q.target !== 'settings.language')];
   }
@@ -188,7 +261,7 @@ function deterministicSummary(req: RoundRequest, rounds: RoundRecord[]): Intervi
   return {
     language: languageHint(rounds, req),
     topicStatement: req.description,
-    coverage: of('brief.coverage').slice(0, 5),
+    coverage: coverageTopics(rounds).topics,
     sections: [],
     filterRules: of('brief.filterRules'),
     sourceNote: '',
@@ -225,9 +298,10 @@ async function summarize(req: RoundRequest, rounds: RoundRecord[], correction?: 
     const cost = spent + res.usage.costUsd;
     if (!res.ok) throw new Error(res.kind === 'schema' ? 'invalid summary JSON' : res.message);
     const { keywords, ...rest } = res.data;
+    const settled = languageAnswers(rounds).some((a) => resolveLanguage(a));
     return {
       done: true,
-      summary: { ...rest, keywords: keywords.length ? keywords : req.lookup.keywords },
+      summary: { ...rest, ...(settled ? { language } : {}), keywords: keywords.length ? keywords : req.lookup.keywords },
       costUsd: cost,
       model: res.model,
       builtWithoutPlanner: false,
@@ -252,13 +326,16 @@ export async function runInterviewRound(req: RoundRequest): Promise<RoundRespons
   if (req.action === 'good_enough') return summarize(req, rounds);
   if (rounds.length >= INTERVIEW_MAX_ROUNDS) return summarize(req, rounds);
 
+  const lead = followUps(rounds, req);
+
   if (req.lookup.model === null) {
     // The planner was unreachable for the lookup: one simple round, then a summary from the answers.
-    if (rounds.length >= 1) return summarize(req, rounds);
-    return { done: false, round: 1, questions: staticRound(req), costUsd: 0, model: null };
+    if (rounds.length === 0) return { done: false, round: 1, questions: staticRound(req), costUsd: 0, model: null };
+    if (lead.length) return { done: false, round: rounds.length + 1, questions: lead, costUsd: 0, model: null };
+    return summarize(req, rounds);
   }
 
-  const next = await askRound(req, rounds);
+  const next = await askRound(req, rounds, lead);
   if (next.questions.length === 0 && rounds.length >= 1) return summarize(req, rounds, undefined, next.costUsd);
   return { done: false, round: rounds.length + 1, questions: next.questions, costUsd: next.costUsd, model: next.model };
 }
