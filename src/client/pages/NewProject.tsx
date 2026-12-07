@@ -18,7 +18,7 @@ import {
   formatNumber,
 } from '../ui';
 import { LanguageSelect } from '../LanguageSelect';
-import { EFFORT_OPTIONS, SETTINGS_INFO, WINDOW_OPTIONS } from '../settingsCopy';
+import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy';
 import type {
   ChannelCandidate,
   ProjectBrief,
@@ -609,10 +609,7 @@ export function NewProjectPage() {
                     value={settings.lookbackHours}
                     onChange={(e) => setSettings((s) => ({ ...s, lookbackHours: Number(e.target.value) }))}
                   >
-                    {(WINDOW_OPTIONS.some((o) => o.hours === settings.lookbackHours)
-                      ? WINDOW_OPTIONS
-                      : [...WINDOW_OPTIONS, { hours: settings.lookbackHours, label: `${settings.lookbackHours} hours` }]
-                    ).map((o) => (
+                    {windowOptionsFor(settings.lookbackHours).map((o) => (
                       <option key={o.hours} value={o.hours}>
                         {o.label}
                       </option>
