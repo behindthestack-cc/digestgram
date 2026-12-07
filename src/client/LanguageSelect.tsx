@@ -4,19 +4,19 @@ import { LANGUAGES, LANGUAGE_CODES } from '../shared/languages';
 
 /**
  * The digest language select of the wizard and the Project page: "auto" plus every language of the
- * shared language table. A stored value outside the table stays selectable.
+ * shared language table. A stored value outside the table is shown as auto, because that is how
+ * the writer runs it.
  */
 export function LanguageSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const known = value === 'auto' || value in LANGUAGES;
+  const shown = Object.hasOwn(LANGUAGES, value) ? value : 'auto';
   return (
-    <Select value={value} onChange={(e) => onChange(e.target.value)}>
+    <Select value={shown} onChange={(e) => onChange(e.target.value)}>
       <option value="auto">auto</option>
       {LANGUAGE_CODES.map((code) => (
         <option key={code} value={code}>
           {LANGUAGES[code].label}
         </option>
       ))}
-      {known ? null : <option value={value}>{value}</option>}
     </Select>
   );
 }

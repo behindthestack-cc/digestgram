@@ -223,7 +223,7 @@ npm run probe -- neurosphera       # any public channel
 It uses the same session and configuration as the app, so it also tells you whether the
 Telegram session is still valid.
 
-`scripts/capture-golden.ts` runs the ten golden test files in capture mode and rewrites these golden sets: the expansion gate (the scenario files at the root of `tests/golden/`), the digest corpus (`tests/golden/digest-corpus/`, plus `digest-corpus-run/` for its run stats and events), the run ledger (`tests/golden/run-ledger/`), the walk (`tests/golden/walk/`), the structured chat call sites (`tests/golden/structured-chat/`) and the real-projects oracles (`tests/golden/real-projects/`); run it only deliberately,
+`scripts/capture-golden.ts` runs the eleven golden test files in capture mode and rewrites these golden sets: the expansion gate (the scenario files at the root of `tests/golden/`), the digest corpus (`tests/golden/digest-corpus/`, plus `digest-corpus-run/` for its run stats and events), the run ledger (`tests/golden/run-ledger/`), the walk (`tests/golden/walk/`), the structured chat call sites (`tests/golden/structured-chat/`) and the real-projects oracles (`tests/golden/real-projects/`, which include the writer's system prompt per digest language, `writer-system.<code>.txt`, from `tests/writer.language.test.ts`); run it only deliberately,
 when the pinned behaviour is meant to change.
 
 Two more diagnostics replay a stored run without re-crawling. They replay the run's writer input

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { asJson, expectGoldenText, fixedChannels, fixedWindow, writerPosts } from './helpers/realProjectsOracle.js';
+import { expectGoldenText, fixedChannels, fixedWindow, writerPosts } from './helpers/realProjectsOracle.js';
 import { LANGUAGES, LANGUAGE_CODES } from '../src/shared/languages.js';
 
 /**
