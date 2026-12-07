@@ -5,18 +5,32 @@ import { getConfig, publicConfig } from './config.js';
 import * as db from './db.js';
 import { replay, subscribe } from './events.js';
 import { listModels, verifyKey } from './llm.js';
-import { buildBrief, generateQuestionnaire, suggestSeeds } from './planner.js';
+import { InterviewRequestError, runInterviewRound, EditedSummarySchema } from './interview.js';
+import { lookupBubble, suggestSeeds } from './planner.js';
+import { writeSample } from './sample.js';
+import { UnusableAnswer } from './structuredChat.js';
 import { cancelRun, startRun } from './pipeline/run.js';
-import { createProjectFrom, patchProject } from './projects.js';
+import { createProjectFrom, interviewAnswerSchema, patchProject, seedSchema } from './projects.js';
 import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } from './secrets.js';
 import * as tg from './telegram.js';
 import { errorMessage } from './util.js';
 import { appVersion } from './version.js';
-import type { Id, SetupStatus } from '../shared/types.js';
+import { QUESTION_TARGETS, type Id, type SetupStatus } from '../shared/types.js';
+
+/** A Telegram channel candidate as the planner endpoints receive it. */
+const candidateSchema = z.object({
+  tgId: z.string(),
+  username: z.string().nullable(),
+  title: z.string(),
+  participants: z.number().nullable(),
+  verified: z.boolean().default(false),
+  about: z.string().nullable().optional(),
+});
 
 function fail(reply: FastifyReply, err: unknown, status = 400) {
   const message = errorMessage(err);
-  return reply.code(status).send({ error: message });
+  // A model that answered unusably was still paid for: the wizard adds its cost to the planner spend.
+  return reply.code(status).send({ error: message, ...(err instanceof UnusableAnswer ? { costUsd: err.usage.costUsd } : {}) });
 }
 
 async function status(): Promise<SetupStatus> {
@@ -199,31 +213,63 @@ export function buildApp(): FastifyInstance {
   });
 
   // ---------------------------------------------------------------- planner
-  app.post('/api/planner/questionnaire', async (req, reply) => {
+  app.post('/api/planner/lookup', async (req, reply) => {
     const parsed = z.object({ description: z.string().trim().min(10) }).safeParse(req.body);
     if (!parsed.success) return fail(reply, 'Describe the bubble in at least a sentence.');
     try {
-      return reply.send(await generateQuestionnaire(parsed.data.description));
+      return reply.send(await lookupBubble(parsed.data.description));
     } catch (err) {
       return fail(reply, err);
     }
   });
 
-  app.post('/api/planner/brief', async (req, reply) => {
-    const parsed = z
-      .object({
-        description: z.string().default(''),
-        answers: z
-          .array(z.object({ question: z.string(), answer: z.string().default('') }))
-          .default([]),
-        keywords: z.array(z.string()).default([]),
-      })
-      .safeParse(req.body);
-    if (!parsed.success) return fail(reply, 'Invalid brief input.');
+  const RoundBody = z.object({
+    description: z.string().trim().min(10),
+    lookup: z.object({
+      keywords: z.array(z.string()).default([]),
+      factSheet: z.string().default(''),
+      sources: z.array(z.object({ url: z.string(), title: z.string(), content: z.string() })).default([]),
+      channels: z
+        .array(candidateSchema.extend({ excerpts: z.array(z.string()).default([]) }))
+        .default([]),
+      searchCount: z.number().default(0),
+      costUsd: z.number().default(0),
+      warnings: z.array(z.string()).default([]),
+      model: z.string().nullable().default(null),
+    }),
+    rounds: z
+      .array(
+        z.object({
+          questions: z.array(
+            z.object({
+              id: z.string(),
+              question: z.string(),
+              why: z.string().optional(),
+              kind: z.enum(['text', 'choice', 'multi']),
+              options: z.array(z.string()).optional(),
+              placeholder: z.string().optional(),
+              recommended: z.string().default(''),
+              target: z.enum(QUESTION_TARGETS),
+            }),
+          ),
+          answers: z.array(interviewAnswerSchema),
+          note: z.string().default(''),
+          correction: z.string().optional(),
+        }),
+      )
+      .max(8),
+    action: z.enum(['next', 'good_enough', 'correct']),
+    correction: z.string().optional(),
+    summary: EditedSummarySchema.optional(),
+  });
+
+  app.post('/api/planner/round', async (req, reply) => {
+    const parsed = RoundBody.safeParse(req.body);
+    if (!parsed.success) return fail(reply, 'Invalid interview request.');
     try {
-      return reply.send(await buildBrief(parsed.data));
+      return reply.send(await runInterviewRound(parsed.data));
     } catch (err) {
-      return fail(reply, err);
+      return fail(reply, err, err instanceof InterviewRequestError ? 400 : 502);
     }
   });
 
@@ -232,6 +278,8 @@ export function buildApp(): FastifyInstance {
       .object({
         description: z.string().default(''),
         topicStatement: z.string().default(''),
+        coverage: z.array(z.string()).optional(),
+        channels: z.array(candidateSchema).optional(),
         keywords: z.array(z.string()).default([]),
         limit: z.number().int().min(1).max(40).optional(),
       })
@@ -241,6 +289,31 @@ export function buildApp(): FastifyInstance {
       return reply.send(await suggestSeeds(parsed.data));
     } catch (err) {
       return fail(reply, err);
+    }
+  });
+
+  app.post('/api/planner/sample', async (req, reply) => {
+    const parsed = z
+      .object({
+        brief: z.object({
+          description: z.string().default(''),
+          topicStatement: z.string().default(''),
+          coverage: z.array(z.string()).optional(),
+          sections: z.array(z.string()).optional(),
+          filterRules: z.array(z.string()).optional(),
+          exclusions: z.array(z.string()).optional(),
+          sourceNote: z.string().optional(),
+        }),
+        seeds: z.array(seedSchema).min(1),
+        language: z.string().default('auto'),
+        reasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).nullable().optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) return fail(reply, 'Invalid sample request.');
+    try {
+      return reply.send(await writeSample({ ...parsed.data, brief: { answers: [], keywords: [], ...parsed.data.brief } }));
+    } catch (err) {
+      return fail(reply, err, 502);
     }
   });
 
@@ -278,7 +351,8 @@ export function buildApp(): FastifyInstance {
   // ---------------------------------------------------------------- runs
   app.post('/api/projects/:id/runs', async (req, reply) => {
     try {
-      const res = await startRun((req.params as { id: Id }).id);
+      const body = req.body as { lookbackHours?: unknown } | null | undefined;
+      const res = await startRun((req.params as { id: Id }).id, { lookbackHours: body?.lookbackHours });
       return reply.code(202).send(res);
     } catch (err) {
       return fail(reply, err);

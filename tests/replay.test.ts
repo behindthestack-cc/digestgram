@@ -132,6 +132,35 @@ describe('replayWriterInput', () => {
     });
   }
 
+  it('replays the window the run recorded, whatever the project says now, and falls back to the project for an old run', { timeout: 30_000 }, async () => {
+    const { db } = pipeline;
+    chatMock.mockImplementation(async (opts) => {
+      if (opts.model === 'test/writer') throw new Error('writer down');
+      return original.chat!(opts);
+    });
+    let stored;
+    try {
+      stored = await storeRun('window-recorded', []);
+    } finally {
+      chatMock.mockImplementation(original.chat!);
+    }
+    const { patchProject } = await import('../src/server/projects.js');
+    const patched = patchProject(stored.project.id, { settings: { ...stored.project.settings, lookbackHours: 24 } });
+    expect(patched.ok).toBe(true);
+
+    // The run recorded its own 720-hour window: the project's new 24 hours does not count.
+    const recorded = await replayWriterInput(stored.runId);
+    expect(recorded.input.windowFrom).toBe('2025-02-12 12:00 UTC');
+    expect(recorded.provenance).toContainEqual({ field: 'windowFrom', value: '2025-02-12 12:00 UTC', source: 'run stats lookbackHours' });
+
+    // An old run has no recorded window: the project's lookback is used, as before.
+    const { lookbackHours: _dropped, ...oldStats } = db.getRun(stored.runId)!.stats;
+    db.updateRun(stored.runId, { stats: oldStats });
+    const old = await replayWriterInput(stored.runId);
+    expect(old.input.windowFrom).toBe('2025-03-13 12:00 UTC');
+    expect(old.provenance).toContainEqual({ field: 'windowFrom', value: '2025-03-13 12:00 UTC', source: 'run stats and current project lookbackHours' });
+  });
+
   it('reports the reconstructed window and its source for a run with no digest', { timeout: 30_000 }, async () => {
     const { db } = pipeline;
     chatMock.mockImplementation(async (opts) => {
@@ -151,7 +180,7 @@ describe('replayWriterInput', () => {
     expect(input.windowTo).toBe('2025-03-14 12:00 UTC');
     expect(input.projectName).toBe('Corpus no-digest');
     expect(input.language).toBe('en');
-    expect(provenance).toContainEqual({ field: 'windowFrom', value: '2025-02-12 12:00 UTC', source: 'run stats and current project lookbackHours' });
+    expect(provenance).toContainEqual({ field: 'windowFrom', value: '2025-02-12 12:00 UTC', source: 'run stats lookbackHours' });
     expect(provenance).toContainEqual({ field: 'windowTo', value: '2025-03-14 12:00 UTC', source: 'run stats' });
     expect(provenance.find((p) => p.field === 'topic')?.source).toBe('current project');
     expect(provenance.find((p) => p.field === 'reasoningEffort')?.source).toBe('Settings override or config.yaml');

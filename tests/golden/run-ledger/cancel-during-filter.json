@@ -38,6 +38,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -79,6 +80,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -120,6 +122,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -161,6 +164,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -202,6 +206,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -243,6 +248,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -284,6 +290,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -325,6 +332,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -366,6 +374,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -407,6 +416,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -448,6 +458,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -489,6 +500,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -530,6 +542,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -571,6 +584,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -612,6 +626,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -653,6 +668,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -694,6 +710,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -735,6 +752,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -776,6 +794,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -817,6 +836,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -858,6 +878,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -899,6 +920,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -940,6 +962,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -981,6 +1004,91 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
+        "appVersion": "<app-version>"
+      }
+    },
+    {
+      "status": "running",
+      "phase": "proofread",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 4,
+          "channelsFetched": 4,
+          "channelsExpanded": 2,
+          "channelsGatedOut": 1,
+          "postsFetched": 13,
+          "postsAfterPrefilter": 10,
+          "postsAfterJev": 7,
+          "postsAfterLlm": 6,
+          "postsInDigest": 6
+        },
+        "cost": {
+          "jevCalls": 3,
+          "jevInputTokens": 2400,
+          "jevCostUsd": 0.0006000000000000001,
+          "chatCalls": 2,
+          "chatInputTokens": 1000,
+          "chatOutputTokens": 400,
+          "chatCostUsd": 0.001,
+          "totalUsd": 0.0016
+        },
+        "depthReached": 2,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": true,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        },
+        "lookbackHours": 720,
+        "appVersion": "<app-version>"
+      }
+    },
+    {
+      "status": "running",
+      "phase": "proofread",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 4,
+          "channelsFetched": 4,
+          "channelsExpanded": 2,
+          "channelsGatedOut": 1,
+          "postsFetched": 13,
+          "postsAfterPrefilter": 10,
+          "postsAfterJev": 7,
+          "postsAfterLlm": 6,
+          "postsInDigest": 6
+        },
+        "cost": {
+          "jevCalls": 3,
+          "jevInputTokens": 2400,
+          "jevCostUsd": 0.0006000000000000001,
+          "chatCalls": 3,
+          "chatInputTokens": 1500,
+          "chatOutputTokens": 600,
+          "chatCostUsd": 0.0015,
+          "totalUsd": 0.0021000000000000003
+        },
+        "depthReached": 2,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": true,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -1005,11 +1113,11 @@
           "jevCalls": 3,
           "jevInputTokens": 2400,
           "jevCostUsd": 0.0006000000000000001,
-          "chatCalls": 2,
-          "chatInputTokens": 1000,
-          "chatOutputTokens": 400,
-          "chatCostUsd": 0.001,
-          "totalUsd": 0.0016
+          "chatCalls": 3,
+          "chatInputTokens": 1500,
+          "chatOutputTokens": 600,
+          "chatCostUsd": 0.0015,
+          "totalUsd": 0.0021000000000000003
         },
         "depthReached": 2,
         "startedAt": "<time>",
@@ -1022,6 +1130,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -1046,11 +1155,11 @@
           "jevCalls": 3,
           "jevInputTokens": 2400,
           "jevCostUsd": 0.0006000000000000001,
-          "chatCalls": 2,
-          "chatInputTokens": 1000,
-          "chatOutputTokens": 400,
-          "chatCostUsd": 0.001,
-          "totalUsd": 0.0016
+          "chatCalls": 3,
+          "chatInputTokens": 1500,
+          "chatOutputTokens": 600,
+          "chatCostUsd": 0.0015,
+          "totalUsd": 0.0021000000000000003
         },
         "depthReached": 2,
         "startedAt": "<time>",
@@ -1063,6 +1172,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     }
@@ -1088,11 +1198,11 @@
         "jevCalls": 3,
         "jevInputTokens": 2400,
         "jevCostUsd": 0.0006000000000000001,
-        "chatCalls": 2,
-        "chatInputTokens": 1000,
-        "chatOutputTokens": 400,
-        "chatCostUsd": 0.001,
-        "totalUsd": 0.0016
+        "chatCalls": 3,
+        "chatInputTokens": 1500,
+        "chatOutputTokens": 600,
+        "chatCostUsd": 0.0015,
+        "totalUsd": 0.0021000000000000003
       },
       "depthReached": 2,
       "startedAt": "<time>",
@@ -1105,6 +1215,7 @@
         "writer": "test/writer",
         "jev": "typesafe/jev-1.14"
       },
+      "lookbackHours": 720,
       "appVersion": "<app-version>"
     }
   },
@@ -1685,6 +1796,23 @@
     {
       "type": "phase",
       "level": "info",
+      "message": "Proofreading the digest",
+      "data": {
+        "phase": "proofread"
+      }
+    },
+    {
+      "type": "llm",
+      "level": "success",
+      "message": "Digest proofread by test/filter",
+      "data": {
+        "model": "test/filter",
+        "costUsd": 0.0005
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
       "message": "Rendering the document",
       "data": {
         "phase": "render"
@@ -1693,17 +1821,17 @@
     {
       "type": "cost",
       "level": "info",
-      "message": "Total cost $0.00160",
+      "message": "Total cost $0.00210",
       "data": {
         "cost": {
           "jevCalls": 3,
           "jevInputTokens": 2400,
           "jevCostUsd": 0.0006000000000000001,
-          "chatCalls": 2,
-          "chatInputTokens": 1000,
-          "chatOutputTokens": 400,
-          "chatCostUsd": 0.001,
-          "totalUsd": 0.0016
+          "chatCalls": 3,
+          "chatInputTokens": 1500,
+          "chatOutputTokens": 600,
+          "chatCostUsd": 0.0015,
+          "totalUsd": 0.0021000000000000003
         }
       }
     },
@@ -1729,11 +1857,11 @@
             "jevCalls": 3,
             "jevInputTokens": 2400,
             "jevCostUsd": 0.0006000000000000001,
-            "chatCalls": 2,
-            "chatInputTokens": 1000,
-            "chatOutputTokens": 400,
-            "chatCostUsd": 0.001,
-            "totalUsd": 0.0016
+            "chatCalls": 3,
+            "chatInputTokens": 1500,
+            "chatOutputTokens": 600,
+            "chatCostUsd": 0.0015,
+            "totalUsd": 0.0021000000000000003
           },
           "depthReached": 2,
           "startedAt": "<time>",
@@ -1746,6 +1874,7 @@
             "writer": "test/writer",
             "jev": "typesafe/jev-1.14"
           },
+          "lookbackHours": 720,
           "appVersion": "<app-version>"
         }
       }

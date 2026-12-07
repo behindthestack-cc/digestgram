@@ -41,7 +41,7 @@ crawl:
   maxChannelsTotal: 80
   # How many recent posts to pull per channel, and how far back to look
   postsPerChannel: 100
-  lookbackHours: 72
+  lookbackHours: 168
   # --- the expansion gate -------------------------------------------------
   # A channel is only asked for ITS similar channels when it survived filtering:
   expandMinKeptPosts: 2        # at least this many posts survived prefilter + Jev
@@ -110,10 +110,16 @@ llm:
   # reasoning and return an empty answer unless the effort is capped. "low" keeps the
   # reasoning short and leaves the budget for the digest itself. null = send nothing.
   reasoningEffort: low
-  # The planner's questionnaire and brief shape every later stage, so they think harder.
+  # The planner's lookup, interview rounds and summary shape every later stage, so they think harder.
   # Both can be changed at runtime under Settings in the app (stored in SQLite, and
   # overriding the values here without rewriting this file).
   plannerReasoningEffort: high
+  # A cheap pass after the writer that fixes only spelling, grammar and glued words
+  proofread: true
+  # Model for that pass; empty = the filterModel
+  proofreadModel: ''
+  # The planner's lookup may use web search
+  plannerWebSearch: true
 
 digest:
   # auto | en | ru | de | ...

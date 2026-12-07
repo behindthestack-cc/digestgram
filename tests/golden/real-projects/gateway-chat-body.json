@@ -1,0 +1,1 @@
+{"model":"oracle/model-a","messages":[{"role":"system","content":"You are an oracle."},{"role":"user","content":"Say hi."}],"temperature":0.3,"max_tokens":500,"reasoning":{"effort":"low"}}

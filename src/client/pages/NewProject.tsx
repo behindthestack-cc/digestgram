@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Plus, Search, Sparkles, X, Loader2, Star } from 'lucide-react';
-import { api, type SeedCandidate } from '../api';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, Search, Sparkles, X, Star } from 'lucide-react';
+import { api, paidCost, type SeedCandidate } from '../api';
 import { navigate, useApp } from '../App';
 import {
   Button,
@@ -14,19 +14,21 @@ import {
   SectionTitle,
   Select,
   Stepper,
-  Textarea,
   formatNumber,
 } from '../ui';
+import { AnsweredRounds, DescribeStep, InterviewSummaryEditor, LookupPanel, OpenRound, RoundBusy, RoundFailure } from '../Interview';
+import { correctionUsed, recordCorrection, recordRound, seedCoverage, skippedSummary, summaryBrief, wizardBrief, type AnswerDraft } from '../../shared/interviewAnswers';
+import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord, SampleResponse } from '../../shared/planner';
+import { LanguageAndLookback } from '../SettingsStepFields';
+import { SamplePanel } from '../SamplePanel';
 import { EFFORT_OPTIONS, SETTINGS_INFO } from '../settingsCopy';
 import type {
   ChannelCandidate,
-  ProjectBrief,
   ProjectSettings,
-  QuestionnaireQuestion,
   ReasoningEffort,
 } from '../../shared/types';
 
-const STEPS = ['Describe', 'Interview', 'Seeds', 'Depth'];
+const STEPS = ['Describe', 'Interview', 'Seeds', 'Settings & sample'];
 
 export function NewProjectPage() {
   const { status } = useApp();
@@ -39,14 +41,17 @@ export function NewProjectPage() {
   const [busy, setBusy] = useState<string | null>(null);
 
   // step 1
-  const [questions, setQuestions] = useState<QuestionnaireQuestion[]>([]);
-  const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
-  const [topicStatement, setTopicStatement] = useState('');
-  const [exclusions, setExclusions] = useState('');
-  const [keywords, setKeywords] = useState<string[]>([]);
-  const [keywordDraft, setKeywordDraft] = useState('');
-  const [plannerModel, setPlannerModel] = useState<string | null>(null);
-  const [usedFallback, setUsedFallback] = useState(false);
+  const [lookup, setLookup] = useState<LookupResult | null>(null);
+  const [answered, setAnswered] = useState<RoundRecord[]>([]);
+  const [open, setOpen] = useState<{ round: number; questions: RoundQuestion[] } | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, AnswerDraft>>({});
+  const [note, setNote] = useState('');
+  /** The interview summary as the user edits it. */
+  const [summary, setSummary] = useState<InterviewSummary | null>(null);
+  const [builtWithoutPlanner, setBuiltWithoutPlanner] = useState(false);
+  const [spendUsd, setSpendUsd] = useState(0);
+  const [roundError, setRoundError] = useState<string | null>(null);
+  const [retry, setRetry] = useState<{ rounds: RoundRecord[]; action: RoundAction } | null>(null);
 
   // step 2
   const [suggestions, setSuggestions] = useState<SeedCandidate[]>([]);
@@ -58,7 +63,7 @@ export function NewProjectPage() {
   // step 3
   const [settings, setSettings] = useState<ProjectSettings>({
     depth: 1,
-    lookbackHours: status?.config.crawl.lookbackHours ?? 72,
+    lookbackHours: status?.config.crawl.lookbackHours ?? 168,
     postsPerChannel: status?.config.crawl.postsPerChannel ?? 100,
     maxChannelsTotal: status?.config.crawl.maxChannelsTotal ?? 60,
     maxSimilarPerChannel: status?.config.crawl.maxSimilarPerChannel ?? 12,
@@ -66,22 +71,31 @@ export function NewProjectPage() {
     reasoningEffort: status?.config.llm.reasoningEffort ?? 'low',
   });
   const [createError, setCreateError] = useState<string | null>(null);
+  const [sample, setSample] = useState<SampleResponse | null>(null);
+  const [sampleLoading, setSampleLoading] = useState(false);
+  const [sampleError, setSampleError] = useState<string | null>(null);
+  /** What the shown sample was written from; Regenerate is enabled again once this no longer matches. */
+  const [sampleKey, setSampleKey] = useState<string | null>(null);
 
   const ready = status?.ready ?? false;
 
   // ---------------------------------------------------------------- step 0
-  const generateQuestions = async () => {
+  const startInterview = async () => {
     setPlannerError(null);
-    setBusy('questions');
+    setBusy('lookup');
     try {
-      const res = await api.questionnaire(description);
-      setQuestions(res.questions);
-      setKeywords(res.keywords);
-      setTopicStatement(res.topicDraft);
-      setPlannerModel(res.model);
-      setUsedFallback(res.fallback);
-      setAnswers({});
+      const found = await api.lookup(description);
+      setLookup(found);
+      setSpendUsd(found.costUsd);
+      setAnswered([]);
+      setOpen(null);
+      setDrafts({});
+      setNote('');
+      setSummary(null);
+      setBuiltWithoutPlanner(false);
+      setRoundError(null);
       setStep(1);
+      await callRound(found, [], 'next');
     } catch (err) {
       setPlannerError((err as Error).message);
     } finally {
@@ -89,40 +103,83 @@ export function NewProjectPage() {
     }
   };
 
+  /** "Skip, I'll write the brief myself": the editable summary, prefilled from the description, with no planner calls. */
   const skipInterview = () => {
-    setQuestions([]);
-    setTopicStatement(description);
-    setKeywords(
-      description
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-        .split(/\s+/)
-        .filter((w) => w.length > 3)
-        .slice(0, 6),
-    );
+    const blank = skippedSummary(description);
+    setPlannerError(null);
+    setLookup(null);
+    setSpendUsd(0);
+    setAnswered([]);
+    setOpen(null);
+    setDrafts({});
+    setNote('');
+    setRoundError(null);
+    setSummary(blank);
+    setBuiltWithoutPlanner(false);
+    setSettings((s) => ({ ...s, language: blank.language }));
     setStep(1);
   };
 
   // ---------------------------------------------------------------- step 1
-  const buildBrief = async () => {
-    setPlannerError(null);
-    setBusy('brief');
+  /** "Not quite: …": the one correction round, from the edited summary. It is recorded in the rounds, which both hides the box and makes the server refuse a second one. */
+  const correct = async (correction: string) => {
+    if (!lookup || !summary) return;
+    setRoundError(null);
+    setBusy('correct');
     try {
-      const payload = questions.map((q) => ({
-        question: q.question,
-        answer: Array.isArray(answers[q.id]) ? (answers[q.id] as string[]).join(', ') : ((answers[q.id] as string) ?? ''),
-      }));
-      const res = await api.brief({ description, answers: payload, keywords });
-      setTopicStatement(res.topicStatement);
-      setExclusions(res.exclusions.join('\n'));
-      setKeywords(res.keywords.length ? res.keywords : keywords);
-      setPlannerModel(res.model ?? plannerModel);
-      setUsedFallback(res.fallback);
+      const res = await api.round({ description, lookup, rounds: answered, action: 'correct', correction, summary });
+      setSpendUsd((spent) => spent + res.costUsd);
+      if (res.done) {
+        setSummary(res.summary);
+        setBuiltWithoutPlanner(res.builtWithoutPlanner);
+        setSettings((s) => ({ ...s, language: res.summary.language }));
+      }
+      setAnswered([...answered, recordCorrection(correction)]);
     } catch (err) {
-      setPlannerError((err as Error).message);
+      setSpendUsd((spent) => spent + paidCost(err));
+      setRoundError((err as Error).message);
     } finally {
       setBusy(null);
     }
+  };
+
+  /** One call of the stateless round endpoint, for "Next round", "Good enough" and Retry. A failure keeps the interview and offers Retry. */
+  const callRound = async (found: LookupResult, rounds: RoundRecord[], action: RoundAction) => {
+    setRoundError(null);
+    setRetry({ rounds, action });
+    setBusy('round');
+    try {
+      const res = await api.round({ description, lookup: found, rounds, action });
+      setSpendUsd((spent) => spent + res.costUsd);
+      setAnswered(rounds);
+      setDrafts({});
+      setNote('');
+      setRetry(null);
+      if (res.done) {
+        setOpen(null);
+        setSummary(res.summary);
+        setBuiltWithoutPlanner(res.builtWithoutPlanner);
+        setSettings((s) => ({ ...s, language: res.summary.language }));
+      } else {
+        setOpen({ round: res.round, questions: res.questions });
+      }
+    } catch (err) {
+      setSpendUsd((spent) => spent + paidCost(err));
+      setRoundError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const nextRound = () => {
+    if (!lookup || !open) return;
+    void callRound(lookup, [...answered, recordRound(open.questions, drafts, note, open.round)], 'next');
+  };
+
+  const goodEnough = () => {
+    if (!lookup) return;
+    const rounds = open ? [...answered, recordRound(open.questions, drafts, note, open.round)] : answered;
+    void callRound(lookup, rounds, 'good_enough');
   };
 
   // ---------------------------------------------------------------- step 2
@@ -130,7 +187,14 @@ export function NewProjectPage() {
     setSeedNote(null);
     setBusy('suggest');
     try {
-      const res = await api.suggestSeeds({ description, topicStatement, keywords, limit: 24 });
+      const res = await api.suggestSeeds({
+        description,
+        topicStatement: summary?.topicStatement || description,
+        keywords: summary?.keywords ?? [],
+        coverage: summary ? seedCoverage(summary) : undefined,
+        channels: lookup?.channels,
+        limit: 24,
+      });
       setSuggestions(res.candidates);
       if (res.candidates.length === 0) {
         setSeedNote('Telegram search found nothing for these keywords. Try the manual search below.');
@@ -181,24 +245,45 @@ export function NewProjectPage() {
   };
 
   // ---------------------------------------------------------------- step 3
+  const currentSampleKey = summary
+    ? JSON.stringify([summaryBrief(summary), [...selected.keys()], settings.language, settings.reasoningEffort])
+    : '';
+  const writeSample = async () => {
+    if (!summary || selected.size === 0) return;
+    const key = currentSampleKey;
+    setSampleError(null);
+    setSampleLoading(true);
+    try {
+      const res = await api.sample({
+        brief: { ...summaryBrief(summary), description },
+        seeds: [...selected.values()].map((c) => ({ tgId: c.tgId, username: c.username, title: c.title, participants: c.participants })),
+        language: settings.language,
+        reasoningEffort: settings.reasoningEffort,
+      });
+      setSample(res);
+      setSampleKey(key);
+      setSpendUsd((v) => v + res.costUsd);
+    } catch (err) {
+      // Nothing shown matches the brief now; Regenerate stays enabled, and a paid answer still counts.
+      setSample(null);
+      setSampleError((err as Error).message);
+      setSpendUsd((v) => v + paidCost(err));
+    } finally {
+      setSampleLoading(false);
+    }
+  };
+  // The sample is written once when the step is reached; Regenerate does it again after an edit.
+  useEffect(() => {
+    if (step === 3 && sampleKey === null) void writeSample();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
   const create = async () => {
     setCreateError(null);
     setBusy('create');
     try {
-      const brief: ProjectBrief = {
-        description,
-        answers: questions.map((q) => ({
-          questionId: q.id,
-          question: q.question,
-          answer: Array.isArray(answers[q.id]) ? (answers[q.id] as string[]).join(', ') : ((answers[q.id] as string) ?? ''),
-        })),
-        keywords,
-        topicStatement,
-        exclusions: exclusions
-          .split('\n')
-          .map((s) => s.trim())
-          .filter(Boolean),
-      };
+      if (!summary) return;
+      const brief = wizardBrief(summary, description, answered);
       const res = await api.createProject({
         name: name.trim(),
         brief,
@@ -250,204 +335,70 @@ export function NewProjectPage() {
           <a className="text-accent underline" href="#/setup">
             Finish setup
           </a>{' '}
-          — or skip the interview and fill the brief in yourself.
         </Callout>
       ) : null}
 
       {/* ---------------------------------------------------------- step 0 */}
       {step === 0 ? (
-        <Card>
-          <CardHeader title="What bubble do you want to follow?" subtitle="One or two sentences is enough — the planner turns it into a brief." />
-          <div className="space-y-4 p-5">
-            <Field label="Project name" required info={SETTINGS_INFO.name}>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. German fintech scene" />
-            </Field>
-            <Field label="Describe the bubble" required info={SETTINGS_INFO.description}>
-              <Textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="e.g. German-speaking Telegram channels about payments, fintech regulation and banking APIs. I care about product launches, funding and regulatory decisions — not hiring posts or memes."
-              />
-            </Field>
-            {plannerError ? <Callout tone="bad">{plannerError}</Callout> : null}
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="primary"
-                onClick={generateQuestions}
-                loading={busy === 'questions'}
-                disabled={description.trim().length < 10 || name.trim().length < 2}
-                icon={<Sparkles className="h-4 w-4" />}
-              >
-                Generate the interview
-              </Button>
-              <Button variant="ghost" onClick={skipInterview} disabled={description.trim().length < 10 || name.trim().length < 2}>
-                Skip, I’ll write the brief myself
-              </Button>
-            </div>
-          </div>
-        </Card>
+        <DescribeStep
+          name={name}
+          description={description}
+          busy={busy === 'lookup'}
+          error={plannerError}
+          onName={setName}
+          onDescription={setDescription}
+          onStart={startInterview}
+          onSkip={skipInterview}
+        />
       ) : null}
 
       {/* ---------------------------------------------------------- step 1 */}
       {step === 1 ? (
         <div className="space-y-4">
-          {questions.length > 0 ? (
-            <Card>
-              <CardHeader
-                title="A few questions"
-                subtitle={
-                  plannerModel
-                    ? `Asked by ${plannerModel}. Answers shape the topic statement and the search keywords.`
-                    : 'The planner model was unreachable, so these are generic questions.'
-                }
-              />
-              <div className="space-y-5 p-5">
-                {questions.map((q) => (
-                  <div key={q.id}>
-                    <p className="text-[14px] font-medium text-ink">{q.question}</p>
-                    {q.why ? <p className="mt-0.5 mb-2 text-[12.5px] text-muted">{q.why}</p> : null}
-                    {q.kind === 'text' ? (
-                      <Textarea
-                        value={(answers[q.id] as string) ?? ''}
-                        onChange={(e) => setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
-                        placeholder={q.placeholder ?? ''}
-                        className="min-h-[70px]"
-                      />
-                    ) : q.kind === 'choice' ? (
-                      <div className="flex flex-wrap gap-2">
-                        {(q.options ?? []).map((opt) => {
-                          const active = answers[q.id] === opt;
-                          return (
-                            <button
-                              key={opt}
-                              type="button"
-                              onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: opt }))}
-                              className={`cursor-pointer rounded-full border px-3 py-1.5 text-[13px] transition ${
-                                active ? 'border-accent bg-accent-soft text-accent' : 'border-rule bg-card text-muted hover:text-ink'
-                              }`}
-                            >
-                              {opt}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div className="flex flex-wrap gap-2">
-                        {(q.options ?? []).map((opt) => {
-                          const list = (answers[q.id] as string[]) ?? [];
-                          const active = list.includes(opt);
-                          return (
-                            <button
-                              key={opt}
-                              type="button"
-                              onClick={() =>
-                                setAnswers((prev) => {
-                                  const current = (prev[q.id] as string[]) ?? [];
-                                  return {
-                                    ...prev,
-                                    [q.id]: active ? current.filter((x) => x !== opt) : [...current, opt],
-                                  };
-                                })
-                              }
-                              className={`cursor-pointer rounded-full border px-3 py-1.5 text-[13px] transition ${
-                                active ? 'border-accent bg-accent-soft text-accent' : 'border-rule bg-card text-muted hover:text-ink'
-                              }`}
-                            >
-                              {opt}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                ))}
-                <Button onClick={buildBrief} loading={busy === 'brief'} icon={<Sparkles className="h-4 w-4" />}>
-                  Turn my answers into a brief
-                </Button>
-              </div>
-            </Card>
+          {lookup ? <LookupPanel lookup={lookup} spendUsd={spendUsd} /> : null}
+          <AnsweredRounds rounds={answered} />
+
+          {open ? (
+            <OpenRound
+              round={open.round}
+              questions={open.questions}
+              drafts={drafts}
+              note={note}
+              busy={busy === 'round'}
+              onDraft={(id, d) => setDrafts((prev) => ({ ...prev, [id]: d }))}
+              onNote={setNote}
+              onNext={nextRound}
+              onGoodEnough={goodEnough}
+            />
           ) : null}
 
-          <Card>
-            <CardHeader
-              title="The brief"
-              subtitle="This is the contract the classifier and the writer are held to. Edit freely."
-              action={usedFallback ? <Pill tone="warn" wrap>model unavailable — filled locally</Pill> : null}
+          {roundError && !summary ? (
+            <RoundFailure
+              message={roundError}
+              busy={busy === 'round'}
+              onRetry={() => lookup && retry && void callRound(lookup, retry.rounds, retry.action)}
+              onGoodEnough={goodEnough}
             />
-            <div className="space-y-4 p-5">
-              <Field label="Topic statement" required info={SETTINGS_INFO.topicStatement}>
-                <Textarea value={topicStatement} onChange={(e) => setTopicStatement(e.target.value)} className="min-h-[70px]" />
-              </Field>
-              <Field label="Exclusions" info={SETTINGS_INFO.exclusions} hint="One per line.">
-                <Textarea
-                  value={exclusions}
-                  onChange={(e) => setExclusions(e.target.value)}
-                  placeholder={'hiring posts\nmemes and giveaways'}
-                  className="min-h-[70px]"
-                />
-              </Field>
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <SectionTitle>Search keywords</SectionTitle>
-                  <InfoTip text={SETTINGS_INFO.keywords} label="Search keywords" />
-                </div>
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                  {keywords.map((k) => (
-                    <span
-                      key={k}
-                      className="inline-flex items-center gap-1 rounded-full border border-rule bg-[#f7f5ef] px-2.5 py-1 text-[12.5px]"
-                    >
-                      {k}
-                      <button
-                        type="button"
-                        className="cursor-pointer text-muted hover:text-bad"
-                        onClick={() => setKeywords((prev) => prev.filter((x) => x !== k))}
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-                <div className="flex max-w-sm gap-2">
-                  <Input
-                    value={keywordDraft}
-                    onChange={(e) => setKeywordDraft(e.target.value)}
-                    placeholder="add a keyword"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && keywordDraft.trim()) {
-                        e.preventDefault();
-                        setKeywords((prev) => [...new Set([...prev, keywordDraft.trim()])]);
-                        setKeywordDraft('');
-                      }
-                    }}
-                  />
-                  <Button
-                    onClick={() => {
-                      if (!keywordDraft.trim()) return;
-                      setKeywords((prev) => [...new Set([...prev, keywordDraft.trim()])]);
-                      setKeywordDraft('');
-                    }}
-                    icon={<Plus className="h-4 w-4" />}
-                  >
-                    Add
-                  </Button>
-                </div>
-              </div>
-              {plannerError ? <Callout tone="bad">{plannerError}</Callout> : null}
-            </div>
-          </Card>
+          ) : null}
+
+          {!open && !roundError && !summary && busy === 'round' ? <RoundBusy action={retry?.action ?? 'next'} /> : null}
+
+          {summary ? (
+            <InterviewSummaryEditor
+              summary={summary}
+              builtWithoutPlanner={builtWithoutPlanner}
+              correctionUsed={correctionUsed(answered)}
+              busy={busy === 'correct'}
+              onChange={setSummary}
+              onCorrect={lookup ? (text) => void correct(text) : undefined}
+              onConfirm={() => setStep(2)}
+            />
+          ) : null}
+          {roundError && summary ? <Callout tone="bad">{roundError}</Callout> : null}
 
           <div className="flex gap-2">
             <Button onClick={() => setStep(0)} icon={<ArrowLeft className="h-4 w-4" />}>
               Back
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => setStep(2)}
-              disabled={topicStatement.trim().length < 5}
-              icon={<ArrowRight className="h-4 w-4" />}
-            >
-              Choose seed channels
             </Button>
           </div>
         </div>
@@ -603,18 +554,6 @@ export function NewProjectPage() {
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <Field label="Lookback window" info={SETTINGS_INFO.lookbackHours}>
-                  <Select
-                    value={settings.lookbackHours}
-                    onChange={(e) => setSettings((s) => ({ ...s, lookbackHours: Number(e.target.value) }))}
-                  >
-                    <option value={24}>Last 24 hours</option>
-                    <option value={48}>Last 2 days</option>
-                    <option value={72}>Last 3 days</option>
-                    <option value={168}>Last 7 days</option>
-                    <option value={336}>Last 14 days</option>
-                  </Select>
-                </Field>
                 <Field label="Posts per channel" info={SETTINGS_INFO.postsPerChannel}>
                   <Input
                     type="number"
@@ -644,20 +583,17 @@ export function NewProjectPage() {
                 </Field>
               </div>
 
+              {summary ? (
+                <LanguageAndLookback
+                  language={settings.language}
+                  lookbackHours={settings.lookbackHours}
+                  defaultLookbackHours={status?.config.crawl.lookbackHours ?? 168}
+                  brief={summaryBrief(summary)}
+                  onLanguage={(language) => setSettings((s) => ({ ...s, language }))}
+                  onLookback={(lookbackHours) => setSettings((s) => ({ ...s, lookbackHours }))}
+                />
+              ) : null}
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Digest language" info={SETTINGS_INFO.language}>
-                  <Select
-                    value={settings.language}
-                    onChange={(e) => setSettings((s) => ({ ...s, language: e.target.value }))}
-                  >
-                    <option value="auto">auto</option>
-                    <option value="en">English</option>
-                    <option value="ru">Russian</option>
-                    <option value="de">German</option>
-                    <option value="fr">French</option>
-                    <option value="es">Spanish</option>
-                  </Select>
-                </Field>
                 <Field label="Model effort" info={SETTINGS_INFO.reasoningEffort}>
                   <Select
                     value={settings.reasoningEffort ?? 'low'}
@@ -675,6 +611,15 @@ export function NewProjectPage() {
               {createError ? <Callout tone="bad">{createError}</Callout> : null}
             </div>
           </Card>
+
+          <SamplePanel
+            sample={sample}
+            loading={sampleLoading}
+            error={sampleError}
+            canRegenerate={sampleKey !== currentSampleKey}
+            spendUsd={spendUsd}
+            onRegenerate={writeSample}
+          />
 
           <div className="flex gap-2">
             <Button onClick={() => setStep(2)} icon={<ArrowLeft className="h-4 w-4" />}>
@@ -732,14 +677,5 @@ function ChannelRow({
         {channel.participants ? `${formatNumber(channel.participants)} subs` : ''}
       </span>
     </button>
-  );
-}
-
-export function Busy({ label }: { label: string }) {
-  return (
-    <span className="inline-flex items-center gap-2 text-[13px] text-muted">
-      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-      {label}
-    </span>
   );
 }

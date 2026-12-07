@@ -1,15 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Play, Trash2, ArrowRight, ArrowLeft, BookOpen, RefreshCw } from 'lucide-react';
+import { Trash2, ArrowRight, ArrowLeft, BookOpen, Pencil, RefreshCw } from 'lucide-react';
 import { api } from '../api';
-import type { Project } from '../../shared/types';
+import type { Project, ProjectBrief } from '../../shared/types';
 import { navigate, useApp } from '../App';
+import { RunNow } from '../RunNow';
+import { BriefEditor } from '../BriefEditor';
+import { BriefView } from '../BriefView';
 import {
   Button,
   Callout,
   Card,
   CardHeader,
   Field,
-  InlineList,
   Input,
   Pill,
   SectionTitle,
@@ -20,7 +22,8 @@ import {
   formatNumber,
   formatUsd,
 } from '../ui';
-import { EFFORT_OPTIONS, SETTINGS_INFO } from '../settingsCopy';
+import { DigestLanguageField } from '../SettingsStepFields';
+import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy';
 import type { DigestSummary, ReasoningEffort, RunSummary } from '../../shared/types';
 
 export function ProjectPage({ id }: { id: string }) {
@@ -31,6 +34,8 @@ export function ProjectPage({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingBrief, setSavingBrief] = useState(false);
+  const [editingBrief, setEditingBrief] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -48,11 +53,11 @@ export function ProjectPage({ id }: { id: string }) {
     void load();
   }, [load]);
 
-  const start = async () => {
+  const start = async (lookbackHours: number) => {
     setStarting(true);
     setError(null);
     try {
-      const res = await api.startRun(id);
+      const res = await api.startRun(id, lookbackHours);
       navigate(`run/${res.runId}`);
     } catch (err) {
       setError((err as Error).message);
@@ -71,6 +76,21 @@ export function ProjectPage({ id }: { id: string }) {
       setError((err as Error).message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const saveBrief = async (brief: ProjectBrief) => {
+    if (!project) return;
+    setSavingBrief(true);
+    try {
+      const res = await api.updateProject(project.id, { brief });
+      setProject(res.project);
+      setEditingBrief(false);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSavingBrief(false);
     }
   };
 
@@ -103,15 +123,14 @@ export function ProjectPage({ id }: { id: string }) {
           <Button variant="ghost" onClick={remove} icon={<Trash2 className="h-4 w-4" />}>
             Delete
           </Button>
-          <Button
-            variant="primary"
-            onClick={start}
+          <RunNow
+            key={project.settings.lookbackHours}
+            lookbackHours={project.settings.lookbackHours}
+            onStart={(hours) => void start(hours)}
             loading={starting}
-            disabled={!status?.ready || Boolean(running)}
-            icon={<Play className="h-4 w-4" />}
-          >
-            {running ? 'Run in progress' : 'Start run'}
-          </Button>
+            disabled={!status?.ready}
+            running={Boolean(running)}
+          />
         </div>
       </header>
 
@@ -127,46 +146,43 @@ export function ProjectPage({ id }: { id: string }) {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Brief" subtitle="What the classifier and the writer are held to." />
-          <div className="space-y-4 p-5">
-            <div>
-              <SectionTitle>Topic statement</SectionTitle>
-              <p className="text-[13.5px] text-ink/90">{project.brief.topicStatement || '—'}</p>
+          <CardHeader
+            title="Brief"
+            subtitle="What the classifier and the writer are held to."
+            action={
+              editingBrief ? null : (
+                <Button size="sm" variant="ghost" onClick={() => setEditingBrief(true)} icon={<Pencil className="h-3.5 w-3.5" />}>
+                  Edit brief
+                </Button>
+              )
+            }
+          />
+          {editingBrief ? (
+            <div className="p-5">
+              <BriefEditor brief={project.brief} language={project.settings.language} saving={savingBrief} onSave={(b) => void saveBrief(b)} onCancel={() => setEditingBrief(false)} />
             </div>
-            {project.brief.exclusions.length > 0 ? (
+          ) : (
+            <div className="space-y-4 p-5">
+              <BriefView brief={project.brief} />
               <div>
-                <SectionTitle>Exclusions</SectionTitle>
-                <ul className="list-disc pl-4 text-[13.5px] text-ink/90">
-                  {project.brief.exclusions.map((x) => (
-                    <li key={x}>{x}</li>
+                <SectionTitle>Seed channels ({project.seeds.length})</SectionTitle>
+                <div className="flex flex-wrap gap-1.5">
+                  {project.seeds.map((s) => (
+                    <a
+                      key={s.tgId}
+                      href={s.username ? `https://t.me/${s.username}` : undefined}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded border border-rule bg-[#f7f5ef] px-2 py-1 text-[12.5px] text-ink hover:border-accent"
+                    >
+                      {s.username ? `@${s.username}` : s.title}
+                      {s.participants ? <span className="ml-1.5 text-muted">{formatNumber(s.participants)}</span> : null}
+                    </a>
                   ))}
-                </ul>
-              </div>
-            ) : null}
-            {project.brief.keywords.length > 0 ? (
-              <div>
-                <SectionTitle>Keywords</SectionTitle>
-                <InlineList items={project.brief.keywords} />
-              </div>
-            ) : null}
-            <div>
-              <SectionTitle>Seed channels ({project.seeds.length})</SectionTitle>
-              <div className="flex flex-wrap gap-1.5">
-                {project.seeds.map((s) => (
-                  <a
-                    key={s.tgId}
-                    href={s.username ? `https://t.me/${s.username}` : undefined}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="rounded border border-rule bg-[#f7f5ef] px-2 py-1 text-[12.5px] text-ink hover:border-accent"
-                  >
-                    {s.username ? `@${s.username}` : s.title}
-                    {s.participants ? <span className="ml-1.5 text-muted">{formatNumber(s.participants)}</span> : null}
-                  </a>
-                ))}
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </Card>
 
         <Card>
@@ -188,11 +204,11 @@ export function ProjectPage({ id }: { id: string }) {
                 value={project.settings.lookbackHours}
                 onChange={(e) => void patchSettings({ lookbackHours: Number(e.target.value) })}
               >
-                <option value={24}>24 hours</option>
-                <option value={48}>2 days</option>
-                <option value={72}>3 days</option>
-                <option value={168}>7 days</option>
-                <option value={336}>14 days</option>
+                {windowOptionsFor(project.settings.lookbackHours).map((o) => (
+                  <option key={o.hours} value={o.hours}>
+                    {o.label}
+                  </option>
+                ))}
               </Select>
             </Field>
             <Field label="Posts per channel" info={SETTINGS_INFO.postsPerChannel}>
@@ -222,19 +238,7 @@ export function ProjectPage({ id }: { id: string }) {
                 onBlur={(e) => void patchSettings({ maxSimilarPerChannel: Number(e.target.value) })}
               />
             </Field>
-            <Field label="Digest language" info={SETTINGS_INFO.language}>
-              <Select
-                value={project.settings.language}
-                onChange={(e) => void patchSettings({ language: e.target.value })}
-              >
-                <option value="auto">auto</option>
-                <option value="en">English</option>
-                <option value="ru">Russian</option>
-                <option value="de">German</option>
-                <option value="fr">French</option>
-                <option value="es">Spanish</option>
-              </Select>
-            </Field>
+            <DigestLanguageField language={project.settings.language} brief={project.brief} onChange={(language) => void patchSettings({ language })} />
             <Field
               label="Model effort"
               info={SETTINGS_INFO.reasoningEffort}

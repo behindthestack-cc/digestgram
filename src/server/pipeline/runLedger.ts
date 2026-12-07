@@ -40,6 +40,7 @@ const PHASE_LABEL: Record<RunPhase, string> = {
   jev: 'Classifying posts with Jev',
   llm_filter: 'Filtering with a language model',
   write: 'Writing the digest',
+  proofread: 'Proofreading the digest',
   render: 'Rendering the document',
   done: 'Done',
   failed: 'Failed',
@@ -68,9 +69,10 @@ export function cancelRun(runId: Id): void {
 }
 
 /** Create the run row with its initial stats (empty stats plus the models). */
-export function createRun(projectId: Id, models: RunStats['models']): Id {
+export function createRun(projectId: Id, models: RunStats['models'], lookbackHours?: number): Id {
   const stats = db.emptyStats();
   stats.models = models;
+  if (lookbackHours !== undefined) stats.lookbackHours = lookbackHours;
   stats.appVersion = appVersion();
   return db.createRun(projectId, stats);
 }

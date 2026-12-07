@@ -1,11 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { answer, emptyAnswer, expectGolden, httpError, matrix, runCase, type MatrixCase, type Reply } from './helpers/structuredChatOracle.js';
+import type { QuestionTarget } from '../src/shared/types.js';
 
 /**
- * The structured chat golden oracle (spec #21): the five call sites that ask a model for JSON
- * (questionnaire, brief, seed ranking, one filter batch, the writer), each called through its
- * public function against the real gateway and a stubbed fetch. Per case: the ordered requests,
- * what the site returned or threw, and the console lines.
+ * The structured chat golden oracle (spec #21): the call sites that ask a model for JSON, each
+ * called through its public function against the real gateway and a stubbed fetch. The suites:
+ * lookup (`lookupBubble`); round, round-followup and round-localized (`runInterviewRound`, action
+ * next); summary, summary-correction and summary-fallback (`runInterviewRound`, actions
+ * good_enough and correct, and the planner-less fallback); seeds (`suggestSeeds`); filter
+ * (`filterWithLlm`, one batch); writer (`writeDigest`). Per case: the ordered requests, what the
+ * site returned or threw, and the console lines.
  */
 
 // The seed ranking's Telegram search, with a fixed set of channels.
@@ -25,6 +29,8 @@ vi.mock('../src/server/telegram.js', () => {
   };
   return {
     searchChannels: vi.fn(async (query: string) => found[query] ?? []),
+    status: vi.fn(async () => ({ hasCredentials: true, authorized: true, user: null, pendingAuth: false })),
+    fetchPosts: vi.fn(async (ch: { title: string }) => [{ text: `Latest post of ${ch.title}` }]),
     describeChannel: vi.fn(async (ch: { title: string }) => ({ ...ch, about: `About ${ch.title}` })),
     toCandidate: (ch: { tgId: string; username: string | null; title: string; participants: number | null; verified: boolean; about: string | null }) => ({
       tgId: ch.tgId,
@@ -39,6 +45,7 @@ vi.mock('../src/server/telegram.js', () => {
 
 const { loadConfig } = await import('../src/server/config.js');
 const planner = await import('../src/server/planner.js');
+const interview = await import('../src/server/interview.js');
 const { filterWithLlm } = await import('../src/server/pipeline/llmFilter.js');
 const { writeDigest, normalizeDoc } = await import('../src/server/pipeline/writer.js');
 
@@ -56,40 +63,168 @@ function suite(site: string, cases: MatrixCase[], call: () => Promise<unknown>) 
   });
 }
 
-// ------------------------------------------------------------------ questionnaire
+// ------------------------------------------------------------------ lookup
 
 suite(
-  'questionnaire',
+  'lookup',
   matrix({
-    valid: JSON.stringify({
-      questions: [
-        { id: 'scope', question: 'What should be covered?', why: 'Sets scope.', kind: 'text', placeholder: 'e.g. launches' },
-        { id: 'lang', question: 'Which languages?', kind: 'multi', options: ['English', 'Russian'] },
-      ],
-      keywords: ['ai news', 'machine learning'],
-      topicDraft: 'AI news channels.',
-    }),
-    schemaBreak: JSON.stringify({ questions: [], keywords: ['ai news'] }),
+    valid: JSON.stringify({ keywords: ['ai news', 'machine learning'], factSheet: 'AI news channels cover model releases and research.' }),
+    schemaBreak: JSON.stringify({ keywords: 'nope', factSheet: 7 }),
   }),
-  () => planner.generateQuestionnaire('A bubble of AI and machine learning news channels in Russian'),
+  () => planner.lookupBubble('A bubble of AI and machine learning news channels in Russian'),
 );
 
-// ------------------------------------------------------------------ brief
+// ------------------------------------------------------------------ round
+
+const roundDescription = 'A bubble of AI and machine learning news channels in Russian';
+const roundLookup = {
+  keywords: ['ai news', 'machine learning'],
+  factSheet: 'AI news channels cover model releases and research.',
+  sources: [],
+  channels: [{ tgId: '1', username: 'ai_hub', title: 'AI Hub', participants: 90000, verified: false, about: null, excerpts: ['A new model was released today.'] }],
+  searchCount: 0,
+  costUsd: 0,
+  warnings: [],
+  model: 'oracle/model-a',
+};
+const roundQuestion = (id: string, target: QuestionTarget, recommended: string) => ({ id, question: `Question ${id}?`, kind: 'text' as const, recommended, target });
 
 suite(
-  'brief',
+  'round',
   matrix({
-    valid: JSON.stringify({ topicStatement: 'Releases and research in applied AI.', exclusions: ['memes', 'job posts'], keywords: ['ai news', 'machine learning'] }),
-    schemaBreak: JSON.stringify({ topicStatement: '', exclusions: 'none' }),
+    valid: JSON.stringify({
+      questions: [roundQuestion('lang', 'settings.language', 'en'), roundQuestion('cov', 'brief.coverage', 'releases; research')],
+    }),
+    schemaBreak: JSON.stringify({ questions: [{ id: 'depth', question: 'How deep?', recommended: '1', target: 'settings.depth' }] }),
+  }),
+  () => interview.runInterviewRound({ description: roundDescription, lookup: roundLookup, rounds: [], action: 'next' }),
+);
+
+// ------------------------------------------------------------------ summary
+
+suite(
+  'summary',
+  matrix({
+    valid: JSON.stringify({
+      language: 'en',
+      topicStatement: 'Releases and research in applied AI.',
+      coverage: ['Model releases', 'Research'],
+      sections: ['What happened', 'Research', 'Outlook'],
+      filterRules: ['Drop posts that are advertising.'],
+      sourceNote: 'The channels are independent analysts.',
+      keywords: ['ai news'],
+    }),
+    schemaBreak: JSON.stringify({ language: 'klingon', topicStatement: '', sections: [] }),
   }),
   () =>
-    planner.buildBrief({
-      description: 'AI and machine learning news',
-      answers: [
-        { question: 'What should be covered?', answer: 'releases and research' },
-        { question: 'Anything to ignore?', answer: '' },
+    interview.runInterviewRound({
+      description: roundDescription,
+      lookup: roundLookup,
+      rounds: [
+        {
+          questions: [roundQuestion('cov', 'brief.coverage', 'releases; research')],
+          answers: [{ questionId: 'cov', question: 'Question cov?', answer: 'releases; research', round: 1, how: 'recommended', target: 'brief.coverage' }],
+          note: 'No crypto.',
+        },
       ],
-      keywords: ['ai news', 'machine learning', 'llm'],
+      action: 'good_enough',
+    }),
+);
+
+// A non-English description: the request tells the planner to phrase the language question in it.
+const spanishLookup = { ...roundLookup, factSheet: 'Canales de noticias sobre inteligencia artificial.', channels: [{ ...roundLookup.channels[0]!, excerpts: ['Hoy se lanzó un nuevo modelo de lenguaje para el mercado.'] }] };
+suite(
+  'round-localized',
+  matrix({
+    valid: JSON.stringify({
+      questions: [{ ...roundQuestion('lang', 'settings.language', 'es'), question: '¿En qué idioma debe escribirse el resumen?', kind: 'choice' }, roundQuestion('cov', 'brief.coverage', 'modelos; investigación')],
+    }),
+    schemaBreak: JSON.stringify({ questions: [{ id: 'depth', question: '¿Cuán profundo?', recommended: '1', target: 'settings.depth' }] }),
+  }).filter((c) => ['valid-json', 'schema-break'].includes(c.name)),
+  () => interview.runInterviewRound({ description: 'Canales de noticias sobre inteligencia artificial y aprendizaje automático', lookup: spanishLookup, rounds: [], action: 'next' }),
+);
+
+// A correction sent with the user's edited summary starts from it.
+suite(
+  'summary-correction',
+  matrix({
+    valid: JSON.stringify({
+      language: 'en',
+      topicStatement: 'My edited statement.',
+      coverage: ['Chips', 'Models'],
+      sections: ['Chips', 'Models', 'Outlook'],
+      filterRules: ['Drop posts that are advertising.'],
+      sourceNote: 'My note.',
+      keywords: ['ai news'],
+    }),
+    schemaBreak: JSON.stringify({ language: 'klingon' }),
+  }).filter((c) => ['valid-json', 'schema-break'].includes(c.name)),
+  () =>
+    interview.runInterviewRound({
+      description: roundDescription,
+      lookup: roundLookup,
+      rounds: [],
+      action: 'correct',
+      correction: 'Add models.',
+      summary: {
+        language: 'en',
+        topicStatement: 'My edited statement.',
+        coverage: ['Chips'],
+        sections: ['Chips', 'Models', 'Outlook'],
+        filterRules: ['Drop posts that are advertising.'],
+        sourceNote: 'My note.',
+        keywords: ['ai news'],
+      },
+    }),
+);
+
+// The follow-up paths (#52): an unclear own language answer and an over-long coverage lead the next round.
+suite(
+  'round-followup',
+  matrix({
+    valid: JSON.stringify({ questions: [roundQuestion('sections', 'brief.sections', 'releases; research')] }),
+    schemaBreak: JSON.stringify({ questions: [{ id: 'depth', question: 'How deep?', recommended: '1', target: 'settings.depth' }] }),
+  }),
+  () =>
+    interview.runInterviewRound({
+      description: roundDescription,
+      lookup: roundLookup,
+      rounds: [
+        {
+          questions: [roundQuestion('lang', 'settings.language', 'ru'), roundQuestion('cov', 'brief.coverage', 'a')],
+          answers: [
+            { questionId: 'lang', question: 'Question lang?', answer: 'Spanish and French', round: 1, how: 'own', target: 'settings.language' },
+            { questionId: 'cov', question: 'Question cov?', answer: 'a\nb\nc\nd\ne\nf', round: 1, how: 'own', target: 'brief.coverage' },
+          ],
+          note: '',
+        },
+      ],
+      action: 'next',
+    }),
+);
+
+// The summary's fallback: the planner breaks, the summary is built from the answers (all coverage kept).
+suite(
+  'summary-fallback',
+  [
+    { name: 'schema-break', replies: [answer(JSON.stringify({ language: 'klingon', topicStatement: '', sections: [] }))] },
+    { name: 'http-400', replies: [httpError(400, 'bad request from oracle')] },
+  ],
+  () =>
+    interview.runInterviewRound({
+      description: roundDescription,
+      lookup: roundLookup,
+      rounds: [
+        {
+          questions: [roundQuestion('cov', 'brief.coverage', 'a'), roundQuestion('f', 'brief.filterRules', 'ads')],
+          answers: [
+            { questionId: 'cov', question: 'Question cov?', answer: 'a\nb\nc\nd\ne\nf', round: 1, how: 'own', target: 'brief.coverage' },
+            { questionId: 'f', question: 'Question f?', answer: 'ads\nmemes', round: 1, how: 'own', target: 'brief.filterRules' },
+          ],
+          note: '',
+        },
+      ],
+      action: 'good_enough',
     }),
 );
 
@@ -143,7 +278,7 @@ suite(
   async () => {
     const batchErrors: unknown[] = [];
     const batches: unknown[] = [];
-    const out = await filterWithLlm(filterPosts, { topic: 'Applied AI', exclusions: 'memes' }, {
+    const out = await filterWithLlm(filterPosts, { topicStatement: 'Applied AI', coverage: [], filterRules: ['memes'] }, {
       onBatch: (i) => batches.push(i),
       onBatchError: (i) => batchErrors.push(i),
     });
@@ -166,9 +301,10 @@ const writerPosts = [0, 1].map((i) => ({
 
 const writerInput = {
   projectName: 'AI bubble',
-  description: 'AI news',
   topic: 'Applied AI',
-  exclusions: 'memes',
+  coverage: ['Model releases', 'Research'],
+  sections: ['What happened', 'Outlook'],
+  sourceNote: 'The channels are independent analysts.',
   language: 'en',
   windowFrom: '2025-03-13 12:00 UTC',
   windowTo: '2025-03-14 12:00 UTC',

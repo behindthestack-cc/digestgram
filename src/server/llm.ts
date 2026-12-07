@@ -1,6 +1,8 @@
 import { effectiveEffort, globalEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { openRouterKey } from './secrets.js';
+import type { LookupSource } from '../shared/planner.js';
+import type { ReasoningEffort } from '../shared/types.js';
 
 export class LlmError extends Error {
   constructor(
@@ -99,13 +101,37 @@ export interface ChatOptions {
   json?: boolean;
   timeoutMs?: number;
   /** Overrides llm.reasoningEffort for this call. */
-  reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high' | null;
+  reasoningEffort?: ReasoningEffort | null;
+  /** Let the model search the web (OpenRouter's `openrouter:web_search` server tool). */
+  webSearch?: boolean;
 }
+
+/** A `url_citation` annotation of a web-searched answer. */
+export type Citation = LookupSource;
 
 export interface ChatResult {
   text: string;
   usage: Usage;
   model: string;
+  /** Only with `webSearch`: the answer's url citations. */
+  citations?: Citation[];
+  /** Only with `webSearch`: `usage.server_tool_use_details.web_search_requests`. */
+  searchCount?: number;
+}
+
+function urlCitations(message: any): Citation[] {
+  const out: Citation[] = [];
+  for (const a of Array.isArray(message?.annotations) ? message.annotations : []) {
+    const c = a?.type === 'url_citation' ? a.url_citation : null;
+    if (c && typeof c.url === 'string') {
+      out.push({
+        url: c.url,
+        title: typeof c.title === 'string' ? c.title : '',
+        content: typeof c.content === 'string' ? c.content : '',
+      });
+    }
+  }
+  return out;
 }
 
 export async function chat(opts: ChatOptions): Promise<ChatResult> {
@@ -121,6 +147,11 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
   };
   if (opts.maxTokens) body.max_tokens = opts.maxTokens;
   if (opts.json) body.response_format = { type: 'json_object' };
+  if (opts.webSearch) {
+    body.tools = [
+      { type: 'openrouter:web_search', parameters: { engine: 'exa', max_results: 5, max_total_results: 15 } },
+    ];
+  }
 
   // Reasoning models must be told how hard to think. Left alone, minimax/minimax-m4 puts
   // every completion token into `reasoning`, stops on finish_reason=length and returns an
@@ -153,6 +184,12 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
           outputTokens: Number(usage.completion_tokens ?? 0),
           costUsd: Number(usage.cost ?? 0),
         },
+        ...(opts.webSearch
+          ? {
+              citations: urlCitations(message),
+              searchCount: Number(usage.server_tool_use_details?.web_search_requests ?? 0),
+            }
+          : {}),
       };
     }
 

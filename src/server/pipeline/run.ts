@@ -1,14 +1,18 @@
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import * as tg from '../telegram.js';
-import { classifyWithJev, topicForProject, type JevTopic } from './jev.js';
+import { classifyWithJev } from './jev.js';
+import { topicForProject } from './brief.js';
 import { walkBubble } from './walk.js';
 import { mtprotoTelegram } from './mtprotoTelegram.js';
 import { NO_SURVIVORS_MESSAGE, corpusSettings, postKey, selectDigestCorpus } from './digestCorpus.js';
 import { filterWithLlm } from './llmFilter.js';
-import { writeDigest } from './writer.js';
+import { buildWriterInput, resolveLanguage, writeDigest } from './writer.js';
+import { proofreadDigest } from './proofread.js';
+import { UnusableAnswer } from '../structuredChat.js';
 import { cancelRun, createRun, openRunLedger } from './runLedger.js';
 import { renderDigestHtml, type SourceInfo } from './renderer.js';
+import { lookbackHoursSchema } from '../projects.js';
 import { appVersion } from '../version.js';
 import { errorMessage, formatUtc, sleep } from '../util.js';
 import type { Id, PostRecord, Project } from '../../shared/types.js';
@@ -19,10 +23,18 @@ export interface StartRunResult {
   runId: Id;
 }
 
-export async function startRun(projectId: Id): Promise<StartRunResult> {
+export interface StartRunOptions {
+  /** This run's window in hours, validated by startRun; the project's lookback when absent. The project is not changed. */
+  lookbackHours?: unknown;
+}
+
+export async function startRun(projectId: Id, options: StartRunOptions = {}): Promise<StartRunResult> {
   const project = db.getProject(projectId);
   if (!project) throw new Error('Project not found.');
   if (project.seeds.length === 0) throw new Error('Add at least one seed channel before running.');
+  const parsedWindow = lookbackHoursSchema.optional().safeParse(options.lookbackHours);
+  if (!parsedWindow.success) throw new Error('The window must be a whole number of hours between 1 and 2160.');
+  const lookbackHours = parsedWindow.data ?? project.settings.lookbackHours;
 
   const status = await tg.status();
   if (!status.authorized) throw new Error('Telegram is not connected. Finish the setup wizard first.');
@@ -33,22 +45,22 @@ export async function startRun(projectId: Id): Promise<StartRunResult> {
     filter: cfg.llm.filterModel,
     writer: cfg.llm.writerModel,
     jev: cfg.jev.model,
-  });
-  void execute(runId, project).catch((err) => {
+  }, lookbackHours);
+  void execute(runId, project, lookbackHours).catch((err) => {
     console.error(`[run ${runId}] crashed:`, err);
   });
   return { runId };
 }
 
-async function execute(runId: Id, project: Project): Promise<void> {
+async function execute(runId: Id, project: Project, lookbackHours: number): Promise<void> {
   const cfg = getConfig();
   const settings = project.settings;
   const ledger = openRunLedger(runId);
   const stats = ledger.stats;
 
-  const topic: JevTopic = topicForProject(project);
+  const brief = topicForProject(project);
 
-  const sinceUnix = Math.floor((Date.now() - settings.lookbackHours * 3600_000) / 1000);
+  const sinceUnix = Math.floor((Date.now() - lookbackHours * 3600_000) / 1000);
 
   try {
     // ---------------------------------------------------------- walk
@@ -65,7 +77,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
       },
       {
         telegram: mtprotoTelegram,
-        classify: (inputs, callbacks) => classifyWithJev(inputs, topic, callbacks),
+        classify: (inputs, callbacks) => classifyWithJev(inputs, brief, callbacks),
         pause: sleep,
         ledger,
         runId,
@@ -87,7 +99,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
       { posts: survivors, channels: db.listChannels(runId), settings: corpusSettings(cfg) },
       {
         filter: (inputs, callbacks) =>
-          filterWithLlm(inputs, topic, { reasoningEffort: settings.reasoningEffort, ...callbacks }),
+          filterWithLlm(inputs, brief, { reasoningEffort: settings.reasoningEffort, ...callbacks }),
         reporter: {
           filterStarted: () => ledger.phase('llm_filter'),
           event: (level, message, data) => ledger.event('llm', level, message, data),
@@ -113,18 +125,16 @@ async function execute(runId: Id, project: Project): Promise<void> {
 
     const windowTo = new Date();
     const windowFrom = new Date(sinceUnix * 1000);
-    const written = await writeDigest({
+    const writerInput = buildWriterInput({
+      project,
       reasoningEffort: settings.reasoningEffort,
-      projectName: project.name,
-      description: project.brief.description,
-      topic: topic.topic,
-      exclusions: topic.exclusions,
       language: settings.language || cfg.digest.language,
       windowFrom: formatUtc(windowFrom),
       windowTo: formatUtc(windowTo),
       channels,
       posts: writerPosts,
     });
+    const written = await writeDigest(writerInput);
     ledger.chargeChat(1, written.usage);
     ledger.writerSelection(writerPosts.length);
     ledger.event('llm', 'success', `Digest written by ${written.model}${written.repaired ? ' (after one repair round)' : ''}`, {
@@ -133,6 +143,31 @@ async function execute(runId: Id, project: Project): Promise<void> {
       costUsd: written.usage.costUsd,
     });
     ledger.checkpoint();
+
+    // ---------------------------------------------------------- proofread
+    let doc = written.doc;
+    if (cfg.llm.proofread) {
+      ledger.phase('proofread');
+      try {
+        const proofread = await proofreadDigest(doc, {
+          language: resolveLanguage(writerInput),
+          reasoningEffort: settings.reasoningEffort,
+        });
+        doc = proofread.doc;
+        ledger.chargeChat(1, proofread.usage);
+        ledger.event('llm', 'success', `Digest proofread by ${proofread.model}`, {
+          model: proofread.model,
+          costUsd: proofread.usage.costUsd,
+        });
+      } catch (err) {
+        // An answer that was not a document was still paid for.
+        if (err instanceof UnusableAnswer) ledger.chargeChat(1, err.usage);
+        ledger.event('llm', 'warn', `Proofreading failed, the digest keeps the writer's wording: ${errorMessage(err)}`);
+      }
+      ledger.checkpoint();
+    } else {
+      ledger.event('phase', 'info', 'Proofreading skipped (llm.proofread is off)', { phase: 'proofread', skipped: true });
+    }
 
     // ---------------------------------------------------------- render + store
     ledger.phase('render');
@@ -151,7 +186,7 @@ async function execute(runId: Id, project: Project): Promise<void> {
 
     const meta = {
       projectName: project.name,
-      topicStatement: topic.topic,
+      topicStatement: brief.topicStatement,
       windowFrom: formatUtc(windowFrom),
       windowTo: formatUtc(windowTo),
       channelsCount: stats.funnel.channelsFetched,
@@ -168,15 +203,15 @@ async function execute(runId: Id, project: Project): Promise<void> {
       appVersion: appVersion(),
     };
 
-    const html = renderDigestHtml({ doc: written.doc, meta, sources });
+    const html = renderDigestHtml({ doc, meta, sources });
     const digest = db.createDigest({
       projectId: project.id,
       runId,
-      title: written.doc.title,
-      subtitle: written.doc.subtitle,
-      summary: written.doc.summary,
+      title: doc.title,
+      subtitle: doc.subtitle,
+      summary: doc.summary,
       html,
-      doc: written.doc,
+      doc,
       meta,
     });
 

@@ -60,7 +60,7 @@ export interface PublicConfig {
     temperature: number;
     /** Default reasoning effort for new projects (null = send nothing). */
     reasoningEffort: ReasoningEffort | null;
-    /** Effort for the planner's questionnaire and brief (null = send nothing). */
+    /** Effort for the planner's lookup, interview rounds and summary (null = send nothing). */
     plannerReasoningEffort: ReasoningEffort | null;
   };
   digest: {
@@ -151,21 +151,45 @@ export interface LlmVerdict {
 
 // ---------------------------------------------------------------- planner
 
-export interface QuestionnaireQuestion {
-  id: string;
+/** How an interview answer was given. */
+export type AnswerHow = 'recommended' | 'own' | 'doesnt_matter';
+
+/** The setting or brief field an interview question's answer fills. */
+export const QUESTION_TARGETS = [
+  'settings.language',
+  'brief.coverage',
+  'brief.filterRules',
+  'brief.sections',
+  'brief.topic',
+  'context',
+] as const;
+export type QuestionTarget = (typeof QUESTION_TARGETS)[number];
+
+export interface InterviewAnswer {
+  questionId: string;
   question: string;
-  why: string;
-  kind: 'text' | 'choice' | 'multi';
-  options?: string[];
-  placeholder?: string;
+  answer: string;
+  /** The interview round the answer was given in. */
+  round?: number;
+  how?: AnswerHow;
+  target?: QuestionTarget;
 }
 
 export interface ProjectBrief {
   description: string;
-  answers: { questionId: string; question: string; answer: string }[];
+  answers: InterviewAnswer[];
   keywords: string[];
+  /** One sentence, in the digest language. */
   topicStatement: string;
-  exclusions: string[];
+  /** Ranked, most important first, at most five. */
+  coverage?: string[];
+  sections?: string[];
+  /** "Drop posts that ..." rules. */
+  filterRules?: string[];
+  sourceNote?: string;
+  roundNotes?: string[];
+  /** Legacy key: read as the filter rules when `filterRules` is absent. */
+  exclusions?: string[];
 }
 
 export interface Seed {
@@ -198,7 +222,7 @@ export type EffortChoice = ReasoningEffort | 'none';
 export interface GlobalSettings {
   /** Effective default for every chat call without its own effort (filter, writer, seeds). */
   reasoningEffort: EffortChoice;
-  /** Effective effort for the planner's questionnaire and brief. */
+  /** Effective effort for the planner's lookup, interview rounds and summary. */
   plannerReasoningEffort: EffortChoice;
   /** Whether each value comes from the app (stored in SQLite) or from config/config.yaml. */
   source: { reasoningEffort: 'app' | 'yaml'; plannerReasoningEffort: 'app' | 'yaml' };
@@ -226,6 +250,7 @@ export type RunPhase =
   | 'jev'
   | 'llm_filter'
   | 'write'
+  | 'proofread'
   | 'render'
   | 'done'
   | 'failed'
@@ -265,6 +290,8 @@ export interface RunStats {
   models: { planner: string; filter: string; writer: string; jev: string };
   /** The app version that ran this run. Absent on runs stored before the stamp. */
   appVersion?: string;
+  /** The window this run read, in hours. Absent on runs stored before it was recorded. */
+  lookbackHours?: number;
 }
 
 export interface RunSummary {

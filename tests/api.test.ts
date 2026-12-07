@@ -76,4 +76,35 @@ describe('HTTP API', () => {
     expect(bad.statusCode).toBe(400);
     expect(bad.json().error).toMatch(/api_id is a number/);
   });
+
+  describe('POST /api/projects/:id/runs window', () => {
+    const body = {
+      name: 'Window project',
+      brief: { description: '', answers: [], keywords: [], topicStatement: 'Central banks', exclusions: [] },
+      seeds: [{ tgId: '1', username: 'alpha', title: 'Alpha', participants: null }],
+      settings: { depth: 1, lookbackHours: 168, postsPerChannel: 100, maxChannelsTotal: 60, maxSimilarPerChannel: 12, language: 'en' },
+    };
+
+    async function projectId() {
+      const res = await app.inject({ method: 'POST', url: '/api/projects', headers: { 'content-type': 'application/json' }, payload: body });
+      return res.json().project.id as string;
+    }
+    const start = (id: string, payload?: unknown) =>
+      app.inject({ method: 'POST', url: `/api/projects/${id}/runs`, headers: { 'content-type': 'application/json' }, payload: payload as object });
+
+    it.each([0, 2161, 1.5, 'week'])('refuses lookbackHours %s with a 400', async (value) => {
+      const res = await start(await projectId(), { lookbackHours: value });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error).toMatch(/window/i);
+    });
+
+    it('accepts a valid window and no body, which reach the Telegram check instead', async () => {
+      const id = await projectId();
+      for (const payload of [{ lookbackHours: 24 }, undefined]) {
+        const res = await start(id, payload);
+        expect(res.statusCode).toBe(400);
+        expect(res.json().error).toMatch(/Telegram is not connected/);
+      }
+    });
+  });
 });

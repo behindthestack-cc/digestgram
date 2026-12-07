@@ -11,15 +11,28 @@ import type {
   ProjectBrief,
   ProjectSettings,
   ProjectSummary,
-  QuestionnaireQuestion,
   RunSummary,
   SetupStatus,
 } from '../shared/types';
+import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
 
 export interface SeedCandidate extends ChannelCandidate {
   recommended: boolean;
   reason: string;
 }
+
+/** A failed call. `costUsd` is what it still cost: a model answered unusably, and the answer was paid for. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly costUsd?: number,
+  ) {
+    super(message);
+  }
+}
+
+/** What a failed call still cost, for the wizard's running planner spend. */
+export const paidCost = (err: unknown): number => (err instanceof ApiError ? (err.costUsd ?? 0) : 0);
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -39,7 +52,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const message = (data as { error?: string }).error ?? `Request failed (${res.status})`;
-    throw new Error(message);
+    throw new ApiError(message, (data as { costUsd?: number }).costUsd);
   }
   return data as T;
 }
@@ -86,17 +99,17 @@ export const api = {
     request<{ results: ChannelCandidate[] }>(`/api/telegram/search?q=${encodeURIComponent(q)}&limit=${limit}`),
 
   // planner
-  questionnaire: (description: string) =>
-    post<{ questions: QuestionnaireQuestion[]; keywords: string[]; topicDraft: string; model: string | null; fallback: boolean }>(
-      '/api/planner/questionnaire',
-      { description },
-    ),
-  brief: (input: { description: string; answers: { question: string; answer: string }[]; keywords: string[] }) =>
-    post<{ topicStatement: string; exclusions: string[]; keywords: string[]; model: string | null; fallback: boolean }>(
-      '/api/planner/brief',
-      input,
-    ),
-  suggestSeeds: (input: { description: string; topicStatement: string; keywords: string[]; limit?: number }) =>
+  lookup: (description: string) => post<LookupResult>('/api/planner/lookup', { description }),
+  round: (input: RoundRequest) => post<RoundResponse>('/api/planner/round', input),
+  sample: (input: SampleRequest) => post<SampleResponse>('/api/planner/sample', input),
+  suggestSeeds: (input: {
+    description: string;
+    topicStatement: string;
+    keywords: string[];
+    coverage?: string[];
+    channels?: LookupChannel[];
+    limit?: number;
+  }) =>
     post<{ candidates: SeedCandidate[]; keywordsUsed: string[]; model: string | null }>('/api/planner/seeds', input),
 
   // projects
@@ -113,7 +126,8 @@ export const api = {
   deleteProject: (id: Id) => request<{ ok: boolean }>(`/api/projects/${id}`, { method: 'DELETE' }),
 
   // runs
-  startRun: (projectId: Id) => post<{ runId: Id }>(`/api/projects/${projectId}/runs`),
+  startRun: (projectId: Id, lookbackHours?: number) =>
+    post<{ runId: Id }>(`/api/projects/${projectId}/runs`, lookbackHours === undefined ? undefined : { lookbackHours }),
   run: (id: Id) => request<{ run: RunSummary; channels: ChannelRecord[]; edges: { from: string; to: string }[] }>(`/api/runs/${id}`),
   runs: (projectId?: Id) => request<{ runs: RunSummary[] }>(`/api/runs${projectId ? `?projectId=${projectId}` : ''}`),
   posts: (id: Id, stage: string, channel?: string) =>

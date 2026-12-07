@@ -1,0 +1,105 @@
+{
+  "requests": [
+    {
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "body": {
+        "model": "minimax/minimax-m4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You look up a Telegram \"bubble\" (a cluster of channels with overlapping audiences) before the user is interviewed about it.\nSearch the web for what the bubble is about: who and what it covers, and the facts a newcomer would need.\nAnswer with JSON only: {\"keywords\":[\"4-8 Telegram search terms, 1-3 words each, in the language the channels post in\"],\"factSheet\":\"a short fact sheet, at most 150 words, written in the language of the description\"}"
+          },
+          {
+            "role": "user",
+            "content": "Bubble description: A bubble of AI and machine learning news channels in Russian"
+          }
+        ],
+        "temperature": 0.3,
+        "response_format": {
+          "type": "json_object"
+        },
+        "tools": [
+          {
+            "type": "openrouter:web_search",
+            "parameters": {
+              "engine": "exa",
+              "max_results": 5,
+              "max_total_results": 15
+            }
+          }
+        ],
+        "reasoning": {
+          "effort": "high"
+        }
+      }
+    },
+    {
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "body": {
+        "model": "minimax/minimax-m4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You look up a Telegram \"bubble\" (a cluster of channels with overlapping audiences) before the user is interviewed about it.\nSearch the web for what the bubble is about: who and what it covers, and the facts a newcomer would need.\nAnswer with JSON only: {\"keywords\":[\"4-8 Telegram search terms, 1-3 words each, in the language the channels post in\"],\"factSheet\":\"a short fact sheet, at most 150 words, written in the language of the description\"}"
+          },
+          {
+            "role": "user",
+            "content": "Bubble description: A bubble of AI and machine learning news channels in Russian\n\nYour previous answer was rejected: keywords: Invalid input: expected array, received string; factSheet: Invalid input: expected string, received number\nReturn corrected JSON only."
+          }
+        ],
+        "temperature": 0.3,
+        "response_format": {
+          "type": "json_object"
+        },
+        "tools": [
+          {
+            "type": "openrouter:web_search",
+            "parameters": {
+              "engine": "exa",
+              "max_results": 5,
+              "max_total_results": 15
+            }
+          }
+        ],
+        "reasoning": {
+          "effort": "high"
+        }
+      }
+    }
+  ],
+  "outcome": {
+    "returned": {
+      "keywords": [
+        "bubble",
+        "machine",
+        "learning",
+        "news",
+        "channels",
+        "russian"
+      ],
+      "factSheet": "",
+      "sources": [],
+      "channels": [],
+      "searchCount": 0,
+      "costUsd": 0.004,
+      "warnings": [
+        "The planner model did not return usable JSON (invalid lookup JSON); keywords come from the description."
+      ],
+      "model": "oracle/model-a"
+    }
+  },
+  "console": [
+    {
+      "level": "info",
+      "line": "[llm] minimax/minimax-m4: 120 in / 30 out tokens, $0.00200, #.#s, effort=high"
+    },
+    {
+      "level": "info",
+      "line": "[llm] minimax/minimax-m4: 120 in / 30 out tokens, $0.00200, #.#s, effort=high"
+    },
+    {
+      "level": "warn",
+      "line": "[planner] lookup fell back: invalid lookup JSON"
+    }
+  ]
+}

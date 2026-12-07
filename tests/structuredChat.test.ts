@@ -176,6 +176,17 @@ describe('chatJson', () => {
     });
   });
 
+  it('with webSearch sums the search count over repair rounds and returns only the final answer\'s citations', async () => {
+    queue.push(
+      { ...answer('garbage'), searchCount: 2, citations: [{ url: 'https://one.example', title: 'One', content: 'first' }] },
+      { ...answer('{"n":2}'), searchCount: 3, citations: [{ url: 'https://two.example', title: 'Two', content: 'second' }] },
+    );
+    const r = await chatJson({ ...base, webSearch: true }, schema, { repair: { rounds: 1, prompt: () => 'fix it' } });
+    expect(r.ok && r.repaired).toBe(true);
+    expect(r.searchCount).toBe(5);
+    expect(r.citations).toEqual([{ url: 'https://two.example', title: 'Two', content: 'second' }]);
+  });
+
   it('passes a schema failure with its issues to the prompt callback', async () => {
     queue.push(answer('{"n":"x"}'), answer('{"n":1}'));
     let got: { kind: string; issues?: unknown[] } | undefined;

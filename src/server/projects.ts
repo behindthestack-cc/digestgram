@@ -1,33 +1,52 @@
 import { z } from 'zod';
+import { QUESTION_TARGETS } from '../shared/types.js';
 import type { Id, Project, ProjectBrief, ProjectSettings, ProjectSummary } from '../shared/types.js';
 import { getDb, json, newId, nowIso, type Row } from './sqlite.js';
 
 // ------------------------------------------------------------------ schema
 
+/** The bounds of a project's lookback; a run's own window is held to the same ones. */
+export const lookbackHoursSchema = z.number().int().min(1).max(24 * 90);
+
+/** One recorded interview answer, as the create body, the interview round and the stored brief carry it. */
+export const interviewAnswerSchema = z.object({
+  questionId: z.string(),
+  question: z.string(),
+  answer: z.string(),
+  round: z.number().int().min(1).optional(),
+  how: z.enum(['recommended', 'own', 'doesnt_matter']).optional(),
+  target: z.enum(QUESTION_TARGETS).optional(),
+});
+
+/** A seed channel as the create body and the sample carry it. */
+export const seedSchema = z.object({
+  tgId: z.string(),
+  username: z.string().nullable(),
+  title: z.string(),
+  participants: z.number().nullable().default(null),
+});
+
 const createSchema = z.object({
   name: z.string().trim().min(2).max(120),
   brief: z.object({
     description: z.string().default(''),
-    answers: z
-      .array(z.object({ questionId: z.string(), question: z.string(), answer: z.string() }))
-      .default([]),
+    answers: z.array(interviewAnswerSchema).default([]),
     keywords: z.array(z.string()).default([]),
     topicStatement: z.string().default(''),
-    exclusions: z.array(z.string()).default([]),
-  }),
-  seeds: z
-    .array(
-      z.object({
-        tgId: z.string(),
-        username: z.string().nullable(),
-        title: z.string(),
-        participants: z.number().nullable().default(null),
-      }),
-    )
-    .min(1, 'Pick at least one seed channel.'),
+    coverage: z.array(z.string()).optional(),
+    sections: z.array(z.string()).optional(),
+    filterRules: z.array(z.string()).optional(),
+    sourceNote: z.string().optional(),
+    roundNotes: z.array(z.string()).optional(),
+    /** Legacy key, still accepted. */
+    exclusions: z.array(z.string()).optional(),
+  })
+    // A body with neither filter rules nor exclusions still stores `exclusions: []`, as before #43; one with filter rules gets no legacy key.
+    .transform((b) => (b.exclusions === undefined && b.filterRules === undefined ? { ...b, exclusions: [] } : b)),
+  seeds: z.array(seedSchema).min(1, 'Pick at least one seed channel.'),
   settings: z.object({
     depth: z.number().int().min(0).max(4),
-    lookbackHours: z.number().int().min(1).max(24 * 90),
+    lookbackHours: lookbackHoursSchema,
     postsPerChannel: z.number().int().min(10).max(400),
     maxChannelsTotal: z.number().int().min(1).max(300),
     maxSimilarPerChannel: z.number().int().min(1).max(50),

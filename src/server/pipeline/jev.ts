@@ -2,6 +2,7 @@ import { getConfig } from '../config.js';
 import { decide, zeroUsage, addUsage, type Usage } from '../llm.js';
 import { clamp, mapPool, truncate } from '../util.js';
 import type { JevVerdict } from '../../shared/types.js';
+import { coverageLine, filterRulesText, type FilterBrief } from './brief.js';
 
 /**
  * Stage 2: the Jev decision model (TypeSafe "System One"), reached through OpenRouter's
@@ -14,25 +15,6 @@ export interface JevInput {
   key: string;
   channel: string;
   text: string;
-}
-
-export interface JevTopic {
-  topic: string;
-  exclusions: string;
-}
-
-/** The topic the Jev, the filter model and the writer judge posts against. */
-export function topicForProject(project: {
-  name: string;
-  brief: { topicStatement?: string; description?: string; exclusions?: string[] };
-}): JevTopic {
-  return {
-    topic:
-      project.brief.topicStatement?.trim() ||
-      project.brief.description?.trim() ||
-      `Posts from the Telegram bubble "${project.name}"`,
-    exclusions: (project.brief.exclusions ?? []).filter(Boolean).join('; '),
-  };
 }
 
 export interface JevOutcome {
@@ -90,7 +72,7 @@ export interface JevRequest {
   ids: Map<string, string>;
 }
 
-export function buildRequest(batch: JevInput[], topic: JevTopic): JevRequest {
+export function buildRequest(batch: JevInput[], brief: FilterBrief): JevRequest {
   const cfg = getConfig().jev;
   const index = new Map<string, string>();
   const ids = new Map<string, string>();
@@ -126,8 +108,8 @@ export function buildRequest(batch: JevInput[], topic: JevTopic): JevRequest {
   }
 
   const state = {
-    digest_topic: topic.topic,
-    excluded_from_digest: topic.exclusions || 'nothing in particular',
+    digest_topic: [brief.topicStatement, coverageLine(brief)].filter(Boolean).join(' '),
+    excluded_from_digest: filterRulesText(brief) || 'nothing in particular',
     posts: items,
   };
 
@@ -175,7 +157,7 @@ export interface ClassifyOptions {
  * Classify every post with Jev. A failed batch is not fatal: its posts are marked as
  * undecided and dropped, and the rest of the run continues.
  */
-export async function classifyWithJev(posts: JevInput[], topic: JevTopic, opts: ClassifyOptions = {}): Promise<JevOutcome> {
+export async function classifyWithJev(posts: JevInput[], brief: FilterBrief, opts: ClassifyOptions = {}): Promise<JevOutcome> {
   const cfg = getConfig();
   const verdicts = new Map<string, JevVerdict>();
   if (!cfg.jev.enabled || posts.length === 0) {
@@ -191,7 +173,7 @@ export async function classifyWithJev(posts: JevInput[], topic: JevTopic, opts: 
   let failures = 0;
 
   await mapPool(batches, Math.max(1, cfg.llm.maxConcurrency), async (batch, i) => {
-    const req = buildRequest(batch, topic);
+    const req = buildRequest(batch, brief);
     try {
       const res = await decide({ model: cfg.jev.model, state: req.state, questions: req.questions });
       calls++;

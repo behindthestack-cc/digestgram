@@ -1,0 +1,118 @@
+{
+  "state": {
+    "digest_topic": "A weekly digest of meaningful new developments across the global PHP ecosystem, including core releases and RFC outcomes, frameworks, libraries, Composer, tooling, testing, performance, security, migration guidance, popular discussions, and community events. Include regional highlights from English-, German-, Russian-, and Spanish-language communities.",
+    "excluded_from_digest": "Tutorials and how-to content; Beginner questions; Job postings; Sponsored content; General web-development news unrelated to PHP; AI-generated summaries; Deprecated technologies",
+    "posts": [
+      {
+        "id": "p0",
+        "channel": "Alpha",
+        "text": "The central bank published decision number 1 about rates and changed the reserve requirement."
+      },
+      {
+        "id": "p1",
+        "channel": "Beta",
+        "text": "The central bank published decision number 2 about inflation and changed the reserve requirement."
+      },
+      {
+        "id": "p2",
+        "channel": "Alpha",
+        "text": "The central bank published decision number 3 about liquidity and changed the reserve requirement."
+      }
+    ]
+  },
+  "questions": {
+    "rel_p0": {
+      "type": "noul",
+      "instructions": "Does post p0 in `posts` carry substantive information that belongs in a digest about `digest_topic`?",
+      "criteria": {
+        "true": "The post reports, explains, analyses or documents something relevant to `digest_topic`.",
+        "false": "The post is chit-chat, filler, a joke, a promotion, or unrelated to `digest_topic`."
+      }
+    },
+    "sig_p0": {
+      "type": "score",
+      "instructions": "How much signal does post p0 in `posts` carry for a digest about `digest_topic`?",
+      "criteria": [
+        "No signal: filler, banter, or an empty announcement.",
+        "Weak: a passing mention or a minor update.",
+        "Notable: a concrete development worth a line in a digest.",
+        "Key signal: a major development or insight that should lead the digest."
+      ]
+    },
+    "kind_p0": {
+      "type": "choice",
+      "instructions": "What kind of post is p0 in `posts`?",
+      "criteria": {
+        "news": "Reports a concrete event, release, decision or figure.",
+        "analysis": "Explains, interprets or argues about a development.",
+        "opinion": "A personal view or commentary without new facts.",
+        "announcement": "A channel announcement about itself, its events or its logistics.",
+        "promotion": "Advertising, selling, sponsoring, a giveaway or recruiting.",
+        "off_topic": "Unrelated to `digest_topic`.",
+        "other": "Anything else."
+      }
+    },
+    "rel_p1": {
+      "type": "noul",
+      "instructions": "Does post p1 in `posts` carry substantive information that belongs in a digest about `digest_topic`?",
+      "criteria": {
+        "true": "The post reports, explains, analyses or documents something relevant to `digest_topic`.",
+        "false": "The post is chit-chat, filler, a joke, a promotion, or unrelated to `digest_topic`."
+      }
+    },
+    "sig_p1": {
+      "type": "score",
+      "instructions": "How much signal does post p1 in `posts` carry for a digest about `digest_topic`?",
+      "criteria": [
+        "No signal: filler, banter, or an empty announcement.",
+        "Weak: a passing mention or a minor update.",
+        "Notable: a concrete development worth a line in a digest.",
+        "Key signal: a major development or insight that should lead the digest."
+      ]
+    },
+    "kind_p1": {
+      "type": "choice",
+      "instructions": "What kind of post is p1 in `posts`?",
+      "criteria": {
+        "news": "Reports a concrete event, release, decision or figure.",
+        "analysis": "Explains, interprets or argues about a development.",
+        "opinion": "A personal view or commentary without new facts.",
+        "announcement": "A channel announcement about itself, its events or its logistics.",
+        "promotion": "Advertising, selling, sponsoring, a giveaway or recruiting.",
+        "off_topic": "Unrelated to `digest_topic`.",
+        "other": "Anything else."
+      }
+    },
+    "rel_p2": {
+      "type": "noul",
+      "instructions": "Does post p2 in `posts` carry substantive information that belongs in a digest about `digest_topic`?",
+      "criteria": {
+        "true": "The post reports, explains, analyses or documents something relevant to `digest_topic`.",
+        "false": "The post is chit-chat, filler, a joke, a promotion, or unrelated to `digest_topic`."
+      }
+    },
+    "sig_p2": {
+      "type": "score",
+      "instructions": "How much signal does post p2 in `posts` carry for a digest about `digest_topic`?",
+      "criteria": [
+        "No signal: filler, banter, or an empty announcement.",
+        "Weak: a passing mention or a minor update.",
+        "Notable: a concrete development worth a line in a digest.",
+        "Key signal: a major development or insight that should lead the digest."
+      ]
+    },
+    "kind_p2": {
+      "type": "choice",
+      "instructions": "What kind of post is p2 in `posts`?",
+      "criteria": {
+        "news": "Reports a concrete event, release, decision or figure.",
+        "analysis": "Explains, interprets or argues about a development.",
+        "opinion": "A personal view or commentary without new facts.",
+        "announcement": "A channel announcement about itself, its events or its logistics.",
+        "promotion": "Advertising, selling, sponsoring, a giveaway or recruiting.",
+        "off_topic": "Unrelated to `digest_topic`.",
+        "other": "Anything else."
+      }
+    }
+  }
+}

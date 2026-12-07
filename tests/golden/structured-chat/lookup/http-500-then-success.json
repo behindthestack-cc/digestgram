@@ -1,0 +1,125 @@
+{
+  "requests": [
+    {
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "body": {
+        "model": "minimax/minimax-m4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You look up a Telegram \"bubble\" (a cluster of channels with overlapping audiences) before the user is interviewed about it.\nSearch the web for what the bubble is about: who and what it covers, and the facts a newcomer would need.\nAnswer with JSON only: {\"keywords\":[\"4-8 Telegram search terms, 1-3 words each, in the language the channels post in\"],\"factSheet\":\"a short fact sheet, at most 150 words, written in the language of the description\"}"
+          },
+          {
+            "role": "user",
+            "content": "Bubble description: A bubble of AI and machine learning news channels in Russian"
+          }
+        ],
+        "temperature": 0.3,
+        "response_format": {
+          "type": "json_object"
+        },
+        "tools": [
+          {
+            "type": "openrouter:web_search",
+            "parameters": {
+              "engine": "exa",
+              "max_results": 5,
+              "max_total_results": 15
+            }
+          }
+        ],
+        "reasoning": {
+          "effort": "high"
+        }
+      }
+    },
+    {
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "body": {
+        "model": "minimax/minimax-m4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You look up a Telegram \"bubble\" (a cluster of channels with overlapping audiences) before the user is interviewed about it.\nSearch the web for what the bubble is about: who and what it covers, and the facts a newcomer would need.\nAnswer with JSON only: {\"keywords\":[\"4-8 Telegram search terms, 1-3 words each, in the language the channels post in\"],\"factSheet\":\"a short fact sheet, at most 150 words, written in the language of the description\"}"
+          },
+          {
+            "role": "user",
+            "content": "Bubble description: A bubble of AI and machine learning news channels in Russian"
+          }
+        ],
+        "temperature": 0.3,
+        "response_format": {
+          "type": "json_object"
+        },
+        "tools": [
+          {
+            "type": "openrouter:web_search",
+            "parameters": {
+              "engine": "exa",
+              "max_results": 5,
+              "max_total_results": 15
+            }
+          }
+        ],
+        "reasoning": {
+          "effort": "high"
+        }
+      }
+    }
+  ],
+  "outcome": {
+    "returned": {
+      "keywords": [
+        "ai news",
+        "machine learning"
+      ],
+      "factSheet": "AI news channels cover model releases and research.",
+      "sources": [],
+      "channels": [
+        {
+          "tgId": "3",
+          "username": "memes_ai",
+          "title": "AI Memes",
+          "participants": 120000,
+          "verified": false,
+          "about": "About AI Memes",
+          "excerpts": [
+            "Latest post of AI Memes"
+          ]
+        },
+        {
+          "tgId": "1",
+          "username": "ai_hub",
+          "title": "AI Hub",
+          "participants": 90000,
+          "verified": false,
+          "about": "About AI Hub",
+          "excerpts": [
+            "Latest post of AI Hub"
+          ]
+        },
+        {
+          "tgId": "2",
+          "username": "ml_daily",
+          "title": "ML Daily",
+          "participants": 40000,
+          "verified": false,
+          "about": "About ML Daily",
+          "excerpts": [
+            "Latest post of ML Daily"
+          ]
+        }
+      ],
+      "searchCount": 0,
+      "costUsd": 0.002,
+      "warnings": [],
+      "model": "oracle/model-a"
+    }
+  },
+  "console": [
+    {
+      "level": "info",
+      "line": "[llm] minimax/minimax-m4: 120 in / 30 out tokens, $0.00200, #.#s, effort=high"
+    }
+  ]
+}

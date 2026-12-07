@@ -1,0 +1,114 @@
+{
+  "requests": [
+    {
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "body": {
+        "model": "minimax/minimax-m4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You turn a finished interview about a Telegram \"bubble\" into the brief that the digest filters and writer will be given.\nThe digest language is English (code \"en\"). Write the topic statement, coverage, sections, filter rules and source note in it. Keywords are the exception: they are Telegram search terms, in the language the channels post in.\nAnswers carry how they were given: an own answer outranks the options. Use the interview answers and the round notes; the facts come from the lookup.\nWhen the input has \"currentSummary\", the user has edited that summary and the correction applies to it: change only what the correction touches and keep every other field exactly as it is.\nA \"correction\" is the user's \"Not quite: ...\" on the previous summary. Follow it over the answers.\nFields: \"language\" (the code of the digest language), \"topicStatement\", \"coverage\", \"sections\", \"filterRules\", \"sourceNote\" and \"keywords\" (4-8 search terms).\n\"topicStatement\" is one sentence on what the digest is about. Never how to write it, and never a perspective or stance to take: where the sources stand belongs in the source note, stated as a fact.\n\"coverage\" is a ranked list of concrete subjects, most important first, never categories so broad they cover everything (not \"Politics\" but \"Renewal of the supreme court\"). Keep what the interview settled; do not drop topics yourself.\n\"sections\" are three to five short, concrete, non-overlapping headings named after this bubble's own subjects (for example \"Presos políticos\", \"Economía y deuda\"), never generic labels such as \"What happened\" or \"Signals\".\n\"sourceNote\" is one or two sentences of fact about who the channels are, written from the lookup; never a writing instruction.\nWrite every filter rule in drop-rule form, starting with \"Drop posts that\". Rewrite every own answer for a \"brief.filterRules\" question into that form, so the user sees it rewritten in the summary.\nThe brief check warns about: mixed languages in one field, more than five coverage topics, vague words (\"important\", \"interesting\", \"various\", \"verified\", \"verifiable\"), writing instructions (\"write concisely\", a tone or a style), and time spans (\"last week\", \"past 24 hours\").\nA filter rule must name something visible in a single post, for example \"Drop posts that repeat a claim without naming any source\". Never write a rule about a property the filters cannot check, such as whether a claim is verified or verifiable.\nWrite brief fields that raise none of these warnings.\nNever put the time window, the depth or the caps in the brief.\nAnswer with JSON only: {\"language\":\"...\",\"topicStatement\":\"...\",\"coverage\":[\"...\"],\"sections\":[\"...\"],\"filterRules\":[\"...\"],\"sourceNote\":\"...\",\"keywords\":[\"...\"]}"
+          },
+          {
+            "role": "user",
+            "content": "{\n \"description\": \"A bubble of AI and machine learning news channels in Russian\",\n \"lookup\": {\n  \"keywords\": [\n   \"ai news\",\n   \"machine learning\"\n  ],\n  \"factSheet\": \"AI news channels cover model releases and research.\",\n  \"channels\": [\n   {\n    \"title\": \"AI Hub\",\n    \"username\": \"ai_hub\",\n    \"participants\": 90000,\n    \"about\": null,\n    \"excerpts\": [\n     \"A new model was released today.\"\n    ]\n   }\n  ]\n },\n \"interview\": [\n  {\n   \"round\": 1,\n   \"answers\": [\n    {\n     \"question\": \"Question cov?\",\n     \"answer\": \"releases; research\",\n     \"how\": \"recommended\",\n     \"target\": \"brief.coverage\"\n    }\n   ],\n   \"note\": \"No crypto.\"\n  }\n ],\n \"digestLanguage\": \"en\"\n}"
+          }
+        ],
+        "temperature": 0.2,
+        "response_format": {
+          "type": "json_object"
+        },
+        "reasoning": {
+          "effort": "high"
+        }
+      }
+    },
+    {
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "body": {
+        "model": "minimax/minimax-m4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You turn a finished interview about a Telegram \"bubble\" into the brief that the digest filters and writer will be given.\nThe digest language is English (code \"en\"). Write the topic statement, coverage, sections, filter rules and source note in it. Keywords are the exception: they are Telegram search terms, in the language the channels post in.\nAnswers carry how they were given: an own answer outranks the options. Use the interview answers and the round notes; the facts come from the lookup.\nWhen the input has \"currentSummary\", the user has edited that summary and the correction applies to it: change only what the correction touches and keep every other field exactly as it is.\nA \"correction\" is the user's \"Not quite: ...\" on the previous summary. Follow it over the answers.\nFields: \"language\" (the code of the digest language), \"topicStatement\", \"coverage\", \"sections\", \"filterRules\", \"sourceNote\" and \"keywords\" (4-8 search terms).\n\"topicStatement\" is one sentence on what the digest is about. Never how to write it, and never a perspective or stance to take: where the sources stand belongs in the source note, stated as a fact.\n\"coverage\" is a ranked list of concrete subjects, most important first, never categories so broad they cover everything (not \"Politics\" but \"Renewal of the supreme court\"). Keep what the interview settled; do not drop topics yourself.\n\"sections\" are three to five short, concrete, non-overlapping headings named after this bubble's own subjects (for example \"Presos políticos\", \"Economía y deuda\"), never generic labels such as \"What happened\" or \"Signals\".\n\"sourceNote\" is one or two sentences of fact about who the channels are, written from the lookup; never a writing instruction.\nWrite every filter rule in drop-rule form, starting with \"Drop posts that\". Rewrite every own answer for a \"brief.filterRules\" question into that form, so the user sees it rewritten in the summary.\nThe brief check warns about: mixed languages in one field, more than five coverage topics, vague words (\"important\", \"interesting\", \"various\", \"verified\", \"verifiable\"), writing instructions (\"write concisely\", a tone or a style), and time spans (\"last week\", \"past 24 hours\").\nA filter rule must name something visible in a single post, for example \"Drop posts that repeat a claim without naming any source\". Never write a rule about a property the filters cannot check, such as whether a claim is verified or verifiable.\nWrite brief fields that raise none of these warnings.\nNever put the time window, the depth or the caps in the brief.\nAnswer with JSON only: {\"language\":\"...\",\"topicStatement\":\"...\",\"coverage\":[\"...\"],\"sections\":[\"...\"],\"filterRules\":[\"...\"],\"sourceNote\":\"...\",\"keywords\":[\"...\"]}"
+          },
+          {
+            "role": "user",
+            "content": "{\n \"description\": \"A bubble of AI and machine learning news channels in Russian\",\n \"lookup\": {\n  \"keywords\": [\n   \"ai news\",\n   \"machine learning\"\n  ],\n  \"factSheet\": \"AI news channels cover model releases and research.\",\n  \"channels\": [\n   {\n    \"title\": \"AI Hub\",\n    \"username\": \"ai_hub\",\n    \"participants\": 90000,\n    \"about\": null,\n    \"excerpts\": [\n     \"A new model was released today.\"\n    ]\n   }\n  ]\n },\n \"interview\": [\n  {\n   \"round\": 1,\n   \"answers\": [\n    {\n     \"question\": \"Question cov?\",\n     \"answer\": \"releases; research\",\n     \"how\": \"recommended\",\n     \"target\": \"brief.coverage\"\n    }\n   ],\n   \"note\": \"No crypto.\"\n  }\n ],\n \"digestLanguage\": \"en\"\n}"
+          }
+        ],
+        "temperature": 0.2,
+        "response_format": {
+          "type": "json_object"
+        },
+        "reasoning": {
+          "effort": "high"
+        }
+      }
+    },
+    {
+      "url": "https://openrouter.ai/api/v1/chat/completions",
+      "body": {
+        "model": "minimax/minimax-m4",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You turn a finished interview about a Telegram \"bubble\" into the brief that the digest filters and writer will be given.\nThe digest language is English (code \"en\"). Write the topic statement, coverage, sections, filter rules and source note in it. Keywords are the exception: they are Telegram search terms, in the language the channels post in.\nAnswers carry how they were given: an own answer outranks the options. Use the interview answers and the round notes; the facts come from the lookup.\nWhen the input has \"currentSummary\", the user has edited that summary and the correction applies to it: change only what the correction touches and keep every other field exactly as it is.\nA \"correction\" is the user's \"Not quite: ...\" on the previous summary. Follow it over the answers.\nFields: \"language\" (the code of the digest language), \"topicStatement\", \"coverage\", \"sections\", \"filterRules\", \"sourceNote\" and \"keywords\" (4-8 search terms).\n\"topicStatement\" is one sentence on what the digest is about. Never how to write it, and never a perspective or stance to take: where the sources stand belongs in the source note, stated as a fact.\n\"coverage\" is a ranked list of concrete subjects, most important first, never categories so broad they cover everything (not \"Politics\" but \"Renewal of the supreme court\"). Keep what the interview settled; do not drop topics yourself.\n\"sections\" are three to five short, concrete, non-overlapping headings named after this bubble's own subjects (for example \"Presos políticos\", \"Economía y deuda\"), never generic labels such as \"What happened\" or \"Signals\".\n\"sourceNote\" is one or two sentences of fact about who the channels are, written from the lookup; never a writing instruction.\nWrite every filter rule in drop-rule form, starting with \"Drop posts that\". Rewrite every own answer for a \"brief.filterRules\" question into that form, so the user sees it rewritten in the summary.\nThe brief check warns about: mixed languages in one field, more than five coverage topics, vague words (\"important\", \"interesting\", \"various\", \"verified\", \"verifiable\"), writing instructions (\"write concisely\", a tone or a style), and time spans (\"last week\", \"past 24 hours\").\nA filter rule must name something visible in a single post, for example \"Drop posts that repeat a claim without naming any source\". Never write a rule about a property the filters cannot check, such as whether a claim is verified or verifiable.\nWrite brief fields that raise none of these warnings.\nNever put the time window, the depth or the caps in the brief.\nAnswer with JSON only: {\"language\":\"...\",\"topicStatement\":\"...\",\"coverage\":[\"...\"],\"sections\":[\"...\"],\"filterRules\":[\"...\"],\"sourceNote\":\"...\",\"keywords\":[\"...\"]}"
+          },
+          {
+            "role": "user",
+            "content": "{\n \"description\": \"A bubble of AI and machine learning news channels in Russian\",\n \"lookup\": {\n  \"keywords\": [\n   \"ai news\",\n   \"machine learning\"\n  ],\n  \"factSheet\": \"AI news channels cover model releases and research.\",\n  \"channels\": [\n   {\n    \"title\": \"AI Hub\",\n    \"username\": \"ai_hub\",\n    \"participants\": 90000,\n    \"about\": null,\n    \"excerpts\": [\n     \"A new model was released today.\"\n    ]\n   }\n  ]\n },\n \"interview\": [\n  {\n   \"round\": 1,\n   \"answers\": [\n    {\n     \"question\": \"Question cov?\",\n     \"answer\": \"releases; research\",\n     \"how\": \"recommended\",\n     \"target\": \"brief.coverage\"\n    }\n   ],\n   \"note\": \"No crypto.\"\n  }\n ],\n \"digestLanguage\": \"en\"\n}"
+          }
+        ],
+        "temperature": 0.2,
+        "response_format": {
+          "type": "json_object"
+        },
+        "reasoning": {
+          "effort": "high"
+        }
+      }
+    }
+  ],
+  "outcome": {
+    "returned": {
+      "done": true,
+      "summary": {
+        "language": "en",
+        "topicStatement": "A bubble of AI and machine learning news channels in Russian",
+        "coverage": [
+          "releases",
+          "research"
+        ],
+        "sections": [],
+        "filterRules": [],
+        "sourceNote": "",
+        "keywords": [
+          "ai news",
+          "machine learning"
+        ]
+      },
+      "costUsd": 0,
+      "model": null,
+      "builtWithoutPlanner": true
+    }
+  },
+  "console": [
+    {
+      "level": "warn",
+      "line": "[llm] minimax/minimax-m4 returned an empty response (attempt 1/3): finish_reason=stop, reasoning=0 chars / 0 tokens, completion_tokens=0, effort=high"
+    },
+    {
+      "level": "warn",
+      "line": "[llm] minimax/minimax-m4 returned an empty response (attempt 2/3): finish_reason=stop, reasoning=0 chars / 0 tokens, completion_tokens=0, effort=high"
+    },
+    {
+      "level": "warn",
+      "line": "[llm] minimax/minimax-m4 returned an empty response (attempt 3/3): finish_reason=stop, reasoning=0 chars / 0 tokens, completion_tokens=0, effort=high"
+    },
+    {
+      "level": "warn",
+      "line": "[planner] summary fell back: Model minimax/minimax-m4 returned an empty response (finish_reason=stop, reasoning=0 chars / 0 tokens, completion_tokens=0, effort=high)."
+    }
+  ]
+}

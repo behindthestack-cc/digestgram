@@ -5,5 +5,9 @@
     "moduleResolution": "Bundler",
     "noEmit": true
   },
-  "include": ["tests/**/*.ts", "tests/**/*.tsx"]
+  "include": [
+    "tests/**/*.ts",
+    "tests/**/*.tsx",
+    "scripts/writerAb/*.d.ts"
+  ]
 }

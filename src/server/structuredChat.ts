@@ -8,7 +8,7 @@
 // why usage is summed here).
 import type { z } from 'zod';
 import { chat, extractJson } from './llm.js';
-import type { ChatOptions, Usage } from './llm.js';
+import type { ChatOptions, Citation, Usage } from './llm.js';
 
 function addUsage(a: Usage, b: Usage): Usage {
   return {
@@ -42,6 +42,28 @@ export function parseJsonReply<S extends z.ZodType>(
   return { ok: true, data: parsed.data };
 }
 
+/**
+ * The model answered, but not usably: the calls were paid for, so their usage travels with the
+ * error. (A model that cannot be reached throws whatever `chat` throws instead.)
+ */
+export class UnusableAnswer extends Error {
+  constructor(
+    message: string,
+    readonly usage: Usage,
+  ) {
+    super(message);
+  }
+}
+
+/** One repair round: the whole request again, plus why the answer was rejected. */
+export const repairFor = (user: string) => ({
+  rounds: 1,
+  prompt: (failure: ParseFailure) =>
+    `${user}\n\nYour previous answer was rejected: ${
+      failure.kind === 'schema' ? failure.issues.map((i) => `${i.path.join('.') || 'answer'}: ${i.message}`).join('; ') : failure.message
+    }\nReturn corrected JSON only.`,
+});
+
 export interface ChatJsonOptions {
   normalize?: (value: unknown) => unknown;
   /** After a parse failure with rounds left, ask again with `prompt(failure)` as the user message. */
@@ -49,8 +71,17 @@ export interface ChatJsonOptions {
 }
 
 export type ChatJsonResult<T> =
-  | { ok: true; data: T; model: string; usage: Usage; repaired: boolean }
-  | (ParseFailure & { model: string; usage: Usage });
+  | ({ ok: true; data: T; model: string; usage: Usage; repaired: boolean } & WebSearchInfo)
+  | (ParseFailure & { model: string; usage: Usage } & WebSearchInfo);
+
+/**
+ * Present only when the call used `webSearch`. `searchCount` is summed over all attempts, like
+ * `usage`; `citations` are those of the returned answer.
+ */
+export interface WebSearchInfo {
+  citations?: Citation[];
+  searchCount?: number;
+}
 
 /**
  * Chat with a JSON response format and parse the answer. Parse failures are returned as values;
@@ -64,12 +95,17 @@ export async function chatJson<S extends z.ZodType>(
   const rounds = repair?.rounds ?? 0;
   let user = opts.user;
   let usage: Usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+  let searches = 0;
   for (let attempt = 0; ; attempt++) {
     const res = await chat({ ...opts, user, json: true });
     usage = addUsage(usage, res.usage);
+    searches += res.searchCount ?? 0;
+    const search: WebSearchInfo = opts.webSearch
+      ? { citations: res.citations ?? [], searchCount: searches }
+      : {};
     const parsed = parseJsonReply(res.text, schema, normalize);
-    if (parsed.ok) return { ok: true, data: parsed.data, model: res.model, usage, repaired: attempt > 0 };
-    if (attempt >= rounds || !repair) return { ...parsed, model: res.model, usage };
+    if (parsed.ok) return { ok: true, data: parsed.data, model: res.model, usage, repaired: attempt > 0, ...search };
+    if (attempt >= rounds || !repair) return { ...parsed, model: res.model, usage, ...search };
     user = repair.prompt(parsed);
   }
 }

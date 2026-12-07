@@ -19,11 +19,11 @@
         "jevCalls": 1,
         "jevInputTokens": 800,
         "jevCostUsd": 0.0002,
-        "chatCalls": 1,
-        "chatInputTokens": 500,
-        "chatOutputTokens": 200,
-        "chatCostUsd": 0.0005,
-        "totalUsd": 0.0007
+        "chatCalls": 2,
+        "chatInputTokens": 1000,
+        "chatOutputTokens": 400,
+        "chatCostUsd": 0.001,
+        "totalUsd": 0.0012000000000000001
       },
       "depthReached": 0,
       "startedAt": "<time>",
@@ -36,6 +36,7 @@
         "writer": "test/writer",
         "jev": "typesafe/jev-1.14"
       },
+      "lookbackHours": 720,
       "appVersion": "<app-version>"
     }
   },
@@ -211,6 +212,23 @@
     {
       "type": "phase",
       "level": "info",
+      "message": "Proofreading the digest",
+      "data": {
+        "phase": "proofread"
+      }
+    },
+    {
+      "type": "llm",
+      "level": "success",
+      "message": "Digest proofread by test/filter",
+      "data": {
+        "model": "test/filter",
+        "costUsd": 0.0005
+      }
+    },
+    {
+      "type": "phase",
+      "level": "info",
       "message": "Rendering the document",
       "data": {
         "phase": "render"
@@ -219,17 +237,17 @@
     {
       "type": "cost",
       "level": "info",
-      "message": "Total cost $0.00070",
+      "message": "Total cost $0.00120",
       "data": {
         "cost": {
           "jevCalls": 1,
           "jevInputTokens": 800,
           "jevCostUsd": 0.0002,
-          "chatCalls": 1,
-          "chatInputTokens": 500,
-          "chatOutputTokens": 200,
-          "chatCostUsd": 0.0005,
-          "totalUsd": 0.0007
+          "chatCalls": 2,
+          "chatInputTokens": 1000,
+          "chatOutputTokens": 400,
+          "chatCostUsd": 0.001,
+          "totalUsd": 0.0012000000000000001
         }
       }
     },
@@ -255,11 +273,11 @@
             "jevCalls": 1,
             "jevInputTokens": 800,
             "jevCostUsd": 0.0002,
-            "chatCalls": 1,
-            "chatInputTokens": 500,
-            "chatOutputTokens": 200,
-            "chatCostUsd": 0.0005,
-            "totalUsd": 0.0007
+            "chatCalls": 2,
+            "chatInputTokens": 1000,
+            "chatOutputTokens": 400,
+            "chatCostUsd": 0.001,
+            "totalUsd": 0.0012000000000000001
           },
           "depthReached": 0,
           "startedAt": "<time>",
@@ -272,6 +290,7 @@
             "writer": "test/writer",
             "jev": "typesafe/jev-1.14"
           },
+          "lookbackHours": 720,
           "appVersion": "<app-version>"
         }
       }

@@ -4,7 +4,7 @@ import { addUsage, zeroUsage, type Usage } from '../llm.js';
 import { chatJson, parseJsonReply, type ParseResult } from '../structuredChat.js';
 import { chunk, mapPool, truncate } from '../util.js';
 import type { LlmVerdict } from '../../shared/types.js';
-import type { JevTopic } from './jev.js';
+import { filterRulesText, rankedCoverageLine, type FilterBrief } from './brief.js';
 
 /**
  * Stage 3: a cheap chat model turns the Jev survivors into editor's notes — keep/drop,
@@ -91,7 +91,9 @@ function systemPrompt(): string {
   ].join('\n');
 }
 
-function userPrompt(batch: FilterInput[], ids: Map<string, string>, topic: JevTopic): string {
+/** What the filter model sees of the brief: the topic statement, the ranked coverage and the filter rules. */
+
+function userPrompt(batch: FilterInput[], ids: Map<string, string>, brief: FilterBrief): string {
   const posts = batch.map((p) => ({
     id: ids.get(p.key),
     channel: p.channel,
@@ -99,8 +101,9 @@ function userPrompt(batch: FilterInput[], ids: Map<string, string>, topic: JevTo
     text: truncate(p.text, 900),
   }));
   return [
-    `Digest topic: ${topic.topic}`,
-    topic.exclusions ? `Exclude: ${topic.exclusions}` : '',
+    `Digest topic: ${brief.topicStatement}`,
+    rankedCoverageLine(brief),
+    filterRulesText(brief) ? `Exclude: ${filterRulesText(brief)}` : '',
     '',
     'Posts:',
     JSON.stringify(posts, null, 1),
@@ -113,7 +116,7 @@ function userPrompt(batch: FilterInput[], ids: Map<string, string>, topic: JevTo
 
 export async function filterWithLlm(
   posts: FilterInput[],
-  topic: JevTopic,
+  brief: FilterBrief,
   opts: {
     onBatch?: (info: { batch: number; total: number; kept: number }) => void;
     onBatchError?: (info: { batch: number; total: number; error: string }) => void;
@@ -136,7 +139,7 @@ export async function filterWithLlm(
       const res = await chatJson({
         model: cfg.llm.filterModel,
         system: systemPrompt(),
-        user: userPrompt(batch, ids, topic),
+        user: userPrompt(batch, ids, brief),
         temperature: 0.1,
         reasoningEffort: opts.reasoningEffort,
       }, ResponseSchema);

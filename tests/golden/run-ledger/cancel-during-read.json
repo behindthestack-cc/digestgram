@@ -38,6 +38,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -79,6 +80,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -120,6 +122,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -161,6 +164,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -202,6 +206,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -243,6 +248,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -284,6 +290,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -325,6 +332,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -366,6 +374,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -407,6 +416,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     },
@@ -448,6 +458,7 @@
           "writer": "test/writer",
           "jev": "typesafe/jev-1.14"
         },
+        "lookbackHours": 720,
         "appVersion": "<app-version>"
       }
     }
@@ -490,6 +501,7 @@
         "writer": "test/writer",
         "jev": "typesafe/jev-1.14"
       },
+      "lookbackHours": 720,
       "appVersion": "<app-version>"
     }
   },
@@ -814,6 +826,7 @@
             "writer": "test/writer",
             "jev": "typesafe/jev-1.14"
           },
+          "lookbackHours": 720,
           "appVersion": "<app-version>"
         }
       }
