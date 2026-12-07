@@ -56,3 +56,8 @@ export const WINDOW_OPTIONS: { hours: number; label: string }[] = [
   { hours: 168, label: '7 days' },
   { hours: 336, label: '14 days' },
 ];
+
+/** The window options, plus the given window when it is not one of them (a stored or configured value). */
+export function windowOptionsFor(hours: number): { hours: number; label: string }[] {
+  return WINDOW_OPTIONS.some((o) => o.hours === hours) ? WINDOW_OPTIONS : [...WINDOW_OPTIONS, { hours, label: `${hours} hours` }];
+}
