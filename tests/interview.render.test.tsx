@@ -115,7 +115,8 @@ describe('an open round', () => {
     expect(html).toMatch(/aria-pressed="true"[^>]*>Doesn’t matter</);
   });
   it('shows every question of a round, however many', () => {
-    expect(openRound({ questions: [Q_LANG, Q_MULTI, Q_TEXT] }).match(/Which|What should/g)?.length).toBeGreaterThanOrEqual(3);
+    const html = openRound({ questions: [Q_LANG, Q_MULTI, Q_TEXT] });
+    for (const q of [Q_LANG, Q_MULTI, Q_TEXT]) expect(html).toContain(q.question);
   });
 });
 

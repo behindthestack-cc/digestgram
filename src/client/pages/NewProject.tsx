@@ -17,7 +17,7 @@ import {
   formatNumber,
 } from '../ui';
 import { AnsweredRounds, DescribeStep, InterviewSummaryEditor, LookupPanel, OpenRound, RoundFailure, summaryBrief } from '../Interview';
-import { goodEnoughRound, recordRound, skippedSummary, type AnswerDraft } from '../../shared/interviewAnswers';
+import { correctionRequest, goodEnoughRound, recordRound, skippedSummary, type AnswerDraft } from '../../shared/interviewAnswers';
 import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord, RoundResponse } from '../../shared/planner';
 import { briefToSave } from '../../shared/brief';
 import { LanguageAndLookback } from '../SettingsStepFields';
@@ -127,11 +127,11 @@ export function NewProjectPage() {
   // ---------------------------------------------------------------- step 1
   /** "Not quite: …": the one correction round. A second one would be refused, so the box goes away after it. */
   const correct = async (correction: string) => {
-    if (!lookup) return;
+    if (!lookup || !summary) return;
     setRoundError(null);
     setBusy('correct');
     try {
-      const res = await api.round({ description, lookup, rounds: answered, action: 'correct', correction });
+      const res = await api.round(correctionRequest(description, lookup, answered, summary, correction));
       setSpendUsd((spent) => spent + res.costUsd);
       if (res.done) {
         setSummary(res.summary);
@@ -356,7 +356,7 @@ export function NewProjectPage() {
             />
           ) : null}
 
-          {!open && !roundError && !summary && busy === 'round' ? <Busy label="The planner is writing the next step…" /> : null}
+          {!open && !roundError && !summary && busy === 'round' ? <Busy label="The planner is writing the next round…" /> : null}
 
           {summary ? (
             <InterviewSummaryEditor

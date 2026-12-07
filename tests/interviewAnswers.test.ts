@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   chooseOption,
+  correctionRequest,
+  toggleDoesntMatter,
   doesntMatter,
   goodEnoughRound,
   initialDraft,
@@ -134,5 +136,21 @@ describe('interview answer recording', () => {
       sourceNote: '',
       keywords: [],
     });
+  });
+
+  it("takes \"Doesn't matter\" back, keeping the draft as it was", () => {
+    const d = setOwnAnswer(text, initialDraft(text), 'only ads');
+    const on = toggleDoesntMatter(d);
+    expect(on.doesntMatter).toBe(true);
+    const off = toggleDoesntMatter(on);
+    expect(off).toEqual({ ...d, doesntMatter: false });
+    expect(recordAnswer(text, off, 1).how).toBe('own');
+  });
+
+  it('a correction request carries the summary as the user edited it', () => {
+    const edited = skippedSummary('Deutsche Kanäle über Zahlungen und Fintech im DACH-Raum.');
+    const lookup = { keywords: [], factSheet: '', sources: [], channels: [], searchCount: 0, costUsd: 0, warnings: [], model: null };
+    const req = correctionRequest('desc', lookup, [], edited, 'more about banks');
+    expect(req).toEqual({ description: 'desc', lookup, rounds: [], action: 'correct', correction: 'more about banks', summary: edited });
   });
 });
