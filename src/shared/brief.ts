@@ -10,3 +10,17 @@ export function briefInNewShape(brief: ProjectBrief): ProjectBrief {
   const { exclusions: _legacy, ...rest } = brief;
   return { ...rest, filterRules: briefFilterRules(brief) };
 }
+
+const cleaned = (items: string[]) => items.map((s) => s.trim()).filter(Boolean);
+
+/** What the editor saves: the new shape, with blank list items (coverage, sections, filter rules, keywords) dropped. */
+export function briefToSave(brief: ProjectBrief): ProjectBrief {
+  const b = briefInNewShape(brief);
+  return {
+    ...b,
+    keywords: cleaned(b.keywords),
+    filterRules: cleaned(b.filterRules ?? []),
+    ...(b.coverage ? { coverage: cleaned(b.coverage) } : {}),
+    ...(b.sections ? { sections: cleaned(b.sections) } : {}),
+  };
+}
