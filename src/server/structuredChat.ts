@@ -8,7 +8,7 @@
 // why usage is summed here).
 import type { z } from 'zod';
 import { chat, extractJson } from './llm.js';
-import type { ChatOptions, Usage } from './llm.js';
+import type { ChatOptions, Citation, Usage } from './llm.js';
 
 function addUsage(a: Usage, b: Usage): Usage {
   return {
@@ -49,8 +49,14 @@ export interface ChatJsonOptions {
 }
 
 export type ChatJsonResult<T> =
-  | { ok: true; data: T; model: string; usage: Usage; repaired: boolean }
-  | (ParseFailure & { model: string; usage: Usage });
+  | ({ ok: true; data: T; model: string; usage: Usage; repaired: boolean } & WebSearchInfo)
+  | (ParseFailure & { model: string; usage: Usage } & WebSearchInfo);
+
+/** Present only when the call used `webSearch`. */
+export interface WebSearchInfo {
+  citations?: Citation[];
+  searchCount?: number;
+}
 
 /**
  * Chat with a JSON response format and parse the answer. Parse failures are returned as values;
@@ -64,12 +70,16 @@ export async function chatJson<S extends z.ZodType>(
   const rounds = repair?.rounds ?? 0;
   let user = opts.user;
   let usage: Usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+  let searches = 0;
   for (let attempt = 0; ; attempt++) {
     const res = await chat({ ...opts, user, json: true });
     usage = addUsage(usage, res.usage);
+    const search: WebSearchInfo = opts.webSearch
+      ? { citations: res.citations ?? [], searchCount: (searches += res.searchCount ?? 0) }
+      : {};
     const parsed = parseJsonReply(res.text, schema, normalize);
-    if (parsed.ok) return { ok: true, data: parsed.data, model: res.model, usage, repaired: attempt > 0 };
-    if (attempt >= rounds || !repair) return { ...parsed, model: res.model, usage };
+    if (parsed.ok) return { ok: true, data: parsed.data, model: res.model, usage, repaired: attempt > 0, ...search };
+    if (attempt >= rounds || !repair) return { ...parsed, model: res.model, usage, ...search };
     user = repair.prompt(parsed);
   }
 }
