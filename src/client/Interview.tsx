@@ -3,7 +3,7 @@ import { ArrowRight, RotateCcw, Sparkles } from 'lucide-react';
 import { Button, Callout, Card, CardHeader, Field, Input, Pill, SectionTitle, Textarea, formatNumber, formatUsd } from './ui';
 import { LANGUAGES } from '../shared/languages';
 import { SETTINGS_INFO } from './settingsCopy';
-import { chooseOption, doesntMatter, initialDraft, setOwnAnswer, type AnswerDraft } from '../shared/interviewAnswers';
+import { chooseOption, initialDraft, setOwnAnswer, toggleDoesntMatter, type AnswerDraft } from '../shared/interviewAnswers';
 import type { InterviewSummary, LookupResult, RoundQuestion, RoundRecord } from '../shared/planner';
 import type { ProjectBrief, QuestionTarget } from '../shared/types';
 import { checkBrief } from '../shared/briefCheck';
@@ -127,7 +127,7 @@ function QuestionBlock({
           type="button"
           aria-pressed={draft.doesntMatter}
           className={chipClass(draft.doesntMatter)}
-          onClick={() => onChange(draft.doesntMatter ? { ...draft, doesntMatter: false } : doesntMatter(draft))}
+          onClick={() => onChange(toggleDoesntMatter(draft))}
         >
           Doesn’t matter
         </button>
@@ -321,7 +321,7 @@ export function InterviewSummaryEditor({
         {!onCorrect ? null : correctionUsed ? (
           <p className="text-[12.5px] text-muted">The correction round was used. Edit the fields above for anything else.</p>
         ) : (
-          <Field label="Not quite: …" hint="Say what is off. The planner rewrites the brief once; your edits above are replaced.">
+          <Field label="Not quite: …" hint="Say what is off. The planner revises your edited brief, once.">
             <Textarea
               aria-label="Not quite"
               className="min-h-[60px]"
