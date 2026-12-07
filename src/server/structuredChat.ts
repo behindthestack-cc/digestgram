@@ -52,7 +52,10 @@ export type ChatJsonResult<T> =
   | ({ ok: true; data: T; model: string; usage: Usage; repaired: boolean } & WebSearchInfo)
   | (ParseFailure & { model: string; usage: Usage } & WebSearchInfo);
 
-/** Present only when the call used `webSearch`. */
+/**
+ * Present only when the call used `webSearch`. `searchCount` is summed over all attempts, like
+ * `usage`; `citations` are those of the returned answer.
+ */
 export interface WebSearchInfo {
   citations?: Citation[];
   searchCount?: number;
@@ -74,8 +77,9 @@ export async function chatJson<S extends z.ZodType>(
   for (let attempt = 0; ; attempt++) {
     const res = await chat({ ...opts, user, json: true });
     usage = addUsage(usage, res.usage);
+    searches += res.searchCount ?? 0;
     const search: WebSearchInfo = opts.webSearch
-      ? { citations: res.citations ?? [], searchCount: (searches += res.searchCount ?? 0) }
+      ? { citations: res.citations ?? [], searchCount: searches }
       : {};
     const parsed = parseJsonReply(res.text, schema, normalize);
     if (parsed.ok) return { ok: true, data: parsed.data, model: res.model, usage, repaired: attempt > 0, ...search };
