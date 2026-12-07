@@ -23,7 +23,8 @@ vi.mock('../src/server/llm.js', async (importOriginal) => {
 });
 
 const projects = await loadRealProjects();
-const { topicForProject, buildRequest } = await import('../src/server/pipeline/jev.js');
+const { buildRequest } = await import('../src/server/pipeline/jev.js');
+const { topicForProject } = await import('../src/server/pipeline/brief.js');
 const { filterWithLlm } = await import('../src/server/pipeline/llmFilter.js');
 
 describe('the real project fixtures', () => {

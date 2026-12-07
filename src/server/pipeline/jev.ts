@@ -1,8 +1,8 @@
 import { getConfig } from '../config.js';
 import { decide, zeroUsage, addUsage, type Usage } from '../llm.js';
 import { clamp, mapPool, truncate } from '../util.js';
-import type { JevVerdict, ProjectBrief } from '../../shared/types.js';
-import { briefFilterRules } from '../../shared/brief.js';
+import type { JevVerdict } from '../../shared/types.js';
+import { coverageLine, filterRulesText, type BriefFields } from './brief.js';
 
 /**
  * Stage 2: the Jev decision model (TypeSafe "System One"), reached through OpenRouter's
@@ -15,43 +15,6 @@ export interface JevInput {
   key: string;
   channel: string;
   text: string;
-}
-
-/** The brief fields the stages route between themselves (ADR 0002); each consumer builds its own input from them. */
-export interface BriefFields {
-  topicStatement: string;
-  /** Ranked, most important first; empty when the brief has none. */
-  coverage: string[];
-  sections: string[];
-  filterRules: string[];
-  sourceNote: string;
-}
-
-const clean = (items: string[] | undefined): string[] => (items ?? []).map((s) => s.trim()).filter(Boolean);
-
-/** The project's brief fields. Filter rules fall back to the legacy exclusions; nothing is rewritten. */
-export function topicForProject(project: {
-  name: string;
-  brief: Pick<ProjectBrief, 'description' | 'topicStatement' | 'coverage' | 'sections' | 'filterRules' | 'exclusions' | 'sourceNote'>;
-}): BriefFields {
-  const b = project.brief;
-  return {
-    topicStatement:
-      b.topicStatement?.trim() || b.description?.trim() || `Posts from the Telegram bubble "${project.name}"`,
-    coverage: clean(b.coverage),
-    sections: clean(b.sections),
-    filterRules: (briefFilterRules(b)).filter(Boolean),
-    sourceNote: b.sourceNote?.trim() ?? '',
-  };
-}
-
-/** The coverage line, `Covers: a; b`, in rank order. Empty when there is none. */
-export function coverageLine(fields: Pick<BriefFields, 'coverage'>): string {
-  return fields.coverage.length ? `Covers: ${fields.coverage.join('; ')}` : '';
-}
-
-export function filterRulesText(fields: Pick<BriefFields, 'filterRules'>): string {
-  return fields.filterRules.join('; ');
 }
 
 export interface JevOutcome {
@@ -109,7 +72,7 @@ export interface JevRequest {
   ids: Map<string, string>;
 }
 
-export function buildRequest(batch: JevInput[], topic: Pick<BriefFields, 'topicStatement' | 'coverage' | 'filterRules'>): JevRequest {
+export function buildRequest(batch: JevInput[], brief: Pick<BriefFields, 'topicStatement' | 'coverage' | 'filterRules'>): JevRequest {
   const cfg = getConfig().jev;
   const index = new Map<string, string>();
   const ids = new Map<string, string>();
@@ -145,8 +108,8 @@ export function buildRequest(batch: JevInput[], topic: Pick<BriefFields, 'topicS
   }
 
   const state = {
-    digest_topic: [topic.topicStatement, coverageLine(topic)].filter(Boolean).join(' '),
-    excluded_from_digest: filterRulesText(topic) || 'nothing in particular',
+    digest_topic: [brief.topicStatement, coverageLine(brief)].filter(Boolean).join(' '),
+    excluded_from_digest: filterRulesText(brief) || 'nothing in particular',
     posts: items,
   };
 
@@ -194,7 +157,7 @@ export interface ClassifyOptions {
  * Classify every post with Jev. A failed batch is not fatal: its posts are marked as
  * undecided and dropped, and the rest of the run continues.
  */
-export async function classifyWithJev(posts: JevInput[], topic: Pick<BriefFields, 'topicStatement' | 'coverage' | 'filterRules'>, opts: ClassifyOptions = {}): Promise<JevOutcome> {
+export async function classifyWithJev(posts: JevInput[], brief: Pick<BriefFields, 'topicStatement' | 'coverage' | 'filterRules'>, opts: ClassifyOptions = {}): Promise<JevOutcome> {
   const cfg = getConfig();
   const verdicts = new Map<string, JevVerdict>();
   if (!cfg.jev.enabled || posts.length === 0) {
@@ -210,7 +173,7 @@ export async function classifyWithJev(posts: JevInput[], topic: Pick<BriefFields
   let failures = 0;
 
   await mapPool(batches, Math.max(1, cfg.llm.maxConcurrency), async (batch, i) => {
-    const req = buildRequest(batch, topic);
+    const req = buildRequest(batch, brief);
     try {
       const res = await decide({ model: cfg.jev.model, state: req.state, questions: req.questions });
       calls++;

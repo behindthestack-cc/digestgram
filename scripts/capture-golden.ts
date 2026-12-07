@@ -14,7 +14,7 @@
  */
 import { spawnSync } from 'node:child_process';
 
-const result = spawnSync('npx', ['vitest', 'run', 'tests/run.golden.test.ts', 'tests/digestCorpus.golden.test.ts', 'tests/digestCorpus.run.golden.test.ts', 'tests/run.ledger.golden.test.ts', 'tests/run.ledger.render.golden.test.ts', 'tests/walk.golden.test.ts', 'tests/structuredChat.golden.test.ts', 'tests/realProjects.oracle.test.ts', 'tests/writer.oracle.test.ts', 'tests/gateway.oracle.test.ts'], {
+const result = spawnSync('npx', ['vitest', 'run', 'tests/run.golden.test.ts', 'tests/digestCorpus.golden.test.ts', 'tests/digestCorpus.run.golden.test.ts', 'tests/run.ledger.golden.test.ts', 'tests/run.ledger.render.golden.test.ts', 'tests/walk.golden.test.ts', 'tests/structuredChat.golden.test.ts', 'tests/realProjects.oracle.test.ts', 'tests/briefRouting.test.ts', 'tests/writer.oracle.test.ts', 'tests/gateway.oracle.test.ts'], {
   stdio: 'inherit',
   env: { ...process.env, CAPTURE_GOLDEN: '1' },
 });

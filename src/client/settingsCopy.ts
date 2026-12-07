@@ -19,7 +19,7 @@ export const SETTINGS_INFO = {
   description:
     'What these channels talk about, in which language, and what would make a digest useful. The planner turns this into a brief.',
   topicStatement: 'The contract every model is held to: what belongs in the digest.',
-  exclusions: 'Never include these. Passed to the classifier, the filter and the writer.',
+  exclusions: 'Never include these. They are filter rules: Jev and the filter model drop matching posts, and the writer never sees them.',
   keywords: 'Used to search Telegram for seed channels. Two or three words each works best.',
   seeds:
     'Where the walk starts. Pick the hubs of the bubble — the app finds the rest through Telegram’s similar-channels graph.',
