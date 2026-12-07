@@ -16,23 +16,19 @@ import {
   Stepper,
   formatNumber,
 } from '../ui';
-import { AnsweredRounds, DescribeStep, InterviewSummaryEditor, LookupPanel, OpenRound, RoundFailure, summaryBrief } from '../Interview';
-import { correctionRequest, goodEnoughRound, recordRound, skippedSummary, type AnswerDraft } from '../../shared/interviewAnswers';
-import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord, RoundResponse, SampleResponse } from '../../shared/planner';
-import { briefToSave } from '../../shared/brief';
+import { AnsweredRounds, DescribeStep, InterviewSummaryEditor, LookupPanel, OpenRound, RoundFailure } from '../Interview';
+import { correctionRequest, correctionUsed, goodEnoughRound, recordCorrection, recordRound, seedCoverage, skippedSummary, summaryBrief, wizardBrief, type AnswerDraft } from '../../shared/interviewAnswers';
+import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord, SampleResponse } from '../../shared/planner';
 import { LanguageAndLookback } from '../SettingsStepFields';
 import { SamplePanel } from '../SamplePanel';
 import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy';
 import type {
   ChannelCandidate,
-  ProjectBrief,
   ProjectSettings,
   ReasoningEffort,
 } from '../../shared/types';
 
 const STEPS = ['Describe', 'Interview', 'Seeds', 'Settings & sample'];
-
-type DoneRound = Extract<RoundResponse, { done: true }>;
 
 export function NewProjectPage() {
   const { status } = useApp();
@@ -50,11 +46,9 @@ export function NewProjectPage() {
   const [open, setOpen] = useState<{ round: number; questions: RoundQuestion[] } | null>(null);
   const [drafts, setDrafts] = useState<Record<string, AnswerDraft>>({});
   const [note, setNote] = useState('');
-  const [result, setResult] = useState<DoneRound | null>(null);
   /** The interview summary as the user edits it. */
   const [summary, setSummary] = useState<InterviewSummary | null>(null);
   const [builtWithoutPlanner, setBuiltWithoutPlanner] = useState(false);
-  const [correctionUsed, setCorrectionUsed] = useState(false);
   const [spendUsd, setSpendUsd] = useState(0);
   const [roundError, setRoundError] = useState<string | null>(null);
   const [retry, setRetry] = useState<{ rounds: RoundRecord[]; action: RoundAction } | null>(null);
@@ -97,11 +91,9 @@ export function NewProjectPage() {
       setOpen(null);
       setDrafts({});
       setNote('');
-      setResult(null);
-      setSummary(null);
+        setSummary(null);
       setBuiltWithoutPlanner(false);
-      setCorrectionUsed(false);
-      setRoundError(null);
+        setRoundError(null);
       setStep(1);
       await callRound(found, [], 'next');
     } catch (err) {
@@ -121,17 +113,15 @@ export function NewProjectPage() {
     setOpen(null);
     setDrafts({});
     setNote('');
-    setResult(null);
     setRoundError(null);
     setSummary(blank);
     setBuiltWithoutPlanner(false);
-    setCorrectionUsed(false);
     setSettings((s) => ({ ...s, language: blank.language }));
     setStep(1);
   };
 
   // ---------------------------------------------------------------- step 1
-  /** "Not quite: …": the one correction round. A second one would be refused, so the box goes away after it. */
+  /** "Not quite: …": the one correction round, from the edited summary. It is recorded in the rounds, which both hides the box and makes the server refuse a second one. */
   const correct = async (correction: string) => {
     if (!lookup || !summary) return;
     setRoundError(null);
@@ -144,7 +134,7 @@ export function NewProjectPage() {
         setBuiltWithoutPlanner(res.builtWithoutPlanner);
         setSettings((s) => ({ ...s, language: res.summary.language }));
       }
-      setCorrectionUsed(true);
+      setAnswered([...answered, recordCorrection(correction)]);
     } catch (err) {
       setRoundError((err as Error).message);
     } finally {
@@ -152,7 +142,7 @@ export function NewProjectPage() {
     }
   };
 
-  /** One call of the stateless round endpoint. A failure keeps the interview and offers Retry. */
+  /** One call of the stateless round endpoint, for "Next round", "Good enough" and Retry. A failure keeps the interview and offers Retry. */
   const callRound = async (found: LookupResult, rounds: RoundRecord[], action: RoundAction) => {
     setRoundError(null);
     setRetry({ rounds, action });
@@ -166,7 +156,6 @@ export function NewProjectPage() {
       setRetry(null);
       if (res.done) {
         setOpen(null);
-        setResult(res);
         setSummary(res.summary);
         setBuiltWithoutPlanner(res.builtWithoutPlanner);
         setSettings((s) => ({ ...s, language: res.summary.language }));
@@ -200,7 +189,7 @@ export function NewProjectPage() {
         description,
         topicStatement: summary?.topicStatement || description,
         keywords: summary?.keywords ?? [],
-        coverage: summary?.coverage,
+        coverage: summary ? seedCoverage(summary) : undefined,
         channels: lookup?.channels,
         limit: 24,
       });
@@ -290,12 +279,7 @@ export function NewProjectPage() {
     setBusy('create');
     try {
       if (!summary) return;
-      const brief: ProjectBrief = briefToSave({
-        ...summaryBrief(summary),
-        description,
-        answers: answered.flatMap((r) => r.answers),
-        roundNotes: answered.map((r) => r.note).filter(Boolean),
-      });
+      const brief = wizardBrief(summary, description, answered);
       const res = await api.createProject({
         name: name.trim(),
         brief,
@@ -399,7 +383,7 @@ export function NewProjectPage() {
             <InterviewSummaryEditor
               summary={summary}
               builtWithoutPlanner={builtWithoutPlanner}
-              correctionUsed={correctionUsed}
+              correctionUsed={correctionUsed(answered)}
               busy={busy === 'correct'}
               onChange={setSummary}
               onCorrect={lookup ? (text) => void correct(text) : undefined}

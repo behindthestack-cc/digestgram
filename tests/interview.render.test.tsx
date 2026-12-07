@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AnsweredRounds, DescribeStep, LookupPanel, OpenRound, RoundFailure } from '../src/client/Interview.js';
-import { initialDraft, setOwnAnswer, doesntMatter, recordRound } from '../src/shared/interviewAnswers.js';
+import { AnsweredRounds, DescribeStep, InterviewSummaryEditor, LookupPanel, OpenRound, RoundFailure } from '../src/client/Interview.js';
+import { recordCorrection, skippedSummary, initialDraft, setOwnAnswer, doesntMatter, recordRound } from '../src/shared/interviewAnswers.js';
 import type { LookupResult, RoundQuestion } from '../src/shared/planner.js';
 
 const noop = () => {};
@@ -160,5 +160,35 @@ describe('the describe step', () => {
     );
     expect(html).toContain('Generate the interview');
     expect(html).toContain('Skip, I&#x27;ll write the brief myself');
+  });
+});
+
+describe('a skipped interview', () => {
+  it('opens the editable summary prefilled from the description, with no planner round to correct', () => {
+    const description = 'German channels about payments and fintech regulation.';
+    const html = renderToStaticMarkup(
+      <InterviewSummaryEditor
+        summary={skippedSummary(description)}
+        builtWithoutPlanner={false}
+        correctionUsed={false}
+        busy={false}
+        onChange={noop}
+        onConfirm={noop}
+      />,
+    );
+    expect(html).toMatch(new RegExp(`<textarea[^>]*aria-label="Topic statement"[^>]*>${description}</textarea>|<textarea[^>]*>${description}</textarea>`));
+    expect(html).toContain('Add coverage topic');
+    expect(html).not.toContain('aria-label="coverage topic 1"');
+    expect(html).not.toContain('aria-label="section 1"');
+    expect(html).not.toContain('aria-label="Not quite"');
+  });
+});
+
+describe('answered rounds and a used correction', () => {
+  it('does not show the correction marker as a round', () => {
+    const rec = recordRound([Q_LANG], {}, '', 1);
+    const html = renderToStaticMarkup(<AnsweredRounds rounds={[rec, recordCorrection('more')]} />);
+    expect(html).toContain('Round 1');
+    expect(html).not.toContain('Round 2');
   });
 });

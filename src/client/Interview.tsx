@@ -3,7 +3,7 @@ import { ArrowRight, RotateCcw, Sparkles } from 'lucide-react';
 import { Button, Callout, Card, CardHeader, Field, Input, Pill, SectionTitle, Textarea, formatNumber, formatUsd } from './ui';
 import { LANGUAGES } from '../shared/languages';
 import { SETTINGS_INFO } from './settingsCopy';
-import { chooseOption, initialDraft, setOwnAnswer, toggleDoesntMatter, type AnswerDraft } from '../shared/interviewAnswers';
+import { summaryBrief, chooseOption, initialDraft, setOwnAnswer, toggleDoesntMatter, type AnswerDraft } from '../shared/interviewAnswers';
 import type { InterviewSummary, LookupResult, RoundQuestion, RoundRecord } from '../shared/planner';
 import type { ProjectBrief, QuestionTarget } from '../shared/types';
 import { checkBrief } from '../shared/briefCheck';
@@ -212,9 +212,10 @@ export function RoundFailure({
 
 /** Answered rounds, collapsed. */
 export function AnsweredRounds({ rounds }: { rounds: RoundRecord[] }) {
+  // The mark of a used correction holds no questions and is not a round.
   return (
     <>
-      {rounds.map((r, i) => (
+      {rounds.filter((r) => r.questions.length > 0).map((r, i) => (
         <details key={i} className="rounded-lg border border-rule bg-card px-5 py-3">
           <summary className="cursor-pointer text-[14px] font-medium text-ink">
             Round {i + 1} <span className="font-normal text-muted">· {r.answers.length} answered</span>
@@ -243,18 +244,6 @@ export function AnsweredRounds({ rounds }: { rounds: RoundRecord[] }) {
 }
 
 // ---------------------------------------------------------------- summary
-
-/** The summary as a brief, for the brief check and for saving (no description or answers). */
-export const summaryBrief = (s: InterviewSummary): ProjectBrief => ({
-  description: '',
-  answers: [],
-  keywords: s.keywords,
-  topicStatement: s.topicStatement,
-  coverage: s.coverage,
-  sections: s.sections,
-  filterRules: s.filterRules,
-  sourceNote: s.sourceNote,
-});
 
 /**
  * The interview summary, editable field by field. The brief check runs on the summary as edited
