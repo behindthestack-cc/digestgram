@@ -259,6 +259,7 @@ export type RunPhase =
   | 'jev'
   | 'llm_filter'
   | 'write'
+  | 'proofread'
   | 'render'
   | 'done'
   | 'failed'

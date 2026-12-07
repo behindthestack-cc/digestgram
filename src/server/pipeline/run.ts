@@ -7,7 +7,8 @@ import { walkBubble } from './walk.js';
 import { mtprotoTelegram } from './mtprotoTelegram.js';
 import { NO_SURVIVORS_MESSAGE, corpusSettings, postKey, selectDigestCorpus } from './digestCorpus.js';
 import { filterWithLlm } from './llmFilter.js';
-import { buildWriterInput, writeDigest } from './writer.js';
+import { buildWriterInput, resolveLanguage, writeDigest } from './writer.js';
+import { proofreadDigest } from './proofread.js';
 import { cancelRun, createRun, openRunLedger } from './runLedger.js';
 import { renderDigestHtml, type SourceInfo } from './renderer.js';
 import { lookbackHoursSchema } from '../projects.js';
@@ -123,17 +124,16 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
 
     const windowTo = new Date();
     const windowFrom = new Date(sinceUnix * 1000);
-    const written = await writeDigest(
-      buildWriterInput({
-        project,
-        reasoningEffort: settings.reasoningEffort,
-        language: settings.language || cfg.digest.language,
-        windowFrom: formatUtc(windowFrom),
-        windowTo: formatUtc(windowTo),
-        channels,
-        posts: writerPosts,
-      }),
-    );
+    const writerInput = buildWriterInput({
+      project,
+      reasoningEffort: settings.reasoningEffort,
+      language: settings.language || cfg.digest.language,
+      windowFrom: formatUtc(windowFrom),
+      windowTo: formatUtc(windowTo),
+      channels,
+      posts: writerPosts,
+    });
+    const written = await writeDigest(writerInput);
     ledger.chargeChat(1, written.usage);
     ledger.writerSelection(writerPosts.length);
     ledger.event('llm', 'success', `Digest written by ${written.model}${written.repaired ? ' (after one repair round)' : ''}`, {
@@ -142,6 +142,29 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
       costUsd: written.usage.costUsd,
     });
     ledger.checkpoint();
+
+    // ---------------------------------------------------------- proofread
+    let doc = written.doc;
+    if (cfg.llm.proofread) {
+      ledger.phase('proofread');
+      try {
+        const proofread = await proofreadDigest(doc, {
+          language: resolveLanguage(writerInput),
+          reasoningEffort: settings.reasoningEffort,
+        });
+        doc = proofread.doc;
+        ledger.chargeChat(1, proofread.usage);
+        ledger.event('llm', 'success', `Digest proofread by ${proofread.model}`, {
+          model: proofread.model,
+          costUsd: proofread.usage.costUsd,
+        });
+      } catch (err) {
+        ledger.event('llm', 'warn', `Proofreading failed, the digest keeps the writer's wording: ${errorMessage(err)}`);
+      }
+      ledger.checkpoint();
+    } else {
+      ledger.event('phase', 'info', 'Proofreading skipped (llm.proofread is off)', { phase: 'proofread', skipped: true });
+    }
 
     // ---------------------------------------------------------- render + store
     ledger.phase('render');
@@ -177,15 +200,15 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
       appVersion: appVersion(),
     };
 
-    const html = renderDigestHtml({ doc: written.doc, meta, sources });
+    const html = renderDigestHtml({ doc, meta, sources });
     const digest = db.createDigest({
       projectId: project.id,
       runId,
-      title: written.doc.title,
-      subtitle: written.doc.subtitle,
-      summary: written.doc.summary,
+      title: doc.title,
+      subtitle: doc.subtitle,
+      summary: doc.summary,
       html,
-      doc: written.doc,
+      doc,
       meta,
     });
 
