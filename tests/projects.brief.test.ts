@@ -120,7 +120,7 @@ describe('the brief at the project module edge', () => {
     if (r.ok) expect(r.project.brief.exclusions).toEqual(['crypto']);
   });
 
-  it('stores six coverage topics on create and patch, as the brief check only warns', () => {
+  it('stores more than five coverage topics on create and patch, as the brief check only warns', () => {
     const six = ['1', '2', '3', '4', '5', '6'];
     const created = projects.createProjectFrom(body({ ...NEW_BRIEF, coverage: six }));
     expect(created.ok).toBe(true);

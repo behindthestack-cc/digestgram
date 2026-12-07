@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Trash2, ArrowRight, ArrowLeft, BookOpen, RefreshCw } from 'lucide-react';
+import { Trash2, ArrowRight, ArrowLeft, BookOpen, Pencil, RefreshCw } from 'lucide-react';
 import { api } from '../api';
-import type { Project } from '../../shared/types';
+import type { Project, ProjectBrief } from '../../shared/types';
 import { navigate, useApp } from '../App';
 import { RunNow } from '../RunNow';
+import { BriefEditor } from '../BriefEditor';
 import {
   Button,
   Callout,
@@ -34,6 +35,7 @@ export function ProjectPage({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editingBrief, setEditingBrief] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -70,6 +72,21 @@ export function ProjectPage({ id }: { id: string }) {
     try {
       const res = await api.updateProject(project.id, { settings: { ...project.settings, ...patch } });
       setProject(res.project);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveBrief = async (brief: ProjectBrief) => {
+    if (!project) return;
+    setSaving(true);
+    try {
+      const res = await api.updateProject(project.id, { brief });
+      setProject(res.project);
+      setEditingBrief(false);
+      setError(null);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -129,7 +146,22 @@ export function ProjectPage({ id }: { id: string }) {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Brief" subtitle="What the classifier and the writer are held to." />
+          <CardHeader
+            title="Brief"
+            subtitle="What the classifier and the writer are held to."
+            action={
+              editingBrief ? null : (
+                <Button size="sm" variant="ghost" onClick={() => setEditingBrief(true)} icon={<Pencil className="h-3.5 w-3.5" />}>
+                  Edit brief
+                </Button>
+              )
+            }
+          />
+          {editingBrief ? (
+            <div className="p-5">
+              <BriefEditor brief={project.brief} saving={saving} onSave={(b) => void saveBrief(b)} onCancel={() => setEditingBrief(false)} />
+            </div>
+          ) : (
           <div className="space-y-4 p-5">
             <div>
               <SectionTitle>Topic statement</SectionTitle>
@@ -137,7 +169,7 @@ export function ProjectPage({ id }: { id: string }) {
             </div>
             {briefFilterRules(project.brief).length > 0 ? (
               <div>
-                <SectionTitle>Exclusions</SectionTitle>
+                <SectionTitle>Filter rules</SectionTitle>
                 <ul className="list-disc pl-4 text-[13.5px] text-ink/90">
                   {briefFilterRules(project.brief).map((x) => (
                     <li key={x}>{x}</li>
@@ -169,6 +201,7 @@ export function ProjectPage({ id }: { id: string }) {
               </div>
             </div>
           </div>
+          )}
         </Card>
 
         <Card>
