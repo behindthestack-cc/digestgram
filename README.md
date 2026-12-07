@@ -28,11 +28,11 @@ Heads up: this was vibe-coded in one sitting, and MiniMax M4 wrote the code too.
 
 ![The planner's interview](docs/screenshots/wizard.jpg)
 
-*New project — `minimax/minimax-m4` interviews you before anything is crawled; the answers become the topic statement the classifier and the writer are held to.*
+*New project — `minimax/minimax-m4` looks the bubble up and interviews you in rounds before anything is crawled; the answers become the brief the stages are held to (see The interview).*
 
 ![Project page](docs/screenshots/project.jpg)
 
-*Project — the brief (topic statement, exclusions, keywords), the seed channels, and the walk settings for the next run, including a per-project model effort.*
+*Project — the brief (topic statement, coverage, sections, filter rules, source note), the seed channels, and the walk settings for the next run, including a per-project model effort.*
 
 ![A stored digest](docs/screenshots/digest.jpg)
 
@@ -100,7 +100,10 @@ Notable knobs:
 - `jev.relevanceThreshold` / `jev.minSignal` — per-post keep rule
 - `llm.filterStage` — `auto` (skip the filter model for small corpora), `always`, `never`
 - `llm.reasoningEffort` — see below; `minimal` | `low` | `medium` | `high` | `null`. Every project can override it under **Walk settings → Model effort**; the global value preselects the dropdown for new projects.
-- `llm.plannerReasoningEffort` — effort for the planner's questionnaire and brief, `high` by default: both shape every later stage.
+- `llm.plannerReasoningEffort` — effort for the planner's lookup, interview rounds and summary, `high` by default: they shape every later stage.
+- `llm.proofread` / `llm.proofreadModel` — the proofreading pass (see below).
+- `llm.plannerWebSearch` — whether the lookup may use web search (default `true`).
+- `crawl.lookbackHours` — the default window; 168 hours (7 days).
 
 Both efforts can be changed at runtime on the **Settings** page. The app stores the change in
 SQLite and it wins over `config/config.yaml`, so the file (comments included) is never rewritten;
@@ -115,8 +118,8 @@ SQLite and it wins over `config/config.yaml`, so the file (comments included) is
 token into `reasoning`, stops with `finish_reason: length` and returns an empty `content` —
 measured on a 55-post writer prompt: 8 000 reasoning tokens and no digest, and 16 000 tokens
 still produced nothing. `llm.reasoningEffort` is therefore sent with every chat request;
-`low` is the default for the pipeline stages and `high` for the planner's questionnaire and
-brief. `reasoning.max_tokens` is silently ignored by this provider and
+`low` is the default for the pipeline stages and `high` for the planner's lookup, rounds and
+summary. `reasoning.max_tokens` is silently ignored by this provider and
 `reasoning.enabled: false` is rejected ("Reasoning is mandatory for this endpoint").
 
 If a response still comes back empty, `chat()` retries: it lowers the effort when the budget
@@ -151,6 +154,40 @@ Digestgram is on the 0.x line: a breaking change or a new feature is a minor bum
 
 The release procedure for agents is in [`docs/agents/releasing.md`](docs/agents/releasing.md).
 
+## The interview
+
+The new-project wizard runs a multi-round interview, modelled on a grilling session, before anything is crawled. It ends in a brief you edit and confirm.
+
+**The lookup.** Before the first round the planner looks the bubble up on its own: one planner call with web search through OpenRouter (the Exa engine, at most 5 results per search) returns Telegram search keywords and a short fact sheet, then Telegram is searched with those keywords and the three largest channels found are read, their last ten posts each, without joining the channels and truncated. Only the description goes to the web search. The wizard shows what the lookup found (sources, channels, number of searches) with its cost. If Telegram is not connected, that part is skipped with a note; if the web search fails the lookup goes on without it, and if the model is unreachable a static first round asks the digest language, the coverage and the filter rules. Switch the web search off with `llm.plannerWebSearch: false`.
+
+**Rounds.** Each round asks up to five questions whose prerequisites are settled, in the language of your description. The first question is always the digest language. Every question has a prefilled **recommended answer**, an **own answer** option (on choice, multi-choice and text questions) and **Doesn't matter**, which takes the recommendation and tells the planner not to follow the question up. Every round ends with an "Anything else?" box, the **round note**, which the next round reads. "Good enough, build the brief" is visible from the first round and takes the open round's recommendations as its answers; the interview stops after four rounds at most. Answered rounds collapse. If a round call fails, the wizard offers Retry and keeps "Good enough". "Skip, I'll write the brief myself" skips the planner and starts from an empty brief.
+
+**The summary.** The interview ends with a summary of the brief that you edit and confirm: the topic statement, coverage, sections, filter rules, source note and keywords, written in the digest language. If it is not what you meant, "Not quite" revises the summary you edited, once. If the planner cannot write the summary it is built without it from your description and your coverage and filter-rule answers, and labelled "Built without the planner".
+
+**The brief.** A brief is made of fields in the digest language: a one-sentence topic statement; coverage, at most five topics, ranked; three to five sections (headings); filter rules phrased as "Drop posts that ..."; and a source note of facts about who the channels are. Each stage sees only the fields it can act on (ADR 0002): Jev gets the topic statement and coverage plus the filter rules, the filter model all three, and the writer the topic statement, coverage, sections and source note, never the description, your answers or the filter rules. Old briefs load as stored; saving one from the Project page writes it in the new shape.
+
+**The brief check.** Before a brief is saved, editing it shows warnings for mixed languages, more than five coverage topics, vague words, writing instructions and time spans. The check never blocks saving, and it does not look at the description or the answers.
+
+**The sample paragraph.** Before saving, the wizard writes one paragraph from five posts of your chosen seeds (the most-viewed post of each seed first, from the last 20 posts, after the prefilter), with the writer's own prompt and the effort picked in the settings step, so you can judge the brief by what it writes. It is proofread when proofreading is on, shows its cost, and **Regenerate** writes another one after a change. Nothing is stored.
+
+## The digest language and the proofreading pass
+
+The digest language is set per project (**auto** or one of es, de, fr, it, pt, pl, nl, tr, ru, uk, en) and is stored only in the project settings. The writer is told it as an instruction sentence written in that language; **auto** detects it from the first 20 posts of the writer selection.
+
+After the writer, a cheap **proofreading pass** fixes only spelling, grammar and glued words in the digest. A string whose numbers, @handles, links or post ids changed, or whose length moved by more than 15 percent, keeps the writer's wording, and a failed pass keeps the digest as written. It runs as its own phase and its cost is part of the run cost. `llm.proofread` (default `true`) switches it off; `llm.proofreadModel` picks the model (empty uses `llm.filterModel`).
+
+## The window
+
+The time window is never part of the interview or the brief. It is a project setting, the **lookback**: new projects start at 7 days (`crawl.lookbackHours`: 168), and you change it on the Project page. **Run now** has a window select that overrides it for that one run only.
+
+## The writer A/B script
+
+`scripts/writer-ab.ts` compares the old writer prompt (frozen in `scripts/writerAb/oldWriterPrompt.ts`) with the new one across two writer models on one stored run's writer selection, proofreads each digest and writes a Markdown report: attributions per paragraph, words per sentence (average and p90), sentences with more than two numbers, spelling errors before and after the proofreading pass (es, en and ru) and the total cost. It makes live OpenRouter calls and opens the database read-only, so point `--db` at a copy.
+
+```bash
+npx tsx scripts/writer-ab.ts --db <copy.sqlite> [--run <id>] [--models a,b] [--out report.md]
+```
+
 ## Project layout
 
 ```
@@ -165,7 +202,9 @@ src/server/
   telegram.ts             MTProto: auth, search, join, similar channels, posts
   llm.ts                  OpenRouter chat + decisions clients
   structuredChat.ts       parseJsonReply and chatJson: JSON chat calls with repair rounds, next to llm.ts so gateway mocks still reach it; the planner, the filter and the writer call the model only through it
-  planner.ts              interview, brief, seed suggestions
+  planner.ts              the lookup and the seed suggestions
+  interview.ts            the interview: runInterviewRound, the summary and answer validation
+  sample.ts               the sample paragraph
   pipeline/
     prefilter.ts          stage 1
     jev.ts                stage 2
@@ -185,14 +224,14 @@ docs/agents/releasing.md  the release procedure for agents
 tests/                    unit tests + a full pipeline integration test with mocks
   fixtures/               the shared bubble fixture and its Telegram and model fakes, memoryBubble.ts (the in-memory bubble for the walk's unit tests), real-projects.json (the two real local project rows, exactly as stored)
   helpers/                shared test helpers (runLedgerOracle.ts: the run ledger oracle's scenarios and normalisation; walkOracle.ts: the walk oracle's scenarios and recorder; structuredChatOracle.ts: the structured chat oracle's fetch recorder, reply builders, console capture and normalisation; realProjectsOracle.ts: the real-projects oracles' throwaway config, project loader, fixed posts and golden comparison)
-  golden/                 the frozen golden oracles: the expansion gate's scenario files at its root, golden/digest-corpus/ and golden/digest-corpus-run/ for the digest corpus, golden/run-ledger/ for the run row, golden/walk/ for the walk's Telegram calls, golden/structured-chat/ for the five structured chat call sites, golden/real-projects/ for the two real projects' Jev request, filter prompts, writer input and prompts and the gateway request bodies
+  golden/                 the frozen golden oracles: the expansion gate's scenario files at its root, golden/digest-corpus/ and golden/digest-corpus-run/ for the digest corpus, golden/run-ledger/ for the run row, golden/walk/ for the walk's Telegram calls, golden/structured-chat/ for the structured chat call sites, golden/real-projects/ for the two real projects' Jev request, filter prompts, writer input and prompts and the gateway request bodies
 scripts/                  probe and replay diagnostics, capture-golden.ts (captures all golden sets), writer-ab.ts (the writer A/B script: old vs new prompt, two models, proofread, Markdown report; needs live OpenRouter calls and reads `--db` read-only, so point it at a copy), writerAb/ (the frozen old writer prompt and the script's metrics)
 ```
 
 ## Tests
 
 ```bash
-npm test          # 530 tests
+npm test          # 849 tests
 npm run typecheck
 ```
 
@@ -200,8 +239,8 @@ npm run typecheck
 responses and asserts the walk, the gate, the funnel, the cost ledger and the stored digest.
 `tests/run.golden.test.ts` replays the same walk against the frozen oracle in `tests/golden/`.
 `tests/digestCorpus.golden.test.ts` records every outbound chat call, the stored filter verdicts and the digest row per scenario against the frozen goldens in `tests/golden/digest-corpus/`. `tests/digestCorpus.test.ts` covers `selectDigestCorpus` on its own with a stub filter port and no database (stage decision, fallback, budget, caps, reporter calls). `tests/replay.test.ts` checks the replay against the digest-corpus goldens. `tests/expansionGate.test.ts` covers the gate on its own. `tests/api.test.ts` covers the HTTP layer (bodyless POSTs, malformed JSON, status codes).
-`tests/run.ledger.golden.test.ts` replays the run scenarios (the full walk, cancel requests at each stage, expansion refused, a failing writer or render) and records the run row phase by phase, the channel rows and the event stream against the frozen goldens in `tests/golden/run-ledger/`; `tests/run.ledger.render.golden.test.ts` does the same for the one scenario with a failing digest renderer (its own file because the mock is per file). `tests/walk.golden.test.ts` replays 13 walk scenarios (seeds, failures, caps, already-read and already-queued candidates) and records the ordered log of Telegram calls and pauses, the run row, events, channel rows, stored posts with their prefilter and Jev verdicts and the bubble edges in insertion order against the frozen goldens in `tests/golden/walk/` (recorder in `tests/helpers/walkOracle.ts`). `tests/walk.test.ts` covers `walkBubble` on its own, one small bubble at a time, with no module mocks: it runs on the in-memory bubble (`tests/fixtures/memoryBubble.ts`, a set of channels with their posts and similar channels that implements the Telegram port and records every port call in order), the real run ledger on the temporary SQLite, a stub `classify` and a recording `pause`. It covers breadth-first order, diamonds and cycles, depth 0 and the depth limit, the gate, the three expansion refusals, the channel cap, seeds, failed reads, the 250 ms pauses, the prefilter's hand-off to `classify` and cancel requests. `tests/structuredChat.golden.test.ts` calls the five structured chat call sites (`generateQuestionnaire`, `buildBrief`, `suggestSeeds`, one `filterWithLlm` batch and `writeDigest`) through their public functions against the real model gateway with a stubbed `fetch`, one upstream reply per case (valid, fenced, in prose, malformed, schema-breaking, no JSON, empty, HTTP 500 then success, HTTP 400) plus the writer's reply sequences, and records the ordered requests, the result or exact error and the console lines against the frozen goldens in `tests/golden/structured-chat/` (recorder in `tests/helpers/structuredChatOracle.ts`). `tests/structuredChat.test.ts` covers `parseJsonReply` and `chatJson` on their own against a mocked gateway `chat` (failure kinds, normalise-before-validate, `json: true`, repair sequencing, summed usage, last model, `repaired`, errors escaping unchanged). `tests/runLedger.test.ts` covers the ledger on its own through the temporary SQLite (rows and mirroring events, funnel counts, cost total, phase, terminal states, cancel requests).
-`tests/realProjects.oracle.test.ts`, `tests/writer.oracle.test.ts` and `tests/gateway.oracle.test.ts` pin today's behaviour for the two real local projects ("AI и технологии (live check)" and "PHP news", rows in `tests/fixtures/real-projects.json`, taken from a copy of the database and read back through the project module) against the frozen goldens in `tests/golden/real-projects/` (loader and golden comparison in `tests/helpers/realProjectsOracle.ts`): Jev's request for a fixed batch of posts, the filter model's system and user prompts and today's writer input (the test's mirror of the run's, and the input `buildWriterInput` builds) and the live writer prompts (captured at the mocked gateway), and the exact request bodies `chat` and `chatJson` send without web search. `scripts/writerAb/oldWriterPrompt.ts` is the frozen old writer prompt and topic pair for the writer A/B script; its output for both projects is pinned too (`writer-old-prompt.*`) and never re-recorded. A missing golden fails; only `scripts/capture-golden.ts` writes one.
+`tests/run.ledger.golden.test.ts` replays the run scenarios (the full walk, cancel requests at each stage, expansion refused, a failing writer or render) and records the run row phase by phase, the channel rows and the event stream against the frozen goldens in `tests/golden/run-ledger/`; `tests/run.ledger.render.golden.test.ts` does the same for the one scenario with a failing digest renderer (its own file because the mock is per file). `tests/walk.golden.test.ts` replays 13 walk scenarios (seeds, failures, caps, already-read and already-queued candidates) and records the ordered log of Telegram calls and pauses, the run row, events, channel rows, stored posts with their prefilter and Jev verdicts and the bubble edges in insertion order against the frozen goldens in `tests/golden/walk/` (recorder in `tests/helpers/walkOracle.ts`). `tests/walk.test.ts` covers `walkBubble` on its own, one small bubble at a time, with no module mocks: it runs on the in-memory bubble (`tests/fixtures/memoryBubble.ts`, a set of channels with their posts and similar channels that implements the Telegram port and records every port call in order), the real run ledger on the temporary SQLite, a stub `classify` and a recording `pause`. It covers breadth-first order, diamonds and cycles, depth 0 and the depth limit, the gate, the three expansion refusals, the channel cap, seeds, failed reads, the 250 ms pauses, the prefilter's hand-off to `classify` and cancel requests. `tests/structuredChat.golden.test.ts` calls the structured chat call sites through their public functions: the lookup (`lookupBubble`), the interview's round and summary (`runInterviewRound`, in the suites `round`, `round-followup`, `round-localized`, `summary`, `summary-correction` and `summary-fallback`), `suggestSeeds`, one `filterWithLlm` batch and `writeDigest`, against the real model gateway with a stubbed `fetch`, one upstream reply per case (valid, fenced, in prose, malformed, schema-breaking, no JSON, empty, HTTP 500 then success, HTTP 400) plus the writer's reply sequences, and records the ordered requests, the result or exact error and the console lines against the frozen goldens in `tests/golden/structured-chat/` (recorder in `tests/helpers/structuredChatOracle.ts`). `tests/structuredChat.test.ts` covers `parseJsonReply` and `chatJson` on their own against a mocked gateway `chat` (failure kinds, normalise-before-validate, `json: true`, repair sequencing, summed usage, last model, `repaired`, errors escaping unchanged). `tests/runLedger.test.ts` covers the ledger on its own through the temporary SQLite (rows and mirroring events, funnel counts, cost total, phase, terminal states, cancel requests).
+`tests/realProjects.oracle.test.ts`, `tests/writer.oracle.test.ts` and `tests/gateway.oracle.test.ts` pin the behaviour for the two real local projects ("AI и технологии (live check)" and "PHP news", rows in `tests/fixtures/real-projects.json`, taken from a copy of the database and read back through the project module) against the frozen goldens in `tests/golden/real-projects/` (loader and golden comparison in `tests/helpers/realProjectsOracle.ts`): Jev's request for a fixed batch of posts, the filter model's system and user prompts and the writer input (the test's frozen mirror of the input the run built before #44, which is no longer what the writer receives, and the input `buildWriterInput` builds since) and the live writer prompts (captured at the mocked gateway), and the exact request bodies `chat` and `chatJson` send without web search. `scripts/writerAb/oldWriterPrompt.ts` is the frozen old writer prompt and topic pair for the writer A/B script; its output for both projects is pinned too (`writer-old-prompt.*`) and never re-recorded. A missing golden fails; only `scripts/capture-golden.ts` writes one.
 
 `tests/projects.test.ts` and `tests/projects.routes.test.ts` are the project oracle, captured from the code before the project module was extracted and never edited since; they reach the code only through the database facade (`src/server/db.ts`) and HTTP. `tests/projects.test.ts` runs on a temporary SQLite and pins the fallbacks for a brief, settings or seeds column that is empty or does not parse (an empty brief, depth 1 / 72 hours / 100 posts / 60 channels / 12 similar / language `auto`, no seeds, and a parsable partial object read back as stored), the list's `runCount` and `digestCount`, the `createProject` and `getProject` round trip, and the delete cascade (runs, digests and the channel, edge, post and event rows of the runs). `tests/projects.routes.test.ts` drives `buildApp()` with `app.inject` on a temporary database and config and pins `POST /api/projects` (the 201 body and its defaults, and the 400 `{ error }` and exact message for each refusal), both GETs with the 404, `DELETE`, and the valid-body `PATCH` cases (a full `settings`, `name`, `brief` or `seeds` read back through GET, an unknown id answers 404), including the byte-identical check: a project created in the wizard's shape, then the full-settings PATCH the Project page sends, with the exact response body and the exact stored `settings_json` string. Generated ids and timestamps are checked by shape, never by value.
 
@@ -223,7 +262,7 @@ npm run probe -- neurosphera       # any public channel
 It uses the same session and configuration as the app, so it also tells you whether the
 Telegram session is still valid.
 
-`scripts/capture-golden.ts` runs the eleven golden test files in capture mode and rewrites these golden sets: the expansion gate (the scenario files at the root of `tests/golden/`), the digest corpus (`tests/golden/digest-corpus/`, plus `digest-corpus-run/` for its run stats and events), the run ledger (`tests/golden/run-ledger/`), the walk (`tests/golden/walk/`), the structured chat call sites (`tests/golden/structured-chat/`) and the real-projects oracles (`tests/golden/real-projects/`, which include the writer's system prompt per digest language, `writer-system.<code>.txt`, from `tests/writer.language.test.ts`); run it only deliberately,
+`scripts/capture-golden.ts` runs the twelve golden test files in capture mode (the walk, run, run-ledger, digest-corpus, structured-chat, real-projects, brief-routing, writer and gateway oracle suites) and rewrites these golden sets: the expansion gate (the scenario files at the root of `tests/golden/`), the digest corpus (`tests/golden/digest-corpus/`, plus `digest-corpus-run/` for its run stats and events), the run ledger (`tests/golden/run-ledger/`), the walk (`tests/golden/walk/`), the structured chat call sites (`tests/golden/structured-chat/`) and the real-projects oracles (`tests/golden/real-projects/`, which include the writer's system prompt per digest language, `writer-system.<code>.txt`, from `tests/writer.language.test.ts`, and the `*.new-shape.json` goldens of the brief-routed input and prompts); run it only deliberately,
 when the pinned behaviour is meant to change.
 
 Two more diagnostics replay a stored run without re-crawling. They replay the run's writer input

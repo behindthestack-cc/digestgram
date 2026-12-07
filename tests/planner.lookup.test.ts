@@ -194,18 +194,14 @@ describe('POST /api/planner/seeds with lookup channels', () => {
   });
 });
 
-describe('the old planner endpoints', () => {
-  it('questionnaire and brief keep working until they are removed', async () => {
-    chatMock.mockReset();
-    chatMock.mockRejectedValue(new Error('offline'));
+describe('the removed planner endpoints', () => {
+  it('questionnaire and brief are gone', async () => {
     const app = buildApp();
     await app.ready();
-    const q = await app.inject({ method: 'POST', url: '/api/planner/questionnaire', payload: { description } });
-    expect(q.statusCode).toBe(200);
-    expect(q.json().fallback).toBe(true);
-    const b = await app.inject({ method: 'POST', url: '/api/planner/brief', payload: { description, answers: [], keywords: ['a'] } });
-    expect(b.statusCode).toBe(200);
-    expect(b.json().fallback).toBe(true);
+    for (const url of ['/api/planner/questionnaire', '/api/planner/brief']) {
+      const res = await app.inject({ method: 'POST', url, payload: { description } });
+      expect(res.statusCode).toBe(404);
+    }
     await app.close();
   });
 });

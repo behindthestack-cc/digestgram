@@ -48,7 +48,7 @@ export function effectiveEffort(explicit: ReasoningEffort | null | undefined): R
 }
 
 /**
- * Effort for the planner's questionnaire and brief. These two shape everything downstream —
+ * Effort for the planner's lookup, interview rounds and summary. These two shape everything downstream —
  * the topic statement is the contract the classifier and the writer are held to — so they
  * think harder than the rest by default.
  */

@@ -3,10 +3,13 @@ import { answer, emptyAnswer, expectGolden, httpError, matrix, runCase, type Mat
 import type { QuestionTarget } from '../src/shared/types.js';
 
 /**
- * The structured chat golden oracle (spec #21): the five call sites that ask a model for JSON
- * (questionnaire, brief, seed ranking, one filter batch, the writer), each called through its
- * public function against the real gateway and a stubbed fetch. Per case: the ordered requests,
- * what the site returned or threw, and the console lines.
+ * The structured chat golden oracle (spec #21): the call sites that ask a model for JSON, each
+ * called through its public function against the real gateway and a stubbed fetch. The suites:
+ * lookup (`lookupBubble`); round, round-followup and round-localized (`runInterviewRound`, action
+ * next); summary, summary-correction and summary-fallback (`runInterviewRound`, actions
+ * good_enough and correct, and the planner-less fallback); seeds (`suggestSeeds`); filter
+ * (`filterWithLlm`, one batch); writer (`writeDigest`). Per case: the ordered requests, what the
+ * site returned or threw, and the console lines.
  */
 
 // The seed ranking's Telegram search, with a fixed set of channels.
@@ -59,24 +62,6 @@ function suite(site: string, cases: MatrixCase[], call: () => Promise<unknown>) 
     }
   });
 }
-
-// ------------------------------------------------------------------ questionnaire
-
-suite(
-  'questionnaire',
-  matrix({
-    valid: JSON.stringify({
-      questions: [
-        { id: 'scope', question: 'What should be covered?', why: 'Sets scope.', kind: 'text', placeholder: 'e.g. launches' },
-        { id: 'lang', question: 'Which languages?', kind: 'multi', options: ['English', 'Russian'] },
-      ],
-      keywords: ['ai news', 'machine learning'],
-      topicDraft: 'AI news channels.',
-    }),
-    schemaBreak: JSON.stringify({ questions: [], keywords: ['ai news'] }),
-  }),
-  () => planner.generateQuestionnaire('A bubble of AI and machine learning news channels in Russian'),
-);
 
 // ------------------------------------------------------------------ lookup
 
@@ -240,25 +225,6 @@ suite(
         },
       ],
       action: 'good_enough',
-    }),
-);
-
-// ------------------------------------------------------------------ brief
-
-suite(
-  'brief',
-  matrix({
-    valid: JSON.stringify({ topicStatement: 'Releases and research in applied AI.', exclusions: ['memes', 'job posts'], keywords: ['ai news', 'machine learning'] }),
-    schemaBreak: JSON.stringify({ topicStatement: '', exclusions: 'none' }),
-  }),
-  () =>
-    planner.buildBrief({
-      description: 'AI and machine learning news',
-      answers: [
-        { question: 'What should be covered?', answer: 'releases and research' },
-        { question: 'Anything to ignore?', answer: '' },
-      ],
-      keywords: ['ai news', 'machine learning', 'llm'],
     }),
 );
 

@@ -46,7 +46,7 @@ vi.mock('../src/server/llm.js', () => ({
 const { globalEffort, plannerEffort, readGlobalSettings, writeGlobalSettings } = await import(
   '../src/server/appSettings.js'
 );
-const { buildBrief, generateQuestionnaire, lookupBubble } = await import('../src/server/planner.js');
+const { lookupBubble } = await import('../src/server/planner.js');
 const { runInterviewRound } = await import('../src/server/interview.js');
 
 beforeEach(() => {
@@ -90,12 +90,6 @@ describe('global reasoning effort', () => {
 });
 
 describe('planner effort', () => {
-  it('sends high effort for the questionnaire and the brief', async () => {
-    await generateQuestionnaire('Channels about Laravel and PHP releases, packages and tooling.');
-    await buildBrief({ description: 'd', answers: [{ question: 'q', answer: 'a' }], keywords: [] });
-    expect(calls.map((c) => c.reasoningEffort)).toEqual(['high', 'high']);
-  });
-
   it('sends high effort for the lookup, the round and the summary', async () => {
     const lookup = { keywords: [], factSheet: '', sources: [], channels: [], searchCount: 0, costUsd: 0, warnings: [], model: 'mock' };
     await lookupBubble('Channels about Laravel and PHP releases, packages and tooling.');
@@ -106,7 +100,7 @@ describe('planner effort', () => {
 
   it('follows the global setting when it changes', async () => {
     writeGlobalSettings({ plannerReasoningEffort: 'low' });
-    await generateQuestionnaire('Channels about Laravel and PHP releases, packages and tooling.');
+    await lookupBubble('Channels about Laravel and PHP releases, packages and tooling.');
     expect(calls[0]?.reasoningEffort).toBe('low');
   });
 });

@@ -6,7 +6,7 @@ import * as db from './db.js';
 import { replay, subscribe } from './events.js';
 import { listModels, verifyKey } from './llm.js';
 import { InterviewRequestError, runInterviewRound, EditedSummarySchema } from './interview.js';
-import { buildBrief, generateQuestionnaire, lookupBubble, suggestSeeds } from './planner.js';
+import { lookupBubble, suggestSeeds } from './planner.js';
 import { writeSample } from './sample.js';
 import { cancelRun, startRun } from './pipeline/run.js';
 import { createProjectFrom, patchProject } from './projects.js';
@@ -201,34 +201,6 @@ export function buildApp(): FastifyInstance {
   });
 
   // ---------------------------------------------------------------- planner
-  app.post('/api/planner/questionnaire', async (req, reply) => {
-    const parsed = z.object({ description: z.string().trim().min(10) }).safeParse(req.body);
-    if (!parsed.success) return fail(reply, 'Describe the bubble in at least a sentence.');
-    try {
-      return reply.send(await generateQuestionnaire(parsed.data.description));
-    } catch (err) {
-      return fail(reply, err);
-    }
-  });
-
-  app.post('/api/planner/brief', async (req, reply) => {
-    const parsed = z
-      .object({
-        description: z.string().default(''),
-        answers: z
-          .array(z.object({ question: z.string(), answer: z.string().default('') }))
-          .default([]),
-        keywords: z.array(z.string()).default([]),
-      })
-      .safeParse(req.body);
-    if (!parsed.success) return fail(reply, 'Invalid brief input.');
-    try {
-      return reply.send(await buildBrief(parsed.data));
-    } catch (err) {
-      return fail(reply, err);
-    }
-  });
-
   app.post('/api/planner/lookup', async (req, reply) => {
     const parsed = z.object({ description: z.string().trim().min(10) }).safeParse(req.body);
     if (!parsed.success) return fail(reply, 'Describe the bubble in at least a sentence.');
