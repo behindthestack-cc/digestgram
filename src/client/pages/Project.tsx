@@ -159,7 +159,7 @@ export function ProjectPage({ id }: { id: string }) {
           />
           {editingBrief ? (
             <div className="p-5">
-              <BriefEditor brief={project.brief} saving={saving} onSave={(b) => void saveBrief(b)} onCancel={() => setEditingBrief(false)} />
+              <BriefEditor brief={project.brief} language={project.settings.language} saving={saving} onSave={(b) => void saveBrief(b)} onCancel={() => setEditingBrief(false)} />
             </div>
           ) : (
           <div className="space-y-4 p-5">
