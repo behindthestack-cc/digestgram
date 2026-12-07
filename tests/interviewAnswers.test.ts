@@ -7,6 +7,7 @@ import {
   recordAnswer,
   recordRound,
   setOwnAnswer,
+  skippedSummary,
 } from '../src/shared/interviewAnswers.js';
 import type { RoundQuestion } from '../src/shared/planner.js';
 
@@ -109,5 +110,29 @@ describe('interview answer recording', () => {
       ['ads\nmemes', 'recommended'],
     ]);
     expect(r.note).toBe('');
+  });
+
+  it('Good enough keeps the edits and the note of the open round', () => {
+    const drafts = { tone: chooseOption(single, initialDraft(single), 'lively'), rules: setOwnAnswer(text, initialDraft(text), 'only ads') };
+    const r = goodEnoughRound([single, multi, text], 2, drafts, ' watch the ECB ');
+    expect(r.answers.map((a) => [a.answer, a.how])).toEqual([
+      ['lively', 'own'],
+      ['EU; US', 'recommended'],
+      ['only ads', 'own'],
+    ]);
+    expect(r.note).toBe('watch the ECB');
+  });
+
+  it('a skipped interview is a summary of the description as topic statement and nothing else', () => {
+    const s = skippedSummary('Deutsche Kanäle über Zahlungen, Fintech und Bankenregulierung in der Schweiz.');
+    expect(s).toEqual({
+      language: 'de',
+      topicStatement: 'Deutsche Kanäle über Zahlungen, Fintech und Bankenregulierung in der Schweiz.',
+      coverage: [],
+      sections: [],
+      filterRules: [],
+      sourceNote: '',
+      keywords: [],
+    });
   });
 });

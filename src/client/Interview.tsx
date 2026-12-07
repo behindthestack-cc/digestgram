@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ArrowRight, RotateCcw, Sparkles } from 'lucide-react';
 import { Button, Callout, Card, CardHeader, Field, Input, Pill, SectionTitle, Textarea, formatNumber, formatUsd } from './ui';
 import { LANGUAGES } from '../shared/languages';
+import { SETTINGS_INFO } from './settingsCopy';
 import { chooseOption, doesntMatter, initialDraft, setOwnAnswer, type AnswerDraft } from '../shared/interviewAnswers';
 import type { InterviewSummary, LookupResult, RoundQuestion, RoundRecord } from '../shared/planner';
-import type { QuestionTarget } from '../shared/types';
+import type { ProjectBrief, QuestionTarget } from '../shared/types';
+import { checkBrief } from '../shared/briefCheck';
+import { BriefWarnings, Chips, TextList } from './BriefFields';
 
 /** The language question's options are table codes: show each with its name. */
 function optionLabel(target: QuestionTarget | undefined, option: string): string {
@@ -241,24 +244,48 @@ export function AnsweredRounds({ rounds }: { rounds: RoundRecord[] }) {
 
 // ---------------------------------------------------------------- summary
 
-const ReadOnlyList = ({ items }: { items: string[] }) =>
-  items.length === 0 ? (
-    <p className="text-[13px] text-muted">None.</p>
-  ) : (
-    <ol className="list-decimal space-y-1 pl-5 text-[13.5px] text-ink">
-      {items.map((t, i) => (
-        <li key={i}>{t}</li>
-      ))}
-    </ol>
-  );
+/** The summary as a brief, for the brief check and for saving (no description or answers). */
+export const summaryBrief = (s: InterviewSummary): ProjectBrief => ({
+  description: '',
+  answers: [],
+  keywords: s.keywords,
+  topicStatement: s.topicStatement,
+  coverage: s.coverage,
+  sections: s.sections,
+  filterRules: s.filterRules,
+  sourceNote: s.sourceNote,
+});
 
-/** The interview summary, read-only (the editable version is a later ticket). */
-export function InterviewSummaryView({ summary, builtWithoutPlanner }: { summary: InterviewSummary; builtWithoutPlanner: boolean }) {
+/**
+ * The interview summary, editable field by field. The brief check runs on the summary as edited
+ * (same warning display as the Project page editor) and never blocks confirming. "Not quite"
+ * runs the one correction round; once it was used the box is gone.
+ */
+export function InterviewSummaryEditor({
+  summary,
+  builtWithoutPlanner,
+  correctionUsed,
+  busy,
+  onChange,
+  onCorrect,
+  onConfirm,
+}: {
+  summary: InterviewSummary;
+  builtWithoutPlanner: boolean;
+  correctionUsed: boolean;
+  busy: boolean;
+  onChange: (summary: InterviewSummary) => void;
+  /** Absent when there is no planner round to correct (a skipped interview). */
+  onCorrect?: (correction: string) => void;
+  onConfirm: () => void;
+}) {
+  const [correction, setCorrection] = useState('');
+  const set = <K extends keyof InterviewSummary>(key: K, value: InterviewSummary[K]) => onChange({ ...summary, [key]: value });
   return (
     <Card>
       <CardHeader
         title="The brief"
-        subtitle="What the filters and the writer will get."
+        subtitle="What the filters and the writer will get. Edit anything."
         action={builtWithoutPlanner ? <Pill tone="warn" wrap>Built without the planner</Pill> : null}
       />
       <div className="space-y-4 p-5">
@@ -268,33 +295,102 @@ export function InterviewSummaryView({ summary, builtWithoutPlanner }: { summary
         </div>
         <div>
           <SectionTitle>Topic statement</SectionTitle>
-          <p className="text-[13.5px] text-ink">{summary.topicStatement}</p>
+          <Textarea
+            aria-label="Topic statement"
+            className="min-h-[60px]"
+            value={summary.topicStatement}
+            onChange={(e) => set('topicStatement', e.target.value)}
+          />
         </div>
-        <div>
-          <SectionTitle>Coverage</SectionTitle>
-          <ReadOnlyList items={summary.coverage} />
-        </div>
-        <div>
-          <SectionTitle>Sections</SectionTitle>
-          <ReadOnlyList items={summary.sections} />
-        </div>
-        <div>
-          <SectionTitle>Filter rules</SectionTitle>
-          <ReadOnlyList items={summary.filterRules} />
-        </div>
+        <TextList title="Coverage" noun="coverage topic" items={summary.coverage} onChange={(v) => set('coverage', v)} reorder />
+        <TextList title="Sections" noun="section" items={summary.sections} onChange={(v) => set('sections', v)} reorder />
+        <TextList title="Filter rules" noun="filter rule" items={summary.filterRules} onChange={(v) => set('filterRules', v)} />
         <div>
           <SectionTitle>Source note</SectionTitle>
-          <p className="text-[13.5px] text-ink">{summary.sourceNote || <span className="text-muted">None.</span>}</p>
+          <Textarea
+            aria-label="Source note"
+            className="min-h-[60px]"
+            value={summary.sourceNote}
+            onChange={(e) => set('sourceNote', e.target.value)}
+          />
         </div>
+        <Chips items={summary.keywords} onChange={(v) => set('keywords', v)} />
+
+        <BriefWarnings warnings={checkBrief(summaryBrief(summary), summary.language)} />
+
+        {!onCorrect ? null : correctionUsed ? (
+          <p className="text-[12.5px] text-muted">The correction round was used. Edit the fields above for anything else.</p>
+        ) : (
+          <Field label="Not quite: …" hint="Say what is off. The planner rewrites the brief once; your edits above are replaced.">
+            <Textarea
+              aria-label="Not quite"
+              className="min-h-[60px]"
+              value={correction}
+              onChange={(e) => setCorrection(e.target.value)}
+            />
+            <div className="mt-2">
+              <Button size="sm" onClick={() => onCorrect(correction)} loading={busy} disabled={busy || correction.trim() === ''}>
+                Rewrite the brief
+              </Button>
+            </div>
+          </Field>
+        )}
+
         <div>
-          <SectionTitle>Keywords</SectionTitle>
-          <div className="flex flex-wrap gap-1.5">
-            {summary.keywords.map((k) => (
-              <span key={k} className="rounded-full border border-rule bg-[#f7f5ef] px-2.5 py-1 text-[12.5px]">
-                {k}
-              </span>
-            ))}
-          </div>
+          <Button variant="primary" onClick={onConfirm} disabled={busy} icon={<ArrowRight className="h-4 w-4" />}>
+            Choose seed channels
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- describe step
+
+/** Step 0: the name and the description, then the interview or "Skip, I'll write the brief myself". */
+export function DescribeStep({
+  name,
+  description,
+  busy,
+  error,
+  onName,
+  onDescription,
+  onStart,
+  onSkip,
+}: {
+  name: string;
+  description: string;
+  busy: boolean;
+  error: string | null;
+  onName: (name: string) => void;
+  onDescription: (description: string) => void;
+  onStart: () => void;
+  onSkip: () => void;
+}) {
+  const incomplete = description.trim().length < 10 || name.trim().length < 2;
+  return (
+    <Card>
+      <CardHeader title="What bubble do you want to follow?" subtitle="One or two sentences is enough — the planner turns it into a brief." />
+      <div className="space-y-4 p-5">
+        <Field label="Project name" required info={SETTINGS_INFO.name}>
+          <Input value={name} onChange={(e) => onName(e.target.value)} placeholder="e.g. German fintech scene" />
+        </Field>
+        <Field label="Describe the bubble" required info={SETTINGS_INFO.description}>
+          <Textarea
+            value={description}
+            onChange={(e) => onDescription(e.target.value)}
+            placeholder="e.g. German-speaking Telegram channels about payments, fintech regulation and banking APIs. I care about product launches, funding and regulatory decisions — not hiring posts or memes."
+          />
+        </Field>
+        {error ? <Callout tone="bad">{error}</Callout> : null}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="primary" onClick={onStart} loading={busy} disabled={incomplete} icon={<Sparkles className="h-4 w-4" />}>
+            Generate the interview
+          </Button>
+          <Button onClick={onSkip} disabled={incomplete || busy}>
+            Skip, I'll write the brief myself
+          </Button>
         </div>
       </div>
     </Card>

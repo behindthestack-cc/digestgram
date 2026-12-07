@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { AnsweredRounds, InterviewSummaryView, LookupPanel, OpenRound, RoundFailure } from '../src/client/Interview.js';
+import { AnsweredRounds, DescribeStep, LookupPanel, OpenRound, RoundFailure } from '../src/client/Interview.js';
 import { initialDraft, setOwnAnswer, doesntMatter, recordRound } from '../src/shared/interviewAnswers.js';
-import type { InterviewSummary, LookupResult, RoundQuestion } from '../src/shared/planner.js';
+import type { LookupResult, RoundQuestion } from '../src/shared/planner.js';
 
 const noop = () => {};
 
@@ -143,32 +143,21 @@ describe('answered rounds', () => {
   });
 });
 
-describe('the interview summary', () => {
-  const SUMMARY: InterviewSummary = {
-    language: 'de',
-    topicStatement: 'Fintech-Nachrichten aus dem DACH-Raum.',
-    coverage: ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
-    sections: ['Zahlungen', 'Regulierung', 'Finanzierung'],
-    filterRules: ['Drop posts that advertise courses'],
-    sourceNote: 'Meist Branchenkanäle.',
-    keywords: ['fintech', 'zahlungen'],
-  };
-  const render = (builtWithoutPlanner: boolean) =>
-    renderToStaticMarkup(<InterviewSummaryView summary={SUMMARY} builtWithoutPlanner={builtWithoutPlanner} />);
-  it('shows every field read-only, all coverage topics included', () => {
-    const html = render(false);
-    expect(html).toContain('Fintech-Nachrichten aus dem DACH-Raum.');
-    for (const t of ['A', 'B', 'C', 'D', 'E', 'F', 'G']) expect(html).toContain(`>${t}<`);
-    expect(html).toContain('Regulierung');
-    expect(html).toContain('Drop posts that advertise courses');
-    expect(html).toContain('Meist Branchenkanäle.');
-    expect(html).toContain('German');
-    expect(html).toContain('zahlungen');
-    expect(html).not.toContain('<textarea');
-    expect(html).not.toContain('<input');
-    expect(html).not.toContain('Built without the planner');
-  });
-  it('flags a summary built without the planner', () => {
-    expect(render(true)).toContain('Built without the planner');
+describe('the describe step', () => {
+  it('offers "Skip, I\'ll write the brief myself" next to the interview', () => {
+    const html = renderToStaticMarkup(
+      <DescribeStep
+        name="Fintech"
+        description="German channels about payments."
+        busy={false}
+        error={null}
+        onName={noop}
+        onDescription={noop}
+        onStart={noop}
+        onSkip={noop}
+      />,
+    );
+    expect(html).toContain('Generate the interview');
+    expect(html).toContain('Skip, I&#x27;ll write the brief myself');
   });
 });

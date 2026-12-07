@@ -2,7 +2,7 @@ import type { ProjectBrief } from '../shared/types';
 import { briefFilterRules } from '../shared/brief';
 import { InlineList, SectionTitle } from './ui';
 
-/** The Project page's read view of a brief: the fields the editor edits, plus keywords. */
+/** The Project page's read view of a brief: the fields the editor edits (topic statement, coverage, sections, filter rules, source note and keywords). */
 export function BriefView({ brief }: { brief: ProjectBrief }) {
   const filterRules = briefFilterRules(brief);
   const coverage = brief.coverage ?? [];

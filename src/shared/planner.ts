@@ -69,6 +69,8 @@ export interface RoundRequest {
   rounds: RoundRecord[];
   action: RoundAction;
   correction?: string;
+  /** With `correct`: the summary as the user has edited it. The correction starts from it. */
+  summary?: InterviewSummary;
 }
 
 /** The interview summary: the brief as it will be stored. */

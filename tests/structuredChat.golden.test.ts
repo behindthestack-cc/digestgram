@@ -146,6 +146,53 @@ suite(
     }),
 );
 
+// A non-English description: the request tells the planner to phrase the language question in it.
+const spanishLookup = { ...roundLookup, factSheet: 'Canales de noticias sobre inteligencia artificial.', channels: [{ ...roundLookup.channels[0]!, excerpts: ['Hoy se lanzó un nuevo modelo de lenguaje para el mercado.'] }] };
+suite(
+  'round-localized',
+  matrix({
+    valid: JSON.stringify({
+      questions: [{ ...roundQuestion('lang', 'settings.language', 'es'), question: '¿En qué idioma debe escribirse el resumen?', kind: 'choice' }, roundQuestion('cov', 'brief.coverage', 'modelos; investigación')],
+    }),
+    schemaBreak: JSON.stringify({ questions: [{ id: 'depth', question: '¿Cuán profundo?', recommended: '1', target: 'settings.depth' }] }),
+  }).filter((c) => ['valid-json', 'schema-break'].includes(c.name)),
+  () => interview.runInterviewRound({ description: 'Canales de noticias sobre inteligencia artificial y aprendizaje automático', lookup: spanishLookup, rounds: [], action: 'next' }),
+);
+
+// A correction sent with the user's edited summary starts from it.
+suite(
+  'summary-correction',
+  matrix({
+    valid: JSON.stringify({
+      language: 'en',
+      topicStatement: 'My edited statement.',
+      coverage: ['Chips', 'Models'],
+      sections: ['Chips', 'Models', 'Outlook'],
+      filterRules: ['Drop posts that are advertising.'],
+      sourceNote: 'My note.',
+      keywords: ['ai news'],
+    }),
+    schemaBreak: JSON.stringify({ language: 'klingon' }),
+  }).filter((c) => ['valid-json', 'schema-break'].includes(c.name)),
+  () =>
+    interview.runInterviewRound({
+      description: roundDescription,
+      lookup: roundLookup,
+      rounds: [],
+      action: 'correct',
+      correction: 'Add models.',
+      summary: {
+        language: 'en',
+        topicStatement: 'My edited statement.',
+        coverage: ['Chips'],
+        sections: ['Chips', 'Models', 'Outlook'],
+        filterRules: ['Drop posts that are advertising.'],
+        sourceNote: 'My note.',
+        keywords: ['ai news'],
+      },
+    }),
+);
+
 // The follow-up paths (#52): an unclear own language answer and an over-long coverage lead the next round.
 suite(
   'round-followup',
@@ -174,10 +221,7 @@ suite(
 // The summary's fallback: the planner breaks, the summary is built from the answers (all coverage kept).
 suite(
   'summary-fallback',
-  matrix({
-    valid: JSON.stringify({ language: 'klingon', topicStatement: '', sections: [] }),
-    schemaBreak: JSON.stringify({ language: 'klingon', topicStatement: '', sections: [] }),
-  }),
+  matrix({ valid: '', schemaBreak: JSON.stringify({ language: 'klingon', topicStatement: '', sections: [] }) }).filter((c) => ['schema-break', 'http-400'].includes(c.name)),
   () =>
     interview.runInterviewRound({
       description: roundDescription,

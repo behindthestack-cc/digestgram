@@ -345,4 +345,125 @@ describe('POST /api/planner/round', () => {
     expect(second.questions[0].question).toMatch(/I read this as/);
     expect(chatMock).not.toHaveBeenCalled();
   });
+
+  // ---------------------------------------------------------------- review fixes (#51, #52, #50)
+  const dm = (round: number, x: ReturnType<typeof q>) => ({
+    questions: [x],
+    answers: [{ questionId: x.id, question: x.question, answer: '', round, how: 'doesnt_matter', target: x.target }],
+    note: '',
+  });
+
+  it('a summary built without the planner counts Doesn\'t matter as the recommendation, for every target', async () => {
+    chatMock.mockResolvedValue(reply('nope'));
+    const rounds = [dm(1, q('cov', 'brief.coverage', { recommended: 'модели\nчипы' })), dm(2, q('f', 'brief.filterRules', { recommended: 'реклама' }))];
+    const body = (await post({ description, lookup, rounds, action: 'good_enough' })).json();
+    expect(body.builtWithoutPlanner).toBe(true);
+    expect(body.summary.coverage).toEqual(['модели', 'чипы']);
+    expect(body.summary.filterRules).toEqual(['реклама']);
+  });
+
+  it('coverage answered after the pick-and-rank answer is kept; multi answers and filter rules split alike', async () => {
+    chatMock.mockResolvedValue(reply('nope'));
+    const pick = { questions: [], answers: [{ questionId: 'coverage_pick', question: 'p', answer: 'a\nb\nc', round: 2, how: 'own', target: 'brief.coverage' }], note: '' };
+    const early = own(1, q('cov', 'brief.coverage'), 'x\ny\nz\nw\nv\nu');
+    const late = own(3, q('more', 'brief.coverage'), 'd; e');
+    const rules = own(3, q('f', 'brief.filterRules'), 'ads; memes\njobs');
+    const body = (await post({ description, lookup, rounds: [early, pick, { ...late, answers: [...late.answers, ...rules.answers] }], action: 'good_enough' })).json();
+    expect(body.summary.coverage).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(body.summary.filterRules).toEqual(['ads', 'memes', 'jobs']);
+  });
+
+  it('a summary built without the planner reports what the calls cost', async () => {
+    chatMock.mockResolvedValue(reply('nope', 0.02));
+    const rounds = [answered(1, [q('cov', 'brief.coverage')])];
+    const body = (await post({ description, lookup, rounds, action: 'good_enough' })).json();
+    expect(body.builtWithoutPlanner).toBe(true);
+    expect(body.costUsd).toBeCloseTo(0.04);
+  });
+
+  it('round 1 and follow-up rounds are phrased by the planner, in the language of the description', async () => {
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('lang', 'settings.language', { question: 'На каком языке писать дайджест?', kind: 'choice' }), q('x', 'brief.sections')])));
+    await next();
+    expect(systemOf(0)).toMatch(/Round 1 opens with the digest language question/);
+
+    chatMock.mockReset();
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('language_confirm', 'settings.language', { question: 'Я понял это как испанский, верно?', kind: 'text', recommended: 'xx' }), q('x', 'brief.sections')])));
+    const body = (await next([own(1, langQ, 'klingon')])).json();
+    expect(systemOf(0)).toMatch(/mustOpenWith/);
+    expect(userOf(0)).toContain('"mustOpenWith"');
+    // The planner's wording is taken, the server's structure stays.
+    expect(body.questions[0]).toMatchObject({ id: 'language_confirm', question: 'Я понял это как испанский, верно?', kind: 'choice', recommended: 'ru' });
+    expect(body.questions[0].options).toContain('es');
+  });
+
+  it('repair requests carry the description and the reason the answer was rejected', async () => {
+    chatMock.mockResolvedValueOnce(reply('nope')).mockResolvedValueOnce(reply(roundJson([q('c', 'brief.coverage')])));
+    await next();
+    const r1 = chatMock.mock.calls[1]![0].user as string;
+    expect(r1).toContain(description);
+    expect(r1).toContain('Your previous answer was rejected:');
+
+    chatMock.mockReset();
+    chatMock.mockResolvedValueOnce(reply('nope')).mockResolvedValueOnce(reply(summaryJson()));
+    await post({ description, lookup, rounds: [], action: 'good_enough' });
+    const r2 = chatMock.mock.calls[1]![0].user as string;
+    expect(r2).toContain(description);
+    expect(r2).toContain('Your previous answer was rejected:');
+  });
+
+  it('a question without a recommended answer is repaired, not accepted', async () => {
+    const bad = JSON.stringify({ questions: [{ id: 'c', question: 'C?', kind: 'text', target: 'brief.coverage' }] });
+    chatMock.mockResolvedValueOnce(reply(bad)).mockResolvedValueOnce(reply(roundJson([q('c', 'brief.coverage')])));
+    expect((await next()).statusCode).toBe(200);
+    expect(chatMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('the summary prompt explains the correction and says filter rules, not exclusions', async () => {
+    chatMock.mockResolvedValueOnce(reply(summaryJson()));
+    await post({ description, lookup, rounds: [], action: 'correct', correction: 'Только чипы' });
+    expect(systemOf(0)).toMatch(/"correction"[^\n]*Not quite[^\n]*Follow it over the answers/);
+    expect(systemOf(0)).not.toMatch(/exclusion/i);
+  });
+
+  const edited = {
+    language: 'ru',
+    topicStatement: 'Моя правка.',
+    coverage: ['Чипы'],
+    sections: ['Один', 'Два', 'Три'],
+    filterRules: ['Исключать посты с рекламой.'],
+    sourceNote: 'Примечание.',
+    keywords: ['ai'],
+  };
+
+  it('a correction starts from the edited summary it is sent, and an untouched edited field survives', async () => {
+    chatMock.mockResolvedValueOnce(reply(summaryJson({ ...edited, coverage: ['Чипы', 'Модели'] })));
+    const res = await post({ description, lookup, rounds: [], action: 'correct', correction: 'Добавь модели', summary: edited });
+    expect(res.statusCode).toBe(200);
+    expect(userOf(0)).toContain('"currentSummary"');
+    expect(userOf(0)).toContain('Моя правка.');
+    expect(systemOf(0)).toMatch(/currentSummary[^\n]*change only what the correction touches/i);
+    expect(res.json().summary).toMatchObject({ topicStatement: 'Моя правка.', coverage: ['Чипы', 'Модели'] });
+  });
+
+  it('without a current summary the correction behaves as before', async () => {
+    chatMock.mockResolvedValueOnce(reply(summaryJson()));
+    await post({ description, lookup, rounds: [], action: 'correct', correction: 'Только чипы' });
+    expect(userOf(0)).not.toContain('currentSummary');
+  });
+
+  it('a current summary that breaks the summary schema is a 400; a failing planner keeps the edited summary', async () => {
+    const bad = await post({ description, lookup, rounds: [], action: 'correct', correction: 'x', summary: { ...edited, sections: ['Один'] } });
+    expect(bad.statusCode).toBe(400);
+    chatMock.mockResolvedValue(reply('nope'));
+    const body = (await post({ description, lookup, rounds: [], action: 'correct', correction: 'x', summary: edited })).json();
+    expect(body.builtWithoutPlanner).toBe(true);
+    expect(body.summary).toEqual(edited);
+  });
+
+  it('a Russian description gets its language question from the planner in Russian, kept as the first question', async () => {
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('lang', 'settings.language', { question: 'На каком языке писать дайджест?', kind: 'choice', recommended: 'ru' }), q('x', 'brief.sections')])));
+    const body = (await next()).json();
+    expect(body.questions[0].question).toBe('На каком языке писать дайджест?');
+    expect(body.questions[0]).toMatchObject({ target: 'settings.language', recommended: 'ru' });
+  });
 });
