@@ -139,14 +139,14 @@ describe('name matching', () => {
 
 const TIME_SPANS: Record<string, { yes: string[]; no: string[] }> = {
   en: { yes: ['last week', 'past 3 days', 'today', '48 hours'], no: ['the government announced prices'] },
-  ru: { yes: ['за последние 3 дня', 'сегодня', 'вчера', 'на этой неделе', 'последние дни', '7 дней', 'за последнюю неделю', 'за последний месяц', 'за последние 5 лет'], no: ['правительство объявило цены', '2 части', 'в 3 частях', 'последние части', 'последний годовой отчёт', 'последняя годовщина', 'последний дневной выпуск'] },
-  uk: { yes: ['за останні дні', 'останні тижні', 'сьогодні', 'вчора', 'цього тижня', '7 днів', 'за останній тиждень', 'за останній місяць', 'за останню добу'], no: ['уряд оголосив ціни'] },
+  ru: { yes: ['за последние 3 дня', 'сегодня', 'вчера', 'на этой неделе', 'последние дни', '7 дней', 'за последнюю неделю', 'за последний месяц', 'за последние 5 лет'], no: ['правительство объявило цены', '2 части', 'в 3 частях', 'последние части', 'последний годовой отчёт', 'последняя годовщина', 'последний дневной выпуск', 'последний летний сезон'] },
+  uk: { yes: ['за останні дні', 'останні тижні', 'сьогодні', 'вчора', 'цього тижня', '7 днів', 'за останній тиждень', 'за останній місяць', 'за останню добу', 'останні 2 доби'], no: ['уряд оголосив ціни', 'остання добірка новин', 'останні добрі новини'] },
   es: { yes: ['últimos 7 días', 'últimas semanas', 'la última semana', 'hoy', 'ayer', 'la semana pasada', 'el mes pasado', 'último mes'], no: ['el gobierno anunció precios'] },
   de: { yes: ['letzte Woche', 'in den letzten 3 Tagen', 'heute', 'gestern'], no: ['die Regierung kündigte Preise an'] },
   fr: { yes: ['dernières heures', 'les 3 derniers jours', "aujourd'hui", 'hier', 'la semaine dernière', 'le mois dernier', 'dernière année'], no: ['le gouvernement a annoncé des prix'] },
   it: { yes: ['ultime ore', 'ultimi 7 giorni', 'oggi', 'ieri', 'la settimana scorsa', 'nell\'ultima settimana', 'ultimo mese'], no: ['il governo ha annunciato i prezzi'] },
   pt: { yes: ['últimas horas', 'últimos 7 dias', 'hoje', 'ontem', 'a semana passada', 'o mês passado', 'último mês'], no: ['o governo anunciou preços'] },
-  pl: { yes: ['dziś', 'dzisiaj', 'wczoraj', 'ostatnie 3 dni', 'ostatnich tygodni', 'w ostatnim tygodniu', 'ostatniej doby', 'ostatniej godzinie', 'ostatnim roku'], no: ['rząd ogłosił ceny'] },
+  pl: { yes: ['dziś', 'dzisiaj', 'wczoraj', 'ostatnie 3 dni', 'ostatnich tygodni', 'w ostatnim tygodniu', 'ostatniej doby', 'ostatniej godzinie', 'ostatnim roku', 'ostatnia doba', 'przez ostatnią dobę'], no: ['rząd ogłosił ceny'] },
   nl: { yes: ['afgelopen week', 'laatste 3 dagen', 'vandaag', 'gisteren'], no: ['de regering kondigde prijzen aan'] },
   tr: { yes: ['son 3 gün', 'bugün', 'dün', 'bu hafta'], no: ['hükümet fiyatları açıkladı'] },
 };
