@@ -20,6 +20,8 @@ Everything else is there to give those two models a realistic workload: the Tele
 
 Heads up: this was vibe-coded in one sitting, and MiniMax M4 wrote the code too. So the model was tested twice, as the coding agent that built the app and as the model running inside it. There was no spec, no design review and no collaboration, just under an hour of coding and about $5 in API tokens for everything, test runs included. The figures under Reasoning models and Cost are real measurements from that session. It works, but treat it as a prototype.
 
+Update: after that session, the code was refactored with Claude (Claude Code).
+
 ## Screenshots
 
 ![Projects](docs/screenshots/projects.jpg)
