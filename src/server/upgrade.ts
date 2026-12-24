@@ -106,8 +106,14 @@ function refuseLostVersion(file: string, d: DatabaseSync): void {
   throw new DatabaseRefusal(
     `The database at ${file} has the tables of Digestgram 0.4.0 or newer but no version number, as after restoring it from ` +
       'the output of .dump in sqlite3. Copy the original with .backup instead. If the original is gone, open this one in an ' +
-      'SQLite tool and set the version that it had; for Digestgram 0.4.0 run "PRAGMA user_version = 1". The database was not changed.',
+      `SQLite tool and run "PRAGMA user_version = ${versionOfShape(d)}". The database was not changed.`,
   );
+}
+
+/** The version that the tables of a database have, for one that lost its number. */
+function versionOfShape(d: DatabaseSync): number {
+  // Version 2 added the number of comments of a post.
+  return d.prepare("SELECT 1 FROM pragma_table_info('collection_posts') WHERE name = 'comments'").get() ? 2 : 1;
 }
 
 /** The low byte of an SQLite result code is its kind: 5 busy, 6 locked, 26 not a database. */

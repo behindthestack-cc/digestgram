@@ -1,5 +1,6 @@
 // Collections: their channels, edges, posts and snapshot.
 
+import type { PostCounts } from '../../shared/postCounts.js';
 import type { ChannelRecord, ChannelStats, Id } from '../../shared/types.js';
 import { parseCollectionSnapshot, type CollectionSnapshot } from '../snapshot.js';
 import { getDb, json, type Row } from '../sqlite.js';
@@ -82,7 +83,8 @@ export function listEdges(collectionId: Id): { from: string; to: string }[] {
   return rows.map((r) => ({ from: r.from_tg_id as string, to: r.to_tg_id as string }));
 }
 
-export interface NewPost {
+/** A post as it was read. Its numbers are absent when Telegram didn't say. */
+export interface NewPost extends Partial<PostCounts> {
   channelTgId: string;
   msgId: number;
   date: number;
@@ -99,8 +101,8 @@ export function insertPosts(collectionId: Id, posts: NewPost[]): void {
   if (posts.length === 0) return;
   const stmt = getDb().prepare(
     `INSERT INTO collection_posts
-      (collection_id, channel_tg_id, msg_id, date, text, views, forwards, is_forward, has_media, links_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (collection_id, channel_tg_id, msg_id, date, text, views, forwards, is_forward, has_media, links_json, comments, reactions_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(collection_id, channel_tg_id, msg_id) DO NOTHING`,
   );
   inTransaction(() => {
@@ -116,6 +118,8 @@ export function insertPosts(collectionId: Id, posts: NewPost[]): void {
         p.isForward ? 1 : 0,
         p.hasMedia ? 1 : 0,
         JSON.stringify(p.links),
+        p.comments === undefined || p.comments === 'unknown' ? null : p.comments,
+        p.reactions === undefined || p.reactions === 'unknown' ? null : JSON.stringify(p.reactions),
       );
     }
   });
