@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
 import type { ColumnSuggestion, QuestionEstimate, QuestionFormData } from '../src/shared/questionForm.js';
+import { wholeWords } from './helpers/wholeWords.js';
 
 /**
  * The form of a question (#107): what it starts from, what it costs before it starts and the
@@ -131,7 +132,7 @@ beforeAll(async () => {
       .filter((p) => createHash('sha256').update(p.text).digest()[0]! % 5 !== 0)
       .map((p) => ({
         post: p.post,
-        quote: p.text.slice(0, 160),
+        quote: wholeWords(p.text, 0, 160),
         translation: SCRIPTS.russian.repeat(2).slice(0, Math.min(160, p.text.length)),
         values: Object.fromEntries(req.columns.map((c) => [c.name, c.values?.[0] ?? `Совет старой гавани ${p.post >> 1}`])),
       }));

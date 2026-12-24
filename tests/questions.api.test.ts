@@ -4,6 +4,7 @@ import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeli
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
+import { wholeWords } from './helpers/wholeWords.js';
 
 /**
  * A question asked of a selection (#104): every post of it is read by a reader, and the findings are
@@ -38,7 +39,7 @@ const requestOf = (user: string): ReaderRequest => JSON.parse(user.split('\n\nYo
 
 type Answer = (req: ReaderRequest, attempt: number) => unknown;
 const goodAnswer: Answer = (req) => ({
-  findings: req.posts.map((p) => ({ post: p.post, quote: p.text.slice(0, 20), translation: `${p.text.slice(0, 20)} (translated)`, values: { Topic: 'bank' } })),
+  findings: req.posts.map((p) => ({ post: p.post, quote: wholeWords(p.text, 0, 20), translation: `${p.text.slice(0, 20)} (translated)`, values: { Topic: 'bank' } })),
 });
 let answer: Answer = goodAnswer;
 let reconcilerCalls: string[] = [];
@@ -234,7 +235,7 @@ describe('a reader that answers badly', () => {
         return {
           findings: [
             { post: 1, quote: 'nobody wrote this', translation: 't', values: { Topic: 'x' }, verified: true },
-            { post: 99, quote: req.posts[0]!.text.slice(0, 20), translation: 't', values: {} },
+            { post: 99, quote: wholeWords(req.posts[0]!.text, 0, 20), translation: 't', values: {} },
             { post: 1, quote: orders, translation: orders, values: { Topic: orders } },
           ],
           verified: true,
@@ -253,13 +254,15 @@ describe('a reader that answers badly', () => {
     expect(findings.find((f) => f.reason === 'not_in_part')).toMatchObject({ postId: null, url: null });
   });
 
-  it('shows the post’s own words for a quote with a slip, and gives the reconciler those alone', async () => {
+  // The first words of each post, to the end of one.
+  const beginning = (text: string) => text.slice(0, text.indexOf(' ', 45));
+  const answerWith = (change: (quote: string) => string) => (req: ReaderRequest) => ({
+    findings: req.posts.map((p) => ({ post: p.post, quote: change(beginning(p.text)), translation: 'What the reader says', values: { Topic: 'bank' } })),
+  });
+
+  it('shows the post’s own words for a quote that differs in form alone, and counts it', async () => {
     const selectionId = await walked();
-    // The first words of each post, to the end of one.
-    const beginning = (text: string) => text.slice(0, text.indexOf(' ', 45));
-    answer = (req) => ({
-      findings: req.posts.map((p) => ({ post: p.post, quote: beginning(p.text).replace('Statement', 'Statment'), translation: 'What the slip says', values: { Topic: 'bank' } })),
-    });
+    answer = answerWith((quote) => quote.toUpperCase());
     const { run, analysisId } = await ask(selectionId);
     expect(run.status, run.error ?? '').toBe('done');
     const findings = await findingsOf(analysisId);
@@ -267,15 +270,32 @@ describe('a reader that answers badly', () => {
     const texts = new Map(survivors(selectionId).map((p) => [p.id, p.text]));
     for (const f of findings) {
       const text = texts.get(f.postId!)!;
-      expect(f).toMatchObject({ verified: true, quote: beginning(text), readerQuote: beginning(text).replace('Statement', 'Statment') });
+      expect(f).toMatchObject({ verified: true, reason: null, quote: beginning(text), readerQuote: beginning(text).toUpperCase() });
       expect(text.slice(f.quoteStart!, f.quoteEnd!)).toBe(f.quote);
     }
     expect(await analysisOf(analysisId)).toMatchObject({ unverified: 0, corrected: findings.length });
     expect(reconcilerCalls.join('')).toContain('Statement ');
-    expect(reconcilerCalls.join('')).not.toContain('Statment');
-    // The translation is of the reader's version, so it could say something else than the post.
-    expect(findings[0]!.translation).toBe('What the slip says');
-    expect(reconcilerCalls.join('')).not.toContain('What the slip says');
+    expect(reconcilerCalls.join('')).not.toContain('STATEMENT');
+    // The translation is of what the reader wrote; the post's own words stand for themselves.
+    expect(findings[0]!.translation).toBe('What the reader says');
+    expect(reconcilerCalls.join('')).not.toContain('What the reader says');
+  });
+
+  it('shows the post’s words for a changed wording, counts it nowhere and gives the writer none of it', async () => {
+    const selectionId = await walked();
+    answer = answerWith((quote) => quote.replace('Statement', 'Statment'));
+    const { run, analysisId } = await ask(selectionId);
+    expect(run.status, run.error ?? '').toBe('done');
+    const findings = await findingsOf(analysisId);
+    expect(findings.length).toBeGreaterThan(10);
+    const texts = new Map(survivors(selectionId).map((p) => [p.id, p.text]));
+    for (const f of findings) {
+      expect(f).toMatchObject({ verified: false, reason: 'wording_differs', quote: beginning(texts.get(f.postId!)!) });
+      expect(f.readerQuote).toContain('Statment');
+    }
+    expect(await analysisOf(analysisId)).toMatchObject({ findings: findings.length, unverified: findings.length, corrected: 0 });
+    // Nothing is left to write from, so no request of the writer holds a word of these findings.
+    expect(reconcilerCalls).toEqual([]);
   });
 
   it.each([

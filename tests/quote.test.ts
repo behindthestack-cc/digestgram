@@ -3,7 +3,7 @@ import { findQuote } from '../src/server/readers/quote.js';
 
 /**
  * The check of a quote (#104): it is in the stored text or it isn't, with the agreed normalisation
- * and nothing else. Compared with a second, plain and slow implementation written another way.
+ * and nothing else, between whole words and numbers (#127). Compared with a second, plain and slow implementation written another way.
  */
 
 const INVISIBLE = ['\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\u061C', '\u202B', '\u202C', '\u2067', '\u2069', '\u00AD', '\uFEFF', '\uFE0F', '\uFE0E', '\u2060', '\u2063', '\u034F'];
@@ -29,6 +29,19 @@ const startsWithMark = (s: string) => /^\p{M}/u.test(strip(s).replace(/^\s+/, ''
 /** How many characters of the canonical form somebody sees: of two parts together as many as of each. */
 const seen = (s: string) => [...canon(s)].filter((c) => c !== ' ').length;
 
+/** A word or a number of these texts goes on over a cut here: letters, digits and marks, or what joins two. */
+function cutsWord(text: string, at: number): boolean {
+  const before = strip(text.slice(0, at));
+  const after = strip(text.slice(at));
+  const word = /[\p{L}\p{M}\p{N}_]/u;
+  const [l2, l1] = ['', '', ...before].slice(-2) as [string, string];
+  const [r1 = '', r2 = ''] = [...after];
+  if (word.test(l1) && word.test(r1)) return true;
+  const joins = (mark: string, a: string, b: string) =>
+    (/['’ʼ-]/.test(mark) && word.test(a) && word.test(b)) || (/[.,:]/.test(mark) && /\p{N}/u.test(a) && /\p{N}/u.test(b));
+  return joins(r1, l1, r2) || joins(l1, l2, r1);
+}
+
 /**
  * Every stretch of whole characters of the text whose canonical form is the quote's. The form is only
  * made of stretches with as many characters as the quote: making it of all took most of the time.
@@ -38,12 +51,13 @@ function slow(text: string, quote: string): boolean {
   const cuts = boundaries(text);
   const seenBefore = [0];
   cuts.slice(1).forEach((to, i) => seenBefore.push(seenBefore[i]! + seen(text.slice(cuts[i], to))));
+  const whole = cuts.map((at) => !cutsWord(text, at));
   for (;;) {
     if (hasWords(wanted)) {
       const length = seen(wanted);
       for (const [i, from] of cuts.entries()) {
         for (const [j, to] of cuts.entries()) {
-          if (to <= from || seenBefore[j]! - seenBefore[i]! !== length) continue;
+          if (to <= from || seenBefore[j]! - seenBefore[i]! !== length || !whole[i] || !whole[j]) continue;
           const part = text.slice(from, to);
           // A mark that follows belongs to the last letter, also when something invisible is between.
           if (canon(part) === wanted && !startsWithMark(part) && !startsWithMark(text.slice(to))) return true;
@@ -108,9 +122,11 @@ function other(quote: string): string {
   return points.join('');
 }
 
-/** A stretch of whole words or characters of the text. */
+/** A stretch of whole words or characters of the text: mostly of whole words, now and then cut anywhere. */
 function stretch(source: string): string {
-  const cuts = boundaries(source);
+  const all = boundaries(source);
+  const whole = all.filter((at) => !cutsWord(source, at));
+  const cuts = random() < 0.8 && whole.length > 1 ? whole : all;
   const from = int(cuts.length - 1);
   const to = from + 1 + int(cuts.length - 1 - from);
   return source.slice(cuts[from]!, cuts[to]!);
@@ -143,7 +159,7 @@ describe('the check of quotes', () => {
       } else no++;
     }
     // Both answers come up often: a check that always says one thing would fail above, this shows the cases do.
-    expect(yes).toBeGreaterThan(1500);
+    expect(yes).toBeGreaterThan(1000);
     expect(no).toBeGreaterThan(500);
   });
 

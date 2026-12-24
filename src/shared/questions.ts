@@ -30,8 +30,11 @@ export interface FieldValue {
   said?: string;
 }
 
-/** Why a finding is unverified: its quote isn't in its post, or its post wasn't in the reader's part. */
-export type UnverifiedReason = 'not_in_post' | 'not_in_part';
+/**
+ * Why a finding is unverified: its quote isn't in its post, its post wasn't in the reader's part, or
+ * the post says nearly the same in other words than the reader wrote, which the finding then shows.
+ */
+export type UnverifiedReason = 'not_in_post' | 'not_in_part' | 'wording_differs';
 
 export type AnalysisState = 'running' | 'finished' | 'incomplete';
 
@@ -49,7 +52,7 @@ export interface QuestionSummary {
   postsRead: number;
   findings: number;
   unverified: number;
-  /** How many findings show the post's words for a quote with a slip in it. */
+  /** How many verified findings show the post's words for a quote that differed from them in form. */
   corrected: number;
   postsWithFindings: number;
 }
@@ -90,7 +93,7 @@ export interface FindingView {
   /** Null when the reader named a post that wasn't in its part: then there is no channel, date or link. */
   postId: number | null;
   quote: string;
-  /** What the reader wrote, where `quote` is the post's passage that is close to it; otherwise null. */
+  /** What the reader wrote, where `quote` is the post's passage for it and not word for word the same; otherwise null. */
   readerQuote: string | null;
   quoteStart: number | null;
   quoteEnd: number | null;
