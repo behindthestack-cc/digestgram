@@ -331,7 +331,7 @@ describe('a reader that answers badly', () => {
       const { run, analysisId } = await ask(selectionId);
       const analysis = await analysisOf(analysisId);
       const [failed] = analysis.parts.filter((p) => p.state === 'failed');
-      expect(failed!.error).toMatch(/longer than the limit/);
+      expect(failed!.error).toMatch(/too long/);
       const bad = readerCalls.filter((c) => requestOf(c.user).posts[0]!.text.startsWith('Statement 0'));
       expect(bad).toHaveLength(2);
       expect(bad[1]!.maxTokens).toBe(bad[0]!.maxTokens! * 2);
