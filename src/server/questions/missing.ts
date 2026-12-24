@@ -12,7 +12,8 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import type { AnalysisView } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
 import { estimateOf, pricesOf } from './estimate.js';
-import { NO_KEY, read, type Work } from './job.js';
+import { NO_KEY, read } from './job.js';
+import type { Work } from './reading.js';
 import { questionParts } from './task.js';
 
 export type StartReadResult = { ok: true; runId: Id } | { ok: false; error: string; status: number };
@@ -105,5 +106,5 @@ export async function readingCost(analysisId: Id): Promise<{ ok: true; costUsd: 
   const { snapshot } = got.missing;
   const prices = await pricesOf({ reader: valueOf(snapshot.models.reader), reconciler: valueOf(snapshot.models.reconciler) });
   const asked = workOf(got.missing).map((w) => w.all.slice(w.from, w.to));
-  return { ok: true, costUsd: estimateOf(snapshot, postsOf(got.view.selectionId), prices, asked).costUsd };
+  return { ok: true, costUsd: estimateOf(snapshot, postsOf(got.view.selectionId), prices, { parts: asked }).costUsd };
 }

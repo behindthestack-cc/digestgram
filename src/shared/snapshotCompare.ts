@@ -42,6 +42,11 @@ function canonical(value: unknown, isSet: boolean): string {
  * it asked of the posts.
  */
 export function compareSnapshots(first: Partial<SelectionSnapshot> | null, second: Partial<SelectionSnapshot> | null): FieldComparison[] {
+  return compareValues(first, second);
+}
+
+/** The same for any two documents whose values have an `origin`, such as two prompts (#111). */
+export function compareValues(first: object | null, second: object | null): FieldComparison[] {
   const a = valuesOf(first ?? {});
   const b = valuesOf(second ?? {});
   const keys = new Set([...a.keys(), ...b.keys()]);
