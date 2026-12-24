@@ -8,7 +8,7 @@ import measurement from '../src/shared/commentMeasurement.json' with { type: 'js
 import type { CommentSetView } from '../src/shared/comments.js';
 import { reactionOf } from '../src/shared/commentNumbers.js';
 
-const asked = { wording: 2, jevModel: 'test/jev' };
+const asked = { wording: 3, jevModel: 'test/jev' };
 const agreement = (agree: number, kappa: number | null = 0.8) => ({ of: 100, agree, kappa });
 const measured = (over: Partial<CommentMeasurement['languages'][string]> = {}): CommentMeasurement => {
   const language = { comments: 100, posts: 1, channels: 1, stance: agreement(90), hostile: agreement(95) };
@@ -20,7 +20,7 @@ const TRIED = 'How well Jev judges comments in Persian was only tried on a small
 describe('the sentence about how far the judgement was tried', () => {
   it('says that it was not measured, for a measurement that didn’t run or was of another wording or model', () => {
     expect(reliabilitySentence(['ru'], { measured: false }, asked)).toBe(NOT);
-    expect(reliabilitySentence(['ru'], measured(), { ...asked, wording: 3 })).toBe(NOT);
+    expect(reliabilitySentence(['ru'], measured(), { ...asked, wording: 4 })).toBe(NOT);
     expect(reliabilitySentence(['ru'], measured(), { ...asked, jevModel: 'another' })).toBe(NOT);
   });
 

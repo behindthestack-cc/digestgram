@@ -48,6 +48,7 @@ describe('the report of the measurement of comments', () => {
     expect(report).toContain('| Russian | 25 of 30 | 83 % (66 to 93 %) | 0.77 |');
     expect(report).toContain('| Persian | 25 of 30 | 83 % (66 to 93 %) | 0.77 |');
     expect(report).toContain('| Persian | 30 of 30 | 100 % (89 to 100 %) | 1.00 |');
+    expect(report).toContain('| all comments | 50 of 60 |');
     // A post with 15 comments gets no share.
     expect(report).toContain('| post 2 (Persian) | 12 of 15 | – | – |');
   });
@@ -60,7 +61,7 @@ describe('the report of the measurement of comments', () => {
 
   it('has a summary for the app', () => {
     const s = JSON.parse(summary);
-    expect(s).toMatchObject({ measured: true, wording: 2, comments: 60, posts: 3 });
+    expect(s).toMatchObject({ measured: true, wording: 3, comments: 60, posts: 3 });
     expect(s.languages.ru).toMatchObject({ comments: 30, posts: 1, channels: 1, stance: { of: 30, agree: 25 }, hostile: { of: 30, agree: 30, kappa: 1 } });
     expect(s.languages.ru.stance.kappa).toBeCloseTo(0.769, 2);
   });

@@ -45,4 +45,14 @@ describe('the numbers of the report', () => {
     expect(report).toContain('| post 1 (Russian) | 2 of 4 |');
     expect(report).toContain('| post 2 (Russian) | 2 of 4 |');
   });
+
+  it('says first how often both took a side, and shows what a limit for Jev’s confidence leaves', () => {
+    const report = renderReport(stored);
+    // Both say support or oppose about five: three times the same, twice the opposite.
+    expect(report.split('\n## ')[0]).toContain('Of 8 comments with a stance from both, both took a side (support or oppose) on 5: the same side on 3, opposite sides on 2.');
+    expect(report).toContain('| 0 | 8 | 4 of 8 | 6 | 3 | 2 |');
+    expect(report).toContain('| 0.5 | 6 | 3 of 6 | 5 | 3 | 1 |');
+    expect(report).toContain('| 0.6 | 5 | 3 of 5 | 5 | 3 | 1 |');
+    expect(report).toContain('| 0.9 | 2 | 2 of 2 | 2 | 2 | 0 |');
+  });
 });

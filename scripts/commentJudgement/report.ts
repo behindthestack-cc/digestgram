@@ -112,6 +112,36 @@ function whoSaidWhat(pairs: Pair[], choices: readonly string[]): string {
   ].join('\n');
 }
 
+/** A side on the post: what "mixed" and "unrelated" are not. */
+const takesSide = (stance: string) => stance === 'support' || stance === 'oppose';
+
+function sides(pairs: Pair[]) {
+  const both = pairs.filter(([a, b]) => takesSide(a) && takesSide(b));
+  const same = both.filter(([a, b]) => a === b).length;
+  return { both: both.length, same, opposite: both.length - same };
+}
+
+const CONFIDENCE_LIMITS = [0, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
+
+/** What is left when only the stances count that Jev gave with at least this confidence. */
+function byConfidence(stored: Stored): string {
+  const rows = CONFIDENCE_LIMITS.map((limit) => {
+    const pairs = pairsOf(stored, stored.comments.filter((c) => limit === 0 || (stored.jev[keyOf(c)]?.confidence ?? -1) >= limit), 'stance');
+    const { same, opposite } = sides(pairs);
+    const agreed = pairs.filter(([a, b]) => a === b).length;
+    return `| ${limit} | ${pairs.length} | ${share(agreed, pairs.length)} | ${pairs.filter(([jev]) => takesSide(jev)).length} | ${same} | ${opposite} |`;
+  });
+  return [
+    '## Stance by Jev’s confidence',
+    'Jev says how confident it is of a stance. Each row counts only the comments where that was at least the limit.',
+    [
+      '| Jev’s confidence at least | comments left | the same stance | Jev takes a side | both take a side: the same | opposite |',
+      '|---|---|---|---|---|---|',
+      ...rows,
+    ].join('\n'),
+  ].join('\n\n');
+}
+
 export function renderReport(stored: Stored): string {
   const { comments, posts, languages: by } = summaryOf(stored);
   const channels = Object.values(by).reduce((n, l) => n + l.channels, 0);
@@ -124,7 +154,7 @@ export function renderReport(stored: Stored): string {
     const title = question === 'stance' ? 'Stance towards the post' : 'Hostile or hateful';
     return [
       `## ${title}`,
-      [head('Language'), ...names.map((l) => row(languageName(l), pairsOf(stored, all.filter((c) => c.lang === l), question)))].join('\n'),
+      [head('Language'), ...names.map((l) => row(languageName(l), pairsOf(stored, all.filter((c) => c.lang === l), question))), row('all comments', pairsOf(stored, all, question))].join('\n'),
       [head('Post'), ...stored.posts.map((p) => row(`post ${p.post} (${languageName(p.lang)})`, pairsOf(stored, all.filter((c) => c.post === p.post), question)))].join('\n'),
       ...names.map((l) => `Who said what, ${languageName(l)}:\n\n${whoSaidWhat(pairsOf(stored, all.filter((c) => c.lang === l), question), question === 'stance' ? STANCES : HOSTILE)}`),
     ].join('\n\n');
@@ -148,12 +178,15 @@ export function renderReport(stored: Stored): string {
     ].join('\n'),
   ].join('\n\n');
 
+  const stances = pairsOf(stored, all, 'stance');
+  const direction = sides(stances);
   const intro = [
     `**This rests on ${comments} comments under ${several(posts, 'post')} of ${several(channels, 'channel')}, one topic each.** It can show whether the judging works at all on such comments. It says nothing about a language.`,
+    `**The side a comment takes is the weak point to look at.** Of ${stances.length} comments with a stance from both, both took a side (support or oppose) on ${direction.both}: the same side on ${direction.same}, opposite sides on ${direction.opposite}.`,
     `Jev (\`${stored.jevModel}\`, wording ${stored.wording} of the questions) and a strong model (\`${stored.judgeModel}\`) judged the same comments. Neither is the truth: the numbers say how often they agree, not which one is right. Jev counts a comment as hostile from a probability of ${stored.hostileFrom}.`,
     'Kappa is the agreement beyond chance: 1 when the two always say the same, 0 when they agree no more often than two judges who choose at random, each as often as these do; under 0.4 is weak.',
     ...(without ? [`${without} of the ${all.length} comments of the sample are not counted: without words, or one of the two models gave no usable answer.`] : []),
   ];
 
-  return `${[...intro, ...questions, differences].join('\n\n')}\n`;
+  return `${[...intro, ...questions, byConfidence(stored), differences].join('\n\n')}\n`;
 }
