@@ -13,7 +13,17 @@ export interface AddedField {
   why: string;
 }
 
-export const ADDED_FIELDS: AddedField[] = [];
+export const ADDED_FIELDS: AddedField[] = [
+  { answers: '/api/runs', at: 'runs[].collectionId', why: 'a run says what it made (#83)' },
+  { answers: '/api/runs', at: 'runs[].selectionId', why: 'a run says what it made (#83)' },
+  { answers: '/api/runs', at: 'runs[].analysisId', why: 'a run says what it made (#83)' },
+  { answers: '/api/projects/:id', at: 'runs[].collectionId', why: 'a run says what it made (#83)' },
+  { answers: '/api/projects/:id', at: 'runs[].selectionId', why: 'a run says what it made (#83)' },
+  { answers: '/api/projects/:id', at: 'runs[].analysisId', why: 'a run says what it made (#83)' },
+  { answers: '/api/runs/:id', at: 'run.collectionId', why: 'a run says what it made (#83)' },
+  { answers: '/api/runs/:id', at: 'run.selectionId', why: 'a run says what it made (#83)' },
+  { answers: '/api/runs/:id', at: 'run.analysisId', why: 'a run says what it made (#83)' },
+];
 
 /** Whether an answer, by the url it is recorded under ('GET /api/runs/run_1?x=1'), is one of the entry's. */
 function applies(field: AddedField, url: string): boolean {

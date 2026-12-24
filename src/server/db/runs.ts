@@ -110,6 +110,9 @@ function rowToRunSummary(row: Row): RunSummary {
     error: (row.error as string) ?? null,
     digestId: (row.digest_id as string) ?? null,
     createdAt: row.created_at as string,
+    collectionId: (row.collection_id as string) ?? null,
+    selectionId: (row.selection_id as string) ?? null,
+    analysisId: (row.analysis_id as string) ?? null,
   };
 }
 

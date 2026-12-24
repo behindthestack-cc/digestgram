@@ -304,6 +304,10 @@ export interface RunSummary {
   error: string | null;
   digestId: Id | null;
   createdAt: string;
+  /** What the run made. */
+  collectionId: Id | null;
+  selectionId: Id | null;
+  analysisId: Id | null;
 }
 
 export interface RunEvent {
