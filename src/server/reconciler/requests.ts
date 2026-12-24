@@ -384,7 +384,7 @@ function whoAndSides(findings: Evidence[], underPost: Map<number, number>, sever
     if (voice === null || !several.has(voice)) continue;
     if (!underPost.has(f.postId)) underPost.set(f.postId, underPost.size + 1);
     const post = underPost.get(f.postId)!;
-    voices.set(post, (voices.get(post) ?? new Set()).add(f.comment!.voice));
+    voices.set(post, (voices.get(post) ?? new Set()).add(f.comment!.voice!));
   }
   const saidBy = [...voices].sort(([a], [b]) => a - b).map(([post, of]) => ({ underPost: post, numbers: [...of].sort((a, b) => a - b) }));
   return { ...(Object.keys(sides).length > 0 ? { sides } : {}), ...(saidBy.length > 0 ? { saidBy } : {}) };
