@@ -23,6 +23,7 @@ import { readParts } from '../readers/read.js';
 import { readerPosts } from '../readers/split.js';
 import { countWords } from '../../shared/words.js';
 import { WRITER_MAX_CHANNELS, buildWriterInput, resolveLanguage, sectionIdsOrDefault, writeDigest } from './writer.js';
+import { quotesLine } from './quotes.js';
 import { proofreadDigest } from './proofread.js';
 import { renderDigestHtml, type SourceInfo } from './renderer.js';
 import { INTERRUPTED_MESSAGE, type RunLedger } from './runLedger.js';
@@ -40,7 +41,7 @@ export const READER_TEMPERATURE = 0.1;
  * the writer and the proofreader, and the rules that rank and choose the posts. The snapshot keeps it.
  * Raise it when one of them changes; tests/digestWording.test.ts notices.
  */
-export const DIGEST_WORDING = 2;
+export const DIGEST_WORDING = 3;
 
 /** A criterion of a selection; absent when nobody knows it, and the project's is taken. */
 export interface Criteria {
@@ -118,6 +119,7 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev }: S
     },
     proofreading: recorded(cfg.llm.proofread),
     wording: recorded(DIGEST_WORDING),
+    quotesChecked: recorded(true),
     limits: {
       partChars: recorded(cfg.analysis.partChars),
       partPosts: recorded(DIGEST_PART_POSTS),
@@ -230,6 +232,8 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
     gists: gists.length,
     costUsd: written.usage.costUsd,
   });
+  const quotes = written.quotes && quotesLine(written.quotes);
+  if (quotes) ledger.event('llm', 'info', quotes);
   ledger.checkpoint();
 
   // ---------------------------------------------------------- proofread

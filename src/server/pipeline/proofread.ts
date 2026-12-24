@@ -40,6 +40,23 @@ function guard(original: string, proofread: string): string {
   return proofread;
 }
 
+/** A quote that was checked against its post (#118); it says where its words lie there. */
+const isChecked = (v: Record<string, unknown>): boolean => v.type === 'quote' && v.start !== undefined;
+
+/** The keys of a checked quote that the proofreader isn't shown. */
+const CHECKED_KEYS = new Set(['original', 'language', 'start', 'end']);
+
+/**
+ * The digest as the proofreader gets it: a checked quote as its text and post id alone. What it
+ * answers for the post's own words is dropped by `merge` below, whatever it says.
+ */
+function shown(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(shown);
+  if (!value || typeof value !== 'object') return value;
+  const entries = Object.entries(value).filter(([k]) => !(isChecked(value as Record<string, unknown>) && CHECKED_KEYS.has(k)));
+  return Object.fromEntries(entries.map(([k, v]) => [k, shown(v)]));
+}
+
 function merge(original: unknown, proofread: unknown, key?: string): unknown {
   if (typeof original === 'string') {
     if (key !== undefined && KEPT_KEYS.has(key)) return original;
@@ -53,7 +70,10 @@ function merge(original: unknown, proofread: unknown, key?: string): unknown {
   }
   if (original && typeof original === 'object') {
     const returned = proofread && typeof proofread === 'object' && !Array.isArray(proofread) ? (proofread as Record<string, unknown>) : {};
-    return Object.fromEntries(Object.entries(original).map(([k, v]) => [k, merge(v, returned[k], k)]));
+    const block = original as Record<string, unknown>;
+    // Of a checked quote only a translation is the proofreader's to correct.
+    if (isChecked(block)) return block.original === undefined ? block : { ...block, text: merge(block.text, returned.text, 'text') };
+    return Object.fromEntries(Object.entries(block).map(([k, v]) => [k, merge(v, returned[k], k)]));
   }
   return original;
 }
@@ -88,7 +108,7 @@ export async function proofreadDigest(
     {
       model: cfg.llm.proofreadModel || cfg.llm.filterModel,
       system: proofreadSystemPrompt(opts.language),
-      user: JSON.stringify(doc),
+      user: JSON.stringify(shown(doc)),
       temperature: 0,
       reasoningEffort: opts.reasoningEffort,
     },
