@@ -38,7 +38,7 @@ function rowToPost(r: Row): PostRecord {
  */
 export function listPosts(
   selectionId: Id,
-  opts: { stage?: 'all' | 'prefilter' | 'jev' | 'llm'; channelTgId?: string; limit?: number; analysisId?: Id } = {},
+  opts: { stage?: 'all' | 'prefilter' | 'jev' | 'llm'; channelTgId?: string; limit?: number; analysisId?: Id; ids?: number[] } = {},
 ): PostRecord[] {
   const prefilter = "COALESCE(v.prefilter, 'keep')";
   const where: string[] = ['s.id = ?'];
@@ -49,6 +49,10 @@ export function listPosts(
   if (opts.channelTgId) {
     where.push('p.channel_tg_id = ?');
     params.push(opts.channelTgId);
+  }
+  if (opts.ids) {
+    where.push(`p.id IN (${opts.ids.map(() => '?').join(', ') || 'NULL'})`);
+    params.push(...opts.ids);
   }
   if (opts.limit !== undefined) params.push(opts.limit);
   // Posts of one date: in one channel's list by message number, except at the stages 'prefilter' and

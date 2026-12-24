@@ -4,7 +4,7 @@ import { formatUsd } from '../util.js';
 import { appVersion } from '../version.js';
 import type { Usage } from '../llm.js';
 import type { GateResult } from './expansionGate.js';
-import type { ChannelRecord, Id, RunEvent, RunPhase, RunStats } from '../../shared/types.js';
+import type { ChannelRecord, Id, RunEvent, RunPhase, RunStats, RunSummary } from '../../shared/types.js';
 
 /**
  * The run ledger: the run's observable record (stats, channel rows, event
@@ -25,6 +25,8 @@ export interface LedgerNode {
   discoveredVia: string | null;
 }
 
+type RunKind = RunSummary['kind'];
+
 type DeepReadonly<T> = { readonly [K in keyof T]: DeepReadonly<T[K]> };
 export type RunStatsView = DeepReadonly<RunStats>;
 
@@ -42,6 +44,7 @@ const PHASE_LABEL: Record<RunPhase, string> = {
   write: 'Writing the digest',
   proofread: 'Proofreading the digest',
   render: 'Rendering the document',
+  select: 'Judging the stored posts',
   done: 'Done',
   failed: 'Failed',
   cancelled: 'Cancelled',
@@ -50,12 +53,15 @@ const PHASE_LABEL: Record<RunPhase, string> = {
 /** The terminal event each end status publishes. */
 const END_EVENT: Record<
   'done' | 'failed' | 'cancelled',
-  { type: RunEvent['type']; level: RunEvent['level']; message: (stats: RunStats, error: string | null) => string }
+  { type: RunEvent['type']; level: RunEvent['level']; message: (stats: RunStats, error: string | null, kind: RunKind) => string }
 > = {
   done: {
     type: 'done',
     level: 'success',
-    message: (stats) => `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
+    message: (stats, _error, kind) =>
+      kind === 'selection'
+        ? `Selection ready: ${stats.funnel.postsAfterJev} of ${stats.funnel.postsFetched} posts kept`
+        : `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
   },
   failed: { type: 'error', level: 'error', message: (_stats, error) => error ?? 'Run failed' },
   cancelled: { type: 'error', level: 'warn', message: () => 'Run cancelled' },
@@ -92,7 +98,8 @@ function markInterrupted(runId: Id): void {
 
 function publishEnd(runId: Id, status: keyof typeof END_EVENT, stats: RunStats, error: string | null, digestId: Id | null): void {
   const end = END_EVENT[status];
-  publish(runId, { type: end.type, level: end.level, message: end.message(stats, error), data: { digestId, stats } });
+  const kind = db.getRun(runId)?.kind ?? 'walk';
+  publish(runId, { type: end.type, level: end.level, message: end.message(stats, error, kind), data: { digestId, stats } });
 }
 
 /** Record a cancel request for a run. */
@@ -132,6 +139,9 @@ export interface RunLedger {
   /** Sets `funnel.postsInDigest`. */
   writerSelection(n: number): void;
 
+  /** The counts of a job that made a selection: the posts it read, those past the prefilter, and those it kept. */
+  selectionMade(counts: { read: number; afterPrefilter: number; kept: number }): void;
+
   chargeJev(calls: number, usage: Usage): void;
   chargeChat(calls: number, usage: Usage): void;
 
@@ -139,7 +149,7 @@ export interface RunLedger {
   checkpoint(): void;
   cancelRequested(): boolean;
 
-  done(digestId: Id): void;
+  done(digestId: Id | null): void;
   fail(message: string): void;
   cancelled(): void;
   release(): void;
@@ -238,6 +248,12 @@ export function openRunLedger(runId: Id): RunLedger {
     },
     writerSelection(n) {
       stats.funnel.postsInDigest = n;
+    },
+
+    selectionMade({ read, afterPrefilter, kept }) {
+      stats.funnel.postsFetched = read;
+      stats.funnel.postsAfterPrefilter = afterPrefilter;
+      stats.funnel.postsAfterJev = kept;
     },
 
     chargeJev(calls, usage) {

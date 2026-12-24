@@ -2,6 +2,7 @@
 
 import Fastify, { type FastifyInstance } from 'fastify';
 import { registerDigests } from './api/digests.js';
+import { registerNewSelection } from './api/newSelection.js';
 import { registerPlanner } from './api/planner.js';
 import { registerProjects } from './api/projects.js';
 import { registerRuns } from './api/runs.js';
@@ -29,6 +30,7 @@ export function buildApp(): FastifyInstance {
   registerPlanner(app);
   registerProjects(app);
   registerRuns(app);
+  registerNewSelection(app);
   registerDigests(app);
   registerSecretsMask(app);
 

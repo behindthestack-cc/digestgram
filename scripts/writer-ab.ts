@@ -37,7 +37,7 @@ if (!fs.existsSync(dbFile)) {
 }
 db.openDbForScript(dbFile);
 
-const runId = args.run ?? db.listRuns().find((r) => db.listPosts(db.selectionOfRun(r.id), { stage: 'jev', limit: 1 }).length > 0)?.id;
+const runId = args.run ?? db.listRuns().find((r) => r.kind === 'walk' && db.listPosts(db.selectionOfRun(r.id), { stage: 'jev', limit: 1 }).length > 0)?.id;
 if (!runId) {
   console.error('No run with surviving posts in this database; pass --run <id>.');
   process.exit(2);

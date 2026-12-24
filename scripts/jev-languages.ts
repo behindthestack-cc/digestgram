@@ -40,7 +40,7 @@ db.openDbForScript(dbFile);
 const cfg = getConfig();
 if (args.jev) cfg.jev.model = args.jev;
 
-const runs = db.listRuns().filter((r) => !args.runs || args.runs.includes(r.id));
+const runs = db.listRuns().filter((r) => r.kind === 'walk' && (!args.runs || args.runs.includes(r.id)));
 const population = usablePosts(runs, (id) => db.listPosts(db.selectionOfRun(id)), args.language);
 if (population.length === 0) {
   console.error(`No posts in "${args.language}" with an answer from Jev in ${runs.length} runs.`);

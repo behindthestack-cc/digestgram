@@ -3,6 +3,7 @@
 // the type here, so that the form, the preview and the name of a selection learn of them in one place.
 
 import { z } from 'zod';
+import type { SelectionSnapshot, Value } from '../server/snapshot.js';
 
 /** The kinds of post that a selection can drop or keep. */
 export const SWITCHABLE_KINDS = ['promotion', 'off_topic'] as const;
@@ -47,6 +48,51 @@ export function sameSetting(key: SettingKey, a: SelectionSettings, b: SelectionS
 
 export const sameSettings = (a: SelectionSettings, b: SelectionSettings): boolean =>
   (['relevanceThreshold', 'minSignal', 'dropKinds'] as const).every((key) => sameSetting(key, a, b));
+
+/** Where a value of a selection's snapshot comes from. */
+export type SettingOrigin = Value<unknown>['origin'];
+export type SettingOrigins = Record<SettingKey, SettingOrigin>;
+
+export interface SnapshotSettings {
+  settings: SelectionSettings;
+  origins: SettingOrigins;
+  known: KnownSettings;
+}
+
+/** A value of a snapshot, whether it was recorded or reconstructed; undefined when nobody knows it. */
+export const valueOf = <T>(v: Value<T> | undefined): T | undefined =>
+  v?.origin === 'recorded' ? v.recorded : v?.origin === 'reconstructed' ? v.reconstructed : undefined;
+
+/**
+ * What a selection was made with, as far as its snapshot says. A value that nobody knows is taken
+ * from `defaults` (the config's thresholds, both kinds dropped) and marked as not known, so that no
+ * page or name presents it as the selection's.
+ */
+export function settingsOfSnapshot(
+  snapshot: SelectionSnapshot | null,
+  defaults: Pick<SelectionSettings, 'relevanceThreshold' | 'minSignal'>,
+): SnapshotSettings {
+  const { relevanceThreshold, minSignal } = snapshot?.thresholds ?? {};
+  const kinds = valueOf(snapshot?.dropKinds);
+  const origins: SettingOrigins = {
+    relevanceThreshold: relevanceThreshold?.origin ?? 'unknown',
+    minSignal: minSignal?.origin ?? 'unknown',
+    dropKinds: snapshot?.dropKinds.origin ?? 'unknown',
+  };
+  return {
+    settings: {
+      relevanceThreshold: valueOf(relevanceThreshold) ?? defaults.relevanceThreshold,
+      minSignal: valueOf(minSignal) ?? defaults.minSignal,
+      dropKinds: SWITCHABLE_KINDS.filter((k) => !kinds || kinds.includes(k)),
+    },
+    origins,
+    known: {
+      relevanceThreshold: origins.relevanceThreshold !== 'unknown',
+      minSignal: origins.minSignal !== 'unknown',
+      dropKinds: origins.dropKinds !== 'unknown',
+    },
+  };
+}
 
 /** At least two decimals, and all of them when there are more. */
 export const thresholdWords = (n: number): string => (Number(n.toFixed(2)) === n ? n.toFixed(2) : String(n));

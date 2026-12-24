@@ -2,16 +2,81 @@
 
 import type { Id, JevVerdict, LlmVerdict } from '../../shared/types.js';
 import { parseSelectionSnapshot, type SelectionSnapshot } from '../snapshot.js';
-import { getDb, newId, nowIso, type Row } from '../sqlite.js';
-import { mustBeBeingMade, type PartStatus } from './parts.js';
+import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
+import { allJudged, close, inTransaction, mustBeBeingMade, type PartStatus } from './parts.js';
 
 /** A new selection of a collection, with no verdicts yet. A collection can have any number of them. */
-export function createSelection(collectionId: Id, snapshot?: SelectionSnapshot): Id {
+export function createSelection(collectionId: Id, snapshot?: SelectionSnapshot, name?: string): Id {
   const id = newId('sel');
   getDb()
-    .prepare('INSERT INTO selections (id, collection_id, status, snapshot, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(id, collectionId, 'being_made' satisfies PartStatus, snapshot ? JSON.stringify(snapshot) : null, nowIso());
+    .prepare('INSERT INTO selections (id, collection_id, status, snapshot, created_at, name) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(id, collectionId, 'being_made' satisfies PartStatus, snapshot ? JSON.stringify(snapshot) : null, nowIso(), name ?? null);
   return id;
+}
+
+/** Where a selection belongs and what state it is in; null when there is none. */
+export function selectionRecord(selectionId: Id): { collectionId: Id; projectId: Id; status: PartStatus } | null {
+  const row = getDb()
+    .prepare(
+      `SELECT s.collection_id, c.project_id, s.status FROM selections s
+       JOIN collections c ON c.id = s.collection_id WHERE s.id = ?`,
+    )
+    .get(selectionId) as Row | undefined;
+  return row
+    ? { collectionId: row.collection_id as string, projectId: row.project_id as string, status: row.status as PartStatus }
+    : null;
+}
+
+/** What a selection holds of one post of its collection. */
+export interface SelectionPostRow {
+  postId: number;
+  channelTgId: string;
+  /** Null for a post the selection never judged, as after a cancelled walk. */
+  prefilter: 'keep' | 'drop' | null;
+  prefilterReason: string | null;
+  jev: JevVerdict | null;
+}
+
+/** Every post of a selection's collection with its verdicts, without the texts, in the order they were read. */
+export function selectionPostRows(selectionId: Id): SelectionPostRow[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT p.id, p.channel_tg_id, v.prefilter, v.prefilter_reason, v.jev_json
+       FROM selections s
+       JOIN collection_posts p ON p.collection_id = s.collection_id
+       LEFT JOIN selection_posts v ON v.selection_id = s.id AND v.post_id = p.id
+       WHERE s.id = ? ORDER BY p.id`,
+    )
+    .all(selectionId) as Row[];
+  return rows.map((r) => ({
+    postId: Number(r.id),
+    channelTgId: r.channel_tg_id as string,
+    prefilter: (r.prefilter as 'keep' | 'drop' | null) ?? null,
+    prefilterReason: (r.prefilter_reason as string | null) ?? null,
+    jev: json<JevVerdict | null>(r.jev_json, null),
+  }));
+}
+
+/**
+ * The verdicts of many posts of the selection's collection at once, taken from another selection of
+ * it. A post that was never judged there gets no row here either.
+ */
+export function insertSelectionPosts(selectionId: Id, posts: (SelectionPostRow & { verdict: JevVerdict | null })[]): void {
+  inTransaction(() => {
+    mustBeBeingMade('selection', selectionId);
+    const insert = getDb().prepare(
+      'INSERT INTO selection_posts (selection_id, post_id, prefilter, prefilter_reason, jev_json) VALUES (?, ?, ?, ?, ?)',
+    );
+    for (const p of posts) {
+      if (p.prefilter === null) continue;
+      insert.run(selectionId, p.postId, p.prefilter, p.prefilterReason, p.verdict ? JSON.stringify(p.verdict) : null);
+    }
+  });
+}
+
+/** The selection has everything it gets: finished when all posts were judged, incomplete when not. */
+export function finishSelection(selectionId: Id): void {
+  inTransaction(() => close('selection', selectionId, allJudged(selectionId) ? 'finished' : 'incomplete'));
 }
 
 /** What shaped a selection; null when there is none or it was made without a snapshot. */
