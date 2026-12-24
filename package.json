@@ -1,6 +1,6 @@
 {
   "name": "digestgram",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Build LLM-written digests of Telegram channel bubbles by walking the similar-channels graph.",
