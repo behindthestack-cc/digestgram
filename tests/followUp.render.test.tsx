@@ -102,7 +102,7 @@ describe('the question box', () => {
 const formData: QuestionFormData = {
   defaults: {
     instructions: { reader: 'r', reconciler: 'c' },
-    fixed: { reader: 'f', reconciler: { answer: '', group: '', names: '', merge: '', check: 'c', write: '' } },
+    fixed: { reader: 'f', reconciler: { group: '', names: '', merge: '', check: 'c', write: '' } },
     models: { reader: 'test/reader', reconciler: 'test/reconciler' },
     partChars: 40000,
     projectLanguage: 'en',

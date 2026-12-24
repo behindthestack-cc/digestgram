@@ -11,7 +11,7 @@ import type { QuestionFormData } from '../src/shared/questionForm.js';
 
 const defaults: PromptPage['defaults'] = {
   instructions: { reader: 'Read.', reconciler: 'Write.' },
-  fixed: { reader: 'JSON.', reconciler: { answer: 'a', group: 'g', names: 'n', merge: 'm', check: 'c', write: 'w' } },
+  fixed: { reader: 'JSON.', reconciler: { group: 'g', names: 'n', merge: 'm', check: 'c', write: 'w' } },
   models: { reader: 'test/reader', reconciler: 'test/reconciler' },
   partChars: 40000,
   projectLanguage: 'en',

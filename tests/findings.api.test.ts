@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { numbersSent, staged, writes } from './fixtures/staged.js';
 import { NO_FILTER, facetsOf, filterFindings } from '../src/shared/findingFilter.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 import { wholeWords } from './helpers/wholeWords.js';
@@ -59,7 +60,7 @@ beforeAll(async () => {
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
-    const answer = opts.model === 'test/reader' ? reader : opts.model === 'test/reconciler' ? reconciler : null;
+    const answer = opts.model === 'test/reader' ? reader : opts.model === 'test/reconciler' ? (req: Asked) => staged(req, reconciler) : null;
     if (!answer) return fallback(opts);
     const req = bodyOf(opts.user);
     (answer === reader ? readerCalls : reconcilerCalls).push(req);
@@ -185,9 +186,9 @@ describe('excluding a finding by hand', () => {
 
   it('waits for a running job: numbers move while posts are read, and the answer being written has its findings already', async () => {
     let free = () => {};
-    reconciler = (req) => new Promise((resolve) => (free = () => resolve(goodReconciler(req))));
+    reconciler = (req) => ('posts' in req ? new Promise((resolve) => (free = () => resolve(goodReconciler(req)))) : goodReconciler(req));
     const started = await start();
-    await vi.waitFor(() => expect(reconcilerCalls.length).toBe(1));
+    await vi.waitFor(() => expect(writes(reconcilerCalls)).toHaveLength(1));
     expect((await exclude(started.analysisId, [1])).status).toBe(409);
     expect((await include(started.analysisId, [1])).status).toBe(409);
     free();
@@ -245,8 +246,8 @@ describe('writing the answer again', () => {
     expect(run.kind).toBe('question');
 
     expect(readerCalls).toEqual([]);
-    expect(reconcilerCalls).toHaveLength(1);
-    const sent = reconcilerCalls[0]!.findings.map((f: Asked) => f.finding);
+    expect(writes(reconcilerCalls)).toHaveLength(1);
+    const sent = numbersSent(writes(reconcilerCalls)[0]!);
     expect(sent).toEqual(firstFindings.filter((f) => f.verified && !f.excluded).map((f) => f.number));
 
     expect(rowsOf(analysisId)).toBe(rows);
@@ -265,7 +266,7 @@ describe('writing the answer again', () => {
       unverified: first.unverified,
       excluded: 1,
       excludedSince: 0,
-      costUsd: usage.costUsd,
+      costUsd: 2 * usage.costUsd,
       reading: null,
     });
     expect(first.madeFrom).toBeNull();
@@ -304,7 +305,7 @@ describe('writing the answer again', () => {
     reconcilerCalls = [];
     const again = await rewrite(analysisId);
     await waitForRun(db, again.body.runId);
-    expect(reconcilerCalls.flatMap((c) => c.findings.map((x: Asked) => x.finding))).toEqual(numbers(true));
+    expect(writes(reconcilerCalls).flatMap(numbersSent)).toEqual(numbers(true));
     expect(await analysisOf(again.body.analysisId)).toMatchObject({ unverified: 1, corrected: 0 });
     expect((await findingsOf(again.body.analysisId)).find((x) => x.number === f!.number)).toMatchObject({ verified: false, reason: 'wording_differs', readerQuote: f!.readerQuote });
   });
@@ -320,7 +321,7 @@ describe('writing the answer again', () => {
     await waitForRun(db, again.body.runId);
     const { prompt, language } = await analysisOf(again.body.analysisId);
     expect({ prompt, language }).toEqual({ prompt: first.prompt, language: first.language });
-    expect(reconcilerCalls.map((c) => c.answerLanguage)).toEqual([first.language, first.language]);
+    expect([...new Set(reconcilerCalls.map((c) => c.answerLanguage))]).toEqual([first.language]);
   });
 
   it('says before the start what writing it again costs: the reconciler alone, at its price', async () => {
@@ -341,7 +342,7 @@ describe('writing the answer again', () => {
     await exclude(analysisId, (await findingsOf(analysisId)).map((f) => f.number));
     expect((await cost()).body.costUsd).toBe(0);
     spy.mockRestore();
-    expect(reconcilerCalls).toHaveLength(1);
+    expect(writes(reconcilerCalls)).toHaveLength(1);
     expect((await call('GET', '/api/analyses/ana_nothing/rewrite')).status).toBe(404);
   });
 

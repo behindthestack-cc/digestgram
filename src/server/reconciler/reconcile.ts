@@ -12,9 +12,9 @@ import { paidUsage, type Usage } from '../usage.js';
 import { errorMessage } from '../util.js';
 import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import type { Answer, AnswerSection, UnifiedName } from '../../shared/answers.js';
-import { answerSchema, checkNames, checkSchema, checkSections, groupSchema, mergeSchema, namesSchema, partition, writeSchema, type Grouped } from './check.js';
+import { checkNames, checkSchema, checkSections, groupSchema, mergeSchema, namesSchema, partition, writeSchema, type Grouped } from './check.js';
 import { CHECK_TEMPERATURE, saidIn, type Asking, type Stage } from './prompt.js';
-import { alone, checkRequests, firstRequests, lastRequest, mergeRequests, sharedValues, sideOf, type Evidence, type FirstRuns, type Material, type Request, type Run } from './requests.js';
+import { alone, CHECK_MAX_TOKENS, checkRequests, firstRequests, lastRequest, mergeRequests, sharedValues, sideOf, type Evidence, type Material, type Request, type Run } from './requests.js';
 import { sourcesOf } from './sources.js';
 
 export type { Evidence };
@@ -25,12 +25,14 @@ export type ReconcilerSettings = Material['settings'] & {
   reasoningEffort: ChatOptions['reasoningEffort'];
   /** How many requests are on their way at once. */
   concurrency: number;
+  /** The most tokens the model writes, where that is known. */
+  mostOutput?: number;
 };
 
 export interface ReconcileHooks {
   charge(usage: Usage): void;
   cancelled(): boolean;
-  /** A request that groups, names or compares failed and is done without; why, in words. */
+  /** A request that groups, names, compares or checks failed and is done without; why, in words. */
   skipped?(stage: Stage, why: string): void;
   /** Groups of several findings were checked: how many got an answer, and how many findings it took out. */
   checked?(sets: number, takenOut: number): void;
@@ -47,7 +49,8 @@ export const MOST_HALVINGS = 2;
 /**
  * Once this many runs that group, name or compare have ended and no request of them has given a usable
  * answer, the others aren't asked: what they were about goes on as it is, and the answer is still
- * written. At most `concurrency` runs are worked on at once, so at most two more than that are begun.
+ * written. The same holds for the requests that check groups, counted by themselves. At most
+ * `concurrency` are worked on at once, so at most two more than that are begun.
  */
 export const NEVER_FITS_RUNS = 3;
 
@@ -124,18 +127,44 @@ export async function reconcile(
 
   /** Whether a request that groups, names, compares or checks got no usable answer in the end. */
   let uncompared = false;
-  let usable = false;
-  let useless = 0;
-  let gaveUp = false;
-  const runTurn = inTurn(settings.concurrency);
+
+  /** Requests that are given up together, once none of them has been answered usably (`NEVER_FITS_RUNS`). */
+  const givenUpTogether = () => {
+    const workTurn = inTurn(settings.concurrency);
+    let useless = 0;
+    const requests = {
+      usable: false,
+      gaveUp: false,
+      /** Does `work`, whose result is `useful` if it got a usable answer; `skipped` is the result once these are given up. */
+      run: <T>(stage: Stage, work: () => Promise<T>, useful: (given: T) => boolean, skipped: T): Promise<T> =>
+        workTurn(async () => {
+          if (requests.gaveUp) {
+            uncompared = true;
+            return skipped;
+          }
+          const given = await work();
+          if (useful(given)) requests.usable = true;
+          else if (++useless >= NEVER_FITS_RUNS && !requests.usable && !requests.gaveUp) {
+            requests.gaveUp = true;
+            hooks.skipped?.(stage, 'No request has been answered usably, so no more of these are asked.');
+          }
+          return given;
+        }),
+    };
+    return requests;
+  };
+  /** Those that group, name and compare. */
+  const putting = givenUpTogether();
+  const checking = givenUpTogether();
 
   /**
    * Sends one request that is asked for less when its answer doesn't fit: nothing gives it more room.
-   * A request that fails otherwise is done without, unless it is the one that writes everything, or the
-   * key or the credit is refused: those end the writing.
+   * A request that fails otherwise is done without, unless the key or the credit is refused: that ends
+   * the writing.
    */
   const sendOnce = async <S extends z.ZodType>({ stage, system, user }: Request, schema: S): Promise<Got<z.output<S>>> => {
-    const { writerMaxTokens: maxTokens, writerTimeoutMs: timeoutMs } = getConfig().llm;
+    const { writerMaxTokens, writerTimeoutMs: timeoutMs } = getConfig().llm;
+    const maxTokens = stage === 'check' ? Math.min(CHECK_MAX_TOKENS, writerMaxTokens, settings.mostOutput ?? Infinity) : writerMaxTokens;
     let res: Awaited<ReturnType<typeof chatJson<S>>>;
     try {
       res = await chatJson(
@@ -149,7 +178,7 @@ export async function reconcile(
       const { cutOff, noAnswer, status } = err as { cutOff?: CutOff; noAnswer?: NoAnswer; status?: number };
       if (cutOff) return { broke: { chars: 0, begun: 0 } };
       const why = errorMessage(err) + (noAnswer === 'timed_out' ? moreTime('llm.writerTimeoutMs') : '');
-      if (stage === 'answer' || status === 401 || status === 402) throw new Stopped(why);
+      if (status === 401 || status === 402) throw new Stopped(why);
       return without(stage, why);
     }
     hooks.charge(res.usage);
@@ -157,7 +186,6 @@ export async function reconcile(
     if (res.cutOff) {
       return { broke: { chars: res.text?.length ?? 0, begun: begunIn(stage, res.text ?? '') } };
     }
-    if (stage === 'answer') throw unreadable(res);
     return without(stage, unreadable(res).message);
   };
 
@@ -208,47 +236,37 @@ export async function reconcile(
   /** A run's request; when its answer doesn't fit, its items in halves, at most `MOST_HALVINGS` times. */
   const askRun = async <T, S extends z.ZodType>(
     stage: Stage,
-    { items, of }: Pick<Run<T>, 'items' | 'of'>,
+    { items, of, worth }: Pick<Run<T>, 'items' | 'of' | 'worth'>,
     schema: S,
     halvings = 0,
   ): Promise<{ items: T[]; data: z.output<S> }[]> => {
-    // A half of one has nothing to put together.
-    if (items.length < 2 || gaveUp) return [];
+    // One of the halves may have nothing to put together.
+    if (!worth(items) || putting.gaveUp) return [];
     const got = await ask(() => sendOnce(of(items), schema));
     if ('data' in got) {
-      usable = true;
+      putting.usable = true;
       return [{ items, data: got.data }];
     }
     if ('failed' in got) return [];
-    const halve = halvings < MOST_HALVINGS && items.length > 2;
+    const at = Math.ceil(items.length / 2);
+    const [firstHalf, secondHalf] = [items.slice(0, at), items.slice(at)];
+    const halve = halvings < MOST_HALVINGS && (worth(firstHalf) || worth(secondHalf));
     hooks.cutOff?.(stage, got.broke, halve);
     if (!halve) {
       uncompared = true;
       return [];
     }
     if (stage === 'group') groupsHalved = true;
-    const at = Math.ceil(items.length / 2);
     const [first, second] = await together<[{ items: T[]; data: z.output<S> }[], { items: T[]; data: z.output<S> }[]]>([
-      askRun(stage, { items: items.slice(0, at), of }, schema, halvings + 1),
-      askRun(stage, { items: items.slice(at), of }, schema, halvings + 1),
+      askRun(stage, { items: firstHalf, of, worth }, schema, halvings + 1),
+      askRun(stage, { items: secondHalf, of, worth }, schema, halvings + 1),
     ]);
     return [...first, ...second];
   };
 
   /** One run from its first request to its last half, unless it is given up before it begins. */
   const wholeRun = <T, S extends z.ZodType>(stage: Stage, run: Run<T>, schema: S): Promise<{ items: T[]; data: z.output<S> }[]> =>
-    runTurn(async () => {
-      if (gaveUp) {
-        uncompared = true;
-        return [];
-      }
-      const given = await askRun(stage, run, schema);
-      if (given.length === 0 && ++useless >= NEVER_FITS_RUNS && !usable && !gaveUp) {
-        gaveUp = true;
-        hooks.skipped?.(stage, 'No request has been answered usably, so no more of these are asked.');
-      }
-      return given;
-    });
+    putting.run(stage, () => askRun(stage, run, schema), (given) => given.length > 0, []);
 
   /** What was put together, cut where its findings differ in a fixed column; the order is kept. */
   const apartBySide = <T>(members: T[], finding: (m: T) => number): T[][] => {
@@ -299,7 +317,12 @@ export async function reconcile(
     let takenOut = 0;
     await together(
       requests.map(async ({ request, sets }) => {
-        const got = await ask(() => sendOnce(request, checkSchema));
+        const got = await checking.run<Got<z.output<typeof checkSchema>>>(
+          'check',
+          () => ask(() => sendOnce(request, checkSchema)),
+          (given) => 'data' in given,
+          { failed: true },
+        );
         if (!('data' in got)) {
           uncompared = true;
           if ('broke' in got) hooks.cutOff?.('check', got.broke, false);
@@ -361,8 +384,9 @@ export async function reconcile(
       .sort(readingOrder);
   };
 
-  /** The answer from several requests: group and name, compare the groups, then write from them. */
-  const inSteps = async (first: FirstRuns): Promise<ReconcileResult> => {
+  /** Group and name, compare the groups, check them, then write from them. */
+  const inSteps = async (): Promise<ReconcileResult> => {
+    const first = firstRequests(from);
     // Findings are in the order of their channels, so what several channels say is in different
     // requests: groups of different requests are always compared once, those most likely to say the
     // same with each other. More rounds only shorten the last request, and only while they are worth it.
@@ -414,18 +438,7 @@ export async function reconcile(
   };
 
   try {
-    const first = firstRequests(from);
-    if (!('whole' in first)) return await inSteps(first);
-    const got = await ask(() => sendOnce(first.whole, answerSchema));
-    if ('broke' in got) {
-      // One request that writes everything didn't fit: the same work in several.
-      hooks.cutOff?.('answer', got.broke, false);
-      return await inSteps(firstRequests(from, { apart: true }) as FirstRuns);
-    }
-    // The request that writes everything is never done without: it gives data or ends the writing.
-    const { data } = got as { data: z.output<typeof answerSchema> };
-    const groups = await confirmed(groupsFrom(data.groups));
-    return finish(checkSections(data.sections, all), groups, checkNames(data.names, columns, findings));
+    return await inSteps();
   } catch (err) {
     if (!(err instanceof Stopped)) throw err;
     return { ok: false, cancelled: err.cancelled, error: err.message };

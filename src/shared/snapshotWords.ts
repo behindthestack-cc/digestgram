@@ -188,7 +188,7 @@ export function digestSettings(snapshot: AnalysisSnapshot): SnapshotField[] {
     { label: 'Proofreading', value: proofreading, format: yesNo },
     { label: 'Proofreading model', value: models.proofread, format: modelOr('none'), model: true },
     { label: 'Jev model', help: 'Judged the posts of the selection.', value: models.jev, format: modelOr('Jev was off'), model: true },
-    { label: 'Model effort', help: `How hard the ${snapshot.version === 2 ? 'models' : 'writer and the proofreader'} were asked to think.`, value: reasoningEffort, format: (v: string | null) => v ?? 'not set' },
+    { label: 'Model effort', help: snapshot.version === 2 ? 'How hard the models were asked to think.' : 'How hard the writer was asked to think, and the proofreader up to low.', value: reasoningEffort, format: (v: string | null) => v ?? 'not set' },
     ...(snapshot.version === 2 ? filterRows(snapshot) : readerRows(snapshot)),
     { label: 'Most channels named to the writer', value: limits.writerMaxChannels },
     { label: 'Longest answer, in tokens', value: limits.writerMaxTokens, format: formatNumber },

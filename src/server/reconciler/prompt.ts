@@ -1,10 +1,10 @@
 // What the reconciler is asked: instructions that a user may edit (#107), a fixed part that keeps the
 // answer readable, and the question with findings as JSON. Quotes and values are data in that JSON.
 //
-// One request writes the answer, if the findings fit into it. If not, requests of findings group them
-// ('group'), others put spellings together ('names'), one puts together the groups that say the same
-// ('merge'), and a last one writes from the groups ('write'). What goes into which is in requests.ts.
-// Before anything is counted of a group, every group of several findings is checked ('check').
+// Requests of findings group them ('group'), others put spellings together ('names'), one puts together
+// the groups that say the same ('merge'), and a last one writes from the groups ('write'). What goes
+// into which, and what needn't be sent, is in requests.ts. Every group of several findings is checked
+// ('check') before anything is counted of it or written from it, so no request both groups and writes (#130).
 
 import { formatUtc } from '../util.js';
 import type { Column } from '../../shared/questions.js';
@@ -32,6 +32,7 @@ const STATEMENTS = [
   '- Every statement rests on findings. Do not write finding numbers into a "title" or "text".',
   '- Numbers of findings, posts and channels: use only those you are given as counts. Never count or estimate yourself.',
   '- Channels that post the same text are one source, not several.',
+  '- How many channels say a thing is only what the "channels" of one group says. Never add up the channels of several groups, and write that several, many or most channels say something only where the "channels" of one group says so: two groups may say much the same, and then each is told as it is. A statement may rest on several groups; then say what each says and who says it. "counts" tell how often a name, value, channel or day appears, not how many say the same thing.',
   '- The page shows every finding in a table beside your answer, so choose: at most 6 sections with at most 5 statements each. The first section answers the question as a whole in 2 to 4 statements. After that comes what matters most for the question and what most channels say. Put findings that belong together into one statement, instead of one statement for each finding.',
   '- Say whose word it is by name: the person or source the finding names, or else the channel. Never “a post reports”.',
   '- Write in the language "answerLanguage". Plain text only: no Markdown, no HTML, no links.',
@@ -42,18 +43,7 @@ const APART = 'Findings whose values differ in a column with a fixed list are ne
 
 const GROUPS = `- "groups": findings of different posts that say the same thing of the same person, group or event, so that one of them could stand for all. Each group only as the numbers of its findings, at least two, the one that says it best first. Findings that only share their speaker or their subject are not the same, and neither is the same said of different events or days. Two findings of one "post" are never in one group. ${APART} A finding belongs to one group at most. Leave out a finding that no other post says: most stand alone.`;
 
-const NAMES =
-  '- "names": values of a free text column that are spellings or names of the same, each with the column, the values as they are written in the findings ("values") and the one form to show them as ("shownAs"). Leave out what has no other spelling, and what may be somebody or something else.';
-
 const STAGES = {
-  answer: [
-    ...STATEMENTS,
-    GROUPS,
-    NAMES,
-    '- "sameTextAs": the post has the same text as the post of that finding, in another channel.',
-    '- Never say how many findings, posts or channels a name in a free text column has: the page counts that once the spellings are put together.',
-    'Answer with JSON only: {"sections":[{"title":"…","statements":[{"text":"…","findings":[1,2]}]}],"groups":[[4,1,9]],"names":[{"column":"…","shownAs":"…","values":["…"]}]}',
-  ],
   group: [
     'These are some of the findings, each with its number ("finding"), its day, what the post says ("text") and its values in the order of "columns". Another request writes the answer. Group them.',
     GROUPS,
@@ -61,7 +51,7 @@ const STAGES = {
   ],
   names: [
     'These are values that findings have in free text columns, each with a number. Another request writes the answer. Put together the spellings.',
-    '- "names": values of one column that are spellings or names of the same, each with their numbers ("values") and the one form to show them as ("shownAs"). Leave out what has no other spelling, and what may be somebody or something else.',
+    '- "names": values of one column that name the same one person, group, place or thing, each with their numbers ("values") and the one form to show them as ("shownAs"). Another spelling or script, a shorter or longer form of the name, and a title or office behind it are the same name. A value that names somebody or something else besides, also as a source ("X, citing Y"), is not a spelling of X. A value that says what happened, or when, is no name. Leave out what has no other spelling, and what may be somebody or something else.',
     'Answer with JSON only: {"names":[{"shownAs":"…","values":[1,2]}]}',
   ],
   merge: [
@@ -126,18 +116,6 @@ export interface SentFinding {
 /** What a finding says, in the language of the answer where the reader translated it. */
 export const saidIn = (f: Pick<SentFinding, 'translation' | 'quote'>): string => f.translation.trim() || f.quote;
 
-/** A finding as it stands in the request that writes the whole answer. `sameTextAs` is another finding whose post has its text. */
-const findingEntry = (f: SentFinding, columns: Column[], sameTextAs?: number) => ({
-  finding: f.number,
-  post: f.postId,
-  channel: f.channel,
-  date: formatUtc(new Date(f.date * 1000)),
-  ...(sameTextAs === undefined ? {} : { sameTextAs }),
-  quote: f.quote,
-  translation: f.translation,
-  values: Object.fromEntries(columns.map((c, i) => [c.name, f.values[i]?.value ?? ''])),
-});
-
 /** A finding where only what it says matters: there can be hundreds, so nothing is sent twice. */
 export const shortEntry = (f: SentFinding) => ({
   finding: f.number,
@@ -158,20 +136,6 @@ const countsEntry = ({ columns, channels, days }: FindingCounts) => ({
   perChannel: channels.map(({ channel, findings, posts }) => ({ channel, findings, posts })),
   perDay: days,
 });
-
-export const answerUser = (
-  asking: Asking,
-  posts: Posts,
-  counts: FindingCounts,
-  findings: SentFinding[],
-  sameTextAs: ReadonlyMap<number, number>,
-): string =>
-  JSON.stringify({
-    ...head(asking),
-    posts,
-    counts: countsEntry(counts),
-    findings: findings.map((f) => findingEntry(f, asking.columns, sameTextAs.get(f.number))),
-  });
 
 export const groupUser = (asking: Asking, findings: SentFinding[]): string =>
   JSON.stringify({ ...head(asking), findings: findings.map(shortEntry) });

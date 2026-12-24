@@ -262,7 +262,7 @@ export const digestV3 = z.strictObject({
    * every digest before 0.6.0.
    */
   quotesChecked: flag.optional(),
-  /** The readers' effort; `reasoningEffort` is the writer's and the proofreader's. */
+  /** The readers' effort; `reasoningEffort` is the writer's, and the proofreader's up to low. */
   readerReasoningEffort: value(z.enum(['minimal', 'low', 'medium', 'high']).nullable()),
   models: z.strictObject({
     writer: text,

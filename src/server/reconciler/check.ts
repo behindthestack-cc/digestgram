@@ -24,13 +24,6 @@ const sections = z
   .refine((s) => s.some((section) => section.statements.some((st) => st.text !== '')), 'there is no statement');
 /** A group is the numbers of what it puts together, the one that says it best first: code takes its words. */
 const grouped = z.array(references);
-const groups = grouped.nullish().transform((g) => g ?? []);
-const names = z
-  .array(z.object({ column: text, shownAs: text, values: z.array(z.string()) }))
-  .nullish()
-  .transform((n) => n ?? []);
-
-export const answerSchema = z.object({ sections, groups, names });
 export const writeSchema = z.object({ sections });
 export const groupSchema = z.object({ groups: grouped });
 export const namesSchema = z.object({ names: z.array(z.object({ shownAs: text, values: references })) });
@@ -77,7 +70,7 @@ const fold = (s: string) => s.trim().toLowerCase();
  * The names that can be used: only values that findings have, each shown as one form, and only where
  * two of them belong together. A form that others are shown as is not itself shown as another.
  */
-export function checkNames(given: z.output<typeof names>, columns: Column[], findings: { values: FieldValue[] }[]): UnifiedName[] {
+export function checkNames(given: { column: string; shownAs: string; values: string[] }[], columns: Column[], findings: { values: FieldValue[] }[]): UnifiedName[] {
   return columns.flatMap((column, at) => {
     if (column.type !== 'text') return [];
     const had = new Set(findings.map((f) => f.values[at]?.value ?? '').filter((v) => v !== '' && v !== UNCLEAR));

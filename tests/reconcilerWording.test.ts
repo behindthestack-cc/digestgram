@@ -55,11 +55,11 @@ it('what the reconciler is asked has the number it had when it was last changed'
   for (const inputChars of [100_000, 3000]) {
     await reconcile(asking, findings, { read: 70 }, { ...settings, inputChars }, { charge: () => {}, cancelled: () => false });
   }
-  // All six kinds of request: the whole answer, groups of findings, spellings, groups of groups, the check of groups, and writing from groups.
-  expect(new Set(requests.map((r) => (r as { system: string }).system)).size).toBe(6);
+  // All five kinds of request: groups of findings, spellings, groups of groups, the check of groups, and writing from groups.
+  expect(new Set(requests.map((r) => (r as { system: string }).system)).size).toBe(5);
   const checksum = createHash('sha256').update(JSON.stringify(requests)).digest('hex');
   expect(
     { number: RECONCILER_WORDING, checksum },
     'What the reconciler is asked has changed. Raise RECONCILER_WORDING in src/server/reconciler/prompt.ts, then put the new number and the checksum from this failure into this test.',
-  ).toEqual({ number: 2, checksum: 'a17a24424b32dc3515dc937e71f2fd3f0d694855f8dfe0951006cb92ec35c429' });
+  ).toEqual({ number: 2, checksum: '443299f30d02755869a11cb09c93cd006d52d91a6ce0b60aee72863bf9fb3e45' });
 });
