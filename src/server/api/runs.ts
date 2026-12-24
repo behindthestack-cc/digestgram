@@ -12,8 +12,9 @@ export function registerRuns(app: FastifyInstance): void {
   // ---------------------------------------------------------------- runs
   app.post('/api/projects/:id/runs', async (req, reply) => {
     try {
-      const body = req.body as { lookbackHours?: unknown; thenRun?: unknown } | null | undefined;
-      const res = await startRun((req.params as { id: Id }).id, { lookbackHours: body?.lookbackHours, thenRun: body?.thenRun });
+      const body = req.body as { lookbackHours?: unknown; thenRun?: unknown; digestLength?: unknown } | null | undefined;
+      const { lookbackHours, thenRun, digestLength } = body ?? {};
+      const res = await startRun((req.params as { id: Id }).id, { lookbackHours, thenRun, digestLength });
       return reply.code(202).send(res);
     } catch (err) {
       return fail(reply, err);

@@ -250,6 +250,19 @@ export interface WriterShape {
   instructions?: string | null;
 }
 
+const SECTION_IDS_LINE = 'When the request names section ids instead of headings, each id means:';
+
+/** The parts of the system prompt that no instructions replace, as the pages show them beside the editable ones. */
+export function writerFixed(language: LanguageCode | string): { citing: string; form: string } {
+  const rules = writerRules(language, true, DEFAULT_LENGTH, true);
+  const lines = systemPrompt(language).split('\n');
+  return {
+    // The rule of the length is shown where the length is chosen.
+    citing: rules.filter((r) => r !== lengthRule(DEFAULT_LENGTH) && r !== storiesRule(DEFAULT_LENGTH)).join('\n'),
+    form: lines.slice(lines.indexOf(SECTION_IDS_LINE)).join('\n'),
+  };
+}
+
 export function systemPrompt(language: LanguageCode | string, { length = DEFAULT_LENGTH, instructions }: WriterShape = {}): string {
   const own = ownInstructions(instructions);
   return [
@@ -261,7 +274,7 @@ export function systemPrompt(language: LanguageCode | string, { length = DEFAULT
           'Hard rules, which stand whatever is written above:',
         ]),
     ...writerRules(language, true, length, own !== null),
-    'When the request names section ids instead of headings, each id means:',
+    SECTION_IDS_LINE,
     '- what_happened: the main events of the window, stated as facts',
     '- signals: early signs of what comes next: plans, announcements, shifts in position',
     '- notable_posts: single posts worth reading in full',

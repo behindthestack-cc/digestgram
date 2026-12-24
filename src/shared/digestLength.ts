@@ -40,3 +40,38 @@ export const MAX_DIGEST_INSTRUCTIONS = 10_000;
 export const lengthWords = (length: DigestLength): string => `about ${DIGEST_LENGTHS[length].words.toLocaleString('en-US')} words`;
 
 export const lengthLabel = (length: DigestLength): string => DIGEST_LENGTHS[length].label;
+
+/** A range in US dollars: what a model writes, and so what it costs, isn't known before. */
+export interface CostRange {
+  min: number;
+  max: number;
+}
+
+/** One length as it is offered where a digest is started. */
+export interface LengthChoice {
+  length: DigestLength;
+  /** Null where a price is unknown. */
+  costUsd: CostRange | null;
+  /** What to know before choosing it, such as a model that can’t write that much. */
+  warning?: string;
+}
+
+/** What a project's digest is written with, and what each length of it costs. */
+export interface DigestPromptView {
+  /** The project's last choice. */
+  length: DigestLength;
+  choices: LengthChoice[];
+  /** The instructions the app brings, and the project's own; null where it has none. */
+  original: string;
+  own: string | null;
+  /** What the app adds to the instructions, whatever they say. */
+  fixed: { citing: string; form: string };
+  wording: number;
+}
+
+/** The digest as it stands among the supplied prompts. */
+export const SUPPLIED_DIGEST = {
+  id: 'digest',
+  name: 'Digest',
+  description: 'A readable document that sums up a selection, short, medium or long, with its sources.',
+};

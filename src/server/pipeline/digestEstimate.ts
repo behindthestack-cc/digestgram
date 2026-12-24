@@ -1,0 +1,82 @@
+// What a digest of each length costs, as a range: the readers' requests as they would be sent, the
+// writer's posts within its budget, and the proofreading. How long a model thinks isn't known before,
+// so the two ends are a model that thinks little and one that thinks for long.
+
+import type { AppConfig } from '../config.js';
+import { chatTokens } from '../questions/estimate.js';
+import { readerPosts } from '../readers/split.js';
+import { priceOf, type Price } from '../selections/estimate.js';
+import type { PostRecord } from '../../shared/types.js';
+import { DIGEST_LENGTHS, type CostRange, type DigestLength } from '../../shared/digestLength.js';
+import { selectWriterPosts } from './digestCorpus.js';
+import { digestParts, digestReaderTask } from './digestTask.js';
+import { inputBudget } from './digestLimits.js';
+import type { DigestSnapshot } from '../snapshot.js';
+import { systemPrompt } from './writer.js';
+
+export interface EstimatePrices {
+  reader: Price | null;
+  writer: Price | null;
+  proofread: Price | null;
+}
+
+export async function digestPrices(cfg: AppConfig): Promise<EstimatePrices> {
+  const [reader, writer, proofread] = await Promise.all(
+    [cfg.llm.readerModel || cfg.llm.filterModel, cfg.llm.writerModel, cfg.llm.proofreadModel || cfg.llm.filterModel].map((m) => priceOf(m, 'chat')),
+  );
+  return { reader: reader!, writer: writer!, proofread: proofread! };
+}
+
+/** The tokens of a word of the digest, with the JSON around it: from English to Persian and Russian. */
+const TOKENS_PER_WORD = { min: 1.8, max: 3 };
+/** The writer's thinking. A digest of 900 words has taken from a few thousand tokens to more than 16,000. */
+const THINKING = { min: 2_000, max: { short: 10_000, medium: 14_000, long: 30_000 } satisfies Record<DigestLength, number> };
+/** A reader's answer for each post, and its thinking for each part. */
+const POST_TOKENS = { min: 150, max: 250 };
+const PART_THINKING = { min: 500, max: 6_000 };
+/** A token of a mixed text, where there are no posts to count. */
+const TOKENS_PER_CHAR = 0.5;
+
+const cost = (price: Price, input: number, output: number): number => (input * price.prompt + output * price.completion) / 1_000_000;
+
+/** What the writer and the proofreader cost for `input` tokens of posts and instructions. */
+function writing(cfg: AppConfig, prices: EstimatePrices, length: DigestLength, input: number, room: number): CostRange | null {
+  if (!prices.writer || (cfg.llm.proofread && !prices.proofread)) return null;
+  const { words } = DIGEST_LENGTHS[length];
+  const ends = (['min', 'max'] as const).map((end) => {
+    const text = words * TOKENS_PER_WORD[end];
+    const thinking = end === 'min' ? THINKING.min : THINKING.max[length];
+    const proofread = cfg.llm.proofread ? cost(prices.proofread!, text, text + thinking / 4) : 0;
+    return cost(prices.writer!, input, Math.min(room, text + thinking)) + proofread;
+  });
+  return { min: ends[0]!, max: ends[1]! };
+}
+
+/** The writer's and the proofreader's share where the posts aren't known yet, with a full budget. */
+export const writerCost = (cfg: AppConfig, prices: EstimatePrices, length: DigestLength, instructions: string | null, room: number) =>
+  writing(cfg, prices, length, inputBudget(cfg, length) * TOKENS_PER_CHAR + chatTokens(systemPrompt('en', { length, instructions })), room);
+
+/** A digest of these posts, shaped by `snapshot`; null where a price is unknown. */
+export function digestCost(
+  cfg: AppConfig,
+  prices: EstimatePrices,
+  { snapshot, length, instructions, room, posts }: {
+    snapshot: DigestSnapshot;
+    length: DigestLength;
+    instructions: string | null;
+    room: number;
+    posts: PostRecord[];
+  },
+): CostRange | null {
+  const none = { min: 0, max: 0 };
+  if (posts.length === 0) return none;
+  const chosen = selectWriterPosts({ posts, channels: [], maxInputChars: inputBudget(cfg, length) });
+  const input = chatTokens(JSON.stringify([chosen.full, chosen.gists], null, 1)) + chatTokens(systemPrompt('en', { length, instructions }));
+  const written = writing(cfg, prices, length, input, room);
+  if (!written || !prices.reader) return null;
+  const task = digestReaderTask(snapshot);
+  const parts = digestParts(snapshot, readerPosts(posts));
+  const sent = parts.reduce((n, part) => n + chatTokens(task.system) + chatTokens(task.user(part)), 0);
+  const read = (end: 'min' | 'max') => cost(prices.reader!, sent, posts.length * POST_TOKENS[end] + parts.length * PART_THINKING[end]);
+  return { min: written.min + read('min'), max: written.max + read('max') };
+}

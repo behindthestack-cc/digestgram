@@ -239,6 +239,7 @@ export interface ModelInfo {
   id: string;
   name: string;
   contextLength: number;
+  maxOutput?: number | null;
   promptPrice: number | null;
   completionPrice: number | null;
   description: string;

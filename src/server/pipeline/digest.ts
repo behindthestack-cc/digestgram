@@ -10,6 +10,9 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';
 import type { Id, LlmVerdict, PostRecord, Project, ReasoningEffort } from '../../shared/types.js';
 import { topicForProject, type BriefFields } from './brief.js';
+import { inputBudget, writerRoom } from './digestLimits.js';
+import { DIGEST_WRITER_INSTRUCTIONS, ownInstructions } from './digestPrompt.js';
+import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import {
   FULL_SHARE,
   GIST_CHARS,
@@ -64,6 +67,12 @@ export interface DigestShape {
   effortForCall(): ReasoningEffort | null | undefined;
   sinceUnix: number;
   windowEnd: Date;
+  length: DigestLength;
+  /** The project's own instructions for the writer; null for the app's. */
+  writerInstructions: string | null;
+  /** The writer's budget of posts in characters, and the tokens it may answer in. */
+  writerMaxInputChars: number;
+  writerMaxTokens: number;
   /** The model that judged the posts; null when Jev was off or unknown. */
   jevModel: string | null;
   snapshot: DigestSnapshot;
@@ -78,9 +87,12 @@ export interface ShapeInput {
   /** When the collection's reading ended, or how to stand in for it. */
   windowEnd: { at: Date; value: Value<number> };
   jev: Value<string | null>;
+  length: DigestLength;
+  /** The most tokens the writer's model writes, where the list of models says it. */
+  modelMaxOutput?: number | null;
 }
 
-export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev }: ShapeInput): DigestShape {
+export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev, length, modelMaxOutput }: ShapeInput): DigestShape {
   const own = topicForProject(project);
   const fromProject = (['topicStatement', 'coverage', 'filterRules'] as const).filter((k) => criteria[k] === undefined);
   const brief: BriefFields = {
@@ -90,6 +102,9 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev }: S
     filterRules: criteria.filterRules ?? own.filterRules,
   };
   const settings = project.settings;
+  const writerInstructions = ownInstructions(settings.digestInstructions);
+  const writerMaxInputChars = inputBudget(cfg, length);
+  const writerMaxTokens = writerRoom(cfg, length, modelMaxOutput);
   const language = settings.language || cfg.digest.language;
   const reasoningEffort = effectiveEffort(settings.reasoningEffort);
   // Without a known start, the window is the project's lookback before the end.
@@ -111,6 +126,9 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev }: S
     readerReasoningEffort: recorded(readerEffort()),
     window: { sinceUnix: start, untilUnix: windowEnd.value },
     instructions: recorded(DIGEST_INSTRUCTIONS),
+    length: recorded(length),
+    writerInstructions: recorded(writerInstructions ?? DIGEST_WRITER_INSTRUCTIONS),
+    ownInstructions: recorded(writerInstructions !== null),
     models: {
       writer: recorded(cfg.llm.writerModel),
       reader: recorded(cfg.llm.readerModel || cfg.llm.filterModel),
@@ -124,12 +142,12 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev }: S
       partChars: recorded(cfg.analysis.partChars),
       partPosts: recorded(DIGEST_PART_POSTS),
       readerTemperature: recorded(READER_TEMPERATURE),
-      writerMaxInputChars: recorded(cfg.llm.writerMaxInputChars),
+      writerMaxInputChars: recorded(writerMaxInputChars),
       fullShare: recorded(FULL_SHARE),
       gistChars: recorded(GIST_CHARS),
       mechanicalGistChars: recorded(MECHANICAL_GIST_CHARS),
       writerMaxChannels: recorded(WRITER_MAX_CHANNELS),
-      writerMaxTokens: recorded(cfg.llm.writerMaxTokens),
+      writerMaxTokens: recorded(writerMaxTokens),
       temperature: recorded(cfg.llm.temperature),
       sectionIds: recorded(sectionIdsOrDefault(cfg.digest.sections)),
     },
@@ -142,6 +160,10 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev }: S
     effortForCall: () => settings.reasoningEffort ?? (globalEffort() === reasoningEffort ? undefined : reasoningEffort),
     sinceUnix,
     windowEnd: windowEnd.at,
+    length,
+    writerInstructions,
+    writerMaxInputChars,
+    writerMaxTokens,
     jevModel: valueOf(jev) ?? null,
     snapshot,
   };
@@ -205,7 +227,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
 
   // ---------------------------------------------------------- writer
   ledger.phase('write');
-  const selected = selectWriterPosts({ posts: read, channels: db.listChannels(collectionId), maxInputChars: cfg.llm.writerMaxInputChars });
+  const selected = selectWriterPosts({ posts: read, channels: db.listChannels(collectionId), maxInputChars: shape.writerMaxInputChars });
   const { full: writerPosts, gists } = selected;
 
   const windowFrom = new Date(shape.sinceUnix * 1000);
@@ -220,12 +242,17 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
     posts: writerPosts,
     gists,
   });
+  Object.assign(writerInput, {
+    length: shape.length,
+    ...(shape.writerInstructions === null ? {} : { instructions: shape.writerInstructions }),
+    ...(shape.writerMaxTokens > cfg.llm.writerMaxTokens ? { maxTokens: shape.writerMaxTokens } : {}),
+  });
   const written = await writeDigest(writerInput).catch((err: unknown) => {
     chargeFailedCall(err);
     throw err;
   });
   ledger.chargeChat(1, written.usage);
-  ledger.writerSelection(writerPosts.length, gists.length);
+  ledger.writerSelection(writerPosts.length, gists.length, shape.length);
   ledger.event('llm', 'success', `Digest written by ${written.model}${written.repaired ? ' (after one repair round)' : ''}`, {
     model: written.model,
     posts: writerPosts.length,
@@ -241,7 +268,11 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
   if (cfg.llm.proofread) {
     ledger.phase('proofread');
     try {
-      const proofread = await proofreadDigest(doc, { language: resolveLanguage(writerInput), reasoningEffort: shape.effortForCall() });
+      const proofread = await proofreadDigest(doc, {
+        language: resolveLanguage(writerInput),
+        reasoningEffort: shape.effortForCall(),
+        maxTokens: writerInput.maxTokens,
+      });
       doc = proofread.doc;
       ledger.chargeChat(1, proofread.usage);
       ledger.event('llm', 'success', `Digest proofread by ${proofread.model}`, {
@@ -286,6 +317,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
       jev: shape.jevModel,
     },
     ...(stats.reading?.note ? { note: stats.reading.note } : {}),
+    ...(shape.length !== DEFAULT_LENGTH ? { length: shape.length } : {}),
     costUsd: stats.cost.totalUsd,
     generatedAt: formatUtc(new Date()),
     depth: stats.depthReached,
@@ -390,7 +422,7 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled }: Rea
   const unread = survivors.length - ledger.stats.reading!.postsRead;
   if (unread > 0) {
     const why = whyUnread(parts.length, failures, leftOut);
-    const inFull = () => selectWriterPosts({ posts: read, channels: [], maxInputChars: shape.cfg.llm.writerMaxInputChars }).full.length;
+    const inFull = () => selectWriterPosts({ posts: read, channels: [], maxInputChars: shape.writerMaxInputChars }).full.length;
     if (unread === survivors.length && inFull() < survivors.length) {
       throw new Error(
         `No post was read by a reader: ${why}. No digest was written, but the posts and the selection are kept: ` +

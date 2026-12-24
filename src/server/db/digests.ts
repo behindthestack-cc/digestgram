@@ -2,6 +2,7 @@
 
 import type { Digest, DigestDoc, DigestMeta, DigestSummary, Id } from '../../shared/types.js';
 import type { AnalysisSnapshot } from '../snapshot.js';
+import type { DigestLength } from '../../shared/digestLength.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { analysisOfRun, createRunAnalysis } from './analyses.js';
 import { inTransaction } from './parts.js';
@@ -80,13 +81,16 @@ function rowToDigestSummary(r: Row): DigestSummary {
     summary: r.summary as string,
     meta: json<DigestMeta>(r.meta_json, {} as DigestMeta),
     createdAt: r.created_at as string,
+    // From the snapshot of its analysis; digests from before the lengths say nothing.
+    ...(r.length ? { length: r.length as DigestLength } : {}),
   };
 }
 
+const SELECT_DIGESTS = `SELECT d.*, p.name AS project_name, json_extract(a.snapshot, '$.length.recorded') AS length
+  FROM digests d LEFT JOIN projects p ON p.id = d.project_id LEFT JOIN analyses a ON a.id = d.analysis_id`;
+
 export function getDigest(id: Id): Digest | null {
-  const row = getDb()
-    .prepare('SELECT d.*, p.name AS project_name FROM digests d LEFT JOIN projects p ON p.id = d.project_id WHERE d.id = ?')
-    .get(id) as Row | undefined;
+  const row = getDb().prepare(`${SELECT_DIGESTS} WHERE d.id = ?`).get(id) as Row | undefined;
   if (!row) return null;
   return {
     ...rowToDigestSummary(row),
@@ -98,12 +102,8 @@ export function getDigest(id: Id): Digest | null {
 export function listDigests(projectId?: Id): DigestSummary[] {
   const rows = (
     projectId
-      ? getDb()
-          .prepare('SELECT d.*, p.name AS project_name FROM digests d LEFT JOIN projects p ON p.id = d.project_id WHERE d.project_id = ? ORDER BY d.created_at DESC')
-          .all(projectId)
-      : getDb()
-          .prepare('SELECT d.*, p.name AS project_name FROM digests d LEFT JOIN projects p ON p.id = d.project_id ORDER BY d.created_at DESC')
-          .all()
+      ? getDb().prepare(`${SELECT_DIGESTS} WHERE d.project_id = ? ORDER BY d.created_at DESC`).all(projectId)
+      : getDb().prepare(`${SELECT_DIGESTS} ORDER BY d.created_at DESC`).all()
   ) as Row[];
   return rows.map(rowToDigestSummary);
 }

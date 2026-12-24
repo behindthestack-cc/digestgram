@@ -1,0 +1,249 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import type { ChatOptions } from '../src/server/llm.js';
+import type { DigestPromptView } from '../src/shared/digestLength.js';
+import type { Digest, Project, RunSummary } from '../src/shared/types.js';
+import { channel, loadPipeline, patchedConfig, setWorld, tmp, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+
+/** A digest can be short, medium or long, with a project's own instructions (#112), over the HTTP API. */
+
+let db: Pipeline['db'];
+let startRun: Pipeline['startRun'];
+let llm: Pipeline['llm'];
+let app: FastifyInstance;
+let loadConfig: typeof import('../src/server/config.js').loadConfig;
+let setSecret: typeof import('../src/server/secrets.js').setSecret;
+
+function configure(edits: [string, string][] = []) {
+  const file = path.join(tmp, 'config-digest-length.yaml');
+  fs.writeFileSync(file, patchedConfig([['maxConcurrency: 4', 'maxConcurrency: 1'], ...edits]));
+  process.env.CONFIG_PATH = file;
+  loadConfig();
+}
+
+/** The writer's model as the list of models names it. */
+const listed = (maxOutput: number | null) => ({
+  chat: ['test/writer', 'test/filter'].map((id) => ({ id, name: id, contextLength: 1_000_000, maxOutput, promptPrice: 1, completionPrice: 3, description: '' })),
+  decisions: [],
+});
+
+beforeAll(async () => {
+  ({ loadConfig } = await import('../src/server/config.js'));
+  configure();
+  ({ db, startRun, llm } = await loadPipeline());
+  const { buildApp } = await import('../src/server/api.js');
+  setSecret = (await import('../src/server/secrets.js')).setSecret;
+  app = buildApp();
+});
+
+beforeEach(() => {
+  configure();
+  setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  vi.spyOn(llm, 'listModels').mockResolvedValue(listed(500_000));
+});
+
+const call = async <T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) => {
+  const res = await app.inject({ method, url, payload });
+  return { status: res.statusCode, body: res.json() as T & { error?: string } };
+};
+
+const text = (i: number) => `Report ${i} ${Array.from({ length: 40 }, (_, k) => `w${(i * 7919 + k * 104729).toString(36)}`).join(' ')}`;
+const world: World = {
+  channels: { corpus: channel('60', 'corpus', 'Corpus') },
+  similar: {},
+  posts: { corpus: Array.from({ length: 80 }, (_, i) => ({ text: text(i + 1), views: 1000 - i })) },
+};
+
+const settings = { depth: 0, lookbackHours: 720, postsPerChannel: 400, maxChannelsTotal: 5, maxSimilarPerChannel: 5, language: 'en' };
+let count = 0;
+
+async function project(): Promise<Project> {
+  return db.createProject({
+    name: `Length ${++count}`,
+    brief: { description: 'd', answers: [], keywords: [], topicStatement: 'Harbour rules', coverage: ['tariffs'] },
+    seeds: [world.channels.corpus!].map(({ tgId, username, title, participants }) => ({ tgId, username, title, participants })),
+    settings,
+  });
+}
+
+/** A project with a selection, made by a run that ran nothing. */
+async function selected(): Promise<{ project: Project; selectionId: string }> {
+  setWorld(world);
+  const p = await project();
+  const run = await waitForRun(db, (await startRun(p.id, { thenRun: 'nothing' })).runId);
+  vi.mocked(llm.chat).mockClear();
+  return { project: db.getProject(p.id)!, selectionId: run.selectionId! };
+}
+
+async function write(selectionId: string, body?: object): Promise<RunSummary> {
+  vi.mocked(llm.chat).mockClear();
+  const started = await call<{ runId: string }>('POST', `/api/selections/${selectionId}/digests`, body);
+  expect(started.status, started.body.error).toBe(202);
+  return waitForRun(db, started.body.runId);
+}
+
+const requests = (): ChatOptions[] => vi.mocked(llm.chat).mock.calls.map(([o]) => o);
+const writerRequest = () => requests().find((o) => o.model === 'test/writer')!;
+const digestOf = async (r: RunSummary) => (await call<{ digest: Digest }>('GET', `/api/digests/${r.digestId}`)).body.digest;
+const settingsOf = (p: Project) => db.getProject(p.id)!.settings;
+const inputChars = () => JSON.stringify(writerRequest().user).length;
+
+describe('a digest’s length', () => {
+  it('decides what the writer is told, how much it reads and how much it may write', async () => {
+    configure([['writerMaxInputChars: 60000', 'writerMaxInputChars: 12000']]);
+    const { project: p, selectionId } = await selected();
+
+    await write(selectionId);
+    const medium = { system: writerRequest().system!, chars: inputChars(), room: writerRequest().maxTokens };
+    expect(medium.system).toContain('at most ~900 words');
+    expect(medium.room).toBe(16000);
+    expect(writerRequest().timeoutMs).toBe(900_000);
+    expect(settingsOf(p)).not.toHaveProperty('digestLength');
+
+    await write(selectionId, { length: 'short' });
+    expect(writerRequest().system).toContain('at most ~300 words');
+    expect(writerRequest().maxTokens).toBe(16000);
+    expect(inputChars()).toBeLessThan(medium.chars * 0.75);
+    expect(settingsOf(p).digestLength).toBe('short');
+
+    await write(selectionId, { length: 'long' });
+    expect(writerRequest().system).toContain('about 2,500 words');
+    expect(writerRequest().maxTokens).toBe(48000);
+    expect(writerRequest().timeoutMs).toBe(24 * 60_000);
+    expect(inputChars()).toBeGreaterThan(medium.chars * 1.5);
+    expect(settingsOf(p).digestLength).toBe('long');
+
+    // The last choice is what comes next.
+    await write(selectionId);
+    expect(writerRequest().system).toContain('about 2,500 words');
+    // A choice of medium is remembered too.
+    await write(selectionId, { length: 'medium' });
+    expect(writerRequest().system).toBe(medium.system);
+    expect(settingsOf(p).digestLength).toBe('medium');
+  });
+
+  it('is said by the digest, and by nothing from before', async () => {
+    const { selectionId } = await selected();
+    const short = await digestOf(await write(selectionId, { length: 'short' }));
+    expect(short).toMatchObject({ length: 'short', meta: { length: 'short' } });
+    expect(short.html).toContain('<span>short digest</span>');
+    const medium = await digestOf(await write(selectionId, { length: 'medium' }));
+    expect(medium.length).toBe('medium');
+    // The stored document of a medium digest is as it was before the lengths.
+    expect(medium.meta).not.toHaveProperty('length');
+    const list = (await call<{ digests: Digest[] }>('GET', `/api/digests`)).body.digests;
+    expect(list.find((d) => d.id === short.id)!.length).toBe('short');
+    const made = await call<{ madeFrom: { snapshot: Record<string, unknown> } }>('GET', `/api/digests/${short.id}/made-from`);
+    expect(made.body.madeFrom.snapshot).toMatchObject({
+      length: { origin: 'recorded', recorded: 'short' },
+      ownInstructions: { recorded: false },
+      limits: { writerMaxTokens: { recorded: 16000 }, writerMaxInputChars: { recorded: 30000 } },
+    });
+  });
+
+  it('gives a long digest the room of llm.writerMaxTokens where that is more', async () => {
+    configure([['writerMaxTokens: 16000', 'writerMaxTokens: 60000']]);
+    const { selectionId } = await selected();
+    await write(selectionId, { length: 'long' });
+    expect(writerRequest().maxTokens).toBe(60000);
+  });
+
+  it('asks a model with a smaller limit of its own for no more, and says so before the start', async () => {
+    vi.spyOn(llm, 'listModels').mockResolvedValue(listed(20000));
+    const { selectionId } = await selected();
+    const view = await call<DigestPromptView>('GET', `/api/selections/${selectionId}/digest-prompt`);
+    expect(view.body.choices.find((c) => c.length === 'long')!.warning).toMatch(/test\/writer writes at most 20,000 tokens/);
+    expect(view.body.choices.find((c) => c.length === 'medium')!.warning).toBeUndefined();
+    await write(selectionId, { length: 'long' });
+    expect(writerRequest().maxTokens).toBe(20000);
+  });
+
+  it('refuses a length that isn’t one', async () => {
+    const { selectionId } = await selected();
+    const res = await call('POST', `/api/selections/${selectionId}/digests`, { length: 'huge' });
+    expect(res.status).toBe(400);
+  });
+
+  it('is chosen for “Run now” too, where the digest follows', async () => {
+    setWorld(world);
+    const p = await project();
+    vi.mocked(llm.chat).mockClear();
+    const res = await call<{ runId: string }>('POST', `/api/projects/${p.id}/runs`, { digestLength: 'short' });
+    const run = await waitForRun(db, res.body.runId);
+    expect(run.status, run.error ?? '').toBe('done');
+    expect(writerRequest().system).toContain('at most ~300 words');
+    expect(run.stats.digestLength).toBe('short');
+    expect(settingsOf(p).digestLength).toBe('short');
+  });
+
+  it('comes with its cost, as a range, for each length', async () => {
+    const { selectionId } = await selected();
+    const { body } = await call<DigestPromptView>('GET', `/api/selections/${selectionId}/digest-prompt`);
+    expect(body.length).toBe('medium');
+    const [short, medium, long] = body.choices;
+    for (const c of body.choices) expect(c.costUsd!.max).toBeGreaterThan(c.costUsd!.min);
+    expect(medium!.costUsd!.max).toBeGreaterThan(short!.costUsd!.max);
+    expect(long!.costUsd!.max).toBeGreaterThan(medium!.costUsd!.max);
+    expect(requests()).toHaveLength(0);
+  });
+});
+
+describe('a project’s own instructions for the digest', () => {
+  const own = 'Write like a ship’s log. Short entries.';
+
+  it('reach the writer with the fixed parts, and are kept in the snapshot', async () => {
+    const { project: p, selectionId } = await selected();
+    const patched = await call('PATCH', `/api/projects/${p.id}`, { settings: { ...p.settings, digestInstructions: own } });
+    expect(patched.status).toBe(200);
+    const digest = await digestOf(await write(selectionId));
+    expect(writerRequest().system).toContain(own);
+    expect(writerRequest().system).not.toContain('no hype, no filler');
+    expect(writerRequest().system).toContain('Return JSON only');
+    const made = await call<{ madeFrom: { snapshot: Record<string, unknown> } }>('GET', `/api/digests/${digest.id}/made-from`);
+    expect(made.body.madeFrom.snapshot).toMatchObject({ writerInstructions: { recorded: own }, ownInstructions: { recorded: true } });
+  });
+
+  it('are shown beside the fixed parts, with the original', async () => {
+    const { project: p } = await selected();
+    const before = (await call<DigestPromptView>('GET', `/api/projects/${p.id}/digest-prompt`)).body;
+    expect(before.own).toBeNull();
+    expect(before.original).toContain('no hype, no filler');
+    expect(before.fixed.citing).toContain('Quote only with the `quote` block');
+    expect(before.fixed.form).toContain('Return JSON only');
+    expect(before.wording).toBeGreaterThan(0);
+    await call('PATCH', `/api/projects/${p.id}`, { settings: { ...p.settings, digestInstructions: '' } });
+    expect((await call<DigestPromptView>('GET', `/api/projects/${p.id}/digest-prompt`)).body.own).toBe('');
+  });
+
+  it('are not stored as a copy when they are the original, and “back to the original” removes them', async () => {
+    const { project: p } = await selected();
+    const { original } = (await call<DigestPromptView>('GET', `/api/projects/${p.id}/digest-prompt`)).body;
+    await call('PATCH', `/api/projects/${p.id}`, { settings: { ...p.settings, digestInstructions: `  ${original}\n` } });
+    expect(settingsOf(p)).not.toHaveProperty('digestInstructions');
+    await call('PATCH', `/api/projects/${p.id}`, { settings: { ...p.settings, digestInstructions: own } });
+    await call('PATCH', `/api/projects/${p.id}`, { settings: p.settings });
+    expect(settingsOf(p)).not.toHaveProperty('digestInstructions');
+  });
+
+  it('have a limit', async () => {
+    const { project: p } = await selected();
+    const res = await call('PATCH', `/api/projects/${p.id}`, { settings: { ...p.settings, digestInstructions: 'x'.repeat(10_001) } });
+    expect(res).toMatchObject({ status: 400, body: { error: 'The instructions for the digest have at most 10,000 characters.' } });
+  });
+
+  it('leave a project from before as it is until the user chooses', async () => {
+    const { project: p, selectionId } = await selected();
+    await write(selectionId);
+    const after = settingsOf(p);
+    expect(Object.keys(after).sort()).toEqual(Object.keys({ ...settings, thenRun: '' }).sort());
+    await call('PATCH', `/api/projects/${p.id}`, { settings: after });
+    expect(settingsOf(p)).toEqual(after);
+  });
+
+  it('list the digest among the supplied prompts, with its wording number', async () => {
+    const { body } = await call<{ digest: { name: string; wording: number } }>('GET', '/api/prompts');
+    expect(body.digest).toMatchObject({ name: 'Digest', wording: expect.any(Number) });
+  });
+});
