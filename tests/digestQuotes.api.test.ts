@@ -25,11 +25,13 @@ const POSTS = [EN, OTHER, RU, FA];
 
 interface Answered {
   blocks: unknown[];
+  /** Whether a paragraph stands before them. */
+  intro?: boolean;
   proofread?: (doc: any) => unknown;
 }
 
 /** Runs a project whose writer quotes what `blocks` says; q0 to q3 are the four posts in order. */
-async function digest({ blocks, proofread }: Answered, language = 'en') {
+async function digest({ blocks, intro = true, proofread }: Answered, language = 'en') {
   setWorld({
     channels: { quotes: channel('61', 'quotes', 'Pier') },
     similar: {},
@@ -54,7 +56,7 @@ async function digest({ blocks, proofread }: Answered, language = 'en') {
       text: JSON.stringify({
         title: 'Harbour week',
         summary: 'What the harbour said this week.',
-        sections: [{ id: 'a', heading: 'A', blocks: [{ type: 'paragraph', text: 'Intro.' }, ...blocks] }],
+        sections: [{ id: 'a', heading: 'A', blocks: [...(intro ? [{ type: 'paragraph', text: 'Intro.' }] : []), ...blocks] }],
       }),
     };
   });
@@ -110,6 +112,19 @@ describe('quotes in a digest', () => {
     const { quotes, log } = await digest({ blocks: [q(EN, null), q(EN, 'q99')] });
     expect(quotes).toEqual([]);
     expect(log[0]).toContain('2 naming no known post');
+  });
+
+  it('leaves out and counts a translation that came without the original', async () => {
+    const { quotes, html, log } = await digest({ blocks: [{ type: 'quote', postId: 'q2', original: '', translation: 'Only a translation.' }] });
+    expect(quotes).toEqual([]);
+    expect(html).not.toContain('Only a translation.');
+    expect(log[0]).toContain('1 left out: 1 not in the post');
+  });
+
+  it('stays whole when every section held nothing but quotes that are left out', async () => {
+    const { digest: stored, html } = await digest({ blocks: [q('words nobody wrote')], intro: false });
+    expect(stored.doc.sections).toEqual([]);
+    expect(html).toContain('What the harbour said this week.');
   });
 
   it('shows a translation as one, with the original from the post one tap away', async () => {
@@ -191,6 +206,8 @@ describe('how a checked quote is shown', () => {
     };
     const meta = { projectName: 'P', topicStatement: '', windowFrom: '', windowTo: '', channelsCount: 1, postsConsidered: 1, postsInDigest: 1, models: { writer: 'w', filter: null, jev: null }, costUsd: 0, generatedAt: '', depth: 0 };
     const html = renderDigestHtml({ doc, meta, sources: new Map() });
+    // A link is shown in full, so a line may break inside it.
+    expect(html).toContain('figure.quote blockquote { overflow-wrap: anywhere; }');
     expect(html).toContain('<blockquote dir="auto">**all** &lt;b&gt; [x](https://e.com)<br />next</blockquote>');
   });
 

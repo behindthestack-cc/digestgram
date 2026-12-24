@@ -109,7 +109,7 @@ function checkedQuote(block: Extract<DigestBlock, { type: 'quote' }>): string {
   return `${block.language ? `<p class="quote-label">${originalIn}</p>` : ''}${quote}`;
 }
 
-const LABELLED_QUOTE_STYLE = `
+const CHECKED_QUOTE_STYLE = `
   .quote-label { font-family: var(--sans); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }
   figure.quote details { margin: 0 0 8px; }
   figure.quote summary { font-family: var(--sans); font-size: 12.5px; color: var(--muted); cursor: pointer; }
@@ -160,8 +160,8 @@ export function renderDigestHtml(input: RenderInput): string {
     })
     .join('');
 
-  // Only a digest that needs them gets the styles of the labels: any other renders as it always did.
-  const labelled = doc.sections.some((s) => s.blocks.some((b) => b.type === 'quote' && (b.original !== undefined || b.language !== undefined)));
+  // Only a digest with a checked quote gets their styles: any other renders as it always did.
+  const hasChecked = doc.sections.some((s) => s.blocks.some((b) => b.type === 'quote' && b.start !== undefined));
 
   for (const n of doc.notable) used.add(n.postId);
 
@@ -281,7 +281,7 @@ export function renderDigestHtml(input: RenderInput): string {
     .page { padding: 0; max-width: none; }
     nav.toc { display: none; }
     a { color: inherit; text-decoration: none; }
-  }${labelled ? LABELLED_QUOTE_STYLE : ''}
+  }${hasChecked ? CHECKED_QUOTE_STYLE : ''}
 </style>
 </head>
 <body>

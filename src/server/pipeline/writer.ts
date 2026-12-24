@@ -83,7 +83,7 @@ const BlockSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('paragraph'), text: z.string().min(1) }),
   z.object({ type: z.literal('bullets'), items: z.array(z.string().min(1)).min(1) }),
   z.object({ type: z.literal('numbered'), items: z.array(z.string().min(1)).min(1) }),
-  z.object({ type: z.literal('quote'), text: z.string().min(1), translation: z.string().optional(), postId: z.string().optional() }),
+  z.object({ type: z.literal('quote'), text: z.string(), translation: z.string().optional(), postId: z.string().optional() }),
   z.object({ type: z.literal('callout'), title: z.string(), text: z.string().min(1) }),
 ]);
 
@@ -149,9 +149,10 @@ export function normalizeDoc(raw: unknown): unknown {
           return items.length > 0 ? { type, items } : null;
         }
         if (type === 'quote') {
-          const text = asString(blk.original ?? blk.text ?? blk.quote ?? blk.content);
+          const text = asString(blk.original) || asString(blk.text ?? blk.quote ?? blk.content);
           const translation = asString(blk.translation) || undefined;
-          return text ? ({ type, text, translation, postId } as WriterQuote) : null;
+          // A translation alone goes on to the check, which leaves it out and counts it.
+          return text || translation ? ({ type, text, translation, postId } as WriterQuote) : null;
         }
         if (type === 'callout') {
           const text = asString(blk.text ?? blk.body ?? blk.content);
@@ -336,7 +337,7 @@ function translateIds(doc: DigestDoc, ids: Map<string, string>, gistOnly: Set<st
           if (!asWritten) return [{ ...b, postId }];
           // The words of a post given as a gist were never given, so a quote of it is invented; and
           // among gists, a quote that names no post may be the words of one.
-          const words = gistOnly.size === 0 || (postId !== undefined && !gistOnly.has(postId));
+          const words = b.text !== '' && (gistOnly.size === 0 || (postId !== undefined && !gistOnly.has(postId)));
           const { translation: _, ...old } = b as WriterQuote;
           return words ? [{ ...old, postId }] : [];
         }),
