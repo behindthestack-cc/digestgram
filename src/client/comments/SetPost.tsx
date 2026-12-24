@@ -6,9 +6,22 @@ import { cx, formatDay } from '../ui';
 import type { CommentPostView, CommentWay, ShownBy } from '../../shared/comments';
 import { CommentList } from './CommentList';
 import { PostReaction } from './PostReaction';
-import { countsWords, SHOWN_WORDS, stateWords } from './words';
+import type { SetQuestion } from '../../shared/commentQuestions';
+import { countsWords, shownWords, stateWords } from './words';
 
-export function SetPost({ setId, post, way, running }: { setId: string; post: CommentPostView; way: CommentWay; running: boolean }) {
+export function SetPost({
+  setId,
+  post,
+  way,
+  questions,
+  running,
+}: {
+  setId: string;
+  post: CommentPostView;
+  way: CommentWay;
+  questions: SetQuestion[];
+  running: boolean;
+}) {
   /** Which comments of the post are shown, if any. */
   const [shown, setShown] = useState<ShownBy | 'all' | null>(null);
   const [jumpTo, setJumpTo] = useState<number | null>(null);
@@ -35,7 +48,7 @@ export function SetPost({ setId, post, way, running }: { setId: string; post: Co
         </a>
       </p>
       {words ? <p className={cx('mt-1 text-[12.5px]', post.state === 'none' ? 'text-muted' : 'text-warn')}>{words}</p> : null}
-      <PostReaction post={post} way={way} shown={shown} onShow={show} />
+      <PostReaction post={post} way={way} questions={questions} shown={shown} onShow={show} />
       {counts ? (
         <button
           type="button"
@@ -50,13 +63,14 @@ export function SetPost({ setId, post, way, running }: { setId: string; post: Co
       {open ? (
         <div className="mt-2 border-t border-rule">
           {post.whole ? null : <p className="pt-2 text-[12.5px] text-muted">Answers are counted among the comments that were read, so there may be more.</p>}
-          {shown !== 'all' ? <p className="mt-2 text-[12.5px] font-semibold text-ink">{SHOWN_WORDS[shown]}</p> : null}
+          {shown !== 'all' ? <p className="mt-2 text-[12.5px] font-semibold text-ink">{shownWords(shown, questions)}</p> : null}
           {/* Loaded again when more of the post has been read or judged. */}
           <CommentList
-            key={`${shown} ${post.read} ${post.reaction.judged}`}
+            key={`${shown} ${post.read} ${post.reaction.judged} ${post.own.map((t) => `${t.answered}+${t.without}`).join()}`}
             setId={setId}
             postId={post.postId}
             show={shown === 'all' ? null : shown}
+            questions={questions}
             jumpTo={jumpTo}
             onShowAll={(msgId) => {
               setJumpTo(msgId);

@@ -3,7 +3,8 @@
 import { countWords } from '../../shared/words';
 import { formatNumber, formatUsd } from '../ui';
 import type { Reaction, ReactionPart, Stance } from '../../shared/commentNumbers';
-import type { CommentEstimate, CommentPostView, CommentSettings, CommentWay, CommentWho, ShownBy } from '../../shared/comments';
+import type { CommentEstimate, CommentPostView, CommentSettings, CommentWay, CommentWho, SHOWN_BY, ShownBy } from '../../shared/comments';
+import type { SetQuestion } from '../../shared/commentQuestions';
 
 export function whoWords(who: CommentWho, within = false): string {
   if (who.kind === 'commenter') return `Commenter ${who.number}`;
@@ -28,7 +29,7 @@ export const STANCE_WORDS: Record<Stance | 'unsure', string> = {
   unsure: 'Stance unsure',
 };
 
-export const SHOWN_WORDS: Record<ShownBy, string> = {
+const SHOWN_WORDS: Record<(typeof SHOWN_BY)[number], string> = {
   support: 'Comments that support the post',
   oppose: 'Comments that oppose the post',
   mixed: 'Comments that both support and oppose the post',
@@ -37,6 +38,22 @@ export const SHOWN_WORDS: Record<ShownBy, string> = {
   hostile: 'Hostile or hateful comments',
   without: 'Comments without an answer',
 };
+
+/** The user's words within a sentence, kept from turning its direction. */
+const quoted = (words: string) => `“\u2068${words}\u2069”`;
+
+/** What stands between a question of the user and its answer: no colon after a question mark. */
+export const beforeAnswer = (words: string) => (/[?؟!.:…]$/.test(words) ? ' ' : ': ');
+
+/** The heading of the comments behind a number. */
+export function shownWords(shown: ShownBy, questions: SetQuestion[]): string {
+  if (!shown.startsWith('q:')) return SHOWN_WORDS[shown as (typeof SHOWN_BY)[number]];
+  const [, id, key] = shown.split(':');
+  const question = questions.find((q) => q.id === id);
+  if (!question) return 'Comments';
+  if (key === 'without') return `Comments without an answer to ${quoted(question.words)}`;
+  return `Comments answered ${quoted(question.values.find((v) => v.key === key)?.words ?? key!)} to ${quoted(question.words)}`;
+}
 
 /** The comments of a post that Jev is never asked about, such as "2 without text"; '' when there are none. */
 export function notAskedWords({ noText, channel, admin, bot }: Reaction): string {

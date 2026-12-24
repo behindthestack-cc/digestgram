@@ -53,7 +53,7 @@ export function requestsFor(sample: Sample, open: Map<string, CommentQuestion[]>
  * comments they are the same for, with `<id>` for the comment. Every word comes out of the request.
  */
 function questionsOf({ questions, index }: CommentRequest) {
-  const asked = new Map<CommentQuestion, { criteria: unknown; instructions: Map<string, string[]> }>();
+  const asked = new Map<string, { criteria: unknown; instructions: Map<string, string[]> }>();
   for (const [name, { name: id, question }] of index) {
     const { instructions, criteria } = questions[name] as { instructions: string; criteria: unknown };
     const of = asked.get(question) ?? { criteria, instructions: new Map<string, string[]>() };
@@ -104,7 +104,7 @@ export function readJev(answers: Record<string, unknown>, request: CommentReques
     }
     const verdict = out.verdicts.get(msgId) ?? {};
     if ('noul' in answer) verdict.hostile = answer.noul;
-    else {
+    else if ('choice' in answer) {
       verdict.stance = answer.choice;
       if (answer.confidence !== undefined) verdict.confidence = answer.confidence;
       if (answer.probabilities) verdict.probabilities = answer.probabilities;

@@ -3,7 +3,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { loadFailure } from '../api';
 import { navigate } from '../App';
+import { AddQuestionCard } from '../comments/AddQuestionCard';
 import { commentsApi } from '../comments/api';
+import { UNMEASURED } from '../comments/QuestionFields';
 import { JudgeCard } from '../comments/JudgeCard';
 import { SetPost } from '../comments/SetPost';
 import { askedWords } from '../comments/words';
@@ -81,6 +83,7 @@ export function CommentSetPage({ set, onAsked = () => {} }: { set: CommentSetVie
           </p>
         ) : null}
         {judged && set.reliability ? <p className="mt-1 text-[13px] leading-relaxed text-muted">{set.reliability}</p> : null}
+        {set.questions.length > 0 ? <p className="mt-1 text-[13px] leading-relaxed text-muted">{UNMEASURED}</p> : null}
       </header>
 
       {running ? (
@@ -101,6 +104,7 @@ export function CommentSetPage({ set, onAsked = () => {} }: { set: CommentSetVie
         </Callout>
       ) : null}
       {!running && !judging ? <JudgeCard set={set} onAsked={onAsked} /> : null}
+      {!running && !judging ? <AddQuestionCard set={set} onAsked={onAsked} /> : null}
       {set.status === 'incomplete' ? (
         <Callout tone="warn" title={set.run?.status === 'cancelled' ? 'This fetch was cancelled' : 'This fetch didn’t finish'}>
           {set.run?.error ?? 'What was read is here.'} Fetching again makes a new set.
@@ -123,7 +127,7 @@ export function CommentSetPage({ set, onAsked = () => {} }: { set: CommentSetVie
       <Card>
         <div className="divide-y divide-rule">
           {listed.slice(0, shown).map((p) => (
-            <SetPost key={p.postId} setId={set.id} post={p} way={set.settings.choose} running={running} />
+            <SetPost key={p.postId} setId={set.id} post={p} way={set.settings.choose} questions={set.questions} running={running} />
           ))}
         </div>
         {listed.length > shown ? (

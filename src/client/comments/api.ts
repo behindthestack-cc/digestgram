@@ -13,6 +13,7 @@ import type {
   ShownBy,
 } from '../../shared/comments';
 import type { Id } from '../../shared/types';
+import type { QuestionDraft } from '../../shared/commentQuestions';
 
 /** Reads page after page from `next` on until the comment is there: an answered comment is older than its answer. */
 export async function readUntil(msgId: number, comments: CommentView[], next: number | null, read: (before: number) => Promise<CommentPage>): Promise<CommentPage> {
@@ -39,5 +40,8 @@ export const commentsApi = {
   fetchCost: (selectionId: Id, choice: CommentChoice) =>
     request<JudgingCost>(`/api/selections/${selectionId}/comments/cost`, { method: 'POST', body: JSON.stringify(choice) }),
   judgingCost: (id: Id) => request<JudgingCost>(`/api/comments/${id}/judgement`),
+  questionCost: (id: Id, question: QuestionDraft) =>
+    request<JudgingCost>(`/api/comments/${id}/questions/cost`, { method: 'POST', body: JSON.stringify(question) }),
+  addQuestion: (id: Id, question: QuestionDraft) => request<{ runId: Id }>(`/api/comments/${id}/questions`, { method: 'POST', body: JSON.stringify(question) }),
   judge: (id: Id) => request<{ runId: Id }>(`/api/comments/${id}/judgement`, { method: 'POST' }),
 };

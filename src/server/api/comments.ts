@@ -8,11 +8,31 @@ import { candidates, commentPage, commentSetsOfSelection, commentSetView, keptPo
 import { estimate } from '../comments/estimate.js';
 import { reliabilityIn } from '../comments/reliability.js';
 import { startCommentFetch } from '../comments/job.js';
+import { questionsOfSet, rememberedQuestions } from '../db/commentQuestions.js';
+import { checkQuestions, type QuestionDraft } from '../../shared/commentQuestions.js';
 import { SHOWN_BY, type CommentChoice, type CommentSetsOfSelection, type ShownBy } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
 const count = (what: string) => z.number(`${what} is a whole number.`).int(`${what} is a whole number.`).min(1, `${what} is at least 1.`);
+
+/** A question of the user as a body sends it; its words and limits are checked by `checkQuestions`. */
+export const questionBody = z.object({
+  kind: z.enum(['yesno', 'choice'], 'A question is “yesno” or “choice”.'),
+  words: z.string('A question needs words.'),
+  options: z.array(z.string('An option is words.')).max(100, 'Too many options.').default([]),
+}, 'A question has a kind and words.');
+
+/** The questions as they are kept, or what is wrong with them as the message of the body. */
+const questionList = z
+  .array(questionBody)
+  .max(100, 'Too many questions.')
+  .transform((drafts, ctx): QuestionDraft[] => {
+    const checked = checkQuestions(drafts);
+    if ('questions' in checked) return checked.questions;
+    ctx.addIssue({ code: 'custom', message: checked.error });
+    return z.NEVER;
+  });
 
 export const startBody = z
   .looseObject({
@@ -23,6 +43,7 @@ export const startBody = z
     marked: z.array(z.number().int()).optional(),
     perPost: count('The limit per post').optional(),
     total: count('The limit for the whole fetch').optional(),
+    questions: questionList.optional(),
   })
   .refine((b) => b.posts !== 'most' || b.most !== undefined, 'How many posts with the most comments?')
   .refine((b) => b.posts !== 'marked' || (b.marked?.length ?? 0) > 0, 'Mark at least one post.');
@@ -31,6 +52,12 @@ export const startBody = z
 export function choiceOf(body: z.infer<typeof startBody>): CommentChoice {
   const { perPost, total } = getConfig().comments;
   return { ...body, perPost: body.perPost ?? perPost, total: body.total ?? total };
+}
+
+/** Whether a list can be asked for by this: a number of the app's questions, or of one of the set's. */
+function isShownBy(setId: Id, show: string): boolean {
+  if ((SHOWN_BY as readonly string[]).includes(show)) return true;
+  return questionsOfSet(setId).some((q) => [...q.values.map((v) => v.key), 'without'].some((value) => show === `q:${q.id}:${value}`));
 }
 
 export function registerComments(app: FastifyInstance): void {
@@ -55,7 +82,7 @@ export function registerComments(app: FastifyInstance): void {
     const { id } = req.params as { id: Id };
     if (!db.selectionRecord(id)) return fail(reply, 'Selection not found.', 404);
     const { perPost, total } = getConfig().comments;
-    const answer: CommentSetsOfSelection = { sets: commentSetsOfSelection(id), defaults: { perPost, total } };
+    const answer: CommentSetsOfSelection = { sets: commentSetsOfSelection(id), defaults: { perPost, total }, questions: rememberedQuestions(id) };
     return reply.send(answer);
   });
 
@@ -79,7 +106,7 @@ export function registerComments(app: FastifyInstance): void {
     const from = before === undefined ? null : Number(before);
     if (from !== null && !Number.isSafeInteger(from)) return fail(reply, 'before is a comment id.');
     const show = (req.query as { show?: string }).show;
-    if (show !== undefined && !SHOWN_BY.includes(show as ShownBy)) return fail(reply, `show is one of ${SHOWN_BY.join(', ')}.`);
+    if (show !== undefined && !isShownBy(id, show)) return fail(reply, `show is one of ${SHOWN_BY.join(', ')}, or q:<question>:<value>.`);
     const page = commentPage(id, Number(postId), from, (show as ShownBy | undefined) ?? null);
     if (!page) return fail(reply, 'This comment set has no such post.', 404);
     return reply.send(page);

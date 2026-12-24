@@ -34,7 +34,8 @@ function useAnswer<A>(ask: (selectionId: string, choice: CommentChoice) => Promi
 }
 
 export function FetchEstimate({ selectionId, choice }: { selectionId: string; choice: CommentChoice }) {
-  const reading = useAnswer(commentsApi.estimate, selectionId, choice);
+  // How long the reading takes doesn't hang on the user's questions, so typing one doesn't ask for it.
+  const reading = useAnswer(commentsApi.estimate, selectionId, { ...choice, questions: undefined });
   // Settings that make no fetch are refused by both; it is said once.
   const judging = useAnswer(commentsApi.fetchCost, selectionId, choice);
   return <FetchTakes estimate={reading.answer} error={reading.error} cost={judging.answer} costUnknown={judging.error !== null} />;

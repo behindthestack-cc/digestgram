@@ -68,11 +68,11 @@ describe('the sentence about how far the judgement was tried', () => {
   it('stands on the page of a set once, and only with numbers to read', () => {
     const view = (judged: number): CommentSetView => {
       const reaction = { ...reactionOf([], { postHasText: true, hostileFrom: 0.5, sureFrom: 0.6 }), comments: judged, judged, support: judged };
-      const post = (postId: number) => ({ postId, msgId: postId, channelTitle: 'C', username: null, date: 0, excerpt: 'Post', url: 'u', state: 'read' as const, why: null, hasText: true, read: judged, total: judged, whole: true, pool: null, reaction });
+      const post = (postId: number) => ({ postId, msgId: postId, channelTitle: 'C', username: null, date: 0, excerpt: 'Post', url: 'u', state: 'read' as const, why: null, hasText: true, read: judged, total: judged, whole: true, pool: null, reaction, own: [], waiting: 0 });
       return {
         id: 's', runId: null, createdAt: '2030-01-01T00:00:00Z', status: 'finished', comments: judged * 2, postsWithComments: 2, exist: judged * 2, existOpen: false, extraRequests: 0,
         settings: { version: 1, choose: 'newest', posts: 'all', most: null, marked: null, perPost: 100, total: 1000, hostileFrom: 0.5, sureFrom: 0.6 },
-        selectionId: 'x', projectId: 'p', run: null, judgedBy: null, posts: [post(1), post(2)], reliability: NOT,
+        selectionId: 'x', projectId: 'p', run: null, judgedBy: null, questions: [], posts: [post(1), post(2)], reliability: NOT,
       };
     };
     const page = (judged: number) => renderToStaticMarkup(<CommentSetPage set={view(judged)} />);

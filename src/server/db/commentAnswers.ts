@@ -1,10 +1,12 @@
 // What Jev said of the comments, and which comments are counted.
 
 import type { PostThread, ReadAnswer } from '../comments/question.js';
-import { countedStance, standingOf, type CountedComment, type CountingRules, type Stance } from '../../shared/commentNumbers.js';
+import { countedStance, ownValue, standingOf, type CountedComment, type CountingRules, type Stance } from '../../shared/commentNumbers.js';
+import { YES_FROM, type OwnQuestion } from '../../shared/commentQuestions.js';
 import type { CommentQuestion, ShownBy, StoredAnswer } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
 import { getDb, json, type Row } from '../sqlite.js';
+import { questionsOfSet } from './commentQuestions.js';
 import { inTransaction } from './parts.js';
 
 /** The questions a comment is asked under this post. */
@@ -67,6 +69,8 @@ export function judgedComments(setId: Id, postId?: number): Map<number, StoredTh
     } else if (r.question === 'hostile') {
       last.hostile = answer && 'noul' in answer ? answer.noul : null;
       if (typeof last.hostile === 'number') last.probabilities.hostile = last.hostile;
+    } else {
+      (last.own ??= {})[r.question as string] = answer && 'noul' in answer ? answer.noul : answer && 'option' in answer ? answer.option : null;
     }
   }
   return out;
@@ -80,20 +84,44 @@ function postTexts(setId: Id): { postId: number; text: string }[] {
   return rows.map((r) => ({ postId: Number(r.post_id), text: r.text as string }));
 }
 
+/** What a comment has no answer to, of what is asked of one under this post. */
+function missingOf(c: StoredComment, postHasText: boolean, own: readonly OwnQuestion[]): string[] {
+  return [
+    ...questionsOf(postHasText).filter((q) => c[q] === undefined || c[q] === null),
+    ...own.map((q) => q.id).filter((id) => c.own?.[id] === undefined || c.own[id] === null),
+  ];
+}
+
+/** Whether Jev is asked about a comment at all: a commenter's, with text. */
+const isAsked = (c: StoredComment) => c.sender === 'commenter' && c.text;
+
+/** How many of these comments miss an answer. */
+export const waitingAmong = (comments: readonly StoredComment[], postHasText: boolean, own: readonly OwnQuestion[]): number =>
+  comments.filter((c) => isAsked(c) && missingOf(c, postHasText, own).length > 0).length;
+
+/** What of a set is to be asked: by default every question that has no answer. */
+export interface Asking {
+  /** Only these of the questions. */
+  only?: readonly string[];
+  /** A question that the set doesn't have (yet), to say what asking it would take. */
+  extra?: OwnQuestion;
+}
+
 /** What is left to ask of a set, post by post: the questions that have no answer. */
-export function threadsToJudge(setId: Id): (PostThread & { postId: number })[] {
+export function threadsToJudge(setId: Id, { only, extra }: Asking = {}): (PostThread & { postId: number })[] {
   const comments = judgedComments(setId);
+  const own: OwnQuestion[] = [...questionsOfSet(setId), ...(extra ? [extra] : [])];
   return postTexts(setId).flatMap(({ postId, text }) => {
     const { chosen, context } = comments.get(postId) ?? { chosen: [], context: [] };
-    const asked = new Map<number, CommentQuestion[]>();
+    const asked = new Map<number, string[]>();
     for (const c of chosen) {
-      const standing = standingOf(c, hasText(text));
-      if (standing !== 'open' && standing !== 'without') continue;
-      asked.set(c.msgId, questionsOf(hasText(text)).filter((q) => c[q] === undefined || c[q] === null));
+      if (!isAsked(c)) continue;
+      const missing = missingOf(c, hasText(text), own).filter((q) => !only || only.includes(q));
+      if (missing.length) asked.set(c.msgId, missing);
     }
     if (asked.size === 0) return [];
     const sent = [...chosen, ...context].map((c) => ({ msgId: c.msgId, text: c.words, replyTo: c.replyTo, sender: c.sender }));
-    return [{ postId, postText: hasText(text) ? text : '', comments: sent, asked }];
+    return [{ postId, postText: hasText(text) ? text : '', comments: sent, asked, own }];
   });
 }
 
@@ -110,9 +138,15 @@ export function saveAnswers(setId: Id, postId: number, answers: ReadAnswer[], mo
 }
 
 /** The ids of the comments of one post that stand behind one of its numbers. */
-export function commentsBehind(comments: StoredComment[], show: ShownBy, rules: CountingRules): number[] {
+export function commentsBehind(comments: StoredComment[], show: ShownBy, rules: CountingRules, yesFrom = YES_FROM): number[] {
   return comments
     .filter((c) => {
+      if (show.startsWith('q:')) {
+        const [, id, value] = show.split(':') as [string, string, string];
+        const answer = c.own?.[id];
+        if (!isAsked(c) || answer === undefined) return false;
+        return answer === null ? value === 'without' : ownValue(answer, yesFrom) === value;
+      }
       const standing = standingOf(c, rules.postHasText);
       if (standing !== 'judged' && standing !== 'without') return false;
       if (show === 'without') return standing === 'without';

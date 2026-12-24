@@ -19,14 +19,14 @@ const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '
 
 const post = (n: number, over: Partial<CommentPostView> = {}): CommentPostView => ({
   postId: n, msgId: n, channelTitle: 'Rock pool diary', username: 'rockpool', date: 1_772_000_000, excerpt: `Crab ${n}`, url: `https://t.me/rockpool/${n}`,
-  state: 'read', why: null, read: 3, total: 3, whole: true, pool: null, hasText: true,
+  state: 'read', why: null, read: 3, total: 3, whole: true, pool: null, hasText: true, own: [], waiting: (over.reaction?.open ?? 0) + (over.reaction?.without ?? 0),
   reaction: reactionOf([], { postHasText: true, hostileFrom: 0.5, sureFrom: 0.6 }), ...over,
 });
 
 const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
   id: 'cms_1', runId: 'run_1', createdAt: '2026-01-02T10:00:00Z', status: 'finished', selectionId: 'sel_1', projectId: 'prj_1',
   settings: { version: 1, choose: 'newest', posts: 'all', most: null, marked: 0, perPost: 100, total: 5000, hostileFrom: 0.5, sureFrom: 0.6 },
-  comments: 103, postsWithComments: 2, exist: 260, existOpen: false, extraRequests: 0, run: null, judgedBy: null, reliability: null,
+  comments: 103, postsWithComments: 2, questions: [], exist: 260, existOpen: false, extraRequests: 0, run: null, judgedBy: null, reliability: null,
   posts: [post(1, { read: 100, total: 257 }), post(2), post(3, { state: 'no_number', read: 0, total: null })],
   ...over,
 });
@@ -93,7 +93,7 @@ describe('the page of a comment set', () => {
 
 describe('the comments of a post', () => {
   const comment = (msgId: number, over: Partial<CommentView> = {}): CommentView => ({
-    msgId, date: 1_772_000_000, text: 'نظر من', reactions: 2, who: { kind: 'commenter', number: 17 }, replyTo: null, replies: 0, place: 1, standing: 'open', stance: null, leaned: null, hostile: null, probabilities: {},
+    msgId, date: 1_772_000_000, text: 'نظر من', reactions: 2, who: { kind: 'commenter', number: 17 }, replyTo: null, replies: 0, place: 1, standing: 'open', stance: null, leaned: null, hostile: null, probabilities: {}, own: [],
     url: `https://t.me/rockpool/1?comment=${msgId}`, ...over,
   });
   const html = renderToStaticMarkup(
@@ -370,7 +370,7 @@ describe('the reaction of a post on the page', () => {
   it('shows the stance of a comment, that it is hostile, and the probabilities only on demand', () => {
     const view: CommentView = {
       msgId: 1, date: 1_772_000_000, text: 'Go away', reactions: 0, who: { kind: 'commenter', number: 1 }, replyTo: null, replies: 0, place: 1,
-      url: 'https://t.me/rockpool/1?comment=1', standing: 'judged', stance: 'oppose', leaned: null, hostile: true, probabilities: { stance: { oppose: 0.8, mixed: 0.2 }, hostile: 0.9 },
+      url: 'https://t.me/rockpool/1?comment=1', standing: 'judged', stance: 'oppose', leaned: null, hostile: true, probabilities: { stance: { oppose: 0.8, mixed: 0.2 }, hostile: 0.9 }, own: [],
     };
     const shown = renderToStaticMarkup(<Comments postId={1} comments={[view]} />);
     expect(text(shown)).toContain('Opposes the post');

@@ -15,6 +15,7 @@ import { fakeGateway } from './helpers/fakeGateway.js';
 import { commentsApp } from './helpers/commentsApp.js';
 import { ROLES } from './helpers/fake-comments-telegram.js';
 import { seedSelection } from './helpers/commentedSelection.js';
+import type { SetQuestion } from '../src/shared/commentQuestions.js';
 import { answersOf, captureOutput, leaks, type Looked } from './helpers/privacyOracle.js';
 
 /** After a fetch and a judgement, nobody's name, username or account number is anywhere (#119, #121). */
@@ -52,7 +53,9 @@ beforeAll(async () => {
   // Two public names that no channel holds any more: one is a person's now, one nobody's.
   t.fake.giveToPerson('taken');
   t.fake.freeName('freed');
-  const first = await t.fetchComments(selectionId, { perPost: 500 });
+  // With questions of the user of both kinds (#122), and one added later with its cost first.
+  const questions = [{ kind: 'yesno', words: 'calls for violence', options: [] }];
+  const first = await t.fetchComments(selectionId, { perPost: 500, questions });
   // Every way of choosing (#120), few of many, so that answered comments are kept beside the chosen
   // ones: with a post that is asked for its number, one whose jumps are cut short and a share.
   const others = await seedSelection(t.fake, [
@@ -68,7 +71,7 @@ beforeAll(async () => {
   for (const choice of [{ choose: 'spread' }, { choose: 'newest', perPost: 30 }, { choose: 'most', perPost: 30 }, { share: 5 }]) {
     await t.json('POST', `/api/selections/${others.selectionId}/comments/estimate`, choice);
     await t.json('POST', `/api/selections/${others.selectionId}/comments/cost`, choice);
-    await t.fetchComments(others.selectionId, choice);
+    await t.fetchComments(others.selectionId, { ...choice, questions });
   }
   otherSelection = others.selectionId;
   // Asked again about those without an answer, with the cost first.
@@ -76,6 +79,11 @@ beforeAll(async () => {
   await t.json('POST', `/api/selections/${selectionId}/comments/cost`, {});
   await t.json('GET', `/api/comments/${first.setId}/judgement`);
   await t.ended((await t.json('POST', `/api/comments/${first.setId}/judgement`)).body.runId);
+  const added = { kind: 'choice', words: 'Who is blamed?', options: ['city', 'port'] };
+  await t.json('POST', `/api/comments/${first.setId}/questions/cost`, added);
+  await t.ended((await t.json('POST', `/api/comments/${first.setId}/questions`, added)).body.runId);
+  // Refused ones too.
+  await t.json('POST', `/api/comments/${first.setId}/questions`, added);
   // And one that ends as failed, with an error whose words name somebody.
   t.fake.failRequest(t.fake.requests().length + 3, 'CONNECTION');
   await t.fetchComments(selectionId, { perPost: 500 });
@@ -128,8 +136,9 @@ async function drawnPages(): Promise<Record<string, string>> {
       for (let before: number | null = null, n = 0; n === 0 || before !== null; n++) {
         const page: CommentPage = await get(`/api/comments/${id}/posts/${post.postId}${before === null ? '' : `?before=${before}`}`);
         // The lists behind the numbers are the same comments again: one post's are enough.
-        if (n === 0 && post === set.posts[0]) for (const show of SHOWN_BY) await get(`/api/comments/${id}/posts/${post.postId}?show=${show}`);
-        draw(`comments ${id} ${post.postId} ${n}`, createElement(Comments, { postId: post.postId, comments: page.comments }));
+        const own = set.questions.flatMap((q: SetQuestion) => [...q.values.map((v) => v.key), 'without'].map((key) => `q:${q.id}:${key}`));
+        if (n === 0 && post === set.posts[0]) for (const show of [...SHOWN_BY, ...own]) await get(`/api/comments/${id}/posts/${post.postId}?show=${show}`);
+        draw(`comments ${id} ${post.postId} ${n}`, createElement(Comments, { postId: post.postId, comments: page.comments, questions: set.questions }));
         before = page.next;
       }
     }
@@ -169,6 +178,7 @@ describe('after a fetch of comments', { timeout: 60_000 }, () => {
   it('has asked Jev, and has looked into what was sent and answered', () => {
     expect(gateway.asked.length).toBeGreaterThan(5);
     expect(looked.also!['requests to the gateway']).toContain('stance_c0');
+    expect(looked.also!['requests to the gateway']).toContain('own1_c0');
     // Also with comments that were kept only because a chosen one answers them.
     expect(gateway.asked.some((r) => r.state.post.includes('lighthouse') && r.state.context?.length)).toBe(true);
   });

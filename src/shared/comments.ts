@@ -1,6 +1,7 @@
 // What the API and the pages say about the comments of a selection.
 
-import type { CommentStanding, Reaction, Stance } from './commentNumbers.js';
+import type { CommentStanding, OwnTally, Reaction, Stance } from './commentNumbers.js';
+import type { QuestionDraft, SetQuestion } from './commentQuestions.js';
 import type { Id } from './types.js';
 
 /**
@@ -21,6 +22,8 @@ export interface CommentChoice {
   marked?: number[];
   perPost: number;
   total: number;
+  /** The user's own questions; without the field the project goes on remembering what it did. */
+  questions?: QuestionDraft[];
 }
 
 /** What a comment set was fetched with, stored with it. */
@@ -40,13 +43,19 @@ export interface CommentSettings {
   hostileFrom: number;
   /** From which confidence of Jev's on a stance counts; under it the comment is unsure. */
   sureFrom: number;
+  /** From which probability on the answer to a yes/no question of the user counts as yes. */
+  yesFrom?: number;
 }
 
 /** The questions Jev is asked about a comment. */
 export type CommentQuestion = 'stance' | 'hostile';
 
 /** An answer of Jev as it is stored: of the choice its probabilities, of yes or no the probability of yes. */
-export type StoredAnswer = { choice: Stance; confidence?: number; probabilities?: Partial<Record<Stance, number>> } | { noul: number };
+export type StoredAnswer =
+  | { choice: Stance; confidence?: number; probabilities?: Partial<Record<Stance, number>> }
+  /** Of a choice of the user: the key of its value. */
+  | { option: string; confidence?: number; probabilities?: Record<string, number> }
+  | { noul: number; confidence?: number };
 
 export type CommentSetStatus = 'being_made' | 'finished' | 'incomplete';
 
@@ -90,6 +99,10 @@ export interface CommentPostView {
   /** For "most reactions or replies": from how many of the oldest comments it was chosen. */
   pool: number | null;
   reaction: Reaction;
+  /** The answers to the set's own questions, in their order. */
+  own: OwnTally[];
+  /** The comments that miss an answer to some question of the set, the app's or the user's. */
+  waiting: number;
 }
 
 export interface CommentSetSummary {
@@ -112,6 +125,8 @@ export interface CommentSetView extends CommentSetSummary {
   judgedBy: SetRun | null;
   /** The posts it was fetched for, those with the most comments first. */
   posts: CommentPostView[];
+  /** The user's own questions. */
+  questions: SetQuestion[];
   /** The requests that were sent beyond the planned ones. */
   extraRequests: number;
   /** The comments these posts have, as far as their numbers are known. */
@@ -140,7 +155,8 @@ export interface JudgingCost {
 
 /** The comments behind one number of a post. */
 export const SHOWN_BY = ['support', 'oppose', 'mixed', 'unrelated', 'unsure', 'hostile', 'without'] as const;
-export type ShownBy = (typeof SHOWN_BY)[number];
+/** A number of the app's two questions, or `q:<question id>:<value key>` or `q:<question id>:without`. */
+export type ShownBy = (typeof SHOWN_BY)[number] | `q:${string}:${string}`;
 
 export type CommentWho = { kind: 'commenter'; number: number } | { kind: 'channel' | 'admin' | 'bot' };
 
@@ -166,6 +182,8 @@ export interface CommentView {
   leaned: Stance | null;
   hostile: boolean | null;
   probabilities: { stance?: Partial<Record<Stance, number>>; hostile?: number };
+  /** The questions of the user it was asked; `answer` is the key of its value, null for none. */
+  own: { id: Id; answer: string | null }[];
 }
 
 export interface CommentPage {
@@ -197,4 +215,6 @@ export interface CommentCandidate {
 export interface CommentSetsOfSelection {
   sets: CommentSetSummary[];
   defaults: { perPost: number; total: number };
+  /** What the project asked last, for the next form. */
+  questions: QuestionDraft[];
 }

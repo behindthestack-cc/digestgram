@@ -15,9 +15,11 @@ import type {
   SetRun,
   ShownBy,
 } from '../../shared/comments.js';
-import { countedStance, reactionOf, standingOf, type CountingRules } from '../../shared/commentNumbers.js';
+import { countedStance, ownTally, ownValue, reactionOf, standingOf, type CountingRules } from '../../shared/commentNumbers.js';
+import { YES_FROM, type QuestionDraft } from '../../shared/commentQuestions.js';
 import { languagesOfComments } from '../../shared/commentReliability.js';
-import { commentsBehind, hasText, judgedComments, type StoredComment } from './commentAnswers.js';
+import { commentsBehind, hasText, judgedComments, waitingAmong, type StoredComment } from './commentAnswers.js';
+import { insertQuestions, questionsOfSet, rememberQuestions } from './commentQuestions.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import type { FetchedComment } from '../comments/port.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
@@ -96,6 +98,8 @@ export function createCommentsRun(job: {
   stats: RunStats;
   settings: CommentSettings;
   posts: PlannedPost[];
+  /** The user's own questions; left out, the project goes on remembering what it did. */
+  questions?: QuestionDraft[];
 }): { runId: Id; setId: Id } {
   const runId = newId('run');
   const setId = newId('cms');
@@ -112,6 +116,10 @@ export function createCommentsRun(job: {
     );
     const insert = db.prepare('INSERT INTO comment_posts (set_id, post_id, position, state, number) VALUES (?, ?, ?, ?, ?)');
     job.posts.forEach((p, i) => insert.run(setId, p.postId, i, p.state, p.number));
+    if (job.questions) {
+      insertQuestions(setId, job.questions);
+      rememberQuestions(job.selectionId, job.questions);
+    }
     db.prepare(
       `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind, comment_set_id)
        SELECT ?, c.project_id, 'running', 'queued', ?, ?, ?, c.id, s.id, 'comments', ?
@@ -231,14 +239,14 @@ export function startRunOfSet(setId: Id, stats: RunStats): Id {
 }
 
 /** A set as a job or a route needs to know it; null when there is none. */
-export function commentSetRecord(setId: Id): { id: Id; status: CommentSetStatus; collectionId: Id; running: boolean } | null {
+export function commentSetRecord(setId: Id): { id: Id; status: CommentSetStatus; selectionId: Id; collectionId: Id; running: boolean } | null {
   const row = getDb()
     .prepare(
-      `SELECT cs.status, s.collection_id, EXISTS (SELECT 1 FROM runs r WHERE r.comment_set_id = cs.id AND r.status = 'running') AS running
+      `SELECT cs.status, cs.selection_id, s.collection_id, EXISTS (SELECT 1 FROM runs r WHERE r.comment_set_id = cs.id AND r.status = 'running') AS running
        FROM comment_sets cs JOIN selections s ON s.id = cs.selection_id WHERE cs.id = ?`,
     )
     .get(setId) as Row | undefined;
-  return row ? { id: setId, status: row.status as CommentSetStatus, collectionId: row.collection_id as string, running: Boolean(row.running) } : null;
+  return row ? { id: setId, status: row.status as CommentSetStatus, selectionId: row.selection_id as string, collectionId: row.collection_id as string, running: Boolean(row.running) } : null;
 }
 
 export function finishCommentSet(setId: Id): void {
@@ -288,6 +296,7 @@ export function commentSetView(setId: Id): (Omit<CommentSetView, 'reliability'> 
   const viewOf = (r: Row | undefined): SetRun | null =>
     r ? { id: r.id as string, status: r.status as SetRun['status'], error: (r.error as string | null) ?? null } : null;
   const judged = judgedComments(setId);
+  const questions = questionsOfSet(setId);
   const rows = db
     .prepare(
       `SELECT cp.*, p.msg_id, p.date, p.channel_tg_id, p.text, ch.username, ch.title,
@@ -301,6 +310,7 @@ export function commentSetView(setId: Id): (Omit<CommentSetView, 'reliability'> 
   const posts = rows.map((r): CommentPostView => {
     const read = Number(r.read);
     const username = (r.username as string | null) ?? null;
+    const chosen = judged.get(Number(r.post_id))?.chosen ?? [];
     // A post without a comment section has 0, whatever the walk stored.
     const known = r.state === 'none' ? 0 : (r.total ?? r.number);
     return {
@@ -317,7 +327,9 @@ export function commentSetView(setId: Id): (Omit<CommentSetView, 'reliability'> 
       total: known === null ? null : Number(known),
       whole: Boolean(r.whole),
       pool: r.pool === null ? null : Number(r.pool),
-      reaction: reactionOf(judged.get(Number(r.post_id))?.chosen ?? [], rulesOf(summary.settings, r.text as string)),
+      reaction: reactionOf(chosen, rulesOf(summary.settings, r.text as string)),
+      own: questions.map((q) => ownTally(chosen, q.id, q.values.map((v) => v.key), summary.settings.yesFrom ?? YES_FROM)),
+      waiting: waitingAmong(chosen, hasText(r.text as string), questions),
     };
   });
   const judgedTexts = [...judged.values()].flatMap((p) => p.chosen).filter((c) => c.stance || typeof c.hostile === 'number').map((c) => c.words);
@@ -328,6 +340,7 @@ export function commentSetView(setId: Id): (Omit<CommentSetView, 'reliability'> 
     run: viewOf(runs.find((r) => r.id === summary.runId)),
     judgedBy: viewOf(runs.filter((r) => json<Partial<RunStats>>(r.stats_json, {}).judging).at(-1)),
     posts,
+    questions,
     extraRequests: Number(set.extra_requests),
     exist: posts.reduce((sum, p) => sum + (p.total ?? 0), 0),
     existOpen: posts.some((p) => p.total === null),
@@ -338,7 +351,12 @@ export function commentSetView(setId: Id): (Omit<CommentSetView, 'reliability'> 
 /** How the comments under a post are counted: by the limits its set was fetched with. */
 const rulesOf = ({ hostileFrom, sureFrom }: CommentSettings, postText: string): CountingRules => ({ postHasText: hasText(postText), hostileFrom, sureFrom });
 
-function answersOf(c: StoredComment, rules: CountingRules): Pick<CommentView, 'standing' | 'stance' | 'leaned' | 'hostile' | 'probabilities'> {
+function answersOf(
+  c: StoredComment,
+  rules: CountingRules,
+  questions: { id: Id }[],
+  yesFrom: number,
+): Pick<CommentView, 'standing' | 'stance' | 'leaned' | 'hostile' | 'probabilities' | 'own'> {
   const stance = countedStance(c, rules);
   return {
     standing: standingOf(c, rules.postHasText),
@@ -346,6 +364,10 @@ function answersOf(c: StoredComment, rules: CountingRules): Pick<CommentView, 's
     leaned: stance === 'unsure' ? c.stance! : null,
     hostile: typeof c.hostile === 'number' ? c.hostile >= rules.hostileFrom : null,
     probabilities: c.probabilities,
+    own: questions.flatMap(({ id }) => {
+      const answer = c.own?.[id];
+      return answer === undefined ? [] : [{ id, answer: answer === null ? null : ownValue(answer, yesFrom) }];
+    }),
   };
 }
 
@@ -366,11 +388,14 @@ export function commentPage(setId: Id, postId: number, before: number | null, sh
   if (!post) return null;
   const url = postUrl((post.username as string | null) ?? null, post.channel_tg_id as string, Number(post.msg_id));
   const link = (msgId: number) => `${url}?comment=${msgId}`;
-  const rules = rulesOf(json<CommentSettings>(post.settings, {} as CommentSettings), post.text as string);
+  const settings = json<CommentSettings>(post.settings, {} as CommentSettings);
+  const rules = rulesOf(settings, post.text as string);
+  const yesFrom = settings.yesFrom ?? YES_FROM;
+  const questions = questionsOfSet(setId);
   const stored = judgedComments(setId, postId).get(postId)?.chosen ?? [];
   const storedById = new Map(stored.map((c) => [c.msgId, c]));
   // The ids behind a number go to SQLite as one value: there can be thousands.
-  const behind = show ? JSON.stringify(commentsBehind(stored, show, rules)) : null;
+  const behind = show ? JSON.stringify(commentsBehind(stored, show, rules, yesFrom)) : null;
   const rows = db
     .prepare(
       `SELECT c.*, m.number FROM comments c LEFT JOIN commenters m ON m.id = c.commenter_id
@@ -417,7 +442,7 @@ export function commentPage(setId: Id, postId: number, before: number | null, sh
       replies: Number(r.replies),
       place: Number(r.place),
       url: link(msgId),
-      ...answersOf(storedById.get(msgId)!, rules),
+      ...answersOf(storedById.get(msgId)!, rules, questions, yesFrom),
     };
   });
   return { comments, next: rows.length > COMMENT_PAGE ? comments.at(-1)!.msgId : null };
