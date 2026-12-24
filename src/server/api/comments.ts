@@ -6,6 +6,7 @@ import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { candidates, commentPage, commentSetsOfSelection, commentSetView, keptPosts } from '../db/comments.js';
 import { estimate } from '../comments/estimate.js';
+import { reliabilityIn } from '../comments/reliability.js';
 import { startCommentFetch } from '../comments/job.js';
 import { questionsOfSet, rememberedQuestions } from '../db/commentQuestions.js';
 import { checkQuestions, type QuestionDraft } from '../../shared/commentQuestions.js';
@@ -93,9 +94,10 @@ export function registerComments(app: FastifyInstance): void {
   });
 
   app.get('/api/comments/:id', async (req, reply) => {
-    const set = commentSetView((req.params as { id: Id }).id);
-    if (!set) return fail(reply, 'Comment set not found.', 404);
-    return reply.send({ set });
+    const found = commentSetView((req.params as { id: Id }).id);
+    if (!found) return fail(reply, 'Comment set not found.', 404);
+    const { languages, ...set } = found;
+    return reply.send({ set: { ...set, reliability: reliabilityIn(languages) } });
   });
 
   app.get('/api/comments/:id/posts/:postId', async (req, reply) => {

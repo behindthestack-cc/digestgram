@@ -22,10 +22,34 @@ export const PRICE = 0.00000015;
 
 export const stanceIn = (text: string) => (['support', 'oppose', 'mixed'] as const).find((s) => text.includes(`[${s}]`)) ?? 'unrelated';
 
+export interface ChatRequest {
+  body: string;
+  model: string;
+  system: string;
+  user: string;
+}
+
+export interface ChatReply {
+  content: string;
+  /** finish_reason; "stop" when left out. */
+  finish?: string;
+  status?: number;
+  /** null: the answer doesn't say what it cost. */
+  cost?: null;
+}
+
+export const CHAT_PRICE = { prompt: 0.000000825, completion: 0.000004125 };
+
 export function fakeGateway() {
   const asked: GatewayRequest[] = [];
   const answered: string[] = [];
+  const chatted: ChatRequest[] = [];
   const gateway = {
+    chatted,
+    /** A chat model; while null every chat request is refused and no chat model is listed. */
+    chat: null as ((request: ChatRequest, n: number) => ChatReply) | null,
+    /** What the list gives as the chat model's price for a token in, when not CHAT_PRICE. */
+    chatPrice: null as string | null,
     asked,
     answered,
     /** A status to refuse a request with, by its number from 0; null to answer it. */
@@ -37,6 +61,9 @@ export function fakeGateway() {
     reset() {
       asked.length = 0;
       answered.length = 0;
+      chatted.length = 0;
+      gateway.chat = null;
+      gateway.chatPrice = null;
       gateway.fail = null;
       gateway.before = null;
       gateway.answer = null;
@@ -49,8 +76,22 @@ export function fakeGateway() {
         if (/^http:\/\/127\.0\.0\.1/.test(address)) return real(url, init);
         const reply = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
         if (address.includes('/models')) {
-          const data = address.includes('decisions') ? [{ id: 'typesafe/jev-1.16', name: 'Jev', pricing: { prompt: String(PRICE), completion: '0' } }] : [];
+          const data = address.includes('decisions')
+            ? [{ id: 'typesafe/jev-1.16', name: 'Jev', pricing: { prompt: String(PRICE), completion: '0' } }]
+            : gateway.chat
+              ? [{ id: 'google/gemini-3.8-flash', name: 'Gemini', pricing: { prompt: gateway.chatPrice ?? String(CHAT_PRICE.prompt), completion: String(CHAT_PRICE.completion) } }]
+              : [];
           return reply({ data });
+        }
+        if (address.includes('/chat/completions') && gateway.chat) {
+          const body = String(init!.body);
+          const parsed = JSON.parse(body) as { model: string; messages: { role: string; content: string }[] };
+          const request = { body, model: parsed.model, system: parsed.messages[0]!.content, user: parsed.messages.at(-1)!.content };
+          const made = gateway.chat(request, chatted.push(request) - 1);
+          if (made.status) return reply({ error: { message: 'refused' } }, made.status);
+          const usage = { prompt_tokens: Math.round(body.length / 4), completion_tokens: Math.round(made.content.length / 4) };
+          const cost = usage.prompt_tokens * CHAT_PRICE.prompt + usage.completion_tokens * CHAT_PRICE.completion;
+          return reply({ model: parsed.model, choices: [{ message: { content: made.content }, finish_reason: made.finish ?? 'stop' }], usage: { ...usage, ...(made.cost === null ? {} : { cost }) } });
         }
         if (!address.includes('decisions')) return reply({ error: 'unexpected' }, 400);
         const body = String(init!.body);
