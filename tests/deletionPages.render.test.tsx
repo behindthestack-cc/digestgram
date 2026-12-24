@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
+import { DeletionDialogBody, DeletionTitle } from '../src/client/deletion/DeletionDialogBody.js';
 import { ProjectCollectionsView } from '../src/client/collections/ProjectCollections.js';
 import { CollectionView } from '../src/client/pages/Collection.js';
 import { deletedLabel, RunResults } from '../src/client/runs/RunResults.js';
@@ -177,5 +177,21 @@ describe('the dialog for a project (#93)', () => {
     expect(empty).toContain('It has no collection');
     expect(empty).toContain('can&#x27;t be undone');
     expect(empty).not.toMatch(/\b0 /);
+  });
+});
+
+describe('a long question in the dialog (#132)', () => {
+  const long = `Who speaks about the harbour wall ${'and then some more words '.repeat(60)}?`;
+
+  it('is shortened in the heading and in the list of what goes, so that the rest stays in sight', () => {
+    const page = body(deletion({ kind: 'selection', analyses: [{ id: 'ana_1', question: long, findings: 3 }] }));
+    expect(page).not.toContain(long.slice(0, 200));
+    expect(page).toContain('Who speaks about the harbour wall');
+    expect(renderToStaticMarkup(<DeletionTitle word="question" name={long} />)).not.toContain(long.slice(0, 200));
+    expect(renderToStaticMarkup(<DeletionTitle word="question" name={long} />)).toContain('…</bdi>?');
+  });
+
+  it('keeps a short name whole', () => {
+    expect(renderToStaticMarkup(<DeletionTitle word="project" name="Harbour" />)).toContain('Delete this project: <bdi>Harbour</bdi>?');
   });
 });

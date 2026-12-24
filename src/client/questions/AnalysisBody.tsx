@@ -25,6 +25,7 @@ import {
   countSentence,
   estimatedWords,
   excludedSinceSentence,
+  takenBackSentence,
   NO_POST_READ_AGAIN,
   onlyPostsWords,
   promptDetails,
@@ -34,6 +35,8 @@ import {
   unverifiedSentence,
 } from '../../shared/analysisWords';
 import type { CostRange } from '../../shared/questionForm';
+import { unverifiedWarning, type Warning } from '../../shared/warnings';
+import { Warnings } from '../warnings/Warnings';
 import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { RunEvent, RunSummary } from '../../shared/types';
@@ -61,7 +64,10 @@ export function AnalysisBody({
   stacked = false,
   choosing = false,
   onChoose = () => {},
+  gap = null,
 }: {
+  /** Why posts may be missing from what it was made from (#116). */
+  gap?: Warning | null;
   /** Set while a selection is being made from findings. */
   choosing?: boolean;
   onChoose?: (request: ChoiceRequest) => void;
@@ -97,7 +103,10 @@ export function AnalysisBody({
 }) {
   const running = a.status === 'running';
   const writingNow = running && (run?.phase === 'reconcile' || run?.stats.writingOnly === true);
+  const takenBack = a.takenBackSince ?? 0;
   const idPrefix = stacked ? `${a.id}-` : '';
+  // While it reads, the share is of a part of the posts only.
+  const manyUnverified = running ? null : unverifiedWarning(a);
   return (
     <div className="space-y-5">
       <header>
@@ -151,6 +160,8 @@ export function AnalysisBody({
           <SaveAsPrompt what={() => ({ fromAnalysis: a.id })} />
         </div>
       </header>
+
+      <Warnings warnings={gap ? [gap] : []} selectionId={a.selectionId} />
 
       <Unread analysis={a} busy={reading} cost={readingCost} onRead={onReadMissing} />
 
@@ -211,11 +222,10 @@ export function AnalysisBody({
         </p>
       </div>
 
-      {a.answer && a.excludedSince > 0 ? (
+      {a.answer && (a.excludedSince > 0 || takenBack > 0) ? (
         <Callout tone="warn">
-          <p className="mb-2">
-            {excludedSinceSentence(a.excludedSince)}
-          </p>
+          {a.excludedSince > 0 ? <p className="mb-2">{excludedSinceSentence(a.excludedSince)}</p> : null}
+          {takenBack > 0 ? <p className="mb-2">{takenBackSentence(takenBack)}</p> : null}
           <Button size="sm" onClick={onRewrite} loading={rewriting}>
             Write the answer again
           </Button>
@@ -228,10 +238,10 @@ export function AnalysisBody({
 
       {a.answer ? <AnswerCard analysis={a} idPrefix={idPrefix} dated={findings.some(isDated)} /> : running || a.postsRead === 0 ? null : <MissingAnswer run={run} writing={writing} onWrite={onWrite} />}
 
-      {a.unverified > 0 ? (
-        <Callout tone="warn">
-          {unverifiedSentence(a.unverified)}
-        </Callout>
+      {manyUnverified ? (
+        <Warnings warnings={[manyUnverified]} />
+      ) : a.unverified > 0 ? (
+        <Callout tone="warn">{unverifiedSentence(a.unverified)}</Callout>
       ) : null}
 
       <Counts columns={a.columns} findings={findings} names={a.answer?.names} />

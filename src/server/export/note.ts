@@ -38,6 +38,9 @@ const JEV_WORDS =
 const WALK_WORDS =
   'The walk began at the seed channels and went on to channels that Telegram calls similar. The gate is what the posts of a channel had to reach before it went on from there.';
 
+const warningBlocks = (s: SelectionDetail): Block[] =>
+  selectionWarnings(s, s.collection.status).map((w): Block => ({ p: [{ bold: w.title }, ` — ${w.unusual} ${w.meaning}`] }));
+
 /** A selection chosen from findings: nothing judged the posts, so it has no criteria, thresholds or cost. */
 function chosenBlocks(s: SelectionDetail, from: NonNullable<SelectionDetail['fromFindings']>): Block[] {
   return [
@@ -53,6 +56,7 @@ function chosenBlocks(s: SelectionDetail, from: NonNullable<SelectionDetail['fro
     ...(from.filterWords ? [{ p: `Filter: ${from.filterWords}` } satisfies Block] : []),
     ...leftOutWords(from).map((p): Block => ({ p })),
     { p: NOTHING_ASKED },
+    ...warningBlocks(s),
     { h: 4, text: 'Posts at each stage' },
     {
       facts: [
@@ -83,8 +87,8 @@ function selectionBlocks(s: SelectionDetail): Block[] {
   });
   blocks.push({ p: jevWasOff(s.snapshot) ? PREFILTER_WORDS : `${PREFILTER_WORDS} ${JEV_WORDS}` });
   if (jevWasOff(s.snapshot)) blocks.push({ p: 'Jev was off: every post that passed the prefilter was kept without being judged, so its scores of 1.00 say nothing.' });
-  for (const w of selectionWarnings(s, s.collection.status)) blocks.push({ p: [{ bold: w.title }, ` — ${w.unusual} ${w.meaning}`] });
   blocks.push(
+    ...warningBlocks(s),
     { h: 4, text: 'Posts at each stage' },
     { facts: [['Posts read', formatNumber(s.stages.read)], ...POST_STAGES.map((stage): [string, string] => [STAGE_WORDS[stage], formatNumber(s.stages[STAGE_COUNT_KEY[stage]])])] },
     { h: 4, text: 'Criteria, thresholds and filter settings' },

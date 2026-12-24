@@ -38,6 +38,10 @@ export const GLOBAL_EFFORT_OPTIONS: { value: EffortChoice; label: string; note: 
   { value: 'none', label: 'none', note: 'send nothing — the provider decides' },
 ];
 
+/** Beside the effort that the writer gets. Said of the default model by its name, so that it stays true with another. */
+export const WRITER_EFFORT_HINT =
+  'With the writer minimax/minimax-m4, medium and higher often pay for one attempt that ends without a text.';
+
 export const GLOBAL_INFO = {
   reasoningEffort:
     'Applies to every model call that has no effort of its own: the writer, the proofreader (never harder than low) and the seed ranking. It also preselects the effort of new projects. Reasoning models spend their whole budget thinking unless this is capped, so “none” is only safe for non-reasoning models.',

@@ -26,8 +26,8 @@ export function ProjectsPage() {
         <div className="min-w-0">
           <h1 className="text-[22px] font-semibold tracking-tight text-ink">Projects</h1>
           <p className="mt-1 text-[13.5px] text-muted">
-            A project is one social bubble: a description, a set of seed channels and a walk depth. Every run writes a
-            digest you can reopen later.
+            A project is one social bubble: a description, a set of seed channels and a walk depth. A run reads the
+            channels; from what it read you write digests and ask questions, and all of them stay.
           </p>
         </div>
         <Button variant="primary" onClick={() => navigate('new')} icon={<Plus className="h-4 w-4" />}>

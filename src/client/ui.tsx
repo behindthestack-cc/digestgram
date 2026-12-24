@@ -110,31 +110,41 @@ export function CardHeader({
 }
 
 /**
- * A small "i" that explains a setting. Opens on hover and on focus, and toggles on click so it
- * also works on touch screens; Escape closes it.
+ * A small "i" that explains a setting. Opens on hover, on focus and on a tap; Escape, or going
+ * elsewhere, closes it.
  */
 export function InfoTip({ text, label }: { text: string; label?: string }) {
   const [open, setOpen] = React.useState(false);
   const id = React.useId();
   return (
     <span className="relative inline-flex align-middle">
-      <button
-        type="button"
+      {/* A span: in a Field's label a <button> would be the control the label names, and the input would have no name. */}
+      <span
+        role="button"
+        tabIndex={0}
         aria-label={label ? `About ${label}` : 'More information'}
         aria-describedby={open ? id : undefined}
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        onMouseEnter={() => setOpen(true)}
-        onMouseLeave={() => setOpen(false)}
+        onClick={(e) => {
+          e.preventDefault(); // The label would pass the click on to its input, and the text would close at once.
+          setOpen(true);
+        }}
+        // Only of a mouse: a browser ends a tap by "leaving" too, which would close what the tap opened.
+        onPointerEnter={(e) => e.pointerType === 'mouse' && setOpen(true)}
+        onPointerLeave={(e) => e.pointerType === 'mouse' && setOpen(false)}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') setOpen(false);
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setOpen((v) => !v);
+          }
         }}
         className="cursor-pointer rounded-full p-0.5 text-muted transition-colors hover:text-accent focus:text-accent focus:outline-none"
       >
         <Info className="h-3.5 w-3.5" />
-      </button>
+      </span>
       {open ? (
         <span
           role="tooltip"

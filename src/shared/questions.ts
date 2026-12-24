@@ -109,6 +109,8 @@ export interface AnalysisView extends QuestionSummary {
   /** How many findings are excluded, and how many that the answer could rest on were since it was written. */
   excluded: number;
   excludedSince: number;
+  /** How many that it was written without were taken back since (#129); 0 where an older answer doesn't say. */
+  takenBackSince?: number;
   /** What all its jobs cost. */
   costUsd: number;
   /** How the job that read the posts ended, for why parts weren't read. */

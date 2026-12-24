@@ -67,6 +67,8 @@ export interface PublicConfig {
     plannerModel: string;
     filterModel: string;
     /** Empty means the filter model. */
+    proofreadModel: string;
+    /** Empty means the filter model. */
     readerModel: string;
     /** Empty means the writer model. */
     reconcilerModel: string;

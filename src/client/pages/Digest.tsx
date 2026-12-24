@@ -13,6 +13,8 @@ import { digestDeletionWords } from '../digests/deletionWords';
 import { selectionName } from '../names';
 import { MadeFromItList } from '../madeFrom/MadeFromIt';
 import { QuestionBox } from '../questions/QuestionBox';
+import { Warnings } from '../warnings/Warnings';
+import { useIncompleteInput } from '../warnings/useIncompleteInput';
 
 export function DigestPage({ id }: { id: string }) {
   const [digest, setDigest] = useState<Digest | null>(null);
@@ -57,6 +59,8 @@ export function DigestPage({ id }: { id: string }) {
       .catch((err) => setError(loadFailure(err)));
   }, [id]);
 
+  const gap = useIncompleteInput(madeFrom?.selection.id);
+
   if (error) return <Callout tone="bad">{error}</Callout>;
   if (!digest) return <Spinner />;
 
@@ -86,8 +90,9 @@ export function DigestPage({ id }: { id: string }) {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        {/* Under this width the buttons go below, so that the title keeps room to be read. */}
+        <div className="min-w-0 basis-80 grow">
           <button
             type="button"
             onClick={() => navigate('library')}
@@ -111,7 +116,7 @@ export function DigestPage({ id }: { id: string }) {
             ) : null}
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={print} icon={<Printer className="h-3.5 w-3.5" />}>
             Print
           </Button>
@@ -132,6 +137,8 @@ export function DigestPage({ id }: { id: string }) {
           </Button>
         </div>
       </header>
+
+      <Warnings warnings={gap ? [gap] : []} selectionId={madeFrom?.selection.id} />
 
       <UnreadNote note={m.note} />
 

@@ -56,4 +56,6 @@ export interface WrittenAnswer extends Answer {
   costUsd: number;
   /** How many findings it was written from (#130); not in an answer that was stored before. */
   from?: number;
+  /** The verified findings that were excluded when it was written, by number (#129). */
+  heldBack?: number[];
 }
