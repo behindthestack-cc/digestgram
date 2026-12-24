@@ -302,3 +302,14 @@ describe('a cancel in the middle of a post', () => {
     expect(await places(started.body.commentSetId, id(1))).toEqual(spreadPlaces(1000).slice(0, 40));
   });
 });
+
+describe('requests beyond the plan', () => {
+  it('are stored with the set also when the job stops in the middle of a post', async () => {
+    const { selectionId } = await selection([{ msgId: 1, comments: 1000, thread: { ...plain(1000), jumpShortfall: 30 } }]);
+    // The channel and seven requests for the post, two more than its five blocks, then the connection goes.
+    t.fake.failRequest(t.fake.requests().length + 9, 'CONNECTION');
+    const { run, set } = await t.fetchComments(selectionId);
+    expect(run.status).toBe('failed');
+    expect(set.extraRequests).toBe(3);
+  });
+});

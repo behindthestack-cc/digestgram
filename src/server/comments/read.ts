@@ -45,16 +45,22 @@ export async function readPost(job: {
     stored += added;
     job.onRead(added);
   };
+  const countExtra = () => {
+    const extra = requests - requestsFor(way, number, limits).length;
+    if (extra > 0) sets.addExtraRequests(setId, extra);
+  };
   /** What there is when the post can't be read on. */
   const stopHere = () => {
     planned.finish();
     if (taken) save();
+    countExtra();
   };
 
   for (let window = planned.next(); window; window = planned.next()) {
     let block: CommentBlock;
     try {
       job.stopIfAsked();
+      // Counted when it is sent, so also one that fails is.
       requests++;
       block = await port.readBlock(channel, post.msgId, window);
     } catch (err) {
@@ -70,7 +76,6 @@ export async function readPost(job: {
   }
   planned.finish();
   save();
-  const extra = requests - requestsFor(way, number, limits).length;
-  if (extra > 0) sets.addExtraRequests(setId, extra);
+  countExtra();
   return stored;
 }
