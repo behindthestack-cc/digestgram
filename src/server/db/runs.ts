@@ -236,8 +236,8 @@ function deletedOf(row: Row, { walkTopic }: RunStats): RunResult[] {
     // Until the criteria are asked, the walk's selection is the one the run points at.
     ...(walkTopic?.asked && !row.walk_selection_there ? (['walk_selection'] as const) : []),
     ...(row.digest_id && !row.digest_there ? (['digest'] as const) : []),
-    ...(row.kind === 'comments' && !row.comment_set_id ? (['comment_set'] as const) : []),
-    // A question's analysis deleted on its own: with its selection, the selection says it already.
+    // A comment set or a question's analysis deleted on its own: with its selection, the selection says it already.
+    ...(row.kind === 'comments' && row.selection_id && !row.comment_set_id ? (['comment_set'] as const) : []),
     ...(row.kind === 'question' && row.selection_id && !row.analysis_id ? (['analysis'] as const) : []),
   ];
 }
