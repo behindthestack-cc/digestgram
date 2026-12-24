@@ -286,17 +286,20 @@ The backup's name says which version you came from: `digestgram.v1-…` is from 
 
    If the backup's name is wrong or the folder `converted-0.5.0` is already there from an earlier time, you see a message and nothing has changed. Correct the name, or choose another one for the folder, and run the lines again. Don't copy the backup over the database without moving it first, together with its `-wal` file: SQLite would go on showing the converted one.
 
-4. Get the old version and start it, with `<old>` as above:
+4. Get the old version and start it, with `<old>` as above. Git doesn't switch versions over a `config/config.yaml` that you changed, so the first two lines put your file aside and take the shipped one back:
 
    ```bash
+   cp config/config.yaml config.yaml.mine
+   git checkout config/config.yaml
    git fetch --tags
    git checkout <old>
    npm ci
    npm run build
-   npm start
    ```
 
-   If you installed without git, download the source code of [the release](https://github.com/behindthestack-cc/digestgram/releases) you came from, unpack it, copy your `data/` folder, `config/config.yaml` and, if you have one, `.env` into it, and run the last three commands there. A `config.yaml` of the new version also works with the old one.
+   If you had changed anything in `config/config.yaml` (the port, the storage paths, …), make the same changes again; `config.yaml.mine` has them. Then `npm start`.
+
+   If you installed without git, download the source code of [the release](https://github.com/behindthestack-cc/digestgram/releases) you came from, unpack it, copy your `data/` folder, `config/config.yaml` and, if you have one, `.env` into it, and run `npm ci`, `npm run build` and `npm start` there. A `config.yaml` of the new version also works with the old one.
 
 If you set `storage.dbPath` in `config/config.yaml`, the database, the backup and the working files are in that folder. Use the name you gave instead of `digestgram.sqlite` in the commands.
 
@@ -314,7 +317,7 @@ Then get the old version (`git fetch --tags`, `git checkout <old>`), build its i
 
 ### Going forward again
 
-Stop Digestgram and get the new version: `git checkout main` and `git pull`, then `npm ci` and `npm run build`, or `docker build -t <image> .` with Docker. There are two ways to go on:
+Stop Digestgram and get the new version: put your `config/config.yaml` aside as in step 4, `git checkout main` and `git pull`, make your changes again, then `npm ci` and `npm run build`, or `docker build -t <image> .` with Docker. There are two ways to go on:
 
 - **With what you have in the old version:** just start the new version. It converts the database again, with a new backup.
 - **With the converted database you moved aside:** put its files back before you start, as below. What you did in the old version meanwhile is then not in it; it stays in the folder `from-old`.
