@@ -4,7 +4,7 @@ import { type Usage } from '../llm.js';
 import { chatJson, UnusableAnswer, type ParseFailure } from '../structuredChat.js';
 import { truncate } from '../util.js';
 import { detectLanguage, instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
-import { rankedCoverageLine, topicForProject } from './brief.js';
+import { rankedCoverageLine, topicForProject, type BriefFields } from './brief.js';
 import type { DigestBlock, DigestDoc, DigestSection, Project } from '../../shared/types.js';
 
 /**
@@ -38,6 +38,9 @@ export interface WriterInput {
   windowTo: string;
   channels: { title: string; username: string | null; participants: number | null }[];
   posts: WriterPost[];
+  /** The config's values, when a caller has them from a snapshot and not from the config file as it is. */
+  writerPostChars?: number;
+  sectionIds?: string[];
 }
 
 /** The one place a writer input is built, so a run and a replay give the writer the same input. */
@@ -49,9 +52,11 @@ export function buildWriterInput(args: {
   windowTo: string;
   channels: WriterInput['channels'];
   posts: WriterPost[];
+  /** The brief fields to write with, when they aren't the project's own: a selection has its own criteria. */
+  fields?: BriefFields;
 }): WriterInput {
   const { project, ...rest } = args;
-  const fields = topicForProject(project);
+  const fields = args.fields ?? topicForProject(project);
   return {
     reasoningEffort: rest.reasoningEffort,
     projectName: project.name,
@@ -267,7 +272,8 @@ export function systemPrompt(language: LanguageCode | string): string {
 
 export function userPrompt(input: WriterInput, ids: Map<string, string>): string {
   const cfg = getConfig();
-  const configSections = cfg.digest.sections.length ? cfg.digest.sections : ['what_happened', 'signals', 'notable_posts'];
+  const sectionIds = input.sectionIds ?? cfg.digest.sections;
+  const configSections = sectionIds.length ? sectionIds : ['what_happened', 'signals', 'notable_posts'];
   const posts = input.posts.map((p) => ({
     id: ids.get(p.key),
     channel: p.channel,
@@ -275,7 +281,7 @@ export function userPrompt(input: WriterInput, ids: Map<string, string>): string
     views: p.views,
     importance: p.importance,
     gist: p.gist,
-    text: truncate(p.text, cfg.digest.writerPostChars),
+    text: truncate(p.text, input.writerPostChars ?? cfg.digest.writerPostChars),
   }));
   return [
     `Bubble: ${input.projectName}`,

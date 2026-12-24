@@ -194,6 +194,8 @@ export function openRunLedger(runId: Id): RunLedger {
   const finish = (status: 'done' | 'failed' | 'cancelled', digestId: Id | null, error: string | null = null): void => {
     stats.finishedAt = new Date().toISOString();
     stats.durationMs = Date.now() - startedAt;
+    // A walk that failed or was cancelled ended its reading now; a finished one noted it already.
+    if (db.getRun(runId)?.kind === 'walk') db.noteReadEnded(collectionId);
     db.updateRun(runId, { status, phase: status, stats, error, digestId });
     publishEnd(runId, status, stats, error, digestId);
   };

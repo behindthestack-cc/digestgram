@@ -5,6 +5,8 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
 import { openUpToDate } from '../src/server/upgrade.js';
+import { parseAnalysisSnapshot } from '../src/server/snapshot.js';
+import type { DigestMeta } from '../src/shared/types.js';
 import { buildFrozenDb, checksum, FROZEN_040_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
 import { nodeArgs, stopProcess } from './helpers/serverProcess.js';
 
@@ -145,5 +147,62 @@ describe('the conversion to version 2', { timeout: 60_000 }, () => {
     expect(result.err).toMatch(/collection_posts\.comments holds a value.*The database was not changed/);
     expect(checksum(app.file)).toBe(before);
     expect(fs.readdirSync(path.dirname(app.file)).filter((name) => name.includes('.backup'))).toEqual([]);
+  });
+});
+
+describe('what the conversion to version 2 works out for stored runs (#89)', { timeout: 60_000 }, () => {
+  const convertedFrom040 = () => {
+    const d = openUpToDate(install(`results-${Math.random().toString(36).slice(2)}`, FROZEN_040_SQL).file);
+    return d;
+  };
+
+  it('says when the reading of a collection ended, as reconstructed, or nothing', () => {
+    const d = convertedFrom040();
+    try {
+      const rows = d
+        .prepare('SELECT c.read_ended, r.id AS run_id FROM collections c JOIN runs r ON r.collection_id = c.id')
+        .all();
+      const values = rows.map((r) => (r.read_ended === null ? null : (JSON.parse(String(r.read_ended)) as Record<string, string>)));
+      expect(values.filter(Boolean).length).toBeGreaterThan(0);
+      for (const value of values.filter(Boolean)) {
+        expect(value).toMatchObject({ origin: 'reconstructed', from: expect.any(String), reconstructed: expect.any(String) });
+      }
+      // A run that was stopped with the server says nothing of when it read last.
+      const stopped = d
+        .prepare("SELECT c.read_ended FROM collections c JOIN runs r ON r.collection_id = c.id WHERE r.error = 'The server stopped during this run.'")
+        .all();
+      for (const row of stopped) expect(row.read_ended).toBeNull();
+    } finally {
+      d.close();
+    }
+  });
+
+  it('gives every stored analysis a snapshot of what its digest holds, and keeps the digests byte for byte', () => {
+    const app = install('analyses', FROZEN_040_SQL);
+    const digests = (file: string) =>
+      look(file, (d) => d.prepare('SELECT id, html, doc_json, meta_json, analysis_id FROM digests ORDER BY id').all());
+    const before = digests(app.file);
+
+    const d = openUpToDate(app.file);
+    try {
+      const rows = d
+        .prepare('SELECT a.snapshot, g.meta_json FROM analyses a LEFT JOIN digests g ON g.analysis_id = a.id')
+        .all();
+      expect(rows.length).toBeGreaterThan(2);
+      for (const row of rows) {
+        const snapshot = parseAnalysisSnapshot(String(row.snapshot));
+        expect(snapshot.limits.writerPostChars).toEqual({ origin: 'unknown' });
+        expect(snapshot.proofreading).toEqual({ origin: 'unknown' });
+        if (row.meta_json !== null) {
+          const meta = JSON.parse(String(row.meta_json)) as DigestMeta;
+          expect(snapshot.topicStatement).toEqual({ origin: 'recorded', recorded: meta.topicStatement });
+          expect(snapshot.models.writer).toEqual({ origin: 'recorded', recorded: meta.models.writer });
+          expect(snapshot.window.untilUnix.origin).toBe('recorded');
+        }
+      }
+    } finally {
+      d.close();
+    }
+    expect(digests(app.file)).toEqual(before);
   });
 });
