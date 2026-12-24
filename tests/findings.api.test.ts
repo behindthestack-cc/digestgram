@@ -235,7 +235,7 @@ describe('writing the answer again', () => {
     const next = await analysisOf(again.body.analysisId);
     expect(next).toMatchObject({
       status: 'finished',
-      origin: { id: analysisId, createdAt: first.createdAt, deleted: false },
+      madeFrom: { id: analysisId, createdAt: first.createdAt, deleted: false },
       question: first.question,
       columns: first.columns,
       posts: first.posts,
@@ -247,11 +247,11 @@ describe('writing the answer again', () => {
       costUsd: usage.costUsd,
       reading: null,
     });
-    expect(first.origin).toBeNull();
+    expect(first.madeFrom).toBeNull();
     const nextFindings = await findingsOf(again.body.analysisId);
     expect(nextFindings.map(({ id: _id, ...f }) => f)).toEqual(firstFindings.map(({ id: _id, ...f }) => f));
-    const list = await call<{ analyses: { id: string; origin: unknown }[] }>('GET', `/api/selections/${selectionId}/analyses`);
-    expect(list.body.analyses.find((a) => a.id === again.body.analysisId)!.origin).toMatchObject({ id: analysisId });
+    const list = await call<{ analyses: { id: string; madeFrom: unknown }[] }>('GET', `/api/selections/${selectionId}/analyses`);
+    expect(list.body.analyses.find((a) => a.id === again.body.analysisId)!.madeFrom).toMatchObject({ id: analysisId });
   });
 
   it('never counts or sends a finding with the post’s words whose reader had written others (#127)', async () => {
@@ -429,7 +429,7 @@ describe('deleting an analysis', () => {
     expect((await call<{ run: { deleted: string[] } }>('GET', `/api/runs/${runId}`)).body.run.deleted).toEqual(['analysis']);
 
     const next = await analysisOf(again.body.analysisId);
-    expect(next.origin).toMatchObject({ id: analysisId, deleted: true });
+    expect(next.madeFrom).toMatchObject({ id: analysisId, deleted: true });
     expect((await findingsOf(next.id)).length).toBeGreaterThan(0);
     expect((await rewrite(next.id)).status).toBe(202);
   });

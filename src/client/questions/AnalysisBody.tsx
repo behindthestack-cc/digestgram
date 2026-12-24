@@ -7,6 +7,10 @@ import { SaveAsPrompt } from './SaveAsPrompt';
 import { Findings } from './Findings';
 import { FindingFilters } from './FindingFilters';
 import { PostDialog } from './PostDialog';
+import { ChooseBar } from './ChooseBar';
+import { QuestionBox } from './QuestionBox';
+import { MadeFromItList } from '../madeFrom/MadeFromIt';
+import { CitedBy } from '../madeFrom/ResultName';
 import { columnsShown, readColumnView, storeColumnView } from './columnView';
 import { facetsOf, filterFindings, isFiltered, NO_FILTER, NO_SORT, sortFindings } from '../../shared/findingFilter';
 import { DeleteButton } from '../deletion/DeleteButton';
@@ -16,7 +20,8 @@ import { Counts } from './Counts';
 import { RunLog } from '../runs/RunLog';
 import { costWords } from './EstimateStart';
 import { countWords } from '../../shared/words';
-import { countSentence, estimatedWords, excludedSinceSentence, promptDetails, unreadOf, UNREAD_CONSEQUENCE, unverifiedSentence } from '../../shared/analysisWords';
+import { onlyPostsWords, TAKEN_OVER_FROM, NO_POST_READ_AGAIN, countSentence, estimatedWords, excludedSinceSentence, promptDetails, unreadOf, UNREAD_CONSEQUENCE, unverifiedSentence } from '../../shared/analysisWords';
+import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { RunEvent, RunSummary } from '../../shared/types';
 
@@ -41,7 +46,12 @@ export function AnalysisBody({
   rewriteCost,
   onDeleted = () => {},
   stacked = false,
+  choosing = false,
+  onChoose = () => {},
 }: {
+  /** Set while a selection is being made from findings. */
+  choosing?: boolean;
+  onChoose?: (request: ChoiceRequest) => void;
   analysis: AnalysisView;
   findings: FindingView[];
   /** Its job, once it is known: the cost, and why it ended. */
@@ -91,17 +101,23 @@ export function AnalysisBody({
         <h1 dir="auto" className="mt-0.5 text-[20px] font-semibold tracking-tight break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
           {a.question}
         </h1>
-        {a.origin ? (
+        {a.only ? (
+          <p className="mt-1 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
+            {onlyPostsWords(a.only.posts)}<CitedBy only={a.only} />.
+          </p>
+        ) : null}
+        <MadeFromItList items={a.madeFromIt} className="mt-1" />
+        {a.madeFrom ? (
           <p className="mt-1 text-[12.5px] text-muted">
-            The findings were taken over from{' '}
-            {a.origin.deleted ? (
+            {TAKEN_OVER_FROM}
+            {a.madeFrom.deleted ? (
               'an analysis, which was deleted.'
             ) : (
               <>
-                <a className="text-accent underline" href={`#/analysis/${a.origin.id}`}>
-                  the analysis of {formatDateTime(a.origin.createdAt)}
+                <a className="text-accent underline" href={`#/analysis/${a.madeFrom.id}`}>
+                  the analysis of {formatDateTime(a.madeFrom.createdAt)}
                 </a>
-                . No post was read again.
+                . {NO_POST_READ_AGAIN}
               </>
             )}
           </p>
@@ -207,8 +223,21 @@ export function AnalysisBody({
       <Counts columns={a.columns} findings={findings} names={a.answer?.names} />
 
       {findings.length > 0 ? (
-        <Table analysis={a} findings={findings} focus={focus} view={view} onExclude={onExclude} onInclude={onInclude} stacked={stacked} idPrefix={idPrefix} />
+        <Table
+          analysis={a}
+          findings={findings}
+          focus={focus}
+          view={view}
+          onExclude={onExclude}
+          onInclude={onInclude}
+          choosing={choosing}
+          onChoose={running ? undefined : onChoose}
+          stacked={stacked}
+          idPrefix={idPrefix}
+        />
       ) : null}
+
+      {running ? null : <QuestionBox selectionId={a.selectionId} after={{ kind: 'analysis', id: a.id }} />}
 
       {running ? null : (
         <div className="flex justify-end">
@@ -229,9 +258,14 @@ function Table({
   view: fromAddress,
   onExclude,
   onInclude,
+  choosing,
+  onChoose,
   stacked,
   idPrefix,
 }: {
+  choosing: boolean;
+  /** Undefined while the findings can still change. */
+  onChoose?: (request: ChoiceRequest) => void;
   analysis: AnalysisView;
   findings: FindingView[];
   focus?: number;
@@ -255,6 +289,14 @@ function Table({
   /** The findings excluded together a moment ago, to take back. */
   const [bulk, setBulk] = useState<number[] | null>(null);
   useEffect(() => setBulk(null), [asked]);
+  const [marked, setMarked] = useState<ReadonlySet<number>>(new Set());
+  const mark = (id: number, on: boolean) =>
+    setMarked((old) => {
+      const next = new Set(old);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   const filtered = isFiltered(filter);
   // The server refuses it while a job runs: numbers move while posts are read, and an answer being written has its findings already.
   const changeable = a.status !== 'running';
@@ -304,6 +346,18 @@ function Table({
           ) : null}
         </div>
       ) : null}
+      {onChoose ? (
+        <ChooseBar
+          findings={findings}
+          marked={marked}
+          filter={filter}
+          columns={a.columns}
+          names={names}
+          busy={choosing}
+          onChoose={onChoose}
+          onClear={() => setMarked(new Set())}
+        />
+      ) : null}
       {shown.length > 0 ? (
         <Findings
           // A new filter or order starts at the top again.
@@ -316,6 +370,8 @@ function Table({
           stacked={stacked}
           idPrefix={idPrefix}
           onOpen={setOpen}
+          marked={marked}
+          onMark={onChoose ? mark : undefined}
           onExclude={changeable ? (number, reason) => void onExclude([number], reason) : undefined}
           onInclude={changeable ? (number) => void onInclude([number]) : undefined}
         />

@@ -11,6 +11,8 @@ import { fromAnalysis } from '../questions/from.js';
 import { allPrompts } from '../questions/prompts.js';
 import { snapshotFor } from '../questions/snapshotFor.js';
 import { suggestColumns } from '../questions/suggest.js';
+import { resolveOnly } from '../questions/only.js';
+import { afterOf } from '../questions/after.js';
 import { MAX_QUESTION_LENGTH } from '../../shared/questions.js';
 import type { Id, Project } from '../../shared/types.js';
 import { SOMETHING_TO_SEE } from '../../shared/columnCheck.js';
@@ -29,7 +31,10 @@ export function registerQuestionForm(app: FastifyInstance): void {
     const { from: fromId } = req.query as { from?: string };
     const from = fromId ? fromAnalysis(fromId) : null;
     if (fromId && !from) return fail(reply, 'The analysis this form was to start from doesn’t exist any more.', 404);
-    return reply.send({ form: { defaults: formDefaults(project.settings.language), from, prompts: allPrompts() } });
+    const { id } = req.params as { id: Id };
+    const after = afterOf(id, (req.query as { after?: string }).after, fromId);
+    if (after && !after.ok) return fail(reply, after.error);
+    return reply.send({ form: { ...(after ? { after: after.after } : {}), defaults: formDefaults(project.settings.language), from, prompts: allPrompts() } });
   });
 
   app.post('/api/selections/:id/question-estimate', async (req, reply) => {
@@ -38,7 +43,9 @@ export function registerQuestionForm(app: FastifyInstance): void {
     if (!project) return fail(reply, 'Selection not found.', 404);
     const parsed = parseEstimated(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
-    const snapshot = snapshotFor(parsed.question, project, id);
+    const only = parsed.question.only ? resolveOnly(parsed.question.only, id) : null;
+    if (only && !only.ok) return fail(reply, only.error);
+    const snapshot = snapshotFor(parsed.question, project, id, null, only?.only);
     return reply.send({ estimate: estimateQuestion(id, snapshot, await pricesOf(parsed.question.models), parsed.question.draw) });
   });
 

@@ -6,7 +6,12 @@ import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import {
   answerGroups,
   channelsOf,
+  citedByWords,
   countSentence,
+  DELETED_WORDS,
+  NO_POST_READ_AGAIN,
+  onlyPostsWords,
+  TAKEN_OVER_FROM,
   emptyAnswerSentence,
   estimatedWords,
   excludedSinceSentence,
@@ -186,18 +191,19 @@ function findingBlocks(a: AnalysisView, findings: FindingView[]): Block[] {
 export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(a.id));
   const unread = unreadOf(a);
-  const origin: string | null = !a.origin
-    ? null
-    : a.origin.deleted
-      ? 'The findings were taken over from an analysis, which was deleted.'
-      : `The findings were taken over from the analysis of ${at(a.origin.createdAt!)}. No post was read again.`;
+  const from: Block[] = [
+    ...(a.only ? [{ p: `${onlyPostsWords(a.only.posts)}${citedByWords(a.only.kind)}“${a.only.name}”${a.only.deleted ? DELETED_WORDS : ''}.` }] : []),
+    ...(a.madeFrom
+      ? [{ p: `${TAKEN_OVER_FROM}${a.madeFrom.deleted ? 'an analysis, which was deleted.' : `the analysis of ${at(a.madeFrom.createdAt!)}. ${NO_POST_READ_AGAIN}`}` }]
+      : []),
+  ];
   return [
     { h: 2, text: 'Method note' },
     {
       p: `Made from what was stored with the analysis of ${at(a.createdAt)}, not by a model. ${TRANSLATIONS_NOTE} Every quote of a finding was checked against its post.`,
       quiet: true,
     },
-    ...(origin ? [{ p: origin } satisfies Block] : []),
+    ...from,
     { facts: [['State', a.status === 'finished' ? 'finished' : a.status === 'running' ? 'still running' : 'incomplete'], ['Cost', `${formatUsd(a.costUsd)}${estimatedWords(a)}`], ...(a.answer ? [['Answer written', at(a.answer.writtenAt)] as [string, string]] : [])] },
     ...(unread
       ? [

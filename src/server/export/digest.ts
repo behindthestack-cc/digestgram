@@ -2,6 +2,7 @@
 // method note, with the words and values of the digest's page.
 
 import { madeFromOfDigest } from '../db/analyses.js';
+import { selectionDetail } from '../db/overview.js';
 import { sourcesOf } from '../pipeline/sources.js';
 import type { SourceInfo } from '../pipeline/renderer.js';
 import { TRANSLATIONS_NOTE } from '../../shared/analysisWords.js';
@@ -88,6 +89,7 @@ function digestBlocks(digest: Digest, sources: Map<string, SourceInfo>): Block[]
 const languageName = (v: string) => (isLanguageCode(v) ? LANGUAGES[v].label : v === 'auto' ? DIGEST_LANGUAGE_AUTO : v);
 
 function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
+  const chosen = madeFrom ? Boolean(selectionDetail(madeFrom.selection.id)?.fromFindings) : false;
   const { meta } = digest;
   const snapshot = madeFrom?.snapshot ?? null;
   const fromProject = valueOf(snapshot?.criteriaFromProject) ?? [];
@@ -109,7 +111,8 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
         ['posts read', formatNumber(meta.postsConsidered)],
         ['posts in digest', formatNumber(meta.postsInDigest)],
         ['depth', String(meta.depth)],
-        ...Object.entries(meta.models).flatMap(([role, id]): [string, string][] => (id ? [[`${role} model`, id]] : [])),
+        // A selection chosen from findings was never judged by Jev.
+        ...Object.entries(meta.models).flatMap(([role, id]): [string, string][] => (id && !(chosen && role === 'jev') ? [[`${role} model`, id]] : [])),
         ['Cost', formatUsd(meta.costUsd)],
         ...(meta.appVersion ? [['Version', meta.appVersion] as [string, string]] : []),
         ...(digest.doc.themes.length ? [['Themes', digest.doc.themes.join(', ')] as [string, string]] : []),
@@ -131,7 +134,7 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
         ['Source note', valueText(snapshot.sourceNote, (v) => v || 'none')],
         ['Language', valueText(snapshot.language, languageName)],
         ...(snapshot.version === 3 ? [['Instructions to the readers', valueText(snapshot.instructions)] as [string, string | string[]]] : []),
-        ...digestSettings(snapshot).map(({ label, value, format }): [string, string | string[]] => [label, valueText(value, format)]),
+        ...digestSettings(snapshot).filter((f) => !(chosen && f.label === 'Jev model')).map(({ label, value, format }): [string, string | string[]] => [label, valueText(value, format)]),
       ],
     });
   }

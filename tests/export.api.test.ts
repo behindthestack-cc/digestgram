@@ -246,4 +246,39 @@ describe('the export of an analysis', () => {
     expect((await app.inject({ method: 'GET', url: '/api/analyses/ana_nothing/export' })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/digests/dig_nothing/export' })).statusCode).toBe(404);
   });
+  it('says of a question on only the cited posts how many, and from which result', async () => {
+    const { analysisId } = await ask();
+    const res = await post(`/api/selections/${selectionId}/analyses`, { question: 'And the port?', columns: COLUMNS, only: { kind: 'analysis', id: analysisId } });
+    const run = res.json() as { runId: string; analysisId: string };
+    await waitForRun(db, run.runId);
+    const v = await viewOf(run.analysisId);
+    const note = (await exportOf(`/api/analyses/${run.analysisId}/export`)).files['method.md']!.replaceAll('\\', '');
+    expect(note).toContain(`Asked of only ${v.only!.posts} posts, those cited by the result of “Who is for the wall?”.`);
+    expect(note).toContain('All the cited posts were read.');
+  });
+
+  it('speaks of no Jev, criteria or thresholds for a selection chosen from findings', async () => {
+    const source = await ask();
+    const chosen = await post(`/api/analyses/${source.analysisId}/selection`, { filter: '' });
+    const { selectionId: from } = chosen.json() as { selectionId: string };
+    const res = await post(`/api/selections/${from}/analyses`, { question: 'Deeper?', columns: COLUMNS });
+    const run = res.json() as { runId: string; analysisId: string };
+    await waitForRun(db, run.runId);
+    const note = (await exportOf(`/api/analyses/${run.analysisId}/export`)).files['method.md']!.replaceAll('\\', '');
+    expect(note).toContain('of the question “Who is for the wall?”');
+    expect(note).toContain('No model was asked; it cost nothing.');
+    expect(note).toContain('Chosen from findings:');
+    const selection = note.slice(note.indexOf('### The selection'), note.indexOf('### The collection'));
+    expect(selection).not.toMatch(/Jev|threshold|Coverage|Filter rules|Dropped by|prefilter/i);
+  });
+
+  it('says that the findings were taken over where the answer was written again', async () => {
+    const source = await ask();
+    await post(`/api/analyses/${source.analysisId}/findings/exclude`, { numbers: [1] });
+    const res = await post(`/api/analyses/${source.analysisId}/rewrite`, {});
+    const run = res.json() as { runId: string; analysisId: string };
+    await waitForRun(db, run.runId);
+    const note = (await exportOf(`/api/analyses/${run.analysisId}/export`)).files['method.md']!;
+    expect(note).toContain('The findings were taken over from the analysis of');
+  });
 });

@@ -18,8 +18,9 @@ import {
 } from '../../shared/snapshotWords.js';
 import { selectionWarnings } from '../../shared/selectionWarnings.js';
 import { jevWasOff } from '../../shared/verdicts.js';
-import { valueOf } from '../../shared/snapshotValue.js';
-import { POST_STAGES, STAGE_COUNT_KEY, STAGE_WORDS } from '../../shared/postPages.js';
+import { chosenFromWords, leftOutWords, NOTHING_ASKED, sourceSelectionId } from '../../shared/madeFrom.js';
+import { DELETED_WORDS } from '../../shared/analysisWords.js';
+import { CHOSEN_STAGE_WORDS, POST_STAGES, STAGE_COUNT_KEY, STAGE_WORDS } from '../../shared/postPages.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { countWords } from '../../shared/words.js';
 import type { Block } from './doc.js';
@@ -31,9 +32,36 @@ export const fieldFacts = (fields: SnapshotField[]): Block => ({
   facts: fields.map(({ label, value, format }) => [label, valueText(value, format)]),
 });
 
+/** A selection chosen from findings: nothing judged the posts, so it has no criteria, thresholds or cost. */
+function chosenBlocks(s: SelectionDetail, from: NonNullable<SelectionDetail['fromFindings']>): Block[] {
+  return [
+    { h: 3, text: 'The selection' },
+    {
+      facts: [
+        ['Name', selectionName(s)],
+        ['Made', at(s.createdAt)],
+        ['State', PART_STATE_WORDS[s.status]],
+      ],
+    },
+    { p: `${chosenFromWords(from)}“${from.question}”${from.deleted ? DELETED_WORDS : ''}.` },
+    ...(from.filterWords ? [{ p: `Filter: ${from.filterWords}` } satisfies Block] : []),
+    ...leftOutWords(from).map((p): Block => ({ p })),
+    { p: NOTHING_ASKED },
+    { h: 4, text: 'Posts at each stage' },
+    {
+      facts: [
+        ['Posts read', formatNumber(s.stages.read)],
+        [CHOSEN_STAGE_WORDS.kept, formatNumber(s.stages.kept)],
+        [CHOSEN_STAGE_WORDS.dropped_jev, formatNumber(s.stages.droppedByJev)],
+      ],
+    },
+  ];
+}
+
 function selectionBlocks(s: SelectionDetail): Block[] {
+  if (s.fromFindings) return chosenBlocks(s, s.fromFindings);
   const blocks: Block[] = [{ h: 3, text: 'The selection' }];
-  const from = valueOf(s.snapshot?.startedFrom);
+  const from = sourceSelectionId(s.snapshot);
   blocks.push({
     facts: [
       ['Name', selectionName(s)],

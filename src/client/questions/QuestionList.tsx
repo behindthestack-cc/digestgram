@@ -5,6 +5,8 @@ import { api } from '../api';
 import { Card, CardHeader, Pill, formatDateTime, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
 import type { QuestionSummary } from '../../shared/questions';
+import { MadeFromItList } from '../madeFrom/MadeFromIt';
+import { CitedBy } from '../madeFrom/ResultName';
 
 export function QuestionRows({ questions, pick = false }: { questions: QuestionSummary[]; /** Two can be ticked to see them side by side. */ pick?: boolean }) {
   const [ticked, setTicked] = useState<string[]>([]);
@@ -24,38 +26,46 @@ export function QuestionRows({ questions, pick = false }: { questions: QuestionS
         </p>
       ) : null}
       {questions.map((q) => (
-        <div key={q.id} className="flex items-start hover:bg-[#f7f5ef]">
-          {pickable ? (
-            <input
-              type="checkbox"
-              className="mt-4 ms-5 shrink-0 cursor-pointer"
-              aria-label={`Show side by side: ${q.question}`}
-              checked={ticked.includes(q.id)}
-              onChange={(e) => tick(q.id, e.target.checked)}
-            />
-          ) : null}
-          <a href={`#/analysis/${q.id}`} className="block min-w-0 flex-1 px-5 py-3">
-            <span className="line-clamp-2 text-[13.5px] font-medium break-words text-ink" dir="auto">
-              {q.question}
-            </span>
-            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted">
-              {q.status === 'running' ? <Pill tone="accent">reading</Pill> : null}
-              {q.status === 'incomplete' ? <Pill tone="warn">incomplete</Pill> : null}
-              {q.origin ? <Pill>findings taken over</Pill> : null}
-              <span>
-                {q.status === 'finished'
-                  ? `${countWords(q.posts, 'post')} read`
-                  : `${formatNumber(q.postsRead)} of ${countWords(q.posts, 'post')} read`}{' '}
-                · {countWords(q.findings, 'finding')} · {formatDateTime(q.createdAt)}
-                {q.prompt ? (
-                  <>
-                    {' · '}
-                    <bdi>{q.prompt.name}</bdi>
-                  </>
-                ) : null}
+        <div key={q.id} className="hover:bg-[#f7f5ef]">
+          <div className="flex items-start">
+            {pickable ? (
+              <input
+                type="checkbox"
+                className="mt-4 ms-5 shrink-0 cursor-pointer"
+                aria-label={`Show side by side: ${q.question}`}
+                checked={ticked.includes(q.id)}
+                onChange={(e) => tick(q.id, e.target.checked)}
+              />
+            ) : null}
+            <a href={`#/analysis/${q.id}`} className="block min-w-0 flex-1 px-5 py-3">
+              <span className="line-clamp-2 text-[13.5px] font-medium break-words text-ink" dir="auto">
+                {q.question}
               </span>
-            </span>
-          </a>
+              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted">
+                {q.status === 'running' ? <Pill tone="accent">reading</Pill> : null}
+                {q.status === 'incomplete' ? <Pill tone="warn">incomplete</Pill> : null}
+                {q.madeFrom ? <Pill>findings taken over</Pill> : null}
+                <span>
+                  {q.status === 'finished'
+                    ? `${countWords(q.posts, 'post')} read`
+                    : `${formatNumber(q.postsRead)} of ${countWords(q.posts, 'post')} read`}{' '}
+                  · {countWords(q.findings, 'finding')} · {formatDateTime(q.createdAt)}
+                  {q.prompt ? (
+                    <>
+                      {' · '}
+                      <bdi>{q.prompt.name}</bdi>
+                    </>
+                  ) : null}
+                </span>
+              </span>
+            </a>
+          </div>
+          {q.only ? (
+            <p className="px-5 pb-3 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
+              Only posts <CitedBy only={q.only} />
+            </p>
+          ) : null}
+          <MadeFromItList items={q.madeFromIt} className="px-5 pb-3" />
         </div>
       ))}
     </div>

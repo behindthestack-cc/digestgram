@@ -4,6 +4,7 @@ import { ANSWER_FAILED, type FindingGroup, type Statement, type WrittenAnswer } 
 import type { AnalysisView } from './questions.js';
 import { formatNumber, formatUsd } from './format.js';
 import { countWords } from './words.js';
+import type { ResultKind } from './madeFrom.js';
 
 /** The translations of findings and quotes, wherever one is shown or exported. */
 export const TRANSLATIONS_NOTE = 'The translations are the model’s.';
@@ -11,7 +12,10 @@ export const TRANSLATIONS_NOTE = 'The translations are the model’s.';
 /** How many posts were read and how many gave findings. */
 export function countSentence(a: AnalysisView): string {
   const read = a.postsRead === a.posts;
-  const all = a.posts === 1 ? 'The 1 post the selection kept was read.' : `All ${formatNumber(a.posts)} posts the selection kept were read.`;
+  // Of cited posts, the line about them has said how many.
+  const all = a.only
+    ? a.posts === 1 ? 'The cited post was read.' : 'All the cited posts were read.'
+    : a.posts === 1 ? 'The 1 post the selection kept was read.' : `All ${formatNumber(a.posts)} posts the selection kept were read.`;
   // Where the answer says that nothing was found, this doesn't say it again.
   const found =
     a.findings === 0 && a.answer
@@ -103,3 +107,11 @@ export function missingAnswerReason(run: { status: string; error?: string | null
 
 export const answerGroups = (answer: WrittenAnswer): WrittenAnswer['groups'] =>
   answer.groups.filter((g) => g.findings.length > 1).sort((x, y) => y.channels - x.channels || y.findings.length - x.findings.length);
+
+/** Before the link or name of the result whose cited posts alone were asked. */
+export const onlyPostsWords = (posts: number): string => `Asked of only ${countWords(posts, 'post')}, ${posts === 1 ? 'the one' : 'those'} `;
+export const citedByWords = (kind: ResultKind): string => `cited by ${kind === 'digest' ? 'the digest' : 'the result of'} `;
+export const DELETED_WORDS = ', which was deleted';
+
+export const TAKEN_OVER_FROM = 'The findings were taken over from ';
+export const NO_POST_READ_AGAIN = 'No post was read again.';

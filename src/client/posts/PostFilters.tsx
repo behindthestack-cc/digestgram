@@ -15,9 +15,11 @@ import {
 } from '../../shared/postPages';
 import { groupWords } from '../compare/words';
 import { SearchBox } from './SearchBox';
-import { STAGE_WORDS } from '../../shared/postPages';
+import { CHOSEN_STAGE_WORDS, STAGE_WORDS } from '../../shared/postPages';
 
 export { STAGE_WORDS };
+
+export { CHOSEN_STAGE_WORDS };
 
 /**
  * A day of the date inputs as the first or last second of it, in the reader's time. While a year is
@@ -53,8 +55,11 @@ export function PostFilters({
   filter,
   counts,
   names,
+  chosen = false,
   onChange,
 }: {
+  /** Of a selection chosen from findings (#113). */
+  chosen?: boolean;
   filter: FilterState;
   counts: FilterCounts | null;
   names?: [string, string];
@@ -84,15 +89,16 @@ export function PostFilters({
         <Field label="Stage">
           <Select value={filter.stage ?? ''} onChange={(e) => set({ stage: (e.target.value || undefined) as PostStage | undefined })}>
             <option value="">all posts ({formatNumber(stages.read)})</option>
-            {POST_STAGES.map((s) => (
+            {(chosen ? (['kept', 'dropped_jev'] as const) : POST_STAGES).map((s) => (
               <option key={s} value={s}>
-                {STAGE_WORDS[s]} ({formatNumber(stages[STAGE_COUNT_KEY[s]])})
+                {chosen ? CHOSEN_STAGE_WORDS[s as 'kept'] : STAGE_WORDS[s]} ({formatNumber(stages[STAGE_COUNT_KEY[s]])})
               </option>
             ))}
           </Select>
         </Field>
       ) : null}
-      {counts && (stages || groups) ? (
+      {/* Of chosen posts, the stage says all that the reason would. */}
+      {counts && (stages || groups) && !chosen ? (
         <Field label="Reason">
           <Select value={filter.reason ?? ''} onChange={(e) => set({ reason: e.target.value || undefined })}>
             <option value="">any reason</option>
