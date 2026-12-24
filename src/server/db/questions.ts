@@ -1,5 +1,6 @@
 // Questions asked of a selection: their analyses, parts and findings.
 
+import type { DatabaseSync } from 'node:sqlite';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
@@ -10,6 +11,7 @@ import type { AnalysisView, FindingView, QuestionSummary } from '../../shared/qu
 import type { WrittenAnswer } from '../../shared/answers.js';
 import type { Evidence } from '../reconciler/reconcile.js';
 import { valueOf } from '../../shared/snapshotValue.js';
+import type { PartView, ReadingState } from '../../shared/reading.js';
 import type { Id, RunStats } from '../../shared/types.js';
 
 /** A new run that asks a question of a selection, with its analysis and every part not yet reached. */
@@ -44,14 +46,80 @@ export function createQuestionRun(job: {
   return { runId, analysisId };
 }
 
-/** What a part did, with its findings, in one go. A part that was read can't change any more, and so neither can a finished analysis. */
-export function savePart(analysisId: Id, { number, state, error, rows }: PartResult<FindingRow>): void {
+/** Posts `from` to `to` (excluded) of a part, asked about together. */
+export interface Piece {
+  from: number;
+  to: number;
+  /** `cut`: its answer didn't fit, so it is halved before it is asked again. */
+  state: 'todo' | 'read' | 'cut';
+  /** Why it wasn't read. */
+  error?: string;
+}
+
+/** A part as it is stored, with the pieces it is asked in. */
+export interface StoredPart {
+  number: number;
+  posts: number;
+  state: ReadingState;
+  pieces: Piece[];
+}
+
+const piecesOf = (stored: unknown, posts: number): Piece[] => json<Piece[] | null>(stored, null) ?? [{ from: 0, to: posts, state: 'todo' }];
+
+export function storedParts(analysisId: Id): StoredPart[] {
+  const rows = getDb()
+    .prepare('SELECT number, posts, state, pieces FROM analysis_parts WHERE analysis_id = ? ORDER BY number')
+    .all(analysisId) as Row[];
+  return rows.map((r) => ({
+    number: Number(r.number),
+    posts: Number(r.posts),
+    state: r.state as ReadingState,
+    pieces: piecesOf(r.pieces, Number(r.posts)),
+  }));
+}
+
+/**
+ * What the reader's request about one piece of a part did, with its findings, in one go. A piece that
+ * was read can't change any more, and so neither can a read part or a finished analysis. `result.number`
+ * is the part's, and the rows' positions are those within the whole part.
+ */
+export function savePart(
+  analysisId: Id,
+  { number, state, error, rows, cutOff, refused }: PartResult<FindingRow>,
+  /** The whole part when left out. */
+  piece?: { from: number; to: number },
+): void {
   inTransaction(() => {
     const d = getDb();
-    const { changes } = d
-      .prepare("UPDATE analysis_parts SET state = ?, error = ? WHERE analysis_id = ? AND number = ? AND state <> 'read'")
-      .run(state, error, analysisId, number);
-    if (changes !== 1) throw new Error(`Part ${number} of the analysis ${analysisId} was read already or doesn't exist.`);
+    const stored = d.prepare('SELECT posts, state, error, cause, pieces FROM analysis_parts WHERE analysis_id = ? AND number = ?').get(analysisId, number) as
+      | Row
+      | undefined;
+    const pieces = stored ? piecesOf(stored.pieces, Number(stored.posts)) : [];
+    const asked = piece ?? { from: 0, to: Number(stored?.posts ?? 0) };
+    const found = pieces.find((p) => p.from === asked.from && p.to === asked.to);
+    if (!stored || stored.state === 'read' || !found || found.state === 'read') {
+      throw new Error(`Part ${number} of the analysis ${analysisId} was read already or doesn't exist.`);
+    }
+    if (state === 'read') found.state = 'read';
+    else {
+      if (cutOff) found.state = 'cut';
+      if (error) found.error = error;
+    }
+    const readPosts = pieces.reduce((n, p) => n + (p.state === 'read' ? p.to - p.from : 0), 0);
+    // What failed isn't hidden by another piece that was read or wasn't reached.
+    let part = { state: stored.state as ReadingState, error: stored.error as string | null, cause: stored.cause as string | null };
+    if (pieces.every((p) => p.state === 'read')) part = { state: 'read', error: null, cause: null };
+    else if (state === 'failed') part = { state, error, cause: refused ? 'refused' : part.cause };
+    else if (state === 'not_reached' && part.state !== 'failed') part = { ...part, error };
+    d.prepare('UPDATE analysis_parts SET state = ?, error = ?, cause = ?, read_posts = ?, pieces = ? WHERE analysis_id = ? AND number = ?').run(
+      part.state,
+      part.error,
+      part.cause,
+      readPosts,
+      JSON.stringify(pieces),
+      analysisId,
+      number,
+    );
     const insert = d.prepare(
       `INSERT INTO findings (analysis_id, part, position, post_id, quote, reader_quote, quote_start, quote_end, translation, verified, unverified_reason, values_json)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -79,7 +147,8 @@ export function savePart(analysisId: Id, { number, state, error, rows }: PartRes
        FROM (SELECT id, row_number() OVER (ORDER BY part, position) AS number FROM findings WHERE analysis_id = ?) AS n
        WHERE findings.id = n.id AND findings.number <> n.number`,
     ).run(analysisId);
-    d.prepare('UPDATE analyses SET answer = NULL WHERE id = ?').run(analysisId);
+    // Only what was newly read makes the answer outdated: a failed attempt leaves it as it is.
+    if (state === 'read') d.prepare('UPDATE analyses SET answer = NULL WHERE id = ?').run(analysisId);
   });
 }
 
@@ -92,29 +161,53 @@ export function saveAnswer(analysisId: Id, answer: WrittenAnswer): void {
 }
 
 /**
- * A new run that writes the answer of a question that lacks it, with the snapshot of what shapes the
- * requests now. Null when a job is working on the analysis, or it has its answer.
+ * Every further job on an analysis starts here, and only here: it is refused for a finished one, which
+ * never changes, and while another job works on it. Null then, and when `wanted` (a condition on
+ * `a`) doesn't hold.
  */
-export function createAnswerRun(analysisId: Id, stats: RunStats, snapshot: unknown): Id | null {
+function openJob(analysisId: Id, wanted: string, stats: RunStats, change: (d: DatabaseSync) => void): Id | null {
   return inTransaction(() => {
     const d = getDb();
     const job = d
       .prepare(
-        `SELECT a.selection_id, s.collection_id, c.project_id FROM analyses a
+        `SELECT s.collection_id, c.project_id, a.selection_id FROM analyses a
          JOIN selections s ON s.id = a.selection_id JOIN collections c ON c.id = s.collection_id
-         WHERE a.id = ? AND a.status <> 'done' AND a.answer IS NULL
+         WHERE a.id = ? AND a.kind = 'question' AND a.status <> 'done' AND ${wanted}
            AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.analysis_id = a.id AND r.status = 'running')`,
       )
       .get(analysisId) as Row | undefined;
     if (!job) return null;
     const runId = newId('run');
     const ts = nowIso();
-    d.prepare('UPDATE analyses SET snapshot = ? WHERE id = ?').run(JSON.stringify(snapshot), analysisId);
+    change(d);
     d.prepare(
       `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, analysis_id, kind)
        VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, ?, 'question')`,
     ).run(runId, job.project_id as string, JSON.stringify(stats), ts, ts, job.collection_id as string, job.selection_id as string, analysisId);
     return runId;
+  });
+}
+
+/**
+ * A new run that writes the answer of a question that lacks it, with the snapshot of what shapes the
+ * requests now.
+ */
+export function createAnswerRun(analysisId: Id, stats: RunStats, snapshot: unknown): Id | null {
+  return openJob(analysisId, 'a.answer IS NULL', stats, (d) => {
+    d.prepare('UPDATE analyses SET snapshot = ? WHERE id = ?').run(JSON.stringify(snapshot), analysisId);
+  });
+}
+
+/**
+ * A new run that reads the parts which weren't read, in the given pieces. Those parts count as not
+ * reached again, so that the page says about this job what it says about the first one.
+ */
+export function createReadRun(analysisId: Id, stats: RunStats, parts: { number: number; pieces: Piece[] }[]): Id | null {
+  return openJob(analysisId, "EXISTS (SELECT 1 FROM analysis_parts p WHERE p.analysis_id = a.id AND p.state <> 'read')", stats, (d) => {
+    const reset = d.prepare(
+      "UPDATE analysis_parts SET state = 'not_reached', error = NULL, cause = NULL, pieces = ? WHERE analysis_id = ? AND number = ? AND state <> 'read'",
+    );
+    for (const part of parts) reset.run(JSON.stringify(part.pieces), analysisId, part.number);
   });
 }
 
@@ -138,7 +231,7 @@ const QUESTIONS = `
     (SELECT r.id FROM runs r WHERE r.analysis_id = a.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS run_id,
     EXISTS (SELECT 1 FROM runs r WHERE r.analysis_id = a.id AND r.status = 'running') AS running,
     (SELECT COALESCE(sum(posts), 0) FROM analysis_parts WHERE analysis_id = a.id) AS posts,
-    (SELECT COALESCE(sum(posts), 0) FROM analysis_parts WHERE analysis_id = a.id AND state = 'read') AS posts_read,
+    (SELECT COALESCE(sum(CASE state WHEN 'read' THEN posts ELSE read_posts END), 0) FROM analysis_parts WHERE analysis_id = a.id) AS posts_read,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id) AS findings,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id AND verified = 0) AS unverified,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id AND reader_quote IS NOT NULL) AS corrected,
@@ -177,13 +270,29 @@ export function questionsOf(of: { selectionId: Id } | { projectId: Id }): Questi
   return (getDb().prepare(`${QUESTIONS} AND ${column} = ? ORDER BY a.created_at DESC, a.rowid DESC`).all(id) as Row[]).map(summaryOf);
 }
 
+function partView(row: Row): PartView {
+  const posts = Number(row.posts);
+  const part = { number: Number(row.number), posts, state: row.state as ReadingState, error: row.error as string | null };
+  if (part.state === 'read') return part;
+  const pieces = piecesOf(row.pieces, posts);
+  const cut = pieces.filter((p) => p.state === 'cut').map((p) => p.to - p.from);
+  return {
+    ...part,
+    ...(pieces.length > 1
+      ? { unread: pieces.filter((p) => p.state !== 'read').map((p) => ({ posts: p.to - p.from, error: p.error ?? null })) }
+      : {}),
+    ...(cut.some((n) => n > 1) ? { halves: true } : {}),
+    ...(cut.includes(1) ? { single: true } : {}),
+  };
+}
+
 export function analysisView(analysisId: Id): AnalysisView | null {
   const row = getDb().prepare(`${QUESTIONS} AND a.id = ?`).get(analysisId) as Row | undefined;
   if (!row) return null;
   const snapshot = parseQuestionSnapshot(row.snapshot as string);
   const parts = getDb()
-    .prepare('SELECT number, posts, state, error FROM analysis_parts WHERE analysis_id = ? ORDER BY number')
-    .all(analysisId) as unknown as AnalysisView['parts'];
+    .prepare('SELECT number, posts, state, error, cause, pieces FROM analysis_parts WHERE analysis_id = ? ORDER BY number')
+    .all(analysisId) as Row[];
   const { answer, cost, excluded, excluded_since } = getDb()
     .prepare(
       `SELECT answer,
@@ -213,7 +322,8 @@ export function analysisView(analysisId: Id): AnalysisView | null {
     columns: valueOf(snapshot.columns) ?? [],
     language: valueOf(snapshot.language) ?? '',
     reader: valueOf(snapshot.models.reader) ?? '',
-    parts: parts.map((p) => ({ number: Number(p.number), posts: Number(p.posts), state: p.state, error: p.error })),
+    parts: parts.map(partView),
+    readerRefused: parts.some((p) => p.cause === 'refused'),
     reconciler: valueOf(snapshot.models.reconciler) ?? '',
     answer: json<WrittenAnswer | null>(answer, null),
     excluded: Number(excluded),

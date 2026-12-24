@@ -62,14 +62,18 @@ export function createRewriteRun(job: {
     d.prepare(
       "INSERT INTO analyses (id, selection_id, kind, status, created_at, snapshot, origin_id) VALUES (?, ?, 'question', 'unfinished', ?, ?, ?)",
     ).run(analysisId, job.selectionId, ts, JSON.stringify(job.snapshot), job.originId);
-    d.prepare(
-      `INSERT INTO analysis_parts (analysis_id, number, posts, state, error)
-       SELECT ?, number, posts, state, CASE WHEN state = 'read' THEN error ELSE COALESCE(error, ?) END FROM analysis_parts WHERE analysis_id = ?`,
-    ).run(analysisId, job.missing, job.originId);
-    const columns = (d.prepare("SELECT name FROM pragma_table_info('findings') WHERE name NOT IN ('id', 'analysis_id')").all() as Row[])
-      .map((c) => c.name as string)
-      .join(', ');
-    d.prepare(`INSERT INTO findings (analysis_id, ${columns}) SELECT ?, ${columns} FROM findings WHERE analysis_id = ? ORDER BY part, position`).run(
+    // Every column of a part and a finding is taken over, also those that are added later.
+    const columnsOf = (table: string) =>
+      (d.prepare('SELECT name FROM pragma_table_info(?) WHERE name NOT IN (\'id\', \'analysis_id\')').all(table) as Row[]).map((c) => c.name as string);
+    const parts = columnsOf('analysis_parts');
+    const why = parts.map((c) => (c === 'error' ? "CASE WHEN state = 'read' THEN error ELSE COALESCE(error, ?) END" : c));
+    d.prepare(`INSERT INTO analysis_parts (analysis_id, ${parts.join(', ')}) SELECT ?, ${why.join(', ')} FROM analysis_parts WHERE analysis_id = ?`).run(
+      analysisId,
+      job.missing,
+      job.originId,
+    );
+    const findings = columnsOf('findings').join(', ');
+    d.prepare(`INSERT INTO findings (analysis_id, ${findings}) SELECT ?, ${findings} FROM findings WHERE analysis_id = ? ORDER BY part, position`).run(
       analysisId,
       job.originId,
     );

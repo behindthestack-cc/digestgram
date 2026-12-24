@@ -229,6 +229,21 @@ describe('writing the answer again', () => {
     expect(next.postsRead).toBeLessThan(next.posts);
   });
 
+  it('can have its missing parts read, which leaves the first analysis as it was', async () => {
+    reader = (req) => (req.posts[0].channel === 'Beta' ? 'broken' : goodReader(req));
+    const { analysisId } = await ask();
+    const rows = rowsOf(analysisId);
+    const again = await rewrite(analysisId);
+    await waitForRun(db, again.body.runId);
+    reader = goodReader;
+    const read = await call<{ runId: string }>('POST', `/api/analyses/${again.body.analysisId}/missing-parts`);
+    expect(read.status, JSON.stringify(read.body)).toBe(202);
+    await waitForRun(db, read.body.runId);
+    const next = await analysisOf(again.body.analysisId);
+    expect(next).toMatchObject({ status: 'finished', postsRead: next.posts });
+    expect(rowsOf(analysisId)).toBe(rows);
+  });
+
   it('is refused without an answer, while a job runs, and for an analysis that isn’t there', async () => {
     reconciler = () => 'broken';
     const { analysisId } = await ask();
