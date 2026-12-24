@@ -102,6 +102,8 @@ describe('what a digest’s page says it was made from', () => {
     const html = made(snapshot([]));
     expect(html).toContain('#/selection/sel_1');
     expect(html).toContain('Crabs only');
+    // A made name can read as part of the sentence, "from Relevance from 0.40", so it stands in quotes.
+    expect(html.replace(/<[^>]*>/g, '')).toContain('Made from the selection “Crabs only”.');
     expect(html).toContain('crabs');
     expect(html).toContain('unknown');
     expect(html).toContain('Rock pools');

@@ -80,6 +80,8 @@ describe('what a selection is made with', () => {
     const topic = (topicStatement: string) => madeName(base, { ...base, criteria: { ...base.criteria, topicStatement } }, known);
     expect(topic('Ferries that stop running in winter and the islands that depend on them')).toBe('Ferries that stop running in winter and the…');
     expect(topic('Lighthouses')).toBe('Lighthouses');
+    // A topic is often a sentence: its full stop would stand before the comma of the next part.
+    expect(topic('Only the harbour and its works.')).toBe('Only the harbour and its works');
     expect(topic('x'.repeat(80))).toBe(`${'x'.repeat(50)}…`);
   });
 

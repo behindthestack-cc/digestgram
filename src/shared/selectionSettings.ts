@@ -254,7 +254,7 @@ const TOPIC_IN_NAME = 50;
 /** The start of a topic, cut at a word. */
 function startOf(topic: string): string {
   const whole = topic.replace(/\s+/g, ' ').trim();
-  if (whole.length <= TOPIC_IN_NAME) return whole;
+  if (whole.length <= TOPIC_IN_NAME) return whole.replace(/[\s,;:.]+$/, '');
   const cut = whole.slice(0, TOPIC_IN_NAME + 1);
   const at = cut.lastIndexOf(' ');
   return `${(at > 0 ? cut.slice(0, at) : whole.slice(0, TOPIC_IN_NAME)).replace(/[\s,;:.]+$/, '')}…`;

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { TextList, BriefWarnings } from '../BriefFields';
-import { Card, CardHeader, SectionTitle, Textarea } from '../ui';
+import { Card, CardHeader, GrowingTextarea, SectionTitle } from '../ui';
 import { checkBrief } from '../../shared/briefCheck';
 import type { Criteria } from '../../shared/selectionSettings';
 
@@ -30,13 +30,15 @@ export function CriteriaFields({
         {note ? <p className="text-[12.5px] text-warn">{note}</p> : null}
         <div>
           <SectionTitle>Topic</SectionTitle>
-          <Textarea
-            aria-label="Topic"
-            dir="auto"
-            className="min-h-[60px]"
-            value={criteria.topicStatement}
-            onChange={(e) => onChange({ ...criteria, topicStatement: e.target.value })}
-          />
+          <div className="flex">
+            <GrowingTextarea
+              aria-label="Topic"
+              dir="auto"
+              className="min-h-[60px]"
+              value={criteria.topicStatement}
+              onChange={(e) => onChange({ ...criteria, topicStatement: e.target.value })}
+            />
+          </div>
           <p className="mt-1 text-[12.5px] text-muted">What a post must be about to be kept.</p>
         </div>
         <div>

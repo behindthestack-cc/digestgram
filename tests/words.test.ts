@@ -28,6 +28,9 @@ describe('money', () => {
   it('is written with a dollar sign everywhere', () => {
     expect(formatUsd(0.08)).toBe('$0.08');
     expect(usdWords(0.08)).toBe('$0.08');
+    expect(formatUsd(0)).toBe('$0.00');
+    // Under a cent the size is what counts, not five decimals beside "$0.08".
+    expect(formatUsd(0.001)).toBe('under $0.01');
     expect(usdWords(0.001)).toBe('under $0.01');
     expect(expectedCost(0.16)).toBe('expected cost $0.16');
     expect(usdWords(null)).toBe('the price isn’t known');
