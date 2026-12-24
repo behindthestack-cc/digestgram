@@ -129,6 +129,14 @@ describe('an analysis with wrong days', () => {
     expect(sent).toContain('2027-01-05 (5 January)');
   });
 
+  it('marks them in a trial too', async () => {
+    const res = await app.inject({ method: 'POST', url: `/api/selections/${selectionId}/trials`, payload: { question: 'What happened?', columns: COLUMNS, draw: 1 } });
+    expect(res.statusCode, res.body).toBe(202);
+    await waitForRun(db, res.json().runId);
+    const { trial } = await get<{ trial: { findings: FindingView[] } }>(`/api/trials/${res.json().trialId}`);
+    expect(byWhat(trial.findings, 'A strike began.').dayMarks).toMatchObject([{ column: 1, rule: 'year' }]);
+  });
+
   it('exports the mark in its own column and in the method note', async () => {
     const { csv, method, answer } = await exported(marked);
     const at = csv[0]!.indexOf('day doesn’t fit the post');
