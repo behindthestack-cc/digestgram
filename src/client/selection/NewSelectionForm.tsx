@@ -1,7 +1,11 @@
 // The form for a new selection: the values to change, beside what they would keep.
 
 import React from 'react';
-import { Button, Callout, Card, CardHeader, Field, Input, cx } from '../ui';
+import { Button, Callout, Card, CardHeader, Field, Input, cx, formatNumber } from '../ui';
+import { usdWords } from './words';
+import { CriteriaFields } from './CriteriaFields';
+import { EstimateCard } from './EstimateCard';
+import { ModelField } from './ModelField';
 import { NearTheLine, PreviewCounts } from './PreviewResult';
 import { ThresholdField } from './ThresholdField';
 import { SWITCHABLE_KINDS, type SelectionSettings, type SettingKey, type SwitchableKind } from '../../shared/selectionSettings';
@@ -23,6 +27,7 @@ export function NewSelectionForm({
   onChange,
   onName,
   onMake,
+  onAskAgain,
 }: {
   preview: SelectionPreview;
   settings: SelectionSettings;
@@ -36,7 +41,11 @@ export function NewSelectionForm({
   onChange: (settings: SelectionSettings, moved: Movable) => void;
   onName: (name: string) => void;
   onMake: () => void;
+  /** Ask Jev again about the posts without an answer. */
+  onAskAgain?: () => void;
 }) {
+  // What Jev would have to be asked first: until then there is nothing to count.
+  const toAsk = preview.ask?.posts ?? 0;
   const note = (key: SettingKey) =>
     preview.origins[key] === 'reconstructed' ? 'reconstructed for the old selection' : preview.known[key] ? null : 'old value unknown';
   const unknown = Object.values(preview.known).some((known) => !known);
@@ -50,18 +59,31 @@ export function NewSelectionForm({
       ) : null}
       {unknown ? (
         <Callout tone="warn" title="The old values aren’t known">
-          This selection comes from an older version that didn’t keep all of its values. The form starts with the config’s values. Unchanged, the
-          new selection is a copy. Once you change something, the values shown here are applied and recorded.
+          This selection comes from an older version that didn’t keep all of its values. The form starts with the config’s values and the
+          project’s brief. Unchanged, the new selection is a copy. Once you change something, the values shown here are applied and recorded.
         </Callout>
       ) : null}
 
-      {preview.jevOff ? (
+      <CriteriaFields
+        criteria={settings.criteria}
+        note={
+          preview.origins.criteria === 'reconstructed'
+            ? 'These were reconstructed for the old selection, so asking again asks about every post.'
+            : preview.known.criteria
+              ? null
+              : 'Nobody recorded what this selection was asked, so these are the project’s. Asking again asks about every post.'
+        }
+        onChange={(criteria) => onChange({ ...settings, criteria }, moved)}
+      />
+      <ModelField value={settings.model} onChange={(model) => onChange({ ...settings, model }, moved)} />
+
+      {preview.jevOff && !preview.ask ? (
         <Callout tone="warn" title="Jev was switched off">
           Every post of this collection was kept without Jev being asked, so there are no scores and thresholds would change nothing.
         </Callout>
       ) : (
         <Card>
-          <CardHeader title="What a post needs to be kept" subtitle="Jev scored every post from 0 to 1. Changing these costs nothing." />
+          <CardHeader title="What a post needs to be kept" subtitle="Jev scores every post from 0 to 1. Changing these costs nothing." />
           <div className="space-y-5 p-5">
             <ThresholdField
               label="Relevance"
@@ -101,21 +123,29 @@ export function NewSelectionForm({
         </Card>
       )}
 
-      <PreviewCounts preview={preview} fromName={fromName} stale={stale} />
+      {preview.ask ? <EstimateCard ask={preview.ask} stale={stale} /> : null}
+      {toAsk > 0 ? null : <PreviewCounts preview={preview} fromName={fromName} stale={stale} onAskAgain={onAskAgain} />}
 
       <Card>
         <div className="space-y-3 p-5">
           <Field label="Name (optional)" hint="Without one it is named after what you changed.">
             <Input value={name} onChange={(e) => onName(e.target.value)} maxLength={120} placeholder={preview.madeName} dir="auto" />
           </Field>
+          {preview.differences.length > 0 ? (
+            <p className="text-[13px] break-words text-muted">Differs from “<span dir="auto">{fromName}</span>”: {preview.differences.join(', ')}.</p>
+          ) : null}
           <Button variant="primary" loading={busy} onClick={onMake}>
-            Make this selection
+            {toAsk > 0 ? 'Ask Jev and make this selection' : 'Make this selection'}
           </Button>
-          <p className="text-[12.5px] text-muted">It costs nothing: Jev’s stored answers are used again. The old selection stays as it is.</p>
+          <p className="text-[12.5px] text-muted">
+            {toAsk > 0
+              ? `Jev is asked about ${formatNumber(toAsk)} posts: expected cost ${usdWords(preview.ask!.costUsd)}. The old selection stays as it is.`
+              : 'It costs nothing: Jev’s stored answers are used again. The old selection stays as it is.'}
+          </p>
         </div>
       </Card>
 
-      {preview.jevOff ? null : <NearTheLine preview={preview} moved={moved} />}
+      {(preview.jevOff && !preview.ask) || toAsk > 0 ? null : <NearTheLine preview={preview} moved={moved} />}
     </div>
   );
 }

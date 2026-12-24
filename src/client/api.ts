@@ -140,9 +140,9 @@ export const api = {
     return request<PostPage>(`${base}/posts?${query}`);
   },
 
-  previewSelection: (from: Id, changes: Partial<SelectionSettings> & { moved?: Movable }) =>
+  previewSelection: (from: Id, changes: Partial<SelectionSettings> & { moved?: Movable; askAgain?: boolean }) =>
     post<{ preview: SelectionPreview }>(`/api/selections/${from}/preview`, changes),
-  makeSelection: (from: Id, changes: SelectionSettings & { name?: string }) =>
+  makeSelection: (from: Id, changes: SelectionSettings & { name?: string; askAgain?: boolean }) =>
     post<StartedSelection>(`/api/selections/${from}/selections`, changes),
 
   // runs

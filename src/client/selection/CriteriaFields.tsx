@@ -1,0 +1,50 @@
+// The criteria of a new selection, with the brief's editor parts and checks.
+
+import React from 'react';
+import { TextList, BriefWarnings } from '../BriefFields';
+import { Card, CardHeader, SectionTitle, Textarea } from '../ui';
+import { checkBrief } from '../../shared/briefCheck';
+import type { Criteria } from '../../shared/selectionSettings';
+
+export function CriteriaFields({
+  criteria,
+  note,
+  onChange,
+}: {
+  criteria: Criteria;
+  /** Why the fields may not be the selection's own; null when they are. */
+  note: string | null;
+  onChange: (criteria: Criteria) => void;
+}) {
+  const warnings = checkBrief({ description: '', answers: [], keywords: [], ...criteria }, 'auto');
+  return (
+    <Card>
+      <CardHeader
+        title="What to look for"
+        subtitle="Jev reads each post with these. Changing them asks Jev again, which costs money. The project’s brief is not changed."
+      />
+      <div className="space-y-4 p-5">
+        {note ? <p className="text-[12.5px] text-warn">{note}</p> : null}
+        <div>
+          <SectionTitle>Topic</SectionTitle>
+          <Textarea
+            aria-label="Topic"
+            dir="auto"
+            className="min-h-[60px]"
+            value={criteria.topicStatement}
+            onChange={(e) => onChange({ ...criteria, topicStatement: e.target.value })}
+          />
+          <p className="mt-1 text-[12.5px] text-muted">What a post must be about to be kept.</p>
+        </div>
+        <TextList title="Coverage" noun="coverage topic" items={criteria.coverage} onChange={(coverage) => onChange({ ...criteria, coverage })} reorder />
+        <TextList
+          title="Filter rules"
+          noun="filter rule"
+          items={criteria.filterRules}
+          onChange={(filterRules) => onChange({ ...criteria, filterRules })}
+        />
+        <BriefWarnings warnings={warnings} />
+      </div>
+    </Card>
+  );
+}

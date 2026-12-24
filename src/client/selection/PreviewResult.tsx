@@ -7,7 +7,17 @@ import type { Movable, PreviewPost, SelectionPreview } from '../../shared/newSel
 
 const count = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`;
 
-export function PreviewCounts({ preview: p, fromName, stale }: { preview: SelectionPreview; fromName: string; stale: boolean }) {
+export function PreviewCounts({
+  preview: p,
+  fromName,
+  stale,
+  onAskAgain,
+}: {
+  preview: SelectionPreview;
+  fromName: string;
+  stale: boolean;
+  onAskAgain?: () => void;
+}) {
   return (
     <Card>
       <CardHeader title="What it would keep" action={stale ? <Spinner /> : null} />
@@ -24,7 +34,12 @@ export function PreviewCounts({ preview: p, fromName, stale }: { preview: Select
         </p>
         {p.posts.withoutAnswer > 0 ? (
           <p className="text-[13px] text-warn">
-            {count(p.posts.withoutAnswer, 'post has', 'posts have')} no answer from Jev. They are not drops, and no threshold keeps them.
+            {count(p.posts.withoutAnswer, 'post has', 'posts have')} no answer from Jev. They are not drops, and no threshold keeps them.{' '}
+            {onAskAgain ? (
+              <button type="button" className="cursor-pointer text-accent underline" onClick={onAskAgain}>
+                Ask again
+              </button>
+            ) : null}
           </p>
         ) : null}
         <details>

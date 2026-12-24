@@ -14,12 +14,13 @@ import type { SelectionSettings } from '../../shared/selectionSettings';
 /** How long after the last move the preview is asked for, in milliseconds. */
 const PAUSE = 250;
 
-export function NewSelectionPage({ id }: { id: string }) {
+export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { id: string; askAgain?: boolean }) {
   const [from, setFrom] = useState<SelectionDetail | null>(null);
   const [preview, setPreview] = useState<SelectionPreview | null>(null);
   const [settings, setSettings] = useState<SelectionSettings | null>(null);
   const [moved, setMoved] = useState<Movable>('relevanceThreshold');
   const [stale, setStale] = useState(false);
+  const [askAgain, setAskAgain] = useState(startAskingAgain);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +28,7 @@ export function NewSelectionPage({ id }: { id: string }) {
   const latest = useMemo(
     () =>
       latestOnly(
-        (question: Partial<SelectionSettings> & { moved?: Movable }) => api.previewSelection(id, question),
+        (question: Partial<SelectionSettings> & { moved?: Movable; askAgain?: boolean }) => api.previewSelection(id, question),
         ({ preview: answer }) => {
           setPreview(answer);
           setSettings((current) => current ?? answer.settings);
@@ -52,15 +53,22 @@ export function NewSelectionPage({ id }: { id: string }) {
       (r) => setFrom(r.selection),
       (err: Error) => setError(err.message),
     );
-    latest.ask({});
+    latest.ask({ askAgain: startAskingAgain });
     return () => latest.stop();
-  }, [id, latest]);
+  }, [id, latest, startAskingAgain]);
 
   const change = (next: SelectionSettings, what: Movable) => {
     setSettings(next);
     setMoved(what);
     setStale(true);
-    latest.ask({ ...next, moved: what });
+    latest.ask({ ...next, moved: what, askAgain });
+  };
+
+  const again = () => {
+    if (!settings) return;
+    setAskAgain(true);
+    setStale(true);
+    latest.ask({ ...settings, moved, askAgain: true });
   };
 
   const make = async () => {
@@ -68,7 +76,7 @@ export function NewSelectionPage({ id }: { id: string }) {
     setBusy(true);
     setError(null);
     try {
-      const made = await api.makeSelection(id, { ...settings, name });
+      const made = await api.makeSelection(id, { ...settings, name, askAgain });
       navigate(`run/${made.runId}`);
     } catch (err) {
       setError((err as Error).message);
@@ -104,6 +112,7 @@ export function NewSelectionPage({ id }: { id: string }) {
         onChange={change}
         onName={setName}
         onMake={() => void make()}
+        onAskAgain={askAgain ? undefined : again}
       />
     </div>
   );

@@ -145,3 +145,30 @@ describe('the selection page', () => {
     expect(html).toContain('Wide');
   });
 });
+
+describe('the form when Jev would be asked (#88)', () => {
+  const ask = { posts: 80, requests: 3, reused: 40, refusedBefore: 2, costUsd: 0.004, seconds: 9, why: null, blocked: null };
+  const asking = { ...preview, ask, differences: ['Topic changed'] };
+
+  it('edits the criteria and the model, and shows the cost and the time instead of counts', () => {
+    const html = form(asking);
+    for (const text of ['Rock pool news', 'project’s brief is not changed', 'typesafe/jev-1.16', '80', '3 requests', 'under 0.01 USD', 'Topic changed', 'refused 2', 'Ask Jev and make this selection']) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toContain('What it would keep');
+    expect(html).not.toContain('Posts near the line');
+  });
+
+  it('never calls an unknown price 0, and says what is missing', () => {
+    const html = form({ ...asking, ask: { ...ask, costUsd: null, blocked: 'No OpenRouter key is set.' } });
+    expect(html).toContain('the price isn’t known');
+    expect(html).toContain('No OpenRouter key is set.');
+    expect(html).not.toContain('0.00 USD');
+  });
+
+  it('says that nothing is asked when the answers are there, and shows the counts', () => {
+    const html = form({ ...preview, ask: { ...ask, posts: 0, requests: 0, costUsd: 0, refusedBefore: 0 } });
+    expect(html).toContain('costs nothing');
+    expect(html).toContain('What it would keep');
+  });
+});

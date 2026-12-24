@@ -5,6 +5,7 @@ import { ArrowRight, Ban } from 'lucide-react';
 import { RunStatus } from '../pages/Project';
 import { Button, Callout, Card, Stat, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { RunLog } from './RunLog';
+import { usdWords } from '../selection/words';
 import type { RunEvent, RunSummary } from '../../shared/types';
 
 export function SelectionRun({
@@ -20,6 +21,7 @@ export function SelectionRun({
 }) {
   const f = run.stats.funnel;
   const done = run.status === 'done';
+  const estimate = run.stats.estimate;
   return (
     <div className="space-y-5">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -35,7 +37,8 @@ export function SelectionRun({
             <RunStatus status={run.status} />
           </h1>
           <p className="mt-1 text-[13px] text-muted">
-            started {formatDateTime(run.createdAt)}. It judges the posts of a collection again, from Jev’s stored answers.
+            started {formatDateTime(run.createdAt)}. It judges the posts of a collection again, from Jev’s stored answers
+            {estimate ? ', and asks Jev about the posts that have none for this question' : ''}.
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -67,7 +70,15 @@ export function SelectionRun({
               <Stat label="Kept" value={formatNumber(f.postsAfterJev)} />
             </>
           ) : null}
-          <Stat label="Cost" value={formatUsd(run.stats.cost.totalUsd)} hint="No model is asked and Telegram isn’t used." />
+          {estimate ? (
+            <Stat
+              label="Cost"
+              value={usdWords(run.stats.cost.totalUsd)}
+              hint={`Expected ${usdWords(estimate.costUsd)}, for ${formatNumber(estimate.posts)} posts in ${formatNumber(estimate.requests)} requests. ${formatNumber(estimate.reused)} answers were reused. Telegram isn’t used.`}
+            />
+          ) : (
+            <Stat label="Cost" value={formatUsd(run.stats.cost.totalUsd)} hint="No model is asked and Telegram isn’t used." />
+          )}
         </div>
         {run.selectionId ? (
           <p className="border-t border-rule px-5 py-3 text-[13px]">

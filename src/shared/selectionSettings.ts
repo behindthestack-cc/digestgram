@@ -66,8 +66,11 @@ export function parseSettings(input: unknown, base: SelectionSettings): ParsedSe
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
+/** Blanks at the ends and empty lines, which a form drops, are no difference. */
 export const sameCriteria = (a: Criteria, b: Criteria): boolean =>
-  a.topicStatement === b.topicStatement && sameList(a.coverage, b.coverage) && sameList(a.filterRules, b.filterRules);
+  a.topicStatement.trim() === b.topicStatement.trim() &&
+  sameList(cleaned(a.coverage), cleaned(b.coverage)) &&
+  sameList(cleaned(a.filterRules), cleaned(b.filterRules));
 
 export function sameSetting(key: SettingKey, a: SelectionSettings, b: SelectionSettings): boolean {
   if (key === 'dropKinds') return inOneOrder(a.dropKinds).join() === inOneOrder(b.dropKinds).join();
@@ -156,8 +159,7 @@ const CRITERIA_WORDS = { topicStatement: 'Topic', coverage: 'Coverage', filterRu
 export function differenceOfSettings(from: SelectionSettings, to: SelectionSettings, known: KnownSettings): SettingDifference[] {
   const differences: SettingDifference[] = [];
   for (const part of ['topicStatement', 'coverage', 'filterRules'] as const) {
-    const [was, now] = [from.criteria[part], to.criteria[part]];
-    if (Array.isArray(was) ? sameList(was, now as string[]) : was === now) continue;
+    if (sameCriteria({ ...from.criteria, [part]: to.criteria[part] }, from.criteria)) continue;
     differences.push({ key: 'criteria', words: `${CRITERIA_WORDS[part]} changed` });
   }
   if (from.model !== to.model) {
