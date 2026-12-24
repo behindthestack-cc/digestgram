@@ -5,6 +5,7 @@ import { ArrowRight, Ban, BookOpen } from 'lucide-react';
 import { RunStatus } from '../pages/Project';
 import { Button, Callout, Card, Stat, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { RunLog } from './RunLog';
+import { deletedSentence } from './RunResults';
 import { WRITING_PHASES } from '../../shared/runPhases';
 import type { RunEvent, RunPhase, RunSummary } from '../../shared/types';
 
@@ -47,6 +48,7 @@ export function DigestRun({
           <p className="mt-1 text-[13px] text-muted">
             started {formatDateTime(run.createdAt)}. It writes from the posts a selection kept; Telegram isn’t used.
           </p>
+          {run.deleted?.length ? <p className="mt-1 text-[13px] text-warn">{deletedSentence(run.deleted)}</p> : null}
           {running ? (
             <p className="mt-1 text-[13px] text-ink">
               {STEPS[run.phase]} {tooLate ? 'It is too late to cancel.' : 'You can cancel until the writer starts.'}
@@ -59,7 +61,7 @@ export function DigestRun({
               Cancel
             </Button>
           ) : null}
-          {run.digestId ? (
+          {run.digestId && !run.deleted?.includes('digest') ? (
             <Button variant="primary" onClick={() => (window.location.hash = `#/digest/${run.digestId}`)} icon={<BookOpen className="h-4 w-4" />}>
               Open digest
             </Button>

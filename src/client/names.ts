@@ -1,4 +1,4 @@
-// What collections and selections are called on every page. A collection has no name of its own yet (#90 adds it).
+// What collections and selections are called on every page.
 
 import type { CollectionSnapshot } from '../server/snapshot';
 import { formatDateTime } from './ui';
@@ -12,7 +12,12 @@ export function windowLength(window: CollectionSnapshot['window'] | null): strin
   return hours.origin === 'reconstructed' ? `${words} (reconstructed)` : words;
 }
 
-export function collectionName(c: { createdAt: string; window: CollectionSnapshot['window'] | null }): string {
+/** The given name of a collection, or else its date and window. */
+export function collectionName(c: { name: string | null; createdAt: string; window: CollectionSnapshot['window'] | null }): string {
+  return c.name ?? madeCollectionName(c);
+}
+
+export function madeCollectionName(c: { createdAt: string; window: CollectionSnapshot['window'] | null }): string {
   return `${formatDateTime(c.createdAt)} · window ${windowLength(c.window)}`;
 }
 

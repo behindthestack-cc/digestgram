@@ -6,6 +6,7 @@ import { api } from '../api';
 import { RunStatus } from '../pages/Project';
 import { Button, Callout, Card, Stat, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { RunLog } from './RunLog';
+import { deletedSentence } from './RunResults';
 import { valueOf } from '../../shared/snapshotValue';
 import type { RunEvent, RunSummary } from '../../shared/types';
 
@@ -24,7 +25,7 @@ export function SelectionRunPage(props: SelectionRunProps) {
     let left = false;
     api.selection(selectionId).then(
       (r) => {
-        if (!left) setMadeFrom(valueOf(r.selection.snapshot?.startedFrom) ?? null);
+        if (!left && !r.selection.madeFromDeleted) setMadeFrom(valueOf(r.selection.snapshot?.startedFrom) ?? null);
       },
       () => {
         /* without it only the link to Compare is missing */
@@ -58,6 +59,7 @@ export function SelectionRun({ run, events, cancelling, onCancel, madeFrom }: Se
           <p className="mt-1 text-[13px] text-muted">
             started {formatDateTime(run.createdAt)}. It judges the posts of a collection again, from Jev’s stored answers.
           </p>
+          {run.deleted?.length ? <p className="mt-1 text-[13px] text-warn">{deletedSentence(run.deleted)}</p> : null}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {run.status === 'running' ? (

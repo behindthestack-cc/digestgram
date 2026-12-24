@@ -19,6 +19,7 @@ import type {
 import type { Comparison } from '../shared/compare';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
 import type { MadeFrom } from '../shared/analyses';
+import type { DeletableKind, Deletion, DeletionList } from '../shared/deletion';
 import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
 
@@ -32,6 +33,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly costUsd?: number,
+    /** The whole answer, where a refusal says more than its message. */
+    readonly body?: unknown,
   ) {
     super(message);
   }
@@ -58,7 +61,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const message = (data as { error?: string }).error ?? `Request failed (${res.status})`;
-    throw new ApiError(message, (data as { costUsd?: number }).costUsd);
+    throw new ApiError(message, (data as { costUsd?: number }).costUsd, data);
   }
   return data as T;
 }
@@ -152,6 +155,13 @@ export const api = {
     post<{ preview: SelectionPreview }>(`/api/selections/${from}/preview`, changes),
   makeSelection: (from: Id, changes: SelectionSettings & { name?: string }) =>
     post<StartedSelection>(`/api/selections/${from}/selections`, changes),
+
+  // names and deleting
+  rename: (kind: DeletableKind, id: Id, name: string) =>
+    request<{ ok: boolean }>(`/api/${kind}s/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  deletion: (kind: DeletableKind, id: Id) => request<Deletion>(`/api/${kind}s/${id}/deletion`),
+  deletePart: (kind: DeletableKind, id: Id, token: string) =>
+    request<{ deleted: DeletionList }>(`/api/${kind}s/${id}`, { method: 'DELETE', body: JSON.stringify({ token }) }),
 
   // analyses
   writeDigest: (selectionId: Id) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`),

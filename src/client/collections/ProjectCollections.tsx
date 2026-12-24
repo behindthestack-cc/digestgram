@@ -125,7 +125,8 @@ function RunRow({ run: r }: { run: RunSummary }) {
         <div className="flex flex-wrap items-center gap-2">
           <RunStatus status={r.status} />
           <span className="text-[13.5px] text-ink">{formatDateTime(r.createdAt)}</span>
-          {r.digestId ? <Pill tone="ok">digest</Pill> : null}
+          {r.digestId && !r.deleted?.includes('digest') ? <Pill tone="ok">digest</Pill> : null}
+          {r.deleted?.length ? <Pill>result deleted</Pill> : null}
         </div>
         <p className="mt-1 text-[12.5px] text-muted">
           {r.kind === 'digest' ? (

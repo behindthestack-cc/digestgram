@@ -18,7 +18,7 @@ export function ProjectsPage() {
   }, []);
 
   const remove = async (project: ProjectSummary) => {
-    if (!window.confirm(`Delete “${project.name}” with all its runs and digests?`)) return;
+    if (!window.confirm(`Delete “${project.name}” with all its runs, collections, selections and digests?`)) return;
     await api.deleteProject(project.id);
     setProjects((prev) => (prev ?? []).filter((p) => p.id !== project.id));
   };
