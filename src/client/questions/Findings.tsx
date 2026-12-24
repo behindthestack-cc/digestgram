@@ -6,7 +6,8 @@ import { Button, InfoTip, Input, Pill, cx, formatDay, formatNumber } from '../ui
 import { MAX_REASON_LENGTH, type Column, type FindingView } from '../../shared/questions';
 import type { UnifiedName } from '../../shared/answers';
 
-const PAGE = 200;
+/** Rows at a time: making them is what a filter or a sorting mostly takes. */
+const PAGE = 100;
 const LABEL = 'block text-[11px] font-semibold tracking-wide text-muted uppercase';
 const STRUCK = 'line-through decoration-muted/60';
 
@@ -19,8 +20,8 @@ export function Findings({
   stacked = false,
   idPrefix = '',
   onOpen = () => {},
-  onExclude = () => {},
-  onInclude = () => {},
+  onExclude,
+  onInclude,
 }: {
   columns: Column[];
   /** Column numbers in the order of the view; all of them without it. */
@@ -34,6 +35,7 @@ export function Findings({
   stacked?: boolean;
   idPrefix?: string;
   onOpen?: (number: number) => void;
+  /** Without these two the marks are shown and can't be changed. */
   onExclude?: (number: number, reason?: string) => void;
   onInclude?: (number: number) => void;
 }) {
@@ -171,13 +173,14 @@ function Exclusion({
   onInclude,
 }: {
   finding: FindingView;
-  onExclude: (number: number, reason?: string) => void;
-  onInclude: (number: number) => void;
+  onExclude?: (number: number, reason?: string) => void;
+  onInclude?: (number: number) => void;
 }) {
   const [writing, setWriting] = useState(false);
   const [reason, setReason] = useState('');
   const link = 'cursor-pointer underline text-muted hover:text-accent';
   if (!f.excluded) {
+    if (!onExclude) return null;
     return (
       <button type="button" className={cx(link, 'mt-1 block')} onClick={() => onExclude(f.number)}>
         Exclude
@@ -191,13 +194,13 @@ function Exclusion({
           Why: <bdi>{f.excludedReason}</bdi>
         </p>
       ) : null}
-      {writing ? (
+      {writing && onExclude ? (
         <form
           className="flex flex-wrap gap-1"
           onSubmit={(e) => {
             e.preventDefault();
             setWriting(false);
-            if (reason.trim()) onExclude(f.number, reason);
+            onExclude?.(f.number, reason);
           }}
         >
           <Input autoFocus dir="auto" aria-label="Why it is excluded" maxLength={MAX_REASON_LENGTH} className="!w-40 !py-1" value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -207,10 +210,12 @@ function Exclusion({
         </form>
       ) : null}
       <span className="flex flex-wrap gap-x-3">
-        <button type="button" className={link} onClick={() => onInclude(f.number)}>
-          Take back
-        </button>
-        {writing ? null : (
+        {onInclude ? (
+          <button type="button" className={link} onClick={() => onInclude(f.number)}>
+            Take back
+          </button>
+        ) : null}
+        {writing || !onExclude ? null : (
           <button
             type="button"
             className={link}

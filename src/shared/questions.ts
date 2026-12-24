@@ -95,7 +95,7 @@ export interface AnalysisView extends QuestionSummary {
   reconciler: string;
   /** Null while it isn't written, and when writing it didn't end well. */
   answer: WrittenAnswer | null;
-  /** How many findings are excluded, and how many of those were since the answer was written. */
+  /** How many findings are excluded, and how many that the answer could rest on were since it was written. */
   excluded: number;
   excludedSince: number;
   /** What all its jobs cost. */

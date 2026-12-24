@@ -111,7 +111,10 @@ export interface ValueCount {
 }
 
 export interface Facets {
-  /** By column: every value of a fixed list; the names of a free column that the answer unified; else null. */
+  /**
+   * By column: every value of a fixed list; the names of a free column where the answer unified some;
+   * else null. The value that is filtered by is always there, also with nothing left to count.
+   */
   columns: (ValueCount[] | null)[];
   channels: (ValueCount & { label: string })[];
   verified: { yes: number; no: number };
@@ -122,7 +125,7 @@ export interface Facets {
 export function facetsOf(findings: FindingView[], filter: FindingFilter, columns: Column[], names: UnifiedName[] = []): Facets {
   const shownAs = shownAsOf(columns, names);
   const tests = testsOf(filter, shownAs);
-  const unified = columns.map((c) => c.type === 'text' && names.some((n) => n.column === c.name));
+  const counted = columns.map((c, i) => c.type === 'list' || filter.values[i] !== undefined || names.some((n) => n.column === c.name));
   const perColumn = columns.map((c) => new Map<string, number>(c.type === 'list' ? c.values.map((v) => [v, 0]) : []));
   const channels = new Map<string, { label: string; count: number }>();
   const verified = { yes: 0, no: 0 };
@@ -148,19 +151,26 @@ export function facetsOf(findings: FindingView[], filter: FindingFilter, columns
     if (counts('verified')) verified[f.verified ? 'yes' : 'no']++;
     if (counts('excluded')) excluded[f.excluded ? 'yes' : 'no']++;
     for (let i = 0; i < columns.length; i++) {
-      if ((columns[i]!.type === 'list' || unified[i]) && counts(`c${i}`)) {
-        const value = shownAs(i, f.values[i]?.value ?? '');
-        // A free column's empty cells are no name.
-        if (value !== '') count(perColumn[i]!, value);
-      }
+      if (!counted[i] || !counts(`c${i}`)) continue;
+      const value = shownAs(i, f.values[i]?.value ?? '');
+      // A free column's empty cells are no name.
+      if (value !== '' || filter.values[i] === '') count(perColumn[i]!, value);
     }
+  }
+  for (const [key, value] of Object.entries(filter.values)) {
+    const values = perColumn[Number(key)];
+    if (values && !values.has(value)) values.set(value, 0);
+  }
+  if (filter.channel !== null && !channels.has(filter.channel)) {
+    const label = findings.find((f) => f.channelId === filter.channel)?.channel ?? filter.channel;
+    channels.set(filter.channel, { label, count: 0 });
   }
 
   const collator = new Intl.Collator('en', { numeric: true });
   const byCount = (a: ValueCount, b: ValueCount) => b.count - a.count || collator.compare(a.value, b.value);
   return {
     columns: columns.map((c, i) => {
-      if (c.type !== 'list' && !unified[i]) return null;
+      if (!counted[i]) return null;
       const counts = [...perColumn[i]!].map(([value, n]) => ({ value, count: n }));
       // A list in the order it was given; names by how often they are there.
       return c.type === 'list' ? counts : counts.sort(byCount);

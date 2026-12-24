@@ -34,22 +34,22 @@ export function QuestionRows({ questions, pick = false }: { questions: QuestionS
               onChange={(e) => tick(q.id, e.target.checked)}
             />
           ) : null}
-        <a href={`#/analysis/${q.id}`} className="block min-w-0 flex-1 px-5 py-3">
-          <span className="line-clamp-2 text-[13.5px] font-medium break-words text-ink" dir="auto">
-            {q.question}
-          </span>
-          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted">
-            {q.status === 'running' ? <Pill tone="accent">reading</Pill> : null}
-            {q.status === 'incomplete' ? <Pill tone="warn">incomplete</Pill> : null}
-            {q.origin ? <Pill>findings taken over</Pill> : null}
-            <span>
-              {q.status === 'finished'
-                ? `${countWords(q.posts, 'post')} read`
-                : `${formatNumber(q.postsRead)} of ${countWords(q.posts, 'post')} read`}{' '}
-              · {countWords(q.findings, 'finding')} · {formatDateTime(q.createdAt)}
+          <a href={`#/analysis/${q.id}`} className="block min-w-0 flex-1 px-5 py-3">
+            <span className="line-clamp-2 text-[13.5px] font-medium break-words text-ink" dir="auto">
+              {q.question}
             </span>
-          </span>
-        </a>
+            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted">
+              {q.status === 'running' ? <Pill tone="accent">reading</Pill> : null}
+              {q.status === 'incomplete' ? <Pill tone="warn">incomplete</Pill> : null}
+              {q.origin ? <Pill>findings taken over</Pill> : null}
+              <span>
+                {q.status === 'finished'
+                  ? `${countWords(q.posts, 'post')} read`
+                  : `${formatNumber(q.postsRead)} of ${countWords(q.posts, 'post')} read`}{' '}
+                · {countWords(q.findings, 'finding')} · {formatDateTime(q.createdAt)}
+              </span>
+            </span>
+          </a>
         </div>
       ))}
     </div>

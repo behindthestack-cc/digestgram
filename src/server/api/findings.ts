@@ -10,13 +10,16 @@ import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
 function change(reply: FastifyReply, id: Id, body: unknown, excluded: boolean) {
-  if (!analysisView(id)) return fail(reply, 'Analysis not found.', 404);
+  const view = analysisView(id);
+  if (!view) return fail(reply, 'Analysis not found.', 404);
+  // While posts are read the numbers move, and an answer that is being written has its findings already.
+  if (view.status === 'running') return fail(reply, 'This question is being worked on right now.', 409);
   const { numbers, reason } = (body ?? {}) as { numbers?: unknown; reason?: unknown };
   if (!Array.isArray(numbers) || !numbers.every((n) => Number.isInteger(n) && n > 0)) return fail(reply, 'Send the numbers of the findings.');
   if (reason !== undefined && (typeof reason !== 'string' || reason.trim().length > MAX_REASON_LENGTH)) {
     return fail(reply, `A reason has at most ${MAX_REASON_LENGTH} characters.`);
   }
-  return reply.send({ changed: setExcluded(id, numbers as number[], excluded, excluded ? (reason as string | undefined)?.trim() || null : null) });
+  return reply.send({ changed: setExcluded(id, numbers as number[], excluded, excluded ? ((reason as string | undefined)?.trim() ?? null) : null) });
 }
 
 export function registerFindings(app: FastifyInstance): void {

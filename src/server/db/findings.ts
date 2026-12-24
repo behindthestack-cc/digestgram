@@ -14,7 +14,8 @@ import type { Id, RunStats } from '../../shared/types.js';
 
 /**
  * Marks the findings with these numbers, or takes the mark back, and returns the numbers that changed
- * so that the change can be undone. A reason replaces the one of a finding that is excluded already.
+ * so that the change can be undone. A reason replaces the one of a finding that is excluded already, an
+ * empty one takes it away, and null leaves it.
  */
 export function setExcluded(analysisId: Id, numbers: number[], excluded: boolean, reason: string | null): number[] {
   return inTransaction(() => {
@@ -27,7 +28,7 @@ export function setExcluded(analysisId: Id, numbers: number[], excluded: boolean
     ).map((r) => Number(r.number));
     if (excluded) {
       d.prepare(
-        `UPDATE findings SET excluded = 1, excluded_at = COALESCE(excluded_at, ?), excluded_reason = COALESCE(?, excluded_reason)
+        `UPDATE findings SET excluded = 1, excluded_at = COALESCE(excluded_at, ?), excluded_reason = NULLIF(COALESCE(?, excluded_reason), '')
          WHERE analysis_id = ? AND number IN (SELECT value FROM json_each(?))`,
       ).run(nowIso(), reason, analysisId, list);
     } else {

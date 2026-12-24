@@ -134,6 +134,20 @@ describe('the table of findings', () => {
     expect(html(analysis({ answer, excluded: 1, excludedSince: 0 }), [finding()])).not.toContain('Write the answer again');
   });
 
+  it('doesn’t say that nothing was found where every finding was excluded', () => {
+    const answer = { sections: [], groups: [], names: [], model: null, writtenAt: '2026-01-02T10:00:00.000Z', costUsd: 0 };
+    const page = html(analysis({ answer, findings: 2, unverified: 1, excluded: 1 }), [finding({ excluded: true }), finding({ id: 2, number: 2, verified: false })]);
+    expect(page).not.toContain('found nothing');
+    expect(page).toContain('every verified finding had been excluded by hand');
+    expect(html(analysis({ answer, findings: 1, unverified: 1 }), [finding({ verified: false })])).toContain('found nothing about this question that could be checked');
+  });
+
+  it('offers no excluding while a job runs', () => {
+    const page = html(analysis({ status: 'running' }), [finding(), finding({ id: 2, number: 2, excluded: true, excludedReason: 'why not' })], { q: 'wall' });
+    expect(page).toContain('why not');
+    expect(page).not.toMatch(/>Exclude<|>Exclude all|>Take back<|>Change reason</);
+  });
+
   it('says which analysis it was written from, and that one was deleted', () => {
     const from = html(analysis({ origin: { id: 'ana_0', createdAt: '2026-01-01T10:00:00.000Z', deleted: false } }), [finding()]);
     expect(from).toContain('href="#/analysis/ana_0"');

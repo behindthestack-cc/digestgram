@@ -297,7 +297,7 @@ export function analysisView(analysisId: Id): AnalysisView | null {
     .prepare(
       `SELECT answer,
          (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1) AS excluded,
-         (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1
+         (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1 AND verified = 1
             AND excluded_at > json_extract(a.answer, '$.writtenAt')) AS excluded_since,
          (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs WHERE analysis_id = a.id) AS cost
        FROM analyses a WHERE a.id = ?`,
