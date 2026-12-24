@@ -3,15 +3,19 @@ export interface Usage {
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
+  /** How many of the output tokens were thinking, as far as the provider said so; absent when it never did. */
+  thinkingTokens?: number;
 }
 
 export const zeroUsage: Usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
 
 export function addUsage(a: Usage, b: Usage): Usage {
+  const thinking = [a.thinkingTokens, b.thinkingTokens].filter((n) => n !== undefined);
   return {
     inputTokens: a.inputTokens + b.inputTokens,
     outputTokens: a.outputTokens + b.outputTokens,
     costUsd: a.costUsd + b.costUsd,
+    ...(thinking.length ? { thinkingTokens: thinking.reduce((sum, n) => sum + n, 0) } : {}),
   };
 }
 

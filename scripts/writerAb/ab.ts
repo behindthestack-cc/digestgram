@@ -140,7 +140,7 @@ function row(v: Variant, stage: 'written' | 'proofread', m: Measured): string {
   ].join(' | ');
 }
 
-function digestText(doc: DigestDoc): string {
+export function digestText(doc: DigestDoc): string {
   const lines = [`**${doc.title}**`, '', doc.summary];
   for (const s of doc.sections) {
     lines.push('', `*${s.heading}*`);

@@ -91,14 +91,15 @@ jev:
 #   minSignal: 0.35
 
 # Stage 3 + 4 — chat models via OpenRouter
+# Every post that reaches a digest is read; its readers work in parts (analysis.partChars below)
 llm:
   baseUrl: https://openrouter.ai/api/v1
   apiKey: "${OPENROUTER_API_KEY}"
   # Interviews the user and ranks seed candidates
   plannerModel: minimax/minimax-m4
-  # Cheap second filter over the Jev survivors
+  # Cheap model that reads every selected post for a digest, and proofreads
   filterModel: minimax/minimax-m3.1-flash
-  # Reads the posts when you ask a question of a selection; empty = the filterModel
+  # Reads the posts, for a digest and for a question of a selection; empty = the filterModel
   readerModel: ''
   # Writes the answer of a question from the readers' findings; empty = the writerModel
   reconcilerModel: ''
@@ -108,11 +109,8 @@ llm:
   maxConcurrency: 4
   # A request that may write a long answer gets longer: up to 16 minutes for 32,000 tokens
   requestTimeoutMs: 180000
-  # auto  = skip the cheap filter when the surviving corpus is small
-  # always / never force the stage on or off
-  filterStage: auto
-  autoSkipFilterMaxChars: 12000
-  filterBatchPosts: 20
+  # What the writer gets of the selected posts, in characters: the most important posts in full
+  # (about three quarters of it), further posts as one-line gists
   writerMaxInputChars: 60000
   # Output budget for the writer, thinking included (a full digest is long). The sample paragraph
   # and the proofreading use it too. An answer cut off at it is asked for once more with twice the
@@ -126,8 +124,12 @@ llm:
   # reasoning and return an empty answer unless the effort is capped. "low" keeps the
   # reasoning short and leaves the budget for the digest itself. null = send nothing.
   reasoningEffort: low
+  # The readers, of a question and of a digest, go through many posts and extract from them. On real
+  # posts "low" and "medium" found the same; "low" cost about half and was quicker, and with
+  # "medium" the thinking about a big part ran into the output limit.
+  readerReasoningEffort: low
   # The planner's lookup, interview rounds and summary shape every later stage, so they think harder.
-  # Both can be changed at runtime under Settings in the app (stored in SQLite, and
+  # All three can be changed at runtime under Settings in the app (stored in SQLite, and
   # overriding the values here without rewriting this file).
   plannerReasoningEffort: high
   # A cheap pass after the writer that fixes only spelling, grammar and glued words
@@ -140,17 +142,12 @@ llm:
 # Questions asked of a selection
 analysis:
   # Every post is read in parts of about this many characters, one request each. A post is never
-  # cut; a longer one gets a part of its own. A part has at most 100 posts.
+  # cut; a longer one gets a part of its own. A part has at most 100 posts, or 60 for a digest.
   partChars: 40000
 
 digest:
   # auto | en | ru | de | ...
   language: auto
-  # Upper bound of posts handed to the writer model
-  maxItemsForWriter: 60
-  # Characters of each post the writer sees. The filter model already wrote a gist, so the
-  # writer does not need the full text — a shorter prompt is faster and cheaper.
-  writerPostChars: 420
   sections:
     - what_happened
     - signals

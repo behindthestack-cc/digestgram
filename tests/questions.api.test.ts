@@ -69,7 +69,8 @@ beforeAll(async () => {
       // The answer isn't what these tests are about (see answer.api.test.ts): one statement, at no cost.
       return { model: opts.model, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 }, text: JSON.stringify({ sections: [{ title: '', statements: [{ text: 'A.', findings: [] }] }] }) };
     }
-    if (opts.model !== 'test/reader') return fallback(opts);
+    // The digest of the walk has its readers on the same model.
+    if (opts.model !== 'test/reader' || opts.system!.startsWith('You are the filtering editor')) return fallback(opts);
     const { user, system, maxTokens, model, temperature, reasoningEffort } = opts;
     readerCalls.push({ user, system: system!, maxTokens, model, temperature, reasoningEffort });
     const req = requestOf(opts.user);
@@ -180,6 +181,18 @@ describe('asking a question of a selection', () => {
     } finally {
       Object.assign(cfg, before);
     }
+  });
+
+  it('asks every reader with the readers’ effort, whatever the project’s is', async () => {
+    const selectionId = await walked();
+    const { projectId } = db.listRuns().find((r) => r.selectionId === selectionId)!;
+    const changed = await call('PATCH', `/api/projects/${projectId}`, { settings: { ...db.getProject(projectId)!.settings, reasoningEffort: 'high' } });
+    expect(changed.status).toBe(200);
+    readerCalls = [];
+    const { analysisId } = await ask(selectionId);
+    expect(new Set(readerCalls.map((c) => c.reasoningEffort))).toEqual(new Set(['low']));
+    const stored = db.getDb().prepare('SELECT snapshot FROM analyses WHERE id = ?').get(analysisId) as { snapshot: string };
+    expect(JSON.parse(stored.snapshot)).toMatchObject({ reasoningEffort: { recorded: 'low' } });
   });
 
   it('lets nothing write a second time to a part that was read', async () => {

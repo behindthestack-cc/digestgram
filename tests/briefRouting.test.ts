@@ -22,7 +22,8 @@ vi.mock('../src/server/llm.js', async (importOriginal) => {
 
 const { buildRequest } = await import('../src/server/pipeline/jev.js');
 const { topicForProject } = await import('../src/server/pipeline/brief.js');
-const { filterWithLlm } = await import('../src/server/pipeline/llmFilter.js');
+const { DIGEST_INSTRUCTIONS, digestTask } = await import('../src/server/pipeline/digestTask.js');
+const { readerRequest } = await import('../src/server/readers/read.js');
 const { writeDigest, buildWriterInput } = await import('../src/server/pipeline/writer.js');
 
 function project(brief: object): Project {
@@ -45,7 +46,16 @@ const NEW = project({
 const OLD = project({ topicStatement: 'Central bank decisions.', exclusions: ['memes', 'ads'] });
 
 const jevPosts = fixedTexts.map((text, i) => ({ key: `k${i}`, channel: 'Alpha', text }));
-const filterPosts = fixedTexts.map((text, i) => ({ key: `k${i}`, channel: 'Alpha', text, views: 1, signal: 0.5, relevance: 0.7 }));
+const readerPosts = fixedTexts.map((text, i) => ({ postId: i + 1, channelTgId: '1', msgId: i + 1, channel: 'Alpha', date: 1741953600, text }));
+
+/** What a digest's reader is sent about the posts, for a project with these fields. */
+function readerOf(p: Project) {
+  const { topicStatement, coverage, filterRules } = topicForProject(p);
+  const task = digestTask({
+    model: 'test/reader', temperature: 0.1, reasoningEffort: null, instructions: DIGEST_INSTRUCTIONS, topicStatement, coverage, filterRules,
+  });
+  return readerRequest(task, readerPosts);
+}
 
 describe('topicForProject', () => {
   it("returns the brief's fields, reading exclusions as filter rules when there are none", () => {
@@ -73,22 +83,17 @@ describe('Jev', () => {
   });
 });
 
-describe('the filter model', () => {
-  it('gets the topic statement, the ranked coverage and the filter rules', async () => {
-    recorded.length = 0;
-    await filterWithLlm(filterPosts, topicForProject(NEW), {});
-    const lines = recorded[0]!.user.split('\n');
-    expect(lines.slice(0, 3)).toEqual([
-      'Digest topic: Central bank decisions.',
-      'Coverage, most important first: 1. Rates; 2. Inflation',
-      'Exclude: Drop posts that sell courses.; Drop memes.',
-    ]);
+describe('a reader of a digest', () => {
+  it('gets the topic statement, the ranked coverage and the filter rules', () => {
+    expect(JSON.parse(readerOf(NEW).user)).toMatchObject({
+      topic: 'Central bank decisions.',
+      coverageMostImportantFirst: ['Rates', 'Inflation'],
+      filterRules: ['Drop posts that sell courses.', 'Drop memes.'],
+    });
+    expect(readerOf(NEW).user).not.toContain('SECRET');
   });
-  it('adds the coverage line only when the brief has coverage', async () => {
-    recorded.length = 0;
-    await filterWithLlm(filterPosts, topicForProject(OLD), {});
-    expect(recorded[0]!.user).not.toContain('Coverage');
-    expect(recorded[0]!.user.split('\n').slice(0, 2)).toEqual(['Digest topic: Central bank decisions.', 'Exclude: memes; ads']);
+  it('gets the exclusions of an old brief as filter rules', () => {
+    expect(JSON.parse(readerOf(OLD).user)).toMatchObject({ coverageMostImportantFirst: [], filterRules: ['memes', 'ads'] });
   });
 });
 
@@ -97,10 +102,9 @@ describe('a brief in the new shape, pinned as goldens (ADR 0002 routing)', () =>
     const req = buildRequest(jevPosts, topicForProject(NEW));
     expectGoldenText('jev-request.new-shape.json', asJson({ state: req.state, questions: req.questions }));
   });
-  it("the filter model's prompts", async () => {
-    recorded.length = 0;
-    await filterWithLlm(filterPosts, topicForProject(NEW), {});
-    expectGoldenText('filter-prompts.new-shape.json', asJson({ system: recorded[0]!.system, user: recorded[0]!.user }));
+  it("the readers' prompts", () => {
+    const { system, user } = readerOf(NEW);
+    expectGoldenText('reader-prompts.new-shape.json', asJson({ system, user }));
   });
   it('the writer input and prompts', async () => {
     const input = buildWriterInput({ project: NEW, language: 'en', ...fixedWindow, channels: fixedChannels, posts: writerPosts(fixedTexts), reasoningEffort: null });

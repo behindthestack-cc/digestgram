@@ -23,6 +23,8 @@ import type { SampleRequest, SampleResponse } from '../shared/planner.js';
 /** The last posts read of each seed, and how many of them the sample uses. */
 export const SAMPLE_POSTS_PER_SEED = 20;
 export const SAMPLE_POSTS = 5;
+/** The characters of each post in the sample paragraph's request. */
+const SAMPLE_POST_CHARS = 420;
 
 interface SamplePost {
   channel: string;
@@ -76,7 +78,7 @@ export async function writeSample(input: SampleRequest): Promise<SampleResponse>
     channel: c.channel,
     when: new Date(c.post.date * 1000).toISOString().slice(0, 16).replace('T', ' '),
     views: c.post.views,
-    text: truncate(c.post.text, cfg.digest.writerPostChars),
+    text: truncate(c.post.text, SAMPLE_POST_CHARS),
   }));
   const user = [
     `What the reader wants: ${fields.topicStatement}`,
