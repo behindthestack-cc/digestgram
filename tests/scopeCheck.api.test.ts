@@ -46,6 +46,8 @@ interface Mix {
   matching: number;
   dropped: number;
   missed: number;
+  /** Further left-out posts that match and that Jev isn’t sure of. */
+  unsure?: number;
 }
 
 let worlds = 0;
@@ -53,8 +55,9 @@ function world(mix: Mix): World {
   const seed = ++worlds;
   const posts = Array.from({ length: mix.kept + mix.dropped }, (_, i) => {
     const kept = i < mix.kept;
-    const match = kept ? i < mix.matching : i - mix.kept < mix.missed;
-    return { text: `${kept ? '' : '[rel=0.05] '}${match ? '[match] ' : ''}Statement ${seed}-${i}: ${words(seed * 1000 + i)}.`, views: 1000 };
+    const match = kept ? i < mix.matching : i - mix.kept < mix.missed + (mix.unsure ?? 0);
+    const unsure = !kept && match && i - mix.kept >= mix.missed;
+    return { text: `${kept ? '' : '[rel=0.05] '}${match ? '[match] ' : ''}${unsure ? '[unsure] ' : ''}Statement ${seed}-${i}: ${words(seed * 1000 + i)}.`, views: 1000 };
   });
   return { channels: { alpha: channel(`${seed}`, 'alpha', 'Alpha') }, similar: { alpha: [] }, posts: { alpha: posts } };
 }
@@ -65,7 +68,7 @@ beforeAll(async () => {
   secrets = await import('../src/server/secrets.js');
   secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockResolvedValue({
-    chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.1, completionPrice: 0.4, description: '' })),
+    chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.02, completionPrice: 0.1, description: '' })),
     decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: 0.02, completionPrice: 0, description: '' }],
   });
   reader = fakeReader(llm);
@@ -76,7 +79,7 @@ beforeAll(async () => {
     await holds;
     if (breaks?.(opts)) throw new Error('refused on purpose');
     const answers = Object.fromEntries(
-      (opts as Ask).state.posts.map((p) => [`help_${p.id}`, p.text.includes('[refused]') ? { type: 'refusal' } : { type: 'noul', noul: p.text.includes('[match]') ? 0.9 : 0.1 }]),
+      (opts as Ask).state.posts.map((p) => [`help_${p.id}`, p.text.includes('[refused]') ? { type: 'refusal' } : { type: 'noul', noul: p.text.includes('[unsure]') ? 0.3 : p.text.includes('[match]') ? 0.9 : 0.1 }]),
     );
     return { answers, model: 'typesafe/jev-1.14', usage: { inputTokens: 400, outputTokens: 10, costUsd: charge } };
   });
@@ -279,6 +282,73 @@ describe('the four results and the one that isn’t sure', () => {
   });
 });
 
+describe('the stronger model that reads after Jev', () => {
+  const postsOf = (selectionId: string, query = '') =>
+    checked(selectionId).then(async ({ check }) => ({ check, page: (await call<ScopePostPage>('GET', `/api/scope-checks/${check.id}/posts${query}`)).body }));
+  const read = () => reader.asks.flat().map((p) => p.text);
+
+  it('confirms what Jev wasn’t sure of, so that it counts', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 60, missed: 0, unsure: 20 });
+    const { check, page } = await postsOf(selectionId, '?group=left_out&match=differ');
+    // Jev’s own threshold would call none of the twenty matching.
+    expect(check.measurement.leftOut.point).toBe(20);
+    expect(check.reading).toMatchObject({ model: READER, note: null, limited: false });
+    expect(check.reading!.read).toBe(read().length);
+    expect(page.total).toBe(20);
+    expect(page.posts[0]).toMatchObject({ probability: 0.3, reader: true, matches: true });
+    // Each is read once, and asked the question Jev was asked.
+    expect(new Set(read()).size).toBe(read().length);
+  });
+
+  it('reads fewer when it is dear, and never goes over the limit of a check', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 200, missed: 0, unsure: 60 });
+    reader.charge = 0.012;
+    const { run, check } = await checked(selectionId);
+    expect(run.status).toBe('done');
+    expect(run.stats.cost.totalUsd).toBeLessThanOrEqual(CHECK_LIMIT_USD);
+    expect(check.reading).toMatchObject({ limited: true });
+    expect(check.reading!.read).toBeGreaterThan(0);
+    expect(check.reading!.read).toBeLessThan(check.reading!.planned);
+  });
+
+  it('ends with what Jev said and a wider range when the model is down, and reads alone the next time', async () => {
+    const mix = { kept: 40, matching: 30, dropped: 60, missed: 0, unsure: 20 };
+    const { selectionId } = await walked(mix);
+    reader.down = true;
+    const down = await checked(selectionId);
+    expect(down.run.status).toBe('done');
+    expect(down.check.reading).toMatchObject({ read: 0, note: 'failed' });
+    const without = down.check.measurement;
+    // Only what the measured shares allow for stands there, not the twenty.
+    expect(without.leftOut.point).toBeLessThan(10);
+    reader.down = false;
+    asks = [];
+    reader.asks = [];
+    const again = await checked(selectionId);
+    expect(again.checkId).not.toBe(down.checkId);
+    expect(asks).toEqual([]);
+    const withIt = again.check.measurement;
+    expect(withIt.leftOut.point).toBe(20);
+    expect(without.share!.high - without.share!.low).toBeGreaterThan(withIt.share!.high - withIt.share!.low);
+  });
+
+  it('is left out when it is switched off', async () => {
+    const before = fs.readFileSync(process.env.CONFIG_PATH!, 'utf8');
+    const { loadConfig } = await import('../src/server/config.js');
+    fs.writeFileSync(process.env.CONFIG_PATH!, before.replace('secondReader: true', 'secondReader: false'));
+    loadConfig();
+    try {
+      const { selectionId } = await walked({ kept: 20, matching: 18, dropped: 20, missed: 1 });
+      const { check } = await checked(selectionId);
+      expect(reader.asks).toEqual([]);
+      expect(check.reading).toMatchObject({ read: 0, note: 'off' });
+    } finally {
+      fs.writeFileSync(process.env.CONFIG_PATH!, before);
+      loadConfig();
+    }
+  });
+});
+
 describe('when requests fail', () => {
   it('makes the sample smaller and the range knows it', async () => {
     const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 100, missed: 10 });
@@ -302,7 +372,7 @@ describe('when requests fail', () => {
     breaks = null;
     asks = [];
     const good = await checked(selectionId);
-    expect(asks.flatMap((a) => a.state.posts)).toHaveLength(140 - answered);
+    expect(asks.flatMap((a) => a.state.posts)).toHaveLength(good.check.asked - answered);
     expect(good.check.measurement.state).toBe('measured');
   });
 

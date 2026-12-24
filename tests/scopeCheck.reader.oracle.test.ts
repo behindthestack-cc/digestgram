@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { estimateStages, planReading, type StageGroup } from '../src/server/scopeCheck/secondStage.js';
 import { measure } from '../src/server/scopeCheck/estimate.js';
 import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
@@ -16,6 +16,8 @@ const DRAWS = 400;
 const BUDGET = 200;
 // Some rows take seconds on a busy machine.
 vi.setConfig({ testTimeout: 120_000 });
+// The checks compute without a break: between tests the worker gets to answer the runner.
+afterEach(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
 interface Case {
   name: string;
@@ -40,7 +42,7 @@ const CASES: Case[] = [
   { name: 'own criteria, 67%', selected: { posts: 1015, matching: 760, other: NEAR }, leftOut: { posts: 4457, matching: 379, other: NEAR } },
 ];
 
-function run({ selected, leftOut }: Case, reader: Reader, budget: number | null) {
+function run({ selected, leftOut }: Case, reader: Reader, budget: number | null, draws = DRAWS) {
   const random = randomFrom(11);
   const held = { selected: 0, leftOut: 0, share: 0 };
   let fits = 0;
@@ -49,7 +51,7 @@ function run({ selected, leftOut }: Case, reader: Reader, budget: number | null)
   let truth = 0;
   for (let i = 0; i < CHECKS; i++) {
     const posts: [MadePost[], MadePost[]] = [madeGroup(selected, reader, random), madeGroup(leftOut, reader, random)];
-    const m = estimateStages(...seen(posts, usualSizes(selected.posts), budget), DEFAULT_LIMITS, DRAWS);
+    const m = estimateStages(...seen(posts, usualSizes(selected.posts), budget), DEFAULT_LIMITS, draws);
     // What the range has to hold: the truth for a right reader, else what a reading of everything would give.
     const all = posts.map((group) => group.filter((p) => (reader === 'right' ? p.truth : p.says)).length) as [number, number];
     const share = all[0] / (all[0] + all[1]);
@@ -104,7 +106,9 @@ describe('the estimate with a second reader, over made-up collections', () => {
         reader,
         BUDGET,
       );
-      // 90 is the aim; one row of the table (the noisy spread, 1,015 selected, all in) holds 87.
+      // The range is to hold the true share in 90 of 100 checks. The one named exception, accepted by the
+      // Build lead: the noisy spread with 1,015 selected and everything in holds 87 (it says “not sure”
+      // in every check).
       expect(truth).toBeGreaterThanOrEqual(85);
       expect(other).toBeLessThanOrEqual(5);
       if (share >= 0.94) expect(mayMiss).toBeLessThanOrEqual(5);
@@ -134,6 +138,64 @@ describe('the estimate with a second reader, over made-up collections', () => {
     expect(m.leftOut.point).toBe(0);
   });
 
+  /**
+   * Without the reader (down, too dear, switched off) each band counts with the share that was measured
+   * for it: the range stays wide, but it says something.
+   */
+  describe('with nothing read', () => {
+    const rows = (['prototype', 'real'] as const).flatMap((spread) =>
+      ([[74, 44], [360, 216], [1015, 760]] as const).flatMap(([posts, matching]) => [0.25, 0.67, 1].map((share) => ({ spread, posts, matching, share }))),
+    );
+    it.each(rows)('holds the true share: $spread spread, $posts selected, share $share', ({ spread, posts, matching, share }) => {
+      const near = spread === 'prototype' && posts === 1015;
+      const [kept, rest] = spread === 'real' ? [REAL_SELECTED, REAL_LEFT] : near ? [NEAR, NEAR] : [FAR, FAR];
+      const { truth, fits } = run(
+        { name: '', selected: { posts, matching, other: kept! }, leftOut: { posts: 5500 - posts, matching: Math.round((matching * (1 - share)) / share), other: rest! } },
+        'right',
+        null,
+        200,
+      );
+      expect(truth).toBeGreaterThanOrEqual(90);
+      if (share < DEFAULT_LIMITS.fitsShare) expect(fits).toBeLessThanOrEqual(5);
+    });
+
+    it('still says something of a spread as the first real check had it', () => {
+      const group = (posts: number, answered: number[]): StageGroup => ({
+        posts,
+        asked: answered.reduce((a, b) => a + b, 0),
+        refused: 0,
+        bands: answered.map((n) => ({ answered: n, read: 0, confirmed: 0 })),
+      });
+      const m = estimateStages(group(2073, [237, 36, 14, 3, 4, 5, 1]), group(3423, [1167, 25, 7, 1, 0, 0, 0]), DEFAULT_LIMITS);
+      expect(m.results).not.toContain('other');
+      expect(m.results).not.toContain('too_little');
+      expect(m.share!.low).toBeGreaterThan(0.4);
+      for (const g of [m.selected, m.leftOut]) {
+        expect(g.low).toBeLessThanOrEqual(g.point!);
+        expect(g.high).toBeGreaterThanOrEqual(g.point!);
+      }
+      expect(m.selected.high).toBeLessThan(2073 / 4);
+    });
+  });
+
+  /**
+   * The real try on the owner's collection, read by hand: “fits” is right. One “yes” among 43 left-out
+   * posts read is not “the selection misses something”.
+   */
+  it('says “fits” of exactly what the real try saw', () => {
+    const group = (posts: number, answered: number[], read: number[], confirmed: number[]): StageGroup => ({
+      posts,
+      asked: answered.reduce((a, b) => a + b, 0),
+      refused: 0,
+      bands: answered.map((n, h) => ({ answered: n, read: read[h]!, confirmed: confirmed[h]! })),
+    });
+    const selected = group(2073, [237, 36, 14, 3, 4, 5, 1], [10, 30, 14, 3, 4, 5, 1], [0, 0, 1, 2, 1, 3, 1]);
+    const leftOut = group(3423, [1167, 25, 7, 1, 0, 0, 0], [10, 25, 7, 1, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0]);
+    const m = estimateStages(selected, leftOut, DEFAULT_LIMITS);
+    expect(m.results).toEqual(['fits']);
+    expect(m.share!.low).toBeGreaterThan(0.8);
+  });
+
   /** The first criterion of the ticket: without the second stage, Jev’s misses are not in the range. */
   it('fails without the second stage', () => {
     const c = CASES[2]!;
@@ -151,7 +213,7 @@ describe('the estimate with a second reader, over made-up collections', () => {
     expect(held).toBeLessThan(85);
   });
 
-  it('is as wide or wider than Jev alone when nothing was read, and holds the truth', () => {
+  it('holds the truth of each group too when nothing was read', () => {
     for (const c of CASES) {
       const { held } = run(c, 'right', null);
       expect(held.selected, c.name).toBeGreaterThanOrEqual(85);

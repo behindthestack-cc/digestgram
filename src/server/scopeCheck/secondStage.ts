@@ -9,7 +9,7 @@
 // share. The draws have a fixed seed: the same check always gives the same numbers.
 
 import { MATCHES_FROM, type ScopeLimits, type ScopeResult } from '../../shared/scopeCheck.js';
-import { groupEstimate, shareRange, withKnown, type GroupEstimate, type KnownPosts, type Range } from './estimate.js';
+import { withKnown, type GroupEstimate, type KnownPosts, type Range } from './estimate.js';
 
 /** Where the bands of Jev's probability begin. */
 export const BANDS = [0, 0.05, 0.15, 0.3, 0.5, 0.65, 0.8] as const;
@@ -50,9 +50,21 @@ const READER_OFF = [0.6, 1.35] as const;
  * stays as it is. How often the reader misses is in READER_OFF.
  */
 export const READER_FALSE_YES: (readonly [number, number])[] = [[0, 47], [1, 54], [4, 42], [5, 49], [7, 37], [7, 25], [10, 16]];
-/** What Jev alone is allowed to be off by, see jevAlone. */
+/**
+ * Where nothing of the whole check was read (no reader, or it failed), Jev's answers are all there is.
+ * A post it said “no” to matches at the share measured for its band, worth so many posts: the
+ * measurement asked another kind of question, so it says little more than roughly. Of the posts it
+ * said “yes” to, as many as half may be wrong, and it may have missed as many again (the measurement:
+ * a “yes” is right in about 6 of 10, and 4 in 10 of the relevant posts get a “no”).
+ */
+const UNREAD_WORTH = 10;
+const JEV_YES_RIGHT = 0.5;
+const JEV_YES_MISSED = 1;
+/**
+ * Among the left-out posts a “yes” of Jev may well be wrong every time. So only what is more than a
+ * quarter of the posts it said “no” to could explain counts for certain there.
+ */
 const JEV_FALSE = 0.25;
-const JEV_FINDS = 0.5;
 /** A weight for a band that the sample holds no post of, when the rest of a group is spread over the bands. */
 const UNSEEN = 0.1;
 
@@ -179,25 +191,51 @@ export function randoms(seed: number) {
 
 type Random = ReturnType<typeof randoms>;
 
-/**
- * One collection that could have given what was seen: the matching posts of a group as the reader
- * counts them, `fewer` with its wrong "yes" at the rates `falsely` taken out, and how many more there
- * are when the refused ones all match.
- */
-function simulate(group: StageGroup, off: number, falsely: number[], random: Random): { count: number; least: number; fewer: number; refused: number } {
+/** How the unsampled posts of a group could stand in the bands; the last number is of those Jev would refuse. */
+function spread(group: StageGroup, random: Random): number[] {
   const answered = group.bands.reduce((n, b) => n + b.answered, 0);
   const unseen = Math.max(0, group.posts - answered - group.refused);
-  // How the unsampled posts stand in the bands; the last one is for those Jev would refuse.
   const counts = [...group.bands.map((b) => b.answered), group.refused];
   const weights = counts.map((c, h) => (unseen === 0 ? 0 : random.gamma(c + (h < group.bands.length || group.refused ? UNSEEN : 0.001))));
   let weightLeft = weights.reduce((a, b) => a + b, 0);
   let postsLeft = unseen;
-  const rest = weights.map((w) => {
+  return weights.map((w) => {
     const taken = postsLeft === 0 || weightLeft <= 0 ? 0 : random.binomial(postsLeft, Math.min(1, w / weightLeft));
     weightLeft -= w;
     postsLeft -= taken;
     return taken;
   });
+}
+
+/** The same as `simulate`, for a check of which nothing was read: see UNREAD_WORTH. */
+function simulateUnread(group: StageGroup, selected: boolean, random: Random): Simulated {
+  const rest = spread(group, random);
+  let yes = 0;
+  let rare = 0;
+  group.bands.forEach((band, h) => {
+    const posts = band.answered + rest[h]!;
+    if (BANDS[h]! >= MATCHES_FROM) yes += posts;
+    else rare += random.binomial(posts, random.beta(UNREAD_WORTH * PRIOR[h]!, UNREAD_WORTH * (1 - PRIOR[h]!)));
+  });
+  const certain = selected ? yes * (JEV_YES_RIGHT + random.uniform() * (1 - JEV_YES_RIGHT)) + rare : Math.max(0, yes - JEV_FALSE * (group.posts - yes));
+  const count = yes * (1 + random.uniform() * JEV_YES_MISSED) + rare;
+  return { count, least: certain, fewer: certain, refused: group.refused + rest.at(-1)! };
+}
+
+interface Simulated {
+  count: number;
+  least: number;
+  fewer: number;
+  refused: number;
+}
+
+/**
+ * One collection that could have given what was seen: the matching posts of a group as the reader
+ * counts them, `fewer` with its wrong "yes" at the rates `falsely` taken out, and how many more there
+ * are when the refused ones all match.
+ */
+function simulate(group: StageGroup, off: number, falsely: number[], random: Random): Simulated {
+  const rest = spread(group, random);
   let count = 0;
   let fewer = 0;
   group.bands.forEach((band, h) => {
@@ -219,26 +257,14 @@ function simulate(group: StageGroup, off: number, falsely: number[], random: Ran
 }
 
 /**
- * The range of a group of which nothing was read. Jev's "yes" is all there is, and it is wrong often:
- * in the measurement it called about a quarter of the other posts relevant and missed 4 in 10 of the
- * relevant ones. So up to a quarter of the posts may be taken away, and twice Jev's count may match.
+ * What the group holds as the reader counts it, or by the measured shares where nothing of the whole
+ * check was read. A band nobody read beside read ones goes by Jev's threshold.
  */
-function jevAlone(g: StageGroup): Range {
-  const answered = g.bands.reduce((n, b) => n + b.answered, 0);
-  const matching = g.bands.reduce((n, b, h) => n + (BANDS[h]! >= MATCHES_FROM ? b.answered : 0), 0);
-  const jev = groupEstimate(g.posts, answered, matching, g.refused);
-  return {
-    low: Math.max(0, Math.floor(jev.low - JEV_FALSE * (g.posts - jev.low))),
-    high: Math.min(g.posts, Math.ceil(jev.high / JEV_FINDS)),
-  };
-}
-
-/** What the reader and, where nothing was read, Jev's threshold say the group holds. */
-function pointOf(group: StageGroup): number | null {
+function pointOf(group: StageGroup, nothingRead: boolean): number | null {
   const answered = group.bands.reduce((n, b) => n + b.answered, 0);
   if (group.posts === 0) return 0;
   if (answered === 0) return null;
-  const inSample = group.bands.reduce((n, b, h) => n + (b.read > 0 ? (b.confirmed / b.read) * b.answered : BANDS[h]! >= MATCHES_FROM ? b.answered : 0), 0);
+  const inSample = group.bands.reduce((n, b, h) => n + (b.read > 0 ? (b.confirmed / b.read) * b.answered : nothingRead ? PRIOR[h]! * b.answered : BANDS[h]! >= MATCHES_FROM ? b.answered : 0), 0);
   return (inSample * group.posts) / answered;
 }
 
@@ -249,17 +275,20 @@ export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits
   const groups = [selected, leftOut];
   const measured = groups.every((g) => g.posts === 0 || g.bands.reduce((n, b) => n + b.answered, 0) * 2 >= g.asked);
   const nothingRead = groups.every((g) => g.bands.every((b) => b.read === 0));
-  const { ranges, share, total } = nothingRead ? fromJev(selected, leftOut) : simulated(selected, leftOut, draws);
-  const [a, sampled] = groups.map((g, i): GroupEstimate => ({ point: pointOf(g), ...ranges[i]! }));
+  const { ranges, share, total } = simulated(selected, leftOut, nothingRead, draws);
+  const [a, sampled] = groups.map((g, i): GroupEstimate => {
+    const point = pointOf(g, nothingRead);
+    // By the measured shares it can lie a little outside what Jev's own answers allow.
+    return { point: point === null ? null : Math.min(ranges[i]!.high, Math.max(ranges[i]!.low, point)), ...ranges[i]! };
+  });
   let b: StageEstimate['leftOut'] = sampled!;
   let shown = share;
   if (known) {
     // What is known to match raises the lower end of the left-out posts (#146). The share only moves
-    // where the sample was shown to be wrong, or where Jev alone speaks: else a “yes” of the reader
+    // where the sample was shown to be wrong: else a “yes” of the reader
     // that the range allows to be wrong would be taken for certain again.
     b = { ...b, ...withKnown(leftOut.posts, b, known) };
-    if (nothingRead) shown = shareRange(a!, b);
-    else if (b.missed && shown) shown = { low: Math.min(shown.low, a!.low / (a!.low + b.high || 1)), high: shown.high };
+    if (b.missed && shown) shown = { low: Math.min(shown.low, a!.low / (a!.low + b.high || 1)), high: shown.high };
   }
   return {
     state: measured ? 'measured' : 'not_measured',
@@ -276,13 +305,7 @@ interface Ranges {
   total: Range;
 }
 
-function fromJev(selected: StageGroup, leftOut: StageGroup): Ranges {
-  const a = jevAlone(selected);
-  const b = jevAlone(leftOut);
-  return { ranges: [a, b], share: shareRange(a, b), total: { low: a.low + b.low, high: a.high + b.high } };
-}
-
-function simulated(selected: StageGroup, leftOut: StageGroup, draws: number): Ranges {
+function simulated(selected: StageGroup, leftOut: StageGroup, nothingRead: boolean, draws: number): Ranges {
   const random = randoms(SEED);
   const counts: { low: number[]; high: number[] }[] = [{ low: [], high: [] }, { low: [], high: [] }];
   const shares = { low: [] as number[], high: [] as number[] };
@@ -293,7 +316,7 @@ function simulated(selected: StageGroup, leftOut: StageGroup, draws: number): Ra
     const falsely = READER_FALSE_YES.map(([wrong, of]) => Math.min(0.95, part * random.beta(wrong + 0.5, of - wrong + 0.5)));
     const drawn = [selected, leftOut].map((group, i) => {
       // A group that was read not at all has no mistake of the reader in it.
-      const one = simulate(group, group.bands.some((b) => b.read > 0) ? off : 1, falsely, random);
+      const one = nothingRead ? simulateUnread(group, i === 0, random) : simulate(group, group.bands.some((b) => b.read > 0) ? off : 1, falsely, random);
       const counted = Math.round(Math.min(group.posts, one.least));
       const range = { low: Math.round(Math.min(group.posts, one.fewer)), high: Math.round(Math.min(group.posts, one.count + one.refused)) };
       counts[i]!.low.push(range.low);

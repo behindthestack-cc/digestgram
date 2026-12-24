@@ -260,7 +260,7 @@ function readingAtMost(p: Planned, spentUsd: number): { posts: number; usd: numb
   const sampled = [...p.ordered.selected.slice(0, p.sizes.selected), ...p.ordered.left_out.slice(0, p.sizes.leftOut)].filter((post) => !p.read.has(post.postId));
   if (!settings || sampled.length === 0) return { posts: 0, usd: 0 };
   if (!p.readerPrice) return { posts: Math.min(sampled.length, UNPRICED_POSTS), usd: null };
-  const all = readingUsd(sampled, p.postQuestion, p.readerPrice, settings.postsPerRequest);
+  const all = readingUsd(sampled, p.postQuestion, p.readerPrice, settings.postsPerRequest, settings.effort);
   const usd = Math.min(all, readingBudget(spentUsd, p.limited));
   return { posts: Math.floor((sampled.length * usd) / all), usd };
 }

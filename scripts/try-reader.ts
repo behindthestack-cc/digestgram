@@ -77,8 +77,8 @@ if (!listed?.promptPrice || !listed.completionPrice) {
   process.exit(1);
 }
 const price = { prompt: listed.promptPrice, completion: listed.completionPrice };
-const choice = choosePosts(readable, rows, byId, { budgetUsd: maxUsd, price, perRequest: settings.postsPerRequest });
-const expected = readingUsd(choice.rows.map((r) => byId.get(r.postId)!), readable.postQuestion, price, settings.postsPerRequest);
+const choice = choosePosts(readable, rows, byId, { budgetUsd: maxUsd, price, perRequest: settings.postsPerRequest, effort: settings.effort });
+const expected = readingUsd(choice.rows.map((r) => byId.get(r.postId)!), readable.postQuestion, price, settings.postsPerRequest, settings.effort);
 console.log(`${choice.rows.length} posts to read with ${settings.model}: about $${expected.toFixed(4)}, limit $${maxUsd}.${choice.limited ? ' Fewer than wanted, because of the limit.' : ''}`);
 if (values.estimate) process.exit(0);
 

@@ -14,8 +14,19 @@ import { CHECK_LIMIT_USD } from '../../shared/scopeCheck.js';
 import { readerQuestion } from './question.js';
 import { BANDS, bandOf, isUnclear, planReading, type StageGroup } from './secondStage.js';
 
-/** What a request's answer and its thinking take for each post, at effort low: estimated high. */
+/**
+ * What a request's answer and its thinking take for each post. At effort low as measured: 16,392
+ * output tokens for 110 posts in 11 requests (the real try of #147, deepseek-v4.1-flash-1214), about
+ * 150 a post. No other effort was measured, so each counts as four times as dear.
+ */
 const OUTPUT_TOKENS_PER_POST = 150;
+const UNMEASURED_OUTPUT_TOKENS = 600;
+/**
+ * What such a request is billed over what the model's listed price says: the list names the cheapest
+ * provider, and most requests go to dearer ones. The same try was billed 0.0084 USD where the listed
+ * price of 0.02 and 0.10 USD per million tokens gives 0.0025.
+ */
+const BILLED_OVER_LISTED = 3.4;
 /** The estimate of a price is kept this far under what is left. */
 const SAFETY = 0.9;
 /** How many posts are read when the price of the model isn't known. */
@@ -35,12 +46,17 @@ export function readerSettings(): ReaderSettings | null {
   return { model: cfg.readerModel.trim(), effort: cfg.readerEffort, postsPerRequest: cfg.postsPerRequest, concurrency: Math.max(1, getConfig().llm.maxConcurrency) };
 }
 
+const usdOf = (inputTokens: number, posts: number, price: Price, effort: ReaderSettings['effort']): number => {
+  const output = effort === 'low' || effort === 'minimal' || effort === 'none' ? OUTPUT_TOKENS_PER_POST : UNMEASURED_OUTPUT_TOKENS;
+  return (BILLED_OVER_LISTED * (inputTokens * price.prompt + posts * output * price.completion)) / 1_000_000;
+};
+
 /** What reading these posts is expected to cost. */
-export function readingUsd(posts: Pick<GroupablePost, 'channel' | 'text'>[], postQuestion: string, price: Price, postsPerRequest: number): number {
+export function readingUsd(posts: Pick<GroupablePost, 'channel' | 'text'>[], postQuestion: string, price: Price, postsPerRequest: number, effort: ReaderSettings['effort']): number {
   const overhead = roughTokens(readerPrompt([], readerQuestion(postQuestion)).system);
   const tokens = posts.reduce((n, p) => n + roughTokens(readerPrompt([{ key: '', ...p }], readerQuestion(postQuestion)).user), 0);
   const input = tokens + overhead * Math.ceil(posts.length / postsPerRequest);
-  return (input * price.prompt + posts.length * OUTPUT_TOKENS_PER_POST * price.completion) / 1_000_000;
+  return usdOf(input, posts.length, price, effort);
 }
 
 /** What is left of a check's limit for the reading; a sample the user asked for still keeps the third. */
@@ -61,7 +77,7 @@ export function stageGroup(rows: PostRow[], group: 'selected' | 'left_out', post
   return { posts, asked, refused: sample.filter((r) => r.failure === 'jev_refusal').length, bands };
 }
 
-/** Where a post stands in the order it is read in: random, so that a request holds both groups. */
+/** A random order that the seed gives again. */
 const readingKey = (seed: number, postId: number) => hash('sha256', `${seed}:read:${postId}`);
 
 /** A check as far as the choice of what to read depends on it. */
@@ -74,7 +90,10 @@ export interface Readable {
 }
 
 export interface Choice {
-  /** The chosen posts in the order they are read in: random, so that a request holds both groups. */
+  /**
+   * The chosen posts in the order they are read in: from every group and band in turn, so that a
+   * reading that stops at the limit has read them evenly and each request is mixed.
+   */
   rows: PostRow[];
   limited: boolean;
 }
@@ -84,7 +103,7 @@ export function choosePosts(
   check: Readable,
   rows: PostRow[],
   byId: Map<number, Pick<GroupablePost, 'channel' | 'text'>>,
-  { budgetUsd, price, perRequest }: { budgetUsd: number; price: Price | null; perRequest: number },
+  { budgetUsd, price, perRequest, effort }: { budgetUsd: number; price: Price | null; perRequest: number; effort: ReaderSettings['effort'] },
 ): Choice {
   const groups = [
     stageGroup(rows, 'selected', check.groups.selected, check.selectedSize),
@@ -95,7 +114,7 @@ export function choosePosts(
   const open = (['selected', 'left_out'] as const).map((group) =>
     BANDS.map((_, h) => rows.filter((r) => r.stratum === group && r.place !== null && r.probability !== null && r.reader === null && bandOf(r.probability) === h)),
   );
-  const cost = (list: PostRow[]) => readingUsd(list.map((r) => byId.get(r.postId)!), check.postQuestion, price!, perRequest);
+  const cost = (list: PostRow[]) => readingUsd(list.map((r) => byId.get(r.postId)!), check.postQuestion, price!, perRequest, effort);
   const draw = (posts: number) => {
     const plan = planReading(groups[0], groups[1], posts, known);
     return open.flatMap((bands, g) => bands.flatMap((list, h) => list.slice(0, plan[g]![h]! - known[g]![h]!)));
@@ -113,7 +132,21 @@ export function choosePosts(
   const searched = rows.filter((r) => r.place === null && r.reader === null && r.probability !== null && isUnclear(bandOf(r.probability))).sort(order);
   let extra = price ? searched.length : Math.max(0, Math.min(searched.length, UNPRICED_POSTS - chosen.length));
   while (price && extra > 0 && cost([...chosen, ...searched.slice(0, extra)]) > budgetUsd * SAFETY) extra = Math.floor(extra * 0.8);
-  return { rows: [...chosen, ...searched.slice(0, extra)].sort(order), limited: chosen.length < full.length };
+  return { rows: [...inTurns(chosen, order), ...searched.slice(0, extra)], limited: chosen.length < full.length };
+}
+
+/** One of each group and band, then the next of each, and so on. */
+function inTurns(rows: PostRow[], order: (a: PostRow, b: PostRow) => number): PostRow[] {
+  const taken = new Map<string, number>();
+  const turn = new Map(
+    rows.map((r) => {
+      const cell = `${r.stratum} ${bandOf(r.probability!)}`;
+      const n = taken.get(cell) ?? 0;
+      taken.set(cell, n + 1);
+      return [r.postId, n];
+    }),
+  );
+  return [...rows].sort((a, b) => turn.get(a.postId)! - turn.get(b.postId)! || order(a, b));
 }
 
 export interface Asking {
@@ -159,7 +192,7 @@ export function readingPosts(check: CheckRecord, price: Price | null): number {
   const reading = check.reading ? (JSON.parse(check.reading) as StoredReading) : null;
   if (!price) return UNPRICED_POSTS;
   // A third of the limit is what a larger sample has at the least; an average post of 600 characters.
-  const perPost = (600 * price.prompt * 0.5 + OUTPUT_TOKENS_PER_POST * price.completion) / 1_000_000;
+  const perPost = usdOf(300, 1, price, getConfig().scopeCheck.readerEffort);
   return Math.max(reading?.planned ?? 0, Math.floor((readingBudget(0, false) * SAFETY) / perPost));
 }
 
@@ -180,7 +213,7 @@ export async function readUnclear(ledger: RunLedger, job: ReadingJob): Promise<v
   if (!settings) return saveReading(checkId, { planned: 0, limited: false, costKnown: true, note: 'off' } satisfies StoredReading);
   const byId = new Map(job.posts.map((p) => [p.postId, p]));
   const budgetUsd = readingBudget(job.spentUsd, job.limited);
-  const choice = choosePosts(check, checkPosts(checkId), byId, { budgetUsd, price, perRequest: settings.postsPerRequest });
+  const choice = choosePosts(check, checkPosts(checkId), byId, { budgetUsd, price, perRequest: settings.postsPerRequest, effort: settings.effort });
   const stored: StoredReading = { planned: choice.rows.length, limited: choice.limited, costKnown: price !== null, note: null };
   saveReading(checkId, stored);
   if (choice.rows.length === 0) return;

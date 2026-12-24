@@ -77,6 +77,8 @@ From 21 disagreements of the recommended way, read by the analyst (a language mo
 - **The strong model in the short form is no way out.** With 10 posts per request it fits the price, but then it isn't the same reader (last row above).
 - **The model id is a dated snapshot**, ten days old on the day of the measurement. Its billed price varied between runs, with the provider that OpenRouter picks.
 
+- **In the app (#147), one real try:** 110 posts in 11 requests took 41,642 tokens in and 16,392 out, nearly all thinking (about 150 a post), and were billed 0.0084 USD. The listed price (0.02 and 0.10 USD per million tokens, the cheapest provider's) gives 0.0025 for that: the app counts a reading as 3.4 times the listed price. Of the nine "yes" answers, read by hand, three were right, two debatable and four wrong, while the sum fitted the rates above. So the app never presents a single verdict as settled.
+
 ## Method
 
 `scripts/cheap-judge.ts` does the asking and the report; `src/server/pipeline/secondReader.ts` is the part that asks, for the app to use.
