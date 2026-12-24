@@ -19,6 +19,8 @@ export interface DeletionList {
   digests: { id: Id; title: string }[];
   /** The questions asked of the selections that go, with their findings; absent when there are none. */
   analyses?: { id: Id; question: string; findings: number }[];
+  /** How many trials of questions go with the selections; absent when there are none. */
+  trials?: number;
   /** How many selections of the same collection stay when a selection goes; 0 for a collection. */
   otherSelections: number;
   /** How many posts go; 0 for a selection, whose posts stay in its collection. */
@@ -38,6 +40,7 @@ const JOBS: Record<UsingJob['kind'], string> = {
   selection: 'A job that makes a selection',
   digest: 'A job that writes a digest',
   question: 'A question about its posts',
+  trial: 'A trial of a question',
 };
 
 /** Why nothing is deleted while this job runs, and what to do. */

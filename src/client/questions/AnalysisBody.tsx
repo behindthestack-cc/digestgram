@@ -2,7 +2,8 @@
 
 import React from 'react';
 import { Ban, BookOpen } from 'lucide-react';
-import { Button, Callout, Card, formatNumber, formatUsd } from '../ui';
+import { Button, Callout, Card, formatDateTime, formatNumber, formatUsd } from '../ui';
+import { SaveAsPrompt } from './SaveAsPrompt';
 import { Findings } from './Findings';
 import { AnswerCard, MissingAnswer } from './Answer';
 import { Counts } from './Counts';
@@ -62,11 +63,21 @@ export function AnalysisBody({
         <h1 dir="auto" className="mt-0.5 text-[20px] font-semibold tracking-tight break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
           {a.question}
         </h1>
-        <p className="mt-1">
-          <a className="text-[13px] text-accent underline" href={`#/selection/${a.selectionId}/ask?from=${a.id}`}>
-            Ask again with changes
-          </a>
-        </p>
+        {a.prompt ? (
+          <p className="mt-1 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
+            Prompt: <bdi className="text-ink">{a.prompt.name}</bdi>
+            {a.prompt.wording !== null ? `, wording ${a.prompt.wording}` : a.prompt.changedAt ? `, as saved ${formatDateTime(a.prompt.changedAt)}` : ''}
+            {a.prompt.changed ? ' · changed before asking' : ''}
+          </p>
+        ) : null}
+        <div className="mt-2 space-y-2">
+          <p>
+            <a className="text-[13px] text-accent underline" href={`#/selection/${a.selectionId}/ask?from=${a.id}`}>
+              Ask again with changes
+            </a>
+          </p>
+          <SaveAsPrompt what={() => ({ fromAnalysis: a.id })} />
+        </div>
       </header>
 
       <Unread analysis={a} busy={reading} cost={readingCost} onRead={onReadMissing} />

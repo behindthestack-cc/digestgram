@@ -86,6 +86,7 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
        FROM analyses a WHERE a.kind = 'question' AND a.selection_id IN (${marks(ids)}) ORDER BY a.created_at, a.id`,
     )
     .all(...ids) as { id: string; question: string; findings: number }[];
+  const trials = count(`SELECT count(*) AS n FROM trials WHERE selection_id IN (${marks(ids)})`, ...ids);
   return {
     kind,
     id,
@@ -94,6 +95,7 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
     selections,
     digests: digests.map((g) => ({ id: g.id, title: g.title })),
     ...(analyses.length > 0 ? { analyses: analyses.map((a) => ({ id: a.id, question: a.question, findings: Number(a.findings) })) } : {}),
+    ...(trials > 0 ? { trials } : {}),
     otherSelections,
     posts,
     runs: runs.map((r) => ({ id: r.id, kind: r.kind, createdAt: r.created_at })),
