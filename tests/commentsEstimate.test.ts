@@ -14,11 +14,24 @@ interface SentPost {
   comments?: { comment: number; context?: true; text: string }[];
 }
 
-/** The reader notes one finding of every post and comment it is asked about. */
+/** A reader that finds this much, thinks this share of what it is given, and is charged and cut off by it. */
+interface Charged {
+  perPost: number;
+  /** Of a comment under 100 letters, up to 400, and above. */
+  perComment: [number, number, number];
+  thinking: number;
+}
+const reader = vi.hoisted(() => ({
+  charged: null as Charged | null,
+  answer: (_charged: Charged, _request: { system: string; user: string; maxTokens: number }): object => ({}),
+}));
+
+/** The reader notes one finding of every post and comment it is asked about, or what `reader.charged` says. */
 vi.mock('../src/server/llm.js', async (original) => ({
   ...(await original<object>()),
   listModels: vi.fn(async () => ({ chat: [], decisions: [] })),
-  chat: vi.fn(async (request: { model: string; user: string }) => {
+  chat: vi.fn(async (request: { model: string; system: string; user: string; maxTokens: number }) => {
+    if (reader.charged) return { model: request.model, ...reader.answer(reader.charged, request) };
     const { posts } = JSON.parse(request.user) as { posts: SentPost[] };
     const findings = posts.flatMap((p) => [
       ...(p.read_before ? [] : [{ post: p.post, quote: p.text, translation: 'P', values: {} }]),
@@ -28,32 +41,37 @@ vi.mock('../src/server/llm.js', async (original) => ({
   }),
 }));
 
+let chatTokens: (text: string) => number;
 let t: Awaited<ReturnType<typeof commentsApp>>;
 const gateway = fakeGateway();
 beforeAll(async () => {
   t = await commentsApp({ llm: { maxConcurrency: 4 } });
   gateway.install();
+  ({ chatTokens } = await import('../src/server/questions/assumed.js'));
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 });
+beforeEach(() => void (reader.charged = null));
 afterAll(async () => {
   vi.unstubAllGlobals();
   await t.close();
 });
 
+const LATIN = 'the pier is closed again. ';
+const PERSIAN = 'اسکله دوباره بسته است و ';
 let next = 0;
 /** A comment of this many letters, invented. */
-const letters = (length: number, i: number): string => `${i} ${'the pier is closed again. '.repeat(Math.ceil(length / 26) + 1)}`.slice(0, length);
+const letters = (length: number, i: number, words = LATIN): string => `${i} ${words.repeat(Math.ceil(length / words.length) + 1)}`.slice(0, length);
 
 /** Posts with a fetched set; the lengths of each post's comments are given. */
-async function commented(lengths: number[][]) {
+async function commented(lengths: number[][], { words = LATIN, postLength }: { words?: string; postLength?: number } = {}) {
   const n = ++next;
   const made = await seedSelection(t.fake, [
     {
       username: `egret${n}`,
       tgId: `${900 + n}`,
       posts: lengths.map((of, p) => {
-        const comments = of.map((length, i): CommentSpec => ({ sender: 'person', who: i % 7, text: letters(length, i) }));
-        return { msgId: p + 1, comments: comments.length || ('none' as const), ...(comments.length ? { thread: { comments, size: comments.length } } : {}), text: `Post ${p + 1} says the pier is closed.` };
+        const comments = of.map((length, i): CommentSpec => ({ sender: 'person', who: i % 7, text: letters(length, i, words) }));
+        return { msgId: p + 1, comments: comments.length || ('none' as const), ...(comments.length ? { thread: { comments, size: comments.length } } : {}), text: postLength ? letters(postLength, p, words) : `Post ${p + 1} says the pier is closed.` };
       }),
     },
   ]);
@@ -103,16 +121,9 @@ describe('the findings assumed for comments', () => {
 
   it('grow with the length of a comment, and so does every end of the price', async () => {
     const seen: Awaited<ReturnType<typeof estimateFor>>[] = [];
-    for (const length of [5, 99, 100, 400, 401, 1500]) seen.push(await estimateFor([Array<number>(30).fill(length), Array<number>(12).fill(length)]));
+    for (const length of [5, 99, 100, 400, 401]) seen.push(await estimateFor([Array<number>(30).fill(length), Array<number>(12).fill(length)]));
     expect(ofComments(seen[0]!).high).toBeLessThan(ofComments(seen[3]!).high);
     expect(ofComments(seen[3]!).high).toBeLessThan(ofComments(seen[4]!).high);
-    expectNeverCheaper(seen);
-  });
-
-  // Longer comments go into more and smaller parts, whose answers are cut off less often.
-  it('cost no less where longer comments are split over more parts', async () => {
-    const seen: Awaited<ReturnType<typeof estimateFor>>[] = [];
-    for (const length of [450, 2000]) seen.push(await estimateFor([Array<number>(20).fill(length), []]));
     expectNeverCheaper(seen);
   });
 
@@ -123,7 +134,11 @@ describe('the findings assumed for comments', () => {
   });
 });
 
-/** Each estimate costs at least what the one before does, and no low end is above its high end. */
+/**
+ * Each estimate costs at least what the one before does, and no low end is above its high end. That holds
+ * where no answer is taken to be cut off. Where some are, more or longer comments can make smaller
+ * parts whose answers fit, and then the readers really are charged less.
+ */
 function expectNeverCheaper(seen: Awaited<ReturnType<typeof estimateFor>>[]) {
   for (const [i, e] of seen.entries()) {
     expect(e.with.costUsd!).toBeLessThanOrEqual(e.with.costHighUsd!);
@@ -138,6 +153,106 @@ function expectNeverCheaper(seen: Awaited<ReturnType<typeof estimateFor>>[]) {
     for (const end of ['assumedFindings', 'assumedFindingsHigh'] as const) expect(e.with[end]).toBeGreaterThanOrEqual(before.with[end]);
   }
 }
+
+/** What the readers of a question are charged, cut-off answers and those asked again included. */
+reader.answer = ({ perPost, perComment, thinking }, { system, user, maxTokens }) => {
+  const { posts } = JSON.parse(user) as { posts: SentPost[] };
+  const columns = [...user.matchAll(/"name":"([^"]+)"/g)].map((m) => m[1]!);
+  const values = Object.fromEntries(columns.map((c) => [c, 'closed again since the winter 1']));
+  /** The same comment gives as many findings in a half as in the whole: its number says how many. */
+  const found = (text: string, each: number) => {
+    const i = parseInt(text);
+    return Array.from({ length: Math.floor(each * (i + 1)) - Math.floor(each * i) }, (_, k) => ({ quote: text.split(' ').slice(k).join(' ').slice(0, 150).replace(/ \S*$/, ''), translation: LATIN.repeat(6).slice(0, Math.min(150, text.length)), values }));
+  };
+  const findings = posts.flatMap((p) => [
+    ...(p.read_before ? [] : found(p.text, perPost)).map((f) => ({ post: p.post, ...f })),
+    ...(p.comments ?? []).flatMap((c) => (c.context ? [] : found(c.text, perComment[c.text.length < 100 ? 0 : c.text.length <= 400 ? 1 : 2]).map((f) => ({ post: p.post, comment: c.comment, ...f })))),
+  ]);
+  const text = JSON.stringify({ findings });
+  const inputTokens = chatTokens(system) + chatTokens(user);
+  const written = Math.round(thinking * inputTokens + chatTokens(text));
+  const usage = { inputTokens, outputTokens: Math.min(maxTokens, written), costUsd: 0 };
+  return written > maxTokens ? { text: '{"findings":[', usage, cutOff: { maxTokens } } : { text, usage };
+};
+
+const MEASURED: Charged = { perPost: 2.2, perComment: [0.9, 1.2, 3.9], thinking: 0.6 };
+/** The most that the estimate assumes. */
+const MOST: Charged = { perPost: 3.5, perComment: [1.8, 2.4, 6], thinking: 0.65 };
+const COLUMNS = ['aimed at', 'target', 'argument'].map((name) => ({ name, description: '', type: 'text' as const, values: [] }));
+/** The readers alone: what the answer costs is another estimate's. */
+const READERS_ONLY = { reader: PRICES.reader, reconciler: { prompt: 0, completion: 0 } };
+
+/** A question with columns, and what its readers are charged when they read as `charged` says. */
+async function readersOf(made: Awaited<ReturnType<typeof commented>>) {
+  const db = await import('../src/server/db.js');
+  const { snapshotFor } = await import('../src/server/questions/snapshotFor.js');
+  const { postsAsked } = await import('../src/server/questions/posts.js');
+  const { questionParts, questionTask } = await import('../src/server/questions/task.js');
+  const { readParts } = await import('../src/server/readers/read.js');
+  const asked = { question: 'Who?', columns: COLUMNS, comments: { set: made.setId } };
+  const snapshot = snapshotFor(asked, db.getProject(made.projectId)!, made.selectionId);
+  const posts = postsAsked(snapshot, made.selectionId);
+  const charge = async (charged: Charged) => {
+    reader.charged = charged;
+    let costUsd = 0;
+    let cutOff = 0;
+    await readParts(questionParts(snapshot, posts), { ...questionTask(snapshot), check: () => ({ ok: true, rows: [] }) }, 4, {
+      cancelled: () => false,
+      sentAgain: () => undefined,
+      cutOff: () => void cutOff++,
+      charge: (u) => void (costUsd += (u.inputTokens * PRICES.reader.prompt + u.outputTokens * PRICES.reader.completion) / 1_000_000),
+    });
+    return { costUsd, cutOff };
+  };
+  return { asked, snapshot, posts, charge };
+}
+
+describe('the price of the readers', () => {
+  const long = (n: number) => Array<number>(n).fill(401);
+  it.each([
+    ['long comments', [long(25), long(25), long(24)], LATIN],
+    ['long comments in Persian', [long(25), long(25), long(24)], PERSIAN],
+    ['short and long comments in Persian', [0, 1, 2].map(() => Array.from({ length: 33 }, (_, i) => (i % 3 === 0 ? 700 : 95))), PERSIAN],
+    // An entry can't be halved: it is asked once more with double the room.
+    ['many comments under a single post in Persian', [Array<number>(40).fill(120)], PERSIAN],
+  ])('holds where answers are cut off and asked again: %s', async (_, lengths, words) => {
+    const { trialEstimateOf } = await import('../src/server/questions/estimate.js');
+    const { snapshot, posts, charge } = await readersOf(await commented(lengths, { words }));
+    const shown = trialEstimateOf(snapshot, posts, PRICES.reader);
+    const most = await charge(MOST);
+    expect(most.cutOff).toBeGreaterThan(0);
+    // The made-up findings are a little longer or shorter than the estimate's.
+    expect(shown.costHighUsd! / most.costUsd).toBeGreaterThan(0.98);
+    expect(shown.costHighUsd! / most.costUsd).toBeLessThan(1.1);
+    const measured = await charge(MEASURED);
+    expect(measured.costUsd).toBeGreaterThan(shown.costUsd!);
+    expect(measured.costUsd).toBeLessThan(shown.costHighUsd!);
+  });
+
+  const none = (n: number) => Array.from({ length: n }, () => [] as number[]);
+  it.each([
+    ['its comments are short and few of the long posts have any', [Array<number>(60).fill(20), ...none(59)], 3000, (has: (post: number) => boolean) => has(1)],
+    ['it read none of the comments', [Array<number>(150).fill(700), ...none(39)], 60, (has: (post: number) => boolean) => !has(1)],
+    ['it read the short comments, and the long ones are under another post', [Array<number>(120).fill(30), Array<number>(120).fill(700), ...none(38)], 200, (has: (post: number) => boolean) => has(1) && !has(2)],
+  ])('holds after a trial where %s', async (_, lengths, postLength, wanted) => {
+    const { estimateOf, estimateQuestion } = await import('../src/server/questions/estimate.js');
+    const { drawPosts } = await import('../src/server/questions/draw.js');
+    const made = await commented(lengths, { postLength });
+    const { asked, snapshot, posts, charge } = await readersOf(made);
+    let draw = 0;
+    while (!wanted((msgId) => drawPosts(posts, draw).some((p) => p.msgId === msgId))) draw++;
+    const before = estimateOf(snapshot, posts, READERS_ONLY);
+    reader.charged = MEASURED;
+    const { body } = await t.json('POST', `/api/selections/${made.selectionId}/trials`, { ...asked, draw });
+    expect((await t.ended(body.runId)).status).toBe('done');
+    const after = estimateQuestion(made.selectionId, snapshot, READERS_ONLY, draw);
+    expect(after.fromTrial).toBe(true);
+    const { costUsd } = await charge(MEASURED);
+    expect(costUsd).toBeGreaterThan(after.costUsd!);
+    expect(costUsd).toBeLessThan(after.costHighUsd!);
+    expect(after.costHighUsd! / after.costUsd!).toBeLessThan(before.costHighUsd! / before.costUsd!);
+  });
+});
 
 describe('a trial of a question with comments', () => {
   const formEstimate = async (selectionId: string, setId: string) =>
