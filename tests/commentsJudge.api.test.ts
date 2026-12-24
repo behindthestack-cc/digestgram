@@ -76,7 +76,7 @@ describe('a fetch with a key', () => {
   it('says for comments in Russian how far the judgement was tried, and nothing for English ones', async () => {
     const setFor = async (...comments: object[]) =>
       (await t.fetchComments((await selection([{ msgId: 1, comments: comments.length, thread: thread(comments) }])).selectionId)).setId;
-    expect((await setOf(await setFor(person('Да, это хорошая затея')))).reliability).toContain('comments in Russian');
+    expect((await setOf(await setFor(person('Да, это хорошая затея')))).reliability).toContain('sample of Russian');
     // The channel's own words are not judged, so their language doesn't matter.
     const english = await setOf(await setFor(person('Yes, that is a good idea'), person('Да, это хорошая затея', { sender: 'self' })));
     expect(english.reliability).toBeNull();
@@ -258,7 +258,7 @@ describe('the languages of a spread set', () => {
     };
     expect(await setWith(15)).toMatchObject({ comments: 2, reliability: null });
     expect(gateway.asked.at(-1)!.state.context).toEqual([{ id: 'x0', text: 'خیلی خوب است چه عالی' }]);
-    expect((await setWith(29)).reliability).toContain('comments in Persian');
+    expect((await setWith(29)).reliability).toContain('sample of Persian');
   });
 });
 

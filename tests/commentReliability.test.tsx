@@ -15,9 +15,9 @@ const measured = (over: Partial<CommentMeasurement['languages'][string]> = {}): 
   const language = { comments: 100, posts: 1, channels: 1, stance: agreement(90), hostile: agreement(95) };
   return { measured: true, ...asked, judgeModel: 'test/judge', sample: 200, comments: 186, posts: 3, languages: { fa: { ...language, posts: 2, ...over }, ru: language } };
 };
-const NOT = 'Jev’s judgement of comments in Russian has not been measured.';
-const TRIED = 'Jev’s judgement of comments in Persian was only tried on a small sample: 200 comments under three posts of two channels in Persian and Russian. ' +
-  'For and against can be mixed up, above all under short or ironic posts, so a share is a hint and not a result.';
+const NOT = 'How well Jev judges comments in Russian has not been measured.';
+const TRIED = 'Jev was only tried on a small sample of Persian: 200 comments under three posts of two channels in Persian and Russian. ' +
+  'It can mix up for and against, above all under short or ironic posts, so a share is a hint and not a result.';
 
 describe('the sentence about how far the judgement was tried', () => {
   it('says that it was not measured, for a measurement that didn’t run or was of another wording or model', () => {
@@ -60,8 +60,8 @@ describe('the sentence about how far the judgement was tried', () => {
   it('ships with the numbers of the run, for the wording and the model the app asks now', () => {
     const said = reliabilitySentence(['fa', 'ru'], measurement as Measurement, { wording: COMMENTS_WORDING, jevModel: 'typesafe/jev-1.16' });
     expect(said).toBe(
-      'Jev’s judgement of comments in Persian and Russian was only tried on a small sample: 200 comments under three posts of two channels. ' +
-        'For and against can be mixed up, above all under short or ironic posts, so a share is a hint and not a result.',
+      'Jev was only tried on a small sample of Persian and Russian: 200 comments under three posts of two channels. ' +
+        'It can mix up for and against, above all under short or ironic posts, so a share is a hint and not a result.',
     );
   });
 
