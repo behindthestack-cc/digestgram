@@ -9,7 +9,7 @@ import type { CommentQuestion, StoredAnswer } from '../../shared/comments.js';
  * The number of the wording: what a request says apart from the texts. Raise it with every change of
  * that wording (tests/commentsQuestion.test.ts notices one). It is stored with each answer.
  */
-export const COMMENTS_WORDING = 3;
+export const COMMENTS_WORDING = 4;
 
 export const COMMENTS_PER_REQUEST = 30;
 
@@ -36,20 +36,19 @@ function answeredWords(id: string, answered: Answered): string {
   );
 }
 
+/**
+ * No rules about whom a post criticises or praises: they were tried as wording 3 (#124) and worse. Where
+ * a post can be read in two ways they made every answer hang on that one reading, and sides turned round.
+ */
 const stanceQuestion = (id: string, answered: Answered) => ({
   type: 'choice',
   instructions:
-    `Does comment ${id} in \`comments\` support or oppose \`post\`: does it agree or disagree with what the post says? Judge its stance on the post and not on ` +
-    'the people in the post. If the post criticises a person or a side, a comment that defends them opposes the post, and a comment that criticises them too ' +
-    'supports it. If the post praises a person or a side, a comment that praises them too supports the post, and a comment that criticises them opposes it. ' +
-    'If the post only reports something, a comment that approves of what is reported supports it, and one that disapproves opposes it. ' +
+    `Which side does comment ${id} in \`comments\` take on \`post\`: on the view that the post expresses or, if it only reports something, on what it reports? ` +
     'Go by what the comment means and not by its tone: irony means what it implies, and a rude comment can support the post.' +
     answeredWords(id, answered),
   criteria: {
-    support: 'It agrees with what the post says, also by criticising whom the post criticises or by praising whom the post praises.',
-    oppose:
-      'It disagrees with what the post says or mocks it, also by defending whom the post criticises or by criticising whom the post praises, ' +
-      'or it does nothing but insult the post’s author.',
+    support: 'It agrees with the post, or approves of or defends what the post stands for.',
+    oppose: 'It disagrees with the post, rejects or mocks what the post stands for, or does nothing but insult its author.',
     mixed: 'It supports one part of the post and opposes another.',
     unrelated: 'It takes no side on the post: it is about something else, really asks something, only adds information or sympathy, or doesn’t show its side.',
   },

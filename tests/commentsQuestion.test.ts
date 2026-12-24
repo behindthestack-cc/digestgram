@@ -115,10 +115,6 @@ describe('the requests about the comments of a post', () => {
     expect(stance.type).toBe('choice');
     expect(Object.keys(stance.criteria)).toEqual(['support', 'oppose', 'mixed', 'unrelated']);
     expect(stance.instructions).toMatch(/irony/);
-    // Not the stance on whom the post is about: a real model took the one for the other.
-    expect(stance.instructions).toMatch(/criticises a person or a side, a comment that defends them opposes the post/);
-    expect(stance.criteria.support).toMatch(/agrees with what the post says, also by criticising whom the post criticises/);
-    expect(stance.criteria.oppose).toMatch(/disagrees with what the post says.*by defending whom the post criticises/);
     // A question, or a comment whose side can't be told, has a place of its own.
     expect(stance.criteria.unrelated).toMatch(/something else, really asks something.*doesn’t show its side/);
     const hostile = request!.questions.hostile_c0 as { type: string; instructions: string; criteria: { true: string; false: string } };
@@ -154,7 +150,7 @@ describe('the requests about the comments of a post', () => {
     expect(
       { number: COMMENTS_WORDING, checksum: createHash('sha256').update(JSON.stringify(all)).digest('hex') },
       'What a request about comments says has changed. Raise COMMENTS_WORDING in src/server/comments/question.ts, then put the new number and checksum here.',
-    ).toEqual({ number: 3, checksum: '103db437c5135d454442c4bfc0df8544b73890df0f99fc32a3b001d7c69ecd31' });
+    ).toEqual({ number: 4, checksum: 'd93bf343046acdd48efd1e25e5b2ae7fbd6ba0cbec03e0277d1940901a0fadcb' });
   });
 });
 
