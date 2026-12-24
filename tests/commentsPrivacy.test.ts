@@ -151,7 +151,8 @@ describe('after a fetch of comments', () => {
   });
 });
 
-describe('the oracle for privacy', () => {
+// Each of these searches the whole database, every answer and every page again.
+describe('the oracle for privacy', { timeout: 60_000 }, () => {
   const who = () => looked.hidden.find((w) => w.kind === 'person' && w.roles.has('sender'))!;
   const places = () => new Set(leaks(looked).map((l) => l.place));
 
