@@ -78,6 +78,14 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
       : kind === 'project'
         ? count('SELECT count(*) AS n FROM collection_posts WHERE collection_id IN (SELECT id FROM collections WHERE project_id = ?)', id)
         : 0;
+  // A question's text is in its snapshot.
+  const analyses = d
+    .prepare(
+      `SELECT a.id, COALESCE(json_extract(a.snapshot, '$.question.recorded'), '') AS question,
+         (SELECT count(*) FROM findings f WHERE f.analysis_id = a.id) AS findings
+       FROM analyses a WHERE a.kind = 'question' AND a.selection_id IN (${marks(ids)}) ORDER BY a.created_at, a.id`,
+    )
+    .all(...ids) as { id: string; question: string; findings: number }[];
   return {
     kind,
     id,
@@ -85,6 +93,7 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
     ...(kind === 'project' ? { collections: count('SELECT count(*) AS n FROM collections WHERE project_id = ?', id) } : {}),
     selections,
     digests: digests.map((g) => ({ id: g.id, title: g.title })),
+    ...(analyses.length > 0 ? { analyses: analyses.map((a) => ({ id: a.id, question: a.question, findings: Number(a.findings) })) } : {}),
     otherSelections,
     posts,
     runs: runs.map((r) => ({ id: r.id, kind: r.kind, createdAt: r.created_at })),

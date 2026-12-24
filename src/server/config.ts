@@ -115,6 +115,8 @@ const schema = z.object({
       apiKey: optString,
       plannerModel: z.string().default('minimax/minimax-m4'),
       filterModel: z.string().default('minimax/minimax-m3.1-flash'),
+      /** The model that reads the posts for a question; empty means the filter model. */
+      readerModel: z.string().default(''),
       writerModel: z.string().default('minimax/minimax-m4'),
       temperature: num(0.2),
       maxConcurrency: num(4),
@@ -144,6 +146,12 @@ const schema = z.object({
       proofreadModel: z.string().default(''),
       /** Let the planner's lookup use web search. */
       plannerWebSearch: z.coerce.boolean().default(true),
+    })
+    .prefault({}),
+  analysis: z
+    .object({
+      /** The characters of the posts of one reader's request. */
+      partChars: z.coerce.number().int('analysis.partChars is a whole number').min(1, 'analysis.partChars is at least 1').default(40000),
     })
     .prefault({}),
   digest: z
@@ -234,6 +242,7 @@ export function publicConfig(cfg: AppConfig = getConfig()): PublicConfig {
     llm: {
       plannerModel: cfg.llm.plannerModel,
       filterModel: cfg.llm.filterModel,
+      readerModel: cfg.llm.readerModel,
       writerModel: cfg.llm.writerModel,
       writerMaxTokens: cfg.llm.writerMaxTokens,
       filterStage: cfg.llm.filterStage,

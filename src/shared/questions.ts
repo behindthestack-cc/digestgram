@@ -1,5 +1,7 @@
 // A question asked of a selection, its columns and its findings: what the server and the pages share.
 
+import type { Id } from './types.js';
+
 export const MAX_QUESTION_LENGTH = 2000;
 export const MAX_COLUMNS = 12;
 export const MAX_COLUMN_NAME = 60;
@@ -31,3 +33,59 @@ export type UnverifiedReason = 'not_in_post' | 'not_in_part';
 
 /** What happened to one part of a selection. */
 export type ReadingState = 'read' | 'failed' | 'not_reached';
+
+export type AnalysisState = 'running' | 'finished' | 'incomplete';
+
+/** A question of a selection as a list shows it. */
+export interface QuestionSummary {
+  id: Id;
+  selectionId: Id;
+  runId: Id | null;
+  createdAt: string;
+  /** `finished`: every post was read, and it never changes again. */
+  status: AnalysisState;
+  question: string;
+  /** How many posts the selection gave the readers, and how many of them were read. */
+  posts: number;
+  postsRead: number;
+  findings: number;
+  unverified: number;
+  postsWithFindings: number;
+}
+
+export interface PartView {
+  number: number;
+  posts: number;
+  state: ReadingState;
+  error: string | null;
+}
+
+export interface AnalysisView extends QuestionSummary {
+  projectId: Id;
+  projectName: string;
+  collectionId: Id;
+  selectionName: string | null;
+  columns: Column[];
+  /** The language of the translations, by its name. */
+  language: string;
+  reader: string;
+  parts: PartView[];
+}
+
+/** One row of the table. `values` are in the order of the columns. */
+export interface FindingView {
+  id: number;
+  part: number;
+  /** Null when the reader named a post that wasn't in its part: then there is no channel, date or link. */
+  postId: number | null;
+  quote: string;
+  quoteStart: number | null;
+  quoteEnd: number | null;
+  translation: string;
+  verified: boolean;
+  reason: UnverifiedReason | null;
+  values: FieldValue[];
+  channel: string | null;
+  date: number | null;
+  url: string | null;
+}

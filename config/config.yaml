@@ -98,6 +98,8 @@ llm:
   plannerModel: minimax/minimax-m4
   # Cheap second filter over the Jev survivors
   filterModel: minimax/minimax-m3.1-flash
+  # Reads the posts when you ask a question of a selection; empty = the filterModel
+  readerModel: ''
   # Writes the digest itself
   writerModel: minimax/minimax-m4
   temperature: 0.2
@@ -131,6 +133,12 @@ llm:
   proofreadModel: ''
   # The planner's lookup may use web search
   plannerWebSearch: true
+
+# Questions asked of a selection
+analysis:
+  # Every post is read in parts of about this many characters, one request each. A post is never
+  # cut; a longer one gets a part of its own. A part has at most 100 posts.
+  partChars: 40000
 
 digest:
   # auto | en | ru | de | ...
