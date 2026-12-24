@@ -65,7 +65,7 @@ The answers of one model are not fixed: asked a second time, Jev gave the same s
 - **A trial, not a result about a language.** Three posts are too few for that. Another topic, another
   channel or another week can give other numbers.
 - The page of a comment set says for comments in these languages that the judgement was only tried on
-  a small sample, and says it more strongly where the two agreed on less than 70 % or with a kappa
+  a small sample and that for and against can be mixed up, and says it more strongly where the two agreed on less than 70 % or with a kappa
   below 0.4, for stance and for hostility each on its own.
 
 ## The report

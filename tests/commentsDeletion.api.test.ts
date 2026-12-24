@@ -82,7 +82,7 @@ describe('deleting a comment set', () => {
     for (const url of [`/api/comments/${started.body.commentSetId}`, `/api/selections/${made.selectionId}`, `/api/collections/${made.collectionId}`]) {
       const res = await remove(url);
       expect(res.status, url).toBe(409);
-      expect(res.body.error).toMatch(/A fetch of comments is using it/);
+      expect(res.body.error).toMatch(/A job that fetches or judges comments is using it/);
     }
     release();
     await t.ended(started.body.runId);

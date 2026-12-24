@@ -5,6 +5,7 @@ import { getConfig } from '../config.js';
 import { keptPosts } from '../db/comments.js';
 import * as db from '../db.js';
 import { costOfRequests, jevPrice, roughTokens } from '../selections/estimate.js';
+import { textsOfCollection } from '../selections/kept.js';
 import { sentText } from '../pipeline/jev.js';
 import type { CommentChoice, JudgingCost } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
@@ -33,9 +34,10 @@ function commentsPlanned(selectionId: Id, choice: CommentChoice): { postId: numb
  */
 export async function costOfFetch(selectionId: Id, choice: CommentChoice): Promise<JudgingCost> {
   const { maxCharsPerPost, maxCharsPerRequest, model } = getConfig().jev;
-  const posts = commentsPlanned(selectionId, choice);
-  const texts = new Map(keptPosts(selectionId).map((p) => [p.postId, p.text]));
-  const sample = posts.map((p) => texts.get(p.postId)!).join('');
+  const { collectionId } = db.selectionRecord(selectionId)!;
+  const texts = textsOfCollection(collectionId);
+  const posts = commentsPlanned(selectionId, choice).map((p) => ({ ...p, text: sentText(texts.get(p.postId)!.text, maxCharsPerPost) }));
+  const sample = posts.map((p) => p.text).join('');
   const perChar = sample ? roughTokens(sample) / sample.length : roughTokens('a');
 
   const tokensOf = (request: { state: unknown; questions: unknown }) => roughTokens(JSON.stringify(request.state) + JSON.stringify(request.questions));
@@ -43,15 +45,15 @@ export async function costOfFetch(selectionId: Id, choice: CommentChoice): Promi
   let requests = 0;
   let questions = 0;
   let comments = 0;
-  for (const post of posts) {
-    const text = sentText(texts.get(post.postId)!, maxCharsPerPost);
+  for (const { text, comments: ofPost } of posts) {
     // One request with one comment and one with two show what each comment and the rest of a request take.
+    // The second one answers the first, as most comments answer another; its question says more then.
     const of = (n: number) =>
       tokensOf(
         commentRequests(
           {
             postText: text,
-            comments: Array.from({ length: n }, (_, i) => ({ msgId: i + 1, text: 'x', replyTo: null, sender: 'commenter' as const })),
+            comments: Array.from({ length: n }, (_, i) => ({ msgId: i + 1, text: 'x', replyTo: i === 0 ? null : 1, sender: 'commenter' as const })),
             asked: new Map(Array.from({ length: n }, (_, i) => [i + 1, text.trim() ? ['stance', 'hostile'] : ['hostile']] as const)),
           },
           // Never split here: what one comment more takes is the difference of the two.
@@ -61,13 +63,13 @@ export async function costOfFetch(selectionId: Id, choice: CommentChoice): Promi
     const each = of(2) - of(1);
     const fixed = of(1) - each;
     const perRequest = Math.max(1, Math.min(COMMENTS_PER_REQUEST, Math.floor((maxCharsPerRequest - text.length) / TYPICAL_CHARS)));
-    const n = Math.ceil(post.comments / perRequest);
+    const n = Math.ceil(ofPost / perRequest);
     requests += n;
-    comments += post.comments;
-    questions += post.comments * (text.trim() ? 2 : 1);
-    tokens += n * fixed + post.comments * (each + TYPICAL_CHARS * perChar);
+    comments += ofPost;
+    questions += ofPost * (text.trim() ? 2 : 1);
+    tokens += n * fixed + ofPost * (each + TYPICAL_CHARS * perChar);
   }
-  return priced(db.selectionRecord(selectionId)!.collectionId, model, { comments, requests }, tokens, questions);
+  return priced(collectionId, model, { comments, requests }, tokens, questions);
 }
 
 /** What asking about the comments of a set that have no answer will cost. */

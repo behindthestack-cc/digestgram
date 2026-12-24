@@ -54,11 +54,12 @@ export function reliabilitySentence(languages: string[], measurement: Measuremen
   const names = listed(languages.map((l) => NAMES[l]!));
   const m = measurement.measured && measurement.wording === asked.wording && measurement.jevModel === asked.jevModel ? measurement : null;
   if (!m || languages.some((l) => !m.languages[l])) return `How well Jev judges comments in ${names} has not been measured.`;
+  // The sample's languages, where they aren't the ones just named.
   const tried = listed(Object.keys(m.languages).sort().map((l) => NAMES[l] ?? l));
   const channels = Object.values(m.languages).reduce((n, l) => n + l.channels, 0);
   const sentence =
     `How well Jev judges comments in ${names} was only tried on a small sample: ` +
-    `${m.sample} comments under ${numberWord(m.posts)} posts of ${numberWord(channels)} channels in ${tried}. ` +
+    `${m.sample} comments under ${numberWord(m.posts)} posts of ${numberWord(channels)} channels${tried === names ? '' : ` in ${tried}`}. ` +
     'For and against can be mixed up, above all under short or ironic posts, so a share is a hint to read the comments and not a result.';
 
   const lowIn = (question: 'stance' | 'hostile') => languages.filter((l) => low(m.languages[l]![question])).map((l) => NAMES[l]!);

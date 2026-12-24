@@ -52,18 +52,18 @@ describe('the sentence about how far the judgement was tried', () => {
   it('ships with the numbers of the run, for the wording and the model the app asks now', () => {
     const said = reliabilitySentence(['fa', 'ru'], measurement as Measurement, { wording: COMMENTS_WORDING, jevModel: 'typesafe/jev-1.16' });
     expect(said).toBe(
-      'How well Jev judges comments in Persian and Russian was only tried on a small sample: 200 comments under three posts of two channels in Persian and Russian. ' +
+      'How well Jev judges comments in Persian and Russian was only tried on a small sample: 200 comments under three posts of two channels. ' +
         'For and against can be mixed up, above all under short or ironic posts, so a share is a hint to read the comments and not a result.',
     );
   });
 
   it('stands on the page of a set once, and only with numbers to read', () => {
     const view = (judged: number): CommentSetView => {
-      const reaction = { ...reactionOf([], { postHasText: true, hostileFrom: 0.5 }), comments: judged, judged, support: judged };
+      const reaction = { ...reactionOf([], { postHasText: true, hostileFrom: 0.5, sureFrom: 0.6 }), comments: judged, judged, support: judged };
       const post = (postId: number) => ({ postId, msgId: postId, channelTitle: 'C', username: null, date: 0, excerpt: 'Post', url: 'u', state: 'read' as const, why: null, hasText: true, read: judged, total: judged, reaction });
       return {
         id: 's', runId: null, createdAt: '2030-01-01T00:00:00Z', status: 'finished', comments: judged * 2, postsWithComments: 2, exist: judged * 2, existOpen: false,
-        settings: { version: 1, choose: 'newest', posts: 'all', most: null, marked: null, perPost: 100, total: 1000, hostileFrom: 0.5 },
+        settings: { version: 1, choose: 'newest', posts: 'all', most: null, marked: null, perPost: 100, total: 1000, hostileFrom: 0.5, sureFrom: 0.6 },
         selectionId: 'x', projectId: 'p', run: null, judgedBy: null, posts: [post(1), post(2)], reliability: NOT,
       };
     };

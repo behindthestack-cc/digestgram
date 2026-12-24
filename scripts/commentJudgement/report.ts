@@ -2,7 +2,7 @@
  * The report, made by code from the stored answers alone. Neither model is the truth, so it speaks of
  * how often the two say the same and never of how right one is.
  */
-import { STANCES } from '../../src/shared/commentNumbers.js';
+import { STANCE_SURE_FROM, STANCES } from '../../src/shared/commentNumbers.js';
 import type { CommentMeasurement, Agreement } from '../../src/shared/commentReliability.js';
 import { keyOf } from './input.js';
 import type { Reference } from './reference.js';
@@ -125,17 +125,14 @@ function sides(pairs: Pair[]) {
 
 const CONFIDENCE_LIMITS = [0, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
 
-/** Under this confidence the app calls a stance "unsure" (#121's constant takes this one's place). */
-const UNSURE_BELOW = 0.6;
-
 /** The share of the sides and of the other stances that the app's limit leaves unsure. */
 function whatTheLimitDoes(stored: Stored): string {
   const answered = stored.comments.filter((c) => pairOf(stored, c, 'stance'));
   const of = (side: boolean) => answered.filter((c) => takesSide(stored.jev[keyOf(c)]!.stance!) === side);
-  const unsure = (list: Comment[]) => list.filter((c) => (stored.jev[keyOf(c)]!.confidence ?? 0) < UNSURE_BELOW).length;
+  const unsure = (list: Comment[]) => list.filter((c) => (stored.jev[keyOf(c)]!.confidence ?? 0) < STANCE_SURE_FROM).length;
   const sides = of(true);
   const others = of(false);
-  const said = `Under ${UNSURE_BELOW}, where the app says “unsure”, are ${unsure(sides)} of the ${sides.length} comments where Jev takes a side, and ${unsure(others)} of the ${others.length} others.`;
+  const said = `Under ${STANCE_SURE_FROM}, where the app says “unsure”, are ${unsure(sides)} of the ${sides.length} comments where Jev takes a side, and ${unsure(others)} of the ${others.length} others.`;
   const more = unsure(sides) * others.length > unsure(others) * sides.length;
   return more ? `${said} So there are probably more for and against than a page shows as sure.` : said;
 }

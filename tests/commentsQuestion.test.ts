@@ -136,6 +136,11 @@ describe('the requests about the comments of a post', () => {
     expect(said[3]).toMatch(/Comment c3 answers another comment that is missing here/);
   });
 
+  it('say of an answered comment of nothing but spaces that it has no words', () => {
+    const [request] = commentRequests(thread([comment(1, { text: ' \n', sender: 'bot' }), comment(2, { replyTo: 1 })]), limits);
+    expect(stateOf(request!).context).toEqual([{ id: 'x0', text: expect.stringContaining('no words') }]);
+  });
+
   it('ask only for hostility under a post without text, and say that it has none', () => {
     const [request] = commentRequests(thread([comment(1)], ''), limits);
     expect(Object.keys(request!.questions)).toEqual(['hostile_c0']);

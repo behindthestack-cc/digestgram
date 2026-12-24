@@ -48,7 +48,7 @@ export function JudgeCard({ set, onAsked }: { set: CommentSetView; onAsked: () =
           <Button size="sm" className="mt-1.5 !whitespace-normal text-left" onClick={() => void ask()} loading={busy}>
             Ask Jev about the {formatNumber(waiting)} {waiting === 1 ? 'comment' : 'comments'} without an answer
           </Button>
-          {cost ? <p className="mt-1">It costs {costWords(cost.costUsd)}, a rough figure.</p> : null}
+          {cost ? <p className="mt-1">{cost.costUsd === null ? 'What it costs can’t be said now; the job shows it.' : `It costs ${costWords(cost.costUsd)}, a rough figure.`}</p> : null}
         </>
       )}
       {error ? <p className="text-bad">{error}</p> : null}

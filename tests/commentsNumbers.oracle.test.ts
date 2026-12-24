@@ -10,7 +10,8 @@ import { fakeGateway } from './helpers/fakeGateway.js';
 /**
  * The numbers of every post against a slow, plain count from the stored comments and answers, for
  * made-up sets with every mix: each stance, unrelated, comments without text, those of the channel,
- * of an anonymous admin and of a bot, posts without text and requests that failed.
+ * of an anonymous admin and of a bot, posts without text, requests that failed and stances that Jev
+ * wasn't sure of.
  */
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
@@ -19,6 +20,8 @@ let setId: string;
 let set: CommentSetView;
 
 const HOSTILE_FROM = 0.6;
+/** What the app has to use, said again here. */
+const SURE_FROM = 0.6;
 
 function random(seed: number) {
   return () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
@@ -37,15 +40,22 @@ beforeAll(async () => {
       text:
         next() < 0.08
           ? ''
-          : `${next() < unrelated ? '' : pick(['[support]', '[oppose]', '[mixed]'])} ${next() < 0.25 ? '[hateful]' : ''} ${pick(['ok', 'слово', 'سلام'])}`,
+          : `${next() < unrelated ? '' : pick(['[support]', '[oppose]', '[mixed]'])} ${next() < 0.25 ? '[hateful]' : ''} ${next() < 0.15 ? '[unsure]' : ''} ${pick(['ok', 'слово', 'سلام'])}`,
       replyTo: null,
     }));
-    return { msgId: i + 1, comments: size, text: i % 5 === 3 ? '' : `Post ${i + 1}`, thread: { size, comments: comments as never } };
+    return { msgId: i + 1, comments: size, text: i % 5 === 4 ? '' : `Post ${i + 1}`, thread: { size, comments: comments as never } };
   });
   const { selectionId } = await seedSelection(t.fake, [{ username: 'harbour', tgId: '100', posts }]);
   gateway.fail = (n) => (n % 7 === 3 ? 400 : null);
   // Some answers are nonsense, so that one question of a comment has an answer and the other none.
-  gateway.answer = (answers) => Object.fromEntries(Object.entries(answers).map(([name, a]) => [name, next() < 0.03 ? { type: 'refusal' } : a]));
+  // And some come without a confidence, or with nothing that says how sure Jev was.
+  const odd = (a: any) => {
+    const dice = next();
+    if (dice < 0.03) return { type: 'refusal' };
+    if (dice < 0.1) return { ...a, confidence: undefined };
+    return dice < 0.13 ? { ...a, confidence: undefined, probabilities: undefined } : a;
+  };
+  gateway.answer = (answers) => Object.fromEntries(Object.entries(answers).map(([name, a]) => [name, odd(a)]));
   ({ setId, set } = await t.fetchComments(selectionId));
 }, 60_000);
 afterAll(async () => {
@@ -58,6 +68,7 @@ interface Plain {
   asked: boolean;
   judged: boolean;
   without: boolean;
+  /** 'unsure' where Jev wasn't sure enough. */
   stance: string | null;
   hostile: boolean | null;
 }
@@ -76,7 +87,9 @@ function plainly(postId: number): { comments: Plain[]; stored: number; postHasTe
           .get(setId, postId, c.msg_id!, question);
         return row?.answer ? JSON.parse(String(row.answer)) : null;
       };
-      const stance = asked && postHasText ? (answer('stance')?.choice ?? null) : null;
+      const said = asked && postHasText ? answer('stance') : null;
+      const sure = said && (said.confidence !== undefined ? said.confidence : said.probabilities ? said.probabilities[said.choice] : 0);
+      const stance = said && (sure >= SURE_FROM ? said.choice : 'unsure');
       const noul = asked ? (answer('hostile')?.noul ?? null) : null;
       return {
         msgId: Number(c.msg_id),
@@ -96,6 +109,7 @@ function plainly(postId: number): { comments: Plain[]; stored: number; postHasTe
 describe('the numbers of each post', () => {
   it('are those counted from the stored answers', () => {
     let failed = 0;
+    let unsure = 0;
     for (const post of set.posts) {
       const { comments, stored } = plainly(post.postId);
       const count = (test: (c: Plain) => boolean) => comments.filter(test).length;
@@ -106,6 +120,7 @@ describe('the numbers of each post', () => {
         oppose: count((c) => c.stance === 'oppose'),
         mixed: count((c) => c.stance === 'mixed'),
         unrelated: count((c) => c.stance === 'unrelated'),
+        unsure: count((c) => c.stance === 'unsure'),
         hostile: count((c) => c.hostile === true),
         hostileOf: count((c) => c.hostile !== null),
         without: count((c) => c.without),
@@ -115,26 +130,28 @@ describe('the numbers of each post', () => {
       expect(noText + channel + admin + bot).toBe(count((c) => !c.asked));
       expect(judged + without).toBeGreaterThanOrEqual(count((c) => c.asked));
       failed += without;
+      unsure += post.reaction.unsure;
     }
     expect(failed).toBeGreaterThan(0);
+    expect(unsure).toBeGreaterThan(0);
   });
 
   it('show percentages from 20 comments of their own denominator on, and shares that add up to 100', () => {
     const kinds = new Set<string>();
     for (const post of set.posts) {
       const { comments } = plainly(post.postId);
-      const relating = comments.filter((c) => c.stance && c.stance !== 'unrelated').length;
+      const stanceOf = comments.filter((c) => c.stance).length;
       const hostileOf = comments.filter((c) => c.hostile !== null).length;
       const parts = reactionParts(post.reaction);
-      const stances = parts.filter((p) => ['support', 'oppose', 'mixed'].includes(p.key));
-      for (const p of stances) expect(p.percent !== null, `post ${post.msgId} ${p.key}`).toBe(relating >= MIN_FOR_SHARE);
-      if (relating >= MIN_FOR_SHARE) expect(stances.reduce((n, p) => n + p.percent!, 0)).toBe(100);
+      const stances = parts.filter((p) => p.key !== 'hostile');
+      for (const p of stances) expect(p.percent !== null, `post ${post.msgId} ${p.key}`).toBe(stanceOf >= MIN_FOR_SHARE);
+      if (stanceOf >= MIN_FOR_SHARE) expect(stances.reduce((n, p) => n + p.percent!, 0)).toBe(100);
       const hostile = parts.find((p) => p.key === 'hostile');
       if (hostile) expect(hostile.percent !== null).toBe(hostileOf >= MIN_FOR_SHARE);
-      kinds.add(`${relating >= MIN_FOR_SHARE} ${hostileOf >= MIN_FOR_SHARE}`);
+      kinds.add(`${stanceOf >= MIN_FOR_SHARE} ${hostileOf >= MIN_FOR_SHARE}`);
     }
-    // Posts with counts only, with percentages only, and with one of each.
-    expect(kinds).toEqual(new Set(['false false', 'false true', 'true true']));
+    // Posts with counts only, with percentages only, and (without text) with one for the hostile ones alone.
+    for (const kind of ['false false', 'false true', 'true true']) expect(kinds).toContain(kind);
   });
 
   it('show behind each number as many comments as it says', async () => {
@@ -145,6 +162,7 @@ describe('the numbers of each post', () => {
         oppose: (c) => c.stance === 'oppose',
         mixed: (c) => c.stance === 'mixed',
         unrelated: (c) => c.stance === 'unrelated',
+        unsure: (c) => c.stance === 'unsure',
         hostile: (c) => c.hostile === true,
         without: (c) => c.without,
       };

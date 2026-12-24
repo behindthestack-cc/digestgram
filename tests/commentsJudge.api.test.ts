@@ -59,7 +59,7 @@ describe('a fetch with a key', () => {
     expect(run.stats.cost.totalUsd).toBeGreaterThan(0);
     expect(gateway.asked).toHaveLength(1);
     expect(set.status).toBe('finished');
-    expect(set.posts[0].reaction).toMatchObject({ comments: 7, judged: 4, support: 1, oppose: 2, unrelated: 1, hostile: 1, hostileOf: 4, noText: 1, channel: 1, bot: 1, without: 0, open: 0 });
+    expect(set.posts[0].reaction).toMatchObject({ comments: 7, judged: 4, support: 1, oppose: 2, unrelated: 1, unsure: 0, hostile: 1, hostileOf: 4, noText: 1, channel: 1, bot: 1, without: 0, open: 0 });
     const comments = await commentsOf(setId, postId(`harbour${next}/1`));
     expect(comments.map((c) => [c.text, c.standing, c.stance, c.hostile])).toEqual([
       ['Subscribe', 'bot', null, null],
@@ -89,6 +89,17 @@ describe('a fetch with a key', () => {
     expect(await shown('unrelated')).toEqual(['d [hateful]']);
     expect(await shown('mixed')).toEqual([]);
     expect((await t.json('GET', `/api/comments/${setId}/posts/1?show=everything`)).status).toBe(400);
+  });
+
+  it('says of a stance that Jev wasn’t sure of only that, and what it leaned to; the set keeps the limit', async () => {
+    const texts = ['[oppose] a', '[oppose] [unsure] b [hateful]'];
+    const { selectionId, postId } = await selection([{ msgId: 1, comments: 2, thread: thread(texts.map((x) => person(x))) }]);
+    const { set, setId } = await t.fetchComments(selectionId);
+    expect(set.settings.sureFrom).toBe(0.6);
+    expect(set.posts[0].reaction).toMatchObject({ judged: 2, oppose: 1, unsure: 1, hostile: 1, hostileOf: 2, without: 0 });
+    const shown = await commentsOf(setId, postId(`harbour${next}/1`), '?show=unsure');
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({ text: texts[1], stance: 'unsure', leaned: 'oppose', hostile: true, probabilities: { stance: { oppose: 0.4 } } });
   });
 
   it('asks only for hostility under a post without text', async () => {
@@ -125,6 +136,37 @@ describe('a fetch with a key', () => {
     expect(after.judgedBy).toEqual({ id: again.body.runId, status: 'done', error: null });
     // Nothing is left to ask.
     expect((await t.json('POST', `/api/comments/${setId}/judgement`)).status).toBe(400);
+  });
+
+  it('is asked once when it is asked for twice at the same time', async () => {
+    delete process.env.OPENROUTER_API_KEY;
+    const { selectionId } = await selection([{ msgId: 1, comments: 1, thread: thread([person('one')]) }]);
+    const { setId } = await t.fetchComments(selectionId);
+    process.env.OPENROUTER_API_KEY = KEY;
+    const both = await Promise.all([1, 2].map(() => t.json('POST', `/api/comments/${setId}/judgement`)));
+    expect(both.map((r) => r.status).sort()).toEqual([202, 400]);
+    await t.ended(both.find((r) => r.status === 202)!.body.runId);
+    expect(gateway.asked).toHaveLength(1);
+  });
+
+  it('keeps the answers when the server stops while Jev is asked, and asks only for the rest', async () => {
+    const { selectionId } = await selection([
+      { msgId: 1, comments: 1, thread: thread([person('one')]) },
+      { msgId: 2, comments: 1, thread: thread([person('two')]) },
+    ]);
+    gateway.fail = (_n, request) => (request.body.includes('two') ? 400 : null);
+    const { run, setId } = await t.fetchComments(selectionId);
+    // What a server that was killed leaves behind: a run that says it is running.
+    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    const { getDb } = await import('../src/server/sqlite.js');
+    getDb().prepare("UPDATE runs SET status = 'running', phase = 'judge' WHERE id = ?").run(run.id);
+    expect((await t.json('POST', `/api/comments/${setId}/judgement`)).status).toBe(400);
+    failInterruptedRuns();
+    expect(await setOf(setId)).toMatchObject({ status: 'finished', judgedBy: { id: run.id, status: 'failed', error: 'The server stopped during this run.' } });
+    gateway.reset();
+    const again = await t.json('POST', `/api/comments/${setId}/judgement`);
+    await t.ended(again.body.runId);
+    expect(gateway.asked.map((r) => r.state.comments.map((c) => c.text))).toEqual([['two']]);
   });
 
   it('ends as failed when no request gets an answer, with the comments kept', async () => {
@@ -197,6 +239,23 @@ describe('a fetch without a key or with Jev off', () => {
     expect(await cost({})).toMatchObject({ comments: 145, requests: 6, blocked: null });
     expect(await cost({ total: 40 })).toMatchObject({ comments: 40, requests: 2 });
     expect((await cost({})).costUsd).toBeGreaterThan((await cost({ total: 40 })).costUsd);
+  });
+});
+
+describe('the rough cost before a fetch', () => {
+  const POST = { en: 'The ferry runs again from Monday, and the town pays for it. ', fa: 'کشتی از دوشنبه دوباره کار می‌کند و شهر هزینه آن را می‌پردازد. ' };
+  const COMMENT = { en: 'I took it for years and nobody ever asked us what we need, so let us see. ', fa: 'سال‌ها با آن می‌رفتم و هیچ‌کس از ما نپرسید که چه می‌خواهیم، پس ببینیم. ' };
+  it.each([['en', 3], ['en', 70], ['fa', 3], ['fa', 70]] as const)('is near what the requests take, for %s and %i comments', async (lang, size) => {
+    const comments = Array.from({ length: size }, (_, i) => person(COMMENT[lang].repeat(1 + (i % 2)), i % 5 === 0 ? {} : { replyTo: i - 1 }));
+    const { selectionId } = await selection([{ msgId: 1, text: POST[lang].repeat(30), comments: size, thread: thread(comments) }]);
+    const before = await t.json('POST', `/api/selections/${selectionId}/comments/cost`);
+    delete process.env.OPENROUTER_API_KEY;
+    const { setId } = await t.fetchComments(selectionId);
+    process.env.OPENROUTER_API_KEY = KEY;
+    const real = await t.json('GET', `/api/comments/${setId}/judgement`);
+    expect(real.body.comments).toBe(size);
+    expect(before.body.costUsd / real.body.costUsd).toBeGreaterThan(0.8);
+    expect(before.body.costUsd / real.body.costUsd).toBeLessThan(1.25);
   });
 });
 
