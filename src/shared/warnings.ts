@@ -6,7 +6,10 @@ export const LIMITS = {
   /** Under this share of the posts read, or under `keptFew` posts, a selection keeps almost nothing. */
   keptShareFew: 0.01,
   keptFew: 10,
-  /** Over this share of the posts read, it keeps almost everything. */
+  /**
+   * Over this share of the posts read, it keeps almost everything. The lower thresholds of 0.6.0
+   * don't bring a selection near it: measured, they kept 34 to 41 of 100 posts that Jev judged.
+   */
   keptShareMany: 0.6,
   /**
    * Over this share of the posts that got past the prefilter, many are without an answer. Below it
