@@ -10,6 +10,7 @@ manual steps.
 
 ### Added
 
+- A **scope check** on the form of a question: before you ask, Jev is asked about random samples of the selected and the left-out posts, and the app says how many posts that matter the selection has and how many it left out ([#145](https://github.com/behindthestack-cc/digestgram/issues/145)).
 - A day in a finding that doesn't fit its post is marked, also in analyses made before, and doesn't reach a written answer ([#150](https://github.com/behindthestack-cc/digestgram/issues/150)).
 
 ## [0.6.0] - 2026-12-24

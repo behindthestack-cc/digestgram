@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { conversionTo2 } from './conversionTo2.js';
 import { conversionTo3 } from './conversionTo3.js';
 import { conversionComments } from './conversionComments.js';
+import { conversionScopeCheck } from './conversionScopeCheck.js';
 import { snapshots } from './convertedSnapshots.js';
 
 /**
@@ -568,6 +569,8 @@ export const conversions: Conversion[] = [
   conversionTo3,
   // What spec #69 adds: the comments.
   conversionComments,
+  // What spec #68 adds: the scope check.
+  conversionScopeCheck,
 ];
 
 /** The tables of version 0. Frozen: later shapes are made by conversions. */

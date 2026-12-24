@@ -140,6 +140,7 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
         </div>
       ) : null}
       {list.trials ? <p>{list.trials === 1 ? '1 trial of a question is' : `${formatNumber(list.trials)} trials of questions are`} deleted too.</p> : null}
+      {list.scopeChecks ? <p>{list.scopeChecks === 1 ? '1 scope check is' : `${formatNumber(list.scopeChecks)} scope checks are`} deleted too.</p> : null}
       <BuiltOn items={list.builtOn} />
       {list.kind === 'project' ? (
         <p className="text-muted">

@@ -1,0 +1,93 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { ScopeCheckCard } from '../src/client/scopeCheck/ScopeCheckCard.js';
+import { ScopeCheckDetails } from '../src/client/scopeCheck/ScopeCheckPage.js';
+import { StartButton } from '../src/client/scopeCheck/ScopeCheckSection.js';
+import type { ScopeCheckView, ScopeMeasurement, ScopeResult } from '../src/shared/scopeCheck.js';
+
+/** The pages of a scope check (#145). */
+
+const group = (posts: number, asked: number, matching: number, low: number, high: number) => ({ posts, asked, answered: asked, matching, refused: 0, point: (posts * matching) / asked, low, high });
+
+function view(results: ScopeResult[], extra: Partial<ScopeCheckView> = {}, m: Partial<ScopeMeasurement> = {}): ScopeCheckView {
+  return {
+    id: 'chk_1', runId: 'run_1', selectionId: 'sel_1', status: 'done', error: null, question: 'Who speaks about the wall?', columns: [],
+    postQuestion: 'Would this post help to answer the question “Who speaks about the wall?”?', ownQuestion: false, seed: 7, model: 'jev-x', wording: 1,
+    limits: { fitsShare: 0.8, mayMissShare: 0.5, tooLittle: 20 }, costUsd: 0.012, createdAt: '2026-12-24T10:00:00Z',
+    notSampled: { total: 12, nearDuplicates: 8, noText: 1, other: 3 }, smaller: false, asked: 1200, answered: 1200, larger: null,
+    measurement: { state: 'measured', selected: group(360, 300, 180, 200, 230), leftOut: group(5000, 1200, 50, 160, 260), share: { low: 0.44, high: 0.59, point: 0.5 }, results, ...m },
+    ...extra,
+  };
+}
+
+const card = (check: ScopeCheckView, matches = true) => renderToStaticMarkup(<ScopeCheckCard check={check} matches={matches} cancelling={false} onCancel={() => {}} />);
+const details = (check: ScopeCheckView) =>
+  renderToStaticMarkup(<ScopeCheckDetails check={check} busy={false} error={null} cancelling={false} onStart={() => {}} onCancel={() => {}} posts={false} />);
+
+describe('the card on the form', () => {
+  it.each([
+    ['fits', 'The question fits this selection.'],
+    ['may_miss', 'may miss some posts that matter'],
+    ['other', 'made for something else'],
+    ['too_little', 'The collection has too little on this'],
+  ] as const)('says %s in one sentence, with one sentence of numbers and a link', (result, words) => {
+    const html = card(view([result]));
+    expect(html).toContain(words);
+    expect(html).toContain('posts that matter were left out');
+    expect(html).toContain('href="#/scope-check/chk_1"');
+  });
+
+  it('leads with the range when it does not know', () => {
+    const html = card(view(['may_miss', 'other']));
+    expect(html).toContain('Between 44% and 59% of the posts that matter are in the selection. So either');
+  });
+
+  it('says one line while it runs, a note when it failed, and when the question changed', () => {
+    expect(card(view(['fits'], { status: 'running', answered: 40 }))).toContain('40 of 1,200 posts answered');
+    expect(card(view([], { status: 'failed', error: 'Jev couldn’t be asked.' }))).toContain('The check failed: Jev couldn’t be asked.');
+    expect(card(view(['fits']), false)).toContain('The last check was of an earlier question.');
+    expect(card(view(['fits']), false)).not.toContain('fits');
+    expect(card(view([], { status: 'running' }), false)).toContain('Checking your earlier question');
+  });
+
+  it('says so when each post was asked a sentence of the user’s own', () => {
+    const own = 'Is this post about the sea?';
+    expect(card(view(['fits'], { ownQuestion: true, postQuestion: own }))).toContain(`a sentence you wrote: <bdi>${own}</bdi>`);
+    expect(card(view(['fits']))).not.toContain('a sentence you wrote');
+  });
+
+  it('promises a larger sample only where one is offered', () => {
+    expect(card(view(['fits', 'may_miss'], { larger: { selected: 360, leftOut: 3000, all: false, costUsd: 0.06 } }))).toContain('and a larger sample');
+    expect(card(view([], {}, { state: 'not_measured', share: null }))).not.toContain('larger sample');
+  });
+});
+
+describe('the button', () => {
+  it('names the cost before anything is asked', () => {
+    const html = renderToStaticMarkup(<StartButton estimate={{ costUsd: 0.012 } as never} again={false} busy={false} onStart={() => {}} />);
+    expect(html).toContain('Check whether this question fits the selection · about $0.01');
+  });
+});
+
+describe('the details page', () => {
+  it('gives no estimate for a check that was not measured', () => {
+    expect(details(view([], {}, { state: 'not_measured', share: null }))).not.toContain('Posts that matter');
+  });
+
+  it('shows both groups, what was not sampled, the range once, the question and the larger sample with its cost', () => {
+    const html = details(view(['may_miss', 'other'], { larger: { selected: 360, leftOut: 3000, all: false, costUsd: 0.06 } }));
+    for (const words of ['Selected posts', 'Left-out posts', '8 near-duplicates', '1 post without text', 'about 9 of 10 checks', 'Ask 360 selected and 3,000 left-out posts', 'Seed 7']) {
+      expect(html).toContain(words);
+    }
+    expect(html.match(/about 9 of 10 checks/g)).toHaveLength(1);
+    expect(html).not.toMatch(/hypergeometric|confidence interval/i);
+  });
+
+  it('says when only asking all would tell, and when the samples were smaller', () => {
+    const html = details(view(['fits', 'may_miss'], { smaller: true, larger: { selected: 360, leftOut: 5000, all: true, costUsd: null } }));
+    expect(html).toContain('Only asking every left-out post would tell');
+    expect(html).toContain('cost unknown');
+    expect(html).toContain('The samples are smaller than usual');
+  });
+});

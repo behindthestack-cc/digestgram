@@ -1,0 +1,85 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type { Conversion } from './conversions.js';
+
+/**
+ * The conversion of spec #68, the scope check. Its number is its place in the list of
+ * `conversions.ts`.
+ *
+ * **Open until the release that has it is out, frozen afterwards.** Until then a later ticket of the
+ * spec changes this file and makes no conversion of its own.
+ *
+ * It adds the scope checks with the posts they asked, and lets a run be a scope check. No old row
+ * changes.
+ */
+
+const NEW_TABLES = `
+  -- A scope check of a selection. post_question was asked about every post; made_question is the one
+  -- code made of question and columns (the user can change the sentence). pair_key names the
+  -- selection's question for the posts with model and wording: a finished check of it is given back.
+  -- groups_json: the posts of each group when it started. result_json: the result with the numbers it
+  -- rests on, written when it is done; a finished check doesn't change.
+  CREATE TABLE scope_checks (
+    id TEXT PRIMARY KEY,
+    selection_id TEXT NOT NULL REFERENCES selections(id) ON DELETE CASCADE,
+    run_id TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed', 'cancelled')),
+    question TEXT NOT NULL,
+    columns_json TEXT NOT NULL,
+    made_question TEXT NOT NULL,
+    post_question TEXT NOT NULL,
+    pair_key TEXT NOT NULL,
+    seed INTEGER NOT NULL,
+    selected_size INTEGER NOT NULL,
+    left_out_size INTEGER NOT NULL,
+    smaller INTEGER NOT NULL CHECK (smaller IN (0, 1)),
+    model TEXT NOT NULL,
+    wording INTEGER NOT NULL,
+    limits_json TEXT NOT NULL,
+    groups_json TEXT NOT NULL,
+    result_json TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX scope_checks_selection_idx ON scope_checks(selection_id, created_at);
+  -- Two starts at once for the same pair give one check.
+  CREATE UNIQUE INDEX scope_checks_running_idx ON scope_checks(selection_id, pair_key) WHERE status = 'running';
+
+  -- A post a check asked. place: where it stands in the draw of its group, from 0; NULL for a post
+  -- that was asked for another reason than the sample. probability: Jev's "yes", NULL while it isn't
+  -- there; failure then says why none came.
+  CREATE TABLE scope_check_posts (
+    check_id TEXT NOT NULL REFERENCES scope_checks(id) ON DELETE CASCADE,
+    post_id INTEGER NOT NULL REFERENCES collection_posts(id) ON DELETE CASCADE,
+    stratum TEXT NOT NULL CHECK (stratum IN ('selected', 'left_out', 'not_sampled')),
+    place INTEGER,
+    probability REAL,
+    failure TEXT,
+    PRIMARY KEY (check_id, post_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX scope_check_posts_post_idx ON scope_check_posts(post_id);
+`;
+
+/** `runs` again with the same rows and a CHECK that also lets a run be a scope check. SQLite can't change a CHECK. */
+function remakeRuns(d: DatabaseSync): void {
+  const of = (type: string) =>
+    d.prepare("SELECT sql FROM sqlite_schema WHERE tbl_name = 'runs' AND type = ? AND sql IS NOT NULL").all(type).map((r) => r.sql as string);
+  const [table] = of('table');
+  const indexes = of('index');
+  const made = table!.replace(/^CREATE TABLE "?runs"?/, 'CREATE TABLE runs_remade').replace(/kind IN \(([^)]*)\)/, "kind IN ($1, 'scope_check')");
+  if (!made.includes("'scope_check')") || !made.startsWith('CREATE TABLE runs_remade')) throw new Error('the table of the runs is not as expected');
+  d.exec(made);
+  const columns = d.prepare("SELECT name FROM pragma_table_info('runs')").all().map((c) => c.name as string).join(', ');
+  d.exec(`INSERT INTO runs_remade (rowid, ${columns}) SELECT rowid, ${columns} FROM runs`);
+  const differing = (one: string, other: string) =>
+    d.prepare(`SELECT 1 FROM (SELECT rowid, ${columns} FROM ${one} EXCEPT SELECT rowid, ${columns} FROM ${other}) LIMIT 1`).get();
+  if (differing('runs', 'runs_remade') || differing('runs_remade', 'runs')) throw new Error('the converted data is not the data that was there (runs)');
+  d.exec('DROP TABLE runs');
+  d.exec('ALTER TABLE runs_remade RENAME TO runs');
+  for (const index of indexes) d.exec(index);
+}
+
+export const conversionScopeCheck: Conversion = {
+  apply(d) {
+    remakeRuns(d);
+    d.exec(NEW_TABLES);
+  },
+};

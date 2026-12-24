@@ -7,6 +7,7 @@ import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { noteReadEnded } from './collections.js';
 import { allJudged, close, inTransaction, mustStillExist } from './parts.js';
 import { createSelection } from './selections.js';
+import { checkEnded } from './scopeChecks.js';
 
 /**
  * The run's walk is done: its collection is finished, and so is its selection when all posts were
@@ -35,7 +36,7 @@ export const WALK_SELECTION = "json_extract(stats_json, '$.walkTopic.selectionId
  * one it points at, or the walk's where it has a walk topic of its own.
  */
 export const madeBy = (id: string): string =>
-  `kind NOT IN ('digest', 'question', 'trial', 'comments') AND (selection_id = ${id} OR ${WALK_SELECTION} = ${id})`;
+  `kind NOT IN ('digest', 'question', 'trial', 'comments', 'scope_check') AND (selection_id = ${id} OR ${WALK_SELECTION} = ${id})`;
 
 /** The name of the selection that holds a walk's own answers, beside the one made with the criteria. */
 export const WALK_SELECTION_NAME = 'Walk topic';
@@ -216,6 +217,7 @@ export function updateRun(
       if (kindOfRun(id) === 'walk') close('collection', collectionOfRun(id), 'incomplete');
       close('selection', selectionOfRun(id), 'incomplete');
       close('comment_set', commentSetOfRun(id), 'incomplete');
+      checkEnded(id, patch.status);
     }
   });
 }

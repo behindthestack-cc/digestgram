@@ -346,6 +346,8 @@ export interface WalkTopicStats {
 }
 
 export interface RunStats {
+  /** The scope check that a run of that kind made. */
+  scopeCheckId?: Id;
   funnel: RunFunnel;
   cost: RunCost;
   depthReached: number;
@@ -391,7 +393,7 @@ export interface RunSummary {
   digestId: Id | null;
   createdAt: string;
   /** What the run did: walked and wrote a digest, made a selection, wrote a digest, asked a question, tried one or fetched comments. */
-  kind: 'walk' | 'selection' | 'digest' | 'question' | 'trial' | 'comments';
+  kind: 'walk' | 'selection' | 'digest' | 'question' | 'trial' | 'comments' | 'scope_check';
   /** What the run made. */
   collectionId: Id | null;
   selectionId: Id | null;

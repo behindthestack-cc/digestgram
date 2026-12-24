@@ -24,7 +24,7 @@ export const visible = (what: string, max: number) =>
     .max(max, `${what} has at most ${max.toLocaleString('en-US')} characters.`)
     .refine((s) => SOMETHING_TO_SEE.test(s), `${what} is empty.`);
 
-const column = z
+export const column = z
   .strictObject({
     name: visible('A column’s name', MAX_COLUMN_NAME),
     description: z.string().trim().max(MAX_COLUMN_DESCRIPTION, `A description has at most ${MAX_COLUMN_DESCRIPTION} characters.`).default(''),

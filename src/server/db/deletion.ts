@@ -140,6 +140,7 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
     )
     .all(...ids) as { id: string; question: string; findings: number }[];
   const trials = count(`SELECT count(*) AS n FROM trials WHERE selection_id IN (${marks(ids)})`, ...ids);
+  const scopeChecks = count(`SELECT count(*) AS n FROM scope_checks WHERE selection_id IN (${marks(ids)})`, ...ids);
   return {
     kind,
     id,
@@ -152,6 +153,7 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
     ...(analyses.length > 0 ? { analyses: analyses.map((a) => ({ id: a.id, question: a.question, findings: Number(a.findings) })) } : {}),
     ...(commentSets.length > 0 ? { commentSets: commentSets.map((c) => ({ id: c.id, createdAt: c.created_at, comments: Number(c.comments) })) } : {}),
     ...(trials > 0 ? { trials } : {}),
+    ...(scopeChecks > 0 ? { scopeChecks } : {}),
     otherSelections: others.length,
     posts,
     runs: runs.map((r) => ({ id: r.id, kind: r.kind, createdAt: r.created_at })),
