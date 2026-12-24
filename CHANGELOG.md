@@ -8,6 +8,8 @@ manual steps.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
 Spec: [#65](https://github.com/behindthestack-cc/digestgram/issues/65), collections, selections and analyses.
 
 **The first start converts your database.** It saves a backup next to it first, and you don't need to do anything. Older versions can't open the database afterwards. The way back is the backup; "Going back to 0.3.1" in the README has the steps, which delete nothing. No manual step is needed, so this isn't a breaking change.
@@ -83,7 +85,8 @@ Spec: [#32](https://github.com/behindthestack-cc/digestgram/issues/32), semantic
 
 Initial prototype.
 
-[Unreleased]: https://github.com/behindthestack-cc/digestgram/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/behindthestack-cc/digestgram/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/behindthestack-cc/digestgram/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.1.0...v0.2.0
