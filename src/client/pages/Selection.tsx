@@ -124,6 +124,8 @@ export function SelectionView({
         ) : null}
       </header>
 
+      {s.status === 'finished' ? <CommentSetsCard selectionId={s.id} /> : null}
+
       {!made ? (
         <Callout tone="accent" title="This selection is still being made">
           The numbers are those of the moment you opened this page. A post that waits for its turn counts as without an answer until it is judged.
@@ -159,7 +161,6 @@ export function SelectionView({
         </Card>
       ) : null}
       <Questions of="selections" id={s.id} />
-      {s.status === 'finished' ? <CommentSetsCard selectionId={s.id} /> : null}
       {found ? <FromFindingsCard from={found} /> : <SelectionFacts snapshot={s.snapshot} />}
       <Card>
         <CardHeader title="About this selection" />

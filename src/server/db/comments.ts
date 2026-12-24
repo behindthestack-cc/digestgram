@@ -23,6 +23,7 @@ import { insertQuestions, questionsOfSet, rememberQuestions } from './commentQue
 import type { Id, RunStats } from '../../shared/types.js';
 import type { FetchedComment } from '../comments/port.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
+import { accountsOfSet } from './commentAccounts.js';
 import { close, inTransaction, mustBeBeingMade, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
 import { stageOf } from './postPages.js';
@@ -296,6 +297,7 @@ export function commentSetView(setId: Id): (Omit<CommentSetView, 'reliability'> 
   const viewOf = (r: Row | undefined): SetRun | null =>
     r ? { id: r.id as string, status: r.status as SetRun['status'], error: (r.error as string | null) ?? null } : null;
   const judged = judgedComments(setId);
+  const accounts = accountsOfSet(setId);
   const questions = questionsOfSet(setId);
   const rows = db
     .prepare(
@@ -316,6 +318,7 @@ export function commentSetView(setId: Id): (Omit<CommentSetView, 'reliability'> 
     return {
       postId: Number(r.post_id),
       msgId: Number(r.msg_id),
+      channelId: r.channel_tg_id as string,
       channelTitle: (r.title as string | null) ?? '',
       username,
       date: Number(r.date),
@@ -328,6 +331,7 @@ export function commentSetView(setId: Id): (Omit<CommentSetView, 'reliability'> 
       whole: Boolean(r.whole),
       pool: r.pool === null ? null : Number(r.pool),
       reaction: reactionOf(chosen, rulesOf(summary.settings, r.text as string)),
+      fewAccounts: accounts.posts.get(Number(r.post_id)) ?? null,
       own: questions.map((q) => ownTally(chosen, q.id, q.values.map((v) => v.key), summary.settings.yesFrom ?? YES_FROM)),
       waiting: waitingAmong(chosen, hasText(r.text as string), questions),
     };
@@ -340,6 +344,7 @@ export function commentSetView(setId: Id): (Omit<CommentSetView, 'reliability'> 
     run: viewOf(runs.find((r) => r.id === summary.runId)),
     judgedBy: viewOf(runs.filter((r) => json<Partial<RunStats>>(r.stats_json, {}).judging).at(-1)),
     posts,
+    fewAccounts: accounts.set,
     questions,
     extraRequests: Number(set.extra_requests),
     exist: posts.reduce((sum, p) => sum + (p.total ?? 0), 0),
@@ -349,7 +354,7 @@ export function commentSetView(setId: Id): (Omit<CommentSetView, 'reliability'> 
 }
 
 /** How the comments under a post are counted: by the limits its set was fetched with. */
-const rulesOf = ({ hostileFrom, sureFrom }: CommentSettings, postText: string): CountingRules => ({ postHasText: hasText(postText), hostileFrom, sureFrom });
+export const rulesOf = ({ hostileFrom, sureFrom }: CommentSettings, postText: string): CountingRules => ({ postHasText: hasText(postText), hostileFrom, sureFrom });
 
 function answersOf(
   c: StoredComment,
