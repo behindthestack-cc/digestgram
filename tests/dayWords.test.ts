@@ -33,7 +33,7 @@ describe.each([
     names.split(';').forEach((name, i) => {
       if (!name) return;
       expect(daysIn(`x 7 ${name} y`).map((d) => d.readings), name).toEqual([[{ calendar, month: i + 1, day: 7 }]]);
-      expect(readPhrase(`۷ ${name}`)?.said?.readings, name).toEqual([{ calendar, month: i + 1, day: 7 }]);
+      expect(readPhrase(`۷ ${name}`)?.said[0]?.readings, name).toEqual([{ calendar, month: i + 1, day: 7 }]);
     });
   });
 });
@@ -66,7 +66,17 @@ describe('what a phrase says', () => {
   );
 
   it('keeps the year and the weekday', () => {
-    expect(readPhrase('پنجشنبه ۴ دی ۱۴۰۵')).toMatchObject({ weekday: 4, said: { year: 1405 } });
-    expect(readPhrase('on Friday, the 25th of December, 2026')).toMatchObject({ weekday: 5, said: { year: 2026 } });
+    expect(readPhrase('پنجشنبه ۴ دی ۱۴۰۵')).toMatchObject({ weekday: 4, said: [{ year: 1405 }] });
+    expect(readPhrase('on Friday, the 25th of December, 2026')).toMatchObject({ weekday: 5, said: [{ year: 2026 }] });
+  });
+});
+
+describe('the days of a long text', () => {
+  it('are found where they stand, with the words around them', () => {
+    const text = `${'word '.repeat(100)}on Friday, 25 December 2026, ${'more '.repeat(100)}and 5 January.`;
+    const [first, second] = daysIn(text);
+    expect(text.slice(first!.start, first!.end)).toBe('Friday, 25 December 2026');
+    expect(first).toMatchObject({ weekday: 5, year: 2026 });
+    expect(text.slice(second!.start, second!.end)).toBe('5 January');
   });
 });

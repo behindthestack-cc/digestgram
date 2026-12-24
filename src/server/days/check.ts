@@ -35,11 +35,15 @@ function inYear({ calendar, month, day }: Reading, year: number): string | null 
 function around(reading: Reading, posted: string): string[] {
   const year = reading.calendar === 'iranian' ? toIranian(posted).year : Number(posted.slice(0, 4));
   const at = dayNumber(posted);
-  // Eight years, for a 29 February: between 2096 and 2104 there is none.
-  const all = Array.from({ length: 19 }, (_, i) => inYear(reading, year - 9 + i)).filter((d): d is string => d !== null);
-  const before = all.filter((d) => dayNumber(d) <= at + EDGE).at(-1);
-  const after = all.find((d) => dayNumber(d) >= at - EDGE);
-  return [...new Set([before, after].filter((d): d is string => d !== undefined))];
+  // Outwards from the post's year, up to eight years away: between 2096 and 2104 there is no 29 February.
+  const nearest = (step: 1 | -1, fits: (day: number) => boolean): string[] => {
+    for (let y = year - step; Math.abs(y - year) <= 9; y += step) {
+      const iso = inYear(reading, y);
+      if (iso !== null && fits(dayNumber(iso))) return [iso];
+    }
+    return [];
+  };
+  return [...new Set([...nearest(-1, (d) => d <= at + EDGE), ...nearest(1, (d) => d >= at - EDGE)])];
 }
 
 const sameDays = (a: Said, b: Said): boolean =>
@@ -60,7 +64,8 @@ function meant(said: Said, of: Checked, posted: string): { days: string[]; year:
   const inQuote = alike(of.quote);
   if (inQuote.length > 0) return inYears(inQuote);
   if (yearsIn(of.quote).length > 0) return null;
-  const elsewhere = inYears(alike(of.text)).days;
+  // Only a year in the post can add a day, and most posts write none.
+  const elsewhere = /\p{Nd}{4}/u.test(of.text) ? inYears(alike(of.text)).days : [];
   return { days: [...new Set([...said.readings.flatMap((r) => around(r, posted)), ...elsewhere])], year: false };
 }
 
@@ -111,6 +116,34 @@ function tied(claimed: string, days: string[]): boolean {
 
 const unbracketed = (bracket: string) => bracket.slice(1, -1).trim();
 
+/** The words of a value's bracket, as the post has them. */
+interface Words {
+  words: string;
+  weekday?: number;
+  said: Said[];
+}
+
+/**
+ * What the bracket says, in the post's own words. A model often writes them translated or in other
+ * digits: then the post's words for the same days stand in their place, and nothing of the bracket's
+ * own, neither a year nor a weekday, is taken for the post's.
+ */
+function postsWords(bracket: string, { quote, text }: Checked): Words | null {
+  const phrase = readPhrase(bracket);
+  if (!phrase) return null;
+  if (text.includes(bracket) || normalise(text).includes(normalise(bracket))) return { words: bracket, weekday: phrase.weekday, said: phrase.said };
+  const found = phrase.said.map((said) => {
+    for (const source of [quote, text]) {
+      const day = daysIn(source).find((d) => !d.unsure && sameDays(d, said));
+      if (day) return { day, words: source.slice(day.start, day.end) };
+    }
+    return null;
+  });
+  const [first] = found;
+  if (!first || found.some((f) => !f)) return null;
+  return { words: first.words, weekday: first.day.weekday, said: found.map((f) => f!.day) };
+}
+
 export function checkDay(of: Checked): Fault | null {
   const claimedDays = fullDays(of.value);
   const claimed = claimedDays[0];
@@ -123,18 +156,22 @@ export function checkDay(of: Checked): Fault | null {
   // A weekday that the model wrote beside the day, with nothing else.
   const outside = bracketsOf(of.value).reduce((v, b) => v.replace(b, ' '), of.value).replace(claimed, ' ');
   const beside = readPhrase(outside);
-  const weekdayBeside = beside && !beside.said ? beside.weekday : undefined;
+  const weekdayBeside = beside?.said.length === 0 ? beside.weekday : undefined;
 
   if (brackets.length === 1) {
-    const words = unbracketed(brackets[0]!);
-    const phrase = readPhrase(words);
     // Words that code doesn't know, or that aren't the post's.
-    if (!phrase || !normalise(of.text).includes(normalise(words))) return null;
-    const weekday = phrase.weekday ?? weekdayBeside;
-    if (!phrase.said) return weekdayFault(claimed, weekday, words);
-    const could = meant(phrase.said, of, posted);
-    if (!could || could.days.length === 0) return null;
-    return could.days.includes(claimed) ? weekdayFault(claimed, weekday, words) : dayFault(claimed, phrase.said, could, words, posted);
+    const bracket = postsWords(unbracketed(brackets[0]!), of);
+    if (!bracket) return null;
+    const { words, said } = bracket;
+    const weekday = bracket.weekday ?? weekdayBeside;
+    if (said.length === 0) return weekdayFault(claimed, weekday, words);
+    const could = said.map((d) => meant(d, of, posted));
+    const [first] = could;
+    if (!first || could.some((c) => !c || c.days.length === 0)) return null;
+    if (could.some((c) => c!.days.includes(claimed))) return weekdayFault(claimed, weekday, words);
+    // Two ways of writing it that don't come to one day are two days: which one isn't known.
+    const days = first.days.filter((d) => could.every((c) => c!.days.includes(d)));
+    return days.length > 0 ? dayFault(claimed, said[0]!, { days, year: could.some((c) => c!.year) }, words, posted) : null;
   }
 
   const said = daysIn(of.quote);
@@ -155,9 +192,9 @@ export function inPostsWords(value: string, words: string): string {
   const [claimed] = fullDays(value);
   const bare = bracketsOf(value).reduce((v, b) => v.replace(b, ' '), value).replace(claimed!, ' ');
   const beside = readPhrase(bare);
-  if (!/[\p{L}\d]/u.test(bare) || (beside && !beside.said)) return words;
+  if (!/[\p{L}\d]/u.test(bare) || beside?.said.length === 0) return words;
   return bracketsOf(value)
-    .filter((b) => unbracketed(b) === words)
+    .filter((b) => readPhrase(unbracketed(b)) !== null)
     .reduce((v, b) => v.replace(b, ''), value)
     .replace(claimed!, words)
     .trim();

@@ -110,6 +110,12 @@ LATIN_IRANIAN.forEach((spellings, i) => {
   for (const name of spellings.split('|')) latinIranian.set(name, { calendar: 'iranian', month: i + 1 });
 });
 const weekdays = new Map<string, number>(WEEKDAYS.flatMap((all, day) => all.split('|').map((name): [string, number] => [keyOf(name), day])));
+/** What a name can begin with, so that most words of a long post are passed over at once. */
+const firstWords = (names: ReadonlyMap<string, unknown>) => new Set([...names.keys()].map((name) => name.split(' ')[0]!));
+const FIRST = new Map<ReadonlyMap<string, unknown>, Set<string>>([
+  [monthNames, firstWords(monthNames)],
+  [weekdays, firstWords(weekdays)],
+]);
 /** The longest name in words. */
 const LONGEST = 3;
 
@@ -137,6 +143,7 @@ interface Found extends Said {
 
 /** A name of at most `LONGEST` words that starts at `i`. */
 function nameAt<T>(tokens: Token[], i: number, names: ReadonlyMap<string, T>): { value: T; to: number } | null {
+  if (!FIRST.get(names)!.has(tokens[i]?.t ?? '')) return null;
   for (let length = Math.min(LONGEST, tokens.length - i); length > 0; length--) {
     const value = names.get(tokens.slice(i, i + length).map((t) => t.t).join(' '));
     if (value !== undefined) return { value, to: i + length };
@@ -274,41 +281,86 @@ function find(text: string, tokens: Token[], at: (t: Token) => [number, number],
     .map((f) => ({ ...f, start: at(tokens[f.from]!)[0], end: at(tokens[f.to - 1]!)[1] }));
 }
 
+/** More than a weekday, a month and a year take on either side of a number. */
+const AROUND = 60;
+
+/** The stretches of a text in which a day can stand: without a digit there is none, and most of a post has none. */
+function nearDigits(text: string): [number, number][] {
+  const pieces: [number, number][] = [];
+  for (const { index, 0: digits } of text.matchAll(/\p{Nd}+/gu)) {
+    let from = Math.max(0, index - AROUND);
+    let to = Math.min(text.length, index + digits.length + AROUND);
+    // A word is never cut.
+    while (from > 0 && !/\s/.test(text[from - 1]!)) from--;
+    while (to < text.length && !/\s/.test(text[to]!)) to++;
+    const last = pieces.at(-1);
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+    else pieces.push([from, to]);
+  }
+  return pieces;
+}
+
+/** A post is asked about once for each of its findings, and its quotes come back too. */
+const read = new Map<string, Said[]>();
+
 /** The days a running text names. */
 export function daysIn(text: string): Said[] {
-  const { tokens, at } = tokensOf(text);
-  return find(text, tokens, at, false);
+  let days = read.get(text);
+  if (!days) {
+    days = nearDigits(text).flatMap(([from, to]) => {
+      const piece = text.slice(from, to);
+      const { tokens, at } = tokensOf(piece);
+      return find(piece, tokens, at, false).map((d) => ({ ...d, start: d.start + from, end: d.end + from }));
+    });
+    if (read.size >= 5_000) read.clear();
+    read.set(text, days);
+  }
+  return days;
 }
 
 export const yearsIn = (text: string): number[] => words(text).filter(isYear).map(Number);
 
 export interface Phrase {
-  said?: Said;
+  /** A phrase may name its day in two calendars. */
+  said: Said[];
   weekday?: number;
 }
 
 /**
- * What a phrase says that should be a day and nothing else, such as the post's words in brackets.
- * Null when it holds anything code doesn't know.
+ * What a phrase says that should be a day and nothing else, such as the post's words in brackets: the
+ * day, also twice over in two calendars, and a weekday. Null when it holds anything code doesn't know.
  */
 export function readPhrase(phrase: string): Phrase | null {
+  let known = phrases.get(phrase);
+  if (known === undefined) {
+    known = phraseOf(phrase);
+    if (phrases.size >= 5_000) phrases.clear();
+    phrases.set(phrase, known);
+  }
+  return known;
+}
+
+const phrases = new Map<string, Phrase | null>();
+
+function phraseOf(phrase: string): Phrase | null {
   const { tokens, at } = tokensOf(phrase);
-  const days = find(phrase, tokens, at, true);
-  if (days.length > 1 || days[0]?.unsure) return null;
-  const said = days[0];
-  let weekday = said?.weekday;
+  const said = find(phrase, tokens, at, true);
+  if (said.some((d) => d.unsure)) return null;
+  const given = new Set(said.flatMap((d) => (d.weekday === undefined ? [] : [d.weekday])));
   for (let i = 0; i < tokens.length; ) {
-    if (said && i === (said as Found).from) {
-      i = (said as Found).to;
+    const inside = said.find((d) => (d as Found).from === i) as Found | undefined;
+    if (inside) {
+      i = inside.to;
       continue;
     }
     const day = nameAt(tokens, i, weekdays);
     if (day) {
-      if ((weekday !== undefined && weekday !== day.value) || NIGHT.has(tokens[i - 1]?.t ?? '')) return null;
-      weekday = day.value;
+      if (NIGHT.has(tokens[i - 1]?.t ?? '')) return null;
+      given.add(day.value);
       i = day.to;
     } else if (FILLERS.has(tokens[i]!.t) || /^[^\p{L}\d]$/u.test(tokens[i]!.t)) i++;
     else return null;
   }
-  return said || weekday !== undefined ? { said, weekday } : null;
+  if (given.size > 1 || (said.length === 0 && given.size === 0)) return null;
+  return { said, weekday: [...given][0] };
 }

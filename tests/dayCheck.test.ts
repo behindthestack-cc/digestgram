@@ -69,6 +69,27 @@ describe('what code can notice', () => {
   });
 });
 
+describe('a bracket that writes the post’s words another way', () => {
+  const post = 'گزارش شده است که حمله در ۲۱ نوامبر (۳۰ آبان) انجام شد.';
+
+  it('is compared by the post’s own words', () => {
+    expect(check('2025-11-21 (21 November / 30 Aban)', post, '2026-12-03T10:00:00Z')).toMatchObject({ rule: 'year', words: '۲۱ نوامبر', expected: ['2026-11-21', '2027-11-21'] });
+    expect(check('2026-11-21 (21 November / 30 Aban)', post, '2026-12-03T10:00:00Z')).toBeNull();
+  });
+
+  it('takes no year from the model', () => {
+    expect(check('2025-11-21 (21 November 2025)', post, '2026-12-03T10:00:00Z')).toMatchObject({ rule: 'year' });
+  });
+
+  it('is not used where the post names no such day', () => {
+    expect(check('2025-11-22 (22 November)', post, '2026-12-03T10:00:00Z')).toBeNull();
+  });
+
+  it('is not used where its two days are not one', () => {
+    expect(check('2025-11-25 (21 November / 2 Azar)', 'در ۲۱ نوامبر و ۲ آذر', '2026-12-03T10:00:00Z')).toBeNull();
+  });
+});
+
 describe('what is right is not marked', () => {
   it.each([
     ['an announced day in the next year', '2027-01-05 (5 January)', 'The vote will be on 5 January.', '2026-12-28'],

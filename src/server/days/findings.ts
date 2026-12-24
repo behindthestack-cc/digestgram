@@ -2,7 +2,7 @@
 
 import { fullDays, hasFullDay, type DayMark } from '../../shared/dayMark.js';
 import type { FieldValue } from '../../shared/questions.js';
-import { checkDay, inPostsWords } from './check.js';
+import { checkDay, inPostsWords, type Checked, type Fault } from './check.js';
 
 interface Of {
   quote: string;
@@ -13,10 +13,27 @@ interface Of {
   date: number | null;
 }
 
+/**
+ * What was found out already, by everything it was found out from: the same table is opened again and
+ * again, and reading posts takes most of the time. Nothing is stored beyond this process.
+ */
+const known = new Map<string, Fault | null>();
+
+function checkOnce(of: Checked): Fault | null {
+  const key = JSON.stringify([of.value, of.date, of.quote, of.text]);
+  let fault = known.get(key);
+  if (fault === undefined) {
+    fault = checkDay(of);
+    if (known.size >= 10_000) known.clear();
+    known.set(key, fault);
+  }
+  return fault;
+}
+
 export function dayMarks(values: FieldValue[], { quote, verified, text, date }: Of): DayMark[] {
   if (text === null || date === null) return [];
   return values.flatMap(({ value }, column) => {
-    const fault = hasFullDay(value) ? checkDay({ value, quote: verified ? quote : '', text, date }) : null;
+    const fault = hasFullDay(value) ? checkOnce({ value, quote: verified ? quote : '', text, date }) : null;
     return fault ? [{ column, ...fault }] : [];
   });
 }
