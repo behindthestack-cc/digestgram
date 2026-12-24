@@ -107,6 +107,19 @@ describe('a reader’s answer', () => {
     expect(await said(7)).toEqual({ value: 'unclear', said: '7' });
   });
 
+  it.each(['unclear', 'Unclear', ' UNCLEAR ', 'unclear.', 'Unclear . '])('takes %j in a free text column for empty', async (said) => {
+    const [row] = await rows({ findings: [finding({ values: { Group: said, Position: said } })] });
+    expect(row!.values[0]).toEqual({ value: '' });
+    // In a column with a list it is a value like the others, or else kept as what was said.
+    expect(row!.values[1]!.value).toBe('unclear');
+  });
+
+  it('keeps a free text that only holds the word', async () => {
+    for (const said of ['It is unclear who fired.', 'unclear, perhaps the union', 'unclear?']) {
+      expect((await rows({ findings: [finding({ values: { Group: said } })] }))[0]!.values[0]).toEqual({ value: said });
+    }
+  });
+
   it('finds a column whatever the case of its name, and leaves a missing free text empty', async () => {
     const [row] = await rows({ findings: [finding({ values: { ' position ': 'for' } })] });
     expect(row!.values).toEqual([{ value: '' }, { value: 'for' }]);
