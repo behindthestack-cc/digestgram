@@ -207,7 +207,7 @@ _Avoid_: hop, layer, ring
 ### Filtering
 
 **Surviving post**:
-A post that passed both the prefilter and Jev, and so may reach the digest.
+A post that passed both the prefilter and Jev in one selection, and so may reach that selection's digest. The same post can survive one selection and not another.
 _Avoid_: kept post, post after Jev ("kept" is only a per-stage verb: the prefilter keeps a post, Jev keeps a post)
 
 **Filter model**:
@@ -215,7 +215,7 @@ The cheap chat-model pass over the surviving posts that gives each one a filter 
 _Avoid_: LLM filter (Jev is an LLM too), cheap filter
 
 **Filter verdict**:
-The filter model's keep or drop, one-line gist and importance for one surviving post.
+The filter model's keep or drop, one-line gist and importance for one surviving post. It belongs to the digest it was made for.
 _Avoid_: LLM verdict
 
 ### The expansion gate
@@ -259,7 +259,7 @@ The head of the digest corpus that fits the writer's item cap and input budget: 
 _Avoid_: posts in digest (the writer may not cite all of them)
 
 **Replay**:
-Rebuilding a stored run's writer selection from its stored filter verdicts, without crawling or calling the filter model again.
+Rebuilding the writer selection of a stored run's digest from its selection and the filter verdicts kept with it, without walking or calling the filter model again.
 _Avoid_: rerun, re-crawl
 
 **Repair round**:
@@ -274,12 +274,20 @@ _Avoid_: copy edit, second pass, repair round (that is the writer's own second r
 
 ### The run
 
+**Run**:
+The record of one job: its status, phase, events, cost and models, and the collection, selection and digest it made. Deleting a digest leaves them.
+_Avoid_: job (alone), crawl
+
+**Incomplete**:
+Said of a collection or selection whose walk or filtering didn't finish, such as after a cancel or a failed Jev request. It is kept as it is and never changes.
+_Avoid_: partial, broken
+
 **Window**:
 The time span a run reads posts from: the project's lookback, or the lookback given to that run.
 _Avoid_: lookback (that is the project's default), date range
 
 **Funnel**:
-A run's counts of channels and posts at each stage: channels discovered, read, expanded and gated out; posts read, kept by the prefilter, surviving, in the digest corpus and in the writer selection. A channel whose expansion was refused counts as read, but neither as expanded nor as gated out.
+A run's counts of channels and posts at each stage, as they stood for that run's own selection: channels discovered, read, expanded and gated out; posts read, kept by the prefilter, surviving, in the digest corpus and in the writer selection. A channel whose expansion was refused counts as read, but neither as expanded nor as gated out.
 _Avoid_: stats (a run's stats also hold its run cost and timings), pipeline counts
 
 **Run cost**:
