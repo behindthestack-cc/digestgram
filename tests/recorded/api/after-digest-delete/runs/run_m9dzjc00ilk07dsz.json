@@ -1,0 +1,232 @@
+{
+  "GET /api/runs/run_m9dzjc00ilk07dsz": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/channels": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/channels"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/events": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/events"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/events?after=28": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/events?after=28"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/events?after=33": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/events?after=33"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/events?after=-1": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/events"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/events?after=abc": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/events"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=all": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=all&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=all&limit=1": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=all&limit=23": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=all&limit=23"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=1": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=15": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=15"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev&limit=1": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev&limit=5": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev&limit=5"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=unknown": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=0": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=1": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=-1": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=1.5": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=1.5"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=abc": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=1.5"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=23": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=all&limit=23"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=24": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=25": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=all&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=all&limit=1": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=all&limit=11": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=all&limit=11"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=prefilter&limit=1000000"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=prefilter&limit=1": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=prefilter&limit=5": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=prefilter&limit=5"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=jev&limit=1000000"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=all&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=all&limit=1": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=all&limit=1"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=all&limit=11": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=all&limit=11"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=prefilter&limit=1000000"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=prefilter&limit=2": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=prefilter&limit=2"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=prefilter&limit=6": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=prefilter&limit=6"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=jev&limit=1000000"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=unknown": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=unknown&stage=all&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=unknown&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=unknown&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=unknown&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=&stage=all&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=&stage=all&limit=1": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=&stage=all&limit=23": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=all&limit=23"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=&stage=prefilter&limit=1": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=&stage=prefilter&limit=15": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=15"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=&stage=jev&limit=1": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=&stage=jev&limit=5": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev&limit=5"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_m9dzjc00ilk07dsz.json: GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
+  },
+  "replay": {
+    "body": {
+      "input": {
+        "projectName": "Rock pools",
+        "topic": "Life in rock pools",
+        "coverage": [],
+        "sections": [],
+        "sourceNote": "",
+        "language": "en",
+        "windowFrom": "2025-04-05 09:00 UTC",
+        "windowTo": "2025-04-12 09:05 UTC",
+        "channels": [{"title":"Invented channel 001","username":"invented_pool","participants":501},{"title":"Invented channel 003","username":null,"participants":503}],
+        "posts": [{"key":"-1009000001:1019","channel":"Invented channel 001","username":"invented_pool","date":1746000000,"views":250,"importance":4,"gist":"Field note 19: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 19: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"7003:1010","channel":"Invented channel 003","username":null,"date":1746007200,"views":200,"importance":4,"gist":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"7003:1018","channel":"Invented channel 003","username":null,"date":1746000000,"views":200,"importance":4,"gist":"Field note 18: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 18: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1001","channel":"Invented channel 001","username":"invented_pool","date":1746014400,"views":150,"importance":4,"gist":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1009","channel":"Invented channel 001","username":"invented_pool","date":1746007200,"views":150,"importance":4,"gist":"Field note 9: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 9: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"7003:1000","channel":"Invented channel 003","username":null,"date":1746014400,"views":100,"importance":4,"gist":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀 Вторая строка <b>&</b>.","text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>."}]
+      },
+      "provenance": [
+        {"field":"filterStage","value":"never","source":"run stats"},
+        {"field":"selection settings","value":{"autoSkipFilterMaxChars":12000,"maxItemsForWriter":60,"writerMaxInputChars":60000,"writerPostChars":420},"source":"current config"},
+        {"field":"projectName","value":"Rock pools","source":"current project"},
+        {"field":"windowFrom","value":"2025-04-05 09:00 UTC","source":"run stats and current project lookbackHours"},
+        {"field":"windowTo","value":"2025-04-12 09:05 UTC","source":"run stats"},
+        {"field":"topic","value":"Life in rock pools","source":"current project"},
+        {"field":"coverage","value":[],"source":"current project"},
+        {"field":"sections","value":[],"source":"current project"},
+        {"field":"sourceNote","value":"","source":"current project"},
+        {"field":"language","value":"en","source":"current project"},
+        {"field":"reasoningEffort","value":"medium","source":"Settings override or config.yaml"}
+      ]
+    }
+  }
+}

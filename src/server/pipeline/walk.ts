@@ -1,5 +1,5 @@
 import * as db from '../db.js';
-import { Prefilter } from './prefilter.js';
+import { Prefilter, type PrefilterRules } from './prefilter.js';
 import { judgeLevel, type GateChannel, type GateConfig, type GateResult } from './expansionGate.js';
 import { postKey } from './digestCorpus.js';
 import type { RunLedger } from './runLedger.js';
@@ -47,6 +47,7 @@ export interface WalkSettings {
   /** How many channels the walk may expand. */
   maxJoinsPerRun: number;
   gate: GateConfig;
+  prefilter: PrefilterRules;
 }
 
 export interface WalkDeps {
@@ -70,7 +71,9 @@ interface Node {
 export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps: WalkDeps): Promise<WalkResult> {
   const { telegram, classify, pause, ledger, runId } = deps;
   const stats = ledger.stats;
-  const prefilter = new Prefilter();
+  const collectionId = db.collectionOfRun(runId);
+  const selectionId = db.selectionOfRun(runId);
+  const prefilter = new Prefilter(settings.prefilter);
 
   let joins = 0;
   /** Channels whose posts have been read. */
@@ -123,11 +126,11 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
         continue;
       }
 
-      db.insertPosts(runId, posts);
+      db.insertPosts(collectionId, posts);
       const results = prefilter.apply(posts);
       let kept = 0;
       for (const { post, verdict } of results) {
-        db.setPrefilterVerdict(runId, post.channelTgId, post.msgId, verdict.keep ? 'keep' : 'drop', verdict.reason);
+        db.setPrefilterVerdict(selectionId, post.channelTgId, post.msgId, verdict.keep ? 'keep' : 'drop', verdict.reason);
         if (!verdict.keep) continue;
         kept++;
         const key = postKey(post);
@@ -164,7 +167,7 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
         const verdict = outcome.verdicts.get(input.key);
         if (!verdict) continue;
         const [channelTgId, msgId] = input.key.split(':');
-        db.setJevVerdict(runId, channelTgId as string, Number(msgId), verdict);
+        db.setJevVerdict(selectionId, channelTgId as string, Number(msgId), verdict);
         const bucket = verdictsByChannel.get(channelTgId as string) ?? [];
         bucket.push(verdict);
         if (verdict.keep) jevKept++;
@@ -220,7 +223,7 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
           joins++;
           let added = 0;
           for (const candidate of similar) {
-            db.addEdge(runId, node.channel.tgId, candidate.tgId);
+            db.addEdge(collectionId, node.channel.tgId, candidate.tgId);
             if (read.has(candidate.tgId) || queued.has(candidate.tgId)) continue;
             // The ledger's live count of channels discovered: it counts discoveries the way
             // the funnel does (a duplicate seed counts twice), so the cap triggers at the same point.

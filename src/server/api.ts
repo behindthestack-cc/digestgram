@@ -360,6 +360,12 @@ export function buildApp(): FastifyInstance {
     }
   });
 
+  /** The channels and edges of the collection a run wrote into; empty for an unknown run. */
+  const walkOf = (runId: Id) => {
+    const collectionId = db.collectionOfRun(runId);
+    return { channels: db.listChannels(collectionId), edges: db.listEdges(collectionId) };
+  };
+
   app.get('/api/runs', async (req, reply) => {
     const projectId = (req.query as { projectId?: string }).projectId;
     return reply.send({ runs: db.listRuns(projectId) });
@@ -368,16 +374,11 @@ export function buildApp(): FastifyInstance {
   app.get('/api/runs/:id', async (req, reply) => {
     const run = db.getRun((req.params as { id: Id }).id);
     if (!run) return fail(reply, 'Run not found.', 404);
-    return reply.send({
-      run,
-      channels: db.listChannels(run.id),
-      edges: db.listEdges(run.id),
-    });
+    return reply.send({ run, ...walkOf(run.id) });
   });
 
   app.get('/api/runs/:id/channels', async (req, reply) => {
-    const id = (req.params as { id: Id }).id;
-    return reply.send({ channels: db.listChannels(id), edges: db.listEdges(id) });
+    return reply.send(walkOf((req.params as { id: Id }).id));
   });
 
   app.get('/api/runs/:id/posts', async (req, reply) => {
@@ -389,7 +390,12 @@ export function buildApp(): FastifyInstance {
       | 'jev'
       | 'llm';
     return reply.send({
-      posts: db.listPosts(id, { stage, channelTgId: q.channel, limit: Number(q.limit ?? 300) }),
+      posts: db.listPosts(db.selectionOfRun(id), {
+        stage,
+        channelTgId: q.channel,
+        limit: Number(q.limit ?? 300),
+        analysisId: db.analysisOfRun(id),
+      }),
     });
   });
 

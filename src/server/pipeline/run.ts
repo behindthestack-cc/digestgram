@@ -1,8 +1,8 @@
-import { getConfig } from '../config.js';
+import { getConfig, type AppConfig } from '../config.js';
 import * as db from '../db.js';
 import * as tg from '../telegram.js';
 import { classifyWithJev } from './jev.js';
-import { topicForProject } from './brief.js';
+import { planRun, snapshotsOf, type RunPlan } from './runPlan.js';
 import { walkBubble } from './walk.js';
 import { mtprotoTelegram } from './mtprotoTelegram.js';
 import { NO_SURVIVORS_MESSAGE, corpusSettings, postKey, selectDigestCorpus } from './digestCorpus.js';
@@ -39,50 +39,45 @@ export async function startRun(projectId: Id, options: StartRunOptions = {}): Pr
   const status = await tg.status();
   if (!status.authorized) throw new Error('Telegram is not connected. Finish the setup wizard first.');
 
+  // Read once: the config and the project can change while the run is on, and its snapshots
+  // must say what it really used.
   const cfg = getConfig();
+  const plan = planRun(project, lookbackHours, cfg, Date.now());
   const runId = createRun(projectId, {
     planner: cfg.llm.plannerModel,
     filter: cfg.llm.filterModel,
     writer: cfg.llm.writerModel,
-    jev: cfg.jev.model,
-  }, lookbackHours);
-  void execute(runId, project, lookbackHours).catch((err) => {
+    jev: plan.jev.model,
+  }, lookbackHours, snapshotsOf(plan));
+  void execute(runId, project, cfg, plan).catch((err) => {
     console.error(`[run ${runId}] crashed:`, err);
   });
   return { runId };
 }
 
-async function execute(runId: Id, project: Project, lookbackHours: number): Promise<void> {
-  const cfg = getConfig();
+async function execute(runId: Id, project: Project, cfg: AppConfig, plan: RunPlan): Promise<void> {
   const settings = project.settings;
   const ledger = openRunLedger(runId);
   const stats = ledger.stats;
+  const collectionId = db.collectionOfRun(runId);
+  const selectionId = db.selectionOfRun(runId);
   /** A failed call whose model answered was still paid for. */
   const chargeFailedCall = (err: unknown) => {
     const paid = paidUsage(err);
     if (paid) ledger.chargeChat(1, paid);
   };
 
-  const brief = topicForProject(project);
-
-  const sinceUnix = Math.floor((Date.now() - lookbackHours * 3600_000) / 1000);
+  const { brief, walk: walkSettings } = plan;
+  const { sinceUnix } = walkSettings;
 
   try {
     // ---------------------------------------------------------- walk
     const walked = await walkBubble(
-      project.seeds,
-      {
-        sinceUnix,
-        depth: settings.depth,
-        postsPerChannel: settings.postsPerChannel,
-        maxSimilarPerChannel: settings.maxSimilarPerChannel,
-        maxChannelsTotal: settings.maxChannelsTotal,
-        maxJoinsPerRun: cfg.telegram.maxJoinsPerRun,
-        gate: cfg.crawl,
-      },
+      plan.seeds,
+      walkSettings,
       {
         telegram: mtprotoTelegram,
-        classify: (inputs, callbacks) => classifyWithJev(inputs, brief, callbacks),
+        classify: (inputs, callbacks) => classifyWithJev(inputs, brief, callbacks, plan.jev),
         pause: sleep,
         ledger,
         runId,
@@ -92,16 +87,17 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
       ledger.cancelled();
       return;
     }
+    db.finishWalk(runId);
 
     // ---------------------------------------------------------- corpus
-    const survivors: PostRecord[] = db.listPosts(runId, { stage: 'jev' });
+    const survivors: PostRecord[] = db.listPosts(selectionId, { stage: 'jev' });
     if (survivors.length === 0) {
       throw new Error(NO_SURVIVORS_MESSAGE);
     }
 
     // ---------------------------------------------------------- digest corpus
     const selected = await selectDigestCorpus(
-      { posts: survivors, channels: db.listChannels(runId), settings: corpusSettings(cfg) },
+      { posts: survivors, channels: db.listChannels(collectionId), settings: corpusSettings(cfg) },
       {
         filter: (inputs, callbacks) =>
           filterWithLlm(inputs, brief, { reasoningEffort: settings.reasoningEffort, ...callbacks }),
@@ -117,8 +113,10 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
     );
     if (selected.filterUsed) {
       ledger.chargeChat(selected.calls, selected.usage);
+      // The verdicts belong to the analysis, so it begins here; storing the digest finishes it.
+      const analysisId = db.createRunAnalysis(runId);
       for (const { channelTgId, msgId, verdict } of selected.verdicts) {
-        db.setLlmVerdict(runId, channelTgId, msgId, verdict);
+        db.setLlmVerdict(analysisId, channelTgId, msgId, verdict);
       }
     }
     ledger.digestCorpusSelected(selected.corpus.length, { filterModelRan: selected.filterUsed });
@@ -178,7 +176,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
 
     // ---------------------------------------------------------- render + store
     ledger.phase('render');
-    const allPosts = db.listPosts(runId);
+    const allPosts = db.listPosts(selectionId);
     const sources = new Map<string, SourceInfo>();
     for (const post of allPosts) {
       sources.set(postKey(post), {
@@ -202,7 +200,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
       models: {
         writer: written.model,
         filter: stats.llmFilterUsed ? cfg.llm.filterModel : null,
-        jev: cfg.jev.enabled ? cfg.jev.model : null,
+        jev: plan.jev.enabled ? plan.jev.model : null,
       },
       costUsd: stats.cost.totalUsd,
       generatedAt: formatUtc(new Date()),

@@ -63,18 +63,50 @@ const END_EVENT: Record<
 
 const cancelRequests = new Set<Id>();
 
+export const INTERRUPTED_MESSAGE = 'The server stopped during this run.';
+
+/**
+ * Mark every run that says it is running as failed. Only for the start of the server, before it
+ * takes requests: such a run is then one that an earlier server was stopped under. While another
+ * program has the database open, it may be that of a living server, and nothing is changed.
+ */
+export function failInterruptedRuns(): void {
+  if (db.runningRunIds().length === 0) return;
+  // Asked again inside: only now can no other server add or finish a run.
+  const alone = db.withDatabaseToItself(() => db.runningRunIds().forEach(markInterrupted));
+  if (!alone) {
+    console.log(
+      'Another program has the database open, so runs that say they are running were left as they are. ' +
+        'They are marked as failed at a start when nothing else has it open.',
+    );
+  }
+}
+
+/** The events and the end of a failed run, without a finish time or duration: nobody knows when it stopped. */
+function markInterrupted(runId: Id): void {
+  const stats = db.getRun(runId)!.stats;
+  publish(runId, { type: 'error', level: 'error', message: INTERRUPTED_MESSAGE });
+  db.updateRun(runId, { status: 'failed', phase: 'failed', error: INTERRUPTED_MESSAGE });
+  publishEnd(runId, 'failed', stats, INTERRUPTED_MESSAGE, null);
+}
+
+function publishEnd(runId: Id, status: keyof typeof END_EVENT, stats: RunStats, error: string | null, digestId: Id | null): void {
+  const end = END_EVENT[status];
+  publish(runId, { type: end.type, level: end.level, message: end.message(stats, error), data: { digestId, stats } });
+}
+
 /** Record a cancel request for a run. */
 export function cancelRun(runId: Id): void {
   cancelRequests.add(runId);
 }
 
 /** Create the run row with its initial stats (empty stats plus the models). */
-export function createRun(projectId: Id, models: RunStats['models'], lookbackHours?: number): Id {
+export function createRun(projectId: Id, models: RunStats['models'], lookbackHours?: number, snapshots?: db.RunSnapshots): Id {
   const stats = db.emptyStats();
   stats.models = models;
   if (lookbackHours !== undefined) stats.lookbackHours = lookbackHours;
   stats.appVersion = appVersion();
-  return db.createRun(projectId, stats);
+  return db.createRun(projectId, stats, snapshots);
 }
 
 export interface RunLedger {
@@ -117,6 +149,7 @@ export interface RunLedger {
 export function openRunLedger(runId: Id): RunLedger {
   const stats: RunStats = db.getRun(runId)?.stats ?? db.emptyStats();
   const startedAt = Date.now();
+  const collectionId = db.collectionOfRun(runId);
 
   const emit: RunLedger['event'] = (type, level, message, data) => publish(runId, { type, level, message, data });
 
@@ -134,7 +167,7 @@ export function openRunLedger(runId: Id): RunLedger {
       reason: patch.reason ?? null,
       stats: patch.stats ?? db.emptyChannelStats(),
     };
-    db.upsertChannel(runId, record);
+    db.upsertChannel(collectionId, record);
     emit('channel', 'info', `${record.title} — ${record.status}`, {
       tgId: record.tgId,
       title: record.title,
@@ -152,13 +185,7 @@ export function openRunLedger(runId: Id): RunLedger {
     stats.finishedAt = new Date().toISOString();
     stats.durationMs = Date.now() - startedAt;
     db.updateRun(runId, { status, phase: status, stats, error, digestId });
-    const end = END_EVENT[status];
-    publish(runId, {
-      type: end.type,
-      level: end.level,
-      message: end.message(stats, error),
-      data: { digestId, stats },
-    });
+    publishEnd(runId, status, stats, error, digestId);
   };
 
   return {

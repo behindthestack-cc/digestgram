@@ -26,7 +26,7 @@ Update: after that session, the code was refactored with Claude (Claude Code).
 
 ![Projects](docs/screenshots/projects.jpg)
 
-*Projects — a project is one bubble: a description, seed channels and a walk depth. Every run writes a digest you can reopen.*
+*Projects — a project is one investigation: a description, seed channels and a walk depth. Every run writes a digest you can reopen.*
 
 ![The planner's interview](docs/screenshots/wizard.jpg)
 
@@ -152,9 +152,112 @@ cheaper, at the price of a slightly thinner synthesis.
 
 The app version lives in `package.json` (`version`) and is the one source of truth: it is printed in the startup line, shown in the footer of the navigation sidebar on every page (`GET /api/version` feeds it), used as the Telegram client's `appVersion`, and stamped on every new run and digest (the digest sidebar shows it next to the models and the cost; older runs and digests carry no stamp). Releases are tagged `vX.Y.Z` and published on GitHub with the notes from [`CHANGELOG.md`](CHANGELOG.md), which lists what changed in each version.
 
-Digestgram is on the 0.x line: a breaking change or a new feature is a minor bump, a fix-only release is a patch bump, and 1.0 comes once the data directory is settled. A **breaking change** is one after which an existing install needs a manual step before it works again: its data directory (SQLite database, Telegram session, stored settings), the `config/config.yaml` keys or the `.env` variables. Changes to the UI, the HTTP API (`/api/*`) and the digests written by new runs are never breaking (see `GLOSSARY.md`). Breaking changes are listed under a "Breaking" heading in the changelog, with the manual steps. A version bump never changes your stored data by itself.
+Digestgram is on the 0.x line: a breaking change or a new feature is a minor bump, a fix-only release is a patch bump, and 1.0 comes once the data directory is settled. A **breaking change** is one after which an existing install needs a manual step before it works again: its data directory (SQLite database, Telegram session, stored settings), the `config/config.yaml` keys or the `.env` variables. Changes to the UI, the HTTP API (`/api/*`) and the digests written by new runs are never breaking (see `GLOSSARY.md`). Breaking changes are listed under a "Breaking" heading in the changelog, with the manual steps. The version number in `package.json` never changes your stored data by itself. The database has a version of its own, which only goes up when a release changes how data is stored (see **The first start after updating**). A Digestgram that is older than its database refuses to open it and says why.
 
 The release procedure for agents is in [`docs/agents/releasing.md`](docs/agents/releasing.md).
+
+### The first start after updating
+
+Coming from 0.3.x or older, the first start of the new version **converts your database**. You don't run a command and you don't change your config. The console says what happens:
+
+```
+Converting the database at /path/to/data/digestgram.sqlite from version 0 to 1.
+  backup     : /path/to/data/digestgram.v0-20260101T120000Z.backup.sqlite
+  to go back : ...
+Converted the database to version 1.
+```
+
+The conversion splits each stored run into what it read, how it was filtered and the digest (see [`GLOSSARY.md`](GLOSSARY.md): collection, selection, analysis). Your pages and digests look as before. **After it, 0.3.x and older can't open the database any more**: they stop at the start with a message.
+
+Before changing anything, the app copies the database to the **backup** file, next to the database, with the same file permissions. It can hold your API keys, so keep it as private as the database. The conversion is all or nothing: it checks that every channel, post, verdict and digest arrived, and if anything fails your database stays as it was.
+
+The start stops with a message, and changes nothing, when:
+
+- another program has the database open (a second Digestgram, a database viewer): close it and start again;
+- there is too little free disk space: you need about four times the size of the database plus 16 MB;
+- the backup can't be written, for example because the folder is read-only;
+- the database holds rows that belong to no run or project (only hand editing makes those): the message says how to remove them.
+
+Starting a second time converts nothing and makes no second backup.
+
+A run that was still running when the server stopped is shown as failed at the next start. This happens only when no other program has the database open.
+
+### Going back to 0.3.1
+
+The way back is the backup: the database as it was before the update. What you did after the update (new projects, runs, digests) isn't in it. That stays in the converted database, which these steps move into a folder of its own. Nothing is deleted, so you can also go forward again.
+
+1. Stop Digestgram, and close anything else that has the database open.
+2. Find the backup in the `data/` folder. Its name is in the `backup` line of the console: `digestgram.v0-<date>.backup.sqlite`. If there are several, take the one from your last update.
+3. Move the converted database aside and copy the backup into its place. Put the name of your backup in the second line:
+
+   ```bash
+   cd data
+   backup=digestgram.v0-<date>.backup.sqlite
+   aside=converted-0.4.0
+   ls "$backup" && mkdir "$aside" && mv digestgram.sqlite* "$aside"/ && cp -p "$backup" digestgram.sqlite
+   cd ..
+   ```
+
+   If the backup's name is wrong or the folder `converted-0.4.0` is already there from an earlier time, you see a message and nothing has changed. Correct the name, or choose another one for the folder, and run the lines again. Don't copy the backup over the database without moving it first, together with its `-wal` file: SQLite would go on showing the converted one.
+
+4. Get the old version and start it:
+
+   ```bash
+   git fetch --tags
+   git checkout v0.3.1
+   npm ci
+   npm run build
+   npm start
+   ```
+
+   If you installed without git, download the source code of [v0.3.1](https://github.com/behindthestack-cc/digestgram/releases/tag/v0.3.1), unpack it, copy your `data/` folder, `config/config.yaml` and, if you have one, `.env` into it, and run the last three commands there.
+
+If you set `storage.dbPath` in `config/config.yaml`, the database, the backup and the working files are in that folder. Use the name you gave instead of `digestgram.sqlite` in the commands.
+
+**With Docker**, the database is in the volume or folder that you mounted at `/app/data`. Stop the container, then do step 3 in a throwaway container with the image you have. Here `<data>` is the name of the volume or the full path of the folder, and `<image>` is the image:
+
+```bash
+docker run --rm -v <data>:/app/data -w /app/data <image> sh -c '
+  backup=digestgram.v0-<date>.backup.sqlite
+  aside=converted-0.4.0
+  ls "$backup" && mkdir "$aside" && mv digestgram.sqlite* "$aside"/ && cp -p "$backup" digestgram.sqlite
+'
+```
+
+Then get the old version (`git fetch --tags`, `git checkout v0.3.1`), build its image (`docker build -t <image> .`) and start it the way you did before.
+
+### Going forward again
+
+Stop Digestgram and get the new version: `git checkout main` and `git pull`, then `npm ci` and `npm run build`, or `docker build -t <image> .` with Docker. There are two ways to go on:
+
+- **With what you have in 0.3.1:** just start the new version. It converts the database again, with a new backup.
+- **With the converted database you moved aside:** put its files back before you start, as below. What you did in 0.3.1 meanwhile is then not in it; it stays in the folder `from-0.3.1`.
+
+  ```bash
+  cd data
+  mkdir from-0.3.1 && mv digestgram.sqlite* from-0.3.1/ && mv converted-0.4.0/digestgram.sqlite* .
+  cd ..
+  ```
+
+  With Docker, run the middle line in a throwaway container, as for the way back. If you gave the folder another name than `converted-0.4.0`, use that one.
+
+### Copying the database
+
+Copy it while Digestgram is stopped, together with its `-wal` file if there is one, or use `.backup` in `sqlite3`. **A text dump is no backup here**: `sqlite3`'s `.dump` leaves out the version number of the database, and Digestgram refuses to open what you restore from it. A database restored from a dump also has lost the protection against old versions, even after its version is set by hand, so 0.3.x isn't stopped from writing into it.
+
+## Your data
+
+Everything lives in `data/` (or where `storage.dbPath` and `storage.sessionPath` point):
+
+```
+data/
+  digestgram.sqlite                          projects, runs, collections, selections, digests, and keys entered in the wizard
+  digestgram.sqlite-wal, digestgram.sqlite-shm   SQLite's working files; they belong to the database
+  digestgram.v0-<date>.backup.sqlite         the database as it was before the conversion
+  telegram.session                           your Telegram login
+```
+
+Delete the backup when you no longer need the way back; the app never does. The same goes for a `converted-0.4.0` folder left from going back.
 
 ## The interview
 
@@ -166,7 +269,7 @@ The new-project wizard runs a multi-round interview, modelled on a grilling sess
 
 **The summary.** The interview ends with a summary of the brief that you edit and confirm: the topic statement, coverage, sections, filter rules and source note, written in the digest language, and the keywords (Telegram search terms, in the language the channels post in). If it is not what you meant, "Not quite" revises the summary you edited, once. If the planner cannot write the summary it is built without it from your description and your coverage and filter-rule answers, and labelled "Built without the planner".
 
-**The brief.** A brief is made of fields in the digest language: a one-sentence topic statement; coverage, at most five topics, ranked; three to five sections (headings); filter rules phrased as "Drop posts that ..."; and a source note of facts about who the channels are. Each stage sees only the fields it can act on (ADR 0002): Jev gets the topic statement and coverage plus the filter rules, the filter model all three, and the writer the topic statement, coverage, sections and source note, never the description, your answers or the filter rules. Old briefs load as stored; saving one from the Project page writes it in the new shape.
+**The brief.** A brief is made of fields in the digest language: a one-sentence topic statement; coverage, ranked topics (five or fewer are recommended); three to five sections (headings); filter rules phrased as "Drop posts that ..."; and a source note of facts about who the channels are. Each stage sees only the fields it can act on (ADR 0002): Jev gets the topic statement and coverage plus the filter rules, the filter model all three, and the writer the topic statement, coverage, sections and source note, never the description, your answers or the filter rules. Old briefs load as stored; saving one from the Project page writes it in the new shape.
 
 **The brief check.** Before a brief is saved, editing it shows warnings for fields not in the digest language, more than five coverage topics, a section count outside three to five, filter rules that do not start with "Drop posts that ...", vague words, writing instructions and time spans. The check never blocks saving, and it does not look at the description or the answers.
 
@@ -197,10 +300,14 @@ config/config.yaml        all tunables
 src/server/
   api.ts                  HTTP API (Fastify) + SSE run events; GET /api/version answers { version }
   config.ts, secrets.ts   YAML + env, secret resolution
-  sqlite.ts               the SQLite connection: getDb, schema migration, json, newId, nowIso, Row
+  sqlite.ts               the SQLite connection: getDb and the read-only one for the scripts, json, newId, nowIso, Row
+  upgrade.ts              opening the database: version check, backup, conversion, the refusals and their messages
+  conversions.ts          the conversions, one for each database version, each with its own check of what went in and came out
   projects.ts             the project: the one schema for create and patch (patch derived), createProjectFrom, patchProject (validated, return a result), trusted createProject, reads, deleteProject, row mapping with fallbacks; the update is private
   version.ts              appVersion(): package.json's version, resolved from the module's own file (also right in the Docker image); startupLine(host, port)
   db.ts                   SQLite queries; re-exports getDb, newId, nowIso and the project functions
+  snapshot.ts             the snapshot of a collection and of a selection: what shaped it, each value recorded, reconstructed or unknown
+  convertedSnapshots.ts   the snapshots of runs stored by earlier releases, for the database conversion
   telegram.ts             MTProto: auth, search, join, similar channels, posts
   llm.ts                  OpenRouter chat + decisions clients
   structuredChat.ts       parseJsonReply and chatJson: JSON chat calls with repair rounds, next to llm.ts so gateway mocks still reach it; the planner, the filter and the writer call the model only through it
@@ -222,24 +329,27 @@ src/server/
     renderer.ts           document → HTML
     replay.ts             replayWriterInput: a stored run's writer input, for the diagnostic scripts
     runLedger.ts          the run ledger: the run's stats, channel rows, event stream and terminal state; run.ts reports to it
+    runPlan.ts            what shapes a new run, read once from the project and the config, and its snapshots
     run.ts                orchestrator: lookback, walk, digest corpus, writer, proofread, render and store
 src/client/               React UI (setup wizard, project wizard, live run, digest reader); AppVersion.tsx is the navigation sidebar's version footer, DigestVersion.tsx the digest sidebar's version row
 CHANGELOG.md              what changed in each release (Keep a Changelog)
 docs/agents/releasing.md  the release procedure for agents
 tests/                    unit tests + a full pipeline integration test with mocks
-  fixtures/               the shared bubble fixture and its Telegram and model fakes, memoryBubble.ts (the in-memory bubble for the walk's unit tests), real-projects.json (the two real local project rows, exactly as stored)
-  helpers/                shared test helpers (runLedgerOracle.ts: the run ledger oracle's scenarios and normalisation; walkOracle.ts: the walk oracle's scenarios and recorder; structuredChatOracle.ts: the structured chat oracle's fetch recorder, reply builders, console capture and normalisation; realProjectsOracle.ts: the real-projects oracles' throwaway config, project loader, fixed posts and golden comparison)
+  recorded/               frozen: what 0.3.1 answered on the frozen database, compared by recorded.test.ts
+  fixtures/               frozen/ (the frozen database, made by 0.3.1 with invented data, as SQL), the shared bubble fixture and its Telegram and model fakes, memoryBubble.ts (the in-memory bubble for the walk's unit tests), real-projects.json (the two real local project rows, exactly as stored)
+  helpers/                shared test helpers (frozenDb.ts: builds and converts the frozen database; storedRows.ts: what a database holds, before or after the conversion, in one form; serverProcess.ts and the preload*.ts files: the real server as a process, with a fault or a fake loaded first; runLedgerOracle.ts: the run ledger oracle's scenarios and normalisation; walkOracle.ts: the walk oracle's scenarios and recorder; structuredChatOracle.ts: the structured chat oracle's fetch recorder, reply builders, console capture and normalisation; realProjectsOracle.ts: the real-projects oracles' throwaway config, project loader, fixed posts and golden comparison)
   golden/                 the frozen golden oracles: the expansion gate's scenario files at its root, golden/digest-corpus/ and golden/digest-corpus-run/ for the digest corpus, golden/run-ledger/ for the run row, golden/walk/ for the walk's Telegram calls, golden/structured-chat/ for the structured chat call sites, golden/real-projects/ for the two real projects' Jev request, filter prompts, writer input and prompts and the gateway request bodies
-scripts/                  probe and replay diagnostics, capture-golden.ts (captures all golden sets), writer-ab.ts (the writer A/B script: old vs new prompt, two models, proofread, Markdown report; needs live OpenRouter calls and reads `--db` read-only, so point it at a copy), writerAb/ (the frozen old writer prompt and the script's metrics)
+scripts/                  probe and replay diagnostics, record-answers.ts (writes down what the app answers on a database, to compare two versions), make-frozen-db.ts (how the frozen test database was made; runs only on the 0.3.1 code), capture-golden.ts (captures all golden sets), writer-ab.ts (the writer A/B script: old vs new prompt, two models, proofread, Markdown report; needs live OpenRouter calls and reads `--db` read-only, so point it at a copy), writerAb/ (the frozen old writer prompt and the script's metrics)
 ```
 
 ## Tests
 
 ```bash
-npm test          # 910 tests
+npm test          # 1055 tests
 npm run typecheck
 ```
 
+`tests/recorded.test.ts` compares the app's answers on a converted copy of a frozen 0.3.1 database with the recorded ones in `tests/recorded/`; `tests/start.database.test.ts` starts the real server and checks the conversion, its backup, its refusals and that 0.3.x stops on a converted database. Never record the answers again to make a test pass. `tests/interrupted.test.ts` stops a real server in the middle of a run and starts it again. `tests/selections.test.ts`, `tests/analyses.test.ts` and `tests/finished.test.ts` cover the database module: several selections and analyses beside each other, and finished ones that refuse every write. `tests/snapshots.test.ts` rebuilds a run's walk settings and Jev requests from its snapshots; `tests/snapshots.converted.test.ts` and `tests/finished.converted.test.ts` cover what converted runs get.
 `tests/run.integration.test.ts` runs the whole pipeline against mocked Telegram and model
 responses and asserts the walk, the gate, the funnel, the cost ledger and the stored digest.
 `tests/run.golden.test.ts` replays the same walk against the frozen oracle in `tests/golden/`.
@@ -247,7 +357,7 @@ responses and asserts the walk, the gate, the funnel, the cost ledger and the st
 `tests/run.ledger.golden.test.ts` replays the run scenarios (the full walk, cancel requests at each stage, expansion refused, a failing writer or render) and records the run row phase by phase, the channel rows and the event stream against the frozen goldens in `tests/golden/run-ledger/`; `tests/run.ledger.render.golden.test.ts` does the same for the one scenario with a failing digest renderer (its own file because the mock is per file). `tests/walk.golden.test.ts` replays 13 walk scenarios (seeds, failures, caps, already-read and already-queued candidates) and records the ordered log of Telegram calls and pauses, the run row, events, channel rows, stored posts with their prefilter and Jev verdicts and the bubble edges in insertion order against the frozen goldens in `tests/golden/walk/` (recorder in `tests/helpers/walkOracle.ts`). `tests/walk.test.ts` covers `walkBubble` on its own, one small bubble at a time, with no module mocks: it runs on the in-memory bubble (`tests/fixtures/memoryBubble.ts`, a set of channels with their posts and similar channels that implements the Telegram port and records every port call in order), the real run ledger on the temporary SQLite, a stub `classify` and a recording `pause`. It covers breadth-first order, diamonds and cycles, depth 0 and the depth limit, the gate, the three expansion refusals, the channel cap, seeds, failed reads, the 250 ms pauses, the prefilter's hand-off to `classify` and cancel requests. `tests/structuredChat.golden.test.ts` calls the structured chat call sites through their public functions: the lookup (`lookupBubble`), the interview's round and summary (`runInterviewRound`, in the suites `round`, `round-followup`, `round-localized`, `summary`, `summary-correction` and `summary-fallback`), `suggestSeeds`, one `filterWithLlm` batch and `writeDigest`, against the real model gateway with a stubbed `fetch`, one upstream reply per case (valid, fenced, in prose, malformed, schema-breaking, no JSON, empty, HTTP 500 then success, HTTP 400; `round-localized`, `summary-correction` and `summary-fallback` run two cases each) plus the writer's reply sequences, and records the ordered requests, the result or exact error and the console lines against the frozen goldens in `tests/golden/structured-chat/` (recorder in `tests/helpers/structuredChatOracle.ts`). `tests/structuredChat.test.ts` covers `parseJsonReply` and `chatJson` on their own against a mocked gateway `chat` (failure kinds, normalise-before-validate, `json: true`, repair sequencing, summed usage, last model, `repaired`, errors escaping as the same object with the cost of the answers before them). `tests/run.failedCalls.test.ts` checks that a run is charged for writer, filter and proofreading calls that failed after paid attempts. `tests/largeRun.test.ts` runs a bubble of about 7,000 posts whose best posts are the oldest and checks that none is lost: not for the writer, not among the digest's sources, not in the replay. `tests/runLedger.test.ts` covers the ledger on its own through the temporary SQLite (rows and mirroring events, funnel counts, cost total, phase, terminal states, cancel requests).
 `tests/realProjects.oracle.test.ts`, `tests/writer.oracle.test.ts` and `tests/gateway.oracle.test.ts` pin the behaviour for the two real local projects ("AI и технологии (live check)" and "PHP news", rows in `tests/fixtures/real-projects.json`, taken from a copy of the database and read back through the project module) against the frozen goldens in `tests/golden/real-projects/` (loader and golden comparison in `tests/helpers/realProjectsOracle.ts`): Jev's request for a fixed batch of posts, the filter model's system and user prompts and the writer input (the test's frozen mirror of the input the run built before #44, which is no longer what the writer receives, and the input `buildWriterInput` builds since) and the live writer prompts (captured at the mocked gateway), and the exact request bodies `chat` and `chatJson` send without web search. `scripts/writerAb/oldWriterPrompt.ts` is the frozen old writer prompt and topic pair for the writer A/B script; its output for both projects is pinned too (`writer-old-prompt.*`) and never re-recorded. A missing golden fails; only `scripts/capture-golden.ts` writes one.
 
-`tests/projects.test.ts` and `tests/projects.routes.test.ts` are the project oracle, captured from the code before the project module was extracted and never edited since; they reach the code only through the database facade (`src/server/db.ts`) and HTTP. `tests/projects.test.ts` runs on a temporary SQLite and pins the fallbacks for a brief, settings or seeds column that is empty or does not parse (an empty brief, depth 1 / 72 hours / 100 posts / 60 channels / 12 similar / language `auto`, no seeds, and a parsable partial object read back as stored), the list's `runCount` and `digestCount`, the `createProject` and `getProject` round trip, and the delete cascade (runs, digests and the channel, edge, post and event rows of the runs). `tests/projects.routes.test.ts` drives `buildApp()` with `app.inject` on a temporary database and config and pins `POST /api/projects` (the 201 body and its defaults, and the 400 `{ error }` and exact message for each refusal), both GETs with the 404, `DELETE`, and the valid-body `PATCH` cases (a full `settings`, `name`, `brief` or `seeds` read back through GET, an unknown id answers 404), including the byte-identical check: a project created in the wizard's shape, then the full-settings PATCH the Project page sends, with the exact response body and the exact stored `settings_json` string. Generated ids and timestamps are checked by shape, never by value.
+`tests/projects.test.ts` and `tests/projects.routes.test.ts` are the project oracle, captured from the code before the project module was extracted. What they expect of the projects has not changed since; the delete cascade was extended to collections, selections and analyses. They reach the code only through the database facade (`src/server/db.ts`) and HTTP. `tests/projects.test.ts` runs on a temporary SQLite and pins the fallbacks for a brief, settings or seeds column that is empty or does not parse (an empty brief, depth 1 / 72 hours / 100 posts / 60 channels / 12 similar / language `auto`, no seeds, and a parsable partial object read back as stored), the list's `runCount` and `digestCount`, the `createProject` and `getProject` round trip, and the delete cascade (runs with their events, collections, selections, analyses and digests). `tests/projects.routes.test.ts` drives `buildApp()` with `app.inject` on a temporary database and config and pins `POST /api/projects` (the 201 body and its defaults, and the 400 `{ error }` and exact message for each refusal), both GETs with the 404, `DELETE`, and the valid-body `PATCH` cases (a full `settings`, `name`, `brief` or `seeds` read back through GET, an unknown id answers 404), including the byte-identical check: a project created in the wizard's shape, then the full-settings PATCH the Project page sends, with the exact response body and the exact stored `settings_json` string. Generated ids and timestamps are checked by shape, never by value.
 
 `tests/projects.patch.test.ts` pins the validated `PATCH /api/projects/:id` through `buildApp()` and `app.inject` on a temporary database and config. The rule (ADR 0001): each of `name`, `brief`, `seeds` and `settings` that is sent is validated as on create and replaces the stored value whole, with no deep merge; a field sent as `null`, partial settings, `seeds: []`, an out-of-range value, and a null, string, array or missing body are a 400 `{ error }` with the zod message and leave the row unchanged; an unknown id is a 404 whatever the body; `{}` is a 200 that only bumps `updatedAt`; and the six accepted changes to stored values (trimmed name, defaulted brief fields, stripped unknown keys, `null` participants, language `auto`, schema key order). It also pins the brief saves of the Project page's editor: a whole new-shape brief reloads equal to what was saved, a legacy brief is saved in the new shape (exclusions become filter rules, no `exclusions` key written), and blank list items are dropped.
 

@@ -2,7 +2,7 @@ import { getConfig } from '../config.js';
 import { effectiveEffort } from '../appSettings.js';
 import { formatUtc } from '../util.js';
 import * as db from '../db.js';
-import type { ReasoningEffort } from '../../shared/types.js';
+import type { Id, ReasoningEffort } from '../../shared/types.js';
 import { NO_SURVIVORS_MESSAGE, NO_USAGE, corpusSettings, postKey, selectDigestCorpus, type FilterPort } from './digestCorpus.js';
 import { buildWriterInput, type WriterInput } from './writer.js';
 
@@ -39,10 +39,10 @@ export interface Replay {
   provenance: Provenance[];
 }
 
-/** The filter port that answers from the verdicts stored for the run, keep or drop. */
-export function replayFilterPort(runId: string): FilterPort {
+/** The filter port that answers from the verdicts of an analysis of the selection, keep or drop. */
+export function replayFilterPort(selectionId: Id, analysisId: Id): FilterPort {
   return async (inputs) => {
-    const stored = new Map(db.listPosts(runId).map((p) => [postKey(p), p.llm]));
+    const stored = new Map(db.listPosts(selectionId, { analysisId }).map((p) => [postKey(p), p.llm]));
     const verdicts = new Map();
     for (const input of inputs) {
       const verdict = stored.get(input.key);
@@ -57,7 +57,9 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
   if (!run) throw new Error(`Run ${runId} not found.`);
   const project = db.getProject(run.projectId);
   if (!project) throw new Error(`The project of run ${runId} no longer exists.`);
-  const survivors = db.listPosts(runId, { stage: 'jev' });
+  const collectionId = db.collectionOfRun(runId);
+  const selectionId = db.selectionOfRun(runId);
+  const survivors = db.listPosts(selectionId, { stage: 'jev' });
   if (survivors.length === 0) throw new Error(NO_SURVIVORS_MESSAGE);
 
   const cfg = getConfig();
@@ -77,9 +79,9 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
   ];
 
   const selected = await selectDigestCorpus(
-    { posts: survivors, channels: db.listChannels(runId), settings },
+    { posts: survivors, channels: db.listChannels(collectionId), settings },
     {
-      filter: replayFilterPort(runId),
+      filter: replayFilterPort(selectionId, db.analysisOfRun(runId)),
       reporter: { filterStarted() {}, event() {}, onBatch() {}, onBatchError() {} },
     },
   );

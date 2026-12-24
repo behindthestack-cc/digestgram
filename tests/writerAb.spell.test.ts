@@ -3,7 +3,8 @@ import { loadSpellChecker } from '../scripts/writerAb/spell.js';
 import { spellingErrors } from '../scripts/writerAb/metrics.js';
 
 /** The hunspell dictionaries (dev dependencies) behind the A/B script's spelling count. */
-describe('loadSpellChecker', () => {
+// Loading the Russian dictionary alone takes 3 to 4 seconds, too close to the default 5 on a busy machine.
+describe('loadSpellChecker', { timeout: 60_000 }, () => {
   it('counts misspellings and glued words in English', async () => {
     const checker = await loadSpellChecker('en');
     expect(spellingErrors(['The bank raised its rate on Tuesday.'], checker!)).toBe(0);

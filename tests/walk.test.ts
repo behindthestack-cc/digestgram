@@ -2,6 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { loadPipeline, type Pipeline } from './fixtures/bubble.js';
 import { createMemoryBubble, type MemoryBubble, type MemoryBubbleChannels, type PortCall } from './fixtures/memoryBubble.js';
 import type { WalkClassify, WalkSeed, WalkSettings } from '../src/server/pipeline/walk.js';
+import { getConfig } from '../src/server/config.js';
+import { prefilterRules } from '../src/server/pipeline/prefilter.js';
 import type { JevVerdict } from '../src/shared/types.js';
 
 // The walk on an in-memory bubble: the real run ledger on the fixture's temporary SQLite,
@@ -76,6 +78,7 @@ describe('walkBubble on an in-memory bubble', () => {
       maxChannelsTotal: 100,
       maxJoinsPerRun: 100,
       gate: { expandMinKeptPosts: 1, expandMinChannelScore: 0.1, gateSamplePosts: 10 },
+      prefilter: prefilterRules(getConfig()),
       ...opts.settings,
     };
     let error: Error | null = null;
@@ -94,7 +97,7 @@ describe('walkBubble on an in-memory bubble', () => {
     } catch (err) {
       error = err as Error;
     }
-    const channels = new Map(db.listChannels(runId).map((c) => [c.tgId, c]));
+    const channels = new Map(db.listChannels(db.collectionOfRun(runId)).map((c) => [c.tgId, c]));
     return {
       runId,
       discovered: ledger.stats.funnel.channelsDiscovered,
@@ -108,8 +111,8 @@ describe('walkBubble on an in-memory bubble', () => {
       status: (id: string) => channels.get(id)?.status,
       reads: () => bubble.calls.filter((c) => c.call === 'readPosts').map((c) => (c as { channel: string }).channel),
       expansions: () => bubble.calls.filter((c) => c.call === 'similarChannels').map((c) => (c as { channel: string }).channel),
-      edges: () => db.listEdges(runId).map((e) => `${e.from}>${e.to}`).sort(),
-      posts: () => db.listPosts(runId),
+      edges: () => db.listEdges(db.collectionOfRun(runId)).map((e) => `${e.from}>${e.to}`).sort(),
+      posts: () => db.listPosts(db.selectionOfRun(runId)),
     };
   }
 

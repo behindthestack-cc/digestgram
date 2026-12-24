@@ -1,4 +1,4 @@
-import { getConfig } from '../config.js';
+import { getConfig, type AppConfig } from '../config.js';
 import { decide, zeroUsage, addUsage, type Usage } from '../llm.js';
 import { clamp, mapPool, truncate } from '../util.js';
 import type { JevVerdict } from '../../shared/types.js';
@@ -43,9 +43,20 @@ const KIND_CRITERIA: Record<string, string> = {
 
 const DROP_KINDS = new Set(['promotion', 'off_topic']);
 
+/** Everything about Jev that decides what a request holds and how its answers are read. */
+export type JevSettings = Pick<
+  AppConfig['jev'],
+  | 'enabled' | 'model' | 'relevanceThreshold' | 'minSignal'
+  | 'maxPostsPerRequest' | 'maxCharsPerRequest' | 'maxCharsPerPost' | 'askKind'
+>;
+
+export function jevSettings(config: AppConfig): JevSettings {
+  const { enabled, model, relevanceThreshold, minSignal, maxPostsPerRequest, maxCharsPerRequest, maxCharsPerPost, askKind } = config.jev;
+  return { enabled, model, relevanceThreshold, minSignal, maxPostsPerRequest, maxCharsPerRequest, maxCharsPerPost, askKind };
+}
+
 /** Split posts into requests that respect both the post count and the text budget. */
-export function buildBatches(posts: JevInput[]): JevInput[][] {
-  const cfg = getConfig().jev;
+export function buildBatches(posts: JevInput[], cfg: JevSettings = jevSettings(getConfig())): JevInput[][] {
   const batches: JevInput[][] = [];
   let current: JevInput[] = [];
   let chars = 0;
@@ -72,8 +83,7 @@ export interface JevRequest {
   ids: Map<string, string>;
 }
 
-export function buildRequest(batch: JevInput[], brief: FilterBrief): JevRequest {
-  const cfg = getConfig().jev;
+export function buildRequest(batch: JevInput[], brief: FilterBrief, cfg: JevSettings = jevSettings(getConfig())): JevRequest {
   const index = new Map<string, string>();
   const ids = new Map<string, string>();
   const items = batch.map((post, i) => {
@@ -117,8 +127,11 @@ export function buildRequest(batch: JevInput[], brief: FilterBrief): JevRequest 
 }
 
 /** Turn Jev's typed answers into keep/drop verdicts with reasons. */
-export function parseAnswers(answers: Record<string, any>, req: JevRequest): Map<string, JevVerdict> {
-  const cfg = getConfig().jev;
+export function parseAnswers(
+  answers: Record<string, any>,
+  req: JevRequest,
+  cfg: JevSettings = jevSettings(getConfig()),
+): Map<string, JevVerdict> {
   const out = new Map<string, JevVerdict>();
   const maxScore = SIGNAL_LEVELS.length - 1;
 
@@ -157,28 +170,32 @@ export interface ClassifyOptions {
  * Classify every post with Jev. A failed batch is not fatal: its posts are marked as
  * undecided and dropped, and the rest of the run continues.
  */
-export async function classifyWithJev(posts: JevInput[], brief: FilterBrief, opts: ClassifyOptions = {}): Promise<JevOutcome> {
-  const cfg = getConfig();
+export async function classifyWithJev(
+  posts: JevInput[],
+  brief: FilterBrief,
+  opts: ClassifyOptions = {},
+  settings: JevSettings = jevSettings(getConfig()),
+): Promise<JevOutcome> {
   const verdicts = new Map<string, JevVerdict>();
-  if (!cfg.jev.enabled || posts.length === 0) {
+  if (!settings.enabled || posts.length === 0) {
     for (const p of posts) {
       verdicts.set(p.key, { relevance: 1, signal: 1, kind: null, keep: true, reason: null });
     }
     return { verdicts, usage: zeroUsage, calls: 0, failures: 0 };
   }
 
-  const batches = buildBatches(posts);
+  const batches = buildBatches(posts, settings);
   let usage = zeroUsage;
   let calls = 0;
   let failures = 0;
 
-  await mapPool(batches, Math.max(1, cfg.llm.maxConcurrency), async (batch, i) => {
-    const req = buildRequest(batch, brief);
+  await mapPool(batches, Math.max(1, getConfig().llm.maxConcurrency), async (batch, i) => {
+    const req = buildRequest(batch, brief, settings);
     try {
-      const res = await decide({ model: cfg.jev.model, state: req.state, questions: req.questions });
+      const res = await decide({ model: settings.model, state: req.state, questions: req.questions });
       calls++;
       usage = addUsage(usage, res.usage);
-      for (const [key, verdict] of parseAnswers(res.answers, req)) verdicts.set(key, verdict);
+      for (const [key, verdict] of parseAnswers(res.answers, req, settings)) verdicts.set(key, verdict);
       opts.onBatch?.({ batch: i + 1, total: batches.length, posts: batch.length });
     } catch (err) {
       failures++;

@@ -362,7 +362,7 @@ describe('digest corpus golden oracle', () => {
 
       const digest = run.digestId ? db.getDigest(run.digestId) : null;
       const posts = db
-        .listPosts(runId, { stage: 'all', limit: 5000 })
+        .listPosts(db.selectionOfRun(runId), { stage: 'all', limit: 5000, analysisId: db.analysisOfRun(runId) })
         .map((p) => ({ channelTgId: p.channelTgId, msgId: p.msgId, llm: p.llm }))
         .sort((a, b) => a.channelTgId.localeCompare(b.channelTgId) || a.msgId - b.msgId);
 

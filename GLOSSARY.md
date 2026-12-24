@@ -7,8 +7,8 @@ Digestgram writes digests of a Telegram channel bubble by walking Telegram's sim
 ### The project
 
 **Project**:
-A bubble someone wants digested: the brief that says what it is about, its seeds and its project settings. Runs and digests belong to a project.
-_Avoid_: workspace, feed
+One investigation: its collections, with the selections and analyses made from them. Everything in a project can be combined.
+_Avoid_: workspace, feed, bubble (a project can hold collections from several bubbles)
 
 **Brief**:
 A project's statement of what it is about: description, interview answers, keywords, topic statement, coverage, sections, filter rules and source note. Everything in it except the description, the answers and the keywords is written in the digest language.
@@ -19,7 +19,7 @@ One sentence of the brief, in the digest language, saying what the digest is abo
 _Avoid_: topic (alone), topic draft
 
 **Coverage**:
-The brief's ranked list of at most five topics the digest should cover, most important first.
+The brief's ranked list of topics the digest should cover, most important first. Five or fewer is recommended; more is allowed.
 _Avoid_: scope, topics
 
 **Section**:
@@ -49,6 +49,92 @@ _Avoid_: output language, locale
 **Lookback**:
 How far back a project's runs read posts unless a run is given its own.
 _Avoid_: time window (it is never part of the brief), period
+
+### The dataset
+
+**Collection**:
+The channels a walk reached and every post it read there, kept or not, frozen as they were read. One collection can have many selections.
+_Avoid_: dataset (alone, it is ambiguous with a selection), crawl, corpus
+
+**Walk topic**:
+The broad topic that decides which channels a walk explores. It shapes the collection, not which of its posts are used.
+_Avoid_: selection criteria (those are narrower and can change without a new walk)
+
+**Selection**:
+One filtering of a collection: the posts that met its selection criteria. Changing the criteria makes a new selection next to the old one; it never overwrites it.
+_Avoid_: writer selection (the few posts the writer reads), filter result
+
+**Selection criteria**:
+What a selection asks of each post, with its thresholds. They start as a copy of the walk topic and can be narrowed for each question.
+_Avoid_: walk topic, filter prompt
+
+**Snapshot**:
+What shaped a collection or a selection, kept with it from the moment it is made: its topic or criteria, settings, thresholds and model. Each value is marked as recorded, reconstructed or unknown, because runs from before 0.4.0 didn't store all of them.
+_Avoid_: project settings (those can change afterwards), backup
+
+**Analysis**:
+One prompt run on one selection, with its result. A selection can have many analyses.
+_Avoid_: query, report
+
+**Digest**:
+A kind of analysis that sums up a selection as a readable document with its sources. It is one kind among several, not the purpose of a project.
+_Avoid_: report, summary
+
+**Origin**:
+The collection or selection a post came from, kept as a label on the post when several are combined, so an analysis can compare them.
+_Avoid_: source (that is the post a finding or digest cites)
+
+**Combined selection**:
+A selection made from two others: the posts in either, in both, or in the first but not the second.
+_Avoid_: merge (alone, it is ambiguous with merging collections)
+
+**Refresh**:
+Repeating a collection's walk with the same settings as a new collection, then reapplying its selection criteria and prompts to show what changed.
+_Avoid_: update (the old collection stays as it was), rerun
+
+**Saved prompt**:
+A question with its columns, kept for reuse in any project. The digest is one of the prompts supplied with the app.
+_Avoid_: template, preset
+
+**Column**:
+One piece of information a prompt asks for in every finding, such as the group or its position.
+_Avoid_: field (that is a part of the brief)
+
+**Trial**:
+An analysis run on a few posts of a selection, to judge a prompt before paying for the full run.
+_Avoid_: sample paragraph (that one judges the brief), preview
+
+**Method note**:
+The part of an export that says how a result was made: seeds, dates, criteria, models, the posts left at each stage and what the scope check found.
+_Avoid_: colophon, metadata
+
+**Finding**:
+One row of an analysis's result table, tied to the post it came from. The analysis's written answer is based on its findings.
+_Avoid_: result (that is the whole analysis), fact
+
+**Unverified finding**:
+A finding whose quote does not appear word for word in the stored text of its post.
+_Avoid_: false finding (the claim may still be right)
+
+**Reader**:
+The cheap model that reads one part of a selection and extracts findings from it. An analysis uses as many readers as the selection's length needs.
+_Avoid_: agent, filter model (that one keeps or drops posts)
+
+**Reconciler**:
+The strong model that merges the readers' findings and writes the analysis's answer from them.
+_Avoid_: orchestrator (it does not split the work or start readers), writer (that one writes a digest)
+
+**Scope check**:
+The measurement before an analysis of how much its question misses: a search and a sample of the posts the selection left out. It suggests a wider selection or a new walk and never changes anything itself.
+_Avoid_: validation, brief check (that one reads the brief, not the posts)
+
+**Comment**:
+A public reply under a channel's post. Comments are fetched for the posts of a selection, never during the walk.
+_Avoid_: reply, post
+
+**Commenter**:
+The author of a comment, known only by a pseudonym that holds within one collection.
+_Avoid_: user (that is the person using Digestgram), author
 
 ### The interview
 
@@ -125,7 +211,7 @@ _Avoid_: hop, layer, ring
 ### Filtering
 
 **Surviving post**:
-A post that passed both the prefilter and Jev, and so may reach the digest.
+A post that passed both the prefilter and Jev in one selection, and so may reach that selection's digest. The same post can survive one selection and not another.
 _Avoid_: kept post, post after Jev ("kept" is only a per-stage verb: the prefilter keeps a post, Jev keeps a post)
 
 **Filter model**:
@@ -133,7 +219,7 @@ The cheap chat-model pass over the surviving posts that gives each one a filter 
 _Avoid_: LLM filter (Jev is an LLM too), cheap filter
 
 **Filter verdict**:
-The filter model's keep or drop, one-line gist and importance for one surviving post.
+The filter model's keep or drop, one-line gist and importance for one surviving post. It belongs to the digest it was made for.
 _Avoid_: LLM verdict
 
 ### The expansion gate
@@ -177,7 +263,7 @@ The head of the digest corpus that fits the writer's item cap and input budget: 
 _Avoid_: posts in digest (the writer may not cite all of them)
 
 **Replay**:
-Rebuilding a stored run's writer selection from its stored filter verdicts, without crawling or calling the filter model again.
+Rebuilding the writer selection of a stored run's digest from its selection and the filter verdicts kept with it, without walking or calling the filter model again.
 _Avoid_: rerun, re-crawl
 
 **Repair round**:
@@ -192,12 +278,20 @@ _Avoid_: copy edit, second pass, repair round (that is the writer's own second r
 
 ### The run
 
+**Run**:
+The record of one job: its status, phase, events, cost and models, and which collection, selection and digest it made. Deleting the digest leaves the run, its collection and its selection.
+_Avoid_: job (alone), crawl
+
+**Incomplete**:
+Said of a collection or selection whose walk or filtering didn't finish, such as after a cancel or a failed Jev request. It is kept as it is and never changes.
+_Avoid_: partial, broken
+
 **Window**:
 The time span a run reads posts from: the project's lookback, or the lookback given to that run.
 _Avoid_: lookback (that is the project's default), date range
 
 **Funnel**:
-A run's counts of channels and posts at each stage: channels discovered, read, expanded and gated out; posts read, kept by the prefilter, surviving, in the digest corpus and in the writer selection. A channel whose expansion was refused counts as read, but neither as expanded nor as gated out.
+A run's counts of channels and posts at each stage, as they stood for that run's own selection: channels discovered, read, expanded and gated out; posts read, kept by the prefilter, surviving, in the digest corpus and in the writer selection. A channel whose expansion was refused counts as read, but neither as expanded nor as gated out.
 _Avoid_: stats (a run's stats also hold its run cost and timings), pipeline counts
 
 **Run cost**:

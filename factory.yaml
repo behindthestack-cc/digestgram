@@ -1,0 +1,9 @@
+# Factory profile: how agents set up, check and merge this repo (read by the factory skills).
+max_implementers: 3
+merge: ask
+commands:
+  setup: npm ci
+  heavy: default
+  handoff: npm run typecheck && npm test && npm run build
+  verify: npm run typecheck && npm test && npm run build
+full_run_minutes: 1

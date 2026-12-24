@@ -1,6 +1,6 @@
 # The brief is fields in the digest language, and each stage sees only its own
 
-A brief used to be a free-text topic statement plus a list of exclusions, and Jev, the filter model and the writer all got the same pair. The writer also got the user's description in full. That made the writer copy brief wording into the digest ("Para contextualizar…"), and it made it attribute nearly every sentence once the exclusions mentioned unverified content. So the brief is now made of fields, all written in the digest language: the topic statement, coverage (at most five topics, ranked), sections, filter rules and a source note. The digest language is stored in only one place, the project settings; the brief has no language field of its own. Each stage sees only the fields it can act on:
+A brief used to be a free-text topic statement plus a list of exclusions, and Jev, the filter model and the writer all got the same pair. The writer also got the user's description in full. That made the writer copy brief wording into the digest ("Para contextualizar…"), and it made it attribute nearly every sentence once the exclusions mentioned unverified content. So the brief is now made of fields, all written in the digest language: the topic statement, coverage (ranked topics, five or fewer recommended), sections, filter rules and a source note. The digest language is stored in only one place, the project settings; the brief has no language field of its own. Each stage sees only the fields it can act on:
 
 | Stage | Sees |
 |---|---|
@@ -18,3 +18,4 @@ A brief used to be a free-text topic statement plus a list of exclusions, and Je
 - Saving an old brief from the Project page writes it in the new shape: its exclusions become `filterRules`. The create/patch schema still accepts `exclusions` as a legacy key.
 - Changing the digest language after the brief was written doesn't translate the brief. The brief check warns that the two disagree.
 - Keywords are the one field the planner writes that may be in another language, because they are Telegram search terms in the language the channels post in. The description and the interview answers are the user's own words. They are kept read-only, and the brief check doesn't look at them.
+- ADR 0003 separates the walk topic from the selection criteria. Until a project sets them apart, both are a copy of the brief's topic statement, coverage and filter rules, and this table holds as it is.

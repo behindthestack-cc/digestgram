@@ -3,14 +3,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import fastifyStatic from '@fastify/static';
 import { absolutePath, getConfig, loadConfig } from './config.js';
-import { getDb } from './db.js';
+import { DatabaseRefusal, getDb } from './db.js';
 import { buildApp } from './api.js';
 import * as tg from './telegram.js';
+import { failInterruptedRuns } from './pipeline/runLedger.js';
 import { startupLine } from './version.js';
 
 async function main(): Promise<void> {
   const cfg = loadConfig();
-  getDb(); // runs migrations
+  getDb(); // converts an older database, or refuses to start
+  failInterruptedRuns(); // only here: once this server takes requests, a running run can be its own
 
   const app = buildApp();
 
@@ -52,6 +54,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  console.error(err);
+  console.error(err instanceof DatabaseRefusal ? err.message : err);
   process.exit(1);
 });
