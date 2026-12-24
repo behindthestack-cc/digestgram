@@ -177,6 +177,8 @@ proxying `/api`).
 | 3 | Readers | `minimax/minimax-m3.1-flash` | Read every surviving post in parts and write for each a one-line gist, a topic tag and an importance score. |
 | 4 | Writer | `minimax/minimax-m4` | Gets the most important posts in full and further ones as gists, within `llm.writerMaxInputChars`, and produces a structured document, validated with a schema (one repair round), then rendered to standalone HTML. |
 
+A digest is **short** (about 300 words), **medium** (about 900, the default) or **long** (about 2,500). You choose it where you start the digest, and the project remembers it. Each project can also change the writer's instructions; the output form, the rules for citing posts and the length are added by the app whatever they say.
+
 **Quotes.** From version 0.6.0, code checks every quote of a digest against its post: it shows the post's own wording, or a translation that is labelled as one with the original a click away, and leaves out what the post doesn't say. Quotes of digests written before weren't checked.
 
 **The expansion gate.** Before a channel's similar channels are requested, its posts must
@@ -199,7 +201,7 @@ Notable knobs:
 - `selection.relevanceThreshold` / `selection.minSignal` — the keep rule for the posts of a selection, and so of the digest. Each one that is not set takes the `jev` value. Lower ones keep more posts without walking into more channels. A filter can miss relevant posts, up to half of them when the topic is narrow ([measurement](docs/research/jev-languages.md))
 - `jev.model` — the classifier; a config file that names one keeps it
 - `llm.readerModel` — the model of the readers; empty uses `llm.filterModel`
-- `llm.writerMaxInputChars` — how much of the posts the writer gets: most of it for posts in full, the rest for further posts as gists
+- `llm.writerMaxInputChars` — how much of the posts the writer gets for a medium digest: most of it for posts in full, the rest for further posts as gists. A short digest gets half of it, a long one twice it
 - `llm.readerReasoningEffort` — effort of every reader, of a question and of a digest, `low` by default: they mostly extract, and more thinking about a big part can run into the output limit
 - `llm.reasoningEffort` — see below; `minimal` | `low` | `medium` | `high` | `null`. Every project can override it under **Walk settings → Model effort**; the global value preselects the dropdown for new projects.
 - `llm.plannerReasoningEffort` — effort for the planner's lookup, interview rounds and summary, `high` by default: they shape every later stage.
@@ -210,7 +212,7 @@ Notable knobs:
 The three efforts can be changed at runtime on the **Settings** page. The app stores the change in
 SQLite and it wins over `config/config.yaml`, so the file (comments included) is never rewritten;
 **Back to config.yaml** drops the override again.
-- `llm.writerMaxTokens` / `llm.writerTimeoutMs` — output budget and timeout for the writer
+- `llm.writerMaxTokens` / `llm.writerTimeoutMs` — output budget and timeout for the writer. A long digest gets 48,000 tokens and the time to write them, or these settings where they are more
 - `telegram.maxRequestsPerSecond`, `floodWaitMaxSeconds`, `maxJoinsPerRun` — politeness
 
 ### Reasoning models

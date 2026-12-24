@@ -10,6 +10,7 @@ import { PART_STATE_WORDS, selectionName } from '../names';
 import { quietGap } from '../warnings/ofSelection';
 import type { DigestRef, SelectionSummary } from '../../shared/collections';
 import { countWords } from '../../shared/words';
+import { lengthLabel } from '../../shared/digestLength';
 
 export function digestCost(d: DigestRef): string {
   if (d.costUsd !== null) return `writing cost ${formatUsd(d.costUsd)}`;
@@ -26,7 +27,7 @@ export function DigestRow({ digest }: { digest: DigestRef }) {
             {digest.title}
           </span>
           <span className="block text-[12px] text-muted">
-            Digest of {formatDateTime(digest.createdAt)}
+            {digest.length ? `${lengthLabel(digest.length)} digest` : 'Digest'} of {formatDateTime(digest.createdAt)}
             {digest.posts !== null ? ` · ${countWords(digest.posts, 'post')}` : ''} · {digestCost(digest)}
           </span>
         </span>

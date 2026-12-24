@@ -70,6 +70,14 @@ export interface DigestPromptView {
 }
 
 /** The digest as it stands among the supplied prompts. */
+export interface SuppliedDigest {
+  id: string;
+  name: string;
+  description: string;
+  /** The number of what a digest's models are asked. */
+  wording: number;
+}
+
 export const SUPPLIED_DIGEST = {
   id: 'digest',
   name: 'Digest',

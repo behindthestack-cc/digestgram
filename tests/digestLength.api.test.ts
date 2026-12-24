@@ -160,6 +160,22 @@ describe('a digest’s length', () => {
     expect(writerRequest().maxTokens).toBe(20000);
   });
 
+  it('says what to do when a long digest still doesn’t fit', async () => {
+    const { selectionId } = await selected();
+    const fallback = vi.mocked(llm.chat).getMockImplementation()!;
+    vi.mocked(llm.chat).mockImplementation(async (opts) =>
+      opts.model === 'test/writer'
+        ? { model: opts.model, text: '{"title":"Cut', cutOff: { maxTokens: opts.maxTokens ?? null }, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.1 } }
+        : fallback(opts),
+    );
+    const run = await write(selectionId, { length: 'long' });
+    vi.mocked(llm.chat).mockImplementation(fallback);
+    expect(run.status).toBe('failed');
+    expect(run.error).toContain('longer than the limit of 48,000 tokens (thinking included), which is the room of a long digest.');
+    expect(run.error).toContain('choose a shorter digest');
+    expect(run.error).toContain('above 48,000');
+  });
+
   it('refuses a length that isn’t one', async () => {
     const { selectionId } = await selected();
     const res = await call('POST', `/api/selections/${selectionId}/digests`, { length: 'huge' });

@@ -3,6 +3,7 @@
 import type React from 'react';
 import { breakableId, formatNumber } from '../ui';
 import { yesNo } from '../SnapshotValue';
+import { lengthRows } from '../../shared/digestWords';
 import type { AnalysisSnapshot, AnalysisSnapshotV2, DigestSnapshot, Value } from '../../server/snapshot';
 
 export interface DigestSetting {
@@ -52,6 +53,7 @@ function readerRows({ models, limits, readerReasoningEffort }: DigestSnapshot): 
 export function digestSettings(snapshot: AnalysisSnapshot): DigestSetting[] {
   const { window, models, limits, proofreading, reasoningEffort, wording } = snapshot;
   return [
+    ...lengthRows(snapshot),
     { label: 'Window from', value: window.sinceUnix, format: time },
     { label: 'Window to', help: 'When the walk had read its last post. In a digest from before 0.5.0: when the writing began.', value: window.untilUnix, format: time },
     { label: 'Writer model', value: models.writer, format: breakableId },

@@ -39,16 +39,31 @@ export const tooLong = (cutOff: CutOff): string => `The ${longerThan(cutOff)}.`;
  * The same for a call with the limit `llm.writerMaxTokens`, which the user can raise: what
  * happened, what was paid and what to do. `setting` is the config's value.
  */
-export function tooLongForSetting({ who, cutOff, setting, costUsd }: { who: string; cutOff: CutOff; setting: number; costUsd: number }): string {
+export function tooLongForSetting({
+  who,
+  cutOff,
+  setting,
+  asked = setting,
+  costUsd,
+}: {
+  who: string;
+  cutOff: CutOff;
+  setting: number;
+  /** The room first asked for: more than the setting for a long digest (#112). */
+  asked?: number;
+  costUsd: number;
+}): string {
   const limit = cutOff.maxTokens ?? setting;
-  const room =
-    limit > setting
+  const long = asked > setting && limit <= asked;
+  const room = long
+    ? 'which is the room of a long digest'
+    : limit > setting
       ? 'even after asking again with more room'
       : `and Digestgram asks for no more than ${tokens(MOST_OUTPUT_TOKENS)} on its own`;
   return (
     `${who} ${longerThan(cutOff)}, ${room}. ` +
     `Its calls cost ${formatUsd(costUsd)}. Raise llm.writerMaxTokens in config.yaml above ${tokens(limit)} (it is ${tokens(setting)} now; ` +
     'the app shows it under Settings → Tuning) and restart Digestgram, or choose a lower model effort, ' +
-    'so that less of the room goes into thinking.'
+    `so that less of the room goes into thinking${long ? ', or choose a shorter digest' : ''}.`
   );
 }

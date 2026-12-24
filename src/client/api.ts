@@ -1,3 +1,4 @@
+import type { DigestLength, DigestPromptView, SuppliedDigest } from '../shared/digestLength';
 import type { InterviewSummary } from '../shared/planner';
 import type { WalkTopic, WalkTopicCost, WalkTopicSuggestion } from '../shared/walkTopic';
 import type { Movable, SelectionPreview, StartedSelection } from '../shared/newSelection';
@@ -181,7 +182,8 @@ export const api = {
     request<{ deleted: DeletionList }>(`/api/${plural(kind)}/${id}`, { method: 'DELETE', body: JSON.stringify({ token }) }),
 
   // analyses
-  writeDigest: (selectionId: Id) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`),
+  writeDigest: (selectionId: Id, length?: DigestLength) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`, { length }),
+  digestPrompt: (of: 'projects' | 'selections', id: Id) => request<DigestPromptView>(`/api/${of}/${id}/digest-prompt`),
   askQuestion: (selectionId: Id, body: QuestionBody) => post<{ runId: Id; analysisId: Id }>(`/api/selections/${selectionId}/analyses`, body),
   questionForm: (selectionId: Id, from: Id | null, after: string | null = null) => {
     const query = new URLSearchParams({ ...(from ? { from } : {}), ...(after ? { after } : {}) }).toString();
@@ -210,7 +212,7 @@ export const api = {
   madeFrom: (digestId: Id) => request<{ madeFrom: MadeFrom | null }>(`/api/digests/${digestId}/made-from`),
 
   // prompts
-  prompts: () => request<{ prompts: ListedPrompt[] }>('/api/prompts'),
+  prompts: () => request<{ prompts: ListedPrompt[]; digest: SuppliedDigest }>('/api/prompts'),
   prompt: (id: Id) => request<PromptPage>(`/api/prompts/${id}`),
   savePrompt: (body: { name: string; values?: QuestionBody; fromAnalysis?: Id; copyOf?: Id }) => post<{ prompt: PromptEntry }>('/api/prompts', body),
   changePrompt: (id: Id, patch: { name?: string; values?: QuestionBody }) =>
@@ -219,8 +221,8 @@ export const api = {
   deletePrompt: (id: Id) => request<{ ok: boolean }>(`/api/prompts/${id}`, { method: 'DELETE' }),
 
   // runs
-  startRun: (projectId: Id, lookbackHours?: number, thenRun?: string) =>
-    post<{ runId: Id }>(`/api/projects/${projectId}/runs`, { lookbackHours, thenRun }),
+  startRun: (projectId: Id, lookbackHours?: number, thenRun?: string, digestLength?: DigestLength) =>
+    post<{ runId: Id }>(`/api/projects/${projectId}/runs`, { lookbackHours, thenRun, digestLength }),
   run: (id: Id) => request<{ run: RunSummary; channels: ChannelRecord[]; edges: { from: string; to: string }[] }>(`/api/runs/${id}`),
   runs: (projectId?: Id) => request<{ runs: RunSummary[] }>(`/api/runs${projectId ? `?projectId=${projectId}` : ''}`),
   posts: (id: Id, stage: string, channel?: string) =>

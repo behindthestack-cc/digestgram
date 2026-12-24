@@ -97,6 +97,7 @@ export function DigestPage({ id }: { id: string }) {
           <h1 className="font-serif text-[26px] leading-tight font-medium text-ink">{digest.title}</h1>
           <p className="mt-1 text-[13px] text-muted">
             {digest.projectName} · {formatDateTime(digest.createdAt)}
+            {digest.length ? ` · ${digest.length} digest` : ''}
             {madeFrom ? (
               <>
                 {' '}

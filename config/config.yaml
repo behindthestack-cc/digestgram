@@ -117,11 +117,14 @@ llm:
   # A request that may write a long answer gets longer: up to 16 minutes for 32,000 tokens
   requestTimeoutMs: 180000
   # What the writer gets of the selected posts, in characters: the most important posts in full
-  # (about three quarters of it), further posts as one-line gists
+  # (about three quarters of it), further posts as one-line gists. This is the budget of a medium
+  # digest: a short one gets half of it, a long one twice it
   writerMaxInputChars: 60000
   # Output budget for the writer, thinking included (a full digest is long). The sample paragraph
   # and the proofreading use it too. An answer cut off at it is asked for once more with twice the
-  # room, up to 32,000; a value of 32,000 or more is never asked for less.
+  # room, up to 32,000; a value of 32,000 or more is never asked for less. This is the room of a
+  # short or medium digest; a long one gets 48,000, or this value where it is more, because with
+  # less it is cut off (and the time to write it, whatever writerTimeoutMs says below).
   writerMaxTokens: 16000
   # The writer can generate for minutes on a large corpus — do not abort it at the
   # general request timeout: what was written by then is paid for and lost.

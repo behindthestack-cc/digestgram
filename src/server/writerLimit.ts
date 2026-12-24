@@ -32,7 +32,7 @@ export async function chatJsonWithWriterLimit<S extends z.ZodType>(
   const needed = maxTokens > setting ? timeToFill(maxTokens) : 0;
   const timeoutMs = Math.max(writerTimeoutMs, needed);
   const unusable = (cutOff: CutOff, usage: Usage) => {
-    const why = tooLongForSetting({ who, cutOff, setting, costUsd: usage.costUsd });
+    const why = tooLongForSetting({ who, cutOff, setting, asked: maxTokens, costUsd: usage.costUsd });
     return new UnusableAnswer(after ? `${why} ${after}` : why, usage);
   };
   const res = await chatJson({ ...opts, maxTokens, timeoutMs }, schema, options).catch((err: unknown) => {

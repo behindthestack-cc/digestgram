@@ -120,6 +120,14 @@ _Avoid_: colophon, metadata
 One row of an analysis's result table, tied to the post it came from. The analysis's written answer is based on its findings.
 _Avoid_: result (that is the whole analysis), fact
 
+**Digest length**:
+Short, medium or long: what decides a digest's words, how many posts the writer gets in full and how much it may write. The project keeps the last choice.
+_Avoid_: detail level, fidelity
+
+**Digest instructions**:
+The writer's editable text of a project's digest, on style and structure. The output form, the rules for citing posts and the length are not part of it.
+_Avoid_: writer prompt (that is the whole request)
+
 **Cited posts**:
 The posts a result rests on: those a digest links to or quotes, or those of the verified findings an answer names. A follow-up question can be asked of only these.
 _Avoid_: sources, kept posts (those are all posts of a selection)

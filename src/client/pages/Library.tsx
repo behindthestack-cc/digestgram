@@ -1,3 +1,4 @@
+import { lengthLabel } from '../../shared/digestLength';
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Trash2, ArrowRight } from 'lucide-react';
 import { api } from '../api';
@@ -59,6 +60,7 @@ export function LibraryPage() {
                   <p className="mt-1.5 line-clamp-2 text-[13.5px] text-muted">{d.summary}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <Pill>{formatDateTime(d.createdAt)}</Pill>
+                    {d.length ? <Pill>{lengthLabel(d.length)}</Pill> : null}
                     <Pill>{countWords(d.meta.channelsCount, 'channel')}</Pill>
                     <Pill>{countWords(d.meta.postsInDigest, 'post')}</Pill>
                     <Pill>depth {d.meta.depth}</Pill>
