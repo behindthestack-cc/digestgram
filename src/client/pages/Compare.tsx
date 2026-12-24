@@ -91,7 +91,11 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
 
       {incomplete.map(({ side, s, name }) => (
         <Callout key={side} tone="warn" title={`The ${side} selection is ${PART_STATE_WORDS[s.status]}`}>
-          {name}: the filtering did not get to every post. Those it didn’t judge are without an answer, not dropped.
+          {name}:{' '}
+          {s.status === 'being_made'
+            ? 'the filtering is still running, so the numbers here can change.'
+            : 'the filtering did not get to every post.'}{' '}
+          Those it didn’t judge are without an answer, not dropped.
         </Callout>
       ))}
 

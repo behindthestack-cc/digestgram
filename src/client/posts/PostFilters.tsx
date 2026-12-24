@@ -64,7 +64,7 @@ export function PostFilters({
             <option value="">all posts ({formatNumber(groups.read)})</option>
             {COMPARE_GROUPS.map((g) => (
               <option key={g} value={g}>
-                {groupWords(g, names)} ({formatNumber(groups[GROUP_COUNT_KEY[g]])})
+                {groupWords(g, names, true)} ({formatNumber(groups[GROUP_COUNT_KEY[g]])})
               </option>
             ))}
           </Select>
