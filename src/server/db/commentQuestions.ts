@@ -1,6 +1,6 @@
 // The user's own questions: those of a comment set, and those a project remembers for the next form.
 
-import { sameQuestion, valuesOf, type QuestionDraft, type SetQuestion } from '../../shared/commentQuestions.js';
+import { valuesOf, type QuestionDraft, type SetQuestion } from '../../shared/commentQuestions.js';
 import type { Id } from '../../shared/types.js';
 import { getDb, json, newId, type Row } from '../sqlite.js';
 
@@ -23,9 +23,6 @@ export function insertQuestions(setId: Id, drafts: readonly QuestionDraft[]): vo
   const insert = db.prepare('INSERT INTO comment_questions (set_id, id, position, kind, words, options) VALUES (?, ?, ?, ?, ?, ?)');
   drafts.forEach((q, i) => insert.run(setId, newId('cq'), Number(n) + i, q.kind, q.words, JSON.stringify(q.options)));
 }
-
-/** The question of the set that asks what `draft` asks, if one does. */
-export const questionLike = (setId: Id, draft: QuestionDraft): SetQuestion | undefined => questionsOfSet(setId).find((q) => sameQuestion(q, draft));
 
 const asDraft = ({ kind, words, options }: QuestionDraft): QuestionDraft => ({ kind, words, options });
 

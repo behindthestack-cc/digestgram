@@ -17,6 +17,23 @@ describe('the questions of a set', () => {
     expect(ok([choice('Who is blamed?', [' The city ', 'the CITY', '', 'none of these', 'The port'])]).questions[0]!.options).toEqual(['The city', 'The port']);
   });
 
+  it('counts options that look the same as one: white space, invisible marks and the form of a letter don’t tell them apart', () => {
+    const options = ['Café  du port', 'Cafe\u0301 du\u00a0port', '\u200fcafé du port\u200e', 'The port'];
+    expect(ok([choice('Who?', options)]).questions[0]!.options).toEqual(['Café  du port', 'The port']);
+    expect(sameQuestion(yesno('Loud  words?'), yesno('\u200eloud words?'))).toBe(true);
+    // An accent and the joiner of Persian make another word.
+    expect(ok([choice('Who?', ['ano', 'año', 'می\u200cخورد', 'میخورد'])]).questions[0]!.options).toHaveLength(4);
+  });
+
+  it('keeps an option in one line, as the form shows one in each', () => {
+    expect(ok([choice('Who\nis it?', ['the\ncity', 'the port'])]).questions).toEqual([choice('Who is it?', ['the city', 'the port'])]);
+  });
+
+  it('takes words of invisible marks alone for none', () => {
+    expect(error([yesno('\u200f \u200b')])).toMatch(/Question 1 has no words/);
+    expect(error([choice('Who?', ['a', '\u200e'])])).toMatch(/at least 2 different options/);
+  });
+
   it('says what to do about each limit', () => {
     expect(error([yesno('  ')])).toMatch(/Question 1 has no words\. Write/);
     expect(error([yesno('a'), yesno('x'.repeat(301))])).toMatch(/Question 2 is longer than 300 characters\. Shorten/);

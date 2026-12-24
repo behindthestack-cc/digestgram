@@ -30,10 +30,19 @@ export const typedQuestion = ({ kind = 'yesno', words = '', options = [] }: Part
 
 export const draftOf = ({ kind, words, options }: TypedQuestion): QuestionDraft => tidied({ kind, words, options: options.split('\n') });
 
-/** A question that has nothing typed yet gets no complaint and isn't sent. */
+/** A question that has nothing typed yet gets no complaint and isn't sent with a fetch. */
 export const untouched = (q: TypedQuestion) => !q.words.trim() && !q.options.trim();
 
-export const UNMEASURED = 'How well the model answers your own questions hasn’t been measured. Read some comments behind a number before you rely on it.';
+/** What is wrong with the first of these questions that can't be sent, by its number in the form. */
+export function firstProblem(questions: TypedQuestion[]): string | null {
+  for (const [i, q] of questions.entries()) {
+    const problem = untouched(q) ? null : questionProblem(draftOf(q), `Question ${i + 1}`);
+    if (problem) return problem;
+  }
+  return null;
+}
+
+export const UNMEASURED = 'How well Jev answers your own questions hasn’t been measured. Read some comments behind a number before you rely on it.';
 
 export const EXAMPLES = 'For example “calls for violence” or “mentions personal experience”.';
 

@@ -100,6 +100,52 @@ describe('a fetch with questions of the user', () => {
     expect((await setOf(setId)).posts[0]!.waiting).toBe(0);
   });
 
+  it('counts a yes from the limit of the set on, exactly there too', async () => {
+    const s = await selection([post(['a', 'b', 'c', 'd'])]);
+    const said = [0.5, 0.4999, 0.7, 0];
+    gateway.answer = (answers) => ({ ...answers, ...Object.fromEntries(said.map((noul, i) => [`own0_c${i}`, { type: 'noul', noul }])) });
+    const { setId, set } = await t.fetchComments(s.selectionId, { questions: [violence] });
+    expect(set.posts[0]!.own[0]).toMatchObject({ answered: 4, counts: { yes: 2, no: 2 } });
+    const d = new DatabaseSync(path.join(t.tmp, 'db.sqlite'));
+    d.prepare("UPDATE comment_sets SET settings = json_set(settings, '$.yesFrom', 0.6) WHERE id = ?").run(setId);
+    d.close();
+    const later = await setOf(setId);
+    expect(later.posts[0]!.own[0]!.counts).toEqual({ yes: 1, no: 3 });
+    const yes = await commentsOf(setId, later.posts[0]!.postId, `?show=q:${later.questions[0]!.id}:yes`);
+    expect(yes.map((c) => [c.text, c.own[0]!.answer])).toEqual([['c', 'yes']]);
+  });
+
+  it('takes options that are called like the app’s own values, and answers no address but the ones it gave', async () => {
+    const s = await selection([post(['[none] a', '[__proto__] b', '[constructor] c', 'd'])]);
+    const odd: QuestionDraft = { kind: 'choice', words: 'own0 c3 "stance"', options: ['none', 'yes', '__proto__', 'constructor'] };
+    const { setId, set } = await t.fetchComments(s.selectionId, { questions: [odd] });
+    const { id, options } = set.questions[0]!;
+    expect(options).toEqual(odd.options);
+    expect(set.posts[0]!.own[0]!.counts).toEqual({ o0: 1, o1: 0, o2: 1, o3: 1, none: 1 });
+    const show = (by: string) => t.json('GET', `/api/comments/${setId}/posts/${set.posts[0]!.postId}?show=${encodeURIComponent(by)}`);
+    expect((await show(`q:${id}:none`)).body.comments.map((c: { text: string }) => c.text)).toEqual(['d']);
+    for (const by of ['yes', '__proto__', 'constructor', 'o4', 'O1', '', 'o1:', 'without:x']) expect((await show(`q:${id}:${by}`)).status, by).toBe(400);
+  });
+
+  it('goes with its set, and what is remembered stays with the project and goes with it', async () => {
+    const [one, other] = [await selection([post(['one'])]), await selection([post(['two'])])];
+    const { setId } = await t.fetchComments(one.selectionId, { questions: [violence] });
+    const remembered = async (selectionId: string) => (await t.json('GET', `/api/selections/${selectionId}/comments`)).body.questions;
+    expect(await remembered(other.selectionId)).toEqual([]);
+    const rows = () => sql((d) => d.prepare('SELECT count(*) AS n FROM comment_questions WHERE set_id = ?').get(setId)!.n);
+    expect(rows()).toBe(1);
+    const remove = async (url: string) => {
+      const { token } = (await t.json('GET', `${url}/deletion`)).body;
+      expect((await t.json('DELETE', url, { token })).status).toBe(200);
+    };
+    await remove(`/api/comments/${setId}`);
+    expect(rows()).toBe(0);
+    expect(await remembered(one.selectionId)).toEqual([violence]);
+    const again = await t.fetchComments(one.selectionId, { questions: [blamed] });
+    await remove(`/api/projects/${one.projectId}`);
+    expect(sql((d) => d.prepare('SELECT count(*) AS n FROM comment_questions WHERE set_id = ?').get(again.setId)!.n)).toBe(0);
+  });
+
   it('refuses questions over a limit with words that say what to do, before anything is read', async () => {
     const s = await selection([post(['one'])]);
     const before = t.fake.requests().length;
@@ -166,6 +212,76 @@ describe('a question added to a finished set', () => {
     const again = await t.json('POST', `/api/comments/${setId}/questions`, { ...blamed, options: ['weather', 'FERRY', 'port', 'city '] });
     expect(again).toMatchObject({ status: 400, body: { error: expect.stringContaining('has this question already') } });
     expect(gateway.asked).toEqual([]);
+  });
+
+  it('stays, says that it has no answer, and is asked again on its own, when every request fails', async () => {
+    const s = await selection([post(TEXTS)]);
+    const { setId, set: before } = await t.fetchComments(s.selectionId);
+    gateway.fail = () => 400;
+    const failed = await t.json('POST', `/api/comments/${setId}/questions`, violence);
+    expect((await t.ended(failed.body.runId)).status).toBe('failed');
+    let set = await setOf(setId);
+    expect(set.questions.map((q) => q.words)).toEqual([violence.words]);
+    expect(set.posts[0]).toMatchObject({ waiting: 4, own: [{ answered: 0, without: 4, open: 0 }], reaction: before.posts[0]!.reaction });
+    expect(set.judgedBy).toMatchObject({ status: 'failed', error: expect.stringContaining('ask again') });
+
+    gateway.reset();
+    expect((await t.json('GET', `/api/comments/${setId}/judgement`)).body).toMatchObject({ comments: 4, requests: 1 });
+    await t.ended((await t.json('POST', `/api/comments/${setId}/judgement`)).body.runId);
+    expect(questionsSent()).toEqual(['own0_c0', 'own0_c1', 'own0_c2', 'own0_c3']);
+    set = await setOf(setId);
+    expect(set.posts[0]).toMatchObject({ waiting: 0, own: [{ answered: 4, without: 0, open: 0 }] });
+  });
+
+  it('keeps what was answered before a cancel, and is asked about the rest only', async () => {
+    const s = await selection(Array.from({ length: 12 }, (_, i) => post([`[yes] ${i}`], i + 1)));
+    const { setId } = await t.fetchComments(s.selectionId);
+    gateway.reset();
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    gateway.before = () => held;
+    const { runId } = (await t.json('POST', `/api/comments/${setId}/questions`, violence)).body;
+    await vi.waitFor(() => expect(gateway.asked.length).toBeGreaterThan(0));
+    await t.json('POST', `/api/runs/${runId}/cancel`);
+    release();
+    expect((await t.ended(runId)).status).toBe('cancelled');
+    const answered = gateway.asked.length;
+    expect(answered).toBeLessThan(12);
+    const own = (await setOf(setId)).posts.map((p) => p.own[0]!);
+    expect(own.filter((o) => o.answered === 1)).toHaveLength(answered);
+    expect(own.filter((o) => o.open === 1)).toHaveLength(12 - answered);
+
+    gateway.reset();
+    await t.ended((await t.json('POST', `/api/comments/${setId}/judgement`)).body.runId);
+    expect(questionsSent()).toEqual(Array.from({ length: 12 - answered }, () => 'own0_c0'));
+  });
+
+  it('is asked by one run at a time', async () => {
+    const s = await selection([post(['one'])]);
+    const { setId } = await t.fetchComments(s.selectionId);
+    const both = await Promise.all([violence, blamed].map((q) => t.json('POST', `/api/comments/${setId}/questions`, q)));
+    expect(both.map((r) => r.status).sort()).toEqual([202, 400]);
+    await t.ended(both.find((r) => r.status === 202)!.body.runId);
+    expect((await setOf(setId)).questions).toHaveLength(1);
+  });
+
+  it('is not stored when its run can’t be', async () => {
+    const s = await selection([post(['one'])]);
+    const { setId } = await t.fetchComments(s.selectionId);
+    const d = new DatabaseSync(path.join(t.tmp, 'db.sqlite'));
+    d.exec("CREATE TRIGGER no_run BEFORE INSERT ON runs BEGIN SELECT RAISE(ABORT, 'no room'); END");
+    expect((await t.json('POST', `/api/comments/${setId}/questions`, violence)).status).toBe(500);
+    d.exec('DROP TRIGGER no_run');
+    d.close();
+    expect((await setOf(setId)).questions).toEqual([]);
+    expect((await t.json('GET', `/api/selections/${s.selectionId}/comments`)).body.questions).toEqual([]);
+  });
+
+  it('is refused with words about itself, not about a number it doesn’t have', async () => {
+    const s = await selection([post(['one'])]);
+    const { setId } = await t.fetchComments(s.selectionId, { questions: [violence] });
+    const refused = await t.json('POST', `/api/comments/${setId}/questions`, { kind: 'choice', words: 'Who?', options: ['a'] });
+    expect(refused).toMatchObject({ status: 400, body: { error: 'The question needs at least 2 different options. Add one, or make it a yes/no question.' } });
   });
 
   it('keeps the limit of ten, and stores nothing when Jev can’t be asked', async () => {

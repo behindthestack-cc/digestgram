@@ -2,6 +2,7 @@
 // the text of one post and of some of its comments, and no number of a commenter, date, link or name.
 
 import { sentText } from '../pipeline/jev.js';
+import { roughTokens } from '../selections/estimate.js';
 import { STANCES, type CountedComment, type Stance } from '../../shared/commentNumbers.js';
 import { valuesOf, type OwnQuestion } from '../../shared/commentQuestions.js';
 import type { CommentQuestion, StoredAnswer } from '../../shared/comments.js';
@@ -16,12 +17,13 @@ export const COMMENTS_PER_REQUEST = 30;
 
 /**
  * The limits of a request that has questions of the user. 90 questions is what a request of the walk
- * holds (30 posts, three each), and 48,000 characters of questions is about what the two of the app
- * take for 30 comments: nothing bigger than what is sent already, so the endpoint is known to take it.
- * A request without questions of the user is made as it always was.
+ * holds (30 posts, three each), and 13,200 rough tokens of questions (48,000 Latin letters) is about
+ * what the two of the app take for 30 comments: no more of either than is sent already. Tokens and not
+ * characters, because questions in Persian or Russian weigh three times as much. A request without
+ * questions of the user is made as it always was.
  */
 export const QUESTIONS_PER_REQUEST = 90;
-export const QUESTION_CHARS_PER_REQUEST = 48_000;
+export const QUESTION_TOKENS_PER_REQUEST = 13_200;
 
 const ABOUT =
   '`post` is a post of a channel and `comments` are what people wrote under it. `context`, where there is one, holds other comments that some of ' +
@@ -130,7 +132,7 @@ export interface RequestLimits {
   maxCharsPerRequest: number;
   /** The two limits of a request with questions of the user; the defaults above. */
   maxQuestions?: number;
-  maxQuestionChars?: number;
+  maxQuestionTokens?: number;
 }
 
 export function commentRequests(thread: PostThread, limits: RequestLimits): CommentRequest[] {
@@ -143,14 +145,21 @@ export function commentRequests(thread: PostThread, limits: RequestLimits): Comm
   const hasOwn = [...thread.asked.values()].some((list) => list.some((q) => own.has(q)));
   const questionOf = (question: string, id: string, answered: Answered) =>
     own.has(question) ? ownQuestion(own.get(question)!, id, answered) : QUESTIONS[question as CommentQuestion](id, answered);
-  /** How many questions a comment brings, and their characters; with the longest ids there can be. */
+  /** The rough tokens of a question, with the longest ids there can be; worked out once for all comments. */
+  const known = new Map<string, number>();
+  const tokensOf = (question: string, answered: Answered): number => {
+    const key = `${question} ${answered}`;
+    if (!known.has(key)) known.set(key, roughTokens(JSON.stringify(questionOf(question, 'c29', answered))));
+    return known.get(key)!;
+  };
+  /** How many questions a comment brings, and their tokens. */
   const load = (c: ThreadComment) => {
     const list = hasOwn ? thread.asked.get(c.msgId)! : [];
     const answered: Answered = c.replyTo === null ? null : stored.has(c.replyTo) ? 'c29' : 'missing';
-    return { questions: list.length, chars: list.reduce((n, q) => n + JSON.stringify(questionOf(q, 'c29', answered)).length, 0) };
+    return { questions: list.length, tokens: list.reduce((n, q) => n + tokensOf(q, answered), 0) };
   };
   const maxQuestions = limits.maxQuestions ?? QUESTIONS_PER_REQUEST;
-  const maxQuestionChars = limits.maxQuestionChars ?? QUESTION_CHARS_PER_REQUEST;
+  const maxQuestionTokens = limits.maxQuestionTokens ?? QUESTION_TOKENS_PER_REQUEST;
 
   // Oldest first, so the comment that one answers is before it: in the same batch or in none yet.
   const batches: ThreadComment[][] = [];
@@ -158,7 +167,7 @@ export function commentRequests(thread: PostThread, limits: RequestLimits): Comm
   let along = new Set<number>();
   let chars = post.length;
   let questions = 0;
-  let questionChars = 0;
+  let questionTokens = 0;
   const contextOf = (c: ThreadComment): ThreadComment | null => {
     const answered = c.replyTo === null ? undefined : stored.get(c.replyTo);
     return answered && !batch.includes(answered) && !along.has(answered.msgId) ? answered : null;
@@ -168,18 +177,18 @@ export function commentRequests(thread: PostThread, limits: RequestLimits): Comm
     const size = () => wordsOf(comment).length + (extra ? wordsOf(extra).length : 0);
     const more = load(comment);
     const full = batch.length >= COMMENTS_PER_REQUEST || chars + size() > limits.maxCharsPerRequest;
-    if (batch.length > 0 && (full || questions + more.questions > maxQuestions || questionChars + more.chars > maxQuestionChars)) {
+    if (batch.length > 0 && (full || questions + more.questions > maxQuestions || questionTokens + more.tokens > maxQuestionTokens)) {
       batches.push(batch);
       batch = [];
       along = new Set();
       chars = post.length;
       questions = 0;
-      questionChars = 0;
+      questionTokens = 0;
       extra = contextOf(comment);
     }
     chars += size();
     questions += more.questions;
-    questionChars += more.chars;
+    questionTokens += more.tokens;
     if (extra) along.add(extra.msgId);
     batch.push(comment);
   }

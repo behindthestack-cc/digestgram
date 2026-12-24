@@ -39,14 +39,17 @@ const SHOWN_WORDS: Record<(typeof SHOWN_BY)[number], string> = {
   without: 'Comments without an answer',
 };
 
+/** The user's words within a sentence, kept from turning its direction. */
+const quoted = (words: string) => `“\u2068${words}\u2069”`;
+
 /** The heading of the comments behind a number. */
 export function shownWords(shown: ShownBy, questions: SetQuestion[]): string {
   if (!shown.startsWith('q:')) return SHOWN_WORDS[shown as (typeof SHOWN_BY)[number]];
   const [, id, key] = shown.split(':');
   const question = questions.find((q) => q.id === id);
   if (!question) return 'Comments';
-  if (key === 'without') return `Comments without an answer to “${question.words}”`;
-  return `Comments answered “${question.values.find((v) => v.key === key)?.words ?? key}” to “${question.words}”`;
+  if (key === 'without') return `Comments without an answer to ${quoted(question.words)}`;
+  return `Comments answered ${quoted(question.values.find((v) => v.key === key)?.words ?? key!)} to ${quoted(question.words)}`;
 }
 
 /** The comments of a post that Jev is never asked about, such as "2 without text"; '' when there are none. */

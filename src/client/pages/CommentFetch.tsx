@@ -6,7 +6,7 @@ import { navigate } from '../App';
 import { commentsApi } from '../comments/api';
 import { MarkPosts } from '../comments/MarkPosts';
 import { OwnQuestions } from '../comments/OwnQuestions';
-import { draftOf, typedQuestion, untouched } from '../comments/QuestionFields';
+import { draftOf, firstProblem, typedQuestion, untouched } from '../comments/QuestionFields';
 import { questionProblem, type QuestionDraft } from '../../shared/commentQuestions';
 import { costWords } from '../comments/words';
 import { countWords } from '../../shared/words';
@@ -77,8 +77,10 @@ export function CommentFetchForm({
 
   const start = async (e: React.FormEvent) => {
     e.preventDefault();
+    const problem = firstProblem(own);
+    setError(problem);
+    if (problem) return;
     setBusy(true);
-    setError(null);
     try {
       const { commentSetId } = await commentsApi.start(selectionId, choiceNow());
       navigate(`comments/${commentSetId}`);
@@ -107,8 +109,8 @@ export function CommentFetchForm({
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Fetch comments</h1>
         <p className="mt-1 text-[13px] leading-relaxed text-muted">
           Your Telegram account reads the newest comments under posts of this selection. It joins nothing and sends nothing. Names and account numbers are
-          not stored: a writer is shown as a number, such as “Commenter 17”. Then Jev judges each comment with its post: does it support or oppose it, and is
-          it hostile or hateful.
+          not stored: a writer is shown as a number, such as “Commenter 17”. Then Jev judges each comment with its post: does it support or oppose it, is it
+          hostile or hateful, and what else you ask below.
         </p>
       </header>
 

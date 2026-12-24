@@ -11,7 +11,7 @@ import type { CommentChoice, JudgingCost } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
 import { planned } from './choose.js';
 import { judgingBlocker, requestsOfSet } from './judge.js';
-import { commentRequests, COMMENTS_PER_REQUEST, QUESTION_CHARS_PER_REQUEST, QUESTIONS_PER_REQUEST } from './question.js';
+import { commentRequests, COMMENTS_PER_REQUEST, QUESTION_TOKENS_PER_REQUEST, QUESTIONS_PER_REQUEST } from './question.js';
 import type { Asking } from '../db/commentAnswers.js';
 import type { OwnQuestion } from '../../shared/commentQuestions.js';
 
@@ -61,17 +61,15 @@ export async function costOfFetch(selectionId: Id, choice: CommentChoice): Promi
             own,
           },
           // Never split here: what one comment more takes is the difference of the two.
-          { maxCharsPerPost, maxCharsPerRequest: Infinity, maxQuestions: Infinity, maxQuestionChars: Infinity },
+          { maxCharsPerPost, maxCharsPerRequest: Infinity, maxQuestions: Infinity, maxQuestionTokens: Infinity },
         )[0]!;
     const of = (n: number) => tokensOf(requestOf(n));
     const each = of(2) - of(1);
     const fixed = of(1) - each;
     // With questions of the user a request holds fewer comments, as commentRequests splits them.
-    const questionChars = JSON.stringify(requestOf(2).questions).length - JSON.stringify(requestOf(1).questions).length;
-    const byQuestions = own.length
-      ? Math.min(Math.floor(QUESTIONS_PER_REQUEST / askedOf(text).length), Math.floor(QUESTION_CHARS_PER_REQUEST / questionChars))
-      : Infinity;
-    const perRequest = Math.max(1, Math.min(COMMENTS_PER_REQUEST, byQuestions, Math.floor((maxCharsPerRequest - text.length) / TYPICAL_CHARS)));
+    const questionTokens = roughTokens(JSON.stringify(requestOf(2).questions)) - roughTokens(JSON.stringify(requestOf(1).questions));
+    const byQuestions = own.length ? Math.min(QUESTIONS_PER_REQUEST / askedOf(text).length, QUESTION_TOKENS_PER_REQUEST / questionTokens) : Infinity;
+    const perRequest = Math.max(1, Math.floor(Math.min(COMMENTS_PER_REQUEST, byQuestions, (maxCharsPerRequest - text.length) / TYPICAL_CHARS)));
     const n = Math.ceil(ofPost / perRequest);
     requests += n;
     comments += ofPost;

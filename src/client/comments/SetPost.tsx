@@ -55,7 +55,7 @@ export function SetPost({ setId, post, questions, running }: { setId: string; po
           {shown !== 'all' ? <p className="mt-2 text-[12.5px] font-semibold text-ink">{shownWords(shown, questions)}</p> : null}
           {/* Loaded again when more of the post has been read or judged. */}
           <CommentList
-            key={`${shown} ${post.read} ${post.reaction.judged} ${post.own.map((t) => t.answered).join()}`}
+            key={`${shown} ${post.read} ${post.reaction.judged} ${post.own.map((t) => `${t.answered}+${t.without}`).join()}`}
             setId={setId}
             postId={post.postId}
             show={shown === 'all' ? null : shown}

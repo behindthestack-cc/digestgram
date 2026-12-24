@@ -7,7 +7,7 @@ import { countWords } from '../../shared/words';
 import { MAX_QUESTIONS, questionProblem } from '../../shared/commentQuestions';
 import type { CommentSetView, JudgingCost } from '../../shared/comments';
 import { commentsApi } from './api';
-import { draftOf, EXAMPLES, QuestionFields, typedQuestion, UNMEASURED, type TypedQuestion } from './QuestionFields';
+import { draftOf, EXAMPLES, QuestionFields, typedQuestion, UNMEASURED, untouched, type TypedQuestion } from './QuestionFields';
 import { costWords } from './words';
 
 export function AddQuestionCard({ set, onAsked }: { set: CommentSetView; onAsked: () => void }) {
@@ -33,14 +33,17 @@ export function AddQuestionCard({ set, onAsked }: { set: CommentSetView; onAsked
       clearTimeout(timer);
     };
   }, [set.id, complete]);
-  if (set.questions.length >= MAX_QUESTIONS || set.comments === 0) return null;
+  const askable = set.posts.some((p) => p.reaction.judged + p.reaction.without + p.reaction.open > 0);
+  if (set.questions.length >= MAX_QUESTIONS || !askable) return null;
 
   const ask = async (e: React.FormEvent) => {
     e.preventDefault();
+    // What is wrong with typed words stands at the question already.
+    if (!complete) return setError(untouched(question!) ? questionProblem(draft!, 'The question') : null);
     setBusy(true);
     setError(null);
     try {
-      await commentsApi.addQuestion(set.id, draftOf(question!));
+      await commentsApi.addQuestion(set.id, draft!);
       setQuestion(null);
       onAsked();
     } catch (err) {

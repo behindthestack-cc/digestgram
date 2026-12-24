@@ -4,6 +4,7 @@ import { reactionOf, type OwnTally } from '../src/shared/commentNumbers.js';
 import { valuesOf, type SetQuestion } from '../src/shared/commentQuestions.js';
 import { Comments } from '../src/client/comments/CommentList.js';
 import { AddQuestionCard } from '../src/client/comments/AddQuestionCard.js';
+import { firstProblem, typedQuestion } from '../src/client/comments/QuestionFields.js';
 import { CommentFetchForm } from '../src/client/pages/CommentFetch.js';
 import { CommentSetPage } from '../src/client/pages/Comments.js';
 import type { CommentPostView, CommentSetView, CommentView } from '../src/shared/comments.js';
@@ -58,7 +59,18 @@ describe('the numbers of the questions under a post', () => {
   });
 
   it('offers to ask about comments that miss only an answer to a question of the user', () => {
-    expect(text(drawn({ posts: [{ ...post([]), waiting: 3 }] }))).toContain('3 comments have no answer');
+    const shown = text(drawn({ posts: [{ ...post([tally('cq_a', { yes: 1, no: 2 }, 3)]), waiting: 3 }], questions: [violence] }));
+    // They have a stance, so it isn't said that they have no answer.
+    expect(shown).toContain('3 comments lack an answer');
+    expect(shown).toContain('Ask Jev for what is missing');
+    expect(shown).not.toContain('Not asked yet');
+  });
+
+  it('names a question that was stored and not asked, as nothing under the posts does', () => {
+    const open = { ...tally('cq_b', { o0: 0, o1: 0, none: 0 }), open: 50 };
+    const html = drawn({ posts: [{ ...post([tally('cq_a', { yes: 12, no: 36 }), open]), waiting: 50 }] });
+    expect(text(html)).toContain('Not asked yet: “ کیست مقصر؟ ”');
+    expect(html.match(/کیست مقصر؟/g)).toHaveLength(1);
   });
 });
 
@@ -103,6 +115,21 @@ describe('the form', () => {
     expect(shown).toContain('city\nport');
     expect(text(shown)).toContain('Remove all');
     expect(text(shown)).toContain('hasn’t been measured');
+  });
+
+  it('says in its introduction that the questions are answered too', () => {
+    expect(text(form())).toContain('and what else you ask below');
+  });
+
+  it('offers no question to a set without a comment that Jev can be asked about', () => {
+    const none = reactionOf([{ sender: 'commenter', text: false }, { sender: 'bot', text: true }], { postHasText: true, hostileFrom: 0.5, sureFrom: 0.6 });
+    expect(renderToStaticMarkup(<AddQuestionCard set={set({ comments: 2, posts: [{ ...post([]), reaction: none }] })} onAsked={() => {}} />)).toBe('');
+  });
+
+  it('names the question that can’t be sent by its number in the form, also behind an empty one', () => {
+    const typed = [typedQuestion(), typedQuestion({ words: 'Loud?' }), typedQuestion({ kind: 'choice', words: 'Who?', options: ['a'] })];
+    expect(firstProblem(typed)).toBe('Question 3 needs at least 2 different options. Add one, or make it a yes/no question.');
+    expect(firstProblem(typed.slice(0, 2))).toBeNull();
   });
 
   it('offers a finished set one line to add a question', () => {

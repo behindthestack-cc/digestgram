@@ -42,7 +42,14 @@ export function valuesOf(question: QuestionDraft): QuestionValue[] {
   return [...question.options.map((words, i) => ({ key: `o${i}`, words })), { key: 'none', words: NONE_WORDS }];
 }
 
-const plain = (s: string) => s.trim().toLowerCase();
+/** Marks that nobody sees, of writing direction above all. Not the joiners, which change words of Persian. */
+const UNSEEN = /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
+
+/** Words that look the same come out the same, and words that show nothing come out empty. */
+const plain = (s: string) => s.replace(UNSEEN, '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** The form shows an option on a line of its own, so a line break in one would make two of it. */
+const inOneLine = (s: string) => s.trim().replace(/\s*[\r\n\u2028\u2029]\s*/g, ' ');
 
 /** Whether asking `b` would ask what `a` asks: the order of the options doesn't count. */
 export function sameQuestion(a: QuestionDraft, b: QuestionDraft): boolean {
@@ -50,16 +57,16 @@ export function sameQuestion(a: QuestionDraft, b: QuestionDraft): boolean {
   return a.kind === b.kind && plain(a.words) === plain(b.words) && options(a) === options(b);
 }
 
-/** A question as it is kept: trimmed, and without options that are empty, repeated or the app's own. */
+/** A question as it is kept: trimmed, in one line, and without options that are empty, repeated or the app's own. */
 export function tidied({ kind, words, options }: QuestionDraft): QuestionDraft {
   const seen = new Set([plain(NONE_WORDS), '']);
-  const kept = (kind === 'choice' ? options : []).map((o) => o.trim()).filter((o) => !seen.has(plain(o)) && !!seen.add(plain(o)));
-  return { kind, words: words.trim(), options: kept };
+  const kept = (kind === 'choice' ? options : []).map(inOneLine).filter((o) => !seen.has(plain(o)) && !!seen.add(plain(o)));
+  return { kind, words: inOneLine(words), options: kept };
 }
 
 /** What is wrong with a tidied question and what to do about it; null when nothing is. `which` names it. */
 export function questionProblem(q: QuestionDraft, which: string): string | null {
-  if (!q.words) return `${which} has no words. Write what is asked, or remove it.`;
+  if (!plain(q.words)) return `${which} has no words. Write what is asked, or remove it.`;
   if (q.words.length > MAX_QUESTION_WORDS) return `${which} is longer than ${MAX_QUESTION_WORDS} characters. Shorten it.`;
   if (q.kind !== 'choice') return null;
   if (q.options.length < MIN_OPTIONS) return `${which} needs at least ${MIN_OPTIONS} different options. Add one, or make it a yes/no question.`;

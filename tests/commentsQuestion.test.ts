@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { commentRequests, COMMENTS_WORDING, parseCommentAnswers, type PostThread, type ThreadComment } from '../src/server/comments/question.js';
+import { commentRequests, COMMENTS_WORDING, parseCommentAnswers, type CommentRequest, type PostThread, type ThreadComment } from '../src/server/comments/question.js';
+import { roughTokens } from '../src/server/selections/estimate.js';
 import { createHash } from 'node:crypto';
 import type { OwnQuestion } from '../src/shared/commentQuestions.js';
 
@@ -198,6 +199,7 @@ describe('the answers about comments', () => {
 });
 
 describe('the requests with questions of the user', () => {
+  const weight = (request: CommentRequest) => roughTokens(JSON.stringify(request.questions));
   const own: OwnQuestion[] = [
     { id: 'cq_violence', kind: 'yesno', words: 'calls for violence', options: [] },
     { id: 'cq_blamed', kind: 'choice', words: 'Who is blamed?', options: ['The city', 'The port', 'The ferry company', 'The weather'] },
@@ -244,10 +246,13 @@ describe('the requests with questions of the user', () => {
     expect(Math.max(...requests.map((r) => r.index.size))).toBeLessThanOrEqual(90);
     expect(requests.reduce((n, r) => n + r.index.size, 0)).toBe(360);
 
-    const long = ten.map((q): OwnQuestion => ({ ...q, kind: 'choice', options: Array.from({ length: 12 }, (_, i) => `${i} `.padEnd(100, 'x')) }));
-    for (const request of commentRequests(withOwn(many, long), limits)) {
-      const size = JSON.stringify(request.questions).length;
-      if (request.index.size > 12) expect(size).toBeLessThanOrEqual(50_000);
+    // Long ones by what they weigh: a Persian letter takes about three times as many tokens as a Latin one.
+    const largestToday = weight(commentRequests(thread(Array.from({ length: 30 }, (_, i) => comment(i + 1, { replyTo: i || null }))), limits)[0]!);
+    for (const letter of ['x', 'ی']) {
+      const long = ten.map((q): OwnQuestion => ({ ...q, kind: 'choice', options: Array.from({ length: 12 }, (_, i) => `${i} `.padEnd(100, letter)) }));
+      const made = commentRequests(withOwn(many, long), limits);
+      expect(made.reduce((n, r) => n + r.index.size, 0)).toBe(360);
+      for (const request of made) expect(weight(request), letter).toBeLessThanOrEqual(largestToday * 1.02);
     }
     // Without questions of the user a request is as before.
     expect(commentRequests(many, limits)).toHaveLength(1);
