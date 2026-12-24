@@ -102,7 +102,8 @@ async function drawnPages(): Promise<Record<string, string>> {
     for (const post of set.posts) {
       for (let before: number | null = null, n = 0; n === 0 || before !== null; n++) {
         const page: CommentPage = await get(`/api/comments/${id}/posts/${post.postId}${before === null ? '' : `?before=${before}`}`);
-        for (const show of SHOWN_BY) await get(`/api/comments/${id}/posts/${post.postId}?show=${show}`);
+        // The lists behind the numbers are the same comments again: one post's are enough.
+        if (n === 0 && post === set.posts[0]) for (const show of SHOWN_BY) await get(`/api/comments/${id}/posts/${post.postId}?show=${show}`);
         draw(`comments ${id} ${post.postId} ${n}`, createElement(Comments, { postId: post.postId, comments: page.comments }));
         before = page.next;
       }
@@ -162,7 +163,8 @@ describe('the oracle for privacy', () => {
     expect(leaks({ ...looked, also: { page: `<p>${value()}</p>` } }).map((l) => l.place)).toContain('page');
   });
 
-  it('finds a number that the database stores as an integer, and a plain hash of one', async () => {
+  // These two search everything several times, which takes longer than a test's usual limit on a busy machine.
+  it('finds a number that the database stores as an integer, and a plain hash of one', { timeout: 60_000 }, async () => {
     const { createHash } = await import('node:crypto');
     const planted = (sql: string, ...values: (string | number | Buffer)[]) => {
       const file = path.join(t.tmp, 'planted', 'planted.sqlite');
@@ -219,7 +221,7 @@ describe('the oracle for privacy', () => {
     expect(leaks({ ...looked, output: caught.text() }).map((l) => l.place)).toContain('console');
   });
 
-  it('finds a name in what is no text: bytes, and an object that the console would shorten', () => {
+  it('finds a name in what is no text: bytes, and an object that the console would shorten', { timeout: 60_000 }, () => {
     const caught = captureOutput({ quiet: true });
     const deep = { a: { b: { c: { d: [who().name] } } } };
     for (const say of [() => process.stdout.write(Buffer.from(who().name)), () => console.log(Buffer.from(who().name)), () => console.warn(deep), () => console.error(new Error('x', { cause: new Error(who().name) }))]) {

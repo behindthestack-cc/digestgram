@@ -238,7 +238,7 @@ The two pairs of relevance and signal limits (`jev` and `selection` in the confi
 _Avoid_: thresholds (alone, when the two can differ)
 
 **Without an answer**:
-Said of a post Jev was asked about and gave no verdict on, because the request failed or Jev refused the post. It is neither surviving nor dropped.
+Said of a post Jev was asked about and gave no verdict on, because the request failed or Jev refused the post. It is neither surviving nor dropped. Said of a comment too, when Jev was asked and gave no answer; it can be asked again.
 _Avoid_: dropped, off topic, failed post
 
 **Filter model**:
