@@ -26,8 +26,22 @@ export interface RunSnapshots {
   selection: SelectionSnapshot;
 }
 
-/** A new run, with the collection its walk will write into and the selection of it that holds its verdicts. */
-export function createRun(projectId: Id, stats: RunStats, snapshots?: RunSnapshots): Id {
+/**
+ * The condition on a run for having made the selection with the id of the SQL expression `id`: the
+ * one it points at, or the walk's where it has a walk topic of its own.
+ */
+export const madeBy = (id: string): string =>
+  `kind != 'digest' AND (selection_id = ${id} OR json_extract(stats_json, '$.walkTopic.selectionId') = ${id})`;
+
+/** The name of the selection that holds a walk's own answers, beside the one made with the criteria. */
+export const WALK_SELECTION_NAME = 'Walk topic';
+
+/**
+ * A new run, with the collection its walk will write into and the selection of it that holds its
+ * verdicts. With a walk topic of its own, that selection is the walk's, and the run makes a second
+ * one with the criteria later (createCriteriaSelection).
+ */
+export function createRun(projectId: Id, stats: RunStats, snapshots?: RunSnapshots, ownWalkTopic = false): Id {
   const id = newId('run');
   const collectionId = newId('col');
   const ts = nowIso();
@@ -35,15 +49,27 @@ export function createRun(projectId: Id, stats: RunStats, snapshots?: RunSnapsho
     getDb()
       .prepare('INSERT INTO collections (id, project_id, status, snapshot, created_at) VALUES (?, ?, ?, ?, ?)')
       .run(collectionId, projectId, 'being_made' satisfies PartStatus, snapshots ? JSON.stringify(snapshots.collection) : null, ts);
-    const selectionId = createSelection(collectionId, snapshots?.selection);
+    const selectionId = createSelection(collectionId, snapshots?.selection, ownWalkTopic ? WALK_SELECTION_NAME : undefined);
     getDb()
       .prepare(
         `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id)
          VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?)`,
       )
-      .run(id, projectId, JSON.stringify(stats), ts, ts, collectionId, selectionId);
+      .run(id, projectId, JSON.stringify(ownWalkTopic ? { ...stats, walkTopic: { selectionId } } : stats), ts, ts, collectionId, selectionId);
   });
   return id;
+}
+
+/**
+ * The second selection of a run with a walk topic of its own, made with the criteria once the walk
+ * is done. From here on the run points at it, also when it stays incomplete.
+ */
+export function createCriteriaSelection(runId: Id, snapshot: SelectionSnapshot): Id {
+  return inTransaction(() => {
+    const selectionId = createSelection(collectionOfRun(runId), snapshot);
+    getDb().prepare('UPDATE runs SET selection_id = ?, updated_at = ? WHERE id = ?').run(selectionId, nowIso(), runId);
+    return selectionId;
+  });
 }
 
 /**
@@ -108,7 +134,12 @@ export function walkOfCollection(collectionId: Id): { selectionId: Id; inputToke
     .get(collectionId) as Row | undefined;
   if (!row?.selection_id) return null;
   const stats = json<RunStats | null>(row.stats_json, null);
-  return { selectionId: row.selection_id as string, inputTokens: stats?.cost?.jevInputTokens ?? 0 };
+  // With a walk topic of its own, the walk's selection and its share of the charges are kept apart.
+  const own = stats?.walkTopic;
+  return {
+    selectionId: own?.selectionId ?? (row.selection_id as string),
+    inputTokens: own?.asked?.jevInputTokens ?? stats?.cost?.jevInputTokens ?? 0,
+  };
 }
 
 /** How long a request to Jev took in the newest job that asked; null when no job has asked yet. */

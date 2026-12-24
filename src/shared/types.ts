@@ -299,6 +299,17 @@ export interface RunCost {
   totalUsd: number;
 }
 
+/**
+ * What a walk with a walk topic of its own keeps apart. The run's funnel and its selection are those
+ * of the criteria as soon as `asked` is there; until then they are the walk's.
+ */
+export interface WalkTopicStats {
+  /** The selection that holds the walk's answers. */
+  selectionId: Id;
+  /** The walk's numbers, kept when the criteria are asked about. */
+  asked?: { kept: number; jevCalls: number; jevInputTokens: number; jevCostUsd: number };
+}
+
 export interface RunStats {
   funnel: RunFunnel;
   cost: RunCost;
@@ -314,6 +325,8 @@ export interface RunStats {
   lookbackHours?: number;
   /** What a job that asks Jev expected before it started; absent on other runs. */
   estimate?: { posts: number; requests: number; reused: number; costUsd: number | null };
+  /** Only for a walk with a walk topic of its own; see the type. */
+  walkTopic?: WalkTopicStats;
 }
 
 export interface RunSummary {

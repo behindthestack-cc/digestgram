@@ -25,6 +25,7 @@ export { collectionStatus, PART_STATUSES, selectionStatus, withDatabaseToItself,
 export { listPosts, postTexts } from './db/posts.js';
 export {
   collectionOfRun,
+  createCriteriaSelection,
   createDigestRun,
   createRun,
   createSelectionRun,

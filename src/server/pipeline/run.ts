@@ -4,6 +4,7 @@ import * as tg from '../telegram.js';
 import { classifyWithJev, judgeAgain } from './jev.js';
 import { planRun, snapshotsOf, type RunPlan } from './runPlan.js';
 import { walkBubble } from './walk.js';
+import { makeCriteriaSelection } from './criteriaSelection.js';
 import { mtprotoTelegram } from './mtprotoTelegram.js';
 import { cancelRun, createRun, openRunLedger } from './runLedger.js';
 import { lookbackHoursSchema } from '../projects.js';
@@ -43,7 +44,7 @@ export async function startRun(projectId: Id, options: StartRunOptions = {}): Pr
     filter: cfg.llm.filterModel,
     writer: cfg.llm.writerModel,
     jev: plan.jev.model,
-  }, lookbackHours, snapshotsOf(plan));
+  }, lookbackHours, snapshotsOf(plan), plan.walkQuestion.own);
   void execute(runId, project, cfg, plan).catch((err) => {
     console.error(`[run ${runId}] crashed:`, err);
   });
@@ -53,8 +54,8 @@ export async function startRun(projectId: Id, options: StartRunOptions = {}): Pr
 async function execute(runId: Id, project: Project, cfg: AppConfig, plan: RunPlan): Promise<void> {
   const ledger = openRunLedger(runId);
   const collectionId = db.collectionOfRun(runId);
-  const selectionId = db.selectionOfRun(runId);
-  const { brief, walk: walkSettings } = plan;
+  let selectionId = db.selectionOfRun(runId);
+  const { brief, walk: walkSettings, walkQuestion } = plan;
 
   try {
     // ---------------------------------------------------------- walk
@@ -63,9 +64,10 @@ async function execute(runId: Id, project: Project, cfg: AppConfig, plan: RunPla
       walkSettings,
       {
         telegram: mtprotoTelegram,
-        classify: (inputs, callbacks) => classifyWithJev(inputs, brief, callbacks, plan.jev),
+        classify: (inputs, callbacks) => classifyWithJev(inputs, walkQuestion.brief, callbacks, plan.jev),
         // With Jev off every post is kept unasked, and there is nothing to judge.
-        selectionVerdict: plan.jev.enabled ? (verdict) => judgeAgain(verdict, plan.selection) : undefined,
+        // With a walk topic of its own the walk's selection holds the walk's verdicts.
+        selectionVerdict: plan.jev.enabled && !walkQuestion.own ? (verdict) => judgeAgain(verdict, plan.selection) : undefined,
         pause: sleep,
         ledger,
         runId,
@@ -76,6 +78,11 @@ async function execute(runId: Id, project: Project, cfg: AppConfig, plan: RunPla
       return;
     }
     db.finishWalk(runId);
+    if (walkQuestion.own) {
+      const made = await makeCriteriaSelection(runId, selectionId, plan, ledger);
+      if (made === null) return;
+      selectionId = made;
+    }
 
     // ---------------------------------------------------------- digest
     const shape = shapeDigest({
