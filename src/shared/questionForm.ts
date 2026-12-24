@@ -1,6 +1,7 @@
 // What the form of a question and the server share: its limits, what the server offers as defaults
 // and what the estimate says.
 
+import type { PromptEntry, PromptRef } from './prompts.js';
 import type { Column } from './questions.js';
 
 export const MAX_INSTRUCTIONS = 8000;
@@ -28,7 +29,11 @@ export interface QuestionBody {
   instructions?: Partial<ByRole>;
   models?: Partial<ByRole>;
   partChars?: number;
+  /** The prompt the form was filled from, or the earlier analysis whose prompt it keeps. */
+  basedOn?: BasedOn;
 }
+
+export type BasedOn = { prompt: string } | { analysis: string };
 
 /** What the form starts from. */
 export interface QuestionFormData {
@@ -43,6 +48,8 @@ export interface QuestionFormData {
   };
   /** The values of the analysis the form was started from, or null. */
   from: QuestionFrom | null;
+  /** The supplied and the saved prompts, to choose from. */
+  prompts?: PromptEntry[];
 }
 
 export interface QuestionFrom {
@@ -54,6 +61,8 @@ export interface QuestionFrom {
   instructions: ByRole;
   models: ByRole;
   partChars: number;
+  /** The prompt that analysis was asked from. */
+  prompt?: PromptRef;
 }
 
 /** What asking would cost and how long it would take, worked out from the requests it would send. */

@@ -16,7 +16,7 @@ import {
 import { fold, namedValues, SOMETHING_TO_SEE } from '../../shared/columnCheck.js';
 import { MAX_INSTRUCTIONS, MAX_MODEL_ID, MAX_PART_CHARS } from '../../shared/questionForm.js';
 
-const visible = (what: string, max: number) =>
+export const visible = (what: string, max: number) =>
   z
     .string({ error: `${what} is missing.` })
     .trim()
@@ -68,6 +68,7 @@ const request = z.strictObject({
     .min(1, `The part size is a whole number between 1 and ${MAX_PART_CHARS.toLocaleString('en-US')} characters.`)
     .max(MAX_PART_CHARS, `The part size is a whole number between 1 and ${MAX_PART_CHARS.toLocaleString('en-US')} characters.`)
     .optional(),
+  basedOn: z.union([z.strictObject({ prompt: z.string() }), z.strictObject({ analysis: z.string() })]).optional(),
 });
 
 export type QuestionRequest = z.infer<typeof request>;

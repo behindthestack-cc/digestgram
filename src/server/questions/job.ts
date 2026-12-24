@@ -26,6 +26,7 @@ import { countWords } from '../../shared/words.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import { ANSWER_FAILED, type Answer } from '../../shared/answers.js';
 import { estimateOf, type Prices } from './estimate.js';
+import { promptRefOf } from './prompts.js';
 import type { QuestionRequest } from './request.js';
 import { reconcilerNow, snapshotFor } from './snapshotFor.js';
 import { asking, questionParts, questionTask, reconcilerSettings } from './task.js';
@@ -56,7 +57,9 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   if (posts.length === 0) return fail(nothingToRead(selectionId));
 
   // Everything that shapes the requests is read here, once: project and config can change meanwhile.
-  const snapshot = snapshotFor(request, project);
+  const asked = promptRefOf(request, project);
+  if (!asked.ok) return fail(asked.error);
+  const snapshot = snapshotFor(request, project, asked.prompt);
   const reader = valueOf(snapshot.models.reader)!;
   const parts = questionParts(snapshot, posts);
 

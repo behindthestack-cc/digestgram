@@ -7,14 +7,27 @@ import { getConfig } from '../config.js';
 import { PREFILTER_CODE_RULES } from '../pipeline/prefilter.js';
 import { PART_POSTS } from '../readers/limits.js';
 import { recorded, type QuestionSnapshot } from '../snapshot.js';
-import { LANGUAGES, type LanguageCode } from '../../shared/languages.js';
+import { isLanguageCode, LANGUAGES, type LanguageCode } from '../../shared/languages.js';
 import type { Project } from '../../shared/types.js';
+import type { PromptRef } from '../../shared/prompts.js';
+import { SUPPLIED } from './supplied.js';
 import { DEFAULT_INSTRUCTIONS, READER_TEMPERATURE, READER_WORDING } from './prompt.js';
 import type { QuestionRequest } from './request.js';
 
 export const QUESTIONS_OWN = 'the language of the question';
 
+/**
+ * The supplied questions are written in English, so “the language of the question” would always be
+ * English. Where the project says `auto`, their answer is in the posts' language instead. The model
+ * tells which that is: the app's detector knows Latin and Cyrillic script only.
+ */
+export const POSTS_OWN = 'the language most of the posts are written in';
+
 export const languageName = (code: string): string => LANGUAGES[code as LanguageCode]?.label ?? QUESTIONS_OWN;
+
+function answerLanguage(code: string, question: string): string {
+  return isLanguageCode(code) || !SUPPLIED.some((s) => s.values.question === question.trim()) ? languageName(code) : POSTS_OWN;
+}
 
 /** The reader that reads when the request names none. */
 export function defaultReader(): string {
@@ -44,16 +57,17 @@ export function reconcilerNow(project: Project, model: string | undefined) {
   };
 }
 
-export function snapshotFor(request: QuestionRequest, project: Project): QuestionSnapshot {
+export function snapshotFor(request: QuestionRequest, project: Project, prompt: PromptRef | null = null): QuestionSnapshot {
   const cfg = getConfig();
   const reconciler = reconcilerNow(project, request.models?.reconciler);
   return {
     version: 3,
     kind: 'question',
     question: recorded(request.question),
+    ...(prompt ? { prompt: recorded(prompt) } : {}),
     instructions: recorded(request.instructions?.reader ?? DEFAULT_INSTRUCTIONS),
     columns: recorded(request.columns),
-    language: recorded(languageName(request.language ?? (project.settings.language || cfg.digest.language))),
+    language: recorded(answerLanguage(request.language ?? (project.settings.language || cfg.digest.language), request.question)),
     reasoningEffort: recorded(effectiveEffort(project.settings.reasoningEffort)),
     temperature: recorded(READER_TEMPERATURE),
     models: { reader: recorded(request.models?.reader ?? defaultReader()), reconciler: reconciler.model },

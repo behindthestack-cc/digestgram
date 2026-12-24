@@ -4,19 +4,16 @@
 import type { FastifyInstance } from 'fastify';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
-import { analysisSnapshotJson, analysisView } from '../db/questions.js';
 import { selectionExists } from '../db/overview.js';
 import { estimateQuestion, pricesOf } from '../questions/estimate.js';
 import { DEFAULT_INSTRUCTIONS, FIXED } from '../questions/prompt.js';
 import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, systemPrompt as reconcilerPrompt, type Stage } from '../reconciler/prompt.js';
 import { parseEstimated } from '../questions/request.js';
-import { defaultReader, defaultReconciler, QUESTIONS_OWN, snapshotFor } from '../questions/snapshotFor.js';
+import { fromAnalysis } from '../questions/from.js';
+import { allPrompts } from '../questions/prompts.js';
+import { defaultReader, defaultReconciler, snapshotFor } from '../questions/snapshotFor.js';
 import { suggestColumns } from '../questions/suggest.js';
-import { parseQuestionSnapshot } from '../snapshot.js';
-import { LANGUAGES, LANGUAGE_CODES } from '../../shared/languages.js';
 import { MAX_QUESTION_LENGTH } from '../../shared/questions.js';
-import type { QuestionFrom } from '../../shared/questionForm.js';
-import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, Project } from '../../shared/types.js';
 import { SOMETHING_TO_SEE } from '../../shared/columnCheck.js';
 import { fail } from './shared.js';
@@ -25,29 +22,6 @@ import { fail } from './shared.js';
 function selectionProject(id: Id): Project | null {
   const record = db.selectionRecord(id);
   return record ? db.getProject(record.projectId) : null;
-}
-
-/** What an analysis was asked with, as the form takes it; null when the analysis doesn't exist. */
-function fromAnalysis(id: Id): QuestionFrom | null {
-  if (!analysisView(id)) return null;
-  const snapshot = parseQuestionSnapshot(analysisSnapshotJson(id));
-  const languageName = valueOf(snapshot.language) ?? '';
-  const code = languageName === QUESTIONS_OWN ? 'auto' : LANGUAGE_CODES.find((c) => LANGUAGES[c].label === languageName);
-  return {
-    question: valueOf(snapshot.question) ?? '',
-    columns: valueOf(snapshot.columns) ?? [],
-    language: code ?? null,
-    languageName,
-    instructions: {
-      reader: valueOf(snapshot.instructions) ?? DEFAULT_INSTRUCTIONS,
-      reconciler: valueOf(snapshot.reconciler.instructions) ?? RECONCILER_INSTRUCTIONS,
-    },
-    models: {
-      reader: valueOf(snapshot.models.reader) ?? defaultReader(),
-      reconciler: valueOf(snapshot.models.reconciler) ?? defaultReconciler(),
-    },
-    partChars: valueOf(snapshot.limits.partChars) ?? getConfig().analysis.partChars,
-  };
 }
 
 /** Without instructions a prompt is the two line breaks before the fixed part, and that part. */
@@ -74,6 +48,7 @@ export function registerQuestionForm(app: FastifyInstance): void {
           projectLanguage: project.settings.language || cfg.digest.language,
         },
         from,
+        prompts: allPrompts(),
       },
     });
   });
