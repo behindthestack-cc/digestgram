@@ -4,9 +4,10 @@
 
 import { z } from 'zod';
 import type { AnswerSection, UnifiedName } from '../../shared/answers.js';
-import type { Column } from '../../shared/questions.js';
+import { UNCLEAR, type Column, type FieldValue } from '../../shared/questions.js';
 
-const text = z.string().transform((s) => s.trim());
+/** Without the characters that turn round the direction of what is shown after them, such as the numbers of the findings. */
+const text = z.string().transform((s) => s.replace(/[\u202a-\u202e\u2066-\u2069]/g, '').trim());
 
 /** A number of a finding or group, also written as "#3". */
 const reference = z.union([
@@ -29,7 +30,8 @@ const names = z
 
 export const answerSchema = z.object({ sections, groups, names });
 export const writeSchema = z.object({ sections });
-export const groupSchema = z.object({ groups: z.array(z.object({ text: text.default(''), findings: references })), names });
+export const groupSchema = z.object({ groups: z.array(z.object({ text: text.default(''), findings: references })) });
+export const namesSchema = z.object({ names: z.array(z.object({ shownAs: text, values: references })) });
 export const mergeSchema = z.object({ groups: z.array(z.object({ text: text.default(''), groups: references })) });
 
 export interface Grouped {
@@ -67,18 +69,24 @@ export function partition<G>(given: G[], ids: number[], membersOf: (g: G) => num
 
 const fold = (s: string) => s.trim().toLowerCase();
 
-/** `values` holds, for each column, the values that the findings have. A value is shown as one form only. */
-export function checkNames(given: z.output<typeof names>, columns: Column[], values: ReadonlySet<string>[]): UnifiedName[] {
-  const made = new Map<string, UnifiedName>();
-  for (const name of given) {
-    const at = columns.findIndex((c) => c.type === 'text' && fold(c.name) === fold(name.column));
-    if (at < 0 || name.shownAs === '') continue;
-    for (const value of name.values) {
-      const key = JSON.stringify([at, value]);
-      if (value !== name.shownAs && values[at]!.has(value) && !made.has(key)) {
-        made.set(key, { column: columns[at]!.name, value, shownAs: name.shownAs });
-      }
+/**
+ * The names that can be used: only values that findings have, each shown as one form, and only where
+ * two of them belong together. A form that others are shown as is not itself shown as another.
+ */
+export function checkNames(given: z.output<typeof names>, columns: Column[], findings: { values: FieldValue[] }[]): UnifiedName[] {
+  return columns.flatMap((column, at) => {
+    if (column.type !== 'text') return [];
+    const had = new Set(findings.map((f) => f.values[at]?.value ?? '').filter((v) => v !== '' && v !== UNCLEAR));
+    const shownAs = new Map<string, string>();
+    const forms = new Set<string>();
+    for (const name of given) {
+      const values = new Set(name.values.filter((v) => had.has(v)));
+      if (fold(column.name) !== fold(name.column) || name.shownAs === '') continue;
+      if (new Set([...values, ...(had.has(name.shownAs) ? [name.shownAs] : [])]).size < 2) continue;
+      const form = shownAs.get(name.shownAs) ?? name.shownAs;
+      for (const value of values) if (value !== form && !forms.has(value) && !shownAs.has(value)) shownAs.set(value, form);
+      forms.add(form);
     }
-  }
-  return [...made.values()];
+    return [...shownAs].map(([value, form]) => ({ column: column.name, value, shownAs: form }));
+  });
 }

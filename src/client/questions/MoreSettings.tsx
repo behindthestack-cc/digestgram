@@ -4,7 +4,7 @@
 import React from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Button, Field, Input, Select, Textarea, formatNumber } from '../ui';
-import { MAX_INSTRUCTIONS, type QuestionFormData, type Role } from '../../shared/questionForm';
+import { MAX_INSTRUCTIONS, type AnswerStage, type QuestionFormData, type Role } from '../../shared/questionForm';
 import { changedUnderMore, partCharsProblem, type FormState } from './draft';
 
 /** The endpoint's chat models; `loading` until the list is there, null when it can't be had. */
@@ -14,6 +14,23 @@ const ROLES: { key: Role; owner: string; does: string }[] = [
   { key: 'reader', owner: 'Readers’', does: 'Each reader gets one part of the posts and notes what they say.' },
   { key: 'reconciler', owner: 'Reconciler’s', does: 'The reconciler writes the answer from what the readers found.' },
 ];
+
+/** When the reconciler gets which fixed text, in the order of its requests. */
+const ANSWER_STAGES: [AnswerStage, string][] = [
+  ['answer', 'If all findings fit into one request'],
+  ['group', 'If not: to group findings that say the same'],
+  ['names', '… to put spellings of a name together'],
+  ['merge', '… to compare the groups'],
+  ['write', '… to write the answer from the groups'],
+];
+
+function FixedText({ children }: { children: string }) {
+  return (
+    <pre className="mt-1 max-h-48 overflow-y-auto rounded-md border border-rule bg-[#f7f5ef] p-3 font-mono text-[11.5px] leading-relaxed break-words whitespace-pre-wrap text-muted">
+      {children}
+    </pre>
+  );
+}
 
 /** The roles whose chosen model the endpoint no longer lists. */
 export const missingModels = (models: ModelList, state: FormState): string[] =>
@@ -67,11 +84,18 @@ export function MoreSettings({
                 Back to the original
               </Button>
             ) : null}
-            <div>
+            <div className="space-y-1">
               <p className="text-[12.5px] text-muted">Always added after them, so that the answer can be read. It can’t be edited.</p>
-              <pre className="mt-1 max-h-48 overflow-y-auto rounded-md border border-rule bg-[#f7f5ef] p-3 font-mono text-[11.5px] leading-relaxed break-words whitespace-pre-wrap text-muted">
-                {data.defaults.fixed[key]}
-              </pre>
+              {key === 'reader' ? (
+                <FixedText>{data.defaults.fixed.reader}</FixedText>
+              ) : (
+                ANSWER_STAGES.map(([stage, when]) => (
+                  <details key={stage}>
+                    <summary className="cursor-pointer text-[12.5px] text-ink">{when}</summary>
+                    <FixedText>{data.defaults.fixed.reconciler[stage]}</FixedText>
+                  </details>
+                ))
+              )}
             </div>
             <Field
               label={`${owner} model`}

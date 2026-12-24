@@ -4,6 +4,7 @@
 import { effectiveEffort } from '../appSettings.js';
 import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, RECONCILER_TEMPERATURE, RECONCILER_WORDING } from '../reconciler/prompt.js';
 import { getConfig } from '../config.js';
+import { PREFILTER_CODE_RULES } from '../pipeline/prefilter.js';
 import { PART_POSTS } from '../readers/limits.js';
 import { recorded, type QuestionSnapshot } from '../snapshot.js';
 import { LANGUAGES, type LanguageCode } from '../../shared/languages.js';
@@ -29,7 +30,7 @@ export function defaultReconciler(): string {
 
 /** What shapes the reconciler's requests, as it is now, apart from the instructions. */
 export function reconcilerNow(project: Project, model: string | undefined) {
-  const { llm } = getConfig();
+  const { llm, prefilter } = getConfig();
   return {
     model: recorded(model ?? defaultReconciler()),
     settings: {
@@ -37,6 +38,7 @@ export function reconcilerNow(project: Project, model: string | undefined) {
       reasoningEffort: recorded(effectiveEffort(project.settings.reasoningEffort)),
       inputChars: recorded(llm.writerMaxInputChars),
       maxTokens: recorded(llm.writerMaxTokens),
+      nearDistance: recorded(Math.max(0, Math.round((1 - prefilter.nearDuplicateThreshold) * PREFILTER_CODE_RULES.simhashBits))),
       wording: recorded(RECONCILER_WORDING),
     },
   };

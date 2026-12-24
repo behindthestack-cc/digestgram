@@ -8,7 +8,7 @@ import { analysisSnapshotJson, analysisView } from '../db/questions.js';
 import { selectionExists } from '../db/overview.js';
 import { estimateQuestion, pricesOf } from '../questions/estimate.js';
 import { DEFAULT_INSTRUCTIONS, FIXED } from '../questions/prompt.js';
-import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, systemPrompt as reconcilerPrompt } from '../reconciler/prompt.js';
+import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, systemPrompt as reconcilerPrompt, type Stage } from '../reconciler/prompt.js';
 import { parseEstimated } from '../questions/request.js';
 import { defaultReader, defaultReconciler, QUESTIONS_OWN, snapshotFor } from '../questions/snapshotFor.js';
 import { suggestColumns } from '../questions/suggest.js';
@@ -50,6 +50,9 @@ function fromAnalysis(id: Id): QuestionFrom | null {
   };
 }
 
+/** Without instructions a prompt is the two line breaks before the fixed part, and that part. */
+const fixedOf = (stage: Stage): string => reconcilerPrompt(stage, '').trimStart();
+
 export function registerQuestionForm(app: FastifyInstance): void {
   app.get('/api/selections/:id/question-form', async (req, reply) => {
     const project = selectionProject((req.params as { id: Id }).id);
@@ -62,8 +65,10 @@ export function registerQuestionForm(app: FastifyInstance): void {
       form: {
         defaults: {
           instructions: { reader: DEFAULT_INSTRUCTIONS, reconciler: RECONCILER_INSTRUCTIONS },
-          // Without instructions the prompt is the two line breaks before the fixed part, and that part.
-          fixed: { reader: FIXED, reconciler: reconcilerPrompt('answer', '').trimStart() },
+          fixed: {
+            reader: FIXED,
+            reconciler: { answer: fixedOf('answer'), group: fixedOf('group'), names: fixedOf('names'), merge: fixedOf('merge'), write: fixedOf('write') } satisfies Record<Stage, string>,
+          },
           models: { reader: defaultReader(), reconciler: defaultReconciler() },
           partChars: cfg.analysis.partChars,
           projectLanguage: project.settings.language || cfg.digest.language,

@@ -114,19 +114,27 @@ beforeAll(async () => {
     if (opts.model === 'test/reconciler' || opts.system?.startsWith('Write it my way.')) {
       calls.push({ model: opts.model, system: opts.system!, user: opts.user });
       if (failWriting) throw new Error('no answer on purpose');
-      const found = (JSON.parse(opts.user) as { findings: { finding: number }[] }).findings.map((f) => f.finding);
+      const req = JSON.parse(opts.user) as { posts?: object; values?: object; findings?: { finding: number }[]; groups?: { findings: number[] }[] };
+      // Only the requests that write have the counts of posts. The others find nothing to put together.
+      if (!req.posts) return answered(JSON.stringify(req.values ? { names: [] } : { groups: [] }), 700);
+      const found = req.findings?.map((f) => f.finding) ?? req.groups!.flatMap((g) => g.findings);
       const text = JSON.stringify({
         sections: [{ title: 'Answer', statements: found.map((n) => ({ text: `Channel says thing number ${n} about the wall.`, findings: [n] })) }],
       });
-      return answered(text, 3000);
+      return answered(text, 1500);
     }
     if (opts.model !== 'test/reader' && opts.model !== 'test/other') return fallback(opts);
     calls.push({ model: opts.model, system: opts.system!, user: opts.user });
-    const req = JSON.parse(opts.user) as { posts: { post: number; text: string }[] };
-    // A quote and its translation into Russian, the project's language, for three posts of four.
+    const req = JSON.parse(opts.user) as { posts: { post: number; text: string }[]; columns: { name: string; values?: string[] }[] };
+    // A quote and its translation into Russian, the project's language, for four posts of five, whatever part they are in.
     const findings = req.posts
-      .filter((p) => p.post % 4 !== 0)
-      .map((p) => ({ post: p.post, quote: p.text.slice(0, 160), translation: SCRIPTS.russian.repeat(2).slice(0, Math.min(160, p.text.length)), values: {} }));
+      .filter((p) => createHash('sha256').update(p.text).digest()[0]! % 5 !== 0)
+      .map((p) => ({
+        post: p.post,
+        quote: p.text.slice(0, 160),
+        translation: SCRIPTS.russian.repeat(2).slice(0, Math.min(160, p.text.length)),
+        values: Object.fromEntries(req.columns.map((c) => [c.name, c.values?.[0] ?? `Совет старой гавани ${p.post >> 1}`])),
+      }));
     return answered(JSON.stringify({ findings }), 70 * req.posts.length);
   });
 });
@@ -208,6 +216,37 @@ describe('the estimate of a question', () => {
     expect(calls.filter((c) => c.model === 'test/reader').length).toBe(expected.parts);
     const real = run.stats.cost.totalUsd;
     expect(Math.abs(expected.costUsd! - real) / real, `estimate ${expected.costUsd}, real ${real}`).toBeLessThan(0.2);
+  });
+
+  it.each([
+    ['few', 60_000, ['answer']],
+    ['many', 9000, ['group', 'names', 'merge', 'write']],
+  ])('knows the reconciler’s requests for %s findings, and the form shows the fixed text of each', async (_name, inputChars, stages) => {
+    const { getConfig } = await import('../src/server/config.js');
+    const { answerRequests } = await import('../src/server/questions/estimate.js');
+    const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
+    const { parseQuestionSnapshot } = await import('../src/server/snapshot.js');
+    const { readerPosts } = await import('../src/server/readers/split.js');
+    const { llm: set } = getConfig();
+    const was = set.writerMaxInputChars;
+    set.writerMaxInputChars = inputChars;
+    try {
+      const body = { question: 'Who speaks about the wall?', columns: [{ name: 'Who', description: 'who says it', type: 'text' }] };
+      const expected = await estimate(selectionId, body);
+      const { run, analysisId } = await ask(selectionId, body);
+      expect(run.status, run.error ?? '').toBe('done');
+      const { fixed, instructions } = (await call<{ form: QuestionFormData }>('GET', `/api/selections/${selectionId}/question-form`)).body.form.defaults;
+      const stageOf = ({ system }: { system: string }) =>
+        Object.entries(fixed.reconciler).find(([, text]) => system === `${instructions.reconciler}\n\n${text}`)?.[0];
+      const sent = calls.filter((c) => c.model === 'test/reconciler');
+      const told = answerRequests(parseQuestionSnapshot(analysisSnapshotJson(analysisId)), readerPosts(db.listPosts(selectionId, { stage: 'jev' })));
+      expect(sent.map(stageOf).sort()).toEqual(told.map(stageOf).sort());
+      expect([...new Set(told.map(stageOf))]).toEqual(stages);
+      const real = run.stats.cost.totalUsd;
+      expect(Math.abs(expected.costUsd! - real) / real, `estimate ${expected.costUsd}, real ${real}`).toBeLessThan(0.2);
+    } finally {
+      set.writerMaxInputChars = was;
+    }
   });
 
   // What minimax-m3.1-flash was charged for readers' requests with this many letters of each script (#104).
@@ -325,7 +364,7 @@ describe('asking with own instructions, model and part size', () => {
     const { systemPrompt } = await import('../src/server/questions/prompt.js');
     const reconciler = await import('../src/server/reconciler/prompt.js');
     expect(reconciler.systemPrompt('answer', body.form.defaults.instructions.reconciler)).toBe(
-      `${body.form.defaults.instructions.reconciler}\n\n${body.form.defaults.fixed.reconciler}`,
+      `${body.form.defaults.instructions.reconciler}\n\n${body.form.defaults.fixed.reconciler.answer}`,
     );
     expect(body.form.defaults.models.reconciler).toBe('test/reconciler');
     expect(systemPrompt(body.form.defaults.instructions.reader)).toBe(

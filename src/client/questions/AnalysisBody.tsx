@@ -88,7 +88,9 @@ export function AnalysisBody({
           )}
           {cancelling ? (
             <p className="text-[12.5px] text-muted">
-              {writingNow ? 'Stopping. No further request is sent.' : 'Stopping. The parts being read now are finished and kept.'}
+              {writingNow
+                ? 'Stopping: no further request is sent. If the one on its way is the last, its answer is kept, because it is paid.'
+                : 'Stopping. The parts being read now are finished and kept.'}
             </p>
           ) : null}
         </Card>
@@ -117,7 +119,7 @@ export function AnalysisBody({
         </p>
       </div>
 
-      {a.answer ? <AnswerCard analysis={a} /> : running || a.postsRead === 0 ? null : <MissingAnswer analysis={a} writing={writing} onWrite={onWrite} />}
+      {a.answer ? <AnswerCard analysis={a} /> : running || a.postsRead === 0 ? null : <MissingAnswer run={run} writing={writing} onWrite={onWrite} />}
 
       {a.unverified > 0 ? (
         <Callout tone="warn">
@@ -126,7 +128,7 @@ export function AnalysisBody({
         </Callout>
       ) : null}
 
-      <Counts columns={a.columns} findings={findings} />
+      <Counts columns={a.columns} findings={findings} names={a.answer?.names} />
 
       {findings.length > 0 ? <Findings columns={a.columns} findings={findings} names={a.answer?.names} focus={focus} /> : null}
 

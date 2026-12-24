@@ -5,15 +5,23 @@ import React from 'react';
 import { PenLine } from 'lucide-react';
 import { Button, Callout, Card, CardHeader, Pill, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
-import type { FindingGroup, Statement, WrittenAnswer } from '../../shared/answers';
+import { ANSWER_FAILED, type FindingGroup, type Statement, type WrittenAnswer } from '../../shared/answers';
 import type { AnalysisView } from '../../shared/questions';
+import type { RunSummary } from '../../shared/types';
 
 /** More numbers than this are folded away. */
 const SHOWN_REFERENCES = 12;
 
 function References({ analysisId, findings }: { analysisId: string; findings: number[] }) {
   const link = (n: number) => (
-    <a key={n} href={`#/analysis/${analysisId}/${n}`} aria-label={`Finding ${n}`} className="mr-1 inline-block text-[12px] text-accent underline tabular-nums">
+    <a
+      key={n}
+      href={`#/analysis/${analysisId}/${n}`}
+      // The page goes to a finding when the address changes; the same number again doesn't change it.
+      onClick={() => document.getElementById(`finding-${n}`)?.scrollIntoView({ block: 'center' })}
+      aria-label={`Finding ${n}`}
+      className="me-1 inline-block text-[12px] text-accent underline tabular-nums"
+    >
       [{n}]
     </a>
   );
@@ -22,7 +30,7 @@ function References({ analysisId, findings }: { analysisId: string; findings: nu
     <>
       {findings.slice(0, SHOWN_REFERENCES).map(link)}
       <details className="inline">
-        <summary className="inline cursor-pointer text-[12px] text-muted">and {formatNumber(findings.length - SHOWN_REFERENCES)} more</summary>{' '}
+        <summary className="inline cursor-pointer text-[12px] text-accent underline">and {formatNumber(findings.length - SHOWN_REFERENCES)} more</summary>{' '}
         {findings.slice(SHOWN_REFERENCES).map(link)}
       </details>
     </>
@@ -36,7 +44,7 @@ const channelsOf = (g: FindingGroup): string => {
   if (g.copying === 0) return channels;
   if (g.texts === 1) return `${channels}, all with the same text`;
   if (g.channels - g.copying + 1 === g.texts) return `${channels}, ${formatNumber(g.copying)} of them the same text`;
-  return `${channels}, ${formatNumber(g.copying)} of them copying one another`;
+  return `${channels}, ${g.copying === g.channels ? 'all' : `${formatNumber(g.copying)} of them`} copying one another`;
 };
 
 export function AnswerCard({ analysis: a }: { analysis: AnalysisView }) {
@@ -44,8 +52,8 @@ export function AnswerCard({ analysis: a }: { analysis: AnalysisView }) {
   if (answer.model === null) {
     return (
       <Card className="p-5 text-[14px] text-ink">
-        {a.postsRead === a.posts ? 'No post' : 'No post that was read'} says anything about this question
-        {a.unverified > 0 ? ' that could be checked' : ''}.
+        The readers found nothing about this question{a.unverified > 0 ? ' that could be checked' : ''}
+        {a.postsRead === a.posts ? '' : ' in the posts that were read'}.
       </Card>
     );
   }
@@ -63,10 +71,10 @@ export function AnswerCard({ analysis: a }: { analysis: AnalysisView }) {
               </h3>
             ) : null}
             {section.statements.map((s, j) => (
-              <p key={j} dir="auto">
-                <bdi>{s.text}</bdi> <References analysisId={a.id} findings={s.findings} />
+              <div key={j} dir="auto">
+                {s.text} <References analysisId={a.id} findings={s.findings} />
                 {markOf(s) ? <Pill tone="warn">{markOf(s)}</Pill> : null}
-              </p>
+              </div>
             ))}
           </section>
         ))}
@@ -82,16 +90,16 @@ export function AnswerCard({ analysis: a }: { analysis: AnalysisView }) {
               {groups.map((g, i) => (
                 <li key={i}>
                   <p dir="auto">{g.text}</p>
-                  <p className="text-[12.5px] text-muted">
+                  <div className="text-[12.5px] text-muted">
                     {channelsOf(g)}
                     {g.forwards > 0 ? ` · ${countWords(g.forwards, 'forwarded post')}` : ''} · <References analysisId={a.id} findings={g.findings} />
-                  </p>
+                  </div>
                 </li>
               ))}
             </ul>
             <p className="mt-3 text-[12.5px] text-muted">
-              Only the posts of this selection are counted: repeats that the filter dropped aren’t among them, and where a forward came from isn’t
-              stored.
+              Texts that differ in a few words count as the same. Only the posts of this selection are counted: repeats that the filter dropped
+              aren’t among them, and where a forward came from isn’t stored.
             </p>
           </section>
         ) : null}
@@ -100,12 +108,13 @@ export function AnswerCard({ analysis: a }: { analysis: AnalysisView }) {
   );
 }
 
-export function MissingAnswer({ analysis: a, writing, onWrite }: { analysis: AnalysisView; writing: boolean; onWrite: () => void }) {
-  const why = a.reading?.status === 'cancelled' ? 'The question was cancelled.' : a.reading?.error;
+/** `run` is the latest job of the analysis: why it left no answer. */
+export function MissingAnswer({ run, writing, onWrite }: { run: RunSummary | null; writing: boolean; onWrite: () => void }) {
+  const why = run?.status === 'cancelled' ? 'The question was cancelled.' : run?.error?.replace(`${ANSWER_FAILED} `, '');
   return (
     <Callout tone="warn" title="The answer isn’t written">
       {why ? <p className="mb-2 break-words [overflow-wrap:anywhere]">{why}</p> : null}
-      <p className="mb-3">The findings are kept. Writing the answer asks only the reconciler; no post is read again.</p>
+      <p className="mb-3">The findings are kept. Only the model that writes the answer is asked; no post is read again.</p>
       <Button variant="primary" size="sm" onClick={onWrite} loading={writing} icon={<PenLine className="h-3.5 w-3.5" />}>
         Write the answer
       </Button>

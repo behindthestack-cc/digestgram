@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countFindings, type Countable } from '../src/shared/findingCounts.js';
+import { countFindings, countNames, type Countable } from '../src/shared/findingCounts.js';
 import type { Column } from '../src/shared/questions.js';
 
 /** The counts that code makes of findings (#106), which the page, the reconciler and later the export share. */
@@ -18,6 +18,19 @@ const finding = (postId: number, channelId: string, date: string, side: string):
 });
 
 describe('counts of findings', () => {
+  it('counts each name as the answer unifies it, in the columns where something was unified', () => {
+    const who = (postId: number, channelId: string, value: string) => ({ ...finding(postId, channelId, '2026-03-01T10:00:00Z', 'for'), values: [{ value: 'for' }, { value }] });
+    const found = [who(1, '1', 'A. Smith'), who(1, '1', 'Smith'), who(2, '2', 'Alice Smith'), who(3, '2', 'Bob'), who(4, '2', '')];
+    const names = [
+      { column: 'Who', value: 'A. Smith', shownAs: 'Alice Smith' },
+      { column: 'Who', value: 'Smith', shownAs: 'Alice Smith' },
+    ];
+    expect(countNames(found, columns, names)).toEqual([
+      { name: 'Who', values: [{ value: 'Alice Smith', findings: 3, posts: 2, channels: 2 }, { value: 'Bob', findings: 1, posts: 1, channels: 1 }] },
+    ]);
+    expect(countNames(found, columns, [])).toEqual([]);
+  });
+
   it('counts findings, posts and channels per value of a fixed column, per channel and per day', () => {
     const counts = countFindings(
       [

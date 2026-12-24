@@ -12,7 +12,10 @@ import type { QuestionFormData } from '../src/shared/questionForm.js';
 const data = (patch: Partial<QuestionFormData> = {}): QuestionFormData => ({
   defaults: {
     instructions: { reader: 'Note what they say.', reconciler: 'Write the answer.' },
-    fixed: { reader: 'Answer with JSON only.', reconciler: 'Rest on the findings.' },
+    fixed: {
+      reader: 'Answer with JSON only.',
+      reconciler: { answer: 'Rest on the findings.', group: 'Group them.', names: 'Put spellings together.', merge: 'Compare the groups.', write: 'Write from groups.' },
+    },
     models: { reader: 'test/reader', reconciler: 'test/reconciler' },
     partChars: 40000,
     projectLanguage: 'ru',
@@ -36,7 +39,8 @@ describe('the form of a question', () => {
     const places = order.map(at);
     expect(places).toEqual([...places].sort((a, b) => a - b));
     expect(at('Note what they say.')).toBeLessThan(at('Answer with JSON only.'));
-    expect(at('Write the answer.')).toBeLessThan(at('Rest on the findings.'));
+    const fixed = ['Write the answer.', 'Rest on the findings.', 'Group them.', 'Put spellings together.', 'Compare the groups.', 'Write from groups.'].map(at);
+    expect(fixed).toEqual([...fixed].sort((a, b) => a - b));
     expect(page).toContain('Russian (the project’s)');
     expect(page).not.toContain('changed:');
   });

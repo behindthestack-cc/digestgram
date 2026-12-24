@@ -17,16 +17,14 @@ import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { readParts } from '../readers/read.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
-import { RECONCILER_TEMPERATURE, RECONCILER_WORDING, DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS } from '../reconciler/prompt.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { openRouterKey } from '../secrets.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
-import { PREFILTER_CODE_RULES } from '../pipeline/prefilter.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { countWords } from '../../shared/words.js';
 import type { Id, RunStats } from '../../shared/types.js';
-import type { Answer } from '../../shared/answers.js';
+import { ANSWER_FAILED, type Answer } from '../../shared/answers.js';
 import { estimateOf, type Prices } from './estimate.js';
 import type { QuestionRequest } from './request.js';
 import { reconcilerNow, snapshotFor } from './snapshotFor.js';
@@ -132,16 +130,11 @@ async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
     const settings = reconcilerSettings(snapshot);
     ledger.phase('reconcile');
     ledger.event('llm', 'info', `Writing the answer from ${countWords(findings.length, 'finding', 'findings')} with ${settings.model}`);
-    const cfg = getConfig();
     const written = await reconcile(
       asking(snapshot),
       findings,
       { read: view.postsRead },
-      {
-        ...settings,
-        nearDistance: Math.max(0, Math.round((1 - cfg.prefilter.nearDuplicateThreshold) * PREFILTER_CODE_RULES.simhashBits)),
-        concurrency: Math.max(1, cfg.llm.maxConcurrency),
-      },
+      { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency) },
       {
         cancelled: () => ledger.cancelRequested(),
         charge(usage) {
@@ -151,7 +144,7 @@ async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
         },
       },
     );
-    if (!written.ok) return written.cancelled ? ledger.cancelled() : ledger.fail(`The answer couldn’t be written. ${written.error}`);
+    if (!written.ok) return written.cancelled ? ledger.cancelled() : ledger.fail(`${ANSWER_FAILED} ${written.error}`);
     answer = written.answer;
   }
   inTransaction(() => {

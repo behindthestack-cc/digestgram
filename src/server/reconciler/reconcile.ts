@@ -6,40 +6,23 @@ import type { z } from 'zod';
 import type { ChatOptions } from '../llm.js';
 import { repairFor } from '../structuredChat.js';
 import { paidUsage, type Usage } from '../usage.js';
-import { errorMessage, mapPool } from '../util.js';
+import { errorMessage } from '../util.js';
 import { chatJsonWithWriterLimit } from '../writerLimit.js';
-import type { Answer, AnswerSection, FindingGroup, UnifiedName } from '../../shared/answers.js';
-import { countFindings, type Countable } from '../../shared/findingCounts.js';
-import { answerSchema, checkNames, checkSections, groupSchema, mergeSchema, partition, writeSchema, type Grouped } from './check.js';
-import {
-  answerUser,
-  findingChars,
-  groupUser,
-  mergeUser,
-  systemPrompt,
-  writeUser,
-  type Asking,
-  type SentFinding,
-  type Stage,
-} from './prompt.js';
-import { sourcesOf, type Sourced } from './sources.js';
+import type { Answer, AnswerSection, UnifiedName } from '../../shared/answers.js';
+import { answerSchema, checkNames, checkSections, groupSchema, mergeSchema, namesSchema, partition, writeSchema, type Grouped } from './check.js';
+import type { Asking } from './prompt.js';
+import { alone, firstRequests, lastRequest, mergeRequests, type Evidence, type Material, type Request } from './requests.js';
+import { sourcesOf } from './sources.js';
 
-/** A finding that the answer may rest on: verified, not excluded. */
-export interface Evidence extends Countable, SentFinding, Sourced {
-  values: Countable['values'];
-}
+export type { Evidence };
 
-export interface ReconcilerSettings {
+export type ReconcilerSettings = Material['settings'] & {
   model: string;
-  instructions: string;
   temperature: number;
   reasoningEffort: ChatOptions['reasoningEffort'];
-  /** The most characters of one request. */
-  inputChars: number;
-  /** How different the hashes of two posts may be and still be one text. */
-  nearDistance: number;
+  /** How many requests are on their way at once. */
   concurrency: number;
-}
+};
 
 export interface ReconcileHooks {
   charge(usage: Usage): void;
@@ -47,6 +30,10 @@ export interface ReconcileHooks {
 }
 
 export type ReconcileResult = { ok: true; answer: Answer } | { ok: false; cancelled: boolean; error: string };
+
+/** The most rounds that put groups together, and by how much each must make them fewer to go on. */
+const MERGE_ROUNDS = 4;
+const WORTH_GOING_ON = 0.9;
 
 class Stopped extends Error {
   constructor(
@@ -57,40 +44,27 @@ class Stopped extends Error {
   }
 }
 
-/** The list in runs of at most `room` characters, each with at least `least` items. */
-function packed<T>(items: T[], size: (item: T) => number, room: number, least: number): T[][] {
-  const runs: T[][] = [];
-  let run: T[] = [];
-  let chars = 0;
-  for (const item of items) {
-    const length = size(item);
-    if (run.length >= least && chars + length > room) {
-      runs.push(run);
-      run = [];
-      chars = 0;
+/** Runs at most `most` at once, in the order they were given. */
+function inTurn(most: number): <T>(work: () => Promise<T>) => Promise<T> {
+  let free = most;
+  const waiting: (() => void)[] = [];
+  return async (work) => {
+    if (free > 0) free--;
+    else await new Promise<void>((go) => waiting.push(go));
+    try {
+      return await work();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else free++;
     }
-    run.push(item);
-    chars += length;
-  }
-  if (run.length > 0) runs.push(run);
-  return runs;
+  };
 }
 
-/** The request that is sent first: the whole answer's, or the first part of the findings' when they don't fit into one. */
-export function firstRequest(
-  asking: Asking,
-  findings: Evidence[],
-  { read }: { read: number },
-  settings: Pick<ReconcilerSettings, 'instructions' | 'inputChars'>,
-): { stage: 'answer' | 'group'; system: string; user: string; chunks: Evidence[][] } {
-  const posts = { read, withFindings: new Set(findings.map((f) => f.postId)).size };
-  const whole = answerUser(asking, posts, countFindings(findings, asking.columns), findings);
-  const system = systemPrompt('answer', settings.instructions);
-  if (system.length + whole.length <= settings.inputChars) return { stage: 'answer', system, user: whole, chunks: [] };
-  const grouping = systemPrompt('group', settings.instructions);
-  const room = settings.inputChars - grouping.length - groupUser(asking, []).length;
-  const chunks = packed(findings, (f) => findingChars(f, asking.columns), room, 1);
-  return { stage: 'group', system: grouping, user: groupUser(asking, chunks[0]!), chunks };
+/** All results, or the first error, but only after everything has ended: what is on its way is still paid for. */
+async function together<T extends readonly unknown[]>(all: { [K in keyof T]: Promise<T[K]> }): Promise<T> {
+  await Promise.allSettled(all);
+  return (await Promise.all(all)) as unknown as T;
 }
 
 const readingOrder = (a: Grouped, b: Grouped) => a.findings[0]! - b.findings[0]!;
@@ -102,25 +76,18 @@ export async function reconcile(
   settings: ReconcilerSettings,
   hooks: ReconcileHooks,
 ): Promise<ReconcileResult> {
+  const from: Material = { asking, findings, read, settings };
   const { columns } = asking;
-  const posts = { read, withFindings: new Set(findings.map((f) => f.postId)).size };
-  const counts = countFindings(findings, columns);
   const byNumber = new Map(findings.map((f) => [f.number, f]));
-  const values = columns.map((_, i) => new Set(findings.map((f) => f.values[i]?.value ?? '')));
   const all = new Set(byNumber.keys());
-  const ownText = (n: number) => byNumber.get(n)!.translation.trim() || byNumber.get(n)!.quote;
-  const sized = (stage: Stage, user: string) => systemPrompt(stage, settings.instructions).length + user.length;
+  const turn = inTurn(settings.concurrency);
+  /** Why no further request is sent. */
+  let stopped: { why: unknown } | null = null;
 
-  const ask = async <S extends z.ZodType>(stage: Stage, user: string, schema: S): Promise<z.output<S>> => {
+  const send = async <S extends z.ZodType>({ system, user }: Request, schema: S): Promise<z.output<S>> => {
     if (hooks.cancelled()) throw new Stopped('Writing the answer was cancelled.', true);
     const res = await chatJsonWithWriterLimit(
-      {
-        model: settings.model,
-        system: systemPrompt(stage, settings.instructions),
-        user,
-        temperature: settings.temperature,
-        reasoningEffort: settings.reasoningEffort,
-      },
+      { model: settings.model, system, user, temperature: settings.temperature, reasoningEffort: settings.reasoningEffort },
       schema,
       { who: 'The reconciler’s', after: 'The findings are kept, and no post has to be read again.', repair: repairFor(user) },
     ).catch((err: unknown) => {
@@ -134,75 +101,102 @@ export async function reconcile(
     throw new Stopped(`The reconciler’s answer couldn’t be read, also after asking again: ${why}.`);
   };
 
-  /** Asks for every item of a round, a few at a time, and stops asking once one has failed. */
-  const round = async <T, R>(items: T[], one: (item: T) => Promise<R>): Promise<R[]> => {
-    let broken = false;
-    return mapPool(items, settings.concurrency, async (item) => {
-      if (broken) return undefined as R;
-      try {
-        return await one(item);
-      } catch (err) {
-        broken = true;
-        throw err;
+  const ask = <S extends z.ZodType>(request: Request, schema: S): Promise<z.output<S>> =>
+    turn(async () => {
+      if (!stopped) {
+        try {
+          return await send(request, schema);
+        } catch (why) {
+          stopped ??= { why };
+        }
       }
+      throw stopped!.why;
     });
-  };
 
-  const finish = (sections: AnswerSection[], grouped: Grouped[], names: UnifiedName[]): ReconcileResult => {
-    const groups: FindingGroup[] = grouped.sort(readingOrder).map((g) => ({
-      text: g.text,
-      findings: g.findings,
-      ...sourcesOf(g.findings.map((n) => byNumber.get(n)!), settings.nearDistance),
-    }));
-    return { ok: true, answer: { sections, groups, names } };
-  };
+  /** Every finding in one group. A group left with one finding says what that finding says, not what a model made of more. */
+  const groupsFrom = (given: Grouped[]): Grouped[] =>
+    partition(given, [...all], (g) => g.findings)
+      .map(({ group, members }) =>
+        members.length > 1
+          ? { text: group!.text || alone(byNumber.get(members[0]!)!).text, findings: members.sort((a, b) => a - b) }
+          : alone(byNumber.get(members[0]!)!),
+      )
+      .sort(readingOrder);
 
-  const groupsFrom = (given: Grouped[], numbers: number[]): Grouped[] =>
-    partition(given, numbers, (g) => g.findings).map(({ group, members }) => ({ text: group?.text || ownText(members[0]!), findings: members }));
+  const finish = (sections: AnswerSection[], groups: Grouped[], names: UnifiedName[]): ReconcileResult => ({
+    ok: true,
+    answer: {
+      sections,
+      groups: groups.map((g) => ({ ...g, ...sourcesOf(g.findings.map((n) => byNumber.get(n)!), settings.nearDistance) })),
+      names,
+    },
+  });
+
+  /** One round that puts groups together. */
+  const merge = async (groups: Grouped[]): Promise<Grouped[]> => {
+    const answers = await together(
+      mergeRequests(from, groups).map(async ({ request, items }) => {
+        const given = await ask(request, mergeSchema);
+        return given.groups.map(({ text, groups: named }) => {
+          const members = [...new Set(named)].flatMap((n) => items[n - 1] ?? []);
+          return { text, members };
+        });
+      }),
+    );
+    return partition(answers.flat(), groups.map((_, i) => i), ({ members }) => members.map((g) => groups.indexOf(g)))
+      .map(({ group, members }) => {
+        const joined = members.map((i) => groups[i]!);
+        if (joined.length === 1) return joined[0]!;
+        return { text: group!.text || joined[0]!.text, findings: joined.flatMap((g) => g.findings).sort((a, b) => a - b) };
+      })
+      .sort(readingOrder);
+  };
 
   try {
-    const first = firstRequest(asking, findings, { read }, settings);
-    if (first.stage === 'answer') {
-      const given = await ask('answer', first.user, answerSchema);
-      return finish(checkSections(given.sections, all), groupsFrom(given.groups, [...all]), checkNames(given.names, columns, values));
+    const first = firstRequests(from);
+    if ('whole' in first) {
+      const given = await ask(first.whole, answerSchema);
+      return finish(checkSections(given.sections, all), groupsFrom(given.groups), checkNames(given.names, columns, findings));
     }
 
-    const roomAfter = (stage: Stage, empty: string) => settings.inputChars - sized(stage, empty);
-    const answers = await round(first.chunks, async (chunk) => ({ chunk, given: await ask('group', groupUser(asking, chunk), groupSchema) }));
-    let groups = answers.flatMap(({ chunk, given }) => groupsFrom(given.groups, chunk.map((f) => f.number)));
-    const names = checkNames(answers.flatMap(({ given }) => given.names), columns, values);
-
-    const write = () =>
-      writeUser(
-        asking,
-        posts,
-        counts,
-        names,
-        groups.sort(readingOrder).map((g) => ({
-          text: g.text,
-          channels: new Set(g.findings.map((n) => byNumber.get(n)!.channelId)).size,
-          findings: g.findings,
-        })),
+    // Findings are in the order of their channels, so what several channels say is in different
+    // requests: groups of different requests are always compared once. More rounds only shorten the
+    // last request, and only while they are worth it.
+    const grouping = async (): Promise<Grouped[]> => {
+      const answers = await together(
+        first.groups.map(async ({ request, items }) => {
+          const given = await ask(request, groupSchema);
+          const own = new Set(items.map((f) => f.number));
+          return given.groups.map((g) => ({ text: g.text, findings: g.findings.filter((n) => own.has(n)) }));
+        }),
       );
-    // While the groups don't fit into one request, groups that say the same are put together. Every
-    // round that goes on has made them fewer, so this ends.
-    let last = write();
-    while (sized('write', last) > settings.inputChars && groups.length > 1) {
-      const before = groups.length;
-      const numbered = groups.map((g, i) => ({ group: i + 1, text: g.text }));
-      const runs = packed(numbered, (g) => JSON.stringify(g).length + 1, roomAfter('merge', mergeUser(asking, [])), 2);
-      const merged = await round(runs, async (run) => ({ run, given: await ask('merge', mergeUser(asking, run), mergeSchema) }));
-      const old = groups;
-      groups = merged.flatMap(({ run, given }) =>
-        partition(given.groups, run.map((g) => g.group), (g) => g.groups).map(({ group, members }) => ({
-          text: (members.length > 1 && group?.text) || old[members[0]! - 1]!.text,
-          findings: members.flatMap((n) => old[n - 1]!.findings).sort((a, b) => a - b),
-        })),
+      let groups = groupsFrom(answers.flat());
+      for (let round = 0; round < MERGE_ROUNDS; round++) {
+        if (round === 0 ? first.allInOne : lastRequest(from, groups, []).fits) break;
+        const before = groups.length;
+        groups = await merge(groups);
+        if (groups.length > before * WORTH_GOING_ON) break;
+      }
+      return groups;
+    };
+    const naming = async (): Promise<UnifiedName[]> => {
+      const answers = await together(
+        first.names.map(async ({ request, items }) => {
+          const given = await ask(request, namesSchema);
+          return given.names.flatMap(({ shownAs, values }) => {
+            const named = values.flatMap((n) => items[n - 1] ?? []);
+            return [...new Set(named.map((v) => v.column))].map((column) => ({
+              column,
+              shownAs,
+              values: named.filter((v) => v.column === column).map((v) => v.value),
+            }));
+          });
+        }),
       );
-      last = write();
-      if (groups.length >= before) break;
-    }
-    const given = await ask('write', last, writeSchema);
+      return checkNames(answers.flat(), columns, findings);
+    };
+    const [groups, names] = await together<[Grouped[], UnifiedName[]]>([grouping(), naming()]);
+    const given = await ask(lastRequest(from, groups, names).request, writeSchema);
     return finish(checkSections(given.sections, all), groups, names);
   } catch (err) {
     if (!(err instanceof Stopped)) throw err;

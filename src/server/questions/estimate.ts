@@ -1,15 +1,14 @@
 // What asking a question will cost and how long it takes, from the requests that would be sent: the
-// same parts (readers/split.ts), the same requests (readers/read.ts and the reconciler's first one) and
-// the prices of the chosen models. What the readers will find isn't known before: the answer's share
-// rests on assumptions, named below.
+// same parts (readers/split.ts), the same requests (readers/read.ts, reconciler/requests.ts) and the prices
+// of the chosen models. What the readers will find isn't known before: made-up findings stand for it, and
+// what the models write rests on the constants below.
 
 import { getConfig } from '../config.js';
 import { readerRequest } from '../readers/read.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
-import { groupUser, systemPrompt as reconcilerPrompt, writeUser } from '../reconciler/prompt.js';
-import { firstRequest, type Evidence } from '../reconciler/reconcile.js';
+import type { Stage } from '../reconciler/prompt.js';
+import { requestsAtMost, type Evidence, type Request } from '../reconciler/requests.js';
 import { priceOf, tokensBy, type Price, type TokensPerLetter } from '../selections/estimate.js';
-import { countFindings } from '../../shared/findingCounts.js';
 import { LANGUAGES } from '../../shared/languages.js';
 import { UNCLEAR } from '../../shared/questions.js';
 import type { QuestionSnapshot } from '../snapshot.js';
@@ -44,18 +43,20 @@ const thinkingPerPost = (effort: ReturnType<typeof questionTask>['reasoningEffor
   effort === 'low' || effort === 'minimal' ? 60 : 90;
 
 /**
- * The reconciler's answer, thinking included: the sections and the thinking, and for each finding
- * its number in a group and a share of the group's sentence. A digest, which is longer than an
- * answer, took 12,704 tokens with little thinking (#67).
+ * What the reconciler writes, not measured with a model yet. For each request 700 tokens of thinking (assumed
+ * by #106's review); for the answer 1,500, about 900 words, and the number of each finding. Where one
+ * request does everything, a share of a group's sentence for each finding too. The requests that only
+ * group count with their thinking alone: what they write makes the later ones shorter by about as much
+ * (that review reckoned 0.12 to 0.14 USD for 635 findings, whether most or none can be grouped).
  */
-export const ANSWER_TOKENS = 4000;
-export const ANSWER_TOKENS_PER_FINDING = 30;
+const THINKING_PER_REQUEST = 700;
+const ANSWER_TOKENS = 1500;
+const ANSWER_TOKENS_PER_FINDING = 3;
+const GROUPING_TOKENS_PER_FINDING = 10;
 
-/** Tokens a second. The reader's is measured; the writer took about four minutes for 16,000 (outputLimit.ts). */
-const READER_SPEED = 290;
-const WRITER_SPEED = 16_000 / 240;
-/** What a request takes before the answer starts. */
-const SECONDS_BEFORE_ANSWER = 1;
+/** Seconds before a model starts to write, and its tokens a second. The reader's are measured, the reconciler's as #106's review assumed them. */
+const READER = { wait: 1, speed: 290 };
+const RECONCILER = { wait: 3, speed: 65 };
 
 interface Sizes {
   inputTokens: number;
@@ -71,7 +72,7 @@ function readerSizes(snapshot: QuestionSnapshot, parts: ReaderPost[][]): Sizes[]
   return parts.map((part) => {
     const request = readerRequest(task, part);
     const findings = part.reduce((n, post, i) => {
-      const { quote, translation, values } = assumed(post);
+      const { quote, translation, values } = assumed(post, i);
       const named = Object.fromEntries(columns.map((c, at) => [c.name, values[at]!.value]));
       return n + chatTokens(JSON.stringify({ post: i + 1, quote, translation, values: named }));
     }, 0);
@@ -88,12 +89,14 @@ const costOf = (all: Sizes[], price: Price): number =>
 /** The letters repeated, for a text nobody has written yet: what it costs depends on its script. */
 const filled = (letters: string, length: number): string => letters.repeat(Math.ceil(length / letters.length)).slice(0, length);
 
-/** A made-up finding of a post: its own words, and a translation and values in letters of the answer's language. */
-function assumedFinding(snapshot: QuestionSnapshot): (post: ReaderPost) => Omit<Evidence, 'number'> {
+/**
+ * A made-up finding of a post: its own words, and a translation and values in letters of the answer's
+ * language. Two findings share a value: the 635 of the real question had 342 names.
+ */
+function assumedFinding(snapshot: QuestionSnapshot): (post: ReaderPost, place: number) => Omit<Evidence, 'number'> {
   const { columns, language, question } = asking(snapshot);
   const letters = Object.values(LANGUAGES).find((l) => l.label === language)?.endonym ?? (question.trim() || 'a');
-  const values = columns.map((c) => ({ value: c.type === 'list' ? UNCLEAR : filled(letters, VALUE_CHARS) }));
-  return (post) => {
+  return (post, place) => {
     const quote = post.text.slice(0, QUOTE_CHARS);
     return {
       postId: post.postId,
@@ -102,43 +105,37 @@ function assumedFinding(snapshot: QuestionSnapshot): (post: ReaderPost) => Omit<
       date: post.date,
       quote,
       translation: filled(letters, quote.length),
-      values,
+      values: columns.map((c) => ({ value: c.type === 'list' ? UNCLEAR : `${place >> 1} ${filled(letters, VALUE_CHARS)}` })),
       text: post.text,
       isForward: false,
     };
   };
 }
 
+const assumedCount = (posts: number): number => (posts === 0 ? 0 : Math.max(1, Math.round(posts * FINDINGS_PER_POST)));
+
 /** The findings the answer would be written from, spread evenly over the posts. */
 function assumedEvidence(snapshot: QuestionSnapshot, posts: ReaderPost[]): Evidence[] {
-  const count = posts.length === 0 ? 0 : Math.max(1, Math.round(posts.length * FINDINGS_PER_POST));
+  const count = assumedCount(posts.length);
   const assumed = assumedFinding(snapshot);
-  return Array.from({ length: count }, (_, i) => ({ number: i + 1, ...assumed(posts[Math.floor((i * posts.length) / count)]!) }));
+  return Array.from({ length: count }, (_, i) => ({ number: i + 1, ...assumed(posts[Math.floor((i * posts.length) / count)]!, i) }));
 }
 
-/**
- * The reconciler's requests for so many findings: its first one as it would be made, and where the
- * findings don't fit into one, the grouping of each run of them and the writing from the groups.
- * Rounds that put groups together aren't counted.
- */
-function answerSizes(snapshot: QuestionSnapshot, findings: Evidence[], read: number): Sizes[] {
-  if (findings.length === 0) return [];
-  const asked = asking(snapshot);
-  const settings = reconcilerSettings(snapshot);
-  const limit = must(valueOf(snapshot.reconciler.maxTokens));
-  const size = (system: string, user: string, output: number): Sizes => ({
-    inputTokens: chatTokens(system) + chatTokens(user),
-    outputTokens: Math.min(limit, output),
-  });
-  const first = firstRequest(asked, findings, { read }, settings);
-  if (first.stage === 'answer') return [size(first.system, first.user, ANSWER_TOKENS + ANSWER_TOKENS_PER_FINDING * findings.length)];
-  const groups = first.chunks.map((chunk) => size(first.system, groupUser(asked, chunk), ANSWER_TOKENS_PER_FINDING * chunk.length));
-  const posts = { read, withFindings: new Set(findings.map((f) => f.postId)).size };
-  const last = writeUser(asked, posts, countFindings(findings, asked.columns), [], []);
-  // The groups' sentences and numbers, which only the answers to the requests before tell.
-  const written = size(reconcilerPrompt('write', settings.instructions), last, ANSWER_TOKENS);
-  written.inputTokens += ANSWER_TOKENS_PER_FINDING * findings.length;
-  return [...groups, written];
+/** The reconciler's requests for the assumed findings, if no two of them say the same. */
+export function answerRequests(snapshot: QuestionSnapshot, posts: ReaderPost[]): Request[] {
+  const findings = assumedEvidence(snapshot, posts);
+  return findings.length === 0 ? [] : requestsAtMost({ asking: asking(snapshot), findings, read: posts.length, settings: reconcilerSettings(snapshot) });
+}
+
+function answerSize({ stage, system, user }: Request, findings: number, limit: number): Sizes {
+  const written = {
+    answer: ANSWER_TOKENS + (ANSWER_TOKENS_PER_FINDING + GROUPING_TOKENS_PER_FINDING) * findings,
+    write: ANSWER_TOKENS + ANSWER_TOKENS_PER_FINDING * findings,
+    group: 0,
+    names: 0,
+    merge: 0,
+  };
+  return { inputTokens: chatTokens(system) + chatTokens(user), outputTokens: Math.min(limit, THINKING_PER_REQUEST + written[stage]) };
 }
 
 export interface Prices {
@@ -154,31 +151,36 @@ export async function pricesOf(models: { reader?: string; reconciler?: string } 
   return { reader, reconciler };
 }
 
-const secondsOf = (s: Sizes, speed: number): number => SECONDS_BEFORE_ANSWER + s.outputTokens / speed;
+/** How long these requests take, `atOnce` of them at a time. */
+function secondsOf(all: Sizes[], { wait, speed }: typeof READER, atOnce: number): number {
+  const each = all.reduce((n, s) => n + wait + s.outputTokens / speed, 0) / Math.max(1, all.length);
+  return Math.ceil(all.length / atOnce) * each;
+}
 
 /** The estimate for these posts, readers and answer together. */
 export function estimateOf(snapshot: QuestionSnapshot, posts: ReaderPost[], prices: Prices): QuestionEstimate {
   const parts = questionParts(snapshot, posts);
   const readers = readerSizes(snapshot, parts);
-  const findings = assumedEvidence(snapshot, posts);
-  const answer = answerSizes(snapshot, findings, posts.length);
-  const atOnce = Math.max(1, getConfig().llm.maxConcurrency);
-  const perPart = parts.length === 0 ? 0 : readers.reduce((n, s) => n + secondsOf(s, READER_SPEED), 0) / parts.length;
+  const findings = assumedCount(posts.length);
+  const limit = must(valueOf(snapshot.reconciler.maxTokens));
+  const answer = answerRequests(snapshot, posts).map((r) => ({ stage: r.stage, size: answerSize(r, findings, limit) }));
   const unpriced = [
     ...(prices.reader ? [] : [must(valueOf(snapshot.models.reader))]),
     ...(prices.reconciler ? [] : [must(valueOf(snapshot.models.reconciler))]),
   ];
-  const cost = prices.reader && prices.reconciler ? costOf(readers, prices.reader) + costOf(answer, prices.reconciler) : null;
-  // Only the writing of the answer has to wait for the groups.
-  const writing = answer.at(-1);
-  const grouping = answer.slice(0, -1).reduce((n, s) => n + secondsOf(s, WRITER_SPEED), 0) / atOnce;
+  const cost =
+    prices.reader && prices.reconciler ? costOf(readers, prices.reader) + costOf(answer.map((a) => a.size), prices.reconciler) : null;
+  const atOnce = Math.max(1, getConfig().llm.maxConcurrency);
+  // Each of these steps waits for the one before.
+  const steps: Stage[][] = [['group', 'names'], ['merge'], ['answer', 'write']];
+  const writing = steps.map((stages) => secondsOf(answer.filter((a) => stages.includes(a.stage)).map((a) => a.size), RECONCILER, atOnce));
   return {
     posts: posts.length,
     parts: parts.length,
     costUsd: parts.length === 0 ? 0 : cost,
     unpriced: parts.length === 0 ? [] : [...new Set(unpriced)],
-    assumedFindings: findings.length,
-    seconds: Math.ceil(Math.ceil(parts.length / atOnce) * perPart + grouping + (writing ? secondsOf(writing, WRITER_SPEED) : 0)),
+    assumedFindings: findings,
+    seconds: Math.ceil(secondsOf(readers, READER, atOnce) + writing.reduce((n, s) => n + s, 0)),
   };
 }
 

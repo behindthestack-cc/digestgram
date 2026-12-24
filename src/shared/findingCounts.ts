@@ -1,6 +1,7 @@
 // The counts that code makes of findings. The reconciler is given these numbers, the page shows them,
 // and later the export: one function, so that they can't differ. A post with three findings is one post.
 
+import type { UnifiedName } from './answers.js';
 import type { Column, FieldValue, FindingView } from './questions.js';
 
 /** What a finding is counted by. */
@@ -29,7 +30,8 @@ export interface FindingCounts {
   days: ({ day: string } & Count)[];
 }
 
-const dayOf = (date: number): string => new Date(date * 1000).toISOString().slice(0, 10);
+/** The day of a finding, in UTC, wherever one is counted, shown or sent. */
+export const dayOf = (date: number): string => new Date(date * 1000).toISOString().slice(0, 10);
 
 function tally(findings: Countable[]): Count {
   return {
@@ -63,6 +65,27 @@ export function countFindings(findings: Countable[], columns: Column[]): Finding
       .map(([day, of]) => ({ day, ...tally(of) }))
       .sort((a, b) => (a.day < b.day ? -1 : 1)),
   };
+}
+
+export interface NameCounts {
+  name: string;
+  values: ({ value: string } & Count)[];
+}
+
+/**
+ * The counts of each name in the free text columns where the answer unified spellings, as it shows
+ * them, the most frequent first. The mapping is the reconciler's; the counting is code's.
+ */
+export function countNames(findings: Countable[], columns: Column[], names: UnifiedName[]): NameCounts[] {
+  return columns.flatMap((column, i) => {
+    const shownAs = new Map(names.filter((n) => n.column === column.name).map((n) => [n.value, n.shownAs]));
+    if (column.type !== 'text' || shownAs.size === 0) return [];
+    const named = findings.filter((f) => f.values[i]?.value);
+    const values = grouped(named, (f) => shownAs.get(f.values[i]!.value) ?? f.values[i]!.value)
+      .map(([value, of]) => ({ value, ...tally(of) }))
+      .sort((a, b) => b.findings - a.findings || (a.value < b.value ? -1 : 1));
+    return [{ name: column.name, values }];
+  });
 }
 
 /** The findings that are counted and that an answer may rest on: verified and not excluded. */

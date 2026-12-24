@@ -16,6 +16,9 @@ export interface ByRole {
 
 export type Role = keyof ByRole;
 
+/** The kinds of request the reconciler gets: `answer` alone when the findings fit into one, otherwise the others. */
+export type AnswerStage = 'answer' | 'group' | 'names' | 'merge' | 'write';
+
 /** What a question can be sent with. A value that is left out takes its default. */
 export interface QuestionBody {
   question: string;
@@ -32,7 +35,7 @@ export interface QuestionFormData {
   defaults: {
     instructions: ByRole;
     /** What the code adds to the instructions, shown and not editable. */
-    fixed: ByRole;
+    fixed: { reader: string; reconciler: Record<AnswerStage, string> };
     models: ByRole;
     partChars: number;
     /** The project's digest language: a code, or `auto`. */
