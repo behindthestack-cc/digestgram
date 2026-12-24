@@ -6,8 +6,9 @@ import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import { detectLanguage, instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
 import { checkQuotes, type QuoteCounts, type WriterQuote } from './quotes.js';
 import { rankedCoverageLine, topicForProject, type BriefFields } from './brief.js';
-import { INTRO, NOT_TWICE, ONE_FACT, PLAIN_WORDS, STATE_FACTS, lengthRule, ownInstructions, storiesRule } from './digestPrompt.js';
+import { EXPLAINED, GROUP_SECTIONS, INTRO, KEEP_MEANING, NOT_TWICE, ONE_FACT, PLAIN_WORDS, STATE_FACTS, lengthRule, ownInstructions, storiesRule } from './digestPrompt.js';
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
+import { leaveOutUnexplained } from './worthReading.js';
 import { fullEntry, gistEntry, type WriterGist, type WriterPost } from './writerEntries.js';
 import type { DigestBlock, DigestDoc, DigestSection, Project } from '../../shared/types.js';
 
@@ -82,6 +83,8 @@ export interface WriterOutcome {
   repaired: boolean;
   /** What became of the quotes; unset where they weren't checked (another prompt than today's). */
   quotes?: QuoteCounts;
+  /** The posts worth reading that came without a sentence and are left out: where each stood. */
+  leftOut?: string[];
   /** How often the answer named an id that no post has; unset when it never did. */
   unknownIds?: number;
 }
@@ -191,7 +194,7 @@ export function normalizeDoc(raw: unknown): unknown {
           why: asString(item.why ?? item.reason ?? item.note),
         };
       })
-      .filter((n) => n.postId !== '' && n.why !== ''),
+      .filter((n) => n.postId !== ''),
   };
 }
 
@@ -224,6 +227,9 @@ export function writerRules(language: LanguageCode | string, forDigest = true, l
       ? [
           storiesRule(length),
           '- Quote only with the `quote` block and set `postId` to the id of the post you quote. Its `original` is copied exactly from that post, in the post’s language.',
+          KEEP_MEANING,
+          GROUP_SECTIONS,
+          EXPLAINED,
         ]
       : []),
     `- ${instructionSentenceFor(language)}`,
@@ -415,9 +421,14 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
   const gistOnly = new Set((input.gists ?? []).map((g) => g.key));
   const asWritten = options.prompts !== undefined;
   const translated = translateIds(res.data as DigestDoc, ids, gistOnly, asWritten);
-  const checked = asWritten ? null : await checkQuotes(translated.doc, { posts: input.posts, gistOnly, language });
+  // Before the check of the quotes, which may take one out and so change which text stands beside which.
+  const explained = asWritten ? null : leaveOutUnexplained(translated.doc);
+  const checked = explained && (await checkQuotes(explained.doc, { posts: input.posts, gistOnly, language }));
   return {
     ...translated,
+    // The old prompt comes out as release 0.5.0 took it, which dropped an entry with no words at all.
+    ...(asWritten ? { doc: { ...translated.doc, notable: translated.doc.notable.filter((n) => n.why !== '') } } : {}),
+    ...(explained?.leftOut.length ? { leftOut: explained.leftOut } : {}),
     ...(checked ? { doc: checked.doc, quotes: checked.counts } : {}),
     usage: res.usage,
     model: res.model,

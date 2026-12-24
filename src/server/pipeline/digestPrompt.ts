@@ -15,6 +15,14 @@ export const PLAIN_WORDS =
   '- Use plain words. No stock phrases or filler openers (such as the dominant event of the week, gained relevance, to put this in context).';
 export const NOT_TWICE = '- Do not repeat the same fact in more than one section; a fact belongs where it matters most.';
 
+/** What stands of a digest whatever a project's instructions say, at every length. */
+export const KEEP_MEANING =
+  '- Keep every refusal, condition and negation as the post has it: what someone will not do, what happens only if something else does, and what is denied must never turn into its opposite or lose the condition.';
+export const GROUP_SECTIONS =
+  '- A section named after a group holds only what that group says or what is said about it; everything else goes where its subject fits.';
+export const EXPLAINED =
+  '- In `notable_posts` each quote stands together with a sentence of your own that says what the post is and why it is worth reading. The same goes for `why` in the `notable` list: a quote alone is not enough.';
+
 /** The editable instructions of a digest, as the app brings them. */
 export const DIGEST_WRITER_INSTRUCTIONS = [...INTRO, STATE_FACTS, ONE_FACT, PLAIN_WORDS, NOT_TWICE].join('\n');
 

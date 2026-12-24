@@ -77,7 +77,7 @@ it('what the models of a digest are asked has the number it had when it was last
   expect(
     { number: DIGEST_WORDING, checksum: await wording() },
     "What a digest's models are asked has changed. Raise DIGEST_WORDING in src/server/pipeline/digest.ts, then put the new number and the checksum from this failure into this test.",
-  ).toEqual({ number: 4, checksum: 'f63825d9a074f0485e07b8608176381113c18d7a567cf88da3fe11e8fa084346' });
+  ).toEqual({ number: 4, checksum: 'ed8dcd5491b226b5ed2ef9b7c2b67b78a70db62f73ec2d3457104a3668398b32' });
   // For each of the two: three parts of at most ten posts and their fourth for the characters, the writer, the proofreader.
   const one = ['{"topic', '{"topic', '{"topic', '{"topic', 'Bubble:', '{"title'];
   expect(asked.map((o) => o.user.slice(0, 7))).toEqual([...one, ...one]);

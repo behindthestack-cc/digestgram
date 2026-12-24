@@ -263,3 +263,24 @@ describe('a project’s own instructions for the digest', () => {
     expect(body.digest).toMatchObject({ name: 'Digest', wording: expect.any(Number) });
   });
 });
+
+describe('a post worth reading with no sentence of its own', () => {
+  it('is named in the run’s log by its place, without a word of it', async () => {
+    const fake = vi.mocked(llm.chat).getMockImplementation()!;
+    vi.mocked(llm.chat).mockImplementation(async (opts: ChatOptions) => {
+      if (opts.model !== 'test/writer') return fake(opts);
+      const res = await fake(opts);
+      const doc = JSON.parse(res.text) as { notable: unknown[] };
+      return { ...res, text: JSON.stringify({ ...doc, notable: [{ postId: 'q0', why: '«Unsaid words»' }] }) };
+    });
+    try {
+      const { selectionId } = await selected();
+      const done = await write(selectionId);
+      const log = db.listEvents(done.id).map((e) => e.message).filter((m) => m.startsWith('Left out'));
+      expect(log).toEqual(['Left out for want of a sentence of its own: entry 1 of the posts worth opening.']);
+      expect((await digestOf(done)).doc.notable).toEqual([]);
+    } finally {
+      vi.mocked(llm.chat).mockImplementation(fake);
+    }
+  });
+});

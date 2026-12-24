@@ -261,6 +261,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
   });
   const quotes = written.quotes && quotesLine(written.quotes);
   if (quotes) ledger.event('llm', 'info', quotes);
+  if (written.leftOut) ledger.event('llm', 'info', `Left out for want of a sentence of its own: ${written.leftOut.join('; ')}.`);
   ledger.checkpoint();
 
   // ---------------------------------------------------------- proofread
