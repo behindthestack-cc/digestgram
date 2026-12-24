@@ -11,9 +11,9 @@ import type { QuestionFormData } from '../src/shared/questionForm.js';
 
 const data = (patch: Partial<QuestionFormData> = {}): QuestionFormData => ({
   defaults: {
-    instructions: { reader: 'Note what they say.' },
-    fixed: { reader: 'Answer with JSON only.' },
-    models: { reader: 'test/reader' },
+    instructions: { reader: 'Note what they say.', reconciler: 'Write the answer.' },
+    fixed: { reader: 'Answer with JSON only.', reconciler: 'Rest on the findings.' },
+    models: { reader: 'test/reader', reconciler: 'test/reconciler' },
     partChars: 40000,
     projectLanguage: 'ru',
   },
@@ -32,18 +32,21 @@ describe('the form of a question', () => {
       expect(i, text).toBeGreaterThan(-1);
       return i;
     };
-    const order = ['Your question', 'Suggest columns', 'Columns (optional)', 'Language of the translations', 'Ask · working out the cost…', 'More: instructions, model, part size'];
+    const order = ['Your question', 'Suggest columns', 'Columns (optional)', 'Language of the translations', 'Ask · working out the cost…', 'More: instructions, models, part size'];
     const places = order.map(at);
     expect(places).toEqual([...places].sort((a, b) => a - b));
     expect(at('Note what they say.')).toBeLessThan(at('Answer with JSON only.'));
+    expect(at('Write the answer.')).toBeLessThan(at('Rest on the findings.'));
     expect(page).toContain('Russian (the project’s)');
     expect(page).not.toContain('changed:');
   });
 
   it('names a changed value while “More” is closed', () => {
     const d = data();
-    const page = form(d, { ...startingState(d), instructions: { reader: 'Mine.' }, partChars: '100' });
-    expect(page).toContain('changed: readers’ instructions, part size');
+    const state = startingState(d);
+    const page = form(d, { ...state, instructions: { ...state.instructions, reader: 'Mine.' }, models: { ...state.models, reconciler: 'test/mine' }, partChars: '100' });
+    expect(page).toContain('changed: readers’ instructions, reconciler’s model, part size');
+    expect(bodyOf({ ...state, instructions: { ...state.instructions, reconciler: 'Mine.' } }, d)).toMatchObject({ instructions: { reconciler: 'Mine.' } });
     expect(page).toContain('Back to the original');
   });
 
@@ -54,8 +57,8 @@ describe('the form of a question', () => {
         columns: [{ name: 'Side', description: '', type: 'list', values: ['for', 'unclear'] }],
         language: null,
         languageName: 'Klingon',
-        instructions: { reader: 'Note what they say.' },
-        models: { reader: 'test/gone' },
+        instructions: { reader: 'Note what they say.', reconciler: 'Write the answer.' },
+        models: { reader: 'test/gone', reconciler: 'test/reconciler' },
         partChars: 500,
       },
     });
@@ -98,12 +101,12 @@ describe('the form of a question', () => {
 });
 
 describe('the estimate and the start', () => {
-  const estimate = { posts: 1015, parts: 20, model: 'test/reader', costUsd: 0.06, seconds: 120 };
+  const estimate = { posts: 1015, parts: 20, costUsd: 0.06, seconds: 120, unpriced: [], assumedFindings: 508 };
   const show = (shown: EstimateShown) => renderToStaticMarkup(<EstimateStart shown={shown} busy={false} onStart={() => {}} />);
 
   it('says posts, parts, time and on the button the cost', () => {
     const page = show({ estimate, current: true, failed: null });
-    expect(page).toContain('1,015 posts in 20 parts, about 2 minutes. The written answer comes on top of the cost.');
+    expect(page).toContain('1,015 posts in 20 parts, then the written answer, about 2 minutes. The answer’s cost assumes about 508 findings.');
     expect(page).toContain('Ask · about $0.06');
   });
 
@@ -114,7 +117,7 @@ describe('the estimate and the start', () => {
   });
 
   it('says that a price isn’t known, never nothing', () => {
-    const page = show({ estimate: { ...estimate, costUsd: null }, current: true, failed: null });
+    const page = show({ estimate: { ...estimate, costUsd: null, unpriced: ['test/reader'] }, current: true, failed: null });
     expect(page).toContain('The price of test/reader isn’t known.');
     expect(page).toContain('Ask · price unknown');
     expect(page).not.toContain('$0');

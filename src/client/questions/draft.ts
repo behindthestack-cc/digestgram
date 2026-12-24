@@ -3,19 +3,18 @@
 
 import { columnOf, newColumn, type ColumnDraft } from './ColumnEditor';
 import { columnProblems } from '../../shared/columnCheck';
-import { MAX_PART_CHARS, type QuestionBody, type QuestionFormData } from '../../shared/questionForm';
+import { MAX_PART_CHARS, type ByRole, type QuestionBody, type QuestionFormData, type Role } from '../../shared/questionForm';
 import type { Column } from '../../shared/questions';
 
-/** The models a question asks, each with its instructions. The reconciler joins the readers (#106). */
-export type Role = 'reader';
+export const ROLES: Role[] = ['reader', 'reconciler'];
 
 export interface FormState {
   question: string;
   columns: ColumnDraft[];
   /** '' follows the project; `auto` or a code otherwise. */
   language: string;
-  instructions: Record<Role, string>;
-  models: Record<Role, string>;
+  instructions: ByRole;
+  models: ByRole;
   /** As typed. */
   partChars: string;
 }
@@ -45,23 +44,32 @@ export function partCharsProblem(typed: string): string | null {
     : `The part size is a whole number between 1 and ${MAX_PART_CHARS.toLocaleString('en-US')} characters.`;
 }
 
+const NAMES: ByRole = { reader: 'readers’', reconciler: 'reconciler’s' };
+
+/** The roles whose value differs from the default. */
+const differing = (values: ByRole, defaults: ByRole): Role[] => ROLES.filter((r) => values[r] !== defaults[r]);
+
+const only = (values: ByRole, roles: Role[]): Partial<ByRole> => Object.fromEntries(roles.map((r) => [r, values[r]]));
+
 /** Which of the values under “More” differ from the defaults, in words. */
 export function changedUnderMore(state: FormState, { defaults }: QuestionFormData): string[] {
-  const changed: string[] = [];
-  if (state.instructions.reader !== defaults.instructions.reader) changed.push('readers’ instructions');
-  if (state.models.reader !== defaults.models.reader) changed.push('readers’ model');
-  if (state.partChars.trim() !== String(defaults.partChars)) changed.push('part size');
-  return changed;
+  return [
+    ...differing(state.instructions, defaults.instructions).map((r) => `${NAMES[r]} instructions`),
+    ...differing(state.models, defaults.models).map((r) => `${NAMES[r]} model`),
+    ...(state.partChars.trim() !== String(defaults.partChars) ? ['part size'] : []),
+  ];
 }
 
 /** What is sent: only what differs from the defaults, besides the question and the columns. */
 export function bodyOf(state: FormState, { defaults }: QuestionFormData): QuestionBody {
+  const instructions = differing(state.instructions, defaults.instructions);
+  const models = differing(state.models, defaults.models);
   return {
     question: state.question,
     columns: state.columns.map(columnOf),
     ...(state.language ? { language: state.language } : {}),
-    ...(state.instructions.reader !== defaults.instructions.reader ? { instructions: { reader: state.instructions.reader } } : {}),
-    ...(state.models.reader !== defaults.models.reader ? { models: { reader: state.models.reader } } : {}),
+    ...(instructions.length > 0 ? { instructions: only(state.instructions, instructions) } : {}),
+    ...(models.length > 0 ? { models: only(state.models, models) } : {}),
     ...(state.partChars.trim() !== String(defaults.partChars) ? { partChars: Number(state.partChars) } : {}),
   };
 }
@@ -71,7 +79,7 @@ export function estimateBodyOf(state: FormState, data: QuestionFormData): Questi
   const body = bodyOf(state, data);
   const problems = columnProblems(body.columns);
   if (partCharsProblem(state.partChars)) delete body.partChars;
-  if (!state.instructions.reader.trim()) delete body.instructions;
+  if (ROLES.some((r) => !state.instructions[r].trim())) delete body.instructions;
   return { ...body, columns: body.columns.filter((_, i) => !problems[i]) };
 }
 
@@ -84,8 +92,7 @@ const isDraft = (d: unknown): d is FormState => {
     typeof s.question === 'string' &&
     Array.isArray(s.columns) &&
     typeof s.language === 'string' &&
-    typeof s.instructions?.reader === 'string' &&
-    typeof s.models?.reader === 'string' &&
+    ROLES.every((r) => typeof s.instructions?.[r] === 'string' && typeof s.models?.[r] === 'string') &&
     typeof s.partChars === 'string'
   );
 };

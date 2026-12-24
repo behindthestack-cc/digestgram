@@ -7,6 +7,8 @@ import { parseQuestionSnapshot } from '../snapshot.js';
 import type { PartResult } from '../readers/read.js';
 import type { FindingRow } from '../questions/answer.js';
 import type { AnalysisView, FindingView, QuestionSummary } from '../../shared/questions.js';
+import type { WrittenAnswer } from '../../shared/answers.js';
+import type { Evidence } from '../reconciler/reconcile.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, RunStats } from '../../shared/types.js';
 
@@ -69,6 +71,49 @@ export function savePart(analysisId: Id, { number, state, error, rows }: PartRes
         JSON.stringify(r.values),
       );
     }
+    // The table's order goes by part, so a part that is read later moves the numbers after it. An
+    // answer names numbers, and was written without that part: it goes.
+    d.prepare(
+      `UPDATE findings SET number = n.number
+       FROM (SELECT id, row_number() OVER (ORDER BY part, position) AS number FROM findings WHERE analysis_id = ?) AS n
+       WHERE findings.id = n.id AND findings.number <> n.number`,
+    ).run(analysisId);
+    d.prepare('UPDATE analyses SET answer = NULL WHERE id = ?').run(analysisId);
+  });
+}
+
+/** Stores the answer of a question that isn't finished yet. A finished one can't change. */
+export function saveAnswer(analysisId: Id, answer: WrittenAnswer): void {
+  const { changes } = getDb()
+    .prepare("UPDATE analyses SET answer = ? WHERE id = ? AND kind = 'question' AND status <> 'done'")
+    .run(JSON.stringify(answer), analysisId);
+  if (changes !== 1) throw new Error(`The analysis ${analysisId} is finished or gone.`);
+}
+
+/**
+ * A new run that writes the answer of a question that lacks it, with the snapshot of what shapes the
+ * requests now. Null when a job is working on the analysis, or it has its answer.
+ */
+export function createAnswerRun(analysisId: Id, stats: RunStats, snapshot: unknown): Id | null {
+  return inTransaction(() => {
+    const d = getDb();
+    const job = d
+      .prepare(
+        `SELECT a.selection_id, s.collection_id, c.project_id FROM analyses a
+         JOIN selections s ON s.id = a.selection_id JOIN collections c ON c.id = s.collection_id
+         WHERE a.id = ? AND a.status <> 'done' AND a.answer IS NULL
+           AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.analysis_id = a.id AND r.status = 'running')`,
+      )
+      .get(analysisId) as Row | undefined;
+    if (!job) return null;
+    const runId = newId('run');
+    const ts = nowIso();
+    d.prepare('UPDATE analyses SET snapshot = ? WHERE id = ?').run(JSON.stringify(snapshot), analysisId);
+    d.prepare(
+      `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, analysis_id, kind)
+       VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, ?, 'question')`,
+    ).run(runId, job.project_id as string, JSON.stringify(stats), ts, ts, job.collection_id as string, job.selection_id as string, analysisId);
+    return runId;
   });
 }
 
@@ -89,7 +134,7 @@ export function selectionOfAnalysis(analysisId: Id): Id {
 const QUESTIONS = `
   SELECT a.id, a.selection_id, a.status, a.snapshot, a.created_at, s.collection_id, s.name AS selection_name, c.project_id,
     p.name AS project_name,
-    (SELECT r.id FROM runs r WHERE r.analysis_id = a.id ORDER BY r.created_at DESC LIMIT 1) AS run_id,
+    (SELECT r.id FROM runs r WHERE r.analysis_id = a.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS run_id,
     EXISTS (SELECT 1 FROM runs r WHERE r.analysis_id = a.id AND r.status = 'running') AS running,
     (SELECT COALESCE(sum(posts), 0) FROM analysis_parts WHERE analysis_id = a.id) AS posts,
     (SELECT COALESCE(sum(posts), 0) FROM analysis_parts WHERE analysis_id = a.id AND state = 'read') AS posts_read,
@@ -132,8 +177,24 @@ export function analysisView(analysisId: Id): AnalysisView | null {
   const parts = getDb()
     .prepare('SELECT number, posts, state, error FROM analysis_parts WHERE analysis_id = ? ORDER BY number')
     .all(analysisId) as unknown as AnalysisView['parts'];
+  const { answer, cost } = getDb()
+    .prepare(
+      `SELECT answer, (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs WHERE analysis_id = a.id) AS cost
+       FROM analyses a WHERE a.id = ?`,
+    )
+    .get(analysisId) as Row;
+  const reading = getDb()
+    .prepare(
+      `SELECT status, error FROM runs WHERE analysis_id = ? AND json_extract(stats_json, '$.writingOnly') IS NOT 1
+       ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+    )
+    .get(analysisId) as AnalysisView['reading'] | undefined;
+  const first = getDb()
+    .prepare("SELECT json_extract(stats_json, '$.estimate') AS estimate FROM runs WHERE analysis_id = ? ORDER BY created_at, rowid LIMIT 1")
+    .get(analysisId) as Row | undefined;
   return {
     ...summaryOf(row),
+    estimate: json<AnalysisView['estimate']>(first?.estimate ?? null, null),
     projectId: row.project_id as string,
     projectName: row.project_name as string,
     collectionId: row.collection_id as string,
@@ -142,6 +203,10 @@ export function analysisView(analysisId: Id): AnalysisView | null {
     language: valueOf(snapshot.language) ?? '',
     reader: valueOf(snapshot.models.reader) ?? '',
     parts: parts.map((p) => ({ number: Number(p.number), posts: Number(p.posts), state: p.state, error: p.error })),
+    reconciler: valueOf(snapshot.models.reconciler) ?? '',
+    answer: json<WrittenAnswer | null>(answer, null),
+    costUsd: Number(cost),
+    reading: reading ? { status: reading.status, error: reading.error } : null,
   };
 }
 
@@ -158,7 +223,10 @@ export function findingsOf(analysisId: Id): FindingView[] {
     .all(analysisId) as Row[];
   return rows.map((r) => ({
     id: Number(r.id),
+    number: Number(r.number),
     part: Number(r.part),
+    excluded: Boolean(r.excluded),
+    channelId: r.post_id === null ? null : (r.channel_tg_id as string),
     postId: r.post_id === null ? null : Number(r.post_id),
     quote: r.quote as string,
     quoteStart: r.quote_start === null ? null : Number(r.quote_start),
@@ -170,5 +238,30 @@ export function findingsOf(analysisId: Id): FindingView[] {
     channel: r.post_id === null ? null : ((r.channel_title as string | null) ?? (r.channel_tg_id as string)),
     date: r.post_id === null ? null : Number(r.date),
     url: r.post_id === null ? null : postUrl(r.username as string | null, r.channel_tg_id as string, Number(r.msg_id)),
+  }));
+}
+
+/** The findings an answer may rest on: verified and not excluded, with what counting and comparing them needs. */
+export function evidenceOf(analysisId: Id): Evidence[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT f.number, f.post_id, f.quote, f.translation, f.values_json, p.channel_tg_id, p.date, p.text, p.is_forward, c.title
+       FROM findings f
+       JOIN collection_posts p ON p.id = f.post_id
+       LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
+       WHERE f.analysis_id = ? AND f.verified = 1 AND f.excluded = 0 ORDER BY f.number`,
+    )
+    .all(analysisId) as Row[];
+  return rows.map((r) => ({
+    number: Number(r.number),
+    postId: Number(r.post_id),
+    channelId: r.channel_tg_id as string,
+    channel: (r.title as string | null) ?? (r.channel_tg_id as string),
+    date: Number(r.date),
+    quote: r.quote as string,
+    translation: r.translation as string,
+    values: json<Evidence['values']>(r.values_json, []),
+    text: r.text as string,
+    isForward: Boolean(r.is_forward),
   }));
 }

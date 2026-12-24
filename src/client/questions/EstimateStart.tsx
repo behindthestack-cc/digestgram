@@ -27,7 +27,13 @@ export function costLabel({ estimate, current, failed }: EstimateShown): string 
 }
 
 function sizeWords({ posts, parts, seconds }: QuestionEstimate): string {
-  return `${countWords(posts, 'post', 'posts')} in ${countWords(parts, 'part', 'parts')}, ${timeWords(seconds)}.`;
+  return `${countWords(posts, 'post', 'posts')} in ${countWords(parts, 'part', 'parts')}, then the written answer, ${timeWords(seconds)}.`;
+}
+
+/** What the number rests on that nobody can know before, or why there is none. */
+function costNote({ unpriced, assumedFindings, costUsd }: QuestionEstimate): string {
+  if (costUsd === null) return ` The price of ${unpriced.join(' and ')} isn’t known.`;
+  return assumedFindings > 0 ? ` The answer’s cost assumes about ${countWords(assumedFindings, 'finding', 'findings')}.` : '';
 }
 
 export function EstimateStart({ shown, busy, onStart }: { shown: EstimateShown; busy: boolean; onStart: () => void }) {
@@ -39,7 +45,7 @@ export function EstimateStart({ shown, busy, onStart }: { shown: EstimateShown; 
       {estimate && !failed ? (
         <p className={`text-[13px] text-ink transition-opacity ${current ? '' : 'opacity-50'}`}>
           {sizeWords(estimate)}
-          {estimate.costUsd === null ? ` The price of ${estimate.model} isn’t known.` : ' The written answer comes on top of the cost.'}
+          {costNote(estimate)}
         </p>
       ) : null}
       {failed ? <p className="text-[13px] break-words text-bad">The cost couldn’t be worked out: {failed}</p> : null}

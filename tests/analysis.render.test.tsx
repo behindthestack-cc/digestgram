@@ -26,12 +26,19 @@ const analysis = (patch: Partial<AnalysisView> = {}): AnalysisView => ({
   language: 'English',
   reader: 'test/reader',
   parts: [{ number: 1, posts: 40, state: 'read', error: null }],
+  reconciler: 'test/reconciler',
+  answer: null,
+  costUsd: 0.012,
+  reading: { status: 'done', error: null },
   ...patch,
 });
 
 const finding = (patch: Partial<FindingView> = {}): FindingView => ({
   id: 1,
+  number: 1,
   part: 1,
+  excluded: false,
+  channelId: '5',
   postId: 7,
   quote: 'دیوار باید ساخته شود',
   quoteStart: 0,
@@ -147,5 +154,98 @@ describe('what a deletion takes', () => {
       />,
     );
     expect(page).toContain('<bdi>Who speaks?</bdi> (3 findings)');
+  });
+});
+
+const written = (patch: Partial<NonNullable<AnalysisView['answer']>> = {}): NonNullable<AnalysisView['answer']> => ({
+  model: 'test/reconciler',
+  writtenAt: '2026-01-02T10:05:00.000Z',
+  costUsd: 0.002,
+  sections: [
+    {
+      title: 'Positions',
+      statements: [
+        { text: 'The wall is wanted.', findings: [1, 2], takenOut: 0 },
+        { text: 'See <img src=x onerror=alert(1)> [here](https://evil.example) **now**', findings: [], takenOut: 0 },
+        { text: 'دیوار لازم است', findings: [2], takenOut: 1 },
+      ],
+    },
+  ],
+  groups: [
+    { text: 'Raise it', findings: [1, 2], channels: 5, copying: 4, texts: 2, forwards: 2 },
+    { text: 'Alone', findings: [3], channels: 1, copying: 0, texts: 1, forwards: 0 },
+  ],
+  names: [{ column: 'Who', value: 'the council', shownAs: 'Harbour Council' }],
+  ...patch,
+});
+
+const three = [1, 2, 3].map((n) => finding({ id: n, number: n, postId: n, channelId: String(n), values: [{ value: n === 1 ? 'for' : 'against' }, { value: 'the council' }] }));
+const columns: AnalysisView['columns'] = [
+  { name: 'Side', description: '', type: 'list', values: ['for', 'against', 'unclear'] },
+  { name: 'Who', description: '', type: 'text', values: [] },
+];
+
+describe('the written answer on the page', () => {
+  const page = html(analysis({ columns, findings: 3, unverified: 0, answer: written() }), three);
+
+  it('stands above the table, with a link to each finding it names', () => {
+    expect(page.indexOf('The wall is wanted.')).toBeLessThan(page.indexOf('<table'));
+    expect(page).toContain('href="#/analysis/ana_1/2"');
+    expect(page).toContain('id="finding-2"');
+  });
+
+  it('shows the model’s text as text, in its own direction', () => {
+    expect(page).toContain('&lt;img src=x onerror=alert(1)&gt; [here](https://evil.example) **now**');
+    expect(page).not.toContain('<img');
+    expect(page).not.toContain('href="https://evil.example');
+    expect(page).toMatch(/<p dir="auto"[^>]*>(<[^>]+>)?دیوار لازم است/);
+  });
+
+  it('marks what has no finding or had one taken out, and explains the marks once', () => {
+    expect(count(page, '>no finding named<')).toBe(1);
+    expect(count(page, '>a finding taken out<')).toBe(1);
+    expect(count(page, 'Don’t rely on a marked statement')).toBe(1);
+    expect(html(analysis({ answer: written({ sections: [{ title: '', statements: [{ text: 'Fine', findings: [1], takenOut: 0 }] }], groups: [] }) }), three)).not.toContain('marked statement');
+  });
+
+  it('shows how many say the same, copies and forwards apart, only for more than one finding', () => {
+    expect(page).toContain('5 channels, 4 of them the same text');
+    expect(page).toContain('2 forwarded posts');
+    expect(page).not.toContain('>Alone<');
+    expect(count(page, 'where a forward came from isn’t stored')).toBe(1);
+  });
+
+  it('shows a unified name beside the original, which stays', () => {
+    expect(page).toContain('the council');
+    expect(page).toContain('same as <bdi>Harbour Council</bdi>');
+  });
+
+  it('counts the values of the fixed columns from the verified findings that aren’t excluded', () => {
+    const counted = html(analysis({ columns, findings: 4, answer: written() }), [
+      ...three,
+      finding({ id: 4, number: 4, verified: false, values: [{ value: 'for' }, { value: 'x' }] }),
+    ]);
+    expect(counted).toContain('<bdi>for</bdi></dt><dd>1 finding</dd>');
+    expect(counted).toContain('<bdi>against</bdi></dt><dd>2 findings</dd>');
+  });
+
+  it('says that the answer is missing and offers to write it, apart from parts that weren’t read', () => {
+    const missing = html(analysis({ status: 'incomplete', answer: null, reading: { status: 'failed', error: 'The answer couldn’t be written. No answer came.' } }), three);
+    expect(missing).toContain('The answer isn’t written');
+    expect(missing).toContain('Write the answer');
+    expect(missing).not.toContain('weren’t read');
+    const running = html(analysis({ status: 'running', answer: null }), three);
+    expect(running).not.toContain('Write the answer');
+  });
+
+  it('says that no post says anything when there is no verified finding', () => {
+    const none = written({ model: null, sections: [], groups: [], names: [] });
+    const empty = html(analysis({ findings: 0, unverified: 0, postsWithFindings: 0, answer: none }), []);
+    expect(count(empty, 'No post says anything about this question.')).toBe(1);
+    expect(empty).toContain('All 40 posts the selection kept were read.');
+    expect(empty).not.toContain('Nothing about this question was found');
+    const unverified = html(analysis({ findings: 1, unverified: 1, answer: none }), [finding({ verified: false })]);
+    expect(unverified).toContain('No post says anything about this question that could be checked.');
+    expect(unverified).toContain('1 finding is marked “unverified”');
   });
 });

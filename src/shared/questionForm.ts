@@ -8,24 +8,32 @@ export const MAX_MODEL_ID = 200;
 /** A part is never more than 100 posts (readers/limits.ts), so a larger size changes nothing. */
 export const MAX_PART_CHARS = 10_000_000;
 
+/** A value for each of the two models a question asks: the readers and the reconciler. */
+export interface ByRole {
+  reader: string;
+  reconciler: string;
+}
+
+export type Role = keyof ByRole;
+
 /** What a question can be sent with. A value that is left out takes its default. */
 export interface QuestionBody {
   question: string;
   columns: Column[];
   /** A language code, or `auto` for the language of the question. */
   language?: string;
-  instructions?: { reader?: string };
-  models?: { reader?: string };
+  instructions?: Partial<ByRole>;
+  models?: Partial<ByRole>;
   partChars?: number;
 }
 
 /** What the form starts from. */
 export interface QuestionFormData {
   defaults: {
-    instructions: { reader: string };
+    instructions: ByRole;
     /** What the code adds to the instructions, shown and not editable. */
-    fixed: { reader: string };
-    models: { reader: string };
+    fixed: ByRole;
+    models: ByRole;
     partChars: number;
     /** The project's digest language: a code, or `auto`. */
     projectLanguage: string;
@@ -40,8 +48,8 @@ export interface QuestionFrom {
   /** A code, `auto`, or null when the language of that analysis is none of the list any more. */
   language: string | null;
   languageName: string;
-  instructions: { reader: string };
-  models: { reader: string };
+  instructions: ByRole;
+  models: ByRole;
   partChars: number;
 }
 
@@ -50,9 +58,12 @@ export interface QuestionEstimate {
   posts: number;
   /** The parts, and so the readers' requests. */
   parts: number;
-  model: string;
-  /** Null when the price of the model isn't known. */
+  /** Readers and written answer together; null when a price isn't known. */
   costUsd: number | null;
+  /** The chosen models whose price isn't known. */
+  unpriced: string[];
+  /** How many findings the answer's share assumes. */
+  assumedFindings: number;
   seconds: number;
 }
 

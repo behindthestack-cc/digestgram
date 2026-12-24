@@ -184,6 +184,7 @@ export const api = {
     post<{ estimate: QuestionEstimate }>(`/api/selections/${selectionId}/question-estimate`, body),
   suggestColumns: (selectionId: Id, question: string) =>
     post<{ suggestion: ColumnSuggestion }>(`/api/selections/${selectionId}/column-suggestion`, { question }),
+  writeAnswer: (id: Id) => post<{ runId: Id }>(`/api/analyses/${id}/answer`, {}),
   questions: (of: 'selections' | 'projects', id: Id) => request<{ analyses: QuestionSummary[] }>(`/api/${of}/${id}/analyses`),
   analysis: (id: Id) => request<{ analysis: AnalysisView }>(`/api/analyses/${id}`),
   findings: (id: Id) => request<{ findings: FindingView[] }>(`/api/analyses/${id}/findings`),

@@ -4,14 +4,15 @@
 import React from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Button, Field, Input, Select, Textarea, formatNumber } from '../ui';
-import { MAX_INSTRUCTIONS, type QuestionFormData } from '../../shared/questionForm';
-import { changedUnderMore, partCharsProblem, type FormState, type Role } from './draft';
+import { MAX_INSTRUCTIONS, type QuestionFormData, type Role } from '../../shared/questionForm';
+import { changedUnderMore, partCharsProblem, type FormState } from './draft';
 
 /** The endpoint's chat models; `loading` until the list is there, null when it can't be had. */
 export type ModelList = { id: string; name: string }[] | 'loading' | null;
 
-const ROLES: { key: Role; title: string; does: string }[] = [
-  { key: 'reader', title: 'Readers', does: 'Each reads one part of the posts and notes what they say.' },
+const ROLES: { key: Role; owner: string; does: string }[] = [
+  { key: 'reader', owner: 'Readers’', does: 'Each reader gets one part of the posts and notes what they say.' },
+  { key: 'reconciler', owner: 'Reconciler’s', does: 'The reconciler writes the answer from what the readers found.' },
 ];
 
 /** The roles whose chosen model the endpoint no longer lists. */
@@ -35,12 +36,12 @@ export function MoreSettings({
   return (
     <details className="border-t border-rule pt-3">
       <summary className="cursor-pointer text-[13px] font-medium break-words text-accent">
-        More: instructions, model, part size{changed.length > 0 ? ` · changed: ${changed.join(', ')}` : ''}
+        More: instructions, models, part size{changed.length > 0 ? ` · changed: ${changed.join(', ')}` : ''}
       </summary>
       <div className="mt-4 space-y-5">
-        {ROLES.map(({ key, title, does }) => (
+        {ROLES.map(({ key, owner, does }) => (
           <section key={key} className="space-y-3">
-            <Field label={`${title}’ instructions`} hint={does}>
+            <Field label={`${owner} instructions`} hint={does}>
               <Textarea
                 dir="auto"
                 className="min-h-[140px]"
@@ -67,7 +68,7 @@ export function MoreSettings({
               </pre>
             </div>
             <Field
-              label={`${title}’ model`}
+              label={`${owner} model`}
               hint={models === null ? 'The list of models couldn’t be loaded, so only this one can be chosen.' : undefined}
             >
               <Select value={state.models[key]} onChange={(e) => onChange({ models: { ...state.models, [key]: e.target.value } })}>

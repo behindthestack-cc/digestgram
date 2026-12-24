@@ -4,6 +4,8 @@ import React from 'react';
 import { Ban } from 'lucide-react';
 import { Button, Callout, Card, formatNumber, formatUsd } from '../ui';
 import { Findings } from './Findings';
+import { AnswerCard, MissingAnswer } from './Answer';
+import { Counts } from './Counts';
 import { RunLog } from '../runs/RunLog';
 import { countWords } from '../../shared/words';
 import type { AnalysisView, FindingView } from '../../shared/questions';
@@ -16,6 +18,9 @@ export function AnalysisBody({
   events = [],
   cancelling = false,
   onCancel = () => {},
+  writing = false,
+  onWrite = () => {},
+  focus,
 }: {
   analysis: AnalysisView;
   findings: FindingView[];
@@ -24,8 +29,14 @@ export function AnalysisBody({
   events?: RunEvent[];
   cancelling?: boolean;
   onCancel?: () => void;
+  /** Set while the answer is being asked for. */
+  writing?: boolean;
+  onWrite?: () => void;
+  /** The number of the finding to show. */
+  focus?: number;
 }) {
   const running = a.status === 'running';
+  const writingNow = running && (run?.phase === 'reconcile' || run?.stats.writingOnly === true);
   return (
     <div className="space-y-5">
       <header>
@@ -49,18 +60,21 @@ export function AnalysisBody({
         </p>
       </header>
 
-      <Unread analysis={a} run={run} />
+      <Unread analysis={a} />
 
       {running ? (
         <Card className="space-y-3 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-[13.5px] text-ink">
-              Reading: {formatNumber(a.postsRead)} of {countWords(a.posts, 'post')} read so far.
+              {writingNow
+                ? 'Writing the answer from the findings.'
+                : `Reading: ${formatNumber(a.postsRead)} of ${countWords(a.posts, 'post')} read so far.`}
             </p>
             <Button variant="danger" size="sm" onClick={onCancel} loading={cancelling} icon={<Ban className="h-3.5 w-3.5" />}>
               Cancel
             </Button>
           </div>
+          {writingNow ? null : (
           <div
             role="progressbar"
             aria-label="Posts read"
@@ -71,15 +85,27 @@ export function AnalysisBody({
           >
             <div className="h-full bg-accent transition-all" style={{ width: `${(100 * a.postsRead) / Math.max(1, a.posts)}%` }} />
           </div>
-          {cancelling ? <p className="text-[12.5px] text-muted">Stopping. The parts being read now are finished and kept.</p> : null}
+          )}
+          {cancelling ? (
+            <p className="text-[12.5px] text-muted">
+              {writingNow ? 'Stopping. No further request is sent.' : 'Stopping. The parts being read now are finished and kept.'}
+            </p>
+          ) : null}
         </Card>
       ) : null}
 
       <div className="space-y-2">
         <p className="text-[14px] text-ink">{countSentence(a)}</p>
         <p className="text-[12.5px] break-words text-muted">
-          Read by the model <span className="font-mono [overflow-wrap:anywhere]">{a.reader}</span> · translations in {a.language}
-          {run ? ` · cost ${formatUsd(run.stats.cost.totalUsd)}${estimatedWords(run)}` : ''}
+          Read by the model <span className="font-mono [overflow-wrap:anywhere]">{a.reader}</span>
+          {a.answer?.model ? (
+            <>
+              {' '}
+              · answer by <span className="font-mono [overflow-wrap:anywhere]">{a.answer.model}</span>
+            </>
+          ) : null}{' '}
+          · in {a.language}
+          {run ? ` · cost ${formatUsd(a.costUsd)}${estimatedWords(a)}` : ''}
           {a.runId ? (
             <>
               {' · '}
@@ -91,6 +117,8 @@ export function AnalysisBody({
         </p>
       </div>
 
+      {a.answer ? <AnswerCard analysis={a} /> : running || a.postsRead === 0 ? null : <MissingAnswer analysis={a} writing={writing} onWrite={onWrite} />}
+
       {a.unverified > 0 ? (
         <Callout tone="warn">
           {a.unverified === 1 ? '1 finding is' : `${formatNumber(a.unverified)} findings are`} marked “unverified”: the quote isn’t in the post
@@ -98,7 +126,9 @@ export function AnalysisBody({
         </Callout>
       ) : null}
 
-      {findings.length > 0 ? <Findings columns={a.columns} findings={findings} /> : null}
+      <Counts columns={a.columns} findings={findings} />
+
+      {findings.length > 0 ? <Findings columns={a.columns} findings={findings} names={a.answer?.names} focus={focus} /> : null}
 
       {running ? <RunLog events={events} /> : null}
     </div>
@@ -106,7 +136,7 @@ export function AnalysisBody({
 }
 
 /** What was estimated before the start, beside the real cost. */
-function estimatedWords({ stats: { estimate } }: RunSummary): string {
+function estimatedWords({ estimate }: AnalysisView): string {
   if (!estimate) return '';
   return estimate.costUsd === null ? ' (no estimate: the price wasn’t known)' : ` (estimated ${formatUsd(estimate.costUsd)})`;
 }
@@ -114,8 +144,11 @@ function estimatedWords({ stats: { estimate } }: RunSummary): string {
 function countSentence(a: AnalysisView): string {
   const read = a.postsRead === a.posts;
   const all = a.posts === 1 ? 'The 1 post the selection kept was read.' : `All ${formatNumber(a.posts)} posts the selection kept were read.`;
+  // Where the answer says that nothing was found, this doesn't say it again.
   const found =
-    a.findings === 0
+    a.findings === 0 && a.answer
+      ? ''
+      : a.findings === 0
       ? a.status === 'running'
         ? 'Nothing found yet.'
         : read
@@ -126,16 +159,16 @@ function countSentence(a: AnalysisView): string {
       : a.postsWithFindings === 0
         ? `${countWords(a.findings, 'finding')}, but none from a post the reader was given.`
         : `${formatNumber(a.postsWithFindings)} of ${read ? 'them' : `the ${formatNumber(a.postsRead)} posts read`} gave findings (${countWords(a.findings, 'finding')}).`;
-  return read ? `${all} ${found}` : found;
+  return read ? `${all} ${found}`.trim() : found;
 }
 
 /** Which posts weren't read, and why. While it runs, only the parts that failed: the others are still to come. */
-function Unread({ analysis: a, run }: { analysis: AnalysisView; run: RunSummary | null }) {
+function Unread({ analysis: a }: { analysis: AnalysisView }) {
   const running = a.status === 'running';
   const missing = a.parts.filter((p) => (running ? p.state === 'failed' : p.state !== 'read'));
   if (missing.length === 0) return null;
   const notReached =
-    run?.error ?? (run?.status === 'cancelled' ? 'The question was cancelled before their turn came.' : 'Their turn didn’t come.');
+    a.reading?.error ?? (a.reading?.status === 'cancelled' ? 'The question was cancelled before their turn came.' : 'Their turn didn’t come.');
   const posts = new Map<string, number>();
   for (const part of missing) {
     const why = part.error ?? notReached;
@@ -152,7 +185,7 @@ function Unread({ analysis: a, run }: { analysis: AnalysisView; run: RunSummary 
           </li>
         ))}
       </ul>
-      {running ? null : <p className="mt-2">The table has nothing from them. To have them read, ask the question again.</p>}
+      {running ? null : <p className="mt-2">Neither the answer nor the table has anything from them. To have them read, ask the question again.</p>}
     </Callout>
   );
 }

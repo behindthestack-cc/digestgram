@@ -8,23 +8,28 @@ import { JobPage, type JobProps } from './JobPage';
 export function QuestionRun(props: JobProps) {
   const { run } = props;
   const reading = run.stats.reading;
+  const writing = run.stats.writingOnly;
   return (
     <JobPage
       {...props}
-      title={{ running: 'Reading for a question', done: 'Posts read for a question' }}
-      about="It reads the posts a selection kept; Telegram isn’t used."
-      step="Readers go through the posts."
+      title={writing ? { running: 'Writing an answer', done: 'Answer written' } : { running: 'Reading for a question', done: 'Posts read for a question' }}
+      about={writing ? 'It asks the reconciler for the answer; no post is read again.' : 'It reads the posts a selection kept; Telegram isn’t used.'}
+      step={writing ? 'The reconciler writes the answer.' : 'Readers go through the posts.'}
       result={
         run.analysisId ? (
           <Button variant="primary" onClick={() => (window.location.hash = `#/analysis/${run.analysisId}`)} icon={<Table2 className="h-4 w-4" />}>
-            Open findings
+            Open the analysis
           </Button>
         ) : null
       }
       stats={
         <>
-          <Stat label="Posts read" value={reading ? `${formatNumber(reading.postsRead)} of ${formatNumber(reading.posts)}` : '—'} />
-          <Stat label="Findings" value={formatNumber(reading?.findings)} />
+          {writing ? null : (
+            <>
+              <Stat label="Posts read" value={reading ? `${formatNumber(reading.postsRead)} of ${formatNumber(reading.posts)}` : '—'} />
+              <Stat label="Findings" value={formatNumber(reading?.findings)} />
+            </>
+          )}
           <Stat label="Cost" value={formatUsd(run.stats.cost.totalUsd)} hint="For this question only." />
         </>
       }

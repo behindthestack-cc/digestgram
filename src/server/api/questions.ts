@@ -3,10 +3,9 @@
 import type { FastifyInstance } from 'fastify';
 import * as db from '../db.js';
 import { analysisView, findingsOf, questionsOf } from '../db/questions.js';
-import { startQuestionJob } from '../questions/job.js';
+import { startAnswerJob, startQuestionJob } from '../questions/job.js';
 import { parseQuestion } from '../questions/request.js';
-import { defaultReader } from '../questions/snapshotFor.js';
-import { priceOf } from '../selections/estimate.js';
+import { pricesOf } from '../questions/estimate.js';
 import { selectionExists } from '../db/overview.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
@@ -17,8 +16,7 @@ export function registerQuestions(app: FastifyInstance): void {
     if (!selectionExists(id)) return fail(reply, 'Selection not found.', 404);
     const parsed = parseQuestion(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
-    const price = await priceOf(parsed.question.models?.reader ?? defaultReader(), 'chat');
-    const started = startQuestionJob(id, parsed.question, price);
+    const started = startQuestionJob(id, parsed.question, await pricesOf(parsed.question.models));
     if (!started.ok) return fail(reply, started.error);
     return reply.code(202).send({ runId: started.runId, analysisId: started.analysisId });
   });
@@ -39,6 +37,13 @@ export function registerQuestions(app: FastifyInstance): void {
     const analysis = analysisView((req.params as { id: Id }).id);
     if (!analysis) return fail(reply, 'Analysis not found.', 404);
     return reply.send({ analysis });
+  });
+
+  /** Asks the reconciler alone, for an analysis whose answer is missing. */
+  app.post('/api/analyses/:id/answer', async (req, reply) => {
+    const started = startAnswerJob((req.params as { id: Id }).id);
+    if (!started.ok) return fail(reply, started.error, started.status);
+    return reply.code(202).send({ runId: started.runId });
   });
 
   app.get('/api/analyses/:id/findings', async (req, reply) => {

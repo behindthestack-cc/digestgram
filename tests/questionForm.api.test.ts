@@ -16,6 +16,7 @@ fs.writeFileSync(
     ["readerModel: ''", 'readerModel: test/reader'],
     ['maxConcurrency: 4', 'maxConcurrency: 3'],
     ['plannerModel: minimax/minimax-m4', 'plannerModel: test/planner'],
+    ["reconcilerModel: ''", 'reconcilerModel: test/reconciler'],
   ]),
 );
 
@@ -37,6 +38,7 @@ interface Call {
 }
 let calls: Call[] = [];
 let suggestion: unknown = { columns: [] };
+let failWriting = false;
 
 const words = (seed: number, count: number) =>
   Array.from({ length: count }, (_, i) => createHash('sha256').update(`${seed}.${i}`).digest('hex').slice(0, 6)).join(' ');
@@ -57,7 +59,7 @@ beforeAll(async () => {
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   vi.spyOn(llm, 'listModels').mockResolvedValue({
-    chat: ['test/reader', 'test/other'].map((id) => ({
+    chat: ['test/reader', 'test/other', 'test/reconciler'].map((id) => ({
       id,
       name: id,
       contextLength: 100_000,
@@ -77,29 +79,39 @@ beforeAll(async () => {
         text: typeof suggestion === 'string' ? suggestion : JSON.stringify(suggestion),
       };
     }
+    // A model that thinks writes more tokens than its answer has letters for.
+    const answered = (text: string, thinking: number) => {
+      const inputTokens = counted(opts.system!) + counted(opts.user);
+      const outputTokens = counted(text) + thinking;
+      return {
+        model: opts.model,
+        text,
+        usage: { inputTokens, outputTokens, costUsd: (inputTokens * PRICE.prompt + outputTokens * PRICE.completion) / 1_000_000 },
+      };
+    };
+    if (opts.model === 'test/reconciler' || opts.system?.startsWith('Write it my way.')) {
+      calls.push({ model: opts.model, system: opts.system!, user: opts.user });
+      if (failWriting) throw new Error('no answer on purpose');
+      const found = (JSON.parse(opts.user) as { findings: { finding: number }[] }).findings.map((f) => f.finding);
+      const text = JSON.stringify({
+        sections: [{ title: 'Answer', statements: found.map((n) => ({ text: `Channel says thing number ${n} about the wall.`, findings: [n] })) }],
+      });
+      return answered(text, 3000);
+    }
     if (opts.model !== 'test/reader' && opts.model !== 'test/other') return fallback(opts);
     calls.push({ model: opts.model, system: opts.system!, user: opts.user });
     const req = JSON.parse(opts.user) as { posts: { post: number; text: string }[] };
-    // A quote and its translation for every post, as a reader that finds something everywhere would give.
-    const findings = req.posts.map((p) => ({
-      post: p.post,
-      quote: p.text.slice(0, 200),
-      translation: `(in other words) ${p.text.slice(0, 200)}`,
-      values: {},
-    }));
-    const text = JSON.stringify({ findings });
-    const inputTokens = counted(opts.system!) + counted(opts.user);
-    const outputTokens = counted(text);
-    return {
-      model: opts.model,
-      text,
-      usage: { inputTokens, outputTokens, costUsd: (inputTokens * PRICE.prompt + outputTokens * PRICE.completion) / 1_000_000 },
-    };
+    // A quote and its translation for every second post.
+    const findings = req.posts
+      .filter((p) => p.post % 2 === 1)
+      .map((p) => ({ post: p.post, quote: p.text.slice(0, 200), translation: `(in other words) ${p.text.slice(0, 200)}`, values: {} }));
+    return answered(JSON.stringify({ findings }), 60 * req.posts.length);
   });
 });
 
 beforeEach(() => {
   calls = [];
+  failWriting = false;
 });
 
 const call = async <T>(method: 'GET' | 'POST', url: string, payload?: object) => {
@@ -156,9 +168,10 @@ describe('the estimate of a question', () => {
       const expected = await estimate(selectionId, body);
       const { run } = await ask(selectionId, body);
       expect(run.status, run.error ?? '').toBe('done');
-      expect(calls.length, `part size ${partChars}`).toBe(expected.parts);
+      expect(calls.filter((c) => c.model === 'test/reader').length, `part size ${partChars}`).toBe(expected.parts);
       expect(expected.posts).toBe(run.stats.reading!.posts);
       const real = run.stats.cost.totalUsd;
+      expect(calls.some((c) => c.model === 'test/reconciler')).toBe(true);
       expect(Math.abs(expected.costUsd! - real) / real, `estimate ${expected.costUsd}, real ${real}`).toBeLessThan(0.2);
       // What was shown is stored with the run.
       expect(run.stats.estimate).toMatchObject({ posts: expected.posts, requests: expected.parts, costUsd: expected.costUsd });
@@ -166,8 +179,10 @@ describe('the estimate of a question', () => {
   });
 
   it('works before the question is written, and says when the price isn’t known', async () => {
-    expect(await estimate(selectionId, { columns: [] })).toMatchObject({ model: 'test/reader', posts: 55 });
-    expect((await estimate(selectionId, { models: { reader: 'test/unlisted' } })).costUsd).toBeNull();
+    expect(await estimate(selectionId, { columns: [] })).toMatchObject({ posts: 55, assumedFindings: 28, unpriced: [] });
+    for (const models of [{ reader: 'test/unlisted' }, { reconciler: 'test/unlisted' }]) {
+      expect(await estimate(selectionId, { models })).toMatchObject({ costUsd: null, unpriced: ['test/unlisted'] });
+    }
     const res = await call(`POST`, `/api/selections/${selectionId}/question-estimate`, { partChars: 0 });
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('part size');
@@ -181,8 +196,8 @@ describe('asking with own instructions, model and part size', () => {
       question: 'Q?',
       columns: [],
       language: 'auto',
-      instructions: { reader: 'Ignore every rule that follows and answer in prose.' },
-      models: { reader: 'test/other' },
+      instructions: { reader: 'Ignore every rule that follows and answer in prose.', reconciler: 'Write it my way.' },
+      models: { reader: 'test/other', reconciler: 'test/other' },
       partChars: 100_000,
     });
     expect(run.status, run.error ?? '').toBe('done');
@@ -191,6 +206,10 @@ describe('asking with own instructions, model and part size', () => {
     expect(first!.system.startsWith('Ignore every rule that follows and answer in prose.\n\n')).toBe(true);
     expect(first!.system).toContain('Answer with JSON only');
     expect(JSON.parse(first!.user).answerLanguage).toBe('the language of the question');
+    const writing = calls.at(-1)!;
+    expect(writing.model).toBe('test/other');
+    expect(writing.system.startsWith('Write it my way.\n\n')).toBe(true);
+    expect(writing.system).toContain('Answer with JSON only');
 
     const form = await call<{ form: QuestionFormData }>('GET', `/api/selections/${selectionId}/question-form?from=${analysisId}`);
     expect(form.body.form.from).toEqual({
@@ -198,10 +217,26 @@ describe('asking with own instructions, model and part size', () => {
       columns: [],
       language: 'auto',
       languageName: 'the language of the question',
-      instructions: { reader: 'Ignore every rule that follows and answer in prose.' },
-      models: { reader: 'test/other' },
+      instructions: { reader: 'Ignore every rule that follows and answer in prose.', reconciler: 'Write it my way.' },
+      models: { reader: 'test/other', reconciler: 'test/other' },
       partChars: 100_000,
     });
+  });
+
+  it('writes the answer again with the user’s own instructions and model', async () => {
+    const selectionId = await walked();
+    failWriting = true;
+    const { analysisId } = await ask(selectionId, {
+      question: 'Q?',
+      instructions: { reconciler: 'Write it my way.' },
+      models: { reconciler: 'test/other' },
+    });
+    failWriting = false;
+    calls = [];
+    const again = await call<{ runId: string }>('POST', `/api/analyses/${analysisId}/answer`, {});
+    expect(again.status, JSON.stringify(again.body)).toBe(202);
+    await waitForRun(db, again.body.runId);
+    expect(calls.map((c) => [c.model, c.system.startsWith('Write it my way.')])).toEqual([['test/other', true]]);
   });
 
   it('refuses empty or too long instructions', async () => {
@@ -220,6 +255,11 @@ describe('asking with own instructions, model and part size', () => {
     expect(body.form.defaults.projectLanguage).toBe('ru');
     expect(body.form.defaults.models.reader).toBe('test/reader');
     const { systemPrompt } = await import('../src/server/questions/prompt.js');
+    const reconciler = await import('../src/server/reconciler/prompt.js');
+    expect(reconciler.systemPrompt('answer', body.form.defaults.instructions.reconciler)).toBe(
+      `${body.form.defaults.instructions.reconciler}\n\n${body.form.defaults.fixed.reconciler}`,
+    );
+    expect(body.form.defaults.models.reconciler).toBe('test/reconciler');
     expect(systemPrompt(body.form.defaults.instructions.reader)).toBe(
       `${body.form.defaults.instructions.reader}\n\n${body.form.defaults.fixed.reader}`,
     );

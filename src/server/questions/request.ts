@@ -50,8 +50,18 @@ const request = z.strictObject({
     .enum(['auto', ...(Object.keys(LANGUAGES) as LanguageCode[])], { error: 'Choose a language of the list.' })
     .optional(),
   /** The editable part of the instructions; the fixed part is added by the code. */
-  instructions: z.strictObject({ reader: visible('The readers’ instructions', MAX_INSTRUCTIONS).optional() }).optional(),
-  models: z.strictObject({ reader: visible('The readers’ model', MAX_MODEL_ID).optional() }).optional(),
+  instructions: z
+    .strictObject({
+      reader: visible('The readers’ instructions', MAX_INSTRUCTIONS).optional(),
+      reconciler: visible('The reconciler’s instructions', MAX_INSTRUCTIONS).optional(),
+    })
+    .optional(),
+  models: z
+    .strictObject({
+      reader: visible('The readers’ model', MAX_MODEL_ID).optional(),
+      reconciler: visible('The reconciler’s model', MAX_MODEL_ID).optional(),
+    })
+    .optional(),
   partChars: z
     .number({ error: 'The part size is a whole number.' })
     .int('The part size is a whole number.')

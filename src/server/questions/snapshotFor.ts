@@ -2,6 +2,7 @@
 // start of a question and its estimate both make it here, so that they see the same requests.
 
 import { effectiveEffort } from '../appSettings.js';
+import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, RECONCILER_TEMPERATURE, RECONCILER_WORDING } from '../reconciler/prompt.js';
 import { getConfig } from '../config.js';
 import { PART_POSTS } from '../readers/limits.js';
 import { recorded, type QuestionSnapshot } from '../snapshot.js';
@@ -20,8 +21,30 @@ export function defaultReader(): string {
   return llm.readerModel || llm.filterModel;
 }
 
+/** The model that writes the answer when the request names none. */
+export function defaultReconciler(): string {
+  const { llm } = getConfig();
+  return llm.reconcilerModel || llm.writerModel;
+}
+
+/** What shapes the reconciler's requests, as it is now, apart from the instructions. */
+export function reconcilerNow(project: Project, model: string | undefined) {
+  const { llm } = getConfig();
+  return {
+    model: recorded(model ?? defaultReconciler()),
+    settings: {
+      temperature: recorded(RECONCILER_TEMPERATURE),
+      reasoningEffort: recorded(effectiveEffort(project.settings.reasoningEffort)),
+      inputChars: recorded(llm.writerMaxInputChars),
+      maxTokens: recorded(llm.writerMaxTokens),
+      wording: recorded(RECONCILER_WORDING),
+    },
+  };
+}
+
 export function snapshotFor(request: QuestionRequest, project: Project): QuestionSnapshot {
   const cfg = getConfig();
+  const reconciler = reconcilerNow(project, request.models?.reconciler);
   return {
     version: 3,
     kind: 'question',
@@ -31,8 +54,13 @@ export function snapshotFor(request: QuestionRequest, project: Project): Questio
     language: recorded(languageName(request.language ?? (project.settings.language || cfg.digest.language))),
     reasoningEffort: recorded(effectiveEffort(project.settings.reasoningEffort)),
     temperature: recorded(READER_TEMPERATURE),
-    models: { reader: recorded(request.models?.reader ?? defaultReader()) },
+    models: { reader: recorded(request.models?.reader ?? defaultReader()), reconciler: reconciler.model },
     limits: { partChars: recorded(request.partChars ?? cfg.analysis.partChars), partPosts: recorded(PART_POSTS) },
     wording: recorded(READER_WORDING),
+    reconciler: {
+      instructions: recorded(request.instructions?.reconciler ?? RECONCILER_INSTRUCTIONS),
+      ownModel: recorded(request.models?.reconciler !== undefined),
+      ...reconciler.settings,
+    },
   };
 }

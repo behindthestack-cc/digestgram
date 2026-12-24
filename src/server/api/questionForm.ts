@@ -6,12 +6,12 @@ import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { analysisSnapshotJson, analysisView } from '../db/questions.js';
 import { selectionExists } from '../db/overview.js';
-import { estimateQuestion } from '../questions/estimate.js';
+import { estimateQuestion, pricesOf } from '../questions/estimate.js';
 import { DEFAULT_INSTRUCTIONS, FIXED } from '../questions/prompt.js';
+import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, systemPrompt as reconcilerPrompt } from '../reconciler/prompt.js';
 import { parseEstimated } from '../questions/request.js';
-import { defaultReader, QUESTIONS_OWN, snapshotFor } from '../questions/snapshotFor.js';
+import { defaultReader, defaultReconciler, QUESTIONS_OWN, snapshotFor } from '../questions/snapshotFor.js';
 import { suggestColumns } from '../questions/suggest.js';
-import { priceOf } from '../selections/estimate.js';
 import { parseQuestionSnapshot } from '../snapshot.js';
 import { LANGUAGES, LANGUAGE_CODES } from '../../shared/languages.js';
 import { MAX_QUESTION_LENGTH } from '../../shared/questions.js';
@@ -38,8 +38,15 @@ function fromAnalysis(id: Id): QuestionFrom | null {
     columns: valueOf(snapshot.columns) ?? [],
     language: code ?? null,
     languageName,
-    instructions: { reader: valueOf(snapshot.instructions) ?? DEFAULT_INSTRUCTIONS },
-    models: { reader: valueOf(snapshot.models.reader) ?? defaultReader() },
+    instructions: {
+      reader: valueOf(snapshot.instructions) ?? DEFAULT_INSTRUCTIONS,
+      reconciler: valueOf(snapshot.reconciler.instructions) ?? RECONCILER_INSTRUCTIONS,
+    },
+    models: {
+      reader: valueOf(snapshot.models.reader) ?? defaultReader(),
+      // A model the user didn't choose follows the settings, as it did the first time.
+      reconciler: (valueOf(snapshot.reconciler.ownModel) && valueOf(snapshot.models.reconciler)) || defaultReconciler(),
+    },
     partChars: valueOf(snapshot.limits.partChars) ?? getConfig().analysis.partChars,
   };
 }
@@ -55,9 +62,10 @@ export function registerQuestionForm(app: FastifyInstance): void {
     return reply.send({
       form: {
         defaults: {
-          instructions: { reader: DEFAULT_INSTRUCTIONS },
-          fixed: { reader: FIXED },
-          models: { reader: defaultReader() },
+          instructions: { reader: DEFAULT_INSTRUCTIONS, reconciler: RECONCILER_INSTRUCTIONS },
+          // Without instructions the prompt is the two line breaks before the fixed part, and that part.
+          fixed: { reader: FIXED, reconciler: reconcilerPrompt('answer', '').trimStart() },
+          models: { reader: defaultReader(), reconciler: defaultReconciler() },
           partChars: cfg.analysis.partChars,
           projectLanguage: project.settings.language || cfg.digest.language,
         },
@@ -73,8 +81,7 @@ export function registerQuestionForm(app: FastifyInstance): void {
     const parsed = parseEstimated(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
     const snapshot = snapshotFor(parsed.question, project);
-    const price = await priceOf(valueOf(snapshot.models.reader)!, 'chat');
-    return reply.send({ estimate: estimateQuestion(id, snapshot, price) });
+    return reply.send({ estimate: estimateQuestion(id, snapshot, await pricesOf(parsed.question.models)) });
   });
 
   app.post('/api/selections/:id/column-suggestion', async (req, reply) => {
