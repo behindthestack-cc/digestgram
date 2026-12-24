@@ -31,3 +31,9 @@ export type WalkTopicCost = {
   /** No run yet: posts that are each as long as the text Jev reads of one, in Latin letters. */
   | { basis: 'longest_posts'; charsPerPost: number }
 );
+
+/** What the planner answers when asked for a walk topic of its own: null when the subject isn't clearly narrower. */
+export interface WalkTopicSuggestion {
+  walkTopic: WalkTopic | null;
+  costUsd: number;
+}
