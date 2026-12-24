@@ -136,8 +136,8 @@ export function SettingsPage() {
         </div>
         <p className="border-t border-rule px-5 py-3 text-[12.5px] leading-relaxed text-muted">
           A project can still pick its own effort under <strong>Walk settings → Model effort</strong>; it overrides the
-          default effort of the writer and the proofreader. The readers and the reconciler of your questions have the
-          effort set here.
+          default effort of the writer, and lowers the proofreader’s when it is below low. The readers and the reconciler
+          of your questions have the effort set here.
         </p>
       </Card>
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { effectiveEffort } from '../appSettings.js';
 import { getConfig } from '../config.js';
 import { type Usage } from '../llm.js';
 import { UnusableAnswer } from '../structuredChat.js';
@@ -92,6 +93,16 @@ export function proofreadSystemPrompt(language: LanguageCode | string): string {
   ].join('\n');
 }
 
+/**
+ * Proofreading needs no long thought: at a project's medium effort a small model spent 48,000 tokens
+ * on it, half of a digest's nine minutes, and with low it took 19 seconds. So a higher effort is low
+ * here; a lower one stays, and so does sending none.
+ */
+function proofreadEffort(own: ReasoningEffort | null | undefined): ReasoningEffort | null | undefined {
+  const sent = effectiveEffort(own);
+  return sent === 'medium' || sent === 'high' ? 'low' : own;
+}
+
 export interface ProofreadOutcome {
   doc: DigestDoc;
   usage: Usage;
@@ -110,7 +121,7 @@ export async function proofreadDigest(
       system: proofreadSystemPrompt(opts.language),
       user: JSON.stringify(shown(doc)),
       temperature: 0,
-      reasoningEffort: opts.reasoningEffort,
+      reasoningEffort: proofreadEffort(opts.reasoningEffort),
       ...(opts.modelMaxOutput ? { modelMaxOutput: opts.modelMaxOutput } : {}),
     },
     z.object({}).passthrough(),

@@ -28,7 +28,7 @@ describe('a run proofreads its digest', () => {
     setWorld(defaultWorld);
   }
 
-  async function runProject(language = 'en', reasoningEffort?: 'high') {
+  async function runProject(language = 'en', reasoningEffort?: 'minimal' | 'low' | 'medium' | 'high') {
     const { db, startRun } = pipeline;
     const project = db.createProject({
       name: 'Proofread',
@@ -55,13 +55,31 @@ describe('a run proofreads its digest', () => {
     const calls = proofreadCalls();
     expect(calls).toHaveLength(1);
     expect(calls[0].model).toBe('test/filter');
-    expect(calls[0].reasoningEffort).toBe('high');
+    expect(calls[0].reasoningEffort).toBe('low');
     const { LANGUAGES } = await import('../src/shared/languages.js');
     expect(calls[0].system).toContain(LANGUAGES.es.instructionSentence);
     expect(JSON.parse(calls[0].user).title).toBe('Central banks tighten and payments shift');
     // Besides the digest, nothing else reaches the model: not the brief, not the posts.
     expect(calls[0].user).not.toContain('Central bank policy');
     expect(digest?.title).toBe('Central banks tighten and payments shift');
+  });
+
+  // #130: a small model spent half of a digest's time on thought at medium, and low found the same.
+  it.each([
+    ['high', undefined, 'low'],
+    ['medium', undefined, 'low'],
+    ['low', undefined, 'low'],
+    ['minimal', undefined, 'minimal'],
+    [undefined, 'reasoningEffort: medium', 'low'],
+    // Nothing is named where the app's own effort is already low, or none is sent at all.
+    [undefined, 'reasoningEffort: low', undefined],
+    [undefined, 'reasoningEffort: null', undefined],
+  ] as const)('thinks no harder than low: the project asks for %s, config.yaml has %s', async (project, app, sent) => {
+    await configure(app ? [['reasoningEffort: low', app]] : []);
+    await runProject('en', project);
+    expect(proofreadCalls()[0]!.reasoningEffort).toBe(sent);
+    const writer = vi.mocked(pipeline.llm.chat).mock.calls.map(([o]) => o).find((o) => o.model === 'test/writer');
+    expect(writer?.reasoningEffort).toBe(project);
   });
 
   it('charges the call to the chat side of the run cost and leaves the funnel alone', async () => {
