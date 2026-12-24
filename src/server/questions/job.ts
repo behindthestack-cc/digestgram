@@ -60,7 +60,7 @@ export function askable(selectionId: Id, only?: QuestionRequest['only']) {
   if (resolved && !resolved.ok) return fail(resolved.error);
   const posts = amongAsked({ only: resolved?.only }, readerPosts(db.listPosts(selectionId, { stage: 'jev' })));
   if (posts.length === 0) {
-    return fail(resolved ? `“${resolved.only.from.name}” cites none of the posts, so there is nothing to read.` : nothingToRead(selectionId));
+    return fail(resolved ? `“${resolved.only.madeFrom.name}” cites none of the posts, so there is nothing to read.` : nothingToRead(selectionId));
   }
   return { ok: true as const, selection, project, posts, only: resolved?.only };
 }

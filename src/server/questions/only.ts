@@ -18,5 +18,5 @@ export function resolveOnly(request: OnlyRequest, selectionId: Id): ResolvedOnly
   }
   const cited = citedBy(request.kind, request.id, selectionId);
   if (!cited) return { ok: false, error: `That ${request.kind === 'digest' ? 'digest' : 'analysis'} doesn’t exist any more, or isn’t of this selection.` };
-  return { ok: true, only: { from: { kind: request.kind, id: request.id, name: cited.name }, posts: cited.posts } };
+  return { ok: true, only: { madeFrom: { kind: request.kind, id: request.id, name: cited.name }, posts: cited.posts } };
 }

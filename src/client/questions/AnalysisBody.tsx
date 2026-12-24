@@ -68,7 +68,7 @@ export function AnalysisBody({
   focus?: number;
   /** The filter and sorting, kept in the address by the page; the plain table without it. */
   view?: FindingViewState;
-  /** Both answer with the numbers that changed. */
+  /** Both answer with the numbers that changed; with none when it didn't work. */
   onExclude?: (numbers: number[], reason?: string) => Promise<number[]>;
   onInclude?: (numbers: number[]) => Promise<number[]>;
   rewriting?: boolean;
@@ -117,15 +117,15 @@ export function AnalysisBody({
           </p>
         ) : null}
         <MadeFromItList items={a.madeFromIt} className="mt-1" />
-        {a.origin ? (
+        {a.madeFrom ? (
           <p className="mt-1 text-[12.5px] text-muted">
             The findings were taken over from{' '}
-            {a.origin.deleted ? (
+            {a.madeFrom.deleted ? (
               'an analysis, which was deleted.'
             ) : (
               <>
-                <a className="text-accent underline" href={`#/analysis/${a.origin.id}`}>
-                  the analysis of {formatDateTime(a.origin.createdAt)}
+                <a className="text-accent underline" href={`#/analysis/${a.madeFrom.id}`}>
+                  the analysis of {formatDateTime(a.madeFrom.createdAt)}
                 </a>
                 . No post was read again.
               </>
@@ -311,7 +311,9 @@ function Table({
       return next;
     });
   const filtered = isFiltered(filter);
-  const excludable = filtered ? shown.filter((f) => !f.excluded) : [];
+  // The server refuses it while a job runs: numbers move while posts are read, and an answer being written has its findings already.
+  const changeable = a.status !== 'running';
+  const excludable = filtered && changeable ? shown.filter((f) => !f.excluded) : [];
   const opened = open === null ? undefined : findings.find((f) => f.number === open);
   return (
     <div className="space-y-3">
@@ -320,12 +322,13 @@ function Table({
         facets={facets}
         view={view}
         columnView={columnView}
+        stacked={stacked}
         onColumnView={(next) => {
           setColumnView(next);
           storeColumnView(a.id, next);
         }}
       />
-      {filtered || bulk ? (
+      {filtered || (bulk && changeable) ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]" role="status">
           {filtered ? (
             <>
@@ -339,17 +342,17 @@ function Table({
                 <button
                   type="button"
                   className="cursor-pointer text-accent underline"
-                  onClick={() => void onExclude(excludable.map((f) => f.number)).then(setBulk)}
+                  onClick={() => void onExclude(excludable.map((f) => f.number)).then((changed) => changed.length > 0 && setBulk(changed))}
                 >
                   Exclude all {formatNumber(excludable.length)}
                 </button>
               ) : null}
             </>
           ) : null}
-          {bulk ? (
+          {bulk && changeable ? (
             <span>
               {countWords(bulk.length, 'finding')} excluded.{' '}
-              <button type="button" className="cursor-pointer text-accent underline" onClick={() => void onInclude(bulk).then(() => setBulk(null))}>
+              <button type="button" className="cursor-pointer text-accent underline" onClick={() => void onInclude(bulk).then((changed) => changed.length > 0 && setBulk(null))}>
                 Undo
               </button>
             </span>
@@ -382,8 +385,8 @@ function Table({
           onOpen={setOpen}
           marked={marked}
           onMark={onChoose ? mark : undefined}
-          onExclude={(number, reason) => void onExclude([number], reason)}
-          onInclude={(number) => void onInclude([number])}
+          onExclude={changeable ? (number, reason) => void onExclude([number], reason) : undefined}
+          onInclude={changeable ? (number) => void onInclude([number]) : undefined}
         />
       ) : null}
       {opened ? <PostDialog analysis={a} finding={opened} idPrefix={idPrefix} onClose={() => setOpen(null)} /> : null}

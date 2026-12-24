@@ -59,14 +59,14 @@ export interface QuestionSummary {
   corrected: number;
   postsWithFindings: number;
   /** The analysis whose findings it took over to write its answer again; null for one that read posts itself. */
-  origin: AnalysisOrigin | null;
+  madeFrom: AnalysisMadeFrom | null;
   /** Of one that read only the posts a result cites (#113). */
   only?: OnlyView;
   /** The selections and questions made from it (#113); absent when there are none. */
   madeFromIt?: MadeFromIt[];
 }
 
-export interface AnalysisOrigin {
+export interface AnalysisMadeFrom {
   id: Id;
   /** Null once it was deleted. */
   createdAt: string | null;
@@ -103,7 +103,7 @@ export interface AnalysisView extends QuestionSummary {
   reconciler: string;
   /** Null while it isn't written, and when writing it didn't end well. */
   answer: WrittenAnswer | null;
-  /** How many findings are excluded, and how many of those were since the answer was written. */
+  /** How many findings are excluded, and how many that the answer could rest on were since it was written. */
   excluded: number;
   excludedSince: number;
   /** What all its jobs cost. */

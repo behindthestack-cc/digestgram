@@ -100,13 +100,13 @@ const COLUMNS = [
   { name: 'Who', description: 'who says it', type: 'text' },
 ];
 
-async function start() {
-  const res = await call<{ runId: string; analysisId: string; error?: string }>('POST', `/api/selections/${selectionId}/analyses`, { question: 'Who is for the wall?', columns: COLUMNS });
+async function start(request: object = { question: 'Who is for the wall?', columns: COLUMNS }) {
+  const res = await call<{ runId: string; analysisId: string; error?: string }>('POST', `/api/selections/${selectionId}/analyses`, request);
   expect(res.status, JSON.stringify(res.body)).toBe(202);
   return res.body;
 }
-async function ask() {
-  const res = await start();
+async function ask(request?: object) {
+  const res = await start(request);
   return { ...res, run: await waitForRun(db, res.runId) };
 }
 const writeAnswer = (id: string) => call<{ runId: string; error?: string }>('POST', `/api/analyses/${id}/answer`);
@@ -135,6 +135,7 @@ describe('excluding a finding by hand', () => {
     const { analysisId } = await ask();
     const before = await findingsOf(analysisId);
     const answer = (await analysisOf(analysisId)).answer;
+    const rows = rowsOf(analysisId);
 
     expect((await exclude(analysisId, [2], '  not about the wall  ')).body).toEqual({ changed: [2] });
     let findings = await findingsOf(analysisId);
@@ -148,6 +149,7 @@ describe('excluding a finding by hand', () => {
     findings = await findingsOf(analysisId);
     expect(findings).toEqual(before);
     expect(await analysisOf(analysisId)).toMatchObject({ excluded: 0, excludedSince: 0, answer });
+    expect(rowsOf(analysisId)).toBe(rows);
   });
 
   it('does many at once, and refuses numbers that aren’t a list and an analysis that isn’t there', async () => {
@@ -157,6 +159,39 @@ describe('excluding a finding by hand', () => {
     expect((await exclude(analysisId, 'all' as never)).status).toBe(400);
     expect((await exclude(analysisId, [1], 'x'.repeat(501))).status).toBe(400);
     expect((await exclude('ana_nothing', [1])).status).toBe(404);
+  });
+
+  it('replaces a reason, takes it away with an empty one, and keeps it without one', async () => {
+    const { analysisId } = await ask();
+    const reason = async () => (await findingsOf(analysisId))[0]!.excludedReason;
+    await exclude(analysisId, [1], 'first');
+    await exclude(analysisId, [1], 'second');
+    expect(await reason()).toBe('second');
+    await exclude(analysisId, [1]);
+    expect(await reason()).toBe('second');
+    await exclude(analysisId, [1], ' ');
+    expect(await reason()).toBeNull();
+  });
+
+  it('doesn’t count an unverified finding as one the answer rests on', async () => {
+    reader = partlyMadeUp;
+    const { analysisId } = await ask();
+    const unverified = (await findingsOf(analysisId)).find((f) => !f.verified)!;
+    await exclude(analysisId, [unverified.number]);
+    expect(await analysisOf(analysisId)).toMatchObject({ excluded: 1, excludedSince: 0 });
+  });
+
+  it('waits for a running job: numbers move while posts are read, and the answer being written has its findings already', async () => {
+    let free = () => {};
+    reconciler = (req) => new Promise((resolve) => (free = () => resolve(goodReconciler(req))));
+    const started = await start();
+    await vi.waitFor(() => expect(reconcilerCalls.length).toBe(1));
+    expect((await exclude(started.analysisId, [1])).status).toBe(409);
+    expect((await include(started.analysisId, [1])).status).toBe(409);
+    free();
+    await waitForRun(db, started.runId);
+    expect((await exclude(started.analysisId, [1])).body).toEqual({ changed: [1] });
+    expect(await analysisOf(started.analysisId)).toMatchObject({ excludedSince: 1 });
   });
 
   it('keeps a finding excluded before the answer out of the count since it was written', async () => {
@@ -198,7 +233,7 @@ describe('writing the answer again', () => {
     const next = await analysisOf(again.body.analysisId);
     expect(next).toMatchObject({
       status: 'finished',
-      origin: { id: analysisId, createdAt: first.createdAt, deleted: false },
+      madeFrom: { id: analysisId, createdAt: first.createdAt, deleted: false },
       question: first.question,
       columns: first.columns,
       posts: first.posts,
@@ -210,11 +245,25 @@ describe('writing the answer again', () => {
       costUsd: usage.costUsd,
       reading: null,
     });
-    expect(first.origin).toBeNull();
+    expect(first.madeFrom).toBeNull();
     const nextFindings = await findingsOf(again.body.analysisId);
     expect(nextFindings.map(({ id: _id, ...f }) => f)).toEqual(firstFindings.map(({ id: _id, ...f }) => f));
-    const list = await call<{ analyses: { id: string; origin: unknown }[] }>('GET', `/api/selections/${selectionId}/analyses`);
-    expect(list.body.analyses.find((a) => a.id === again.body.analysisId)!.origin).toMatchObject({ id: analysisId });
+    const list = await call<{ analyses: { id: string; madeFrom: unknown }[] }>('GET', `/api/selections/${selectionId}/analyses`);
+    expect(list.body.analyses.find((a) => a.id === again.body.analysisId)!.madeFrom).toMatchObject({ id: analysisId });
+  });
+
+  it('keeps the prompt it was asked from and the one language of the whole analysis', async () => {
+    const { prompts } = (await call<{ prompts: { id: string; values: { question: string; columns: object[] } }[] }>('GET', '/api/prompts')).body;
+    const { id, values } = prompts.find((p) => p.id === 'positions')!;
+    const { analysisId } = await ask({ question: values.question, columns: values.columns, language: 'auto', basedOn: { prompt: id } });
+    const first = await analysisOf(analysisId);
+    expect(first.prompt).toMatchObject({ id });
+    expect(first.language).toContain('the language most of the posts are written in');
+    const again = await rewrite(analysisId);
+    await waitForRun(db, again.body.runId);
+    const { prompt, language } = await analysisOf(again.body.analysisId);
+    expect({ prompt, language }).toEqual({ prompt: first.prompt, language: first.language });
+    expect(reconcilerCalls.map((c) => c.answerLanguage)).toEqual([first.language, first.language]);
   });
 
   it('says before the start what writing it again costs: the reconciler alone, at its price', async () => {
@@ -313,7 +362,17 @@ describe('deleting an analysis', () => {
     const { analysisId, runId } = await ask();
     const again = await rewrite(analysisId);
     await waitForRun(db, again.body.runId);
+    // A trial of the question and a prompt saved from it are no part of it.
+    const trial = await call<{ runId: string }>('POST', `/api/selections/${selectionId}/trials`, { question: 'Who is for the wall?', columns: COLUMNS, draw: 1 });
+    await waitForRun(db, trial.body.runId);
+    expect((await call('POST', '/api/prompts', { name: 'Walls', fromAnalysis: analysisId })).status).toBeLessThan(300);
 
+    const d = db.getDb();
+    const tables = (d.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]).map((t) => t.name);
+    const sizes = () => Object.fromEntries(tables.map((t) => [t, Number(d.prepare(`SELECT count(*) AS n FROM "${t}"`).get()!.n)]));
+    const before = sizes();
+    expect(before).toMatchObject({ trials: 1, prompts: 1 });
+    const first = await analysisOf(analysisId);
     const { body, status } = await list(analysisId);
     expect(status).toBe(200);
     expect(body.inUse).toBeNull();
@@ -324,11 +383,17 @@ describe('deleting an analysis', () => {
     expect((await remove(analysisId, body.token)).status).toBe(200);
     expect((await call('GET', `/api/analyses/${analysisId}`)).status).toBe(404);
     expect((await list(analysisId)).status).toBe(404);
-    expect(db.getDb().prepare('SELECT count(*) AS n FROM findings WHERE analysis_id = ?').get(analysisId)!.n).toBe(0);
+    expect(body.list.analyses[0].findings).toBe(first.findings);
+    expect(sizes()).toEqual({
+      ...before,
+      analyses: before.analyses! - 1,
+      analysis_parts: before.analysis_parts! - first.parts.length,
+      findings: before.findings! - first.findings,
+    });
     expect((await call<{ run: { deleted: string[] } }>('GET', `/api/runs/${runId}`)).body.run.deleted).toEqual(['analysis']);
 
     const next = await analysisOf(again.body.analysisId);
-    expect(next.origin).toMatchObject({ id: analysisId, deleted: true });
+    expect(next.madeFrom).toMatchObject({ id: analysisId, deleted: true });
     expect((await findingsOf(next.id)).length).toBeGreaterThan(0);
     expect((await rewrite(next.id)).status).toBe(202);
   });

@@ -42,7 +42,7 @@ function goesWithAnalysis(id: Id): DeletionList | null {
     .prepare(
       `SELECT COALESCE(json_extract(a.snapshot, '$.question.recorded'), '') AS question,
          (SELECT count(*) FROM findings f WHERE f.analysis_id = a.id) AS findings,
-         (SELECT count(*) FROM analyses w WHERE w.origin_id = a.id) AS written
+         (SELECT count(*) FROM analyses w WHERE w.made_from_id = a.id) AS written
        FROM analyses a WHERE a.id = ? AND a.kind = 'question'`,
     )
     .get(id) as { question: string; findings: number; written: number } | undefined;

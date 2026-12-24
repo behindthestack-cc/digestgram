@@ -24,14 +24,15 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
   const [readingMissing, setReadingMissing] = useState(false);
   const [readingCost, setReadingCost] = useState<number | null>();
 
-  // A finding never changes, so they are fetched again only when there are more: there can be thousands.
+  // Only its exclusion changes on a finding, so they are fetched again only when there are more or when
+  // others are excluded, as from another tab: there can be thousands.
   const known = useRef<FindingView[]>([]);
 
   const load = useCallback(async () => {
     try {
       const { analysis } = await api.analysis(id);
       const [findings, run] = await Promise.all([
-        analysis.findings === known.current.length ? known.current : api.findings(id).then((r) => r.findings),
+        analysis.findings === known.current.length && analysis.excluded === known.current.filter((f) => f.excluded).length ? known.current : api.findings(id).then((r) => r.findings),
         analysis.runId ? api.run(analysis.runId).then((r) => r.run) : null,
       ]);
       known.current = findings;
@@ -136,9 +137,9 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
     try {
       const { changed } = await api.setExcluded(id, excluded, numbers, reason);
       const touched = new Set(numbers);
-      // Findings are fetched again only when there are more, so the change is put into those that are here.
+      // Put into the findings that are here, so that they aren't all fetched again.
       known.current = known.current.map((f) =>
-        touched.has(f.number) ? { ...f, excluded, excludedReason: excluded ? (reason?.trim() || f.excludedReason) : null } : f,
+        touched.has(f.number) ? { ...f, excluded, excludedReason: excluded ? (reason === undefined ? f.excludedReason : reason.trim() || null) : null } : f,
       );
       await load();
       return changed;

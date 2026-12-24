@@ -118,7 +118,7 @@ describe('a result', () => {
     id: 'a', selectionId: 's', runId: null, createdAt: '2026-12-01T10:00:00.000Z', status: 'finished', question: 'Q?', posts: 1, postsRead: 1,
     findings: 0, unverified: 0, corrected: 0, postsWithFindings: 0, projectId: 'p', projectName: 'P', collectionId: 'c', selectionName: null,
     columns: [], language: 'English', reader: 'r', parts: [], reconciler: 'w', answer: null, costUsd: 0, reading: null,
-    excluded: 0, excludedSince: 0, origin: null,
+    madeFrom: null, excluded: 0, excludedSince: 0,
     prompt: { id: 'positions', name: 'Who holds which position', wording: 1, changedAt: null, changed: true },
   } as AnalysisView;
 

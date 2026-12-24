@@ -20,7 +20,7 @@ export interface OnlyRequest {
 
 /** Stored in an analysis's snapshot: it read only these posts, and where the choice came from. */
 export interface OnlyPosts {
-  from: ResultRef & { name: string };
+  madeFrom: ResultRef & { name: string };
   /** Row ids of the collection's posts. */
   posts: number[];
 }

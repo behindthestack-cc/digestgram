@@ -4,13 +4,14 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Columns3, SlidersHorizontal } from 'lucide-react';
 import { Button, Input, Select, cx, formatNumber } from '../ui';
-import { isFiltered, NO_FILTER, type Facets, type FindingFilter, type FindingSort, type SortKey } from '../../shared/findingFilter';
+import type { Facets, FindingFilter, FindingSort, SortKey, ValueCount } from '../../shared/findingFilter';
 import { columnOrder, hideColumn, moveColumn, ORIGINAL, type ColumnView } from './columnView';
 import type { Column } from '../../shared/questions';
 import type { FindingViewState } from './useFindingView';
 
-/** More channels than this are folded away. */
-const SHOWN_CHANNELS = 12;
+/** More channels or names than this are folded away: there can be thousands. */
+const SHOWN = 12;
+const MORE = 100;
 
 function Chip({ label, count, on, onClick }: { label: string; count: number; on: boolean; onClick: () => void }) {
   return (
@@ -25,6 +26,30 @@ function Chip({ label, count, on, onClick }: { label: string; count: number; on:
     >
       <bdi>{label || '—'}</bdi> <span className="text-muted tabular-nums">{formatNumber(count)}</span>
     </button>
+  );
+}
+
+/** The values to filter by, the most frequent first; the one that is filtered by is always among those shown. */
+function Chips({ values, on, onClick }: { values: (ValueCount & { label?: string })[]; on: string | null; onClick: (value: string) => void }) {
+  const [limit, setLimit] = useState(SHOWN);
+  const shown = values.filter((v, i) => i < limit || v.value === on);
+  const link = 'cursor-pointer text-[12.5px] text-accent underline';
+  return (
+    <>
+      {shown.map((v) => (
+        <Chip key={v.value} label={v.label ?? v.value} count={v.count} on={v.value === on} onClick={() => onClick(v.value)} />
+      ))}
+      {values.length > shown.length ? (
+        <button type="button" className={link} onClick={() => setLimit(limit + MORE)}>
+          {formatNumber(values.length - shown.length)} more
+        </button>
+      ) : null}
+      {limit > SHOWN && values.length > SHOWN ? (
+        <button type="button" className={link} onClick={() => setLimit(SHOWN)}>
+          fewer
+        </button>
+      ) : null}
+    </>
   );
 }
 
@@ -58,15 +83,17 @@ export function FindingFilters({
   view: { filter, sort, onChange },
   columnView,
   onColumnView,
+  stacked = false,
 }: {
   columns: Column[];
   facets: Facets;
   view: FindingViewState;
   columnView: ColumnView;
   onColumnView: (view: ColumnView) => void;
+  /** Beside another analysis: the search has a row of its own. */
+  stacked?: boolean;
 }) {
   const [panel, setPanel] = useState<'filters' | 'columns' | null>(null);
-  const [allChannels, setAllChannels] = useState(false);
   const set = (patch: Partial<FindingFilter>, typing = false) => onChange({ ...filter, ...patch }, sort, typing);
   const setSort = (next: Partial<FindingSort>) => onChange(filter, { ...sort, ...next });
   /** A click on the value that filters takes the filter away. */
@@ -80,7 +107,6 @@ export function FindingFilters({
     [filter.channel, filter.from, filter.to, filter.verified, filter.excluded].filter((v) => v !== null).length +
     Object.keys(filter.values).length +
     Object.values(filter.texts).filter((t) => t.trim()).length;
-  const shownChannels = allChannels ? facets.channels : facets.channels.slice(0, SHOWN_CHANNELS);
 
   const search = (
     <Input
@@ -111,8 +137,8 @@ export function FindingFilters({
 
   return (
     <div className="space-y-2">
-      <div className="hidden items-center gap-2 lg:flex">
-        <div className="min-w-0 flex-1">{search}</div>
+      <div className="hidden flex-wrap items-center gap-2 lg:flex">
+        <div className={cx('min-w-0 flex-1', stacked && 'basis-full')}>{search}</div>
         <Button onClick={() => setPanel(panel === 'filters' ? null : 'filters')} aria-expanded={panel === 'filters'} icon={<SlidersHorizontal className="h-4 w-4" />}>
           Filters{count ? ` (${count})` : ''}
         </Button>
@@ -141,7 +167,9 @@ export function FindingFilters({
                 const values = facets.columns[i];
                 return (
                   <Group key={c.name} label={c.name}>
-                    {values?.map((v) => <Chip key={v.value} label={v.value} count={v.count} on={filter.values[i] === v.value} onClick={() => toggled(i, v.value)} />)}
+                    {c.type === 'list'
+                      ? values?.map((v) => <Chip key={v.value} label={v.value} count={v.count} on={filter.values[i] === v.value} onClick={() => toggled(i, v.value)} />)
+                      : values && <Chips values={values} on={filter.values[i] ?? null} onClick={(value) => toggled(i, value)} />}
                     {c.type === 'text' ? (
                       <Input
                         type="search"
@@ -161,19 +189,12 @@ export function FindingFilters({
                 );
               })}
               <Group label="Channel">
-                {shownChannels.map((c) => (
-                  <Chip key={c.value} label={c.label} count={c.count} on={filter.channel === c.value} onClick={() => set({ channel: filter.channel === c.value ? null : c.value })} />
-                ))}
-                {facets.channels.length > SHOWN_CHANNELS ? (
-                  <button type="button" className="cursor-pointer text-[12.5px] text-accent underline" onClick={() => setAllChannels(!allChannels)}>
-                    {allChannels ? 'fewer' : `${formatNumber(facets.channels.length - SHOWN_CHANNELS)} more`}
-                  </button>
-                ) : null}
+                <Chips values={facets.channels} on={filter.channel} onClick={(value) => set({ channel: filter.channel === value ? null : value })} />
               </Group>
               <Group label="Day of the post (UTC)">
-                <Input type="date" aria-label="From day" className="!w-40 !py-1" value={filter.from ?? ''} onChange={(e) => set({ from: e.target.value || null })} />
+                <Input type="date" aria-label="From day" className="!w-40 !py-1" value={filter.from ?? ''} onChange={(e) => set({ from: e.target.value || null }, true)} />
                 <span className="text-[12.5px] text-muted">to</span>
-                <Input type="date" aria-label="To day" className="!w-40 !py-1" value={filter.to ?? ''} onChange={(e) => set({ to: e.target.value || null })} />
+                <Input type="date" aria-label="To day" className="!w-40 !py-1" value={filter.to ?? ''} onChange={(e) => set({ to: e.target.value || null }, true)} />
               </Group>
               <div className="flex flex-wrap gap-x-8 gap-y-3">
                 <Group label="Quote check">
@@ -193,11 +214,6 @@ export function FindingFilters({
               {panel === 'columns' ? 'Filters' : 'Columns'}
             </Button>
           </div>
-          {isFiltered(filter) ? (
-            <button type="button" className="cursor-pointer text-[13px] text-accent underline" onClick={() => onChange(NO_FILTER, sort)}>
-              Clear all filters
-            </button>
-          ) : null}
         </div>
       ) : null}
     </div>

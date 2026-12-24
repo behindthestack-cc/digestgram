@@ -215,7 +215,7 @@ export const analysisV3 = z.strictObject({
   /** Only of a question on only the posts a result cites (#113): these posts and where the choice came from. */
   only: z
     .strictObject({
-      from: z.strictObject({ kind: z.enum(['analysis', 'digest']), id: z.string(), name: z.string() }),
+      madeFrom: z.strictObject({ kind: z.enum(['analysis', 'digest']), id: z.string(), name: z.string() }),
       posts: z.array(z.number()),
     })
     .optional(),

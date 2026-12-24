@@ -43,7 +43,7 @@ export function QuestionRows({ questions, pick = false }: { questions: QuestionS
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted">
             {q.status === 'running' ? <Pill tone="accent">reading</Pill> : null}
             {q.status === 'incomplete' ? <Pill tone="warn">incomplete</Pill> : null}
-            {q.origin ? <Pill>findings taken over</Pill> : null}
+            {q.madeFrom ? <Pill>findings taken over</Pill> : null}
             {q.only ? <Pill>cited posts only</Pill> : null}
             <span>
               {q.status === 'finished'

@@ -20,7 +20,7 @@ export function madeFromResult(kind: ResultKind, id: Id): MadeFromIt[] {
   const questions = d
     .prepare(
       `SELECT id, ${QUESTION_OF} AS name FROM analyses
-       WHERE kind = 'question' AND json_extract(snapshot, '$.only.from.id') = ? AND json_extract(snapshot, '$.only.from.kind') = ?
+       WHERE kind = 'question' AND json_extract(snapshot, '$.only.madeFrom.id') = ? AND json_extract(snapshot, '$.only.madeFrom.kind') = ?
        ORDER BY created_at, rowid`,
     )
     .all(id, kind) as Row[];

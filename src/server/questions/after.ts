@@ -25,7 +25,7 @@ export function afterOf(selectionId: Id, after: string | undefined, fromId: stri
   const resolved = resolveOnly(request, selectionId);
   if (!resolved.ok) return resolved;
   const all = db.listPosts(selectionId, { stage: 'jev' }).length;
-  const { from, posts } = resolved.only;
+  const { madeFrom: from, posts } = resolved.only;
   const answered = from.kind === 'analysis' ? { answered: analysisView(from.id)?.answer != null } : {};
   return { ok: true, after: { only: request, kind: from.kind, name: from.name, posts: posts.length, all, ...answered } };
 }

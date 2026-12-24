@@ -108,6 +108,15 @@ describe('which findings a filter means', () => {
     expect(facets.verified).toEqual({ yes: 1, no: 1 });
   });
 
+  it('keeps showing the value that is filtered by, also where nothing has it any more', () => {
+    const facets = facetsOf(table(), filter({ values: { 0: 'gone', 1: 'Mohammad Ali' }, channel: '2', q: 'nowhere' }), columns, names);
+    expect(facets.columns[0]).toContainEqual({ value: 'gone', count: 0 });
+    expect(facets.columns[1]).toEqual([{ value: 'Mohammad Ali', count: 0 }]);
+    expect(facets.channels).toEqual([{ value: '2', label: 'Beta', count: 0 }]);
+    // A link made while the answer had names for the column.
+    expect(facetsOf(table(), filter({ values: { 1: 'Zed' } }), columns, []).columns[1]).toContainEqual({ value: 'Zed', count: 1 });
+  });
+
   it('shows no counts for a free column that the answer unified nothing in', () => {
     expect(facetsOf(table(), filter(), columns, []).columns[1]).toBeNull();
   });
@@ -154,5 +163,67 @@ describe('the filter in the address', () => {
     expect(paramsToFilter(params, 'a.').filter.channel).toBe('1');
     expect(paramsToFilter(new URLSearchParams('sort=nope&v=maybe&c99x=1'))).toEqual({ filter: NO_FILTER, sort: { key: 'number', desc: false } });
     expect(filterToParams(NO_FILTER, { key: 'number', desc: false }).toString()).toBe('');
+  });
+});
+
+describe('any filter', () => {
+  /** The same draws every time. */
+  const draws = (seed: number) => () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const SPEAKERS = ['', 'M. Ali', 'Mohammad Ali', 'a & b = "c"', 'شورای شهر', 'Совет'];
+  const QUOTES = ['the wall', 'دیوار', 'Стена не нужна', 'No WALL here'];
+  const DAYS = ['2026-03-01', '2026-03-02', '2026-03-03'];
+
+  it('means the findings that pass each of its parts, counts what one more click would show, and is the same after the address', () => {
+    const random = draws(108);
+    const one = <T>(list: T[]): T => list[Math.floor(random() * list.length)]!;
+    const maybe = <T>(value: () => T): T | null => (random() < 0.35 ? value() : null);
+    n = 0;
+    const findings = Array.from({ length: 150 }, () => {
+      const inPart = random() < 0.9;
+      return finding({
+        side: one(['for', 'against', 'unclear']),
+        speaker: one(SPEAKERS),
+        quote: one(QUOTES),
+        translation: one(QUOTES),
+        verified: inPart && random() < 0.7,
+        excluded: random() < 0.3,
+        ...(inPart ? { channelId: one(['1', '2', '3']), date: day(one(DAYS)) } : { channelId: null, channel: null, postId: null, date: null }),
+      });
+    });
+    const nameOf = (f: FindingView) => (f.values[1]!.value === 'M. Ali' ? 'Mohammad Ali' : f.values[1]!.value);
+    const plain = (f: FindingView, by: FindingFilter) =>
+      (by.q === '' || `${f.quote}\n${f.translation}`.toLowerCase().includes(by.q.toLowerCase())) &&
+      (by.channel === null || f.channelId === by.channel) &&
+      (by.from === null || (f.date !== null && f.date >= day(by.from) - 43_200)) &&
+      (by.to === null || (f.date !== null && f.date < day(by.to) + 43_200)) &&
+      (by.verified === null || f.verified === by.verified) &&
+      (by.excluded === null || f.excluded === by.excluded) &&
+      (by.values[0] === undefined || f.values[0]!.value === by.values[0]) &&
+      (by.values[1] === undefined || nameOf(f) === by.values[1]);
+
+    for (let i = 0; i < 400; i++) {
+      const side = maybe(() => one(['for', 'against', 'unclear']));
+      const speaker = maybe(() => one(SPEAKERS.filter((s) => s !== 'M. Ali')));
+      const by = filter({
+        q: maybe(() => one(['wall', 'دیوار', 'СТЕНА'])) ?? '',
+        channel: maybe(() => one(['1', '2', '3', 'gone'])),
+        from: maybe(() => one(DAYS)),
+        to: maybe(() => one(DAYS)),
+        verified: maybe(() => random() < 0.5),
+        excluded: maybe(() => random() < 0.5),
+        values: Object.fromEntries([side, speaker].flatMap((v, c) => (v === null ? [] : [[c, v]]))),
+      });
+      const back = paramsToFilter(new URLSearchParams(filterToParams(by, { key: 'c1', desc: true }, 'a.').toString()), 'a.').filter;
+      expect(back).toEqual(by);
+      const count = (patch: Partial<FindingFilter>) => findings.filter((f) => plain(f, { ...by, ...patch })).length;
+      // What the server reads from its database is a copy of what the page has.
+      expect(filterFindings(JSON.parse(JSON.stringify(findings)), back, columns, names).map((f) => f.number)).toEqual(findings.filter((f) => plain(f, by)).map((f) => f.number));
+
+      const facets = facetsOf(findings, by, columns, names);
+      for (const c of [0, 1]) for (const v of facets.columns[c]!) expect(v.count, `${c} ${v.value} ${JSON.stringify(by)}`).toBe(count({ values: { ...by.values, [c]: v.value } }));
+      for (const c of facets.channels) expect(c.count).toBe(count({ channel: c.value }));
+      expect(facets.verified).toEqual({ yes: count({ verified: true }), no: count({ verified: false }) });
+      expect(facets.excluded).toEqual({ yes: count({ excluded: true }), no: count({ excluded: false }) });
+    }
   });
 });

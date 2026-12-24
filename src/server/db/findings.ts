@@ -14,7 +14,8 @@ import type { Id, RunStats } from '../../shared/types.js';
 
 /**
  * Marks the findings with these numbers, or takes the mark back, and returns the numbers that changed
- * so that the change can be undone. A reason replaces the one of a finding that is excluded already.
+ * so that the change can be undone. A reason replaces the one of a finding that is excluded already, an
+ * empty one takes it away, and null leaves it.
  */
 export function setExcluded(analysisId: Id, numbers: number[], excluded: boolean, reason: string | null): number[] {
   return inTransaction(() => {
@@ -27,7 +28,7 @@ export function setExcluded(analysisId: Id, numbers: number[], excluded: boolean
     ).map((r) => Number(r.number));
     if (excluded) {
       d.prepare(
-        `UPDATE findings SET excluded = 1, excluded_at = COALESCE(excluded_at, ?), excluded_reason = COALESCE(?, excluded_reason)
+        `UPDATE findings SET excluded = 1, excluded_at = COALESCE(excluded_at, ?), excluded_reason = NULLIF(COALESCE(?, excluded_reason), '')
          WHERE analysis_id = ? AND number IN (SELECT value FROM json_each(?))`,
       ).run(nowIso(), reason, analysisId, list);
     } else {
@@ -45,7 +46,7 @@ export function setExcluded(analysisId: Id, numbers: number[], excluded: boolean
  * `missing` says why its parts weren't reached: the new one has no reading run to say it.
  */
 export function createRewriteRun(job: {
-  originId: Id;
+  madeFromId: Id;
   projectId: Id;
   collectionId: Id;
   selectionId: Id;
@@ -60,8 +61,8 @@ export function createRewriteRun(job: {
     mustStillExist('selection', job.selectionId);
     const d = getDb();
     d.prepare(
-      "INSERT INTO analyses (id, selection_id, kind, status, created_at, snapshot, origin_id) VALUES (?, ?, 'question', 'unfinished', ?, ?, ?)",
-    ).run(analysisId, job.selectionId, ts, JSON.stringify(job.snapshot), job.originId);
+      "INSERT INTO analyses (id, selection_id, kind, status, created_at, snapshot, made_from_id) VALUES (?, ?, 'question', 'unfinished', ?, ?, ?)",
+    ).run(analysisId, job.selectionId, ts, JSON.stringify(job.snapshot), job.madeFromId);
     // Every column of a part and a finding is taken over, also those that are added later.
     const columnsOf = (table: string) =>
       (d.prepare('SELECT name FROM pragma_table_info(?) WHERE name NOT IN (\'id\', \'analysis_id\')').all(table) as Row[]).map((c) => c.name as string);
@@ -70,12 +71,12 @@ export function createRewriteRun(job: {
     d.prepare(`INSERT INTO analysis_parts (analysis_id, ${parts.join(', ')}) SELECT ?, ${why.join(', ')} FROM analysis_parts WHERE analysis_id = ?`).run(
       analysisId,
       job.missing,
-      job.originId,
+      job.madeFromId,
     );
     const findings = columnsOf('findings').join(', ');
     d.prepare(`INSERT INTO findings (analysis_id, ${findings}) SELECT ?, ${findings} FROM findings WHERE analysis_id = ? ORDER BY part, position`).run(
       analysisId,
-      job.originId,
+      job.madeFromId,
     );
     d.prepare(
       `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, analysis_id, kind)

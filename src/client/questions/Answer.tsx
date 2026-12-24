@@ -50,6 +50,12 @@ const channelsOf = (g: FindingGroup): string => {
 export function AnswerCard({ analysis: a, idPrefix = '' }: { analysis: AnalysisView; idPrefix?: string }) {
   const answer: WrittenAnswer = a.answer!;
   if (answer.model === null) {
+    // Verified findings that no model was asked about: they were excluded when it was to be written.
+    if (a.findings > a.unverified) {
+      return (
+        <Card className="p-5 text-[14px] text-ink">There was nothing to write an answer from: every verified finding had been excluded by hand.</Card>
+      );
+    }
     return (
       <Card className="p-5 text-[14px] text-ink">
         The readers found nothing about this question{a.unverified > 0 ? ' that could be checked' : ''}

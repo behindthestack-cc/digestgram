@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AnalysisBody } from '../src/client/questions/AnalysisBody.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
 import { PostBody } from '../src/client/questions/PostDialog.js';
+import { Findings } from '../src/client/questions/Findings.js';
 import { QuestionRows } from '../src/client/questions/QuestionList.js';
 import { columnsShown, hideColumn, moveColumn } from '../src/client/questions/columnView.js';
 import { NO_FILTER, NO_SORT, type FindingFilter, type FindingSort } from '../src/shared/findingFilter.js';
@@ -24,7 +25,7 @@ const analysis = (patch: Partial<AnalysisView> = {}): AnalysisView => ({
   unverified: 1,
   corrected: 0,
   postsWithFindings: 2,
-  origin: null,
+  madeFrom: null,
   excluded: 0,
   excludedSince: 0,
   projectId: 'pro_1',
@@ -134,10 +135,30 @@ describe('the table of findings', () => {
     expect(html(analysis({ answer, excluded: 1, excludedSince: 0 }), [finding()])).not.toContain('Write the answer again');
   });
 
+  it('doesn’t say that nothing was found where every finding was excluded', () => {
+    const answer = { sections: [], groups: [], names: [], model: null, writtenAt: '2026-01-02T10:00:00.000Z', costUsd: 0 };
+    const page = html(analysis({ answer, findings: 2, unverified: 1, excluded: 1 }), [finding({ excluded: true }), finding({ id: 2, number: 2, verified: false })]);
+    expect(page).not.toContain('found nothing');
+    expect(page).toContain('every verified finding had been excluded by hand');
+    expect(html(analysis({ answer, findings: 1, unverified: 1 }), [finding({ verified: false })])).toContain('found nothing about this question that could be checked');
+  });
+
+  it('offers no excluding while a job runs', () => {
+    const page = html(analysis({ status: 'running' }), [finding(), finding({ id: 2, number: 2, excluded: true, excludedReason: 'why not' })], { q: 'wall' });
+    expect(page).toContain('why not');
+    expect(page).not.toMatch(/>Exclude<|>Exclude all|>Take back<|>Change reason</);
+  });
+
+  it('offers nothing in a trial’s table that doesn’t work there', () => {
+    const page = renderToStaticMarkup(<Findings columns={analysis().columns} findings={[finding()]} />);
+    expect(page).toContain('Telegram');
+    expect(page).not.toMatch(/Stored post|>Exclude<|cursor-pointer text-accent/);
+  });
+
   it('says which analysis it was written from, and that one was deleted', () => {
-    const from = html(analysis({ origin: { id: 'ana_0', createdAt: '2026-01-01T10:00:00.000Z', deleted: false } }), [finding()]);
+    const from = html(analysis({ madeFrom: { id: 'ana_0', createdAt: '2026-01-01T10:00:00.000Z', deleted: false } }), [finding()]);
     expect(from).toContain('href="#/analysis/ana_0"');
-    const gone = html(analysis({ origin: { id: 'ana_0', createdAt: null, deleted: true } }), [finding()]);
+    const gone = html(analysis({ madeFrom: { id: 'ana_0', createdAt: null, deleted: true } }), [finding()]);
     expect(gone).toContain('which was deleted');
     expect(gone).not.toContain('href="#/analysis/ana_0"');
   });
@@ -219,7 +240,7 @@ describe('the list of a selection’s questions', () => {
   const summary = (id: string, patch: Record<string, unknown> = {}) => ({ ...analysis({ id }), ...patch });
 
   it('offers two analyses side by side where there are two, and marks an answer written again', () => {
-    const rows = renderToStaticMarkup(<QuestionRows questions={[summary('ana_1'), summary('ana_2', { origin: { id: 'ana_1', createdAt: null, deleted: true } })]} pick />);
+    const rows = renderToStaticMarkup(<QuestionRows questions={[summary('ana_1'), summary('ana_2', { madeFrom: { id: 'ana_1', createdAt: null, deleted: true } })]} pick />);
     expect(count(rows, 'type="checkbox"')).toBe(2);
     expect(rows).toContain('Tick two to see them side by side');
     expect(count(rows, 'findings taken over')).toBe(1);
