@@ -29,6 +29,10 @@ export interface PartResult<Row> {
   rows: Row[];
   /** Why it failed or wasn't reached. */
   error: string | null;
+  /** Its answer didn't fit, also with more room: asked again as it is, it wouldn't fit either. */
+  cutOff?: boolean;
+  /** The model is gone or won't take this request: asked again as it is, it is refused again. */
+  refused?: boolean;
 }
 
 export interface ReadHooks<Row> {
@@ -54,6 +58,9 @@ export const readerRequest = <Row>(task: ReaderTask<Row>, part: ReaderPost[]): O
 /** A key that is refused or an account without credit fails every further request too. */
 const stopsAll = (status: unknown): boolean => status === 401 || status === 402;
 
+/** What OpenRouter says about one model or request. A model that is gone is a 404 or a 400. */
+const refusesRequest = (status: unknown): boolean => [400, 403, 404, 413].includes(status as number);
+
 async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: number, hooks: ReadHooks<Row>) {
   const request = readerRequest(task, part);
   const schema = z.unknown().transform((answer, ctx) => {
@@ -62,7 +69,8 @@ async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: 
     ctx.addIssue({ code: 'custom', message: checked.reason });
     return z.NEVER;
   });
-  const failed = (error: string, stop = false) => ({ state: 'failed' as const, rows: [] as Row[], error, stop });
+  const failed = (error: string, why: { stop?: boolean; cutOff?: boolean; refused?: boolean } = {}) =>
+    ({ state: 'failed' as const, rows: [] as Row[], error, stop: false, ...why });
   try {
     const res = await chatJson(request, schema, {
       repair: repairFor(request.user),
@@ -70,14 +78,14 @@ async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: 
     });
     hooks.charge(res.usage);
     if (res.ok) return { state: 'read' as const, rows: res.data, error: null, stop: false };
-    if (res.cutOff) return failed(tooLong(res.cutOff));
+    if (res.cutOff) return failed(tooLong(res.cutOff), { cutOff: true });
     const why = res.kind === 'schema' ? res.issues.map((i) => i.message).join('; ') : res.message.replace(/\.$/, '');
     return failed(`The reader’s answer couldn’t be read, also after asking again: ${why}.`);
   } catch (err) {
     const paid = paidUsage(err);
     if (paid) hooks.charge(paid);
     const { cutOff, status } = err as Partial<LlmError>;
-    return failed(cutOff ? tooLong(cutOff) : errorMessage(err), stopsAll(status));
+    return failed(cutOff ? tooLong(cutOff) : errorMessage(err), { stop: stopsAll(status), cutOff: Boolean(cutOff), refused: refusesRequest(status) });
   }
 }
 
