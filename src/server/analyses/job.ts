@@ -9,7 +9,7 @@ import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, RunStats, Project } from '../../shared/types.js';
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
-import { UNKNOWN_LENGTH, isRequestedLength, modelLimit } from '../pipeline/digestLimits.js';
+import { UNKNOWN_LENGTH, isRequestedLength } from '../pipeline/digestLimits.js';
 import { rememberDigestLength } from '../projects.js';
 
 export type StartDigestResult = { ok: true; runId: Id } | { ok: false; error: string };
@@ -51,7 +51,7 @@ export function shapeOfSelection(
   selection: { collectionId: Id },
   project: Project,
   length: DigestLength,
-  modelMaxOutput?: number | null,
+  modelMaxOutput?: number,
 ) {
   const snapshot = db.selectionSnapshot(selectionId);
   const collection = db.collectionSnapshot(selection.collectionId);
@@ -71,15 +71,8 @@ export function shapeOfSelection(
   });
 }
 
-/** What the list of models says of the writer, for a digest of this selection that asks for a lot of room. */
-export async function digestModelLimit(selectionId: Id, requested: unknown): Promise<number | null> {
-  if (!isRequestedLength(requested)) return null;
-  const selection = db.selectionRecord(selectionId);
-  const project = selection && db.getProject(selection.projectId);
-  return modelLimit(getConfig(), requested ?? project?.settings.digestLength ?? DEFAULT_LENGTH);
-}
-
-export function startDigestJob(selectionId: Id, requested?: unknown, modelMaxOutput?: number | null): StartDigestResult {
+/** `modelMaxOutput` is the most tokens the writer's model writes, where the list of models says it. */
+export function startDigestJob(selectionId: Id, requested?: unknown, modelMaxOutput?: number): StartDigestResult {
   if (!isRequestedLength(requested)) return { ok: false, error: UNKNOWN_LENGTH };
   const selection = db.selectionRecord(selectionId);
   if (!selection) return { ok: false, error: 'Selection not found.' };

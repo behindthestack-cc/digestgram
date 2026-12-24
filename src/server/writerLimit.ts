@@ -5,7 +5,7 @@ import type { z } from 'zod';
 import { getConfig } from './config.js';
 import { moreTime } from './failureWords.js';
 import type { ChatOptions, NoAnswer } from './llm.js';
-import { timeToFill, tooLongForSetting, type CutOff } from './outputLimit.js';
+import { roomWithin, timeToFill, tooLongForSetting, type CutOff } from './outputLimit.js';
 import { chatJson, UnusableAnswer, type ChatJsonOptions, type ChatJsonResult } from './structuredChat.js';
 import { paidUsage, zeroUsage, type Usage } from './usage.js';
 
@@ -15,8 +15,8 @@ export interface WriterLimitOptions extends ChatJsonOptions {
   /** What to add to the message, such as what isn't lost. */
   after?: string;
   /**
-   * The room of an answer whose length asks for more than `llm.writerMaxTokens` (#112), with the
-   * time that writing it takes. Absent or no more than the setting: as ever.
+   * The room of an answer whose length has one of its own (#112), with the time that writing it
+   * takes. Absent: `llm.writerMaxTokens` and `llm.writerTimeoutMs`.
    */
   maxTokens?: number;
 }
@@ -25,14 +25,14 @@ export interface WriterLimitOptions extends ChatJsonOptions {
 export async function chatJsonWithWriterLimit<S extends z.ZodType>(
   opts: Omit<ChatOptions, 'json' | 'maxTokens' | 'timeoutMs'>,
   schema: S,
-  { who, after, maxTokens: asked, ...options }: WriterLimitOptions,
+  { who, after, maxTokens: ownRoom, ...options }: WriterLimitOptions,
 ): Promise<ChatJsonResult<z.output<S>>> {
   const { writerMaxTokens: setting, writerTimeoutMs } = getConfig().llm;
-  const maxTokens = asked ?? setting;
-  const needed = maxTokens > setting ? timeToFill(maxTokens) : 0;
+  const maxTokens = roomWithin(ownRoom ?? setting, opts.modelMaxOutput);
+  const needed = ownRoom === undefined ? 0 : timeToFill(maxTokens);
   const timeoutMs = Math.max(writerTimeoutMs, needed);
   const unusable = (cutOff: CutOff, usage: Usage) => {
-    const why = tooLongForSetting({ who, cutOff, setting, asked: maxTokens, costUsd: usage.costUsd });
+    const why = tooLongForSetting({ who, cutOff, setting, asked: maxTokens, modelMax: opts.modelMaxOutput, costUsd: usage.costUsd });
     return new UnusableAnswer(after ? `${why} ${after}` : why, usage);
   };
   const res = await chatJson({ ...opts, maxTokens, timeoutMs }, schema, options).catch((err: unknown) => {

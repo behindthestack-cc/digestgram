@@ -9,6 +9,7 @@ import { priceOf, type Price } from '../selections/estimate.js';
 import type { PostRecord } from '../../shared/types.js';
 import { DIGEST_LENGTHS, type DigestLength } from '../../shared/digestLength.js';
 import type { CostRange } from '../../shared/questionForm.js';
+import { moreRoom } from '../outputLimit.js';
 import { selectWriterPosts } from './digestCorpus.js';
 import { digestParts, digestReaderTask } from './digestTask.js';
 import { inputBudget } from './digestLimits.js';
@@ -28,13 +29,17 @@ export async function digestPrices(cfg: AppConfig): Promise<EstimatePrices> {
   return { reader: reader!, writer: writer!, proofread: proofread! };
 }
 
-/** The tokens of a word of the digest, with the JSON around it: from English to Persian and Russian. */
-const TOKENS_PER_WORD = { min: 1.8, max: 3 };
-/** The writer's thinking. A digest of 900 words has taken from a few thousand tokens to more than 16,000. */
+/** The tokens of a word of the digest, with the JSON around it: from English to Persian and Arabic. */
+const TOKENS_PER_WORD = { min: 1.8, max: 3.5 };
+/** The writer's thinking about an answer that it finishes. Measured for 900 words: none to 13,700 tokens. */
 const THINKING = { min: 2_000, max: { short: 10_000, medium: 14_000, long: 30_000 } satisfies Record<DigestLength, number> };
-/** A reader's answer for each post, and its thinking for each part. */
-const POST_TOKENS = { min: 150, max: 250 };
-const PART_THINKING = { min: 500, max: 6_000 };
+/**
+ * A reader's answer for each post, and its thinking for each part of 12,000 characters. Measured with
+ * effort low: 56, 60 and 145 tokens a post for 1,015, 360 and 67 posts, and 210 to 230 a part; with
+ * medium about 900 a part.
+ */
+const POST_TOKENS = { min: 50, max: 150 };
+const PART_THINKING = { min: 200, max: 1_000 };
 /** A token of a mixed text, where there are no posts to count. */
 const TOKENS_PER_CHAR = 0.5;
 
@@ -50,10 +55,10 @@ function writing(cfg: AppConfig, prices: EstimatePrices, length: DigestLength, i
     const text = words * TOKENS_PER_WORD[end];
     const thinking = end === 'min' ? THINKING.min : THINKING.max[length];
     const proofread = cfg.llm.proofread ? cost(prices.proofread!, text, text + thinking / 4) : 0;
-    // At its dearest a short or medium digest is asked for twice: the default writer has spent all
-    // 16,000 tokens of a first try on thinking. A long one has the room for it from the start.
-    const wasted = end === 'max' && DIGEST_LENGTHS[length].room === null ? cost(prices.writer!, input, room) : 0;
-    return wasted + cost(prices.writer!, input, Math.min(wasted ? room * 2 : room, text + thinking)) + proofread;
+    // At its dearest the writer is asked twice: the default one has spent the whole room of a first
+    // try on thinking in three of three digests with effort medium.
+    const wasted = end === 'max' ? cost(prices.writer!, input, room) : 0;
+    return wasted + cost(prices.writer!, input, Math.min(moreRoom(room), text + thinking)) + proofread;
   });
   return { costUsd: ends[0]!, costHighUsd: ends[1]! };
 }
@@ -74,8 +79,7 @@ export function digestCost(
     posts: PostRecord[];
   },
 ): CostRange {
-  const none = { costUsd: 0, costHighUsd: 0 };
-  if (posts.length === 0) return none;
+  if (posts.length === 0) return { costUsd: 0, costHighUsd: 0 };
   const chosen = selectWriterPosts({ posts, channels: [], maxInputChars: inputBudget(cfg, length) });
   const input = chatTokens(JSON.stringify([chosen.full, chosen.gists], null, 1)) + chatTokens(systemPrompt('en', { length, instructions }));
   const written = writing(cfg, prices, length, input, room);

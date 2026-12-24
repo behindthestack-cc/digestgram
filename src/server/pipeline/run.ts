@@ -8,7 +8,7 @@ import { makeCriteriaSelection } from './criteriaSelection.js';
 import { mtprotoTelegram } from './mtprotoTelegram.js';
 import { cancelRun, createRun, openRunLedger } from './runLedger.js';
 import { lookbackHoursSchema, rememberDigestLength, rememberThenRun } from '../projects.js';
-import { UNKNOWN_LENGTH, isRequestedLength, modelLimit } from './digestLimits.js';
+import { UNKNOWN_LENGTH, isRequestedLength, mostOutputOf } from './digestLimits.js';
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import { errorMessage, sleep } from '../util.js';
 import { recorded } from '../snapshot.js';
@@ -121,7 +121,7 @@ async function execute(
       windowEnd: windowEndOf(collectionId),
       jev: recorded(plan.jev.enabled ? plan.jev.model : null),
       length,
-      modelMaxOutput: await modelLimit(cfg, length),
+      modelMaxOutput: await mostOutputOf(cfg.llm.writerModel),
     });
     const digestId = await writeDigestFrom({ runId, collectionId, selectionId, shape, ledger, cancelled: () => ledger.cancelRequested() });
     if (digestId === null) ledger.cancelled();

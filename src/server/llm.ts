@@ -235,6 +235,8 @@ export interface ChatOptions {
    * with more room or less effort.
    */
   oneTry?: boolean;
+  /** The most tokens the model writes, where that is known: asking again with more room stops there. */
+  modelMaxOutput?: number;
 }
 
 /** A `url_citation` annotation of a web-searched answer. */
@@ -382,11 +384,11 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
         body.reasoning = { effort };
         console.warn('[llm] the whole budget went into reasoning; retrying with reasoning.effort=low');
       } else if (maxTokens !== null) {
-        body.max_tokens = moreRoom(maxTokens);
+        body.max_tokens = moreRoom(maxTokens, opts.modelMaxOutput);
         console.warn(`[llm] still cut off; retrying with max_tokens=${body.max_tokens}`);
       }
     } else if (cutOff && maxTokens !== null) {
-      body.max_tokens = moreRoom(maxTokens);
+      body.max_tokens = moreRoom(maxTokens, opts.modelMaxOutput);
       console.warn(`[llm] the answer was cut off; retrying with max_tokens=${body.max_tokens}`);
     }
     await sleep(1500 * attempt);

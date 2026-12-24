@@ -43,7 +43,6 @@ export function ProjectPage({ id }: { id: string }) {
   const [savingBrief, setSavingBrief] = useState(false);
   const [editingBrief, setEditingBrief] = useState(false);
   const [prompts, setPrompts] = useState<ListedPrompt[] | null>(null);
-
   const [digest, setDigest] = useState<DigestPromptView | null>(null);
 
   const walkCost = useWalkTopicCost(id, `${project?.updatedAt}/${runs.length}/${runs[0]?.status}`);
@@ -95,7 +94,9 @@ export function ProjectPage({ id }: { id: string }) {
     if (!project) return;
     setSaving(true);
     try {
-      const res = await api.updateProject(project.id, { settings: { ...project.settings, ...patch } });
+      // The settings are replaced whole, and another tab may have saved instructions since this one loaded.
+      const { project: stored } = await api.project(project.id);
+      const res = await api.updateProject(project.id, { settings: { ...stored.settings, ...patch } });
       setProject(res.project);
     } catch (err) {
       setError((err as Error).message);
@@ -300,7 +301,8 @@ export function ProjectPage({ id }: { id: string }) {
           </div>
         </Card>
         {digest ? (
-          <DigestInstructions key={project.updatedAt} view={digest} saving={saving} onSave={(digestInstructions) => void patchSettings({ digestInstructions })} />
+          // Keyed by the stored text, so that saving another setting keeps what is being typed.
+          <DigestInstructions key={JSON.stringify(digest.own)} view={digest} saving={saving} onSave={(digestInstructions) => void patchSettings({ digestInstructions })} />
         ) : null}
         </>
         }

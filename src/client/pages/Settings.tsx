@@ -1,11 +1,11 @@
-import { DIGEST_LENGTHS } from '../../shared/digestLength';
 import React, { useCallback, useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../App';
-import { Button, Callout, Card, CardHeader, Field, SectionTitle, Select, Spinner , formatNumber } from '../ui';
+import { Button, Callout, Card, CardHeader, Field, SectionTitle, Select, Spinner, formatNumber } from '../ui';
 import { Thresholds } from '../settings/Thresholds';
 import { GLOBAL_EFFORT_OPTIONS, GLOBAL_INFO } from '../settingsCopy';
+import { DIGEST_LENGTHS } from '../../shared/digestLength';
 import type { EffortChoice, GlobalSettings } from '../../shared/types';
 
 type Field_ = 'reasoningEffort' | 'plannerReasoningEffort' | 'readerReasoningEffort' | 'reconcilerReasoningEffort';

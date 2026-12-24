@@ -10,7 +10,7 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';
 import type { Id, LlmVerdict, PostRecord, Project, ReasoningEffort } from '../../shared/types.js';
 import { topicForProject, type BriefFields } from './brief.js';
-import { inputBudget, writerRoom } from './digestLimits.js';
+import { hasOwnRoom, inputBudget, mostOutputOf, writerRoom } from './digestLimits.js';
 import { DIGEST_WRITER_INSTRUCTIONS, ownInstructions } from './digestPrompt.js';
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import {
@@ -73,6 +73,8 @@ export interface DigestShape {
   /** The writer's budget of posts in characters, and the tokens it may answer in. */
   writerMaxInputChars: number;
   writerMaxTokens: number;
+  /** The most tokens the writer's model writes, where the list of models says it. */
+  modelMaxOutput?: number;
   /** The model that judged the posts; null when Jev was off or unknown. */
   jevModel: string | null;
   snapshot: DigestSnapshot;
@@ -89,7 +91,7 @@ export interface ShapeInput {
   jev: Value<string | null>;
   length: DigestLength;
   /** The most tokens the writer's model writes, where the list of models says it. */
-  modelMaxOutput?: number | null;
+  modelMaxOutput?: number;
 }
 
 export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev, length, modelMaxOutput }: ShapeInput): DigestShape {
@@ -164,6 +166,7 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev, len
     writerInstructions,
     writerMaxInputChars,
     writerMaxTokens,
+    modelMaxOutput,
     jevModel: valueOf(jev) ?? null,
     snapshot,
   };
@@ -241,11 +244,10 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
     channels: selected.channels,
     posts: writerPosts,
     gists,
-  });
-  Object.assign(writerInput, {
     length: shape.length,
-    ...(shape.writerInstructions === null ? {} : { instructions: shape.writerInstructions }),
-    ...(shape.writerMaxTokens > cfg.llm.writerMaxTokens ? { maxTokens: shape.writerMaxTokens } : {}),
+    instructions: shape.writerInstructions,
+    maxTokens: hasOwnRoom(shape.length) ? shape.writerMaxTokens : undefined,
+    modelMaxOutput: shape.modelMaxOutput,
   });
   const written = await writeDigest(writerInput).catch((err: unknown) => {
     chargeFailedCall(err);
@@ -272,7 +274,9 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
       const proofread = await proofreadDigest(doc, {
         language: resolveLanguage(writerInput),
         reasoningEffort: shape.effortForCall(),
+        // The room of the length, which its own model may not have.
         maxTokens: writerInput.maxTokens,
+        modelMaxOutput: await mostOutputOf(cfg.llm.proofreadModel || cfg.llm.filterModel),
       });
       doc = proofread.doc;
       ledger.chargeChat(1, proofread.usage);

@@ -4,13 +4,11 @@ import React from 'react';
 import { Callout, Select } from '../ui';
 import { DIGEST_LENGTHS, DIGEST_LENGTH_IDS, lengthWords, type DigestLength, type LengthChoice } from '../../shared/digestLength';
 import type { CostRange } from '../../shared/questionForm';
-import { usdRange } from '../../shared/format';
+import { expectedUsd } from '../questions/EstimateStart';
 
-/** "It costs $0.16 to $0.33", with "about" before a single amount; as a question's costs are said. */
+/** "It costs $0.16 to $0.33" */
 export function costSentence({ costUsd, costHighUsd }: CostRange): string {
-  if (costUsd === null || costHighUsd === null) return 'It costs money';
-  const words = usdRange(costUsd, costHighUsd);
-  return `It costs ${words.startsWith('under') || words.includes(' to ') ? words : `about ${words}`}`;
+  return `It costs ${costUsd === null || costHighUsd === null ? 'money' : expectedUsd(costUsd, costHighUsd)}`;
 }
 
 export function LengthSelect({ value, onChange, className }: { value: DigestLength; onChange: (length: DigestLength) => void; className?: string }) {

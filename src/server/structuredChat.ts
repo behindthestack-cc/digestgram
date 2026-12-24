@@ -144,7 +144,7 @@ export async function chatJson<S extends z.ZodType>(
     const parsed: ParseResult<z.output<S>> = json.ok ? validated(await schema.safeParseAsync(json.data)) : json;
     if (parsed.ok) return { ok: true, data: parsed.data, model: res.model, usage, repaired: repairs > 0, ...search };
     if (res.cutOff) {
-      const maxTokens = moreRoom(res.cutOff.maxTokens);
+      const maxTokens = moreRoom(res.cutOff.maxTokens, opts.modelMaxOutput);
       if (oneTry || gaveMoreRoom || maxTokens === res.cutOff.maxTokens) {
         return { ok: false, kind: 'unparseable', message: tooLong(res.cutOff), model: res.model, usage, cutOff: res.cutOff, text: res.text, ...search };
       }

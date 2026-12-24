@@ -1,5 +1,6 @@
-import type { CostRange } from './questionForm.js';
 // How long a digest is (#112): one table for everything that a length decides.
+
+import type { CostRange } from './questionForm.js';
 
 export type DigestLength = 'short' | 'medium' | 'long';
 

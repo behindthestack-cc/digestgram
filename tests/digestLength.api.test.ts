@@ -148,6 +148,16 @@ describe('a digest’s length', () => {
     const { selectionId } = await selected();
     await write(selectionId, { length: 'long' });
     expect(writerRequest().maxTokens).toBe(60000);
+    expect(writerRequest().timeoutMs).toBe(30 * 60_000);
+  });
+
+  it('keeps its own room where llm.writerMaxTokens is lower, and a medium one takes the setting', async () => {
+    configure([['writerMaxTokens: 16000', 'writerMaxTokens: 8000']]);
+    const { selectionId } = await selected();
+    await write(selectionId, { length: 'long' });
+    expect(writerRequest().maxTokens).toBe(48000);
+    await write(selectionId, { length: 'medium' });
+    expect(writerRequest().maxTokens).toBe(8000);
   });
 
   it('asks a model with a smaller limit of its own for no more, and says so before the start', async () => {
@@ -158,6 +168,74 @@ describe('a digest’s length', () => {
     expect(view.body.choices.find((c) => c.length === 'medium')!.warning).toBeUndefined();
     await write(selectionId, { length: 'long' });
     expect(writerRequest().maxTokens).toBe(20000);
+
+    // Also where the setting is above what the model writes.
+    configure([['writerMaxTokens: 16000', 'writerMaxTokens: 60000']]);
+    for (const length of ['long', 'medium']) {
+      await write(selectionId, { length });
+      expect(writerRequest().maxTokens).toBe(20000);
+    }
+  });
+
+  it('advises a shorter digest only where one fits the model', async () => {
+    const { selectionId } = await selected();
+    const warnings = async (maxOutput: number) => {
+      vi.spyOn(llm, 'listModels').mockResolvedValue(listed(maxOutput));
+      const { body } = await call<DigestPromptView>('GET', `/api/selections/${selectionId}/digest-prompt`);
+      return body.choices.map((c) => c.warning);
+    };
+    expect((await warnings(20000))[2]).toContain('Choose a shorter one or another writer model.');
+    for (const warning of await warnings(8000)) expect(warning).toContain('Choose another writer model.');
+  });
+
+  it('asks for a cut-off answer again within what the model writes, and says so when that is not enough', async () => {
+    vi.spyOn(llm, 'listModels').mockResolvedValue(listed(20000));
+    const { selectionId } = await selected();
+    const fallback = vi.mocked(llm.chat).getMockImplementation()!;
+    vi.mocked(llm.chat).mockImplementation(async (opts) =>
+      opts.model === 'test/writer'
+        ? { model: opts.model, text: '{"title":"Cut', cutOff: { maxTokens: opts.maxTokens ?? null }, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.1 } }
+        : fallback(opts),
+    );
+    try {
+      const rooms = async (length: string) => {
+        const { error } = await write(selectionId, { length });
+        return { error, rooms: requests().filter((o) => o.model === 'test/writer').map((o) => o.maxTokens) };
+      };
+      const medium = await rooms('medium');
+      expect(medium.rooms).toEqual([16000, 20000]);
+      expect(medium.error).toContain('and this model writes at most 20,000');
+      expect(medium.error).not.toContain('Raise llm.writerMaxTokens');
+      expect((await rooms('long')).rooms).toEqual([20000]);
+    } finally {
+      vi.mocked(llm.chat).mockImplementation(fallback);
+    }
+  });
+
+  it('is proofread in its own room, or in all that the proofreader’s model writes', async () => {
+    const { selectionId } = await selected();
+    const proofreading = () => requests().filter((o) => o.model === 'test/filter').at(-1)!;
+    await write(selectionId, { length: 'long' });
+    expect(proofreading().maxTokens).toBe(48000);
+    const { chat, decisions } = listed(500_000);
+    vi.spyOn(llm, 'listModels').mockResolvedValue({ chat: chat.map((m) => (m.id === 'test/filter' ? { ...m, maxOutput: 30000 } : m)), decisions });
+    await write(selectionId, { length: 'long' });
+    expect(proofreading().maxTokens).toBe(30000);
+    expect(writerRequest().maxTokens).toBe(48000);
+  });
+
+  it('is replayed by the scripts as it was asked for, with the instructions of its time', async () => {
+    const { project: p, selectionId } = await selected();
+    await call('PATCH', `/api/projects/${p.id}`, { settings: { ...p.settings, digestInstructions: 'Short entries.' } });
+    const run = await write(selectionId, { length: 'long' });
+    const asked = writerRequest();
+    await call('PATCH', `/api/projects/${p.id}`, { settings: p.settings });
+    const { replayWriterInput } = await import('../src/server/pipeline/replay.js');
+    const { writeDigest } = await import('../src/server/pipeline/writer.js');
+    vi.mocked(llm.chat).mockClear();
+    await writeDigest((await replayWriterInput(run.id)).input);
+    const { system, user, maxTokens, timeoutMs } = asked;
+    expect(writerRequest()).toMatchObject({ system, user, maxTokens, timeoutMs });
   });
 
   it('says what to do when a long digest still doesn’t fit', async () => {
@@ -296,5 +374,33 @@ describe('the cost said before a digest', () => {
     // As measured on a real selection: 16,000 tokens of thinking alone, then 12,704 that held the digest.
     expect(range.costHighUsd).toBeGreaterThanOrEqual(16_000 + 12_704);
     expect(range.costUsd).toBeLessThan(16_000);
+    // A long one too: its first try can go into thinking whole, and is asked again in the same room.
+    const long = writerCost(getConfig(), { reader: free, writer: perToken, proofread: free }, 'long', null, 48_000)!;
+    expect(long.costHighUsd).toBeGreaterThanOrEqual(48_000 + 2_500 * 3);
+  });
+
+  it('holds what the readers of three real digests wrote', async () => {
+    const { digestCost } = await import('../src/server/pipeline/digestEstimate.js');
+    const { getConfig } = await import('../src/server/config.js');
+    const { shapeOfSelection } = await import('../src/server/analyses/job.js');
+    configure();
+    const { project: p, selectionId } = await selected();
+    const shape = shapeOfSelection(selectionId, db.selectionRecord(selectionId)!, p, 'medium');
+    const [post] = db.listPosts(selectionId, { stage: 'jev' });
+    const perToken = { prompt: 0, completion: 1_000_000 };
+    const free = { prompt: 0, completion: 0 };
+    // Posts, characters of each, and the tokens all their readers wrote: real runs with effort low.
+    for (const [posts, chars, wrote] of [[67, 700, 6_200], [360, 1_000, 29_600], [1_015, 775, 74_300]] as const) {
+      const { costUsd, costHighUsd } = digestCost(getConfig(), { reader: perToken, writer: free, proofread: free }, {
+        snapshot: shape.snapshot,
+        length: 'medium',
+        instructions: null,
+        room: 16_000,
+        posts: Array.from({ length: posts }, (_, i) => ({ ...post!, id: i + 1, msgId: i + 1, text: 'word '.repeat(chars / 5) })),
+      });
+      expect(costUsd!).toBeLessThan(wrote);
+      expect(costHighUsd!).toBeGreaterThan(wrote);
+      expect(costHighUsd!).toBeLessThan(wrote * 4);
+    }
   });
 });

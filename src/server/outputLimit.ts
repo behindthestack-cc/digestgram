@@ -13,12 +13,20 @@ export interface CutOff {
 /**
  * The limit to ask with after an answer didn't fit into `limit`: twice as much, up to
  * MOST_OUTPUT_TOKENS, and never less than before. A call without a limit of its own gets
- * MOST_OUTPUT_TOKENS. The same number as `limit` means there is no more room to give.
+ * MOST_OUTPUT_TOKENS. The same number as `limit` means there is no more room to give. `modelMax` is
+ * the most tokens the model writes, where that is known: a request for more would be refused.
  */
-export function moreRoom(limit: number | null): number {
-  if (limit === null) return MOST_OUTPUT_TOKENS;
-  return Math.max(limit, Math.min(limit * 2, MOST_OUTPUT_TOKENS));
+export function moreRoom(limit: number | null, modelMax: number = Infinity): number {
+  if (limit === null) return Math.min(MOST_OUTPUT_TOKENS, modelMax);
+  return Math.max(limit, Math.min(limit * 2, MOST_OUTPUT_TOKENS, modelMax));
 }
+
+/** A first request for this much room or less is sent as it was before the model's limit was looked at (#112). */
+const UNTOUCHED = 16_000;
+
+/** The room of a first request: what is wanted, or all that the model writes where that is known to be less. */
+export const roomWithin = (wanted: number, modelMax: number = Infinity): number =>
+  wanted > UNTOUCHED ? Math.min(wanted, modelMax) : wanted;
 
 /**
  * The time in ms, in whole minutes, that a request with this room may need. In a real run a writer
@@ -44,6 +52,7 @@ export function tooLongForSetting({
   cutOff,
   setting,
   asked = setting,
+  modelMax = Infinity,
   costUsd,
 }: {
   who: string;
@@ -51,9 +60,17 @@ export function tooLongForSetting({
   setting: number;
   /** The room first asked for: more than the setting for a long digest (#112). */
   asked?: number;
+  /** The most tokens the model writes, where that is known. */
+  modelMax?: number;
   costUsd: number;
 }): string {
   const limit = cutOff.maxTokens ?? setting;
+  if (limit >= modelMax) {
+    return (
+      `${who} ${longerThan(cutOff)}, and this model writes at most ${tokens(modelMax)}. Its calls cost ${formatUsd(costUsd)}. ` +
+      'Choose another model in config.yaml and restart Digestgram, or choose a lower model effort, so that less of the room goes into thinking, or a shorter digest.'
+    );
+  }
   const long = asked > setting && limit <= asked;
   const room = long
     ? 'which is the room of a long digest'

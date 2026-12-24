@@ -41,8 +41,10 @@ export interface WriterInput {
   length?: DigestLength;
   /** The project's own instructions; absent for the app's. */
   instructions?: string;
-  /** The tokens of the answer, where the length asks for more than `llm.writerMaxTokens`. */
+  /** The tokens of the answer, where the length has a room of its own. */
   maxTokens?: number;
+  /** The most tokens the model writes, where that is known. */
+  modelMaxOutput?: number;
 }
 
 /** The one place a writer input is built, so a run and a replay give the writer the same input. */
@@ -57,6 +59,11 @@ export function buildWriterInput(args: {
   gists?: WriterGist[];
   /** The brief fields to write with, when they aren't the project's own: a selection has its own criteria. */
   fields?: BriefFields;
+  length?: DigestLength;
+  /** Null for the app's. */
+  instructions?: string | null;
+  maxTokens?: number;
+  modelMaxOutput?: number;
 }): WriterInput {
   const { project, ...rest } = args;
   const fields = args.fields ?? topicForProject(project);
@@ -73,6 +80,10 @@ export function buildWriterInput(args: {
     channels: rest.channels,
     posts: rest.posts,
     ...(rest.gists?.length ? { gists: rest.gists } : {}),
+    ...(rest.length ? { length: rest.length } : {}),
+    ...(rest.instructions == null ? {} : { instructions: rest.instructions }),
+    ...(rest.maxTokens ? { maxTokens: rest.maxTokens } : {}),
+    ...(rest.modelMaxOutput ? { modelMaxOutput: rest.modelMaxOutput } : {}),
   };
 }
 
@@ -405,6 +416,7 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
       user,
       temperature: cfg.llm.temperature,
       reasoningEffort: input.reasoningEffort,
+      ...(input.modelMaxOutput ? { modelMaxOutput: input.modelMaxOutput } : {}),
     },
     DocSchema,
     {

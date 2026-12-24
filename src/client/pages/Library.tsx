@@ -1,4 +1,3 @@
-import { lengthLabel } from '../../shared/digestLength';
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Trash2, ArrowRight } from 'lucide-react';
 import { api } from '../api';
@@ -7,6 +6,7 @@ import { Button, Card, EmptyState, Pill, Spinner, formatDateTime, formatUsd } fr
 import type { DigestSummary } from '../../shared/types';
 import { countWords } from '../../shared/words';
 import { digestDeletionWords } from '../digests/deletionWords';
+import { lengthLabel } from '../../shared/digestLength';
 
 export function LibraryPage() {
   const [digests, setDigests] = useState<DigestSummary[] | null>(null);

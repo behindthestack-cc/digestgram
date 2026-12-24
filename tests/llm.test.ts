@@ -96,6 +96,14 @@ describe('chat', () => {
     warn.mockRestore();
   });
 
+  it('asks for no more than the model writes when it asks again with more room', async () => {
+    const bodies = mockFetch([{ body: emptyBecauseOfReasoning }, { body: goodAnswer }]);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await chat({ model: 'm', user: 'hi', maxTokens: 8000, reasoningEffort: 'low', modelMaxOutput: 10_000 });
+    expect(bodies.map((b) => b.max_tokens)).toEqual([8000, 10_000]);
+    expect(JSON.stringify(bodies)).not.toContain('modelMaxOutput');
+  });
+
   it('grows the budget when the answer itself was cut off', async () => {
     const cutOff = {
       choices: [{ finish_reason: 'length', message: { role: 'assistant', content: '' } }],
