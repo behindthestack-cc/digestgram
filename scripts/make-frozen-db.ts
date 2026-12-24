@@ -63,6 +63,7 @@ fs.writeFileSync(
 
 const db = await import('../src/server/db.js');
 const { renderDigestHtml } = await import('../src/server/pipeline/renderer.js');
+const { patchProject } = await import('../src/server/projects.js');
 
 // ------------------------------------------------------------------ settings and secrets
 
@@ -164,8 +165,19 @@ interface Post {
   date: number;
 }
 
+interface PostOptions {
+  judged?: boolean;
+  filtered?: boolean;
+  perDate?: number;
+  /** The posts were edited since another run read the same messages. */
+  edited?: boolean;
+  /** Jev's answers, given in turn. */
+  answers?: (JevVerdict | null)[];
+}
+
 /** Stores `count` posts over `channelIds`, with dates shared within and across channels. */
-function posts(runId: Id, channelIds: string[], count: number, opts: { judged?: boolean; filtered?: boolean; perDate?: number } = {}): void {
+function posts(runId: Id, channelIds: string[], count: number, opts: PostOptions = {}): void {
+  const answers = opts.answers ?? JEV;
   const perDate = opts.perDate ?? channelIds.length + 2;
   const all: (Post & { n: number })[] = [];
   for (let n = 0; n < count; n++) {
@@ -183,8 +195,8 @@ function posts(runId: Id, channelIds: string[], count: number, opts: { judged?: 
         text:
           p.n % 11 === 0
             ? `Наблюдение ${p.n}: отлив открыл "новую" заводь 🦀\nВторая строка <b>&</b>.`
-            : `Field note ${p.n}: the low tide showed an anemone, a limpet and 'two' small crabs.`,
-        views: 100 + (p.n % 4) * 50,
+            : `Field note ${p.n}: the low tide showed an anemone, a limpet and 'two' small crabs.${opts.edited ? ' Edited: three.' : ''}`,
+        views: 100 + (p.n % 4) * 50 + (opts.edited ? 7 : 0),
         forwards: p.n % 3,
         isForward: p.n % 7 === 0,
         hasMedia: p.n % 5 === 0,
@@ -198,7 +210,7 @@ function posts(runId: Id, channelIds: string[], count: number, opts: { judged?: 
     const verdict = dropped ? 'drop' : 'keep';
     db.setPrefilterVerdict(runId, p.channelTgId, p.msgId, verdict, dropped ? PREFILTER_REASONS[Math.floor(p.n / 3) % PREFILTER_REASONS.length]! : null);
     if (dropped || opts.judged === false) continue;
-    const answer = JEV[p.n % JEV.length];
+    const answer = answers[p.n % answers.length];
     if (!answer) continue;
     db.setJevVerdict(runId, p.channelTgId, p.msgId, answer);
     if (answer.keep && opts.filtered && p.n % 13 !== 0) {
@@ -218,6 +230,14 @@ function events(runId: Id, extra = 0): void {
       message: i < types.length ? `Invented event ${i}: "step" done` : `e${i}`,
       ...(i < types.length && i % 2 === 0 ? { data: { step: i, names: ['a', 'b'] } } : {}),
     });
+  }
+}
+
+/** The events of a run that went through `phases`, with the data that the run ledger gives them. */
+function phaseEvents(runId: Id, phases: RunPhase[]): void {
+  for (const phase of phases) {
+    clock += 1000;
+    db.appendEvent(runId, { type: 'phase', level: 'info', message: `Invented phase ${phase}`, data: { phase } });
   }
 }
 
@@ -395,6 +415,75 @@ for (let i = 0; i < 99; i++) {
 function shuffledIndex(i: number): number {
   return (i * 40) % 99;
 }
+
+// ------------------------------------------------------------------ a project that was changed after some of its runs
+
+at('2025-04-04T08:00:00Z');
+const harbours = project('Harbour walls', { description: 'Who lives on harbour walls', answers: [], keywords: ['harbour'], topicStatement: 'Life on harbour walls', exclusions: ['boat sales'] });
+
+// The filter model gave its verdicts, then the writer failed: verdicts without a digest.
+const writerFailed = run({ projectId: harbours, created: '2025-04-19T09:00:00Z', status: 'failed', phase: 'failed', error: 'The writer model gave no digest.', llmFilterUsed: true, firstRelease: true });
+fullBubble(writerFailed);
+posts(writerFailed, [NAMED, PLAIN], 18, { filtered: true });
+phaseEvents(writerFailed, ['resolve_seeds', 'crawl', 'jev', 'llm_filter', 'write']);
+
+// The walk ended, every post was judged and none was kept.
+const nothingKept = run({ projectId: harbours, created: '2025-04-19T10:00:00Z', status: 'failed', phase: 'failed', error: 'No posts survived filtering.' });
+channel(nothingKept, NAMED, 'invented_seed', 0, 'gated_out', 0.1);
+posts(nothingKept, [NAMED], 7, { answers: [jev(0.1, 0.9, 'off_topic', 'jev_off_topic'), jev(0.8, 0.9, 'promotion', 'jev_promotion')] });
+phaseEvents(nothingKept, ['resolve_seeds', 'crawl', 'jev']);
+
+at('2025-04-20T08:00:00Z');
+const patched = patchProject(harbours, {
+  brief: { description: 'Who lives on harbour walls', topicStatement: 'Mussels on harbour walls', coverage: ['Mussels'], filterRules: ['Drop posts about boats'] },
+  seeds: [{ tgId: PRIVATE, username: 'invented_quay', title: 'Another seed' }],
+  settings: { ...settings, depth: 1, lookbackHours: 24, language: 'de' },
+});
+if (!patched.ok) throw new Error('The project was not changed.');
+
+// Its digest was deleted by v0.3.1, which leaves the run pointing at it and keeps the filter
+// verdicts. It read messages that the first finished run had read too, and they were edited since.
+const digestDeleted = run({ projectId: harbours, created: '2025-04-21T09:00:00Z', status: 'done', phase: 'done', llmFilterUsed: true, lookbackHours: 24 });
+fullBubble(digestDeleted);
+const WITHOUT_ROW = '-1009000042'; // no walk leaves posts of a channel without its row, but a list would show them
+posts(digestDeleted, [PRIVATE, NAMED, PLAIN, WITHOUT_ROW], 40, { filtered: true, edited: true, answers: [...JEV].reverse() });
+const odd = { channelTgId: NAMED, date: unix('2025-04-30T12:00:00Z'), views: 0, forwards: 0, isForward: false, hasMedia: true, links: [] };
+db.insertPosts(digestDeleted, [
+  { ...odd, msgId: 1, text: '' },
+  { ...odd, msgId: 2, text: `A long note. ${'The tide came in. '.repeat(150)}` },
+]);
+db.setPrefilterVerdict(digestDeleted, NAMED, 1, 'drop', 'no_text');
+db.setPrefilterVerdict(digestDeleted, NAMED, 2, 'keep', null);
+// The keys in another order than the code gives them, and a number with every digit.
+db.setJevVerdict(digestDeleted, NAMED, 2, { reason: null, keep: true, kind: 'opinion', signal: 0.6666666666666666, relevance: 0.8734159265358979 });
+db.setLlmVerdict(digestDeleted, NAMED, 2, { importance: 5, topic: 'field notes', gist: 'A long note.', keep: true });
+phaseEvents(digestDeleted, ['resolve_seeds', 'crawl', 'jev', 'llm_filter', 'write', 'proofread', 'render']);
+const deletedDigest = digest({ projectId: harbours, runId: digestDeleted, created: '2025-04-21T09:10:00Z', title: 'Deleted again' });
+db.updateRun(digestDeleted, { digestId: deletedDigest });
+db.deleteDigest(deletedDigest);
+
+// The server stopped in the walk: the last level was read and not judged, its finds are queued.
+const stoppedInWalk = run({ projectId: harbours, created: '2025-04-22T09:00:00Z', status: 'running', phase: 'crawl', lookbackHours: 24 });
+channel(stoppedInWalk, PRIVATE, null, 1, 'fetched', null);
+channel(stoppedInWalk, NAMED, 'invented_seed', 0, 'expanded', 0.8);
+channel(stoppedInWalk, PLAIN, null, 1, 'queued', null);
+db.addEdge(stoppedInWalk, NAMED, PRIVATE);
+db.addEdge(stoppedInWalk, NAMED, PLAIN);
+posts(stoppedInWalk, [NAMED, PRIVATE], 12, { answers: [JEV[0]!, null] });
+phaseEvents(stoppedInWalk, ['resolve_seeds', 'crawl', 'jev', 'crawl']);
+
+// The server stopped after the digest was stored and before the run pointed at it.
+const stoppedAtTheEnd = run({ projectId: harbours, created: '2025-04-23T09:00:00Z', status: 'running', phase: 'render', lookbackHours: 24 });
+channel(stoppedAtTheEnd, NAMED, 'invented_seed', 0, 'fetched', 0.8);
+posts(stoppedAtTheEnd, [NAMED], 6);
+phaseEvents(stoppedAtTheEnd, ['resolve_seeds', 'crawl', 'jev', 'write', 'proofread', 'render']);
+digest({ projectId: harbours, runId: stoppedAtTheEnd, created: '2025-04-23T09:10:00Z', title: 'Stored, but its run does not know' });
+
+// Cancelled before a post was read: channels and nothing else.
+const cancelledEarly = run({ projectId: harbours, created: '2025-04-24T09:00:00Z', status: 'cancelled', phase: 'cancelled', lookbackHours: 24 });
+channel(cancelledEarly, NAMED, 'invented_seed', 0, 'queued', null);
+channel(cancelledEarly, PRIVATE, 'invented_quay', 0, 'queued', null);
+phaseEvents(cancelledEarly, ['resolve_seeds']);
 
 db.deleteProject(gone);
 

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -25,6 +25,8 @@ const freePort = () =>
 /** Node's own warnings differ between Node versions and are not the app's. */
 const nodeWarning = /^\((node:\d+\) \w*Warning|Use `node --trace-warnings).*\n/gm;
 
+let child: ChildProcess | undefined;
+
 /** Starts the server on `data`, stops it once it has said where it runs, and returns what it printed. */
 async function start(data: string): Promise<string> {
   const port = await freePort();
@@ -40,15 +42,16 @@ async function start(data: string): Promise<string> {
   const env: NodeJS.ProcessEnv = { ...process.env, CONFIG_PATH: config, DOTENV_CONFIG_PATH: path.join(data, 'no.env') };
   for (const name of ['TELEGRAM_API_ID', 'TELEGRAM_API_HASH', 'TELEGRAM_PHONE', 'OPENROUTER_API_KEY']) delete env[name];
 
-  const child = spawn(process.execPath, ['--import', 'tsx', 'src/server/main.ts'], { env });
+  const server = spawn(process.execPath, ['--import', 'tsx', 'src/server/main.ts'], { env });
+  child = server;
   let stdout = '';
   let stderr = '';
-  child.stdout.on('data', (chunk) => {
+  server.stdout.on('data', (chunk) => {
     stdout += chunk;
-    if (/^ {2}config {3}: .*\n/m.test(stdout)) child.kill('SIGTERM');
+    if (/^ {2}config {3}: .*\n/m.test(stdout)) server.kill('SIGTERM');
   });
-  child.stderr.on('data', (chunk) => (stderr += chunk));
-  const code = await new Promise((resolve) => child.on('close', resolve));
+  server.stderr.on('data', (chunk) => (stderr += chunk));
+  const code = await new Promise((resolve) => server.on('close', resolve));
   expect(code, stderr).toBe(0);
   return `--- stdout\n${stdout}--- stderr\n${stderr.replace(nodeWarning, '')}`
     .replaceAll(data, '<data>')
@@ -61,7 +64,10 @@ describe('the start of the server', () => {
   beforeEach(() => {
     data = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-start-'));
   });
-  afterEach(() => fs.rmSync(data, { recursive: true, force: true }));
+  afterEach(() => {
+    child?.kill('SIGKILL'); // still there when a start did not print what was waited for
+    fs.rmSync(data, { recursive: true, force: true });
+  });
 
   const recorded = (name: string) => fs.readFileSync(path.join(RECORDED, name), 'utf8');
 

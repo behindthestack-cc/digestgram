@@ -1,6 +1,6 @@
 /**
  * Writes down what the app answers on a database: every route that reads stored data, the
- * replay of every run, and what a run answers once its digest was deleted.
+ * replay of every run, and what is answered once digests and then projects were deleted.
  *
  *   npx tsx scripts/record-answers.ts <database file> <output folder>
  *
@@ -29,22 +29,51 @@ interface Answer {
   status?: number;
   type?: string;
   body?: unknown;
-  /** The url in the same file that was answered identically. */
+  /** The url that was answered identically: in the same file, or in the file named before it. */
   sameAs?: string;
 }
 
-/** The answers of one output file, by url. */
+/**
+ * The answers of one output file, by url. Nothing is written twice: an answer given before is a
+ * `sameAs`, and a post, event, run or digest that a list repeats is its id, which stands for the
+ * last one written in full under that id. So every answer can still be told from the file.
+ */
 class Book {
   private readonly answers: Record<string, Answer> = {};
-  private readonly seen = new Map<string, string>();
+  private readonly seen: Map<string, string>;
+  /** What was last written in full, by list and id. */
+  private readonly written: Map<string, string>;
 
-  constructor(private readonly app: FastifyInstance) {}
+  /** With `before`, the same questions were asked for that file, and this one shows what differs. */
+  constructor(
+    private readonly app: FastifyInstance,
+    private readonly file: string,
+    before?: Book,
+  ) {
+    this.seen = new Map([...(before?.seen ?? [])].map(([text, url]) => [text, `${before!.file}: ${url}`]));
+    this.written = new Map(before?.written);
+  }
 
   add(key: string, answer: Answer): void {
     const text = JSON.stringify(answer);
     const first = this.seen.get(text);
     if (first === undefined) this.seen.set(text, key);
-    this.answers[key] = first === undefined ? answer : { sameAs: first };
+    this.answers[key] = first === undefined ? { ...answer, body: this.shorten(answer.body) } : { sameAs: first };
+  }
+
+  private shorten(body: unknown): unknown {
+    const list = (name: string, items: any[]) =>
+      items.map((item) => {
+        if (item?.id === undefined) return item;
+        const key = `${name} ${item.id}`;
+        const text = JSON.stringify(item);
+        if (this.written.get(key) === text) return item.id;
+        this.written.set(key, text);
+        return item;
+      });
+    if (Array.isArray(body)) return list('events', body);
+    if (body === null || typeof body !== 'object') return body;
+    return Object.fromEntries(Object.entries(body).map(([name, v]) => [name, Array.isArray(v) ? list(name, v) : v]));
   }
 
   /** Asks the app, writes the answer down and returns its body. */
@@ -74,15 +103,17 @@ class Book {
     return events;
   }
 
-  write(file: string): void {
+  write(out: string): void {
+    const file = path.join(out, this.file);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, `${layout(this.answers, 0)}\n`);
   }
 }
 
-/** JSON with one post, channel, run or event to a line. */
+/** JSON with one post, channel, run or event to a line; a list of nothing but their numbers is one line. */
 function layout(value: unknown, depth: number): string {
   if (depth >= 4 || value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value) && value.every((v) => typeof v === 'number')) return JSON.stringify(value);
   const pad = '  '.repeat(depth + 1);
   const end = '  '.repeat(depth);
   const array = Array.isArray(value);
@@ -101,26 +132,27 @@ function tieCuts(posts: { date: number }[]): number[] {
   return cuts.length === 0 ? [] : [...new Set([cuts[0]!, cuts[cuts.length - 1]!])];
 }
 
-async function recordPosts(book: Book, runId: string, channelIds: string[]): Promise<void> {
+async function recordPosts(book: Book, runId: string, listedChannels: string[]): Promise<void> {
   const base = `/api/runs/${runId}/posts`;
   await book.get(base);
-  await book.get(`${base}?stage=unknown`);
+  const all: { date: number; channelTgId: string }[] = (await book.get(`${base}?limit=${EVERYTHING}`)).posts;
   for (const stage of STAGES) {
     await book.get(`${base}?stage=${stage}`);
-    const posts = (await book.get(`${base}?stage=${stage}&limit=${EVERYTHING}`)).posts ?? [];
+    const { posts } = await book.get(`${base}?stage=${stage}&limit=${EVERYTHING}`);
     for (const limit of tieCuts(posts)) await book.get(`${base}?stage=${stage}&limit=${limit}`);
-    if (stage === 'all') {
-      const n = posts.length;
-      for (const limit of ['0', '1', '-1', '', '1.5', 'abc', `${Math.max(n - 1, 0)}`, `${n}`, `${n + 1}`]) {
-        await book.get(`${base}?limit=${limit}`);
-      }
-    }
   }
-  for (const channel of [...channelIds, 'unknown', '']) {
+  // Without posts every other question has the same empty answer.
+  if (all.length === 0) return;
+  await book.get(`${base}?stage=unknown`);
+  const n = all.length;
+  for (const limit of ['0', '1', '-1', '', '1.5', 'abc', `${n - 1}`, `${n}`, `${n + 1}`]) await book.get(`${base}?limit=${limit}`);
+  // A post can name a channel that the run has no row for.
+  const channelIds = new Set([...listedChannels, ...all.map((p) => p.channelTgId)]);
+  for (const channel of [...[...channelIds].sort(), 'unknown', '']) {
     const at = `${base}?channel=${encodeURIComponent(channel)}`;
     await book.get(at);
     for (const stage of STAGES) {
-      const posts = (await book.get(`${at}&stage=${stage}&limit=${EVERYTHING}`)).posts ?? [];
+      const { posts } = await book.get(`${at}&stage=${stage}&limit=${EVERYTHING}`);
       for (const limit of tieCuts(posts)) await book.get(`${at}&stage=${stage}&limit=${limit}`);
     }
   }
@@ -131,11 +163,13 @@ type Replay = typeof import('../src/server/pipeline/replay.js').replayWriterInpu
 async function recordRun(book: Book, runId: string, replay: Replay): Promise<void> {
   const base = `/api/runs/${runId}`;
   await book.get(base);
-  const { channels = [] } = await book.get(`${base}/channels`);
+  const { channels } = await book.get(`${base}/channels`);
   const events = await book.events(`${base}/events`);
-  const middle = events[Math.floor(events.length / 2)]?.id ?? 1;
-  for (const after of [middle, events.at(-1)?.id ?? 1, -1, 'abc']) await book.events(`${base}/events?after=${after}`);
-  await recordPosts(book, runId, channels.map((c: { tgId: string }) => c.tgId).sort());
+  if (events.length > 0) {
+    const middle = events[Math.floor(events.length / 2)].id;
+    for (const after of [middle, events.at(-1).id, -1, 'abc']) await book.events(`${base}/events?after=${after}`);
+  }
+  await recordPosts(book, runId, channels.map((c: { tgId: string }) => c.tgId));
   // Of a running run too: a later start may mark it failed, and only its status should differ then.
   book.add('replay', await replay(runId).then(
     (body) => ({ body }),
@@ -146,7 +180,7 @@ async function recordRun(book: Book, runId: string, replay: Replay): Promise<voi
 const fileName = (id: string) => `${id.replace(/[^\w-]/g, '_')}.json`;
 
 async function recordAll(app: FastifyInstance, replay: Replay, out: string): Promise<void> {
-  const projects = new Book(app);
+  const projects = new Book(app, 'projects.json');
   const { projects: listed } = await projects.get('/api/projects');
   const runIds = new Set<string>();
   const digests = new Map<string, { id: string; runId: string }>();
@@ -157,45 +191,57 @@ async function recordAll(app: FastifyInstance, replay: Replay, out: string): Pro
   await projects.get('/api/projects/unknown');
   await projects.get('/api/settings');
   await projects.get('/api/secrets/mask');
-  projects.write(path.join(out, 'projects.json'));
+  projects.write(out);
 
-  const lists = new Book(app);
+  const lists = new Book(app, 'lists.json');
   const queries = ['', ...listed.map((p: { id: string }) => `?projectId=${p.id}`), '?projectId=', '?projectId=unknown'];
   for (const query of queries) {
     for (const run of (await lists.get(`/api/runs${query}`)).runs) runIds.add(run.id);
     for (const digest of (await lists.get(`/api/digests${query}`)).digests) digests.set(digest.id, digest);
   }
-  lists.write(path.join(out, 'lists.json'));
+  lists.write(out);
 
   for (const id of [...digests.keys(), 'unknown']) {
-    const book = new Book(app);
+    const book = new Book(app, `digests/${fileName(id)}`);
     await book.get(`/api/digests/${id}`);
     await book.get(`/api/digests/${id}/html`);
-    book.write(path.join(out, 'digests', fileName(id)));
+    book.write(out);
   }
 
+  const runs = new Map<string, Book>();
   for (const id of [...runIds, 'unknown']) {
-    const book = new Book(app);
+    const book = new Book(app, `runs/${fileName(id)}`);
     await recordRun(book, id, replay);
-    book.write(path.join(out, 'runs', fileName(id)));
+    book.write(out);
+    runs.set(id, book);
   }
 
-  // Last, because it changes the (copied) database: what a run answers once its digest is gone.
-  const after = path.join(out, 'after-digest-delete');
+  // From here on the (copied) database changes. First: what a run answers once its digest is gone.
   const deleted = [...digests.values()].filter((d) => runIds.has(d.runId));
   for (const { id } of deleted) await app.inject({ method: 'DELETE', url: `/api/digests/${id}` });
-  const gone = new Book(app);
+  const gone = new Book(app, 'after-digest-delete/lists.json');
   for (const { id } of deleted) {
     await gone.get(`/api/digests/${id}`);
     await gone.get(`/api/digests/${id}/html`);
   }
   for (const query of queries) await gone.get(`/api/digests${query}`);
   await gone.get('/api/projects');
-  gone.write(path.join(after, 'lists.json'));
+  gone.write(out);
   for (const { runId } of deleted) {
-    const book = new Book(app);
+    const book = new Book(app, `after-digest-delete/runs/${fileName(runId)}`, runs.get(runId));
     await recordRun(book, runId, replay);
-    book.write(path.join(after, 'runs', fileName(runId)));
+    book.write(out);
+  }
+
+  // Then what is left when one project after the other is deleted, digests without a run included.
+  for (const { id } of listed) {
+    await app.inject({ method: 'DELETE', url: `/api/projects/${id}` });
+    const left = new Book(app, `after-project-delete/${fileName(id)}`);
+    for (const url of ['/api/projects', `/api/projects/${id}`, '/api/runs', '/api/digests']) await left.get(url);
+    for (const { runId } of deleted) {
+      for (const url of ['', '/channels', '/posts?limit=1']) await left.get(`/api/runs/${runId}${url}`);
+    }
+    left.write(out);
   }
 }
 

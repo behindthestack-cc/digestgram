@@ -124,46 +124,7 @@
   "GET /api/runs/run_m9dzjc00ilk07dsz/events?after=28": {
     "status": 200,
     "type": "text/event-stream",
-    "body": [
-      {
-        "id": 29,
-        "ts": 1744448407000,
-        "type": "expand",
-        "level": "error",
-        "message": "Invented event 6: \"step\" done",
-        "data": {"step":6,"names":["a","b"]}
-      },
-      {
-        "id": 30,
-        "ts": 1744448408000,
-        "type": "log",
-        "level": "success",
-        "message": "Invented event 7: \"step\" done"
-      },
-      {
-        "id": 31,
-        "ts": 1744448409000,
-        "type": "cost",
-        "level": "info",
-        "message": "Invented event 8: \"step\" done",
-        "data": {"step":8,"names":["a","b"]}
-      },
-      {
-        "id": 32,
-        "ts": 1744448410000,
-        "type": "done",
-        "level": "warn",
-        "message": "Invented event 9: \"step\" done"
-      },
-      {
-        "id": 33,
-        "ts": 1744448411000,
-        "type": "error",
-        "level": "error",
-        "message": "Invented event 10: \"step\" done",
-        "data": {"step":10,"names":["a","b"]}
-      }
-    ]
+    "body": [29,30,31,32,33]
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/events?after=33": {
     "status": 200,
@@ -208,7 +169,7 @@
       ]
     }
   },
-  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=unknown": {
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=1000000": {
     "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts"
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=all": {
@@ -221,48 +182,75 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": {
-      "posts": [
-        {"id":85,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1002,"date":1746014400,"text":"Field note 2: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1002","prefilter":"drop","prefilterReason":"no_text","jev":null,"llm":null}
-      ]
+      "posts": [85]
     }
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=all&limit=23": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": {
-      "posts": [
-        {"id":85,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1002,"date":1746014400,"text":"Field note 2: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1002","prefilter":"drop","prefilterReason":"no_text","jev":null,"llm":null},
-        {"id":71,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1001,"date":1746014400,"text":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1001","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":72,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1000,"date":1746014400,"text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":100,"forwards":0,"isForward":true,"hasMedia":true,"links":["https://example.org/note/0","https://example.org/\"q\""],"url":"https://t.me/c/7003/1000","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":82,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1003,"date":1746014400,"text":"Field note 3: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1003","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null},
-        {"id":75,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1005,"date":1746010800,"text":"Field note 5: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":2,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/invented_pool/1005","prefilter":"drop","prefilterReason":"link_only","jev":null,"llm":null},
-        {"id":68,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1004,"date":1746010800,"text":"Field note 4: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1004","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null},
-        {"id":81,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1006,"date":1746010800,"text":"Field note 6: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/6","https://example.org/\"q\""],"url":"https://t.me/c/7003/1006","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
-        {"id":87,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1007,"date":1746010800,"text":"Field note 7: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":true,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1007","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
-        {"id":78,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1011,"date":1746007200,"text":"Наблюдение 11: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":250,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1011","prefilter":"drop","prefilterReason":"too_short","jev":null,"llm":null},
-        {"id":89,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1008,"date":1746007200,"text":"Field note 8: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1008","prefilter":"drop","prefilterReason":"emoji_or_punctuation_only","jev":null,"llm":null},
-        {"id":79,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1009,"date":1746007200,"text":"Field note 9: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1009","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":88,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1010,"date":1746007200,"text":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":1,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/c/7003/1010","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":70,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1014,"date":1746003600,"text":"Field note 14: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":2,"isForward":true,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1014","prefilter":"drop","prefilterReason":"language","jev":null,"llm":null},
-        {"id":67,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1013,"date":1746003600,"text":"Field note 13: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1013","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null},
-        {"id":77,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1015,"date":1746003600,"text":"Field note 15: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":0,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/invented_pool/1015","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
-        {"id":84,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1012,"date":1746003600,"text":"Field note 12: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/12","https://example.org/\"q\""],"url":"https://t.me/c/7003/1012","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null},
-        {"id":69,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1017,"date":1746000000,"text":"Field note 17: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1017","prefilter":"drop","prefilterReason":"forward","jev":null,"llm":null},
-        {"id":73,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1016,"date":1746000000,"text":"Field note 16: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1016","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
-        {"id":76,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1018,"date":1746000000,"text":"Field note 18: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/18","https://example.org/\"q\""],"url":"https://t.me/c/7003/1018","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":80,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1019,"date":1746000000,"text":"Field note 19: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1019","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":74,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1020,"date":1745996400,"text":"Field note 20: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":2,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/c/7003/1020","prefilter":"drop","prefilterReason":"low_views","jev":null,"llm":null},
-        {"id":86,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1023,"date":1745996400,"text":"Field note 23: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1023","prefilter":"drop","prefilterReason":"ad_pattern","jev":null,"llm":null},
-        {"id":66,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1022,"date":1745996400,"text":"Наблюдение 22: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":200,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1022","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null}
-      ]
+      "posts": [85,71,72,82,75,68,81,87,78,89,79,88,70,67,77,84,69,73,76,80,74,86,66]
     }
   },
-  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=0": {
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [71,72,82,68,81,87,79,88,67,77,84,73,76,80,66,83]
+    }
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=1": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [71]
+    }
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=15": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [71,72,82,68,81,87,79,88,67,77,84,73,76,80,66]
+    }
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [71,72,79,88,76,80]
+    }
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev&limit=1": {
+    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev&limit=5": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [71,72,79,88,76]
+    }
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": {
       "posts": []
     }
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=unknown": {
+    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts"
+  },
+  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=0": {
+    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=1": {
     "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=all&limit=1"
@@ -271,7 +259,7 @@
     "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts"
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=": {
-    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=0"
+    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=1.5": {
     "status": 500,
@@ -292,122 +280,11 @@
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=25": {
     "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts"
   },
-  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": {
-      "posts": [
-        {"id":71,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1001,"date":1746014400,"text":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1001","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":72,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1000,"date":1746014400,"text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":100,"forwards":0,"isForward":true,"hasMedia":true,"links":["https://example.org/note/0","https://example.org/\"q\""],"url":"https://t.me/c/7003/1000","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":82,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1003,"date":1746014400,"text":"Field note 3: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1003","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null},
-        {"id":68,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1004,"date":1746010800,"text":"Field note 4: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1004","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null},
-        {"id":81,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1006,"date":1746010800,"text":"Field note 6: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/6","https://example.org/\"q\""],"url":"https://t.me/c/7003/1006","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
-        {"id":87,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1007,"date":1746010800,"text":"Field note 7: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":true,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1007","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
-        {"id":79,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1009,"date":1746007200,"text":"Field note 9: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1009","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":88,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1010,"date":1746007200,"text":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":1,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/c/7003/1010","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":67,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1013,"date":1746003600,"text":"Field note 13: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1013","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null},
-        {"id":77,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1015,"date":1746003600,"text":"Field note 15: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":0,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/invented_pool/1015","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
-        {"id":84,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1012,"date":1746003600,"text":"Field note 12: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/12","https://example.org/\"q\""],"url":"https://t.me/c/7003/1012","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null},
-        {"id":73,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1016,"date":1746000000,"text":"Field note 16: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1016","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
-        {"id":76,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1018,"date":1746000000,"text":"Field note 18: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/18","https://example.org/\"q\""],"url":"https://t.me/c/7003/1018","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":80,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1019,"date":1746000000,"text":"Field note 19: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1019","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":66,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1022,"date":1745996400,"text":"Наблюдение 22: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":200,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1022","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null},
-        {"id":83,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1021,"date":1745996400,"text":"Field note 21: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":0,"isForward":true,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1021","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null}
-      ]
-    }
-  },
-  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter"
-  },
-  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=1": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": {
-      "posts": [
-        {"id":71,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1001,"date":1746014400,"text":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1001","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null}
-      ]
-    }
-  },
-  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=15": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": {
-      "posts": [
-        {"id":71,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1001,"date":1746014400,"text":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1001","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":72,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1000,"date":1746014400,"text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":100,"forwards":0,"isForward":true,"hasMedia":true,"links":["https://example.org/note/0","https://example.org/\"q\""],"url":"https://t.me/c/7003/1000","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":82,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1003,"date":1746014400,"text":"Field note 3: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1003","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null},
-        {"id":68,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1004,"date":1746010800,"text":"Field note 4: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1004","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null},
-        {"id":81,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1006,"date":1746010800,"text":"Field note 6: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/6","https://example.org/\"q\""],"url":"https://t.me/c/7003/1006","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
-        {"id":87,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1007,"date":1746010800,"text":"Field note 7: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":true,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1007","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
-        {"id":79,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1009,"date":1746007200,"text":"Field note 9: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1009","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":88,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1010,"date":1746007200,"text":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":1,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/c/7003/1010","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":67,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1013,"date":1746003600,"text":"Field note 13: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1013","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null},
-        {"id":77,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1015,"date":1746003600,"text":"Field note 15: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":0,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/invented_pool/1015","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
-        {"id":84,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1012,"date":1746003600,"text":"Field note 12: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/12","https://example.org/\"q\""],"url":"https://t.me/c/7003/1012","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null},
-        {"id":73,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1016,"date":1746000000,"text":"Field note 16: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1016","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
-        {"id":76,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1018,"date":1746000000,"text":"Field note 18: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/18","https://example.org/\"q\""],"url":"https://t.me/c/7003/1018","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":80,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1019,"date":1746000000,"text":"Field note 19: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1019","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":66,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1022,"date":1745996400,"text":"Наблюдение 22: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":200,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1022","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null}
-      ]
-    }
-  },
-  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": {
-      "posts": [
-        {"id":71,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1001,"date":1746014400,"text":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1001","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":72,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1000,"date":1746014400,"text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":100,"forwards":0,"isForward":true,"hasMedia":true,"links":["https://example.org/note/0","https://example.org/\"q\""],"url":"https://t.me/c/7003/1000","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":79,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1009,"date":1746007200,"text":"Field note 9: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1009","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":88,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1010,"date":1746007200,"text":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":1,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/c/7003/1010","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":76,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1018,"date":1746000000,"text":"Field note 18: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/18","https://example.org/\"q\""],"url":"https://t.me/c/7003/1018","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":80,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1019,"date":1746000000,"text":"Field note 19: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1019","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null}
-      ]
-    }
-  },
-  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev"
-  },
-  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev&limit=1": {
-    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=prefilter&limit=1"
-  },
-  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev&limit=5": {
-    "status": 200,
-    "type": "application/json; charset=utf-8",
-    "body": {
-      "posts": [
-        {"id":71,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1001,"date":1746014400,"text":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1001","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":72,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1000,"date":1746014400,"text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":100,"forwards":0,"isForward":true,"hasMedia":true,"links":["https://example.org/note/0","https://example.org/\"q\""],"url":"https://t.me/c/7003/1000","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":79,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1009,"date":1746007200,"text":"Field note 9: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1009","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":88,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1010,"date":1746007200,"text":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":1,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/c/7003/1010","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":76,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1018,"date":1746000000,"text":"Field note 18: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/18","https://example.org/\"q\""],"url":"https://t.me/c/7003/1018","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null}
-      ]
-    }
-  },
-  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm": {
-    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=0"
-  },
-  "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=0"
-  },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": {
-      "posts": [
-        {"id":71,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1001,"date":1746014400,"text":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1001","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":82,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1003,"date":1746014400,"text":"Field note 3: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1003","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null},
-        {"id":75,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1005,"date":1746010800,"text":"Field note 5: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":2,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/invented_pool/1005","prefilter":"drop","prefilterReason":"link_only","jev":null,"llm":null},
-        {"id":87,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1007,"date":1746010800,"text":"Field note 7: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":true,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1007","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
-        {"id":79,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1009,"date":1746007200,"text":"Field note 9: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1009","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":78,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1011,"date":1746007200,"text":"Наблюдение 11: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":250,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1011","prefilter":"drop","prefilterReason":"too_short","jev":null,"llm":null},
-        {"id":67,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1013,"date":1746003600,"text":"Field note 13: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1013","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null},
-        {"id":77,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1015,"date":1746003600,"text":"Field note 15: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":0,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/invented_pool/1015","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
-        {"id":69,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1017,"date":1746000000,"text":"Field note 17: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1017","prefilter":"drop","prefilterReason":"forward","jev":null,"llm":null},
-        {"id":80,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1019,"date":1746000000,"text":"Field note 19: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1019","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":83,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1021,"date":1745996400,"text":"Field note 21: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":0,"isForward":true,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1021","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null},
-        {"id":86,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1023,"date":1745996400,"text":"Field note 23: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1023","prefilter":"drop","prefilterReason":"ad_pattern","jev":null,"llm":null}
-      ]
+      "posts": [71,82,75,87,79,78,67,77,69,80,83,86]
     }
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=all&limit=1000000": {
@@ -420,35 +297,14 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": {
-      "posts": [
-        {"id":71,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1001,"date":1746014400,"text":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1001","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":82,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1003,"date":1746014400,"text":"Field note 3: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1003","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null},
-        {"id":75,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1005,"date":1746010800,"text":"Field note 5: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":2,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/invented_pool/1005","prefilter":"drop","prefilterReason":"link_only","jev":null,"llm":null},
-        {"id":87,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1007,"date":1746010800,"text":"Field note 7: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":true,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1007","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
-        {"id":79,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1009,"date":1746007200,"text":"Field note 9: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1009","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":78,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1011,"date":1746007200,"text":"Наблюдение 11: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":250,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1011","prefilter":"drop","prefilterReason":"too_short","jev":null,"llm":null},
-        {"id":67,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1013,"date":1746003600,"text":"Field note 13: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1013","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null},
-        {"id":77,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1015,"date":1746003600,"text":"Field note 15: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":0,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/invented_pool/1015","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
-        {"id":69,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1017,"date":1746000000,"text":"Field note 17: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1017","prefilter":"drop","prefilterReason":"forward","jev":null,"llm":null},
-        {"id":80,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1019,"date":1746000000,"text":"Field note 19: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1019","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":83,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1021,"date":1745996400,"text":"Field note 21: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":0,"isForward":true,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1021","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null}
-      ]
+      "posts": [71,82,75,87,79,78,67,77,69,80,83]
     }
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=prefilter&limit=1000000": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": {
-      "posts": [
-        {"id":71,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1001,"date":1746014400,"text":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1001","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":82,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1003,"date":1746014400,"text":"Field note 3: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1003","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null},
-        {"id":87,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1007,"date":1746010800,"text":"Field note 7: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":true,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1007","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
-        {"id":79,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1009,"date":1746007200,"text":"Field note 9: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1009","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":67,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1013,"date":1746003600,"text":"Field note 13: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1013","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null},
-        {"id":77,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1015,"date":1746003600,"text":"Field note 15: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":0,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/invented_pool/1015","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
-        {"id":80,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1019,"date":1746000000,"text":"Field note 19: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1019","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":83,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1021,"date":1745996400,"text":"Field note 21: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":0,"isForward":true,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1021","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null}
-      ]
+      "posts": [71,82,87,79,67,77,80,83]
     }
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=prefilter&limit=1": {
@@ -458,47 +314,24 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": {
-      "posts": [
-        {"id":71,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1001,"date":1746014400,"text":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1001","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":82,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1003,"date":1746014400,"text":"Field note 3: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1003","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null},
-        {"id":87,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1007,"date":1746010800,"text":"Field note 7: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":true,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1007","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
-        {"id":79,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1009,"date":1746007200,"text":"Field note 9: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1009","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":67,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1013,"date":1746003600,"text":"Field note 13: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1013","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null}
-      ]
+      "posts": [71,82,87,79,67]
     }
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=jev&limit=1000000": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": {
-      "posts": [
-        {"id":71,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1001,"date":1746014400,"text":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1001","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":79,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1009,"date":1746007200,"text":"Field note 9: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1009","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":80,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_pool","msgId":1019,"date":1746000000,"text":"Field note 19: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_pool/1019","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null}
-      ]
+      "posts": [71,79,80]
     }
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=-1009000001&stage=llm&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=0"
+    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": {
-      "posts": [
-        {"id":72,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1000,"date":1746014400,"text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":100,"forwards":0,"isForward":true,"hasMedia":true,"links":["https://example.org/note/0","https://example.org/\"q\""],"url":"https://t.me/c/7003/1000","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":85,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1002,"date":1746014400,"text":"Field note 2: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1002","prefilter":"drop","prefilterReason":"no_text","jev":null,"llm":null},
-        {"id":68,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1004,"date":1746010800,"text":"Field note 4: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1004","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null},
-        {"id":81,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1006,"date":1746010800,"text":"Field note 6: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/6","https://example.org/\"q\""],"url":"https://t.me/c/7003/1006","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
-        {"id":89,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1008,"date":1746007200,"text":"Field note 8: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1008","prefilter":"drop","prefilterReason":"emoji_or_punctuation_only","jev":null,"llm":null},
-        {"id":88,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1010,"date":1746007200,"text":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":1,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/c/7003/1010","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":84,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1012,"date":1746003600,"text":"Field note 12: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/12","https://example.org/\"q\""],"url":"https://t.me/c/7003/1012","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null},
-        {"id":70,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1014,"date":1746003600,"text":"Field note 14: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":2,"isForward":true,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1014","prefilter":"drop","prefilterReason":"language","jev":null,"llm":null},
-        {"id":73,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1016,"date":1746000000,"text":"Field note 16: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1016","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
-        {"id":76,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1018,"date":1746000000,"text":"Field note 18: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/18","https://example.org/\"q\""],"url":"https://t.me/c/7003/1018","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":74,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1020,"date":1745996400,"text":"Field note 20: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":2,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/c/7003/1020","prefilter":"drop","prefilterReason":"low_views","jev":null,"llm":null},
-        {"id":66,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1022,"date":1745996400,"text":"Наблюдение 22: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":200,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1022","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null}
-      ]
+      "posts": [72,85,68,81,89,88,84,70,73,76,74,66]
     }
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=all&limit=1000000": {
@@ -508,98 +341,61 @@
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": {
-      "posts": [
-        {"id":72,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1000,"date":1746014400,"text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":100,"forwards":0,"isForward":true,"hasMedia":true,"links":["https://example.org/note/0","https://example.org/\"q\""],"url":"https://t.me/c/7003/1000","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null}
-      ]
+      "posts": [72]
     }
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=all&limit=11": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": {
-      "posts": [
-        {"id":72,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1000,"date":1746014400,"text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":100,"forwards":0,"isForward":true,"hasMedia":true,"links":["https://example.org/note/0","https://example.org/\"q\""],"url":"https://t.me/c/7003/1000","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":85,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1002,"date":1746014400,"text":"Field note 2: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1002","prefilter":"drop","prefilterReason":"no_text","jev":null,"llm":null},
-        {"id":68,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1004,"date":1746010800,"text":"Field note 4: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1004","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null},
-        {"id":81,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1006,"date":1746010800,"text":"Field note 6: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/6","https://example.org/\"q\""],"url":"https://t.me/c/7003/1006","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
-        {"id":89,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1008,"date":1746007200,"text":"Field note 8: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1008","prefilter":"drop","prefilterReason":"emoji_or_punctuation_only","jev":null,"llm":null},
-        {"id":88,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1010,"date":1746007200,"text":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":1,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/c/7003/1010","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":84,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1012,"date":1746003600,"text":"Field note 12: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/12","https://example.org/\"q\""],"url":"https://t.me/c/7003/1012","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null},
-        {"id":70,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1014,"date":1746003600,"text":"Field note 14: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":2,"isForward":true,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1014","prefilter":"drop","prefilterReason":"language","jev":null,"llm":null},
-        {"id":73,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1016,"date":1746000000,"text":"Field note 16: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1016","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
-        {"id":76,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1018,"date":1746000000,"text":"Field note 18: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/18","https://example.org/\"q\""],"url":"https://t.me/c/7003/1018","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":74,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1020,"date":1745996400,"text":"Field note 20: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":2,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/c/7003/1020","prefilter":"drop","prefilterReason":"low_views","jev":null,"llm":null}
-      ]
+      "posts": [72,85,68,81,89,88,84,70,73,76,74]
     }
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=prefilter&limit=1000000": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": {
-      "posts": [
-        {"id":72,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1000,"date":1746014400,"text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":100,"forwards":0,"isForward":true,"hasMedia":true,"links":["https://example.org/note/0","https://example.org/\"q\""],"url":"https://t.me/c/7003/1000","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":68,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1004,"date":1746010800,"text":"Field note 4: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1004","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null},
-        {"id":81,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1006,"date":1746010800,"text":"Field note 6: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/6","https://example.org/\"q\""],"url":"https://t.me/c/7003/1006","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
-        {"id":88,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1010,"date":1746007200,"text":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":1,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/c/7003/1010","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":84,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1012,"date":1746003600,"text":"Field note 12: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/12","https://example.org/\"q\""],"url":"https://t.me/c/7003/1012","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null},
-        {"id":73,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1016,"date":1746000000,"text":"Field note 16: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1016","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
-        {"id":76,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1018,"date":1746000000,"text":"Field note 18: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/18","https://example.org/\"q\""],"url":"https://t.me/c/7003/1018","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":66,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1022,"date":1745996400,"text":"Наблюдение 22: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":200,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1022","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null}
-      ]
+      "posts": [72,68,81,88,84,73,76,66]
     }
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=prefilter&limit=2": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": {
-      "posts": [
-        {"id":72,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1000,"date":1746014400,"text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":100,"forwards":0,"isForward":true,"hasMedia":true,"links":["https://example.org/note/0","https://example.org/\"q\""],"url":"https://t.me/c/7003/1000","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":68,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1004,"date":1746010800,"text":"Field note 4: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1004","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null}
-      ]
+      "posts": [72,68]
     }
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=prefilter&limit=6": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": {
-      "posts": [
-        {"id":72,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1000,"date":1746014400,"text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":100,"forwards":0,"isForward":true,"hasMedia":true,"links":["https://example.org/note/0","https://example.org/\"q\""],"url":"https://t.me/c/7003/1000","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":68,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1004,"date":1746010800,"text":"Field note 4: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1004","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.8,"signal":0.7,"kind":"advert","keep":false,"reason":"jev_advert"},"llm":null},
-        {"id":81,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1006,"date":1746010800,"text":"Field note 6: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/6","https://example.org/\"q\""],"url":"https://t.me/c/7003/1006","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
-        {"id":88,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1010,"date":1746007200,"text":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":1,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/c/7003/1010","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":84,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1012,"date":1746003600,"text":"Field note 12: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/12","https://example.org/\"q\""],"url":"https://t.me/c/7003/1012","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.1,"kind":"news","keep":false,"reason":"jev_low_signal"},"llm":null},
-        {"id":73,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1016,"date":1746000000,"text":"Field note 16: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/7003/1016","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null}
-      ]
+      "posts": [72,68,81,88,84,73]
     }
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=jev&limit=1000000": {
     "status": 200,
     "type": "application/json; charset=utf-8",
     "body": {
-      "posts": [
-        {"id":72,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1000,"date":1746014400,"text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":100,"forwards":0,"isForward":true,"hasMedia":true,"links":["https://example.org/note/0","https://example.org/\"q\""],"url":"https://t.me/c/7003/1000","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
-        {"id":88,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1010,"date":1746007200,"text":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":1,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/c/7003/1010","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"analysis","keep":true,"reason":null},"llm":null},
-        {"id":76,"channelTgId":"7003","channelTitle":"Invented channel 003","channelUsername":null,"msgId":1018,"date":1746000000,"text":"Field note 18: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/18","https://example.org/\"q\""],"url":"https://t.me/c/7003/1018","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null}
-      ]
+      "posts": [72,88,76]
     }
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=7003&stage=llm&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=0"
+    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=unknown": {
-    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=0"
+    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=unknown&stage=all&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=0"
+    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=unknown&stage=prefilter&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=0"
+    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=unknown&stage=jev&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=0"
+    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=unknown&stage=llm&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=0"
+    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=": {
     "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts"
@@ -632,7 +428,7 @@
     "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=jev&limit=5"
   },
   "GET /api/runs/run_m9dzjc00ilk07dsz/posts?channel=&stage=llm&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?limit=0"
+    "sameAs": "GET /api/runs/run_m9dzjc00ilk07dsz/posts?stage=llm"
   },
   "replay": {
     "body": {

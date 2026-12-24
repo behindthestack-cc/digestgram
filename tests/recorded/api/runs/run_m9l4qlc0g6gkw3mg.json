@@ -118,46 +118,7 @@
   "GET /api/runs/run_m9l4qlc0g6gkw3mg/events?after=2078": {
     "status": 200,
     "type": "text/event-stream",
-    "body": [
-      {
-        "id": 2079,
-        "ts": 1744880407000,
-        "type": "expand",
-        "level": "error",
-        "message": "Invented event 6: \"step\" done",
-        "data": {"step":6,"names":["a","b"]}
-      },
-      {
-        "id": 2080,
-        "ts": 1744880408000,
-        "type": "log",
-        "level": "success",
-        "message": "Invented event 7: \"step\" done"
-      },
-      {
-        "id": 2081,
-        "ts": 1744880409000,
-        "type": "cost",
-        "level": "info",
-        "message": "Invented event 8: \"step\" done",
-        "data": {"step":8,"names":["a","b"]}
-      },
-      {
-        "id": 2082,
-        "ts": 1744880410000,
-        "type": "done",
-        "level": "warn",
-        "message": "Invented event 9: \"step\" done"
-      },
-      {
-        "id": 2083,
-        "ts": 1744880411000,
-        "type": "error",
-        "level": "error",
-        "message": "Invented event 10: \"step\" done",
-        "data": {"step":10,"names":["a","b"]}
-      }
-    ]
+    "body": [2079,2080,2081,2082,2083]
   },
   "GET /api/runs/run_m9l4qlc0g6gkw3mg/events?after=2083": {
     "status": 200,
@@ -177,7 +138,7 @@
       "posts": []
     }
   },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?stage=unknown": {
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?limit=1000000": {
     "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
   },
   "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?stage=all": {
@@ -185,28 +146,6 @@
   },
   "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?stage=all&limit=1000000": {
     "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?limit=0": {
-    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?limit=1": {
-    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?limit=-1": {
-    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?limit=": {
-    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?limit=1.5": {
-    "status": 500,
-    "type": "application/json; charset=utf-8",
-    "body": {
-      "error": "datatype mismatch"
-    }
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?limit=abc": {
-    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?limit=1.5"
   },
   "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?stage=prefilter": {
     "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
@@ -224,36 +163,6 @@
     "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
   },
   "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?stage=llm&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=unknown": {
-    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=unknown&stage=all&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=unknown&stage=prefilter&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=unknown&stage=jev&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=unknown&stage=llm&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=": {
-    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=&stage=all&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=&stage=prefilter&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=&stage=jev&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
-  },
-  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=&stage=llm&limit=1000000": {
     "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
   },
   "replay": {

@@ -31,15 +31,6 @@
     "type": "text/event-stream",
     "body": []
   },
-  "GET /api/runs/run_m93gg7pc7r09xfut/events?after=1": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/events"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/events?after=-1": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/events"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/events?after=abc": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/events"
-  },
   "GET /api/runs/run_m93gg7pc7r09xfut/posts": {
     "status": 200,
     "type": "application/json; charset=utf-8",
@@ -47,7 +38,7 @@
       "posts": []
     }
   },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?stage=unknown": {
+  "GET /api/runs/run_m93gg7pc7r09xfut/posts?limit=1000000": {
     "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
   },
   "GET /api/runs/run_m93gg7pc7r09xfut/posts?stage=all": {
@@ -55,28 +46,6 @@
   },
   "GET /api/runs/run_m93gg7pc7r09xfut/posts?stage=all&limit=1000000": {
     "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?limit=0": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?limit=1": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?limit=-1": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?limit=": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?limit=1.5": {
-    "status": 500,
-    "type": "application/json; charset=utf-8",
-    "body": {
-      "error": "datatype mismatch"
-    }
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?limit=abc": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts?limit=1.5"
   },
   "GET /api/runs/run_m93gg7pc7r09xfut/posts?stage=prefilter": {
     "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
@@ -94,36 +63,6 @@
     "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
   },
   "GET /api/runs/run_m93gg7pc7r09xfut/posts?stage=llm&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?channel=unknown": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?channel=unknown&stage=all&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?channel=unknown&stage=prefilter&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?channel=unknown&stage=jev&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?channel=unknown&stage=llm&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?channel=": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?channel=&stage=all&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?channel=&stage=prefilter&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?channel=&stage=jev&limit=1000000": {
-    "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
-  },
-  "GET /api/runs/run_m93gg7pc7r09xfut/posts?channel=&stage=llm&limit=1000000": {
     "sameAs": "GET /api/runs/run_m93gg7pc7r09xfut/posts"
   },
   "replay": {
