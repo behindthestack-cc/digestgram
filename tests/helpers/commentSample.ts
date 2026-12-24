@@ -1,7 +1,7 @@
 /**
  * An invented sample of the form of the measurement of comments (#124): 3 posts, then comments, half
  * Russian under one post and half Persian under two. The marks in brackets are what the fake models
- * answer by (tests/helpers/fakeGateway.ts). Every text holds its number, so no two are the same.
+ * answer by (tests/helpers/fakeGateway.ts). Every text with words holds its number, so no two of those are the same.
  */
 import type { ChatReply, ChatRequest } from './fakeGateway.js';
 import { stanceIn } from './fakeGateway.js';
@@ -33,7 +33,7 @@ export function comments(perLanguage = 30): SampleComment[] {
       const pool = lang === 'ru' ? RU : FA;
       // Every third one answers the comment two before it, which is under the same post.
       const answers = i % 3 === 2 && !(lang === 'fa' && Math.abs(i - perLanguage / 2) < 2) ? n - 2 : null;
-      return { lang, n, post, answers, date: `2030-01-04T10:${String(i).padStart(2, '0')}`, reactions: i % 4, text: `${pool[i % pool.length]} ${n}` };
+      return { lang, n, post, answers, date: `2030-01-04T10:${String(i).padStart(2, '0')}`, reactions: i % 4, text: /\p{L}/u.test(pool[i % pool.length]!) ? `${pool[i % pool.length]} ${n}` : pool[i % pool.length]! };
     });
   return [...of('ru', 1), ...of('fa', perLanguage + 1)];
 }

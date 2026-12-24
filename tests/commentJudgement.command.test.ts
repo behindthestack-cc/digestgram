@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { COMMENTS_WORDING } from '../src/server/comments/question.js';
 import { run } from '../scripts/commentJudgement/command.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
 import { comments, POSTS, sampleFile, strongModel } from './helpers/commentSample.js';
@@ -53,10 +54,14 @@ describe('the measurement of comments', () => {
     expect(Math.max(...strongComments())).toBeLessThanOrEqual(10);
     expect(strongComments().reduce((a, b) => a + b, 0)).toBe(60);
     // The same choices, and no reason asked for.
-    expect(gateway.chatted[0]!.system).toContain('It both supports and opposes the post.');
-    expect(gateway.chatted[0]!.system).toContain('Sharp criticism alone is not hostile.');
+    // Every word of every question the app asks Jev stands in what the strong model got.
+    const words = gateway.chatted.map((r) => r.system).join('\n');
+    for (const q of Object.values(gateway.asked[0]!.questions) as { criteria: Record<string, string> }[]) {
+      for (const criterion of Object.values(q.criteria)) expect(words).toContain(criterion);
+    }
+    expect(words).toContain('read the two together');
     const stored = t.stored();
-    expect(stored.wording).toBe(1);
+    expect(stored.wording).toBe(COMMENTS_WORDING);
     expect(Object.keys(stored.jev)).toHaveLength(60);
     expect(Object.keys(stored.judge)).toHaveLength(60);
     expect(stored.comments[0]).toEqual({ n: 1, post: 1, lang: 'ru', features: { length: expect.any(String), answersComment: false, emojiOnly: false, question: false }, hasText: true, postHasText: true });
@@ -66,7 +71,10 @@ describe('the measurement of comments', () => {
     expect(check).toContain('must be deleted');
     expect(check).toContain(comments()[0]!.text);
     // "[mixed]" is where the two differ: those come first.
-    expect(check.indexOf('[mixed]')).toBeLessThan(check.indexOf('[support]'));
+    const differ = [...check.matchAll(/^## Comment .*$/gm)].map((m) => m[0].endsWith('they disagree'));
+    expect(differ).toHaveLength(60);
+    expect(differ.filter(Boolean)).toHaveLength(10);
+    expect(differ.slice(0, 10).every(Boolean)).toBe(true);
   });
 
   it('takes a first part with both languages, every post and both kinds of answers, and asks it only once', async () => {
@@ -97,9 +105,9 @@ describe('the measurement of comments', () => {
 
   it('stops below the limit, counts earlier runs, and goes on where it was', async () => {
     const t = setup();
-    expect(await t.command('--max-usd', '0.06')).toBe(0);
+    expect(await t.command('--max-usd', '0.015')).toBe(0);
     const spent = t.stored().requests.reduce((s: number, r: any) => s + r.costUsd, 0);
-    expect(spent).toBeLessThanOrEqual(0.06);
+    expect(spent).toBeLessThanOrEqual(0.015);
     expect(t.said.join('\n')).toContain('limit');
     const asked = gateway.asked.length + gateway.chatted.length;
     await t.command('--max-usd', String(spent));

@@ -229,6 +229,8 @@ export interface ChatOptions {
   reasoningEffort?: ReasoningEffort | null;
   /** Let the model search the web (OpenRouter's `openrouter:web_search` server tool). */
   webSearch?: boolean;
+  /** How often it is asked while the answer is empty (3). With 1, a request costs at most what one answer does. */
+  attempts?: number;
 }
 
 /** A `url_citation` annotation of a web-searched answer. */
@@ -308,7 +310,8 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
   let spent = zeroUsage;
   let searches = 0;
   let cutOff: CutOff | undefined;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  const attempts = opts.attempts ?? 3;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     const started = Date.now();
     const maxTokens = typeof body.max_tokens === 'number' ? body.max_tokens : null;
     const limit = opts.timeoutMs === undefined ? limitFor(maxTokens) : { ms: opts.timeoutMs };
@@ -358,7 +361,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
       .filter(Boolean)
       .join(', ');
     console.warn(`[llm] ${opts.model} returned an empty response (attempt ${attempt}/3): ${diagnostic}`);
-    if (attempt === 3) break;
+    if (attempt === attempts) break;
 
     if (reasoningTokens > 0 && reasoningTokens >= completionTokens * 0.8) {
       // The budget went into thinking. Shrinking the effort fixes it; growing max_tokens

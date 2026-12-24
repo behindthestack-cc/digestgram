@@ -48,20 +48,34 @@ export function requestsFor(sample: Sample, open: Map<string, CommentQuestion[]>
   });
 }
 
-export function judgePrompt({ state, questions, index }: CommentRequest): { system: string; user: string } {
-  const { about, ...texts } = state as { about: string };
-  // The definitions once, out of the app's own questions, so the two models can't be asked different things.
-  const definitions = new Map<CommentQuestion, unknown>();
-  for (const [name, { question }] of index) {
-    if (!definitions.has(question)) definitions.set(question, JSON.parse(JSON.stringify(questions[name]).replace(/\bcomment c\d+\b/g, 'comment <id>')));
+/**
+ * The app's own questions, each said once: its choices once, and its instructions once for all the
+ * comments they are the same for, with `<id>` for the comment. Every word comes out of the request.
+ */
+function questionsOf({ questions, index }: CommentRequest) {
+  const asked = new Map<CommentQuestion, { criteria: unknown; instructions: Map<string, string[]> }>();
+  for (const [name, { name: id, question }] of index) {
+    const { instructions, criteria } = questions[name] as { instructions: string; criteria: unknown };
+    const of = asked.get(question) ?? { criteria, instructions: new Map<string, string[]>() };
+    const words = instructions.replace(new RegExp(`\\b([Cc]omment) ${id}\\b`, 'g'), '$1 <id>');
+    of.instructions.set(words, [...(of.instructions.get(words) ?? []), id]);
+    asked.set(question, of);
   }
-  const fields = [...definitions.keys()].map((q) => (q === 'stance' ? `"stance": ${STANCES.map((s) => `"${s}"`).join(' | ')}` : '"hostile": true | false'));
+  return Object.fromEntries(
+    [...asked].map(([question, { criteria, instructions }]) => [question, { instructions: [...instructions].map(([words, ids]) => ({ for: ids, words })), criteria }]),
+  );
+}
+
+export function judgePrompt(request: CommentRequest): { system: string; user: string } {
+  const { about, ...texts } = request.state as { about: string };
+  const asked = questionsOf(request);
+  const fields = Object.keys(asked).map((q) => (q === 'stance' ? `"stance": ${STANCES.map((s) => `"${s}"`).join(' | ')}` : '"hostile": true | false'));
   const system = `You judge comments that people wrote under a post. ${about} The post and the comments may be in any language.
 
-The user message holds the post, the comments to judge in \`comments\`, and in \`context\` the comments they answer that are not judged here.
+The user message holds \`post\`, the comments to judge in \`comments\`, and in \`context\` the comments they answer that are not judged here.
 
-For each comment of \`comments\`, answer these questions:
-${JSON.stringify(Object.fromEntries(definitions), null, 1)}
+Answer these questions for each comment of \`comments\`. Each instruction is for the comments listed in its \`for\`, with <id> standing for the comment:
+${JSON.stringify(asked, null, 1)}
 
 Answer with one JSON object and nothing else, no reasons: a key for each comment's id, holding {${fields.join(', ')}}.`;
   return { system, user: JSON.stringify(texts) };

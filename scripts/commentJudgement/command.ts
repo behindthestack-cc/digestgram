@@ -143,8 +143,8 @@ function planned(sample: Sample, chosen: SampleComment[], kept: Stored, prices: 
     const { system, user } = judgePrompt(r.request);
     const tokensIn = Math.ceil(roughTokens(system + user));
     const tokensOut = JUDGE_TOKENS.request + r.comments * JUDGE_TOKENS.comment;
-    // An empty answer is asked for again, twice at most, each time with up to twice the room.
-    const most = usd(prices.judge, tokensIn * 2 * 3, JUDGE_MAX_TOKENS * (1 + 2 + 4));
+    // Sent once, so it costs at most one answer that fills its room; the tokens in with a margin.
+    const most = usd(prices.judge, tokensIn * 2, JUDGE_MAX_TOKENS);
     return { ...r, role: 'judge', tokensIn, tokensOut, expected: usd(prices.judge, tokensIn, tokensOut), most };
   });
   return [...jev, ...judge];
@@ -185,7 +185,7 @@ async function send(plan: Planned, kept: Stored, out: string): Promise<RequestRe
       charge(res.usage);
       keep(kept.jev, readJev(res.answers, plan.request));
     } else {
-      const res = await chat({ model, ...judgePrompt(plan.request), json: true, temperature: 0, maxTokens: JUDGE_MAX_TOKENS, reasoningEffort: 'low' });
+      const res = await chat({ model, ...judgePrompt(plan.request), json: true, temperature: 0, maxTokens: JUDGE_MAX_TOKENS, reasoningEffort: 'low', attempts: 1 });
       charge(res.usage);
       keep(kept.judge, readJudge(res.text, plan.request));
       if (res.cutOff) {
