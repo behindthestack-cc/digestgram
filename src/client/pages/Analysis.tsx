@@ -14,6 +14,8 @@ export function AnalysisPage({ id, finding }: { id: string; finding?: number }) 
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [readingMissing, setReadingMissing] = useState(false);
+  const [readingCost, setReadingCost] = useState<number | null>();
 
   // A finding never changes, so they are fetched again only when there are more: there can be thousands.
   const known = useRef<FindingView[]>([]);
@@ -65,6 +67,21 @@ export function AnalysisPage({ id, finding }: { id: string; finding?: number }) 
   // The events of an earlier job of this analysis aren't those of the one that runs now.
   useEffect(() => setEvents([]), [runId]);
 
+  // Asked for whenever what is missing changes.
+  const unread = shown && !running ? shown.analysis.posts - shown.analysis.postsRead : 0;
+  useEffect(() => {
+    setReadingCost(undefined);
+    if (unread === 0) return;
+    let going = true;
+    api
+      .missingPartsCost(id)
+      .then((r) => going && setReadingCost(r.costUsd))
+      .catch(() => going && setReadingCost(null));
+    return () => {
+      going = false;
+    };
+  }, [id, unread]);
+
   if (!shown) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
 
   const cancel = async () => {
@@ -92,6 +109,19 @@ export function AnalysisPage({ id, finding }: { id: string; finding?: number }) 
     setAsking(false);
   };
 
+  const readMissing = async () => {
+    setReadingMissing(true);
+    setCancelling(false);
+    try {
+      await api.readMissingParts(id);
+      await load();
+    } catch (err) {
+      await load();
+      setError((err as Error).message);
+    }
+    setReadingMissing(false);
+  };
+
   return (
     <>
       {error ? <Callout tone="bad">{error}</Callout> : null}
@@ -102,6 +132,9 @@ export function AnalysisPage({ id, finding }: { id: string; finding?: number }) 
         onCancel={() => void cancel()}
         writing={asking}
         onWrite={() => void write()}
+        reading={readingMissing}
+        readingCost={readingCost}
+        onReadMissing={() => void readMissing()}
         focus={finding}
       />
     </>

@@ -1,13 +1,14 @@
 // What a question's page shows. What wasn't read comes before anything that was found.
 
 import React from 'react';
-import { Ban } from 'lucide-react';
+import { Ban, BookOpen } from 'lucide-react';
 import { Button, Callout, Card, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { SaveAsPrompt } from './SaveAsPrompt';
 import { Findings } from './Findings';
 import { AnswerCard, MissingAnswer } from './Answer';
 import { Counts } from './Counts';
 import { RunLog } from '../runs/RunLog';
+import { costWords } from './EstimateStart';
 import { countWords } from '../../shared/words';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { RunEvent, RunSummary } from '../../shared/types';
@@ -21,6 +22,9 @@ export function AnalysisBody({
   onCancel = () => {},
   writing = false,
   onWrite = () => {},
+  reading = false,
+  readingCost,
+  onReadMissing = () => {},
   focus,
 }: {
   analysis: AnalysisView;
@@ -33,6 +37,11 @@ export function AnalysisBody({
   /** Set while the answer is being asked for. */
   writing?: boolean;
   onWrite?: () => void;
+  /** Set while the reading of the missing parts is being asked for. */
+  reading?: boolean;
+  /** What reading the missing parts and writing the answer anew costs; null when unknown, undefined while asked. */
+  readingCost?: number | null;
+  onReadMissing?: () => void;
   /** The number of the finding to show. */
   focus?: number;
 }) {
@@ -71,7 +80,7 @@ export function AnalysisBody({
         </div>
       </header>
 
-      <Unread analysis={a} />
+      <Unread analysis={a} busy={reading} cost={readingCost} onRead={onReadMissing} />
 
       {running ? (
         <Card className="space-y-3 p-5">
@@ -175,21 +184,35 @@ function countSentence(a: AnalysisView): string {
   return read ? `${all} ${found}`.trim() : found;
 }
 
-/** Which posts weren't read, and why. While it runs, only the parts that failed: the others are still to come. */
-function Unread({ analysis: a }: { analysis: AnalysisView }) {
+/** Which posts weren't read, why, and how to have them read. While it runs, only the parts that failed: the others are still to come. */
+function Unread({
+  analysis: a,
+  busy,
+  cost,
+  onRead,
+}: {
+  analysis: AnalysisView;
+  busy: boolean;
+  cost?: number | null;
+  onRead: () => void;
+}) {
   const running = a.status === 'running';
   const missing = a.parts.filter((p) => (running ? p.state === 'failed' : p.state !== 'read'));
   if (missing.length === 0) return null;
   const notReached =
     a.reading?.error ?? (a.reading?.status === 'cancelled' ? 'The question was cancelled before their turn came.' : 'Their turn didn’t come.');
   const posts = new Map<string, number>();
-  for (const part of missing) {
-    const why = part.error ?? notReached;
-    posts.set(why, (posts.get(why) ?? 0) + part.posts);
+  for (const piece of missing.flatMap((p) => p.unread ?? [p])) {
+    if (running && piece.error === null) continue;
+    const why = piece.error ?? notReached;
+    posts.set(why, (posts.get(why) ?? 0) + piece.posts);
   }
-  const total = missing.reduce((n, p) => n + p.posts, 0);
+  const total = [...posts.values()].reduce((n, p) => n + p, 0);
   return (
-    <Callout tone="bad" title={`${formatNumber(total)} of ${countWords(a.posts, 'post')} ${total === 1 ? 'wasn’t' : 'weren’t'} read`}>
+    <Callout
+      tone="bad"
+      title={`${formatNumber(total)} of ${countWords(a.posts, 'post')} ${total === 1 ? 'wasn’t' : 'weren’t'} read, in ${countWords(missing.length, 'part')}`}
+    >
       <ul className="space-y-1">
         {[...posts].map(([why, n]) => (
           <li key={why} className="break-words [overflow-wrap:anywhere]">
@@ -198,7 +221,30 @@ function Unread({ analysis: a }: { analysis: AnalysisView }) {
           </li>
         ))}
       </ul>
-      {running ? null : <p className="mt-2">Neither the answer nor the table has anything from them. To have them read, ask the question again.</p>}
+      {running ? null : (
+        <div className="mt-2 space-y-2">
+          <p>Neither the answer nor the table has anything from them.</p>
+          {a.readerRefused ? (
+            <p className="break-words [overflow-wrap:anywhere]">
+              To use another reader model than <span className="font-mono">{a.reader}</span>, choose “Ask again with changes” above: the form is
+              filled in, and the model is under “More”.
+            </p>
+          ) : null}
+          {missing.some((p) => p.halves) ? <p>Posts whose answer was too long are read in halves.</p> : null}
+          {missing.some((p) => p.single) ? (
+            <p>
+              The answer about a single post was too long as well, and it may be again. Another reader model may manage it: choose “Ask again with
+              changes” above.
+            </p>
+          ) : null}
+          <Button variant={a.readerRefused ? 'secondary' : 'primary'} size="sm" onClick={onRead} loading={busy} icon={<BookOpen className="h-3.5 w-3.5" />}>
+            Read the missing parts{cost === undefined ? '' : ` · ${costWords(cost)}`}
+          </Button>
+          <p className="text-[12.5px]">
+            Only these posts are asked about, then the answer is written{a.answer ? ' again' : ''} from all findings, whose numbers can change.
+          </p>
+        </div>
+      )}
     </Callout>
   );
 }
