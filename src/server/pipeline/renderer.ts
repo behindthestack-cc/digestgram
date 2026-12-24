@@ -311,7 +311,7 @@ export function renderDigestHtml(input: RenderInput): string {
       <span${ltr}>${escapeHtml(meta.windowFrom)} → ${escapeHtml(meta.windowTo)}</span>
       <span${ltr}>${countWords(meta.channelsCount, 'channel')}</span>
       <span${ltr}>${countWords(meta.postsInDigest, 'post')} in digest</span>
-      <span${ltr}>depth ${meta.depth}</span>
+      <span${ltr}>depth ${meta.depth}</span>${meta.length ? `\n      <span${ltr}>${meta.length} digest</span>` : ''}
     </div>
   </header>
 

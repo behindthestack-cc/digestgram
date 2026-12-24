@@ -3,6 +3,7 @@
 
 import { DIGEST, NOTHING } from './thenRun.js';
 import type { RunSummary } from './types.js';
+import { DEFAULT_LENGTH, type DigestLength } from './digestLength.js';
 
 export interface FollowCost {
   min: number;
@@ -15,7 +16,7 @@ export interface FollowCost {
 const LAST = 5;
 
 /** `runs` are a project's, newest first; `choice` is `digest`, `nothing` or a prompt's id. */
-export function followCost(runs: RunSummary[], choice: string): FollowCost | null {
+export function followCost(runs: RunSummary[], choice: string, length: DigestLength = DEFAULT_LENGTH): FollowCost | null {
   if (choice === NOTHING) return null;
   const paid = runs
     .filter((r) => r.status === 'done')
@@ -23,6 +24,8 @@ export function followCost(runs: RunSummary[], choice: string): FollowCost | nul
       if (choice !== DIGEST) return r.kind === 'question' && r.stats.promptId === choice ? r.stats.cost.totalUsd : 0;
       // Before the readers most posts were left unread: such a digest says nothing of what one costs now.
       if (!r.stats.reading) return 0;
+      // A digest of another length costs something else.
+      if ((r.stats.digestLength ?? DEFAULT_LENGTH) !== length) return 0;
       // A walk's chat cost is what its digest cost; its Jev cost is the selection's.
       if (r.kind === 'walk') return r.stats.thenRun ? 0 : r.stats.cost.chatCostUsd;
       return r.kind === 'digest' ? r.stats.cost.totalUsd : 0;

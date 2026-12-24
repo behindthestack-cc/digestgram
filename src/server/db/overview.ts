@@ -1,5 +1,6 @@
 // The collections of a project, each with its selections and digests, and one of either in detail.
 
+import type { DigestLength } from '../../shared/digestLength.js';
 import type {
   CollectionDetail,
   CollectionSummary,
@@ -46,7 +47,7 @@ const listed = (madeFromIt: MadeFromIt[]) => (madeFromIt.length > 0 ? { madeFrom
 function digestsOf(where: string, id: Id): StoredDigest[] {
   const rows = getDb()
     .prepare(
-      `SELECT d.id, d.title, d.created_at, d.meta_json, a.selection_id, c.project_id AS selection_project, r.stats_json
+      `SELECT d.id, d.title, d.created_at, d.meta_json, a.selection_id, json_extract(a.snapshot, '$.length.recorded') AS length, c.project_id AS selection_project, r.stats_json
        FROM digests d
        LEFT JOIN analyses a ON a.id = d.analysis_id
        LEFT JOIN selections s ON s.id = a.selection_id
@@ -67,6 +68,7 @@ function digestsOf(where: string, id: Id): StoredDigest[] {
         posts: known(meta.postsInDigest),
         costUsd: known(costOf(r.stats_json).chatCostUsd),
         runCostUsd: known(meta.costUsd),
+        ...(r.length ? { length: r.length as DigestLength } : {}),
         ...listed(madeFromResult('digest', r.id as string)),
       },
     };

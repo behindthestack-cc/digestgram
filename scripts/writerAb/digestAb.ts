@@ -4,6 +4,7 @@
  * Instead of old digests written now, the newest stored one of the selection can stand beside the new.
  */
 
+import { DEFAULT_LENGTH } from '../../src/shared/digestLength.js';
 import { shapeOfSelection } from '../../src/server/analyses/job.js';
 import { effectiveEffort } from '../../src/server/appSettings.js';
 import { getConfig } from '../../src/server/config.js';
@@ -116,7 +117,7 @@ export function selectionContext(selectionId: Id, thresholds?: Thresholds) {
     project,
     posts,
     channels: db.listChannels(selection.collectionId),
-    shape: shapeOfSelection(selectionId, selection, project),
+    shape: shapeOfSelection(selectionId, selection, project, DEFAULT_LENGTH),
   };
 }
 export type SelectionContext = ReturnType<typeof selectionContext>;

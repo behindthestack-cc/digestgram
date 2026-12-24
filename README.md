@@ -228,6 +228,8 @@ proxying `/api`).
 | 3 | Readers | `minimax/minimax-m3.1-flash` | Read every surviving post in parts and write for each a one-line gist, a topic tag and an importance score. |
 | 4 | Writer | `minimax/minimax-m4` | Gets the most important posts in full and further ones as gists, within `llm.writerMaxInputChars`, and produces a structured document, validated with a schema (one repair round), then rendered to standalone HTML. |
 
+A digest is **short** (about 300 words), **medium** (about 900, the default) or **long** (about 2,500). You choose it where you start the digest, and the project remembers it. Each project can also change the writer's instructions; the output form, the rules for citing posts and the length are added by the app whatever they say.
+
 **Quotes.** From version 0.6.0, code checks every quote of a digest against its post: it shows the post's own wording, or a translation that is labelled as one with the original a click away, and leaves out what the post doesn't say. Quotes of digests written before weren't checked.
 
 **The expansion gate.** Before a channel's similar channels are requested, its posts must
@@ -253,7 +255,7 @@ Notable knobs:
 - `llm.maxConcurrency` — how many model requests go out at once, 4 by default; the readers have twice as many, unless it is 1. A lower number helps if the endpoint refuses requests for being too many. A refused reader waits and tries again, for up to about five minutes. A question about 1,015 posts takes about 10 minutes (about 14 with 4 readers at once): worked out from measured requests, not timed.
 - `llm.reconcilerModel` — the model that writes a question's answer; empty uses `llm.writerModel`
 - `analysis.partChars` — the characters of posts one reader reads in one request, 12,000 by default
-- `llm.writerMaxInputChars` — how much of the posts the writer gets: most of it for posts in full, the rest for further posts as gists
+- `llm.writerMaxInputChars` — how much of the posts the writer gets for a medium digest: most of it for posts in full, the rest for further posts as gists. A short digest gets half of it, a long one twice it
 - `llm.readerReasoningEffort` — effort of every reader, of a question and of a digest, `low` by default: they mostly extract, and more thinking about a big part can run into the output limit
 - `llm.reconcilerReasoningEffort` — effort of the model that groups a question's findings and writes the answer, `low` by default: with more, its thinking can take all the room of a request
 - `llm.reasoningEffort` — see below; `minimal` | `low` | `medium` | `high` | `null`. Every project can override it under **Walk settings → Model effort**; the global value preselects the dropdown for new projects.
@@ -265,7 +267,7 @@ Notable knobs:
 The four efforts can be changed at runtime on the **Settings** page. The app stores the change in
 SQLite and it wins over `config/config.yaml`, so the file (comments included) is never rewritten;
 **Back to config.yaml** drops the override again.
-- `llm.writerMaxTokens` / `llm.writerTimeoutMs` — output budget and timeout for the writer
+- `llm.writerMaxTokens` / `llm.writerTimeoutMs` — output budget and timeout for the writer. A long digest gets 48,000 tokens and the time to write them, or these settings where they are more
 - `telegram.maxRequestsPerSecond`, `floodWaitMaxSeconds`, `maxJoinsPerRun` — politeness
 
 ### Reasoning models
@@ -311,6 +313,8 @@ writer, from version 0.6.0, which reads every post of a selection:
 | A digest of 67, 360 and 1,015 posts | $0.03, $0.18 and $0.22 (0.5.0 read 359 of the 1,015) |
 | A question on 74 posts, two prompts (estimated) | $0.04 to $0.25 each |
 | Writing an answer from about 200 findings | $0.13 to $0.14 |
+
+A long digest costs and takes more: on 360 posts the app shows $0.10 to $0.42 before the start, and it takes about 5 to 9 minutes (worked out, not timed).
 
 Prices are OpenRouter's and change. On the same 55-post corpus, `reasoningEffort: minimal` wrote a valid
 digest in 62 s for $0.017 versus 115 s for $0.041 at `low` — roughly 2× faster and 2.4×

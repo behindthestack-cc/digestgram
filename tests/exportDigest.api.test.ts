@@ -230,3 +230,43 @@ describe('the export of a digest with odd texts', () => {
     expect(left['method.md']).toContain('unknown: nothing was kept about whether the quotes were checked');
   });
 });
+
+describe('the length of a digest in its export (#112)', () => {
+  let selectionId: string;
+  beforeAll(async () => {
+    selectionId = (await digest({ blocks: [] })).run.selectionId!;
+  });
+
+  async function exported(length: string) {
+    const res = await app.inject({ method: 'POST', url: `/api/selections/${selectionId}/digests`, payload: { length } });
+    const done = await waitForRun(db, (res.json() as { runId: string }).runId);
+    const { files } = await exportOf(done.digestId!);
+    return { id: done.digestId!, files };
+  }
+
+  it.each([
+    ['short', 'Short, about 300 words'],
+    ['medium', 'Medium, about 900 words'],
+    ['long', 'Long, about 2,500 words'],
+  ])('is in the method note with the instructions, for a %s one', async (length, words) => {
+    const { files } = await exported(length);
+    const note = files['method.md']!.replaceAll('\\', '');
+    expect(note).toContain(`Length: ${words}`);
+    expect(note).toContain('Whose instructions to the writer: the app’s');
+    expect(note).toContain('no hype, no filler');
+    expect(files['digest.html']).toContain(words);
+    // The head of the document names a short or a long one, as the stored HTML does.
+    expect(files['digest.md']!.includes(`· ${length} digest`)).toBe(length !== 'medium');
+  });
+
+  it('is left unsaid for a digest from before the lengths', async () => {
+    const { id } = await exported('medium');
+    db.getDb()
+      .prepare("UPDATE analyses SET snapshot = json_remove(snapshot, '$.length', '$.writerInstructions', '$.ownInstructions') WHERE id = (SELECT analysis_id FROM digests WHERE id = ?)")
+      .run(id);
+    const { files } = await exportOf(id);
+    for (const text of Object.values(files)) {
+      expect(text).not.toMatch(/Length\b.{0,3}:|instructions to the writer|Instructions to the writer|Medium|medium digest/);
+    }
+  });
+});

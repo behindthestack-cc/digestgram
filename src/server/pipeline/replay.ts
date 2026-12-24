@@ -6,6 +6,7 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, ReasoningEffort } from '../../shared/types.js';
 import { topicForProject } from './brief.js';
 import { NO_SURVIVORS_MESSAGE, selectWriterPosts } from './digestCorpus.js';
+import { hasOwnRoom } from './digestLimits.js';
 import { NO_USAGE, postKey, selectDigestCorpus, type FilterPort } from './oldSelection.js';
 import { buildWriterInput, type WriterInput } from './writer.js';
 
@@ -77,7 +78,7 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
   const provenance: Provenance[] = [];
   const analysisId = db.analysisOfRun(runId);
   const snapshot = analysisId ? db.analysisSnapshot(analysisId) : null;
-  let selected: Pick<Parameters<typeof buildWriterInput>[0], 'channels' | 'posts' | 'gists'>;
+  let selected: Pick<Parameters<typeof buildWriterInput>[0], 'channels' | 'posts' | 'gists' | 'length' | 'instructions' | 'maxTokens'>;
   if (snapshot?.version === 3 && snapshot.kind === 'digest') {
     const stored = valueOf(snapshot.limits.writerMaxInputChars);
     const maxInputChars = stored ?? cfg.llm.writerMaxInputChars;
@@ -87,7 +88,18 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
       channels: db.listChannels(collectionId),
       maxInputChars,
     });
-    selected = { channels: chosen.channels, posts: chosen.full, gists: chosen.gists };
+    const length = snapshot.length && valueOf(snapshot.length);
+    const own = snapshot.ownInstructions && valueOf(snapshot.ownInstructions);
+    selected = {
+      channels: chosen.channels,
+      posts: chosen.full,
+      gists: chosen.gists,
+      length,
+      instructions: own ? valueOf(snapshot.writerInstructions!) : null,
+      maxTokens: length && hasOwnRoom(length) ? valueOf(snapshot.limits.writerMaxTokens) : undefined,
+    };
+    if (length) provenance.push({ field: 'length', value: length, source: SOURCES.snapshot });
+    if (own) provenance.push({ field: 'instructions', value: selected.instructions, source: SOURCES.snapshot });
   } else {
     const settings = {
       filterStage: run.stats.llmFilterUsed ? ('always' as const) : ('never' as const),

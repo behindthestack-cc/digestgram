@@ -5,14 +5,15 @@ import { api, loadFailure } from '../api';
 import { Callout, Spinner } from '../ui';
 import { PromptList } from '../prompts/PromptList';
 import type { ListedPrompt } from '../../shared/prompts';
+import type { SuppliedDigest } from '../../shared/digestLength';
 
 export function PromptsPage() {
-  const [prompts, setPrompts] = useState<ListedPrompt[] | null>(null);
+  const [page, setPage] = useState<{ prompts: ListedPrompt[]; digest: SuppliedDigest } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api.prompts().then((r) => setPrompts(r.prompts), (err) => setError(loadFailure(err)));
+    api.prompts().then(setPage, (err) => setError(loadFailure(err)));
   }, []);
   if (error) return <Callout tone="bad">{error}</Callout>;
-  if (!prompts) return <Spinner />;
-  return <PromptList prompts={prompts} />;
+  if (!page) return <Spinner />;
+  return <PromptList prompts={page.prompts} digest={page.digest} />;
 }

@@ -136,6 +136,14 @@ _Avoid_: true finding, confirmed (the code checks the words, not the claim)
 One piece of a selection that one request to a reader reads: whole posts, up to a number of characters. Failed or unread parts can be read again.
 _Avoid_: batch, chunk
 
+**Digest length**:
+Short, medium or long: what decides a digest's words, how many posts the writer gets in full and how much it may write. The project keeps the last choice.
+_Avoid_: detail level, fidelity
+
+**Digest instructions**:
+The writer's editable text of a project's digest, on style and structure. The output form, the rules for citing posts and the length are not part of it.
+_Avoid_: writer prompt (that is the whole request)
+
 **Cited posts**:
 The posts a result rests on: those a digest links to or quotes, or those of the verified findings an answer names. A follow-up question can be asked of only these.
 _Avoid_: sources, kept posts (those are all posts of a selection)

@@ -2,6 +2,7 @@
 // method note of an export says them. A value is formatted as text, or as a list of texts.
 
 import type { AnalysisSnapshot, AnalysisSnapshotV2, CollectionSnapshot, DigestSnapshot, SelectionSnapshot, Value } from '../server/snapshot.js';
+import { lengthLabel, lengthWords, type DigestLength } from './digestLength.js';
 import { formatNumber } from './format.js';
 import { KIND_WORDS, thresholdWords } from './selectionSettings.js';
 import { valueOf } from './snapshotValue.js';
@@ -166,10 +167,21 @@ function readerRows({ models, limits, readerReasoningEffort }: DigestSnapshot): 
   ];
 }
 
+/** The length and the writer's instructions (#112). Empty for a digest from before, which says nothing of either. */
+function lengthRows(snapshot: AnalysisSnapshot): SnapshotField[] {
+  if (snapshot.version !== 3 || !snapshot.length || !snapshot.writerInstructions || !snapshot.ownInstructions) return [];
+  return [
+    { label: 'Length', value: snapshot.length, format: (v: DigestLength) => `${lengthLabel(v)}, ${lengthWords(v)}` },
+    { label: 'Whose instructions to the writer', value: snapshot.ownInstructions, format: (own: boolean) => (own ? 'the project’s own' : 'the app’s') },
+    { label: 'Instructions to the writer', value: snapshot.writerInstructions, format: (v: string) => v || 'none' },
+  ];
+}
+
 /** What shaped a digest, apart from what its page shows first. */
 export function digestSettings(snapshot: AnalysisSnapshot): SnapshotField[] {
   const { window, models, limits, proofreading, reasoningEffort, wording } = snapshot;
   return [
+    ...lengthRows(snapshot),
     { label: 'Window from', value: window.sinceUnix, format: utcTime },
     { label: 'Window to', help: 'When the walk had read its last post. In a digest from before 0.5.0: when the writing began.', value: window.untilUnix, format: utcTime },
     { label: 'Writer model', value: models.writer, model: true },
