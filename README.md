@@ -24,6 +24,8 @@ Update: after that session, the code was refactored with Claude (Claude Code).
 
 ## Screenshots
 
+All of them show invented channels and posts.
+
 ![Projects](docs/screenshots/projects.jpg)
 
 *Projects — a project is one investigation: a description, seed channels and a walk depth. Every run writes a digest you can reopen.*
@@ -36,9 +38,21 @@ Update: after that session, the code was refactored with Claude (Claude Code).
 
 *Project — the brief (topic statement, coverage, sections, filter rules, source note), the seed channels, and the project settings for the next run, including a per-project model effort.*
 
+![A selection](docs/screenshots/selection.jpg)
+
+*Selection — what one run or one round of filtering kept and dropped, post by post with the reason. From here you make a new selection or write a digest.*
+
+![A new selection](docs/screenshots/new-selection.jpg)
+
+*New selection — move the thresholds and see how many posts stay and which sit near the line, before anything is stored. It asks no model.*
+
+![Two selections compared](docs/screenshots/compare.jpg)
+
+*Compare — two selections of one collection side by side: what both keep, and what only one does.*
+
 ![A stored digest](docs/screenshots/digest.jpg)
 
-*Digest — the stored HTML document: summary, themes, sections with their sources. The sidebar shows the funnel, the models and what the run cost.*
+*Digest — the stored HTML document: summary, themes, sections with their sources. The sidebar shows the selection it was made from, the funnel, the models and what it cost.*
 
 ![Digest library](docs/screenshots/library.jpg)
 
