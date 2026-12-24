@@ -145,3 +145,17 @@ describe('a search in a collection', () => {
     expect((await get(url)).total).toBe(2);
   });
 });
+
+describe('a search in two selections compared', () => {
+  it('gives the matching posts of the chosen group, and says how many are in each', async () => {
+    const { selectionId } = walk(POSTS);
+    const url = `/api/compare/${selectionId}/${selectionId}/posts?${q('елка')}`;
+    const all = await get(url);
+    expect(found(all)).toEqual([1, 2, 3, 4]);
+    const kept = await get(`${url}&group=both`);
+    expect([found(kept), kept.total]).toEqual([[1], 1]);
+    expect(kept.counts.matching.groups).toEqual({ read: 4, both: 1, onlyFirst: 0, onlySecond: 0, withoutAnswer: 1, neither: 2 });
+    const first = await get(`${url}&limit=3`);
+    expect(found(await get(`${url}&limit=3&after=${first.next}`))).toEqual([4]);
+  });
+});

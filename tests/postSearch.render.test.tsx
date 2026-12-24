@@ -90,6 +90,15 @@ describe('what the result says', () => {
     expect(html).toContain('Off topic 4 · Too short 2');
   });
 
+  it('counts the groups of two selections compared, and gives no reasons, which can be of either', () => {
+    const groups = { read: 9, both: 1, onlyFirst: 2, onlySecond: 0, withoutAnswer: 1, neither: 5 };
+    const html = renderToStaticMarkup(<SearchResult total={2} counts={{ ...counts, matching: { stages: null, groups, reasons: matching.reasons } }} />);
+    expect(html).toContain('9 posts match');
+    expect(html).toContain('1 in both · 2 only in the first · 0 only in the second · 1 without an answer in at least one · 5 in neither');
+    expect(html).toContain('The filters for group and reason show 2 of them.');
+    expect(html).not.toContain('Why they were dropped');
+  });
+
   it('says for a collection only how many match', () => {
     const html = renderToStaticMarkup(<SearchResult total={1} counts={{ ...counts, matching: null }} />);
     expect(html).toContain('1 post matches');

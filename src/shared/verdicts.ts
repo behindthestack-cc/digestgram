@@ -8,5 +8,6 @@ export const isWithoutAnswer = (reason: string | null | undefined): boolean => W
 /** Whether a selection was made with Jev off: every post the prefilter kept was then kept without being judged. */
 export function jevWasOff(snapshot: SelectionSnapshot | null): boolean {
   const enabled = snapshot?.jev.enabled;
-  return enabled?.origin === 'recorded' && !enabled.recorded;
+  if (enabled === undefined || enabled.origin === 'unknown') return false;
+  return !(enabled.origin === 'recorded' ? enabled.recorded : enabled.reconstructed);
 }
