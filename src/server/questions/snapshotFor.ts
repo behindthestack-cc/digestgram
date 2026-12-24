@@ -14,6 +14,7 @@ import { SUPPLIED } from './supplied.js';
 import { keptOf, postsLanguage } from './estimateKept.js';
 import { mostWrittenIn } from './postsLanguage.js';
 import { amongAsked } from './posts.js';
+import { commentsAsked } from './commentsAsked.js';
 import type { OnlyPosts } from '../../shared/madeFrom.js';
 import { DEFAULT_INSTRUCTIONS, READER_TEMPERATURE, READER_WORDING } from './prompt.js';
 import type { QuestionRequest } from './request.js';
@@ -67,8 +68,9 @@ export function reconcilerNow(model: string | undefined) {
 export function snapshotFor(request: QuestionRequest, project: Project, selectionId: Id, prompt: PromptRef | null = null, only?: OnlyPosts): QuestionSnapshot {
   const cfg = getConfig();
   const reconciler = reconcilerNow(request.models?.reconciler);
+  const comments = request.comments && commentsAsked(request.comments.set, selectionId, only);
   return {
-    version: 3,
+    version: comments ? 4 : 3,
     kind: 'question',
     ...(only ? { only } : {}),
     question: recorded(request.question),
@@ -81,6 +83,7 @@ export function snapshotFor(request: QuestionRequest, project: Project, selectio
     models: { reader: recorded(request.models?.reader ?? defaultReader()), reconciler: reconciler.model },
     limits: { partChars: recorded(request.partChars ?? cfg.analysis.partChars), partPosts: recorded(PART_POSTS) },
     wording: recorded(READER_WORDING),
+    ...(comments ? { comments } : {}),
     reconciler: {
       instructions: recorded(request.instructions?.reconciler ?? RECONCILER_INSTRUCTIONS),
       ownModel: recorded(request.models?.reconciler !== undefined),

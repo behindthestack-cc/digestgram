@@ -17,17 +17,17 @@ const LEAST_POSTS = 5;
 const askedOf = (s: QuestionSnapshot): string =>
   JSON.stringify(
     [s.question, s.columns, s.language, s.instructions, s.models.reader, s.reasoningEffort, s.limits.partChars],
-  ) + JSON.stringify(s.only ?? null);
+  ) + JSON.stringify(s.only ?? null) + (s.comments ? s.comments.setId : '');
 
 export function measuredByTrial(selectionId: Id, snapshot: QuestionSnapshot): Measured | null {
   const asked = askedOf(snapshot);
   for (const trial of finishedTrials(selectionId)) {
     if (askedOf(parseQuestionSnapshot(trial.snapshot)) !== asked) continue;
-    const posts = trial.parts.flatMap(readIn).length;
+    const posts = new Set(trial.parts.flatMap(readIn)).size;
     if (posts < LEAST_POSTS || trial.outputTokens === 0) continue;
     const findings = trial.parts.reduce((n, p) => n + p.rows.length, 0);
     // What a part that failed was charged is in the tokens too, so its posts count for them; those whose turn never came don't.
-    const tried = trial.parts.reduce((n, p) => n + (p.state === 'not_reached' ? readIn(p) : p.posts).length, 0);
+    const tried = new Set(trial.parts.flatMap((p) => (p.state === 'not_reached' ? readIn(p) : p.posts))).size;
     return { findingsPerPost: findings / posts, outputTokensPerPost: trial.outputTokens / tried };
   }
   return null;

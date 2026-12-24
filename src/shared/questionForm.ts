@@ -32,6 +32,8 @@ export interface QuestionBody {
   partChars?: number;
   /** Read only the posts a result cites (#113). */
   only?: OnlyRequest;
+  /** Read the comments of this set of the selection too (#125). */
+  comments?: { set: string };
   /** The prompt the form was filled from, or the earlier analysis whose prompt it keeps. */
   basedOn?: BasedOn;
 }

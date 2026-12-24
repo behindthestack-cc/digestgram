@@ -12,6 +12,8 @@ import { allPrompts } from '../questions/prompts.js';
 import { snapshotFor } from '../questions/snapshotFor.js';
 import { suggestColumns } from '../questions/suggest.js';
 import { resolveOnly } from '../questions/only.js';
+import { NO_SUCH_SET } from '../questions/commentsAsked.js';
+import { readableSet } from '../db/commentEntries.js';
 import { afterOf } from '../questions/after.js';
 import { MAX_QUESTION_LENGTH } from '../../shared/questions.js';
 import type { Id, Project } from '../../shared/types.js';
@@ -45,6 +47,7 @@ export function registerQuestionForm(app: FastifyInstance): void {
     if (!parsed.ok) return fail(reply, parsed.error);
     const only = parsed.question.only ? resolveOnly(parsed.question.only, id) : null;
     if (only && !only.ok) return fail(reply, only.error);
+    if (parsed.question.comments && !readableSet(parsed.question.comments.set, id)) return fail(reply, NO_SUCH_SET);
     const snapshot = snapshotFor(parsed.question, project, id, null, only?.only);
     return reply.send({ estimate: estimateQuestion(id, snapshot, await pricesOf(parsed.question.models), parsed.question.draw) });
   });

@@ -1,0 +1,233 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { commentsApp } from './helpers/commentsApp.js';
+import { answerPlaces, seedSelection } from './helpers/commentedSelection.js';
+import { fakeGateway } from './helpers/fakeGateway.js';
+import type { CommentSpec } from './helpers/fake-comments-telegram.js';
+import type { AnalysisView, FindingView } from '../src/shared/questions.js';
+
+/** A question asked of posts together with their comments (#125), over the HTTP API with a fake model. */
+
+interface SentComment {
+  comment: number;
+  by: string;
+  context?: true;
+  answers?: number | string;
+  text: string;
+}
+interface SentPost {
+  post: number;
+  text: string;
+  read_before?: true;
+  comments?: SentComment[];
+}
+interface Call {
+  user: string;
+  system: string;
+  maxTokens: number;
+  posts?: SentPost[];
+}
+
+const models = vi.hoisted(() => ({
+  calls: [] as unknown[],
+  /** What a reader's request is answered with instead; undefined reads as usual. */
+  instead: (_call: unknown): 'cut' | 'broken' | undefined => undefined,
+}));
+
+/** The reader notes the whole of every post and comment it is asked about. */
+const reading = (posts: SentPost[]) => ({
+  findings: posts.flatMap((p) => [
+    ...(p.read_before ? [] : [{ post: p.post, quote: p.text, translation: 'P', values: {} }]),
+    ...(p.comments ?? []).filter((c) => !c.context).map((c) => ({ post: p.post, comment: c.comment, quote: c.text, translation: 'C', values: {} })),
+  ]),
+});
+
+vi.mock('../src/server/llm.js', async (original) => ({
+  ...(await original<object>()),
+  listModels: vi.fn(async () => ({ chat: [], decisions: [] })),
+  chat: vi.fn(async (request: { model: string; system: string; user: string; maxTokens: number }) => {
+    const body = JSON.parse(request.user.split('\n\nYour previous')[0]!) as { posts?: SentPost[]; findings?: unknown[]; sets?: { set: number }[] };
+    const call = { ...request, posts: Array.isArray(body.posts) ? body.posts : undefined };
+    models.calls.push(call);
+    const usage = { inputTokens: 100, outputTokens: 50, costUsd: 0.001 };
+    const of = { model: request.model, usage };
+    if (call.posts) {
+      const instead = models.instead(call);
+      if (instead === 'cut') return { ...of, text: '{"findings":[', cutOff: { maxTokens: request.maxTokens } };
+      return { ...of, text: instead === 'broken' ? 'no' : JSON.stringify(reading(call.posts)) };
+    }
+    const answer = body.sets
+      ? { sets: body.sets.map((s) => ({ set: s.set, same: [] })) }
+      : request.system.includes('"groups"')
+        ? { groups: [] }
+        : { sections: [{ title: '', statements: [{ text: 'A.', findings: [1] }] }] };
+    return { ...of, text: JSON.stringify(answer) };
+  }),
+}));
+
+const readerCalls = () => (models.calls as Call[]).filter((c) => c.posts);
+
+let t: Awaited<ReturnType<typeof commentsApp>>;
+const gateway = fakeGateway();
+beforeAll(async () => {
+  t = await commentsApp({ llm: { maxConcurrency: 1 } });
+  gateway.install();
+  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+});
+beforeEach(() => {
+  models.calls.length = 0;
+  models.instead = () => undefined;
+});
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  await t.close();
+});
+
+let next = 0;
+/** The comments with words of every post, by the post's number. */
+const words = (postNo: number, i: number) => `Comment ${i} under post ${postNo}: the pier.`;
+/**
+ * Three kept posts: one with 130 comments, one with 5 and one without. Every fourth comment answers the
+ * first of its thread, and three people and the channel write them.
+ */
+async function commented() {
+  const n = ++next;
+  const sizes = [130, 5];
+  const username = `heron${n}`;
+  const threads = sizes.map((size, p): CommentSpec[] =>
+    Array.from({ length: size }, (_, i) => ({ sender: i === 2 ? 'self' : 'person', who: i % 3, text: i === 1 ? '' : words(p + 1, i) })),
+  );
+  const made = await seedSelection(t.fake, [
+    {
+      username,
+      tgId: `${700 + n}`,
+      posts: [
+        ...threads.map((comments, p) => ({ msgId: p + 1, comments: comments.length, thread: { comments, size: comments.length }, text: `Post ${p + 1} says the pier is closed.` })),
+        { msgId: 3, comments: 'none' as const, text: 'Post 3 says nothing of it.' },
+      ],
+    },
+  ]);
+  threads.forEach((comments, p) => answerPlaces(t.fake, username, p + 1, comments, comments.flatMap((_, i) => (i > 0 && i % 4 === 0 ? [[i, 0] as [number, number]] : []))));
+  const { setId, set } = await t.fetchComments(made.selectionId, { perPost: 1000, total: 1000 });
+  const asked = threads.flatMap((comments) => comments.map((c) => c.text!).filter(Boolean));
+  return { ...made, setId, set, asked };
+}
+
+const ask = async (selectionId: string, more: object = {}) => {
+  const { status, body } = await t.json('POST', `/api/selections/${selectionId}/analyses`, { question: 'What about the pier?', ...more });
+  expect(status, JSON.stringify(body)).toBe(202);
+  const run = await t.ended(body.runId);
+  return { run, id: body.analysisId as string };
+};
+const view = async (id: string): Promise<AnalysisView> => (await t.json('GET', `/api/analyses/${id}`)).body.analysis;
+const findingsOf = async (id: string): Promise<FindingView[]> => (await t.json('GET', `/api/analyses/${id}/findings`)).body.findings;
+const snapshotOf = async (id: string) => {
+  const db = await import('../src/server/db.js');
+  return JSON.parse((db.getDb().prepare('SELECT snapshot FROM analyses WHERE id = ?').get(id) as { snapshot: string }).snapshot);
+};
+
+/** The comments that the answered requests asked about, by their text. */
+const askedIn = (calls: Call[]) => calls.flatMap((c) => c.posts!.flatMap((p) => (p.comments ?? []).filter((x) => !x.context).map((x) => x.text)));
+
+function expectComplete(calls: Call[], asked: string[]) {
+  expect([...askedIn(calls)].sort()).toEqual([...asked].sort());
+  for (const post of calls.flatMap((c) => c.posts!)) {
+    expect(post.text).toMatch(/^Post \d says .*\.$/);
+    for (const c of post.comments ?? []) {
+      // Every fourth answers the first comment of its thread, which stands beside it.
+      const i = Number(/^Comment (\d+)/.exec(c.text)![1]);
+      if (!c.context && i > 0 && i % 4 === 0) expect(post.comments![(c.answers as number) - 1]!.text).toMatch(/^Comment 0 /);
+    }
+  }
+}
+
+describe('a question that reads comments', () => {
+  it('asks about every comment once, with its post, and counts every post once', async () => {
+    const made = await commented();
+    const { run, id } = await ask(made.selectionId, { comments: { set: made.setId } });
+    expect(run.status, run.error).toBe('done');
+    const calls = readerCalls();
+    expect(calls.length).toBeGreaterThan(1);
+    expectComplete(calls, made.asked);
+    expect(run.stats.reading).toMatchObject({ posts: 3, postsRead: 3, partsFailed: 0 });
+    const analysis = await view(id);
+    expect(analysis).toMatchObject({ status: 'finished', posts: 3, postsRead: 3, postsWithFindings: 3, unverified: 0 });
+    expect(analysis.findings).toBe(3 + made.asked.length);
+    const findings = await findingsOf(id);
+    const ofComments = findings.filter((f) => f.comment);
+    expect(ofComments).toHaveLength(made.asked.length);
+    expect(ofComments.every((f) => f.verified && f.url!.endsWith(`?comment=${f.comment!.msgId}`) && f.date !== null)).toBe(true);
+    expect(new Set(ofComments.map((f) => f.comment!.by))).toEqual(new Set(['commenter', 'channel']));
+    expect(await snapshotOf(id)).toMatchObject({
+      version: 4,
+      comments: { setId: made.setId, way: 'spread', perPost: 1000, read: made.asked.length, withoutWords: 2, exist: 135, postsWithComments: 2 },
+    });
+    // Nothing tells a model who wrote two comments but within one post.
+    for (const call of models.calls as Call[]) expect(call.user).not.toMatch(/commenter (?:[4-9]|\d\d)/i);
+  });
+
+  it('reads all of them when answers are cut off and parts are halved', async () => {
+    const made = await commented();
+    const answered: Call[] = [];
+    models.instead = (call) => {
+      const c = call as Call;
+      if (askedIn([c]).length > 30 && c.maxTokens <= 16_000) return 'cut';
+      answered.push(c);
+      return undefined;
+    };
+    const { run, id } = await ask(made.selectionId, { comments: { set: made.setId } });
+    expect(run.status, run.error).toBe('done');
+    expectComplete(answered, made.asked);
+    expect(await view(id)).toMatchObject({ status: 'finished', posts: 3, postsRead: 3, findings: 3 + made.asked.length });
+  });
+
+  it('counts a post as read only when all its entries were, and reads what is missing', async () => {
+    const made = await commented();
+    // The entries with the later comments of the first post get nothing readable.
+    models.instead = (call) => (askedIn([call as Call]).some((text) => text.startsWith('Comment 99 under post 1')) ? 'broken' : undefined);
+    const { id } = await ask(made.selectionId, { comments: { set: made.setId } });
+    const incomplete = await view(id);
+    expect(incomplete).toMatchObject({ status: 'incomplete', posts: 3 });
+    expect(incomplete.postsRead).toBeLessThan(3);
+    const failedPosts = new Set(incomplete.parts.filter((p) => p.state !== 'read').flatMap((p) => p.ids!));
+    expect(incomplete.postsRead).toBe(3 - failedPosts.size);
+    const before = readerCalls().filter((c) => !askedIn([c]).some((text) => text.startsWith('Comment 99 under post 1')));
+    models.instead = () => undefined;
+    models.calls.length = 0;
+    const { status, body } = await t.json('POST', `/api/analyses/${id}/missing-parts`);
+    expect(status, JSON.stringify(body)).toBe(202);
+    const run = await t.ended(body.runId);
+    expect(run.status, run.error).toBe('done');
+    expectComplete([...before, ...readerCalls()], made.asked);
+    expect(run.stats.reading).toMatchObject({ posts: failedPosts.size, postsRead: failedPosts.size });
+    expect(await view(id)).toMatchObject({ status: 'finished', postsRead: 3, findings: 3 + made.asked.length });
+  });
+
+  it('can be tried on a few posts', async () => {
+    const made = await commented();
+    const { body } = await t.json('POST', `/api/selections/${made.selectionId}/trials`, { question: 'What about the pier?', draw: 1, comments: { set: made.setId } });
+    expect((await t.ended(body.runId)).status).toBe('done');
+    const trial = (await t.json('GET', `/api/trials/${body.trialId}`)).body.trial;
+    expect(trial).toMatchObject({ posts: 3, postsRead: 3, postsWithFindings: 3, unread: [], silent: [] });
+    expect(trial.findings).toHaveLength(3 + made.asked.length);
+    expect(trial.findings.filter((f: FindingView) => f.comment?.by).length).toBe(made.asked.length);
+    expectComplete(readerCalls(), made.asked);
+  });
+
+  it('keeps which comment a finding is of when the answer is written again', async () => {
+    const made = await commented();
+    const { id } = await ask(made.selectionId, { comments: { set: made.setId } });
+    const { body } = await t.json('POST', `/api/analyses/${id}/rewrite`);
+    expect((await t.ended(body.runId)).status).toBe('done');
+    expect((await snapshotOf(body.analysisId)).version).toBe(4);
+    const [first, second] = [await findingsOf(id), await findingsOf(body.analysisId)];
+    expect(second.map((f) => f.comment)).toEqual(first.map((f) => f.comment));
+  });
+
+  it('refuses a set that isn’t of the selection', async () => {
+    const one = await commented();
+    const two = await commented();
+    const { status, body } = await t.json('POST', `/api/selections/${one.selectionId}/analyses`, { question: 'q', comments: { set: two.setId } });
+    expect(status).toBe(400);
+    expect(body.error).toContain('comment set');
+  });
+});

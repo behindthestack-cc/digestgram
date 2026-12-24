@@ -38,6 +38,7 @@ import { at, originBlocks } from './note.js';
 
 const NOT_VERIFIED: Record<UnverifiedReason, string> = {
   not_in_post: 'the quote isn’t in the post',
+  not_in_comment: 'the quote isn’t in the comment',
   not_in_part: 'the reader named a post it wasn’t given',
   wording_differs: 'the reader changed the wording',
 };

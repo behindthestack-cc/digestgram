@@ -38,7 +38,7 @@ export interface FieldValue {
  * Why a finding is unverified: its quote isn't in its post, its post wasn't in the reader's part, or
  * the post says nearly the same in other words than the reader wrote, which the finding then shows.
  */
-export type UnverifiedReason = 'not_in_post' | 'not_in_part' | 'wording_differs';
+export type UnverifiedReason = 'not_in_post' | 'not_in_part' | 'wording_differs' | 'not_in_comment';
 
 export type AnalysisState = 'running' | 'finished' | 'incomplete';
 
@@ -117,6 +117,9 @@ export interface AnalysisView extends QuestionSummary {
   reading: { status: RunSummary['status']; error: string | null } | null;
 }
 
+/** What wrote a comment, by kind alone: no number, so that no table or file lists by commenter. */
+export type CommentAuthor = 'commenter' | 'channel' | 'admin' | 'bot';
+
 /** One row of the table. `values` are in the order of the columns. */
 export interface FindingView {
   id: number;
@@ -139,7 +142,12 @@ export interface FindingView {
   verified: boolean;
   reason: UnverifiedReason | null;
   values: FieldValue[];
+  /** Of a finding of a comment: the channel is that of the post it stands under. */
   channel: string | null;
+  /** Of the post, or of the comment; null for a comment that was deleted since. */
   date: number | null;
+  /** To the post, or to the comment. */
   url: string | null;
+  /** Of a finding of a comment (#125); absent for one of a post. `by` is null once the comments were deleted. */
+  comment?: { msgId: number; by: CommentAuthor | null };
 }

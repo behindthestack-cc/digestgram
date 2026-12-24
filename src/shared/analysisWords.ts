@@ -42,12 +42,20 @@ export function unreadOf(a: AnalysisView): { title: string; reasons: [why: strin
   const notReached =
     a.reading?.error ?? (a.reading?.status === 'cancelled' ? 'The question was cancelled before their turn came.' : 'Their turn didn’t come.');
   const posts = new Map<string, number>();
+  // A post with comments can stand in several pieces and parts: it counts once for each reason, and once in all.
+  const counted = new Map<string, Set<number>>();
   for (const piece of missing.flatMap((p) => p.unread ?? [p])) {
     if (running && piece.error === null) continue;
     const why = piece.error ?? notReached;
-    posts.set(why, (posts.get(why) ?? 0) + piece.posts);
+    if (!piece.ids) posts.set(why, (posts.get(why) ?? 0) + piece.posts);
+    else {
+      const seen = counted.get(why) ?? counted.set(why, new Set()).get(why)!;
+      for (const id of piece.ids) seen.add(id);
+      posts.set(why, seen.size);
+    }
   }
-  const total = [...posts.values()].reduce((n, p) => n + p, 0);
+  const total =
+    counted.size > 0 ? new Set([...counted.values()].flatMap((ids) => [...ids])).size : [...posts.values()].reduce((n, p) => n + p, 0);
   return {
     title: `${formatNumber(total)} of ${countWords(a.posts, 'post')} ${total === 1 ? 'wasn’t' : 'weren’t'} read, in ${countWords(missing.length, 'part')}`,
     reasons: [...posts],
