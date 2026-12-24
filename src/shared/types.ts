@@ -51,6 +51,11 @@ export interface PublicConfig {
     minSignal: number;
     maxPostsPerRequest: number;
   };
+  /** The thresholds of a selection; `jev` holds the walk's. */
+  selection: {
+    relevanceThreshold: number;
+    minSignal: number;
+  };
   llm: {
     plannerModel: string;
     filterModel: string;
@@ -134,13 +139,20 @@ export interface PostRecord {
   llm: LlmVerdict | null;
 }
 
-export interface JevVerdict {
+/** What Jev said about a post. Kept apart from the judgement, so that it can be judged again. */
+export interface JevAnswer {
   relevance: number;
   signal: number;
   kind: string | null;
+}
+
+/** What thresholds made of an answer, or why there is none (see verdicts.ts). */
+export interface JevJudgement {
   keep: boolean;
   reason: string | null;
 }
+
+export interface JevVerdict extends JevAnswer, JevJudgement {}
 
 export interface LlmVerdict {
   keep: boolean;

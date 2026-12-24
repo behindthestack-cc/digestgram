@@ -85,7 +85,7 @@ export function SelectionView({ selection: s }: { selection: SelectionDetail }) 
       <PostList
         scope={{ selectionId: s.id }}
         title="Posts and verdicts"
-        subtitle="A filter can miss relevant posts. Read what was dropped to see whether this one does."
+        subtitle="A filter can miss relevant posts: read what was dropped to see whether this one does. The two numbers after “jev” are relevance and substance, each from 0 to 1."
       />
     </div>
   );

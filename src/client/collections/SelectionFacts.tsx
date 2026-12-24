@@ -42,6 +42,12 @@ export function SelectionFacts({ snapshot }: { snapshot: SelectionSnapshot | nul
         <details>
           <summary className="cursor-pointer text-[13px] font-medium text-accent">All prefilter and Jev settings</summary>
           <dl className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Fact label="Kinds of post dropped">
+              <SnapshotValue value={snapshot.dropKinds} format={(k) => (k.length ? k.join(', ') : 'none')} />
+            </Fact>
+            <Fact label="Wording of the questions" help="Changes when Jev is asked in other words.">
+              <SnapshotValue value={snapshot.wording} />
+            </Fact>
             <Fact label="Jev on">
               <SnapshotValue value={jev.enabled} format={yesNo} />
             </Fact>

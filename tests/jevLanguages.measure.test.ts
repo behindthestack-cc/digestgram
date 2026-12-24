@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyAnswers, estimateCost, ledgerRow, ledgerTotal, measure, parseMeasureArgs, type Answers, type MeasurePorts } from '../scripts/jevLanguages/measure.js';
+import { measuredArm, emptyAnswers, estimateCost, ledgerRow, ledgerTotal, measure, parseMeasureArgs, type Answers, type MeasurePorts } from '../scripts/jevLanguages/measure.js';
 import { pickDisagreements, renderReport, thirdOpinion } from '../scripts/jevLanguages/report.js';
 import type { UsablePost } from '../scripts/jevLanguages/sample.js';
 
@@ -185,6 +185,17 @@ describe('the report', () => {
     const { text } = await report();
     for (const heading of ['## Relevance threshold', '## Both thresholds', '## Default and recommendation', '## What loses the relevant posts', '## Criteria in English', '## Parts of the sample']) expect(text).toContain(heading);
     expect(text).not.toContain('undefined');
+  });
+});
+
+describe('the answers a report measures', () => {
+  it("are the stored runs' own when the model asked now is theirs", () => {
+    expect(measuredArm('test/jev-1', ['test/jev-1', 'test/jev-1'])).toBe('stored');
+  });
+
+  it('are the new ones when a stored run used another model, whether the model came from --jev or the config', () => {
+    expect(measuredArm('test/jev-2', ['test/jev-1'])).toBe('written');
+    expect(measuredArm('test/jev-2', ['test/jev-2', 'test/jev-1'])).toBe('written');
   });
 });
 

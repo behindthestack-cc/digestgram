@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Ban, BookOpen, Filter, GitBranch, ListTree, ScrollText } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../App';
+import { JevPill } from '../JevPill';
+import { WalkCountsNote } from '../WalkCountsNote';
 import {
   Button,
   Callout,
@@ -17,7 +19,6 @@ import {
   formatUsd,
 } from '../ui';
 import { reasonWords } from '../../shared/reasons';
-import { isWithoutAnswer } from '../../shared/verdicts';
 import type { ChannelRecord, PostRecord, RunEvent, RunPhase, RunSummary } from '../../shared/types';
 import { RunStatus } from './Project';
 import { PostRow } from '../posts/PostRow';
@@ -272,6 +273,7 @@ export function RunPage({ id }: { id: string }) {
 
       {tab === 'channels' ? (
         <div className="space-y-4">
+          {run.status === 'done' ? <WalkCountsNote channels={channels} surviving={f.postsAfterJev} /> : null}
           {byDepth.length === 0 ? (
             <p className="py-8 text-center text-[13px] text-muted">No channels yet.</p>
           ) : (
@@ -358,13 +360,7 @@ export function RunPage({ id }: { id: string }) {
                   pills={
                     <>
                       {p.prefilter === 'drop' ? <Pill tone="bad" wrap>prefilter: {reasonWords(p.prefilterReason ?? '')}</Pill> : null}
-                      {p.jev ? (
-                        <Pill tone={p.jev.keep ? 'ok' : isWithoutAnswer(p.jev.reason) ? 'warn' : 'neutral'} wrap>
-                          {isWithoutAnswer(p.jev.reason)
-                            ? `no answer from Jev: ${reasonWords(p.jev.reason!)}`
-                            : `jev ${p.jev.relevance.toFixed(2)}/${p.jev.signal.toFixed(2)}${p.jev.kind ? ` · ${p.jev.kind}` : ''}${p.jev.reason ? ` · ${reasonWords(p.jev.reason)}` : ''}`}
-                        </Pill>
-                      ) : null}
+                      {p.jev ? <JevPill verdict={p.jev} /> : null}
                       {p.llm ? (
                         <Pill tone={p.llm.keep ? 'accent' : 'neutral'} wrap>
                           llm {p.llm.keep ? 'keep' : 'drop'} · {p.llm.importance}/5

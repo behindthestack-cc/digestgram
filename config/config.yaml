@@ -71,8 +71,10 @@ prefilter:
 # Stage 2 — the Jev classifier (TypeSafe decision model via OpenRouter's decisions endpoint)
 jev:
   enabled: true
-  model: typesafe/jev-1.14
-  # Keep a post when P(relevant) >= relevanceThreshold AND normalised signal >= minSignal
+  model: typesafe/jev-1.16
+  # Keep a post when P(relevant) >= relevanceThreshold AND normalised signal >= minSignal.
+  # These two decide where the walk goes. A filter at these values can miss up to half of the
+  # relevant posts when the topic is narrow (docs/research/jev-languages.md).
   relevanceThreshold: 0.55
   minSignal: 0.35
   # One request can gate dozens of posts; stay inside Jev's fast mode
@@ -81,6 +83,12 @@ jev:
   maxCharsPerPost: 900
   askKind: true
   requestTimeoutMs: 60000
+
+# The thresholds of a selection: which of the posts reach the digest. Each one that is not set
+# here takes the walk's value above. Lower ones keep more posts without walking into more channels.
+# selection:
+#   relevanceThreshold: 0.55
+#   minSignal: 0.35
 
 # Stage 3 + 4 — chat models via OpenRouter
 llm:

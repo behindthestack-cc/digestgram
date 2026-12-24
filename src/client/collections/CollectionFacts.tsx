@@ -15,7 +15,7 @@ export function CollectionFacts({ snapshot }: { snapshot: CollectionSnapshot | n
       </Card>
     );
   }
-  const { walkTopic, seeds, window, walk, joinCap, gate } = snapshot;
+  const { walkTopic, seeds, window, walk, joinCap, gate, walkThresholds } = snapshot;
   return (
     <Card>
       <CardHeader title="What the walk asked for" subtitle="These values were kept when the collection was made. Later changes to the project don't change them." />
@@ -57,6 +57,12 @@ export function CollectionFacts({ snapshot }: { snapshot: CollectionSnapshot | n
             </Fact>
             <Fact label="Most channels">
               <SnapshotValue value={walk.maxChannelsTotal} />
+            </Fact>
+            <Fact label="Walk: relevance threshold" help="The score a post needed to count for its channel when the walk decided where to go.">
+              <SnapshotValue value={walkThresholds.relevanceThreshold} />
+            </Fact>
+            <Fact label="Walk: substance threshold">
+              <SnapshotValue value={walkThresholds.minSignal} />
             </Fact>
             <Fact label="Join cap" help="The most channels the walk may expand.">
               <SnapshotValue value={joinCap} />

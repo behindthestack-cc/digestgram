@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { detectConfidently } from '../../src/shared/languages.js';
 import type { JevVerdict, PostRecord } from '../../src/shared/types.js';
+import { isWithoutAnswer } from '../../src/shared/verdicts.js';
 
 /** Which stored posts the Jev language measurement can use, and the sample it draws from them. */
 
@@ -29,15 +30,13 @@ export function postLanguage(input: string): string | null {
   return detectConfidently(text);
 }
 
-const NO_ANSWER = new Set(['jev_error', 'jev_refusal']);
-
 /** Each post once per project: runs of one project repeat posts, and the first run given wins. */
 export function usablePosts(runs: { id: string; projectId: string }[], postsOf: (runId: string) => SourcePost[], language: string): UsablePost[] {
   const out = new Map<string, UsablePost>();
   for (const run of runs) {
     for (const p of postsOf(run.id)) {
       const key = `${run.projectId}|${p.channelTgId}:${p.msgId}`;
-      if (out.has(key) || p.prefilter !== 'keep' || !p.jev || NO_ANSWER.has(p.jev.reason ?? '')) continue;
+      if (out.has(key) || p.prefilter !== 'keep' || !p.jev || isWithoutAnswer(p.jev.reason)) continue;
       if (postLanguage(p.text) !== language) continue;
       out.set(key, { key, projectId: run.projectId, channel: p.channelTitle ?? p.channelTgId, text: p.text, stored: p.jev });
     }

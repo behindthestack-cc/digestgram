@@ -26,7 +26,8 @@ const complete: CollectionDetail = {
     },
   ],
   snapshot: {
-    version: 1,
+    version: 2,
+    walkThresholds: { relevanceThreshold: recorded(0.55), minSignal: recorded(0.35) },
     walkTopic: topic,
     seeds: recorded([{ tgId: '-1001', username: 'invented_seed', title: 'Rock pool diary', participants: 1200 }]),
     window: { hours: recorded(168), sinceUnix: recorded(1_772_000_000) },
