@@ -1,3 +1,7 @@
+import type { InterviewSummary } from '../shared/planner';
+import type { WalkTopic, WalkTopicCost, WalkTopicSuggestion } from '../shared/walkTopic';
+import type { Movable, SelectionPreview, StartedSelection } from '../shared/newSelection';
+import type { SelectionSettings } from '../shared/selectionSettings';
 import type {
   ChannelCandidate,
   ChannelRecord,
@@ -14,6 +18,11 @@ import type {
   RunSummary,
   SetupStatus,
 } from '../shared/types';
+import type { Comparison } from '../shared/compare';
+import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
+import type { MadeFrom } from '../shared/analyses';
+import type { DeletableKind, Deletion, DeletionList } from '../shared/deletion';
+import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
 
 export interface SeedCandidate extends ChannelCandidate {
@@ -26,6 +35,9 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly costUsd?: number,
+    /** The whole answer, where a refusal says more than its message. */
+    readonly body?: unknown,
+    readonly status?: number,
   ) {
     super(message);
   }
@@ -33,6 +45,10 @@ export class ApiError extends Error {
 
 /** What a failed call still cost, for the wizard's running planner spend. */
 export const paidCost = (err: unknown): number => (err instanceof ApiError ? (err.costUsd ?? 0) : 0);
+
+/** Why a page can't show what its address names; an old link may lead to something deleted. */
+export const loadFailure = (err: unknown): string =>
+  err instanceof ApiError && err.status === 404 ? `${err.message} It may have been deleted.` : (err as Error).message;
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -52,7 +68,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const message = (data as { error?: string }).error ?? `Request failed (${res.status})`;
-    throw new ApiError(message, (data as { costUsd?: number }).costUsd);
+    throw new ApiError(message, (data as { costUsd?: number }).costUsd, data, res.status);
   }
   return data as T;
 }
@@ -102,6 +118,9 @@ export const api = {
   lookup: (description: string) => post<LookupResult>('/api/planner/lookup', { description }),
   round: (input: RoundRequest) => post<RoundResponse>('/api/planner/round', input),
   sample: (input: SampleRequest) => post<SampleResponse>('/api/planner/sample', input),
+  walkTopicSuggestion: (input: { description: string; lookup: LookupResult; summary: InterviewSummary }) =>
+    post<WalkTopicSuggestion>('/api/planner/walk-topic', input),
+  walkTopicCost: (projectId: Id) => request<{ cost: WalkTopicCost | null }>(`/api/projects/${projectId}/walk-topic-cost`),
   suggestSeeds: (input: {
     description: string;
     topicStatement: string;
@@ -119,11 +138,44 @@ export const api = {
     brief: ProjectBrief;
     seeds: Project['seeds'];
     settings: ProjectSettings;
+    walkTopic?: WalkTopic | null;
   }) => post<{ project: Project }>('/api/projects', input),
   project: (id: Id) => request<{ project: Project; runs: RunSummary[]; digests: DigestSummary[] }>(`/api/projects/${id}`),
-  updateProject: (id: Id, patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>>) =>
+  updateProject: (id: Id, patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>> & { walkTopic?: WalkTopic | null }) =>
     request<{ project: Project }>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  deleteProject: (id: Id) => request<{ ok: boolean }>(`/api/projects/${id}`, { method: 'DELETE' }),
+
+  // collections and selections
+  projectCollections: (id: Id) => request<ProjectCollections>(`/api/projects/${id}/collections`),
+  collection: (id: Id) => request<{ collection: CollectionDetail }>(`/api/collections/${id}`),
+  selection: (id: Id) => request<{ selection: SelectionDetail }>(`/api/selections/${id}`),
+  compare: (a: Id, b: Id) => request<{ compare: Comparison }>(`/api/compare/${a}/${b}`),
+  postPage: (scope: PostScope, filter: PostFilter, after?: string) => {
+    const query = new URLSearchParams();
+    for (const [name, value] of Object.entries({ ...filter, after })) if (value !== undefined && value !== '') query.set(name, String(value));
+    const base =
+      'selectionId' in scope
+        ? `/api/selections/${scope.selectionId}`
+        : 'compare' in scope
+          ? `/api/compare/${scope.compare[0]}/${scope.compare[1]}`
+          : `/api/collections/${scope.collectionId}`;
+    return request<PostPage>(`${base}/posts?${query}`);
+  },
+
+  previewSelection: (from: Id, changes: Partial<SelectionSettings> & { moved?: Movable; askAgain?: boolean }) =>
+    post<{ preview: SelectionPreview }>(`/api/selections/${from}/preview`, changes),
+  makeSelection: (from: Id, changes: SelectionSettings & { name?: string; askAgain?: boolean; shownPosts?: number }) =>
+    post<StartedSelection>(`/api/selections/${from}/selections`, changes),
+
+  // names and deleting
+  rename: (kind: DeletableKind, id: Id, name: string) =>
+    request<{ ok: boolean }>(`/api/${kind}s/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  deletion: (kind: DeletableKind, id: Id) => request<Deletion>(`/api/${kind}s/${id}/deletion`),
+  deletePart: (kind: DeletableKind, id: Id, token: string) =>
+    request<{ deleted: DeletionList }>(`/api/${kind}s/${id}`, { method: 'DELETE', body: JSON.stringify({ token }) }),
+
+  // analyses
+  writeDigest: (selectionId: Id) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`),
+  madeFrom: (digestId: Id) => request<{ madeFrom: MadeFrom | null }>(`/api/digests/${digestId}/made-from`),
 
   // runs
   startRun: (projectId: Id, lookbackHours?: number) =>

@@ -4,6 +4,7 @@ import {
   correctionUsed,
   recordCorrection,
   seedCoverage,
+  seedTopic,
   wizardBrief,
   toggleDoesntMatter,
   doesntMatter,
@@ -176,5 +177,13 @@ describe('interview answer recording', () => {
 
   it('seeds are ranked on non-blank coverage only', () => {
     expect(seedCoverage({ ...skippedSummary('x'), coverage: ['Rates', '', '  Inflation '] })).toEqual(['Rates', 'Inflation']);
+  });
+
+  it('ranks the seed channels by the walk topic where there is one, and by the brief otherwise', () => {
+    const summary = { ...skippedSummary('x'), topicStatement: 'Harbour tariffs', coverage: ['Fees', ''] };
+    const brief = { topicStatement: 'Harbour tariffs', coverage: ['Fees'] };
+    expect(seedTopic(summary, { topicStatement: ' ', coverage: [''] })).toEqual(brief);
+    expect(seedTopic(summary, { topicStatement: '', coverage: ['Ports'] })).toEqual(brief);
+    expect(seedTopic(summary, { topicStatement: ' Harbour life ', coverage: [] })).toEqual({ topicStatement: 'Harbour life', coverage: [] });
   });
 });

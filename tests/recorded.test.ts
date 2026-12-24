@@ -4,11 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { record } from '../scripts/record-answers.js';
+import { ADDED_FIELDS, recordedAlready, takingOut } from './helpers/addedFields.js';
 import { buildFrozenDb, checksums, readTree } from './helpers/frozenDb.js';
 
 /**
  * What the app answers on the frozen database, compared with what the unchanged code (v0.3.1)
- * answered. tests/recorded/ is frozen: never record it again to make a failure go away.
+ * answered. tests/recorded/ is frozen: never record it again to make a failure go away. Fields
+ * added since are listed in helpers/addedFields.ts and taken out of today's answers.
  */
 
 const RECORDED = path.join(process.cwd(), 'tests', 'recorded', 'api');
@@ -39,14 +41,23 @@ describe('the recorded answers', () => {
 
   it('are what the app answers on the frozen database', { timeout: 60_000 }, async () => {
     const out = path.join(tmp, 'in-process');
-    await record(frozen.file, out);
+    const added = takingOut(ADDED_FIELDS);
+    await record(frozen.file, out, added);
     expectRecorded(out);
+    expect(added.unmatched(), 'entries that match nothing').toEqual([]);
     expect(checksums(frozen.file)).toEqual(before);
+  });
+
+  it('have none of the fields listed as added', () => {
+    const answers = Object.values(readTree(RECORDED)).flatMap((text) =>
+      Object.entries<{ body?: unknown }>(JSON.parse(text)).map(([url, a]): [string, unknown] => [url, a.body]),
+    );
+    expect(recordedAlready(ADDED_FIELDS, answers)).toEqual([]);
   });
 
   it('come out of the command line too, which leaves the given database as it was', { timeout: 60_000 }, () => {
     const out = path.join(tmp, 'command-line');
-    const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/record-answers.ts', frozen.file, out], {
+    const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/record-answers.ts', frozen.file, out, '--without-added-fields'], {
       encoding: 'utf8',
     });
     expect(result.status, result.stderr).toBe(0);

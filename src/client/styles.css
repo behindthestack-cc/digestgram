@@ -21,6 +21,13 @@
 }
 
 @layer base {
+  /* What a search found. No padding: it would break the joined letters of Arabic script. */
+  mark {
+    background: var(--color-warn-soft);
+    color: inherit;
+    box-shadow: 0 1px 0 var(--color-warn);
+  }
+
   html {
     -webkit-font-smoothing: antialiased;
   }
@@ -31,6 +38,8 @@
     font-size: 14.5px;
     line-height: 1.55;
     margin: 0;
+    /* Names are the user's own words, and one long word mustn't push a page sideways. */
+    overflow-wrap: break-word;
   }
   ::selection {
     background: var(--color-accent-soft);

@@ -1,5 +1,8 @@
 // Shared domain types (server + client). No runtime imports here.
 
+import type { CommentCount, Reactions } from './postCounts.js';
+import type { WalkTopic } from './walkTopic.js';
+
 export type Id = string;
 
 // ---------------------------------------------------------------- setup
@@ -51,10 +54,17 @@ export interface PublicConfig {
     minSignal: number;
     maxPostsPerRequest: number;
   };
+  /** The thresholds of a selection; `jev` holds the walk's. */
+  selection: {
+    relevanceThreshold: number;
+    minSignal: number;
+  };
   llm: {
     plannerModel: string;
     filterModel: string;
     writerModel: string;
+    /** Output budget of the writer, thinking included. */
+    writerMaxTokens: number;
     filterStage: 'auto' | 'always' | 'never';
     autoSkipFilterMaxChars: number;
     temperature: number;
@@ -127,6 +137,8 @@ export interface PostRecord {
   isForward: boolean;
   hasMedia: boolean;
   links: string[];
+  comments: CommentCount;
+  reactions: Reactions;
   url: string;
   prefilter: 'keep' | 'drop';
   prefilterReason: string | null;
@@ -134,13 +146,20 @@ export interface PostRecord {
   llm: LlmVerdict | null;
 }
 
-export interface JevVerdict {
+/** What Jev said about a post. Kept apart from the judgement, so that it can be judged again. */
+export interface JevAnswer {
   relevance: number;
   signal: number;
   kind: string | null;
+}
+
+/** What thresholds made of an answer, or why there is none (see verdicts.ts). */
+export interface JevJudgement {
   keep: boolean;
   reason: string | null;
 }
+
+export interface JevVerdict extends JevAnswer, JevJudgement {}
 
 export interface LlmVerdict {
   keep: boolean;
@@ -200,6 +219,8 @@ export interface Seed {
 }
 
 export interface Project {
+  /** Where the walk goes, when that is broader than the brief's criteria. Absent when the criteria are used for both. */
+  walkTopic?: WalkTopic;
   id: Id;
   name: string;
   brief: ProjectBrief;
@@ -252,6 +273,7 @@ export type RunPhase =
   | 'write'
   | 'proofread'
   | 'render'
+  | 'select'
   | 'done'
   | 'failed'
   | 'cancelled';
@@ -279,6 +301,17 @@ export interface RunCost {
   totalUsd: number;
 }
 
+/**
+ * What a walk with a walk topic of its own keeps apart. The run's funnel and its selection are those
+ * of the criteria as soon as `asked` is there; until then they are the walk's.
+ */
+export interface WalkTopicStats {
+  /** The selection that holds the walk's answers. */
+  selectionId: Id;
+  /** The walk's numbers, kept when the criteria are asked about. */
+  asked?: { kept: number; jevCalls: number; jevInputTokens: number; jevCostUsd: number };
+}
+
 export interface RunStats {
   funnel: RunFunnel;
   cost: RunCost;
@@ -292,7 +325,13 @@ export interface RunStats {
   appVersion?: string;
   /** The window this run read, in hours. Absent on runs stored before it was recorded. */
   lookbackHours?: number;
+  /** What a job that asks Jev expected before it started; absent on other runs. */
+  estimate?: { posts: number; requests: number; reused: number; costUsd: number | null };
+  /** Only for a walk with a walk topic of its own; see the type. */
+  walkTopic?: WalkTopicStats;
 }
+
+export type RunResult = 'collection' | 'selection' | 'walk_selection' | 'digest';
 
 export interface RunSummary {
   id: Id;
@@ -304,6 +343,14 @@ export interface RunSummary {
   error: string | null;
   digestId: Id | null;
   createdAt: string;
+  /** What the run did: walked and wrote a digest, or made a selection from a collection. */
+  kind: 'walk' | 'selection' | 'digest';
+  /** What the run made. */
+  collectionId: Id | null;
+  selectionId: Id | null;
+  analysisId: Id | null;
+  /** What this run made or read and was deleted since. Absent ids alone don't tell that for a digest. */
+  deleted?: RunResult[];
 }
 
 export interface RunEvent {

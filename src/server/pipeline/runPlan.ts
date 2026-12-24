@@ -3,27 +3,36 @@ import type { RunSnapshots } from '../db.js';
 import { recorded } from '../snapshot.js';
 import type { Project, Seed } from '../../shared/types.js';
 import { topicForProject, type BriefFields } from './brief.js';
-import { jevSettings, type JevSettings } from './jev.js';
+import { DROPPED_KINDS, JEV_WORDING, jevSettings, type JevLimits, type JevSettings } from './jev.js';
 import { prefilterRules } from './prefilter.js';
 import type { WalkSettings } from './walk.js';
+import { walkQuestion, type WalkQuestion } from './walkTopic.js';
 
 /**
  * Everything that shapes a run's collection and selection, taken from the project and the config
  * once. The run works from this and nothing else, and its snapshots are made of the same values.
  */
 export interface RunPlan {
+  /** The selection criteria, and what the digest is written by. */
   brief: BriefFields;
+  /** What the walk asks Jev, which decides where it goes. */
+  walkQuestion: WalkQuestion;
   seeds: Seed[];
   lookbackHours: number;
   walk: WalkSettings;
   jev: JevSettings;
+  /** What the run's selection is judged by; `jev` holds the walk's thresholds. */
+  selection: JevLimits;
 }
 
 export function planRun(project: Project, lookbackHours: number, config: AppConfig, now: number): RunPlan {
   const { depth, postsPerChannel, maxSimilarPerChannel, maxChannelsTotal } = project.settings;
   const { expandMinKeptPosts, expandMinChannelScore, gateSamplePosts } = config.crawl;
+  const brief = topicForProject(project);
+  const jev = jevSettings(config);
   return {
-    brief: topicForProject(project),
+    brief,
+    walkQuestion: walkQuestion(project, brief, jev),
     seeds: project.seeds,
     lookbackHours,
     walk: {
@@ -36,12 +45,18 @@ export function planRun(project: Project, lookbackHours: number, config: AppConf
       gate: { expandMinKeptPosts, expandMinChannelScore, gateSamplePosts },
       prefilter: prefilterRules(config),
     },
-    jev: jevSettings(config),
+    jev,
+    selection: { ...config.selection, dropKinds: DROPPED_KINDS },
   };
 }
 
-/** A new run records every value. A project can't set the walk topic and the criteria apart yet, so both are the brief's. */
-export function snapshotsOf({ brief, seeds, lookbackHours, walk, jev }: RunPlan): RunSnapshots {
+/**
+ * A new run records every value. The selection is the one the walk writes: with a walk topic of its
+ * own it holds the walk's question, judged by the walk's thresholds.
+ */
+export function snapshotsOf({ walkQuestion, seeds, lookbackHours, walk, jev, selection }: RunPlan): RunSnapshots {
+  const { brief, own } = walkQuestion;
+  const limits = own ? jev : selection;
   const topic = () => ({
     topicStatement: recorded(brief.topicStatement),
     coverage: recorded(brief.coverage),
@@ -50,7 +65,8 @@ export function snapshotsOf({ brief, seeds, lookbackHours, walk, jev }: RunPlan)
   const rules = walk.prefilter;
   return {
     collection: {
-      version: 1,
+      version: 2,
+      walkThresholds: { relevanceThreshold: recorded(jev.relevanceThreshold), minSignal: recorded(jev.minSignal) },
       walkTopic: topic(),
       seeds: recorded(seeds.map(({ tgId, username, title, participants }) => ({ tgId, username, title, participants }))),
       window: { hours: recorded(lookbackHours), sinceUnix: recorded(walk.sinceUnix) },
@@ -68,9 +84,12 @@ export function snapshotsOf({ brief, seeds, lookbackHours, walk, jev }: RunPlan)
       },
     },
     selection: {
-      version: 1,
+      version: 2,
+      wording: recorded(JEV_WORDING),
+      dropKinds: recorded([...selection.dropKinds]),
+      startedFrom: recorded(null),
       criteria: topic(),
-      thresholds: { relevanceThreshold: recorded(jev.relevanceThreshold), minSignal: recorded(jev.minSignal) },
+      thresholds: { relevanceThreshold: recorded(limits.relevanceThreshold), minSignal: recorded(limits.minSignal) },
       prefilter: {
         minTextLength: recorded(rules.minTextLength),
         minViews: recorded(rules.minViews),

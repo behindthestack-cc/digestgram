@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, ExternalLink, Printer, Trash2, ArrowLeft } from 'lucide-react';
-import { api } from '../api';
+import { api, loadFailure } from '../api';
 import { navigate } from '../App';
 import { Button, Callout, Card, CardHeader, InlineList, SectionTitle, Spinner, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { DigestVersion } from '../DigestVersion';
 import type { Digest } from '../../shared/types';
+import type { MadeFrom } from '../../shared/analyses';
+import { MadeFromCard } from '../digests/MadeFromCard';
+import { selectionName } from '../names';
 
 export function DigestPage({ id }: { id: string }) {
   const [digest, setDigest] = useState<Digest | null>(null);
@@ -34,11 +37,23 @@ export function DigestPage({ id }: { id: string }) {
     };
   }, [measure, digest?.html]);
 
+  /** Undefined until it has been asked for. */
+  const [madeFrom, setMadeFrom] = useState<MadeFrom | null | undefined>(undefined);
+  const [madeFromError, setMadeFromError] = useState<string | null>(null);
+  useEffect(() => {
+    setMadeFrom(undefined);
+    setMadeFromError(null);
+    api
+      .madeFrom(id)
+      .then((r) => setMadeFrom(r.madeFrom))
+      .catch((err) => setMadeFromError((err as Error).message));
+  }, [id]);
+
   useEffect(() => {
     api
       .digest(id)
       .then((r) => setDigest(r.digest))
-      .catch((err) => setError((err as Error).message));
+      .catch((err) => setError(loadFailure(err)));
   }, [id]);
 
   if (error) return <Callout tone="bad">{error}</Callout>;
@@ -82,6 +97,16 @@ export function DigestPage({ id }: { id: string }) {
           <h1 className="font-serif text-[26px] leading-tight font-medium text-ink">{digest.title}</h1>
           <p className="mt-1 text-[13px] text-muted">
             {digest.projectName} · {formatDateTime(digest.createdAt)}
+            {madeFrom ? (
+              <>
+                {' '}
+                · from the selection “
+                <a className="text-accent underline" href={`#/selection/${madeFrom.selection.id}`} dir="auto">
+                  {selectionName(madeFrom.selection)}
+                </a>
+                ”
+              </>
+            ) : null}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -119,6 +144,8 @@ export function DigestPage({ id }: { id: string }) {
         </div>
 
         <aside className="min-w-0 space-y-4">
+          {madeFromError ? <Callout tone="bad" title="Its selection could not be loaded">{madeFromError}</Callout> : null}
+          {madeFrom === undefined ? null : <MadeFromCard madeFrom={madeFrom} />}
           <Card>
             <CardHeader title="How this was made" />
             <div className="space-y-4 p-5 text-[13px]">

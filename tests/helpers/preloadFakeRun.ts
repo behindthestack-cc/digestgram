@@ -1,6 +1,6 @@
 /**
  * Loaded into the server process with `--import`: Telegram and the models are fakes, and the run
- * stops for good where `STOP_IN` says, `walk` or `writer`. It then prints "STOPPED_THERE".
+ * stops for good where `STOP_IN` says, `walk`, `writer` or `jev`. It then prints "STOPPED_THERE".
  */
 import { registerHooks } from 'node:module';
 

@@ -71,8 +71,10 @@ prefilter:
 # Stage 2 — the Jev classifier (TypeSafe decision model via OpenRouter's decisions endpoint)
 jev:
   enabled: true
-  model: typesafe/jev-1.14
-  # Keep a post when P(relevant) >= relevanceThreshold AND normalised signal >= minSignal
+  model: typesafe/jev-1.16
+  # Keep a post when P(relevant) >= relevanceThreshold AND normalised signal >= minSignal.
+  # These two decide where the walk goes. A filter at these values can miss up to half of the
+  # relevant posts when the topic is narrow (docs/research/jev-languages.md).
   relevanceThreshold: 0.55
   minSignal: 0.35
   # One request can gate dozens of posts; stay inside Jev's fast mode
@@ -81,6 +83,12 @@ jev:
   maxCharsPerPost: 900
   askKind: true
   requestTimeoutMs: 60000
+
+# The thresholds of a selection: which of the posts reach the digest. Each one that is not set
+# here takes the walk's value above. Lower ones keep more posts without walking into more channels.
+# selection:
+#   relevanceThreshold: 0.55
+#   minSignal: 0.35
 
 # Stage 3 + 4 — chat models via OpenRouter
 llm:
@@ -101,10 +109,13 @@ llm:
   autoSkipFilterMaxChars: 12000
   filterBatchPosts: 20
   writerMaxInputChars: 60000
-  # Output budget for the writer (a full digest is long)
+  # Output budget for the writer, thinking included (a full digest is long). The sample paragraph
+  # and the proofreading use it too. An answer cut off at it is asked for once more with twice the
+  # room, up to 32,000; a value of 32,000 or more is never asked for less.
   writerMaxTokens: 16000
   # The writer can generate for minutes on a large corpus — do not abort it at the
   # general request timeout, or the retry pays for the same digest twice.
+  # Raise it together with writerMaxTokens: 16,000 tokens took about four minutes in a real run.
   writerTimeoutMs: 900000
   # Reasoning models (minimax/minimax-m4 is one) spend the entire max_tokens budget on
   # reasoning and return an empty answer unless the effort is capped. "low" keeps the

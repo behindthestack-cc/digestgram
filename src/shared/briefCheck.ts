@@ -10,6 +10,11 @@ interface Field {
   text: string;
 }
 
+const RULE_WORDING = 'Filter rule should start with';
+
+/** Whether a warning is about how a filter rule begins. An old brief can have one for each of its rules. */
+export const isAboutRuleWording = (warning: string): boolean => warning.startsWith(RULE_WORDING);
+
 const MIN_WORDS = 4;
 const MAX_COVERAGE = 5;
 const MIN_SECTIONS = 3;
@@ -113,7 +118,7 @@ function runChecks(brief: ProjectBrief, languageSetting: string): { language: st
   const drop = entry.dropPhrase.toLowerCase();
   for (const f of rules) {
     if (!f.text.trim().toLowerCase().startsWith(drop)) {
-      warnings.push(`Filter rule should start with "${entry.dropPhrase}": "${f.text.trim()}"`);
+      warnings.push(`${RULE_WORDING} "${entry.dropPhrase}": "${f.text.trim()}"`);
     }
   }
 

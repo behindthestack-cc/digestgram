@@ -1,7 +1,8 @@
 import { getConfig, type AppConfig } from '../config.js';
-import { decide, zeroUsage, addUsage, type Usage } from '../llm.js';
+import { decide, zeroUsage, addUsage, LlmError, type Usage } from '../llm.js';
 import { clamp, mapPool, truncate } from '../util.js';
-import type { JevVerdict } from '../../shared/types.js';
+import type { JevAnswer, JevJudgement, JevVerdict } from '../../shared/types.js';
+import { isWithoutAnswer } from '../../shared/verdicts.js';
 import { coverageLine, filterRulesText, type FilterBrief } from './brief.js';
 
 /**
@@ -24,6 +25,12 @@ export interface JevOutcome {
   failures: number;
 }
 
+/**
+ * The number of the wording of Jev's questions: what a request says apart from topic, posts and
+ * limits. Raise it with every change of that wording (tests/jevWording.test.ts notices one).
+ */
+export const JEV_WORDING = 1;
+
 const SIGNAL_LEVELS = [
   'No signal: filler, banter, or an empty announcement.',
   'Weak: a passing mention or a minor update.',
@@ -41,7 +48,15 @@ const KIND_CRITERIA: Record<string, string> = {
   other: 'Anything else.',
 };
 
-const DROP_KINDS = new Set(['promotion', 'off_topic']);
+/** The kinds of post the walk drops, and a selection too. */
+export const DROPPED_KINDS: readonly string[] = ['promotion', 'off_topic'];
+
+/** What decides whether an answer of Jev keeps a post. The walk and a selection each have their own. */
+export interface JevLimits {
+  relevanceThreshold: number;
+  minSignal: number;
+  dropKinds: readonly string[];
+}
 
 /** Everything about Jev that decides what a request holds and how its answers are read. */
 export type JevSettings = Pick<
@@ -74,6 +89,17 @@ export function buildBatches(posts: JevInput[], cfg: JevSettings = jevSettings(g
   return batches;
 }
 
+/** What every request says about the criteria. */
+export function topicState(brief: FilterBrief): { digest_topic: string; excluded_from_digest: string } {
+  return {
+    digest_topic: [brief.topicStatement, coverageLine(brief)].filter(Boolean).join(' '),
+    excluded_from_digest: filterRulesText(brief) || 'nothing in particular',
+  };
+}
+
+/** A post's text as a request holds it. */
+export const sentText = (text: string, maxCharsPerPost: number): string => truncate(text, maxCharsPerPost);
+
 export interface JevRequest {
   state: Record<string, unknown>;
   questions: Record<string, unknown>;
@@ -90,7 +116,7 @@ export function buildRequest(batch: JevInput[], brief: FilterBrief, cfg: JevSett
     const id = `p${i}`;
     ids.set(post.key, id);
     index.set(id, post.key);
-    return { id, channel: post.channel, text: truncate(post.text, cfg.maxCharsPerPost) };
+    return { id, channel: post.channel, text: sentText(post.text, cfg.maxCharsPerPost) };
   });
 
   const questions: Record<string, unknown> = {};
@@ -117,13 +143,27 @@ export function buildRequest(batch: JevInput[], brief: FilterBrief, cfg: JevSett
     }
   }
 
-  const state = {
-    digest_topic: [brief.topicStatement, coverageLine(brief)].filter(Boolean).join(' '),
-    excluded_from_digest: filterRulesText(brief) || 'nothing in particular',
-    posts: items,
-  };
+  const state = { ...topicState(brief), posts: items };
 
   return { state, questions, index, ids };
+}
+
+/** Keep or drop a post on Jev's scores, with the first test it fails as the reason. */
+export function applyThresholds(answer: JevAnswer, limits: JevLimits): JevJudgement {
+  if (answer.relevance < limits.relevanceThreshold) return { keep: false, reason: 'jev_off_topic' };
+  if (answer.signal < limits.minSignal) return { keep: false, reason: 'jev_low_signal' };
+  if (answer.kind && limits.dropKinds.includes(answer.kind)) return { keep: false, reason: `jev_${answer.kind}` };
+  return { keep: true, reason: null };
+}
+
+/**
+ * The same stored answer judged by other limits, without a request. A post without an answer has
+ * nothing to judge and stays as it is. Only for posts that Jev was asked about: with Jev off,
+ * every post is kept unasked.
+ */
+export function judgeAgain(verdict: JevVerdict, limits: JevLimits): JevVerdict {
+  if (isWithoutAnswer(verdict.reason)) return verdict;
+  return { ...verdict, ...applyThresholds(verdict, limits) };
 }
 
 /** Turn Jev's typed answers into keep/drop verdicts with reasons. */
@@ -134,6 +174,7 @@ export function parseAnswers(
 ): Map<string, JevVerdict> {
   const out = new Map<string, JevVerdict>();
   const maxScore = SIGNAL_LEVELS.length - 1;
+  const limits: JevLimits = { relevanceThreshold: cfg.relevanceThreshold, minSignal: cfg.minSignal, dropKinds: DROPPED_KINDS };
 
   for (const [id, key] of req.index) {
     const rel = answers[`rel_${id}`];
@@ -148,27 +189,36 @@ export function parseAnswers(
     const signal = typeof sig?.score === 'number' ? clamp(sig.score / maxScore, 0, 1) : 0;
     const kind = typeof kindAns?.choice === 'string' ? kindAns.choice : null;
 
-    let keep = relevance >= cfg.relevanceThreshold && signal >= cfg.minSignal;
-    let reason: string | null = null;
-    if (!keep) {
-      reason = relevance < cfg.relevanceThreshold ? 'jev_off_topic' : 'jev_low_signal';
-    } else if (kind && DROP_KINDS.has(kind)) {
-      keep = false;
-      reason = `jev_${kind}`;
-    }
-    out.set(key, { relevance, signal, kind, keep, reason });
+    const answer = { relevance, signal, kind };
+    out.set(key, { ...answer, ...applyThresholds(answer, limits) });
   }
   return out;
 }
 
 export interface ClassifyOptions {
-  onBatch?: (info: { batch: number; total: number; posts: number }) => void;
-  onBatchError?: (info: { batch: number; total: number; error: string }) => void;
+  /** Called as each batch's answers come, with them and what they cost, so that a job can store them at once. */
+  onBatch?: (info: { batch: number; total: number; posts: number; verdicts: Map<string, JevVerdict>; usage: Usage }) => void;
+  /** `error` says why in words of the app, never in those of the endpoint. */
+  onBatchError?: (info: { batch: number; total: number; error: string; verdicts: Map<string, JevVerdict> }) => void;
+  /** Looked at before each batch; when true no further batch is asked, and its posts get no verdict. */
+  stopped?: () => boolean;
+}
+
+/** Why a request failed, in words of the app: what the endpoint sends back may hold the key or posts. */
+function failureWords(err: unknown): string {
+  if (!(err instanceof LlmError)) return 'OpenRouter couldn’t be reached or took too long';
+  const { status } = err;
+  if (status === undefined) return 'no usable answer came from OpenRouter';
+  if (status === 401 || status === 403) return 'OpenRouter refused the key';
+  if (status === 402) return 'the OpenRouter account has no credit';
+  if (status === 429) return 'OpenRouter says there are too many requests';
+  if (status >= 500) return 'OpenRouter or the model had a problem';
+  return `OpenRouter refused the request (status ${status})`;
 }
 
 /**
  * Classify every post with Jev. A failed batch is not fatal: its posts are marked as
- * undecided and dropped, and the rest of the run continues.
+ * without an answer and not kept, and the rest of the run continues.
  */
 export async function classifyWithJev(
   posts: JevInput[],
@@ -190,20 +240,27 @@ export async function classifyWithJev(
   let failures = 0;
 
   await mapPool(batches, Math.max(1, getConfig().llm.maxConcurrency), async (batch, i) => {
+    if (opts.stopped?.()) return;
     const req = buildRequest(batch, brief, settings);
+    let answered: Map<string, JevVerdict>;
+    let spent: Usage;
     try {
       const res = await decide({ model: settings.model, state: req.state, questions: req.questions });
       calls++;
       usage = addUsage(usage, res.usage);
-      for (const [key, verdict] of parseAnswers(res.answers, req, settings)) verdicts.set(key, verdict);
-      opts.onBatch?.({ batch: i + 1, total: batches.length, posts: batch.length });
+      spent = res.usage;
+      answered = parseAnswers(res.answers, req, settings);
     } catch (err) {
       failures++;
-      for (const post of batch) {
-        verdicts.set(post.key, { relevance: 0, signal: 0, kind: null, keep: false, reason: 'jev_error' });
-      }
-      opts.onBatchError?.({ batch: i + 1, total: batches.length, error: (err as Error).message });
+      const failed = new Map<string, JevVerdict>(
+        batch.map((post) => [post.key, { relevance: 0, signal: 0, kind: null, keep: false, reason: 'jev_error' }]),
+      );
+      for (const [key, verdict] of failed) verdicts.set(key, verdict);
+      opts.onBatchError?.({ batch: i + 1, total: batches.length, error: failureWords(err), verdicts: failed });
+      return;
     }
+    for (const [key, verdict] of answered) verdicts.set(key, verdict);
+    opts.onBatch?.({ batch: i + 1, total: batches.length, posts: batch.length, verdicts: answered, usage: spent });
   });
 
   return { verdicts, usage, calls, failures };

@@ -6,6 +6,7 @@ import type { RunLedger } from './runLedger.js';
 import type { TgChannel } from '../telegram.js';
 import type { ClassifyOptions, JevInput, JevOutcome } from './jev.js';
 import { errorMessage } from '../util.js';
+import { isWithoutAnswer } from '../../shared/verdicts.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 
 /**
@@ -13,6 +14,10 @@ import type { Id, JevVerdict } from '../../shared/types.js';
  * seeds down to its depth. Each level reads and prefilters the posts of every channel,
  * lets Jev classify what the prefilter kept, then judges the level with the expansion
  * gate and asks for the similar channels of each channel that passed.
+ *
+ * Each answer of Jev is judged twice. The walk's verdict (`classify`) decides the channel:
+ * its score, the gate and the channel's stored counts. The selection's verdict
+ * (`selectionVerdict`) is the one that is stored for the post and counted in the funnel.
  *
  * The walk never reads the global configuration and never imports the Telegram module
  * except as a type: everything it needs arrives through `settings` and `deps`.
@@ -29,7 +34,7 @@ export interface TelegramPort {
 /** What the walk asks of Jev: the classifier's input, callbacks and the part of its outcome the walk reads. */
 export type WalkClassify = (
   inputs: JevInput[],
-  callbacks: Required<ClassifyOptions>,
+  callbacks: Required<Pick<ClassifyOptions, 'onBatch' | 'onBatchError'>>,
 ) => Promise<Pick<JevOutcome, 'verdicts' | 'usage' | 'calls'>>;
 
 export interface WalkSeed {
@@ -53,6 +58,8 @@ export interface WalkSettings {
 export interface WalkDeps {
   telegram: TelegramPort;
   classify: WalkClassify;
+  /** The selection's verdict on the answer behind a walk's verdict. Left out, it is the walk's. */
+  selectionVerdict?: (verdict: JevVerdict) => JevVerdict;
   pause: (ms: number) => Promise<unknown>;
   ledger: RunLedger;
   runId: Id;
@@ -69,13 +76,15 @@ interface Node {
 }
 
 export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps: WalkDeps): Promise<WalkResult> {
-  const { telegram, classify, pause, ledger, runId } = deps;
+  const { telegram, classify, selectionVerdict = (v: JevVerdict) => v, pause, ledger, runId } = deps;
   const stats = ledger.stats;
   const collectionId = db.collectionOfRun(runId);
   const selectionId = db.selectionOfRun(runId);
   const prefilter = new Prefilter(settings.prefilter);
 
   let joins = 0;
+  /** Posts so far that Jev was asked about and gave no answer for. */
+  let withoutAnswer = 0;
   /** Channels whose posts have been read. */
   const read = new Set<string>();
   /** Channels discovered but not read yet (dedupes the expansion fan-out). */
@@ -167,18 +176,23 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
         const verdict = outcome.verdicts.get(input.key);
         if (!verdict) continue;
         const [channelTgId, msgId] = input.key.split(':');
-        db.setJevVerdict(selectionId, channelTgId as string, Number(msgId), verdict);
+        const selected = selectionVerdict(verdict);
+        db.setJevVerdict(selectionId, channelTgId as string, Number(msgId), selected);
         const bucket = verdictsByChannel.get(channelTgId as string) ?? [];
         bucket.push(verdict);
-        if (verdict.keep) jevKept++;
+        if (selected.keep) jevKept++;
+        if (isWithoutAnswer(verdict.reason)) withoutAnswer++;
         verdictsByChannel.set(channelTgId as string, bucket);
       }
 
       ledger.survived(jevKept);
-      ledger.event('jev', 'success', `Jev kept ${stats.funnel.postsAfterJev} of ${jevInputs.length} posts so far`, {
+      // A post without an answer isn't a drop, so the message names them apart.
+      const unanswered = withoutAnswer > 0 ? `, ${withoutAnswer} without an answer` : '';
+      ledger.event('jev', 'success', `Jev kept ${stats.funnel.postsAfterJev} of ${jevInputs.length} posts so far${unanswered}`, {
         kept: stats.funnel.postsAfterJev,
         considered: jevInputs.length,
         costUsd: stats.cost.jevCostUsd,
+        ...(withoutAnswer > 0 ? { withoutAnswer } : {}),
       });
       ledger.checkpoint();
     }

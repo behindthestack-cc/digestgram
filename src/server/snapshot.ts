@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * The snapshot of a collection and of a selection: what shaped it, kept so that it stays
  * explainable when the project and the config file change. One JSON document each, written
- * once and never changed. Nothing shows them yet.
+ * once and never changed. The pages of a collection and a selection show them.
  *
  * Every value says where it came from. The three kinds keep their value under different names,
  * so a reader has to look at `origin` before it can read anything, and cannot take a
@@ -14,9 +14,16 @@ import { z } from 'zod';
  * - `reconstructed`: worked out afterwards, from what `from` says.
  * - `unknown`: nobody knows, and there is no value.
  *
- * The schemas are version 1. Once released they stay as they are: stored snapshots are never
- * changed, and the conversion of databases from before snapshots writes and checks this version
- * whatever comes later. Another shape is a version 2 beside it, and the readers below take both.
+ * Version 1 is released and stays as it is: stored snapshots are never changed, and the conversion
+ * of databases from before snapshots writes and checks this version whatever comes later. Version 2
+ * stands beside it. New runs write version 2, and the readers below give callers its shape, also
+ * for a stored document of version 1.
+ *
+ * Until 0.5.0 is released, a later ticket that needs another field adds it to version 2 and makes
+ * no version 3: put it into `selectionV2` or `collectionV2`, give it in the reader (`fromV1...`)
+ * the value that every release before had (`recorded`, or `unknown` when nobody knows it), and
+ * write it in `snapshotsOf` (pipeline/runPlan.ts). Once released, version 2 is frozen like
+ * version 1.
  */
 
 function value<T extends z.ZodType>(of: T) {
@@ -92,12 +99,121 @@ export const selectionV1 = z.strictObject({
   }),
 });
 
-export type CollectionV1 = z.infer<typeof collectionV1>;
-export type SelectionV1 = z.infer<typeof selectionV1>;
+export const collectionV2 = collectionV1.extend({
+  version: z.literal(2),
+  /** The thresholds the walk judged its channels by. The selection has its own. */
+  walkThresholds: z.strictObject({ relevanceThreshold: number, minSignal: number }),
+});
 
-export type CollectionSnapshot = CollectionV1;
-export type SelectionSnapshot = SelectionV1;
+export const selectionV2 = selectionV1.extend({
+  version: z.literal(2),
+  /** The number of the wording of Jev's questions (JEV_WORDING in pipeline/jev.ts). */
+  wording: number,
+  /** The kinds of post that were dropped. */
+  dropKinds: texts,
+  /** The selection this one was made from; null for one that a walk made. */
+  startedFrom: value(z.string().nullable()),
+});
+
+/**
+ * The snapshot of a digest's analysis: what shaped the filter model's and the writer's requests,
+ * read once when the digest was started (#89). Together with the collection's and the selection's
+ * snapshot and the stored posts it rebuilds what the writer was asked. There is no version 1.
+ */
+export const analysisV2 = z.strictObject({
+  version: z.literal(2),
+  projectName: text,
+  /** The criteria the digest was written with: the selection's, or the project's where the selection's aren't known. */
+  topicStatement: text,
+  coverage: texts,
+  filterRules: texts,
+  /** Which of the three the project gave, because the selection's weren't known. */
+  criteriaFromProject: texts,
+  sections: texts,
+  sourceNote: text,
+  language: text,
+  /** The effort sent with every model call; null sends none. */
+  reasoningEffort: value(z.enum(['minimal', 'low', 'medium', 'high']).nullable()),
+  /** When the digest's window began and ended, in unix seconds. */
+  window: z.strictObject({ sinceUnix: number, untilUnix: number }),
+  models: z.strictObject({
+    writer: text,
+    /** The filter model the config named; null when a stored digest says none was used. */
+    filter: value(z.string().nullable()),
+    /** The proofreading model; null when proofreading was off. */
+    proofread: value(z.string().nullable()),
+    jev: value(z.string().nullable()),
+  }),
+  proofreading: flag,
+  /** The number of the texts and rules in the code that the models' requests are made of (DIGEST_WORDING in pipeline/digest.ts). */
+  wording: number,
+  /** The limits of the filter batches, the digest corpus and the writer's input. */
+  limits: z.strictObject({
+    filterStage: value(z.enum(['auto', 'always', 'never'])),
+    autoSkipFilterMaxChars: number,
+    filterInputCap: number,
+    filterBatchPosts: number,
+    filterPostChars: number,
+    filterTemperature: number,
+    writerMaxInputChars: number,
+    postOverheadChars: number,
+    mechanicalGistChars: number,
+    maxItemsForWriter: number,
+    writerPostChars: number,
+    writerMaxChannels: number,
+    writerMaxTokens: number,
+    temperature: number,
+    /** The section ids the writer is given when the project names no section. */
+    sectionIds: texts,
+  }),
+});
+
+export type AnalysisSnapshot = z.infer<typeof analysisV2>;
 
 /** Throws when the document is not a snapshot. */
-export const parseCollectionSnapshot = (json: string): CollectionSnapshot => collectionV1.parse(JSON.parse(json));
-export const parseSelectionSnapshot = (json: string): SelectionSnapshot => selectionV1.parse(JSON.parse(json));
+export function parseAnalysisSnapshot(json: string): AnalysisSnapshot {
+  return analysisV2.parse(JSON.parse(json));
+}
+
+export type CollectionV1 = z.infer<typeof collectionV1>;
+export type SelectionV1 = z.infer<typeof selectionV1>;
+export type CollectionV2 = z.infer<typeof collectionV2>;
+export type SelectionV2 = z.infer<typeof selectionV2>;
+
+export type CollectionSnapshot = CollectionV2;
+export type SelectionSnapshot = SelectionV2;
+
+/**
+ * A document of version 1 doesn't name the walk's thresholds. Up to 0.4.0 a run had one pair for
+ * both, so they are those in the snapshot of the collection's first selection, when that knows
+ * them. This reader sees only the collection, and so it says `unknown`.
+ */
+const fromV1Collection = (v1: CollectionV1): CollectionV2 => ({
+  ...v1,
+  version: 2,
+  walkThresholds: { relevanceThreshold: unknown, minSignal: unknown },
+});
+
+/** No release before version 2 had another wording or dropped other kinds. */
+const fromV1Selection = (v1: SelectionV1): SelectionV2 => ({
+  ...v1,
+  version: 2,
+  wording: recorded(1),
+  dropKinds: recorded(['promotion', 'off_topic']),
+  startedFrom: recorded(null),
+});
+
+const anyCollection = z.discriminatedUnion('version', [collectionV1, collectionV2]);
+const anySelection = z.discriminatedUnion('version', [selectionV1, selectionV2]);
+
+/** Throws when the document is not a snapshot. */
+export function parseCollectionSnapshot(json: string): CollectionSnapshot {
+  const stored = anyCollection.parse(JSON.parse(json));
+  return stored.version === 1 ? fromV1Collection(stored) : stored;
+}
+
+/** Throws when the document is not a snapshot. */
+export function parseSelectionSnapshot(json: string): SelectionSnapshot {
+  const stored = anySelection.parse(JSON.parse(json));
+  return stored.version === 1 ? fromV1Selection(stored) : stored;
+}

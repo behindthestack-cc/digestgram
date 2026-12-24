@@ -57,7 +57,7 @@ The channels a walk reached and every post it read there, kept or not, frozen as
 _Avoid_: dataset (alone, it is ambiguous with a selection), crawl, corpus
 
 **Walk topic**:
-The broad topic that decides which channels a walk explores. It shapes the collection, not which of its posts are used.
+The broad topic that decides which channels a walk explores: a topic statement and coverage, without filter rules. It shapes the collection, not which of its posts are used. A project has one of its own only where it asks Jev something else than the brief does; otherwise the criteria are used for both.
 _Avoid_: selection criteria (those are narrower and can change without a new walk)
 
 **Selection**:
@@ -214,6 +214,14 @@ _Avoid_: hop, layer, ring
 A post that passed both the prefilter and Jev in one selection, and so may reach that selection's digest. The same post can survive one selection and not another.
 _Avoid_: kept post, post after Jev ("kept" is only a per-stage verb: the prefilter keeps a post, Jev keeps a post)
 
+**Walk's thresholds** and **selection's thresholds**:
+The two pairs of relevance and signal limits (`jev` and `selection` in the config) that judge the same answer of Jev. The walk's decide where the walk goes, the selection's which posts survive.
+_Avoid_: thresholds (alone, when the two can differ)
+
+**Without an answer**:
+Said of a post Jev was asked about and gave no verdict on, because the request failed or Jev refused the post. It is neither surviving nor dropped.
+_Avoid_: dropped, off topic, failed post
+
 **Filter model**:
 The cheap chat-model pass over the surviving posts that gives each one a filter verdict; it may be skipped.
 _Avoid_: LLM filter (Jev is an LLM too), cheap filter
@@ -225,7 +233,7 @@ _Avoid_: LLM verdict
 ### The expansion gate
 
 **Expansion gate**:
-The per-channel test that decides whether a channel's similar channels are requested, based on its surviving posts and its channel score.
+The per-channel test that decides whether a channel's similar channels are requested, based on the posts that pass by the walk's thresholds and on its channel score.
 _Avoid_: gate check, channel filter
 
 **Channel score**:
@@ -279,11 +287,11 @@ _Avoid_: copy edit, second pass, repair round (that is the writer's own second r
 ### The run
 
 **Run**:
-The record of one job: its status, phase, events, cost and models, and which collection, selection and digest it made. Deleting the digest leaves the run, its collection and its selection.
+The record of one job: its status, phase, events, cost and models, and which collection, selection and digest it made. A walk with a walk topic of its own makes two selections and points at the one made with the criteria. Deleting the digest leaves the run, its collection and its selection.
 _Avoid_: job (alone), crawl
 
 **Incomplete**:
-Said of a collection or selection whose walk or filtering didn't finish, such as after a cancel or a failed Jev request. It is kept as it is and never changes.
+Said of a collection or selection whose walk or filtering didn't finish, such as after a cancel or a failed Jev request. It is kept as it is and never changes. Where the walk and the filtering ran to their end and only a few posts are without an answer, the pages give their number instead.
 _Avoid_: partial, broken
 
 **Window**:
@@ -291,7 +299,7 @@ The time span a run reads posts from: the project's lookback, or the lookback gi
 _Avoid_: lookback (that is the project's default), date range
 
 **Funnel**:
-A run's counts of channels and posts at each stage, as they stood for that run's own selection: channels discovered, read, expanded and gated out; posts read, kept by the prefilter, surviving, in the digest corpus and in the writer selection. A channel whose expansion was refused counts as read, but neither as expanded nor as gated out.
+A run's counts of channels and posts at each stage, as they stood for that run's own selection (with a walk topic of its own, the walk's count of surviving posts is kept beside it): channels discovered, read, expanded and gated out; posts read, kept by the prefilter, surviving, in the digest corpus and in the writer selection. A channel whose expansion was refused counts as read, but neither as expanded nor as gated out.
 _Avoid_: stats (a run's stats also hold its run cost and timings), pipeline counts
 
 **Run cost**:
@@ -299,7 +307,7 @@ What a run spent on models, charged either to Jev or to chat (the filter model, 
 _Avoid_: LLM cost (Jev is an LLM too), spend
 
 **Cancel request**:
-A request to stop a running run. It is honoured only while the walk is under way, once the step in progress finishes; a request that arrives after the walk has ended is ignored, and the run goes on to write its digest.
+A request to stop a running run. A walk honours it while the walk is under way, and while Jev is asked the criteria after a walk with a walk topic of its own, once the step in progress finishes; a request that arrives later is ignored, and the run goes on to write its digest.
 _Avoid_: abort, stop
 
 ### Releases

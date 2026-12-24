@@ -1,0 +1,90 @@
+// What the pages of projects, collections and selections ask for.
+
+import type { CollectionSnapshot, SelectionSnapshot } from '../server/snapshot.js';
+import type { ChannelRecord, Id } from './types.js';
+import type { StageCounts } from './postPages.js';
+import type { FieldComparison } from './snapshotCompare.js';
+
+/** `being_made` while it is written; `incomplete` when the making ended before everything was in it. */
+export type PartState = 'being_made' | 'finished' | 'incomplete';
+
+export interface DigestRef {
+  id: Id;
+  title: string;
+  createdAt: string;
+  posts: number | null;
+  /** The chat cost of its run; null when nothing says what this digest cost on its own. */
+  costUsd: number | null;
+  /** The whole run's cost as the digest stored it; shown when `costUsd` is unknown. */
+  runCostUsd: number | null;
+}
+
+export interface SelectionSummary {
+  id: Id;
+  /** Given or made from what was changed; null for the one a walk made. */
+  name: string | null;
+  status: PartState;
+  /** Of an incomplete one: the filtering didn't run to its end, rather than a request having failed. */
+  brokeOff?: boolean;
+  /** It holds the answers to a walk topic of its own, which is broader than the criteria on purpose. */
+  ofWalkTopic?: true;
+  createdAt: string;
+  /** The run that made it; null when none did. */
+  runId: Id | null;
+  stages: StageCounts;
+  /** Jev's cost of the run that made it; null when unknown. */
+  costUsd: number | null;
+  digests: DigestRef[];
+}
+
+export interface CollectionSummary {
+  id: Id;
+  /** Given by the user; null for the made name, which is its date and window. */
+  name: string | null;
+  status: PartState;
+  createdAt: string;
+  runId: Id | null;
+  /** Posts read. */
+  posts: number;
+  /** Channels the walk reached, with those it ended before reading. */
+  channelCount: number;
+  /** When its window began, and how long it was. */
+  window: CollectionSnapshot['window'] | null;
+  selections: SelectionSummary[];
+}
+
+export interface ProjectCollections {
+  collections: CollectionSummary[];
+  /** Digests of this project that are of no selection of it, mostly from old data. */
+  digestsWithoutSelection: DigestRef[];
+}
+
+export interface CollectionCounts {
+  read: number;
+  /** Posts Telegram had no text for; a text tool can't see what is in them. */
+  withoutText: number;
+  /** The selection the next two are of: the one the walk made. Null when the collection has none. */
+  selectionId: Id | null;
+  droppedByPrefilter: number | null;
+  /** Posts Jev answered about; 0 when Jev was off. */
+  judged: number | null;
+}
+
+export interface CollectionDetail extends CollectionSummary {
+  projectId: Id;
+  projectName: string;
+  snapshot: CollectionSnapshot | null;
+  counts: CollectionCounts;
+  channels: ChannelRecord[];
+}
+
+export interface SelectionDetail extends SelectionSummary {
+  projectId: Id;
+  projectName: string;
+  collection: { id: Id; name: string | null; status: PartState; createdAt: string; window: CollectionSnapshot['window'] | null };
+  snapshot: SelectionSnapshot | null;
+  /** The snapshot names the selection this one was made from, and that one was deleted. */
+  madeFromDeleted: boolean;
+  /** What it asked otherwise than the selection it was made from; none when that one isn't there. */
+  changed?: FieldComparison[];
+}

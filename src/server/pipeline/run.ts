@@ -1,21 +1,17 @@
 import { getConfig, type AppConfig } from '../config.js';
 import * as db from '../db.js';
 import * as tg from '../telegram.js';
-import { classifyWithJev } from './jev.js';
+import { classifyWithJev, judgeAgain } from './jev.js';
 import { planRun, snapshotsOf, type RunPlan } from './runPlan.js';
 import { walkBubble } from './walk.js';
+import { makeCriteriaSelection } from './criteriaSelection.js';
 import { mtprotoTelegram } from './mtprotoTelegram.js';
-import { NO_SURVIVORS_MESSAGE, corpusSettings, postKey, selectDigestCorpus } from './digestCorpus.js';
-import { filterWithLlm } from './llmFilter.js';
-import { buildWriterInput, resolveLanguage, writeDigest } from './writer.js';
-import { proofreadDigest } from './proofread.js';
-import { paidUsage } from '../usage.js';
 import { cancelRun, createRun, openRunLedger } from './runLedger.js';
-import { renderDigestHtml, type SourceInfo } from './renderer.js';
 import { lookbackHoursSchema } from '../projects.js';
-import { appVersion } from '../version.js';
-import { errorMessage, formatUtc, sleep } from '../util.js';
-import type { Id, PostRecord, Project } from '../../shared/types.js';
+import { errorMessage, sleep } from '../util.js';
+import { recorded } from '../snapshot.js';
+import { shapeDigest, windowEndOf, writeDigestFrom } from './digest.js';
+import type { Id, Project } from '../../shared/types.js';
 
 export { cancelRun };
 
@@ -48,7 +44,7 @@ export async function startRun(projectId: Id, options: StartRunOptions = {}): Pr
     filter: cfg.llm.filterModel,
     writer: cfg.llm.writerModel,
     jev: plan.jev.model,
-  }, lookbackHours, snapshotsOf(plan));
+  }, lookbackHours, snapshotsOf(plan), plan.walkQuestion.own);
   void execute(runId, project, cfg, plan).catch((err) => {
     console.error(`[run ${runId}] crashed:`, err);
   });
@@ -56,19 +52,10 @@ export async function startRun(projectId: Id, options: StartRunOptions = {}): Pr
 }
 
 async function execute(runId: Id, project: Project, cfg: AppConfig, plan: RunPlan): Promise<void> {
-  const settings = project.settings;
   const ledger = openRunLedger(runId);
-  const stats = ledger.stats;
   const collectionId = db.collectionOfRun(runId);
-  const selectionId = db.selectionOfRun(runId);
-  /** A failed call whose model answered was still paid for. */
-  const chargeFailedCall = (err: unknown) => {
-    const paid = paidUsage(err);
-    if (paid) ledger.chargeChat(1, paid);
-  };
-
-  const { brief, walk: walkSettings } = plan;
-  const { sinceUnix } = walkSettings;
+  let selectionId = db.selectionOfRun(runId);
+  const { brief, walk: walkSettings, walkQuestion } = plan;
 
   try {
     // ---------------------------------------------------------- walk
@@ -77,7 +64,10 @@ async function execute(runId: Id, project: Project, cfg: AppConfig, plan: RunPla
       walkSettings,
       {
         telegram: mtprotoTelegram,
-        classify: (inputs, callbacks) => classifyWithJev(inputs, brief, callbacks, plan.jev),
+        classify: (inputs, callbacks) => classifyWithJev(inputs, walkQuestion.brief, callbacks, plan.jev),
+        // With Jev off every post is kept unasked, and there is nothing to judge.
+        // With a walk topic of its own the walk's selection holds the walk's verdicts.
+        selectionVerdict: plan.jev.enabled && !walkQuestion.own ? (verdict) => judgeAgain(verdict, plan.selection) : undefined,
         pause: sleep,
         ledger,
         runId,
@@ -88,139 +78,22 @@ async function execute(runId: Id, project: Project, cfg: AppConfig, plan: RunPla
       return;
     }
     db.finishWalk(runId);
-
-    // ---------------------------------------------------------- corpus
-    const survivors: PostRecord[] = db.listPosts(selectionId, { stage: 'jev' });
-    if (survivors.length === 0) {
-      throw new Error(NO_SURVIVORS_MESSAGE);
+    if (walkQuestion.own) {
+      const made = await makeCriteriaSelection(runId, selectionId, plan, ledger);
+      if (made === null) return;
+      selectionId = made;
     }
 
-    // ---------------------------------------------------------- digest corpus
-    const selected = await selectDigestCorpus(
-      { posts: survivors, channels: db.listChannels(collectionId), settings: corpusSettings(cfg) },
-      {
-        filter: (inputs, callbacks) =>
-          filterWithLlm(inputs, brief, { reasoningEffort: settings.reasoningEffort, ...callbacks }),
-        reporter: {
-          filterStarted: () => ledger.phase('llm_filter'),
-          event: (level, message, data) => ledger.event('llm', level, message, data),
-          onBatch: ({ batch, total, kept }) =>
-            ledger.event('llm', 'info', `Filter batch ${batch}/${total}: ${kept} kept`, { batch, total, kept }),
-          onBatchError: ({ batch, total, error }) =>
-            ledger.event('llm', 'warn', `Filter batch ${batch}/${total} failed: ${error}`, { batch, total }),
-        },
-      },
-    );
-    if (selected.filterUsed) {
-      ledger.chargeChat(selected.calls, selected.usage);
-      // The verdicts belong to the analysis, so it begins here; storing the digest finishes it.
-      const analysisId = db.createRunAnalysis(runId);
-      for (const { channelTgId, msgId, verdict } of selected.verdicts) {
-        db.setLlmVerdict(analysisId, channelTgId, msgId, verdict);
-      }
-    }
-    ledger.digestCorpusSelected(selected.corpus.length, { filterModelRan: selected.filterUsed });
-    if (selected.filterUsed) ledger.checkpoint();
-
-    // ---------------------------------------------------------- writer
-    ledger.phase('write');
-    const { selection: writerPosts, channels } = selected;
-
-    const windowTo = new Date();
-    const windowFrom = new Date(sinceUnix * 1000);
-    const writerInput = buildWriterInput({
+    // ---------------------------------------------------------- digest
+    const shape = shapeDigest({
       project,
-      reasoningEffort: settings.reasoningEffort,
-      language: settings.language || cfg.digest.language,
-      windowFrom: formatUtc(windowFrom),
-      windowTo: formatUtc(windowTo),
-      channels,
-      posts: writerPosts,
+      cfg,
+      criteria: brief,
+      since: recorded(walkSettings.sinceUnix),
+      windowEnd: windowEndOf(collectionId),
+      jev: recorded(plan.jev.enabled ? plan.jev.model : null),
     });
-    const written = await writeDigest(writerInput).catch((err: unknown) => {
-      chargeFailedCall(err);
-      throw err;
-    });
-    ledger.chargeChat(1, written.usage);
-    ledger.writerSelection(writerPosts.length);
-    ledger.event('llm', 'success', `Digest written by ${written.model}${written.repaired ? ' (after one repair round)' : ''}`, {
-      model: written.model,
-      posts: writerPosts.length,
-      costUsd: written.usage.costUsd,
-    });
-    ledger.checkpoint();
-
-    // ---------------------------------------------------------- proofread
-    let doc = written.doc;
-    if (cfg.llm.proofread) {
-      ledger.phase('proofread');
-      try {
-        const proofread = await proofreadDigest(doc, {
-          language: resolveLanguage(writerInput),
-          reasoningEffort: settings.reasoningEffort,
-        });
-        doc = proofread.doc;
-        ledger.chargeChat(1, proofread.usage);
-        ledger.event('llm', 'success', `Digest proofread by ${proofread.model}`, {
-          model: proofread.model,
-          costUsd: proofread.usage.costUsd,
-        });
-      } catch (err) {
-        chargeFailedCall(err);
-        ledger.event('llm', 'warn', `Proofreading failed, the digest keeps the writer's wording: ${errorMessage(err)}`);
-      }
-      ledger.checkpoint();
-    } else {
-      ledger.event('phase', 'info', 'Proofreading skipped (llm.proofread is off)', { phase: 'proofread', skipped: true });
-    }
-
-    // ---------------------------------------------------------- render + store
-    ledger.phase('render');
-    const allPosts = db.listPosts(selectionId);
-    const sources = new Map<string, SourceInfo>();
-    for (const post of allPosts) {
-      sources.set(postKey(post), {
-        url: post.url,
-        channel: post.channelTitle ?? post.channelTgId,
-        username: post.channelUsername ?? null,
-        date: post.date,
-        views: post.views,
-        text: post.text,
-      });
-    }
-
-    const meta = {
-      projectName: project.name,
-      topicStatement: brief.topicStatement,
-      windowFrom: formatUtc(windowFrom),
-      windowTo: formatUtc(windowTo),
-      channelsCount: stats.funnel.channelsFetched,
-      postsConsidered: stats.funnel.postsFetched,
-      postsInDigest: writerPosts.length,
-      models: {
-        writer: written.model,
-        filter: stats.llmFilterUsed ? cfg.llm.filterModel : null,
-        jev: plan.jev.enabled ? plan.jev.model : null,
-      },
-      costUsd: stats.cost.totalUsd,
-      generatedAt: formatUtc(new Date()),
-      depth: stats.depthReached,
-      appVersion: appVersion(),
-    };
-
-    const html = renderDigestHtml({ doc, meta, sources });
-    const digest = db.createDigest({
-      projectId: project.id,
-      runId,
-      title: doc.title,
-      subtitle: doc.subtitle,
-      summary: doc.summary,
-      html,
-      doc,
-      meta,
-    });
-
-    ledger.done(digest.id);
+    ledger.done(await writeDigestFrom({ runId, collectionId, selectionId, shape, ledger }));
   } catch (err) {
     const message = errorMessage(err);
     ledger.fail(message);

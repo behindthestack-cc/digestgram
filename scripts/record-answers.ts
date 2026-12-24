@@ -2,11 +2,14 @@
  * Writes down what the app answers on a database: every route that reads stored data, the
  * replay of every run, and what is answered once digests and then projects were deleted.
  *
- *   npx tsx scripts/record-answers.ts <database file> <output folder>
+ *   npx tsx scripts/record-answers.ts <database file> <output folder> [--without-added-fields]
  *
  * The given file is never opened. It is copied, with its -wal file, to a throwaway folder, and
  * the app works on the copy. Recording one database before and after a change and comparing
  * the two folders shows whether users see the same.
+ *
+ * With --without-added-fields, the fields listed in tests/helpers/addedFields.ts are left out, as
+ * the tests need it to compare with tests/recorded/, which was made before they were added.
  *
  * It runs on databases that a later version converts when it opens them, so it knows no table
  * and no SQL: only CONFIG_PATH and the config file, `buildApp`, `getDb` and the replay.
@@ -16,6 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
+import type { TakingOut } from '../tests/helpers/addedFields.js';
 
 /** What config/config.yaml and .env could put into an answer; the recorder takes none of it. */
 const SECRET_ENV = ['TELEGRAM_API_ID', 'TELEGRAM_API_HASH', 'TELEGRAM_PHONE', 'OPENROUTER_API_KEY'];
@@ -49,12 +53,14 @@ class Book {
     private readonly app: FastifyInstance,
     private readonly file: string,
     before?: Book,
+    private readonly added: TakingOut | undefined = before?.added,
   ) {
     this.seen = new Map([...(before?.seen ?? [])].map(([text, url]) => [text, `${before!.file}: ${url}`]));
     this.written = new Map(before?.written);
   }
 
-  add(key: string, answer: Answer): void {
+  add(key: string, given: Answer): void {
+    const answer = this.added ? { ...given, body: this.added.takeOut(key, given.body) } : given;
     const text = JSON.stringify(answer);
     const first = this.seen.get(text);
     if (first === undefined) this.seen.set(text, key);
@@ -179,8 +185,9 @@ async function recordRun(book: Book, runId: string, replay: Replay): Promise<voi
 
 const fileName = (id: string) => `${id.replace(/[^\w-]/g, '_')}.json`;
 
-async function recordAll(app: FastifyInstance, replay: Replay, out: string): Promise<void> {
-  const projects = new Book(app, 'projects.json');
+async function recordAll(app: FastifyInstance, replay: Replay, out: string, added?: TakingOut): Promise<void> {
+  const newBook = (file: string, before?: Book) => new Book(app, file, before, added);
+  const projects = newBook('projects.json');
   const { projects: listed } = await projects.get('/api/projects');
   const runIds = new Set<string>();
   const digests = new Map<string, { id: string; runId: string }>();
@@ -193,7 +200,7 @@ async function recordAll(app: FastifyInstance, replay: Replay, out: string): Pro
   await projects.get('/api/secrets/mask');
   projects.write(out);
 
-  const lists = new Book(app, 'lists.json');
+  const lists = newBook('lists.json');
   const queries = ['', ...listed.map((p: { id: string }) => `?projectId=${p.id}`), '?projectId=', '?projectId=unknown'];
   for (const query of queries) {
     for (const run of (await lists.get(`/api/runs${query}`)).runs) runIds.add(run.id);
@@ -202,7 +209,7 @@ async function recordAll(app: FastifyInstance, replay: Replay, out: string): Pro
   lists.write(out);
 
   for (const id of [...digests.keys(), 'unknown']) {
-    const book = new Book(app, `digests/${fileName(id)}`);
+    const book = newBook(`digests/${fileName(id)}`);
     await book.get(`/api/digests/${id}`);
     await book.get(`/api/digests/${id}/html`);
     book.write(out);
@@ -210,7 +217,7 @@ async function recordAll(app: FastifyInstance, replay: Replay, out: string): Pro
 
   const runs = new Map<string, Book>();
   for (const id of [...runIds, 'unknown']) {
-    const book = new Book(app, `runs/${fileName(id)}`);
+    const book = newBook(`runs/${fileName(id)}`);
     await recordRun(book, id, replay);
     book.write(out);
     runs.set(id, book);
@@ -219,7 +226,7 @@ async function recordAll(app: FastifyInstance, replay: Replay, out: string): Pro
   // From here on the (copied) database changes. First: what a run answers once its digest is gone.
   const deleted = [...digests.values()].filter((d) => runIds.has(d.runId));
   for (const { id } of deleted) await app.inject({ method: 'DELETE', url: `/api/digests/${id}` });
-  const gone = new Book(app, 'after-digest-delete/lists.json');
+  const gone = newBook('after-digest-delete/lists.json');
   for (const { id } of deleted) {
     await gone.get(`/api/digests/${id}`);
     await gone.get(`/api/digests/${id}/html`);
@@ -228,7 +235,7 @@ async function recordAll(app: FastifyInstance, replay: Replay, out: string): Pro
   await gone.get('/api/projects');
   gone.write(out);
   for (const { runId } of deleted) {
-    const book = new Book(app, `after-digest-delete/runs/${fileName(runId)}`, runs.get(runId));
+    const book = newBook(`after-digest-delete/runs/${fileName(runId)}`, runs.get(runId));
     await recordRun(book, runId, replay);
     book.write(out);
   }
@@ -236,7 +243,7 @@ async function recordAll(app: FastifyInstance, replay: Replay, out: string): Pro
   // Then what is left when one project after the other is deleted, digests without a run included.
   for (const { id } of listed) {
     await app.inject({ method: 'DELETE', url: `/api/projects/${id}` });
-    const left = new Book(app, `after-project-delete/${fileName(id)}`);
+    const left = newBook(`after-project-delete/${fileName(id)}`);
     for (const url of ['/api/projects', `/api/projects/${id}`, '/api/runs', '/api/digests']) await left.get(url);
     for (const { runId } of deleted) {
       for (const url of ['', '/channels', '/posts?limit=1']) await left.get(`/api/runs/${runId}${url}`);
@@ -251,7 +258,7 @@ let used = false;
  * Records `databaseFile` into the folder `out`, which must be new or empty. Once per process:
  * the app opens one database and keeps it.
  */
-export async function record(databaseFile: string, out: string): Promise<void> {
+export async function record(databaseFile: string, out: string, added?: TakingOut): Promise<void> {
   if (used) throw new Error('record() works once per process: the app keeps the first database it opened.');
   used = true;
   if (!fs.statSync(databaseFile, { throwIfNoEntry: false })?.isFile()) throw new Error(`No database file at ${databaseFile}.`);
@@ -280,7 +287,7 @@ export async function record(databaseFile: string, out: string): Promise<void> {
     const logError = console.error;
     console.error = (...args: unknown[]) => void (args[0] === '[api]' || logError(...args));
     try {
-      await recordAll(app, replayWriterInput, out);
+      await recordAll(app, replayWriterInput, out, added);
     } finally {
       console.error = logError;
       await app.close();
@@ -296,12 +303,15 @@ export async function record(databaseFile: string, out: string): Promise<void> {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [databaseFile, out] = process.argv.slice(2);
-  if (!databaseFile || !out) {
-    console.error('Usage: npx tsx scripts/record-answers.ts <database file> <output folder>');
+  const [databaseFile, out, flag] = process.argv.slice(2);
+  if (!databaseFile || !out || (flag !== undefined && flag !== '--without-added-fields')) {
+    console.error('Usage: npx tsx scripts/record-answers.ts <database file> <output folder> [--without-added-fields]');
     process.exit(1);
   }
-  record(databaseFile, out).then(
+  const added = flag
+    ? import('../tests/helpers/addedFields.js').then((list) => list.takingOut(list.ADDED_FIELDS))
+    : Promise.resolve(undefined);
+  added.then((takeOut) => record(databaseFile, out, takeOut)).then(
     () => process.exit(0),
     (err) => {
       console.error(err);

@@ -1,14 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Ban, BookOpen, Filter, GitBranch, ListTree, ScrollText } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Ban, BookOpen, GitBranch, ListTree, ScrollText } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../App';
+import { WalkCountsNote } from '../WalkCountsNote';
 import {
   Button,
   Callout,
   Card,
   CardHeader,
   Pill,
-  Select,
   Spinner,
   cx,
   formatDateTime,
@@ -16,32 +16,18 @@ import {
   formatNumber,
   formatUsd,
 } from '../ui';
-import type { ChannelRecord, PostRecord, RunEvent, RunPhase, RunSummary } from '../../shared/types';
+import type { ChannelRecord, PostRecord, RunEvent, RunSummary } from '../../shared/types';
 import { RunStatus } from './Project';
-
-const PHASES: { id: RunPhase; label: string }[] = [
-  { id: 'resolve_seeds', label: 'Seeds' },
-  { id: 'crawl', label: 'Walk' },
-  { id: 'jev', label: 'Jev' },
-  { id: 'llm_filter', label: 'Filter' },
-  { id: 'write', label: 'Write' },
-  { id: 'proofread', label: 'Proofread' },
-  { id: 'render', label: 'Render' },
-];
-
-const PHASE_ORDER: Record<string, number> = {
-  queued: -1,
-  resolve_seeds: 0,
-  crawl: 1,
-  jev: 2,
-  llm_filter: 3,
-  write: 4,
-  proofread: 5,
-  render: 6,
-  done: 7,
-  failed: 7,
-  cancelled: 7,
-};
+import { RunLog } from '../runs/RunLog';
+import { PhaseStrip } from '../runs/PhaseStrip';
+import { RunPosts } from '../runs/RunPosts';
+import { AfterRun, useMadeSelection } from '../runs/AfterRun';
+import { RunResults } from '../runs/RunResults';
+import { withEvent } from '../runs/runEvents';
+import { SelectionRunPage } from '../runs/SelectionRun';
+import { DigestRun } from '../runs/DigestRun';
+import { countWords } from '../../shared/words';
+import { WalkTopicFunnelNote, funnelRows } from '../walkTopic/runWords';
 
 export function RunPage({ id }: { id: string }) {
   const { status } = useApp();
@@ -53,7 +39,6 @@ export function RunPage({ id }: { id: string }) {
   const [stage, setStage] = useState<'all' | 'prefilter' | 'jev' | 'llm'>('jev');
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const logRef = useRef<HTMLDivElement>(null);
 
   const fetchRun = useCallback(async () => {
     try {
@@ -76,7 +61,7 @@ export function RunPage({ id }: { id: string }) {
     es.onmessage = (e) => {
       try {
         const ev = JSON.parse(e.data) as RunEvent;
-        setEvents((prev) => (prev.some((x) => x.id === ev.id) ? prev : [...prev.slice(-1999), ev]));
+        setEvents((prev) => withEvent(prev, ev));
         if (ev.type === 'done' || ev.type === 'error') void fetchRun();
       } catch {
         /* ignore malformed frame */
@@ -91,6 +76,8 @@ export function RunPage({ id }: { id: string }) {
     const timer = setInterval(() => void fetchRun(), 2000);
     return () => clearInterval(timer);
   }, [run, fetchRun]);
+
+  const made = useMadeSelection(run && run.kind === 'walk' ? run.selectionId : null, run?.status === 'running');
 
   // posts tab
   useEffect(() => {
@@ -109,10 +96,6 @@ export function RunPage({ id }: { id: string }) {
       cancelled = true;
     };
   }, [id, tab, stage, run?.status]);
-
-  useEffect(() => {
-    if (tab === 'log' && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [events, tab]);
 
   const cancel = async () => {
     setCancelling(true);
@@ -137,11 +120,28 @@ export function RunPage({ id }: { id: string }) {
 
   if (error && !run) return <Callout tone="bad">{error}</Callout>;
   if (!run) return <Spinner />;
+  if (run.kind === 'selection') {
+    return (
+      <>
+        {error ? <Callout tone="bad">{error}</Callout> : null}
+        <SelectionRunPage run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
+      </>
+    );
+  }
+
+  if (run.kind === 'digest') {
+    return (
+      <>
+        {error ? <Callout tone="bad">{error}</Callout> : null}
+        <DigestRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
+      </>
+    );
+  }
 
   const f = run.stats.funnel;
-  const currentIndex = PHASE_ORDER[run.phase] ?? -1;
+  const collectionDeleted = Boolean(run.deleted?.includes('collection'));
+  const selectionDeleted = Boolean(run.deleted?.includes('selection'));
   const maxPosts = Math.max(1, f.postsFetched);
-  const proofreadSkipped = events.some((e) => e.type === 'phase' && e.data?.phase === 'proofread' && e.data?.skipped === true);
 
   return (
     <div className="space-y-5">
@@ -162,6 +162,7 @@ export function RunPage({ id }: { id: string }) {
             {run.stats.durationMs ? ` · took ${formatDuration(run.stats.durationMs)}` : ''}
             {run.stats.models.writer ? ` · writer ${run.stats.models.writer}` : ''}
           </p>
+          <RunResults run={run} />
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {run.status === 'running' ? (
@@ -169,7 +170,7 @@ export function RunPage({ id }: { id: string }) {
               Cancel
             </Button>
           ) : null}
-          {run.digestId ? (
+          {run.digestId && !run.deleted?.includes('digest') ? (
             <Button variant="primary" onClick={() => (window.location.hash = `#/digest/${run.digestId}`)} icon={<BookOpen className="h-4 w-4" />}>
               Open digest
             </Button>
@@ -180,31 +181,8 @@ export function RunPage({ id }: { id: string }) {
       {error ? <Callout tone="bad">{error}</Callout> : null}
       {run.error ? <Callout tone="bad">{run.error}</Callout> : null}
 
-      {/* phases */}
-      <Card>
-        <div className="flex flex-wrap items-center gap-2 px-5 py-4">
-          {PHASES.map((p, i) => {
-            const state = i < currentIndex ? 'done' : i === currentIndex && run.status === 'running' ? 'active' : i <= currentIndex ? 'done' : 'todo';
-            return (
-              <React.Fragment key={p.id}>
-                <span
-                  className={cx(
-                    'flex items-center gap-2 rounded-full px-3 py-1 text-[12.5px]',
-                    state === 'active' && 'bg-accent-soft font-medium text-accent',
-                    state === 'done' && 'bg-ok-soft text-ok',
-                    state === 'todo' && 'bg-[#f3f0e9] text-muted',
-                  )}
-                >
-                  {state === 'active' ? <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-accent" /> : null}
-                  {p.label}
-                  {p.id === 'proofread' && proofreadSkipped ? ' (skipped)' : ''}
-                </span>
-                {i < PHASES.length - 1 ? <ArrowRight className="h-3.5 w-3.5 text-rule" /> : null}
-              </React.Fragment>
-            );
-          })}
-        </div>
-      </Card>
+      <PhaseStrip status={run.status} phase={run.phase} events={events} />
+      {made ? <AfterRun selection={made} /> : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -212,7 +190,9 @@ export function RunPage({ id }: { id: string }) {
           <div className="space-y-3 p-5">
             <FunnelRow label="Posts read" value={f.postsFetched} max={maxPosts} tone="neutral" />
             <FunnelRow label="After deterministic prefilter" value={f.postsAfterPrefilter} max={maxPosts} tone="neutral" />
-            <FunnelRow label="After Jev classifier" value={f.postsAfterJev} max={maxPosts} tone="accent" />
+            {funnelRows(run.stats).map((row) => (
+              <FunnelRow key={row.label} label={row.label} value={row.value} max={maxPosts} tone="accent" />
+            ))}
             <FunnelRow
               label={run.stats.llmFilterUsed ? 'After filter model' : 'Filter model skipped (small corpus)'}
               value={f.postsAfterLlm}
@@ -220,6 +200,7 @@ export function RunPage({ id }: { id: string }) {
               tone="accent"
             />
             <FunnelRow label="Handed to the writer" value={f.postsInDigest} max={maxPosts} tone="ok" />
+            <WalkTopicFunnelNote stats={run.stats} status={run.status} phase={run.phase} deleted={run.deleted} />
           </div>
         </Card>
 
@@ -252,7 +233,7 @@ export function RunPage({ id }: { id: string }) {
       {/* tabs */}
       <div className="flex items-center gap-1 border-b border-rule">
         <TabButton active={tab === 'channels'} onClick={() => setTab('channels')} icon={<GitBranch className="h-3.5 w-3.5" />}>
-          Channels ({channels.length})
+          Channels{collectionDeleted ? '' : ` (${channels.length})`}
         </TabButton>
         <TabButton active={tab === 'posts'} onClick={() => setTab('posts')} icon={<ListTree className="h-3.5 w-3.5" />}>
           Posts
@@ -262,23 +243,30 @@ export function RunPage({ id }: { id: string }) {
         </TabButton>
       </div>
 
-      {tab === 'channels' ? (
+      {tab === 'channels' && collectionDeleted ? (
+        <Callout title="The channels were deleted">They went with the collection. The numbers above still say what this run read.</Callout>
+      ) : tab === 'channels' ? (
         <div className="space-y-4">
+          {run.stats.walkTopic ? (
+            <p className="text-[12.5px] leading-relaxed text-muted">The “jev” counts and the scores of the channels go by the walk topic.</p>
+          ) : run.status === 'done' ? (
+            <WalkCountsNote channels={channels} surviving={f.postsAfterJev} />
+          ) : null}
           {byDepth.length === 0 ? (
             <p className="py-8 text-center text-[13px] text-muted">No channels yet.</p>
           ) : (
             byDepth.map(([depth, list]) => (
               <Card key={depth}>
-                <CardHeader title={`Depth ${depth}`} subtitle={`${list.length} channel(s)`} />
+                <CardHeader title={`Depth ${depth}`} subtitle={countWords(list.length, 'channel')} />
                 <div className="divide-y divide-rule">
                   {list.map((c) => (
                     <div key={c.tgId} className="flex items-start justify-between gap-4 px-5 py-3">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[14px] font-medium text-ink">{c.title}</span>
+                          <span className="max-w-full min-w-0 text-[14px] font-medium break-words text-ink" dir="auto">{c.title}</span>
                           {c.username ? (
                             <a
-                              className="font-mono text-[12px] text-muted hover:text-accent"
+                              className="font-mono text-[12px] break-all text-muted hover:text-accent"
                               href={`https://t.me/${c.username}`}
                               target="_blank"
                               rel="noreferrer"
@@ -318,92 +306,29 @@ export function RunPage({ id }: { id: string }) {
         </div>
       ) : null}
 
-      {tab === 'posts' ? (
-        <Card>
-          <CardHeader
-            title="Posts"
-            subtitle="Inspect what each stage decided."
-            action={
-              <div className="flex items-center gap-2">
-                <Filter className="h-3.5 w-3.5 text-muted" />
-                <Select value={stage} onChange={(e) => setStage(e.target.value as typeof stage)} className="w-56">
-                  <option value="all">all posts</option>
-                  <option value="prefilter">survived the prefilter</option>
-                  <option value="jev">kept by Jev</option>
-                  <option value="llm">kept by the filter model</option>
-                </Select>
-              </div>
-            }
-          />
-          {posts === null ? (
-            <div className="p-8">
-              <Spinner />
-            </div>
-          ) : posts.length === 0 ? (
-            <p className="px-5 py-8 text-center text-[13px] text-muted">No posts at this stage.</p>
-          ) : (
-            <div className="divide-y divide-rule">
-              {posts.slice(0, 200).map((p) => (
-                <article key={`${p.channelTgId}:${p.msgId}`} className="px-5 py-4">
-                  <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
-                    <span className="font-medium text-ink">{p.channelTitle ?? p.channelTgId}</span>
-                    <a className="hover:text-accent" href={p.url} target="_blank" rel="noreferrer">
-                      open ↗
-                    </a>
-                    <span>{new Date(p.date * 1000).toLocaleString()}</span>
-                    {p.views ? <span>{formatNumber(p.views)} views</span> : null}
-                    {p.isForward ? <Pill>forward</Pill> : null}
-                    {p.prefilter === 'drop' ? <Pill tone="bad" wrap>prefilter: {p.prefilterReason}</Pill> : null}
-                    {p.jev ? (
-                      <Pill tone={p.jev.keep ? 'ok' : 'neutral'} wrap>
-                        jev {p.jev.relevance.toFixed(2)}/{p.jev.signal.toFixed(2)}
-                        {p.jev.kind ? ` · ${p.jev.kind}` : ''}
-                        {p.jev.reason ? ` · ${p.jev.reason}` : ''}
-                      </Pill>
-                    ) : null}
-                    {p.llm ? (
-                      <Pill tone={p.llm.keep ? 'accent' : 'neutral'} wrap>
-                        llm {p.llm.keep ? 'keep' : 'drop'} · {p.llm.importance}/5
-                        {p.llm.topic ? ` · ${p.llm.topic}` : ''}
-                      </Pill>
-                    ) : null}
-                  </div>
-                  <p className="mt-2 line-clamp-4 text-[13.5px] whitespace-pre-line text-ink/90">{p.text}</p>
-                  {p.llm?.gist ? <p className="mt-1.5 text-[13px] text-accent">gist: {p.llm.gist}</p> : null}
-                </article>
-              ))}
-            </div>
+      {tab === 'posts' && selectionDeleted ? (
+        <Callout title="The verdicts were deleted">
+          They went with the selection. The numbers above still say what each stage kept.
+          {collectionDeleted ? null : (
+            <>
+              {' '}
+              <a className="text-accent underline" href={`#/collection/${run.collectionId}`}>
+                The posts are still in the collection.
+              </a>
+            </>
           )}
-        </Card>
+        </Callout>
+      ) : tab === 'posts' ? (
+        <RunPosts
+          posts={posts}
+          stage={stage}
+          onStage={setStage}
+          selectionId={run.selectionId}
+          onCriteria={Boolean(run.stats.walkTopic?.asked)}
+        />
       ) : null}
 
-      {tab === 'log' ? (
-        <Card>
-          <div ref={logRef} className="thin-scroll max-h-[520px] overflow-y-auto p-4 font-mono text-[12px] leading-relaxed">
-            {events.length === 0 ? (
-              <p className="text-muted">No events yet.</p>
-            ) : (
-              events.map((ev) => (
-                <div key={ev.id} className="flex gap-3 py-0.5">
-                  <span className="shrink-0 text-muted">{new Date(ev.ts).toLocaleTimeString()}</span>
-                  <span
-                    className={cx(
-                      'shrink-0 uppercase',
-                      ev.level === 'error' && 'text-bad',
-                      ev.level === 'warn' && 'text-warn',
-                      ev.level === 'success' && 'text-ok',
-                      ev.level === 'info' && 'text-muted',
-                    )}
-                  >
-                    {ev.type}
-                  </span>
-                  <span className="text-ink/90">{ev.message}</span>
-                </div>
-              ))
-            )}
-          </div>
-        </Card>
-      ) : null}
+      {tab === 'log' ? <RunLog events={events} /> : null}
     </div>
   );
 }
@@ -459,7 +384,7 @@ function MiniStat({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-function ChannelStatus({ status }: { status: ChannelRecord['status'] }) {
+export function ChannelStatus({ status }: { status: ChannelRecord['status'] }) {
   const map: Record<ChannelRecord['status'], { tone: 'neutral' | 'ok' | 'warn' | 'bad' | 'accent'; label: string }> = {
     queued: { tone: 'neutral', label: 'queued' },
     joined: { tone: 'neutral', label: 'joined' },

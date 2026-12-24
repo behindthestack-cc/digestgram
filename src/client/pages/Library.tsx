@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { BookOpen, Trash2, ArrowRight } from 'lucide-react';
 import { api } from '../api';
 import { navigate } from '../App';
-import { Button, Card, EmptyState, Pill, Spinner, formatDateTime, formatNumber, formatUsd } from '../ui';
+import { Button, Card, EmptyState, Pill, Spinner, formatDateTime, formatUsd } from '../ui';
 import type { DigestSummary } from '../../shared/types';
+import { countWords } from '../../shared/words';
 
 export function LibraryPage() {
   const [digests, setDigests] = useState<DigestSummary[] | null>(null);
@@ -55,8 +56,8 @@ export function LibraryPage() {
                   <p className="mt-1.5 line-clamp-2 text-[13.5px] text-muted">{d.summary}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <Pill>{formatDateTime(d.createdAt)}</Pill>
-                    <Pill>{formatNumber(d.meta.channelsCount)} channels</Pill>
-                    <Pill>{formatNumber(d.meta.postsInDigest)} posts</Pill>
+                    <Pill>{countWords(d.meta.channelsCount, 'channel')}</Pill>
+                    <Pill>{countWords(d.meta.postsInDigest, 'post')}</Pill>
                     <Pill>depth {d.meta.depth}</Pill>
                     <Pill>{formatUsd(d.meta.costUsd)}</Pill>
                   </div>

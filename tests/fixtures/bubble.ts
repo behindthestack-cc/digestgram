@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { vi } from 'vitest';
+import type { PostCounts } from '../../src/shared/postCounts.js';
 import type { RunSummary } from '../../src/shared/types.js';
 
 // A throwaway database, using the real configuration with a few overrides.
@@ -13,6 +14,8 @@ export function patchedConfig(extra: [string, string][] = []): string {
   const overrides: [string, string][] = [
     ['./data/digestgram.sqlite', path.join(tmp, 'test.sqlite')],
     ['./data/telegram.session', path.join(tmp, 'telegram.session')],
+    // The golden files and other expected values name the model they were made with.
+    ['model: typesafe/jev-1.16', 'model: typesafe/jev-1.14'],
     ['lookbackHours: 168', 'lookbackHours: 720'],
     ['filterModel: minimax/minimax-m3.1-flash', 'filterModel: test/filter'],
     ['writerModel: minimax/minimax-m4', 'writerModel: test/writer'],
@@ -47,7 +50,7 @@ export type WorldChannel = ReturnType<typeof channel>;
 export interface World {
   channels: Record<string, WorldChannel>;
   similar: Record<string, string[]>;
-  posts: Record<string, { text: string; views: number }[]>;
+  posts: Record<string, ({ text: string; views: number } & Partial<PostCounts>)[]>;
 }
 
 export function good(n: number, tag: string) {
@@ -126,6 +129,8 @@ vi.mock('../../src/server/telegram.js', () => ({
       isForward: false,
       hasMedia: false,
       links: [],
+      ...(p.comments === undefined ? {} : { comments: p.comments }),
+      ...(p.reactions === undefined ? {} : { reactions: p.reactions }),
     })),
   ),
   disconnect: vi.fn(async () => {}),

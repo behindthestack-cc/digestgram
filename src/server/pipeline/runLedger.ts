@@ -4,7 +4,8 @@ import { formatUsd } from '../util.js';
 import { appVersion } from '../version.js';
 import type { Usage } from '../llm.js';
 import type { GateResult } from './expansionGate.js';
-import type { ChannelRecord, Id, RunEvent, RunPhase, RunStats } from '../../shared/types.js';
+import type { UsingJob } from '../../shared/deletion.js';
+import type { ChannelRecord, Id, RunEvent, RunPhase, RunStats, RunSummary } from '../../shared/types.js';
 
 /**
  * The run ledger: the run's observable record (stats, channel rows, event
@@ -25,6 +26,8 @@ export interface LedgerNode {
   discoveredVia: string | null;
 }
 
+type RunKind = RunSummary['kind'];
+
 type DeepReadonly<T> = { readonly [K in keyof T]: DeepReadonly<T[K]> };
 export type RunStatsView = DeepReadonly<RunStats>;
 
@@ -42,6 +45,7 @@ const PHASE_LABEL: Record<RunPhase, string> = {
   write: 'Writing the digest',
   proofread: 'Proofreading the digest',
   render: 'Rendering the document',
+  select: 'Judging the stored posts',
   done: 'Done',
   failed: 'Failed',
   cancelled: 'Cancelled',
@@ -50,18 +54,36 @@ const PHASE_LABEL: Record<RunPhase, string> = {
 /** The terminal event each end status publishes. */
 const END_EVENT: Record<
   'done' | 'failed' | 'cancelled',
-  { type: RunEvent['type']; level: RunEvent['level']; message: (stats: RunStats, error: string | null) => string }
+  { type: RunEvent['type']; level: RunEvent['level']; message: (stats: RunStats, error: string | null, kind: RunKind) => string }
 > = {
   done: {
     type: 'done',
     level: 'success',
-    message: (stats) => `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
+    message: (stats, _error, kind) =>
+      kind === 'selection'
+        ? `Selection ready: ${stats.funnel.postsAfterJev} of ${stats.funnel.postsFetched} posts kept`
+        : `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
   },
   failed: { type: 'error', level: 'error', message: (_stats, error) => error ?? 'Run failed' },
   cancelled: { type: 'error', level: 'warn', message: () => 'Run cancelled' },
 };
 
 const cancelRequests = new Set<Id>();
+
+/** The runs whose jobs this server is doing, oldest first. */
+const going = new Set<Id>();
+
+/**
+ * The job that this server is doing in a project; null when there is none. A run that is only stored
+ * as running, because its server was stopped, is no job and keeps no project from being deleted.
+ */
+export function jobGoingIn(projectId: Id): UsingJob | null {
+  for (const runId of going) {
+    const run = db.getRun(runId);
+    if (run?.projectId === projectId && run.status === 'running') return { runId, kind: run.kind };
+  }
+  return null;
+}
 
 export const INTERRUPTED_MESSAGE = 'The server stopped during this run.';
 
@@ -92,7 +114,8 @@ function markInterrupted(runId: Id): void {
 
 function publishEnd(runId: Id, status: keyof typeof END_EVENT, stats: RunStats, error: string | null, digestId: Id | null): void {
   const end = END_EVENT[status];
-  publish(runId, { type: end.type, level: end.level, message: end.message(stats, error), data: { digestId, stats } });
+  const kind = db.getRun(runId)?.kind ?? 'walk';
+  publish(runId, { type: end.type, level: end.level, message: end.message(stats, error, kind), data: { digestId, stats } });
 }
 
 /** Record a cancel request for a run. */
@@ -101,12 +124,18 @@ export function cancelRun(runId: Id): void {
 }
 
 /** Create the run row with its initial stats (empty stats plus the models). */
-export function createRun(projectId: Id, models: RunStats['models'], lookbackHours?: number, snapshots?: db.RunSnapshots): Id {
+export function createRun(
+  projectId: Id,
+  models: RunStats['models'],
+  lookbackHours?: number,
+  snapshots?: db.RunSnapshots,
+  ownWalkTopic?: boolean,
+): Id {
   const stats = db.emptyStats();
   stats.models = models;
   if (lookbackHours !== undefined) stats.lookbackHours = lookbackHours;
   stats.appVersion = appVersion();
-  return db.createRun(projectId, stats, snapshots);
+  return db.createRun(projectId, stats, snapshots, ownWalkTopic);
 }
 
 export interface RunLedger {
@@ -132,6 +161,17 @@ export interface RunLedger {
   /** Sets `funnel.postsInDigest`. */
   writerSelection(n: number): void;
 
+  /** The counts of a job that made a selection: the posts it read, those past the prefilter, and those it kept. */
+  selectionMade(counts: { read: number; afterPrefilter: number; kept: number }): void;
+
+  /**
+   * The walk is done and the criteria are asked next: keeps the walk's numbers apart, so that the
+   * funnel counts what the criteria keep from here on.
+   */
+  criteriaAsked(estimate: RunStats['estimate']): void;
+  /** Sets `funnel.postsAfterJev` to what the criteria keep, so far or in the end. */
+  criteriaKept(n: number): void;
+
   chargeJev(calls: number, usage: Usage): void;
   chargeChat(calls: number, usage: Usage): void;
 
@@ -139,7 +179,7 @@ export interface RunLedger {
   checkpoint(): void;
   cancelRequested(): boolean;
 
-  done(digestId: Id): void;
+  done(digestId: Id | null): void;
   fail(message: string): void;
   cancelled(): void;
   release(): void;
@@ -149,6 +189,7 @@ export interface RunLedger {
 export function openRunLedger(runId: Id): RunLedger {
   const stats: RunStats = db.getRun(runId)?.stats ?? db.emptyStats();
   const startedAt = Date.now();
+  going.add(runId);
   const collectionId = db.collectionOfRun(runId);
 
   const emit: RunLedger['event'] = (type, level, message, data) => publish(runId, { type, level, message, data });
@@ -184,6 +225,8 @@ export function openRunLedger(runId: Id): RunLedger {
   const finish = (status: 'done' | 'failed' | 'cancelled', digestId: Id | null, error: string | null = null): void => {
     stats.finishedAt = new Date().toISOString();
     stats.durationMs = Date.now() - startedAt;
+    // A walk that failed or was cancelled ended its reading now; a finished one noted it already.
+    if (db.getRun(runId)?.kind === 'walk') db.noteReadEnded(collectionId);
     db.updateRun(runId, { status, phase: status, stats, error, digestId });
     publishEnd(runId, status, stats, error, digestId);
   };
@@ -240,6 +283,24 @@ export function openRunLedger(runId: Id): RunLedger {
       stats.funnel.postsInDigest = n;
     },
 
+    selectionMade({ read, afterPrefilter, kept }) {
+      stats.funnel.postsFetched = read;
+      stats.funnel.postsAfterPrefilter = afterPrefilter;
+      stats.funnel.postsAfterJev = kept;
+    },
+
+    criteriaAsked(estimate) {
+      if (!stats.walkTopic) throw new Error('This run has no walk topic of its own.');
+      const { jevCalls, jevInputTokens, jevCostUsd } = stats.cost;
+      stats.walkTopic.asked = { kept: stats.funnel.postsAfterJev, jevCalls, jevInputTokens, jevCostUsd };
+      stats.funnel.postsAfterJev = 0;
+      stats.estimate = estimate;
+      db.updateRun(runId, { stats });
+    },
+    criteriaKept(n) {
+      stats.funnel.postsAfterJev = n;
+    },
+
     chargeJev(calls, usage) {
       stats.cost.jevCalls += calls;
       stats.cost.jevInputTokens += usage.inputTokens;
@@ -273,6 +334,7 @@ export function openRunLedger(runId: Id): RunLedger {
     },
     release() {
       cancelRequests.delete(runId);
+      going.delete(runId);
     },
   };
 }

@@ -2,7 +2,9 @@ import { getConfig } from '../config.js';
 import { effectiveEffort } from '../appSettings.js';
 import { formatUtc } from '../util.js';
 import * as db from '../db.js';
+import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, ReasoningEffort } from '../../shared/types.js';
+import { topicForProject } from './brief.js';
 import { NO_SURVIVORS_MESSAGE, NO_USAGE, corpusSettings, postKey, selectDigestCorpus, type FilterPort } from './digestCorpus.js';
 import { buildWriterInput, type WriterInput } from './writer.js';
 
@@ -16,6 +18,7 @@ import { buildWriterInput, type WriterInput } from './writer.js';
 export const SOURCES = {
   config: 'current config',
   project: 'current project',
+  criteria: "the selection's criteria",
   digestMeta: 'digest meta',
   runStats: 'run stats',
   runStatsStart: 'run stats (the run never finished; its start)',
@@ -112,8 +115,15 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
   const language = project.settings.language || cfg.digest.language;
   const reasoningEffort = options.effort ?? project.settings.reasoningEffort;
   const effortSource = options.effort ? SOURCES.caller : project.settings.reasoningEffort ? SOURCES.project : SOURCES.settingsOrConfig;
+  // Only a digest written from a selection had criteria of its own; a run's were the project's.
+  const criteria = run.kind === 'digest' ? db.selectionSnapshot(selectionId)?.criteria : undefined;
+  const topicStatement = valueOf(criteria?.topicStatement);
+  const coverage = valueOf(criteria?.coverage);
+  const named = { name: projectName, brief: project.brief };
+  const own = topicForProject(named);
   const input = buildWriterInput({
-    project: { name: projectName, brief: project.brief },
+    project: named,
+    fields: { ...own, topicStatement: topicStatement ?? own.topicStatement, coverage: coverage ?? own.coverage },
     reasoningEffort,
     language,
     windowFrom,
@@ -122,8 +132,8 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
     posts: selected.selection,
   });
   provenance.push(
-    { field: 'topic', value: input.topic, source: SOURCES.project },
-    { field: 'coverage', value: input.coverage, source: SOURCES.project },
+    { field: 'topic', value: input.topic, source: topicStatement === undefined ? SOURCES.project : SOURCES.criteria },
+    { field: 'coverage', value: input.coverage, source: coverage === undefined ? SOURCES.project : SOURCES.criteria },
     { field: 'sections', value: input.sections, source: SOURCES.project },
     { field: 'sourceNote', value: input.sourceNote, source: SOURCES.project },
     {

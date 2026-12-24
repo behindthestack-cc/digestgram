@@ -34,8 +34,8 @@ describe('the interview summary editor', () => {
     const html = render();
     expect(html).toMatch(/<textarea[^>]*>Fintech-Nachrichten aus dem DACH-Raum\.<\/textarea>/);
     expect(html).toMatch(/<textarea[^>]*>Meist Branchenkanäle\.<\/textarea>/);
-    for (const t of SUMMARY.coverage) expect(html).toContain(`value="${t}"`);
-    expect(html).toContain('value="Drop posts that advertise courses"');
+    for (const t of SUMMARY.coverage) expect(html).toContain(`>${t}</textarea>`);
+    expect(html).toContain('>Drop posts that advertise courses</textarea>');
     expect(html).toContain('>fintech<');
     expect(html.match(/aria-label="Move coverage topic up"/g)).toHaveLength(7);
     expect(html).toContain('German');

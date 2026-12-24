@@ -1,0 +1,83 @@
+// A selection with its size, cost and digests, as the collection and the project pages list it.
+
+import React from 'react';
+import { BookOpen } from 'lucide-react';
+import { Pill, formatDateTime, formatNumber, formatUsd } from '../ui';
+import { AskAgain } from '../selection/AskAgain';
+import { PART_STATE_WORDS, selectionName } from '../names';
+import { quietGap } from '../warnings/ofSelection';
+import type { DigestRef, SelectionSummary } from '../../shared/collections';
+import { countWords } from '../../shared/words';
+
+export function digestCost(d: DigestRef): string {
+  if (d.costUsd !== null) return `writing cost ${formatUsd(d.costUsd)}`;
+  return d.runCostUsd !== null ? `whole run cost ${formatUsd(d.runCostUsd)}` : 'cost unknown';
+}
+
+export function DigestRow({ digest }: { digest: DigestRef }) {
+  return (
+    <a href={`#/digest/${digest.id}`} className="flex items-start gap-2 py-1.5 text-[13px] hover:text-accent">
+      <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" />
+      <span className="min-w-0">
+        <span className="break-words text-ink" dir="auto">
+          {digest.title}
+        </span>
+        <span className="block text-[12px] text-muted">
+          Digest of {formatDateTime(digest.createdAt)}
+          {digest.posts !== null ? ` · ${countWords(digest.posts, 'post')}` : ''} · {digestCost(digest)}
+        </span>
+      </span>
+    </a>
+  );
+}
+
+export function SelectionRow({
+  selection,
+  incompleteCollection,
+  offerNew,
+}: {
+  selection: SelectionSummary;
+  incompleteCollection?: boolean;
+  /** Offer to make a new selection from this one. */
+  offerNew?: boolean;
+}) {
+  const { kept, read, withoutAnswer } = selection.stages;
+  // With every post judged, all that is incomplete is the collection.
+  const onlyCollection = incompleteCollection && selection.status === 'incomplete' && withoutAnswer === 0;
+  const saysState = selection.status !== 'finished' && !quietGap(selection) && !onlyCollection;
+  return (
+    <div className="px-5 py-3">
+      <a href={`#/selection/${selection.id}`} className="block hover:text-accent">
+        <span className="flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-ink">
+          <span className="min-w-0 break-words" dir="auto">
+            {selectionName(selection)}
+          </span>
+          {incompleteCollection ? <Pill tone="warn">from an incomplete collection</Pill> : null}
+          {saysState ? <Pill tone="warn">{PART_STATE_WORDS[selection.status]}</Pill> : null}
+        </span>
+        <span className="block text-[12.5px] text-muted">
+          kept {formatNumber(kept)} of {countWords(read, 'post')}
+          {withoutAnswer > 0 ? ` · ${formatNumber(withoutAnswer)} without an answer${selection.status === 'being_made' ? ' so far' : ''}` : ''} ·{' '}
+          {selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}
+        </span>
+      </a>
+      {withoutAnswer > 0 && selection.status !== 'being_made' ? (
+        <span className="mr-3 mt-1 inline-block text-[12.5px]">
+          <AskAgain selectionId={selection.id} />
+        </span>
+      ) : null}
+      {offerNew && selection.status !== 'being_made' ? (
+        <a href={`#/selection/${selection.id}/new`} className="mt-1 inline-block text-[12.5px] text-accent underline">
+          New selection from this one
+        </a>
+      ) : null}
+      {selection.digests.length > 0 ? (
+        <div className="mt-1 border-l-2 border-rule pl-3">
+          {selection.digests.map((d) => (
+            <DigestRow key={d.id} digest={d} />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}

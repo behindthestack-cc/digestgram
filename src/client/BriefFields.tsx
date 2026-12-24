@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, X, Trash2 } from 'lucide-react';
-import { Button, Input, SectionTitle } from './ui';
+import { isAboutRuleWording } from '../shared/briefCheck';
+import { Button, GrowingTextarea, Input, SectionTitle } from './ui';
 
 /** Move the item at `index` by `by` places; out-of-range moves leave the list as it is. */
 function move<T>(list: T[], index: number, by: -1 | 1): T[] {
@@ -30,13 +31,21 @@ export function TextList({
       <SectionTitle>{title}</SectionTitle>
       <ol className="space-y-1.5">
         {items.map((item, i) => (
-          <li key={i} className="flex items-center gap-1.5">
-            {reorder ? <span className="w-5 text-right text-[12.5px] text-muted">{i + 1}.</span> : null}
-            <Input
-              aria-label={`${noun} ${i + 1}`}
-              value={item}
-              onChange={(e) => onChange(items.map((x, j) => (j === i ? e.target.value : x)))}
-            />
+          // On a phone the buttons stand below the text, which would otherwise be a narrow column.
+          <li key={i} className="flex flex-wrap items-center justify-end gap-1.5 sm:flex-nowrap">
+            <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto sm:flex-1">
+              {reorder ? <span className="w-5 text-right text-[12.5px] text-muted">{i + 1}.</span> : null}
+              <GrowingTextarea
+                aria-label={`${noun} ${i + 1}`}
+                dir="auto"
+                value={item}
+                onChange={(e) => onChange(items.map((x, j) => (j === i ? e.target.value.replace(/\n/g, ' ') : x)))}
+                // One item is one line of text; a long one only takes more than one line to show.
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.preventDefault();
+                }}
+              />
+            </div>
             {reorder ? (
               <>
                 <Button
@@ -120,17 +129,35 @@ export function Chips({ items, onChange }: { items: string[]; onChange: (items: 
   );
 }
 
-/** The brief check's warnings, live: the one display for the Project page editor and the wizard (summary and settings step). */
+/**
+ * The brief check's warnings, live: the one display for the Project page editor, the wizard (summary
+ * and settings step) and a new selection. Several about how filter rules begin are one, with a count.
+ */
 export function BriefWarnings({ warnings }: { warnings: string[] }) {
+  const ruleWording = warnings.filter(isAboutRuleWording);
+  const folded = ruleWording.length > 1;
   return (
-    <div data-brief-warnings="" aria-live="polite">
-      {warnings.length > 0 ? (
-        <ul className="list-disc pl-4 text-[13px] text-warn">
-          {warnings.map((w) => (
-            <li key={w}>{w}</li>
-          ))}
-        </ul>
+    <div data-brief-warnings="" aria-live="polite" className="space-y-1 text-[13px] text-warn">
+      <WarningList warnings={folded ? warnings.filter((w) => !isAboutRuleWording(w)) : warnings} />
+      {folded ? (
+        <details>
+          <summary className="cursor-pointer">
+            {ruleWording.length} filter rules don’t start with the usual words, such as “Drop posts that …”
+          </summary>
+          <WarningList warnings={ruleWording} />
+        </details>
       ) : null}
     </div>
+  );
+}
+
+function WarningList({ warnings }: { warnings: string[] }) {
+  if (warnings.length === 0) return null;
+  return (
+    <ul className="list-disc pl-4">
+      {warnings.map((w) => (
+        <li key={w}>{w}</li>
+      ))}
+    </ul>
   );
 }

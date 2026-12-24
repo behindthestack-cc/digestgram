@@ -1,3 +1,4 @@
+import { countWords } from '../../shared/words.js';
 import { truncate } from '../util.js';
 import type { AppConfig } from '../config.js';
 import type { Usage } from '../llm.js';
@@ -16,13 +17,20 @@ import type { WriterInput, WriterPost } from './writer.js';
 export const NO_SURVIVORS_MESSAGE =
   'No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml.';
 
+/** The same when posts are without an answer: they weren't dropped, and other thresholds don't bring them back. */
+export const noSurvivorsMessage = (withoutAnswer: number): string =>
+  withoutAnswer === 0
+    ? NO_SURVIVORS_MESSAGE
+    : `No posts survived filtering. ${countWords(withoutAnswer, 'post is', 'posts are')} without an answer from Jev, because a request failed or Jev refused ${withoutAnswer === 1 ? 'it' : 'them'}. ` +
+      'The log says what failed. Run again before you change the window, the seeds or the thresholds.';
+
 /** The filter model sees at most this many of the ranked surviving posts. */
 export const FILTER_INPUT_CAP = 400;
 /** Chars charged against the writer budget per post on top of its text and gist. */
 export const POST_OVERHEAD_CHARS = 160;
 
 /** Length of the mechanical gist of a post the filter model gave no verdict. */
-const MECHANICAL_GIST_CHARS = 160;
+export const MECHANICAL_GIST_CHARS = 160;
 
 /** The five knobs the selection reads, narrowed from the config. */
 export type CorpusSettings = Pick<AppConfig['llm'], 'filterStage' | 'autoSkipFilterMaxChars' | 'writerMaxInputChars'> &

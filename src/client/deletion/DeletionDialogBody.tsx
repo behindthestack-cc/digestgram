@@ -1,0 +1,83 @@
+// What the dialog asks with: everything the deletion removes, as the server listed it.
+
+import React from 'react';
+import { Callout, formatDateTime, formatNumber } from '../ui';
+import { selectionName } from '../names';
+import { countWords } from '../../shared/words';
+import { InUse } from './InUse';
+import type { Deletion } from '../../shared/deletion';
+
+function Items({ items }: { items: { key: string; name: string; made?: string }[] }) {
+  return (
+    <ul className="mt-1 list-disc space-y-0.5 pl-5">
+      {items.map((i) => (
+        <li key={i.key} className="break-words">
+          <bdi>{i.name}</bdi>
+          {i.made ? ` (${i.made})` : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: Deletion }) {
+  if (inUse) return <InUse job={inUse} />;
+  const selections = list.selections.map((s) => ({ key: s.id, name: selectionName(s), made: formatDateTime(s.createdAt) }));
+  const runs = list.runs.length;
+  return (
+    <div className="space-y-3">
+      {list.kind === 'project' ? (
+        <>
+          <p>
+            {list.collections
+              ? `This deletes the project with its ${countWords(list.collections, 'collection')}, ${countWords(list.posts, 'post')} and ${selections.length > 0 ? 'every selection:' : 'no selection.'}`
+              : 'This deletes the project. It has no collection.'}
+          </p>
+          <Items items={selections} />
+        </>
+      ) : list.kind === 'collection' ? (
+        <>
+          <p>
+            This deletes the collection with its {countWords(list.posts, 'post')} and its channels
+            {selections.length > 0 ? ', and every selection of it:' : '. It has no selection.'}
+          </p>
+          <Items items={selections} />
+          <p>To have these posts again, the channels would have to be read again, and posts deleted on Telegram meanwhile would be missing.</p>
+        </>
+      ) : (
+        <>
+          <p>This deletes the selection: which posts it kept, which it dropped, and why. The posts stay in the collection.</p>
+          <p>
+            Jev’s answers go with it. A later selection that needs them has to ask Jev again, which costs money, unless another selection
+            holds the same answers.
+          </p>
+          {list.otherSelections === 0 ? (
+            <Callout tone="warn" title="It is the only selection of its collection">
+              A new selection is always made from an existing one. Without this one, the collection can still be read and searched, but not
+              filtered again.
+            </Callout>
+          ) : null}
+        </>
+      )}
+      {list.digests.length > 0 ? (
+        <div>
+          <p>These digests are deleted too:</p>
+          <Items items={list.digests.map((d) => ({ key: d.id, name: d.title }))} />
+        </div>
+      ) : (
+        <p>There is no digest of it.</p>
+      )}
+      {list.kind === 'project' ? (
+        <p className="text-muted">
+          {runs > 0 ? `Its ${countWords(runs, 'run')} ${runs === 1 ? 'is' : 'are'} deleted too, with numbers and log. ` : null}
+          This can't be undone.
+        </p>
+      ) : (
+        <p className="text-muted">
+          {runs === 1 ? '1 run stays' : `${formatNumber(runs)} runs stay`} in the list of runs, with numbers and log, and{' '}
+          {runs === 1 ? 'says' : 'say'} that the result was deleted. This can't be undone.
+        </p>
+      )}
+    </div>
+  );
+}
