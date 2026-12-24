@@ -56,7 +56,17 @@ export function AnalysisBody({
               Cancel
             </Button>
           </div>
-          <progress className="h-2 w-full accent-[var(--color-accent)]" value={a.postsRead} max={Math.max(1, a.posts)} />
+          <div
+            role="progressbar"
+            aria-label="Posts read"
+            aria-valuenow={a.postsRead}
+            aria-valuemin={0}
+            aria-valuemax={a.posts}
+            className="h-2 overflow-hidden rounded-full bg-[#f3f0e9]"
+          >
+            <div className="h-full bg-accent transition-all" style={{ width: `${(100 * a.postsRead) / Math.max(1, a.posts)}%` }} />
+          </div>
+          {cancelling ? <p className="text-[12.5px] text-muted">Stopping. The parts being read now are finished and kept.</p> : null}
         </Card>
       ) : null}
 

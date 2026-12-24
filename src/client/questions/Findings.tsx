@@ -62,8 +62,8 @@ export function Findings({ columns, findings }: { columns: Column[]; findings: F
                     'The reader named a post it wasn’t given.'
                   ) : (
                     <>
-                      <span dir="auto" className="block break-words text-ink">
-                        {f.channel}
+                      <span className="block break-words text-ink">
+                        <bdi>{f.channel}</bdi>
                       </span>
                       <span className="block lg:whitespace-nowrap">{formatDay(f.date!)}</span>
                       {f.url ? (

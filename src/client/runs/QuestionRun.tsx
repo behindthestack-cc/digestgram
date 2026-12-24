@@ -11,7 +11,7 @@ export function QuestionRun(props: JobProps) {
   return (
     <JobPage
       {...props}
-      title={{ running: 'Reading for a question', done: 'Question answered from the posts' }}
+      title={{ running: 'Reading for a question', done: 'Posts read for a question' }}
       about="It reads the posts a selection kept; Telegram isn’t used."
       step="Readers go through the posts."
       result={

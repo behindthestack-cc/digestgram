@@ -156,6 +156,8 @@ export function ProjectPage({ id }: { id: string }) {
       ) : null}
       {walkCost.cost ? <WalkTopicCostNote cost={walkCost.cost} /> : null}
 
+      <Questions of="projects" id={id} />
+
       <ProjectBody
         brief={project.brief}
         data={collections}
@@ -275,8 +277,6 @@ export function ProjectPage({ id }: { id: string }) {
         </Card>
         }
       />
-
-      <Questions of="projects" id={id} />
     </div>
   );
 }
