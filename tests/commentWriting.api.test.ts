@@ -160,6 +160,8 @@ describe('one account that writes four times and a second one', () => {
       // Said only there: the line beneath a statement says how many commenters it is by.
       undefined,
     ]);
+    // All of a group by one person is told, or “several comments” would sound like several people.
+    expect(write.user.groups.map((g: Body) => g.in)).toEqual(['comments by the same commenter', 'comments by the same commenter', 'comments by the same commenter']);
     expect(write.system).toContain('“the same commenter”');
     // How many comments gave a finding is a number of its own: the columns count some of them twice.
     expect(write.user.comments).toEqual({ read: 6, of: 6, withFindings: 6 });
@@ -169,7 +171,7 @@ describe('one account that writes four times and a second one', () => {
     expect(words).toContain('4 comments, all by one commenter');
     expect(words).toContain('3 comments by 2 commenters');
     // The warning is marked so that it is seen.
-    expect(page).toMatch(/<span[^>]*rounded-full[^>]*>4 comments, all by one commenter/);
+    expect(page).toMatch(/<span[^>]*rounded-full[^>]*><bdi[^>]*>4 comments, all by one commenter/);
     // The groups keep to the same rule.
     expect(words).toContain('2 comments, all by one commenter');
     expect(zip['answer.md']).toContain('4 comments, all by one commenter');
@@ -204,7 +206,7 @@ describe('comments of commenters, the channel, an admin and a bot', () => {
   const posts = [
     {
       text: 'Post 1 says the pier is closed.',
-      comments: [person(1, 'Close it one'), person(1, 'Close it two'), person(2, 'Close it three'), by('group', 'Close it four'), by('self', 'Close it five'), by('bot', 'Close it six')],
+      comments: [person(1, 'Close it one #a'), person(1, 'Close it two #a'), person(2, 'Close it three'), by('group', 'Close it four'), by('self', 'Close it five'), by('bot', 'Close it six')],
     },
     { text: 'Post 2 says the bridge is closed.', comments: [person(3, 'Close that'), by('self', 'Close that too')] },
   ];
@@ -213,17 +215,20 @@ describe('comments of commenters, the channel, an admin and a bot', () => {
     models.statements = [
       { text: 'Close it.', findings: [1, 2, 3, 4] },
       { text: 'All of it.', findings: [1, 2, 3, 4, 5, 6] },
-      { text: 'Both.', findings: [1, 4, 7, 8] },
+      { text: 'اسکله', findings: [1, 4, 7, 8] },
     ];
     const { words, zip } = await analysed(posts);
     for (const line of [
       '3 comments by 2 commenters, 1 by an admin',
       '3 comments by 2 commenters, 1 by the channel itself, 1 by an admin, 1 by a bot',
-      '4 comments under 2 posts, 1 by the channel itself, 1 by an admin',
+      '4 comments under 2 posts, 1 of them by the channel itself, 1 by an admin',
     ]) {
       expect(words).toContain(line);
-      expect(zip['answer.md']).toContain(line);
+      // As a piece of its own: after a text from the right its first number would stand at the end.
+      expect(zip['answer.md']).toContain(` — \u2066${line}\u2069`);
     }
+    // A group's too.
+    expect(zip['answer.md']).toContain(' — **\u20662 comments, all by one commenter\u2069**');
   });
 });
 

@@ -10,7 +10,7 @@ manual steps.
 
 ### Fixed
 
-- A column of whole arguments is no longer taken for a column of names, whose spellings are put together, so an answer doesn't show a sentence as a single word. This changes questions without comments too.
+- When a column of a question held short sentences, such as arguments, an answer could show different ones as the same single word, as if they were spellings of one name. Now only columns that hold names are put together like that.
 
 ## [0.6.0] - 2026-12-24
 

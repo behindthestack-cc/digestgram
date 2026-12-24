@@ -5,7 +5,7 @@
 import { withoutCommenterNumbers } from '../commenterNumbers.js';
 import type { AnswerSection, Statement } from '../../shared/answers.js';
 import type { CommentAuthor } from '../../shared/questions.js';
-import type { Sourced } from './sources.js';
+import { commentersOf, type Sourced } from './sources.js';
 
 const DIGIT = /\p{Nd}/u;
 
@@ -53,17 +53,16 @@ export function countsIn(request: unknown, counts = new Set<number>()): Set<numb
 
 /** How many say what these findings say; nothing where no comment is among them. Every comment counts, once. */
 function saidBy(findings: Sourced[]): Statement['said'] {
-  const of = new Map(findings.flatMap((f) => (f.comment ? [[`${f.postId}:${f.comment.msgId}`, f] as const] : [])));
-  if (of.size === 0) return undefined;
-  const cited = [...of.values()];
+  const cited = [...new Map(findings.flatMap((f) => (f.comment ? [[`${f.postId}:${f.comment.msgId}`, f] as const] : []))).values()];
+  if (cited.length === 0) return undefined;
+  const others: Partial<Record<Exclude<CommentAuthor, 'commenter'>, number>> = {};
+  for (const { comment } of cited) {
+    const by = comment!.by ?? 'commenter';
+    if (by !== 'commenter') others[by] = (others[by] ?? 0) + 1;
+  }
   const posts = new Set(cited.map((f) => f.postId)).size;
-  const byKind: Partial<Record<CommentAuthor, number>> = {};
-  for (const f of cited) byKind[f.comment!.by ?? 'commenter'] = (byKind[f.comment!.by ?? 'commenter'] ?? 0) + 1;
-  const { commenter, ...others } = byKind;
-  // Commenters are counted under one post only, as for a group.
-  const commenters = posts === 1 && commenter ? { commenters: new Set(cited.filter((f) => (f.comment!.by ?? 'commenter') === 'commenter').map((f) => f.comment!.commenter)).size } : {};
   const ofPosts = new Set(findings.filter((f) => !f.comment).map((f) => f.postId)).size;
-  return { ...(ofPosts > 0 ? { posts: ofPosts } : {}), comments: { comments: cited.length, posts, ...commenters, ...others } };
+  return { ...(ofPosts > 0 ? { posts: ofPosts } : {}), comments: { comments: cited.length, posts, ...commentersOf(cited), ...others } };
 }
 
 export function withFacts(sections: AnswerSection[], byNumber: ReadonlyMap<number, Sourced>, counts: ReadonlySet<number>): AnswerSection[] {

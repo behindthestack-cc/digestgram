@@ -216,6 +216,17 @@ describe('how the comments stand to their posts', () => {
   });
 });
 
+describe('the line beneath a statement in a script from the right', () => {
+  it.each([
+    ['3 comments by 2 commenters', { comments: 3, posts: 1, commenters: 2 }],
+    ['3 comments, all by one commenter', { comments: 3, posts: 1, commenters: 1 }],
+  ])('keeps its own direction, or its first number would stand at the end: %s', (line, comments) => {
+    const sections = [{ title: '', statements: [{ text: 'اسکله بسته است.', findings: [2], takenOut: 0, said: { comments } }] }];
+    const answer = { sections, groups: [], names: [], model: 'test/reconciler', writtenAt: '2026-01-02T11:00:00.000Z', costUsd: 0.001 };
+    expect(renderToStaticMarkup(<AnswerCard analysis={analysis({ answer })} />)).toContain(`<bdi dir="ltr">${line}</bdi>`);
+  });
+});
+
 describe('a group of comments in the answer', () => {
   const card = (group: object) =>
     words(
@@ -239,6 +250,9 @@ describe('a group of comments in the answer', () => {
     expect(card({ by: 'commenter', comments: 12, posts: 5 })).toContain('12 comments under 5 posts ·');
     expect(card({ by: 'commenter', comments: 4, posts: 1, commenters: 3 })).toContain('4 comments by 3 commenters ·');
     expect(card({ by: 'channel', comments: 2, posts: 2 })).toContain('2 comments by the channel itself under 2 posts');
+    // Two admins or bots can't be told apart, so neither one nor two are claimed.
+    expect(card({ by: 'admin', comments: 3, posts: 2 })).toContain('3 comments by admins under 2 posts');
+    expect(card({ by: 'bot', comments: 1, posts: 1 })).toContain('1 comment by a bot under 1 post');
     expect(card({ by: 'commenter', comments: 12, posts: 5 })).not.toContain('0 channels');
   });
 });

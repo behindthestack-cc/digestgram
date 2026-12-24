@@ -18,7 +18,7 @@ export interface Statement {
   counted?: true;
   /**
    * Of one that rests on comments, counted by code: how many comments, under how many posts, by how
-   * many commenters where that is one post, how many of them are by the channel itself, an admin or a
+   * many commenters where that is one post and known, how many of them are by the channel itself, an admin or a
    * bot, and how many posts its other findings are of.
    */
   said?: { posts?: number; comments: CommentsSaid };

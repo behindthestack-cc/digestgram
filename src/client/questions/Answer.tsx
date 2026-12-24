@@ -39,9 +39,11 @@ function References({ analysisId, findings }: { analysisId: string; findings: nu
   );
 }
 
-/** How many say what a statement about comments rests on; of one person it is marked. */
-const SaidBy = ({ words, onePerson }: { words: string; onePerson: boolean }) =>
-  onePerson ? <Pill tone="warn" wrap>{words}</Pill> : <span className="block text-[12.5px] text-muted">{words}</span>;
+/** How many say what a statement about comments rests on; of one person it is marked. In English also beneath a statement from the right. */
+const SaidBy = ({ words, onePerson }: { words: string; onePerson: boolean }) => {
+  const line = <bdi dir="ltr">{words}</bdi>;
+  return onePerson ? <Pill tone="warn" wrap>{line}</Pill> : <span className="block text-[12.5px] text-muted">{line}</span>;
+};
 
 /** `dated`: whether findings have days, which the model may have converted. */
 export function AnswerCard({ analysis: a, idPrefix = '', dated = false }: { analysis: AnalysisView; idPrefix?: string; dated?: boolean }) {

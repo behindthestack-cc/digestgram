@@ -131,6 +131,20 @@ describe('the answer to a question that read comments', () => {
     expect(saidBy['4,5']).toEqual([{ underPost: 1, numbers: [1] }]);
   });
 
+  it('says of a group whether all of it is by one commenter, under one post only', async () => {
+    const inOf = async (...of: [postId: number, msgId: number, commenter: number | null][]) => {
+      const { write } = await written(of.map(([postId, msgId, commenter], i) => finding(i + 1, postId, [msgId, 'commenter', commenter])));
+      expect(write.user.groups).toHaveLength(1);
+      return write.user.groups[0].in;
+    };
+    expect(await inOf([1, 10, 5], [1, 11, 5])).toBe('comments by the same commenter');
+    expect(await inOf([1, 10, 5], [1, 11, 8])).toBe('comments');
+    expect(await inOf([1, 10, 5], [2, 20, 5])).toBe('comments');
+    expect(await inOf([1, 10, 5])).toBe('comments');
+    // Two whose number is missing may be two people.
+    expect(await inOf([1, 10, null], [1, 11, null])).toBe('comments');
+  });
+
   it('leaves the counts of posts out where only comments have findings, and says what that means', async () => {
     const { write } = await written(findings.filter((f) => f.comment));
     expect(write.user).not.toHaveProperty('counts');

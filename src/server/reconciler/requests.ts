@@ -22,7 +22,7 @@ import {
   type CommentWriteEntry,
   type WriteEntry,
 } from './prompt.js';
-import { COMMENT_STAGES, IN_WORDS, NO_COUNTS_OF_POSTS, ONLY_WITH_COMMENTS } from './commentPrompt.js';
+import { COMMENT_STAGES, IN_WORDS, NO_COUNTS_OF_POSTS, OF_ONE_COMMENTER, ONLY_WITH_COMMENTS } from './commentPrompt.js';
 import { beforeLastLine } from '../readers/beforeLastLine.js';
 import { commentFindings, countCommentColumns, countCommentDays, countCommentNames, postFindings, tallyComments } from '../../shared/commentFindingCounts.js';
 import { countSides, SIDES, type Side, type SideCounts } from '../../shared/commentSide.js';
@@ -399,13 +399,13 @@ export function lastRequest(from: Material, groups: Grouped[], names: UnifiedNam
   const underPost = new Map<number, number>();
   const several = inSeveral(groups, byNumber);
   const entries = groups.map((g): WriteEntry | CommentWriteEntry => {
-    const { channels, copying, texts = 0, by, comments, posts } = sourcesOf(g.findings.map((n) => byNumber.get(n)!), settings.nearDistance);
+    const { channels, copying, texts = 0, by, comments, posts, commenters } = sourcesOf(g.findings.map((n) => byNumber.get(n)!), settings.nearDistance);
     if (by) {
       return {
         text: g.text,
         days: daysOf(g, byNumber),
         values: valuesOf(g, byNumber, asking.columns, shownAs),
-        in: IN_WORDS[by],
+        in: commenters === 1 && comments! > 1 ? OF_ONE_COMMENTER : IN_WORDS[by],
         comments: comments!,
         posts: posts!,
         ...whoAndSides(g.findings.map((n) => byNumber.get(n)!), underPost, several),

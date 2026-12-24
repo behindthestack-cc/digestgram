@@ -176,16 +176,17 @@ export const channelsOf = (g: FindingGroup): string => {
   return `${channels}, ${g.copying === g.channels ? 'all' : `${formatNumber(g.copying)} of them`} copying one another`;
 };
 
-/** Who wrote what a count is of: the channel is named so that it isn't taken for a comment about it. */
-const COUNTED_BY: Record<CommentAuthor, string> = { ...AUTHOR_WORDS, channel: 'the channel itself' };
+/** Who wrote so many comments. Two admins or bots can't be told apart, so of several comments neither one nor two are claimed. */
+const countedBy = (by: Exclude<CommentAuthor, 'commenter'>, comments: number): string =>
+  by === 'channel' ? 'the channel itself' : comments === 1 ? AUTHOR_WORDS[by] : `${by}s`;
 
 /** How much a group of comments is: comments and posts, and the commenters only under one post. */
 function commentGroupWords({ comments, posts, commenters, by }: FindingGroup): string {
-  if (by && by !== 'commenter') return `${countWords(comments!, 'comment')} by ${COUNTED_BY[by]} under ${countWords(posts!, 'post')}`;
+  if (by && by !== 'commenter') return `${countWords(comments!, 'comment')} by ${countedBy(by, comments!)} under ${countWords(posts!, 'post')}`;
   return commentersWords(comments!, posts!, commenters);
 }
 
-/** Under one post by how many commenters; over several posts never how many people. */
+/** Under one post by how many commenters, where that is known; over several posts never how many people. */
 const commentersWords = (comments: number, posts: number, commenters: number | undefined): string =>
   commenters === undefined
     ? `${countWords(comments, 'comment')} under ${countWords(posts, 'post')}`
@@ -201,17 +202,20 @@ const byCommenters = ({ comments, channel = 0, admin = 0, bot = 0 }: CommentsSai
 /** Beside a statement every comment it cites is counted: those by the channel itself, admins and bots by name. */
 function statementWords(said: CommentsSaid): string {
   const { comments, posts, commenters } = said;
-  const others = (['channel', 'admin', 'bot'] as const).flatMap((by) => (said[by] ? [{ n: said[by], who: COUNTED_BY[by] }] : []));
-  if (others.length === 0) return commentersWords(comments, posts, commenters);
+  const others = (['channel', 'admin', 'bot'] as const).flatMap((by) => (said[by] ? [{ n: said[by], who: countedBy(by, said[by]) }] : []));
+  const [first, ...rest] = others;
+  if (!first) return commentersWords(comments, posts, commenters);
+  const each = (of: typeof others) => of.map(({ n, who }) => `${formatNumber(n)} by ${who}`);
   const own = byCommenters(said);
-  // Commenters are named under one post only.
-  const first =
-    posts > 1
-      ? [`${countWords(comments, 'comment')} under ${countWords(posts, 'post')}`]
-      : own === 0
-        ? []
-        : [commenters! > 1 ? commentersWords(own, posts, commenters) : `${countWords(own, 'comment')} by ${own === 1 ? 'a' : 'one'} commenter`];
-  return [...first, ...others.map(({ n, who }, i) => `${first.length === 0 && i === 0 ? countWords(n, 'comment') : formatNumber(n)} by ${who}`)].join(', ');
+  if (posts === 1 && own === 0) return [`${countWords(first.n, 'comment')} by ${first.who}`, ...each(rest)].join(', ');
+  // Beside commenters, the first number is of their comments alone and the others come on top of it.
+  if (commenters !== undefined) {
+    const who = commenters > 1 ? countWords(commenters, 'commenter') : own === 1 ? 'a commenter' : 'one commenter';
+    return [`${countWords(own, 'comment')} by ${who}`, ...each(others)].join(', ');
+  }
+  // Without them it is of all, and the others are among them.
+  const among = first.n === comments ? 'all' : `${formatNumber(first.n)} of them`;
+  return [`${countWords(comments, 'comment')} under ${countWords(posts, 'post')}`, `${among} by ${first.who}`, ...each(rest)].join(', ');
 }
 
 /** Several comments of one person can read as several voices: that is marked so that it is seen. */

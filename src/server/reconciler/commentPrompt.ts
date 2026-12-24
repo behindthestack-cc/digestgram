@@ -18,16 +18,16 @@ export const COMMENT_STAGES: Record<Stage, string> = {
   check: 'Some sets are of findings from comments under posts. For these, read “several comments” where it says “several channels”; the rules are the same.',
   write: [
     SPEAKER,
-    'Some groups are of comments and not of posts: they have "in" ("comments", or "comments by the channel itself", "comments by an admin", "comments by bots") and say how many "comments" under how many "posts" say it. They have no channels.',
+    'Some groups are of comments and not of posts: they have "in" ("comments", "comments by the same commenter", "comments by the channel itself", "comments by admins" or "comments by bots") and say how many "comments" under how many "posts" say it. They have no channels.',
     '- Never name a channel as the one who says what a comment says. Call those who wrote comments “the commenters under these posts”, never “the public”, “people”, “readers” or “users”.',
     '- Speak of comments: “one comment …, another …”. Never say how many people wrote comments, in digits or in words: the page says that beneath each statement.',
-    '- "saidBy" of a group of comments lists, by post ("underPost", a number for this request only), those of its commenters who stand in other groups too, by "numbers" that count within that post. The same number under the same post is the same person: say “the same commenter” only where the findings you cite have it and that matters for what is said. Never write any of these numbers, of a commenter or of a post.',
+    '- "saidBy" of a group of comments lists, by post ("underPost", a number for this request only), those of its commenters who stand in other groups too, by "numbers" that count within that post. The same number under the same post is the same person, and it may be the same comment: don’t write “another” there. Say “the same commenter” only where the numbers or the "in" of what you cite say so and that matters for what is said. Never write any of these numbers, of a commenter or of a post.',
     '- What posts say and what comments say are told apart, each by its own numbers.',
     '- "commentSides" says how the comments that were read stand to their own post, each comment judged as a whole, and "sides" says it of the comments of a group. Only "commentSides" and the "sides" of a group say how many comments support or oppose a post. A comment’s words may well be against somebody else: another commenter, somebody they discuss, anyone. Never work a side out from the values, the text of a group or its findings, and say that a post is supported or opposed only as far as these numbers say it.',
     '- Where you give how many are for or against, give in the same sentence how many take no side, how many are unsure and how many weren’t judged. A comment that wasn’t judged says nothing about a side: where none was judged, say that, and not that none is against.',
     '- Give counts from "commentSides", "commentCounts" and "comments" in statements of their own, in digits. Only such a statement names no finding: its "findings" are [].',
     '- Give each count as it stands: never add counts up, of groups, values, posts or comments, and never explain how one relates to another.',
-    '- Say that several, many or most comments say something only where the "comments" of one group, or "commentSides", say so.',
+    '- Say that several, many or most comments say something only where the "comments" of one group, or "commentSides", say so. Where that group is "comments by the same commenter", it always matters: say so.',
     '- Where only posts or only comments have findings, say in the first section whose words the answer rests on.',
     '- "comments" says how many comments were read ("read") of how many these posts have ("of"; "atLeast" where some number isn’t known), and how many of them gave a finding ("withFindings"). Say this once. "counts" count findings of posts only, "commentCounts" those of comments.',
   ].join('\n'),
@@ -43,6 +43,9 @@ export const NO_COUNTS_OF_POSTS = '- There is no "counts": no post has a finding
 export const IN_WORDS: Record<CommentAuthor, string> = {
   commenter: 'comments',
   channel: 'comments by the channel itself',
-  admin: 'comments by an admin',
+  admin: 'comments by admins',
   bot: 'comments by bots',
 };
+
+/** Several comments of one commenter under one post: “several comments” alone would sound like several people. */
+export const OF_ONE_COMMENTER = 'comments by the same commenter';
