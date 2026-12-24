@@ -1,7 +1,7 @@
 // The calls of the pages of the comments.
 
 import { request } from '../api';
-import type { CommentCandidate, CommentChoice, CommentPage, CommentSetsOfSelection, CommentSetView, CommentView } from '../../shared/comments';
+import type { CommentCandidate, CommentChoice, CommentPage, CommentSetsOfSelection, CommentSetView, CommentView, JudgingCost, ShownBy } from '../../shared/comments';
 import type { Id } from '../../shared/types';
 
 /** Reads page after page from `next` on until the comment is there: an answered comment is older than its answer. */
@@ -20,6 +20,12 @@ export const commentsApi = {
   start: (selectionId: Id, choice: CommentChoice) =>
     request<{ runId: Id; commentSetId: Id }>(`/api/selections/${selectionId}/comments`, { method: 'POST', body: JSON.stringify(choice) }),
   set: (id: Id) => request<{ set: CommentSetView }>(`/api/comments/${id}`),
-  page: (id: Id, postId: number, before: number | null) =>
-    request<CommentPage>(`/api/comments/${id}/posts/${postId}${before === null ? '' : `?before=${before}`}`),
+  page: (id: Id, postId: number, before: number | null, show: ShownBy | null = null) => {
+    const query = new URLSearchParams({ ...(before === null ? {} : { before: String(before) }), ...(show ? { show } : {}) }).toString();
+    return request<CommentPage>(`/api/comments/${id}/posts/${postId}${query ? `?${query}` : ''}`);
+  },
+  fetchCost: (selectionId: Id, choice: CommentChoice) =>
+    request<JudgingCost>(`/api/selections/${selectionId}/comments/cost`, { method: 'POST', body: JSON.stringify(choice) }),
+  judgingCost: (id: Id) => request<JudgingCost>(`/api/comments/${id}/judgement`),
+  judge: (id: Id) => request<{ runId: Id }>(`/api/comments/${id}/judgement`, { method: 'POST' }),
 };

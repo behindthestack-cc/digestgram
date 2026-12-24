@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { reactionOf } from '../src/shared/commentNumbers.js';
+import { reactionOf, type CountedComment } from '../src/shared/commentNumbers.js';
 import { CommentFetchForm } from '../src/client/pages/CommentFetch.js';
 import { CommentSetPage } from '../src/client/pages/Comments.js';
 import { readUntil } from '../src/client/comments/api.js';
@@ -186,5 +186,75 @@ describe('the dialog of a deletion', () => {
     const html = shown({ kind: 'selection', commentSets: [{ id: 'cms_1', createdAt: '2026-01-02T10:00:00Z', comments: 103 }] });
     expect(html).toContain('These comment sets are deleted too');
     expect(html).toContain('103 comments');
+  });
+});
+
+describe('the reaction of a post on the page', () => {
+  const judged = (stances: [number, 'support' | 'oppose' | 'mixed' | 'unrelated'][], hostile: number, more: Partial<CountedComment> = {}) => {
+    const all = stances.flatMap(([n, stance]) => Array.from({ length: n }, () => stance));
+    return reactionOf(
+      all.map((stance, i) => ({ sender: 'commenter' as const, text: true, stance, hostile: i < hostile ? 1 : 0, ...more })),
+      { postHasText: true, hostileFrom: 0.5 },
+    );
+  };
+  const html = (p: Partial<CommentPostView>, over: Partial<CommentSetView> = {}) => text(renderToStaticMarkup(<CommentSetPage set={set({ posts: [post(1, p)], ...over })} />));
+
+  it('says percentages from 20 comments on, with how many of how many and how they were chosen', () => {
+    const page = html({ read: 100, total: 4312, reaction: judged([[72, 'oppose'], [24, 'support'], [4, 'mixed']], 31) });
+    expect(page).toContain('24% support · 72% oppose · 4% mixed · 31% hostile');
+    expect(page).toContain('From 100 of 4,312 comments, the newest');
+    expect(page.match(/4,312/g)).toHaveLength(1);
+  });
+
+  it('says counts below 20, and each number in the same way', () => {
+    const page = html({ read: 3, total: 3, reaction: judged([[2, 'oppose'], [1, 'support']], 1) });
+    expect(page).toContain('1 supports · 2 oppose · 1 hostile');
+    expect(page).toContain('From 3 of 3 comments, the newest');
+    expect(page).not.toContain('%');
+    expect(html({ read: 2, reaction: judged([[1, 'oppose'], [1, 'mixed']], 0) })).toContain('1 opposes · 1 mixed · none hostile');
+  });
+
+  it('says of a post without text that only hostility is asked', () => {
+    const reaction = reactionOf([{ sender: 'commenter', text: true, hostile: 1 }], { postHasText: false, hostileFrom: 0.5 });
+    const page = html({ hasText: false, excerpt: '', read: 1, total: 1, reaction });
+    expect(page).toContain('This post has no text, so only hostility is asked.');
+    expect(page).toContain('1 hostile');
+  });
+
+  it('counts what has no answer and what was not asked', () => {
+    const reaction = reactionOf(
+      [
+        { sender: 'commenter', text: true, stance: 'oppose', hostile: 0 },
+        { sender: 'commenter', text: true, stance: null, hostile: null },
+        { sender: 'commenter', text: false },
+        { sender: 'channel', text: true },
+      ],
+      { postHasText: true, hostileFrom: 0.5 },
+    );
+    const page = html({ read: 4, total: 4, reaction });
+    expect(page).toContain('From 1 of 4 comments, the newest');
+    expect(page).toContain('1 without an answer');
+    expect(page).toContain('Not asked: 1 without text, 1 by the channel');
+  });
+
+  it('offers to ask Jev about those without an answer, and says once who these people are', () => {
+    const reaction = reactionOf([{ sender: 'commenter', text: true }], { postHasText: true, hostileFrom: 0.5 });
+    const page = html({ read: 1, total: 1, reaction });
+    expect(page).toContain('Jev hasn’t judged these comments yet');
+    expect(page.match(/commenters under these posts, not people in general/g)).toHaveLength(1);
+  });
+
+  it('shows the stance of a comment, that it is hostile, and the probabilities only on demand', () => {
+    const view: CommentView = {
+      msgId: 1, date: 1_772_000_000, text: 'Go away', reactions: 0, who: { kind: 'commenter', number: 1 }, replyTo: null, replies: 0, place: 1,
+      url: 'https://t.me/rockpool/1?comment=1', standing: 'judged', stance: 'oppose', hostile: true, probabilities: { stance: { oppose: 0.8, mixed: 0.2 }, hostile: 0.9 },
+    };
+    const shown = renderToStaticMarkup(<Comments postId={1} comments={[view]} />);
+    expect(text(shown)).toContain('Opposes the post');
+    expect(text(shown)).toContain('Hostile or hateful');
+    expect(shown).toMatch(/<details[^>]*>(?:(?!<\/details>).)*oppose 80%/);
+    expect(shown).not.toContain('<details open');
+    const without = renderToStaticMarkup(<Comments postId={1} comments={[{ ...view, standing: 'without', stance: null, hostile: null, probabilities: {} }]} />);
+    expect(text(without)).toContain('No answer from Jev');
   });
 });
