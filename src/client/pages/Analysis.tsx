@@ -5,6 +5,7 @@ import { api, loadFailure } from '../api';
 import { Callout, Spinner } from '../ui';
 import { AnalysisBody } from '../questions/AnalysisBody';
 import { useFindingView } from '../questions/useFindingView';
+import { analysisOverTable } from '../questions/overTable';
 import { useIncompleteInput } from '../warnings/useIncompleteInput';
 import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { CostRange } from '../../shared/questionForm';
@@ -38,7 +39,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
         analysis.runId ? api.run(analysis.runId).then((r) => r.run) : null,
       ]);
       known.current = findings;
-      setShown({ analysis, findings, run });
+      setShown({ analysis: analysisOverTable(analysis, findings), findings, run });
       setError(null);
     } catch (err) {
       setError(loadFailure(err));
