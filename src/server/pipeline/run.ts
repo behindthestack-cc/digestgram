@@ -7,10 +7,12 @@ import { walkBubble } from './walk.js';
 import { makeCriteriaSelection } from './criteriaSelection.js';
 import { mtprotoTelegram } from './mtprotoTelegram.js';
 import { cancelRun, createRun, openRunLedger } from './runLedger.js';
-import { lookbackHoursSchema } from '../projects.js';
+import { lookbackHoursSchema, rememberThenRun } from '../projects.js';
 import { errorMessage, sleep } from '../util.js';
 import { recorded } from '../snapshot.js';
 import { shapeDigest, windowEndOf, writeDigestFrom } from './digest.js';
+import { askThen, chosenThen } from './thenRun.js';
+import { NOTHING, type RunThen } from '../../shared/thenRun.js';
 import type { Id, Project } from '../../shared/types.js';
 
 export { cancelRun };
@@ -22,6 +24,8 @@ export interface StartRunResult {
 export interface StartRunOptions {
   /** This run's window in hours, validated by startRun; the project's lookback when absent. The project is not changed. */
   lookbackHours?: unknown;
+  /** What to run on the selection; the project's last choice when absent. It is remembered. */
+  thenRun?: unknown;
 }
 
 export async function startRun(projectId: Id, options: StartRunOptions = {}): Promise<StartRunResult> {
@@ -31,6 +35,8 @@ export async function startRun(projectId: Id, options: StartRunOptions = {}): Pr
   const parsedWindow = lookbackHoursSchema.optional().safeParse(options.lookbackHours);
   if (!parsedWindow.success) throw new Error('The window must be a whole number of hours between 1 and 2160.');
   const lookbackHours = parsedWindow.data ?? project.settings.lookbackHours;
+
+  const chosen = chosenThen(project, options.thenRun);
 
   const status = await tg.status();
   if (!status.authorized) throw new Error('Telegram is not connected. Finish the setup wizard first.');
@@ -44,14 +50,15 @@ export async function startRun(projectId: Id, options: StartRunOptions = {}): Pr
     filter: cfg.llm.filterModel,
     writer: cfg.llm.writerModel,
     jev: plan.jev.model,
-  }, lookbackHours, snapshotsOf(plan), plan.walkQuestion.own);
-  void execute(runId, project, cfg, plan).catch((err) => {
+  }, lookbackHours, snapshotsOf(plan), plan.walkQuestion.own, chosen.then);
+  if (options.thenRun !== undefined) rememberThenRun(projectId, chosen.choice);
+  void execute(runId, project, cfg, plan, chosen.then).catch((err) => {
     console.error(`[run ${runId}] crashed:`, err);
   });
   return { runId };
 }
 
-async function execute(runId: Id, project: Project, cfg: AppConfig, plan: RunPlan): Promise<void> {
+async function execute(runId: Id, project: Project, cfg: AppConfig, plan: RunPlan, then: RunThen | undefined): Promise<void> {
   const ledger = openRunLedger(runId);
   const collectionId = db.collectionOfRun(runId);
   let selectionId = db.selectionOfRun(runId);
@@ -84,6 +91,12 @@ async function execute(runId: Id, project: Project, cfg: AppConfig, plan: RunPla
       selectionId = made;
     }
 
+    if (then) {
+      if (then.choice === NOTHING) return ledger.done(null);
+      if (ledger.cancelRequested()) return ledger.cancelled();
+      return await askThen(selectionId, then, ledger);
+    }
+
     // ---------------------------------------------------------- digest
     const shape = shapeDigest({
       project,
@@ -93,7 +106,9 @@ async function execute(runId: Id, project: Project, cfg: AppConfig, plan: RunPla
       windowEnd: windowEndOf(collectionId),
       jev: recorded(plan.jev.enabled ? plan.jev.model : null),
     });
-    ledger.done(await writeDigestFrom({ runId, collectionId, selectionId, shape, ledger }));
+    const digestId = await writeDigestFrom({ runId, collectionId, selectionId, shape, ledger, cancelled: () => ledger.cancelRequested() });
+    if (digestId === null) ledger.cancelled();
+    else ledger.done(digestId);
   } catch (err) {
     const message = errorMessage(err);
     ledger.fail(message);

@@ -64,6 +64,16 @@ describe('the form for a new selection', () => {
     expect(html).toContain('up to half');
   });
 
+  it('says once what a new run would use and where that comes from, and what lower values mean (#114)', () => {
+    const newRun = { relevanceThreshold: 0.3, minSignal: 0.15, from: { relevanceThreshold: 'default', minSignal: 'default' } } as const;
+    const html = form(preview, { newRun });
+    expect(html).toContain('A new run would use relevance 0.30 and signal 0.15 (the default)');
+    expect(html.match(/Lower values keep more/g)).toHaveLength(1);
+    expect(form(preview, { newRun: { ...newRun, relevanceThreshold: 0.7, from: { relevanceThreshold: 'walk', minSignal: 'default' } } })).toContain(
+      'relevance 0.70 (the walk’s value, which you changed) and signal 0.15 (the default)',
+    );
+  });
+
   it('shows what is kept, the difference, the posts on both sides of the line and each channel', () => {
     for (const text of ['42', '12 more', '1 fewer', '3 posts have no answer', 'Crabs moult in spring', 'Ferry times change', '0.39', 'Harbour talk']) {
       expect(html).toContain(text);
