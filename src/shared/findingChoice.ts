@@ -36,6 +36,7 @@ export function filterWords(filter: FindingFilter, columns: Column[], findings: 
   if (filter.from !== null) words.push(`from ${filter.from}`);
   if (filter.to !== null) words.push(`to ${filter.to}`);
   if (filter.verified !== null) words.push(filter.verified ? 'verified only' : 'unverified only');
+  if (filter.kind) words.push(filter.kind === 'post' ? 'posts only' : 'comments only');
   if (filter.excluded !== null) words.push(filter.excluded ? 'excluded only' : 'not excluded');
   for (const [i, value] of Object.entries(filter.values)) words.push(`${column(i)}: ${value}`);
   for (const [i, text] of Object.entries(filter.texts)) if (text.trim() !== '') words.push(`${column(i)} contains “${text.trim()}”`);

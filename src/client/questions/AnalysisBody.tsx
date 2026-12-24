@@ -22,6 +22,8 @@ import { RunLog } from '../runs/RunLog';
 import { costWords, expectedUsd } from './EstimateStart';
 import { countWords } from '../../shared/words';
 import {
+  commentsSentence,
+  COMMENTS_DELETED,
   countSentence,
   estimatedWords,
   excludedSinceSentence,
@@ -201,6 +203,12 @@ export function AnalysisBody({
 
       <div className="space-y-2">
         <p className="text-[14px] text-ink">{countSentence(a)}</p>
+        {a.comments ? (
+          <p className="text-[13.5px] text-ink">
+            {commentsSentence(a.comments)}
+            {a.comments.deleted ? ` ${COMMENTS_DELETED}` : ''}
+          </p>
+        ) : null}
         <p className="text-[12.5px] break-words text-muted">
           Read by the model <span className="font-mono [overflow-wrap:anywhere]">{a.reader}</span>
           {a.answer?.model ? (
@@ -241,10 +249,10 @@ export function AnalysisBody({
       {manyUnverified ? (
         <Warnings warnings={[manyUnverified]} />
       ) : a.unverified > 0 ? (
-        <Callout tone="warn">{unverifiedSentence(a.unverified)}</Callout>
+        <Callout tone="warn">{unverifiedSentence(a.unverified, !!a.comments)}</Callout>
       ) : null}
 
-      <Counts columns={a.columns} findings={findings} names={a.answer?.names} />
+      <Counts columns={a.columns} findings={findings} names={a.answer?.names} withComments={!!a.comments} />
 
       {findings.length > 0 ? (
         <Table
@@ -387,6 +395,7 @@ function Table({
           // A new filter or order starts at the top again.
           key={asked}
           columns={a.columns}
+          withComments={!!a.comments}
           shownColumns={columnsShown(a.columns.length, columnView)}
           findings={shown}
           names={names}

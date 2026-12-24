@@ -44,6 +44,7 @@ const suppliedEntry = (s: Supplied): PromptEntry => ({
   changedAt: null,
   values: checked(s.values),
   copiedFrom: null,
+  ...(s.needsComments ? { needsComments: true } : {}),
 });
 
 function savedEntry(p: StoredPrompt): PromptEntry {

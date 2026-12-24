@@ -5,7 +5,54 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button, Callout, Pill, Spinner, formatDateTime, formatDay, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
-import type { AnalysisView, FindingPost, FindingView } from '../../shared/questions';
+import type { AnalysisView, CommentWriter, FindingPost, FindingView } from '../../shared/questions';
+import { COMMENTS_DELETED } from '../../shared/analysisWords';
+
+const TEXT = 'rounded-md border border-rule bg-[#faf8f4] p-3 text-[14px] break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]';
+
+/** The comment a finding is from, after the comment it answers. Only here is a commenter given a number. */
+function CommentUnderPost({ comment: c, quote, marking }: { comment: NonNullable<FindingPost['comment']>; quote: string; marking: (text: string) => React.ReactNode }) {
+  if ('deleted' in c) {
+    return (
+      <div className="space-y-1 break-words [overflow-wrap:anywhere]">
+        <p>{COMMENTS_DELETED}</p>
+        <p>
+          The quote: “<bdi>{quote}</bdi>”
+        </p>
+      </div>
+    );
+  }
+  const answered = c.answers;
+  return (
+    <div className="space-y-3 border-s-2 border-rule ps-3">
+      {answered === 'not_read' ? <p className="text-muted">It answers a comment that wasn’t read.</p> : null}
+      {answered === 'no_words' ? <p className="text-muted">It answers a comment without words.</p> : null}
+      {answered && typeof answered === 'object' ? (
+        <div className="space-y-1">
+          <p className="text-muted">{whoWords(answered)} wrote:</p>
+          <p dir="auto" className={TEXT}>
+            {answered.text}
+          </p>
+        </div>
+      ) : null}
+      <div className="space-y-1">
+        <p className="text-muted">
+          <span className="font-medium text-ink">{whoWords(c)}</span>
+          {answered && typeof answered === 'object' ? ' answered' : ' wrote'} on {formatDay(c.date)}:
+        </p>
+        <p dir="auto" className={TEXT}>
+          {marking(c.text)}
+        </p>
+        <a className="text-accent underline" href={c.url} target="_blank" rel="noreferrer">
+          Open the comment in Telegram
+        </a>
+      </div>
+    </div>
+  );
+}
+
+const whoWords = ({ by, commenter }: CommentWriter): string =>
+  by === 'commenter' ? `Commenter ${commenter}` : { channel: 'The channel', admin: 'An admin', bot: 'A bot' }[by];
 
 export function PostBody({
   analysis: a,
@@ -21,6 +68,18 @@ export function PostBody({
 }) {
   // Places are stored only for words that are in the post, also where the finding is unverified.
   const marked = f.quoteStart !== null && f.quoteEnd !== null;
+  // The places are in the comment's text where the finding is of a comment.
+  const comment = post.comment;
+  const marking = (text: string) =>
+    marked ? (
+      <>
+        {text.slice(0, f.quoteStart!)}
+        <mark>{text.slice(f.quoteStart!, f.quoteEnd!)}</mark>
+        {text.slice(f.quoteEnd!)}
+      </>
+    ) : (
+      text
+    );
   const groups = (a.answer?.groups ?? []).flatMap((g, i) => (g.findings.length > 1 && g.findings.includes(f.number) ? [{ text: g.text, id: `group-${i}` }] : []));
   const statements = (a.answer?.sections ?? []).flatMap((section, s) =>
     section.statements.flatMap((statement, i) => (statement.findings.includes(f.number) ? [{ text: statement.text, id: `statement-${s}-${i}` }] : [])),
@@ -42,21 +101,14 @@ export function PostBody({
       </div>
       {f.verified ? null : <Pill tone="warn">unverified</Pill>}
       {f.excluded ? <Pill>excluded</Pill> : null}
-      <p dir="auto" className="rounded-md border border-rule bg-[#faf8f4] p-3 text-[14px] break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
-        {marked ? (
-          <>
-            {post.text.slice(0, f.quoteStart!)}
-            <mark>{post.text.slice(f.quoteStart!, f.quoteEnd!)}</mark>
-            {post.text.slice(f.quoteEnd!)}
-          </>
-        ) : (
-          post.text
-        )}
+      <p dir="auto" className={TEXT}>
+        {comment ? post.text : marking(post.text)}
       </p>
       <p className="text-muted">This text stays here also if the post is deleted on Telegram.</p>
-      {marked ? null : (
+      {comment ? <CommentUnderPost comment={comment} quote={f.quote} marking={marking} /> : null}
+      {marked || (comment && 'deleted' in comment) ? null : (
         <p className="break-words [overflow-wrap:anywhere]">
-          The quote isn’t in this text: “<bdi>{f.quote}</bdi>”
+          {f.reason === 'no_such_comment' ? 'The reader said this is from a comment, but not from one it was given' : `The quote isn’t in this ${comment ? 'comment' : 'text'}`}: “<bdi>{f.quote}</bdi>”
         </p>
       )}
       {f.readerQuote === null ? null : (

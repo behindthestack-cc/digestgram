@@ -3,6 +3,9 @@
 
 import { checkAnswer, type FindingRow } from './answer.js';
 import { systemPrompt, userPrompt } from './prompt.js';
+import { COMMENT_FIXED } from './commentPrompt.js';
+import { entriesFor } from './posts.js';
+import { withoutLastLine } from '../readers/beforeLastLine.js';
 import { READER_MAX_TOKENS } from '../readers/limits.js';
 import { readerRequest, type ReaderTask } from '../readers/read.js';
 import { splitParts, type ReaderPost } from '../readers/split.js';
@@ -20,19 +23,25 @@ export const must = <T>(value: T | undefined): T => {
 export function questionTask(snapshot: QuestionSnapshot): ReaderTask<FindingRow> {
   const columns = must(valueOf(snapshot.columns));
   const asked = asking(snapshot);
+  const system = systemPrompt(must(valueOf(snapshot.instructions)));
   return {
     model: must(valueOf(snapshot.models.reader)),
     temperature: must(valueOf(snapshot.temperature)),
     reasoningEffort: must(valueOf(snapshot.reasoningEffort)),
-    system: systemPrompt(must(valueOf(snapshot.instructions))),
+    system: snapshot.comments ? `${withoutLastLine(system)}\n${COMMENT_FIXED}` : system,
     user: (part) => userPrompt(asked, part),
     maxTokens: () => READER_MAX_TOKENS,
-    check: (answer, part) => checkAnswer(answer, { columns, posts: part }),
+    check: (answer, part) => checkAnswer(answer, { columns, posts: part, ...(snapshot.comments ? { comments: true } : {}) }),
   };
 }
 
+/** The parts that are read: of the posts, or with comments of their entries. */
 export const questionParts = (snapshot: QuestionSnapshot, posts: ReaderPost[]): ReaderPost[][] =>
-  splitParts(posts, { partChars: must(valueOf(snapshot.limits.partChars)), partPosts: must(valueOf(snapshot.limits.partPosts)) });
+  splitParts(entriesFor(snapshot, posts), {
+    partChars: must(valueOf(snapshot.limits.partChars)),
+    partPosts: must(valueOf(snapshot.limits.partPosts)),
+    ...(snapshot.comments ? { partComments: snapshot.comments.partComments } : {}),
+  });
 
 /** The first request of every part: what the stored analysis asked. */
 export function requestsFor(snapshot: QuestionSnapshot, posts: ReaderPost[]): ReturnType<typeof readerRequest>[] {

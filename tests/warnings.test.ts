@@ -153,6 +153,11 @@ describe('a trial', () => {
     expect(trial(9, 9)).toBeNull();
   });
 
+  it('with comments says nothing where every post gives a finding, and names the comments where nothing does', () => {
+    expect(trialWarning({ postsRead: 20, postsWithFindings: 20, running: false, comments: {} })).toBeNull();
+    expect(trialWarning({ postsRead: 20, postsWithFindings: 0, running: false, comments: {} })!.unusual).toBe('None of the 20 posts read gave a finding, nor did a comment under them.');
+  });
+
   it('is not judged while it is still reading', () => {
     expect(trial(20, 20, true)).toBeNull();
   });

@@ -19,7 +19,12 @@ import {
   type SentFinding,
   type Spelling,
   type Stage,
+  type CommentWriteEntry,
+  type WriteEntry,
 } from './prompt.js';
+import { COMMENT_STAGES, IN_WORDS } from './commentPrompt.js';
+import { beforeLastLine } from '../readers/beforeLastLine.js';
+import { commentFindings, countCommentColumns, countCommentDays, countCommentNames, postFindings } from '../../shared/commentFindingCounts.js';
 import { sourcesOf, type Sourced } from './sources.js';
 
 /** A finding that the answer may rest on: verified, not excluded. */
@@ -33,6 +38,8 @@ export interface Material {
   findings: Evidence[];
   /** How many posts were read. */
   read: number;
+  /** Where comments were read too (#125): how many of how many. */
+  comments?: { read: number; exist: number; existOpen: boolean };
   settings: {
     instructions: string;
     /** The most characters of a request whose answer grows with it. */
@@ -72,11 +79,10 @@ const NO_NAME = /^\p{Nd}/u;
 /** The most values of one column that the last request gives with a group. */
 const VALUES_PER_GROUP = 5;
 
-const request = ({ settings }: Material, stage: Stage, user: string): Request => ({
-  stage,
-  system: systemPrompt(stage, settings.instructions),
-  user,
-});
+function request({ settings, comments }: Material, stage: Stage, user: string): Request {
+  const system = systemPrompt(stage, settings.instructions);
+  return { stage, system: comments ? beforeLastLine(system, COMMENT_STAGES[stage]) : system, user };
+}
 
 const charsOf = ({ system, user }: Request): number => system.length + user.length;
 
@@ -127,20 +133,23 @@ function runsOf<T>(from: Material, stage: Stage, items: T[], size: (item: T) => 
     });
 }
 
-/** Whether two of these findings may be in one group: of two posts, with the same values of the fixed lists. */
+/** What a finding comes from: its post, or its comment. Two findings of one never say the same. */
+export const voiceOf = (f: Evidence): string => (f.comment ? `${f.postId}:${f.comment.msgId}` : `${f.postId}`);
+
+/** Whether two of these findings may be in one group: of two posts or comments, on the same side. */
 function twoMayJoin(findings: Evidence[], columns: Column[]): boolean {
-  const posts = new Map<string, number>();
+  const voices = new Map<string, string>();
   return findings.some((f) => {
     const side = sideOf(columns, f);
-    const other = posts.get(side);
-    posts.set(side, other ?? f.postId);
-    return other !== undefined && other !== f.postId;
+    const other = voices.get(side);
+    voices.set(side, other ?? voiceOf(f));
+    return other !== undefined && other !== voiceOf(f);
   });
 }
 
 /** The same of groups: with the same values of the fixed lists, and no post in both. */
 function twoGroupsMayJoin(groups: Grouped[], byNumber: ReadonlyMap<number, Evidence>, columns: Column[]): boolean {
-  const all = groups.map((g) => ({ side: sideOf(columns, byNumber.get(g.findings[0]!)!), posts: g.findings.map((n) => byNumber.get(n)!.postId) }));
+  const all = groups.map((g) => ({ side: sideOf(columns, byNumber.get(g.findings[0]!)!), posts: g.findings.map((n) => voiceOf(byNumber.get(n)!)) }));
   return all.some((a, i) => all.slice(i + 1).some((b) => a.side === b.side && !a.posts.some((p) => b.posts.includes(p))));
 }
 
@@ -172,7 +181,7 @@ const spellingsOf = ({ asking, findings }: Material): Spelling[][] =>
     return [byShared(values).map((value) => ({ column: name, value }))];
   });
 
-const postsOf = ({ findings, read }: Material) => ({ read, withFindings: new Set(findings.map((f) => f.postId)).size });
+const postsOf = ({ findings, read }: Material) => ({ read, withFindings: new Set(postFindings(findings).map((f) => f.postId)).size });
 
 export interface FirstRuns {
   groups: Run<Evidence>[];
@@ -213,9 +222,12 @@ function daysOf(group: Grouped, byNumber: ReadonlyMap<number, Evidence>): string
 
 const byNumberOf = ({ findings }: Material) => new Map(findings.map((f) => [f.number, f]));
 
-/** What a finding says in the columns with a fixed list. Findings that differ in it are never in one group. */
-export const sideOf = (columns: Column[], { values }: Evidence): string =>
-  JSON.stringify(columns.flatMap((c, i) => (c.type === 'list' ? [values[i]?.value ?? ''] : [])));
+/**
+ * What a finding says in the columns with a fixed list, and whether a post, a commenter, the channel
+ * in the comments, an admin or a bot says it. Findings that differ in it are never in one group.
+ */
+export const sideOf = (columns: Column[], { values, comment }: Evidence): string =>
+  JSON.stringify(columns.flatMap((c, i) => (c.type === 'list' ? [values[i]?.value ?? ''] : []))) + (comment ? `comment ${comment.by}` : '');
 
 /**
  * The groups in an order that keeps near each other what may say the same, from whatever channels: the
@@ -334,8 +346,20 @@ export function lastRequest(from: Material, groups: Grouped[], names: UnifiedNam
   const { asking, findings, settings } = from;
   const byNumber = byNumberOf(from);
   const shownAs = new Map(names.map((n) => [JSON.stringify([n.column, n.value]), n.shownAs]));
-  const entries = groups.map((g) => {
-    const { channels, copying, texts } = sourcesOf(g.findings.map((n) => byNumber.get(n)!), settings.nearDistance);
+  const entries = groups.map((g): WriteEntry | CommentWriteEntry => {
+    const { channels, copying, texts = 0, by, comments, posts, commenters } = sourcesOf(g.findings.map((n) => byNumber.get(n)!), settings.nearDistance);
+    if (by) {
+      return {
+        text: g.text,
+        days: daysOf(g, byNumber),
+        values: valuesOf(g, byNumber, asking.columns, shownAs),
+        in: IN_WORDS[by],
+        comments: comments!,
+        posts: posts!,
+        ...(commenters === undefined ? {} : { commenters }),
+        findings: g.findings,
+      };
+    }
     return {
       text: g.text,
       days: daysOf(g, byNumber),
@@ -346,9 +370,19 @@ export function lastRequest(from: Material, groups: Grouped[], names: UnifiedNam
       findings: g.findings,
     };
   });
-  const counts = countFindings(findings, asking.columns);
-  const perName = countNames(findings, asking.columns, names);
-  const written = (of: typeof entries) => request(from, 'write', writeUser(asking, postsOf(from), counts, perName, of));
+  // The counts of channels, days and names are of what posts say; comments are counted by themselves.
+  const counts = countFindings(postFindings(findings), asking.columns);
+  const perName = countNames(postFindings(findings), asking.columns, names);
+  const said = commentFindings(findings);
+  const comments = from.comments && {
+    read: { read: from.comments.read, of: from.comments.exist, ...(from.comments.existOpen ? { atLeast: true } : {}) },
+    counts: {
+      perColumn: countCommentColumns(said, asking.columns),
+      perDay: countCommentDays(said),
+      perName: countCommentNames(said, asking.columns, names),
+    },
+  };
+  const written = (of: typeof entries) => request(from, 'write', writeUser(asking, postsOf(from), counts, perName, of, comments));
   const all = written(entries);
   if (charsOf(all) <= WIDE * settings.inputChars) return { request: all, fits: true };
   return { request: written(entries.map((e) => ({ ...e, text: cut(e.text, CUT_TEXT) }))), fits: false };

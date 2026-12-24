@@ -10,7 +10,8 @@ import type { Conversion } from './conversions.js';
  *
  * It adds the comment sets with their posts, comments and the user's own questions, the commenters
  * and the key of a collection, the questions a project remembers, and lets a run be a fetch of
- * comments. No old row changes.
+ * comments. For analyses that read comments (#125) it adds which comment a finding is of and which
+ * posts the entries of a part are of. No old row changes.
  */
 
 const NEW_TABLES = `
@@ -146,5 +147,13 @@ export const conversionComments: Conversion = {
     d.exec('CREATE INDEX runs_comment_set_idx ON runs(comment_set_id)');
     // The questions of the last fetch or addition as a JSON list, offered in the next form.
     d.exec('ALTER TABLE projects ADD COLUMN comment_questions TEXT');
+    // Of a finding of a comment (#125): the comment's id under its post. No date and no writer is
+    // copied beside it, so that deleting the comments takes those.
+    d.exec('ALTER TABLE findings ADD COLUMN comment_msg_id INTEGER');
+    // Of an analysis that reads comments, as JSON lists: the post of every entry of a part, so that a
+    // post with several entries counts once, and how many comments the entry asks about, so that those
+    // that were read can be counted. NULL where each entry is a post.
+    d.exec('ALTER TABLE analysis_parts ADD COLUMN post_ids TEXT');
+    d.exec('ALTER TABLE analysis_parts ADD COLUMN entry_comments TEXT');
   },
 };

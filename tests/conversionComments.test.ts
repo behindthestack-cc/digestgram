@@ -33,6 +33,8 @@ function versionThree(name: string): string {
   d.exec(`INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, kind)
           SELECT 'run_question', id, 'done', 'done', '{}', '2026-01-01', '2026-01-01', 'question' FROM projects LIMIT 1`);
   d.exec(`INSERT INTO analysis_parts (analysis_id, number, posts, state) SELECT id, 1, 3, 'read' FROM analyses LIMIT 1`);
+  d.exec(`INSERT INTO findings (analysis_id, part, position, post_id, quote, quote_start, quote_end, translation, verified, values_json, number, excluded)
+          SELECT a.id, 1, 0, p.id, 'a quote', 0, 7, 'a translation', 1, '[]', 1, 1 FROM analyses a, collection_posts p LIMIT 1`);
   d.close();
   return file;
 }

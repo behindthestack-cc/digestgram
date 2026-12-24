@@ -12,14 +12,17 @@ import { parseQuestion } from '../src/server/questions/request.js';
 const WORDINGS: Record<string, { wording: number; checksum: string }> = {
   positions: { wording: 2, checksum: '81dfc2163cab6ba9d7f646795bb6e595e6ea37e09eabdd70f4a606b1beda633c' },
   timeline: { wording: 2, checksum: 'b78aac2abce518b4c78a3abbe9e1811642a3a1bfcb5ea0635fbfe6f203616b0c' },
+  reaction: { wording: 1, checksum: '6df5a748fd6bb55f28e73292d9dcb17e1853b92dbcf7fc45c3e30c4fd9706c60' },
 };
 
 describe('the supplied prompts', () => {
-  it('are two so far, each with a name and one sentence about it', () => {
+  it('are three so far, each with a name and one sentence about it', () => {
     expect(SUPPLIED.map((p) => [p.id, p.name])).toEqual([
       ['positions', 'Who holds which position'],
       ['timeline', 'Timeline of events'],
+      ['reaction', 'Reaction in the comments'],
     ]);
+    expect(SUPPLIED.filter((p) => p.needsComments).map((p) => p.id)).toEqual(['reaction']);
     for (const p of SUPPLIED) expect(p.description).toMatch(/^[^.]+\.$/);
   });
 
@@ -45,5 +48,12 @@ describe('the supplied prompts', () => {
     for (const p of SUPPLIED) {
       for (const c of p.values.columns) expect(['quote', 'channel', 'date']).not.toContain(c.name);
     }
+  });
+
+  it('ask of the commenters how they take a post, about what, why and in what tone', () => {
+    const reaction = SUPPLIED[2]!.values;
+    expect(reaction.columns.map((c) => c.name)).toEqual(['stance', 'target', 'argument', 'tone']);
+    expect(reaction.columns[0]!.values).toEqual(['supports the post', 'opposes it', 'both', 'takes no side']);
+    expect(reaction.question).toContain('the commenters under these posts');
   });
 });

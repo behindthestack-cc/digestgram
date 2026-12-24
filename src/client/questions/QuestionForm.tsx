@@ -35,6 +35,7 @@ import { TrialSection } from './Trial';
 import { WhichPosts } from './WhichPosts';
 import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
 import { PromptChoice } from './PromptChoice';
+import { CommentsChoice } from './CommentsChoice';
 import { SaveAsPrompt } from './SaveAsPrompt';
 import { SuggestColumns } from './SuggestColumns';
 
@@ -298,6 +299,14 @@ export function QuestionForm({
           ))}
         </Select>
       </Field>
+      <CommentsChoice
+        selectionId={selectionId}
+        sets={data.commentSets ?? []}
+        chosen={state.comments}
+        gone={Boolean(from?.commentSet) && !data.commentSets?.some((s) => s.id === from?.commentSet)}
+        needed={Boolean(chosen?.needsComments)}
+        onChange={(comments) => change({ comments })}
+      />
       {/* The scope check goes here. */}
       {selected === 0 ? null : (
         <TrialSection
