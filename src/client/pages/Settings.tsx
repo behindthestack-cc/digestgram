@@ -192,7 +192,7 @@ function Row({ k, v, mono }: { k: string; v: React.ReactNode; mono?: boolean }) 
   return (
     <div className="flex items-baseline justify-between gap-3">
       <dt className="text-muted">{k}</dt>
-      <dd className={mono ? 'font-mono text-[12px] text-ink' : 'font-medium text-ink tabular-nums'}>{v}</dd>
+      <dd className={mono ? 'min-w-0 text-right font-mono text-[12px] text-ink [overflow-wrap:anywhere]' : 'font-medium text-ink tabular-nums'}>{v}</dd>
     </div>
   );
 }
