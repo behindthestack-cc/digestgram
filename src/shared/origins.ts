@@ -40,6 +40,8 @@ export interface FromFindings {
   chosen: 'marked' | 'filtered';
   /** The filter as the page's address has it; empty without one, and for marked findings. */
   filter: string;
+  /** The same in words, for the pages. */
+  filterWords: string;
   /** The findings that were taken. */
   findings: number;
   posts: number;

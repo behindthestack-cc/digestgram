@@ -41,6 +41,8 @@ export interface QuestionAfter {
   name: string;
   posts: number;
   all: number;
+  /** Of an analysis: whether it has an answer, which decides which findings count. */
+  answered?: boolean;
 }
 
 /** What the form starts from. */

@@ -12,6 +12,7 @@ import type { QuestionBody, QuestionEstimate, QuestionFormData } from '../../sha
 import { ColumnEditor, columnOf } from './ColumnEditor';
 import { bodyOf, estimateBodyOf, forgetDraft, loadDraft, partCharsProblem, saveDraft, startingState, type FormState } from './draft';
 import { EstimateStart, type EstimateShown } from './EstimateStart';
+import { WhichPosts } from './WhichPosts';
 import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
 import { SuggestColumns } from './SuggestColumns';
 
@@ -54,16 +55,21 @@ export function QuestionForm({
   data,
   fromId,
   initial,
+  question = '',
   onAsk,
 }: {
   selectionId: string;
   data: QuestionFormData;
   fromId: string | null;
+  /** The question written under a result (#113). */
+  question?: string;
   /** Only for tests; a kept draft or the starting values otherwise. */
   initial?: FormState;
   onAsk: (question: QuestionBody) => Promise<void>;
 }) {
-  const [state, setState] = useState<FormState>(() => initial ?? loadDraft(selectionId, fromId, data) ?? startingState(data));
+  // A draft is of one start: from an analysis, after a result and with its question.
+  const draft = data.after ? `${fromId ?? ''}|${data.after.only.kind}:${data.after.only.id}|${question}` : fromId;
+  const [state, setState] = useState<FormState>(() => initial ?? loadDraft(selectionId, draft, data) ?? startingState(data, question));
   const [models, setModels] = useState<ModelList>('loading');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -79,8 +85,8 @@ export function QuestionForm({
   }, []);
   // Kept while it is written, so that going back or a reload doesn't lose what was written.
   useEffect(() => {
-    if (!started.current) saveDraft(selectionId, fromId, state, data);
-  }, [selectionId, fromId, state, data]);
+    if (!started.current) saveDraft(selectionId, draft, state, data);
+  }, [selectionId, draft, state, data]);
 
   const estimateBody = useMemo(() => estimateBodyOf(state, data), [state, data]);
   const shown = useEstimate(selectionId, estimateBody);
@@ -97,7 +103,7 @@ export function QuestionForm({
     try {
       started.current = true;
       await onAsk(bodyOf(state, data));
-      forgetDraft(selectionId, fromId);
+      forgetDraft(selectionId, draft);
     } catch (err) {
       started.current = false;
       setError((err as Error).message);
@@ -130,6 +136,7 @@ export function QuestionForm({
           The model {missing.join(', ')} isn’t in the endpoint’s list any more. Choose another under “More”.
         </Callout>
       ) : null}
+      {data.after ? <WhichPosts after={data.after} cited={state.cited ?? false} onChange={(cited) => change({ cited })} /> : null}
       <div className="space-y-2">
         <Field label="Your question">
           <Textarea

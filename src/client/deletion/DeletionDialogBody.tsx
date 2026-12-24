@@ -6,6 +6,7 @@ import { selectionName } from '../names';
 import { countWords } from '../../shared/words';
 import { InUse } from './InUse';
 import type { Deletion } from '../../shared/deletion';
+import type { MadeFromIt } from '../../shared/origins';
 
 function Items({ items }: { items: { key: string; name: string; note?: string }[] }) {
   return (
@@ -17,6 +18,17 @@ function Items({ items }: { items: { key: string; name: string; note?: string }[
         </li>
       ))}
     </ul>
+  );
+}
+
+/** What was made from what goes and stays behind (#113). */
+function BuiltOn({ items }: { items?: MadeFromIt[] }) {
+  if (!items?.length) return null;
+  return (
+    <div>
+      <p>Made from it, and stay, saying that their origin was deleted:</p>
+      <Items items={items.map((i) => ({ key: i.id, name: i.name, note: i.kind === 'selection' ? 'selection' : 'question' }))} />
+    </div>
   );
 }
 
@@ -35,6 +47,7 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
             {written === 1 ? 'says' : 'say'} that this one was deleted.
           </p>
         ) : null}
+        <BuiltOn items={list.builtOn} />
         <p className="text-muted">
           {runs === 1 ? '1 run stays' : `${formatNumber(runs)} runs stay`} in the list of runs, with numbers and log. This can't be undone.
         </p>
@@ -90,6 +103,7 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
           <Items items={list.analyses.map((a) => ({ key: a.id, name: a.question, note: countWords(a.findings, 'finding') }))} />
         </div>
       ) : null}
+      <BuiltOn items={list.builtOn} />
       {list.kind === 'project' ? (
         <p className="text-muted">
           {runs > 0 ? `Its ${countWords(runs, 'run')} ${runs === 1 ? 'is' : 'are'} deleted too, with numbers and log. ` : null}

@@ -112,6 +112,14 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
 
       <GroupsCard groups={c.groups} names={names} onShow={show} />
 
+      {sides.map(({ side, selection }) =>
+        fromFindingsOf(selection.snapshot) ? (
+          <Callout key={side} tone="accent">
+            The {side} selection holds posts chosen from findings. Nothing was asked of them, so it has no criteria or thresholds to compare.
+          </Callout>
+        ) : null,
+      )}
+
       {sides.map(({ side, name, selection }) => (
         <React.Fragment key={side}>
           {selection.status !== 'finished' && !quiet(selection) ? (

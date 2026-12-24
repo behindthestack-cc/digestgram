@@ -24,6 +24,21 @@ function choiceOf(asked: FindingView[], excludedLeftOut: number): Choice {
   };
 }
 
+/** A filter in words, as a selection made from it says it. */
+export function filterWords(filter: FindingFilter, columns: Column[], findings: FindingView[]): string {
+  const words: string[] = [];
+  const column = (i: string) => columns[Number(i)]?.name ?? 'column';
+  if (filter.q.trim() !== '') words.push(`search “${filter.q.trim()}”`);
+  if (filter.channel !== null) words.push(`channel ${findings.find((f) => f.channelId === filter.channel)?.channel ?? filter.channel}`);
+  if (filter.from !== null) words.push(`from ${filter.from}`);
+  if (filter.to !== null) words.push(`to ${filter.to}`);
+  if (filter.verified !== null) words.push(filter.verified ? 'verified only' : 'unverified only');
+  if (filter.excluded !== null) words.push(filter.excluded ? 'excluded only' : 'not excluded');
+  for (const [i, value] of Object.entries(filter.values)) words.push(`${column(i)}: ${value}`);
+  for (const [i, text] of Object.entries(filter.texts)) if (text.trim() !== '') words.push(`${column(i)} contains “${text.trim()}”`);
+  return words.join(' · ');
+}
+
 /** The marked ones, excluded or not: excluding and marking are two things. */
 export const markedChoice = (findings: FindingView[], ids: ReadonlySet<number>): Choice => choiceOf(findings.filter((f) => ids.has(f.id)), 0);
 

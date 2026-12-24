@@ -5,6 +5,7 @@ import { api } from '../api';
 import { Card, CardHeader, Pill, formatDateTime, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
 import type { QuestionSummary } from '../../shared/questions';
+import { MadeFromItList } from '../origins/MadeFromIt';
 
 export function QuestionRows({ questions, pick = false }: { questions: QuestionSummary[]; /** Two can be ticked to see them side by side. */ pick?: boolean }) {
   const [ticked, setTicked] = useState<string[]>([]);
@@ -24,7 +25,8 @@ export function QuestionRows({ questions, pick = false }: { questions: QuestionS
         </p>
       ) : null}
       {questions.map((q) => (
-        <div key={q.id} className="flex items-start hover:bg-[#f7f5ef]">
+        <div key={q.id} className="hover:bg-[#f7f5ef]">
+        <div className="flex items-start">
           {pickable ? (
             <input
               type="checkbox"
@@ -42,6 +44,7 @@ export function QuestionRows({ questions, pick = false }: { questions: QuestionS
             {q.status === 'running' ? <Pill tone="accent">reading</Pill> : null}
             {q.status === 'incomplete' ? <Pill tone="warn">incomplete</Pill> : null}
             {q.origin ? <Pill>findings taken over</Pill> : null}
+            {q.only ? <Pill>cited posts only</Pill> : null}
             <span>
               {q.status === 'finished'
                 ? `${countWords(q.posts, 'post')} read`
@@ -50,6 +53,8 @@ export function QuestionRows({ questions, pick = false }: { questions: QuestionS
             </span>
           </span>
         </a>
+        </div>
+        <MadeFromItList items={q.madeFromIt} className="px-5 pb-3" />
         </div>
       ))}
     </div>

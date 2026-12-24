@@ -180,8 +180,10 @@ export const api = {
   // analyses
   writeDigest: (selectionId: Id) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`),
   askQuestion: (selectionId: Id, body: QuestionBody) => post<{ runId: Id; analysisId: Id }>(`/api/selections/${selectionId}/analyses`, body),
-  questionForm: (selectionId: Id, from: Id | null) =>
-    request<{ form: QuestionFormData }>(`/api/selections/${selectionId}/question-form${from ? `?from=${encodeURIComponent(from)}` : ''}`),
+  questionForm: (selectionId: Id, from: Id | null, after: string | null = null) => {
+    const query = new URLSearchParams({ ...(from ? { from } : {}), ...(after ? { after } : {}) }).toString();
+    return request<{ form: QuestionFormData }>(`/api/selections/${selectionId}/question-form${query ? `?${query}` : ''}`);
+  },
   questionEstimate: (selectionId: Id, body: QuestionBody) =>
     post<{ estimate: QuestionEstimate }>(`/api/selections/${selectionId}/question-estimate`, body),
   suggestColumns: (selectionId: Id, question: string) =>
@@ -197,6 +199,8 @@ export const api = {
     post<{ changed: number[] }>(`/api/analyses/${id}/findings/${excluded ? 'exclude' : 'include'}`, { numbers, ...(reason === undefined ? {} : { reason }) }),
   rewriteCost: (id: Id) => request<{ costUsd: number | null }>(`/api/analyses/${id}/rewrite`),
   writeAgain: (id: Id) => post<{ runId: Id; analysisId: Id }>(`/api/analyses/${id}/rewrite`, {}),
+  selectionFromFindings: (id: Id, choice: { ids: number[] } | { filter: string }) =>
+    post<{ selectionId: Id; posts: number; withoutPost: number; excludedLeftOut: number }>(`/api/analyses/${id}/selection`, choice),
   madeFrom: (digestId: Id) => request<{ madeFrom: MadeFrom | null }>(`/api/digests/${digestId}/made-from`),
 
   // runs

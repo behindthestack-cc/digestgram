@@ -23,8 +23,9 @@ const brokeOffOf = (s: Judged) => s.brokeOff ?? s.status === 'incomplete';
 
 export const quietGap = (s: Judged): boolean => s.status !== 'being_made' && isQuiet({ ...s.stages, brokeOff: brokeOffOf(s) });
 
-export function selectionWarnings(s: Judged & { snapshot?: SelectionSnapshot | null }, collection: PartState): Warning[] {
-  if (s.status === 'being_made') return [];
+export function selectionWarnings(s: Judged & { snapshot?: SelectionSnapshot | null; fromFindings?: object }, collection: PartState): Warning[] {
+  // One chosen from findings has no thresholds or criteria that could have kept too little or too much (#113).
+  if (s.status === 'being_made' || s.fromFindings) return [];
   const warnings = warningsFor({
     ...s.stages,
     brokeOff: brokeOffOf(s),

@@ -288,6 +288,7 @@ const fromFindings = z.strictObject({
   question: z.string(),
   chosen: z.enum(['marked', 'filtered']),
   filter: z.string(),
+  filterWords: z.string(),
   findings: z.number(),
   posts: z.number(),
   withoutPost: z.number(),

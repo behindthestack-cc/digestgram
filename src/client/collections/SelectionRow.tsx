@@ -4,6 +4,7 @@ import React from 'react';
 import { BookOpen } from 'lucide-react';
 import { Pill, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { AskAgain } from '../selection/AskAgain';
+import { MadeFromItList } from '../origins/MadeFromIt';
 import { PART_STATE_WORDS, selectionName } from '../names';
 import { quietGap } from '../warnings/ofSelection';
 import type { DigestRef, SelectionSummary } from '../../shared/collections';
@@ -16,6 +17,7 @@ export function digestCost(d: DigestRef): string {
 
 export function DigestRow({ digest }: { digest: DigestRef }) {
   return (
+    <>
     <a href={`#/digest/${digest.id}`} className="flex items-start gap-2 py-1.5 text-[13px] hover:text-accent">
       <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" />
       <span className="min-w-0">
@@ -28,6 +30,26 @@ export function DigestRow({ digest }: { digest: DigestRef }) {
         </span>
       </span>
     </a>
+    <MadeFromItList items={digest.madeFromIt} className="pb-1 ps-5" />
+    </>
+  );
+}
+
+/** Where a selection chosen from findings came from (#113). */
+function ChosenFrom({ from }: { from: NonNullable<SelectionSummary['fromFindings']> }) {
+  return (
+    <p className="mt-0.5 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
+      Chosen from findings of{' '}
+      {from.deleted ? (
+        <>
+          “<bdi>{from.question}</bdi>”, which was deleted
+        </>
+      ) : (
+        <a className="text-accent underline" href={`#/analysis/${from.analysisId}`}>
+          “<bdi>{from.question}</bdi>”
+        </a>
+      )}
+    </p>
   );
 }
 
@@ -57,16 +79,17 @@ export function SelectionRow({
         </span>
         <span className="block text-[12.5px] text-muted">
           kept {formatNumber(kept)} of {countWords(read, 'post')}
-          {withoutAnswer > 0 ? ` · ${formatNumber(withoutAnswer)} without an answer${selection.status === 'being_made' ? ' so far' : ''}` : ''} ·{' '}
-          {selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}
+          {withoutAnswer > 0 ? ` · ${formatNumber(withoutAnswer)} without an answer${selection.status === 'being_made' ? ' so far' : ''}` : ''}
+          {selection.fromFindings ? '' : ` · ${selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}`}
         </span>
       </a>
+      {selection.fromFindings ? <ChosenFrom from={selection.fromFindings} /> : null}
       {withoutAnswer > 0 && selection.status !== 'being_made' ? (
         <span className="mr-3 mt-1 inline-block text-[12.5px]">
           <AskAgain selectionId={selection.id} />
         </span>
       ) : null}
-      {offerNew && selection.status !== 'being_made' ? (
+      {offerNew && selection.status !== 'being_made' && !selection.fromFindings ? (
         <a href={`#/selection/${selection.id}/new`} className="mt-1 inline-block text-[12.5px] text-accent underline">
           New selection from this one
         </a>

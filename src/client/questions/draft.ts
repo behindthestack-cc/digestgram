@@ -17,6 +17,8 @@ export interface FormState {
   models: ByRole;
   /** As typed. */
   partChars: string;
+  /** Read only the posts the result cites (#113); only after a result. */
+  cited?: boolean;
 }
 
 export const draftsOf = (columns: Column[]): ColumnDraft[] =>
@@ -25,9 +27,11 @@ export const draftsOf = (columns: Column[]): ColumnDraft[] =>
   );
 
 /** The form as it starts: from the analysis it was opened from, or empty with the defaults. */
-export function startingState({ defaults, from }: QuestionFormData): FormState {
+export function startingState({ defaults, from, after }: QuestionFormData, question = ''): FormState {
   return {
-    question: from?.question ?? '',
+    question: question || (from?.question ?? ''),
+    // Asked again from an analysis of cited posts, the same posts are read unless the user says otherwise.
+    ...(after?.only.kind === 'repeat' ? { cited: true } : {}),
     columns: draftsOf(from?.columns ?? []),
     language: from?.language ?? '',
     instructions: { ...(from?.instructions ?? defaults.instructions) },
@@ -61,12 +65,13 @@ export function changedUnderMore(state: FormState, { defaults }: QuestionFormDat
 }
 
 /** What is sent: only what differs from the defaults, besides the question and the columns. */
-export function bodyOf(state: FormState, { defaults }: QuestionFormData): QuestionBody {
+export function bodyOf(state: FormState, { defaults, after }: QuestionFormData): QuestionBody {
   const instructions = differing(state.instructions, defaults.instructions);
   const models = differing(state.models, defaults.models);
   return {
     question: state.question,
     columns: state.columns.map(columnOf),
+    ...(after && state.cited ? { only: after.only } : {}),
     ...(state.language ? { language: state.language } : {}),
     ...(instructions.length > 0 ? { instructions: only(state.instructions, instructions) } : {}),
     ...(models.length > 0 ? { models: only(state.models, models) } : {}),
@@ -90,6 +95,7 @@ type Draft = Pick<FormState, 'question' | 'columns' | 'language'> & {
   instructions: Partial<ByRole>;
   models: Partial<ByRole>;
   partChars?: string;
+  cited?: boolean;
 };
 
 const textOrNone = (v: unknown): boolean => v === undefined || typeof v === 'string';
@@ -118,6 +124,7 @@ export function loadDraft(selectionId: string, from: string | null, { defaults }
       instructions: { ...defaults.instructions, ...stored.instructions },
       models: { ...defaults.models, ...stored.models },
       partChars: stored.partChars ?? String(defaults.partChars),
+      ...(typeof stored.cited === 'boolean' ? { cited: stored.cited } : {}),
     };
   } catch {
     return null;
@@ -132,6 +139,7 @@ export function saveDraft(selectionId: string, from: string | null, state: FormS
     instructions: only(state.instructions, differing(state.instructions, defaults.instructions)),
     models: only(state.models, differing(state.models, defaults.models)),
     ...(state.partChars.trim() === String(defaults.partChars) ? {} : { partChars: state.partChars }),
+    ...(state.cited === undefined ? {} : { cited: state.cited }),
   };
   try {
     window.sessionStorage.setItem(keyOf(selectionId, from), JSON.stringify(draft));

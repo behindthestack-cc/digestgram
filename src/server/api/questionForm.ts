@@ -70,7 +70,8 @@ function afterOf(selectionId: Id, after: string | undefined, fromId: string | un
   if (!resolved.ok) return resolved;
   const all = db.listPosts(selectionId, { stage: 'jev' }).length;
   const { from, posts } = resolved.only;
-  return { ok: true, after: { only: request, kind: from.kind, name: from.name, posts: posts.length, all } };
+  const answered = from.kind === 'analysis' ? { answered: analysisView(from.id)?.answer != null } : {};
+  return { ok: true, after: { only: request, kind: from.kind, name: from.name, posts: posts.length, all, ...answered } };
 }
 
 /** Without instructions a prompt is the two line breaks before the fixed part, and that part. */

@@ -6,6 +6,9 @@ import { Button, Callout, Card, formatDateTime, formatNumber, formatUsd } from '
 import { Findings } from './Findings';
 import { FindingFilters } from './FindingFilters';
 import { PostDialog } from './PostDialog';
+import { ChooseBar, type choiceRequest } from './ChooseBar';
+import { QuestionBox } from './QuestionBox';
+import { MadeFromItList } from '../origins/MadeFromIt';
 import { columnsShown, readColumnView, storeColumnView } from './columnView';
 import { facetsOf, filterFindings, isFiltered, NO_FILTER, NO_SORT, sortFindings } from '../../shared/findingFilter';
 import { DeleteButton } from '../deletion/DeleteButton';
@@ -39,7 +42,12 @@ export function AnalysisBody({
   rewriteCost,
   onDeleted = () => {},
   stacked = false,
+  choosing = false,
+  onChoose = () => {},
 }: {
+  /** Set while a selection is being made from findings. */
+  choosing?: boolean;
+  onChoose?: (request: ReturnType<typeof choiceRequest>) => void;
   analysis: AnalysisView;
   findings: FindingView[];
   /** Its job, once it is known: the cost, and why it ended. */
@@ -89,6 +97,25 @@ export function AnalysisBody({
         <h1 dir="auto" className="mt-0.5 text-[20px] font-semibold tracking-tight break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
           {a.question}
         </h1>
+        {a.only ? (
+          <p className="mt-1 text-[12.5px] break-words text-muted">
+            Only {countWords(a.only.posts, 'post')} {a.only.posts === 1 ? 'was' : 'were'} read, {a.only.posts === 1 ? 'the one' : 'those'} that{' '}
+            {a.only.deleted ? (
+              <>
+                a result cited which was deleted: “<bdi>{a.only.name}</bdi>”.
+              </>
+            ) : (
+              <>
+                {a.only.kind === 'digest' ? 'the digest ' : 'the answer to '}
+                <a className="text-accent underline" href={`#/${a.only.kind}/${a.only.id}`}>
+                  “<bdi>{a.only.name}</bdi>”
+                </a>{' '}
+                cites.
+              </>
+            )}
+          </p>
+        ) : null}
+        <MadeFromItList items={a.madeFromIt} className="mt-1" />
         {a.origin ? (
           <p className="mt-1 text-[12.5px] text-muted">
             The findings were taken over from{' '}
@@ -198,8 +225,21 @@ export function AnalysisBody({
       <Counts columns={a.columns} findings={findings} names={a.answer?.names} />
 
       {findings.length > 0 ? (
-        <Table analysis={a} findings={findings} focus={focus} view={view} onExclude={onExclude} onInclude={onInclude} stacked={stacked} idPrefix={idPrefix} />
+        <Table
+          analysis={a}
+          findings={findings}
+          focus={focus}
+          view={view}
+          onExclude={onExclude}
+          onInclude={onInclude}
+          choosing={choosing}
+          onChoose={running ? undefined : onChoose}
+          stacked={stacked}
+          idPrefix={idPrefix}
+        />
       ) : null}
+
+      {running ? null : <QuestionBox selectionId={a.selectionId} after={{ kind: 'analysis', id: a.id }} />}
 
       {running ? null : (
         <div className="flex justify-end">
@@ -220,9 +260,14 @@ function Table({
   view: fromAddress,
   onExclude,
   onInclude,
+  choosing,
+  onChoose,
   stacked,
   idPrefix,
 }: {
+  choosing: boolean;
+  /** Undefined while the findings can still change. */
+  onChoose?: (request: ReturnType<typeof choiceRequest>) => void;
   analysis: AnalysisView;
   findings: FindingView[];
   focus?: number;
@@ -246,6 +291,14 @@ function Table({
   /** The findings excluded together a moment ago, to take back. */
   const [bulk, setBulk] = useState<number[] | null>(null);
   useEffect(() => setBulk(null), [asked]);
+  const [marked, setMarked] = useState<ReadonlySet<number>>(new Set());
+  const mark = (id: number, on: boolean) =>
+    setMarked((old) => {
+      const next = new Set(old);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   const filtered = isFiltered(filter);
   const excludable = filtered ? shown.filter((f) => !f.excluded) : [];
   const opened = open === null ? undefined : findings.find((f) => f.number === open);
@@ -292,6 +345,18 @@ function Table({
           ) : null}
         </div>
       ) : null}
+      {onChoose ? (
+        <ChooseBar
+          findings={findings}
+          marked={marked}
+          filter={filter}
+          columns={a.columns}
+          names={names}
+          busy={choosing}
+          onChoose={onChoose}
+          onClear={() => setMarked(new Set())}
+        />
+      ) : null}
       {shown.length > 0 ? (
         <Findings
           // A new filter or order starts at the top again.
@@ -304,6 +369,8 @@ function Table({
           stacked={stacked}
           idPrefix={idPrefix}
           onOpen={setOpen}
+          marked={marked}
+          onMark={onChoose ? mark : undefined}
           onExclude={(number, reason) => void onExclude([number], reason)}
           onInclude={(number) => void onInclude([number])}
         />
@@ -321,7 +388,8 @@ function estimatedWords({ estimate }: AnalysisView): string {
 
 function countSentence(a: AnalysisView): string {
   const read = a.postsRead === a.posts;
-  const all = a.posts === 1 ? 'The 1 post the selection kept was read.' : `All ${formatNumber(a.posts)} posts the selection kept were read.`;
+  // Of cited posts, the line above has said which and how many.
+  const all = a.only ? '' : a.posts === 1 ? 'The 1 post the selection kept was read.' : `All ${formatNumber(a.posts)} posts the selection kept were read.`;
   // Where the answer says that nothing was found, this doesn't say it again.
   const found =
     a.findings === 0 && a.answer

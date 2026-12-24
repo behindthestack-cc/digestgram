@@ -23,6 +23,9 @@ export const STAGE_WORDS: Record<PostStage, string> = {
   kept: 'Kept',
 };
 
+/** The two groups of a selection chosen from findings (#113). */
+export const CHOSEN_STAGE_WORDS = { kept: 'Chosen from findings', dropped_jev: 'Not among the chosen findings' } as const;
+
 /**
  * A day of the date inputs as the first or last second of it, in the reader's time. While a year is
  * typed the input gives years such as 0020; the server takes no time before 1970.
@@ -57,8 +60,11 @@ export function PostFilters({
   filter,
   counts,
   names,
+  chosen = false,
   onChange,
 }: {
+  /** Of a selection chosen from findings (#113). */
+  chosen?: boolean;
   filter: FilterState;
   counts: FilterCounts | null;
   names?: [string, string];
@@ -88,9 +94,9 @@ export function PostFilters({
         <Field label="Stage">
           <Select value={filter.stage ?? ''} onChange={(e) => set({ stage: (e.target.value || undefined) as PostStage | undefined })}>
             <option value="">all posts ({formatNumber(stages.read)})</option>
-            {POST_STAGES.map((s) => (
+            {(chosen ? (['kept', 'dropped_jev'] as const) : POST_STAGES).map((s) => (
               <option key={s} value={s}>
-                {STAGE_WORDS[s]} ({formatNumber(stages[STAGE_COUNT_KEY[s]])})
+                {chosen ? CHOSEN_STAGE_WORDS[s as 'kept'] : STAGE_WORDS[s]} ({formatNumber(stages[STAGE_COUNT_KEY[s]])})
               </option>
             ))}
           </Select>

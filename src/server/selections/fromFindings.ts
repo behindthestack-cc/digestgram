@@ -6,7 +6,7 @@ import { inTransaction, close } from '../db/parts.js';
 import { createSelection, insertSelectionPosts, selectionPostRows, selectionSnapshot } from '../db/selections.js';
 import { analysisView, findingsOf } from '../db/questions.js';
 import { recorded, reconstructed, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
-import { filteredChoice, markedChoice } from '../../shared/findingChoice.js';
+import { filteredChoice, filterWords, markedChoice } from '../../shared/findingChoice.js';
 import { paramsToFilter } from '../../shared/findingFilter.js';
 import type { FromFindings } from '../../shared/origins.js';
 import type { Id } from '../../shared/types.js';
@@ -31,10 +31,9 @@ export function chooseFromFindings(analysisId: Id, request: ChoiceRequest): Choo
 
   const findings = findingsOf(analysisId);
   const filter = request.filter;
+  const asked = paramsToFilter(new URLSearchParams(filter)).filter;
   const choice =
-    request.ids !== undefined
-      ? markedChoice(findings, new Set(request.ids))
-      : filteredChoice(findings, paramsToFilter(new URLSearchParams(filter)).filter, view.columns, view.answer?.names);
+    request.ids !== undefined ? markedChoice(findings, new Set(request.ids)) : filteredChoice(findings, asked, view.columns, view.answer?.names);
   if (choice.postIds.length === 0) {
     return refuse(choice.withoutPost > 0 ? 'None of these findings names a post, so there is nothing to choose.' : 'No finding was chosen.');
   }
@@ -45,6 +44,7 @@ export function chooseFromFindings(analysisId: Id, request: ChoiceRequest): Choo
     question: view.question,
     chosen: request.ids !== undefined ? 'marked' : 'filtered',
     filter: request.ids !== undefined ? '' : (filter ?? ''),
+    filterWords: request.ids !== undefined ? '' : filterWords(asked, view.columns, findings),
     findings: choice.findings.length,
     posts: choice.postIds.length,
     withoutPost: choice.withoutPost,
