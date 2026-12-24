@@ -11,11 +11,12 @@ import type { SelectionDetail } from '../../shared/collections';
 import type { Movable, SelectionPreview } from '../../shared/newSelection';
 import { shifted } from '../../shared/warnings';
 import { refusedPatterns } from '../../shared/prefilterSettings';
-import { sameQuestion, sameSetting, type SelectionSettings } from '../../shared/selectionSettings';
+import { sameQuestion, sameSetting, type Criteria, type SelectionSettings } from '../../shared/selectionSettings';
 import { FromCheckView } from '../scopeCheck/FromCheck';
 import { scopeApi } from '../scopeCheck/api';
+import { criteriaWith } from '../scopeCheck/suggested';
 import { askedDraft } from '../questions/draft';
-import type { SelectionPrefill } from '../../shared/wayOut';
+import type { CriteriaSuggestion, SelectionPrefill } from '../../shared/wayOut';
 
 /** How long after the last move the preview is asked for, in milliseconds. */
 const PAUSE = 250;
@@ -51,7 +52,10 @@ export function NewSelectionPage({
   const [prefill, setPrefill] = useState<SelectionPrefill | null>(null);
   const [added, setAdded] = useState<string[]>([]);
   const [note, setNote] = useState<string | null>(null);
+  /** What all suggestions cost together; null before one was asked for. */
   const [suggestedUsd, setSuggestedUsd] = useState<number | null>(null);
+  /** The criteria that the check or its last suggestion filled in. */
+  const filledCriteria = useRef<Criteria | null>(null);
   const [suggesting, setSuggesting] = useState(false);
   const apply = prefill?.apply ?? false;
 
@@ -101,6 +105,7 @@ export function NewSelectionPage({
           setPrefill(filled);
           setAdded(filled.added);
           setNote(filled.note);
+          filledCriteria.current = filled.settings.criteria;
           latest.ask({ ...filled.settings, moved: 'relevanceThreshold', ...(filled.apply ? { apply: true } : {}) });
         },
         // The check is gone: the form opens as it always does.
@@ -139,7 +144,7 @@ export function NewSelectionPage({
     setBusy(true);
     setError(null);
     try {
-      const madeFor = check && prefill ? { checkId: check, ...askedDraft(id) } : undefined;
+      const madeFor = check && prefill ? { checkId: check, ...askedDraft(id, prefill.question) } : undefined;
       const made = await api.makeSelection(id, { ...settings, name, askAgain, shownPosts: preview?.ask?.posts ?? 0, ...(apply ? { apply } : {}), ...(madeFor ? { madeFor } : {}) });
       navigate(`run/${made.runId}`);
     } catch (err) {
@@ -150,19 +155,27 @@ export function NewSelectionPage({
     }
   };
 
+  // The answer comes seconds after the click, and the user may have changed the form meanwhile.
+  const take = useRef<(suggestion: CriteriaSuggestion) => void>(() => {});
+  take.current = (suggestion) => {
+    setAdded(suggestion.added);
+    setNote(suggestion.note);
+    setSuggestedUsd((usd) => (usd ?? 0) + suggestion.costUsd);
+    if (!settings) return;
+    const criteria = criteriaWith(settings.criteria, filledCriteria.current ?? settings.criteria, suggestion);
+    filledCriteria.current = suggestion.criteria;
+    change({ ...settings, criteria }, moved);
+  };
   const suggest = () => {
-    if (!check || !settings) return;
+    if (!check) return;
     setSuggesting(true);
-    scopeApi.criteria(check).then(
-      ({ suggestion }) => {
-        setSuggesting(false);
-        setAdded(suggestion.added);
-        setNote(suggestion.note);
-        setSuggestedUsd(suggestion.costUsd);
-        change({ ...settings, criteria: suggestion.criteria }, moved);
-      },
-      (err: Error) => (setSuggesting(false), setNote(err.message)),
-    );
+    scopeApi
+      .criteria(check)
+      .then(
+        ({ suggestion }) => take.current(suggestion),
+        (err: Error) => setNote(err.message),
+      )
+      .finally(() => setSuggesting(false));
   };
 
   if (!from || !preview || !settings) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
@@ -204,6 +217,7 @@ export function NewSelectionPage({
         onAskAgain={askAgain ? undefined : () => previewNow(true)}
         projectId={from.projectId}
         newRun={status?.config.selection}
+        applied={apply}
       />
     </div>
   );

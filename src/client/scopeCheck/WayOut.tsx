@@ -3,7 +3,6 @@
 
 import React, { useEffect, useState } from 'react';
 import { scopeApi } from './api';
-import { cx } from '../ui';
 import type { Way, WayOut as Out } from '../../shared/wayOut';
 
 const LABELS: Record<Way, string> = {
@@ -19,21 +18,20 @@ const hrefOf = (way: Way, selectionId: string, checkId: string): string =>
 export function WayOutView({ checkId, wayOut }: { checkId: string; wayOut: Out }) {
   const { way, quiet, sentence, selectionId } = wayOut;
   if (!way) return null;
+  // With a sentence, lower thresholds alone can't do it.
+  const label = way === 'thresholds' && sentence ? 'Change what the selection keeps' : LABELS[way];
   return (
     <div className="space-y-1" data-way-out>
       {sentence ? <p>{sentence}</p> : null}
       <p>
         <a
-          className={cx(
-            quiet
-              ? 'text-accent underline'
-              : 'inline-block max-w-full rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white hover:bg-[#9d3923]',
-          )}
+          className={quiet ? 'text-accent underline' : 'inline-block max-w-full rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white hover:bg-[#9d3923]'}
           href={hrefOf(way, selectionId, checkId)}
         >
-          {quiet ? `Or: ${LABELS[way].charAt(0).toLowerCase()}${LABELS[way].slice(1)} now` : LABELS[way]}
+          {quiet ? `Or: ${label.charAt(0).toLowerCase()}${label.slice(1)} now` : label}
         </a>
       </p>
+      {quiet ? null : <p className="text-[12.5px] text-muted">Opens a filled-in form. Pressing this makes nothing and costs nothing.</p>}
     </div>
   );
 }

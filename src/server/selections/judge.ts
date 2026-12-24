@@ -3,7 +3,7 @@
 
 import type { SelectionPostRow } from '../db.js';
 import { judgeAgain } from '../pipeline/jev.js';
-import { madeName, sameSettings, type SelectionSettings } from '../../shared/selectionSettings.js';
+import { madeName, sameSettings, thresholdWords, type SelectionSettings } from '../../shared/selectionSettings.js';
 import type { JevVerdict } from '../../shared/types.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';
 import type { Source } from './source.js';
@@ -32,10 +32,13 @@ export const settingsThatCount = (source: Source, settings: SelectionSettings, a
   source.jevOff && !asks ? { ...source.start.settings, prefilter: settings.prefilter } : settings;
 
 /** The name of a new selection that was given none. */
-export const nameFor = (source: Source, settings: SelectionSettings, asks: boolean): string =>
-  asks && sameSettings(source.start.settings, settings)
-    ? 'Asked again'
-    : madeName(source.start.settings, settingsThatCount(source, settings, asks), source.start.known);
+export function nameFor(source: Source, settings: SelectionSettings, asks: boolean): string {
+  if (sameSettings(source.start.settings, settings)) {
+    if (asks) return 'Asked again';
+    if (source.apply) return `Relevance from ${thresholdWords(settings.relevanceThreshold)}, Signal from ${thresholdWords(settings.minSignal)}`;
+  }
+  return madeName(source.start.settings, settingsThatCount(source, settings, asks), source.start.known);
+}
 
 export function judge(source: Source, rows: SelectionPostRow[], settings: SelectionSettings): JudgedPost[] {
   const again = isChanged(source, settings);

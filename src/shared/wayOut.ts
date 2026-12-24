@@ -46,10 +46,17 @@ export function mayNarrow(
   return about === 'question' && m.state === 'measured' && m.results.length === 1 && m.results[0] === 'fits' && posts >= NARROW_FROM && high < NARROW_SHARE * posts;
 }
 
+/**
+ * Whether a narrower selection would cost less than asking the question of the whole one: Jev is asked
+ * for it, and then its own posts are read, about as many as match at most. Not where a price isn't known.
+ */
+export const narrowerSaves = ({ analysisUsd, jevUsd, posts, high }: { analysisUsd: number | null; jevUsd: number | null; posts: number; high: number }): boolean =>
+  analysisUsd !== null && jevUsd !== null && analysisUsd * (1 - high / posts) > jevUsd;
+
 /** What a card shows of the way out of its check. */
 export interface WayOut extends WayChoice {
   selectionId: Id;
-  /** Said beside the button, made by code; null where the button says enough. */
+  /** Said beside the button, made by code; null where the button says enough. With `thresholds` it says why they alone can't do it. */
   sentence: string | null;
 }
 
@@ -64,8 +71,8 @@ export interface SelectionPrefill {
   /** The lines of the criteria that are new. */
   added: string[];
   note: string | null;
-  /** What asking a model for the criteria would cost at most; null where no model is needed. */
-  suggestUsd: number | null;
+  /** Asking a model for the criteria, with what it would cost at most, null where the price isn't known. Null where no model is needed. */
+  suggest: { costUsd: number | null } | null;
 }
 
 export interface SeedWithMatches {
@@ -73,7 +80,7 @@ export interface SeedWithMatches {
   username: string;
   title: string;
   participants: number | null;
-  /** The posts of this channel found to match. */
+  /** The posts of this channel that seem to match. */
   matching: number;
 }
 

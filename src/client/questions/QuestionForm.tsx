@@ -126,7 +126,7 @@ export function QuestionForm({
   /** The form as it was opened: an earlier question keeps the prompt it was asked from. */
   const opened = (): FormState => ({
     ...startingState(data, question),
-    ...(fromId && data.from?.prompt ? { basedOn: { analysis: fromId } } : {}),
+    ...(fromId && data.from?.prompt ? { basedOn: { analysis: data.from.analysis ?? fromId } } : {}),
   });
   const [state, setState] = useState<FormState>(() => withoutMissingPrompt(initial ?? loadDraft(selectionId, draft, data) ?? opened(), data.prompts ?? []));
   const [prompts, setPrompts] = useState(data.prompts ?? []);

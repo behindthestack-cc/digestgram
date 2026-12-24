@@ -6,6 +6,7 @@ import { api, loadFailure } from '../api';
 import { Callout, Card, Spinner, formatNumber } from '../ui';
 import { selectionName } from '../names';
 import { QuestionForm } from '../questions/QuestionForm';
+import { MADE } from '../questions/draft';
 import { navigate } from '../App';
 import { countWords } from '../../shared/words';
 import type { SelectionDetail } from '../../shared/collections';
@@ -57,7 +58,7 @@ export function AskQuestionPage({ id, from, after = null, question = '', made = 
         <QuestionForm
           selectionId={s.id}
           data={loaded.form}
-          fromId={from ?? (made ? 'made' : null)}
+          fromId={from ?? (made ? MADE : null)}
           question={question}
           onAsk={async (question) => navigate(`analysis/${(await api.askQuestion(s.id, question)).analysisId}`)}
         />

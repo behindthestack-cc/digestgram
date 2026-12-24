@@ -36,10 +36,20 @@ describe('the way out beside a result', () => {
     expect(quiet).toContain('underline');
     expect(quiet).not.toContain('bg-accent');
   });
+
+  it('says what pressing the button does and costs', () => {
+    expect(way({ way: 'wider' })).toContain('Pressing this makes nothing and costs nothing.');
+  });
+
+  it('doesn’t promise lower thresholds where they can’t do it', () => {
+    const html = way({ way: 'thresholds', sentence: 'Thresholds alone can’t let in 80% of the 40 left-out posts that seem to match.' });
+    expect(html).not.toContain('Lower the thresholds');
+    expect(html).toContain('Change what the selection keeps');
+  });
 });
 
 const filled = (extra: Partial<SelectionPrefill>): SelectionPrefill => ({
-  way: 'wider', selectionId: 'sel_1', question: 'Who speaks about the wall?', apply: false, added: ['Who speaks about the wall?'], note: null, suggestUsd: 0.0012,
+  way: 'wider', selectionId: 'sel_1', question: 'Who speaks about the wall?', apply: false, added: ['Who speaks about the wall?'], note: null, suggest: { costUsd: 0.0012 },
   settings: {} as SelectionPrefill['settings'],
   ...extra,
 });
@@ -51,12 +61,22 @@ describe('the form of a new selection filled in from a check', () => {
     const html = from(filled({}));
     expect(html).toContain('Who speaks about the wall?');
     expect(html).toContain('Suggest criteria from the question · under $0.01');
+    expect(html).toContain('Nothing was asked, made or saved yet.');
+  });
+
+  it('no longer says that nothing was asked once a suggestion was paid for', () => {
+    const html = from(filled({}), { costUsd: 0.0004 });
+    expect(html).not.toContain('Nothing was asked');
+    expect(html).toContain('The selection is not made yet.');
+  });
+  it('says that the cost isn’t known where it isn’t', () => {
+    expect(from(filled({ suggest: { costUsd: null } }))).toContain('Suggest criteria from the question · cost unknown');
   });
   it('says what was paid once it was asked', () => {
-    expect(from(filled({}), { costUsd: 0.0004 })).toContain('cost under $0.01');
+    expect(from(filled({}), { costUsd: 0.0004 })).toContain('cost under $0.01 so far');
   });
   it('has no model’s button for thresholds', () => {
-    const html = from(filled({ way: 'thresholds', added: [], suggestUsd: null, note: 'These thresholds let in 8 of the 10 left-out posts found to match.' }));
+    const html = from(filled({ way: 'thresholds', added: [], suggest: null, note: 'These thresholds let in 8 of the 10 left-out posts that seem to match.' }));
     expect(html).toContain('These thresholds let in 8');
     expect(html).not.toContain('Suggest criteria');
   });
@@ -80,6 +100,7 @@ describe('the seeds of a new walk from a check', () => {
       <SeedsFromCheck seeds={[{ tgId: '1', username: 'alpha', title: 'Alpha', participants: null, matching: 3 }]} />,
     );
     expect(html).toContain('Alpha');
-    expect(html).toContain('3 matching posts');
+    expect(html).toContain('(@alpha): 3 posts');
+    expect(html).toContain('Nothing is saved until you create the project');
   });
 });

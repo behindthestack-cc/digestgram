@@ -4,7 +4,7 @@
 
 import { z } from 'zod';
 import { checkRecord } from '../db/scopeChecks.js';
-import { insertMadeFor, madeForRecord } from '../db/madeFor.js';
+import { insertMadeFor, madeForRecord, type MadeForRecord } from '../db/madeFor.js';
 import { questionsOf } from '../db/questions.js';
 import { formDefaults } from '../questions/formDefaults.js';
 import { fromAnalysis } from '../questions/from.js';
@@ -24,13 +24,15 @@ export const madeForSchema = z.object({
 export function saveMadeFor(selectionId: Id, sourceSelectionId: Id, asked: z.infer<typeof madeForSchema>): void {
   const check = checkRecord(asked.checkId);
   if (!check || check.selectionId !== sourceSelectionId) return;
+  // Kept here too: the analysis goes when the selection it was asked of is deleted.
+  const earlier = askedBefore({ sourceSelectionId, question: check.question, columns: check.columns });
   insertMadeFor(selectionId, {
     sourceSelectionId,
     question: check.question,
     columns: check.columns,
     postQuestion: check.postQuestion === check.madeQuestion ? null : check.postQuestion,
-    language: asked.language || null,
-    models: asked.models ?? null,
+    language: earlier?.language || asked.language || null,
+    models: earlier?.models ?? asked.models ?? null,
   });
 }
 
@@ -48,14 +50,21 @@ export function madeForOf(selectionId: Id): MadeFor | null {
 
 const askedWith = (columns: Column[]): string => JSON.stringify(columns.map((c) => [c.name, c.description, c.type, c.values]));
 
+/** What the newest analysis of the first selection was asked with that asked the same; null when there is none. */
+function askedBefore(r: Pick<MadeForRecord, 'sourceSelectionId' | 'question' | 'columns'>): QuestionFrom | null {
+  for (const { id } of questionsOf({ selectionId: r.sourceSelectionId })) {
+    const from = fromAnalysis(id);
+    if (from && from.question.trim() === r.question.trim() && askedWith(from.columns) === askedWith(r.columns)) return { ...from, analysis: id };
+  }
+  return null;
+}
+
 export function formFromMadeFor(selectionId: Id): QuestionFrom | null {
   const r = madeForRecord(selectionId);
   if (!r) return null;
   const posts = r.postQuestion ? { postQuestion: r.postQuestion } : {};
-  for (const earlier of questionsOf({ selectionId: r.sourceSelectionId })) {
-    const from = fromAnalysis(earlier.id);
-    if (from && from.question.trim() === r.question.trim() && askedWith(from.columns) === askedWith(r.columns)) return { ...from, ...posts };
-  }
+  const earlier = askedBefore(r);
+  if (earlier) return { ...earlier, ...posts };
   const defaults = formDefaults('');
   return {
     question: r.question,

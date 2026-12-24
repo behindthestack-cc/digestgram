@@ -9,7 +9,7 @@ import { formatUsd } from '../../shared/format';
 import type { SelectionPrefill } from '../../shared/wayOut';
 
 const TITLES: Record<SelectionPrefill['way'], string> = {
-  thresholds: 'Lower thresholds, from the scope check',
+  thresholds: 'What the selection keeps, from the scope check',
   wider: 'A wider selection, from the scope check',
   narrower: 'A narrower selection, from the scope check',
 };
@@ -26,14 +26,14 @@ export function FromCheckView({
   /** The lines of the criteria that are new, as they are now. */
   added: string[];
   note: string | null;
-  /** What the suggestion cost; null before it was asked. */
+  /** What the suggestions cost; null before one was asked for. */
   costUsd: number | null;
   busy: boolean;
   onSuggest: () => void;
 }) {
   return (
     <Card>
-      <CardHeader title={TITLES[prefill.way]} subtitle="The form is filled in. Nothing was asked, made or saved yet." />
+      <CardHeader title={TITLES[prefill.way]} subtitle={`The form is filled in. ${costUsd === null ? 'Nothing was asked, made or saved yet.' : 'The selection is not made yet.'}`} />
       <div className="space-y-3 p-5 text-[13px] break-words">
         <p className="text-muted">
           For the question: <bdi className="text-ink">{prefill.question}</bdi>
@@ -51,12 +51,12 @@ export function FromCheckView({
           </div>
         ) : null}
         {note ? <p>{note}</p> : null}
-        {prefill.suggestUsd !== null ? (
+        {prefill.suggest ? (
           <div className="space-y-1">
             <Button type="button" className="max-w-full text-left whitespace-normal!" loading={busy} icon={<Sparkles className="h-4 w-4" />} onClick={onSuggest}>
-              Suggest criteria from the question · {costWords({ costUsd: prefill.suggestUsd })}
+              Suggest criteria from the question · {costWords(prefill.suggest)}
             </Button>
-            {costUsd !== null ? <p className="text-[12.5px] text-muted">The suggestion cost {formatUsd(costUsd)}.</p> : null}
+            {costUsd !== null ? <p className="text-[12.5px] text-muted">Suggestions cost {formatUsd(costUsd)} so far.</p> : null}
           </div>
         ) : null}
       </div>

@@ -8,8 +8,8 @@ import type { Conversion } from './conversions.js';
  * **Open until the release that has it is out, frozen afterwards.** Until then a later ticket of the
  * spec changes this file and makes no conversion of its own.
  *
- * It adds the scope checks with the posts they asked and what a selection was made for, and lets a run be a scope check. No old row
- * changes.
+ * It adds the scope checks with the posts they asked and what a selection was made for, and lets a
+ * run be a scope check. No old row changes.
  */
 
 const NEW_TABLES = `

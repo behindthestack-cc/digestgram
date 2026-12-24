@@ -90,7 +90,7 @@ export function registerNewSelection(app: FastifyInstance): void {
     const asked = await read(id, changes, askAgain, applied, reply);
     if (!asked) return reply;
     return guarded(reply, changes, () => {
-      const started = startSelectionJob(id, asked.settings, { name, askAgain, price: asked.price, shownPosts, source: asked.source });
+      const started = startSelectionJob(id, asked.settings, { name, askAgain, price: asked.price, shownPosts, apply: applied });
       if (!started.ok) return fail(reply, started.error, started.costsMore ? 409 : 400);
       if (madeFor) saveMadeFor(started.selectionId, id, madeFor);
       return reply.code(202).send({ runId: started.runId, selectionId: started.selectionId });

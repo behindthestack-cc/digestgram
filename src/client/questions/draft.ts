@@ -191,19 +191,27 @@ const isDraft = (d: unknown): d is Draft => {
   );
 };
 
-/** Storage can be refused or full: the form works without it. */
-/** The language and models that the question form of a selection holds, where the user changed them (#149). */
-export function askedDraft(selectionId: string): { language?: string; models?: Partial<ByRole> } {
+/** The place of `from` for the form that starts with what its selection was made for (#149). */
+export const MADE = 'made';
+
+/** The language and models of the form of a selection that holds this question, where the user changed them (#149). */
+export function askedDraft(selectionId: string, question: string): { language?: string; models?: Partial<ByRole> } {
   try {
-    const stored: unknown = JSON.parse(window.sessionStorage.getItem(keyOf(selectionId, null)) ?? 'null');
-    if (!isDraft(stored)) return {};
-    const models = Object.keys(stored.models).length > 0 ? stored.models : undefined;
-    return { ...(stored.language ? { language: stored.language } : {}), ...(models ? { models } : {}) };
+    const store = window.sessionStorage;
+    for (let i = 0; i < store.length; i++) {
+      const key = store.key(i)!;
+      if (!key.startsWith(keysOf(selectionId))) continue;
+      const draft: unknown = JSON.parse(store.getItem(key)!);
+      if (!isDraft(draft) || draft.question.trim() !== question.trim()) continue;
+      return { ...(draft.language ? { language: draft.language } : {}), ...(Object.keys(draft.models).length > 0 ? { models: draft.models } : {}) };
+    }
   } catch {
-    return {};
+    /* no draft then */
   }
+  return {};
 }
 
+/** Storage can be refused or full: the form works without it. */
 export function loadDraft(selectionId: string, from: string | null, { defaults }: QuestionFormData): FormState | null {
   try {
     const stored: unknown = JSON.parse(window.sessionStorage.getItem(keyOf(selectionId, from)) ?? 'null');
@@ -265,7 +273,7 @@ export function formOfTrial(selectionId: string, runId: string): string | null {
       if (!isDraft(draft) || draft.trial?.runId !== runId) continue;
       // A form opened after a result (#113) is kept under its analysis, its result and its question.
       const [from = '', after, ...question] = key.slice(start.length).split('|');
-      const query = new URLSearchParams({ ...(from ? { from } : {}), ...(after ? { after, q: question.join('|') } : {}) }).toString();
+      const query = new URLSearchParams({ ...(from === MADE ? { made: '1' } : from ? { from } : {}), ...(after ? { after, q: question.join('|') } : {}) }).toString();
       return `#/selection/${selectionId}/ask${query ? `?${query}` : ''}`;
     }
   } catch {

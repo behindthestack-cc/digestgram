@@ -28,6 +28,7 @@ let decides = 0;
 let chats: Chat[] = [];
 let criteriaAnswer: () => string;
 let jevPrice = 0.02;
+let chatPrice = 0.1;
 
 const WORDS = 'harbour wall winter fisherman pier storm repair council boat tide ferry market bridge quay dredger lamp rope net crane'.split(' ');
 const own = (n: number) => createHash('sha512').update(`own ${n}`).digest('hex').replace(/[0-9]/g, (d) => 'ghijklmnop'[Number(d)]!).match(/.{6}/g)!.join(' ');
@@ -64,7 +65,7 @@ beforeAll(async () => {
   sqlite = await import('../src/server/sqlite.js');
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockImplementation(async () => ({
-    chat: ['test/reader', 'test/reconciler'].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.1, completionPrice: 0.4, description: '' })),
+    chat: ['test/reader', 'test/reconciler'].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: chatPrice, completionPrice: 4 * chatPrice, description: '' })),
     decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: jevPrice, completionPrice: 0, description: '' }],
   }));
   const walking = vi.mocked(llm.decide).getMockImplementation()!;
@@ -86,16 +87,22 @@ beforeAll(async () => {
 beforeEach(() => {
   chats = [];
   jevPrice = 0.02;
+  chatPrice = 0.1;
 });
 
 const call = async <T>(method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) => {
   const res = await app.inject({ method, url, payload });
   return { status: res.statusCode, body: res.json() as T & { error?: string } };
 };
-const got = async <T>(method: 'GET' | 'POST', url: string, payload?: object) => {
+const got = async <T>(method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) => {
   const res = await call<T>(method, url, payload);
   expect(res.status, `${url} ${JSON.stringify(res.body)}`).toBeLessThan(300);
   return res.body;
+};
+
+const deleteSelection = async (id: string) => {
+  const { token } = await got<{ token: string }>('GET', `/api/selections/${id}/deletion`);
+  await got('DELETE', `/api/selections/${id}`, { token });
 };
 
 let projects = 0;
@@ -156,7 +163,7 @@ describe('a selection made for something else', () => {
     const filled = await prefill(checkId);
     expect(filled).toMatchObject({ way: 'wider', selectionId, apply: false, question: QUESTION.question, added: [QUESTION.question] });
     expect(filled.settings.criteria).toEqual({ topicStatement: 'harbour life', coverage: ['walls', QUESTION.question], filterRules: [] });
-    expect(filled.suggestUsd).toBeGreaterThan(0);
+    expect(filled.suggest!.costUsd).toBeGreaterThan(0);
     // The form of a new selection, with its own preview and cost.
     const { preview } = await got<{ preview: { ask: { posts: number; costUsd: number } } }>('POST', `/api/selections/${selectionId}/preview`, filled.settings);
     expect(preview.ask.posts).toBeGreaterThan(0);
@@ -164,6 +171,11 @@ describe('a selection made for something else', () => {
     expect(decides).toBe(asked);
     expect(chats).toHaveLength(0);
     expect(everything()).toBe(before);
+  });
+
+  it('says that the cost of a suggestion isn’t known where the reader has no price', async () => {
+    chatPrice = 0;
+    expect((await prefill(checkId)).suggest).toEqual({ costUsd: null });
   });
 
   it('gets lower thresholds instead when the question is the selection’s own criteria', async () => {
@@ -184,6 +196,13 @@ describe('a selection made for something else', () => {
     const sent = JSON.parse(chats[0]!.user) as Record<string, unknown>;
     expect(sent).toMatchObject({ question: QUESTION.question, columns: ['Who speaks'], criteria: { topicStatement: 'harbour life', coverage: ['walls'] } });
     expect(everything()).toBe(before);
+  });
+
+  it('takes a line of the answer as one line without unseen characters, and no more lines than were asked for', async () => {
+    criteriaAnswer = () => JSON.stringify({ coverage: ['who\nspeaks \u202eabout\u200b the wall', '\u200b', ...Array.from({ length: 20 }, (_, i) => `subject ${i}`)] });
+    const { suggestion } = await got<{ suggestion: { criteria: { coverage: string[] }; added: string[] } }>('POST', `/api/scope-checks/${checkId}/criteria`);
+    expect(suggestion.added).toEqual(['who speaks about the wall', 'subject 0', 'subject 1', 'subject 2', 'subject 3']);
+    expect(suggestion.criteria.coverage).toEqual(['walls', ...suggestion.added]);
   });
 
   it.each([
@@ -227,6 +246,29 @@ describe('a selection made for something else', () => {
     expect(form.from).toMatchObject({ question: QUESTION.question, columns: QUESTION.columns, language: 'fr', models: { reader: 'test/reconciler', reconciler: 'test/reconciler' } });
   });
 
+  it('is asked from the prompt the question was asked from, as “Ask again” is', async () => {
+    const { selectionId: other } = await walked([...many(10, { match: true }), ...many(30), ...many(40, { ...LEFT, match: true })]);
+    const { checkId: check } = await checked(other);
+    const prompt = await got<{ prompt: { id: string } }>('POST', '/api/prompts', { name: 'Who speaks', values: QUESTION });
+    const asked = await got<{ analysisId: string; runId: string }>('POST', `/api/selections/${other}/analyses`, { ...QUESTION, language: 'de', models: { reader: 'test/reconciler' }, basedOn: { prompt: prompt.prompt.id } });
+    await waitForRun(db, asked.runId);
+    const made = await got<{ runId: string; selectionId: string }>('POST', `/api/selections/${other}/selections`, { ...(await prefill(check)).settings, madeFor: { checkId: check } });
+    await waitForRun(db, made.runId);
+    const form = async () => (await got<{ form: { from: Record<string, unknown> } }>('GET', `/api/selections/${made.selectionId}/question-form?made=1`)).form.from;
+    expect(await form()).toMatchObject({ analysis: asked.analysisId, prompt: { name: 'Who speaks' } });
+    // The same question on the new selection has the same snapshot, but for what the prompt was changed by.
+    const again = await got<{ analysisId: string; runId: string }>('POST', `/api/selections/${made.selectionId}/analyses`, { ...QUESTION, language: 'de', models: { reader: 'test/reconciler' }, basedOn: { analysis: asked.analysisId } });
+    await waitForRun(db, again.runId);
+    const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
+    expect(JSON.parse(analysisSnapshotJson(again.analysisId)!)).toEqual(JSON.parse(analysisSnapshotJson(asked.analysisId)!));
+    // What was asked is still known when the selection it was asked of is deleted.
+    await deleteSelection(other);
+    expect(await form()).toMatchObject({ question: QUESTION.question, columns: QUESTION.columns, language: 'de', models: { reader: 'test/reconciler' } });
+    // And nothing is left of it when the new selection goes too.
+    await deleteSelection(made.selectionId);
+    expect(sqlite.getDb().prepare('SELECT count(*) AS n FROM selection_made_for WHERE selection_id = ?').get(made.selectionId)).toEqual({ n: 0 });
+  });
+
   it('says nothing about a selection that was made otherwise', async () => {
     expect((await got<{ madeFor: unknown }>('GET', `/api/selections/${selectionId}/made-for`)).madeFor).toBeNull();
   });
@@ -263,7 +305,7 @@ describe('a selection whose own criteria it missed', () => {
     const filled = await prefill(checkId);
     expect(filled.way).toBe('thresholds');
     expect(filled.settings.relevanceThreshold).toBe(0.3);
-    expect(filled.suggestUsd).toBeNull();
+    expect(filled.suggest).toBeNull();
     const { preview } = await got<{ preview: { ask: unknown; added: number } }>('POST', `/api/selections/${selectionId}/preview`, filled.settings);
     expect(preview.ask).toBeNull();
     expect(preview.added).toBeGreaterThanOrEqual(32);
@@ -347,6 +389,11 @@ describe('a selection that doesn’t say what it was made with', () => {
       const [, letIn] = /let in (\d+) of the/.exec(filled.note!)!;
       expect(Number(letIn)).toBeGreaterThanOrEqual(28);
       expect(preview).toMatchObject({ added: Number(letIn), removed: 0 });
+      // Values that equal the config's are applied too, and the name says them.
+      const config = { relevanceThreshold: 0.3, minSignal: 0.15, dropKinds: filled.settings.dropKinds };
+      const same = await got<{ preview: { added: number; madeName: string } }>('POST', `/api/selections/${selectionId}/preview`, { ...config, apply: true });
+      expect(same.preview.added).toBeGreaterThanOrEqual(28);
+      expect(same.preview.madeName).toBe('Relevance from 0.30, Signal from 0.15');
     } finally {
       config.selection = said;
     }

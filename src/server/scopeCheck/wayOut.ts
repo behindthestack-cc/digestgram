@@ -2,7 +2,7 @@
 // filled in. Everything here reads what is stored; nothing is asked, made or saved.
 
 import * as db from '../db.js';
-import { checkRecord, postsOfSelection, checkPosts, type CheckRecord } from '../db/scopeChecks.js';
+import { checkRecord, postsOfSelection, type CheckRecord } from '../db/scopeChecks.js';
 import { foundByEach } from '../db/postSearch.js';
 import { getConfig } from '../config.js';
 import { estimateAsk, jevPrice, priceOf } from '../selections/estimate.js';
@@ -11,8 +11,7 @@ import { readSource, type Source } from '../selections/source.js';
 import { estimateQuestion, pricesOf } from '../questions/estimate.js';
 import { parseEstimated } from '../questions/request.js';
 import { defaultReader, snapshotFor } from '../questions/snapshotFor.js';
-import { isMatch } from '../../shared/scopeCheck.js';
-import { chooseWay, mayNarrow, type NewCollectionPrefill, type SelectionPrefill, type Way, type WayChoice, type WayOut } from '../../shared/wayOut.js';
+import { chooseWay, mayNarrow, narrowerSaves, type NewCollectionPrefill, type SelectionPrefill, type Way, type WayChoice, type WayOut } from '../../shared/wayOut.js';
 import { MAX_NAME_LENGTH } from '../../shared/names.js';
 import { countWords } from '../../shared/words.js';
 import { formatNumber } from '../../shared/format.js';
@@ -20,7 +19,7 @@ import { SWITCHABLE_KINDS } from '../../shared/selectionSettings.js';
 import type { Criteria, SelectionSettings } from '../../shared/selectionSettings.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 import { measurementOf } from './view.js';
-import { foundLeftOut } from './found.js';
+import { foundLeftOut, foundPosts } from './found.js';
 import { storedSearch } from './search.js';
 import { searchTerm } from './words.js';
 import { codeCriteria, criteriaRequest, criteriaUsd, type CriteriaWay } from './criteria.js';
@@ -31,14 +30,14 @@ interface Looked {
   choice: WayChoice;
   /** Whether a narrower selection may be offered, as far as the numbers say; its cost is compared apart. */
   narrow: boolean;
-  matching: { posts: number; point: number; exact: boolean };
+  matching: { posts: number; point: number; high: number; exact: boolean };
 }
 
 /** Null when there is no such check. */
 function look(checkId: Id): Looked | null {
   const check = checkRecord(checkId);
   if (!check) return null;
-  const none = { check, choice: { way: null, quiet: false }, narrow: false, matching: { posts: 0, point: 0, exact: true } };
+  const none = { check, choice: { way: null, quiet: false }, narrow: false, matching: { posts: 0, point: 0, high: 0, exact: true } };
   const selection = db.selectionRecord(check.selectionId);
   if (check.status !== 'done' || !selection || selection.status === 'being_made') return none;
   const m = measurementOf(check);
@@ -47,12 +46,12 @@ function look(checkId: Id): Looked | null {
     check,
     choice: chooseWay(m, check.about),
     narrow: mayNarrow(m, check.about),
-    matching: { posts: selected.posts, point: Math.round(selected.point ?? selected.low), exact: selected.low === selected.high },
+    matching: { posts: selected.posts, point: Math.round(selected.point ?? selected.low), high: selected.high, exact: selected.low === selected.high },
   };
 }
 
-/** Whether asking Jev about the collection again would cost less than asking the question of the whole selection. */
-async function savesMoney(check: CheckRecord): Promise<boolean> {
+/** Whether a narrower selection, which Jev has to be asked for, would cost less than asking the question of the whole one. */
+async function savesMoney(check: CheckRecord, { posts, high }: Looked['matching']): Promise<boolean> {
   const source = readSource(check.selectionId);
   const parsed = parseEstimated({ question: check.question, columns: check.columns });
   const selection = db.selectionRecord(check.selectionId);
@@ -60,9 +59,11 @@ async function savesMoney(check: CheckRecord): Promise<boolean> {
   if (!source || !parsed.ok || !project) return false;
   const settings = { ...source.start.settings, criteria: codeCriteria('narrower', source.start.settings.criteria, check.question).criteria };
   const [asking, again] = await Promise.all([pricesOf(parsed.question.models), jevPrice(settings.model)]);
-  const analysis = estimateQuestion(check.selectionId, snapshotFor(parsed.question, project, check.selectionId), asking, parsed.question.draw).costUsd;
-  const jev = estimateAsk(source, planSelection(source, settings), again).costUsd;
-  return analysis !== null && jev !== null && analysis > jev;
+  // It may have been deleted while the prices were looked up.
+  if (db.selectionStatus(check.selectionId) === null) return false;
+  const analysisUsd = estimateQuestion(check.selectionId, snapshotFor(parsed.question, project, check.selectionId), asking, parsed.question.draw).costUsd;
+  const jevUsd = estimateAsk(source, planSelection(source, settings), again).costUsd;
+  return narrowerSaves({ analysisUsd, jevUsd, posts, high });
 }
 
 export async function wayOutOf(checkId: Id): Promise<WayOut | null> {
@@ -71,10 +72,12 @@ export async function wayOutOf(checkId: Id): Promise<WayOut | null> {
   const { check, choice, matching } = found;
   const base = { selectionId: check.selectionId, ...choice, sentence: null };
   if (choice.way === 'thresholds') {
-    const made = thresholdsFor(check, readSource(check.selectionId)!);
-    return { ...base, sentence: made.suggested.reaches ? null : made.note };
+    const { suggested, note } = thresholdsFor(check, readSource(check.selectionId)!);
+    // Without a post to let in, the form would open as it always does.
+    if (suggested.found === 0) return { ...base, way: null, quiet: false };
+    return { ...base, sentence: suggested.reaches ? null : note };
   }
-  if (choice.way || !found.narrow || !(await savesMoney(check))) return base;
+  if (choice.way || !found.narrow || !(await savesMoney(check, matching))) return base;
   const about = matching.exact ? formatNumber(matching.point) : `about ${formatNumber(matching.point)}`;
   return {
     ...base,
@@ -83,7 +86,7 @@ export async function wayOutOf(checkId: Id): Promise<WayOut | null> {
   };
 }
 
-/** The lowest relevance and signal of a kept post: what stands in for thresholds nobody knows, never below the true ones. */
+/** The lowest relevance or signal of a kept post, down to the next step: what stands in for a threshold nobody knows. No kept post falls out by it. */
 function lowestKept(verdicts: JevVerdict[], key: 'relevance' | 'signal', otherwise: number): number {
   const values = verdicts.filter((v) => v.keep).map((v) => v[key]);
   return values.length === 0 ? otherwise : Math.floor(values.reduce((a, b) => Math.min(a, b)) * 20) / 20;
@@ -113,22 +116,25 @@ function thresholdsFor(check: CheckRecord, source: Source): { settings: Selectio
   };
 }
 
+/** A model says so, and it can be wrong about a single post. */
+const seem = (found: number): string => countWords(found, 'left-out post that seems to match', 'left-out posts that seem to match');
+
 function thresholdNote({ reaches, found, letIn, keptOut }: Suggested): string {
-  if (found === 0) return 'No left-out post was found to match, so no thresholds can be worked out.';
-  if (reaches) return `These thresholds let in ${formatNumber(letIn)} of the ${countWords(found, 'left-out post')} found to match. The preview shows how many posts come in.`;
+  if (found === 0) return 'No left-out post seems to match, so no thresholds can be worked out.';
+  if (reaches) return `These thresholds let in ${formatNumber(letIn)} of the ${seem(found)}. The preview shows how many posts come in.`;
   const why = [
     keptOut.promotion > 0 ? `${formatNumber(keptOut.promotion)} are kept out as promotions (switch “Drop promotions” off)` : '',
     keptOut.off_topic > 0 ? `${formatNumber(keptOut.off_topic)} are kept out as off topic (switch “Drop off-topic posts” off, or widen the criteria)` : '',
     keptOut.unanswered > 0 ? `${formatNumber(keptOut.unanswered)} got no answer from Jev (ask again for them)` : '',
   ].filter(Boolean);
-  return `Thresholds alone can’t let in 80% of the ${countWords(found, 'left-out post')} found to match: ${why.join(', ') || 'their scores are too low'}.`;
+  return `Thresholds alone can’t let in 80% of the ${seem(found)}: ${why.join(', ') || 'their scores are too low'}.`;
 }
 
 /** The search words that found a matching post. */
 function wordsThatFound(check: CheckRecord): string[] {
   const words = storedSearch(check)?.words ?? [];
   if (words.length === 0) return [];
-  const matching = new Set(checkPosts(check.id).flatMap((r) => (r.probability !== null && isMatch(r.probability) ? [r.postId] : [])));
+  const matching = new Set(foundPosts(check).map((f) => f.postId));
   const collection = db.selectionRecord(check.selectionId)!.collectionId;
   const found = foundByEach(collection, words.map(searchTerm));
   return words.filter((_, i) => found[i]!.some((id) => matching.has(id)));
@@ -156,13 +162,12 @@ export async function selectionPrefill(checkId: Id): Promise<SelectionPrefill | 
   const same = { way, selectionId: check.selectionId, question: check.question };
   if (way === 'thresholds') {
     const { settings, apply, note } = thresholdsFor(check, source);
-    return { ...same, way, settings, apply, added: [], note, suggestUsd: null };
+    return { ...same, way, settings, apply, added: [], note, suggest: null };
   }
   const old: Criteria = source.start.settings.criteria;
   const { criteria, added } = codeCriteria(way, old, check.question);
-  const price = await priceOf(defaultReader(), 'chat');
   const request = criteriaRequest(way, check.question, check.columns, old, wordsThatFound(check));
-  return { ...same, way, settings: { ...source.start.settings, criteria, model: source.start.settings.model || getConfig().jev.model }, apply: false, added, note: null, suggestUsd: criteriaUsd(request, price) };
+  return { ...same, way, settings: { ...source.start.settings, criteria, model: source.start.settings.model || getConfig().jev.model }, apply: false, added, note: null, suggest: { costUsd: criteriaUsd(request, await priceOf(defaultReader(), 'chat')) } };
 }
 
 /** At most so many channels are suggested as seeds. */
@@ -175,9 +180,8 @@ export function collectionPrefill(checkId: Id): NewCollectionPrefill | null {
   const collectionId = db.selectionRecord(check.selectionId)!.collectionId;
   const channelOf = new Map(postsOfSelection(check.selectionId).map((p) => [p.postId, p.channelTgId]));
   const matching = new Map<string, number>();
-  for (const r of checkPosts(check.id)) {
-    if (r.probability === null || !isMatch(r.probability)) continue;
-    const channel = channelOf.get(r.postId)!;
+  for (const { postId } of foundPosts(check)) {
+    const channel = channelOf.get(postId)!;
     matching.set(channel, (matching.get(channel) ?? 0) + 1);
   }
   const seeds = db
