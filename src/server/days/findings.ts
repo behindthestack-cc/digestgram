@@ -2,7 +2,8 @@
 
 import { fullDays, hasFullDay, type DayMark } from '../../shared/dayMark.js';
 import type { FieldValue } from '../../shared/questions.js';
-import { checkDay, inPostsWords, type Checked, type Fault } from './check.js';
+import { checkDay, inPostsWords, withoutDay, type Checked, type Fault } from './check.js';
+import { forgetTexts } from './words.js';
 
 interface Of {
   quote: string;
@@ -18,6 +19,12 @@ interface Of {
  * again, and reading posts takes most of the time. Nothing is stored beyond this process.
  */
 const known = new Map<string, Fault | null>();
+
+/** Drops everything that is kept here of posts, whatever collection they are from: it is worked out again. */
+export function forgetDays(): void {
+  known.clear();
+  forgetTexts();
+}
 
 function checkOnce(of: Checked): Fault | null {
   const key = JSON.stringify([of.value, of.date, of.quote, of.text]);
@@ -44,13 +51,15 @@ export type SentValue = FieldValue & { postsWords?: true };
 /** What a finding gives a request of the reconciler, without any day that was marked. */
 export function checkedForRequest(values: FieldValue[], translation: string, of: Of): { values: SentValue[]; translation: string } {
   const marks = dayMarks(values, of);
-  let said = translation;
-  const checked = values.map((v, column): SentValue => {
-    const mark = marks.find((m) => m.column === column);
-    if (!mark) return v;
-    // A translation can name the wrong day too.
-    said = said.replaceAll(fullDays(v.value)[0]!, mark.words);
-    return { value: inPostsWords(v.value, mark.words), postsWords: true };
-  });
-  return { values: checked, translation: said };
+  // The translation and the other columns can name the wrong day too.
+  const clean = (text: string) => marks.reduce((left, { column, words }) => withoutDay(left, fullDays(values[column]!.value)[0]!, words), text);
+  return {
+    values: values.map((v, column): SentValue => {
+      const mark = marks.find((m) => m.column === column);
+      if (mark) return { value: clean(inPostsWords(v.value, mark.words)), postsWords: true };
+      const value = clean(v.value);
+      return value === v.value ? v : { ...v, value };
+    }),
+    translation: clean(translation),
+  };
 }

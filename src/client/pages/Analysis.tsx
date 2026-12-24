@@ -3,9 +3,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Callout, Spinner } from '../ui';
-import { AnalysisBody, writtenBeforeDays } from '../questions/AnalysisBody';
+import { AnalysisBody } from '../questions/AnalysisBody';
 import { useFindingView } from '../questions/useFindingView';
 import { analysisOverTable } from '../questions/overTable';
+import { writtenBeforeDays } from '../../shared/dayMark';
 import { useIncompleteInput } from '../warnings/useIncompleteInput';
 import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { CostRange } from '../../shared/questionForm';
@@ -95,7 +96,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
 
   // Asked for while the page offers to write the answer again.
   const since = (shown?.analysis.excludedSince ?? 0) + (shown?.analysis.takenBackSince ?? 0);
-  const beforeDays = shown ? writtenBeforeDays(shown.analysis, shown.findings) : false;
+  const beforeDays = shown ? writtenBeforeDays(shown.analysis.answer, shown.findings) : false;
   const excluded = shown?.analysis.excluded ?? 0;
   useEffect(() => {
     setRewriteCost(undefined);

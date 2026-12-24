@@ -51,6 +51,9 @@ describe('the page of an analysis with a marked day', () => {
     expect(old).not.toContain('isn’t given');
     expect(text(page(analysis({ answer: { ...answer, daysChecked: true } }), [marked, right]))).not.toContain('written before');
     expect(text(page(analysis({ answer }), [right]))).not.toContain('written before');
+    // The marked finding was held back when it was written, or no model wrote anything.
+    expect(text(page(analysis({ answer: { ...answer, heldBack: [1] } }), [marked, right]))).not.toContain('written before');
+    expect(text(page(analysis({ answer: { ...answer, sections: [], model: null } }), [marked, right]))).not.toContain('written before');
   });
 
   it('says nothing about marks where no day is wrong', () => {

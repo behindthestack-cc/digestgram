@@ -34,7 +34,7 @@ import {
   unreadOf,
   unverifiedSentence,
 } from '../../shared/analysisWords';
-import { ANSWER_BEFORE_DAYS, dayMarkSentence, holdsDays, isDayMarked } from '../../shared/dayMark';
+import { ANSWER_BEFORE_DAYS, dayMarkSentence, holdsDays, isDayMarked, writtenBeforeDays } from '../../shared/dayMark';
 import type { CostRange } from '../../shared/questionForm';
 import { unverifiedWarning, type Warning } from '../../shared/warnings';
 import { Warnings } from '../warnings/Warnings';
@@ -106,7 +106,7 @@ export function AnalysisBody({
   const writingNow = running && (run?.phase === 'reconcile' || run?.stats.writingOnly === true);
   const takenBack = a.takenBackSince ?? 0;
   const daysMarked = findings.filter(isDayMarked).length;
-  const beforeDays = writtenBeforeDays(a, findings);
+  const beforeDays = writtenBeforeDays(a.answer, findings);
   const idPrefix = stacked ? `${a.id}-` : '';
   // While it reads, the share is of a part of the posts only.
   const manyUnverified = running ? null : unverifiedWarning(a);
@@ -279,10 +279,6 @@ export function AnalysisBody({
     </div>
   );
 }
-
-/** Whether the stored answer may name a day that is marked now: one of its findings is. */
-export const writtenBeforeDays = (a: AnalysisView, findings: FindingView[]): boolean =>
-  a.answer !== null && !a.answer.daysChecked && findings.some((f) => f.verified && isDayMarked(f));
 
 /** The findings with their filter, their sorting, the columns of the view and the opened post. */
 function Table({

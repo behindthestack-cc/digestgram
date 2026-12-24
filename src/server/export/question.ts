@@ -27,7 +27,7 @@ import {
   UNREAD_CONSEQUENCE,
   unverifiedSentence,
 } from '../../shared/analysisWords.js';
-import { ANSWER_BEFORE_DAYS, holdsDays, isDayMarked, MARK_NAME } from '../../shared/dayMark.js';
+import { ANSWER_BEFORE_DAYS, holdsDays, isDayMarked, MARK_NAME, writtenBeforeDays } from '../../shared/dayMark.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { valueText } from '../../shared/snapshotWords.js';
 import { FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote.js';
@@ -102,7 +102,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
   }
   if (a.excludedSince > 0) blocks.push({ p: excludedSinceSentence(a.excludedSince) });
   if (a.takenBackSince) blocks.push({ p: takenBackSentence(a.takenBackSince) });
-  if (!answer.daysChecked && findings.some((f) => f.verified && isDayMarked(f))) blocks.push({ p: ANSWER_BEFORE_DAYS });
+  if (writtenBeforeDays(answer, findings)) blocks.push({ p: ANSWER_BEFORE_DAYS });
   if (answer.model === null) return [...blocks, { p: emptyAnswerSentence(a) }];
   const named = new Set<number>();
   const statement = (text: string, numbers: number[], mark: string | null): Text => {

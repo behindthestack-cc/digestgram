@@ -1,6 +1,9 @@
 // A day in a finding's value that doesn't fit what its post says (#150). The server works it out
 // whenever findings are read (src/server/days/check.ts); nothing of it is stored.
 
+import type { WrittenAnswer } from './answers.js';
+import type { FindingView } from './questions.js';
+
 export interface DayMark {
   /** The number of the column. */
   column: number;
@@ -44,6 +47,16 @@ export function dayMarkSentence(findings: number, kept: boolean): string {
   const without = kept ? ` The answer isn’t given ${one ? 'that day' : 'those days'}.` : '';
   return `In ${where} a day doesn’t fit its post. ${one ? 'It is' : 'They are'} marked in the table.${without}`;
 }
+
+/**
+ * Whether a stored answer may name a day that is marked now: it was written before days were checked,
+ * from a finding that has one. One that was held back then can't have given it.
+ */
+export const writtenBeforeDays = (
+  answer: Pick<WrittenAnswer, 'daysChecked' | 'heldBack' | 'model'> | null,
+  findings: Pick<FindingView, 'number' | 'verified' | 'dayMarks'>[],
+): boolean =>
+  answer !== null && answer.model !== null && !answer.daysChecked && findings.some((f) => f.verified && isDayMarked(f) && !answer.heldBack?.includes(f.number));
 
 export const ANSWER_BEFORE_DAYS =
   'This answer was written before days were checked against their posts, so it may name a day that is marked here.';

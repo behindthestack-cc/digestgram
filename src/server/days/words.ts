@@ -88,6 +88,24 @@ const ORDINAL = new Set(['st', 'nd', 'rd', 'th', 'er', 'e', 'o', 'го', 'е', '
 const OF = new Set(['of', 'de', 'del', 'di'].map(normalise));
 const YEAR_WORD = new Set(['года', 'году', 'год', 'г', 'ه', 'ش', 'شمسی', 'خورشیدی', 'میلادی', 'м', 'р'].map(normalise));
 
+/** Words that put a day into another year than the ones around the post. `*` stands for one word. */
+const OTHER_YEAR = [
+  'last year|previous year|next year|coming year|year ago|years ago|year earlier|years earlier|year before|years before|year after|years after|year later|years later|anniversary',
+  'پارسال|سال گذشته|سال پیش|سال قبل|سال بعد|سال پس|سال آینده|سالگرد|سالروز',
+  'العام الماضي|السنة الماضية|العام الفائت|العام المقبل|العام القادم|السنة المقبلة|السنة القادمة|قبل عام|قبل سنة|بعد عام|بعد سنة|قبل * سنوات|بعد * سنوات|قبل * أعوام|بعد * أعوام|قبل * عاما|بعد * عاما|ذكرى|الذكرى',
+  'прошлого года|прошлом году|следующего года|следующем году|будущего года|будущем году|год назад|года назад|лет назад|год спустя|года спустя|лет спустя|через год|годовщина|годовщины|годовщину|годовщине',
+  'минулого року|минулому році|наступного року|наступному році|торік|рік тому|роки тому|років тому|річниця|річниці|річницю',
+  'año pasado|próximo año|año próximo|año que viene|hace un año|un año después|hace * años|años después|años antes|años atrás|aniversario',
+  'letzten jahres|letztes jahr|letzten jahr|vergangenen jahres|vergangenen jahr|nächsten jahres|nächstes jahr|nächsten jahr|kommenden jahres|kommenden jahr|vorjahr|vorjahres|vor einem jahr|ein jahr später|vor * jahren|jahre später|jahre nach|jahre vor|jahrestag',
+  "année dernière|l'année dernière|an dernier|l'an dernier|année prochaine|l'année prochaine|an prochain|l'an prochain|il y a un an|un an après|un an plus tard|il y a * ans|ans après|ans plus tard|ans avant|anniversaire",
+  "anno scorso|l'anno scorso|prossimo anno|anno prossimo|l'anno prossimo|un anno fa|un anno dopo|anni fa|anni dopo|anni prima|anniversario",
+  'ano passado|próximo ano|ano que vem|há um ano|um ano depois|há * anos|anos depois|anos antes|anos atrás|aniversário',
+  'zeszłego roku|zeszłym roku|ubiegłego roku|ubiegłym roku|przyszłego roku|przyszłym roku|następnego roku|rok temu|rok później|lata temu|lat temu|rocznica|rocznicy|rocznicę',
+  'vorig jaar|volgend jaar|jaar geleden|jaar later|verjaardag',
+  'geçen yıl|geçen sene|gelecek yıl|gelecek sene|önümüzdeki yıl|yıl önce|sene önce|yıl sonra|sene sonra|yıldönümü|yıl dönümü',
+];
+const SPEAKS_OF_OTHER_YEAR = new RegExp(`(?<!\\p{L})(?:${OTHER_YEAR.map(normalise).join('|').replaceAll('*', '\\S+')})(?!\\p{L})`, 'u');
+
 const words = (text: string) => normalise(text).match(/\p{L}+(?:'\p{L}+)?|\d+|\S/gu) ?? [];
 const keyOf = (text: string) => words(text).join(' ');
 
@@ -131,9 +149,10 @@ const isNumber = (t: Token | undefined): boolean => t !== undefined && /^\d+$/.t
 const yearIn = (calendar: CalendarName, t: Token | undefined): number | undefined => {
   if (!t || !/^\d{4}$/.test(t.t)) return undefined;
   const year = Number(t.t);
-  return (calendar === 'iranian' ? year >= 1300 && year < 1500 : year >= 1900 && year < 2100) ? year : undefined;
+  // Not up to 1500: from 1430 on, a year is one of the Islamic lunar calendar, which was at 1436 in 2015.
+  return (calendar === 'iranian' ? year >= 1300 && year < 1430 : year >= 1900 && year < 2100) ? year : undefined;
 };
-export const isYear = (t: string): boolean => /^(1[34]\d\d|19\d\d|20\d\d)$/.test(t);
+const isYear = (t: string): boolean => /^(1[34]\d\d|19\d\d|20\d\d)$/.test(t);
 
 interface Found extends Said {
   /** The tokens it is made of, `to` excluded. */
@@ -162,11 +181,13 @@ function weekdayBefore(tokens: Token[], i: number): { day: number; from: number 
   return null;
 }
 
+/** The weekday that stands just behind a day. One that goes on ("Friday 8 May", "Friday prayers") belongs to what follows. */
 function weekdayAfter(tokens: Token[], i: number): { day: number; to: number } | null {
-  let from = i;
-  if ([',', '،', '('].includes(tokens[from]?.t ?? '')) from++;
-  const found = nameAt(tokens, from, weekdays);
-  return found ? { day: found.value, to: found.to } : null;
+  const opens = tokens[i]?.t === '(';
+  const found = nameAt(tokens, opens || tokens[i]?.t === ',' || tokens[i]?.t === '،' ? i + 1 : i, weekdays);
+  const next = tokens[found?.to ?? 0]?.t ?? '';
+  if (!found || /^[\p{L}\d]/u.test(next)) return null;
+  return { day: found.value, to: opens && next === ')' ? found.to + 1 : found.to };
 }
 
 /** Whether a number joined to the one at `i` makes a range or list of it. */
@@ -215,8 +236,12 @@ function named(text: string, tokens: Token[], at: (t: Token) => [number, number]
     let next = to;
     if ([',', '،', '.'].includes(tokens[next]?.t ?? '') && isNumber(tokens[next + 1])) next++;
     if (tokens[next] && OF.has(tokens[next]!.t)) next++;
-    const year = yearIn(calendar, tokens[next]);
-    if (year !== undefined) {
+    let year = yearIn(calendar, tokens[next]);
+    // "On 5 May 2000 people marched": a round number may count what follows.
+    if (!alone && year !== undefined && year % 50 === 0 && /^\p{L}/u.test(tokens[next + 1]?.t ?? '') && !YEAR_WORD.has(tokens[next + 1]!.t)) {
+      year = undefined;
+      unsure = true;
+    } else if (year !== undefined) {
       to = next + 1;
       while (tokens[to] && (YEAR_WORD.has(tokens[to]!.t) || tokens[to]!.t === '.')) to++;
     } else if (from !== i && next === to && isNumber(tokens[next]) && tokens[next]!.t.length !== 1) unsure = true;
@@ -240,11 +265,9 @@ function named(text: string, tokens: Token[], at: (t: Token) => [number, number]
 }
 
 /** Days written in digits alone. Without a year they are read only where they are known to be a day. */
-function digits(text: string, tokens: Token[], at: (t: Token) => [number, number], alone: boolean): Found[] {
+function digits(tokens: Token[], at: (t: Token) => [number, number], alone: boolean, iranianToo: boolean): Found[] {
   const found: Found[] = [];
   const touches = (a: number, b: number) => at(tokens[a]!)[1] === at(tokens[b]!)[0];
-  // A post in Arabic letters may count in the Iranian calendar.
-  const arabic = /\p{Script=Arabic}/u.test(text);
   const read = (calendar: CalendarName, month: number, day: number): Reading[] => (month >= 1 && month <= 12 && day >= 1 && day <= 31 ? [{ calendar, month, day }] : []);
   for (let i = 0; i < tokens.length; i++) {
     const sep = tokens[i + 1]?.t;
@@ -255,18 +278,18 @@ function digits(text: string, tokens: Token[], at: (t: Token) => [number, number
     let year: number | undefined;
     let to = i + (three ? 5 : 3);
     const calendarOf = (y: string): CalendarName => (Number(y) < 1500 ? 'iranian' : 'gregorian');
-    if (three && a.length === 4 && isYear(a) && b.length <= 2 && c.length <= 2) {
-      year = Number(a);
+    if (three && a.length === 4 && b.length <= 2 && c.length <= 2) {
+      year = yearIn(calendarOf(a), tokens[i]);
       readings = read(calendarOf(a), Number(b), Number(c));
-    } else if (three && c.length === 4 && isYear(c) && a.length <= 2 && b.length <= 2) {
-      year = Number(c);
+    } else if (three && c.length === 4 && a.length <= 2 && b.length <= 2) {
+      year = yearIn(calendarOf(c), tokens[i + 4]);
       readings = [...read(calendarOf(c), Number(b), Number(a)), ...read(calendarOf(c), Number(a), Number(b))];
     } else if (!three && alone && a.length <= 2 && b.length <= 2 && sep !== '-') {
-      const calendars: CalendarName[] = arabic ? ['gregorian', 'iranian'] : ['gregorian'];
+      const calendars: CalendarName[] = iranianToo ? ['gregorian', 'iranian'] : ['gregorian'];
       readings = calendars.flatMap((calendar) => [...read(calendar, Number(b), Number(a)), ...read(calendar, Number(a), Number(b))]);
       if (tokens[to]?.t === '.') to++;
     }
-    if (readings.length === 0) continue;
+    if (readings.length === 0 || (three && year === undefined)) continue;
     const before = weekdayBefore(tokens, i);
     const after = before ? null : weekdayAfter(tokens, to);
     found.push({ readings, year, weekday: before?.day ?? after?.day, from: before?.from ?? i, to: after?.to ?? to, start: 0, end: 0, unsure: joined(tokens, i) });
@@ -275,8 +298,8 @@ function digits(text: string, tokens: Token[], at: (t: Token) => [number, number
   return found;
 }
 
-function find(text: string, tokens: Token[], at: (t: Token) => [number, number], alone: boolean): Found[] {
-  return [...named(text, tokens, at, alone), ...digits(text, tokens, at, alone)]
+function find(text: string, tokens: Token[], at: (t: Token) => [number, number], alone: boolean, iranianToo = false): Found[] {
+  return [...named(text, tokens, at, alone), ...digits(tokens, at, alone, iranianToo)]
     .sort((a, b) => a.from - b.from)
     .map((f) => ({ ...f, start: at(tokens[f.from]!)[0], end: at(tokens[f.to - 1]!)[1] }));
 }
@@ -320,6 +343,11 @@ export function daysIn(text: string): Said[] {
 
 export const yearsIn = (text: string): number[] => words(text).filter(isYear).map(Number);
 
+/** Whether a text has one of these numbers in it, as it may write a year, or words such as “last year”. */
+export function speaksOfAnotherYear(text: string, years: string[]): boolean {
+  return words(text).some((word) => years.includes(word)) || SPEAKS_OF_OTHER_YEAR.test(normalise(text));
+}
+
 export interface Phrase {
   /** A phrase may name its day in two calendars. */
   said: Said[];
@@ -329,22 +357,31 @@ export interface Phrase {
 /**
  * What a phrase says that should be a day and nothing else, such as the post's words in brackets: the
  * day, also twice over in two calendars, and a weekday. Null when it holds anything code doesn't know.
+ * A post in Arabic letters may count in the Iranian calendar, also where it writes "5/10".
  */
-export function readPhrase(phrase: string): Phrase | null {
-  let known = phrases.get(phrase);
+export function readPhrase(phrase: string, post = phrase): Phrase | null {
+  const iranianToo = /\p{Script=Arabic}/u.test(post);
+  const key = `${iranianToo ? 'both' : 'one'} ${phrase}`;
+  let known = phrases.get(key);
   if (known === undefined) {
-    known = phraseOf(phrase);
+    known = phraseOf(phrase, iranianToo);
     if (phrases.size >= 5_000) phrases.clear();
-    phrases.set(phrase, known);
+    phrases.set(key, known);
   }
   return known;
 }
 
 const phrases = new Map<string, Phrase | null>();
 
-function phraseOf(phrase: string): Phrase | null {
+/** Drops the posts and phrases that are kept here. */
+export function forgetTexts(): void {
+  read.clear();
+  phrases.clear();
+}
+
+function phraseOf(phrase: string, iranianToo: boolean): Phrase | null {
   const { tokens, at } = tokensOf(phrase);
-  const said = find(phrase, tokens, at, true);
+  const said = find(phrase, tokens, at, true, iranianToo);
   if (said.some((d) => d.unsure)) return null;
   const given = new Set(said.flatMap((d) => (d.weekday === undefined ? [] : [d.weekday])));
   for (let i = 0; i < tokens.length; ) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysIn, readPhrase } from '../src/server/days/words.js';
+import { daysIn, readPhrase, speaksOfAnotherYear } from '../src/server/days/words.js';
 
 /** Twelve names each, January or Farvardin first, separated by `;`; an empty one isn't read. */
 const GREGORIAN: [language: string, names: string][] = [
@@ -68,6 +68,27 @@ describe('what a phrase says', () => {
   it('keeps the year and the weekday', () => {
     expect(readPhrase('پنجشنبه ۴ دی ۱۴۰۵')).toMatchObject({ weekday: 4, said: [{ year: 1405 }] });
     expect(readPhrase('on Friday, the 25th of December, 2026')).toMatchObject({ weekday: 5, said: [{ year: 2026 }] });
+  });
+});
+
+describe('words for another year', () => {
+  it.each([
+    ['English', 'three years ago', 'the year in review'],
+    ['Persian', 'چهار سال پیش', 'سال جاری'],
+    ['Arabic', 'قبل ثلاث سنوات', 'هذا العام'],
+    ['Russian', 'в прошлом году', 'в этом году'],
+    ['Ukrainian', 'минулого року', 'цього року'],
+    ['Spanish', 'hace tres años', 'un preso de 40 años'],
+    ['German', 'vor drei Jahren', 'in diesem Jahr'],
+    ['French', 'il y a trois ans', 'un homme de 40 ans'],
+    ['Italian', 'tre anni fa', 'un uomo di 40 anni'],
+    ['Portuguese', 'há três anos', 'um homem de 40 anos'],
+    ['Polish', 'w zeszłym roku', 'w tym roku'],
+    ['Dutch', 'drie jaar geleden', 'dit jaar'],
+    ['Turkish', 'geçen yıl', 'bu yıl'],
+  ])('are known in %s', (_, other, same) => {
+    expect(speaksOfAnotherYear(`x ${other}, y`, [])).toBe(true);
+    expect(speaksOfAnotherYear(`x ${same}, y`, [])).toBe(false);
   });
 });
 

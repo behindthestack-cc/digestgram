@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkDay } from '../src/server/days/check.js';
+import { checkedForRequest } from '../src/server/days/findings.js';
 
 const posted = (iso: string) => Date.parse(iso) / 1000;
 
@@ -42,6 +43,20 @@ describe('what code can notice', () => {
   it('reads the words of the quote where the value has none in brackets', () => {
     expect(check('2025-12-26', 'اعتراضات روز ۵ دی آغاز شد.')).toMatchObject({ rule: 'year', words: '۵ دی' });
     expect(check('2025-12-22', 'The strike began on 22 December.')).toMatchObject({ rule: 'year', words: '22 December' });
+  });
+
+  it('another year than the one the post gives with the day', () => {
+    const mark = check('2026-12-05 (5 December)', 'Held since 5 December 2019.');
+    expect(mark).toMatchObject({ rule: 'year', expected: ['2019-12-05'], short: 'the post says 5 Dec 2019' });
+    expect(check('2026-12-05 (5 December 2019)', 'Held since 5 December 2019.')!.long).toBe('The day doesn’t fit the post: it says 5 December 2019.');
+  });
+
+  it('a month that is wrong, also where the post names the year elsewhere', () => {
+    expect(check('2026-11-26 (۵ دی)', 'در ۵ دی رخ داد', undefined, 'سال ۱۴۰۵ و 2026. در ۵ دی رخ داد')).toMatchObject({ rule: 'converted' });
+  });
+
+  it('a weekday behind the day', () => {
+    expect(check('2026-12-23', 'It fell on 23 December (Tuesday).')).toMatchObject({ rule: 'weekday', words: '23 December (Tuesday)' });
   });
 
   it.each([
@@ -110,8 +125,72 @@ describe('what is right is not marked', () => {
   });
 });
 
+describe('a year that the post gives in another way', () => {
+  it.each([
+    ['last year', '2025-12-05 (5 December)', 'On 5 December last year the mine flooded.'],
+    ['last year, without a bracket', '2025-12-05', 'On 5 December last year the mine flooded.'],
+    ['last year, in Persian', '2025-12-26 (۵ دی)', '۵ دی سال گذشته اعتصاب آغاز شد.'],
+    ['last year, in Russian', '2025-12-05 (5 декабря)', '5 декабря прошлого года шахту затопило.'],
+    ['last year, in Arabic', '2025-12-05 (5 ديسمبر)', 'في 5 ديسمبر من العام الماضي بدأ الإضراب.'],
+    ['some years ago', '2024-12-05 (5 December)', 'Two years ago, on 5 December, the mine flooded.'],
+    ['a year before the words', '2019-12-05 (5 December)', 'In 2019, on 5 December, the bridge fell.'],
+    ['a year behind a comma, long ago', '1890-12-05', 'Founded on December 5, 1890, the port grew.'],
+    ['the weekday of that year', '2025-12-22 (Monday, 22 December)', 'The raid was on Monday, 22 December.'],
+  ])('%s', (_, value, sentence) => {
+    expect(check(value, sentence)).toBeNull();
+  });
+
+  it.each([
+    ['in another sentence', 'A look back at 2019. '],
+    ['of the Iranian calendar', 'مرور سال ۱۳۹۸. '],
+    ['of the Iranian calendar in two digits', 'آذر ۹۸ را به یاد بیاورید. '],
+  ])('%s', (_, before) => {
+    const quote = 'On 5 December the bridge fell.';
+    expect(check('2019-12-05 (5 December)', quote, undefined, before + quote)).toBeNull();
+    expect(check('2018-12-05 (5 December)', quote, undefined, before + quote)).not.toBeNull();
+  });
+
+  it('with another day of the same time, but not with one of another time', () => {
+    const quote = 'On 5 December the bridge fell.';
+    const among = (day: string, dated: string) => check(`${day} (5 December)`, quote, undefined, `${dated} ${quote}`);
+    expect(among('2019-12-05', 'The rain began on 3 November 2019.')).toBeNull();
+    expect(among('2019-12-05', 'It was rebuilt by 20 December 2019.')).toBeNull();
+    // 9 Esfand 1404 is in the Iranian year of the wrong day, and three months behind it.
+    expect(among('2025-12-05', 'The war began on ۹ اسفند ۱۴۰۴.')).toMatchObject({ rule: 'year' });
+  });
+
+  it('is next year', () => {
+    expect(check('2027-12-05 (5 December)', 'The vote is set for 5 December next year.', '2026-03-01T10:00:00Z')).toBeNull();
+  });
+
+  it('beside the same day of this year', () => {
+    const sentence = 'On 5 December, as on 5 December 2019, crowds met.';
+    for (const day of ['2026-12-05', '2019-12-05']) {
+      expect(check(`${day} (5 December)`, sentence)).toBeNull();
+      expect(check(day, sentence)).toBeNull();
+      expect(check(`${day} (5 December)`, 'مانند ۵ دسامبر ۲۰۱۹، در ۵ دسامبر جمع شدند.')).toBeNull();
+    }
+    expect(check('2018-12-05 (5 December)', sentence)).not.toBeNull();
+  });
+
+  it('on the anniversary itself, where the model gave no words', () => {
+    expect(check('2026-12-05', 'The dead of 5 December 2019 were remembered today.', '2026-12-05T18:00:00Z')).toBeNull();
+  });
+});
+
 describe('when the post can be read in two ways, nothing is marked', () => {
   it.each([
+    ['a weekday that only the model wrote', '2026-12-23 Tuesday (23 December)', 'The raid was on 23 December.'],
+    ['a weekday that belongs to the next day', '2027-01-05', 'Rallies on 5 January, Friday 8 January and later.'],
+    ['a weekday that belongs to the next word', '2027-01-05', 'After the raid of 5 January, Friday prayers were stopped.'],
+    ['a day counted from the one that is named', '2027-02-05', 'Arrested on 5 January, he will be freed a month later.'],
+    ['a round number of people behind the day', '2026-12-05', 'On December 5, 2000 people marched.'],
+    ['a round number of people behind a Persian day', '2026-12-26 (۵ دی)', 'در ۵ دی ۱۴۰۰ نفر بازداشت شدند.'],
+    ['a day of the lunar calendar in digits', '2026-12-15 (1448/07/05)', 'التاريخ 1448/07/05'],
+    ['a day of the lunar calendar in digits, day first', '2026-12-15', 'بتاريخ 5/7/1448'],
+    ['Iranian day and month in Latin digits', '2026-12-26 (5/10)', 'تجمع در 5/10 برگزار شد'],
+    ['a day of the Iranian calendar as the value', '1405-10-05 (۵ دی)', 'تجمع ۵ دی برگزار شد'],
+    ['a bracket that is a part of another number', '2025-12-05 (5 December)', 'It fell on 15 December.'],
     ['a value without a full day', '2025 (۵ دی)', 'در ۵ دی'],
     ['a bare year in a sentence', 'The plant opened in 2019.', 'The plant opened.'],
     ['only the day of the post in the bracket', 'last week (post of 2026-12-28)', 'It happened last week.'],
@@ -130,5 +209,34 @@ describe('when the post can be read in two ways, nothing is marked', () => {
     ['the word for fog', '2025-12-26', '۵ مه غلیظ بود'],
   ])('%s', (_, value, sentence) => {
     expect(check(value, sentence)).toBeNull();
+  });
+});
+
+describe('what a request is given of a finding with a wrong day', () => {
+  const quote = 'The dock workers began their strike on 22 December.';
+  const given = (values: string[], translation: string, of = quote) =>
+    checkedForRequest(values.map((value) => ({ value })), translation, { quote: of, verified: true, text: of, date: posted('2026-12-28T10:00:00Z') });
+
+  it('has the post’s words wherever the day was written, in digits or in words', () => {
+    const { values, translation } = given(
+      ['2025-12-22 (22 December)', 'A strike, from 2025-12-22 to 2025-12-24, at the docks', 'the docks'],
+      'The strike began on December 22, 2025 (22.12.2025).',
+    );
+    expect(values).toEqual([{ value: '22 December', postsWords: true }, { value: 'A strike, from 22 December to 2025-12-24, at the docks' }, { value: 'the docks' }]);
+    expect(translation).toBe('The strike began on 22 December (22 December).');
+  });
+
+  it('has no wrongly converted day without its year either', () => {
+    const { translation } = given(['2026-11-26 (۵ دی)'], 'They gathered on 26 November, not on 27 November.', 'در ۵ دی جمع شدند، نه ۶ دی');
+    expect(translation).toBe('They gathered on ۵ دی, not on 27 November.');
+  });
+
+  it('takes the post’s words as they are, whatever signs are in them', () => {
+    expect(given(['From 2025-12-22 ($& 22 December) on'], '', 'It began $& 22 December.').values[0]!.value).not.toContain('2025');
+  });
+
+  it('is what it was where no day is wrong', () => {
+    const values = [{ value: '2026-12-22 (22 December)' }];
+    expect(checkedForRequest(values, 'On 22 December 2026', { quote, verified: true, text: quote, date: posted('2026-12-28T10:00:00Z') })).toEqual({ values, translation: 'On 22 December 2026' });
   });
 });
