@@ -73,6 +73,16 @@ describe('a fetch with a key', () => {
     expect(comments[5]!.probabilities).toEqual({ stance: { oppose: 0.7 }, hostile: 0.9 });
   });
 
+  it('says for comments in Russian how far the judgement was tried, and nothing for English ones', async () => {
+    const setFor = async (...comments: object[]) =>
+      (await t.fetchComments((await selection([{ msgId: 1, comments: comments.length, thread: thread(comments) }])).selectionId)).setId;
+    expect((await setOf(await setFor(person('Да, это хорошая затея')))).reliability).toContain('comments in Russian');
+    // The channel's own words are not judged, so their language doesn't matter.
+    const english = await setOf(await setFor(person('Yes, that is a good idea'), person('Да, это хорошая затея', { sender: 'self' })));
+    expect(english.reliability).toBeNull();
+    expect(english).not.toHaveProperty('languages');
+  });
+
   it('shows the comments behind a number, and only those', async () => {
     const texts = ['[oppose] a [hateful]', '[support] b', '[oppose] c', 'd [hateful]'];
     const { selectionId, postId } = await selection([{ msgId: 1, comments: 4, thread: thread(texts.map((x) => person(x))) }]);

@@ -123,8 +123,10 @@ itself wrote one, and no commenter’s number, date, link or name. Comments with
 admins and of bots are not asked about. Under each post the page shows the shares of the stances and of the unsure ones, and the
 share of hostile ones, both among the judged comments, as percentages from 20 comments on and as counts below; a number opens
 the comments behind it. Comments without an answer can be asked about again. Judging costs money, shown roughly before the start
-and exactly with the run; without an OpenRouter key, or with Jev switched off, the comments are only fetched. How reliable the
-judgement is in a given language has not been measured.
+and exactly with the run; without an OpenRouter key, or with Jev switched off, the comments are only fetched. In Persian and Russian
+the judgement was only tried on 200 comments ([measurement](docs/research/comment-judgement.md)): for and against can be
+mixed up, above all under short or ironic posts, so a share is a hint to read the comments and not a result. In other
+languages it has not been measured.
 
 ### What costs money
 
@@ -502,7 +504,7 @@ tests/                    unit tests + a full pipeline integration test with moc
   fixtures/               frozen/ (the frozen database, made by 0.3.1 with invented data, as SQL), the shared bubble fixture and its Telegram and model fakes, memoryBubble.ts (the in-memory bubble for the walk's unit tests), real-projects.json (the two real local project rows, exactly as stored)
   helpers/                shared test helpers (frozenDb.ts: builds and converts the frozen database; storedRows.ts: what a database holds, before or after the conversion, in one form; serverProcess.ts and the preload*.ts files: the real server as a process, with a fault or a fake loaded first; runLedgerOracle.ts: the run ledger oracle's scenarios and normalisation; walkOracle.ts: the walk oracle's scenarios and recorder; structuredChatOracle.ts: the structured chat oracle's fetch recorder, reply builders, console capture and normalisation; realProjectsOracle.ts: the real-projects oracles' throwaway config, project loader, fixed posts and golden comparison)
   golden/                 the frozen golden oracles: the expansion gate's scenario files at its root, golden/digest-corpus/ and golden/digest-corpus-run/ for the digest corpus, golden/run-ledger/ for the run row, golden/walk/ for the walk's Telegram calls, golden/structured-chat/ for the structured chat call sites, golden/real-projects/ for the two real projects' Jev request, filter prompts, writer input and prompts and the gateway request bodies
-scripts/                  probe and replay diagnostics, record-answers.ts (writes down what the app answers on a database, to compare two versions), make-frozen-db.ts (how the frozen test database was made; runs only on the 0.3.1 code), capture-golden.ts (captures all golden sets), writer-ab.ts (the writer A/B script: old vs new prompt, two models, proofread, Markdown report; needs live OpenRouter calls and reads `--db` read-only, so point it at a copy), writerAb/ (the frozen old writer prompt and the script's metrics), jev-languages.ts (measures how well the decision model judges posts in one language; live OpenRouter calls, `--db` read-only, results in docs/research/jev-languages.md), jevLanguages/ (its sample, questions, metrics and report)
+scripts/                  probe and replay diagnostics, record-answers.ts (writes down what the app answers on a database, to compare two versions), make-frozen-db.ts (how the frozen test database was made; runs only on the 0.3.1 code), capture-golden.ts (captures all golden sets), writer-ab.ts (the writer A/B script: old vs new prompt, two models, proofread, Markdown report; needs live OpenRouter calls and reads `--db` read-only, so point it at a copy), writerAb/ (the frozen old writer prompt and the script's metrics), jev-languages.ts (measures how well the decision model judges posts in one language; live OpenRouter calls, `--db` read-only, results in docs/research/jev-languages.md), jevLanguages/ (its sample, questions, metrics and report), comment-judgement.ts (how often Jev and a strong model agree about stored comments; live OpenRouter calls, results in docs/research/comment-judgement.md), commentJudgement/ (its sample, requests and report)
 ```
 
 ## Tests
@@ -555,6 +557,7 @@ npx tsx scripts/verify-writer.ts <runId> [minimal|low|medium|high]   # writer on
 npx tsx scripts/diagnose-reasoning.ts <runId> [posts]                # compare reasoning settings
 npx tsx scripts/writer-ab.ts --db <copy.sqlite> [--run <id>] [--models a,b] [--out report.md]   # writer A/B
 npx tsx scripts/jev-languages.ts --db <copy.sqlite> --language fa --out <folder> [--estimate]             # how well Jev judges a language
+npx tsx scripts/comment-judgement.ts --in <sample.jsonl> --out <folder> [--estimate]                       # how often Jev and a strong model agree about comments
 ```
 
 ## Notes and limits

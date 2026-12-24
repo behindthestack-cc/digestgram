@@ -33,7 +33,7 @@ const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
   id: 'cms_1', runId: 'run_1', createdAt: '2026-01-02T10:00:00Z', status: 'finished', selectionId: 'sel_1', projectId: 'prj_1',
   settings: { version: 1, choose: 'spread', posts: 'all', most: null, marked: 0, perPost: 100, total: 5000, hostileFrom: 0.5, sureFrom: 0.6 },
   comments: 58, postsWithComments: 3, exist: 58, existOpen: false, extraRequests: 0, run: null, judgedBy: null,
-  fewAccounts: { accounts: 3, wrote: 30, of: 58 }, posts, ...over,
+  fewAccounts: { accounts: 3, wrote: 30, of: 58 }, reliability: null, posts, ...over,
 });
 
 const page = (find: Partial<Find> = {}, over: Partial<CommentSetView> = {}) =>

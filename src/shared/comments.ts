@@ -125,6 +125,8 @@ export interface CommentSetView extends CommentSetSummary {
   exist: number;
   /** Whether some post has no number, so `exist` is only a lower bound. */
   existOpen: boolean;
+  /** How far Jev's judgement was tried on comments in these languages; null for other languages. */
+  reliability: string | null;
 }
 
 export interface SetRun {
