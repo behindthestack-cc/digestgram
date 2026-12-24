@@ -10,6 +10,13 @@ export function usdWords(usd: number | null): string {
   return usd === 0 ? 'nothing' : formatUsd(usd);
 }
 
+/** From the low to the high end of what something costs; one amount where both read the same, or only one is known. */
+export function usdRange(low: number, high: number | null | undefined): string {
+  const from = usdWords(low);
+  const to = high == null ? from : usdWords(high);
+  return from === to ? from : `${from} to ${to}`;
+}
+
 /** The same as the end of a sentence about what is about to start. */
 export const expectedCost = (usd: number | null): string => (usd === null ? 'the price isn’t known' : `expected cost ${usdWords(usd)}`);
 

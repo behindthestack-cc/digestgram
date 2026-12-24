@@ -3,8 +3,8 @@
 
 import React, { useState } from 'react';
 import { MessageCircleQuestion } from 'lucide-react';
-import { Button } from '../ui';
-import { timeWords, usdWords } from '../selection/words';
+import { Button, formatNumber } from '../ui';
+import { timeWords, usdRange } from '../selection/words';
 import { countWords } from '../../shared/words';
 import type { QuestionEstimate } from '../../shared/questionForm';
 
@@ -17,18 +17,18 @@ export interface EstimateShown {
   failed: string | null;
 }
 
-/** An expected cost as a button says it. */
-export function costWords(usd: number | null): string {
-  if (usd === null) return 'price unknown';
-  if (usd === 0) return 'no cost';
-  const words = usdWords(usd);
-  return words.startsWith('under') ? words : `about ${words}`;
+/** An expected cost as a button says it: a range, or “about” where both ends read the same. */
+export function costWords(low: number | null, high: number | null = low): string {
+  if (low === null || high === null) return 'price unknown';
+  if (high === 0) return 'no cost';
+  const words = usdRange(low, high);
+  return words.startsWith('under') || words.includes(' to ') ? words : `about ${words}`;
 }
 
 export function costLabel({ estimate, current, failed }: EstimateShown): string {
   if (failed) return 'cost unknown';
   if (!estimate || !current) return 'working out the cost…';
-  return costWords(estimate.costUsd);
+  return costWords(estimate.costUsd, estimate.costHighUsd);
 }
 
 function sizeWords({ posts, parts, seconds }: QuestionEstimate): string {
@@ -36,9 +36,12 @@ function sizeWords({ posts, parts, seconds }: QuestionEstimate): string {
 }
 
 /** What the cost rests on that nobody can know before, or why there is none. */
-function costNote({ unpriced, assumedFindings, costUsd }: QuestionEstimate): string {
+function costNote({ unpriced, assumedFindings, assumedFindingsHigh, fromTrial, costUsd }: QuestionEstimate): string {
   if (costUsd === null) return ` The price of ${unpriced.join(' and ')} isn’t known.`;
-  return assumedFindings > 0 ? ` The cost assumes about ${countWords(assumedFindings, 'finding', 'findings')}.` : '';
+  if (assumedFindingsHigh === 0) return '';
+  const range = assumedFindings === assumedFindingsHigh ? 'about ' : `${formatNumber(assumedFindings)} to `;
+  const assumed = ` The cost assumes ${range}${countWords(assumedFindingsHigh, 'finding', 'findings')}.`;
+  return fromTrial ? `${assumed} Your trial of this question made it closer.` : assumed;
 }
 
 export function EstimateStart({

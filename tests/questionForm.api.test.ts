@@ -192,13 +192,19 @@ async function ask(selectionId: string, body: object) {
   return { ...res.body, run: await waitForRun(db, res.body.runId) };
 }
 
+/** That what was paid lies in the range that was named, a fifth below its low end at most. */
+function inRange({ costUsd, costHighUsd }: QuestionEstimate, real: number): void {
+  expect(real, `range ${costUsd} to ${costHighUsd}`).toBeGreaterThan(costUsd! * 0.8);
+  expect(real, `range ${costUsd} to ${costHighUsd}`).toBeLessThan(costHighUsd!);
+}
+
 describe('the estimate of a question', () => {
   let selectionId: string;
   beforeAll(async () => {
     selectionId = await walked();
   });
 
-  it('has as many requests as the question sends, and its cost within 20%', async () => {
+  it('has as many requests as the question sends, and its cost in the range', async () => {
     for (const partChars of [1, 700, 3000, 12_000, 1_000_000]) {
       calls = [];
       const body = { question: 'Who speaks about the wall?', columns: [], partChars };
@@ -209,20 +215,20 @@ describe('the estimate of a question', () => {
       expect(expected.posts).toBe(run.stats.reading!.posts);
       const real = run.stats.cost.totalUsd;
       expect(calls.some((c) => c.model === 'test/reconciler')).toBe(true);
-      expect(Math.abs(expected.costUsd! - real) / real, `estimate ${expected.costUsd}, real ${real}`).toBeLessThan(0.2);
+      inRange(expected, real);
       // What was shown is stored with the run.
       expect(run.stats.estimate).toMatchObject({ posts: expected.posts, requests: expected.parts, costUsd: expected.costUsd });
     }
   });
 
-  it.each(['russian', 'persian', 'arabic'])('is within 20% for posts in %s too', async (seed) => {
+  it.each(['russian', 'persian', 'arabic'])('holds for posts in %s too', async (seed) => {
     const id = await walked(seed);
     const body = { question: 'Who speaks about the wall?', columns: [], partChars: 3000 };
     const expected = await estimate(id, body);
     const { run } = await ask(id, body);
     expect(calls.filter((c) => c.model === 'test/reader').length).toBe(expected.parts);
     const real = run.stats.cost.totalUsd;
-    expect(Math.abs(expected.costUsd! - real) / real, `estimate ${expected.costUsd}, real ${real}`).toBeLessThan(0.2);
+    inRange(expected, real);
   });
 
   it.each([
@@ -250,7 +256,7 @@ describe('the estimate of a question', () => {
       expect(sent.map(stageOf).sort()).toEqual(told.map(stageOf).sort());
       expect([...new Set(told.map(stageOf))]).toEqual(stages);
       const real = run.stats.cost.totalUsd;
-      expect(Math.abs(expected.costUsd! - real) / real, `estimate ${expected.costUsd}, real ${real}`).toBeLessThan(0.2);
+      inRange(expected, real);
     } finally {
       set.writerMaxInputChars = was;
     }
@@ -269,7 +275,7 @@ describe('the estimate of a question', () => {
   });
 
   it('works before the question is written, and says when the price isn’t known', async () => {
-    expect(await estimate(selectionId, { columns: [] })).toMatchObject({ posts: 55, assumedFindings: 44, unpriced: [] });
+    expect(await estimate(selectionId, { columns: [] })).toMatchObject({ posts: 55, assumedFindings: 39, assumedFindingsHigh: 193, fromTrial: false, unpriced: [] });
     for (const models of [{ reader: 'test/unlisted' }, { reconciler: 'test/unlisted' }]) {
       expect(await estimate(selectionId, { models })).toMatchObject({ costUsd: null, unpriced: ['test/unlisted'] });
     }

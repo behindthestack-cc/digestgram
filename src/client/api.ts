@@ -26,7 +26,7 @@ import type { DeletableKind, Deletion, DeletionList } from '../shared/deletion';
 import type { AnalysisView, Column, FindingPost, FindingView, QuestionSummary } from '../shared/questions';
 import type { ListedPrompt, PromptEntry, PromptPage } from '../shared/prompts';
 import type { TrialView } from '../shared/trials';
-import type { ColumnSuggestion, QuestionBody, QuestionEstimate, QuestionFormData } from '../shared/questionForm';
+import type { ColumnSuggestion, CostRange, QuestionBody, QuestionEstimate, QuestionFormData } from '../shared/questionForm';
 import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
 
@@ -195,7 +195,7 @@ export const api = {
   suggestColumns: (selectionId: Id, question: string) =>
     post<{ suggestion: ColumnSuggestion }>(`/api/selections/${selectionId}/column-suggestion`, { question }),
   writeAnswer: (id: Id) => post<{ runId: Id }>(`/api/analyses/${id}/answer`, {}),
-  missingPartsCost: (id: Id) => request<{ costUsd: number | null }>(`/api/analyses/${id}/missing-parts`),
+  missingPartsCost: (id: Id) => request<CostRange>(`/api/analyses/${id}/missing-parts`),
   readMissingParts: (id: Id) => post<{ runId: Id }>(`/api/analyses/${id}/missing-parts`, {}),
   questions: (of: 'selections' | 'projects', id: Id) => request<{ analyses: QuestionSummary[] }>(`/api/${of}/${id}/analyses`),
   analysis: (id: Id) => request<{ analysis: AnalysisView }>(`/api/analyses/${id}`),
@@ -203,7 +203,7 @@ export const api = {
   findingPost: (id: Id, number: number) => request<{ post: FindingPost }>(`/api/analyses/${id}/findings/${number}/post`),
   setExcluded: (id: Id, excluded: boolean, numbers: number[], reason?: string) =>
     post<{ changed: number[] }>(`/api/analyses/${id}/findings/${excluded ? 'exclude' : 'include'}`, { numbers, ...(reason === undefined ? {} : { reason }) }),
-  rewriteCost: (id: Id) => request<{ costUsd: number | null }>(`/api/analyses/${id}/rewrite`),
+  rewriteCost: (id: Id) => request<CostRange>(`/api/analyses/${id}/rewrite`),
   writeAgain: (id: Id) => post<{ runId: Id; analysisId: Id }>(`/api/analyses/${id}/rewrite`, {}),
   selectionFromFindings: (id: Id, choice: ChoiceRequest) =>
     post<{ selectionId: Id; posts: number; withoutPost: number; excludedLeftOut: number }>(`/api/analyses/${id}/selection`, choice),

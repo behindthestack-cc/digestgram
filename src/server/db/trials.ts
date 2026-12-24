@@ -114,3 +114,15 @@ export function trialPosts(ids: number[]): Map<number, TrialPost> {
     ]),
   );
 }
+
+/** What the trials of a selection asked and got, the newest first; none that is still running. */
+export function finishedTrials(selectionId: Id): { snapshot: string; parts: TrialPart[]; outputTokens: number }[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT t.snapshot, t.parts_json, json_extract(r.stats_json, '$.cost.chatOutputTokens') AS output
+       FROM trials t JOIN runs r ON r.id = t.run_id
+       WHERE t.selection_id = ? AND r.status != 'running' ORDER BY t.created_at DESC, t.rowid DESC`,
+    )
+    .all(selectionId) as Row[];
+  return rows.map((r) => ({ snapshot: r.snapshot as string, parts: json<TrialPart[]>(r.parts_json, []), outputTokens: Number(r.output ?? 0) }));
+}

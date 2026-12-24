@@ -28,6 +28,7 @@ import { countWords } from '../../shared/words.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import { ANSWER_FAILED, type Answer } from '../../shared/answers.js';
 import { estimateOf, keptAnswerSizes, type Prices } from './estimate.js';
+import { measuredByTrial } from './fromTrial.js';
 import { promptRefOf } from './prompts.js';
 import type { QuestionRequest } from './request.js';
 import { reconcilerNow, snapshotFor } from './snapshotFor.js';
@@ -86,7 +87,9 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   stats.models = { planner: '', filter: '', writer: '', jev: '', reader, reconciler: valueOf(snapshot.models.reconciler) };
   stats.funnel.postsAfterJev = posts.length;
   if (asked.prompt && !asked.prompt.changed) stats.promptId = asked.prompt.id;
-  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd: estimateOf(snapshot, posts, prices, { answer: keptAnswerSizes(selectionId, snapshot) }).costUsd };
+  const measured = measuredByTrial(selectionId, snapshot);
+  const { costUsd, costHighUsd } = estimateOf(snapshot, posts, prices, { measured, answer: keptAnswerSizes(selectionId, snapshot, measured) });
+  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd, costHighUsd };
   stats.reading = { posts: posts.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
   const { runId, analysisId } = createQuestionRun({
     projectId: project.id,

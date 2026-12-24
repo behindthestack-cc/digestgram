@@ -327,7 +327,7 @@ describe('a question with parts that weren’t read', () => {
     });
 
   it('says how many posts in how many parts, offers to read them and what that costs', () => {
-    const page = renderToStaticMarkup(<AnalysisBody analysis={missing()} findings={[]} readingCost={0.04} />);
+    const page = renderToStaticMarkup(<AnalysisBody analysis={missing()} findings={[]} readingCost={{ costUsd: 0.04, costHighUsd: 0.04 }} />);
     expect(page).toContain('25 of 40 posts weren’t read, in 2 parts');
     expect(page).toContain('Read the missing parts');
     expect(page).toContain('are read in halves');

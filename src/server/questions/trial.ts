@@ -35,7 +35,8 @@ export function startTrialJob(selectionId: Id, request: QuestionRequest & { draw
   stats.appVersion = appVersion();
   stats.models = { planner: '', filter: '', writer: '', jev: '', reader };
   stats.funnel.postsAfterJev = posts.length;
-  stats.estimate = { posts: drawn.length, requests: parts.length, reused: 0, costUsd: trialEstimateOf(snapshot, drawn, prices.reader).costUsd };
+  const { costUsd, costHighUsd } = trialEstimateOf(snapshot, drawn, prices.reader);
+  stats.estimate = { posts: drawn.length, requests: parts.length, reused: 0, costUsd, costHighUsd };
   stats.reading = { posts: drawn.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
   const { runId, trialId } = createTrialRun({
     projectId: project.id,

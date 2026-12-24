@@ -350,7 +350,7 @@ export interface RunStats {
   /** The window this run read, in hours. Absent on runs stored before it was recorded. */
   lookbackHours?: number;
   /** What a job that asks Jev expected before it started; absent on other runs. */
-  estimate?: { posts: number; requests: number; reused: number; costUsd: number | null };
+  estimate?: { posts: number; requests: number; reused: number; costUsd: number | null; costHighUsd?: number | null };
   /** How far a question got: its posts and parts, those read and failed, and the findings. */
   reading?: { posts: number; postsRead: number; parts: number; partsFailed: number; findings: number; note?: string };
   /** A job that only writes a question's answer again: it reads no post. */

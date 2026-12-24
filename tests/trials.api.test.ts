@@ -388,4 +388,19 @@ describe('a trial', () => {
     const { run } = await tryIt(selectionId);
     expect(run.stats.estimate).toMatchObject({ posts: 20, costUsd: trial!.costUsd });
   });
+
+  it('narrows the range of the same question to what it found, and of no other question', async () => {
+    const own = await walked();
+    const estimate = async (question: string) =>
+      (await call<{ estimate: QuestionEstimate }>('POST', `/api/selections/${own.selectionId}/question-estimate`, { question, columns: [], draw: 1 })).body.estimate;
+    const before = await estimate('Who speaks about the wall?');
+    expect(before).toMatchObject({ fromTrial: false, assumedFindings: 49, assumedFindingsHigh: 245 });
+
+    const { trial } = await tryIt(own.selectionId);
+    const after = await estimate('Who speaks about the wall?');
+    const each = trial.findings.length / trial.postsRead;
+    expect(after).toMatchObject({ fromTrial: true, assumedFindings: Math.round(70 * each * 0.75), assumedFindingsHigh: Math.round(70 * each * 1.35) });
+    expect(after.costHighUsd! - after.costUsd!).toBeLessThan(before.costHighUsd! - before.costUsd!);
+    expect(await estimate('Who speaks about the pier?')).toMatchObject({ fromTrial: false });
+  });
 });

@@ -20,6 +20,8 @@ import { Counts } from './Counts';
 import { RunLog } from '../runs/RunLog';
 import { costWords } from './EstimateStart';
 import { countWords } from '../../shared/words';
+import { usdRange } from '../selection/words';
+import type { CostRange } from '../../shared/questionForm';
 import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { RunEvent, RunSummary } from '../../shared/types';
@@ -64,7 +66,7 @@ export function AnalysisBody({
   /** Set while the reading of the missing parts is being asked for. */
   reading?: boolean;
   /** What reading the missing parts and writing the answer anew costs; null when unknown, undefined while asked. */
-  readingCost?: number | null;
+  readingCost?: CostRange | null;
   onReadMissing?: () => void;
   /** The number of the finding to show. */
   focus?: number;
@@ -76,7 +78,7 @@ export function AnalysisBody({
   rewriting?: boolean;
   onRewrite?: () => void;
   /** What writing the answer again costs; null when unknown, undefined while asked. */
-  rewriteCost?: number | null;
+  rewriteCost?: CostRange | null;
   onDeleted?: () => void;
   /** Beside another analysis: narrow, so cards. */
   stacked?: boolean;
@@ -208,7 +210,7 @@ export function AnalysisBody({
           </Button>
           <span className="ms-2 text-[12.5px]">
             A new analysis; this one stays as it is. No post is read again
-            {rewriteCost === undefined ? '' : rewriteCost === null ? '; the price isn’t known' : `; the answer costs about ${formatUsd(rewriteCost)}`}.
+            {rewriteCost === undefined ? '' : `; ${answerCostWords(rewriteCost)}`}.
           </span>
         </Callout>
       ) : null}
@@ -386,7 +388,14 @@ function Table({
 /** What was estimated before the start, beside the real cost. */
 function estimatedWords({ estimate }: AnalysisView): string {
   if (!estimate) return '';
-  return estimate.costUsd === null ? ' (no estimate: the price wasn’t known)' : ` (estimated ${formatUsd(estimate.costUsd)})`;
+  return estimate.costUsd === null ? ' (no estimate: the price wasn’t known)' : ` (estimated ${usdRange(estimate.costUsd, estimate.costHighUsd)})`;
+}
+
+/** What writing the answer again costs, as a part of a sentence. */
+function answerCostWords(cost: CostRange | null): string {
+  if (!cost || cost.costUsd === null || cost.costHighUsd === null) return 'the price isn’t known';
+  const words = usdRange(cost.costUsd, cost.costHighUsd);
+  return `the answer costs ${words.startsWith('under') || words.includes(' to ') ? words : `about ${words}`}`;
 }
 
 function countSentence(a: AnalysisView): string {
@@ -422,7 +431,7 @@ function Unread({
 }: {
   analysis: AnalysisView;
   busy: boolean;
-  cost?: number | null;
+  cost?: CostRange | null;
   onRead: () => void;
 }) {
   const running = a.status === 'running';
@@ -467,7 +476,7 @@ function Unread({
             </p>
           ) : null}
           <Button variant={a.readerRefused ? 'secondary' : 'primary'} size="sm" onClick={onRead} loading={busy} icon={<BookOpen className="h-3.5 w-3.5" />}>
-            Read the missing parts{cost === undefined ? '' : ` · ${costWords(cost)}`}
+            Read the missing parts{cost === undefined ? '' : ` · ${costWords(cost?.costUsd ?? null, cost?.costHighUsd ?? null)}`}
           </Button>
           <p className="text-[12.5px]">
             Only these posts are asked about, then the answer is written{a.answer ? ' again' : ''} from all findings, whose numbers can change.

@@ -12,12 +12,15 @@ import { answerCost, pricesOf } from './estimate.js';
 import { toWriteWith, write } from './job.js';
 
 /** What writing the answer again costs, by the reconciler's requests for the findings that are sent. */
-export async function rewriteCost(madeFromId: Id): Promise<{ ok: true; costUsd: number | null } | { ok: false }> {
+export async function rewriteCost(
+  madeFromId: Id,
+): Promise<{ ok: true; costUsd: number | null; costHighUsd: number | null } | { ok: false }> {
   const view = analysisView(madeFromId);
   if (!view || !db.getProject(view.projectId)) return { ok: false };
   const { snapshot } = toWriteWith(madeFromId);
   const { reconciler } = await pricesOf({ reconciler: valueOf(snapshot.models.reconciler) });
-  return { ok: true, costUsd: answerCost(snapshot, evidenceOf(madeFromId), view.postsRead, reconciler) };
+  const { low, high } = answerCost(snapshot, evidenceOf(madeFromId), view.postsRead, reconciler);
+  return { ok: true, costUsd: low, costHighUsd: high };
 }
 
 export type StartRewriteResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string; status: number };

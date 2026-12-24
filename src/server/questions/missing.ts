@@ -90,11 +90,14 @@ export function startReadJob(analysisId: Id): StartReadResult {
 }
 
 /** What reading the missing parts and writing the answer anew costs, by the estimate of a question; null when unknown. */
-export async function readingCost(analysisId: Id): Promise<{ ok: true; costUsd: number | null } | { ok: false; error: string; status: number }> {
+export async function readingCost(
+  analysisId: Id,
+): Promise<{ ok: true; costUsd: number | null; costHighUsd: number | null } | { ok: false; error: string; status: number }> {
   const got = missing(analysisId);
   if (!got.ok) return got;
   const { snapshot } = got.missing;
   const prices = await pricesOf({ reader: valueOf(snapshot.models.reader), reconciler: valueOf(snapshot.models.reconciler) });
   const asked = workOf(got.missing).map((w) => w.all.slice(w.from, w.to));
-  return { ok: true, costUsd: estimateOf(snapshot, postsAsked(snapshot, got.view.selectionId), prices, { parts: asked }).costUsd };
+  const { costUsd, costHighUsd } = estimateOf(snapshot, postsAsked(snapshot, got.view.selectionId), prices, { parts: asked });
+  return { ok: true, costUsd, costHighUsd };
 }
