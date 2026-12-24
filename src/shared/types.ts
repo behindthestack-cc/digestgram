@@ -391,7 +391,7 @@ export interface RunSummary {
   digestId: Id | null;
   createdAt: string;
   /** What the run did: walked and wrote a digest, made a selection, wrote a digest, asked a question, tried one or fetched comments. */
-  kind: 'walk' | 'selection' | 'digest' | 'question' | 'trial' | 'comments';
+  kind: 'walk' | 'selection' | 'digest' | 'question' | 'trial' | 'comments' | 'scope_check';
   /** What the run made. */
   collectionId: Id | null;
   selectionId: Id | null;

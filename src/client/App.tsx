@@ -1,4 +1,5 @@
 import React, { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { ScopeCheckPage } from './scopeCheck/ScopeCheckPage';
 import {
   BookOpen,
   Bookmark,
@@ -55,6 +56,7 @@ export type Route =
   | { name: 'selection'; id: string }
   | { name: 'askQuestion'; id: string; from: string | null; after: string | null; question: string }
   | { name: 'analysis'; id: string; finding?: number }
+  | { name: 'scopeCheck'; id: string }
   | { name: 'commentFetch'; id: string }
   | { name: 'comments'; id: string }
   | { name: 'sideBySide'; a: string; b: string }
@@ -91,6 +93,8 @@ function parseHash(hash: string): Route {
       return sub === 'new'
         ? { name: 'newSelection', id, askAgain: more === 'ask-again', step: more === 'looser' || more === 'stricter' ? more : undefined }
         : { name: 'selection', id };
+    case 'scope-check':
+      return id ? { name: 'scopeCheck', id } : { name: 'projects' };
     case 'analysis':
       return id ? { name: 'analysis', id, finding: sub ? Number(sub) : undefined } : { name: 'projects' };
     case 'comments':
@@ -156,7 +160,7 @@ const NAV: NavItem[] = [
     to: 'projects',
     label: 'Projects',
     icon: <FolderKanban className="h-4 w-4 shrink-0" />,
-    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'sideBySide', 'compare', 'commentFetch', 'comments'].includes(r.name),
+    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'scopeCheck', 'sideBySide', 'compare', 'commentFetch', 'comments'].includes(r.name),
   },
   { to: 'new', label: 'New project', icon: <Plus className="h-4 w-4 shrink-0" />, active: (r) => r.name === 'new' },
   {
@@ -532,6 +536,7 @@ export function App() {
                   after={route.after}
                   question={route.question}
                 /> : null}
+              {route.name === 'scopeCheck' ? <ScopeCheckPage key={route.id} id={route.id} /> : null}
               {route.name === 'analysis' ? <AnalysisPage key={route.id} id={route.id} finding={route.finding} /> : null}
               {route.name === 'commentFetch' ? <CommentFetchPage key={route.id} id={route.id} /> : null}
               {route.name === 'comments' ? <CommentsPage key={route.id} id={route.id} /> : null}

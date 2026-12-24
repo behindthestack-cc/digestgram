@@ -1,0 +1,279 @@
+// A scope check (#145): a job, and so a run. It draws a sample of the selected and of the left-out
+// posts, asks Jev the question for the posts about each, and works out the result by code. It is no
+// analysis, changes nothing and holds nothing up.
+
+import { createHash, randomInt } from 'node:crypto';
+import { getConfig } from '../config.js';
+import * as db from '../db.js';
+import { answersOfPair, checkPosts, checkRecord, checksOf, createCheckRun, postsOfSelection, saveAnswers, saveResult, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
+import { decide } from '../llm.js';
+import { buildBatches, failureWords, jevSettings, sentText, type JevInput, type JevSettings } from '../pipeline/jev.js';
+import { runJob } from '../pipeline/runJob.js';
+import type { RunLedger } from '../pipeline/runLedger.js';
+import { openRouterKey } from '../secrets.js';
+import { costOfRequests, roughTokens, type Price } from '../selections/estimate.js';
+import { appVersion } from '../version.js';
+import { mapPool } from '../util.js';
+import { fromFindingsOf } from '../../shared/madeFrom.js';
+import { DEFAULT_LIMITS, type ScopeEstimate, type ScopeGroup } from '../../shared/scopeCheck.js';
+import { MAX_DRAW } from '../../shared/trials.js';
+import { countWords } from '../../shared/words.js';
+import type { Id } from '../../shared/types.js';
+import { drawOrder, drawKey, type SampledGroup } from './draw.js';
+import { groupsOf, type Groups } from './groups.js';
+import { buildCheckRequest, makePostQuestion, parseCheckAnswers, SCOPE_WORDING } from './question.js';
+import type { CheckRequest } from './request.js';
+import { sampleSizes } from './sizes.js';
+import { countsOf, measurementOf } from './view.js';
+
+export const NO_KEY = 'No OpenRouter key is set, so Jev can’t be asked. Add one in Setup.';
+const BY_HAND = 'This selection was chosen from findings, so it left nothing out by Jev that a check could ask about. Make a check of the selection the findings came from.';
+const JEV_OFF = 'Jev is switched off in the config file, so no post can be asked.';
+
+const pairKey = (postQuestion: string, model: string): string => createHash('sha256').update(JSON.stringify([postQuestion, model, SCOPE_WORDING])).digest('hex');
+
+export type Refusal = { ok: false; error: string; status: number };
+const refuse = (error: string, status = 400): Refusal => ({ ok: false, error, status });
+
+/** What of a selection a check can't be made of; null when it can. */
+function unfit(selectionId: Id): Refusal | null {
+  const selection = db.selectionRecord(selectionId);
+  if (!selection) return refuse('Selection not found.', 404);
+  if (selection.status === 'being_made') return refuse('This selection is still being made. Try again when it is done.');
+  if (fromFindingsOf(db.selectionSnapshot(selectionId))) return refuse(BY_HAND);
+  return null;
+}
+
+const blocker = (cfg: JevSettings): string | null => (!cfg.enabled ? JEV_OFF : !openRouterKey() ? NO_KEY : null);
+
+const input = (p: GroupablePost): JevInput => ({ key: String(p.postId), channel: p.channel, text: p.text });
+
+/** What the requests for a sample will cost, from the tokens of its real texts. */
+function costFunction(collectionId: Id, ordered: Record<SampledGroup, GroupablePost[]>, postQuestion: string, cfg: JevSettings, price: Price | null, known: Map<number, number>) {
+  const probe = buildCheckRequest([], postQuestion, cfg);
+  const overhead = roughTokens(JSON.stringify(probe.state));
+  /** Running sums of the tokens, the characters and the posts to ask, for the first n posts of a group. */
+  const sums = (posts: GroupablePost[]) => {
+    const tokens = [0];
+    const chars = [0];
+    const asked = [0];
+    for (const p of posts) {
+      const ask = !known.has(p.postId);
+      const one = buildCheckRequest([input(p)], postQuestion, cfg);
+      tokens.push(tokens.at(-1)! + (ask ? roughTokens(JSON.stringify(one.state.posts) + JSON.stringify(one.questions)) : 0));
+      chars.push(chars.at(-1)! + (ask ? sentText(p.text, cfg.maxCharsPerPost).length : 0));
+      asked.push(asked.at(-1)! + (ask ? 1 : 0));
+    }
+    return { tokens, chars, asked };
+  };
+  let cache: Record<SampledGroup, ReturnType<typeof sums>> | null = null;
+  const requests = (a: number, b: number) => {
+    cache ??= { selected: sums(ordered.selected), left_out: sums(ordered.left_out) };
+    const posts = cache.selected.asked[a]! + cache.left_out.asked[b]!;
+    const chars = cache.selected.chars[a]! + cache.left_out.chars[b]!;
+    const count = posts === 0 ? 0 : Math.max(Math.ceil(posts / cfg.maxPostsPerRequest), Math.ceil(chars / cfg.maxCharsPerRequest));
+    return { posts, count, tokens: cache.selected.tokens[a]! + cache.left_out.tokens[b]! + overhead * count };
+  };
+  return {
+    requests,
+    cost: (a: number, b: number): number | null => {
+      if (!price) return null;
+      const r = requests(a, b);
+      return costOfRequests(collectionId, r.tokens, r.posts, price);
+    },
+  };
+}
+
+interface Planned {
+  collectionId: Id;
+  projectId: Id;
+  columns: CheckRequest['columns'];
+  madeQuestion: string;
+  postQuestion: string;
+  key: string;
+  cfg: JevSettings;
+  groups: Groups;
+  seed: number;
+  ordered: Record<SampledGroup, GroupablePost[]>;
+  sizes: { selected: number; leftOut: number; smaller: boolean };
+  known: Map<number, number>;
+  requests: ReturnType<typeof costFunction>;
+}
+
+/** Everything a start and an estimate share. `seed` is that of the request or of the last check of the pair. */
+function plan(selectionId: Id, request: CheckRequest, price: Price | null): Planned {
+  const selection = db.selectionRecord(selectionId)!;
+  const cfg = jevSettings(getConfig());
+  const madeQuestion = makePostQuestion(request.question, request.columns);
+  const postQuestion = request.postQuestion ?? madeQuestion;
+  const key = pairKey(postQuestion, cfg.model);
+  const groups = groupsOf(postsOfSelection(selectionId));
+  const seed = request.seed ?? checksOf(selectionId, key)[0]?.seed ?? randomInt(1, MAX_DRAW);
+  const ordered = { selected: drawOrder(groups.selected, seed, 'selected'), left_out: drawOrder(groups.leftOut, seed, 'left_out') };
+  const known = answersOfPair(selectionId, key);
+  const requests = costFunction(selection.collectionId, ordered, postQuestion, cfg, price, known);
+  const auto = sampleSizes(groups.selected.length, groups.leftOut.length, requests.cost);
+  const sizes = {
+    selected: Math.min(groups.selected.length, request.selected ?? auto.selected),
+    leftOut: Math.min(groups.leftOut.length, request.leftOut ?? auto.leftOut),
+    smaller: request.selected === undefined && request.leftOut === undefined && auto.smaller,
+  };
+  return { collectionId: selection.collectionId, projectId: selection.projectId, columns: request.columns, madeQuestion, postQuestion, key, cfg, groups, seed, ordered, sizes, known, requests };
+}
+
+/** A check that is there and answers the request: a running one, or a finished one that is large enough. */
+function there(selectionId: Id, key: string, request: CheckRequest): CheckRecord | null {
+  const checks = checksOf(selectionId, key);
+  const running = checks.find((c) => c.status === 'running');
+  if (running) return running;
+  return (
+    checks.find(
+      (c) =>
+        c.status === 'done' &&
+        measurementOf(c).state === 'measured' &&
+        (request.seed === undefined || request.seed === c.seed) &&
+        (request.selected === undefined || Math.min(request.selected, c.groups.selected) <= c.selectedSize) &&
+        (request.leftOut === undefined || Math.min(request.leftOut, c.groups.leftOut) <= c.leftOutSize),
+    ) ?? null
+  );
+}
+
+export type StartResult = { ok: true; runId: Id; checkId: Id; existing: boolean } | Refusal;
+
+export function startScopeCheck(selectionId: Id, request: CheckRequest, price: Price | null): StartResult {
+  const bad = unfit(selectionId);
+  if (bad) return bad;
+  const cfg = jevSettings(getConfig());
+  const postQuestion = request.postQuestion ?? makePostQuestion(request.question, request.columns);
+  const found = there(selectionId, pairKey(postQuestion, cfg.model), request);
+  if (found) return { ok: true, runId: found.runId, checkId: found.id, existing: true };
+  const blocked = blocker(cfg);
+  if (blocked) return refuse(blocked);
+
+  const p = plan(selectionId, request, price);
+  const posts = (['selected', 'left_out'] as const).flatMap((group) =>
+    p.ordered[group].slice(0, group === 'selected' ? p.sizes.selected : p.sizes.leftOut).map((post, place) => ({
+      postId: post.postId,
+      stratum: group as ScopeGroup,
+      place,
+      probability: p.known.get(post.postId) ?? null,
+    })),
+  );
+  const asked = p.requests.requests(p.sizes.selected, p.sizes.leftOut);
+  const stats = db.emptyStats();
+  stats.appVersion = appVersion();
+  stats.models = { planner: '', filter: '', writer: '', jev: cfg.model };
+  stats.funnel.postsFetched = p.groups.selected.length + p.groups.leftOut.length + p.groups.notSampled.total;
+  stats.estimate = { posts: asked.posts, requests: asked.count, reused: posts.length - asked.posts, costUsd: p.requests.cost(p.sizes.selected, p.sizes.leftOut) };
+  const { runId, checkId } = createCheckRun({
+    projectId: p.projectId,
+    collectionId: p.collectionId,
+    selectionId,
+    stats,
+    check: {
+      question: request.question,
+      columns: request.columns,
+      madeQuestion: p.madeQuestion,
+      postQuestion: p.postQuestion,
+      pairKey: p.key,
+      seed: p.seed,
+      selectedSize: p.sizes.selected,
+      leftOutSize: p.sizes.leftOut,
+      smaller: p.sizes.smaller,
+      model: cfg.model,
+      wording: SCOPE_WORDING,
+      limits: DEFAULT_LIMITS,
+      groups: { selected: p.groups.selected.length, leftOut: p.groups.leftOut.length, notSampled: p.groups.notSampled },
+    },
+    posts,
+  });
+  runJob(runId, (ledger) => ask(ledger, checkId, p));
+  return { ok: true, runId, checkId, existing: false };
+}
+
+export function estimateScopeCheck(selectionId: Id, request: CheckRequest, price: Price | null): { ok: true; estimate: ScopeEstimate } | Refusal {
+  const bad = unfit(selectionId);
+  if (bad) return bad;
+  const p = plan(selectionId, request, price);
+  const asked = p.requests.requests(p.sizes.selected, p.sizes.leftOut);
+  return {
+    ok: true,
+    estimate: {
+      postQuestion: p.madeQuestion,
+      selected: p.sizes.selected,
+      leftOut: p.sizes.leftOut,
+      posts: p.sizes.selected + p.sizes.leftOut,
+      reused: p.sizes.selected + p.sizes.leftOut - asked.posts,
+      requests: asked.count,
+      costUsd: asked.count === 0 ? 0 : p.requests.cost(p.sizes.selected, p.sizes.leftOut),
+      smaller: p.sizes.smaller,
+      blocked: blocker(p.cfg),
+    },
+  };
+}
+
+/** The dollars the posts of a larger sample that aren't answered yet would cost. */
+export function costOfLarger(check: CheckRecord, size: { selected: number; leftOut: number }, price: Price | null): number | null {
+  const p = plan(check.selectionId, { question: check.question, columns: check.columns, postQuestion: check.postQuestion, seed: check.seed, ...size }, price);
+  return p.requests.cost(p.sizes.selected, p.sizes.leftOut);
+}
+
+/** The finding of a selection's check for a question: the newest that asked this, or the newest of all. */
+export function findCheck(selectionId: Id, request: CheckRequest): { ok: true; check: CheckRecord | null; matches: boolean } | Refusal {
+  if (!db.selectionRecord(selectionId)) return refuse('Selection not found.', 404);
+  const made = makePostQuestion(request.question, request.columns);
+  const all = checksOf(selectionId);
+  const own = all.find((c) => (request.postQuestion ? c.postQuestion === request.postQuestion : c.postQuestion === made || c.madeQuestion === made));
+  return { ok: true, check: own ?? all[0] ?? null, matches: own !== undefined };
+}
+
+async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
+  ledger.phase('jev');
+  const byPost = new Map([...p.groups.selected, ...p.groups.leftOut].map((post) => [post.postId, post]));
+  // In the order of the draw, so that a request that fails takes away a random part.
+  const open = checkPosts(checkId)
+    .filter((row) => row.probability === null)
+    .map((row) => ({ post: byPost.get(row.postId)!, key: drawKey(p.seed, row.stratum as SampledGroup, byPost.get(row.postId)!) }))
+    .sort((a, b) => (a.key < b.key ? -1 : 1))
+    .map(({ post }) => input(post));
+  const batches = buildBatches(open, p.cfg);
+  ledger.event('log', 'info', `Asking Jev about ${countWords(open.length, 'post')} in ${countWords(batches.length, 'request')}.`);
+  let calls = 0;
+  let failures = 0;
+  let why = '';
+  await mapPool(batches, Math.max(1, getConfig().llm.maxConcurrency), async (batch, i) => {
+    if (ledger.cancelRequested()) return;
+    const req = buildCheckRequest(batch, p.postQuestion, p.cfg);
+    let res: Awaited<ReturnType<typeof decide>>;
+    try {
+      res = await decide({ model: p.cfg.model, state: req.state, questions: req.questions });
+    } catch (err) {
+      failures++;
+      why = failureWords(err);
+      saveAnswers(checkId, batch.map((b) => ({ postId: Number(b.key), probability: null, failure: 'jev_error' })));
+      ledger.event('jev', 'warn', `Jev batch ${i + 1}/${batches.length} failed: ${why}.`);
+      ledger.checkpoint();
+      return;
+    }
+    calls++;
+    ledger.chargeJev(1, res.usage);
+    saveAnswers(
+      checkId,
+      [...parseCheckAnswers(res.answers, req.keys)].map(([key, probability]) => ({
+        postId: Number(key),
+        probability,
+        failure: probability === null ? 'jev_refusal' : null,
+      })),
+    );
+    ledger.event('jev', 'info', `Jev batch ${i + 1}/${batches.length}: ${batch.length} posts answered`);
+    ledger.checkpoint();
+  });
+  if (ledger.cancelRequested()) return ledger.cancelled();
+  if (calls === 0 && failures > 0) {
+    return ledger.fail(`Jev couldn’t be asked: every request failed, because ${why}. Check the key and the credit in Setup.`);
+  }
+  const check = checkRecord(checkId);
+  if (!check) return ledger.fail('The selection was deleted while it was checked.');
+  saveResult(checkId, measurementOf({ ...check, result: null }, countsOf(check)));
+  ledger.done(null);
+}

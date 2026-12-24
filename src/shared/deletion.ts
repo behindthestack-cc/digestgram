@@ -37,6 +37,8 @@ export interface DeletionList {
   onlyChosenStay?: true;
   /** How many trials of questions go with the selections; absent when there are none. */
   trials?: number;
+  /** How many scope checks go with them; absent when there are none. */
+  scopeChecks?: number;
   /** How many selections of the same collection stay when a selection goes; 0 for a collection. */
   otherSelections: number;
   /** How many posts go; 0 for a selection, whose posts stay in its collection. */
@@ -58,6 +60,7 @@ const JOBS: Record<UsingJob['kind'], string> = {
   question: 'A question about its posts',
   comments: 'A job that fetches or judges comments',
   trial: 'A trial of a question',
+  scope_check: 'A scope check',
 };
 
 /** Why nothing is deleted while this job runs, and what to do. */

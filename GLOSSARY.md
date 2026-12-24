@@ -76,6 +76,22 @@ _Avoid_: project settings (those can change afterwards), backup
 One prompt run on one selection, with its result. A selection can have many analyses. One that isn't the digest is a **question** on the pages.
 _Avoid_: query, report
 
+**Scope check**:
+A measurement of whether a question fits a selection, made before the analysis: random samples of the selected and the left-out posts are asked the question for the posts, and code estimates how many matching posts each group has, with a range. It changes nothing and holds nothing up.
+_Avoid_: coverage check (coverage is the brief's list of topics)
+
+**Question for the posts**:
+The one yes-or-no sentence a scope check asks about each post, made from the analysis's question and what its columns ask for. The user can change it.
+_Avoid_: selection criteria (those filter a selection)
+
+**Left out**:
+Said of a post that passed the prefilter and that the selection didn't keep, also one that Jev gave no answer for. Posts the prefilter dropped, near-duplicates and posts without text are not sampled instead.
+_Avoid_: rejected, dropped (that is the prefilter's)
+
+**Matching**:
+Said of a post that helps to answer the question of a scope check: Jev's probability is at least one half.
+_Avoid_: relevant (that is said of a post and the selection criteria)
+
 **Digest**:
 A kind of analysis that sums up a selection as a readable document with its sources. It is one kind among several, not the purpose of a project.
 _Avoid_: report, summary

@@ -8,6 +8,8 @@ manual steps.
 
 ## [Unreleased]
 
+- A **scope check** on the form of a question: before you ask, Jev is asked about random samples of the selected and the left-out posts, and the app says how many posts that matter the selection has and how many it left out (#145, spec #68).
+
 ## [0.6.0] - 2026-12-24
 
 Spec: [#67](https://github.com/behindthestack-cc/digestgram/issues/67), ask any question of the posts.

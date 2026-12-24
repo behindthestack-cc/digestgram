@@ -145,6 +145,8 @@ function RunRow({ run: r }: { run: RunSummary }) {
               {r.kind === 'trial' ? 'Trial of a question' : 'Question about a selection'}
               {r.stats.reading ? `: ${formatNumber(r.stats.reading.postsRead)} of ${countWords(r.stats.reading.posts, 'post')} read` : ''}
             </>
+          ) : r.kind === 'scope_check' ? (
+            'Scope check of a question'
           ) : r.kind === 'comments' ? (
             <>
               Comments under a selection

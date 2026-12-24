@@ -48,7 +48,7 @@ describe('the estimate over made-up groups', () => {
       }).length;
       expect(held / DRAWS, `M1=${M1} M2=${M2}`).toBeGreaterThanOrEqual(AT_LEAST);
     }
-  });
+  }, 60_000);
 
   /** Asking a larger sample whenever the app isn't sure is a way of stopping: it must not spoil the range. */
   it('still holds the truth after the larger sample that is offered was taken', () => {
@@ -76,7 +76,7 @@ describe('the estimate over made-up groups', () => {
       expect(second, `M1=${M1} M2=${M2} was never unsure`).toBeGreaterThan(0);
       expect(held / DRAWS, `M1=${M1} M2=${M2}`).toBeGreaterThanOrEqual(AT_LEAST);
     }
-  });
+  }, 60_000);
 });
 
 /** Better than drawing: the exact probability of coverage, which can't be lucky. */

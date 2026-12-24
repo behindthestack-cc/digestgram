@@ -1,0 +1,405 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import type { ScopeCheckView, ScopeEstimate, ScopePostPage } from '../src/shared/scopeCheck.js';
+
+/**
+ * The scope check (#145). The main seam is the HTTP API with a fake model gateway: a made-up
+ * collection in which it is known which posts match, and a Jev that answers from that knowledge.
+ */
+
+fs.writeFileSync(
+  process.env.CONFIG_PATH!,
+  patchedConfig([
+    ["readerModel: ''", 'readerModel: test/reader'],
+    ["reconcilerModel: ''", 'reconcilerModel: test/reconciler'],
+  ]),
+);
+
+let db: Pipeline['db'];
+let startRun: Pipeline['startRun'];
+let llm: Pipeline['llm'];
+let app: FastifyInstance;
+let secrets: typeof import('../src/server/secrets.js');
+
+type Ask = { model: string; state: { post_question?: string; posts: { id: string; text: string }[] }; questions: Record<string, { type: string; criteria: unknown }> };
+let asks: Ask[] = [];
+/** A request whose posts hold this is refused by the endpoint. */
+let breaks: ((ask: Ask) => boolean) | null = null;
+let holds: Promise<void> | null = null;
+
+const WORDS = 'harbour wall winter fisherman pier storm repair council boat tide ferry market bridge quay dredger lamp rope net crane'.split(' ');
+const words = (n: number) => Array.from({ length: 25 }, (_, i) => WORDS[createHash('sha256').update(`${n}.${i}`).digest()[0]! % WORDS.length]).join(' ');
+
+/**
+ * The posts of one world: `kept` posts the walk keeps and `dropped` it drops, of which `matching` and
+ * `missed` hold what the question asks for.
+ */
+interface Mix {
+  kept: number;
+  matching: number;
+  dropped: number;
+  missed: number;
+}
+
+let worlds = 0;
+function world(mix: Mix): World {
+  const seed = ++worlds;
+  const posts = Array.from({ length: mix.kept + mix.dropped }, (_, i) => {
+    const kept = i < mix.kept;
+    const match = kept ? i < mix.matching : i - mix.kept < mix.missed;
+    return { text: `${kept ? '' : '[rel=0.05] '}${match ? '[match] ' : ''}Statement ${seed}-${i}: ${words(seed * 1000 + i)}.`, views: 1000 };
+  });
+  return { channels: { alpha: channel(`${seed}`, 'alpha', 'Alpha') }, similar: { alpha: [] }, posts: { alpha: posts } };
+}
+
+beforeAll(async () => {
+  ({ db, llm, startRun } = await loadPipeline());
+  app = (await import('../src/server/api.js')).buildApp();
+  secrets = await import('../src/server/secrets.js');
+  secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  vi.spyOn(llm, 'listModels').mockResolvedValue({
+    chat: ['test/reader', 'test/reconciler'].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.1, completionPrice: 0.4, description: '' })),
+    decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: 0.02, completionPrice: 0, description: '' }],
+  });
+  const walking = vi.mocked(llm.decide).getMockImplementation()!;
+  vi.mocked(llm.decide).mockImplementation(async (opts: any) => {
+    if (!Object.keys(opts.questions).some((k) => k.startsWith('help_'))) return walking(opts);
+    asks.push(opts);
+    await holds;
+    if (breaks?.(opts)) throw new Error('refused on purpose');
+    const answers = Object.fromEntries(
+      (opts as Ask).state.posts.map((p) => [`help_${p.id}`, p.text.includes('[refused]') ? { type: 'refusal' } : { type: 'noul', noul: p.text.includes('[match]') ? 0.9 : 0.1 }]),
+    );
+    return { answers, model: 'typesafe/jev-1.14', usage: { inputTokens: 400, outputTokens: 10, costUsd: 0.0001 } };
+  });
+});
+
+beforeEach(() => {
+  asks = [];
+  breaks = null;
+  holds = null;
+});
+
+const call = async <T>(method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) => {
+  const res = await app.inject({ method, url, payload });
+  return { status: res.statusCode, body: res.json() as T & { error?: string } };
+};
+
+let projects = 0;
+async function walked(mix: Mix) {
+  setWorld(world(mix));
+  const seed = db.createProject({
+    name: `Harbour ${++projects}`,
+    brief: { description: 'd', answers: [], keywords: [], topicStatement: 'harbour life', coverage: ['walls'], sections: ['What happened'], sourceNote: '', filterRules: [] },
+    seeds: [{ tgId: `${worlds}`, username: 'alpha', title: 'Alpha', participants: 50_000 }],
+    settings: { depth: 1, lookbackHours: 720, postsPerChannel: 2000, maxChannelsTotal: 5, maxSimilarPerChannel: 5, language: 'en' },
+  });
+  const run = await waitForRun(db, (await startRun(seed.id)).runId, 60_000);
+  expect(run.status, run.error ?? '').toBe('done');
+  return { selectionId: run.selectionId!, projectId: seed.id };
+}
+
+const QUESTION = { question: 'Who speaks about the wall?', columns: [{ name: 'Who', description: 'Who speaks', type: 'text', values: [] }] };
+
+const view = async (checkId: string) => {
+  const res = await call<{ check: ScopeCheckView }>('GET', `/api/scope-checks/${checkId}`);
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return res.body.check;
+};
+
+async function start(selectionId: string, body: object = {}) {
+  return call<{ runId: string; checkId: string }>('POST', `/api/selections/${selectionId}/scope-checks`, { ...QUESTION, ...body });
+}
+
+async function checked(selectionId: string, body: object = {}) {
+  const res = await start(selectionId, body);
+  expect(res.status, JSON.stringify(res.body)).toBe(202);
+  const run = await waitForRun(db, res.body.runId);
+  return { ...res.body, run, check: await view(res.body.checkId) };
+}
+
+describe('a scope check', () => {
+  let selectionId: string;
+  let projectId: string;
+  beforeAll(async () => {
+    ({ selectionId, projectId } = await walked({ kept: 30, matching: 26, dropped: 40, missed: 2 }));
+  });
+
+  it('asks one yes-or-no question about every post of small groups and says that the question fits', async () => {
+    const { run, check } = await checked(selectionId);
+    expect(run).toMatchObject({ status: 'done', kind: 'scope_check', selectionId });
+    expect(run.stats.cost.totalUsd).toBeGreaterThan(0);
+    expect(run.stats.cost.jevCalls).toBe(asks.length);
+    expect(check).toMatchObject({
+      status: 'done',
+      error: null,
+      costUsd: run.stats.cost.totalUsd,
+      postQuestion: 'Would this post help to answer the question “Who speaks about the wall?”? The answer should also note: Who speaks.',
+      ownQuestion: false,
+      asked: 70,
+      answered: 70,
+      smaller: false,
+      notSampled: { total: 0, nearDuplicates: 0, noText: 0, other: 0 },
+      measurement: {
+        state: 'measured',
+        results: ['fits'],
+        selected: { posts: 30, asked: 30, answered: 30, matching: 26, point: 26, low: 26, high: 26 },
+        leftOut: { posts: 40, asked: 40, answered: 40, matching: 2, point: 2, low: 2, high: 2 },
+        share: { low: 26 / 28, high: 26 / 28, point: 26 / 28 },
+      },
+      larger: null,
+    });
+    for (const ask of asks) {
+      expect(ask.state.post_question).toBe(check.postQuestion);
+      expect(Object.keys(ask.questions).every((k) => /^help_p\d+$/.test(k))).toBe(true);
+      expect(Object.keys(ask.questions)).toHaveLength(ask.state.posts.length);
+      expect(Object.values(ask.questions)[0]!.type).toBe('noul');
+    }
+    // It changes nothing and is no analysis.
+    expect((await call<{ analyses: unknown[] }>('GET', `/api/selections/${selectionId}/analyses`)).body.analyses).toEqual([]);
+  });
+
+  it('is given back without a request when asked again, also after a column was renamed', async () => {
+    const again = await start(selectionId);
+    expect(again.status).toBe(200);
+    const renamed = await start(selectionId, { columns: [{ ...QUESTION.columns[0], name: 'Speaker' }] });
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.checkId).toBe(again.body.checkId);
+    expect(asks).toEqual([]);
+  });
+
+  it('asks again for a question for the posts of the user’s own, and finds the check of each', async () => {
+    const own = 'Would this post help to answer who is angry about the wall?';
+    const { check } = await checked(selectionId, { postQuestion: own });
+    expect(check).toMatchObject({ postQuestion: own, ownQuestion: true });
+    const find = (body: object) => call<{ check: ScopeCheckView; matches: boolean }>('POST', `/api/selections/${selectionId}/scope-checks/find`, body);
+    expect((await find({ ...QUESTION, postQuestion: own })).body).toMatchObject({ matches: true, check: { id: check.id } });
+    const plain = (await find(QUESTION)).body;
+    expect(plain.matches).toBe(true);
+    const earlier = (await find({ question: 'Something else?', columns: [] })).body;
+    expect(earlier.matches).toBe(false);
+    expect(earlier.check).not.toBeNull();
+  });
+
+  it('serves the asked posts, the most probable first, filtered by group and by match', async () => {
+    const found = (await call<{ check: ScopeCheckView }>('POST', `/api/selections/${selectionId}/scope-checks/find`, QUESTION)).body.check;
+    const page = async (query: string) => (await call<ScopePostPage>('GET', `/api/scope-checks/${found.id}/posts${query}`)).body;
+    const all = await page('');
+    expect(all.total).toBe(70);
+    expect(all.posts).toHaveLength(50);
+    expect(all.posts[0]).toMatchObject({ probability: 0.9, matches: true, channel: 'Alpha', url: expect.stringContaining('t.me'), date: expect.any(Number), text: expect.stringContaining('[match]') });
+    expect((await page('?group=left_out&match=yes')).total).toBe(2);
+    expect((await page('?group=selected&match=no')).total).toBe(4);
+    expect((await page('?page=2')).posts).toHaveLength(20);
+  });
+
+  it('keeps its run in the lists, with what it cost, and the selection is not one it made', async () => {
+    const runs = (await call<{ runs: { kind: string; selectionId: string }[] }>('GET', `/api/runs?projectId=${projectId}`)).body.runs;
+    expect(runs.filter((r) => r.kind === 'scope_check')).toHaveLength(2);
+    const goes = (await call<{ list: { selections: { runId: string }[] } }>('GET', `/api/selections/${selectionId}/deletion`)).body.list;
+    expect(runs.map((r) => r.kind)).toContain('walk');
+    expect(db.getRun(goes.selections[0]!.runId)!.kind).toBe('walk');
+  });
+});
+
+describe('the four results and the one that isn’t sure', () => {
+  it.each([
+    ['may miss some', { kept: 30, matching: 20, dropped: 30, missed: 10 }, ['may_miss']],
+    ['made for something else', { kept: 30, matching: 5, dropped: 40, missed: 30 }, ['other']],
+    ['too little in the collection', { kept: 30, matching: 3, dropped: 30, missed: 4 }, ['too_little']],
+  ] as const)('says %s when every post was asked', async (_, mix, results) => {
+    const { selectionId } = await walked(mix);
+    expect((await checked(selectionId)).check.measurement.results).toEqual(results);
+  });
+
+  it('does not know when the range crosses a border, offers a larger sample and takes over the answers', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 200, missed: 8 });
+    const small = await checked(selectionId, { selected: 40, leftOut: 30, seed: 7 });
+    expect(small.check.measurement.results.length).toBeGreaterThan(1);
+    expect(small.check.larger).toMatchObject({ leftOut: expect.any(Number), costUsd: expect.any(Number) });
+    expect(small.check.larger!.leftOut).toBeGreaterThan(30);
+    asks = [];
+    const larger = await checked(selectionId, { selected: 40, leftOut: 200 });
+    expect(larger.check.seed).toBe(7);
+    expect(asks.flatMap((a) => a.state.posts)).toHaveLength(170);
+    expect(larger.run.stats.estimate).toMatchObject({ posts: 170, reused: 70 });
+    expect(larger.check.measurement.results).toEqual(['may_miss']);
+    // The finished smaller one didn't change.
+    expect((await view(small.checkId)).measurement).toEqual(small.check.measurement);
+    // The same small sizes are now answered by the larger one.
+    asks = [];
+    expect((await start(selectionId, { leftOut: 30 })).status).toBe(200);
+    expect(asks).toEqual([]);
+  });
+
+  it('draws the same posts again for a seed', async () => {
+    const { selectionId } = await walked({ kept: 30, matching: 10, dropped: 100, missed: 5 });
+    await checked(selectionId, { selected: 5, leftOut: 20, seed: 11 });
+    const first = asks.flatMap((a) => a.state.posts.map((p) => p.text)).sort();
+    asks = [];
+    await checked(selectionId, { selected: 5, leftOut: 20, seed: 11, postQuestion: 'Would this post help to answer anything?' });
+    expect(asks.flatMap((a) => a.state.posts.map((p) => p.text)).sort()).toEqual(first);
+    expect(first).toHaveLength(25);
+  });
+});
+
+describe('when requests fail', () => {
+  it('makes the sample smaller and the range knows it', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 100, missed: 10 });
+    let requests = 0;
+    breaks = () => ++requests === 1;
+    const { run, check } = await checked(selectionId, { seed: 3 });
+    expect(run.status).toBe('done');
+    const m = check.measurement;
+    expect(m.state).toBe('measured');
+    expect(m.selected.answered + m.leftOut.answered).toBeLessThan(140);
+    expect(m.leftOut.high + m.selected.high - m.leftOut.low - m.selected.low).toBeGreaterThan(0);
+  });
+
+  it('says not measured when too many fail, and asks only the failed ones again', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 100, missed: 10 });
+    let requests = 0;
+    breaks = () => ++requests > 1;
+    const bad = await checked(selectionId, { seed: 3 });
+    expect(bad.check.measurement).toMatchObject({ state: 'not_measured', results: [] });
+    const answered = bad.check.answered;
+    breaks = null;
+    asks = [];
+    const good = await checked(selectionId);
+    expect(asks.flatMap((a) => a.state.posts)).toHaveLength(140 - answered);
+    expect(good.check.measurement.state).toBe('measured');
+  });
+
+  it('is a failed check when no request got an answer', async () => {
+    const { selectionId } = await walked({ kept: 10, matching: 5, dropped: 10, missed: 1 });
+    breaks = () => true;
+    const res = await start(selectionId);
+    const run = await waitForRun(db, res.body.runId);
+    expect(run.status).toBe('failed');
+    expect(await view(res.body.checkId)).toMatchObject({ status: 'failed', error: expect.stringContaining('every request failed') });
+    breaks = null;
+    asks = [];
+    expect((await start(selectionId)).status).toBe(202);
+  });
+
+  it('takes a post that Jev refused as one without an answer', async () => {
+    const { selectionId } = await walked({ kept: 10, matching: 5, dropped: 10, missed: 1 });
+    vi.mocked(llm.decide).mockImplementationOnce(async (opts: any) => ({
+      answers: Object.fromEntries(opts.state.posts.map((p: { id: string }, i: number) => [`help_${p.id}`, i === 0 ? { type: 'refusal' } : { type: 'noul', noul: 0.1 }])),
+      model: 'typesafe/jev-1.14',
+      usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 },
+    }));
+    const { check } = await checked(selectionId);
+    expect(check.asked - check.answered).toBe(1);
+  });
+});
+
+describe('the check never holds the analysis up', () => {
+  const ask = (selectionId: string) => call<{ runId: string }>('POST', `/api/selections/${selectionId}/analyses`, { question: 'Who speaks about the wall?', columns: [] });
+
+  it.each(['running', 'failed', 'cancelled', 'bad result'])('starts the analysis with a %s check', async (state) => {
+    const { selectionId } = await walked({ kept: 10, matching: 1, dropped: 40, missed: 30 });
+    let free = () => {};
+    if (state === 'running' || state === 'cancelled') holds = new Promise<void>((resolve) => (free = resolve));
+    if (state === 'failed') breaks = () => true;
+    const started = await start(selectionId);
+    expect(started.status).toBe(202);
+    if (state === 'cancelled') {
+      await call('POST', `/api/runs/${started.body.runId}/cancel`);
+      free();
+    }
+    if (state !== 'running') await waitForRun(db, started.body.runId);
+    const status = (await view(started.body.checkId)).status;
+    expect(status).toBe(state === 'bad result' ? 'done' : state);
+    const analysis = await ask(selectionId);
+    expect(analysis.status, JSON.stringify(analysis.body)).toBe(202);
+    free();
+    await waitForRun(db, started.body.runId);
+    await waitForRun(db, analysis.body.runId);
+  });
+});
+
+describe('starting', () => {
+  it('gives one check for two starts at once', async () => {
+    const { selectionId } = await walked({ kept: 10, matching: 5, dropped: 10, missed: 1 });
+    let free = () => {};
+    holds = new Promise<void>((resolve) => (free = resolve));
+    const [a, b] = await Promise.all([start(selectionId), start(selectionId)]);
+    expect([a.status, b.status].sort()).toEqual([200, 202]);
+    expect(a.body.checkId).toBe(b.body.checkId);
+    free();
+    await waitForRun(db, a.body.runId);
+    expect(db.listRuns().filter((r) => r.kind === 'scope_check' && r.selectionId === selectionId)).toHaveLength(1);
+  });
+
+  it('shows the estimate with its cost before the start', async () => {
+    const { selectionId } = await walked({ kept: 10, matching: 5, dropped: 20, missed: 1 });
+    const res = await call<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, QUESTION);
+    expect(res.body.estimate).toMatchObject({ selected: 10, leftOut: 20, posts: 30, reused: 0, blocked: null, smaller: false });
+    expect(res.body.estimate.costUsd).toBeGreaterThan(0);
+    expect(asks).toEqual([]);
+  });
+
+  it('refuses with a sentence', async () => {
+    const { selectionId } = await walked({ kept: 10, matching: 5, dropped: 10, missed: 1 });
+    expect(await start(selectionId, { question: '  ' })).toMatchObject({ status: 400, body: { error: expect.stringContaining('question') } });
+    expect(await start('sel_nothing')).toMatchObject({ status: 404 });
+    expect(await start(selectionId, { leftOut: 1.5 })).toMatchObject({ status: 400 });
+    secrets.setSecret('llm.apiKey', null);
+    expect(await start(selectionId)).toMatchObject({ status: 400, body: { error: expect.stringContaining('OpenRouter key') } });
+    secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+    db.getDb().prepare("UPDATE selections SET status = 'being_made' WHERE id = ?").run(selectionId);
+    expect(await start(selectionId)).toMatchObject({ status: 400, body: { error: expect.stringContaining('being made') } });
+    expect(asks).toEqual([]);
+  });
+
+  it('refuses a selection chosen from findings and says why', async () => {
+    const { selectionId } = await walked({ kept: 10, matching: 5, dropped: 10, missed: 1 });
+    const row = db.getDb().prepare('SELECT snapshot FROM selections WHERE id = ?').get(selectionId) as { snapshot: string };
+    const snapshot = JSON.parse(row.snapshot);
+    snapshot.version = 3;
+    snapshot.startedFrom = { origin: 'recorded', recorded: { selectionId: 'sel_x', analysisId: 'ana_x', question: 'q', chosen: 'marked', filter: '', filterWords: '', findings: 1, posts: 1, withoutPost: 0, excludedLeftOut: 0 } };
+    db.getDb().prepare('UPDATE selections SET snapshot = ? WHERE id = ?').run(JSON.stringify(snapshot), selectionId);
+    expect(await start(selectionId)).toMatchObject({ status: 400, body: { error: expect.stringContaining('chosen from findings') } });
+  });
+
+  it('works for a selection that left nothing out, and names what is not sampled', async () => {
+    const { selectionId } = await walked({ kept: 30, matching: 26, dropped: 0, missed: 0 });
+    const { check } = await checked(selectionId);
+    expect(check.measurement).toMatchObject({ results: ['fits'], leftOut: { posts: 0, asked: 0 } });
+  });
+});
+
+describe('deletion and a stopped server', () => {
+  it('goes with its selection, and a running one keeps it from being deleted', async () => {
+    const { selectionId } = await walked({ kept: 10, matching: 5, dropped: 10, missed: 1 });
+    let free = () => {};
+    holds = new Promise<void>((resolve) => (free = resolve));
+    const started = await start(selectionId);
+    const listed = async () => (await call<{ inUse: unknown; token: string; list: { scopeChecks?: number } }>('GET', `/api/selections/${selectionId}/deletion`)).body;
+    expect((await listed()).inUse).toMatchObject({ runId: started.body.runId, kind: 'scope_check' });
+    free();
+    await waitForRun(db, started.body.runId);
+    const now = await listed();
+    expect(now).toMatchObject({ inUse: null, list: { scopeChecks: 1 } });
+    expect((await call('DELETE', `/api/selections/${selectionId}`, { token: now.token })).status).toBe(200);
+    expect((await call('GET', `/api/scope-checks/${started.body.checkId}`)).status).toBe(404);
+    const count = (table: string) => (db.getDb().prepare(`SELECT count(*) AS n FROM ${table} WHERE ${table === 'scope_checks' ? 'id' : 'check_id'} = ?`).get(started.body.checkId) as { n: number }).n;
+    expect([count('scope_checks'), count('scope_check_posts')]).toEqual([0, 0]);
+  });
+
+  it('is failed when the server stopped during it', async () => {
+    const { selectionId } = await walked({ kept: 10, matching: 5, dropped: 10, missed: 1 });
+    let free = () => {};
+    holds = new Promise<void>((resolve) => (free = resolve));
+    const started = await start(selectionId);
+    (await import('../src/server/pipeline/runLedger.js')).failInterruptedRuns();
+    expect(await view(started.body.checkId)).toMatchObject({ status: 'failed', error: 'The server stopped during this run.' });
+    free();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect((await view(started.body.checkId)).answered).toBe(0);
+  });
+});

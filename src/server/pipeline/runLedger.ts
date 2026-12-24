@@ -82,6 +82,8 @@ const END_EVENT: Record<
           ? `${stats.reading!.postsRead} of ${stats.reading!.posts} posts read, ${stats.reading!.findings} findings`
           : kind === 'comments'
           ? commentsDone(stats)
+          : kind === 'scope_check'
+          ? 'The scope check is done'
           : `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
   },
   failed: { type: 'error', level: 'error', message: (_stats, error) => error ?? 'Run failed' },

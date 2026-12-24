@@ -32,6 +32,7 @@ import {
 } from './draft';
 import { costLabel, EstimateStart, type EstimateShown } from './EstimateStart';
 import { TrialSection } from './Trial';
+import { ScopeCheckSection } from '../scopeCheck/ScopeCheckSection';
 import { WhichPosts } from './WhichPosts';
 import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
 import { PromptChoice } from './PromptChoice';
@@ -298,7 +299,7 @@ export function QuestionForm({
           ))}
         </Select>
       </Field>
-      {/* The scope check goes here. */}
+      <ScopeCheckSection selectionId={selectionId} question={state.question} columns={estimateBody.columns} />
       {selected === 0 ? null : (
         <TrialSection
           trialId={state.trial?.id ?? null}

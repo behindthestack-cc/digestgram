@@ -1,0 +1,324 @@
+// The details of a scope check: the sentence, the two groups, what was not sampled, the question for
+// the posts and every post that was asked.
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { api, loadFailure } from '../api';
+import { Button, Callout, Card, CardHeader, formatDay, formatDateTime, formatNumber, formatUsd, GrowingTextarea, Select, Spinner } from '../ui';
+import { countWords } from '../../shared/words';
+import { notSampledWords, numbersSentence, RANGE_MEANS, resultSentence, SMALLER_WORDS, wideSentence } from '../../shared/scopeCheckWords';
+import { MATCHES_FROM, SCOPE_PAGE_SIZE, type GroupView, type ScopeAskedPost, type ScopeCheckView, type ScopeGroup, type ScopePostPage } from '../../shared/scopeCheck';
+import { scopeApi } from './api';
+import { costWords } from './words';
+
+const POLL_MS = 1000;
+const FOLDED = 280;
+
+function Group({ name, group, seen }: { name: string; group: GroupView; seen: boolean }) {
+  const about = group.low === group.high ? formatNumber(group.low) : group.point === null ? '—' : formatNumber(Math.round(group.point));
+  return (
+    <div className="min-w-0">
+      <h3 className="text-[13px] font-medium text-ink">{name}</h3>
+      <p className="text-[12.5px] text-muted">
+        {countWords(group.posts, 'post')}; {group.asked === group.posts ? 'all were asked' : `${formatNumber(group.asked)} of them were asked`}
+        {group.answered < group.asked ? `, ${formatNumber(group.answered)} got an answer` : ''}.
+      </p>
+      {seen && group.posts > 0 ? (
+        <p className="mt-1 text-[13.5px] text-ink">
+          {formatNumber(group.matching)} of them matched. Posts that matter: {about}
+          {group.low === group.high ? '' : ` (between ${formatNumber(group.low)} and ${formatNumber(group.high)})`}.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function Post({ post }: { post: ScopeAskedPost }) {
+  const long = [...post.text].length > FOLDED;
+  const text = 'break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]';
+  return (
+    <li className="space-y-1 p-3">
+      <p className="text-[12px] text-muted">
+        <span className="font-medium text-ink">{post.probability === null ? 'No answer' : `${Math.round(post.probability * 100)}% yes`}</span>
+        {' · '}
+        {post.group === 'selected' ? 'selected' : 'left out'}
+        {' · '}
+        <bdi>{post.channel}</bdi> · {formatDay(post.date)}
+        {post.url ? (
+          <>
+            {' · '}
+            <a className="text-accent underline" href={post.url} target="_blank" rel="noreferrer">
+              Open post
+            </a>
+          </>
+        ) : null}
+      </p>
+      {long ? (
+        <details className="group text-[13px]">
+          <summary className="cursor-pointer list-none">
+            <span dir="auto" className={`block group-open:hidden ${text}`}>
+              {[...post.text].slice(0, FOLDED).join('')}…
+            </span>
+            <span className="text-accent underline group-open:hidden">Show all</span>
+            <span className="hidden text-accent underline group-open:inline">Show less</span>
+          </summary>
+          <p dir="auto" className={text}>
+            {post.text}
+          </p>
+        </details>
+      ) : (
+        <p dir="auto" className={`text-[13px] ${text}`}>
+          {post.text}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function AskedPosts({ check }: { check: ScopeCheckView }) {
+  const [group, setGroup] = useState<ScopeGroup | ''>('');
+  const [match, setMatch] = useState<'yes' | 'no' | 'none' | ''>('');
+  const [page, setPage] = useState(1);
+  const [found, setFound] = useState<ScopePostPage | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    let over = false;
+    scopeApi.posts(check.id, { group: group || undefined, match: match || undefined, page }).then(
+      (r) => !over && (setFound(r), setFailed(null)),
+      (err: Error) => !over && setFailed(err.message),
+    );
+    return () => {
+      over = true;
+    };
+  }, [check.id, check.status, check.answered, group, match, page]);
+  const pages = found ? Math.max(1, Math.ceil(found.total / SCOPE_PAGE_SIZE)) : 1;
+  return (
+    <Card>
+      <CardHeader title="The posts that were asked" subtitle={`The most probable first. A post counts as matching from ${MATCHES_FROM * 100}% yes.`} />
+      <div className="space-y-3 p-4">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Select aria-label="Which posts" value={group} onChange={(e) => (setGroup(e.target.value as ScopeGroup | ''), setPage(1))}>
+            <option value="">Selected and left out</option>
+            <option value="selected">Selected posts</option>
+            <option value="left_out">Left-out posts</option>
+          </Select>
+          <Select aria-label="Which answer" value={match} onChange={(e) => (setMatch(e.target.value as 'yes' | 'no' | 'none' | ''), setPage(1))}>
+            <option value="">Every answer</option>
+            <option value="yes">Matching</option>
+            <option value="no">Not matching</option>
+            <option value="none">No answer</option>
+          </Select>
+        </div>
+        {failed ? <Callout tone="bad">The posts couldn’t be loaded: {failed}</Callout> : null}
+        {found ? (
+          <>
+            <p className="text-[12.5px] text-muted">{countWords(found.total, 'post')}</p>
+            {found.posts.length > 0 ? (
+              <ul className="divide-y divide-rule rounded-lg border border-rule bg-card">
+                {found.posts.map((p) => (
+                  <Post key={p.postId} post={p} />
+                ))}
+              </ul>
+            ) : null}
+            {pages > 1 ? (
+              <div className="flex items-center justify-between gap-3">
+                <Button size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                  Previous
+                </Button>
+                <span className="text-[12.5px] text-muted">
+                  Page {page} of {pages}
+                </span>
+                <Button size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+                  Next
+                </Button>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <Spinner />
+        )}
+      </div>
+    </Card>
+  );
+}
+
+export function ScopeCheckDetails({
+  check,
+  busy,
+  error,
+  onStart,
+  onCancel,
+  cancelling,
+  posts = true,
+}: {
+  check: ScopeCheckView;
+  busy: boolean;
+  error: string | null;
+  onStart: (body: { postQuestion?: string; selected?: number; leftOut?: number }) => void;
+  onCancel: () => void;
+  cancelling: boolean;
+  /** The list of posts loads them itself; false leaves it out. */
+  posts?: boolean;
+}) {
+  const [own, setOwn] = useState(check.postQuestion);
+  const m = check.measurement;
+  const running = check.status === 'running';
+  const done = check.status === 'done';
+  const numbers = done ? numbersSentence(m) : null;
+  const wide = done ? wideSentence(m) : null;
+  const larger = check.larger;
+  return (
+    <div className="space-y-5">
+      <header className="space-y-1">
+        <p className="text-[11.5px] font-semibold tracking-wider text-muted uppercase">
+          <a className="hover:text-accent" href={`#/selection/${check.selectionId}`}>
+            Selection
+          </a>{' '}
+          · scope check
+        </p>
+        <h1 className="text-[22px] font-semibold tracking-tight break-words text-ink">Does this question fit the selection?</h1>
+        <p dir="auto" className="text-[13.5px] break-words text-ink">
+          {check.question}
+        </p>
+        <p className="text-[13px]">
+          <a className="text-accent underline" href={`#/selection/${check.selectionId}/ask`}>
+            Back to the question
+          </a>
+        </p>
+      </header>
+
+      <Card>
+        <div className="space-y-2 p-5 break-words">
+          {running ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p role="status" className="text-[13.5px] text-ink">
+                Asking Jev: {formatNumber(check.answered)} of {countWords(check.asked, 'post')} answered so far.
+              </p>
+              <Button variant="danger" size="sm" loading={cancelling} onClick={onCancel}>
+                Cancel
+              </Button>
+            </div>
+          ) : done ? (
+            <p className="text-[16px] font-semibold text-ink">{resultSentence(m)}</p>
+          ) : (
+            <Callout tone="bad">{check.status === 'cancelled' ? 'The check was cancelled.' : (check.error ?? 'The check failed.')}</Callout>
+          )}
+          {numbers ? <p className="text-[13.5px] text-ink">{numbers}</p> : null}
+          {wide ? <p className="text-[13px] text-muted">{wide}</p> : null}
+          {done ? <p className="text-[12.5px] text-muted">{RANGE_MEANS}</p> : null}
+          {larger ? (
+            <div className="space-y-1">
+              <p className="text-[13px] text-ink">
+                {larger.all
+                  ? 'Only asking every left-out post would tell which it is.'
+                  : 'A larger sample would probably tell which it is.'}
+              </p>
+              <Button
+                variant="primary"
+                className="max-w-full text-left whitespace-normal!"
+                loading={busy}
+                onClick={() => onStart({ postQuestion: check.postQuestion, selected: larger.selected, leftOut: larger.leftOut })}
+              >
+                Ask {formatNumber(larger.selected)} selected and {formatNumber(larger.leftOut)} left-out posts · {costWords(larger)}
+              </Button>
+            </div>
+          ) : !running && (!done || m.state === 'not_measured') ? (
+            <Button variant="primary" loading={busy} onClick={() => onStart({ postQuestion: check.postQuestion })}>
+              Check again
+            </Button>
+          ) : null}
+          {error ? <Callout tone="bad">{error}</Callout> : null}
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader title="What was asked" />
+        <div className="space-y-4 p-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Group name="Selected posts" group={m.selected} seen={done} />
+            <Group name="Left-out posts" group={m.leftOut} seen={done} />
+          </div>
+          <p className="text-[12.5px] text-muted">{notSampledWords(check)}</p>
+          {check.smaller ? <p className="text-[12.5px] text-muted">{SMALLER_WORDS}</p> : null}
+          <form
+            className="space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onStart({ postQuestion: own });
+            }}
+          >
+            <label className="block text-[13px] font-medium text-ink">
+              The question each post was asked
+              <GrowingTextarea dir="auto" className="mt-1 font-normal" value={own} onChange={(e) => setOwn(e.target.value)} />
+            </label>
+            <p className="text-[12.5px] text-muted">
+              {check.ownQuestion ? 'You changed this sentence.' : 'Made from your question and columns.'} A post counts when it holds something
+              that belongs in the answer.
+            </p>
+            {own.trim() !== check.postQuestion ? (
+              <Button type="submit" loading={busy}>
+                Check again with this question
+              </Button>
+            ) : null}
+          </form>
+          <p className="text-[12.5px] break-words text-muted">
+            Seed {check.seed} · {check.model} · {formatUsd(check.costUsd)} · {formatDateTime(check.createdAt)} ·{' '}
+            <a className="text-accent underline" href={`#/run/${check.runId}`}>
+              Run log
+            </a>
+          </p>
+        </div>
+      </Card>
+
+      {posts ? <AskedPosts check={check} /> : null}
+    </div>
+  );
+}
+
+export function ScopeCheckPage({ id }: { id: string }) {
+  const [check, setCheck] = useState<ScopeCheckView | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const load = useCallback(
+    () =>
+      scopeApi.check(id).then(
+        (r) => (setCheck(r.check), setFailed(null)),
+        (err: Error) => setFailed(loadFailure(err)),
+      ),
+    [id],
+  );
+  useEffect(() => {
+    void load();
+  }, [load]);
+  useEffect(() => {
+    if (check?.status !== 'running') return;
+    const timer = setInterval(() => void load(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [check?.status, load]);
+  if (failed && !check) return <Callout tone="bad">{failed}</Callout>;
+  if (!check) return <Spinner />;
+  return (
+    <ScopeCheckDetails
+      check={check}
+      busy={busy}
+      error={error ?? failed}
+      cancelling={cancelling}
+      onCancel={() => {
+        setCancelling(true);
+        api.cancelRun(check.runId).then(load, (err: Error) => (setError(err.message), setCancelling(false)));
+      }}
+      onStart={(body) => {
+        setBusy(true);
+        setError(null);
+        scopeApi.start(check.selectionId, { question: check.question, columns: check.columns, ...body }).then(
+          (r) => {
+            setBusy(false);
+            window.location.hash = `#/scope-check/${r.checkId}`;
+          },
+          (err: Error) => (setBusy(false), setError(err.message)),
+        );
+      }}
+    />
+  );
+}
