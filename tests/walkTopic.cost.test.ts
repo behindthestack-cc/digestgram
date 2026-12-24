@@ -16,7 +16,10 @@ let app: FastifyInstance;
 
 beforeAll(async () => {
   fs.writeFileSync(process.env.CONFIG_PATH!, patchedConfig());
-  ({ db, startRun } = await loadPipeline());
+  let llm: Pipeline['llm'];
+  ({ db, llm, startRun } = await loadPipeline());
+  // The prices come from the answer below, read as the app reads it: the fake of the models has none.
+  vi.mocked(llm.listModels).mockImplementation((await vi.importActual<typeof llm>('../src/server/llm.js')).listModels);
   app = (await import('../src/server/api.js')).buildApp();
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ data: [{ id: 'typesafe/jev-1.14', name: 'Jev', pricing: { prompt: String(PRICE), completion: '0' } }] }), { status: 200 }));

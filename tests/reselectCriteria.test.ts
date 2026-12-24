@@ -68,6 +68,8 @@ beforeAll(async () => {
   app = buildApp();
   secrets = await import('../src/server/secrets.js');
   secrets.setSecret('llm.apiKey', KEY);
+  // The prices come from the answer below, read as the app reads it: the fake of the models has none.
+  vi.mocked(llm.listModels).mockImplementation((await vi.importActual<typeof llm>('../src/server/llm.js')).listModels);
 
   vi.stubGlobal('fetch', async (url: string) => {
     const data = String(url).includes('decisions')
