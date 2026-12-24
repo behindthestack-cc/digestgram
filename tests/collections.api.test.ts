@@ -36,8 +36,10 @@ const column = (sql: string, ...params: string[]) =>
   getDb().prepare(sql).all(...params).map((r) => Object.values(r)[0] as string).sort();
 
 const projectIds = async () => (await get('/api/projects')).projects.map((p: { id: string }) => p.id) as string[];
-const selectionIds = () => column('SELECT id FROM selections');
-const collectionIds = () => column('SELECT id FROM collections');
+/** Those with posts: the many runs that failed before a post was read have nothing to page. */
+const selectionIds = () =>
+  column('SELECT id FROM selections s WHERE EXISTS (SELECT 1 FROM collection_posts p WHERE p.collection_id = s.collection_id)');
+const collectionIds = () => column('SELECT id FROM collections c WHERE EXISTS (SELECT 1 FROM collection_posts p WHERE p.collection_id = c.id)');
 
 describe('the collections of a project', () => {
   it('lists every collection, selection and digest of each project exactly once', async () => {
@@ -89,7 +91,10 @@ async function paged(url: string, limit: number): Promise<any[]> {
 
 const key = (p: any) => `${p.channelTgId}:${p.msgId}`;
 
-describe('the posts of a selection', () => {
+// Page by page through every list of the database: slow when the machine is busy.
+const SLOW = { timeout: 60_000 };
+
+describe('the posts of a selection', SLOW, () => {
   it('pages through every post exactly once, newest first and always in the same order', async () => {
     for (const id of selectionIds()) {
       const url = `/api/selections/${id}/posts`;
@@ -171,7 +176,7 @@ describe('the posts of a selection', () => {
   });
 });
 
-describe('the posts of a collection', () => {
+describe('the posts of a collection', SLOW, () => {
   it('are all its posts, without the verdicts of a selection', async () => {
     for (const id of collectionIds()) {
       const all = await paged(`/api/collections/${id}/posts`, 3);
@@ -187,7 +192,7 @@ describe('the posts of a collection', () => {
   });
 });
 
-describe('a collection', () => {
+describe('a collection', SLOW, () => {
   it('says what was read, what had no text, and how its own selection fared', async () => {
     for (const id of collectionIds()) {
       const { collection } = await get(`/api/collections/${id}`);

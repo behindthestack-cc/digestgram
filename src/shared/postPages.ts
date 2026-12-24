@@ -6,6 +6,10 @@ import type { Id, JevVerdict } from './types.js';
 export const POST_STAGES = ['dropped_prefilter', 'no_answer', 'dropped_jev', 'kept'] as const;
 export type PostStage = (typeof POST_STAGES)[number];
 
+/** The page size of a list, and the most one request may ask for. */
+export const DEFAULT_PAGE_SIZE = 50;
+export const MAX_PAGE_SIZE = 200;
+
 export interface PostFilter {
   /** Only of a selection. */
   stage?: PostStage;

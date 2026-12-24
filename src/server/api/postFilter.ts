@@ -1,7 +1,7 @@
 // The query string of a list of posts.
 
-import { POST_STAGES, type PostFilter, type PostStage } from '../../shared/postPages.js';
-import { DEFAULT_LIMIT, MAX_LIMIT, type Cursor } from '../db/postPages.js';
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, POST_STAGES, type PostFilter, type PostStage } from '../../shared/postPages.js';
+import type { Cursor } from '../db/postPages.js';
 
 type Query = Record<string, unknown>;
 
@@ -40,8 +40,8 @@ export function parsePostQuery(query: Query, selection: boolean): ParsedPostQuer
   }
 
   const limitText = given('limit');
-  const limit = limitText === undefined ? DEFAULT_LIMIT : /^\d+$/.test(limitText) ? Number(limitText) : 0;
-  if (limit < 1 || limit > MAX_LIMIT) return bad(`"limit" must be a number from 1 to ${MAX_LIMIT}.`);
+  const limit = limitText === undefined ? DEFAULT_PAGE_SIZE : /^\d+$/.test(limitText) ? Number(limitText) : 0;
+  if (limit < 1 || limit > MAX_PAGE_SIZE) return bad(`"limit" must be a number from 1 to ${MAX_PAGE_SIZE}.`);
 
   const cursor = given('after');
   let after: Cursor | undefined;

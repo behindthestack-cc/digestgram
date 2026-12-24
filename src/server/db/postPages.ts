@@ -2,6 +2,7 @@
 // one date by their row number, so the order is total and a cursor of (date, row number) is exact.
 
 import {
+  DEFAULT_PAGE_SIZE,
   POST_STAGES,
   STAGE_COUNT_KEY,
   type PagePost,
@@ -20,9 +21,6 @@ export interface Cursor {
   date: number;
   rowId: number;
 }
-
-export const DEFAULT_LIMIT = 50;
-export const MAX_LIMIT = 200;
 
 const inList = WITHOUT_ANSWER_REASONS.map((r) => `'${r}'`).join(', ');
 const JEV = 'CASE WHEN json_valid(v.jev_json) THEN v.jev_json END';
@@ -132,7 +130,7 @@ export function postCounts(scope: PostScope, filter: PostFilter): { counts: Post
 
 export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: Cursor; limit?: number } = {}): PostPage {
   const source = sourceOf(scope);
-  const limit = opts.limit ?? DEFAULT_LIMIT;
+  const limit = opts.limit ?? DEFAULT_PAGE_SIZE;
   const { where, params } = conditions(source, filter);
   const after = opts.after ? ' AND (p.date < ? OR (p.date = ? AND p.id < ?))' : '';
   if (opts.after) params.push(opts.after.date, opts.after.date, opts.after.rowId);

@@ -16,8 +16,11 @@ import {
   formatNumber,
   formatUsd,
 } from '../ui';
+import { reasonWords } from '../../shared/reasons';
+import { isWithoutAnswer } from '../../shared/verdicts';
 import type { ChannelRecord, PostRecord, RunEvent, RunPhase, RunSummary } from '../../shared/types';
 import { RunStatus } from './Project';
+import { PostRow } from '../posts/PostRow';
 
 const PHASES: { id: RunPhase; label: string }[] = [
   { id: 'resolve_seeds', label: 'Seeds' },
@@ -161,6 +164,11 @@ export function RunPage({ id }: { id: string }) {
             started {formatDateTime(run.createdAt)}
             {run.stats.durationMs ? ` · took ${formatDuration(run.stats.durationMs)}` : ''}
             {run.stats.models.writer ? ` · writer ${run.stats.models.writer}` : ''}
+          </p>
+          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+            {run.collectionId ? <a className="text-accent underline" href={`#/collection/${run.collectionId}`}>Its collection</a> : null}
+            {run.selectionId ? <a className="text-accent underline" href={`#/selection/${run.selectionId}`}>Its selection</a> : null}
+            {run.digestId ? <a className="text-accent underline" href={`#/digest/${run.digestId}`}>Its digest</a> : null}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -344,33 +352,34 @@ export function RunPage({ id }: { id: string }) {
           ) : (
             <div className="divide-y divide-rule">
               {posts.slice(0, 200).map((p) => (
-                <article key={`${p.channelTgId}:${p.msgId}`} className="px-5 py-4">
-                  <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
-                    <span className="font-medium text-ink">{p.channelTitle ?? p.channelTgId}</span>
-                    <a className="hover:text-accent" href={p.url} target="_blank" rel="noreferrer">
-                      open ↗
-                    </a>
-                    <span>{new Date(p.date * 1000).toLocaleString()}</span>
-                    {p.views ? <span>{formatNumber(p.views)} views</span> : null}
-                    {p.isForward ? <Pill>forward</Pill> : null}
-                    {p.prefilter === 'drop' ? <Pill tone="bad" wrap>prefilter: {p.prefilterReason}</Pill> : null}
-                    {p.jev ? (
-                      <Pill tone={p.jev.keep ? 'ok' : 'neutral'} wrap>
-                        jev {p.jev.relevance.toFixed(2)}/{p.jev.signal.toFixed(2)}
-                        {p.jev.kind ? ` · ${p.jev.kind}` : ''}
-                        {p.jev.reason ? ` · ${p.jev.reason}` : ''}
-                      </Pill>
-                    ) : null}
-                    {p.llm ? (
-                      <Pill tone={p.llm.keep ? 'accent' : 'neutral'} wrap>
-                        llm {p.llm.keep ? 'keep' : 'drop'} · {p.llm.importance}/5
-                        {p.llm.topic ? ` · ${p.llm.topic}` : ''}
-                      </Pill>
-                    ) : null}
-                  </div>
-                  <p className="mt-2 line-clamp-4 text-[13.5px] whitespace-pre-line text-ink/90">{p.text}</p>
-                  {p.llm?.gist ? <p className="mt-1.5 text-[13px] text-accent">gist: {p.llm.gist}</p> : null}
-                </article>
+                <PostRow
+                  key={`${p.channelTgId}:${p.msgId}`}
+                  post={{ ...p, channelTitle: p.channelTitle ?? p.channelTgId }}
+                  pills={
+                    <>
+                      {p.prefilter === 'drop' ? <Pill tone="bad" wrap>prefilter: {reasonWords(p.prefilterReason ?? '')}</Pill> : null}
+                      {p.jev ? (
+                        <Pill tone={p.jev.keep ? 'ok' : isWithoutAnswer(p.jev.reason) ? 'warn' : 'neutral'} wrap>
+                          {isWithoutAnswer(p.jev.reason)
+                            ? `no answer from Jev: ${reasonWords(p.jev.reason!)}`
+                            : `jev ${p.jev.relevance.toFixed(2)}/${p.jev.signal.toFixed(2)}${p.jev.kind ? ` · ${p.jev.kind}` : ''}${p.jev.reason ? ` · ${reasonWords(p.jev.reason)}` : ''}`}
+                        </Pill>
+                      ) : null}
+                      {p.llm ? (
+                        <Pill tone={p.llm.keep ? 'accent' : 'neutral'} wrap>
+                          llm {p.llm.keep ? 'keep' : 'drop'} · {p.llm.importance}/5
+                          {p.llm.topic ? ` · ${p.llm.topic}` : ''}
+                        </Pill>
+                      ) : null}
+                    </>
+                  }
+                >
+                  {p.llm?.gist ? (
+                    <p className="mt-1.5 text-[13px] text-accent" dir="auto">
+                      gist: {p.llm.gist}
+                    </p>
+                  ) : null}
+                </PostRow>
               ))}
             </div>
           )}
@@ -459,7 +468,7 @@ function MiniStat({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-function ChannelStatus({ status }: { status: ChannelRecord['status'] }) {
+export function ChannelStatus({ status }: { status: ChannelRecord['status'] }) {
   const map: Record<ChannelRecord['status'], { tone: 'neutral' | 'ok' | 'warn' | 'bad' | 'accent'; label: string }> = {
     queued: { tone: 'neutral', label: 'queued' },
     joined: { tone: 'neutral', label: 'joined' },
