@@ -18,6 +18,7 @@ export function NewSelectionPage({ id }: { id: string }) {
   const [from, setFrom] = useState<SelectionDetail | null>(null);
   const [preview, setPreview] = useState<SelectionPreview | null>(null);
   const [settings, setSettings] = useState<SelectionSettings | null>(null);
+  /** The value that the shown examples were chosen by. */
   const [moved, setMoved] = useState<Movable>('relevanceThreshold');
   const [stale, setStale] = useState(false);
   const [name, setName] = useState('');
@@ -27,9 +28,13 @@ export function NewSelectionPage({ id }: { id: string }) {
   const latest = useMemo(
     () =>
       latestOnly(
-        (question: Partial<SelectionSettings> & { moved?: Movable }) => api.previewSelection(id, question),
-        ({ preview: answer }) => {
+        async (question: Partial<SelectionSettings> & { moved: Movable }) => ({
+          answer: (await api.previewSelection(id, question)).preview,
+          moved: question.moved,
+        }),
+        ({ answer, moved: asked }) => {
           setPreview(answer);
+          setMoved(asked);
           setSettings((current) => current ?? answer.settings);
           setStale(false);
           setError(null);
@@ -52,13 +57,12 @@ export function NewSelectionPage({ id }: { id: string }) {
       (r) => setFrom(r.selection),
       (err: Error) => setError(err.message),
     );
-    latest.ask({});
+    latest.ask({ moved: 'relevanceThreshold' });
     return () => latest.stop();
   }, [id, latest]);
 
   const change = (next: SelectionSettings, what: Movable) => {
     setSettings(next);
-    setMoved(what);
     setStale(true);
     latest.ask({ ...next, moved: what });
   };

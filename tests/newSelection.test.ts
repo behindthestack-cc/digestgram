@@ -266,6 +266,16 @@ describe('a job and the runs', () => {
     expect(projects.find((p) => p.id === projectId)!.runCount).toBe(1);
   });
 
+  it('runs beside another job and beside a walk, each with its own result', async () => {
+    vi.mocked(tg.status).mockResolvedValue({ hasCredentials: true, authorized: true, user: null, pendingAuth: false } as never);
+    const [walk, wide, narrow] = await Promise.all([startRun(projectId), make({ relevanceThreshold: 0 }), make({ relevanceThreshold: 1 })]);
+    expect((await waitForRun(db, walk.runId)).status).toBe('done');
+    expect(verdicts(db.listPosts(db.selectionOfRun(walk.runId)))).toEqual(verdicts(db.listPosts(source)));
+    expect(kept(db.listPosts(wide.selectionId)).length).toBe((await preview({ relevanceThreshold: 0 })).posts.kept);
+    expect(kept(db.listPosts(narrow.selectionId)).length).toBe((await preview({ relevanceThreshold: 1 })).posts.kept);
+    expect(db.listWalks().map((r) => r.id)).toEqual([walk.runId, walkRun]);
+  });
+
   it('can be cancelled, and its selection is then incomplete', async () => {
     const { startSelectionJob } = await import('../src/server/selections/job.js');
     const { cancelRun } = await import('../src/server/pipeline/runLedger.js');
@@ -322,6 +332,44 @@ describe('a collection whose walk was cancelled', () => {
   });
 });
 
+describe('a collection whose posts were not asked for their kind', () => {
+  it('says that the switches for the kinds decide nothing', async () => {
+    expect((await preview()).kindsAsked).toBe(true);
+    const { getConfig } = await import('../src/server/config.js');
+    vi.mocked(tg.status).mockResolvedValue({ hasCredentials: true, authorized: true, user: null, pendingAuth: false } as never);
+    getConfig().jev.askKind = false;
+    const { runId } = await startRun(projectId);
+    await waitForRun(db, runId);
+    getConfig().jev.askKind = true;
+    expect((await preview({}, db.selectionOfRun(runId))).kindsAsked).toBe(false);
+  });
+});
+
+describe('a selection with posts that Jev never answered about', () => {
+  it('leaves them without an answer under every threshold, in the preview as in the selection', async () => {
+    const { runId, selectionId } = db.createSelectionRun({
+      projectId, collectionId: db.collectionOfRun(walkRun), stats: db.emptyStats(), snapshot: db.selectionSnapshot(source)!, name: 'Gaps',
+    });
+    const reasons = ['jev_error', 'jev_refusal'];
+    const rows = db.selectionPostRows(source);
+    // The first posts failed or were refused, the next ones had no answer, and the last were never judged.
+    db.insertSelectionPosts(selectionId, rows.slice(0, -4).map((r, i) => ({
+      ...r, prefilter: 'keep', prefilterReason: null,
+      verdict: i < 6 ? { relevance: 0, signal: 0, kind: null, keep: false, reason: reasons[i % 2]! } : i < 9 ? null : r.jev,
+    })));
+    db.updateRun(runId, { status: 'failed', phase: 'failed' });
+
+    const all = { relevanceThreshold: 0, minSignal: 0, dropKinds: [] };
+    const forecast = await preview(all, selectionId);
+    const made = await make(all, selectionId);
+
+    const { selection } = (await call<{ selection: SelectionDetail }>('GET', `/api/selections/${made.selectionId}`)).body;
+    expect(forecast.posts).toEqual({ total: rows.length, kept: selection.stages.kept, withoutAnswer: selection.stages.withoutAnswer });
+    expect(selection.stages.withoutAnswer).toBeGreaterThanOrEqual(13);
+    expect(selection.status).toBe('incomplete');
+  });
+});
+
 describe('a collection for which Jev was switched off', () => {
   it('says so, shows no posts near the line and keeps every post whatever the thresholds', async () => {
     const { getConfig } = await import('../src/server/config.js');
@@ -339,5 +387,9 @@ describe('a collection for which Jev was switched off', () => {
     expect(result.posts.kept).toBe(result.before.posts);
     const made = await make({ relevanceThreshold: 1 }, from);
     expect(verdicts(db.listPosts(made.selectionId))).toEqual(verdicts(db.listPosts(from)));
+    // A threshold that judged nothing isn't one the selection was made with.
+    expect(result.madeName).toBe('Same settings as before');
+    expect(db.selectionSnapshot(made.selectionId)!.thresholds).toEqual(db.selectionSnapshot(from)!.thresholds);
+    expect(db.getDb().prepare('SELECT name FROM selections WHERE id = ?').get(made.selectionId)!.name).toBe('Same settings as before');
   });
 });

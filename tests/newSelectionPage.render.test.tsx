@@ -23,6 +23,7 @@ const preview: SelectionPreview = {
   origins: { relevanceThreshold: 'recorded', minSignal: 'recorded', dropKinds: 'recorded' },
   known: { relevanceThreshold: true, minSignal: true, dropKinds: true },
   jevOff: false,
+  kindsAsked: true,
   collectionStatus: 'finished',
   posts: { total: 120, kept: 42, withoutAnswer: 3 },
   channels: { total: 2, kept: 2, perChannel: [{ tgId: '-1001', title: 'Rock pool diary', kept: 40, before: 30 }, { tgId: '-1002', title: 'Harbour talk', kept: 2, before: 1 }] },
@@ -71,6 +72,11 @@ describe('the form for a new selection', () => {
     const off = form({ ...preview, jevOff: true, examples: { above: [], below: [] } });
     expect(off).toContain('Jev was switched off');
     expect(off).not.toContain('Just above the line');
+  });
+
+  it('says that the switches change nothing when Jev was not asked for the kinds', () => {
+    expect(form({ ...preview, kindsAsked: false })).toContain('these two switches change nothing');
+    expect(html).not.toContain('these two switches change nothing');
   });
 
   it('says when the collection is incomplete', () => {

@@ -98,8 +98,7 @@ export function settingsOfSnapshot(
 export const thresholdWords = (n: number): string => (Number(n.toFixed(2)) === n ? n.toFixed(2) : String(n));
 
 const KIND_WORDS: Record<SwitchableKind, string> = { promotion: 'Promotions', off_topic: 'Off-topic posts' };
-/** The pages call the signal score "substance". */
-const NUMBER_WORDS = { relevanceThreshold: 'Relevance', minSignal: 'Substance' } as const;
+const NUMBER_WORDS = { relevanceThreshold: 'Relevance', minSignal: 'Signal' } as const;
 
 export interface SettingDifference {
   key: SettingKey;
