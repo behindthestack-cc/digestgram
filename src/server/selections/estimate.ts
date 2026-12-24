@@ -24,14 +24,17 @@ export interface Price {
 const PRICE_WAIT_MS = 5000;
 
 /** The model's price in the endpoint's list; null when the list or the price isn't to be had. */
-export async function jevPrice(model: string): Promise<Price | null> {
+export const jevPrice = (model: string): Promise<Price | null> => priceOf(model, 'decisions');
+
+/** The same for a model of either list: the decision models, or the chat models that read. */
+export async function priceOf(model: string, kind: 'chat' | 'decisions'): Promise<Price | null> {
   let timer: NodeJS.Timeout | undefined;
   try {
     const wait = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error('no list of models')), PRICE_WAIT_MS);
     });
-    const { decisions } = await Promise.race([listModels(), wait]);
-    const found = decisions.find((m) => m.id === model);
+    const lists = await Promise.race([listModels(), wait]);
+    const found = lists[kind].find((m) => m.id === model);
     // A price of 0 or less says nothing: some endpoints list that for prices that aren't fixed.
     if (!found?.promptPrice || found.promptPrice <= 0) return null;
     return { prompt: found.promptPrice, completion: Math.max(0, found.completionPrice ?? 0) };

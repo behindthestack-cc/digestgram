@@ -1,6 +1,5 @@
 // Asking a question of a selection: a job, and so a run. It walks nowhere and needs no Telegram.
 
-import { effectiveEffort } from '../appSettings.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { createQuestionRun, finishQuestion, savePart, analysisView } from '../db/questions.js';
@@ -8,23 +7,22 @@ import { inTransaction } from '../db/parts.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { readParts } from '../readers/read.js';
-import { PART_POSTS } from '../readers/limits.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
 import { openRouterKey } from '../secrets.js';
-import { recorded, type QuestionSnapshot } from '../snapshot.js';
+import type { QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
-import { LANGUAGES, type LanguageCode } from '../../shared/languages.js';
+import { valueOf } from '../../shared/snapshotValue.js';
 import { countWords } from '../../shared/words.js';
 import type { Id, RunStats } from '../../shared/types.js';
-import { DEFAULT_INSTRUCTIONS, READER_TEMPERATURE, READER_WORDING } from './prompt.js';
+import { readersCost } from './estimate.js';
 import type { QuestionRequest } from './request.js';
+import { snapshotFor } from './snapshotFor.js';
+import type { Price } from '../selections/estimate.js';
 import { questionParts, questionTask } from './task.js';
 
 export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string };
 
 const fail = (error: string): StartQuestionResult => ({ ok: false, error });
-
-const languageName = (code: string): string => LANGUAGES[code as LanguageCode]?.label ?? 'the language of the question';
 
 /** Why a selection without a surviving post can't be asked. */
 function nothingToRead(selectionId: Id): string {
@@ -34,7 +32,8 @@ function nothingToRead(selectionId: Id): string {
   } Make a selection with lower thresholds or other criteria.`;
 }
 
-export function startQuestionJob(selectionId: Id, request: QuestionRequest): StartQuestionResult {
+/** `price` is that of the readers' model, or null when it isn't known. */
+export function startQuestionJob(selectionId: Id, request: QuestionRequest, price: Price | null): StartQuestionResult {
   const selection = db.selectionRecord(selectionId);
   if (!selection) return fail('Selection not found.');
   if (selection.status === 'being_made') return fail('This selection is still being made. Try again when it is done.');
@@ -45,28 +44,15 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest): Sta
   if (posts.length === 0) return fail(nothingToRead(selectionId));
 
   // Everything that shapes the requests is read here, once: project and config can change meanwhile.
-  const cfg = getConfig();
-  const reader = cfg.llm.readerModel || cfg.llm.filterModel;
-  const language = request.language ?? (project.settings.language || cfg.digest.language);
-  const snapshot: QuestionSnapshot = {
-    version: 3,
-    kind: 'question',
-    question: recorded(request.question),
-    instructions: recorded(DEFAULT_INSTRUCTIONS),
-    columns: recorded(request.columns),
-    language: recorded(languageName(language)),
-    reasoningEffort: recorded(effectiveEffort(project.settings.reasoningEffort)),
-    temperature: recorded(READER_TEMPERATURE),
-    models: { reader: recorded(reader) },
-    limits: { partChars: recorded(cfg.analysis.partChars), partPosts: recorded(PART_POSTS) },
-    wording: recorded(READER_WORDING),
-  };
+  const snapshot = snapshotFor(request, project);
+  const reader = valueOf(snapshot.models.reader)!;
   const parts = questionParts(snapshot, posts);
 
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
   stats.models = { planner: '', filter: '', writer: '', jev: '', reader };
   stats.funnel.postsAfterJev = posts.length;
+  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd: price && readersCost(snapshot, parts, price) };
   stats.reading = { posts: posts.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
   const { runId, analysisId } = createQuestionRun({
     projectId: project.id,

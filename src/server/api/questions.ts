@@ -5,6 +5,8 @@ import * as db from '../db.js';
 import { analysisView, findingsOf, questionsOf } from '../db/questions.js';
 import { startQuestionJob } from '../questions/job.js';
 import { parseQuestion } from '../questions/request.js';
+import { defaultReader } from '../questions/snapshotFor.js';
+import { priceOf } from '../selections/estimate.js';
 import { selectionExists } from '../db/overview.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
@@ -15,7 +17,8 @@ export function registerQuestions(app: FastifyInstance): void {
     if (!selectionExists(id)) return fail(reply, 'Selection not found.', 404);
     const parsed = parseQuestion(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
-    const started = startQuestionJob(id, parsed.question);
+    const price = await priceOf(parsed.question.models?.reader ?? defaultReader(), 'chat');
+    const started = startQuestionJob(id, parsed.question, price);
     if (!started.ok) return fail(reply, started.error);
     return reply.code(202).send({ runId: started.runId, analysisId: started.analysisId });
   });
