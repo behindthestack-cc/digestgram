@@ -17,7 +17,7 @@ export function formDefaults(projectLanguage: string): QuestionFormData['default
     instructions: { reader: DEFAULT_INSTRUCTIONS, reconciler: RECONCILER_INSTRUCTIONS },
     fixed: {
       reader: FIXED,
-      reconciler: { answer: fixedOf('answer'), group: fixedOf('group'), names: fixedOf('names'), merge: fixedOf('merge'), write: fixedOf('write') } satisfies Record<Stage, string>,
+      reconciler: { answer: fixedOf('answer'), group: fixedOf('group'), names: fixedOf('names'), merge: fixedOf('merge'), check: fixedOf('check'), write: fixedOf('write') } satisfies Record<Stage, string>,
     },
     models: { reader: defaultReader(), reconciler: defaultReconciler() },
     partChars: cfg.analysis.partChars,

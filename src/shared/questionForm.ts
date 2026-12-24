@@ -19,7 +19,7 @@ export interface ByRole {
 export type Role = keyof ByRole;
 
 /** The kinds of request the reconciler gets: `answer` alone when the findings fit into one, otherwise the others. */
-export type AnswerStage = 'answer' | 'group' | 'names' | 'merge' | 'write';
+export type AnswerStage = 'answer' | 'group' | 'names' | 'merge' | 'check' | 'write';
 
 /** What a question can be sent with. A value that is left out takes its default. */
 export interface QuestionBody {

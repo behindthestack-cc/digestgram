@@ -1,4 +1,19 @@
 // Asking a question of a selection: a job, and so a run. It walks nowhere and needs no Telegram.
+//
+// The most a question can ask for and cost, with the shipped models at their list prices, 8 readers and
+// 4 reconciler requests at once, for 74, 160 and 1,015 posts (4, 9 and 80 parts, up to 259, 560 and
+// 3,553 findings, one free text column). The estimate's upper ends are about $0.20, $0.36 and $2.07.
+// - A reader that never gives a usable answer: at most 10 parts are begun (readers/read.ts), each at
+//   most 23 requests and about $0.30: 92, 207 and 230 requests, $1.20, $2.70 and $3. No answer is asked.
+// - A reconciler that never gives one: at most 6 runs are begun (reconciler/reconcile.ts), each at most
+//   7 requests, and 3 for the writing: 45 requests and about $2.70, at every size.
+// - The most there is, were one answer usable and every other cut off, which none of these stops:
+//   reading 92, 207 and 1,840 requests ($1.20, $2.70, $24); the answer, with 4 rounds of comparing,
+//   129, 255 and 1,515 requests (about $7, $15 and $86).
+// - On top of these, the check of the groups (reconciler/requests.ts): one request for every 40 groups of
+//   several findings or 100 of their findings, each asked twice at the most: at the most 8, 14 and 90
+//   requests (about $0.40, $0.70 and $4.50). A reconciler that never gives a usable answer makes no group.
+// A request that got no answer in time may be sent once more (readers only), at a cost nobody knows.
 
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
@@ -42,7 +57,7 @@ const fail = (error: string) => ({ ok: false as const, error });
 export const NO_KEY = 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.';
 
 /** What the reconciler's answers to each request hold. */
-const BEGUN = { answer: 'statement', group: 'group', merge: 'group', names: 'name', write: 'statement' } as const;
+const BEGUN = { answer: 'statement', group: 'group', merge: 'group', names: 'name', check: 'set', write: 'statement' } as const;
 
 /** Why a selection without a surviving post can't be asked. */
 function nothingToRead(selectionId: Id): string {
@@ -142,8 +157,11 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
       { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency) },
       {
         cancelled: () => ledger.cancelRequested(),
+        skipped: (stage, why) => ledger.event('llm', 'warn', `A request of the reconciler about ${BEGUN[stage]}s got no usable answer, and ${stage === 'check' ? 'their findings stand alone' : 'what it was about goes on as it is'}: ${why}`),
+        checked: (sets, takenOut) =>
+          ledger.event('llm', 'info', `Checked ${countWords(sets, 'set', 'sets')} of findings that seemed to say the same: ${countWords(takenOut, 'finding was', 'findings were')} taken out`),
         cutOff(stage, came, halved) {
-          const next = halved ? 'what it was about is halved' : stage === 'answer' ? 'the findings are asked about in several requests' : 'no further halving';
+          const next = halved ? 'what it was about is halved' : stage === 'answer' ? 'the findings are asked about in several requests' : stage === 'check' ? 'its findings stand alone' : 'what it was about goes on as it is';
           ledger.event(
             'llm',
             'warn',

@@ -16,5 +16,7 @@ export function formatUsd(value: number | null | undefined): string {
 export function usdRange(low: number, high: number | null | undefined): string {
   const from = formatUsd(low);
   const to = high == null ? from : formatUsd(high);
-  return from === to ? from : `${from} to ${to}`;
+  if (from === to) return from;
+  // "under $0.01 to $0.01" says nothing that "up to $0.01" doesn't.
+  return from === 'under $0.01' && to === '$0.01' ? `up to ${to}` : `${from} to ${to}`;
 }

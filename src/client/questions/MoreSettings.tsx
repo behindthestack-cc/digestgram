@@ -21,6 +21,7 @@ const ANSWER_STAGES: [AnswerStage, string][] = [
   ['group', 'If not: to group findings that say the same'],
   ['names', '… to put spellings of a name together'],
   ['merge', '… to compare the groups'],
+  ['check', 'To check every group before it is counted (sent without your instructions)'],
   ['write', '… to write the answer from the groups'],
 ];
 
