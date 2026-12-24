@@ -125,7 +125,7 @@ One row of an analysis's result table, tied to the post it came from. The analys
 _Avoid_: result (that is the whole analysis), fact
 
 **Excluded finding**:
-A finding that the user took out by hand. The mark is kept beside the finding with its time and reason and can be taken back; from then on the finding isn't counted and isn't sent to the reconciler. An answer already written stays as it was.
+A finding that the user took out by hand. While it is excluded it isn't counted and isn't sent to the reconciler. The mark is kept beside it with its time and reason, and can be taken back. An answer already written stays as it was.
 _Avoid_: deleted, hidden, rejected
 
 **Verified finding**:

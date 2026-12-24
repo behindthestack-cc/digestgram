@@ -75,10 +75,19 @@ function useEstimate(selectionId: string, body: QuestionBody): EstimateShown {
  * they are folded to their names until somebody wants to change them.
  */
 function Columns({ fold, changed, ...editor }: { fold: string | null; changed: boolean } & React.ComponentProps<typeof ColumnEditor>) {
+  /** The prompt whose columns were opened: they stay open, also when a change is taken back. */
+  const [opened, setOpened] = useState<string | null>(null);
   if (fold === null) return <ColumnEditor {...editor} />;
   const names = editor.columns.map((c) => c.name).filter(Boolean);
+  const wrong = editor.showAll && columnProblems(editor.columns.map(columnOf)).some(Boolean);
   return (
-    <details key={fold} data-columns open={changed || (editor.showAll && columnProblems(editor.columns.map(columnOf)).some(Boolean))} className="rounded-md border border-rule p-3">
+    <details
+      key={fold}
+      data-columns
+      open={changed || wrong || opened === fold}
+      onToggle={(e) => setOpened(e.currentTarget.open ? fold : null)}
+      className="rounded-md border border-rule p-3"
+    >
       <summary className="cursor-pointer text-[13px] break-words text-ink">
         {countWords(editor.columns.length, 'column')}
         {names.length > 0 ? `: ${names.join(', ')}` : ''} <span className="text-accent underline">Change them</span>

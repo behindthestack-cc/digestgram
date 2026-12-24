@@ -48,7 +48,7 @@ export function ProjectCollectionsView({
       <Card>
         <CardHeader
           title="Collections"
-          subtitle="A collection is what one walk read. Each selection filters it, and digests are written from a selection."
+          subtitle="A collection is what one walk read. Each selection filters it; digests are written from a selection and questions asked of it."
           action={
             onRefresh ? (
               <Button size="sm" variant="ghost" onClick={onRefresh} icon={<RefreshCw className="h-3.5 w-3.5" />}>

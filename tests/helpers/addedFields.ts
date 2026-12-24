@@ -2,6 +2,10 @@
  * The fields that existing API answers have gained since each recording in tests/recorded/ was
  * made, one list per recording. The recorder takes exactly these out of today's answers, so that everything else is compared as before, order
  * and all. A field that isn't listed here makes the comparison fail; never record again for one.
+ *
+ * GET /api/status isn't recorded, because it tells about the keys and the Telegram login of the machine.
+ * Since 0.5.0 its `config` has gained `selection.from` and, in `llm`, `proofreadModel`, `readerModel`,
+ * `reconcilerModel`, `readerReasoningEffort` and `reconcilerReasoningEffort`.
  */
 
 export interface AddedField {

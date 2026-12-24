@@ -91,7 +91,7 @@ Two things decide what a selection keeps. The **prefilter** is a set of fixed ru
 nothing. **Jev** is the model that judges each remaining post, for a small price (see The four stages).
 
 Nothing that is finished changes. Other values make a new selection next to the old one, and a new
-digest is written beside the earlier ones. "Run now" still does it all in one go: walk, select, write.
+digest is written beside the earlier ones. "Run now" walks and selects, and then runs what you chose beside it: nothing, the digest or a prompt.
 
 ### Filtering again
 
@@ -176,8 +176,8 @@ answer that names the findings it rests on. It is short on purpose and chooses; 
 all, the page says how many, and the table has them all. Code checks each finding's quote against its post
 and marks it:
 
-- **verified**: the post says these words. A lost comma, the case of a letter (also in a unit), все/всё or a left-out emoji still count as the same words.
-- **wording corrected**: the reader's words differed in form alone, so the post's own words are shown.
+- **verified** (no mark): the post says these words.
+- **wording corrected**: the reader's words differed in form alone, such as a lost comma, the case of a letter (also in a unit), все/всё or a left-out emoji. The post's own words are shown, and the finding counts as verified.
 - **unverified**: the quote isn't in the post, or the post says nearly the same in words that could mean something else, or the reader named a post it wasn't given. It isn't counted and doesn't reach the answer.
 - **excluded**: you took it out, with a reason if you like. You can take it back. An answer already written stays as it was and says so; **Write the answer again** brings it up to date.
 
@@ -200,7 +200,7 @@ all the posts, or only those the result cites. Findings you mark can become a ne
 **Export.** A question's ZIP has all its findings as CSV, the answer as Markdown and HTML, and a
 **method note** that says how the result was made: seeds, dates, criteria, models, the posts left at each
 stage, and what was unverified, excluded or not read. A digest's ZIP has the digest and its method note. In
-the CSV, a text that a spreadsheet would read as a formula starts with an apostrophe.
+the CSV, an apostrophe stands before whatever a spreadsheet would read as a formula, also inside a text.
 
 **What a digest or an answer can get wrong.** The quote check covers quotes and nothing else. A
 translation can be wrong, a date can be converted wrongly, a "not" can get lost, one source can be counted
@@ -317,7 +317,9 @@ Measured on a live depth-1 run with `jev-1.14` (8 channels, 226 posts, 51 in the
 | Cheap filter (`minimax-m3.1-flash`) | 4 | $0.0050 |
 | Writer (`minimax-m4`, effort `low`) | 1 | $0.033 – $0.041 |
 
-The writer dominates.
+The writer dominates. On the same 55-post corpus, `reasoningEffort: minimal` wrote a valid
+digest in 62 s for $0.017 versus 115 s for $0.041 at `low` — roughly 2× faster and 2.4×
+cheaper, at the price of a slightly thinner synthesis.
 
 Measured on 2026-12-24 with `minimax/minimax-m3.1-flash` as the reader and `minimax/minimax-m4` as the
 writer, from version 0.6.0, which reads every post of a selection:
@@ -328,11 +330,9 @@ writer, from version 0.6.0, which reads every post of a selection:
 | A question on 74 posts, two prompts (estimated) | $0.04 to $0.25 each |
 | Writing an answer from about 200 findings | $0.13 to $0.14 |
 
-A long digest costs and takes more: on 360 posts the app shows $0.10 to $0.42 before the start, and it takes about 5 to 9 minutes (worked out, not timed).
+A long digest costs and takes more: one of 360 posts, at effort `medium`, cost $0.23 (the app showed $0.10 to $0.42 before the start) and took about nine minutes.
 
-Prices are OpenRouter's and change. On the same 55-post corpus, `reasoningEffort: minimal` wrote a valid
-digest in 62 s for $0.017 versus 115 s for $0.041 at `low` — roughly 2× faster and 2.4×
-cheaper, at the price of a slightly thinner synthesis.
+Prices are OpenRouter's and change.
 
 ## Versions and upgrading
 

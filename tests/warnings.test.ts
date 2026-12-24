@@ -130,7 +130,10 @@ describe('many unverified findings', () => {
   it('says how many and what to try', () => {
     const w = unverifiedWarning({ findings: 40, unverified: 12 })!;
     expect(w.unusual).toContain('12 of 40');
-    expect(w.tryThis).toContain('reader model');
+    expect(w.tryThis).toContain('Ask again with changes');
+    // A trial stands in the form: there is no such link, the model is right below.
+    expect(unverifiedWarning({ findings: 40, unverified: 12 }, true)!.tryThis).toContain('choose one under “More” and try again');
+    expect(unverifiedWarning({ findings: 40, unverified: 12 }, true)!.tryThis).not.toContain('Ask again');
   });
 });
 
@@ -168,16 +171,20 @@ describe('a result made from an incomplete selection or collection', () => {
   it('says once what is missing, whatever is incomplete', () => {
     for (const w of [
       gap('finished', {}, 'incomplete'),
-      gap('incomplete', {}, 'finished', true),
+      gap('incomplete', { withoutAnswer: 1 }, 'finished', true),
       gap('incomplete', { withoutAnswer: 46 }, 'finished', false),
-      gap('incomplete', {}, 'incomplete', true),
+      gap('incomplete', { withoutAnswer: 1 }, 'incomplete', true),
     ]) {
       expect(w?.kind).toBe('incomplete_input');
       expect(w?.step).toBe('open_selection');
     }
     expect(gap('finished', {}, 'incomplete')!.unusual).toContain('walk');
-    expect(gap('incomplete', {}, 'finished', true)!.unusual).toContain('filtering');
+    expect(gap('incomplete', { withoutAnswer: 1 }, 'finished', true)!.unusual).toContain('filtering');
     expect(gap('incomplete', { withoutAnswer: 46 }, 'finished', false)!.unusual).toContain('no answer');
+  });
+
+  it('says nothing where the filtering broke off after every post was judged: nothing is missing', () => {
+    expect(gap('incomplete', {}, 'finished', true)).toBeNull();
   });
 
   it('says nothing while the selection is being made', () => {

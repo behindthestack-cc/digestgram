@@ -63,8 +63,10 @@ export function PromptEditor({
     if (wrong) return setNote({ tone: 'bad', text: wrong });
     setBusy(true);
     try {
-      await api.changePrompt(page.prompt.id, { name, values: bodyOf(state, data) });
-      forgetPromptDraft(page.prompt.id);
+      const { prompt } = await api.changePrompt(page.prompt.id, { name, values: bodyOf(state, data) });
+      // As it was stored, without spaces around it: what is typed would still differ and be kept as unsaved.
+      setState(stateOf(prompt.values, data));
+      setName(prompt.name);
       setNote({ tone: 'ok', text: 'Saved.' });
       onSaved();
     } catch (err) {
@@ -83,7 +85,15 @@ export function PromptEditor({
         className="space-y-5"
       >
         <Field label="Name">
-          <Input dir="auto" value={name} maxLength={MAX_PROMPT_NAME} onChange={(e) => setName(e.target.value)} />
+          <Input
+            dir="auto"
+            value={name}
+            maxLength={MAX_PROMPT_NAME}
+            onChange={(e) => {
+              setNote(null);
+              setName(e.target.value);
+            }}
+          />
         </Field>
         <Field label="Question">
           <Textarea dir="auto" value={state.question} maxLength={MAX_QUESTION_LENGTH} onChange={(e) => change({ question: e.target.value })} />

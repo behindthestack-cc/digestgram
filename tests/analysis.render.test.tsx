@@ -416,7 +416,7 @@ describe('the warnings on the page of a question', () => {
     const page = html(analysis({ findings: 20, unverified: 8 }), [finding()]);
     expect(count(page, 'Many findings are unverified')).toBe(1);
     expect(page).toContain('8 of 20 findings are marked');
-    expect(page).not.toContain('Don’t rely on a marked finding.');
+    expect(count(page, 'Don’t rely on a marked finding.')).toBe(1);
   });
 
   it('keeps the plain sentence for a usual share', () => {

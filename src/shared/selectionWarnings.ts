@@ -33,18 +33,21 @@ export function selectionWarnings(s: Judged & { snapshot?: SelectionSnapshot | n
 }
 
 /**
- * One warning for a result whose posts may not be all there were: its selection's filtering or its
- * collection's walk didn't finish. What to do about it is on the selection's page.
+ * One warning for a result whose posts may not be all there were: its selection has posts without an
+ * answer, or its collection's walk didn't finish. What to do about it is on the selection's page.
  */
 export function incompleteWarning(s: Judged & { snapshot?: SelectionSnapshot | null; fromFindings?: object }, collection: PartState): Warning | null {
-  const gaps = selectionWarnings(s, collection).flatMap((w) => GAP_WORDS[w.kind] ?? []);
+  const gaps = selectionWarnings(s, collection)
+    // One that broke off after every post was judged lacks none.
+    .filter((w) => w.kind !== 'broke_off' || s.stages.withoutAnswer > 0)
+    .flatMap((w) => GAP_WORDS[w.kind] ?? []);
   if (gaps.length === 0) return null;
   return {
     kind: 'incomplete_input',
     title: 'Posts may be missing from this result',
     unusual: `It was made from a selection where ${gaps.join(' and ')}.`,
     meaning: 'What isn’t here wasn’t read, so it can’t be said that nobody wrote it.',
-    tryThis: 'Complete the selection on its page, then ask again.',
+    tryThis: 'The selection’s page says how to get them; then make this result again from the new selection.',
     button: 'Open the selection',
     step: 'open_selection',
   };

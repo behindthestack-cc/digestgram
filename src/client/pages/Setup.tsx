@@ -476,7 +476,7 @@ export function SetupPage() {
           <Card>
             <CardHeader
               title="4 · The pipeline"
-              subtitle="Every run passes the same four stages. Cheap stages run first, so the expensive model only sees what survived."
+              subtitle="A run passes the first two stages; writing a digest adds the other two. Cheap stages come first, so the expensive model only sees what survived."
               action={
                 <Button size="sm" onClick={runTests} loading={testing} icon={<RefreshCw className="h-3.5 w-3.5" />}>
                   Test models

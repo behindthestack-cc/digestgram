@@ -168,13 +168,14 @@ export function warningsFor(s: WarningInput): Warning[] {
   return warnings;
 }
 
-export function unverifiedWarning({ findings, unverified }: { findings: number; unverified: number }): Advice | null {
+/** `inForm` where the form of the question stands above it, as a trial's does. */
+export function unverifiedWarning({ findings, unverified }: { findings: number; unverified: number }, inForm = false): Advice | null {
   if (unverified < LIMITS.unverifiedFew || unverified / findings <= LIMITS.unverifiedShare) return null;
   return {
     kind: 'many_unverified',
     title: 'Many findings are unverified',
     unusual: `${unverified.toLocaleString('en-US')} of ${countWords(findings, 'finding')} are marked “unverified”: the reader didn’t quote the post’s words, or named a post it wasn’t given.`,
-    tryThis: 'Don’t rely on a marked finding, and ask again with another reader model (“Ask again with changes”, under “More”).',
+    tryThis: `Don’t rely on a marked finding. Another reader model may quote better: ${inForm ? 'choose one under “More” and try again' : 'choose “Ask again with changes”, the model is under “More”'}.`,
   };
 }
 

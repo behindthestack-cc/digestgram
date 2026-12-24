@@ -144,7 +144,7 @@ export function TrialResult({ trial: t, stale, cancelling, onCancel }: { trial: 
   const running = t.status === 'running';
   const missing = t.unread.reduce((n, u) => n + u.posts, 0);
   const share = trialWarning({ postsRead: t.postsRead, postsWithFindings: t.postsWithFindings, running });
-  const unverified = running ? null : unverifiedWarning({ findings: t.findings.length, unverified: t.findings.filter((f) => !f.verified).length });
+  const unverified = running ? null : unverifiedWarning({ findings: t.findings.length, unverified: t.findings.filter((f) => !f.verified).length }, true);
   const warnings = [share, unverified].filter((w) => w !== null);
   // What the warning about the posts says, the sentence would say again.
   const sentence = share ? null : countSentence(t);

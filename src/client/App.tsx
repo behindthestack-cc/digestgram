@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { api } from './api';
 import { AppVersion } from './AppVersion';
+import { PageBoundary } from './PageBoundary';
 import { breakableId, cx, Pill, Spinner } from './ui';
 import type { SetupStatus } from '../shared/types';
 import { ProjectsPage } from './pages/Projects';
@@ -506,6 +507,7 @@ export function App() {
             </div>
           ) : (
             <div className={cx('mx-auto w-full px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8', route.name === 'sideBySide' ? 'max-w-[100rem]' : 'max-w-5xl')}>
+              <PageBoundary key={route.name}>
               <Suspense fallback={<Spinner className="h-5 w-5" />}>
               {route.name === 'setup' ? <SetupPage /> : null}
               {route.name === 'settings' ? <SettingsPage /> : null}
@@ -531,6 +533,7 @@ export function App() {
               {route.name === 'prompts' ? <PromptsPage /> : null}
               {route.name === 'prompt' ? <PromptPageView key={route.id} id={route.id} /> : null}
               </Suspense>
+              </PageBoundary>
             </div>
           )}
         </main>

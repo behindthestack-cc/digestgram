@@ -271,6 +271,7 @@ export function publicConfig(cfg: AppConfig = getConfig()): PublicConfig {
     llm: {
       plannerModel: cfg.llm.plannerModel,
       filterModel: cfg.llm.filterModel,
+      proofreadModel: cfg.llm.proofreadModel,
       readerModel: cfg.llm.readerModel,
       reconcilerModel: cfg.llm.reconcilerModel,
       writerModel: cfg.llm.writerModel,
