@@ -61,3 +61,10 @@ describe('a project without a collection', () => {
     expect(html).not.toContain('Show all');
   });
 });
+
+describe('a count of one', () => {
+  it('names one thing as one', () => {
+    const html = page({ collections: [{ ...collection, posts: 1, channelCount: 1 }], digestsWithoutSelection: [] });
+    expect(html).toContain('1 post · 1 channel reached');
+  });
+});

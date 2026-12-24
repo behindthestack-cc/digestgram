@@ -13,6 +13,7 @@ import { SelectionRow } from '../collections/SelectionRow';
 import { PostList } from '../posts/PostList';
 import { CompareChooser } from '../compare/CompareChooser';
 import type { CollectionDetail } from '../../shared/collections';
+import { countWords } from '../../shared/words';
 
 export function CollectionPage({ id }: { id: string }) {
   const [collection, setCollection] = useState<CollectionDetail | null>(null);
@@ -70,7 +71,7 @@ export function CollectionView({
 
       <Card>
         <div className="grid grid-cols-2 gap-x-5 gap-y-3 px-5 py-4 lg:grid-cols-4">
-          <Stat label="Posts read" value={formatNumber(c.counts.read)} hint={`${formatNumber(c.channelCount)} channels reached`} />
+          <Stat label="Posts read" value={formatNumber(c.counts.read)} hint={`${countWords(c.channelCount, 'channel')} reached`} />
           <Stat label="Without text" value={formatNumber(c.counts.withoutText)} hint="Posts without text (only a picture, video or file). No text tool can see what is in them. They are among the prefilter's drops." />
           <Stat label="Dropped by prefilter" value={orUnknown(c.counts.droppedByPrefilter)} hint="By fixed rules: too short, adverts, repeats. In the walk's selection." />
           <Stat label="Judged by Jev" value={orUnknown(c.counts.judged)} hint={`Posts the classifier answered about, in the walk's selection.${withoutAnswer > 0 ? ` ${formatNumber(withoutAnswer)} more got no answer.` : ''}`} />

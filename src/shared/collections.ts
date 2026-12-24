@@ -26,6 +26,8 @@ export interface SelectionSummary {
   status: PartState;
   /** Of an incomplete one: the filtering didn't run to its end, rather than a request having failed. */
   brokeOff?: boolean;
+  /** It holds the answers to a walk topic of its own, which is broader than the criteria on purpose. */
+  ofWalkTopic?: true;
   createdAt: string;
   /** The run that made it; null when none did. */
   runId: Id | null;

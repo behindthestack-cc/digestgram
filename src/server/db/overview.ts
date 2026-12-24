@@ -89,6 +89,7 @@ function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
     name: (row.name as string | null) ?? null,
     status: state(row.status),
     brokeOff: state(row.status) === 'incomplete' && brokeOff(id, run?.kind === 'walk'),
+    ...(json<Partial<RunStats>>(run?.stats_json, {}).walkTopic?.selectionId === id ? { ofWalkTopic: true as const } : {}),
     createdAt: row.created_at as string,
     runId: (run?.id as string) ?? null,
     stages: stageCounts(id),

@@ -14,6 +14,7 @@ import type { SelectionSnapshot } from '../../server/snapshot';
 export interface Judged {
   status: PartState;
   brokeOff?: boolean;
+  ofWalkTopic?: true;
   stages: StageCounts;
 }
 
@@ -23,12 +24,13 @@ export const quietGap = (s: Judged): boolean => s.status !== 'being_made' && isQ
 
 export function selectionWarnings(s: Judged & { snapshot?: SelectionSnapshot | null }, collection: PartState): Warning[] {
   if (s.status === 'being_made') return [];
-  return warningsFor({
+  const warnings = warningsFor({
     ...s.stages,
     brokeOff: brokeOffOf(s),
     collectionIncomplete: collection === 'incomplete',
     jevOff: jevWasOff(s.snapshot ?? null),
   });
+  return s.ofWalkTopic ? warnings.filter((w) => w.kind !== 'keeps_many') : warnings;
 }
 
 /** "incomplete" is kept for a filtering that broke off or lost many posts; a few are only counted. */

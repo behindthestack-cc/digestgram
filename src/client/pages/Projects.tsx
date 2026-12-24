@@ -5,6 +5,7 @@ import type { ProjectSummary } from '../../shared/types';
 import { navigate, useApp } from '../App';
 import { DeleteButton } from '../deletion/DeleteButton';
 import { Button, Callout, Card, EmptyState, Pill, Spinner, formatRelative } from '../ui';
+import { countWords } from '../../shared/words';
 
 export function ProjectsPage() {
   const { status } = useApp();
@@ -75,7 +76,7 @@ export function ProjectsPage() {
                     <Pill>{p.seeds.length} seeds</Pill>
                     <Pill>depth {p.settings.depth}</Pill>
                     <Pill>{p.settings.lookbackHours}h window</Pill>
-                    <Pill tone={p.digestCount ? 'ok' : 'neutral'}>{p.digestCount ?? 0} digests</Pill>
+                    <Pill tone={p.digestCount ? 'ok' : 'neutral'}>{countWords(p.digestCount ?? 0, 'digest')}</Pill>
                     <span className="text-[12px] text-muted">created {formatRelative(p.createdAt)}</span>
                   </div>
                   <div className="mt-2.5 flex flex-wrap gap-1.5">

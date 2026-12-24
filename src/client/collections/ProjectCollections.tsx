@@ -76,7 +76,7 @@ export function ProjectCollectionsView({
                       {c.status !== 'finished' ? <Pill tone="warn">{PART_STATE_WORDS[c.status]}</Pill> : null}
                     </span>
                     <span className="block text-[12.5px] text-muted">
-                      {formatNumber(c.posts)} posts · {formatNumber(c.channelCount)} channels reached
+                      {countWords(c.posts, 'post')} · {countWords(c.channelCount, 'channel')} reached
                     </span>
                   </span>
                   <ArrowRight className="h-4 w-4 shrink-0 text-muted" />
@@ -143,18 +143,18 @@ function RunRow({ run: r }: { run: RunSummary }) {
           {r.kind === 'digest' ? (
             <>
               Digest from a selection
-              {r.status === 'done' ? `: ${formatNumber(r.stats.funnel.postsInDigest)} posts` : ''}
+              {r.status === 'done' ? `: ${countWords(r.stats.funnel.postsInDigest, 'post')}` : ''}
             </>
           ) : r.kind === 'selection' ? (
             <>
               New selection
               {r.status === 'done'
-                ? `: ${formatNumber(r.stats.funnel.postsAfterJev)} of ${formatNumber(r.stats.funnel.postsFetched)} posts kept`
+                ? `: ${formatNumber(r.stats.funnel.postsAfterJev)} of ${countWords(r.stats.funnel.postsFetched, 'post')} kept`
                 : ''}
             </>
           ) : (
             <>
-              {formatNumber(r.stats.funnel.channelsFetched)} channels · {formatNumber(r.stats.funnel.postsFetched)} posts read →{' '}
+              {countWords(r.stats.funnel.channelsFetched, 'channel')} · {countWords(r.stats.funnel.postsFetched, 'post')} read →{' '}
               {formatNumber(r.stats.funnel.postsInDigest)} in digest
             </>
           )}{' '}

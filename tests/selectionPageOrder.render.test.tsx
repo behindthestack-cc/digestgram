@@ -32,6 +32,15 @@ describe('the order of a selection’s page', () => {
   });
 });
 
+describe('the walk topic’s own selection', () => {
+  const kept = { kept: 6_000, droppedByJev: 0, droppedByPrefilter: 2_239 };
+
+  it('is broad on purpose, so keeping almost everything is nothing to warn of', () => {
+    expect(page(selection({}, kept))).toContain('Almost everything is kept');
+    expect(page(selection({ ofWalkTopic: true }, kept))).not.toContain('Almost everything is kept');
+  });
+});
+
 describe('the two buttons', () => {
   const primary = (html: string, label: string) => new RegExp(`bg-accent[^>]*>(?:<svg.*?</svg>)?${label}<`).test(html);
 
