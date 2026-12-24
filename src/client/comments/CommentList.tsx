@@ -7,7 +7,7 @@ import { countWords } from '../../shared/words';
 import type { SetQuestion } from '../../shared/commentQuestions';
 import type { CommentPage, CommentView, ShownBy } from '../../shared/comments';
 import { commentsApi, readUntil } from './api';
-import { STANCE_WORDS, whoWords } from './words';
+import { beforeAnswer, STANCE_WORDS, whoWords } from './words';
 
 export function CommentList({
   setId,
@@ -178,8 +178,8 @@ function Judgement({ comment: c, questions }: { comment: CommentView; questions:
               No answer to <bdi>{q.words}</bdi>
             </span>
           ) : key === 'no' || key === 'none' ? null : (
-            <Pill key={q.id} wrap className="[overflow-wrap:anywhere]">
-              <bdi>{key === 'yes' ? q.words : value}</bdi>
+            <Pill key={q.id} wrap>
+              <bdi className="min-w-0">{key === 'yes' ? q.words : value}</bdi>
             </Pill>
           ),
         )}
@@ -189,7 +189,9 @@ function Judgement({ comment: c, questions }: { comment: CommentView; questions:
       </summary>
       {own.map(({ q, key, value }) => (
         <p key={q.id} className="mt-0.5 text-muted [overflow-wrap:anywhere]">
-          <bdi>{q.words}</bdi>: {key === null ? 'no answer' : <bdi>{value}</bdi>}
+          <bdi>{q.words}</bdi>
+          {beforeAnswer(q.words)}
+          {key === null ? 'no answer' : <bdi>{value}</bdi>}
         </p>
       ))}
       {c.leaned ? <p className="mt-0.5 text-muted">Jev leaned to: {stanceName(c.leaned)}</p> : null}

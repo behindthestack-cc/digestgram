@@ -8,7 +8,7 @@ import { MarkPosts } from '../comments/MarkPosts';
 import { ChooseWay } from '../comments/ChooseWay';
 import { FetchEstimate } from '../comments/FetchEstimate';
 import { OwnQuestions } from '../comments/OwnQuestions';
-import { draftOf, firstProblem, typedQuestion, untouched } from '../comments/QuestionFields';
+import { draftOf, notReady, typedQuestion, untouched } from '../comments/QuestionFields';
 import { questionProblem, type QuestionDraft } from '../../shared/commentQuestions';
 import { Button, Callout, Card, Input, Spinner, formatNumber } from '../ui';
 import type { CommentCandidate, CommentChoice, CommentWay } from '../../shared/comments';
@@ -61,7 +61,7 @@ export function CommentFetchForm({
 
   const start = async (e: React.FormEvent) => {
     e.preventDefault();
-    const problem = firstProblem(own);
+    const problem = notReady(own);
     setError(problem);
     if (problem) return;
     setBusy(true);

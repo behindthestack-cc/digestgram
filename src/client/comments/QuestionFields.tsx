@@ -33,13 +33,10 @@ export const draftOf = ({ kind, words, options }: TypedQuestion): QuestionDraft 
 /** A question that has nothing typed yet gets no complaint and isn't sent with a fetch. */
 export const untouched = (q: TypedQuestion) => !q.words.trim() && !q.options.trim();
 
-/** What is wrong with the first of these questions that can't be sent, by its number in the form. */
-export function firstProblem(questions: TypedQuestion[]): string | null {
-  for (const [i, q] of questions.entries()) {
-    const problem = untouched(q) ? null : questionProblem(draftOf(q), `Question ${i + 1}`);
-    if (problem) return problem;
-  }
-  return null;
+/** Says which question can't be sent yet; what it needs stands there already. */
+export function notReady(questions: TypedQuestion[]): string | null {
+  const at = questions.findIndex((q) => !untouched(q) && questionProblem(draftOf(q), 'The question'));
+  return at < 0 ? null : `Question ${at + 1} can’t be asked yet. See at the question what it needs.`;
 }
 
 export const UNMEASURED = 'How well Jev answers your own questions hasn’t been measured. Read some comments behind a number before you rely on it.';

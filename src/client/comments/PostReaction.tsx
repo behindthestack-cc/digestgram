@@ -28,7 +28,7 @@ export function PostReaction({
       type="button"
       aria-pressed={shown === by}
       onClick={() => onShow(by)}
-      className={cx('cursor-pointer underline decoration-dotted underline-offset-4 hover:text-accent', strong && 'font-semibold', shown === by ? 'text-accent' : strong && 'text-ink')}
+      className={cx('cursor-pointer text-left underline decoration-dotted underline-offset-4 hover:text-accent', strong && 'font-semibold', shown === by ? 'text-accent' : strong && 'text-ink')}
     >
       {words}
     </button>
@@ -57,10 +57,10 @@ export function PostReaction({
           </p>
         </>
       ) : null}
+      {r.without > 0 ? <p>{button('without', `${formatNumber(r.without)} without an answer`)}</p> : null}
       {questions.map((q) => (
         <OwnNumbers key={q.id} question={q} tally={post.own.find((t) => t.id === q.id)} button={button} />
       ))}
-      {r.without > 0 ? <p>{button('without', `${formatNumber(r.without)} without an answer`)}</p> : null}
       {r.judged > 0 && notAsked ? <p>Not asked: {notAsked}</p> : null}
     </div>
   );

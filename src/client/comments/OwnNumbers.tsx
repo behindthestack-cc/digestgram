@@ -6,6 +6,7 @@ import { formatNumber } from '../ui';
 import { shares, type OwnTally } from '../../shared/commentNumbers';
 import type { SetQuestion } from '../../shared/commentQuestions';
 import type { ShownBy } from '../../shared/comments';
+import { beforeAnswer } from './words';
 
 export function OwnNumbers({
   question,
@@ -23,7 +24,7 @@ export function OwnNumbers({
   return (
     <p className="[overflow-wrap:anywhere]">
       <bdi className="text-ink">{question.words}</bdi>
-      {': '}
+      {beforeAnswer(question.words)}
       {parts.map((part, i) => (
         <React.Fragment key={part.key}>
           {i > 0 ? ' · ' : null}

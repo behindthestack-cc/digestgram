@@ -42,6 +42,9 @@ const SHOWN_WORDS: Record<(typeof SHOWN_BY)[number], string> = {
 /** The user's words within a sentence, kept from turning its direction. */
 const quoted = (words: string) => `“\u2068${words}\u2069”`;
 
+/** What stands between a question of the user and its answer: no colon after a question mark. */
+export const beforeAnswer = (words: string) => (/[?؟!.:…]$/.test(words) ? ' ' : ': ');
+
 /** The heading of the comments behind a number. */
 export function shownWords(shown: ShownBy, questions: SetQuestion[]): string {
   if (!shown.startsWith('q:')) return SHOWN_WORDS[shown as (typeof SHOWN_BY)[number]];

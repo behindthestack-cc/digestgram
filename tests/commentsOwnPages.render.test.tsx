@@ -4,7 +4,7 @@ import { reactionOf, type OwnTally } from '../src/shared/commentNumbers.js';
 import { valuesOf, type SetQuestion } from '../src/shared/commentQuestions.js';
 import { Comments } from '../src/client/comments/CommentList.js';
 import { AddQuestionCard } from '../src/client/comments/AddQuestionCard.js';
-import { firstProblem, typedQuestion } from '../src/client/comments/QuestionFields.js';
+import { notReady, typedQuestion } from '../src/client/comments/QuestionFields.js';
 import { CommentFetchForm } from '../src/client/pages/CommentFetch.js';
 import { CommentSetPage } from '../src/client/pages/Comments.js';
 import type { CommentPostView, CommentSetView, CommentView } from '../src/shared/comments.js';
@@ -66,6 +66,13 @@ describe('the numbers of the questions under a post', () => {
     expect(shown).not.toContain('Not asked yet');
   });
 
+  it('says before the user’s questions how many have no answer to the built-in ones', () => {
+    const p = post([tally('cq_a', { yes: 12, no: 36 }, 2)]);
+    const shown = text(drawn({ questions: [violence], posts: [{ ...p, reaction: { ...p.reaction, without: 7 } }] }));
+    expect(shown.indexOf('7 without an answer')).toBeGreaterThan(0);
+    expect(shown.indexOf('7 without an answer')).toBeLessThan(shown.indexOf('violence: 25% yes'));
+  });
+
   it('names a question that was stored and not asked, as nothing under the posts does', () => {
     const open = { ...tally('cq_b', { o0: 0, o1: 0, none: 0 }), open: 50 };
     const html = drawn({ posts: [{ ...post([tally('cq_a', { yes: 12, no: 36 }), open]), waiting: 50 }] });
@@ -94,7 +101,8 @@ describe('a comment with answers to the questions', () => {
   it('says every answer when the judgement is opened', () => {
     const shown = text(drawnComment([{ id: 'cq_a', answer: 'no' }, { id: 'cq_b', answer: 'none' }]));
     expect(shown).toContain('calls &lt;b&gt;for&lt;/b&gt; violence: no');
-    expect(shown).toContain('کیست مقصر؟: None of these');
+    expect(shown).toContain('کیست مقصر؟ None of these');
+    expect(shown).not.toContain('؟:');
   });
 });
 
@@ -128,8 +136,8 @@ describe('the form', () => {
 
   it('names the question that can’t be sent by its number in the form, also behind an empty one', () => {
     const typed = [typedQuestion(), typedQuestion({ words: 'Loud?' }), typedQuestion({ kind: 'choice', words: 'Who?', options: ['a'] })];
-    expect(firstProblem(typed)).toBe('Question 3 needs at least 2 different options. Add one, or make it a yes/no question.');
-    expect(firstProblem(typed.slice(0, 2))).toBeNull();
+    expect(notReady(typed)).toBe('Question 3 can’t be asked yet. See at the question what it needs.');
+    expect(notReady(typed.slice(0, 2))).toBeNull();
   });
 
   it('offers a finished set one line to add a question', () => {
