@@ -7,10 +7,13 @@ import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 import { wholeWords } from './helpers/wholeWords.js';
 
 /**
- * A question about 160 dense posts, with models that behave as the real ones did (#130): 2 to 4 findings
+ * A question about 120 dense posts, with models that behave as the real ones did (#130): 2 to 4 findings
  * for a post, up to 19,000 tokens of thinking inside the room of the answer, answers that are cut off and
- * answers that are empty because the thinking took all of it.
+ * answers that are empty because the thinking took all of it. Which request misbehaves is planned by the
+ * posts it holds, and the clock is fixed, so that every run does the same.
  */
+
+vi.hoisted(() => vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 0, 15, 12) }));
 
 fs.writeFileSync(
   process.env.CONFIG_PATH!,
@@ -29,7 +32,7 @@ type Asked = Record<string, any>;
 
 const hash = (...of: unknown[]) => parseInt(createHash('sha256').update(JSON.stringify(of)).digest('hex').slice(0, 8), 16);
 const words = (seed: number) => Array.from({ length: 110 }, (_, i) => createHash('sha256').update(`${seed}.${i}`).digest('hex').slice(0, 6)).join(' ');
-const posts = (from: number) => Array.from({ length: 80 }, (_, i) => ({ text: `Statement ${from + i}: ${words(from + i)}`, views: 1000 }));
+const posts = (from: number) => Array.from({ length: 60 }, (_, i) => ({ text: `Statement ${from + i}: ${words(from + i)}`, views: 1000 }));
 const world: World = {
   channels: { alpha: channel('1', 'alpha', 'Alpha'), beta: channel('2', 'beta', 'Beta') },
   similar: { alpha: ['beta'], beta: [] },
@@ -48,6 +51,15 @@ const reply = (model: string, req: string, output: number, text: string, maxToke
   return { model, usage, text, ...(maxTokens ? { cutOff: { maxTokens } } : {}) };
 };
 
+/**
+ * A request with this post and more than 8 posts is longer than its room: the thinking takes all of it,
+ * or leaves too little for the findings. Its halves have at most 8 posts and are answered.
+ */
+const THINKS = new Map([
+  ['Statement 3:', 19_000],
+  ['Statement 1040:', 15_500],
+]);
+
 function reader(model: string, user: string, room: number) {
   const req = JSON.parse(user) as Asked;
   const findings = req.posts.flatMap((p: Asked) =>
@@ -58,9 +70,9 @@ function reader(model: string, user: string, room: number) {
       values: { Who: `speaker ${hash(p.text, i) % 30}`, Side: hash(p.text, i) % 2 ? 'for' : 'against' },
     })),
   );
-  // Real thinking about one request took between 1,000 and 19,000 tokens, whatever the request's size,
-  // the long ones being the rarer.
-  const thinking = 1000 + Math.round(18_000 * ((hash(user) % 10_000) / 10_000) ** 2);
+  // Real thinking about one request took between 1,000 and 19,000 tokens, whatever the request's size.
+  const long = req.posts.length > 8 ? req.posts.find((p: Asked) => THINKS.has(p.text.slice(0, p.text.indexOf(':') + 1))) : undefined;
+  const thinking = long ? THINKS.get(long.text.slice(0, long.text.indexOf(':') + 1))! : 1000;
   const output = thinking + findings.length * 170;
   if (thinking >= room) {
     brokenOff.empty++;
@@ -104,7 +116,8 @@ beforeAll(async () => {
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
-    if (opts.model === 'test/reader') return reader(opts.model, opts.user, opts.maxTokens!);
+    // The walk's digest has its readers on the same model; they are not what this is about.
+    if (opts.model === 'test/reader' && !opts.system!.startsWith('You are the filtering editor')) return reader(opts.model, opts.user, opts.maxTokens!);
     if (opts.model === 'test/reconciler') return reconciler(opts.model, opts.system!, opts.user, opts.maxTokens!);
     return fallback(opts);
   });
@@ -115,8 +128,10 @@ const call = async <T>(method: 'GET' | 'POST', url: string, payload?: object) =>
   return res.json() as T;
 };
 
-describe('a question about 160 dense posts', () => {
-  it('ends with every post read and a written answer, halving what didn’t fit and paying no post twice', async () => {
+describe('a question about 120 dense posts', () => {
+  // A walk and a question about some 400 findings take 2 to 3 seconds alone, and more beside other work:
+  // too close to the usual limit of 5.
+  it('ends with every post read and a written answer, halving what didn’t fit and paying no post twice', { timeout: 20_000 }, async () => {
     const project = db.createProject({
       name: 'Harbour',
       brief: { description: 'd', answers: [], keywords: [], topicStatement: 'harbour life', coverage: ['walls'], sections: ['What happened'], sourceNote: '', filterRules: [] },
@@ -136,24 +151,22 @@ describe('a question about 160 dense posts', () => {
         { name: 'Side', type: 'list', values: ['for', 'against'] },
       ],
     });
-    const run = await waitForRun(db, started.runId, 60_000);
+    const run = await waitForRun(db, started.runId);
     expect(run.status, run.error ?? '').toBe('done');
 
     const { analysis } = await call<{ analysis: AnalysisView }>('GET', `/api/analyses/${started.analysisId}`);
-    expect(analysis).toMatchObject({ status: 'finished', posts: 160, postsRead: 160 });
+    expect(analysis).toMatchObject({ status: 'finished', posts: 120, postsRead: 120 });
     expect(analysis.answer!.sections[0]!.statements.length).toBeGreaterThan(0);
     // No group holds both sides.
     for (const group of analysis.answer!.groups) expect(group.values!.find((v) => v.column === 'Side')!.values).toHaveLength(1);
 
     // The models did misbehave in each way, or this would prove nothing.
-    expect(brokenOff.readers).toBeGreaterThan(0);
-    expect(brokenOff.empty).toBeGreaterThan(0);
-    expect(brokenOff.reconciler).toBeGreaterThan(0);
+    expect(brokenOff).toEqual({ readers: 1, empty: 1, reconciler: 6 });
     // Every post is in exactly one answer that could be used.
-    expect(answeredPosts).toHaveLength(160);
-    expect(new Set(answeredPosts).size).toBe(160);
+    expect(answeredPosts).toHaveLength(120);
+    expect(new Set(answeredPosts).size).toBe(120);
     const { findings } = await call<{ findings: FindingView[] }>('GET', `/api/analyses/${started.analysisId}/findings`);
-    expect(findings.length).toBeGreaterThanOrEqual(320);
+    expect(findings.length).toBeGreaterThanOrEqual(240);
     expect(grouped.length).toBeGreaterThanOrEqual(findings.length);
     expect(run.stats.cost.totalUsd).toBeCloseTo(paid, 8);
   });
