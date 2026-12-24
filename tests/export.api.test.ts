@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { staged } from './fixtures/staged.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 import type { SelectionDetail } from '../src/shared/collections.js';
 import { countSentence, unverifiedSentence } from '../src/shared/analysisWords.js';
@@ -62,7 +63,7 @@ beforeAll(async () => {
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
-    const answer = opts.model === 'test/reader' ? reader : opts.model === 'test/reconciler' ? reconciler : null;
+    const answer = opts.model === 'test/reader' ? reader : opts.model === 'test/reconciler' ? (req: Asked) => staged(req, reconciler) : null;
     if (!answer) return fallback(opts);
     const req = bodyOf(opts.user);
     (answer === reader ? readerCalls : reconcilerCalls).push(req);

@@ -68,11 +68,11 @@ const VALUE_CHARS = 30;
 /**
  * What the reconciler writes: for the answer 1,500 tokens, about 900 words, and the number of each
  * finding; where it groups, the numbers again. Its thinking is measured for minimax-m4 with low: the
- * request that writes the answer wrote 1,900 to 12,100 tokens, mostly thinking. Grouping and merging
- * requests think little. The other efforts are assumed.
+ * request that writes the answer wrote 1,900 to 12,100 tokens, mostly thinking. The other requests
+ * think little. The other efforts are assumed.
  */
 const reconcilerThinking = (stage: Stage, effort: ReturnType<typeof questionTask>['reasoningEffort']): { low: number; high: number } => {
-  if (stage === 'write' || stage === 'answer') return quick(effort) ? { low: 1000, high: 10_000 } : { low: 2000, high: 14_000 };
+  if (stage === 'write') return quick(effort) ? { low: 1000, high: 10_000 } : { low: 2000, high: 14_000 };
   return quick(effort) ? { low: 500, high: 2000 } : { low: 1500, high: 8000 };
 };
 const ANSWER_TOKENS = 1500;
@@ -192,7 +192,6 @@ function answerSize({ stage, system, user }: Request, findings: number, grouped:
   // At the high end every finding is grouped by itself, and its number written wherever it goes.
   const each = end === 'high' ? GROUPING_TOKENS_PER_FINDING : 0;
   const written = {
-    answer: ANSWER_TOKENS + (ANSWER_TOKENS_PER_FINDING + each) * findings,
     write: ANSWER_TOKENS + ANSWER_TOKENS_PER_FINDING * findings,
     group: each * grouped,
     check: ANSWER_TOKENS_PER_FINDING * MOST_CHECKED_SETS,
@@ -311,7 +310,7 @@ export function estimateOf(
         : null;
   const atOnce = Math.max(1, getConfig().llm.maxConcurrency);
   // Each of these steps waits for the one before.
-  const steps: Stage[][] = [['group', 'names'], ['merge'], ['check'], ['answer', 'write']];
+  const steps: Stage[][] = [['group', 'names'], ['merge'], ['check'], ['write']];
   const seconds = (end: End) =>
     secondsOf(readers[end], READER, readersAtOnce(getConfig().llm.maxConcurrency)) +
     steps.reduce((n, stages) => n + secondsOf(answer[end].filter((a) => stages.includes(a.stage)).map((a) => a.size), RECONCILER, atOnce), 0);

@@ -232,7 +232,7 @@ describe('the estimate of a question', () => {
   });
 
   it.each([
-    ['few', 60_000, ['answer']],
+    ['few', 60_000, ['group', 'names', 'write']],
     ['many', 9000, ['group', 'names', 'merge', 'write']],
   ])('knows the reconciler’s requests for %s findings, and the form shows the fixed text of each', async (_name, inputChars, stages) => {
     const { getConfig } = await import('../src/server/config.js');
@@ -388,7 +388,11 @@ describe('asking with own instructions, model and part size', () => {
     const again = await call<{ runId: string }>('POST', `/api/analyses/${analysisId}/answer`, {});
     expect(again.status, JSON.stringify(again.body)).toBe(202);
     await waitForRun(db, again.body.runId);
-    expect(calls.map((c) => [c.model, c.system.startsWith('Write it my way.')])).toEqual([['test/other', true]]);
+    // Grouping and writing: both with the instructions.
+    expect(calls.map((c) => [c.model, c.system.startsWith('Write it my way.')])).toEqual([
+      ['test/other', true],
+      ['test/other', true],
+    ]);
   });
 
   it('refuses empty or too long instructions', async () => {
@@ -408,8 +412,8 @@ describe('asking with own instructions, model and part size', () => {
     expect(body.form.defaults.models.reader).toBe('test/reader');
     const { systemPrompt } = await import('../src/server/questions/prompt.js');
     const reconciler = await import('../src/server/reconciler/prompt.js');
-    expect(reconciler.systemPrompt('answer', body.form.defaults.instructions.reconciler)).toBe(
-      `${body.form.defaults.instructions.reconciler}\n\n${body.form.defaults.fixed.reconciler.answer}`,
+    expect(reconciler.systemPrompt('write', body.form.defaults.instructions.reconciler)).toBe(
+      `${body.form.defaults.instructions.reconciler}\n\n${body.form.defaults.fixed.reconciler.write}`,
     );
     expect(body.form.defaults.models.reconciler).toBe('test/reconciler');
     expect(systemPrompt(body.form.defaults.instructions.reader)).toBe(
