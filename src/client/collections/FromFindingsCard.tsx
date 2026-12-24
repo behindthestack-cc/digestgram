@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Card, CardHeader } from '../ui';
-import { countWords } from '../../shared/words';
+import { chosenFromWords, leftOutWords } from '../../shared/madeFrom';
 import type { SelectionSummary } from '../../shared/collections';
 
 export function FromFindingsCard({ from }: { from: NonNullable<SelectionSummary['fromFindings']> }) {
@@ -11,7 +11,7 @@ export function FromFindingsCard({ from }: { from: NonNullable<SelectionSummary[
       <CardHeader title="Chosen from findings" />
       <div className="space-y-2 p-5 text-[13px] break-words text-ink [overflow-wrap:anywhere]">
         <p>
-          The posts of {countWords(from.findings, from.chosen === 'marked' ? 'marked finding' : 'finding')} of the question{' '}
+          {chosenFromWords(from)}
           {from.deleted ? (
             <>
               “<bdi>{from.question}</bdi>”, which was deleted.
@@ -30,14 +30,11 @@ export function FromFindingsCard({ from }: { from: NonNullable<SelectionSummary[
             Filter: <bdi>{from.filterWords}</bdi>
           </p>
         ) : null}
-        {from.excludedLeftOut > 0 ? (
-          <p className="text-muted">{countWords(from.excludedLeftOut, 'excluded finding was', 'excluded findings were')} left out.</p>
-        ) : null}
-        {from.withoutPost > 0 ? (
-          <p className="text-muted">
-            {countWords(from.withoutPost, 'finding', 'findings')} named no post and {from.withoutPost === 1 ? 'was' : 'were'} left out.
+        {leftOutWords(from).map((words) => (
+          <p key={words} className="text-muted">
+            {words}
           </p>
-        ) : null}
+        ))}
       </div>
     </Card>
   );
