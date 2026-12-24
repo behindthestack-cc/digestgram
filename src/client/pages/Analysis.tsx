@@ -8,11 +8,12 @@ import { withEvent } from '../runs/runEvents';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { RunEvent, RunSummary } from '../../shared/types';
 
-export function AnalysisPage({ id }: { id: string }) {
+export function AnalysisPage({ id, finding }: { id: string; finding?: number }) {
   const [shown, setShown] = useState<{ analysis: AnalysisView; findings: FindingView[]; run: RunSummary | null } | null>(null);
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   // A finding never changes, so they are fetched again only when there are more: there can be thousands.
   const known = useRef<FindingView[]>([]);
@@ -61,6 +62,9 @@ export function AnalysisPage({ id }: { id: string }) {
     return () => source.close();
   }, [running, runId, load]);
 
+  // The events of an earlier job of this analysis aren't those of the one that runs now.
+  useEffect(() => setEvents([]), [runId]);
+
   if (!shown) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
 
   const cancel = async () => {
@@ -74,10 +78,32 @@ export function AnalysisPage({ id }: { id: string }) {
     }
   };
 
+  const write = async () => {
+    setAsking(true);
+    setCancelling(false);
+    try {
+      await api.writeAnswer(id);
+      await load();
+    } catch (err) {
+      // It may be written already, from another tab: show what is there, and why it wasn't asked for.
+      await load();
+      setError((err as Error).message);
+    }
+    setAsking(false);
+  };
+
   return (
     <>
       {error ? <Callout tone="bad">{error}</Callout> : null}
-      <AnalysisBody {...shown} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
+      <AnalysisBody
+        {...shown}
+        events={events}
+        cancelling={cancelling}
+        onCancel={() => void cancel()}
+        writing={asking}
+        onWrite={() => void write()}
+        focus={finding}
+      />
     </>
   );
 }

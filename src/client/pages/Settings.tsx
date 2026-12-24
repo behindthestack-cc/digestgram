@@ -121,7 +121,8 @@ export function SettingsPage() {
         </div>
         <p className="border-t border-rule px-5 py-3 text-[12.5px] leading-relaxed text-muted">
           A project can still pick its own effort under <strong>Walk settings → Model effort</strong>; it overrides the
-          default effort of the writer and the proofreader. The readers have the effort set here.
+          default effort of the writer, the proofreader and the reconciler of your questions. The readers have the
+          effort set here.
         </p>
       </Card>
 
@@ -158,6 +159,7 @@ export function SettingsPage() {
                 <Row k="filter" v={status.config.llm.filterModel} mono />
                 <Row k="writer" v={status.config.llm.writerModel} mono />
                 <Row k="reader" v={status.config.llm.readerModel || status.config.llm.filterModel} mono />
+                <Row k="reconciler" v={status.config.llm.reconcilerModel || status.config.llm.writerModel} mono />
                 <Row k="writer max tokens" v={status.config.llm.writerMaxTokens} />
                 <Row k="jev" v={status.config.jev.model} mono />
               </dl>

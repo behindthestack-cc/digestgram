@@ -1,7 +1,8 @@
 // A question asked of a selection, its columns and its findings: what the server and the pages share.
 
+import type { WrittenAnswer } from './answers.js';
 import type { PartView } from './reading.js';
-import type { Id } from './types.js';
+import type { Id, RunSummary } from './types.js';
 
 export const MAX_QUESTION_LENGTH = 2000;
 export const MAX_COLUMNS = 12;
@@ -40,7 +41,7 @@ export interface QuestionSummary {
   selectionId: Id;
   runId: Id | null;
   createdAt: string;
-  /** `finished`: every post was read, and it never changes again. */
+  /** `finished`: every post was read and the answer is there. It never changes again. */
   status: AnalysisState;
   question: string;
   /** How many posts the selection gave the readers, and how many of them were read. */
@@ -61,12 +62,25 @@ export interface AnalysisView extends QuestionSummary {
   language: string;
   reader: string;
   parts: PartView[];
+  /** The model that writes the answer, or wrote it. */
+  reconciler: string;
+  /** Null while it isn't written, and when writing it didn't end well. */
+  answer: WrittenAnswer | null;
+  /** What all its jobs cost. */
+  costUsd: number;
+  /** How the job that read the posts ended, for why parts weren't read. */
+  reading: { status: RunSummary['status']; error: string | null } | null;
 }
 
 /** One row of the table. `values` are in the order of the columns. */
 export interface FindingView {
   id: number;
+  /** What people see and the answer names: 1 to N in the table's order. */
+  number: number;
   part: number;
+  /** Left out by hand (#108). */
+  excluded: boolean;
+  channelId: string | null;
   /** Null when the reader named a post that wasn't in its part: then there is no channel, date or link. */
   postId: number | null;
   quote: string;

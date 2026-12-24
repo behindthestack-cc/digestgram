@@ -117,6 +117,8 @@ const schema = z.object({
       filterModel: z.string().default('minimax/minimax-m3.1-flash'),
       /** The model that reads the posts for a question; empty means the filter model. */
       readerModel: z.string().default(''),
+      /** The model that writes a question's answer from its findings; empty means the writer model. */
+      reconcilerModel: z.string().default(''),
       writerModel: z.string().default('minimax/minimax-m4'),
       temperature: num(0.2),
       maxConcurrency: num(4),
@@ -262,6 +264,7 @@ export function publicConfig(cfg: AppConfig = getConfig()): PublicConfig {
       plannerModel: cfg.llm.plannerModel,
       filterModel: cfg.llm.filterModel,
       readerModel: cfg.llm.readerModel,
+      reconcilerModel: cfg.llm.reconcilerModel,
       writerModel: cfg.llm.writerModel,
       writerMaxTokens: cfg.llm.writerMaxTokens,
       filterStage: cfg.llm.filterStage,

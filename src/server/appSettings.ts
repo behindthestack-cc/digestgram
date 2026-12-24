@@ -32,7 +32,7 @@ const fromYaml = (effort: ReasoningEffort | null): EffortChoice => effort ?? 'no
 const toEffort = (choice: EffortChoice): ReasoningEffort | null => (choice === 'none' ? null : choice);
 
 /**
- * Effort for every chat call that does not carry its own: the writer, the proofreader and the
+ * Effort for every chat call that does not carry its own: the writer, the proofreader, the reconciler and the
  * seed ranking. A project's own setting overrides it. The readers have their own.
  */
 export function globalEffort(): ReasoningEffort | null {

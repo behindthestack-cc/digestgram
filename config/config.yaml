@@ -101,6 +101,8 @@ llm:
   filterModel: minimax/minimax-m3.1-flash
   # Reads the posts, for a digest and for a question of a selection; empty = the filterModel
   readerModel: ''
+  # Writes the answer of a question from the readers' findings; empty = the writerModel
+  reconcilerModel: ''
   # Writes the digest itself
   writerModel: minimax/minimax-m4
   temperature: 0.2
