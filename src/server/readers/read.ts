@@ -3,7 +3,7 @@
 // so that a question, a digest and a trial read alike (#104). It knows no run, page or database.
 
 import { z } from 'zod';
-import type { ChatOptions, LlmError } from '../llm.js';
+import { GivenUp, type ChatOptions, type LlmError, type Patience } from '../llm.js';
 import { moreRoom, tooLong } from '../outputLimit.js';
 import { chatJson, repairFor } from '../structuredChat.js';
 import { paidUsage, type Usage } from '../usage.js';
@@ -59,12 +59,18 @@ export interface Came {
   begun: number;
 }
 
+/** What a run's log says, once, when its readers wait. */
+export const TOO_MANY_REQUESTS =
+  'The model’s endpoint answers that it gets too many requests; the readers wait and ask again. A lower llm.maxConcurrency helps if this goes on.';
+
 export interface ReadHooks<Row> {
   cancelled(): boolean;
   /** What the requests of a part cost as far as it is known, also those whose answer was no use. */
   charge(usage: Usage): void;
   /** A part got no answer, whose cost nobody knows, and is asked once more. */
   sentAgain(number: number, why: string): void;
+  /** The endpoint gets too many requests and the readers wait; told once, not for every part. */
+  waiting?(): void;
   /** An answer didn't fit; `halved` says whether the posts it was about are asked in two halves now. */
   cutOff?(number: number, span: Span, came: Came, halved: boolean): void;
   /** The posts `from` to `to` of a part are asked as two halves from `at` on; told before either is. */
@@ -107,9 +113,11 @@ interface Got<Row> {
   cutOff?: boolean;
   refused?: boolean;
   came?: Came;
+  /** The wait for an answer was ended: the posts were neither read nor refused. */
+  givenUp?: boolean;
 }
 
-async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: number, hooks: ReadHooks<Row>, maxTokens?: number): Promise<Got<Row>> {
+async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: number, hooks: ReadHooks<Row>, patience: Patience, maxTokens?: number): Promise<Got<Row>> {
   const request = { ...readerRequest(task, part), ...(maxTokens ? { maxTokens } : {}) };
   const schema = z.unknown().transform(async (answer, ctx) => {
     const checked = await task.check(answer, part);
@@ -124,6 +132,7 @@ async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: 
       repair: repairFor(request.user),
       resend: (why) => hooks.sentAgain(number, errorMessage(why)),
       oneTry: true,
+      patience,
     });
     hooks.charge(res.usage);
     if (res.ok) return { state: 'read', rows: res.data, error: null, stop: false };
@@ -136,6 +145,7 @@ async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: 
   } catch (err) {
     const paid = paidUsage(err);
     if (paid) hooks.charge(paid);
+    if (err instanceof GivenUp) return { state: 'not_reached', rows: [], error: null, stop: false, givenUp: true };
     const { cutOff, status } = err as Partial<LlmError>;
     const came = cutOff ? { chars: 0, begun: 0 } : undefined;
     return failed(cutOff ? tooLong(cutOff) : errorMessage(err), { stop: stopsAll(status), cutOff: Boolean(cutOff), refused: refusesRequest(status), came });
@@ -167,6 +177,16 @@ export async function readParts<Row>(
     }
   };
 
+  let told = false;
+  const patience: Patience = {
+    cancelled: () => broken || stopped !== null || hooks.cancelled(),
+    waiting() {
+      if (told) return;
+      told = true;
+      report(() => hooks.waiting?.());
+    },
+  };
+
   await mapPool(parts, concurrency, async (part, i) => {
     const number = i + 1;
     const results: PartResult<Row>[] = [];
@@ -185,13 +205,19 @@ export async function readParts<Row>(
       };
       if (stopped !== null) return end({ number, state: 'not_reached', rows: [], error: stopped });
 
-      let got = await readPart(task, posts, number, hooks);
+      let got = await readPart(task, posts, number, hooks, patience);
       // One post can't be halved: it is asked once more, with twice the room.
       if (got.cutOff && got.came && posts.length === 1) {
         report(() => hooks.cutOff?.(number, span, got.came!, false));
-        got = await readPart(task, posts, number, hooks, moreRoom(readerRequest(task, posts).maxTokens!));
+        got = await readPart(task, posts, number, hooks, patience, moreRoom(readerRequest(task, posts).maxTokens!));
       }
-      const { stop, came, ...result } = got;
+      if (got.givenUp) {
+        // A refused key has ended the reading for everybody; after a cancel the part is as if never started.
+        if (stopped !== null) return end({ number, state: 'not_reached', rows: [], error: stopped });
+        left = true;
+        return;
+      }
+      const { stop, came, givenUp: _, ...result } = got;
       if (stop) stopped = result.error;
       if (result.cutOff && posts.length > 1 && halvings < MOST_HALVINGS) {
         const at = halfway(part, span);

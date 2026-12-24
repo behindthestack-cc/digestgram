@@ -4,7 +4,8 @@
 import { getConfig } from '../config.js';
 import { inTransaction } from '../db/parts.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
-import { readParts, type PartResult, type ReaderTask, type Span } from '../readers/read.js';
+import { readersAtOnce } from '../readers/limits.js';
+import { readParts, TOO_MANY_REQUESTS, type PartResult, type ReaderTask, type Span } from '../readers/read.js';
 import type { ReaderPost } from '../readers/split.js';
 import { countWords } from '../../shared/words.js';
 import type { FindingRow } from './answer.js';
@@ -70,7 +71,8 @@ export async function readInto(ledger: RunLedger, task: ReaderTask<FindingRow>, 
 
   let newlyRead = 0;
   const failedParts = new Set<number>();
-  const { stopped } = await readParts(groups, task, Math.max(1, getConfig().llm.maxConcurrency), {
+  const { stopped } = await readParts(groups, task, readersAtOnce(getConfig().llm.maxConcurrency), {
+    waiting: () => ledger.event('llm', 'warn', TOO_MANY_REQUESTS),
     cancelled: () => ledger.cancelRequested(),
     charge: (usage) => ledger.chargeChat(1, usage),
     sentAgain: (number, why) => ledger.event('llm', 'warn', `${name(work[number - 1]!)} is asked once more: ${why}`),

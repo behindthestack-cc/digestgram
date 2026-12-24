@@ -149,14 +149,56 @@ function assertSendable(url: string, headers: Record<string, string>): void {
 const TRIES = 4;
 
 /**
+ * For a caller that rather waits than gives up where the endpoint says that it gets too many requests
+ * (429): the readers, whose limit may be counted by the minute. Such a wait is no try.
+ */
+export interface Patience {
+  /** Ends a wait: the request is given up with `GivenUp`. */
+  cancelled(): boolean;
+  /** A wait begins. */
+  waiting(): void;
+}
+
+/** The wait was ended by the caller before the request was answered. Nothing was paid for it. */
+export class GivenUp extends LlmError {}
+
+/** The longest that one request is waited for, all its waits together. */
+const MOST_PATIENCE_MS = 5 * 60_000;
+/** A longer Retry-After is cut to this. */
+const LONGEST_RETRY_AFTER_MS = 2 * 60_000;
+/** Without a Retry-After: 2 seconds, then twice as long each time, up to this. */
+const LONGEST_WAIT_MS = 60_000;
+const CANCEL_SEEN_MS = 250;
+
+/** What a Retry-After header asks for, in seconds or as a date; null where it says nothing usable. */
+function retryAfterMs(header: string | null): number | null {
+  if (header === null || header.trim() === '') return null;
+  const ms = /^\s*\d+(\.\d+)?\s*$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  return Math.min(Math.max(ms, 1000), LONGEST_RETRY_AFTER_MS);
+}
+
+async function waitUnlessGivenUp(ms: number, patience: Patience): Promise<void> {
+  for (let left = ms; ; left -= CANCEL_SEEN_MS) {
+    if (patience.cancelled()) throw new GivenUp('The wait for the model’s endpoint was ended.', 429);
+    if (left <= 0) return;
+    await sleep(Math.min(left, CANCEL_SEEN_MS));
+  }
+}
+
+/**
  * Sends one request. It is sent again, up to TRIES times in all, only after 429, 5xx or a connection
  * that couldn't be opened; after its time limit or a lost connection the model may have answered and
- * been paid, so the caller decides.
+ * been paid, so the caller decides. With `patience`, a 429 is waited out, up to MOST_PATIENCE_MS.
  */
-async function postJson(url: string, body: { model: string; [key: string]: unknown }, limit: TimeLimit): Promise<any> {
+async function postJson(url: string, body: { model: string; [key: string]: unknown }, limit: TimeLimit, patience?: Patience): Promise<any> {
   const init = { method: 'POST', headers: headers(), body: JSON.stringify(body) };
   assertSendable(url, init.headers);
-  for (let attempt = 1; ; attempt++) {
+  let patienceLeft = MOST_PATIENCE_MS;
+  let longer = 2000;
+  for (let attempt = 1; ; ) {
+    /** Set where the endpoint asks for patience: what its Retry-After says, or null. */
+    let tooMany: { after: number | null } | null = null;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), limit.ms);
     let failure: LlmError;
@@ -190,14 +232,27 @@ async function postJson(url: string, body: { model: string; [key: string]: unkno
         if (res.ok) return parseOrNull(text);
         failure = new LlmError(refusedRequest(res.status, body.model), res.status);
         if (res.status !== 429 && res.status < 500) throw failure;
+        if (res.status === 429 && patience) tooMany = { after: retryAfterMs(res.headers.get('retry-after')) };
         why = `status ${res.status}, ${whatHappened(res.status)}`;
       }
     } finally {
       clearTimeout(timer);
     }
+    if (tooMany && patience) {
+      if (patienceLeft <= 0) throw failure!;
+      const wait = Math.min(tooMany.after ?? longer, patienceLeft);
+      if (tooMany.after === null) longer = Math.min(2 * longer, LONGEST_WAIT_MS);
+      patienceLeft -= wait;
+      console.warn(`[llm] ${body.model}: ${why!}; waiting ${Math.round(wait / 1000)}s before asking again`);
+      patience.waiting();
+      // A little apart, so that the readers that wait don't all come back at once.
+      await waitUnlessGivenUp(wait + Math.random() * 400, patience);
+      continue;
+    }
     if (attempt === TRIES) throw failure!;
     console.warn(`[llm] ${body.model}: ${why!}; sending the request again (${attempt + 1} of ${TRIES})`);
     await sleep(1200 * 2 ** (attempt - 1) + Math.random() * 400);
+    attempt++;
   }
 }
 
@@ -283,7 +338,7 @@ function providerError(error: any): string | null {
 }
 
 /** Asks up to three times while the answer is empty. An error it throws carries what the attempts cost (`paidUsage`). */
-export async function chat(opts: ChatOptions): Promise<ChatResult> {
+export async function chat(opts: ChatOptions, patience?: Patience): Promise<ChatResult> {
   const cfg = getConfig();
   const messages: { role: string; content: string }[] = [];
   if (opts.system) messages.push({ role: 'system', content: opts.system });
@@ -318,7 +373,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     const started = Date.now();
     const maxTokens = typeof body.max_tokens === 'number' ? body.max_tokens : null;
     const limit = opts.timeoutMs === undefined ? limitFor(maxTokens) : { ms: opts.timeoutMs };
-    const res = await postJson(url, body as { model: string }, limit).catch((err: unknown) => {
+    const res = await postJson(url, body as { model: string }, limit, patience).catch((err: unknown) => {
       throw withPaidUsage(err, spent);
     });
     const elapsed = Date.now() - started;
