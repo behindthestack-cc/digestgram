@@ -28,6 +28,7 @@ import { withEvent } from '../runs/runEvents';
 import { SelectionRunPage } from '../runs/SelectionRun';
 import { DigestRun } from '../runs/DigestRun';
 import { PostRow } from '../posts/PostRow';
+import { countWords } from '../../shared/words';
 
 const PHASES: { id: RunPhase; label: string }[] = [
   { id: 'resolve_seeds', label: 'Seeds' },
@@ -297,7 +298,7 @@ export function RunPage({ id }: { id: string }) {
           ) : (
             byDepth.map(([depth, list]) => (
               <Card key={depth}>
-                <CardHeader title={`Depth ${depth}`} subtitle={`${list.length} channel(s)`} />
+                <CardHeader title={`Depth ${depth}`} subtitle={countWords(list.length, 'channel')} />
                 <div className="divide-y divide-rule">
                   {list.map((c) => (
                     <div key={c.tgId} className="flex items-start justify-between gap-4 px-5 py-3">

@@ -1,3 +1,4 @@
+import { countWords } from '../../shared/words.js';
 import { truncate } from '../util.js';
 import type { AppConfig } from '../config.js';
 import type { Usage } from '../llm.js';
@@ -20,7 +21,7 @@ export const NO_SURVIVORS_MESSAGE =
 export const noSurvivorsMessage = (withoutAnswer: number): string =>
   withoutAnswer === 0
     ? NO_SURVIVORS_MESSAGE
-    : `No posts survived filtering. ${withoutAnswer} post(s) are without an answer from Jev, because a request failed or Jev refused them. ` +
+    : `No posts survived filtering. ${countWords(withoutAnswer, 'post is', 'posts are')} without an answer from Jev, because a request failed or Jev refused ${withoutAnswer === 1 ? 'it' : 'them'}. ` +
       'The log says what failed. Run again before you change the window, the seeds or the thresholds.';
 
 /** The filter model sees at most this many of the ranked surviving posts. */

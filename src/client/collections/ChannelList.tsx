@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Card, CardHeader, Pill, formatNumber } from '../ui';
+import { countWords } from '../../shared/words';
 import { ChannelStatus } from '../pages/Run';
 import type { ChannelRecord } from '../../shared/types';
 
@@ -21,7 +22,7 @@ export function ChannelList({ channels }: { channels: ChannelRecord[] }) {
         {[...byDepth].map(([depth, list]) => (
           <details key={depth} open={depth === 0} className="px-5 py-3">
             <summary className="cursor-pointer text-[13.5px] font-medium text-ink">
-              Depth {depth} <span className="font-normal text-muted">· {formatNumber(list.length)} channel(s)</span>
+              Depth {depth} <span className="font-normal text-muted">· {countWords(list.length, 'channel')}</span>
             </summary>
             <ul className="mt-2 divide-y divide-rule">
               {list.map((c) => (

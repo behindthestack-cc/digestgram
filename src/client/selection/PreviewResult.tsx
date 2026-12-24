@@ -1,7 +1,7 @@
 // What the settings would keep: the counts, the difference, and the posts near the line.
 
 import React from 'react';
-import { Card, CardHeader, Spinner, formatNumber } from '../ui';
+import { Card, CardHeader, Spinner, formatDay, formatNumber } from '../ui';
 import { countWords } from './words';
 import { reasonWords } from '../../shared/reasons';
 import type { Movable, PreviewPost, SelectionPreview } from '../../shared/newSelection';
@@ -117,7 +117,7 @@ function Side({ title, posts }: { title: string; posts: PreviewPost[] }) {
                 <a className="hover:text-accent" href={post.url} target="_blank" rel="noreferrer">
                   open ↗
                 </a>
-                <span>{new Date(post.date * 1000).toLocaleDateString()}</span>
+                <span>{formatDay(post.date)}</span>
                 <span className="tabular-nums">
                   relevance {post.relevance.toFixed(2)} · signal {post.signal.toFixed(2)}
                   {post.kind ? ` · ${post.kind.replace('_', ' ')}` : ''}

@@ -9,6 +9,7 @@ import { PART_STATE_WORDS, collectionName } from '../names';
 import { DigestRow, SelectionRow } from './SelectionRow';
 import type { ProjectCollections } from '../../shared/collections';
 import type { RunSummary } from '../../shared/types';
+import { countWords } from '../../shared/words';
 
 /** How many collections are shown before the rest is asked for. */
 const FIRST = 10;
@@ -93,7 +94,7 @@ export function ProjectCollectionsView({
         ) : null}
         {empty > 0 ? (
           <p className="border-t border-rule px-5 py-3 text-[12.5px] text-muted">
-            {formatNumber(empty)} walk(s) read no post, for example because they failed early. They are under "All runs".
+            {countWords(empty, 'walk')} read no post, for example because {empty === 1 ? 'it' : 'they'} failed early. {empty === 1 ? 'It is' : 'They are'} under "All runs".
           </p>
         ) : null}
       </Card>

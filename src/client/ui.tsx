@@ -26,7 +26,12 @@ export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return d.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+/** The day of a post, such as "Dec 7, 2026". `unix` is in seconds. */
+export function formatDay(unix: number): string {
+  return new Date(unix * 1000).toLocaleDateString('en-US', { dateStyle: 'medium' });
 }
 
 export function formatRelative(iso: string | null | undefined): string {

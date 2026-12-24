@@ -231,7 +231,7 @@ describe('the form when Jev would be asked (#88)', () => {
 
   it('edits the criteria and the model, and shows the cost and the time instead of counts', () => {
     const html = form(asking);
-    for (const text of ['Rock pool news', 'project’s brief is not changed', 'typesafe/jev-1.16', '80', '3 requests', 'under 0.01 USD', 'Topic changed', 'refused 2', 'Ask Jev and make this selection']) {
+    for (const text of ['Rock pool news', 'project’s brief is not changed', 'typesafe/jev-1.16', '80', '3 requests', 'under $0.01', 'Topic changed', 'refused 2', 'Ask Jev and make this selection']) {
       expect(html).toContain(text);
     }
     expect(html).not.toContain('What it would keep');
@@ -242,7 +242,7 @@ describe('the form when Jev would be asked (#88)', () => {
     const html = form({ ...asking, ask: { ...ask, costUsd: null, blocked: 'No OpenRouter key is set.' } });
     expect(html).toContain('the price isn’t known');
     expect(html).toContain('No OpenRouter key is set.');
-    expect(html).not.toContain('0.00 USD');
+    expect(html).not.toContain('$0.00');
   });
 
   it('says that nothing is asked when the answers are there, and shows the counts', () => {

@@ -101,7 +101,7 @@ describe('a selection with lower thresholds than the walk', () => {
     ]);
     expect(failed.posts.map((p) => p.jev?.reason)).toEqual(['jev_error', 'jev_error', 'jev_error']);
     // Lower thresholds, the advice for posts that were dropped, would not help these.
-    expect(failed.result.error).toMatch(/^No posts survived filtering\. 3 post\(s\) are without an answer from Jev/);
+    expect(failed.result.error).toMatch(/^No posts survived filtering\. 3 posts are without an answer from Jev/);
     expect(failed.result.error).not.toMatch(/lower the Jev thresholds/);
   });
 });
