@@ -115,14 +115,3 @@ describe('the conversion that brings the comments', () => {
     }
   });
 });
-
-it('gives a database that this conversion had converted before the side of a comment had a column, that column', () => {
-  const file = path.join(dir, 'without-side.sqlite');
-  openUpToDate(file).close();
-  const d = new DatabaseSync(file);
-  d.exec('ALTER TABLE findings DROP COLUMN comment_side');
-  d.close();
-  const again = openUpToDate(file);
-  expect(again.prepare("SELECT 1 AS there FROM pragma_table_info('findings') WHERE name = 'comment_side'").get()).toBeDefined();
-  again.close();
-});

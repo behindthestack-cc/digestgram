@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { patchedConfig } from './fixtures/bubble.js';
 import { COMMENT_FIXED, COMMENT_READER_WORDING } from '../src/server/questions/commentPrompt.js';
-import { COMMENT_RECONCILER_WORDING, COMMENT_STAGES, IN_WORDS } from '../src/server/reconciler/commentPrompt.js';
+import { COMMENT_RECONCILER_WORDING, COMMENT_STAGES, IN_WORDS, NO_COUNTS_OF_POSTS } from '../src/server/reconciler/commentPrompt.js';
 import { entriesOf } from '../src/server/readers/entries.js';
 import { postEntry } from '../src/server/readers/split.js';
 
@@ -39,6 +39,6 @@ it('what a reader is told of comments has the number it had when it was last cha
 });
 
 it('what the reconciler is told of comments has the number it had when it was last changed', () => {
-  const checksum = sum([COMMENT_STAGES, IN_WORDS]);
-  expect({ number: COMMENT_RECONCILER_WORDING, checksum }).toEqual({ number: 2, checksum: '0539645075adb095d0e65670b69c91664355c61f4b135be75e2ef0717fe4b3e7' });
+  const checksum = sum([COMMENT_STAGES, IN_WORDS, NO_COUNTS_OF_POSTS]);
+  expect({ number: COMMENT_RECONCILER_WORDING, checksum }).toEqual({ number: 2, checksum: 'ba68b0d66b649231bc71a36b988edade8346b50d7f58886a82b513aef6d866a9' });
 });

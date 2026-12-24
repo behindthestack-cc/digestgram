@@ -267,7 +267,7 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(a.id));
   const unread = unreadOf(a);
   const from: Block[] = [
-    ...(a.only ? [{ p: `${onlyPostsWords(a.only.posts)}${citedByWords(a.only.kind)}“${a.only.name}”${a.only.deleted ? DELETED_WORDS : ''}.` }] : []),
+    ...(a.only ? [{ p: `${onlyPostsWords(a.only.posts, a.comments?.onlyOf)}${citedByWords(a.only.kind)}“${a.only.name}”${a.only.deleted ? DELETED_WORDS : ''}.` }] : []),
     ...(a.madeFrom
       ? [{ p: `${TAKEN_OVER_FROM}${a.madeFrom.deleted ? 'an analysis, which was deleted.' : `the analysis of ${at(a.madeFrom.createdAt!)}. ${NO_POST_READ_AGAIN}`}` }]
       : []),

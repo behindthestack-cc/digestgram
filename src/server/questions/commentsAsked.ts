@@ -8,17 +8,19 @@ import { ENTRY_COMMENT_CHARS, ENTRY_COMMENTS, PART_COMMENTS } from '../readers/l
 import { COMMENT_RECONCILER_WORDING } from '../reconciler/commentPrompt.js';
 import type { CommentsAsked } from '../snapshot.js';
 import type { OnlyPosts } from '../../shared/madeFrom.js';
+import { withComments } from './posts.js';
 import type { Id } from '../../shared/types.js';
 import { COMMENT_READER_WORDING } from './commentPrompt.js';
 
 export const NO_SUCH_SET = 'That comment set doesn’t exist any more, isn’t finished or isn’t of this selection.';
 
 /** Undefined when the set can't be read for this selection. */
-export function commentsAsked(setId: Id, selectionId: Id, only?: OnlyPosts): CommentsAsked | undefined {
+export function commentsAsked(setId: Id, selectionId: Id, only?: OnlyPosts, onlyPosts?: boolean): CommentsAsked | undefined {
   const set = readableSet(setId, selectionId);
   if (!set) return undefined;
   const cited = only && new Set(only.posts);
-  const asked = listPosts(selectionId, { stage: 'jev' }).filter((p) => !cited || cited.has(p.id!));
+  const offered = listPosts(selectionId, { stage: 'jev' }).filter((p) => !cited || cited.has(p.id!));
+  const asked = onlyPosts ? withComments(setId, offered.map((post) => ({ postId: post.id!, post }))).map((c) => c.post) : offered;
   const posts = asked.map((p) => p.id!);
   const comments = setComments(setId);
   const totals = commentTotals(setId);
@@ -41,6 +43,7 @@ export function commentsAsked(setId: Id, selectionId: Id, only?: OnlyPosts): Com
     existOpen: posts.some((id) => (totals.get(id) ?? null) === null),
     postsWithComments: read.filter((n) => n > 0).length,
     sidesByPost: sidesByPost(setId, set.settings, asked),
+    ...(posts.length < offered.length ? { only: { posts, of: offered.length } } : {}),
     entryComments: ENTRY_COMMENTS,
     entryCommentChars: ENTRY_COMMENT_CHARS,
     partComments: PART_COMMENTS,

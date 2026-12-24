@@ -76,7 +76,7 @@ export function TrialButtons({
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         <Button type="button" className="max-w-full text-left whitespace-normal!" loading={busy} icon={icon} onClick={onTry}>
-          {same ? 'Try again on the same posts' : `Try it on ${all ? 'all ' : ''}${countWords(posts, 'post')}`} · {cost}
+          {same ? 'Try again on the same posts' : `Try it on ${all ? (posts === 1 ? 'the ' : 'all ') : ''}${countWords(posts, 'post')}`} · {cost}
         </Button>
         {same && !all ? (
           <Button type="button" disabled={busy} onClick={onOthers}>

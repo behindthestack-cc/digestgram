@@ -47,6 +47,7 @@ const gateway = fakeGateway();
 let output: ReturnType<typeof captureOutput>;
 let looked: Looked;
 let analysisId: string;
+let onlyOf: number;
 /** What holds findings: the table's page, the list's answer and every file of the ZIP. */
 let tables: Record<string, string>;
 
@@ -57,7 +58,7 @@ beforeAll(async () => {
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   const database = path.join(t.tmp, 'db.sqlite');
   const { selectionId } = await seedSelection(t.fake, [
-    { username: 'harbour', tgId: '100', posts: [{ msgId: 1, comments: 150, thread: { size: 150 } }, { msgId: 2, comments: 8, thread: { size: 8 } }] },
+    { username: 'harbour', tgId: '100', posts: [{ msgId: 1, comments: 150, thread: { size: 150 } }, { msgId: 2, comments: 8, thread: { size: 8 } }, { msgId: 3, comments: 'none' }] },
   ]);
   const { setId } = await t.fetchComments(selectionId, { perPost: 500 });
   const columns = [{ name: 'who', description: '', type: 'text', values: [] }];
@@ -73,11 +74,21 @@ beforeAll(async () => {
   const rewrite = await t.json('POST', `/api/analyses/${analysisId}/rewrite`);
   await t.ended(rewrite.body.runId);
 
+  // The same of only the posts with these comments: its snapshot, page, note and files name posts too.
+  const narrowed = { ...question, comments: { set: setId, onlyPosts: true } };
+  await t.json('POST', `/api/selections/${selectionId}/question-estimate`, narrowed);
+  const only = (await t.json('POST', `/api/selections/${selectionId}/analyses`, narrowed)).body;
+  await t.ended(only.runId);
+
   const found = await answersOf(t.app, database);
   const zip = (await t.app.inject({ method: 'GET', url: `/api/analyses/${analysisId}/export` })).rawPayload;
   const analysis = (await t.json('GET', `/api/analyses/${analysisId}`)).body.analysis;
   const list = (await t.json('GET', `/api/analyses/${analysisId}/findings`)).body.findings;
   const page = renderToStaticMarkup(createElement(AnalysisBody, { analysis, findings: list }));
+  const onlyZip = (await t.app.inject({ method: 'GET', url: `/api/analyses/${only.analysisId}/export` })).rawPayload;
+  const onlyAnalysis = (await t.json('GET', `/api/analyses/${only.analysisId}`)).body.analysis;
+  onlyOf = onlyAnalysis.comments.onlyOf;
+  const onlyPage = renderToStaticMarkup(createElement(AnalysisBody, { analysis: onlyAnalysis, findings: (await t.json('GET', `/api/analyses/${only.analysisId}/findings`)).body.findings }));
   tables = { page, list: JSON.stringify(list), ...unzip(zip) };
   looked = {
     hidden: t.fake.hidden(),
@@ -85,7 +96,7 @@ beforeAll(async () => {
     database,
     answers: found.answers,
     output: output.text(),
-    also: { page, export: zip, 'requests to the models': JSON.stringify(models.calls), 'requests to the gateway': gateway.asked.map((r) => r.body).join('\n'), 'answers to every method': t.said.join('\n') },
+    also: { page, export: zip, 'page of only those posts': onlyPage, 'export of only those posts': onlyZip, 'requests to the models': JSON.stringify(models.calls), 'requests to the gateway': gateway.asked.map((r) => r.body).join('\n'), 'answers to every method': t.said.join('\n') },
   };
 }, 120_000);
 afterAll(async () => {
@@ -111,6 +122,10 @@ describe('privacy after an analysis of comments', { timeout: 60_000 }, () => {
     for (const g of groups) for (const s of g.saidBy ?? []) expect(s.underPost).toBeLessThanOrEqual(2);
     expect(tables['findings.csv']).toContain('the comment: side towards the post');
     expect(looked.also!.page as string).toContain('1 comment by 1 commenter');
+  });
+
+  it('asked one of only the posts with these comments too', () => {
+    expect(onlyOf).toBe(3);
   });
 
   it('holds no name, username or number of anybody, and no key or hash outside the database', () => {

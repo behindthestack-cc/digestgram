@@ -22,7 +22,7 @@ import {
   type CommentWriteEntry,
   type WriteEntry,
 } from './prompt.js';
-import { COMMENT_STAGES, IN_WORDS } from './commentPrompt.js';
+import { COMMENT_STAGES, IN_WORDS, NO_COUNTS_OF_POSTS, ONLY_WITH_COMMENTS } from './commentPrompt.js';
 import { beforeLastLine } from '../readers/beforeLastLine.js';
 import { commentFindings, countCommentColumns, countCommentDays, countCommentNames, postFindings } from '../../shared/commentFindingCounts.js';
 import { countSides, SIDES, type Side, type SideCounts } from '../../shared/commentSide.js';
@@ -40,7 +40,7 @@ export interface Material {
   /** How many posts were read. */
   read: number;
   /** Where comments were read too (#125): how many of how many. */
-  comments?: { read: number; exist: number; existOpen: boolean; sides?: SideCounts };
+  comments?: { read: number; exist: number; existOpen: boolean; onlyOf?: number; sides?: SideCounts };
   settings: {
     instructions: string;
     /** The most characters of a request whose answer grows with it. */
@@ -80,9 +80,11 @@ const NO_NAME = /^\p{Nd}/u;
 /** The most values of one column that the last request gives with a group. */
 const VALUES_PER_GROUP = 5;
 
-function request({ settings, comments }: Material, stage: Stage, user: string): Request {
+function request({ settings, comments }: Material, stage: Stage, user: string, ...more: string[]): Request {
   const system = systemPrompt(stage, settings.instructions);
-  return { stage, system: comments ? beforeLastLine(system, COMMENT_STAGES[stage]) : system, user };
+  const besides = stage === 'write' && comments?.onlyOf !== undefined ? [ONLY_WITH_COMMENTS, ...more] : more;
+  const told = comments && [COMMENT_STAGES[stage], ...besides].join('\n');
+  return { stage, system: told ? beforeLastLine(system, told) : system, user };
 }
 
 const charsOf = ({ system, user }: Request): number => system.length + user.length;
@@ -182,7 +184,11 @@ const spellingsOf = ({ asking, findings }: Material): Spelling[][] =>
     return [byShared(values).map((value) => ({ column: name, value }))];
   });
 
-const postsOf = ({ findings, read }: Material) => ({ read, withFindings: new Set(postFindings(findings).map((f) => f.postId)).size });
+const postsOf = ({ findings, read, comments }: Material) => ({
+  read,
+  withFindings: new Set(postFindings(findings).map((f) => f.postId)).size,
+  ...(comments?.onlyOf === undefined ? {} : { of: comments.onlyOf }),
+});
 
 export interface FirstRuns {
   groups: Run<Evidence>[];
@@ -414,7 +420,10 @@ export function lastRequest(from: Material, groups: Grouped[], names: UnifiedNam
       perName: countCommentNames(said, asking.columns, names),
     },
   };
-  const written = (of: typeof entries) => request(from, 'write', writeUser(asking, postsOf(from), counts, perName, of, comments));
+  // Of comments alone the counts of posts are a list of zeros, so they aren't sent.
+  const onlyComments = from.comments !== undefined && postFindings(findings).length === 0;
+  const written = (of: typeof entries) =>
+    request(from, 'write', writeUser(asking, postsOf(from), onlyComments ? null : counts, perName, of, comments), ...(onlyComments ? [NO_COUNTS_OF_POSTS] : []));
   const all = written(entries);
   if (charsOf(all) <= WIDE * settings.inputChars) return { request: all, fits: true };
   return { request: written(entries.map((e) => ({ ...e, text: cut(e.text, CUT_TEXT) }))), fits: false };

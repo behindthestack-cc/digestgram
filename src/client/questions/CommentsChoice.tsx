@@ -13,6 +13,10 @@ export function CommentsChoice({
   gone,
   needed,
   onChange,
+  commented,
+  only,
+  onOnly,
+  goneOnly,
 }: {
   selectionId: string;
   /** The finished sets of the selection, the latest first. */
@@ -23,6 +27,12 @@ export function CommentsChoice({
   /** The chosen prompt asks about comments. */
   needed: boolean;
   onChange: (set: string | undefined) => void;
+  /** Of the posts that would be read, those with comments of the chosen set; unknown among cited posts until the estimate is there. */
+  commented?: { posts: number; of: number };
+  only: boolean;
+  onOnly: (only: boolean) => void;
+  /** The earlier question read only the posts that had the comments, which are deleted. */
+  goneOnly?: boolean;
 }) {
   const on = sets.some((s) => s.id === chosen);
   const set = sets.find((s) => s.id === chosen);
@@ -35,7 +45,7 @@ export function CommentsChoice({
   );
   return (
     <div className="space-y-2">
-      {gone ? <Callout tone="warn">The earlier question read comments that have been deleted.</Callout> : null}
+      {gone ? <Callout tone="warn">The earlier question read comments that have been deleted{goneOnly ? ', and only the posts that had them' : ''}.</Callout> : null}
       {sets.length === 0 ? (
         <p className="text-[12.5px] text-muted">No comments have been fetched for this selection. {fetch} to ask about them too.</p>
       ) : (
@@ -50,11 +60,22 @@ export function CommentsChoice({
               <Select value={chosen} onChange={(e) => onChange(e.target.value)}>
                 {sets.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {countWords(s.comments, 'comment')} under {countWords(s.posts, 'post')}, {WAY_WORDS[s.way]} · fetched {formatDateTime(s.createdAt)}
+                    {formatDateTime(s.createdAt)} · {countWords(s.comments, 'comment')} under {countWords(s.posts, 'post')}, {WAY_WORDS[s.way]}
                   </option>
                 ))}
               </Select>
             </Field>
+          ) : null}
+          {on && commented && commented.posts < commented.of ? (
+            <>
+              <label className="flex cursor-pointer items-start gap-2 text-[13px] text-ink">
+                <input type="checkbox" className="mt-1" checked={only} onChange={(e) => onOnly(e.target.checked)} />
+                <span>
+                  Only the posts with these comments ({formatNumber(commented.posts)} of {formatNumber(commented.of)})
+                </span>
+              </label>
+              {only && commented.posts === 0 ? <Callout tone="warn">None of these posts has comments in this set, so nothing would be read.</Callout> : null}
+            </>
           ) : null}
           {unjudged ? (
             <Callout tone="warn">

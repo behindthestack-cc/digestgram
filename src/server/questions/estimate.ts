@@ -7,7 +7,7 @@ import { getConfig } from '../config.js';
 import { readersAtOnce } from '../readers/limits.js';
 import { MOST_HALVINGS, readerRequest } from '../readers/read.js';
 import type { EntryComment, ReaderPost } from '../readers/split.js';
-import { amongAsked, entriesFor } from './posts.js';
+import { amongAsked, entriesFor, withComments } from './posts.js';
 import { saidIn, type Stage } from '../reconciler/prompt.js';
 import { CHECK_MAX_TOKENS, checkRequests, MOST_CHECKED_SETS, requestsAtMost, type Evidence, type Material, type Request } from '../reconciler/requests.js';
 import { priceOf, tokensBy, type Price, type TokensPerLetter } from '../selections/estimate.js';
@@ -204,7 +204,7 @@ function assumedChecks(from: Material): Request[] {
   return checkRequests(from, groups).map((r) => r.request);
 }
 
-const commentsOf = ({ comments }: QuestionSnapshot): Pick<Material, 'comments'> => (comments ? { comments } : {});
+const commentsOf = ({ comments }: QuestionSnapshot): Pick<Material, 'comments'> => (comments ? { comments: { ...comments, onlyOf: comments.only?.of } } : {});
 
 /** All requests that the reconciler is expected to send for these findings; a check only where some may be put together. */
 export const expectedRequests = (snapshot: QuestionSnapshot, findings: Evidence[], read: number): Request[] => {
@@ -374,13 +374,21 @@ export function trialEstimateOf(snapshot: QuestionSnapshot, drawn: ReaderPost[],
 
 const withoutComments = ({ comments: _, ...snapshot }: QuestionSnapshot): QuestionSnapshot => ({ ...snapshot, version: 3 });
 
+/** Of the posts the question would read with the comments of all of them, those that have some of the set. */
+function commentedOf(selectionId: Id, { only, comments }: QuestionSnapshot): { posts: number; of: number } {
+  const offered = amongAsked({ only }, keptOf(selectionId).posts);
+  return { posts: withComments(comments!.setId, offered).length, of: offered.length };
+}
+
 export function estimateQuestion(selectionId: Id, snapshot: QuestionSnapshot, prices: Prices, draw: number): QuestionEstimate {
   const posts = amongAsked(snapshot, keptOf(selectionId).posts);
   const measured = measuredByTrial(selectionId, snapshot);
   // What the same question costs without the comments, so that the difference is seen before the start.
   const without = snapshot.comments && estimateOf(withoutComments(snapshot), posts, prices, { measured: measuredByTrial(selectionId, withoutComments(snapshot)) });
   return {
-    ...(without ? { without: { costUsd: without.costUsd, costHighUsd: without.costHighUsd } } : {}),
+    // Where only the posts with comments are read, the same posts without them are no question to be had.
+    ...(without && !snapshot.comments!.only ? { without: { costUsd: without.costUsd, costHighUsd: without.costHighUsd } } : {}),
+    ...(snapshot.comments ? { commented: commentedOf(selectionId, snapshot) } : {}),
     ...estimateOf(snapshot, posts, prices, { measured, answer: keptAnswerSizes(selectionId, snapshot, measured) }),
     trial: trialEstimateOf(snapshot, drawPosts(posts, draw), prices.reader),
   };

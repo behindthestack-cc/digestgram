@@ -46,6 +46,8 @@ export type AnalysisState = 'running' | 'finished' | 'incomplete';
 
 /** A question of a selection as a list shows it. */
 export interface QuestionSummary {
+  /** Only of a question that read just the posts with the comments of a set (#125): of how many posts. */
+  onlyCommented?: number;
   id: Id;
   selectionId: Id;
   runId: Id | null;
@@ -126,6 +128,8 @@ export interface AnalysisComments {
   postsWithComments: number;
   /** Chosen ones without words; how many comments all the posts asked have (`existOpen`: at least). */
   withoutWords: number;
+  /** Only where just the posts with these comments were asked: of how many posts. */
+  onlyOf?: number;
   exist: number;
   existOpen: boolean;
   /** The set was deleted: the quotes stay, nothing around them does. */

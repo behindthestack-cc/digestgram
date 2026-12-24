@@ -343,6 +343,7 @@ function summaryOf(row: Row): QuestionSummary {
       ? { id: row.made_from_id as string, createdAt: (row.made_from_created_at as string | null) ?? null, deleted: row.made_from_created_at === null }
       : null,
     ...onlyOf(snapshot),
+    ...(snapshot.comments?.only ? { onlyCommented: snapshot.comments.only.of } : {}),
     ...listed(madeFromResult('analysis', row.id as string)),
   };
 }
@@ -433,10 +434,18 @@ export function analysisView(analysisId: Id): AnalysisView | null {
 
 function commentsView(analysisId: Id, { comments }: QuestionSnapshot): Pick<AnalysisView, 'comments'> {
   if (!comments) return {};
-  const { entryComments: _, entryCommentChars: __, partComments: ___, wording: ____, reconcilerWording: _____, sidesByPost, ...shown } = comments;
+  const { entryComments: _, entryCommentChars: __, partComments: ___, wording: ____, reconcilerWording: _____, only, sidesByPost, ...shown } = comments;
   const { commentsRead: read, postsWithComments, readSides } = postCounts(analysisId, sidesByPost);
   return {
-    comments: { ...shown, chosen: shown.read, read, postsWithComments, deleted: !commentSetExists(shown.setId), ...(sidesByPost ? { sides: countSides(readSides) } : {}) },
+    comments: {
+      ...shown,
+      ...(only ? { onlyOf: only.of } : {}),
+      chosen: shown.read,
+      read,
+      postsWithComments,
+      deleted: !commentSetExists(shown.setId),
+      ...(sidesByPost ? { sides: countSides(readSides) } : {}),
+    },
   };
 }
 

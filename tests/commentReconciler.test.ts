@@ -109,6 +109,17 @@ describe('the answer to a question that read comments', () => {
     expect(write.system).toContain('never of how many people over several posts');
   });
 
+  it('leaves the counts of posts out where only comments have findings, and says what that means', async () => {
+    const { write } = await written(findings.filter((f) => f.comment));
+    expect(write.user).not.toHaveProperty('counts');
+    expect(write.user.posts.withFindings).toBe(0);
+    expect(write.user.commentCounts.perColumn).toHaveLength(1);
+    expect(write.system).toContain('There is no "counts": no post has a finding');
+    const both = await written(findings);
+    expect(both.write.user).toHaveProperty('counts');
+    expect(both.write.system).not.toContain('There is no "counts"');
+  });
+
   it('gives no request a number of a commenter, and no channel as the speaker of a comment', async () => {
     const { requests } = await written(findings, 3000);
     for (const { system, user } of requests) {

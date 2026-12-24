@@ -58,6 +58,7 @@ function savedEntry(p: StoredPrompt): PromptEntry {
     changedAt: p.updatedAt,
     values: p.values,
     copiedFrom: original ? { id: original.id, name: original.name, wording: p.copiedFrom!.wording, improved: original.wording > p.copiedFrom!.wording } : null,
+    ...(original?.needsComments ? { needsComments: true } : {}),
   };
 }
 

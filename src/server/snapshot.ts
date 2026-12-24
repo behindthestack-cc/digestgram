@@ -271,6 +271,11 @@ export const analysisV4 = analysisV3.extend({
      * again although Jev is asked anew or the set is deleted. Absent before it was recorded.
      */
     sidesByPost: z.record(z.string(), z.string()).optional(),
+    /**
+     * Only of a question that reads just the posts with these comments: which posts, and of how many.
+     * Absent where every post has some, so that the choice changes nothing.
+     */
+    only: z.strictObject({ posts: z.array(z.number()), of: z.number() }).optional(),
     /** The limits of the entries and of a part (readers/limits.ts). */
     entryComments: z.number(),
     entryCommentChars: z.number(),

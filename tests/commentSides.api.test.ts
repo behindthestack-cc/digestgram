@@ -309,4 +309,41 @@ describe('the side of a comment towards its post', () => {
     const { support, oppose, mixed, unrelated, unsure, none } = plain;
     expect(JSON.parse(write).commentSides).toEqual({ read: findings.length, forThePost: support, againstThePost: oppose, both: mixed, noSide: unrelated, unsure, notJudged: none });
   });
+
+  it('counts just the posts with these comments, also among cited ones, as the page of the set counts them', async () => {
+    const made = await commented([
+      { text: 'The crane stays.', comments: [person(1, 'Good [support] r'), person(2, 'Bad [oppose] s')] },
+      { text: 'Nobody answers this.', comments: [] },
+      { text: 'The ferry goes.', comments: [person(3, 'Bad too [oppose] t'), person(4, 'Who knows [oppose][unsure] u'), person(5, 'Hm v')] },
+    ]);
+    const { setId } = await t.fetchComments(made.selectionId);
+    const written = () => models.calls.filter((c) => c.user.includes('"commentSides"')).at(-1)!;
+    const sent = (s: { support: number; oppose: number; mixed: number; unrelated: number; unsure: number; none: number }) => ({ forThePost: s.support, againstThePost: s.oppose, both: s.mixed, noSide: s.unrelated, unsure: s.unsure, notJudged: s.none });
+
+    const narrowed = await ask(made.selectionId, setId, { comments: { set: setId, onlyPosts: true } });
+    const all = await view(narrowed);
+    expect(all).toMatchObject({ posts: 2, comments: { onlyOf: 3, read: 5 } });
+    expect(all.comments!.sides).toEqual({ ...(await setNumbers(setId)), none: 0 });
+    expect(all.comments!.sides).toEqual(await fromRows(setId));
+    const write = written();
+    expect(JSON.parse(write.user).posts).toEqual({ read: 2, withFindings: 0, of: 3 });
+    expect(JSON.parse(write.user).commentSides).toEqual({ read: 5, ...sent(all.comments!.sides!) });
+    // The lines of both, each once: the rules of comments, then which posts were read, then what isn't sent.
+    const at = ['"commentSides" says', 'Only the posts whose comments were fetched were read', 'There is no "counts"'].map((line) => {
+      expect(write.system.split(line), line).toHaveLength(2);
+      return write.system.indexOf(line);
+    });
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+
+    // The answer of the first cites one finding, so only that finding's post is asked about.
+    const cited = await ask(made.selectionId, setId, { comments: { set: setId, onlyPosts: true }, only: { kind: 'analysis', id: narrowed } });
+    const one = await view(cited);
+    expect(one.posts).toBe(1);
+    const { set } = (await t.json('GET', `/api/comments/${setId}`)).body;
+    const quotes = (await findingsOf(cited)).map((f) => f.quote);
+    const page = set.posts.find((p: any) => p.excerpt === (quotes.includes('Good [support] r') ? 'The crane stays.' : 'The ferry goes.')).reaction;
+    const { support, oppose, mixed, unrelated, unsure } = page;
+    expect(one.comments!.sides).toEqual({ support, oppose, mixed, unrelated, unsure, none: 0 });
+    expect(JSON.parse(written().user).commentSides).toEqual({ read: quotes.length, ...sent(one.comments!.sides!) });
+  });
 });
