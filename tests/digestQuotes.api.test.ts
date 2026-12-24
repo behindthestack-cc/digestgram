@@ -193,4 +193,12 @@ describe('how a checked quote is shown', () => {
     const html = renderDigestHtml({ doc, meta, sources: new Map() });
     expect(html).toContain('<blockquote dir="auto">**all** &lt;b&gt; [x](https://e.com)<br />next</blockquote>');
   });
+
+  it('keeps a channel’s name in another direction from reordering the date beside it', async () => {
+    const { renderDigestHtml } = await import('../src/server/pipeline/renderer.js');
+    const doc = { title: 'T', subtitle: '', summary: 'S', themes: [], notable: [], sections: [{ id: 'a', heading: 'A', blocks: [{ type: 'quote' as const, text: 'words', postId: 'p', start: 0, end: 5 }] }] };
+    const meta = { projectName: 'P', topicStatement: '', windowFrom: '', windowTo: '', channelsCount: 1, postsConsidered: 1, postsInDigest: 1, models: { writer: 'w', filter: null, jev: null }, costUsd: 0, generatedAt: '', depth: 0 };
+    const sources = new Map([['p', { url: 'https://t.me/a/1', channel: 'خبر', username: null, date: 1_700_000_000, views: 1, text: 'words' }]]);
+    expect(renderDigestHtml({ doc, meta, sources })).toContain('<bdi>خبر</bdi></a> · 2023-11-14');
+  });
 });

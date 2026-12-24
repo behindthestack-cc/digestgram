@@ -129,8 +129,10 @@ function blockHtml(block: DigestBlock, sources: Map<string, SourceInfo>, used: S
     case 'quote': {
       const source = block.postId ? sources.get(block.postId) : undefined;
       if (block.postId) used.add(block.postId);
+      // A name in the other direction would pull the date into its own, so a checked quote sets it apart.
+      const channel = source && (block.start === undefined ? escapeHtml(source.channel) : `<bdi>${escapeHtml(source.channel)}</bdi>`);
       const attribution = source
-        ? `<cite><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.channel)}</a> · ${formatDate(source.date)}</cite>`
+        ? `<cite><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${channel}</a> · ${formatDate(source.date)}</cite>`
         : '<cite>Channel post</cite>';
       // A quote from before 0.6.0 is shown as it always was.
       if (block.start === undefined) return `<figure class="quote"><blockquote>${inline(block.text)}</blockquote>${attribution}</figure>`;
