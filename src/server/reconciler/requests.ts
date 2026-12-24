@@ -6,7 +6,6 @@ import type { UnifiedName } from '../../shared/answers.js';
 import { countFindings, countNames, dayOf, type Countable } from '../../shared/findingCounts.js';
 import type { Grouped } from './check.js';
 import {
-  answerUser,
   checkEntry,
   checkUser,
   groupUser,
@@ -21,7 +20,7 @@ import {
   type Spelling,
   type Stage,
 } from './prompt.js';
-import { sameTexts, sourcesOf, type Sourced } from './sources.js';
+import { sourcesOf, type Sourced } from './sources.js';
 
 /** A finding that the answer may rest on: verified, not excluded. */
 export interface Evidence extends Countable, SentFinding, Sourced {
@@ -61,6 +60,15 @@ const CUT_TEXT = 100;
  * spelling in the post beside it, "Name (as written there)", which makes it longer.
  */
 const LONGEST_NAME = 100;
+/**
+ * A text column whose different values are, by their median, longer than this holds sentences, not
+ * names, and none of its values is asked about: a real column "what happened" (medians of 95 and 116
+ * letters; name columns: 20 to 44) had four events shown as one person. Of an even number of values the
+ * longer of the two in the middle counts: a name not asked about is only shown in two spellings.
+ */
+const SENTENCES_MEDIAN = 60;
+/** A value that begins with a digit, in any script, is a day or a number, and no name. */
+const NO_NAME = /^\p{Nd}/u;
 /** The most values of one column that the last request gives with a group. */
 const VALUES_PER_GROUP = 5;
 
@@ -73,18 +81,23 @@ const request = ({ settings }: Material, stage: Stage, user: string): Request =>
 const charsOf = ({ system, user }: Request): number => system.length + user.length;
 
 /**
- * The most findings, names or groups that one request puts together. Its thinking grows with what it
+ * The most findings or groups that one request puts together. Its thinking grows with what it
  * is given and takes the room of the answer: with more, a real grouping request filled all 16,000 tokens.
  */
 export const MOST_PUT_TOGETHER = 100;
+/**
+ * The most values that one request about names holds, all of one column: names that are cut apart can
+ * never be put together. Its answer lists only those with another spelling, so it stays short.
+ */
+export const NAMES_AT_ONCE = 200;
 
-/** The items in runs of at most `room` characters and `MOST_PUT_TOGETHER` items, each run with at least one item. */
-function packed<T>(items: T[], size: (item: T) => number, room: number): T[][] {
+/** The items in runs of at most `room` characters and `most` items, each run with at least one item. */
+function packed<T>(items: T[], size: (item: T) => number, room: number, most: number): T[][] {
   const runs: T[][] = [];
   let left = 0;
   for (const item of items) {
     const length = size(item);
-    if (runs.length === 0 || length > left || runs.at(-1)!.length >= MOST_PUT_TOGETHER) {
+    if (runs.length === 0 || length > left || runs.at(-1)!.length >= most) {
       runs.push([]);
       left = room;
     }
@@ -94,64 +107,101 @@ function packed<T>(items: T[], size: (item: T) => number, room: number): T[][] {
   return runs;
 }
 
-/** What a run of findings, spellings or groups is asked for. A run of one has nothing to put together and isn't asked. */
+/** What a run of findings, spellings or groups is asked for. */
 export interface Run<T> {
   request: Request;
   items: T[];
   /** The same request for other items, such as half of them. */
   of(items: T[]): Request;
+  /** Whether there is anything for it to put together among these items. Nothing is sent where there isn't. */
+  worth(items: T[]): boolean;
 }
 
-function runsOf<T>(from: Material, stage: Stage, items: T[], size: (item: T) => number, userOf: (run: T[]) => string, limit: number): Run<T>[] {
+function runsOf<T>(from: Material, stage: Stage, items: T[], size: (item: T) => number, userOf: (run: T[]) => string, limit: number, worth: (items: T[]) => boolean, most = MOST_PUT_TOGETHER): Run<T>[] {
   const room = limit - charsOf(request(from, stage, userOf([])));
-  return packed(items, size, room)
-    .filter((run) => run.length > 1)
+  return packed(items, size, room, most)
+    .filter(worth)
     .map((run) => {
       const of = (some: T[]) => request(from, stage, userOf(some));
-      return { request: of(run), items: run, of };
+      return { request: of(run), items: run, of, worth };
     });
 }
 
-/** The values that may be spellings of one name, sorted, so that similar ones are in one request where they take several. */
-const spellingsOf = ({ asking, findings }: Material): Spelling[] =>
-  asking.columns.flatMap(({ name, type }, i) =>
-    type === 'text'
-      ? [...new Set(findings.map((f) => f.values[i]?.value ?? ''))]
-          .filter((v) => v !== '' && v !== UNCLEAR && v.length <= LONGEST_NAME)
-          .sort()
-          .map((value) => ({ column: name, value }))
-      : [],
-  );
+/** Whether two of these findings may be in one group: of two posts, with the same values of the fixed lists. */
+function twoMayJoin(findings: Evidence[], columns: Column[]): boolean {
+  const posts = new Map<string, number>();
+  return findings.some((f) => {
+    const side = sideOf(columns, f);
+    const other = posts.get(side);
+    posts.set(side, other ?? f.postId);
+    return other !== undefined && other !== f.postId;
+  });
+}
+
+/** The same of groups: with the same values of the fixed lists, and no post in both. */
+function twoGroupsMayJoin(groups: Grouped[], byNumber: ReadonlyMap<number, Evidence>, columns: Column[]): boolean {
+  const all = groups.map((g) => ({ side: sideOf(columns, byNumber.get(g.findings[0]!)!), posts: g.findings.map((n) => byNumber.get(n)!.postId) }));
+  return all.some((a, i) => all.slice(i + 1).some((b) => a.side === b.side && !a.posts.some((p) => b.posts.includes(p))));
+}
+
+/**
+ * The values in an order that keeps near each other what shares a word, where a column is too large for
+ * one request: by the word of each that the fewest other values have too, so that a name finds itself
+ * with a title before it.
+ */
+function byShared(values: string[]): string[] {
+  const words = new Map(values.map((v) => [v, [...new Set(v.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu))]]));
+  const held = new Map<string, number>();
+  for (const word of [...words.values()].flat()) held.set(word, (held.get(word) ?? 0) + 1);
+  const rarer = (a: string, b: string) => held.get(a)! - held.get(b)! || (a < b ? -1 : 1);
+  const key = new Map(values.map((v) => [v, words.get(v)!.filter((w) => held.get(w)! > 1).sort(rarer)[0] ?? v.toLowerCase()]));
+  return [...values].sort((a, b) => (key.get(a)! < key.get(b)! ? -1 : key.get(a)! > key.get(b)! ? 1 : a < b ? -1 : 1));
+}
+
+/**
+ * Per column the values that may be spellings of one name: each column is asked about by itself. A
+ * column of sentences has none.
+ */
+const spellingsOf = ({ asking, findings }: Material): Spelling[][] =>
+  asking.columns.flatMap(({ name, type }, i) => {
+    if (type !== 'text') return [];
+    const all = [...new Set(findings.map((f) => f.values[i]?.value ?? ''))].filter((v) => v !== '' && v !== UNCLEAR);
+    const lengths = all.map((v) => v.length).sort((a, b) => a - b);
+    if ((lengths[Math.floor(lengths.length / 2)] ?? 0) > SENTENCES_MEDIAN) return [];
+    const values = all.filter((v) => v.length <= LONGEST_NAME && !NO_NAME.test(v));
+    return [byShared(values).map((value) => ({ column: name, value }))];
+  });
 
 const postsOf = ({ findings, read }: Material) => ({ read, withFindings: new Set(findings.map((f) => f.postId)).size });
 
 export interface FirstRuns {
   groups: Run<Evidence>[];
-  /** Whether one of them holds all findings. If not, their groups are still to be compared. */
+  /** Whether no groups of different requests are left to compare: one request holds all findings, or no two may be joined. */
   allInOne: boolean;
   names: Run<Spelling>[];
 }
 
-/**
- * Everything that is asked before there is an answer: one request for all of it, or those that group
- * and unify. `apart` asks for the second way, for when the answer to the one request didn't fit.
- */
-export function firstRequests(from: Material, { apart = false } = {}): { whole: Request } | FirstRuns {
+/** Everything that is asked before there are groups and names. */
+export function firstRequests(from: Material): FirstRuns {
   const { asking, findings, settings } = from;
-  const fits = (r: Request) => charsOf(r) <= settings.inputChars;
-  const wholeWith = (copies: ReadonlyMap<number, number>) =>
-    request(from, 'answer', answerUser(asking, postsOf(from), countFindings(findings, asking.columns), findings, copies));
-  // Every post is compared with every other to find copies: only where there are few enough for one request.
-  if (!apart && findings.length <= MOST_PUT_TOGETHER && fits(wholeWith(new Map()))) {
-    const whole = wholeWith(sameTexts(findings, settings.nearDistance));
-    if (fits(whole)) return { whole };
-  }
-  const groups = runsOf(from, 'group', findings, (f) => JSON.stringify(shortEntry(f)).length + 1, (run) => groupUser(asking, run), settings.inputChars);
+  const { columns } = asking;
+  const groups = runsOf(
+    from,
+    'group',
+    findings,
+    (f) => JSON.stringify(shortEntry(f)).length + 1,
+    (run) => groupUser(asking, run),
+    settings.inputChars,
+    (run) => twoMayJoin(run, columns),
+  );
   return {
     groups,
-    allInOne: groups[0]?.items.length === findings.length,
-    // `"12345":` and a comma come on top of each value; its column's name may be there once in every run.
-    names: runsOf(from, 'names', spellingsOf(from), (s) => JSON.stringify(s.value).length + 9, (run) => namesUser(asking, run), settings.inputChars),
+    allInOne: groups[0]?.items.length === findings.length || !twoMayJoin(findings, columns),
+    // `"12345":` and a comma come on top of each value.
+    names: spellingsOf(from).flatMap((values) =>
+      // A column with one value has nothing to put together.
+      runsOf(from, 'names', values, (s) => JSON.stringify(s.value).length + 9, (run) => namesUser(asking, run), settings.inputChars, (run) => run.length > 1, NAMES_AT_ONCE),
+    ),
   };
 }
 
@@ -197,8 +247,15 @@ export function mergeRequests(from: Material, groups: Grouped[]): Run<Grouped>[]
     (g) => JSON.stringify(entry(g, 99_999)).length + 1,
     (run) => mergeUser(from.asking, run.map(entry)),
     WIDE * from.settings.inputChars,
+    (run) => twoGroupsMayJoin(run, byNumber, columns),
   );
 }
+
+/**
+ * The most tokens a check is given to write, thinking included (seen: up to 3,300). Less where the
+ * setting or the model allows less.
+ */
+export const CHECK_MAX_TOKENS = 8_000;
 
 /** The most sets that one request checks. */
 export const MOST_CHECKED_SETS = 40;
@@ -306,7 +363,6 @@ export const alone = (finding: Evidence): Grouped => ({ text: saidIn(finding), f
  */
 export function requestsAtMost(from: Material): Request[] {
   const first = firstRequests(from);
-  if ('whole' in first) return [first.whole];
   const groups = from.findings.map(alone);
   const merges = first.allInOne ? [] : mergeRequests(from, groups);
   return [...first.groups, ...first.names, ...merges].map((run) => run.request).concat(lastRequest(from, groups, []).request);

@@ -59,7 +59,10 @@ beforeAll(async () => {
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
     if (opts.model === 'test/reconciler') {
       reconcilerCalls.push({ user: JSON.parse(opts.user), system: opts.system! });
-      return { model: opts.model, usage, text: JSON.stringify({ sections: [{ title: '', statements: [{ text: 'A.', findings: namesAll ? (JSON.parse(opts.user).findings ?? []).map((f: { finding: number }) => f.finding) : [] }] }] }) };
+      // Nothing says the same; the request that writes names every finding of its groups where `namesAll`.
+      const asked = JSON.parse(opts.user) as { groups?: { findings: number[] }[] };
+      const findings = namesAll ? (asked.groups ?? []).flatMap((g) => g.findings ?? []) : [];
+      return { model: opts.model, usage, text: JSON.stringify({ groups: [], names: [], sections: [{ title: '', statements: [{ text: 'A.', findings }] }] }) };
     }
     if (opts.model !== 'test/reader') return fallback(opts);
     const user = JSON.parse(opts.user) as Sent;

@@ -18,8 +18,8 @@ export function rebuildRequests(analysisId: Id): ReturnType<typeof readerRequest
 }
 
 /**
- * The reconciler's requests as they were sent the first time. Where the findings needed several, the
- * ones that put groups together and that check them are missing: they were made from groups that aren't stored.
+ * The reconciler's requests as they were sent the first time, but for those that put groups together and
+ * that check them: they were made from groups that aren't stored.
  */
 export function rebuildReconcilerRequests(analysisId: Id): Request[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
@@ -27,7 +27,6 @@ export function rebuildReconcilerRequests(analysisId: Id): Request[] {
   const from: Material = { asking: asking(snapshot), findings: evidenceOf(analysisId), read, settings: reconcilerSettings(snapshot) };
   if (from.findings.length === 0) return [];
   const first = firstRequests(from);
-  if ('whole' in first) return [first.whole];
   const grouping = [...first.groups, ...first.names].map((run) => run.request);
   return answer ? [...grouping, lastRequest(from, answer.groups, answer.names).request] : grouping;
 }

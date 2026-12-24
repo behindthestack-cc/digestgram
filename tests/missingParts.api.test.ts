@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { staged, writes } from './fixtures/staged.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 import { wholeWords } from './helpers/wholeWords.js';
 
@@ -70,7 +71,7 @@ beforeAll(async () => {
     const req = bodyOf(opts.user);
     if (opts.model === 'test/reader') readerCalls.push(req);
     else reconcilerCalls.push(req);
-    const given = (await (opts.model === 'test/reader' ? reader(req, opts.maxTokens!) : reconciler(req))) as { cutOff?: unknown; text?: string };
+    const given = (await (opts.model === 'test/reader' ? reader(req, opts.maxTokens!) : staged(req, reconciler))) as { cutOff?: unknown; text?: string };
     if (typeof given === 'object' && given.cutOff) return { model: opts.model, usage, text: given.text!, cutOff: given.cutOff as { maxTokens: number } };
     if (opts.model === 'test/reader' && typeof given !== 'string') read.push(...req.posts.map((p: Asked) => p.text));
     return { model: opts.model, usage, text: typeof given === 'string' ? given : JSON.stringify(given) };
@@ -170,7 +171,7 @@ describe('reading the missing parts', () => {
     expect(readerCalls.every(isBeta)).toBe(true);
     eachPostOnce();
     expect(await table(analysisId)).toEqual(whole);
-    expect(reconcilerCalls).toHaveLength(1);
+    expect(writes(reconcilerCalls)).toHaveLength(1);
     const after = await analysisOf(analysisId);
     expect(after).toMatchObject({ status: 'finished', postsRead: after.posts, runId: run.id });
     expect(after.answer!.sections[0]!.statements[0]!.findings).toEqual(whole.map((f) => f.number));
@@ -217,7 +218,7 @@ describe('reading the missing parts', () => {
     const analysis = await analysisOf(analysisId);
     expect(analysis.status).toBe('incomplete');
     expect(analysis.answer).not.toBeNull();
-    expect(reconcilerCalls).toHaveLength(1);
+    expect(writes(reconcilerCalls)).toHaveLength(1);
     const kept = (await findingsOf(analysisId)).filter((f) => f.excluded);
     expect(kept.map((f) => f.quote)).toEqual([first.quote]);
   });
@@ -452,7 +453,7 @@ describe('reading the missing parts', () => {
       expect(now.map((f) => f.number)).toEqual(now.map((_, i) => i + 1));
       // An answer that stands names the findings of the table as it is.
       if (analysis.answer) expect(analysis.answer.sections[0]!.statements[0]!.findings).toEqual(now.filter((f) => f.verified).map((f) => f.number));
-      expect(reconcilerCalls).toHaveLength(run.status === 'done' ? 1 : 0);
+      expect(writes(reconcilerCalls)).toHaveLength(run.status === 'done' ? 1 : 0);
       if (run.status === 'done' && !writingOnly) expect(read.length).toBeGreaterThan(readBefore);
       expect(analysis.costUsd).toBeCloseTo(paid * usage.costUsd, 6);
       expect(analysis.costUsd).toBeCloseTo(jobs.reduce((n, j) => n + db.getRun(j.runId)!.stats.cost.totalUsd, 0), 6);
@@ -540,7 +541,7 @@ describe('reading the missing parts', () => {
       expect(new Set(read).size).toBe(read.length);
       expect(await analysisOf(analysisId)).toMatchObject({ status: 'finished' });
       // A stored analysis keeps the reconciler's effort it was made with.
-      expect(asked().filter((c) => c.model === 'test/reconciler').map((c) => c.effort)).toEqual(['medium']);
+      expect(asked().filter((c) => c.model === 'test/reconciler').map((c) => c.effort)).toEqual(['medium', 'medium']);
     } finally {
       getConfig().analysis.partChars = was;
     }
@@ -557,6 +558,9 @@ describe('reading the missing parts', () => {
     const res = await call<{ runId: string }>('POST', `/api/analyses/${analysisId}/answer`);
     expect(res.status).toBe(202);
     expect((await waitForRun(db, res.body.runId)).status).toBe('done');
-    expect(asked().map((c) => [c.model, c.effort])).toEqual([['test/reconciler', 'low']]);
+    expect(asked().map((c) => [c.model, c.effort])).toEqual([
+      ['test/reconciler', 'low'],
+      ['test/reconciler', 'low'],
+    ]);
   });
 });
