@@ -285,4 +285,28 @@ describe('the side of a comment towards its post', () => {
     );
     expect((await view(id)).comments!.sides).toMatchObject({ support: expected.support + 1, oppose: expected.oppose, unsure: expected.unsure });
   });
+
+  it('counts the posts that only were asked about, and tells the writer the numbers the page shows', async () => {
+    const made = await commented([
+      { comments: [person(1, 'Close it [support] m'), person(2, 'Keep it [oppose] n')] },
+      { comments: [person(3, 'Keep that too [oppose] o'), person(4, 'Never [oppose] p'), person(5, 'Hm q')] },
+    ]);
+    const { setId } = await t.fetchComments(made.selectionId);
+    // The answer of the first cites one finding, so the follow-up reads one post of the two.
+    const first = await ask(made.selectionId, setId);
+    models.calls.length = 0;
+    const id = await ask(made.selectionId, setId, { only: { kind: 'analysis', id: first } });
+    const analysis = await view(id);
+    expect(analysis.posts).toBe(1);
+
+    const findings = await findingsOf(id);
+    const plain = { support: 0, oppose: 0, mixed: 0, unrelated: 0, unsure: 0, none: 0 };
+    for (const f of new Map(findings.map((f) => [f.quote, f.commentSide!])).values()) plain[f as keyof typeof plain]++;
+    expect(analysis.comments!.sides).toEqual(plain);
+    expect(analysis.comments!.read).toBe(findings.length);
+
+    const write = models.calls.map((c) => c.user).find((user) => user.includes('"commentSides"'))!;
+    const { support, oppose, mixed, unrelated, unsure, none } = plain;
+    expect(JSON.parse(write).commentSides).toEqual({ read: findings.length, forThePost: support, againstThePost: oppose, both: mixed, noSide: unrelated, unsure, notJudged: none });
+  });
 });
