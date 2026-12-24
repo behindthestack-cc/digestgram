@@ -43,20 +43,22 @@ export function ThresholdField({
           onChange={(e) => onChange(Number(e.target.value))}
           className="min-w-0 flex-1 cursor-pointer accent-accent"
         />
-        <Input
-          id={id}
-          type="number"
-          min={0}
-          max={1}
-          step="any"
-          value={typed}
-          onChange={(e) => {
-            setTyped(e.target.value);
-            if (usable(e.target.value)) onChange(Number(e.target.value));
-          }}
-          onBlur={() => setTyped(thresholdWords(value))}
-          className={cx('w-24 shrink-0 tabular-nums', !usable(typed) && 'border-bad')}
-        />
+        <div className="w-24 shrink-0">
+          <Input
+            id={id}
+            type="number"
+            min={0}
+            max={1}
+            step="any"
+            value={typed}
+            onChange={(e) => {
+              setTyped(e.target.value);
+              if (usable(e.target.value)) onChange(Number(e.target.value));
+            }}
+            onBlur={() => setTyped(thresholdWords(value))}
+            className={cx('tabular-nums', !usable(typed) && 'border-bad')}
+          />
+        </div>
       </div>
       {usable(typed) ? null : <p className="mt-1 text-[12px] text-bad">A number from 0 to 1.</p>}
     </div>
