@@ -1,3 +1,4 @@
+import type { CostRange } from './questionForm.js';
 // How long a digest is (#112): one table for everything that a length decides.
 
 export type DigestLength = 'short' | 'medium' | 'long';
@@ -41,17 +42,9 @@ export const lengthWords = (length: DigestLength): string => `about ${DIGEST_LEN
 
 export const lengthLabel = (length: DigestLength): string => DIGEST_LENGTHS[length].label;
 
-/** A range in US dollars: what a model writes, and so what it costs, isn't known before. */
-export interface CostRange {
-  min: number;
-  max: number;
-}
-
-/** One length as it is offered where a digest is started. */
-export interface LengthChoice {
+/** One length as it is offered where a digest is started, with the range of its cost. */
+export interface LengthChoice extends CostRange {
   length: DigestLength;
-  /** Null where a price is unknown. */
-  costUsd: CostRange | null;
   /** What to know before choosing it, such as a model that can’t write that much. */
   warning?: string;
 }

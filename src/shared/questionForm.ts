@@ -82,6 +82,12 @@ export interface QuestionFrom {
   prompt?: PromptRef;
 }
 
+/** The low and the high end of an expected cost; null when a price isn't known. */
+export interface CostRange {
+  costUsd: number | null;
+  costHighUsd: number | null;
+}
+
 /** What asking would cost and how long it would take, worked out from the requests it would send. */
 export interface QuestionEstimate {
   posts: number;

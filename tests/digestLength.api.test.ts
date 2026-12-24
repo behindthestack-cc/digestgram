@@ -199,9 +199,9 @@ describe('a digest’s length', () => {
     const { body } = await call<DigestPromptView>('GET', `/api/selections/${selectionId}/digest-prompt`);
     expect(body.length).toBe('medium');
     const [short, medium, long] = body.choices;
-    for (const c of body.choices) expect(c.costUsd!.max).toBeGreaterThan(c.costUsd!.min);
-    expect(medium!.costUsd!.max).toBeGreaterThan(short!.costUsd!.max);
-    expect(long!.costUsd!.max).toBeGreaterThan(medium!.costUsd!.max);
+    for (const c of body.choices) expect(c.costHighUsd!).toBeGreaterThan(c.costUsd!);
+    expect(medium!.costHighUsd!).toBeGreaterThan(short!.costHighUsd!);
+    expect(long!.costHighUsd!).toBeGreaterThan(medium!.costHighUsd!);
     expect(requests()).toHaveLength(0);
   });
 });
@@ -294,7 +294,7 @@ describe('the cost said before a digest', () => {
     configure();
     const range = writerCost(getConfig(), { reader: free, writer: perToken, proofread: free }, 'medium', null, 16_000)!;
     // As measured on a real selection: 16,000 tokens of thinking alone, then 12,704 that held the digest.
-    expect(range.max).toBeGreaterThanOrEqual(16_000 + 12_704);
-    expect(range.min).toBeLessThan(16_000);
+    expect(range.costHighUsd).toBeGreaterThanOrEqual(16_000 + 12_704);
+    expect(range.costUsd).toBeLessThan(16_000);
   });
 });

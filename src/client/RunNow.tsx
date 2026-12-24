@@ -5,7 +5,8 @@ import { windowOptionsFor } from './settingsCopy';
 import { countWords } from '../shared/words';
 import { followCost } from '../shared/followCost';
 import { DIGEST, NOTHING, UNSET_CHOICE } from '../shared/thenRun';
-import { LengthSelect, LengthWarning, costWords } from './digests/LengthPicker';
+import { usdRange } from '../shared/format';
+import { LengthSelect, LengthWarning } from './digests/LengthPicker';
 import { DEFAULT_LENGTH, type DigestLength, type DigestPromptView } from '../shared/digestLength';
 import type { ListedPrompt } from '../shared/prompts';
 import type { RunSummary } from '../shared/types';
@@ -117,11 +118,11 @@ function FollowNote({ runs, choice, length, digest }: { runs: RunSummary[]; choi
   const what = choice === DIGEST ? 'The digest' : 'This prompt';
   if (!cost) {
     // The writer's share is known from the length alone, at a full budget of posts.
-    const writing = choice === DIGEST ? digest?.choices.find((c) => c.length === length)?.costUsd : null;
+    const writing = choice === DIGEST ? digest?.choices.find((c) => c.length === length)?.costHighUsd : null;
     if (writing) {
       return (
         <p className="max-w-md text-[12.5px] text-muted xl:text-right">
-          Writing the digest costs up to about {formatUsd(writing.max)}; reading the posts comes on top and depends on how many are kept.
+          Writing the digest costs up to about {formatUsd(writing)}; reading the posts comes on top and depends on how many are kept.
         </p>
       );
     }
@@ -131,7 +132,7 @@ function FollowNote({ runs, choice, length, digest }: { runs: RunSummary[]; choi
       </p>
     );
   }
-  const range = costWords(cost);
+  const range = usdRange(cost.min, cost.max);
   return (
     <p className="max-w-md text-[12.5px] text-muted xl:text-right">
       {what} cost {range} in {cost.runs === 1 ? 'the last run' : `the last ${countWords(cost.runs, 'run')}`} of this project. More posts kept cost more.

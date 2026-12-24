@@ -15,9 +15,9 @@ import type { RunSummary } from '../src/shared/types.js';
 const view: DigestPromptView = {
   length: 'long',
   choices: [
-    { length: 'short', costUsd: { min: 0.01, max: 0.02 } },
-    { length: 'medium', costUsd: { min: 0.02, max: 0.05 } },
-    { length: 'long', costUsd: { min: 0.05, max: 0.15 }, warning: 'the-model writes at most 8,000 tokens.' },
+    { length: 'short', costUsd: 0.01, costHighUsd: 0.02 },
+    { length: 'medium', costUsd: 0.02, costHighUsd: 0.05 },
+    { length: 'long', costUsd: 0.05, costHighUsd: 0.15, warning: 'the-model writes at most 8,000 tokens.' },
   ],
   original: 'The original text.',
   own: null,

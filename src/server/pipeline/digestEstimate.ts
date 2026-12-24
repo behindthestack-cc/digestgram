@@ -7,7 +7,8 @@ import { chatTokens } from '../questions/estimate.js';
 import { readerPosts } from '../readers/split.js';
 import { priceOf, type Price } from '../selections/estimate.js';
 import type { PostRecord } from '../../shared/types.js';
-import { DIGEST_LENGTHS, type CostRange, type DigestLength } from '../../shared/digestLength.js';
+import { DIGEST_LENGTHS, type DigestLength } from '../../shared/digestLength.js';
+import type { CostRange } from '../../shared/questionForm.js';
 import { selectWriterPosts } from './digestCorpus.js';
 import { digestParts, digestReaderTask } from './digestTask.js';
 import { inputBudget } from './digestLimits.js';
@@ -37,11 +38,13 @@ const PART_THINKING = { min: 500, max: 6_000 };
 /** A token of a mixed text, where there are no posts to count. */
 const TOKENS_PER_CHAR = 0.5;
 
+const UNPRICED: CostRange = { costUsd: null, costHighUsd: null };
+
 const cost = (price: Price, input: number, output: number): number => (input * price.prompt + output * price.completion) / 1_000_000;
 
 /** What the writer and the proofreader cost for `input` tokens of posts and instructions. */
-function writing(cfg: AppConfig, prices: EstimatePrices, length: DigestLength, input: number, room: number): CostRange | null {
-  if (!prices.writer || (cfg.llm.proofread && !prices.proofread)) return null;
+function writing(cfg: AppConfig, prices: EstimatePrices, length: DigestLength, input: number, room: number): CostRange {
+  if (!prices.writer || (cfg.llm.proofread && !prices.proofread)) return UNPRICED;
   const { words } = DIGEST_LENGTHS[length];
   const ends = (['min', 'max'] as const).map((end) => {
     const text = words * TOKENS_PER_WORD[end];
@@ -52,7 +55,7 @@ function writing(cfg: AppConfig, prices: EstimatePrices, length: DigestLength, i
     const wasted = end === 'max' && DIGEST_LENGTHS[length].room === null ? cost(prices.writer!, input, room) : 0;
     return wasted + cost(prices.writer!, input, Math.min(wasted ? room * 2 : room, text + thinking)) + proofread;
   });
-  return { min: ends[0]!, max: ends[1]! };
+  return { costUsd: ends[0]!, costHighUsd: ends[1]! };
 }
 
 /** The writer's and the proofreader's share where the posts aren't known yet, with a full budget. */
@@ -70,16 +73,16 @@ export function digestCost(
     room: number;
     posts: PostRecord[];
   },
-): CostRange | null {
-  const none = { min: 0, max: 0 };
+): CostRange {
+  const none = { costUsd: 0, costHighUsd: 0 };
   if (posts.length === 0) return none;
   const chosen = selectWriterPosts({ posts, channels: [], maxInputChars: inputBudget(cfg, length) });
   const input = chatTokens(JSON.stringify([chosen.full, chosen.gists], null, 1)) + chatTokens(systemPrompt('en', { length, instructions }));
   const written = writing(cfg, prices, length, input, room);
-  if (!written || !prices.reader) return null;
+  if (written.costUsd === null || written.costHighUsd === null || !prices.reader) return UNPRICED;
   const task = digestReaderTask(snapshot);
   const parts = digestParts(snapshot, readerPosts(posts));
   const sent = parts.reduce((n, part) => n + chatTokens(task.system) + chatTokens(task.user(part)), 0);
   const read = (end: 'min' | 'max') => cost(prices.reader!, sent, posts.length * POST_TOKENS[end] + parts.length * PART_THINKING[end]);
-  return { min: written.min + read('min'), max: written.max + read('max') };
+  return { costUsd: written.costUsd + read('min'), costHighUsd: written.costHighUsd + read('max') };
 }
