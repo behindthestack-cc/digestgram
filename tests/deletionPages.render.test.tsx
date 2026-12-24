@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
-import { RunResults } from '../src/client/runs/RunResults.js';
+import { CollectionView } from '../src/client/pages/Collection.js';
+import { deletedLabel, RunResults } from '../src/client/runs/RunResults.js';
 import { collectionName } from '../src/client/names.js';
 import { emptyStats } from '../src/server/db/runs.js';
 import { recorded } from '../src/server/snapshot.js';
@@ -75,6 +76,38 @@ describe('the links of a run to what it made', () => {
     const html = results({ digestId: null, selectionId: null, deleted: ['selection'] });
     expect(html).toContain('Its selection was deleted');
     expect(html).not.toContain('digest');
+  });
+
+  it('tell what a job read from what it made', () => {
+    const html = results({ kind: 'digest', status: 'cancelled', digestId: null, selectionId: null, deleted: ['selection'] });
+    expect(html).toContain('The selection it read was deleted');
+    expect(html).not.toContain('Its selection');
+  });
+});
+
+describe('the label of a run in the list', () => {
+  it('speaks of a deleted result only where the job had made it', () => {
+    expect(deletedLabel(run({ kind: 'digest', digestId: null, selectionId: null, deleted: ['selection'] }))).toBeNull();
+    expect(deletedLabel(run({ kind: 'digest', selectionId: null, deleted: ['selection', 'digest'] }))).toBe('digest deleted');
+    expect(deletedLabel(run({ deleted: ['digest'] }))).toBe('digest deleted');
+    expect(deletedLabel(run({ kind: 'selection', digestId: null, selectionId: null, deleted: ['selection'] }))).toBe('result deleted');
+  });
+});
+
+describe('a collection whose walk selection was deleted', () => {
+  it('says that, and not that it has no selection', () => {
+    const html = renderToStaticMarkup(
+      <CollectionView
+        collection={{
+          id: 'col_1', name: null, projectId: 'prj_1', projectName: 'P', status: 'finished', createdAt: at, runId: 'run_1', posts: 3, channelCount: 0,
+          window: null, snapshot: null, channels: [],
+          counts: { read: 3, withoutText: 0, selectionId: null, droppedByPrefilter: null, judged: null },
+          selections: [{ id: 'sel_2', name: 'Crabs only', status: 'finished', createdAt: at, runId: 'run_2', costUsd: 0, digests: [], stages: { read: 3, droppedByPrefilter: 0, withoutAnswer: 0, droppedByJev: 0, kept: 3 } }],
+        }}
+      />,
+    );
+    expect(html).not.toContain('There is no selection');
+    expect(html).toContain('walk’s own selection was deleted');
   });
 });
 

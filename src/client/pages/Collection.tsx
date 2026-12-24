@@ -92,7 +92,11 @@ export function CollectionView({
           <Stat label="Judged by Jev" value={orUnknown(c.counts.judged)} hint={`Posts the classifier answered about, in the walk's selection.${withoutAnswer > 0 ? ` ${formatNumber(withoutAnswer)} more got no answer.` : ''}`} />
         </div>
         {c.counts.selectionId === null ? (
-          <p className="border-t border-rule px-5 py-3 text-[12.5px] text-muted">There is no selection of this collection.</p>
+          <p className="border-t border-rule px-5 py-3 text-[12.5px] text-muted">
+            {c.selections.length === 0
+              ? 'There is no selection of this collection.'
+              : 'The walk’s own selection was deleted, so what its prefilter and Jev did is unknown here.'}
+          </p>
         ) : null}
       </Card>
 

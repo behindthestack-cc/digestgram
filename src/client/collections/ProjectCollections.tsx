@@ -4,6 +4,7 @@ import React from 'react';
 import { ArrowRight, RefreshCw } from 'lucide-react';
 import { Button, Card, CardHeader, Pill, formatDateTime, formatDuration, formatNumber, formatUsd } from '../ui';
 import { RunStatus } from '../pages/Project';
+import { deletedLabel } from '../runs/RunResults';
 import { PART_STATE_WORDS, collectionName } from '../names';
 import { DigestRow, SelectionRow } from './SelectionRow';
 import type { ProjectCollections } from '../../shared/collections';
@@ -126,7 +127,7 @@ function RunRow({ run: r }: { run: RunSummary }) {
           <RunStatus status={r.status} />
           <span className="text-[13.5px] text-ink">{formatDateTime(r.createdAt)}</span>
           {r.digestId && !r.deleted?.includes('digest') ? <Pill tone="ok">digest</Pill> : null}
-          {r.deleted?.length ? <Pill>result deleted</Pill> : null}
+          {deletedLabel(r) ? <Pill>{deletedLabel(r)}</Pill> : null}
         </div>
         <p className="mt-1 text-[12.5px] text-muted">
           {r.kind === 'digest' ? (

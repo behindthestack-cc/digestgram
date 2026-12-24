@@ -59,7 +59,7 @@ export function SelectionRun({ run, events, cancelling, onCancel, madeFrom }: Se
           <p className="mt-1 text-[13px] text-muted">
             started {formatDateTime(run.createdAt)}. It judges the posts of a collection again, from Jev’s stored answers.
           </p>
-          {run.deleted?.length ? <p className="mt-1 text-[13px] text-warn">{deletedSentence(run.deleted)}</p> : null}
+          {run.deleted?.length ? <p className="mt-1 text-[13px] text-warn">{deletedSentence(run)}</p> : null}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {run.status === 'running' ? (

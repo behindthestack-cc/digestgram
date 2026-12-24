@@ -48,7 +48,7 @@ export function DigestRun({
           <p className="mt-1 text-[13px] text-muted">
             started {formatDateTime(run.createdAt)}. It writes from the posts a selection kept; Telegram isn’t used.
           </p>
-          {run.deleted?.length ? <p className="mt-1 text-[13px] text-warn">{deletedSentence(run.deleted)}</p> : null}
+          {run.deleted?.length ? <p className="mt-1 text-[13px] text-warn">{deletedSentence(run)}</p> : null}
           {running ? (
             <p className="mt-1 text-[13px] text-ink">
               {STEPS[run.phase]} {tooLate ? 'It is too late to cancel.' : 'You can cancel until the writer starts.'}
