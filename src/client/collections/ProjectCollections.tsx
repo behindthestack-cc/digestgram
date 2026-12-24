@@ -14,6 +14,10 @@ import { countWords } from '../../shared/words';
 /** How many collections are shown before the rest is asked for. */
 const FIRST = 10;
 
+/** A walk that read nothing has nothing to show here; its run stays in the list of runs. */
+export const shownCollections = (data: ProjectCollections) =>
+  data.collections.filter((c) => c.posts > 0 || c.selections.some((s) => s.digests.length > 0));
+
 export function ProjectCollectionsView({
   runs,
   data,
@@ -25,8 +29,7 @@ export function ProjectCollectionsView({
 }) {
   const [all, setAll] = React.useState(false);
   const going = runs.filter((r) => r.status === 'running');
-  // A walk that read nothing has nothing to show here; its run stays in the list of runs.
-  const shown = data.collections.filter((c) => c.posts > 0 || c.selections.some((s) => s.digests.length > 0));
+  const shown = shownCollections(data);
   const empty = data.collections.filter((c) => c.status !== 'being_made' && !shown.includes(c)).length;
   const orphans = data.digestsWithoutSelection;
   return (

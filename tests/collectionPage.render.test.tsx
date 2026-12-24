@@ -151,3 +151,13 @@ describe('the page of a selection', () => {
     expect(page({ snapshot: old })).toContain('Jev was off');
   });
 });
+
+describe('the order of a collection’s page (#93)', () => {
+  const html = render({ ...complete, status: 'incomplete' });
+
+  it('is title, notice, counts, selections, posts, then channels and what the walk asked for', () => {
+    const at = ['incomplete', 'This collection is incomplete', 'Posts read', '>Selections<', 'All posts', 'Channels by depth', 'What the walk asked for', 'Delete collection'].map((t) => html.indexOf(t));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+});

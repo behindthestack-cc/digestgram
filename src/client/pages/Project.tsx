@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Trash2, ArrowLeft, Pencil } from 'lucide-react';
+import { Trash2, ArrowLeft } from 'lucide-react';
 import { api } from '../api';
 import type { Project, ProjectBrief } from '../../shared/types';
 import { navigate, useApp } from '../App';
 import { deleteProject } from '../deletion/deleteProject';
 import { RunNow } from '../RunNow';
 import { BriefEditor } from '../BriefEditor';
-import { BriefView } from '../BriefView';
 import {
   Button,
   Callout,
@@ -24,7 +23,7 @@ import { DigestLanguageField } from '../SettingsStepFields';
 import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy';
 import type { ReasoningEffort, RunSummary } from '../../shared/types';
 import type { ProjectCollections } from '../../shared/collections';
-import { ProjectCollectionsView } from '../collections/ProjectCollections';
+import { ProjectBody } from '../project/ProjectBody';
 
 export function ProjectPage({ id }: { id: string }) {
   const { status } = useApp();
@@ -146,26 +145,17 @@ export function ProjectPage({ id }: { id: string }) {
         </Callout>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader
-            title="Brief"
-            subtitle="What the classifier and the writer are held to."
-            action={
-              editingBrief ? null : (
-                <Button size="sm" variant="ghost" onClick={() => setEditingBrief(true)} icon={<Pencil className="h-3.5 w-3.5" />}>
-                  Edit brief
-                </Button>
-              )
-            }
-          />
-          {editingBrief ? (
-            <div className="p-5">
-              <BriefEditor brief={project.brief} language={project.settings.language} saving={savingBrief} onSave={(b) => void saveBrief(b)} onCancel={() => setEditingBrief(false)} />
-            </div>
-          ) : (
-            <div className="space-y-4 p-5">
-              <BriefView brief={project.brief} />
+      <ProjectBody
+        brief={project.brief}
+        data={collections}
+        runs={runs}
+        editing={editingBrief}
+        briefEditor={
+          <BriefEditor brief={project.brief} language={project.settings.language} saving={savingBrief} onSave={(b) => void saveBrief(b)} onCancel={() => setEditingBrief(false)} />
+        }
+        onEdit={() => setEditingBrief(true)}
+        onRefresh={() => void load()}
+        seeds={
               <div>
                 <SectionTitle>Seed channels ({project.seeds.length})</SectionTitle>
                 <div className="flex flex-wrap gap-1.5">
@@ -183,10 +173,8 @@ export function ProjectPage({ id }: { id: string }) {
                   ))}
                 </div>
               </div>
-            </div>
-          )}
-        </Card>
-
+        }
+        settings={
         <Card>
           <CardHeader title="Walk settings" subtitle={saving ? 'Saving…' : 'Applies to the next run.'} />
           <div className="space-y-4 p-5">
@@ -263,9 +251,8 @@ export function ProjectPage({ id }: { id: string }) {
             </Field>
           </div>
         </Card>
-      </div>
-
-      {collections ? <ProjectCollectionsView runs={runs} data={collections} onRefresh={() => void load()} /> : <Spinner />}
+        }
+      />
     </div>
   );
 }
