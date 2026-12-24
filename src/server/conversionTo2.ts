@@ -10,10 +10,12 @@ import type { Conversion } from './conversions.js';
  * shipped, and what comes later is a new conversion.
  *
  * It only adds columns, so no row of the old database is rewritten. A new column is empty on the old
- * rows, which the app reads as "unknown".
+ * rows, which the app reads as "unknown", and the check insists on it: a ticket whose column gets a
+ * value here has to say so in the check.
  */
 const ADDED_COLUMNS: { table: string; column: string; definition: string }[] = [
   // How many comments a post has: a number, 'none' for a channel without comments, NULL for unknown.
+  // NULL beside known reactions: read by 0.5.0 or newer, and Telegram gave no number.
   { table: 'collection_posts', column: 'comments', definition: `INTEGER CHECK (comments = 'none' OR typeof(comments) = 'integer' AND comments >= 0)` },
   // The reactions of a post as JSON, '[]' when there are none, NULL for unknown.
   { table: 'collection_posts', column: 'reactions_json', definition: 'TEXT' },

@@ -4,7 +4,7 @@ import { formatNumber } from './ui';
 
 /** Said once where posts are listed, next to their numbers. */
 export const COUNTS_NOTE =
-  "Comments and reactions are the numbers when the post was read, not today's. Unknown: read before they were stored, or Telegram didn't say.";
+  "Comments and reactions are the numbers when the post was read, not today's. Comments off: the channel has no comments at all. Unknown: the post was read before they were stored, or Telegram gave no number.";
 
 /** How many different reactions are written out before the rest are summed. */
 const MOST_REACTIONS = 8;
@@ -14,7 +14,7 @@ export function PostCounts({ comments, reactions }: { comments: CommentCount; re
   if (comments === 'unknown' && reactions === 'unknown') return <span>comments and reactions unknown</span>;
   return (
     <>
-      <span className="inline-flex items-center gap-1" title={comments === 'none' ? 'The channel has no comments.' : undefined}>
+      <span className="inline-flex items-center gap-1">
         <MessageCircle className="h-3 w-3" aria-hidden />
         {commentsText(comments)}
       </span>

@@ -67,26 +67,22 @@ function look<T>(file: string, query: (d: DatabaseSync) => T): T {
   }
 }
 
-const NEW_COLUMNS = ['comments', 'reactions_json'];
-const tablesOf = (d: DatabaseSync) =>
+/** The tables of a database, each with its columns. */
+const columnsOf = (d: DatabaseSync): [table: string, columns: string[]][] =>
   d.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'run_posts' ORDER BY name").all()
-    .map((t) => t.name as string);
+    .map(({ name }) => [name as string, d.prepare('SELECT name FROM pragma_table_info(?)').all(name as string).map((c) => c.name as string)]);
 
-/** Every row of every table, with the columns that are not new in version 2. */
-const rows = (d: DatabaseSync) =>
-  Object.fromEntries(
-    tablesOf(d).map((table) => {
-      const columns = d.prepare('SELECT name FROM pragma_table_info(?)').all(table).map((c) => c.name as string)
-        .filter((c) => !NEW_COLUMNS.includes(c));
-      return [table, d.prepare(`SELECT ${columns.join(', ')} FROM ${table}`).all()];
-    }),
-  );
+/** Every row of these tables, with these columns. */
+const rowsOf = (columns: ReturnType<typeof columnsOf>) => (d: DatabaseSync) =>
+  Object.fromEntries(columns.map(([table, names]) => [table, d.prepare(`SELECT ${names.join(', ')} FROM ${table}`).all()]));
 
 const shape = (d: DatabaseSync) => d.prepare('SELECT type, name, sql FROM sqlite_schema ORDER BY type, name').all();
 
 describe('the conversion to version 2', { timeout: 60_000 }, () => {
   it('converts a database of 0.4.0 after a backup, and keeps every row', async () => {
     const app = install('from-040', FROZEN_040_SQL);
+    // What the old database had. Columns that version 2 adds, now or in a later ticket, are not compared.
+    const rows = rowsOf(look(app.file, columnsOf));
     const original = look(app.file, rows);
     expect(original.collection_posts!.length).toBeGreaterThan(100);
 
@@ -118,6 +114,17 @@ describe('the conversion to version 2', { timeout: 60_000 }, () => {
     const fresh = shapeOf('fresh');
     expect(shapeOf('shape-v0', FROZEN_SQL)).toEqual(fresh);
     expect(shapeOf('shape-v1', FROZEN_040_SQL)).toEqual(fresh);
+  });
+
+  it('is refused for a database of 0.4.0 that lost its version, which is told to set 1', () => {
+    const app = install('lost-version', FROZEN_040_SQL);
+    const d = new DatabaseSync(app.file);
+    d.exec('PRAGMA user_version = 0');
+    d.close();
+    const before = checksum(app.file);
+
+    expect(() => openUpToDate(app.file)).toThrow(/no version number.*PRAGMA user_version = 1"/);
+    expect(checksum(app.file)).toBe(before);
   });
 
   it('is rolled back, with no backup left, when it says something about an old post', async () => {

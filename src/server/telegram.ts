@@ -525,7 +525,7 @@ export async function fetchPosts(ch: TgChannel, opts: { limit: number; sinceUnix
         isForward: Boolean(msg.fwdFrom),
         hasMedia: Boolean(msg.media),
         links: extractLinks(msg),
-        ...countsOf(msg),
+        ...countsOf(msg, ch.entity),
       });
       if (posts.length >= opts.limit) break;
     }

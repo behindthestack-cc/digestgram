@@ -5,7 +5,8 @@
 
 /**
  * How many comments a post has. `none`: its channel has no comments, which is not the same as 0.
- * `unknown`: it was read before they were stored, or Telegram didn't say.
+ * `unknown`: it was read before they were stored, or Telegram gave no number and didn't say that the
+ * channel has no comments. The two can be told apart: in the first case the reactions are unknown too.
  */
 export type CommentCount = number | 'none' | 'unknown';
 

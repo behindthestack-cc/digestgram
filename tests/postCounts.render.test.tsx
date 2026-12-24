@@ -52,4 +52,9 @@ describe('the numbers of a post', () => {
   it('has a note saying that the numbers are those of the time of reading', () => {
     expect(COUNTS_NOTE).toMatch(/when the post was read/);
   });
+
+  it('has a note saying what "comments off" and "unknown" mean', () => {
+    expect(COUNTS_NOTE).toMatch(/Comments off: the channel has no comments/);
+    expect(COUNTS_NOTE).toMatch(/Unknown: .*Telegram gave no number/);
+  });
 });

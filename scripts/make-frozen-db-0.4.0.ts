@@ -12,7 +12,7 @@
  * Kept as the record of how the database was made. The fixture is frozen: do not run this on later
  * code, and do not make it again. Later tickets lean on what is in it, listed below.
  *
- * Two projects ("Rock pools", "Night trains"), and these runs:
+ * Two projects ("Rock pools", "Night trains"), a third whose seed doesn't exist, and these runs:
  *  A finished, with digest; posts in Persian, Arabic, Russian, Ukrainian, Spanish, Turkish and
  *    English, one date in several channels, refusals of Jev, every kind of prefilter drop
  *  B finished collection, selection in which one of Jev's requests failed
