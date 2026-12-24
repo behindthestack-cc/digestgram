@@ -140,9 +140,9 @@ function RunRow({ run: r }: { run: RunSummary }) {
           {deletedLabel(r) ? <Pill>{deletedLabel(r)}</Pill> : null}
         </div>
         <p className="mt-1 text-[12.5px] text-muted">
-          {r.kind === 'question' ? (
+          {r.kind === 'question' || r.kind === 'trial' ? (
             <>
-              Question about a selection
+              {r.kind === 'trial' ? 'Trial of a question' : 'Question about a selection'}
               {r.stats.reading ? `: ${formatNumber(r.stats.reading.postsRead)} of ${countWords(r.stats.reading.posts, 'post')} read` : ''}
             </>
           ) : r.kind === 'comments' ? (
@@ -165,7 +165,7 @@ function RunRow({ run: r }: { run: RunSummary }) {
           ) : (
             <>
               {countWords(r.stats.funnel.channelsFetched, 'channel')} · {countWords(r.stats.funnel.postsFetched, 'post')} read →{' '}
-              {formatNumber(r.stats.funnel.postsInDigest)} in digest
+              {r.stats.thenRun ? `${formatNumber(r.stats.funnel.postsAfterJev)} kept` : `${formatNumber(r.stats.funnel.postsInDigest)} in digest`}
             </>
           )}{' '}
           · {formatUsd(r.stats.cost.totalUsd)}

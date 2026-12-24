@@ -4,7 +4,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
-import { parseQuestionSnapshot } from '../snapshot.js';
+import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
+import { madeFromResult, resultExists } from './madeFrom.js';
+import type { MadeFromIt, OnlyView } from '../../shared/madeFrom.js';
 import type { PartResult } from '../readers/read.js';
 import type { FindingRow } from '../questions/answer.js';
 import type { AnalysisView, FindingView, QuestionSummary } from '../../shared/questions.js';
@@ -234,8 +236,9 @@ const QUESTIONS = `
     (SELECT COALESCE(sum(CASE state WHEN 'read' THEN posts ELSE read_posts END), 0) FROM analysis_parts WHERE analysis_id = a.id) AS posts_read,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id) AS findings,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id AND verified = 0) AS unverified,
-    (SELECT count(*) FROM findings WHERE analysis_id = a.id AND reader_quote IS NOT NULL) AS corrected,
-    (SELECT count(DISTINCT post_id) FROM findings WHERE analysis_id = a.id) AS posts_with_findings
+    (SELECT count(*) FROM findings WHERE analysis_id = a.id AND reader_quote IS NOT NULL AND verified = 1) AS corrected,
+    (SELECT count(DISTINCT post_id) FROM findings WHERE analysis_id = a.id) AS posts_with_findings,
+    a.made_from_id, (SELECT o.created_at FROM analyses o WHERE o.id = a.made_from_id) AS made_from_created_at
   FROM analyses a
   JOIN selections s ON s.id = a.selection_id
   JOIN collections c ON c.id = s.collection_id
@@ -251,13 +254,26 @@ function summaryOf(row: Row): QuestionSummary {
     createdAt: row.created_at as string,
     status: row.status === 'done' ? 'finished' : row.running ? 'running' : 'incomplete',
     question: valueOf(snapshot.question) ?? '',
+    ...(snapshot.prompt ? { prompt: valueOf(snapshot.prompt) } : {}),
     posts: Number(row.posts),
     postsRead: Number(row.posts_read),
     findings: Number(row.findings),
     unverified: Number(row.unverified),
     corrected: Number(row.corrected),
     postsWithFindings: Number(row.posts_with_findings),
+    madeFrom: row.made_from_id
+      ? { id: row.made_from_id as string, createdAt: (row.made_from_created_at as string | null) ?? null, deleted: row.made_from_created_at === null }
+      : null,
+    ...onlyOf(snapshot),
+    ...listed(madeFromResult('analysis', row.id as string)),
   };
+}
+
+const listed = (madeFromIt: MadeFromIt[]) => (madeFromIt.length > 0 ? { madeFromIt } : {});
+
+function onlyOf({ only }: QuestionSnapshot): { only?: OnlyView } {
+  if (!only) return {};
+  return { only: { ...only.madeFrom, posts: only.posts.length, deleted: !resultExists(only.madeFrom.kind, only.madeFrom.id) } };
 }
 
 /** The questions of a selection or of a project, the newest first. */
@@ -289,9 +305,13 @@ export function analysisView(analysisId: Id): AnalysisView | null {
   const parts = getDb()
     .prepare('SELECT number, posts, state, error, cause, pieces FROM analysis_parts WHERE analysis_id = ? ORDER BY number')
     .all(analysisId) as Row[];
-  const { answer, cost } = getDb()
+  const { answer, cost, excluded, excluded_since } = getDb()
     .prepare(
-      `SELECT answer, (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs WHERE analysis_id = a.id) AS cost
+      `SELECT answer,
+         (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1) AS excluded,
+         (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1 AND verified = 1
+            AND excluded_at > json_extract(a.answer, '$.writtenAt')) AS excluded_since,
+         (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs WHERE analysis_id = a.id) AS cost
        FROM analyses a WHERE a.id = ?`,
     )
     .get(analysisId) as Row;
@@ -318,6 +338,8 @@ export function analysisView(analysisId: Id): AnalysisView | null {
     readerRefused: parts.some((p) => p.cause === 'refused'),
     reconciler: valueOf(snapshot.models.reconciler) ?? '',
     answer: json<WrittenAnswer | null>(answer, null),
+    excluded: Number(excluded),
+    excludedSince: Number(excluded_since),
     costUsd: Number(cost),
     reading: reading ? { status: reading.status, error: reading.error } : null,
   };
@@ -339,6 +361,7 @@ export function findingsOf(analysisId: Id): FindingView[] {
     number: Number(r.number),
     part: Number(r.part),
     excluded: Boolean(r.excluded),
+    excludedReason: (r.excluded_reason as string | null) ?? null,
     channelId: r.post_id === null ? null : (r.channel_tg_id as string),
     postId: r.post_id === null ? null : Number(r.post_id),
     quote: r.quote as string,

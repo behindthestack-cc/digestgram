@@ -1,7 +1,9 @@
 // A question asked of a selection, its columns and its findings: what the server and the pages share.
 
 import type { WrittenAnswer } from './answers.js';
+import type { PromptRef } from './prompts.js';
 import type { PartView } from './reading.js';
+import type { MadeFromIt, OnlyView } from './madeFrom.js';
 import type { Id, RunSummary } from './types.js';
 
 export const MAX_QUESTION_LENGTH = 2000;
@@ -10,6 +12,8 @@ export const MAX_COLUMN_NAME = 60;
 export const MAX_COLUMN_DESCRIPTION = 500;
 export const MAX_COLUMN_VALUES = 30;
 export const MAX_VALUE_LENGTH = 100;
+/** The reason why a finding was excluded. */
+export const MAX_REASON_LENGTH = 500;
 
 /** The value every fixed list has: what the readers say when a post doesn't tell. */
 export const UNCLEAR = 'unclear';
@@ -30,8 +34,11 @@ export interface FieldValue {
   said?: string;
 }
 
-/** Why a finding is unverified: its quote isn't in its post, or its post wasn't in the reader's part. */
-export type UnverifiedReason = 'not_in_post' | 'not_in_part';
+/**
+ * Why a finding is unverified: its quote isn't in its post, its post wasn't in the reader's part, or
+ * the post says nearly the same in other words than the reader wrote, which the finding then shows.
+ */
+export type UnverifiedReason = 'not_in_post' | 'not_in_part' | 'wording_differs';
 
 export type AnalysisState = 'running' | 'finished' | 'incomplete';
 
@@ -44,14 +51,41 @@ export interface QuestionSummary {
   /** `finished`: every post was read and the answer is there. It never changes again. */
   status: AnalysisState;
   question: string;
+  /** The prompt it was asked from. */
+  prompt?: PromptRef;
   /** How many posts the selection gave the readers, and how many of them were read. */
   posts: number;
   postsRead: number;
   findings: number;
   unverified: number;
-  /** How many findings show the post's words for a quote with a slip in it. */
+  /** How many verified findings show the post's words for a quote that differed from them in form. */
   corrected: number;
   postsWithFindings: number;
+  /** The analysis whose findings it took over to write its answer again; null for one that read posts itself. */
+  madeFrom: AnalysisMadeFrom | null;
+  /** Of one that read only the posts a result cites (#113). */
+  only?: OnlyView;
+  /** The selections and questions made from it (#113); absent when there are none. */
+  madeFromIt?: MadeFromIt[];
+}
+
+export interface AnalysisMadeFrom {
+  id: Id;
+  /** Null once it was deleted. */
+  createdAt: string | null;
+  deleted: boolean;
+}
+
+/** A finding's post as it was stored, to show the quote in it. */
+export interface FindingPost {
+  channel: string;
+  /** Unix seconds. */
+  date: number;
+  /** When the walk that read it ran. */
+  capturedAt: string;
+  views: number;
+  url: string;
+  text: string;
 }
 
 export interface AnalysisView extends QuestionSummary {
@@ -72,6 +106,9 @@ export interface AnalysisView extends QuestionSummary {
   reconciler: string;
   /** Null while it isn't written, and when writing it didn't end well. */
   answer: WrittenAnswer | null;
+  /** How many findings are excluded, and how many that the answer could rest on were since it was written. */
+  excluded: number;
+  excludedSince: number;
   /** What all its jobs cost. */
   costUsd: number;
   /** How the job that read the posts ended, for why parts weren't read. */
@@ -86,11 +123,13 @@ export interface FindingView {
   part: number;
   /** Left out by hand (#108). */
   excluded: boolean;
+  /** Why it was excluded, where the user said. */
+  excludedReason: string | null;
   channelId: string | null;
   /** Null when the reader named a post that wasn't in its part: then there is no channel, date or link. */
   postId: number | null;
   quote: string;
-  /** What the reader wrote, where `quote` is the post's passage that is close to it; otherwise null. */
+  /** What the reader wrote, where `quote` is the post's passage for it and not word for word the same; otherwise null. */
   readerQuote: string | null;
   quoteStart: number | null;
   quoteEnd: number | null;

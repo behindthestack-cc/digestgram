@@ -61,7 +61,8 @@ describe('a selection whose thresholds nobody knows', () => {
   it('starts the form with the config’s values and says they aren’t known', () => {
     const source = unknownOne();
     const preview = previewSelection(source, source.start.settings, 'relevanceThreshold');
-    expect(preview.settings.relevanceThreshold).toBe(0.55);
+    // The default for a new selection (#114); unchanged, the new one is still a copy.
+    expect(preview.settings.relevanceThreshold).toBe(0.3);
     expect(preview.known.relevanceThreshold).toBe(false);
     expect(preview.posts.kept).toBe(preview.before.posts);
   });

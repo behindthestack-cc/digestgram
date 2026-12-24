@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
+import { wholeWords } from './helpers/wholeWords.js';
 
 /**
  * Reading the missing parts of a question (#109), through the HTTP API with a fake model gateway:
@@ -39,8 +40,8 @@ let read: string[] = [];
 /** One finding for each post, and a second for every third, so that numbers move when parts are missing. */
 const goodReader = (req: Asked) => ({
   findings: req.posts.flatMap((p: Asked) => {
-    const first = { post: p.post, quote: p.text.slice(0, 20), translation: `tr ${p.text.slice(0, 20)}`, values: {} };
-    return p.text.length % 3 === 0 ? [first, { ...first, quote: p.text.slice(10, 40) }] : [first];
+    const first = { post: p.post, quote: wholeWords(p.text, 0, 20), translation: `tr ${p.text.slice(0, 20)}`, values: {} };
+    return p.text.length % 3 === 0 ? [first, { ...first, quote: wholeWords(p.text, 10, 40) }] : [first];
   }),
 });
 const goodReconciler = (req: Asked) => ({
@@ -131,7 +132,7 @@ const pick = (...of: (string | number)[]) => parseInt(createHash('sha256').updat
 const reachingReader = (req: Asked) => {
   const { findings } = goodReader(req);
   const reaching = req.posts.filter((p: Asked) => p.text.length % 4 === 0);
-  return { findings: [...findings, ...reaching.map((p: Asked) => ({ post: 900, quote: p.text.slice(0, 25), translation: 'tr', values: {} }))] };
+  return { findings: [...findings, ...reaching.map((p: Asked) => ({ post: 900, quote: wholeWords(p.text, 0, 25), translation: 'tr', values: {} }))] };
 };
 
 const isBeta = (req: Asked) => req.posts[0].channel === 'Beta';

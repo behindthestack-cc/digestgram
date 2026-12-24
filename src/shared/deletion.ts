@@ -1,13 +1,14 @@
 // Deleting a project, a collection or a selection: what goes with it, and what keeps it from being deleted.
 
 import type { Id, RunSummary } from './types.js';
+import type { MadeFromIt } from './madeFrom.js';
 
-export type DeletableKind = 'project' | 'collection' | 'selection' | 'comment_set';
+export type DeletableKind = 'project' | 'collection' | 'selection' | 'analysis' | 'comment_set';
 
 /** Where the API has each kind: its list of what goes, and its deletion. */
-export const DELETABLE_PATHS: Record<DeletableKind, string> = { project: 'projects', collection: 'collections', selection: 'selections', comment_set: 'comments' };
+export const DELETABLE_PATHS: Record<DeletableKind, string> = { project: 'projects', collection: 'collections', selection: 'selections', analysis: 'analyses', comment_set: 'comments' };
 /** What each kind is called. */
-export const DELETABLE_WORDS: Record<DeletableKind, string> = { project: 'project', collection: 'collection', selection: 'selection', comment_set: 'comment set' };
+export const DELETABLE_WORDS: Record<DeletableKind, string> = { project: 'project', collection: 'collection', selection: 'selection', analysis: 'question', comment_set: 'comment set' };
 
 /**
  * Everything a deletion removes, and the runs that stay as a record. The dialog asks with exactly
@@ -26,6 +27,16 @@ export interface DeletionList {
   analyses?: { id: Id; question: string; findings: number }[];
   /** The comment sets that go, with their comments; absent when there are none. */
   commentSets?: { id: Id; createdAt: string; comments: number }[];
+  /** For an analysis: how many others were written from its findings. They stay. */
+  writtenFromIt?: number;
+  /** Later selections and questions that were made from what goes and stay (#113). */
+  builtOn?: MadeFromIt[];
+  /** Set for a selection chosen from findings, which holds no answers of Jev (#113). */
+  chosenFromFindings?: true;
+  /** Set when the selections that stay in the collection were all chosen from findings: none of them can be filtered again. */
+  onlyChosenStay?: true;
+  /** How many trials of questions go with the selections; absent when there are none. */
+  trials?: number;
   /** How many selections of the same collection stay when a selection goes; 0 for a collection. */
   otherSelections: number;
   /** How many posts go; 0 for a selection, whose posts stay in its collection. */
@@ -46,6 +57,7 @@ const JOBS: Record<UsingJob['kind'], string> = {
   digest: 'A job that writes a digest',
   question: 'A question about its posts',
   comments: 'A fetch of comments',
+  trial: 'A trial of a question',
 };
 
 /** Why nothing is deleted while this job runs, and what to do. */

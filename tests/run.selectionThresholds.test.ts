@@ -39,7 +39,7 @@ beforeAll(async () => {
 
 async function run(selection: string) {
   const file = path.join(tmp, 'config-selection.yaml');
-  fs.writeFileSync(file, patchedConfig([['# selection:\n#   relevanceThreshold: 0.55\n#   minSignal: 0.35', selection]]));
+  fs.writeFileSync(file, patchedConfig([['# selection:\n#   relevanceThreshold: 0.30\n#   minSignal: 0.15', selection]]));
   process.env.CONFIG_PATH = file;
   const { loadConfig } = await import('../src/server/config.js');
   loadConfig();

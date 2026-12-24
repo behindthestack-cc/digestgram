@@ -53,7 +53,7 @@ beforeAll(async () => {
     patchedConfig([
       ['maxPostsPerRequest: 30', 'maxPostsPerRequest: 4'],
       // Told apart from the walk's thresholds.
-      ['# selection:\n#   relevanceThreshold: 0.55', 'selection:\n  relevanceThreshold: 0.5'],
+      ['# selection:\n#   relevanceThreshold: 0.30', 'selection:\n  relevanceThreshold: 0.5'],
     ]),
   );
   ({ db, llm, startRun } = await loadPipeline());

@@ -188,6 +188,8 @@ proxying `/api`).
 | 3 | Readers | `minimax/minimax-m3.1-flash` | Read every surviving post in parts and write for each a one-line gist, a topic tag and an importance score. |
 | 4 | Writer | `minimax/minimax-m4` | Gets the most important posts in full and further ones as gists, within `llm.writerMaxInputChars`, and produces a structured document, validated with a schema (one repair round), then rendered to standalone HTML. |
 
+**Quotes.** From version 0.6.0, code checks every quote of a digest against its post: it shows the post's own wording, or a translation that is labelled as one with the original a click away, and leaves out what the post doesn't say. Quotes of digests written before weren't checked.
+
 **The expansion gate.** Before a channel's similar channels are requested, its posts must
 survive stages 1 and 2 by the walk's thresholds (`crawl.expandMinKeptPosts`, `crawl.expandMinChannelScore`). Channels
 that fail are not expanded, so dead ends never multiply. This is what keeps a depth-2 walk

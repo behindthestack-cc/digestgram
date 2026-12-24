@@ -8,6 +8,9 @@ import { inTransaction } from './parts.js';
 import { madeBy, WALK_SELECTION } from './runs.js';
 import { forgetSelectionCounts } from './postPages.js';
 import { forgetSearchTexts } from './postSearch.js';
+import { chosenFromSelections, madeFromResult } from './madeFrom.js';
+import { selectionSnapshot } from './selections.js';
+import { fromFindingsOf, type MadeFromIt } from '../../shared/madeFrom.js';
 
 const forgetters: ((collectionId: Id) => void)[] = [];
 
@@ -23,17 +26,55 @@ function forgetCollection(id: Id): void {
 
 const marks = (ids: unknown[]) => (ids.length === 0 ? 'NULL' : ids.map(() => '?').join(', '));
 
-const TABLES: Record<DeletableKind, string> = { project: 'projects', collection: 'collections', selection: 'selections', comment_set: 'comment_sets' };
+const TABLES: Record<Exclude<DeletableKind, 'analysis'>, string> = { project: 'projects', collection: 'collections', selection: 'selections', comment_set: 'comment_sets' };
 /** Which selections go. */
-const SELECTIONS: Record<DeletableKind, string> = {
+const SELECTIONS: Record<Exclude<DeletableKind, 'analysis'>, string> = {
   project: 's.collection_id IN (SELECT id FROM collections WHERE project_id = ?)',
   collection: 's.collection_id = ?',
   selection: 's.id = ?',
   comment_set: '0 = ?',
 };
 
-/** What goes with a project, a collection or a selection; null when there is none. */
+const builtOn = (later: MadeFromIt[]) => (later.length > 0 ? { builtOn: later } : {});
+
+/** Whether the selection, or all that stay without it, were chosen from findings. */
+function chosenOnes(id: Id, others: Id[]): Pick<DeletionList, 'chosenFromFindings' | 'onlyChosenStay'> {
+  const isChosen = (selectionId: Id) => fromFindingsOf(selectionSnapshot(selectionId)) !== null;
+  if (isChosen(id)) return { chosenFromFindings: true };
+  return others.length > 0 && others.every(isChosen) ? { onlyChosenStay: true } : {};
+}
+
+/** A question's analysis with its findings and its runs' records; those written from it stay. */
+function goesWithAnalysis(id: Id): DeletionList | null {
+  const d = getDb();
+  const own = d
+    .prepare(
+      `SELECT COALESCE(json_extract(a.snapshot, '$.question.recorded'), '') AS question,
+         (SELECT count(*) FROM findings f WHERE f.analysis_id = a.id) AS findings,
+         (SELECT count(*) FROM analyses w WHERE w.made_from_id = a.id) AS written
+       FROM analyses a WHERE a.id = ? AND a.kind = 'question'`,
+    )
+    .get(id) as { question: string; findings: number; written: number } | undefined;
+  if (!own) return null;
+  const runs = d.prepare('SELECT id, kind, created_at FROM runs WHERE analysis_id = ? ORDER BY created_at, id').all(id) as Row[];
+  return {
+    kind: 'analysis',
+    id,
+    name: own.question,
+    selections: [],
+    digests: [],
+    analyses: [{ id, question: own.question, findings: Number(own.findings) }],
+    writtenFromIt: Number(own.written),
+    ...builtOn(madeFromResult('analysis', id)),
+    otherSelections: 0,
+    posts: 0,
+    runs: runs.map((r) => ({ id: r.id as string, kind: r.kind as DeletionList['runs'][number]['kind'], createdAt: r.created_at as string })),
+  };
+}
+
+/** What goes with a project, a collection, a selection or an analysis; null when there is none. */
 function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
+  if (kind === 'analysis') return goesWithAnalysis(id);
   const d = getDb();
   // A comment set has no name.
   const own = d.prepare(`SELECT ${kind === 'comment_set' ? 'NULL AS name' : 'name'} FROM ${TABLES[kind]} WHERE id = ?`).get(id) as Row | undefined;
@@ -78,10 +119,10 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
   const runs = d
     .prepare(`SELECT r.id, r.kind, r.created_at FROM runs r WHERE ${ofRun.where} ORDER BY r.created_at, r.id`)
     .all(...ofRun.params) as { id: string; kind: DeletionList['runs'][number]['kind']; created_at: string }[];
-  const otherSelections =
+  const others =
     kind === 'selection'
-      ? count('SELECT count(*) AS n FROM selections WHERE id <> ? AND collection_id = (SELECT collection_id FROM selections WHERE id = ?)', id, id)
-      : 0;
+      ? (d.prepare('SELECT id FROM selections WHERE id <> ? AND collection_id = (SELECT collection_id FROM selections WHERE id = ?)').all(id, id) as Row[])
+      : [];
   const posts =
     kind === 'collection'
       ? count('SELECT count(*) AS n FROM collection_posts WHERE collection_id = ?', id)
@@ -96,16 +137,20 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
        FROM analyses a WHERE a.kind = 'question' AND a.selection_id IN (${marks(ids)}) ORDER BY a.created_at, a.id`,
     )
     .all(...ids) as { id: string; question: string; findings: number }[];
+  const trials = count(`SELECT count(*) AS n FROM trials WHERE selection_id IN (${marks(ids)})`, ...ids);
   return {
     kind,
     id,
+    // In a collection or a project the chosen selections go along.
+    ...(kind === 'selection' ? { ...builtOn(chosenFromSelections(ids)), ...chosenOnes(id, others.map((s) => s.id as string)) } : {}),
     name: (own.name as string | null) ?? null,
     ...(kind === 'project' ? { collections: count('SELECT count(*) AS n FROM collections WHERE project_id = ?', id) } : {}),
     selections,
     digests: digests.map((g) => ({ id: g.id, title: g.title })),
     ...(analyses.length > 0 ? { analyses: analyses.map((a) => ({ id: a.id, question: a.question, findings: Number(a.findings) })) } : {}),
     ...(commentSets.length > 0 ? { commentSets: commentSets.map((c) => ({ id: c.id, createdAt: c.created_at, comments: Number(c.comments) })) } : {}),
-    otherSelections,
+    ...(trials > 0 ? { trials } : {}),
+    otherSelections: others.length,
     posts,
     runs: runs.map((r) => ({ id: r.id, kind: r.kind, createdAt: r.created_at })),
   };
@@ -121,6 +166,10 @@ function jobUsing(list: DeletionList): UsingJob | null {
   if (list.kind === 'comment_set') {
     const fetching = getDb().prepare("SELECT id, kind FROM runs WHERE status = 'running' AND comment_set_id = ?").get(list.id) as Row | undefined;
     return fetching ? { runId: fetching.id as string, kind: fetching.kind as UsingJob['kind'] } : null;
+  }
+  if (list.kind === 'analysis') {
+    const job = getDb().prepare("SELECT id, kind FROM runs WHERE status = 'running' AND analysis_id = ? ORDER BY created_at, id LIMIT 1").get(list.id) as Row | undefined;
+    return job ? { runId: job.id as string, kind: job.kind as UsingJob['kind'] } : null;
   }
   const ids = list.selections.map((s) => s.id);
   const collection = list.kind === 'collection' ? 'collection_id = ? OR ' : '';
@@ -148,6 +197,11 @@ function removeListed(list: DeletionList): void {
   const d = getDb();
   const ids = list.selections.map((s) => s.id);
   const run = (sql: string, ...params: string[]) => d.prepare(sql).run(...params);
+  if (list.kind === 'analysis') {
+    run('UPDATE runs SET analysis_id = NULL WHERE analysis_id = ?', list.id);
+    run('DELETE FROM analyses WHERE id = ?', list.id);
+    return;
+  }
   const analyses = `SELECT a.id FROM analyses a WHERE a.selection_id IN (${marks(ids)})`;
   run(`UPDATE runs SET analysis_id = NULL WHERE analysis_id IN (${analyses})`, ...ids);
   run(`UPDATE runs SET selection_id = NULL WHERE selection_id IN (${marks(ids)})`, ...ids);
