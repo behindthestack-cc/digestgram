@@ -9,7 +9,7 @@ import { MAX_PROMPT_NAME, type PromptPage } from '../../shared/prompts';
 import type { QuestionFormData } from '../../shared/questionForm';
 import { MAX_QUESTION_LENGTH } from '../../shared/questions';
 import { ColumnEditor, columnOf } from '../questions/ColumnEditor';
-import { bodyOf, partCharsProblem, stateOf, type FormState } from '../questions/draft';
+import { autoLanguage, bodyOf, partCharsProblem, stateOf, type FormState } from '../questions/draft';
 import { MoreSettings, type ModelList } from '../questions/MoreSettings';
 
 export function PromptEditor({ page, onSaved }: { page: PromptPage; onSaved: () => void }) {
@@ -29,6 +29,7 @@ export function PromptEditor({ page, onSaved }: { page: PromptPage; onSaved: () 
     return (differs?.original as string | undefined) ?? stateOf(page.prompt.values, data).instructions[key];
   };
   const originals = page.prompt.copiedFrom ? { reader: original('reader'), reconciler: original('reconciler') } : data.defaults.instructions;
+  const suppliedQuestion = page.prompt.copiedFrom && (page.differences.find((d) => d.key === 'question')?.original ?? page.prompt.values.question);
   useEffect(() => {
     api.models().then(
       (r) => setModels(r.chat),
@@ -74,12 +75,12 @@ export function PromptEditor({ page, onSaved }: { page: PromptPage; onSaved: () 
         <Field label="Language of the answer and the translations">
           <Select value={state.language} onChange={(e) => change({ language: e.target.value })}>
             <option value="">The project’s</option>
+            <option value="auto">{autoLanguage(state.question.trim() === suppliedQuestion)}</option>
             {LANGUAGE_CODES.map((code) => (
               <option key={code} value={code}>
                 {LANGUAGES[code].label}
               </option>
             ))}
-            {state.language === 'auto' ? <option value="auto">The language of the question</option> : null}
           </Select>
         </Field>
         <MoreSettings state={state} data={data} models={models} onChange={change} originals={originals} />

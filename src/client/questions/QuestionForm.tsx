@@ -10,7 +10,20 @@ import { LANGUAGES, LANGUAGE_CODES, isLanguageCode } from '../../shared/language
 import { MAX_QUESTION_LENGTH } from '../../shared/questions';
 import type { QuestionBody, QuestionEstimate, QuestionFormData } from '../../shared/questionForm';
 import { ColumnEditor, columnOf } from './ColumnEditor';
-import { bodyOf, estimateBodyOf, forgetDraft, loadDraft, partCharsProblem, sameAsked, saveDraft, startingState, stateOf, type FormState } from './draft';
+import {
+  autoLanguage,
+  bodyOf,
+  estimateBodyOf,
+  forgetDraft,
+  loadDraft,
+  partCharsProblem,
+  sameAsked,
+  saveDraft,
+  startingState,
+  stateOf,
+  withoutMissingPrompt,
+  type FormState,
+} from './draft';
 import { EstimateStart, type EstimateShown } from './EstimateStart';
 import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
 import { PromptChoice } from './PromptChoice';
@@ -46,11 +59,9 @@ function useEstimate(selectionId: string, body: QuestionBody): EstimateShown {
   return { estimate, current, failed: current ? (last?.failed ?? null) : null };
 }
 
-/** The language a question gets when none is chosen, in words. `supplied` is a question the app brought, in English. */
-function projectsLanguage(code: string, supplied: boolean): string {
-  if (isLanguageCode(code)) return `${LANGUAGES[code].label} (the project’s)`;
-  return supplied ? 'The language most posts are written in' : 'The language of your question';
-}
+/** The language a question gets when none is chosen, in words. */
+const projectsLanguage = (code: string, supplied: boolean): string =>
+  isLanguageCode(code) ? `${LANGUAGES[code].label} (the project’s)` : autoLanguage(supplied);
 
 export function QuestionForm({
   selectionId,
@@ -68,9 +79,9 @@ export function QuestionForm({
 }) {
   /** The form as it was opened: an earlier question keeps the prompt it was asked from. */
   const opened = (): FormState => ({ ...startingState(data), ...(fromId && data.from?.prompt ? { basedOn: { analysis: fromId } } : {}) });
-  const [state, setState] = useState<FormState>(() => initial ?? loadDraft(selectionId, fromId, data) ?? opened());
+  const [state, setState] = useState<FormState>(() => withoutMissingPrompt(initial ?? loadDraft(selectionId, fromId, data) ?? opened(), data.prompts ?? []));
   const [prompts, setPrompts] = useState(data.prompts ?? []);
-  const [pending, setPending] = useState<{ name: string; state: FormState } | null>(null);
+  const [pending, setPending] = useState<{ name: string | null; state: FormState } | null>(null);
   const [models, setModels] = useState<ModelList>('loading');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -109,30 +120,34 @@ export function QuestionForm({
       started.current = false;
       setError((err as Error).message);
       setBusy(false);
+      // The prompt may have been deleted in another tab: then the next click asks without it.
+      if (state.basedOn && 'prompt' in state.basedOn) {
+        api.prompts().then(
+          (r) => {
+            setPrompts(r.prompts);
+            setState((s) => withoutMissingPrompt(s, r.prompts));
+          },
+          () => {},
+        );
+      }
     }
   };
 
   const from = data.from;
   const basedOn = state.basedOn;
   const chosen = basedOn && 'prompt' in basedOn ? (prompts.find((p) => p.id === basedOn.prompt) ?? null) : null;
-  /** What the form held when its present contents were put into it. */
-  const baseline = chosen
-    ? stateOf(chosen.values, data)
-    : basedOn && 'prompt' in basedOn
-      ? null
-      : basedOn || fromId
-        ? startingState(data)
-        : startingState({ ...data, from: null });
+  const empty = startingState({ ...data, from: null });
+  /** What the form was filled with. */
+  const filledWith = chosen ? stateOf(chosen.values, data) : startingState(data);
   const choose = (id: string | null) => {
     setError(null);
     const prompt = prompts.find((p) => p.id === id);
-    const next = prompt ? stateOf(prompt.values, data, { prompt: prompt.id }) : startingState({ ...data, from: null });
-    const nothingTyped = !state.question.trim() && state.columns.length === 0;
-    if (nothingTyped || (baseline && sameAsked(state, baseline, data))) {
+    const next = prompt ? stateOf(prompt.values, data, { prompt: prompt.id }) : empty;
+    if (sameAsked(state, empty, data) || sameAsked(state, filledWith, data)) {
       setPending(null);
       return setState(next);
     }
-    setPending({ name: prompt?.name ?? 'an empty form', state: next });
+    setPending({ name: prompt?.name ?? null, state: next });
   };
   // An earlier question's prompt has its own wording too: that isn't a change of the user's.
   const source = chosen ?? (basedOn && 'analysis' in basedOn ? prompts.find((p) => p.id === data.from?.prompt?.id) : undefined);
@@ -156,7 +171,7 @@ export function QuestionForm({
           prompts={prompts}
           chosen={chosen?.id ?? null}
           earlier={basedOn && 'analysis' in basedOn ? (data.from?.prompt?.name ?? null) : null}
-          changed={Boolean(chosen && !sameAsked(state, stateOf(chosen.values, data), data))}
+          changed={Boolean(chosen && !sameAsked(state, filledWith, data))}
           pending={pending}
           onChoose={choose}
           onReplace={() => {
@@ -199,7 +214,7 @@ export function QuestionForm({
         <Select value={state.language} onChange={(e) => change({ language: e.target.value })}>
           <option value="">{projectsLanguage(data.defaults.projectLanguage, supplied)}</option>
           {isLanguageCode(data.defaults.projectLanguage) || state.language === 'auto' ? (
-            <option value="auto">{supplied ? 'The language most posts are written in' : 'The language of your question'}</option>
+            <option value="auto">{autoLanguage(supplied)}</option>
           ) : null}
           {LANGUAGE_CODES.map((code) => (
             <option key={code} value={code}>

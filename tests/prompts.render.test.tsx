@@ -5,7 +5,7 @@ import { AnalysisBody } from '../src/client/questions/AnalysisBody.js';
 import { QuestionRows } from '../src/client/questions/QuestionList.js';
 import { PromptList } from '../src/client/prompts/PromptList.js';
 import { PromptDetail } from '../src/client/prompts/PromptDetail.js';
-import { bodyOf, sameAsked, startingState, stateOf } from '../src/client/questions/draft.js';
+import { bodyOf, sameAsked, startingState, stateOf, withoutMissingPrompt } from '../src/client/questions/draft.js';
 import type { QuestionFormData } from '../src/shared/questionForm.js';
 import type { PromptEntry, PromptPage } from '../src/shared/prompts.js';
 import type { AnalysisView } from '../src/shared/questions.js';
@@ -59,6 +59,21 @@ describe('the choice at the top of the form', () => {
     expect(form({ ...state, question: 'Mine?' })).toContain('Changed from “');
     expect(sameAsked(state, { ...state, basedOn: undefined }, data)).toBe(true);
     expect(sameAsked(state, { ...state, partChars: '1' }, data)).toBe(false);
+  });
+});
+
+describe('a prompt that isn’t there any more, or holds what the app no longer offers', () => {
+  it('leaves everything typed in the form, as a question of its own', () => {
+    const typed = { ...stateOf(saved.values, data, { prompt: 'prm_1' }), question: 'Mine?' };
+    expect(withoutMissingPrompt(typed, data.prompts!)).toEqual(typed);
+    expect(withoutMissingPrompt(typed, [entry({})])).toEqual({ ...typed, basedOn: undefined });
+    const again = { ...typed, basedOn: { analysis: 'a' } };
+    expect(withoutMissingPrompt(again, [])).toEqual(again);
+  });
+
+  it('goes by the project where its language is none of the list', () => {
+    expect(stateOf({ ...saved.values, language: 'xx' }, data).language).toBe('');
+    expect(stateOf({ ...saved.values, language: 'auto' }, data).language).toBe('auto');
   });
 });
 
@@ -118,6 +133,8 @@ describe('the pages of prompts', () => {
     expect(html).toContain('who (a)');
     expect(html).toContain('Back to the original');
     expect(html).toContain('Save changes');
+    // The question is still the supplied one, so “auto” is the posts' language here too.
+    expect(html).toContain('<option value="auto">The language most posts are written in</option>');
   });
 
   it('only shows a supplied one, with a way to copy it', () => {

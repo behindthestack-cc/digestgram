@@ -66,7 +66,7 @@ export function AnalysisBody({
         {a.prompt ? (
           <p className="mt-1 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
             Prompt: <bdi className="text-ink">{a.prompt.name}</bdi>
-            {a.prompt.wording !== null ? `, wording ${a.prompt.wording}` : a.prompt.changedAt ? `, as changed ${formatDateTime(a.prompt.changedAt)}` : ''}
+            {a.prompt.wording !== null ? `, wording ${a.prompt.wording}` : a.prompt.changedAt ? `, as saved ${formatDateTime(a.prompt.changedAt)}` : ''}
             {a.prompt.changed ? ' · changed before asking' : ''}
           </p>
         ) : null}

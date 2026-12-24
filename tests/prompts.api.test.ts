@@ -36,9 +36,15 @@ let values: (column: string) => string = () => '';
 const usage = { inputTokens: 100, outputTokens: 30, costUsd: 0.001 };
 const words = (seed: number) => Array.from({ length: 20 }, (_, i) => createHash('sha256').update(`${seed}.${i}`).digest('hex').slice(0, 6)).join(' ');
 const world: World = {
-  channels: { alpha: channel('1', 'alpha', 'Alpha') },
-  similar: { alpha: [] },
-  posts: { alpha: Array.from({ length: 4 }, (_, i) => ({ text: `Statement ${i} ${words(i)}`, views: 1000 })) },
+  channels: { alpha: channel('1', 'alpha', 'Alpha'), arabic: channel('2', 'arabic', 'Arabic'), russian: channel('3', 'russian', 'Russian') },
+  similar: { alpha: [], arabic: [], russian: [] },
+  posts: {
+    alpha: Array.from({ length: 4 }, (_, i) => ({ text: `Statement ${i} ${words(i)}`, views: 1000 })),
+    arabic: ['قال المجلس إن الجسر الجديد سيفتح في الربيع لجميع السكان في المدينة وإنه آمن'].map((text) => ({ text, views: 1000 })),
+    russian: ['Совет сообщил, что новый мост через реку откроют весной для всех жителей города', 'Мэр Арне Келлер выступил против платы за проезд, он сказал это вчера на площади', 'Рыбаки требуют, чтобы северный порт не закрывали зимой, как это было раньше'].map(
+      (text) => ({ text, views: 1000 }),
+    ),
+  },
 };
 
 beforeAll(async () => {
@@ -77,16 +83,16 @@ const call = async <T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PATCH
 };
 
 let count = 0;
-const makeProject = (language = 'en') =>
+const makeProject = (language: string, channels: string[]) =>
   db.createProject({
     name: `Harbour ${++count}`,
     brief: { description: 'd', answers: [], keywords: [], topicStatement: 'harbour life', coverage: ['walls'], sections: ['What happened'], sourceNote: '', filterRules: [] },
-    seeds: [world.channels.alpha!].map(({ tgId, username, title, participants }) => ({ tgId, username, title, participants })),
+    seeds: channels.map((c) => world.channels[c]!).map(({ tgId, username, title, participants }) => ({ tgId, username, title, participants })),
     settings: { depth: 1, lookbackHours: 720, postsPerChannel: 100, maxChannelsTotal: 5, maxSimilarPerChannel: 5, language },
   });
 
-async function walked(language = 'en') {
-  const project = makeProject(language);
+async function walked(language = 'en', channels = ['alpha']) {
+  const project = makeProject(language, channels);
   const run = await waitForRun(db, (await startRun(project.id)).runId);
   expect(run.status, run.error ?? '').toBe('done');
   return { selectionId: run.selectionId!, projectId: project.id };
@@ -207,7 +213,7 @@ describe('a result names its prompt and wording', () => {
   it('refuses a prompt that is gone, and saves the question of an analysis', async () => {
     const { selectionId } = await walked();
     const res = await call('POST', `/api/selections/${selectionId}/analyses`, { ...MINE, basedOn: { prompt: 'prm_gone' } });
-    expect([res.status, res.body.error]).toEqual([400, 'This prompt doesn’t exist any more. Choose another, or start from nothing.']);
+    expect([res.status, res.body.error]).toEqual([400, 'This prompt was deleted meanwhile. Your question is still in the form: ask again to ask it without the prompt.']);
     const id = await ask(selectionId, { ...MINE, partChars: 900 });
     const made = await saved({ name: 'From a result', fromAnalysis: id });
     expect(made.values).toEqual({ question: MINE.question, columns: expect.any(Array), partChars: 900 });
@@ -233,11 +239,28 @@ describe('the supplied prompts and the languages', () => {
     for (const body of [{ ...positions.values }, { ...positions.values, language: 'auto' }]) {
       readerCalls = [];
       await ask(selectionId, body);
-      expect(readerCalls[0]!.user.answerLanguage).toBe('the language most of the posts are written in');
+      expect(readerCalls[0]!.user.answerLanguage).toMatch(/the language most of the posts are written in$/);
     }
     readerCalls = [];
     await ask(selectionId, MINE);
     expect(readerCalls[0]!.user.answerLanguage).toBe('the language of the question');
+  });
+
+  it('ask every reader and the reconciler for one language, whichever posts a part has', async () => {
+    const { selectionId } = await walked('auto', ['arabic', 'russian']);
+    const id = await ask(selectionId, { ...positions.values, partChars: 1, basedOn: { prompt: positions.id } });
+    expect(readerCalls).toHaveLength(4);
+    expect(reconcilerCalls.length).toBeGreaterThan(0);
+    const asked = 'Russian, the language most of the posts are written in';
+    for (const c of [...readerCalls, ...reconcilerCalls]) expect(c.user.answerLanguage).toBe(asked);
+    expect((await analysisOf(id)).language).toBe(asked);
+
+    // It was found out and not chosen: asking again, or a prompt made of it, still says “auto”.
+    const form = (await call<{ form: { from: { language: string } } }>('GET', `/api/selections/${selectionId}/question-form?from=${id}`)).body.form;
+    expect(form.from.language).toBe('auto');
+    expect((await saved({ name: 'From mixed posts', fromAnalysis: id })).values.language).toBeUndefined();
+    const again = await ask(selectionId, { ...positions.values, partChars: 1, language: 'auto', basedOn: { analysis: id } });
+    expect((await analysisOf(again)).prompt).toEqual((await analysisOf(id)).prompt);
   });
 
   it('ask for the values of a list literally, and mark one that was translated', async () => {

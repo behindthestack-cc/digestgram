@@ -21,8 +21,8 @@ export function PromptChoice({
   earlier: string | null;
   /** Whether the form differs from the chosen prompt. */
   changed: boolean;
-  /** What would replace typed values, while the form asks. */
-  pending: { name: string } | null;
+  /** What would replace typed values, while the form asks; without a name it is the empty form. */
+  pending: { name: string | null } | null;
   onChoose: (id: string | null) => void;
   onReplace: () => void;
   onKeep: () => void;
@@ -67,11 +67,11 @@ export function PromptChoice({
         </Field>
       ) : null}
       {pending ? (
-        <Callout tone="warn" title={`Replace what is in the form with “${pending.name}”?`}>
+        <Callout tone="warn" title={pending.name === null ? 'Empty the form?' : `Replace what is in the form with “${pending.name}”?`}>
           <p>What you typed or changed is lost.</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="primary" onClick={onReplace}>
-              Replace
+              {pending.name === null ? 'Empty it' : 'Replace'}
             </Button>
             <Button type="button" size="sm" onClick={onKeep}>
               Keep mine

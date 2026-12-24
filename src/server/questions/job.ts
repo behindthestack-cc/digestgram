@@ -63,7 +63,7 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   // Everything that shapes the requests is read here, once: project and config can change meanwhile.
   const asked = promptRefOf(request, project);
   if (!asked.ok) return fail(asked.error);
-  const snapshot = snapshotFor(request, project, asked.prompt);
+  const snapshot = snapshotFor(request, project, selectionId, asked.prompt);
   const reader = valueOf(snapshot.models.reader)!;
   const parts = questionParts(snapshot, posts);
 

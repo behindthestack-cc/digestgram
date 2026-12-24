@@ -17,7 +17,7 @@ export function fromAnalysis(id: Id): QuestionFrom | null {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(id));
   const languageName = valueOf(snapshot.language) ?? '';
   const code =
-    languageName === QUESTIONS_OWN || languageName === POSTS_OWN ? 'auto' : LANGUAGE_CODES.find((c) => LANGUAGES[c].label === languageName);
+    languageName === QUESTIONS_OWN || languageName.endsWith(POSTS_OWN) ? 'auto' : LANGUAGE_CODES.find((c) => LANGUAGES[c].label === languageName);
   const prompt = snapshot.prompt ? valueOf(snapshot.prompt) : undefined;
   return {
     question: valueOf(snapshot.question) ?? '',

@@ -5,7 +5,8 @@ import { columnOf, newColumn, type ColumnDraft } from './ColumnEditor';
 import { columnProblems } from '../../shared/columnCheck';
 import { MAX_PART_CHARS, type ByRole, type QuestionBody, type QuestionFormData, type Role } from '../../shared/questionForm';
 import type { BasedOn } from '../../shared/questionForm';
-import type { PromptValues } from '../../shared/prompts';
+import { isLanguageCode } from '../../shared/languages';
+import type { PromptEntry, PromptValues } from '../../shared/prompts';
 import type { Column } from '../../shared/questions';
 
 export const ROLES: Role[] = ['reader', 'reconciler'];
@@ -40,17 +41,26 @@ export function startingState({ defaults, from }: QuestionFormData): FormState {
   };
 }
 
+/** What `auto` means, in words. `supplied` is a question the app brought, which is always in English. */
+export const autoLanguage = (supplied: boolean): string => (supplied ? 'The language most posts are written in' : 'The language of your question');
+
 /** The form filled with a prompt's values; what the prompt leaves out is the default. */
 export function stateOf(values: PromptValues, { defaults }: QuestionFormData, basedOn?: BasedOn): FormState {
   return {
     question: values.question,
     columns: draftsOf(values.columns),
-    language: values.language ?? '',
+    language: values.language === 'auto' || isLanguageCode(values.language ?? '') ? values.language! : '',
     instructions: { ...defaults.instructions, ...values.instructions },
     models: { ...defaults.models, ...values.models },
     partChars: String(values.partChars ?? defaults.partChars),
     ...(basedOn ? { basedOn } : {}),
   };
+}
+
+/** The form without its prompt when that was deleted: what is in it becomes a question of the user's own. */
+export function withoutMissingPrompt(state: FormState, prompts: PromptEntry[]): FormState {
+  const { basedOn } = state;
+  return basedOn && 'prompt' in basedOn && !prompts.some((p) => p.id === basedOn.prompt) ? { ...state, basedOn: undefined } : state;
 }
 
 /** Whether two states would ask the same; where the form was filled from doesn't count. */

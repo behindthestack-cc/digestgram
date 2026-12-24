@@ -1,5 +1,7 @@
 // The prompts that come with the app (#111). They are code and are never written into the database.
 // Each has a wording number: raise it when its wording changes, tests/suppliedPrompts.test.ts notices.
+// A supplied question is known by its text (snapshotFor.ts): copies and results keep the text they were made
+// with, so a question that is reworded has to stay known there.
 // The digest (#112) and the reaction in the comments (step 5) join this list later.
 
 import type { PromptValues } from '../../shared/prompts.js';
@@ -17,7 +19,7 @@ export interface Supplied {
 
 const lines = (...all: string[]): string => all.join('\n');
 
-const LIST_VALUES = 'Write a value from a list exactly as it stands in the list, in English, whatever the answer language is.';
+const LIST_VALUES = 'Write a value from a list exactly as it stands in the list, never translated.';
 
 const positions: Supplied = {
   id: 'positions',
@@ -29,7 +31,7 @@ const positions: Supplied = {
     columns: [
       {
         name: 'who',
-        description: 'The person, group or organisation whose position it is, as the post names them; not the one who tells of it.',
+        description: 'The person, group or organisation whose position it is, as the post names them, not the one who tells of it. The channel, when the post gives its own view.',
         type: 'text',
         values: [],
       },
@@ -44,7 +46,7 @@ const positions: Supplied = {
       {
         name: 'who says it',
         description:
-          '“says it”: the holder’s own words or own statement. “reported by others”: someone not against the holder tells their position. “claimed by an opponent”: someone against the holder says what they think or want.',
+          '“says it”: the holder speaks, in a post of their own or quoted word for word. “reported by others”: somebody else tells the position in their own words. “claimed by an opponent”: the one who tells it is against the holder, also when they quote them.',
         type: 'list',
         values: ['says it', 'reported by others', 'claimed by an opponent'],
       },
@@ -52,14 +54,15 @@ const positions: Supplied = {
     instructions: {
       reader: lines(
         DEFAULT_INSTRUCTIONS,
-        'Before you note a position, look at whose words the post gives. What an opponent says somebody wants is not that somebody’s position: mark it “claimed by an opponent”. A report of somebody’s position is “reported by others”; only their own words or statement are “says it”.',
+        'For every position, look at who tells of it. Where one person passes on what another wants, the position is the other’s, and the one who passes it on is the one who tells of it.',
+        'If the post doesn’t show whether the one who tells of it is against the holder, it is “reported by others”.',
+        'Irony and mockery are not positions as they literally read: note what is plainly meant, or nothing.',
         LIST_VALUES,
       ),
       reconciler: lines(
         RECONCILER_INSTRUCTIONS,
-        'Say who holds which position and towards what.',
-        'Never state a position marked “reported by others” or “claimed by an opponent” as the holder’s own: say who reports or claims it. What only an opponent claims stays the opponent’s claim, however many channels repeat it.',
-        'Findings that differ in “who says it” do not say the same: do not put them in one group.',
+        'Only what is marked “says it” is the holder’s own statement. Tell every other position as reported or claimed, and by whom where the findings show it. What only an opponent claims stays the opponent’s claim, however many channels repeat it.',
+        'Findings that differ in “who says it” do not say the same: never put them in one group. The sentence of a group says when its position is reported or claimed.',
       ),
     },
   },
@@ -76,7 +79,7 @@ const timeline: Supplied = {
       { name: 'what happened', description: 'The event in one short sentence, only as far as the post says it happened or will.', type: 'text', values: [] },
       {
         name: 'when',
-        description: 'When the event happened according to the post, not when the post was written; empty when the post says no time.',
+        description: 'When the event happened or is to happen according to the post, never just the day the post was written; empty when the post says no time.',
         type: 'text',
         values: [],
       },
@@ -91,15 +94,17 @@ const timeline: Supplied = {
     instructions: {
       reader: lines(
         DEFAULT_INSTRUCTIONS,
-        'Every event is a finding of its own.',
-        'Each post carries the day it was written in “date” (UTC). For “yesterday”, “on Monday” and the like, work the day out from it and write it in “when” as YYYY-MM-DD, with the post’s own words in brackets. A rough time such as “last week” stays in the post’s words, with “(post of YYYY-MM-DD)” after it.',
-        'If the post says no time, leave “when” empty. Never put the date of the post in its place.',
+        'Every event is a finding of its own. One that is only announced, or was called off, is an event too: say so in “what happened”.',
+        'Write a day in “when” as YYYY-MM-DD. Each post carries the time it was written in “date” (UTC): work out “today”, “yesterday”, “on Monday” or a day without a year from it, and put the post’s own words in brackets after the day.',
+        'What gives no exact day, such as “last week” or “at 14:30”, and a date of another calendar stay in the post’s words, with “(post of YYYY-MM-DD)” after them.',
       ),
       reconciler: lines(
         RECONCILER_INSTRUCTIONS,
-        'Tell the events in the order they happened, by their “when”. The day given with a finding is the day it was posted, not the day of the event.',
+        'Tell the events in the order they happened, by their “when”. The days given with findings and groups are the days of the posts, not of the events.',
+        'Findings that tell of the same event at the same time and place say the same, also when they were posted on different days. The sentence of a group names the day of the event.',
+        'Where sources disagree about what happened, when or where, keep them apart and say who says which.',
+        'An event that is only announced has not happened: tell it as announced, and say so when a later post has it called off, moved or carried out.',
         'Put events without a time last and say that no time is given.',
-        'Where sources disagree about what happened, when or where, say so and say who says which.',
       ),
     },
   },

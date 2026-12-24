@@ -17,7 +17,7 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import type { QuestionEstimate } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';
 import { asking, must, questionParts, questionTask, reconcilerSettings } from './task.js';
-import { defaultReader, defaultReconciler } from './snapshotFor.js';
+import { defaultReader, defaultReconciler, POSTS_OWN } from './snapshotFor.js';
 
 // The constants marked "measured" come from real readers (minimax-m3.1-flash, #104): one question to 1,015
 // posts in Persian with effort medium, and another six times to 67 posts in Russian, with low and medium.
@@ -95,8 +95,9 @@ const filled = (letters: string, length: number): string => letters.repeat(Math.
  */
 function assumedFinding(snapshot: QuestionSnapshot): (post: ReaderPost, place: number) => Omit<Evidence, 'number'> {
   const { columns, language, question } = asking(snapshot);
-  const letters = Object.values(LANGUAGES).find((l) => l.label === language)?.endonym ?? (question.trim() || 'a');
+  const usual = Object.values(LANGUAGES).find((l) => l.label === language)?.endonym ?? (question.trim() || 'a');
   return (post, place) => {
+    const letters = language.endsWith(POSTS_OWN) ? post.text.trim() || 'a' : usual;
     const quote = post.text.slice(0, QUOTE_CHARS);
     return {
       postId: post.postId,

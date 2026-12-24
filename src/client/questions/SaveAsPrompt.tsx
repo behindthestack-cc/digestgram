@@ -27,6 +27,7 @@ export function SaveAsPrompt({
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
+    if (busy) return; // Enter pressed twice.
     setBusy(true);
     setError(null);
     try {

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { api } from '../api';
 import { Button, Callout, Card, CardHeader, formatDateTime, formatNumber } from '../ui';
+import { autoLanguage } from '../questions/draft';
 import { SaveAsPrompt } from '../questions/SaveAsPrompt';
 import { LANGUAGES, isLanguageCode } from '../../shared/languages';
 import { UNCLEAR, type Column } from '../../shared/questions';
@@ -25,11 +26,11 @@ const columnLine = (c: Column): string => {
   return `${c.name}${values.length > 0 ? ` (${values.join(' / ')})` : ''}${c.description ? `: ${c.description}` : ''}`;
 };
 
-function shown(key: PromptDifference['key'], value: unknown): string {
+function shown(key: PromptDifference['key'], value: unknown, suppliedQuestion: boolean): string {
   if (key === 'columns') return (value as Column[]).map(columnLine).join('\n') || 'none';
   if (key === 'language') {
     const code = String(value);
-    return isLanguageCode(code) ? LANGUAGES[code].label : code === 'auto' ? 'The language of the question' : 'The project’s';
+    return isLanguageCode(code) ? LANGUAGES[code].label : code === 'auto' ? autoLanguage(suppliedQuestion) : 'The project’s';
   }
   if (key === 'partChars') return `${formatNumber(value as number)} characters`;
   return String(value);
@@ -60,7 +61,7 @@ function Changes({ prompt, differences, onOriginal }: { prompt: PromptEntry; dif
               {(['original', 'yours'] as const).map((side) => (
                 <div key={side} className="rounded-md border border-rule p-2.5">
                   <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">{side === 'original' ? 'Original' : 'Yours'}</p>
-                  <Text>{shown(d.key, d[side])}</Text>
+                  <Text>{shown(d.key, d[side], !differences.some((o) => o.key === 'question'))}</Text>
                 </div>
               ))}
             </div>
@@ -101,8 +102,14 @@ function Supplied({ prompt }: { prompt: PromptEntry }) {
       <details>
         <summary className="cursor-pointer text-[13px] font-medium text-accent">Instructions</summary>
         <div className="mt-2 space-y-3">
-          <Text>{instructions?.reader ?? ''}</Text>
-          <Text>{instructions?.reconciler ?? ''}</Text>
+          <section>
+            <h3 className="text-[13px] font-semibold text-ink">{LABELS.readerInstructions}</h3>
+            <Text>{instructions?.reader ?? ''}</Text>
+          </section>
+          <section>
+            <h3 className="text-[13px] font-semibold text-ink">{LABELS.reconcilerInstructions}</h3>
+            <Text>{instructions?.reconciler ?? ''}</Text>
+          </section>
         </div>
       </details>
     </Card>
