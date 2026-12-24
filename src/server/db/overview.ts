@@ -12,6 +12,7 @@ import type {
 import type { DigestMeta, Id, RunCost } from '../../shared/types.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { jevWasOff } from '../../shared/verdicts.js';
+import { compareSnapshots, type FieldComparison } from '../../shared/snapshotCompare.js';
 import { reconstructed, type CollectionSnapshot, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { getDb, json, type Row } from '../sqlite.js';
 import { collectionSnapshot, listChannels } from './collections.js';
@@ -192,7 +193,14 @@ export function selectionDetail(id: Id): SelectionDetail | null {
     },
     snapshot: selectionSnapshot(id),
     madeFromDeleted: sourceWasDeleted(selectionSnapshot(id)),
+    changed: changedFromSource(selectionSnapshot(id)),
   };
+}
+
+function changedFromSource(snapshot: SelectionSnapshot | null): FieldComparison[] {
+  const from = valueOf(snapshot?.startedFrom);
+  if (typeof from !== 'string' || !selectionExists(from)) return [];
+  return compareSnapshots(selectionSnapshot(from), snapshot).filter((f) => f.status === 'different');
 }
 
 function sourceWasDeleted(snapshot: SelectionSnapshot | null): boolean {

@@ -3,6 +3,7 @@
 import type { CollectionSnapshot, SelectionSnapshot } from '../server/snapshot.js';
 import type { ChannelRecord, Id } from './types.js';
 import type { StageCounts } from './postPages.js';
+import type { FieldComparison } from './snapshotCompare.js';
 
 /** `being_made` while it is written; `incomplete` when the making ended before everything was in it. */
 export type PartState = 'being_made' | 'finished' | 'incomplete';
@@ -82,4 +83,6 @@ export interface SelectionDetail extends SelectionSummary {
   snapshot: SelectionSnapshot | null;
   /** The snapshot names the selection this one was made from, and that one was deleted. */
   madeFromDeleted: boolean;
+  /** What it asked otherwise than the selection it was made from; none when that one isn't there. */
+  changed?: FieldComparison[];
 }

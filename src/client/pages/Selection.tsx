@@ -17,6 +17,9 @@ import { WriteDigest } from '../digests/WriteDigest';
 import type { SelectionDetail } from '../../shared/collections';
 import { valueOf } from '../../shared/snapshotValue';
 import { jevWasOff } from '../../shared/verdicts';
+import { SnapshotValue } from '../SnapshotValue';
+import { fieldWords } from '../snapshotFields';
+import type { FieldComparison } from '../../shared/snapshotCompare';
 
 export function SelectionPage({ id }: { id: string }) {
   const [selection, setSelection] = useState<SelectionDetail | null>(null);
@@ -157,9 +160,32 @@ export function SelectionView({
             ) : null}{' '}
             {s.costUsd === null ? 'Its cost is unknown.' : `Jev cost ${formatUsd(s.costUsd)}.`}
           </p>
+          {s.changed?.length ? <Changed fields={s.changed} /> : null}
           <DeleteButton kind="selection" id={s.id} onDeleted={() => navigate(`collection/${s.collection.id}`)} />
         </div>
       </Card>
+    </div>
+  );
+}
+
+/** What it asked otherwise than the selection it was made from, each with what it was. */
+function Changed({ fields }: { fields: FieldComparison[] }) {
+  return (
+    <div>
+      <p className="text-[13px] font-medium text-ink">Changed from the one it was made from</p>
+      <dl className="mt-1 space-y-1">
+        {fields.map((f) => {
+          const { label, format } = fieldWords(f.key);
+          return (
+            <div key={f.key} className="text-[13px] break-words">
+              <dt className="inline font-medium text-ink">{label}: </dt>
+              <dd className="inline text-muted">
+                <SnapshotValue value={f.second} format={format} /> (was <SnapshotValue value={f.first} format={format} />)
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
     </div>
   );
 }

@@ -237,6 +237,8 @@ describe('the name and the snapshot of a new selection', () => {
   it('is made from what was changed, or is the one given', async () => {
     const made = await make({ relevanceThreshold: 0.4 });
     expect(nameOf(made.selectionId)).toBe('Relevance from 0.40');
+    const detail = (await call<{ selection: SelectionDetail }>('GET', `/api/selections/${made.selectionId}`)).body.selection;
+    expect(detail.changed?.map((f) => f.key)).toEqual(['thresholds.relevanceThreshold']);
     expect(db.selectionSnapshot(made.selectionId)!.thresholds).toEqual({
       relevanceThreshold: { origin: 'recorded', recorded: 0.4 },
       minSignal: { origin: 'recorded', recorded: 0.35 },

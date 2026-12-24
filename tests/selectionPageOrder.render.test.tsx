@@ -74,3 +74,15 @@ describe('a selection that keeps almost nothing', () => {
     expect(html).not.toContain('disabled=""');
   });
 });
+
+describe('what a selection asked differently from the one it was made from', () => {
+  it('is listed in full on its page', () => {
+    const html = page(selection({
+      changed: [
+        { key: 'criteria.topicStatement', status: 'different', first: recorded('Rock pools'), second: recorded('Salt marshes') },
+        { key: 'thresholds.relevanceThreshold', status: 'different', first: recorded(0.55), second: recorded(0.65) },
+      ],
+    }));
+    for (const text of ['Changed from the one it was made from', 'Topic', 'Salt marshes', 'Rock pools', 'Relevance threshold', '0.65', '0.55']) expect(html).toContain(text);
+  });
+});
