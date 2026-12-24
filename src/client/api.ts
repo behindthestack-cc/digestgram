@@ -14,6 +14,8 @@ import type {
   RunSummary,
   SetupStatus,
 } from '../shared/types';
+import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
+import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
 
 export interface SeedCandidate extends ChannelCandidate {
@@ -124,6 +126,17 @@ export const api = {
   updateProject: (id: Id, patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>>) =>
     request<{ project: Project }>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteProject: (id: Id) => request<{ ok: boolean }>(`/api/projects/${id}`, { method: 'DELETE' }),
+
+  // collections and selections
+  projectCollections: (id: Id) => request<ProjectCollections>(`/api/projects/${id}/collections`),
+  collection: (id: Id) => request<{ collection: CollectionDetail }>(`/api/collections/${id}`),
+  selection: (id: Id) => request<{ selection: SelectionDetail }>(`/api/selections/${id}`),
+  postPage: (scope: PostScope, filter: PostFilter, after?: string) => {
+    const query = new URLSearchParams();
+    for (const [name, value] of Object.entries({ ...filter, after })) if (value !== undefined && value !== '') query.set(name, String(value));
+    const base = 'selectionId' in scope ? `/api/selections/${scope.selectionId}` : `/api/collections/${scope.collectionId}`;
+    return request<PostPage>(`${base}/posts?${query}`);
+  },
 
   // runs
   startRun: (projectId: Id, lookbackHours?: number) =>

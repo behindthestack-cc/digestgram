@@ -1,0 +1,92 @@
+// The page of a selection: one filtering of a collection.
+
+import React, { useEffect, useState } from 'react';
+import { api } from '../api';
+import { Callout, Card, CardHeader, Pill, Spinner, formatNumber, formatUsd } from '../ui';
+import { PART_STATE_WORDS, collectionName, selectionName } from '../names';
+import { StageCountsCard } from '../collections/StageCountsCard';
+import { SelectionFacts } from '../collections/SelectionFacts';
+import { DigestRow } from '../collections/SelectionRow';
+import { PostList } from '../posts/PostList';
+import type { SelectionDetail } from '../../shared/collections';
+
+export function SelectionPage({ id }: { id: string }) {
+  const [selection, setSelection] = useState<SelectionDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setSelection(null);
+    setError(null);
+    api
+      .selection(id)
+      .then((r) => setSelection(r.selection))
+      .catch((err) => setError((err as Error).message));
+  }, [id]);
+  if (error) return <Callout tone="bad">{error}</Callout>;
+  if (!selection) return <Spinner />;
+  return <SelectionView key={selection.id} selection={selection} />;
+}
+
+export function SelectionView({ selection: s }: { selection: SelectionDetail }) {
+  return (
+    <div className="space-y-5">
+      <header>
+        <p className="text-[11.5px] font-semibold tracking-wider text-muted uppercase">
+          <a className="hover:text-accent" href={`#/project/${s.projectId}`}>
+            {s.projectName || 'project'}
+          </a>{' '}
+          · selection
+        </p>
+        <h1 className="mt-0.5 flex flex-wrap items-center gap-2.5 text-[22px] font-semibold tracking-tight text-ink">
+          {selectionName(s)}
+          <Pill tone={s.status === 'finished' ? 'ok' : 'warn'}>{PART_STATE_WORDS[s.status]}</Pill>
+        </h1>
+        <p className="mt-1 max-w-2xl text-[13px] text-muted">
+          A selection is one filtering of a collection: the posts that met its criteria. It filters{' '}
+          <a className="text-accent underline" href={`#/collection/${s.collection.id}`}>
+            the collection of {collectionName(s.collection)}
+          </a>
+          .
+          {s.runId ? (
+            <>
+              {' '}
+              <a className="text-accent underline" href={`#/run/${s.runId}`}>
+                See the run that made it
+              </a>
+              .
+            </>
+          ) : null}{' '}
+          {s.costUsd === null ? 'Its cost is unknown.' : `Jev cost ${formatUsd(s.costUsd)}.`}
+        </p>
+      </header>
+
+      {s.status === 'incomplete' ? (
+        <Callout tone="warn" title="This selection is incomplete">
+          The filtering ended before every post was judged. Posts that weren't judged are counted as without an answer, not as dropped.
+        </Callout>
+      ) : null}
+      {s.collection.status === 'incomplete' ? (
+        <Callout tone="warn" title="Its collection is incomplete">
+          The walk ended early, so there may be posts it never read.
+        </Callout>
+      ) : null}
+
+      <StageCountsCard stages={s.stages} />
+      {s.digests.length > 0 ? (
+        <Card>
+          <CardHeader title={`Digests (${formatNumber(s.digests.length)})`} subtitle="Documents written from this selection." />
+          <div className="px-5 py-3">
+            {s.digests.map((d) => (
+              <DigestRow key={d.id} digest={d} />
+            ))}
+          </div>
+        </Card>
+      ) : null}
+      <SelectionFacts snapshot={s.snapshot} />
+      <PostList
+        scope={{ selectionId: s.id }}
+        title="Posts and verdicts"
+        subtitle="A filter can miss relevant posts: read what was dropped to see whether this one does. The two numbers after “jev” are relevance and substance, each from 0 to 1."
+      />
+    </div>
+  );
+}

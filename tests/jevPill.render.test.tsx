@@ -11,7 +11,7 @@ const text = (v: JevVerdict) => renderToStaticMarkup(<JevPill verdict={v} />).re
 describe('the Jev verdict of a post', () => {
   it('shows the scores, the kind and the reason of an answer', () => {
     expect(text(verdict({}))).toBe('jev 0.91/0.80 · news');
-    expect(text(verdict({ keep: false, reason: 'jev_off_topic' }))).toBe('jev 0.91/0.80 · news · jev_off_topic');
+    expect(text(verdict({ keep: false, reason: 'jev_off_topic' }))).toBe('jev 0.91/0.80 · news · Off topic');
   });
 
   it('says in words that a post is without an answer, and shows no scores it never got', () => {
