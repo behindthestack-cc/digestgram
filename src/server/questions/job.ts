@@ -145,7 +145,8 @@ export async function read(ledger: RunLedger, analysisId: Id, snapshot: Question
   const of = analysisView(analysisId)!.parts.length;
   const name = (i: number) => {
     const w = work[i]!;
-    return `Part ${w.part} of ${of}${w.to - w.from === w.all.length ? '' : ` (posts ${w.from + 1} to ${w.to})`}`;
+    const posts = w.to - w.from === 1 ? `post ${w.to}` : `posts ${w.from + 1} to ${w.to}`;
+    return `Part ${w.part} of ${of}${w.to - w.from === w.all.length ? '' : ` (${posts} of it)`}`;
   };
   ledger.phase('read');
   ledger.event('llm', 'info', `Reading ${countWords(total, 'post', 'posts')} in ${countWords(work.length, 'request', 'requests')} with ${task.model}`);

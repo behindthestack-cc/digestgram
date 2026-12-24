@@ -161,6 +161,8 @@ function countSentence(a: AnalysisView): string {
   return read ? `${all} ${found}`.trim() : found;
 }
 
+const atMost = (usd: number): string => (usd < 0.01 ? formatUsd(usd) : `up to about ${formatUsd(usd)}`);
+
 /** Which posts weren't read, why, and how to have them read. While it runs, only the parts that failed: the others are still to come. */
 function Unread({
   analysis: a,
@@ -202,12 +204,11 @@ function Unread({
           <p>Neither the answer nor the table has anything from them.</p>
           {a.readerGone ? (
             <p className="break-words [overflow-wrap:anywhere]">
-              The reader model <span className="font-mono">{a.reader}</span> wasn’t found. Set another one as llm.readerModel in config.yaml,
-              restart, and{' '}
+              To use another reader model than <span className="font-mono">{a.reader}</span>, set llm.readerModel in config.yaml, restart, and{' '}
               <a className="underline" href={`#/selection/${a.selectionId}/ask?from=${a.id}`}>
                 ask the question anew
               </a>
-              ; the form is filled in. Or, if the model is back, read the missing parts.
+              ; the form is filled in.
             </p>
           ) : null}
           {missing.some((p) => p.halves) ? <p>A part whose answer didn’t fit is read in halves.</p> : null}
@@ -215,9 +216,9 @@ function Unread({
             Read the missing parts
           </Button>
           <p className="text-[12.5px]">
-            Only these posts are asked about, then the answer is written again from all findings, whose numbers can change.
-            {cost === undefined ? '' : cost === null ? ' The price of the reader model isn’t known.' : ` Reading them costs up to about ${formatUsd(cost)}`}
-            {cost !== undefined && cost !== null ? (a.answer ? `, writing about ${formatUsd(a.answer.costUsd)} again.` : ', plus writing the answer.') : ''}
+            Only these posts are asked about, then the answer is written{a.answer ? ' again' : ''} from all findings, whose numbers can change.
+            {cost === undefined ? '' : cost === null ? ' The price of the reader model isn’t known.' : ` Reading them costs ${atMost(cost)}.`}
+            {a.answer?.model ? ` Writing the answer cost ${formatUsd(a.answer.costUsd)} the last time.` : ''}
           </p>
         </div>
       )}

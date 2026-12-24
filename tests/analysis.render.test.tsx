@@ -303,7 +303,7 @@ describe('a question with parts that weren’t read', () => {
   it('offers to ask anew when the reader model is gone', () => {
     const page = html(missing({ readerGone: true }), []);
     expect(page).toContain('href="#/selection/sel_1/ask?from=ana_1"');
-    expect(page).toContain('wasn’t found');
+    expect(page).toContain('set llm.readerModel');
   });
 
   it('offers nothing while the parts are being read', () => {
