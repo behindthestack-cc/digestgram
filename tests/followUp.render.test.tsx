@@ -1,11 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AnalysisBody } from '../src/client/questions/AnalysisBody.js';
 import { QuestionRows } from '../src/client/questions/QuestionList.js';
 import { QuestionForm } from '../src/client/questions/QuestionForm.js';
 import { QuestionBox, askAddress } from '../src/client/questions/QuestionBox.js';
 import { ChooseBar, choiceRequest } from '../src/client/questions/ChooseBar.js';
-import { startingState, bodyOf } from '../src/client/questions/draft.js';
+import { bodyOf, draftStart, filledWith, formOfTrial, saveDraft, startingState } from '../src/client/questions/draft.js';
 import { StageCountsCard } from '../src/client/collections/StageCountsCard.js';
 import { SelectionRow } from '../src/client/collections/SelectionRow.js';
 import { SelectionView } from '../src/client/pages/Selection.js';
@@ -276,5 +276,32 @@ describe('deleting an origin', () => {
     );
     expect(html).toContain('From findings');
     expect(html).toContain('stay');
+  });
+});
+
+describe('the draft of a follow-up', () => {
+  const kept = new Map<string, string>();
+  const storage = {
+    get length() {
+      return kept.size;
+    },
+    key: (i: number) => [...kept.keys()][i]!,
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => void kept.set(k, v),
+    removeItem: (k: string) => void kept.delete(k),
+  };
+
+  it('keeps the choice of posts when a prompt fills the form', () => {
+    const state = { ...startingState(formData, 'Why?'), cited: true };
+    expect(filledWith(state, startingState(formData)).cited).toBe(true);
+  });
+
+  it('leads back to the form its trial was started from', () => {
+    vi.stubGlobal('window', { sessionStorage: storage });
+    const after = { kind: 'digest', id: 'dig_1' };
+    const state = { ...startingState(formData, 'Who | why?'), trial: { id: 'try_1', runId: 'run_9', asked: '' } };
+    saveDraft('sel_1', draftStart(null, after, 'Who | why?'), state, formData);
+    expect(formOfTrial('sel_1', 'run_9')).toBe(`#/selection/sel_1/ask?${new URLSearchParams({ after: 'digest:dig_1', q: 'Who | why?' })}`);
+    vi.unstubAllGlobals();
   });
 });

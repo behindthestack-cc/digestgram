@@ -268,6 +268,15 @@ describe('a question on only the posts a result cites', () => {
     expect(view).toMatchObject({ posts: want.length, postsRead: want.length, only: { kind: 'analysis', id: analysisId, posts: want.length, deleted: false } });
     expect(keysOfPosts((await findingsOf(next.analysisId)).map((f) => f.postId!)).filter((k, i, a) => a.indexOf(k) === i)).toEqual(want);
 
+    // Its trial and the trial's price count these posts only.
+    const priced = (await call<{ estimate: { trial: { posts: number } } }>('POST', `/api/selections/${selectionId}/question-estimate`, { ...scope, draw: 1 })).body.estimate;
+    expect(priced.trial.posts).toBe(want.length);
+    readerCalls = [];
+    const trial = await call<{ runId: string; trialId: string }>('POST', `/api/selections/${selectionId}/trials`, { question: 'Who is for the wall?', columns: COLUMNS, ...scope, draw: 1 });
+    expect(trial.status, JSON.stringify(trial.body)).toBe(202);
+    await waitForRun(db, trial.body.runId);
+    expect(readerCalls.flatMap((c) => c.posts)).toHaveLength(want.length);
+
     // Asked again from it: the same posts, also after the first result changed.
     await call('POST', `/api/analyses/${analysisId}/findings/include`, { numbers: [excluded] });
     readerCalls = [];
