@@ -96,6 +96,26 @@ function formatMoney(value: number): string {
   return value < 0.01 ? `$${value.toFixed(5)}` : `$${value.toFixed(2)}`;
 }
 
+/** Words of a post, or their translation: shown as they are, with no inline syntax that would change them. */
+const plain = (text: string): string => escapeHtml(text).replace(/\n/g, '<br />');
+
+/** The words and labels of the table of findings: the translation, with the original one tap away. */
+function checkedQuote(block: Extract<DigestBlock, { type: 'quote' }>): string {
+  const originalIn = `Original${block.language ? ` in ${escapeHtml(block.language)}` : ''}`;
+  const quote = `<blockquote dir="auto">${plain(block.text)}</blockquote>`;
+  if (block.original !== undefined) {
+    return `<p class="quote-label">Translation</p>${quote}<details><summary>${originalIn}</summary><p class="original" dir="auto">${plain(block.original)}</p></details>`;
+  }
+  return `${block.language ? `<p class="quote-label">${originalIn}</p>` : ''}${quote}`;
+}
+
+const CHECKED_QUOTE_STYLE = `
+  .quote-label { font-family: var(--sans); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px; }
+  figure.quote details { margin: 0 0 8px; }
+  figure.quote summary { font-family: var(--sans); font-size: 12.5px; color: var(--muted); cursor: pointer; }
+  figure.quote .original { margin: 6px 0 0; font-size: 17px; overflow-wrap: anywhere; }
+  figure.quote blockquote { overflow-wrap: anywhere; }`;
+
 function blockHtml(block: DigestBlock, sources: Map<string, SourceInfo>, used: Set<string>): string {
   switch (block.type) {
     case 'paragraph':
@@ -109,10 +129,14 @@ function blockHtml(block: DigestBlock, sources: Map<string, SourceInfo>, used: S
     case 'quote': {
       const source = block.postId ? sources.get(block.postId) : undefined;
       if (block.postId) used.add(block.postId);
+      // A name in the other direction would pull the date into its own, so a checked quote sets it apart.
+      const channel = source && (block.start === undefined ? escapeHtml(source.channel) : `<bdi>${escapeHtml(source.channel)}</bdi>`);
       const attribution = source
-        ? `<cite><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.channel)}</a> · ${formatDate(source.date)}</cite>`
+        ? `<cite><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${channel}</a> · ${formatDate(source.date)}</cite>`
         : '<cite>Channel post</cite>';
-      return `<figure class="quote"><blockquote>${inline(block.text)}</blockquote>${attribution}</figure>`;
+      // A quote from before 0.6.0 is shown as it always was.
+      if (block.start === undefined) return `<figure class="quote"><blockquote>${inline(block.text)}</blockquote>${attribution}</figure>`;
+      return `<figure class="quote">${checkedQuote(block)}${attribution}</figure>`;
     }
   }
 }
@@ -135,6 +159,9 @@ export function renderDigestHtml(input: RenderInput): string {
       return `<li><a href="#${escapeHtml(id)}">${inline(section.heading)}</a></li>`;
     })
     .join('');
+
+  // Only a digest with a checked quote gets their styles: any other renders as it always did.
+  const hasChecked = doc.sections.some((s) => s.blocks.some((b) => b.type === 'quote' && b.start !== undefined));
 
   for (const n of doc.notable) used.add(n.postId);
 
@@ -254,7 +281,7 @@ export function renderDigestHtml(input: RenderInput): string {
     .page { padding: 0; max-width: none; }
     nav.toc { display: none; }
     a { color: inherit; text-decoration: none; }
-  }
+  }${hasChecked ? CHECKED_QUOTE_STYLE : ''}
 </style>
 </head>
 <body>

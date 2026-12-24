@@ -410,7 +410,20 @@ export interface RunEvent {
 export type DigestBlock =
   | { type: 'paragraph'; text: string }
   | { type: 'bullets'; items: string[] }
-  | { type: 'quote'; text: string; postId?: string }
+  | {
+      type: 'quote';
+      /** The post's wording, or its translation where `original` is there. */
+      text: string;
+      postId?: string;
+      // The rest is there from 0.6.0, when quotes are checked against their post (#118).
+      /** The post's wording, where `text` is a translation of it. */
+      original?: string;
+      /** The language of the post's wording, where it isn't the digest's and the code knows it. */
+      language?: string;
+      /** Where the post's wording lies in the stored text of the post. */
+      start?: number;
+      end?: number;
+    }
   | { type: 'callout'; title: string; text: string }
   | { type: 'numbered'; items: string[] };
 

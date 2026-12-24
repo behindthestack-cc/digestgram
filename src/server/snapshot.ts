@@ -252,6 +252,11 @@ export const digestV3 = z.strictObject({
   kind: z.literal('digest'),
   /** The editable part of the readers' instructions. */
   instructions: text,
+  /**
+   * Every quote of the digest was checked against its post (#118). Absent means that none was, as in
+   * every digest before 0.6.0.
+   */
+  quotesChecked: flag.optional(),
   /** The readers' effort; `reasoningEffort` is the writer's and the proofreader's. */
   readerReasoningEffort: value(z.enum(['minimal', 'low', 'medium', 'high']).nullable()),
   models: z.strictObject({
