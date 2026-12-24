@@ -17,6 +17,8 @@ const { TelegramClient, Api } = require('telegram') as any;
 const { StringSession } = require('telegram/sessions') as any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { computeCheck } = require('telegram/Password') as any;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const { returnBigInt } = require('telegram/Helpers') as any;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -124,13 +126,19 @@ function clearSession(): void {
   }
 }
 
+/** The last turn that was given out: callers that wait at once are served one after the other. */
+let turn: Promise<void> = Promise.resolve();
+
 /** Keep the account polite: at most N requests per second, plus a little jitter. */
-async function throttle(): Promise<void> {
-  const rps = Math.max(0.1, getConfig().telegram.maxRequestsPerSecond);
-  const minGap = 1000 / rps;
-  const wait = lastRequestAt + minGap - Date.now();
-  if (wait > 0) await sleep(wait);
-  lastRequestAt = Date.now();
+function throttle(): Promise<void> {
+  const mine = turn.then(async () => {
+    const rps = Math.max(0.1, getConfig().telegram.maxRequestsPerSecond);
+    const wait = lastRequestAt + 1000 / rps - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastRequestAt = Date.now();
+  });
+  turn = mine.catch(() => {});
+  return mine;
 }
 
 function floodSeconds(err: Any): number | null {
@@ -532,6 +540,30 @@ export async function fetchPosts(ch: TgChannel, opts: { limit: number; sinceUnix
     return posts;
   };
   return withTimeout(collect(), 120_000, `reading posts of ${ch.username ?? ch.title}`);
+}
+
+// ------------------------------------------------------------------ comments
+
+/**
+ * One block of the comments under a post, as Telegram answers it: names and all, so it goes to the
+ * adapter in ./comments/ and nowhere else. Read-only, and needs no membership of the group.
+ */
+export async function getReplies(
+  channel: TgChannel,
+  postId: number,
+  window: { offsetId: number; addOffset: number; limit: number },
+): Promise<unknown> {
+  const c = await ensureClient();
+  const request = new Api.messages.GetReplies({
+    peer: channel.entity,
+    msgId: postId,
+    offsetDate: 0,
+    maxId: 0,
+    minId: 0,
+    hash: returnBigInt(0),
+    ...window,
+  });
+  return tgCall(() => c.invoke(request));
 }
 
 export async function disconnect(): Promise<void> {
