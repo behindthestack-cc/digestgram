@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, InfoTip, Pill, cx, formatDay, formatNumber } from '../ui';
 import type { UnifiedName } from '../../shared/answers';
 import type { Column, FindingView } from '../../shared/questions';
+import { TRANSLATION_NOTE } from '../../shared/translationNote';
 
 const PAGE = 200;
 const LABEL = 'block text-[11px] font-semibold tracking-wide text-muted uppercase';
@@ -30,6 +31,9 @@ export function Findings({
   }, [focus, at >= 0]);
   return (
     <div className="space-y-3">
+      {findings.some((f) => f.translation !== f.quote && f.translation !== f.readerQuote) ? (
+        <p className="text-[12.5px] text-muted">{TRANSLATION_NOTE}</p>
+      ) : null}
       <div className="overflow-x-auto rounded-lg border border-rule bg-card">
         <table className="block w-full text-[13px] lg:table">
           <thead className="hidden lg:table-header-group">
