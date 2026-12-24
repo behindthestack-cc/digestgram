@@ -207,8 +207,8 @@ export const api = {
   deletePrompt: (id: Id) => request<{ ok: boolean }>(`/api/prompts/${id}`, { method: 'DELETE' }),
 
   // runs
-  startRun: (projectId: Id, lookbackHours?: number) =>
-    post<{ runId: Id }>(`/api/projects/${projectId}/runs`, lookbackHours === undefined ? undefined : { lookbackHours }),
+  startRun: (projectId: Id, lookbackHours?: number, thenRun?: string) =>
+    post<{ runId: Id }>(`/api/projects/${projectId}/runs`, { lookbackHours, thenRun }),
   run: (id: Id) => request<{ run: RunSummary; channels: ChannelRecord[]; edges: { from: string; to: string }[] }>(`/api/runs/${id}`),
   runs: (projectId?: Id) => request<{ runs: RunSummary[] }>(`/api/runs${projectId ? `?projectId=${projectId}` : ''}`),
   posts: (id: Id, stage: string, channel?: string) =>
