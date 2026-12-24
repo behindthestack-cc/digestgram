@@ -37,6 +37,7 @@ const trial = (patch: Partial<TrialView> = {}): TrialView => ({
       number: 1,
       part: 1,
       excluded: false,
+    excludedReason: null,
       channelId: '1',
       postId: 3,
       quote: 'دیوار بندر',
