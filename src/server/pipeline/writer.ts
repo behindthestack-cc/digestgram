@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getConfig } from '../config.js';
+import { tooLong } from '../outputLimit.js';
 import { type Usage } from '../llm.js';
 import { chatJson, UnusableAnswer, type ParseFailure } from '../structuredChat.js';
 import { truncate } from '../util.js';
@@ -363,6 +364,19 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
       repair: { rounds: 1, prompt: (failure) => `${user}\n\nYour previous answer was rejected: ${failureReason(failure)}\nReturn corrected JSON only.` },
     },
   );
+  if (!res.ok && res.cutOff) {
+    const why = tooLong({
+      who: "The writer's",
+      limit: res.cutOff.maxTokens,
+      setting: cfg.llm.writerMaxTokens,
+      askedAgain: res.cutOff.askedAgain,
+      costUsd: res.usage.costUsd,
+    });
+    throw new UnusableAnswer(
+      `${why} No digest was written, but the posts and the selection are kept: open the selection and choose “Write digest”; nothing is walked again.`,
+      res.usage,
+    );
+  }
   if (!res.ok) {
     throw new UnusableAnswer(`The writer model did not return a valid digest document (${failureReason(res)}).`, res.usage);
   }

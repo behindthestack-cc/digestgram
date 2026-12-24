@@ -235,6 +235,7 @@ export function publicConfig(cfg: AppConfig = getConfig()): PublicConfig {
       plannerModel: cfg.llm.plannerModel,
       filterModel: cfg.llm.filterModel,
       writerModel: cfg.llm.writerModel,
+      writerMaxTokens: cfg.llm.writerMaxTokens,
       filterStage: cfg.llm.filterStage,
       autoSkipFilterMaxChars: cfg.llm.autoSkipFilterMaxChars,
       temperature: cfg.llm.temperature,

@@ -109,7 +109,9 @@ llm:
   autoSkipFilterMaxChars: 12000
   filterBatchPosts: 20
   writerMaxInputChars: 60000
-  # Output budget for the writer (a full digest is long)
+  # Output budget for the writer, thinking included (a full digest is long). The sample paragraph
+  # and the proofreading use it too. An answer cut off at it is asked for once more with twice the
+  # room, up to 32,000; a value of 32,000 or more is never asked for less.
   writerMaxTokens: 16000
   # The writer can generate for minutes on a large corpus — do not abort it at the
   # general request timeout, or the retry pays for the same digest twice.

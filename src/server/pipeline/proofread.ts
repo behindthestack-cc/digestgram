@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getConfig } from '../config.js';
+import { tooLong } from '../outputLimit.js';
 import { type Usage } from '../llm.js';
 import { chatJson, UnusableAnswer } from '../structuredChat.js';
 import { instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
@@ -95,6 +96,14 @@ export async function proofreadDigest(
     },
     z.object({}).passthrough(),
   );
+  if (!res.ok && res.cutOff) {
+    const { maxTokens: limit, askedAgain } = res.cutOff;
+    const setting = cfg.llm.writerMaxTokens;
+    throw new UnusableAnswer(
+      tooLong({ who: "The proofreading model's", limit, setting, askedAgain, costUsd: res.usage.costUsd }),
+      res.usage,
+    );
+  }
   if (!res.ok) {
     throw new UnusableAnswer(
       `The proofreading model did not return a JSON document (${res.kind === 'unparseable' ? res.message : 'not an object'}).`,

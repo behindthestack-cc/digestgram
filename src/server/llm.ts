@@ -1,6 +1,7 @@
 import { effectiveEffort, globalEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { openRouterKey } from './secrets.js';
+import { moreRoom } from './outputLimit.js';
 import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 import type { LookupSource } from '../shared/planner.js';
 import type { ReasoningEffort } from '../shared/types.js';
@@ -99,6 +100,11 @@ export interface ChatResult {
   /** Summed over all attempts: an empty answer that was retried was paid for too. */
   usage: Usage;
   model: string;
+  /**
+   * Only when the answer was cut off at the output limit (`finish_reason=length`): the limit of that
+   * attempt, null when it was sent without one. The text may still be complete.
+   */
+  cutOff?: { maxTokens: number | null };
   /** Only with `webSearch`: the answer's url citations. */
   citations?: Citation[];
   /** Only with `webSearch`: `usage.server_tool_use_details.web_search_requests`, summed like `usage`. */
@@ -168,15 +174,18 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     });
     searches += Number(usage.server_tool_use_details?.web_search_requests ?? 0);
     if (text.trim()) {
+      const cut = choice?.finish_reason === 'length';
+      const thinking = usage.completion_tokens_details?.reasoning_tokens;
       console.info(
         `[llm] ${opts.model}: ${Number(usage.prompt_tokens ?? 0)} in / ${Number(usage.completion_tokens ?? 0)} out ` +
-          `tokens, $${Number(usage.cost ?? 0).toFixed(5)}, ${(elapsed / 1000).toFixed(1)}s, effort=${effort ?? 'unset'}` +
+          `tokens${thinking === undefined ? '' : ` (${Number(thinking)} of them thinking)`}${cut ? ', cut off' : ''}, $${Number(usage.cost ?? 0).toFixed(5)}, ${(elapsed / 1000).toFixed(1)}s, effort=${effort ?? 'unset'}` +
           `${attempt > 1 ? ` (attempt ${attempt})` : ''}`,
       );
       return {
         text,
         model: res?.model ?? opts.model,
         usage: spent,
+        ...(cut ? { cutOff: { maxTokens: typeof body.max_tokens === 'number' ? body.max_tokens : null } } : {}),
         ...(opts.webSearch ? { citations: urlCitations(message), searchCount: searches } : {}),
       };
     }
@@ -204,11 +213,11 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
         body.reasoning = { effort };
         console.warn('[llm] the whole budget went into reasoning; retrying with reasoning.effort=low');
       } else if (typeof body.max_tokens === 'number') {
-        body.max_tokens = Math.min(body.max_tokens * 2, 32_000);
+        body.max_tokens = moreRoom(body.max_tokens);
         console.warn(`[llm] still cut off; retrying with max_tokens=${body.max_tokens}`);
       }
     } else if (choice?.finish_reason === 'length' && typeof body.max_tokens === 'number') {
-      body.max_tokens = Math.min(body.max_tokens * 2, 32_000);
+      body.max_tokens = moreRoom(body.max_tokens);
       console.warn(`[llm] the answer was cut off; retrying with max_tokens=${body.max_tokens}`);
     }
     await sleep(1500 * attempt);

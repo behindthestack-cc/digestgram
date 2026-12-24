@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getConfig } from './config.js';
+import { tooLong } from './outputLimit.js';
 import { telegramConnected } from './planner.js';
 import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
 import { paidUsage } from './usage.js';
@@ -100,6 +101,14 @@ export async function writeSample(input: SampleRequest): Promise<SampleResponse>
     SampleSchema,
     { repair: repairFor(user) },
   );
+  if (!res.ok && res.cutOff) {
+    const { maxTokens: limit, askedAgain } = res.cutOff;
+    const setting = cfg.llm.writerMaxTokens;
+    throw new UnusableAnswer(
+      tooLong({ who: "The writer's", limit, setting, askedAgain, costUsd: res.usage.costUsd }),
+      res.usage,
+    );
+  }
   if (!res.ok) throw new UnusableAnswer('The writer model did not return a sample paragraph.', res.usage);
   let paragraph = res.data.paragraph;
   let costUsd = res.usage.costUsd;
