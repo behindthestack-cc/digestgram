@@ -138,6 +138,15 @@ function answerSize({ stage, system, user }: Request, findings: number, limit: n
   return { inputTokens: chatTokens(system) + chatTokens(user), outputTokens: Math.min(limit, THINKING_PER_REQUEST + written[stage]) };
 }
 
+/** What asking the reconciler about these findings costs; nothing without a finding, unknown without a price. */
+export function answerCost(snapshot: QuestionSnapshot, findings: Evidence[], read: number, price: Price | null): number | null {
+  if (findings.length === 0) return 0;
+  if (!price) return null;
+  const limit = must(valueOf(snapshot.reconciler.maxTokens));
+  const requests = requestsAtMost({ asking: asking(snapshot), findings, read, settings: reconcilerSettings(snapshot) });
+  return costOf(requests.map((r) => answerSize(r, findings.length, limit)), price);
+}
+
 export interface Prices {
   reader: Price | null;
   reconciler: Price | null;

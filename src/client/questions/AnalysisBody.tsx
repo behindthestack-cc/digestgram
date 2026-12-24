@@ -36,6 +36,7 @@ export function AnalysisBody({
   onInclude = async () => [],
   rewriting = false,
   onRewrite = () => {},
+  rewriteCost,
   onDeleted = () => {},
   stacked = false,
 }: {
@@ -63,6 +64,8 @@ export function AnalysisBody({
   onInclude?: (numbers: number[]) => Promise<number[]>;
   rewriting?: boolean;
   onRewrite?: () => void;
+  /** What writing the answer again costs; null when unknown, undefined while asked. */
+  rewriteCost?: number | null;
   onDeleted?: () => void;
   /** Beside another analysis: narrow, so cards. */
   stacked?: boolean;
@@ -176,7 +179,10 @@ export function AnalysisBody({
           <Button size="sm" onClick={onRewrite} loading={rewriting}>
             Write the answer again
           </Button>
-          <span className="ms-2 text-[12.5px]">A new analysis; this one stays as it is. No post is read again.</span>
+          <span className="ms-2 text-[12.5px]">
+            A new analysis; this one stays as it is. No post is read again
+            {rewriteCost === undefined ? '' : rewriteCost === null ? '; the price isn’t known' : `; the answer costs about ${formatUsd(rewriteCost)}`}.
+          </span>
         </Callout>
       ) : null}
 

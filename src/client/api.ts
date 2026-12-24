@@ -195,6 +195,7 @@ export const api = {
   findingPost: (id: Id, number: number) => request<{ post: FindingPost }>(`/api/analyses/${id}/findings/${number}/post`),
   setExcluded: (id: Id, excluded: boolean, numbers: number[], reason?: string) =>
     post<{ changed: number[] }>(`/api/analyses/${id}/findings/${excluded ? 'exclude' : 'include'}`, { numbers, ...(reason === undefined ? {} : { reason }) }),
+  rewriteCost: (id: Id) => request<{ costUsd: number | null }>(`/api/analyses/${id}/rewrite`),
   writeAgain: (id: Id) => post<{ runId: Id; analysisId: Id }>(`/api/analyses/${id}/rewrite`, {}),
   madeFrom: (digestId: Id) => request<{ madeFrom: MadeFrom | null }>(`/api/digests/${digestId}/made-from`),
 

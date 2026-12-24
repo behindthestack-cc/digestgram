@@ -13,6 +13,7 @@ import type { RunEvent, RunSummary } from '../../shared/types';
 export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id: string; finding?: number; prefix?: string; stacked?: boolean }) {
   const view = useFindingView(prefix);
   const [rewriting, setRewriting] = useState(false);
+  const [rewriteCost, setRewriteCost] = useState<number | null>();
   const [shown, setShown] = useState<{ analysis: AnalysisView; findings: FindingView[]; run: RunSummary | null } | null>(null);
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -85,6 +86,22 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
       going = false;
     };
   }, [id, unread]);
+
+  // Asked for while the page offers to write the answer again.
+  const since = shown?.analysis.excludedSince ?? 0;
+  const excluded = shown?.analysis.excluded ?? 0;
+  useEffect(() => {
+    setRewriteCost(undefined);
+    if (since === 0) return;
+    let going = true;
+    api
+      .rewriteCost(id)
+      .then((r) => going && setRewriteCost(r.costUsd))
+      .catch(() => going && setRewriteCost(null));
+    return () => {
+      going = false;
+    };
+  }, [id, since, excluded]);
 
   if (!shown) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
 
@@ -173,6 +190,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
         onInclude={(numbers) => exclude(false, numbers)}
         rewriting={rewriting}
         onRewrite={() => void rewrite()}
+        rewriteCost={rewriteCost}
         onDeleted={() => navigate(`selection/${shown.analysis.selectionId}`)}
       />
     </>

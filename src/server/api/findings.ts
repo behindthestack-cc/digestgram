@@ -4,7 +4,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { findingPost, setExcluded } from '../db/findings.js';
 import { analysisView } from '../db/questions.js';
-import { startRewriteJob } from '../questions/rewrite.js';
+import { rewriteCost, startRewriteJob } from '../questions/rewrite.js';
 import { MAX_REASON_LENGTH } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
@@ -27,6 +27,11 @@ export function registerFindings(app: FastifyInstance): void {
     const { id, number } = req.params as { id: Id; number: string };
     const post = findingPost(id, Number(number));
     return post ? reply.send({ post }) : fail(reply, 'There is no stored post for this finding.', 404);
+  });
+
+  app.get('/api/analyses/:id/rewrite', async (req, reply) => {
+    const cost = await rewriteCost((req.params as { id: Id }).id);
+    return cost.ok ? reply.send({ costUsd: cost.costUsd }) : fail(reply, 'Analysis not found.', 404);
   });
 
   app.post('/api/analyses/:id/rewrite', async (req, reply) => {

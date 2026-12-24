@@ -217,6 +217,28 @@ describe('writing the answer again', () => {
     expect(list.body.analyses.find((a) => a.id === again.body.analysisId)!.origin).toMatchObject({ id: analysisId });
   });
 
+  it('says before the start what writing it again costs: the reconciler alone, at its price', async () => {
+    const { analysisId } = await ask();
+    const cost = () => call<{ costUsd: number | null }>('GET', `/api/analyses/${analysisId}/rewrite`);
+    const list = (price: number | null) =>
+      vi.spyOn(llm, 'listModels').mockResolvedValue({
+        chat: price === null ? [] : [{ id: 'test/reconciler', name: 'r', contextLength: 100_000, promptPrice: price, completionPrice: price, description: '' }],
+        decisions: [],
+      });
+    const spy = list(1);
+    const one = (await cost()).body.costUsd!;
+    expect(one).toBeGreaterThan(0);
+    list(2);
+    expect((await cost()).body.costUsd).toBeCloseTo(2 * one, 8);
+    list(null);
+    expect((await cost()).body.costUsd).toBeNull();
+    await exclude(analysisId, (await findingsOf(analysisId)).map((f) => f.number));
+    expect((await cost()).body.costUsd).toBe(0);
+    spy.mockRestore();
+    expect(reconcilerCalls).toHaveLength(1);
+    expect((await call('GET', '/api/analyses/ana_nothing/rewrite')).status).toBe(404);
+  });
+
   it('keeps the missing parts of an incomplete analysis missing, with why', async () => {
     reader = (req) => (req.posts[0].channel === 'Beta' ? 'broken' : goodReader(req));
     const { analysisId } = await ask();

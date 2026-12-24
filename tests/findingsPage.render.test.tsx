@@ -129,6 +129,8 @@ describe('the table of findings', () => {
     const page = html(analysis({ answer, excluded: 3, excludedSince: 2 }), [finding()]);
     expect(page).toContain('2 findings were excluded since this answer was written');
     expect(page).toContain('Write the answer again');
+    const priced = renderToStaticMarkup(<AnalysisBody analysis={analysis({ answer, excluded: 3, excludedSince: 2 })} findings={[finding()]} rewriteCost={0.03} />);
+    expect(priced).toContain('about $0.03');
     expect(html(analysis({ answer, excluded: 1, excludedSince: 0 }), [finding()])).not.toContain('Write the answer again');
   });
 

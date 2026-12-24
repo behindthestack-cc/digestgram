@@ -6,8 +6,20 @@ import { createRewriteRun } from '../db/findings.js';
 import { analysisView, evidenceOf } from '../db/questions.js';
 import { runJob } from '../pipeline/runJob.js';
 import { openRouterKey } from '../secrets.js';
+import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';
+import { answerCost, pricesOf } from './estimate.js';
 import { toWriteWith, write } from './job.js';
+
+/** What writing the answer again costs, by the reconciler's requests for the findings that are sent. */
+export async function rewriteCost(originId: Id): Promise<{ ok: true; costUsd: number | null } | { ok: false }> {
+  const view = analysisView(originId);
+  const project = view && db.getProject(view.projectId);
+  if (!view || !project) return { ok: false };
+  const { snapshot } = toWriteWith(originId, project);
+  const { reconciler } = await pricesOf({ reconciler: valueOf(snapshot.models.reconciler) });
+  return { ok: true, costUsd: answerCost(snapshot, evidenceOf(originId), view.postsRead, reconciler) };
+}
 
 export type StartRewriteResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string; status: number };
 
