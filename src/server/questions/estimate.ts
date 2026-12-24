@@ -39,7 +39,7 @@ const VALUE_CHARS = 30;
  * and asked for again. Measured with low: 168 for the dense 67 posts; with medium: 96 for the 1,015, 417
  * for the 67. So low is about 40 % of medium, and the larger selection weighs more. The others are not measured.
  */
-const thinkingPerPost = (effort: ReturnType<typeof questionTask>['reasoningEffort']): number =>
+export const thinkingPerPost = (effort: ReturnType<typeof questionTask>['reasoningEffort']): number =>
   effort === 'low' || effort === 'minimal' ? 60 : 90;
 
 /**

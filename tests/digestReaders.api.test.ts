@@ -154,10 +154,37 @@ describe('the readers of a digest', () => {
     expect(digest.html).toMatch(/<dt>Models<\/dt><dd>test\/writer · test\/filter · /);
   });
 
+  it('ask at most four times about one part, however it goes wrong, and never in halves', async () => {
+    configure([['partChars: 40000', 'partChars: 300']]);
+    const chat = vi.mocked(llm.chat);
+    const original = chat.getMockImplementation()!;
+    const asked = new Map<string, ChatOptions[]>();
+    chat.mockImplementation(async (o) => {
+      if (!o.system?.startsWith('You are the filtering editor')) return original(o);
+      const posts = JSON.stringify(JSON.parse(o.user.split('\n\nYour previous answer')[0]!).posts);
+      const before = asked.get(posts) ?? [];
+      asked.set(posts, [...before, o]);
+      const usage = { inputTokens: 10, outputTokens: 10, costUsd: 0.0001 };
+      if (before.length === 0) throw Object.assign(new Error('no answer in time'), { noAnswer: 'time_limit' });
+      if (before.length === 1) return { model: o.model, text: '{"items":[', usage, cutOff: { maxTokens: o.maxTokens! } };
+      return { model: o.model, text: 'no list at all', usage };
+    });
+    const done = await run(corpus([{}, {}, {}, {}]), 'Every way of failing').finally(() => chat.mockImplementation(original));
+    expect(done.status, done.error ?? '').toBe('done');
+    const { parts, partsFailed } = done.stats.reading!;
+    expect(parts).toBeGreaterThan(1);
+    expect(partsFailed).toBe(parts);
+    expect([...asked.values()].map((all) => all.length)).toEqual(Array(parts).fill(4));
+    expect([...asked.keys()].flatMap((posts) => JSON.parse(posts) as unknown[])).toHaveLength(4);
+    expect(Math.max(...[...asked.values()].flat().map((o) => o.maxTokens!))).toBeLessThanOrEqual(32_000);
+  });
+
   it('count the posts that an answer left out', async () => {
     const done = await run(corpus([{}, { mark: '[omit]' }, {}]));
     expect(done.stats.reading).toMatchObject({ posts: 3, postsRead: 2, partsFailed: 0 });
     expect(done.stats.reading!.note).toContain('1 post was not read by a reader: the answers left it out.');
+    const part = db.getDb().prepare('SELECT state, posts, read_posts FROM analysis_parts WHERE analysis_id = ?').get(done.analysisId!);
+    expect({ ...part }).toEqual({ state: 'read', posts: 3, read_posts: 2 });
   });
 
   it.each([

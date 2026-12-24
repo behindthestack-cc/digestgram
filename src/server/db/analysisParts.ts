@@ -10,7 +10,7 @@ export function planParts(analysisId: Id, posts: number[]): void {
   posts.forEach((n, i) => insert.run(analysisId, i + 1, n));
 }
 
-/** What one part did. */
-export function savePartState(analysisId: Id, { number, state, error }: Pick<PartResult<unknown>, 'number' | 'state' | 'error'>): void {
-  getDb().prepare('UPDATE analysis_parts SET state = ?, error = ? WHERE analysis_id = ? AND number = ?').run(state, error, analysisId, number);
+/** What one part did. It has a row for each post that its answer didn't leave out. */
+export function savePartState(analysisId: Id, { number, state, error, rows }: PartResult<unknown>): void {
+  getDb().prepare('UPDATE analysis_parts SET state = ?, error = ?, read_posts = ? WHERE analysis_id = ? AND number = ?').run(state, error, rows.length, analysisId, number);
 }

@@ -7,6 +7,10 @@
  *
  *   CONFIG_PATH=<config.yaml> npx tsx scripts/digest-ab.ts --db <path> --list
  *   CONFIG_PATH=<config.yaml> npx tsx scripts/digest-ab.ts --db <path> --selection <id> --limit <USD> --out <file.md> [--times 3]
+ *
+ * --new-only writes no old digest: the new ones stand beside the newest stored digest of the selection.
+ * --relevance and --signal compare a stricter selection, as the app would make it from this one's
+ * stored answers. Nothing is asked for it.
  */
 import 'dotenv/config';
 import fs from 'node:fs';
@@ -15,10 +19,11 @@ import { parseArgs } from 'node:util';
 import * as db from '../src/server/db.js';
 import { listModels } from '../src/server/llm.js';
 import { openUpToDate } from '../src/server/upgrade.js';
-import { compareDigests, estimateUsd, renderDigestAb, selectionContext } from './writerAb/digestAb.js';
+import { amount, compareDigests, estimateUsd, renderDigestAb, selectionContext, storedDigest, type SelectionContext, type Thresholds } from './writerAb/digestAb.js';
 
 const USAGE = `Usage: npx tsx scripts/digest-ab.ts --db <path> --list
-       npx tsx scripts/digest-ab.ts --db <path> --selection <id> --limit <USD> --out <file.md> [--times 3]`;
+       npx tsx scripts/digest-ab.ts --db <path> --selection <id> --limit <USD> --out <file.md> [--times 3]
+           [--new-only | --relevance <0 to 1> --signal <0 to 1>]`;
 
 const stop = (text: string): never => {
   console.error(`${text}\n\n${USAGE}`);
@@ -31,6 +36,9 @@ const { values } = parseArgs({
     list: { type: 'boolean' },
     selection: { type: 'string' },
     times: { type: 'string', default: '3' },
+    'new-only': { type: 'boolean', default: false },
+    relevance: { type: 'string' },
+    signal: { type: 'string' },
     limit: { type: 'string' },
     out: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
@@ -44,11 +52,18 @@ const given = path.resolve(values.db ?? stop('--db is missing.'));
 if (!fs.existsSync(given)) stop(`No database at ${given}.`);
 const times = Number(values.times);
 const limitUsd = Number(values.limit);
+const newOnly = values['new-only'];
+const thresholds: Thresholds | undefined =
+  values.relevance === undefined && values.signal === undefined
+    ? undefined
+    : { relevanceThreshold: Number(values.relevance), minSignal: Number(values.signal) };
 if (!values.list) {
   if (!values.selection) stop('--selection is missing.');
   if (!values.out) stop('--out is missing.');
   if (!(limitUsd > 0)) stop('--limit needs an amount in USD.');
   if (!Number.isInteger(times) || times < 1) stop('--times needs a whole number.');
+  if (thresholds && !Object.values(thresholds).every((t) => t >= 0 && t <= 1)) stop('--relevance and --signal need a number from 0 to 1, both of them.');
+  if (thresholds && newOnly) stop('A stricter selection has no stored digest, so --new-only can’t be used with --relevance and --signal.');
 }
 
 // An older database is converted by opening it, so that is done to a copy.
@@ -73,15 +88,33 @@ if (values.list) {
   process.exit(0);
 }
 
-const ctx = selectionContext(values.selection!);
+/** What can't be compared is said before anything is paid. */
+function chosen(): SelectionContext {
+  try {
+    const ctx = selectionContext(values.selection!, thresholds);
+    if (newOnly) storedDigest(ctx);
+    return ctx;
+  } catch (err) {
+    return stop((err as Error).message);
+  }
+}
+const ctx = chosen();
 const prices = new Map((await listModels().catch(() => ({ chat: [] }))).chat.map((m) => [m.id, m]));
 const estimate = estimateUsd(ctx, (model) => prices.get(model) ?? null);
+const ways = newOnly ? (['new'] as const) : (['old', 'new'] as const);
+const usd = (n: number) => n.toFixed(4);
 console.error(
-  `Selection ${values.selection}: ${ctx.posts.length} posts. Estimated cost: ${((estimate.old + estimate.new) * times).toFixed(4)} USD ` +
-    `for ${times} old and ${times} new digests (old ${estimate.old.toFixed(4)}, new ${estimate.new.toFixed(4)} each). Limit: ${limitUsd} USD.` +
-    (estimate.unpriced.length ? ` No price is known for ${estimate.unpriced.join(', ')}, so they count nothing in the estimate.` : ''),
+  `Selection ${ctx.selectionId}: ${ctx.posts.length} posts. Estimated cost: ${usd(ways.reduce((sum, way) => sum + estimate[way], 0) * times)} USD ` +
+    `for ${ways.map((way) => `${times} ${way}`).join(' and ')} ${ways.length * times === 1 ? 'digest' : 'digests'}. Limit: ${limitUsd} USD.\n` +
+    ways
+      .map((way) => {
+        const { readers, writer, proofreader } = estimate.byStage[way];
+        return `One ${way} digest: ${usd(estimate[way])} USD (${way === 'old' ? 'filter model' : 'readers'} ${usd(readers)}, writer ${usd(writer)}, proofreader ${usd(proofreader)}).`;
+      })
+      .join('\n') +
+    (estimate.unpriced.length ? `\nNo price is known for ${estimate.unpriced.join(', ')}, so they count nothing in the estimate.` : ''),
 );
 
-const result = await compareDigests(values.selection!, { times, limitUsd, estimate, progress: (text) => console.error(text) });
+const result = await compareDigests(ctx, { times, limitUsd, newOnly, estimate, progress: (text) => console.error(text) });
 fs.writeFileSync(values.out!, renderDigestAb(result));
-console.error(`${result.stopped ?? 'Done.'} Total cost: ${result.totalUsd.toFixed(4)} USD. Report written to ${values.out}.`);
+console.error(`${result.stopped ?? 'Done.'} Total cost: ${amount(result.total)}. Report written to ${values.out}.`);

@@ -126,6 +126,8 @@ describe('chat', () => {
     const res = await chat({ model: 'm', user: 'hi' });
     expect(res.usage.inputTokens).toBe(200);
     expect(res.usage.outputTokens).toBe(8040);
+    // Only the first of the two said how much of it was thinking.
+    expect(res.usage.thinkingTokens).toBe(8000);
     expect(res.usage.costUsd).toBeCloseTo(0.081, 10);
   });
 
