@@ -206,7 +206,7 @@ export interface CommentWriteEntry {
   /** How many of the comments stand how to their post; a side that isn't named has none. */
   sides?: Record<string, number>;
   /** Who says it: for each post, numbered within the request, the commenters' numbers within that post. */
-  saidBy?: { underPost: number; commenters: number[] }[];
+  saidBy?: { underPost: number; numbers: number[] }[];
   findings: number[];
 }
 

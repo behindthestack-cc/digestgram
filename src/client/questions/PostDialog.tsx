@@ -45,7 +45,7 @@ function CommentUnderPost({ comment: c, quote, marking }: { comment: NonNullable
           {marking(c.text)}
         </p>
         <p className="text-muted">
-          The comment: {sideWords(c.side)}. {SIDE_HINT}
+          The comment: {sideWords(c.side)}. {c.side && c.side !== 'none' ? SIDE_HINT : null}
         </p>
         <a className="text-accent underline" href={c.url} target="_blank" rel="noreferrer">
           Open the comment in Telegram

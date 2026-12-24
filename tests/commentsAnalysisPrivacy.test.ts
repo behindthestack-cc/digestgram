@@ -116,12 +116,12 @@ describe('privacy after an analysis of comments', { timeout: 60_000 }, () => {
   it('has looked at what names the writer is told: numbers within a post only, and counts beside statements', () => {
     const written = (models.calls as Request[]).filter((c) => c.user.includes('"commentSides"'));
     expect(written.length).toBeGreaterThan(0);
-    const groups = JSON.parse(written[0]!.user).groups as { saidBy?: { underPost: number; commenters: number[] }[] }[];
+    const groups = JSON.parse(written[0]!.user).groups as { saidBy?: { underPost: number; numbers: number[] }[] }[];
     expect(groups.some((g) => g.saidBy)).toBe(true);
     // The posts of the request are numbered for it: no id of a post, and no number of the collection.
     for (const g of groups) for (const s of g.saidBy ?? []) expect(s.underPost).toBeLessThanOrEqual(2);
     expect(tables['findings.csv']).toContain('the comment: side towards the post');
-    expect(looked.also!.page as string).toContain('1 comment by 1 commenter');
+    expect(looked.also!.page as string).toMatch(/>1 comment</);
   });
 
   it('asked one of only the posts with these comments too', () => {

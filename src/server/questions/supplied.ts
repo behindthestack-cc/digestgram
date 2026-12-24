@@ -155,7 +155,7 @@ const reaction: Supplied = {
         RECONCILER_INSTRUCTIONS,
         'Speak of the commenters under these posts and of their comments, never of the public, of people or of readers in general.',
         'Tell apart what they say about the post’s claim from what they say about each other.',
-        'Say how many of the comments with findings weren’t aimed at the post or what it reports, as “commentCounts” counts “aimed at”.',
+        'Say how many of the comments with findings were aimed at another comment or commenter and how many at something else than the post, each as “commentCounts” counts it under “aimed at”.',
       ),
     },
   },

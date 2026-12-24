@@ -295,7 +295,8 @@ const readPieces = ({ ids, pieces, read }: PostsOfPart): boolean[] => ids.map((_
  * The entries of a post take its comments in the order they were written, so their sides are a run of `sides`.
  */
 function postCounts(analysisId: Id, sides?: Record<string, string>): { posts: number; postsRead: number; commentsRead: number; postsWithComments: number; readSides: Side[] } {
-  const at_ = new Map<number, number>();
+  /** How many comments of a post the entries before took. */
+  const taken = new Map<number, number>();
   const readSides: Side[] = [];
   const all = new Set<number>();
   const unread = new Set<number>();
@@ -305,9 +306,10 @@ function postCounts(analysisId: Id, sides?: Record<string, string>): { posts: nu
     const read = readPieces(part);
     part.ids.forEach((id, at) => {
       all.add(id);
-      const from = at_.get(id) ?? 0;
-      at_.set(id, from + part.comments[at]!);
-      if (read[at]) readSides.push(...sidesOfLetters((sides?.[id] ?? '').slice(from, from + part.comments[at]!)));
+      const from = taken.get(id) ?? 0;
+      const to = from + part.comments[at]!;
+      taken.set(id, to);
+      if (read[at]) readSides.push(...sidesOfLetters((sides?.[id] ?? '').slice(from, to)));
       if (!read[at]) unread.add(id);
       else if (part.comments[at]! > 0) {
         commentsRead += part.comments[at]!;

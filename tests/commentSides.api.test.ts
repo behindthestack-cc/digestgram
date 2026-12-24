@@ -121,7 +121,7 @@ async function setNumbers(setId: string) {
 }
 
 /** A count of its own, from the rows: what Jev stored of each comment the analysis read. */
-async function fromRows(setId: string) {
+async function fromRows(setId: string, only?: ReadonlySet<string>) {
   const db = (await import('../src/server/db.js')).getDb();
   const rows = db
     .prepare(
@@ -130,9 +130,10 @@ async function fromRows(setId: string) {
        LEFT JOIN comment_answers a ON a.set_id = c.set_id AND a.post_id = c.post_id AND a.msg_id = c.msg_id AND a.question = 'stance'
        WHERE c.set_id = ? AND c.context = 0 AND trim(c.text) <> ''`,
     )
-    .all(setId) as { sender: string; post: string; answer: string | null }[];
+    .all(setId) as { sender: string; text: string; post: string; answer: string | null }[];
   const counts = { support: 0, oppose: 0, mixed: 0, unrelated: 0, unsure: 0, none: 0 };
   for (const r of rows) {
+    if (only && !only.has(r.text.trim())) continue;
     const said = r.answer === null ? null : (JSON.parse(r.answer) as { choice: keyof typeof counts; confidence: number } | null);
     if (r.sender !== 'commenter' || r.post.trim() === '' || !said) counts.none++;
     else counts[said.confidence >= 0.6 ? said.choice : 'unsure']++;
@@ -181,6 +182,48 @@ describe('the side of a comment towards its post', () => {
     expect(sides).toEqual(await fromRows(setId));
     // Nothing of it is asked of a reader.
     for (const call of models.calls.filter((c) => c.user.includes('"posts":['))) expect(call.system + call.user).not.toMatch(/stance|takes no side/i);
+  });
+
+  it('is the same everywhere for generated sets, whole, in part and narrowed, by a plain count of the rows', async () => {
+    let seed = 1250;
+    const roll = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const marks = ['[support]', '[oppose]', '[mixed]', '', '[oppose][unsure]', '[support][unsure]', '[oppose][two]', '[silent]'];
+    // Jev gives no answer about some.
+    gateway.answer = (answers, request) => {
+      const silent = new Set(request.state.comments.filter((c) => c.text.includes('[silent]')).map((c) => c.id));
+      return Object.fromEntries(Object.entries(answers).filter(([name]) => !silent.has(name.split('_')[1]!)));
+    };
+    for (let round = 0; round < 6; round++) {
+      const made = await commented(
+        Array.from({ length: 2 + roll(3) }, (_, p) => ({
+          ...(roll(4) === 0 ? { text: '' } : {}),
+          comments: Array.from({ length: p === 0 ? 30 : roll(12) }, (_, c): CommentSpec => {
+            const text = roll(8) === 0 ? '' : `Said ${round}.${p}.${c} ${marks[roll(marks.length)]}`;
+            return roll(9) === 0 ? ({ sender: 'self', text } as CommentSpec) : person(roll(5), text);
+          }),
+        })),
+      );
+      const { setId } = await t.fetchComments(made.selectionId, { perPost: 100 });
+      // Small parts, so that a post stands in several entries; in some rounds the first one fails.
+      models.broken = round % 2 === 0 ? 0 : 2;
+      models.calls.length = 0;
+      const onlyPosts = roll(2) === 0;
+      const id = await ask(made.selectionId, setId, { partChars: 1500, comments: { set: setId, onlyPosts } });
+      const { comments } = await view(id);
+      const findings = await findingsOf(id);
+      // The reader notes every comment it reads, so those with a finding are the ones that were read.
+      const read = new Set(findings.map((f) => f.quote.trim()));
+      const plain = await fromRows(setId, read);
+      expect(comments!.read, `round ${round}`).toBe(read.size);
+      expect(comments!.sides, `round ${round}`).toEqual(plain);
+      const { support, oppose, mixed, unrelated, unsure, none } = plain;
+      const write = JSON.parse(models.calls.map((c) => c.user).find((user) => user.includes('"commentSides"'))!);
+      expect(write.commentSides).toEqual({ read: read.size, forThePost: support, againstThePost: oppose, both: mixed, noSide: unrelated, unsure, notJudged: none });
+      const inTable = { support: 0, oppose: 0, mixed: 0, unrelated: 0, unsure: 0, none: 0 };
+      for (const side of new Map(findings.map((f) => [f.quote, f.commentSide!])).values()) inTable[side]++;
+      expect(inTable, `round ${round}`).toEqual(plain);
+      if (round % 2 === 0) expect(plain).toMatchObject(await setNumbers(setId));
+    }
   });
 
   it('has a column of its own in the table, the filter, the dialog, the trial and the CSV', async () => {

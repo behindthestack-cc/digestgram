@@ -93,7 +93,7 @@ describe('the answer to a question that read comments', () => {
   it('tells the writer the same, and how many comments were read', async () => {
     const { write } = await written(findings);
     expect(write.user.posts).toEqual({ read: 3, withFindings: 2 });
-    expect(write.user.comments).toEqual({ read: 40, of: 90 });
+    expect(write.user.comments).toEqual({ read: 40, of: 90, withFindings: 7 });
     // The counts of posts are of posts alone.
     expect(write.user.counts.perChannel.map((c: any) => c.findings)).toEqual([1, 1]);
     expect(write.user.commentCounts.perColumn[0].values).toEqual([

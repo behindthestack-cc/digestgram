@@ -79,8 +79,8 @@ export function CommentsChoice({
           ) : null}
           {unjudged ? (
             <Callout tone="warn">
-              Jev hasn’t judged {formatNumber(unjudged)} of {countWords(set!.judgeable!, 'comment')} against their posts, so their side will be
-              missing.{' '}
+              Jev hasn’t judged whether {formatNumber(unjudged)} of {countWords(set!.judgeable!, 'comment')} are for or against their posts, so that will
+              be missing.{' '}
               <a className="underline" href={`#/comments/${set!.id}`}>
                 Ask Jev on the page of this set
               </a>

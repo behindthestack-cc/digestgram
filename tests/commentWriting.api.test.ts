@@ -124,7 +124,7 @@ describe('a neutral post under which commenters oppose each other', () => {
     for (const g of write.user.groups) expect(g.sides).toEqual({ noSide: 2 });
     expect(write.system).toContain('Only "commentSides" and the "sides" of a group say how many');
     expect(write.system).toContain('in the same sentence');
-    const sentence = 'Of the 4 comments read, by Jev’s judgement of each against its post: 0 for it, 0 against it, 4 no side, 0 unsure and 0 not judged.';
+    const sentence = 'How the 4 comments that were read stand to their posts, as Jev had judged when the question was asked: 0 for, 0 against, 4 no side, 0 unsure and 0 not judged.';
     expect(words.split(sentence)).toHaveLength(2);
     expect(words).not.toMatch(/[1-9] against|[1-9] opposes?\b/);
     expect(zip['method.md']).toContain(sentence);
@@ -155,11 +155,13 @@ describe('one account that writes four times and a second one', () => {
     ];
     const { write, words, zip, page, analysis } = await analysed(posts);
     expect(write.user.groups.map((g: Body) => g.saidBy)).toEqual([
-      [{ underPost: 1, commenters: [1] }],
-      [{ underPost: 1, commenters: [1] }],
-      [{ underPost: 1, commenters: [2] }],
+      [{ underPost: 1, numbers: [1] }],
+      [{ underPost: 1, numbers: [1] }],
+      [{ underPost: 1, numbers: [2] }],
     ]);
     expect(write.system).toContain('one commenter says');
+    // How many comments gave a finding is a number of its own: the columns count some of them twice.
+    expect(write.user.comments).toEqual({ read: 6, of: 6, withFindings: 6 });
     const [one, two] = analysis.answer!.sections[0]!.statements;
     expect(one!.said).toEqual({ comments: { comments: 4, posts: 1, commenters: 1 } });
     expect(two!.said).toEqual({ comments: { comments: 3, posts: 1, commenters: 2 } });
@@ -186,8 +188,8 @@ describe('one account under two posts', () => {
     const joint = write.user.groups.find((g: Body) => g.findings.length === 2);
     // Numbers within each post, as the reader had them: the second under one, the first under the other.
     expect(joint.saidBy).toEqual([
-      { underPost: 1, commenters: [2] },
-      { underPost: 2, commenters: [1] },
+      { underPost: 1, numbers: [2] },
+      { underPost: 2, numbers: [1] },
     ]);
     expect(joint).not.toHaveProperty('commenters');
     expect(analysis.answer!.sections[0]!.statements[0]!.said).toEqual({ comments: { comments: 2, posts: 2 } });
@@ -196,6 +198,17 @@ describe('one account under two posts', () => {
     for (const said of [JSON.stringify(analysis), JSON.stringify(findings), words, ...Object.values(zip)]) expect(said).not.toMatch(/(?<!comment or )commenter\W{0,2}\d|"saidBy"|underPost/);
     for (const call of models.calls) expect(call.user).not.toMatch(/"commenter" ?: ?[0-9]|commenterId/);
     expect(id).toBeTruthy();
+  });
+});
+
+describe('a set that Jev hasn’t judged', () => {
+  it('says so instead of “none against”, to the writer and on the page', async () => {
+    gateway.answer = () => ({});
+    const { write, words } = await analysed([{ text: 'Post 1 says the pier is closed.', comments: [person(1, 'Close it [support]'), person(2, 'Keep it [oppose]')] }]).finally(() => (gateway.answer = null));
+    expect(write.user.commentSides).toMatchObject({ read: 2, forThePost: 0, againstThePost: 0, notJudged: 2 });
+    expect(write.system).toContain('where none was judged, say that, and not that none is against');
+    expect(words).toContain('Jev hadn’t judged any of the 2 comments that were read when the question was asked');
+    expect(words).not.toMatch(/0 against|How to read these numbers/);
   });
 });
 
@@ -211,9 +224,15 @@ describe('a statement that names no finding', () => {
       { text: 'About 2.3 of them.', findings: [] },
       { text: '2% of them.', findings: [] },
       { text: '3 comments say it.', findings: [99] },
+      // No count, though its digits are among them.
+      { text: '1/3 of them.', findings: [] },
+      { text: 'Some 2 percent.', findings: [] },
+      { text: 'COVID-2 is the subject.', findings: [] },
+      // Of two groups of the request, and of none of the counts of the whole.
+      { text: 'Of the commenters 1 and 2, 3 comments.', findings: [] },
     ];
     const { words, zip, analysis } = await analysed(posts);
-    expect(analysis.answer!.sections[0]!.statements.map((s) => s.counted ?? false)).toEqual([true, true, false, false, false, false, false]);
+    expect(analysis.answer!.sections[0]!.statements.map((s) => s.counted ?? false)).toEqual([true, true, false, false, false, false, false, false, false, false, false]);
     expect(words.match(/counted from the table/g)).toHaveLength(2 + 1);
     expect(words.match(/no finding named/g)!.length).toBeGreaterThanOrEqual(4);
     expect(zip['answer.md']).toContain('counted from the table');

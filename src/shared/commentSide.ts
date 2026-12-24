@@ -39,7 +39,7 @@ export const SIDE_WORDS: Record<Side, string> = {
 };
 export const NOT_RECORDED = 'not recorded';
 
-/** The key that a finding is filtered and shown by; a finding of a comment from before sides were stored has none. */
+/** A finding of a comment from before sides were stored has none. */
 export const sideWords = (side: Side | undefined): string => (side ? SIDE_WORDS[side] : NOT_RECORDED);
 
-export const SIDE_HINT = 'Jev judged the whole comment against its post, not this quote alone.';
+export const SIDE_HINT = 'As Jev had judged the whole comment, not this quote alone, when the question was asked.';

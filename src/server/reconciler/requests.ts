@@ -24,7 +24,7 @@ import {
 } from './prompt.js';
 import { COMMENT_STAGES, IN_WORDS, NO_COUNTS_OF_POSTS, ONLY_WITH_COMMENTS } from './commentPrompt.js';
 import { beforeLastLine } from '../readers/beforeLastLine.js';
-import { commentFindings, countCommentColumns, countCommentDays, countCommentNames, postFindings } from '../../shared/commentFindingCounts.js';
+import { commentFindings, countCommentColumns, countCommentDays, countCommentNames, postFindings, tallyComments } from '../../shared/commentFindingCounts.js';
 import { countSides, SIDES, type Side, type SideCounts } from '../../shared/commentSide.js';
 import { sourcesOf, type Sourced } from './sources.js';
 
@@ -371,7 +371,7 @@ function whoAndSides(findings: Evidence[], underPost: Map<number, number>): Pick
     const post = underPost.get(f.postId)!;
     voices.set(post, (voices.get(post) ?? new Set()).add(f.comment!.voice));
   }
-  const saidBy = [...voices].sort(([a], [b]) => a - b).map(([post, of]) => ({ underPost: post, commenters: [...of].sort((a, b) => a - b) }));
+  const saidBy = [...voices].sort(([a], [b]) => a - b).map(([post, of]) => ({ underPost: post, numbers: [...of].sort((a, b) => a - b) }));
   return { ...(Object.keys(sides).length > 0 ? { sides } : {}), ...(saidBy.length > 0 ? { saidBy } : {}) };
 }
 
@@ -412,7 +412,7 @@ export function lastRequest(from: Material, groups: Grouped[], names: UnifiedNam
   const perName = countNames(postFindings(findings), asking.columns, names);
   const said = commentFindings(findings);
   const comments = from.comments && {
-    read: { read: from.comments.read, of: from.comments.exist, ...(from.comments.existOpen ? { atLeast: true } : {}) },
+    read: { read: from.comments.read, of: from.comments.exist, ...(from.comments.existOpen ? { atLeast: true } : {}), withFindings: tallyComments(said).comments },
     ...(from.comments.sides ? { sides: { read: from.comments.read, ...sidesSent(from.comments.sides) } } : {}),
     counts: {
       perColumn: countCommentColumns(said, asking.columns),

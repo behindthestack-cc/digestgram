@@ -159,7 +159,7 @@ export const markOf = (s: Statement): string | null =>
 const COUNTED = 'counted from the table';
 /** Whether a mark warns, so that it isn't to be relied on. */
 export const warns = (s: Statement): boolean => !s.counted && markOf(s) !== null;
-export const COUNTED_EXPLANATION = 'A statement “counted from the table” rests on the numbers the app counted, not on single findings.';
+export const COUNTED_EXPLANATION = 'A statement “counted from the table” names no finding. The numbers in it are among those the app counted; whether it says the right thing with them isn’t checked.';
 
 export const MARKED_EXPLANATION =
   'A statement is marked when it names no finding, or named one that doesn’t exist or isn’t verified. Don’t rely on a marked statement.';
@@ -186,9 +186,11 @@ function commentGroupWords({ comments, posts, commenters, by }: FindingGroup): s
 const commentersWords = (comments: number, posts: number, commenters: number | undefined): string =>
   commenters === undefined
     ? `${countWords(comments, 'comment')} under ${countWords(posts, 'post')}`
-    : commenters === 1 && comments > 1
-      ? `${countWords(comments, 'comment')}, all by one commenter`
-      : `${countWords(comments, 'comment')} by ${countWords(commenters, 'commenter')}`;
+    : comments === 1
+      ? '1 comment'
+      : commenters === 1
+        ? `${countWords(comments, 'comment')}, all by one commenter`
+        : `${countWords(comments, 'comment')} by ${countWords(commenters, 'commenter')}`;
 
 /** Several comments of one person can read as several voices: that is marked so that it is seen. */
 export const ofOnePerson = ({ comments, commenters }: { comments?: number; commenters?: number }): boolean => commenters === 1 && comments! > 1;
@@ -203,21 +205,24 @@ export const saidByWords = ({ said }: Statement): string | null =>
 
 /**
  * For and against the posts, with the unsure and the not judged beside them, as Jev judged each comment
- * that was read; shares only where the page of the comment set gives them.
+ * that was read when the question was asked; shares only where the page of the comment set gives them.
  */
 export function sidesSentence(counts: SideCounts, read: number): string {
-  const percent = new Map(sideParts(counts).map((p) => [p.key, p.percent]));
-  const share = (side: Exclude<Side, 'none'>) => (percent.get(side) != null ? ` (${percent.get(side)}%)` : '');
   const { support, oppose, mixed, unrelated, unsure, none } = counts;
+  if (none === read) return `Jev hadn’t judged ${read === 1 ? 'the 1 comment that was read' : `any of the ${formatNumber(read)} comments that were read`} when the question was asked, so nothing says how many are for or against their posts.`;
+  const percent = new Map(sideParts(counts).map((p) => [p.key, p.percent]));
+  // A few of many are “under 1%”, as on the page of the set.
+  const share = (side: Exclude<Side, 'none'>) => (percent.get(side) != null ? ` (${percent.get(side) || 'under 1'}%)` : '');
   const parts = [
-    `${formatNumber(support)} for it${share('support')}`,
-    `${formatNumber(oppose)} against it${share('oppose')}`,
+    `${formatNumber(support)} for${share('support')}`,
+    `${formatNumber(oppose)} against${share('oppose')}`,
     ...(mixed > 0 ? [`${formatNumber(mixed)} both${share('mixed')}`] : []),
     `${formatNumber(unrelated)} no side${share('unrelated')}`,
     `${formatNumber(unsure)} unsure${share('unsure')}`,
   ];
   const judged = [...percent.values()].some((p) => p !== null) ? ` Percentages are of the ${formatNumber(read - none)} judged.` : '';
-  return `Of the ${countWords(read, 'comment')} read, by Jev’s judgement of each against its post: ${parts.join(', ')} and ${formatNumber(none)} not judged.${judged}`;
+  const which = read === 1 ? 'the 1 comment that was read stands to its post' : `the ${formatNumber(read)} comments that were read stand to their posts`;
+  return `How ${which}, as Jev had judged when the question was asked: ${parts.join(', ')} and ${formatNumber(none)} not judged.${judged}`;
 }
 
 export const hasShares = (counts: SideCounts): boolean => sideParts(counts).some((p) => p.percent !== null);

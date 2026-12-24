@@ -278,7 +278,7 @@ describe('a question that reads comments', () => {
     expect(read).toBeLessThan(made.asked.length);
     expect((await view(id)).comments).toMatchObject({ read, chosen: made.asked.length });
     const sent = (models.calls as Call[]).filter((c) => !c.posts).map((c) => JSON.parse(c.user));
-    expect(sent.at(-1).comments).toEqual({ read, of: 135 });
+    expect(sent.at(-1).comments).toEqual({ read, of: 135, withFindings: read });
     const { rebuildReconcilerRequests } = await import('../src/server/questions/rebuild.js');
     const rebuilt = rebuildReconcilerRequests(id);
     expect(rebuilt.map((r) => JSON.parse(r.user))).toEqual(sent.filter((u) => !u.sets));
