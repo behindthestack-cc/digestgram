@@ -4,9 +4,15 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+/**
+ * Cut a text to `max` UTF-16 code units, ellipsis included. A cut that would fall inside a
+ * surrogate pair (an emoji) drops the whole character: a lone surrogate is invalid Unicode, and
+ * OpenRouter refuses the entire request that carries one (#58).
+ */
 export function truncate(text: string, max: number): string {
   if (text.length <= max) return text;
-  return `${text.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
+  const head = text.slice(0, Math.max(0, max - 1)).replace(/[\uD800-\uDBFF]$/, '');
+  return `${head.trimEnd()}…`;
 }
 
 /** Run `fn` over items with a bounded number of concurrent workers, preserving order. */
