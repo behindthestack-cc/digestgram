@@ -1,4 +1,16 @@
 // Asking a question of a selection: a job, and so a run. It walks nowhere and needs no Telegram.
+//
+// The most a question can ask for and cost, with the shipped models at their list prices, 8 readers and
+// 4 reconciler requests at once, for 74, 160 and 1,015 posts (4, 9 and 80 parts, up to 259, 560 and
+// 3,553 findings, one free text column). The estimate's upper ends are about $0.20, $0.36 and $2.07.
+// - A reader that never gives a usable answer: at most 10 parts are begun (readers/read.ts), each at
+//   most 23 requests and about $0.30: 92, 207 and 230 requests, $1.20, $2.70 and $3. No answer is asked.
+// - A reconciler that never gives one: at most 6 runs are begun (reconciler/reconcile.ts), each at most
+//   7 requests, and 3 for the writing: 45 requests and about $2.70, at every size.
+// - The most there is, were one answer usable and every other cut off, which none of these stops:
+//   reading 92, 207 and 1,840 requests ($1.20, $2.70, $24); the answer, with 4 rounds of comparing,
+//   129, 255 and 1,515 requests (about $7, $15 and $86).
+// A request that got no answer in time may be sent once more (readers only), at a cost nobody knows.
 
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
