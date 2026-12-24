@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commentsApp } from './helpers/commentsApp.js';
 import { answerPlaces, seedSelection } from './helpers/commentedSelection.js';
@@ -37,7 +39,7 @@ const models = vi.hoisted(() => ({
 const reading = (posts: SentPost[]) => ({
   findings: posts.flatMap((p) => [
     ...(p.read_before ? [] : [{ post: p.post, quote: p.text, translation: 'P', values: {} }]),
-    ...(p.comments ?? []).filter((c) => !c.context).map((c) => ({ post: p.post, comment: c.comment, quote: c.text, translation: 'C', values: {} })),
+    ...(p.comments ?? []).filter((c) => !c.context).map((c) => ({ post: p.post, comment: c.comment, quote: c.text, translation: `Said: ${c.text}`, values: { echo: c.text } })),
   ]),
 });
 
@@ -229,5 +231,71 @@ describe('a question that reads comments', () => {
     const { status, body } = await t.json('POST', `/api/selections/${one.selectionId}/analyses`, { question: 'q', comments: { set: two.setId } });
     expect(status).toBe(400);
     expect(body.error).toContain('comment set');
+  });
+});
+
+const remove = async (url: string) => {
+  const { body } = await t.json('GET', `${url}/deletion`);
+  return { list: body.list, inUse: body.inUse, res: await t.json('DELETE', url, { token: body.token }) };
+};
+/** Whether the database, with its log, holds these letters anywhere in its bytes. */
+const inFile = (word: string) =>
+  ['db.sqlite', 'db.sqlite-wal'].some((name) => {
+    const file = path.join(t.tmp, name);
+    return fs.existsSync(file) && fs.readFileSync(file).includes(word);
+  });
+
+/** One post whose comment holds a word that stands nowhere else, asked, tried and written again. */
+async function quoted(word: string) {
+  const n = ++next;
+  const made = await seedSelection(t.fake, [
+    { username: `ibis${n}`, tgId: `${900 + n}`, posts: [{ msgId: 1, comments: 2, thread: { comments: [{ text: `The ${word} stays.` }, { text: 'Fine.' }] }, text: 'Post 1 says the pier is closed.' }] },
+  ]);
+  const { setId } = await t.fetchComments(made.selectionId);
+  const question = { question: 'What about the pier?', columns: [{ name: 'echo', type: 'text', description: 'e' }], comments: { set: setId } };
+  const { id } = await ask(made.selectionId, question);
+  const tried = await t.json('POST', `/api/selections/${made.selectionId}/trials`, { ...question, draw: 1 });
+  await t.ended(tried.body.runId);
+  const again = await t.json('POST', `/api/analyses/${id}/rewrite`);
+  await t.ended(again.body.runId);
+  return { ...made, setId, id, copy: again.body.analysisId as string };
+}
+
+describe('deleting what comments were quoted from', () => {
+  it('keeps the analyses and their quotes when the set goes, says so before, and refuses what no longer works', async () => {
+    const one = await quoted('quokkaberth');
+    const { list, res } = await remove(`/api/comments/${one.setId}`);
+    expect(list.quotedBy.map((a: { id: string }) => a.id)).toEqual([one.id, one.copy]);
+    expect(list.trials).toBe(1);
+    expect(res.status).toBe(200);
+    const found = (await findingsOf(one.id)).filter((f) => f.comment);
+    expect(found.map((f) => f.quote)).toContain('The quokkaberth stays.');
+    expect(found.every((f) => f.date === null && f.comment!.by === null && f.url!.includes('?comment='))).toBe(true);
+    expect((await view(one.id)).comments).toMatchObject({ deleted: true, read: 2 });
+    for (const route of ['rewrite', 'missing-parts']) {
+      const refused = await t.json('POST', `/api/analyses/${one.id}/${route}`);
+      expect(refused.status, route).toBeGreaterThanOrEqual(400);
+    }
+    expect((await t.json('POST', `/api/analyses/${one.id}/rewrite`)).body.error).toContain('deleted');
+  });
+
+  it.each(['analyses', 'selection', 'collection'])('takes the quotes out of the file with the %s', async (kind) => {
+    const word = `wombatjetty${kind}`;
+    const one = await quoted(word);
+    // Without the set, the word stands only in what the analyses and the trial hold.
+    if (kind === 'analyses') await remove(`/api/comments/${one.setId}`);
+    expect(inFile(word)).toBe(true);
+    if (kind === 'analyses') {
+      for (const id of [one.id, one.copy]) expect((await remove(`/api/analyses/${id}`)).res.status).toBe(200);
+    } else {
+      expect((await remove(`/api/${kind}s/${kind === 'selection' ? one.selectionId : one.collectionId}`)).res.status).toBe(200);
+    }
+    expect(inFile(word)).toBe(false);
+  });
+
+  it('takes the trials that read the set with an analysis that quotes from it', async () => {
+    const one = await quoted('numbatquay');
+    const { list } = await remove(`/api/analyses/${one.id}`);
+    expect(list.trials).toBe(1);
   });
 });
