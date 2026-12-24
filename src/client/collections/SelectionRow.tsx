@@ -5,6 +5,7 @@ import { BookOpen } from 'lucide-react';
 import { Pill, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { AskAgain } from '../selection/AskAgain';
 import { PART_STATE_WORDS, selectionName } from '../names';
+import { quietGap } from '../warnings/ofSelection';
 import type { DigestRef, SelectionSummary } from '../../shared/collections';
 
 export function digestCost(d: DigestRef): string {
@@ -48,7 +49,7 @@ export function SelectionRow({
             {selectionName(selection)}
           </span>
           {incompleteCollection ? <Pill tone="warn">from an incomplete collection</Pill> : null}
-          {selection.status !== 'finished' ? <Pill tone="warn">{PART_STATE_WORDS[selection.status]}</Pill> : null}
+          {selection.status !== 'finished' && !quietGap(selection) ? <Pill tone="warn">{PART_STATE_WORDS[selection.status]}</Pill> : null}
         </span>
         <span className="block text-[12.5px] text-muted">
           kept {formatNumber(kept)} of {formatNumber(read)} posts

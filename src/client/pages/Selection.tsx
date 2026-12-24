@@ -2,8 +2,10 @@
 
 import React, { useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
-import { Callout, Card, CardHeader, Pill, Spinner, formatNumber, formatUsd } from '../ui';
-import { PART_STATE_WORDS, collectionName, selectionName } from '../names';
+import { Callout, Card, CardHeader, Spinner, formatNumber, formatUsd } from '../ui';
+import { collectionName, selectionName } from '../names';
+import { Warnings } from '../warnings/Warnings';
+import { QuietGap, SelectionBadge, quietGap, selectionWarnings } from '../warnings/ofSelection';
 import { Rename } from '../Rename';
 import { DeleteButton } from '../deletion/DeleteButton';
 import { navigate } from '../App';
@@ -44,6 +46,8 @@ export function SelectionView({
   onRename?: (name: string) => Promise<void>;
 }) {
   const madeFrom = valueOf(s.snapshot?.startedFrom);
+  const made = s.status !== 'being_made';
+  const newFirst = s.digests.length > 0;
   return (
     <div className="space-y-5">
       <header>
@@ -51,93 +55,55 @@ export function SelectionView({
           <a className="hover:text-accent" href={`#/project/${s.projectId}`}>
             {s.projectName || 'project'}
           </a>{' '}
+          ·{' '}
+          <a className="hover:text-accent" href={`#/collection/${s.collection.id}`}>
+            collection
+          </a>{' '}
           · selection
         </p>
         <div className="mt-0.5 flex flex-wrap items-center gap-2.5 text-[22px] font-semibold tracking-tight text-ink">
           <Rename what="selection" name={selectionName(s)} given={s.name ?? ''} onSave={onRename} />
-          <Pill tone={s.status === 'finished' ? 'ok' : 'warn'}>{PART_STATE_WORDS[s.status]}</Pill>
+          <SelectionBadge selection={s} />
         </div>
-        <p className="mt-1 max-w-2xl text-[13px] text-muted">
-          A selection is one filtering of a collection: the posts that met its criteria. It filters{' '}
-          <a className="text-accent underline" href={`#/collection/${s.collection.id}`}>
-            {s.collection.name ? (
-              <>
-                the collection “<bdi>{s.collection.name}</bdi>”
-              </>
-            ) : (
-              <>the collection of {collectionName(s.collection)}</>
-            )}
-          </a>
-          .
-          {s.madeFromDeleted ? (
-            <> It was made from a selection that was deleted.</>
-          ) : madeFrom ? (
-            <>
-              {' '}
-              It was made from{' '}
-              <a className="text-accent underline" href={`#/selection/${madeFrom}`}>
-                another selection
+        {made ? (
+          <div className="mt-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+            <div>
+              <a
+                href={`#/selection/${s.id}/new`}
+                className={
+                  newFirst
+                    ? 'inline-flex rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white hover:bg-[#9d3923]'
+                    : 'inline-flex rounded-md border border-rule bg-card px-3.5 py-2 text-sm font-medium text-ink hover:bg-[#f3f0e9]'
+                }
+              >
+                New selection
               </a>
-              .{' '}
-              <a className="text-accent underline" href={`#/compare/${madeFrom}/${s.id}`}>
-                Compare the two
-              </a>
-              .
-            </>
-          ) : null}
-          {s.runId ? (
-            <>
-              {' '}
-              <a className="text-accent underline" href={`#/run/${s.runId}`}>
-                See the run that made it
-              </a>
-              .
-            </>
-          ) : null}{' '}
-          {s.costUsd === null ? 'Its cost is unknown.' : `Jev cost ${formatUsd(s.costUsd)}.`}
-        </p>
-        {s.status === 'being_made' ? null : (
-          <div className="mt-3">
-            <a
-              href={`#/selection/${s.id}/new`}
-              className="inline-flex rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white hover:bg-[#9d3923]"
-            >
-              New selection
-            </a>
-            <p className="mt-1 text-[12.5px] text-muted">Change the thresholds and see at once what would be kept, for free. Change the criteria or the model and see the cost before it starts.</p>
+              <p className="mt-1 text-[12.5px] text-muted">Other thresholds are free; other criteria show their cost first.</p>
+            </div>
+            <WriteDigest selection={s} primary={!newFirst} />
           </div>
-        )}
-        {s.status === 'being_made' ? null : (
-          <div className="mt-4">
-            <WriteDigest selection={s} />
-          </div>
-        )}
-        <div className="mt-3">
-          <DeleteButton kind="selection" id={s.id} onDeleted={() => navigate(`collection/${s.collection.id}`)} />
-        </div>
+        ) : null}
       </header>
 
-      {s.status === 'incomplete' ? (
-        <Callout tone="warn" title="This selection is incomplete">
-          Not every post was judged: the filtering ended early, or a request to Jev failed. Those posts are counted as without an answer, not as dropped.
-        </Callout>
-      ) : s.status === 'being_made' ? (
+      {!made ? (
         <Callout tone="accent" title="This selection is still being made">
           The numbers are those of the moment you opened this page. A post that waits for its turn counts as without an answer until it is judged.
         </Callout>
       ) : null}
+      <Warnings warnings={selectionWarnings(s, s.collection.status)} selectionId={s.id} projectId={s.projectId} />
+      {quietGap(s) ? <QuietGap selectionId={s.id} /> : null}
       {jevWasOff(s.snapshot) ? (
         <Callout tone="warn" title="Jev was off">
           Every post that passed the prefilter was kept without being judged, so its scores of 1.00 say nothing.
         </Callout>
       ) : null}
-      {s.collection.status === 'incomplete' ? (
-        <Callout tone="warn" title="Its collection is incomplete">
-          The walk ended early, so there may be posts it never read.
-        </Callout>
-      ) : null}
 
-      <StageCountsCard stages={s.stages} beingMade={s.status === 'being_made'} selectionId={s.id} />
+      <StageCountsCard stages={s.stages} />
+      <PostList
+        scope={{ selectionId: s.id }}
+        title="Posts and verdicts"
+        subtitle="A filter can miss relevant posts: read what was dropped to see whether this one does. The two numbers after “jev” are relevance and signal (how much substance a post has), each from 0 to 1."
+      />
       {s.digests.length > 0 ? (
         <Card>
           <CardHeader title={`Digests (${formatNumber(s.digests.length)})`} subtitle="Documents written from this selection." />
@@ -149,11 +115,51 @@ export function SelectionView({
         </Card>
       ) : null}
       <SelectionFacts snapshot={s.snapshot} />
-      <PostList
-        scope={{ selectionId: s.id }}
-        title="Posts and verdicts"
-        subtitle="A filter can miss relevant posts: read what was dropped to see whether this one does. The two numbers after “jev” are relevance and signal (how much substance a post has), each from 0 to 1."
-      />
+      <Card>
+        <CardHeader title="About this selection" />
+        <div className="space-y-3 px-5 py-4">
+          <p className="text-[13px] text-muted">
+            A selection is one filtering of a collection: the posts that met its criteria. It filters{' '}
+            <a className="text-accent underline" href={`#/collection/${s.collection.id}`}>
+              {s.collection.name ? (
+                <>
+                  the collection “<bdi>{s.collection.name}</bdi>”
+                </>
+              ) : (
+                <>the collection of {collectionName(s.collection)}</>
+              )}
+            </a>
+            .
+            {s.madeFromDeleted ? (
+              <> It was made from a selection that was deleted.</>
+            ) : madeFrom ? (
+              <>
+                {' '}
+                It was made from{' '}
+                <a className="text-accent underline" href={`#/selection/${madeFrom}`}>
+                  another selection
+                </a>
+                .{' '}
+                <a className="text-accent underline" href={`#/compare/${madeFrom}/${s.id}`}>
+                  Compare the two
+                </a>
+                .
+              </>
+            ) : null}
+            {s.runId ? (
+              <>
+                {' '}
+                <a className="text-accent underline" href={`#/run/${s.runId}`}>
+                  See the run that made it
+                </a>
+                .
+              </>
+            ) : null}{' '}
+            {s.costUsd === null ? 'Its cost is unknown.' : `Jev cost ${formatUsd(s.costUsd)}.`}
+          </p>
+          <DeleteButton kind="selection" id={s.id} onDeleted={() => navigate(`collection/${s.collection.id}`)} />
+        </div>
+      </Card>
     </div>
   );
 }

@@ -131,15 +131,15 @@ describe('the page of a selection', () => {
       />,
     );
 
-  it('warns about posts without an answer once it is made', () => {
-    expect(page({})).toContain('4 post(s) have no answer');
+  it('counts the posts without an answer once it is made', () => {
+    expect(page({ status: 'incomplete', brokeOff: false })).toContain('4 without an answer');
     expect(page({})).not.toContain('being made');
   });
 
   it('says while it is being made that such posts may still be waiting', () => {
     const html = page({ status: 'being_made' });
     expect(html).toContain('This selection is still being made');
-    expect(html).not.toContain('have no answer');
+    expect(html).not.toContain('to get answers for them');
   });
 
   it('says when Jev was off, since nothing was judged then', () => {

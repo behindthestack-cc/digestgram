@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Ban, BookOpen, Filter, GitBranch, ListTree, ScrollText } from 'lucide-react';
+import { Ban, BookOpen, GitBranch, ListTree, ScrollText } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../App';
-import { JevPill } from '../JevPill';
 import { WalkCountsNote } from '../WalkCountsNote';
 import {
   Button,
@@ -10,7 +9,6 @@ import {
   Card,
   CardHeader,
   Pill,
-  Select,
   Spinner,
   cx,
   formatDateTime,
@@ -18,41 +16,17 @@ import {
   formatNumber,
   formatUsd,
 } from '../ui';
-import { reasonWords } from '../../shared/reasons';
-import { COUNTS_NOTE } from '../PostCounts';
 import type { ChannelRecord, PostRecord, RunEvent, RunPhase, RunSummary } from '../../shared/types';
 import { RunStatus } from './Project';
 import { RunLog } from '../runs/RunLog';
+import { PhaseStrip } from '../runs/PhaseStrip';
+import { RunPosts } from '../runs/RunPosts';
+import { AfterRun, useMadeSelection } from '../runs/AfterRun';
 import { RunResults } from '../runs/RunResults';
 import { withEvent } from '../runs/runEvents';
 import { SelectionRunPage } from '../runs/SelectionRun';
 import { DigestRun } from '../runs/DigestRun';
-import { PostRow } from '../posts/PostRow';
 import { countWords } from '../../shared/words';
-
-const PHASES: { id: RunPhase; label: string }[] = [
-  { id: 'resolve_seeds', label: 'Seeds' },
-  { id: 'crawl', label: 'Walk' },
-  { id: 'jev', label: 'Jev' },
-  { id: 'llm_filter', label: 'Filter' },
-  { id: 'write', label: 'Write' },
-  { id: 'proofread', label: 'Proofread' },
-  { id: 'render', label: 'Render' },
-];
-
-const PHASE_ORDER: Record<string, number> = {
-  queued: -1,
-  resolve_seeds: 0,
-  crawl: 1,
-  jev: 2,
-  llm_filter: 3,
-  write: 4,
-  proofread: 5,
-  render: 6,
-  done: 7,
-  failed: 7,
-  cancelled: 7,
-};
 
 export function RunPage({ id }: { id: string }) {
   const { status } = useApp();
@@ -101,6 +75,8 @@ export function RunPage({ id }: { id: string }) {
     const timer = setInterval(() => void fetchRun(), 2000);
     return () => clearInterval(timer);
   }, [run, fetchRun]);
+
+  const made = useMadeSelection(run && run.kind === 'walk' ? run.selectionId : null, run?.status === 'running');
 
   // posts tab
   useEffect(() => {
@@ -164,9 +140,7 @@ export function RunPage({ id }: { id: string }) {
   const f = run.stats.funnel;
   const collectionDeleted = Boolean(run.deleted?.includes('collection'));
   const selectionDeleted = Boolean(run.deleted?.includes('selection'));
-  const currentIndex = PHASE_ORDER[run.phase] ?? -1;
   const maxPosts = Math.max(1, f.postsFetched);
-  const proofreadSkipped = events.some((e) => e.type === 'phase' && e.data?.phase === 'proofread' && e.data?.skipped === true);
 
   return (
     <div className="space-y-5">
@@ -206,31 +180,8 @@ export function RunPage({ id }: { id: string }) {
       {error ? <Callout tone="bad">{error}</Callout> : null}
       {run.error ? <Callout tone="bad">{run.error}</Callout> : null}
 
-      {/* phases */}
-      <Card>
-        <div className="flex flex-wrap items-center gap-2 px-5 py-4">
-          {PHASES.map((p, i) => {
-            const state = i < currentIndex ? 'done' : i === currentIndex && run.status === 'running' ? 'active' : i <= currentIndex ? 'done' : 'todo';
-            return (
-              <React.Fragment key={p.id}>
-                <span
-                  className={cx(
-                    'flex items-center gap-2 rounded-full px-3 py-1 text-[12.5px]',
-                    state === 'active' && 'bg-accent-soft font-medium text-accent',
-                    state === 'done' && 'bg-ok-soft text-ok',
-                    state === 'todo' && 'bg-[#f3f0e9] text-muted',
-                  )}
-                >
-                  {state === 'active' ? <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-accent" /> : null}
-                  {p.label}
-                  {p.id === 'proofread' && proofreadSkipped ? ' (skipped)' : ''}
-                </span>
-                {i < PHASES.length - 1 ? <ArrowRight className="h-3.5 w-3.5 text-rule" /> : null}
-              </React.Fragment>
-            );
-          })}
-        </div>
-      </Card>
+      <PhaseStrip status={run.status} phase={run.phase} events={events} />
+      {made ? <AfterRun selection={made} /> : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -304,10 +255,10 @@ export function RunPage({ id }: { id: string }) {
                     <div key={c.tgId} className="flex items-start justify-between gap-4 px-5 py-3">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[14px] font-medium text-ink">{c.title}</span>
+                          <span className="max-w-full min-w-0 text-[14px] font-medium break-words text-ink" dir="auto">{c.title}</span>
                           {c.username ? (
                             <a
-                              className="font-mono text-[12px] text-muted hover:text-accent"
+                              className="font-mono text-[12px] break-all text-muted hover:text-accent"
                               href={`https://t.me/${c.username}`}
                               target="_blank"
                               rel="noreferrer"
@@ -360,58 +311,7 @@ export function RunPage({ id }: { id: string }) {
           )}
         </Callout>
       ) : tab === 'posts' ? (
-        <Card>
-          <CardHeader
-            title="Posts"
-            subtitle="Inspect what each stage decided."
-            action={
-              <div className="flex items-center gap-2">
-                <Filter className="h-3.5 w-3.5 text-muted" />
-                <Select value={stage} onChange={(e) => setStage(e.target.value as typeof stage)} className="w-56">
-                  <option value="all">all posts</option>
-                  <option value="prefilter">survived the prefilter</option>
-                  <option value="jev">kept by Jev</option>
-                  <option value="llm">kept by the filter model</option>
-                </Select>
-              </div>
-            }
-          />
-          {posts?.length ? <p className="border-b border-rule px-5 py-2 text-[12px] text-muted">{COUNTS_NOTE}</p> : null}
-          {posts === null ? (
-            <div className="p-8">
-              <Spinner />
-            </div>
-          ) : posts.length === 0 ? (
-            <p className="px-5 py-8 text-center text-[13px] text-muted">No posts at this stage.</p>
-          ) : (
-            <div className="divide-y divide-rule">
-              {posts.slice(0, 200).map((p) => (
-                <PostRow
-                  key={`${p.channelTgId}:${p.msgId}`}
-                  post={{ ...p, channelTitle: p.channelTitle ?? p.channelTgId }}
-                  pills={
-                    <>
-                      {p.prefilter === 'drop' ? <Pill tone="bad" wrap>prefilter: {reasonWords(p.prefilterReason ?? '')}</Pill> : null}
-                      {p.jev ? <JevPill verdict={p.jev} /> : null}
-                      {p.llm ? (
-                        <Pill tone={p.llm.keep ? 'accent' : 'neutral'} wrap>
-                          llm {p.llm.keep ? 'keep' : 'drop'} · {p.llm.importance}/5
-                          {p.llm.topic ? ` · ${p.llm.topic}` : ''}
-                        </Pill>
-                      ) : null}
-                    </>
-                  }
-                >
-                  {p.llm?.gist ? (
-                    <p className="mt-1.5 text-[13px] text-accent" dir="auto">
-                      gist: {p.llm.gist}
-                    </p>
-                  ) : null}
-                </PostRow>
-              ))}
-            </div>
-          )}
-        </Card>
+        <RunPosts posts={posts} stage={stage} onStage={setStage} selectionId={run.selectionId} />
       ) : null}
 
       {tab === 'log' ? <RunLog events={events} /> : null}

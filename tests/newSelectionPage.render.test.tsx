@@ -196,8 +196,10 @@ describe('the page of a job that makes a selection', () => {
   });
 
   it('counts the posts without an answer apart from the kept ones, and offers to ask again', () => {
-    const html = renderToStaticMarkup(<SelectionRun run={run('done')} events={[]} onCancel={() => {}} cancelling={false} madeFrom={null} withoutAnswer={1} />);
-    expect(html).toContain('1 post is without an answer');
+    const made = { id: 'sel_2', projectId: 'prj_1', status: 'incomplete', brokeOff: false, snapshot: null, collection: { status: 'finished' },
+      stages: { read: 120, droppedByPrefilter: 30, withoutAnswer: 1, droppedByJev: 47, kept: 42 } } as unknown as SelectionDetail;
+    const html = renderToStaticMarkup(<SelectionRun run={run('done')} events={[]} onCancel={() => {}} cancelling={false} madeFrom={null} selection={made} />);
+    expect(html).toContain('to get answers for them');
     expect(html).toContain('href="#/selection/sel_2/new/ask-again"');
     expect(render('done')).not.toContain('ask-again');
   });
