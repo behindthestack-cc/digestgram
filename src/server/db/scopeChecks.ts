@@ -98,11 +98,6 @@ export function checkRecord(id: Id): CheckRecord | null {
   return row ? record(row) : null;
 }
 
-export function checkOfRun(runId: Id): Id | null {
-  const row = getDb().prepare('SELECT id FROM scope_checks WHERE run_id = ?').get(runId) as Row | undefined;
-  return (row?.id as string | undefined) ?? null;
-}
-
 /** The checks of a selection, the newest first; only those of one pair when its key is given. */
 export function checksOf(selectionId: Id, pairKey?: string): CheckRecord[] {
   const rows = getDb()
@@ -149,7 +144,7 @@ export function createCheckRun(job: {
     d.prepare(
       `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind)
        VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'scope_check')`,
-    ).run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, job.selectionId);
+    ).run(runId, job.projectId, JSON.stringify({ ...job.stats, scopeCheckId: checkId }), ts, ts, job.collectionId, job.selectionId);
     d.prepare(
       `INSERT INTO scope_checks (id, selection_id, run_id, status, question, columns_json, made_question, post_question,
          pair_key, seed, selected_size, left_out_size, smaller, model, wording, limits_json, groups_json, created_at)

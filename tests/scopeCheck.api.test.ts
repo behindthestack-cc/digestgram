@@ -133,6 +133,7 @@ describe('a scope check', () => {
     expect(run).toMatchObject({ status: 'done', kind: 'scope_check', selectionId });
     expect(run.stats.cost.totalUsd).toBeGreaterThan(0);
     expect(run.stats.cost.jevCalls).toBe(asks.length);
+    expect(run.stats.scopeCheckId).toBe(check.id);
     expect(check).toMatchObject({
       status: 'done',
       error: null,

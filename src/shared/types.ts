@@ -346,6 +346,8 @@ export interface WalkTopicStats {
 }
 
 export interface RunStats {
+  /** The scope check that a run of that kind made. */
+  scopeCheckId?: Id;
   funnel: RunFunnel;
   cost: RunCost;
   depthReached: number;

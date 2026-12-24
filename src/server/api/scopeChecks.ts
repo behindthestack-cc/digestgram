@@ -2,7 +2,7 @@
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { getConfig } from '../config.js';
-import { askedPosts, checkOfRun, checkRecord } from '../db/scopeChecks.js';
+import { askedPosts, checkRecord } from '../db/scopeChecks.js';
 import { jevPrice } from '../selections/estimate.js';
 import { costOfLarger, estimateScopeCheck, findCheck, startScopeCheck, type Refusal } from '../scopeCheck/job.js';
 import { countsOf, scopeView } from '../scopeCheck/view.js';
@@ -50,13 +50,6 @@ export function registerScopeChecks(app: FastifyInstance): void {
     if (!found.ok) return refused(reply, found);
     const view = found.check && scopeView(found.check.id);
     return reply.send({ check: view ? await withLarger(view) : null, matches: found.matches });
-  });
-
-  app.get('/api/runs/:id/scope-check', async (req, reply) => {
-    const id = checkOfRun((req.params as { id: Id }).id);
-    const view = id ? scopeView(id) : null;
-    if (!view) return fail(reply, 'This check isn’t kept any more.', 404);
-    return reply.send({ check: await withLarger(view) });
   });
 
   app.get('/api/scope-checks/:id', async (req, reply) => {

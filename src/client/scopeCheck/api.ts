@@ -18,7 +18,6 @@ export const scopeApi = {
   estimate: (selectionId: string, body: CheckBody) => post<{ estimate: ScopeEstimate }>(`/api/selections/${selectionId}/scope-checks/estimate`, body),
   find: (selectionId: string, body: CheckBody) =>
     post<{ check: ScopeCheckView | null; matches: boolean }>(`/api/selections/${selectionId}/scope-checks/find`, body),
-  byRun: (runId: string) => request<{ check: ScopeCheckView }>(`/api/runs/${runId}/scope-check`),
   check: (id: string) => request<{ check: ScopeCheckView }>(`/api/scope-checks/${id}`),
   posts: (id: string, filter: { group?: ScopeGroup; match?: 'yes' | 'no' | 'none'; page: number }) => {
     const query = new URLSearchParams({ page: String(filter.page), ...(filter.group ? { group: filter.group } : {}), ...(filter.match ? { match: filter.match } : {}) });
