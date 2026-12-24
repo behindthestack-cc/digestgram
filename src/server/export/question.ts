@@ -22,6 +22,7 @@ import {
   missingAnswerReason,
   promptDetails,
   restsOnSentence,
+  uncomparedSentence,
   unreadOf,
   UNREAD_CONSEQUENCE,
   unverifiedSentence,
@@ -105,6 +106,8 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
   };
   const restsOn = restsOnSentence(answer);
   if (restsOn) blocks.push({ p: restsOn, quiet: true });
+  const uncompared = uncomparedSentence(answer);
+  if (uncompared) blocks.push({ p: uncompared, quiet: true });
   for (const section of answer.sections) {
     if (section.title) blocks.push({ h: 2, text: section.title });
     for (const s of section.statements) blocks.push({ p: statement(s.text, s.findings, markOf(s)) });

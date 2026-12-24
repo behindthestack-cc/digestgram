@@ -344,9 +344,9 @@ interface ReadSelection {
 }
 
 /** Why posts weren't read by a reader: the parts that failed and the posts the answers left out. */
-function whyUnread(parts: number, failures: string[], leftOut: number): string {
+function whyUnread(parts: number, failures: string[], leftOut: number, gaveUp?: string): string {
   return [
-    ...(failures.length ? [`${failures.length} of ${countWords(parts, 'part', 'parts')} failed (${failures[0]!.replace(/\.$/, '')})`] : []),
+    ...(failures.length ? [`${failures.length} of ${countWords(parts, 'part', 'parts')} failed (${(gaveUp ?? failures[0]!).replace(/\.$/, '')})`] : []),
     // A reason alone speaks of all the unread posts; after a failed part it counts its own.
     ...(leftOut > 0 ? [failures.length ? `the answers left out ${leftOut} more` : `the answers left ${leftOut === 1 ? 'it' : 'them'} out`] : []),
   ].join('; ');
@@ -383,7 +383,7 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled }: Rea
   ledger.event('llm', 'info', `Reading ${countWords(survivors.length, 'post', 'posts')} in ${countWords(parts.length, 'part', 'parts')} with ${task.model}`);
   ledger.checkpoint();
 
-  const { stopped } = await readParts(parts, task, readersAtOnce(shape.cfg.llm.maxConcurrency), {
+  const { stopped, gaveUp } = await readParts(parts, task, readersAtOnce(shape.cfg.llm.maxConcurrency), {
     waiting: () => ledger.event('llm', 'warn', TOO_MANY_REQUESTS),
     cancelled: () => cancelled?.() ?? false,
     charge: (usage) => ledger.chargeChat(1, usage),
@@ -424,11 +424,13 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled }: Rea
   if (cancelled?.()) return null;
   // A refused key or no credit would fail the writer too: the job ends here, with that reason.
   if (stopped !== null) throw new Error(`Reading stopped: ${stopped}`);
+  if (gaveUp) ledger.event('llm', 'warn', gaveUp);
 
   const read = survivors.map((p) => ({ ...p, llm: verdicts.get(p.id!) ?? null }));
   const unread = survivors.length - ledger.stats.reading!.postsRead;
   if (unread > 0) {
-    const why = whyUnread(parts.length, failures, leftOut);
+    // Where the reading was given up, its reason says more than that of the first part that failed.
+    const why = whyUnread(parts.length, failures, leftOut, gaveUp);
     const inFull = () => selectWriterPosts({ posts: read, channels: [], maxInputChars: shape.writerMaxInputChars }).full.length;
     if (unread === survivors.length && inFull() < survivors.length) {
       throw new Error(

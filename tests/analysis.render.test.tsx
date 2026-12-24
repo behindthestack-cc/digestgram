@@ -80,6 +80,13 @@ describe('the page of a question', () => {
     for (const from of [2, undefined]) expect(html(analysis({ answer: written(from) }), [finding()])).not.toContain('rests on');
   });
 
+  it('says once that not all findings could be compared, only where that is so', () => {
+    const said = 'Not all findings could be compared with each other, so the same statement or name may stand here twice.';
+    const written = (uncompared?: true) => ({ sections: [], groups: [], names: [], model: 'test/reconciler', writtenAt: '2026-01-02T10:05:00.000Z', costUsd: 0.01, uncompared });
+    expect(count(html(analysis({ answer: written(true) }), [finding()]), said)).toBe(1);
+    expect(html(analysis({ answer: written() }), [finding()])).not.toContain('could be compared');
+  });
+
   it('says that every post was read, and marks an unverified finding with one explanation', () => {
     const page = html(analysis(), [finding(), finding({ id: 2, verified: false, reason: 'not_in_post', values: [{ value: 'unclear', said: 'maybe' }] })]);
     expect(page).toContain('All 40 posts the selection kept were read. 2 of them gave findings (2 findings).');

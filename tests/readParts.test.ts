@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/server/llm.js', async (actual) => ({ ...(await actual<typeof import('../src/server/llm.js')>()), chat: vi.fn() }));
 
-import { chat } from '../src/server/llm.js';
+import { chat, LlmError } from '../src/server/llm.js';
 import { readParts, type PartResult, type ReadHooks, type ReaderTask } from '../src/server/readers/read.js';
 import type { ReaderPost } from '../src/server/readers/split.js';
 
@@ -128,5 +128,77 @@ describe('a part whose answer is cut off', () => {
       },
     });
     expect(asked).toHaveLength(1);
+  });
+});
+
+// A model that thinks to the limit every time would cost the bound of every part, one after another:
+// about 24 USD for 1,015 posts against an estimate of at most 2.06 (#130).
+describe('a reading that never fits', () => {
+  const partsOf = (count: number, posts: number) =>
+    Array.from({ length: count }, (_, p): ReaderPost[] =>
+      Array.from({ length: posts }, (_, i) => ({ postId: p * 1000 + i, channelTgId: 'c', msgId: p * 1000 + i, channel: 'C', date: 0, text: `part${p} post ${i}` })),
+    );
+  const room: ReaderTask<string> = { ...task, maxTokens: () => 16_000 };
+  const usage = { inputTokens: 1, outputTokens: 1, costUsd: 0.1 };
+  const cut = (maxTokens?: number) => ({ text: '{"findings":[', model: 'm', usage, cutOff: { maxTokens: maxTokens ?? null } });
+  let sent: { part: string; maxTokens: number }[] = [];
+  const answering = (answer: (o: { user: string; maxTokens?: number }) => Promise<unknown> | unknown) => {
+    sent = [];
+    vi.mocked(chat).mockImplementation(async (o) => {
+      sent.push({ part: o.user.split(' ')[0]!, maxTokens: o.maxTokens! });
+      await new Promise((r) => setTimeout(r, 1));
+      return (await answer(o)) as Awaited<ReturnType<typeof chat>>;
+    });
+  };
+  const read = async (all: ReaderPost[][], concurrency = 8) => {
+    const results: PartResult<string>[] = [];
+    const outcome = await readParts(all, room, concurrency, hooks({ done: (r) => void results.push(r) }));
+    return { ...outcome, results };
+  };
+
+  it.each([
+    [100, 15, 0],
+    // Parts of few posts go down to single posts, which are asked once more with double the room.
+    [8, 15, 8],
+  ])('stops after three parts, %i posts each, so that 80 parts cost at most ten parts’ worth', async (posts, usual, double) => {
+    answering((o) => cut(o.maxTokens));
+    const { stopped, gaveUp, results } = await read(partsOf(80, posts));
+    expect(stopped).toBeNull();
+    expect(gaveUp).toMatch(/every answer of m was cut off or empty/i);
+    // Three have ended when it stops; the eight that are asked at once are the most that were begun beside two of them.
+    expect(new Set(sent.map((s) => s.part)).size).toBeLessThanOrEqual(10);
+    expect(sent.filter((s) => s.maxTokens === 16_000).length).toBeLessThanOrEqual(10 * usual);
+    expect(sent.filter((s) => s.maxTokens === 32_000).length).toBeLessThanOrEqual(10 * double);
+    expect(sent.reduce((n, s) => n + s.maxTokens, 0)).toBeLessThanOrEqual(10 * (15 * 16_000 + 8 * 32_000));
+    expect(results).toHaveLength(80);
+    expect(results.every((r) => r.state === 'failed')).toBe(true);
+    expect(results.filter((r) => r.error === gaveUp).length).toBeGreaterThanOrEqual(70);
+  });
+
+  it('stops also where the answers come empty and the gateway gives up', async () => {
+    answering(() => {
+      throw new LlmError('Model m returned an empty response.', undefined, undefined, undefined, true);
+    });
+    const { gaveUp, results } = await read(partsOf(40, 2), 1);
+    expect(gaveUp).toMatch(/cut off or empty/);
+    expect(sent).toHaveLength(3);
+    expect(results.map((r) => r.state)).toEqual(Array(40).fill('failed'));
+  });
+
+  it('goes on as before once any answer anywhere was usable', async () => {
+    answering((o) => (o.user.startsWith('part0 ') ? { text: '{}', model: 'm', usage } : cut(o.maxTokens)));
+    const { stopped, gaveUp, results } = await read(partsOf(20, 1), 1);
+    expect([stopped, gaveUp]).toEqual([null, undefined]);
+    expect(results.filter((r) => r.state === 'failed')).toHaveLength(19);
+  });
+
+  it('is not said of parts that failed for another reason', async () => {
+    answering(() => {
+      throw new LlmError('The model didn’t answer.', 500);
+    });
+    const { gaveUp, results } = await read(partsOf(10, 2), 1);
+    expect(gaveUp).toBeUndefined();
+    expect(results).toHaveLength(10);
+    expect(sent).toHaveLength(10);
   });
 });

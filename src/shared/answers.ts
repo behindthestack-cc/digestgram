@@ -43,6 +43,8 @@ export interface Answer {
   sections: AnswerSection[];
   groups: FindingGroup[];
   names: UnifiedName[];
+  /** Set where a request that groups, names or compares got no usable answer (#130). */
+  uncompared?: true;
 }
 
 /** An answer as an analysis stores it. */

@@ -48,6 +48,24 @@ export interface PartResult<Row> {
  */
 export const MOST_HALVINGS = 3;
 
+/**
+ * A reading that gets nowhere is given up: no further part is asked, and those that are left fail with
+ * the reason, so that a question stays incomplete, a digest goes on with their first words and they can
+ * be read later. Two things give up a reading: requests are refused as too many until one is given up,
+ * with no other answered meanwhile; or no request has given a usable answer once this many parts have
+ * ended with answers that were cut off or empty. The second is for a model that thinks to the limit every time costs the bound of
+ * each part, for nothing. Parts that are asked at the same time end their requests, so at most
+ * `concurrency + NEVER_FITS_PARTS - 1` parts are ever begun: with 8 at once, 10 parts of at most
+ * 496,000 output tokens each, about 3 USD with the shipped reader, however many parts there are (80
+ * parts would be about 24 USD). One usable answer anywhere and every part is asked.
+ */
+export const NEVER_FITS_PARTS = 3;
+
+/** The reason of the second: what happened and what to do. */
+export const neverFits = (model: string): string =>
+  `No more was asked, because every answer of ${model} was cut off or empty, so this would cost money and give nothing. ` +
+  'Ask again with another reader model, or with a lower effort for readers (Settings → Reasoning effort).';
+
 /** Posts `from` to `to` (excluded) of a part, as `readParts` was given it. */
 export interface Span {
   from: number;
@@ -115,6 +133,8 @@ interface Got<Row> {
   cutOff?: boolean;
   refused?: boolean;
   came?: Came;
+  /** The answer was cut off or had no text. */
+  useless?: boolean;
   /** The wait for an answer was ended: the posts were neither read nor refused. */
   givenUp?: boolean;
   /** The endpoint said to the last that it gets too many requests. */
@@ -142,7 +162,7 @@ async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: 
     if (res.ok) return { state: 'read', rows: res.data, error: null, stop: false };
     if (res.cutOff) {
       const came = { chars: res.text?.length ?? 0, begun: begunIn(res.text ?? '') };
-      return failed(tooLong(res.cutOff), { cutOff: true, came });
+      return failed(tooLong(res.cutOff), { cutOff: true, came, useless: true });
     }
     const why = res.kind === 'schema' ? res.issues.map((i) => i.message).join('; ') : res.message.replace(/\.$/, '');
     return failed(`The reader’s answer couldn’t be read, also after asking again: ${why}.`);
@@ -150,9 +170,16 @@ async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: 
     const paid = paidUsage(err);
     if (paid) hooks.charge(paid);
     if (err instanceof GivenUp) return { state: 'not_reached', rows: [], error: null, stop: false, givenUp: true };
-    const { cutOff, status } = err as Partial<LlmError>;
+    const { cutOff, status, empty } = err as Partial<LlmError>;
     const came = cutOff ? { chars: 0, begun: 0 } : undefined;
-    return failed(cutOff ? tooLong(cutOff) : errorMessage(err), { stop: stopsAll(status), cutOff: Boolean(cutOff), refused: refusesRequest(status), came, tooMany: status === 429 });
+    return failed(cutOff ? tooLong(cutOff) : errorMessage(err), {
+      stop: stopsAll(status),
+      cutOff: Boolean(cutOff),
+      refused: refusesRequest(status),
+      came,
+      useless: Boolean(cutOff) || empty,
+      tooMany: status === 429,
+    });
   }
 }
 
@@ -160,9 +187,8 @@ async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: 
  * Reads the parts, at most `concurrency` at once. A part whose answer is cut off is halved in the
  * same go, at most `MOST_HALVINGS` times. A cancel or a refused key stops the requests that haven't
  * started; `stopped` says why when it was the latter, and the parts that are left are reported as
- * not reached with that reason. Where the endpoint got too many requests until one was given up, and
- * answered no other meanwhile, no further part is asked: those that are left fail with that reason,
- * instead of each waiting as long. If `piece` or `done` throws, no further request is started either,
+ * not reached with that reason. A reading that gets nowhere (`NEVER_FITS_PARTS`) asks no further part,
+ * and `gaveUp` says why. If `piece` or `done` throws, no further request is started either,
  * and it is thrown on.
  */
 export async function readParts<Row>(
@@ -170,12 +196,16 @@ export async function readParts<Row>(
   task: ReaderTask<Row>,
   concurrency: number,
   hooks: ReadHooks<Row>,
-): Promise<{ stopped: string | null }> {
+): Promise<{ stopped: string | null; gaveUp?: string }> {
   let stopped: string | null = null;
+  let usable = false;
+  /** Parts that have ended with nothing but answers that were cut off or empty. */
+  let useless = 0;
   let broken = false;
   let answered = 0;
-  /** Why the parts that are left fail unasked: the endpoint gets too many requests and answers none. */
+  /** Why the reading was given up, and so why the parts that are left fail unasked. */
   let hopeless: string | null = null;
+  const giveUp = (why: string) => void (hopeless ??= why);
 
   const counting: ReadHooks<Row> = {
     ...hooks,
@@ -209,6 +239,7 @@ export async function readParts<Row>(
     const results: PartResult<Row>[] = [];
     /** Whether a half was never started, so the part hasn't ended. */
     let left = false;
+    let cutOrEmpty = false;
 
     const read = async (span: Span, halvings: number): Promise<void> => {
       if (broken || hooks.cancelled()) {
@@ -232,7 +263,7 @@ export async function readParts<Row>(
       const answeredBefore = answered;
       let got = await readPart(task, posts, number, counting, patience);
       // One post can't be halved: it is asked once more, with twice the room.
-      if (got.cutOff && got.came && posts.length === 1) {
+      if (got.cutOff && got.came && posts.length === 1 && hopeless === null) {
         report(() => hooks.cutOff?.(number, span, got.came!, false));
         got = await readPart(task, posts, number, counting, patience, moreRoom(readerRequest(task, posts).maxTokens!));
       }
@@ -241,10 +272,12 @@ export async function readParts<Row>(
         if (!over()) left = true;
         return;
       }
-      const { stop, came, givenUp: _, tooMany, ...result } = got;
+      const { stop, came, givenUp: _, tooMany, useless: nothing, ...result } = got;
       if (stop) stopped = result.error;
-      if (tooMany && answered === answeredBefore) hopeless = result.error;
-      if (result.cutOff && posts.length > 1 && halvings < MOST_HALVINGS) {
+      if (result.state === 'read') usable = true;
+      if (nothing) cutOrEmpty = true;
+      if (tooMany && answered === answeredBefore) giveUp(result.error!);
+      if (result.cutOff && posts.length > 1 && halvings < MOST_HALVINGS && hopeless === null) {
         const at = halfway(part, span);
         report(() => {
           hooks.cutOff?.(number, span, came!, true);
@@ -259,11 +292,12 @@ export async function readParts<Row>(
     };
 
     await read({ from: 0, to: part.length }, 0);
+    if (cutOrEmpty && !left && ++useless >= NEVER_FITS_PARTS && !usable) giveUp(neverFits(task.model));
     if (left || results.length === 0 || broken) return;
     const failure = results.find((r) => r.state === 'failed');
     const state = failure ? 'failed' : results.every((r) => r.state === 'read') ? 'read' : 'not_reached';
     const rest = failure ?? results.find((r) => r.state !== 'read') ?? results[0]!;
     report(() => hooks.done?.({ ...rest, state, rows: results.flatMap((r) => r.rows) }, part));
   });
-  return { stopped };
+  return { stopped, ...(hopeless === null ? {} : { gaveUp: hopeless }) };
 }

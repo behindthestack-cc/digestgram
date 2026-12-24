@@ -9,7 +9,8 @@ import { MOST_HALVINGS, readerRequest } from '../readers/read.js';
 import type { ReaderPost } from '../readers/split.js';
 import { amongAsked } from './posts.js';
 import type { Stage } from '../reconciler/prompt.js';
-import { requestsAtMost, type Evidence, type Request } from '../reconciler/requests.js';
+import { checkRequests, MOST_CHECKED_SETS, requestsAtMost, type Evidence, type Material, type Request } from '../reconciler/requests.js';
+import { saidIn } from '../reconciler/prompt.js';
 import { priceOf, tokensBy, type Price, type TokensPerLetter } from '../selections/estimate.js';
 import { LANGUAGES } from '../../shared/languages.js';
 import { UNCLEAR } from '../../shared/questions.js';
@@ -162,6 +163,25 @@ function assumedEvidence(snapshot: QuestionSnapshot, posts: ReaderPost[], each: 
   return Array.from({ length: count }, (_, i) => ({ number: i + 1, ...assumed(posts[Math.floor((i * posts.length) / count)]!, i) }));
 }
 
+/** Of this many findings, one set of two is assumed to say the same and so to be checked: real ones had one in 11. */
+const CHECKED_EVERY = 10;
+
+/** The requests that check groups, for groups made up of neighbours. */
+function assumedChecks(from: Material): Request[] {
+  const groups = from.findings.flatMap((f, i) => {
+    const next = from.findings[i + 1];
+    return i % CHECKED_EVERY === 0 && next ? [{ text: saidIn(f), findings: [f.number, next.number] }] : [];
+  });
+  return checkRequests(from, groups).map((r) => r.request);
+}
+
+/** All requests that the reconciler is expected to send for these findings. */
+const expectedRequests = (snapshot: QuestionSnapshot, findings: Evidence[], read: number): Request[] => {
+  if (findings.length === 0) return [];
+  const from: Material = { asking: asking(snapshot), findings, read, settings: reconcilerSettings(snapshot) };
+  return [...requestsAtMost(from), ...assumedChecks(from)];
+};
+
 /** The reconciler's requests for the assumed findings, if no two of them say the same. */
 export function answerRequests(snapshot: QuestionSnapshot, posts: ReaderPost[], each: number = FINDINGS_PER_POST.low): Request[] {
   const findings = assumedEvidence(snapshot, posts, each);
@@ -176,6 +196,7 @@ function answerSize({ stage, system, user }: Request, findings: number, grouped:
     answer: ANSWER_TOKENS + (ANSWER_TOKENS_PER_FINDING + each) * findings,
     write: ANSWER_TOKENS + ANSWER_TOKENS_PER_FINDING * findings,
     group: each * grouped,
+    check: ANSWER_TOKENS_PER_FINDING * MOST_CHECKED_SETS,
     names: 0,
     merge: 0,
   };
@@ -199,7 +220,7 @@ function answerSizesOf(requests: Request[], findings: number, snapshot: Question
 export function answerCost(snapshot: QuestionSnapshot, findings: Evidence[], read: number, price: Price | null): Range {
   if (findings.length === 0) return { low: 0, high: 0 };
   if (!price) return { low: null, high: null };
-  const requests = requestsAtMost({ asking: asking(snapshot), findings, read, settings: reconcilerSettings(snapshot) });
+  const requests = expectedRequests(snapshot, findings, read);
   const at = (end: End) => costOf(answerSizesOf(requests, findings.length, snapshot, end).map((a) => a.size), price);
   return { low: at('low'), high: at('high') };
 }
@@ -232,7 +253,7 @@ export interface Answered {
 function answerSizesAt(snapshot: QuestionSnapshot, posts: ReaderPost[], end: End, measured: Measured | null): Answered[] {
   const each = perPost(end, measured);
   const findings = assumedCount(posts.length, each);
-  return answerSizesOf(answerRequests(snapshot, posts, each), findings, snapshot, end);
+  return answerSizesOf(expectedRequests(snapshot, assumedEvidence(snapshot, posts, each), posts.length), findings, snapshot, end);
 }
 
 export type AnswerSizes = Record<End, Answered[]>;
@@ -291,7 +312,7 @@ export function estimateOf(
         : null;
   const atOnce = Math.max(1, getConfig().llm.maxConcurrency);
   // Each of these steps waits for the one before.
-  const steps: Stage[][] = [['group', 'names'], ['merge'], ['answer', 'write']];
+  const steps: Stage[][] = [['group', 'names'], ['merge'], ['check'], ['answer', 'write']];
   const seconds = (end: End) =>
     secondsOf(readers[end], READER, readersAtOnce(getConfig().llm.maxConcurrency)) +
     steps.reduce((n, stages) => n + secondsOf(answer[end].filter((a) => stages.includes(a.stage)).map((a) => a.size), RECONCILER, atOnce), 0);
