@@ -68,6 +68,10 @@ _Avoid_: writer selection (the few posts the writer reads), filter result
 What a selection asks of each post, with its thresholds. They start as a copy of the walk topic and can be narrowed for each question.
 _Avoid_: walk topic, filter prompt
 
+**Snapshot**:
+What shaped a collection or a selection, kept with it from the moment it is made: its topic or criteria, settings, thresholds and model. Each value is marked as recorded, reconstructed or unknown, because runs from before 0.4.0 didn't store all of them.
+_Avoid_: project settings (those can change afterwards), backup
+
 **Analysis**:
 One prompt run on one selection, with its result. A selection can have many analyses.
 _Avoid_: query, report
