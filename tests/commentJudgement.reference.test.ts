@@ -75,7 +75,7 @@ describe('a run with Jev only, against earlier strong verdicts', () => {
     expect(report).toContain(`wording ${COMMENTS_WORDING}`);
     expect(report).toContain('| all comments | 50 of 50 |');
     expect(report).toContain('| 0 | 50 | 50 of 50 (100 %) |');
-    expect(JSON.parse(read('jev', 'summary.json'))).toMatchObject({ comments: 50, languages: { ru: { stance: { of: 25, agree: 25 } } } });
+    expect(JSON.parse(read('jev', 'summary.json'))).toMatchObject({ sample: 60, comments: 50, languages: { ru: { stance: { of: 25, agree: 25 } } } });
   });
 
   it('makes the same report again from the files, and another against one reference alone', async () => {

@@ -17,10 +17,10 @@ export interface CommentMeasurement {
   wording: number;
   jevModel: string;
   judgeModel: string;
+  /** The comments of the sample, and those of it that the numbers rest on. */
+  sample: number;
   comments: number;
   posts: number;
-  /** Whether the two differed between support and oppose more often than between any other two stances. */
-  sidesMixedUpMost: boolean;
   languages: Record<string, { comments: number; posts: number; channels: number; stance: Agreement; hostile: Agreement }>;
 }
 
@@ -58,8 +58,8 @@ export function reliabilitySentence(languages: string[], measurement: Measuremen
   const channels = Object.values(m.languages).reduce((n, l) => n + l.channels, 0);
   const sentence =
     `How well Jev judges comments in ${names} was only tried on a small sample: ` +
-    `${m.comments} comments of ${numberWord(m.posts)} posts from ${numberWord(channels)} channels in ${tried}.` +
-    (m.sidesMixedUpMost ? ' Support and oppose were mixed up most often, so which side a comment takes is the weak point.' : '');
+    `${m.sample} comments under ${numberWord(m.posts)} posts of ${numberWord(channels)} channels in ${tried}. ` +
+    'For and against can be mixed up, above all under short or ironic posts, so a share is a hint to read the comments and not a result.';
 
   const lowIn = (question: 'stance' | 'hostile') => languages.filter((l) => low(m.languages[l]![question])).map((l) => NAMES[l]!);
   const stance = lowIn('stance');

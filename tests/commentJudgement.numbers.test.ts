@@ -41,10 +41,6 @@ describe('the numbers of the report', () => {
     expect(ru).toMatchObject({ comments: 8, posts: 2, stance: { of: 8, agree: 4 }, hostile: { of: 8, agree: 7 } });
     expect(ru.stance.kappa).toBeCloseTo(0.2381, 4);
     expect(ru.hostile.kappa).toBeCloseTo(0.6, 4);
-    // Of the four differences two are between support and oppose and two between oppose and unrelated:
-    // neither was mixed up most. Without the last one, the sides were.
-    expect(summaryOf(stored).sidesMixedUpMost).toBe(false);
-    expect(summaryOf({ ...stored, judge: { ...stored.judge, '2:4': { stance: 'oppose', hostile: false } } }).sidesMixedUpMost).toBe(true);
     const report = renderReport(stored);
     expect(report).toContain('| post 1 (Russian) | 2 of 4 |');
     expect(report).toContain('| post 2 (Russian) | 2 of 4 |');

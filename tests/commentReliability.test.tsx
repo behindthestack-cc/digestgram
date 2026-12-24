@@ -13,10 +13,11 @@ const asked = { wording: COMMENTS_WORDING, jevModel: 'test/jev' };
 const agreement = (agree: number, kappa: number | null = 0.8) => ({ of: 100, agree, kappa });
 const measured = (over: Partial<CommentMeasurement['languages'][string]> = {}): CommentMeasurement => {
   const language = { comments: 100, posts: 1, channels: 1, stance: agreement(90), hostile: agreement(95) };
-  return { measured: true, ...asked, judgeModel: 'test/judge', comments: 200, posts: 3, sidesMixedUpMost: false, languages: { fa: { ...language, posts: 2, ...over }, ru: language } };
+  return { measured: true, ...asked, judgeModel: 'test/judge', sample: 200, comments: 186, posts: 3, languages: { fa: { ...language, posts: 2, ...over }, ru: language } };
 };
 const NOT = 'How well Jev judges comments in Russian has not been measured.';
-const TRIED = 'How well Jev judges comments in Persian was only tried on a small sample: 200 comments of three posts from two channels in Persian and Russian.';
+const TRIED = 'How well Jev judges comments in Persian was only tried on a small sample: 200 comments under three posts of two channels in Persian and Russian. ' +
+  'For and against can be mixed up, above all under short or ironic posts, so a share is a hint to read the comments and not a result.';
 
 describe('the sentence about how far the judgement was tried', () => {
   it('says that it was not measured, for a measurement that didn’t run or was of another wording or model', () => {
@@ -25,14 +26,8 @@ describe('the sentence about how far the judgement was tried', () => {
     expect(reliabilitySentence(['ru'], measured(), { ...asked, jevModel: 'another' })).toBe(NOT);
   });
 
-  it('says on how little it was tried', () => {
+  it('says on how little it was tried, and that the side is the weak point', () => {
     expect(reliabilitySentence(['fa'], measured(), asked)).toBe(TRIED);
-  });
-
-  it('names the side as the weak point where support and oppose were what the two mixed up most often', () => {
-    expect(reliabilitySentence(['fa'], { ...measured(), sidesMixedUpMost: true }, asked)).toBe(
-      `${TRIED} Support and oppose were mixed up most often, so which side a comment takes is the weak point.`,
-    );
   });
 
   it('says it more strongly where the two disagreed often, about stance and hostility each on its own', () => {
