@@ -62,6 +62,27 @@ describe('the choice at the top of the form', () => {
   });
 });
 
+describe('the form opened from a result of a prompt', () => {
+  it('doesn’t call the prompt’s own instructions a change', () => {
+    const from: QuestionFormData = {
+      ...data,
+      from: {
+        question: 'Who holds which position?',
+        columns: [],
+        language: null,
+        languageName: 'English',
+        instructions: { reader: 'Positions.', reconciler: 'Write the answer.' },
+        models: defaults.models,
+        partChars: defaults.partChars,
+        prompt: { id: 'positions', name: 'Who holds which position', wording: 1, changedAt: null, changed: false },
+      },
+    };
+    const page = renderToStaticMarkup(<QuestionForm selectionId="s" data={from} fromId="a" initial={{ ...startingState(from), basedOn: { analysis: 'a' } }} onAsk={async () => {}} />);
+    expect(page).not.toContain('changed:');
+    expect(page).toContain('This starts from a question asked from');
+  });
+});
+
 describe('a result', () => {
   const analysis = {
     id: 'a', selectionId: 's', runId: null, createdAt: '2026-12-01T10:00:00.000Z', status: 'finished', question: 'Q?', posts: 1, postsRead: 1,

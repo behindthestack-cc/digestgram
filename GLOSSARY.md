@@ -93,8 +93,12 @@ Repeating a collection's walk with the same settings as a new collection, then r
 _Avoid_: update (the old collection stays as it was), rerun
 
 **Saved prompt**:
-A question with its columns, kept for reuse in any project. The digest is one of the prompts supplied with the app.
+A question with its columns and its settings, kept for reuse in any project. The digest is one of the prompts supplied with the app.
 _Avoid_: template, preset
+
+**Supplied prompt**:
+A prompt that comes with the app and is improved with it. Its **wording** has a number, and a result names both. The user changes a copy.
+_Avoid_: built-in template, default prompt
 
 **Column**:
 One piece of information a prompt asks for in every finding, such as the group or its position.

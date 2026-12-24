@@ -134,7 +134,9 @@ export function QuestionForm({
     }
     setPending({ name: prompt?.name ?? 'an empty form', state: next });
   };
-  const originals = chosen ? stateOf(chosen.values, data).instructions : data.defaults.instructions;
+  // An earlier question's prompt has its own wording too: that isn't a change of the user's.
+  const source = chosen ?? (basedOn && 'analysis' in basedOn ? prompts.find((p) => p.id === data.from?.prompt?.id) : undefined);
+  const originals = source ? stateOf(source.values, data).instructions : data.defaults.instructions;
   const supplied = prompts.some((p) => p.kind === 'supplied' && p.values.question === state.question.trim());
   const missing = missingModels(models, state);
   return (
