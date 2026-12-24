@@ -27,7 +27,7 @@ export function patternError(pattern: string): string | null {
     compileAdPattern(pattern);
     return null;
   } catch (err) {
-    return (err as Error).message.replace(/^Invalid regular expression: /, '');
+    return (err as Error).message.replace(/^Invalid regular expression: (\/.*\/[a-z]*: )?/s, '');
   }
 }
 

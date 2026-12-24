@@ -22,7 +22,7 @@ import { readSource, type Source } from './source.js';
 const BATCH = 500;
 
 /** What a new selection is shaped by when it asks nothing: what it was started from, with the values that were applied. */
-function copiedSnapshot(source: Source, settings: SelectionSettings): SelectionSnapshot | undefined {
+function copiedSnapshot(source: Source, settings: SelectionSettings, rules: PrefilterRules | null): SelectionSnapshot | undefined {
   const { snapshot } = source;
   if (!snapshot) return undefined;
   const changed = isChanged(source, settings);
@@ -39,6 +39,7 @@ function copiedSnapshot(source: Source, settings: SelectionSettings): SelectionS
       minSignal: applied('minSignal', snapshot.thresholds.minSignal, settings.minSignal),
     },
     dropKinds: applied<string[]>('dropKinds', snapshot.dropKinds, settings.dropKinds),
+    prefilter: rules ? appliedSnapshot(source, settings, rules) : snapshot.prefilter,
   };
 }
 
@@ -128,7 +129,7 @@ export function startSelectionJob(
     projectId: source.projectId,
     collectionId: source.collectionId,
     stats,
-    snapshot: plan.asks ? askedSnapshot(source, settings, plan) : copiedSnapshot(source, settings),
+    snapshot: plan.asks ? askedSnapshot(source, settings, plan) : copiedSnapshot(source, settings, plan.rules),
     name: options.name?.trim() || nameFor(source, settings, plan.asks),
   });
   runJob(runId, (ledger) => makeSelection(ledger, selectionId, settings, plan));

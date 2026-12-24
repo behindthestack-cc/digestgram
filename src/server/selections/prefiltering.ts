@@ -4,6 +4,7 @@
 
 import vm from 'node:vm';
 import * as db from '../db.js';
+import { Kept } from './kept.js';
 import { Prefilter, PREFILTER_CODE_RULES, type PostFacts, type PrefilterRules, type PrefilterVerdict } from '../pipeline/prefilter.js';
 import type { SelectionSnapshot } from '../snapshot.js';
 import { compileAdPattern, patternError } from '../../shared/adPatterns.js';
@@ -30,16 +31,14 @@ type Post = db.ReadPost & { hasMedia: boolean; links: string[]; at: number };
 interface Index {
   posts: Post[];
   channels: Post[][];
+  /** What was worked out about each text, by the shingles that its hash is made of. */
   facts: Map<string, WeakMap<object, PostFacts>>;
-  /** Which posts each pattern matched, or null for one that took too long. */
-  matches: Map<string, Uint8Array | null>;
-  results: Map<string, Map<number, PrefilterVerdict>>;
+  /** Which posts each pattern matched. A pattern that is being typed leaves one entry per pause. */
+  matches: Kept<Uint8Array | 'too slow'>;
+  results: Kept<Map<number, PrefilterVerdict>>;
 }
 
-const indexes = new Map<Id, Index>();
-const KEPT_COLLECTIONS = 2;
-const KEPT_RESULTS = 6;
-const KEPT_PATTERNS = 100;
+const indexes = new Kept<Index>(2);
 
 /** The posts of each channel, the channels in the order in which they were read. */
 function byChannel(posts: Post[]): Post[][] {
@@ -53,19 +52,12 @@ function byChannel(posts: Post[]): Post[][] {
 }
 
 function indexOf(collectionId: Id): Index {
-  const kept = indexes.get(collectionId);
-  if (kept) return kept;
-  const posts = db.postsInReadingOrder(collectionId).map((p, at): Post => ({ ...p, hasMedia: false, links: [], at }));
-  const index: Index = { posts, channels: byChannel(posts), facts: new Map(), matches: new Map(), results: new Map() };
+  const make = (): Index => {
+    const posts = db.postsInReadingOrder(collectionId).map((p, at): Post => ({ ...p, hasMedia: false, links: [], at }));
+    return { posts, channels: byChannel(posts), facts: new Map(), matches: new Kept(100), results: new Kept(6) };
+  };
   // One that is still being made gets more posts; no other ever changes (ADR 0003).
-  if (db.collectionStatus(collectionId) !== 'being_made') keep(indexes, collectionId, index, KEPT_COLLECTIONS);
-  return index;
-}
-
-function keep<K, V>(map: Map<K, V>, key: K, value: V, limit: number): void {
-  map.delete(key);
-  map.set(key, value);
-  if (map.size > limit) map.delete(map.keys().next().value!);
+  return indexes.get(collectionId, make, db.collectionStatus(collectionId) !== 'being_made');
 }
 
 /** Runs where it can be stopped: a plain `test` on a bad pattern would never come back. */
@@ -73,31 +65,28 @@ const TEST_ALL = new vm.Script('for (let i = 0; i < texts.length; i++) out[i] = 
 
 /** Which posts the pattern matches; throws `SlowPattern` when working that out takes too long. */
 function matchesOf(index: Index, pattern: string): Uint8Array {
-  let found = index.matches.get(pattern);
-  if (found === undefined) {
+  const found = index.matches.get(pattern, () => {
     const out = new Uint8Array(index.posts.length);
     const context = vm.createContext({ re: compileAdPattern(pattern), texts: index.posts.map((p) => p.text), out });
     try {
       TEST_ALL.runInContext(context, { timeout: PATTERN_TIME_LIMIT });
-      found = out;
+      return out;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw err;
-      found = null;
+      return 'too slow';
     }
-    // A pattern that is being typed leaves one entry per pause.
-    keep(index.matches, pattern, found, KEPT_PATTERNS);
-  }
-  if (found === null) throw new SlowPattern(pattern);
+  });
+  if (found === 'too slow') throw new SlowPattern(pattern);
   return found;
 }
 
 /** The verdict of every post of the collection, by its number. Throws `SlowPattern`. */
 export function prefilterStored(collectionId: Id, rules: PrefilterRules): Map<number, PrefilterVerdict> {
   const index = indexOf(collectionId);
-  const key = JSON.stringify(rules);
-  const done = index.results.get(key);
-  if (done) return done;
+  return index.results.get(JSON.stringify(rules), () => replay(index, rules));
+}
 
+function replay(index: Index, rules: PrefilterRules): Map<number, PrefilterVerdict> {
   // A pattern that is no expression is ignored, as the walk ignores it.
   const patterns = rules.dropAdPatterns ? rules.adPatterns.filter((p) => !patternError(p)) : [];
   const matches = new Map(patterns.map((p) => [p, matchesOf(index, p)]));
@@ -120,7 +109,6 @@ export function prefilterStored(collectionId: Id, rules: PrefilterRules): Map<nu
   for (const posts of index.channels) {
     for (const { post, verdict } of prefilter.apply(posts)) verdicts.set(post.id, verdict);
   }
-  keep(index.results, key, verdicts, KEPT_RESULTS);
   return verdicts;
 }
 

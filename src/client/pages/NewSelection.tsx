@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
-import { brokenPatterns } from '../../shared/adPatterns';
 import { navigate } from '../App';
 import { selectionName } from '../names';
 import { NewSelectionForm } from '../selection/NewSelectionForm';
@@ -10,7 +9,8 @@ import { latestOnly } from '../selection/latestOnly';
 import { Callout, Spinner } from '../ui';
 import type { SelectionDetail } from '../../shared/collections';
 import type { Movable, SelectionPreview } from '../../shared/newSelection';
-import { sameQuestion, type SelectionSettings } from '../../shared/selectionSettings';
+import { refusedPatterns } from '../../shared/prefilterSettings';
+import { sameQuestion, sameSetting, type SelectionSettings } from '../../shared/selectionSettings';
 
 /** How long after the last move the preview is asked for, in milliseconds. */
 const PAUSE = 250;
@@ -70,7 +70,7 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
   const change = (next: SelectionSettings, what: Movable) => {
     setSettings(next);
     // A broken pattern is named under its field; the preview keeps what it showed.
-    if (brokenPatterns(next.prefilter.adPatterns).length > 0) return;
+    if (preview && refusedPatterns(next.prefilter, preview.start.prefilter).length > 0) return;
     setStale(true);
     latest.ask({ ...next, moved: what, askAgain });
   };
@@ -98,8 +98,9 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
 
   if (!from || !preview || !settings) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
 
-  // Until the preview is that of the question in the form, the cost it shows is another one's.
-  const costSeen = previewedAgain === askAgain && sameQuestion(preview.settings, settings);
+  // Until the preview is that of the question and the rules in the form, the cost it shows is another one's.
+  const costSeen =
+    previewedAgain === askAgain && sameQuestion(preview.settings, settings) && sameSetting('prefilter', preview.settings, settings);
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -115,7 +116,6 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
         </p>
       </header>
       <NewSelectionForm
-        patternError={error?.startsWith('Advertising pattern') ? error : null}
         preview={preview}
         settings={settings}
         moved={moved}

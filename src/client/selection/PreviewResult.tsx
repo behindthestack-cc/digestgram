@@ -67,13 +67,13 @@ export function PreviewCounts({
 }
 
 /** On a phone the counts are below the thresholds, so the result also stays in sight at the bottom while one is moved. */
-export function PreviewLine({ preview: p }: { preview: SelectionPreview }) {
+export function PreviewLine({ preview: p, stale }: { preview: SelectionPreview; stale: boolean }) {
   return (
     <p aria-hidden className="sticky bottom-0 -mx-1 rounded-t-lg border border-rule bg-card px-4 py-2.5 text-[13px] text-ink shadow-md sm:hidden">
       <span className="font-semibold tabular-nums">{formatNumber(p.posts.kept)}</span> of {countWords(p.posts.total, 'post')} kept
       <span className="text-muted">
         {' '}
-        · {formatNumber(p.added)} more, {formatNumber(p.removed)} fewer
+        · {stale ? 'counting again…' : `${formatNumber(p.added)} more, ${formatNumber(p.removed)} fewer`}
       </span>
     </p>
   );

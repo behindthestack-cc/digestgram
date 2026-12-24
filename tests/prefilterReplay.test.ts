@@ -1,4 +1,8 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { FROZEN_040_SQL, buildFrozenDb } from './helpers/frozenDb.js';
 import { channel, defaultWorld, loadPipeline, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
 
 /**
@@ -63,5 +67,41 @@ describe('the prefilter over a stored collection', () => {
     expect(stored.map((r) => ({ id: r.postId, verdict: replayed.get(r.postId) }))).toEqual(
       stored.map((r) => ({ id: r.postId, verdict: { keep: r.prefilter === 'keep', reason: r.prefilterReason } })),
     );
+  });
+});
+
+/**
+ * The verdicts in the frozen database of 0.4.0 are those that release's own prefilter gave, so what
+ * was read and judged by an older version is replayed too, converted, with the rules each selection
+ * recorded. (Those in the database of 0.3.1 were written by hand.)
+ */
+describe('the prefilter over the converted collections of 0.4.0', () => {
+  it('gives every post the verdict and reason that 0.4.0 stored', async () => {
+    const { appliedRules, prefilterStored } = await import('../src/server/selections/prefiltering.js');
+    const { settingsOfSnapshot } = await import('../src/shared/selectionSettings.js');
+    const { getConfig } = await import('../src/server/config.js');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-replay-'));
+    const frozen = buildFrozenDb(dir, FROZEN_040_SQL);
+    frozen.close();
+    const { openUpToDate } = await import('../src/server/upgrade.js');
+    const { openReadOnlyDb } = await import('../src/server/sqlite.js');
+    openUpToDate(frozen.file).close();
+    const converted = openReadOnlyDb(frozen.file);
+    try {
+      let posts = 0;
+      for (const { id } of converted.prepare('SELECT id FROM selections').all() as { id: string }[]) {
+        const snapshot = db.selectionSnapshot(id)!;
+        const { settings } = settingsOfSnapshot(snapshot, getConfig().selection);
+        const replayed = prefilterStored(db.selectionRecord(id)!.collectionId, appliedRules(snapshot, settings.prefilter).rules);
+        for (const r of db.selectionPostRows(id)) {
+          posts++;
+          expect({ id: r.postId, ...replayed.get(r.postId) }).toEqual({ id: r.postId, keep: r.prefilter === 'keep', reason: r.prefilterReason });
+        }
+      }
+      expect(posts).toBe(203);
+    } finally {
+      converted.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

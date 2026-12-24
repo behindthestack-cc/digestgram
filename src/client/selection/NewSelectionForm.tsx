@@ -27,7 +27,6 @@ export function NewSelectionForm({
   fromName,
   busy,
   stale = false,
-  patternError = null,
   error = null,
   onChange,
   onName,
@@ -45,8 +44,6 @@ export function NewSelectionForm({
   busy: boolean;
   /** The preview is older than the settings. */
   stale?: boolean;
-  /** Why the server can't use an advert pattern. */
-  patternError?: string | null;
   /** Why the last preview or start failed. */
   error?: string | null;
   onChange: (settings: SelectionSettings, moved: Movable) => void;
@@ -73,7 +70,7 @@ export function NewSelectionForm({
       {unknown && !preview.jevOff ? (
         <Callout tone="warn" title="The old values aren’t known">
           This selection comes from an older version that didn’t keep all of its values. The form starts with the config’s values and the
-          project’s brief. Unchanged, the new selection is a copy. Once you change a threshold or a switch, those shown here are applied and
+          project’s brief. Unchanged, the new selection is a copy. Once you change a threshold, a switch or a rule, those shown here are applied and
           recorded; the topic and the model are only once Jev is asked.
         </Callout>
       ) : null}
@@ -93,8 +90,8 @@ export function NewSelectionForm({
 
       {preview.jevOff && !preview.ask ? (
         <Callout tone="warn" title="Jev was switched off">
-          Every post that passed the prefilter was kept without Jev being asked. There are no scores, so thresholds would change nothing, and a new
-          selection is a copy of this one.
+          Every post that passed the prefilter was kept without Jev being asked. There are no scores, so thresholds would change nothing. A new
+          selection is a copy of this one, unless you change the criteria or the rules.
         </Callout>
       ) : (
         <Card>
@@ -147,7 +144,8 @@ export function NewSelectionForm({
         rules={settings.prefilter}
         origins={preview.ruleOrigins}
         notes={preview.ruleNotes}
-        error={patternError}
+        start={preview.start.prefilter}
+        error={error?.startsWith('Advertising pattern') ? error : null}
         onChange={(prefilter) => onChange({ ...settings, prefilter }, moved)}
       />
       {preview.rules ? <RuleEffectsCard effects={preview.rules} stale={stale} /> : null}
@@ -169,7 +167,7 @@ export function NewSelectionForm({
           </Button>
           <p className="text-[12.5px] text-muted">
             {onShowCost
-              ? 'You changed what Jev is asked. What that takes is worked out before anything starts.'
+              ? 'You changed what Jev is asked, or about which posts. What that takes is worked out before anything starts.'
               : toAsk > 0
                 ? `Jev is asked about ${countWords(toAsk, 'post')}: ${expectedCost(preview.ask!.costUsd)}. The old selection stays as it is.`
                 : 'It costs nothing: Jev’s stored answers are used again. The old selection stays as it is.'}
@@ -178,7 +176,7 @@ export function NewSelectionForm({
       </Card>
 
       {(preview.jevOff && !preview.ask) || toAsk > 0 ? null : <NearTheLine preview={preview} moved={moved} />}
-      {toAsk > 0 ? null : <PreviewLine preview={preview} />}
+      {toAsk > 0 ? null : <PreviewLine preview={preview} stale={stale} />}
     </div>
   );
 }

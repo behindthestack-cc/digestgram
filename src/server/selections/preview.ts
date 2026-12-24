@@ -5,7 +5,7 @@ import type { Movable, PreviewPost, RuleEffect, RuleEffects, SelectionPreview } 
 import { differenceOfSettings, type SelectionSettings } from '../../shared/selectionSettings.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { estimateAsk, type Price } from './estimate.js';
-import { isChanged, nameFor, survivedBefore, type JudgedPost } from './judge.js';
+import { nameFor, settingsThatCount, survivedBefore, type JudgedPost } from './judge.js';
 import { planSelection, type Plan } from './plan.js';
 import { appliedRules } from './prefiltering.js';
 import type { Source } from './source.js';
@@ -71,9 +71,7 @@ export function previewSelection(
     },
     before: { posts: before, channels: perChannel.filter((c) => c.before > 0).length },
     ask: plan.asks ? estimateAsk(source, plan, options.price ?? null) : null,
-    differences: differenceOfSettings(source.start.settings, plan.asks || isChanged(source, settings) ? settings : source.start.settings, source.start.known).map(
-      (d) => d.words,
-    ),
+    differences: differenceOfSettings(source.start.settings, settingsThatCount(source, settings, plan.asks), source.start.known).map((d) => d.words),
     added,
     removed,
     madeName: nameFor(source, settings, plan.asks),

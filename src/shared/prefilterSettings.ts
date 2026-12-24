@@ -49,30 +49,39 @@ export const ruleChanges = z
     dropForwards: z.boolean(),
     minViews: count,
     dropAdPatterns: z.boolean(),
-    adPatterns: z.array(z.string().max(500)).max(200),
+    adPatterns: z.array(z.string()),
     nearDuplicateThreshold: z.number().min(0).max(1),
-    languages: z.array(z.string().trim().max(10)).max(30),
+    languages: z.array(z.string()),
   })
   .partial();
 
+/** The rules without what says nothing: empty lines, and the case and repetition of a language code. */
+export const cleanedRules = (rules: PrefilterSettings): PrefilterSettings => ({
+  ...rules,
+  adPatterns: rules.adPatterns.filter((p) => p.trim() !== ''),
+  languages: [...new Set(rules.languages.map((l) => l.trim().toLowerCase()).filter(Boolean))],
+});
+
+const samePatterns = (a: PrefilterSettings, b: PrefilterSettings): boolean =>
+  JSON.stringify(cleanedRules(a).adPatterns) === JSON.stringify(cleanedRules(b).adPatterns);
+
+/**
+ * The patterns that stand in the way of a selection. Those the source already had don't: the walk
+ * skipped a broken pattern of the config, and so does a selection made from it.
+ */
+export const refusedPatterns = (rules: PrefilterSettings, source: PrefilterSettings): { line: number; error: string }[] =>
+  samePatterns(rules, source) ? [] : brokenPatterns(rules.adPatterns);
+
 /**
  * The rules a request asks for: the base ones, with what it names in their place. A broken pattern
- * that the request brings is named with its line; the empty lines count, as in the form.
+ * is named with its line; the empty lines count, as in the form.
  */
 export function parseRules(
   asked: z.infer<typeof ruleChanges> | undefined,
   base: PrefilterSettings,
 ): { ok: true; rules: PrefilterSettings } | { ok: false; error: string } {
-  if (!asked) return { ok: true, rules: base };
   const rules: PrefilterSettings = { ...base, ...asked };
-  if (asked.adPatterns) {
-    rules.adPatterns = asked.adPatterns.filter((p) => p.trim() !== '');
-    const unchanged = sameList(rules.adPatterns, base.adPatterns);
-    const [broken] = unchanged ? [] : brokenPatterns(asked.adPatterns);
-    if (broken) return { ok: false, error: `Advertising pattern on line ${broken.line} is broken: ${broken.error}` };
-  }
-  if (asked.languages) rules.languages = [...new Set(asked.languages.map((l) => l.toLowerCase()).filter(Boolean))];
-  return { ok: true, rules };
+  const [broken] = refusedPatterns(rules, base);
+  if (broken) return { ok: false, error: `Advertising pattern on line ${broken.line} is broken: ${broken.error}` };
+  return { ok: true, rules: cleanedRules(rules) };
 }
-
-const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);

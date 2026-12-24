@@ -87,37 +87,38 @@ export function detectScript(
   return 'other';
 }
 
-function fnv1a32(str: string, seed = 0x811c9dc5): number {
-  let h = seed >>> 0;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h >>> 0;
-}
-
 /** 64-bit simhash over word shingles, returned as two 32-bit halves. */
 export function simhash(text: string, shingleRules = PREFILTER_CODE_RULES.shingles): [number, number] {
   const words = text.split(' ').filter(Boolean);
   if (words.length === 0) return [0, 0];
   const size = shingleRules.find((rule) => words.length >= rule.minWords)?.size ?? 1;
-  const shingles: string[] = [];
-  for (let i = 0; i + size <= words.length; i++) shingles.push(words.slice(i, i + size).join(' '));
-  const acc = new Int32Array(64);
-  for (const shingle of shingles) {
-    const h1 = fnv1a32(shingle, 0x811c9dc5);
-    const h2 = fnv1a32(shingle, 0x9e3779b9);
-    // Adds 1 for a set bit and -1 for an unset one, without a branch: most of a first preview is spent here.
-    for (let bit = 0; bit < 32; bit++) {
-      acc[bit]! += (((h1 >>> bit) & 1) << 1) - 1;
-      acc[bit + 32]! += (((h2 >>> bit) & 1) << 1) - 1;
+  const spaced = words.join(' ');
+  const count = Math.max(0, words.length - size + 1);
+  /** In how many shingles each bit of the hash is set. */
+  const set = new Int32Array(64);
+  let start = 0;
+  let end = words.slice(0, size).join(' ').length;
+  for (let i = 0; i < count; i++) {
+    // Two FNV-1a hashes with different seeds, over the shingle where it stands in the text.
+    let h1 = 0x811c9dc5;
+    let h2 = 0x9e3779b9;
+    for (let at = start; at < end; at++) {
+      const code = spaced.charCodeAt(at);
+      h1 = Math.imul(h1 ^ code, 0x01000193);
+      h2 = Math.imul(h2 ^ code, 0x01000193);
     }
+    for (let bit = 0; bit < 32; bit++) {
+      set[bit]! += (h1 >>> bit) & 1;
+      set[bit + 32]! += (h2 >>> bit) & 1;
+    }
+    start += words[i]!.length + 1;
+    end += 1 + (words[i + size]?.length ?? 0);
   }
   let lo = 0;
   let hi = 0;
   for (let bit = 0; bit < 32; bit++) {
-    if (acc[bit]! > 0) lo |= 1 << bit;
-    if (acc[bit + 32]! > 0) hi |= 1 << bit;
+    if (set[bit]! * 2 > count) lo |= 1 << bit;
+    if (set[bit + 32]! * 2 > count) hi |= 1 << bit;
   }
   return [lo >>> 0, hi >>> 0];
 }
@@ -151,17 +152,16 @@ class Seen {
   near(hash: [number, number], maxDistance: number): boolean {
     const [a, b] = hash;
     const { lo, hi, size } = this;
-    // The counting of bits is written out here: this is where a preview of thousands of posts spends its time.
+    // `hamming`, written out: a preview of thousands of posts spends its time here. `| 0` keeps the numbers in 32 bits, which is faster.
     for (let i = 0; i < size; i++) {
       let v = a ^ lo[i]!;
-      v -= (v >>> 1) & 0x55555555;
-      v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
-      const low = Math.imul((v + (v >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24;
-      if (low > maxDistance) continue;
+      v = (v - ((v >>> 1) & 0x55555555)) | 0;
+      v = ((v & 0x33333333) + ((v >>> 2) & 0x33333333)) | 0;
       let w = b ^ hi[i]!;
-      w -= (w >>> 1) & 0x55555555;
-      w = (w & 0x33333333) + ((w >>> 2) & 0x33333333);
-      if (low + (Math.imul((w + (w >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24) <= maxDistance) return true;
+      w = (w - ((w >>> 1) & 0x55555555)) | 0;
+      w = ((w & 0x33333333) + ((w >>> 2) & 0x33333333)) | 0;
+      const bytes = ((v + (v >>> 4)) & 0x0f0f0f0f) + ((w + (w >>> 4)) & 0x0f0f0f0f);
+      if (Math.imul(bytes, 0x01010101) >>> 24 <= maxDistance) return true;
     }
     return false;
   }

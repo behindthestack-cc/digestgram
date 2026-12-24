@@ -4,12 +4,13 @@ import React, { useState } from 'react';
 import { Card, Input, Textarea, cx } from '../ui';
 import { Switch } from './Switch';
 import { brokenPatterns } from '../../shared/adPatterns';
-import type { PrefilterSettings, RuleKey } from '../../shared/prefilterSettings';
+import { refusedPatterns, type PrefilterSettings, type RuleKey } from '../../shared/prefilterSettings';
 import type { SettingOrigin } from '../../shared/selectionSettings';
 import { rulesSummary } from './words';
 
 export function RuleFields({
   rules,
+  start,
   origins,
   notes,
   error,
@@ -17,6 +18,8 @@ export function RuleFields({
   startOpen = false,
 }: {
   rules: PrefilterSettings;
+  /** The rules of the selection that is started from. */
+  start: PrefilterSettings;
   origins: Record<RuleKey, SettingOrigin>;
   /** Where today's code can't do what the old selection's rules say. */
   notes: string[];
@@ -31,14 +34,18 @@ export function RuleFields({
     origins[key] === 'reconstructed' ? 'reconstructed for the old selection' : origins[key] === 'unknown' ? 'old value unknown' : null;
   const set = <K extends RuleKey>(key: K, value: PrefilterSettings[K]) => onChange({ ...rules, [key]: value });
   const unknown = Object.values(origins).some((o) => o === 'unknown');
-  const broken = brokenPatterns(rules.adPatterns);
+  const refused = refusedPatterns(rules, start).length > 0;
 
   return (
     <Card>
       <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary className="cursor-pointer px-5 py-3.5">
           <span className="text-[15px] font-semibold text-ink">Which posts are considered at all</span>
-          <span className="mt-0.5 block text-[12.5px] leading-snug break-words text-muted">{rulesSummary(rules)}</span>
+          <span className="mt-0.5 block text-[12.5px] leading-snug break-words text-muted">
+            {rulesSummary(rules)}
+            {unknown && !open ? '. These are the config’s rules: nobody recorded those of this selection.' : ''}
+          </span>
+          {refused && !open ? <span className="mt-0.5 block text-[12.5px] text-bad">An advert pattern is broken.</span> : null}
         </summary>
         {open ? <div className="space-y-5 border-t border-rule p-5">
           <p className="text-[12.5px] leading-snug text-muted">
@@ -89,7 +96,7 @@ export function RuleFields({
             on={rules.dropAdPatterns}
             onChange={(on) => set('dropAdPatterns', on)}
           />
-          <Patterns value={rules.adPatterns} note={note('adPatterns')} broken={broken} error={error} onChange={(v) => set('adPatterns', v)} />
+          <Patterns value={rules.adPatterns} note={note('adPatterns')} refused={refused} error={error} onChange={(v) => set('adPatterns', v)} />
           <NumberRule
             label="Near-duplicate similarity"
             help="A post at least this similar to one already kept is dropped, from 0 to 1; raise it to keep more variants, lower it to drop rewrites."
@@ -132,7 +139,8 @@ function NumberRule({
   onChange: (value: number) => void;
 }) {
   const [typed, setTyped] = useState(String(value));
-  const usable = typed.trim() !== '' && Number(typed) >= 0 && (max === undefined || Number(typed) <= max);
+  const isUsable = (text: string) => text.trim() !== '' && Number(text) >= 0 && (max === undefined || Number(text) <= max);
+  const usable = isUsable(typed);
   return (
     <label className="block">
       {labelLine(label, note)}
@@ -145,12 +153,12 @@ function NumberRule({
         value={typed}
         onChange={(e) => {
           setTyped(e.target.value);
-          const n = Number(e.target.value);
-          if (e.target.value.trim() !== '' && n >= 0 && (max === undefined || n <= max)) onChange(n);
+          if (isUsable(e.target.value)) onChange(Number(e.target.value));
         }}
         onBlur={() => setTyped(String(value))}
         className={cx('mt-2 w-32 tabular-nums', !usable && 'border-bad')}
       />
+      {usable ? null : <span className="mt-1 block text-[12px] text-bad">A number {max === undefined ? 'from 0 up' : `from 0 to ${max}`}.</span>}
     </label>
   );
 }
@@ -158,16 +166,18 @@ function NumberRule({
 function Patterns({
   value,
   note,
-  broken,
+  refused,
   error,
   onChange,
 }: {
   value: string[];
   note: string | null;
-  broken: { line: number; error: string }[];
+  /** Whether a broken pattern stands in the way; one that the selection started from had already doesn't. */
+  refused: boolean;
   error: string | null;
   onChange: (lines: string[]) => void;
 }) {
+  const broken = brokenPatterns(value);
   return (
     <div>
       <label className="block">
@@ -188,7 +198,13 @@ function Patterns({
           Line {b.line}: {b.error}
         </p>
       ))}
-      {error ? <p className="mt-1 text-[12px] break-words text-bad">{error}</p> : null}
+      {broken.length > 0 ? (
+        <p className="mt-1 text-[12px] text-muted">
+          {refused ? 'The counts below wait until this is fixed.' : 'It was broken before, and is skipped as it was then.'}
+        </p>
+      ) : error ? (
+        <p className="mt-1 text-[12px] break-words text-bad">{error}</p>
+      ) : null}
     </div>
   );
 }
@@ -199,8 +215,8 @@ function Languages({ value, note, onChange }: { value: string[]; note: string | 
     <label className="block">
       {labelLine('Languages', note)}
       <span className="block text-[12.5px] leading-snug text-muted">
-        Keeps posts written in the script of these codes, such as ru or en: it looks at Cyrillic or Latin letters, not at the language. Empty keeps
-        everything.
+        Keeps posts in the script of these codes. It looks at letters, not at the language: ru keeps Cyrillic, en keeps Latin, and a code such as
+        fa or ar keeps posts in neither. Empty keeps everything.
       </span>
       <Input
         value={typed}

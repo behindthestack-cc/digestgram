@@ -16,6 +16,7 @@ fs.writeFileSync(
 
 const db = await import('../src/server/db.js');
 const { readSource } = await import('../src/server/selections/source.js');
+const { appliedRules, prefilterStored } = await import('../src/server/selections/prefiltering.js');
 const { previewSelection } = await import('../src/server/selections/preview.js');
 const { startSelectionJob } = await import('../src/server/selections/job.js');
 const { getConfig } = await import('../src/server/config.js');
@@ -107,11 +108,12 @@ describe('the rules of a selection that didn’t record them (#91)', () => {
     expect(preview.ask).toBeNull();
   });
 
-  it('asks about every post that passes once a rule is changed, says why, and records what was applied', async () => {
+  it('asks about every post that passes once a rule lets a post in, says why, and records what was applied', async () => {
     const source = unknownOne();
-    const prefilter = { ...source.start.settings.prefilter, minTextLength: 0 };
+    const prefilter = { ...source.start.settings.prefilter, minTextLength: 0, nearDuplicateThreshold: 1 };
     const preview = previewSelection(source, { ...source.start.settings, prefilter }, 'relevanceThreshold');
-    expect(preview.ask!.posts).toBeGreaterThan(0);
+    expect(preview.rules!.letIn.length).toBeGreaterThan(0);
+    expect(preview.ask!.posts).toBe([...prefilterStored(source.collectionId, appliedRules(source.snapshot, prefilter).rules).values()].filter((v) => v.keep).length);
     expect(preview.ask!.why).toContain('didn’t record');
     const id = await make(source.selectionId, { ...source.start.settings, prefilter });
     expect(db.selectionSnapshot(id)!.prefilter.minTextLength).toEqual({ origin: 'recorded', recorded: 0 });

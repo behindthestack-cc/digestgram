@@ -4,7 +4,7 @@
 
 import { z } from 'zod';
 import { cleaned } from './brief.js';
-import { DEFAULT_RULES, parseRules, ruleChanges, RULE_KEYS, type PrefilterSettings, type RuleKey } from './prefilterSettings.js';
+import { cleanedRules, DEFAULT_RULES, parseRules, ruleChanges, RULE_KEYS, type PrefilterSettings, type RuleKey } from './prefilterSettings.js';
 import type { SelectionSnapshot, Value } from '../server/snapshot.js';
 import { compareSnapshots } from './snapshotCompare.js';
 import { valueOf } from './snapshotValue.js';
@@ -79,6 +79,7 @@ export function parseSettings(input: unknown, base: SelectionSettings): ParsedSe
   };
   // What only lost its blanks stays as Jev was sent it: other blanks would make it another question.
   if (sameSetting('criteria', base, settings)) settings.criteria = base.criteria;
+  if (sameSetting('prefilter', base, settings)) settings.prefilter = base.prefilter;
   return { ok: true, settings };
 }
 
@@ -88,6 +89,7 @@ export function parseSettings(input: unknown, base: SelectionSettings): ParsedSe
  */
 const asSnapshot = (s: SelectionSettings): Partial<SelectionSnapshot> => {
   const given = <T>(v: T): Value<T> => ({ origin: 'recorded', recorded: v });
+  const rules = cleanedRules(s.prefilter);
   return {
     thresholds: { relevanceThreshold: given(s.relevanceThreshold), minSignal: given(s.minSignal) },
     dropKinds: given<string[]>(s.dropKinds),
@@ -97,7 +99,7 @@ const asSnapshot = (s: SelectionSettings): Partial<SelectionSnapshot> => {
       filterRules: given(cleaned(s.criteria.filterRules)),
     },
     jev: { model: given(s.model) } as SelectionSnapshot['jev'],
-    prefilter: Object.fromEntries(RULE_KEYS.map((k) => [k, given(s.prefilter[k])])) as SelectionSnapshot['prefilter'],
+    prefilter: Object.fromEntries(RULE_KEYS.map((k) => [k, given(rules[k])])) as SelectionSnapshot['prefilter'],
   };
 };
 const CRITERIA_KEYS = {
@@ -126,7 +128,7 @@ export const sameSetting = (key: SettingKey, a: SelectionSettings, b: SelectionS
 
 export const sameRule = (key: RuleKey, a: PrefilterSettings, b: PrefilterSettings): boolean => {
   const of = (rules: PrefilterSettings) =>
-    ({ prefilter: { [key]: { origin: 'recorded', recorded: rules[key] } } }) as unknown as Partial<SelectionSnapshot>;
+    ({ prefilter: { [key]: { origin: 'recorded', recorded: cleanedRules(rules)[key] } } }) as unknown as Partial<SelectionSnapshot>;
   return compareSnapshots(of(a), of(b)).every((f) => f.status !== 'different');
 };
 

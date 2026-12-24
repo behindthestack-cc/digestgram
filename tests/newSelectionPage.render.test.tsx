@@ -12,7 +12,7 @@ import type { SelectionPreview } from '../src/shared/newSelection.js';
 import type { SelectionDetail } from '../src/shared/collections.js';
 import type { RunSummary } from '../src/shared/types.js';
 import { RuleFields } from '../src/client/selection/RuleFields.js';
-import { DEFAULT_RULES, RULE_KEYS, type RuleKey } from '../src/shared/prefilterSettings.js';
+import { DEFAULT_RULES, refusedPatterns, RULE_KEYS, type RuleKey } from '../src/shared/prefilterSettings.js';
 import type { SettingOrigin } from '../src/shared/selectionSettings.js';
 
 /** The form for a new selection, the page of the job that makes it, and where it is offered (#85). */
@@ -98,9 +98,9 @@ describe('the form for a new selection', () => {
 });
 
 describe('the prefilter’s rules in the form', () => {
-  const rulesHtml = (rules = DEFAULT_RULES, origin: SettingOrigin = 'recorded', startOpen = true) =>
+  const rulesHtml = (rules = DEFAULT_RULES, origin: SettingOrigin = 'recorded', startOpen = true, start = DEFAULT_RULES) =>
     renderToStaticMarkup(
-      <RuleFields rules={rules} origins={ruleOrigins(origin)} notes={[]} error={null} onChange={() => {}} startOpen={startOpen} />,
+      <RuleFields rules={rules} start={start} origins={ruleOrigins(origin)} notes={[]} error={null} onChange={() => {}} startOpen={startOpen} />,
     );
 
   it('are closed with one line that says what they do', () => {
@@ -117,8 +117,23 @@ describe('the prefilter’s rules in the form', () => {
     expect(html).toContain('only applied when you change one');
   });
 
-  it('name a broken pattern with its line', () => {
-    expect(rulesHtml({ ...DEFAULT_RULES, adPatterns: ['ok', '(unclosed'] })).toContain('Line 2:');
+  it('say when they are closed that the config’s stand in for unknown ones', () => {
+    expect(rulesHtml(DEFAULT_RULES, 'unknown', false)).toContain('nobody recorded those of this selection');
+    expect(rulesHtml(DEFAULT_RULES, 'recorded', false)).not.toContain('nobody recorded');
+  });
+
+  it('name a broken pattern with its line, also when they are closed', () => {
+    const broken = { ...DEFAULT_RULES, adPatterns: ['ok', '(unclosed'] };
+    expect(rulesHtml(broken)).toContain('Line 2: Unterminated group');
+    expect(rulesHtml(broken)).toContain('wait until this is fixed');
+    expect(rulesHtml(broken, 'recorded', false)).toContain('An advert pattern is broken');
+  });
+
+  it('don’t hold the preview up for a pattern that was broken in the walk already', () => {
+    const broken = { ...DEFAULT_RULES, adPatterns: ['ok', '(unclosed'] };
+    expect(rulesHtml(broken, 'recorded', true, broken)).toContain('skipped as it was then');
+    expect(refusedPatterns({ ...broken, minViews: 5 }, broken)).toEqual([]);
+    expect(refusedPatterns({ ...broken, adPatterns: ['', ...broken.adPatterns, 'more'] }, broken)).toMatchObject([{ line: 3 }]);
   });
 
   it('show what the rules let in and drop, rule by rule', () => {
