@@ -498,4 +498,65 @@ describe('reading the missing parts', () => {
     list.mockRejectedValue(new Error('no list'));
     expect((await call<{ costUsd: number | null }>('GET', `/api/analyses/${analysisId}/missing-parts`)).body.costUsd).toBeNull();
   });
+
+  /**
+   * An analysis as it was stored before #130: a cut part is one piece over all its posts, and the
+   * reconciler's effort and wording are those of then. The part size asked for since is another one.
+   */
+  async function storedBefore130(analysisId: string) {
+    const d = db.getDb();
+    d.prepare(
+      "UPDATE analyses SET snapshot = json_set(snapshot, '$.reconciler.reasoningEffort.recorded', 'medium', '$.reconciler.wording.recorded', 1) WHERE id = ?",
+    ).run(analysisId);
+    d.prepare(
+      "UPDATE analysis_parts SET pieces = json_array(json_object('from', 0, 'to', posts, 'state', 'cut', 'error', 'too long')) WHERE analysis_id = ? AND state != 'read'",
+    ).run(analysisId);
+  }
+  const asked = () => vi.mocked(llm.chat).mock.calls.map(([o]) => ({ model: o.model, room: o.maxTokens, effort: o.reasoningEffort, req: bodyOf(o.user) }));
+
+  it('reads a part stored before #130 within its stored bounds, with all the room, halved when cut off', async () => {
+    reader = failBeta;
+    const { analysisId } = await ask();
+    const failed = (await analysisOf(analysisId)).parts.filter((p) => p.state !== 'read');
+    await storedBefore130(analysisId);
+    const { getConfig } = await import('../src/server/config.js');
+    const was = getConfig().analysis.partChars;
+    getConfig().analysis.partChars = 100;
+    try {
+      // Whatever holds more than one post doesn't fit.
+      reader = (req, maxTokens) => (req.posts.length > 1 ? cutOff(maxTokens) : goodReader(req));
+      read = [];
+      vi.mocked(llm.chat).mockClear();
+      const run = await completed(analysisId);
+      expect(run.status, run.error ?? '').toBe('done');
+
+      const readers = asked().filter((c) => c.model === 'test/reader');
+      expect(new Set(readers.map((c) => c.room))).toEqual(new Set([16_000]));
+      // The first requests are halves of the stored parts, not the whole stored part again.
+      const largest = Math.max(...failed.map((p) => p.posts));
+      expect(Math.max(...readers.map((c) => c.req.posts.length))).toBe(Math.ceil(largest / 2));
+      // Each missing post is read once, and no post of a part that was read before.
+      expect(read).toHaveLength(failed.reduce((n, p) => n + p.posts, 0));
+      expect(new Set(read).size).toBe(read.length);
+      expect(await analysisOf(analysisId)).toMatchObject({ status: 'finished' });
+      // A stored analysis keeps the reconciler's effort it was made with.
+      expect(asked().filter((c) => c.model === 'test/reconciler').map((c) => c.effort)).toEqual(['medium']);
+    } finally {
+      getConfig().analysis.partChars = was;
+    }
+  });
+
+  it('writes the missing answer of an analysis stored before #130 with the settings of now', async () => {
+    reader = failBeta;
+    reconciler = () => 'broken';
+    const { analysisId } = await ask();
+    expect((await analysisOf(analysisId)).answer).toBeNull();
+    await storedBefore130(analysisId);
+    reconciler = goodReconciler;
+    vi.mocked(llm.chat).mockClear();
+    const res = await call<{ runId: string }>('POST', `/api/analyses/${analysisId}/answer`);
+    expect(res.status).toBe(202);
+    expect((await waitForRun(db, res.body.runId)).status).toBe('done');
+    expect(asked().map((c) => [c.model, c.effort])).toEqual([['test/reconciler', 'low']]);
+  });
 });
