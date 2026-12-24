@@ -88,11 +88,11 @@ function piecesOf(text: string): Piece[] {
   return pieces;
 }
 
+/** Whether it is a quotation mark, in the form that is compared. */
+export const isMark = (character: string | undefined): boolean => character === '"' || character === "'";
+
 /** A quote in the form that is compared, without white space around it. */
 export const formOf = (quote: string): string => piecesOf(quote).map((p) => p.form).join('').trim();
-
-/** A quote without one quotation mark at each end: a model puts them around what it quotes. */
-export const peeled = (form: string): string => form.replace(/^["']/, '').replace(/["']$/, '').trim();
 
 /** A text in the form that is compared, with the places in the original where a passage may begin and end. */
 export interface Compared {
@@ -125,17 +125,17 @@ export function quoteFinder(text: string, prepared: Compared = compared(text)): 
 
   return (quote) => {
     let wanted = formOf(quote);
-    while (SAYS_SOMETHING.test(wanted)) {
+    if (!SAYS_SOMETHING.test(wanted)) return null;
+    for (;;) {
       for (let i = form.indexOf(wanted); i >= 0; i = form.indexOf(wanted, i + 1)) {
         const start = beginsAt.get(i);
         const end = endsAt.get(i + wanted.length);
         if (start !== undefined && end !== undefined) return { quote: text.slice(start, end), start, end };
       }
-      const inner = peeled(wanted);
-      if (inner === wanted) break;
-      wanted = inner;
+      const peeled = wanted.slice(isMark(wanted[0]) ? 1 : 0, isMark(wanted.at(-1)) ? -1 : undefined).trim();
+      if (peeled === wanted) return null;
+      wanted = peeled;
     }
-    return null;
   };
 }
 

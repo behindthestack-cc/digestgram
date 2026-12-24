@@ -253,12 +253,12 @@ describe('a reader that answers badly', () => {
     expect(findings.find((f) => f.reason === 'not_in_part')).toMatchObject({ postId: null, url: null });
   });
 
-  it('shows the post’s own words for a quote with a slip, and gives the reconciler those', async () => {
+  it('shows the post’s own words for a quote with a slip, and gives the reconciler those alone', async () => {
     const selectionId = await walked();
     // The first words of each post, to the end of one.
     const beginning = (text: string) => text.slice(0, text.indexOf(' ', 45));
     answer = (req) => ({
-      findings: req.posts.map((p) => ({ post: p.post, quote: beginning(p.text).replace('Statement', 'Statment'), translation: 't', values: { Topic: 'bank' } })),
+      findings: req.posts.map((p) => ({ post: p.post, quote: beginning(p.text).replace('Statement', 'Statment'), translation: 'What the slip says', values: { Topic: 'bank' } })),
     });
     const { run, analysisId } = await ask(selectionId);
     expect(run.status, run.error ?? '').toBe('done');
@@ -273,6 +273,9 @@ describe('a reader that answers badly', () => {
     expect(await analysisOf(analysisId)).toMatchObject({ unverified: 0, corrected: findings.length });
     expect(reconcilerCalls.join('')).toContain('Statement ');
     expect(reconcilerCalls.join('')).not.toContain('Statment');
+    // The translation is of the reader's version, so it could say something else than the post.
+    expect(findings[0]!.translation).toBe('What the slip says');
+    expect(reconcilerCalls.join('')).not.toContain('What the slip says');
   });
 
   it.each([
