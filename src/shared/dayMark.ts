@@ -37,11 +37,13 @@ export const holdsDays = (findings: { values: { value: string }[] }[]): boolean 
 
 export const isDayMarked = (f: { dayMarks?: DayMark[] }): boolean => (f.dayMarks?.length ?? 0) > 0;
 
-/** Beside the count of the unverified findings. */
-export const dayMarkSentence = (findings: number): string =>
-  findings === 1
-    ? 'In 1 finding a day doesn’t fit its post. It is marked in the table, and the answer isn’t given that day.'
-    : `In ${findings.toLocaleString('en-US')} findings a day doesn’t fit its post. They are marked in the table, and the answer isn’t given those days.`;
+/** Beside the count of the unverified findings. `kept`: the answer was written without the marked days. */
+export function dayMarkSentence(findings: number, kept: boolean): string {
+  const one = findings === 1;
+  const where = one ? '1 finding' : `${findings.toLocaleString('en-US')} findings`;
+  const without = kept ? ` The answer isn’t given ${one ? 'that day' : 'those days'}.` : '';
+  return `In ${where} a day doesn’t fit its post. ${one ? 'It is' : 'They are'} marked in the table.${without}`;
+}
 
 export const ANSWER_BEFORE_DAYS =
   'This answer was written before days were checked against their posts, so it may name a day that is marked here.';

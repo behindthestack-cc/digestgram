@@ -19,6 +19,7 @@ describe('what code can notice', () => {
   it('last year instead of this one', () => {
     const mark = check('2025-12-26 (۵ دی)', 'تظاهرات ۵ دی برگزار شد.');
     expect(mark).toMatchObject({ rule: 'year', expected: ['2026-12-26', '2027-12-26'] });
+    expect(mark!.short).toBe('nearest to the post is 26 Dec 2026');
     expect(mark!.long).toBe(
       'The day doesn’t fit the post: it says ۵ دی without a year. Around the day of the post that is 26 December 2026 or 26 December 2027.',
     );

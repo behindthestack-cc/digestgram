@@ -105,7 +105,7 @@ function dayFault(claimed: string, said: Said, { days, year }: { days: string[];
     year || rule === 'converted'
       ? `${LEAD} ${words}, which is ${all}.`
       : `${LEAD} ${words} without a year. Around the day of the post that is ${all}.`;
-  return { rule, words, expected: days, short: `the post says ${written(nearest, true)}`, long };
+  return { rule, words, expected: days, short: `${said.year !== undefined ? 'the post says' : 'nearest to the post is'} ${written(nearest, true)}`, long };
 }
 
 /** Whether a day a quote names, without the model tying them, is so like the claimed one that it must be meant. */

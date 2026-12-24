@@ -39,6 +39,8 @@ describe('the page of an analysis with a marked day', () => {
     expect(shown).toContain('Day doesn’t fit: the post says 26 Dec 2026');
     expect(shown).toContain('it says ۵ دی, which is 26 December 2026.');
     expect(shown).toContain('In 1 finding a day doesn’t fit its post.');
+    expect(shown).not.toContain('isn’t given');
+    expect(text(page(analysis({ answer: { ...answer, daysChecked: true } }), [marked]))).toContain('The answer isn’t given that day.');
     expect(shown).not.toMatch(/checked/i);
   });
 
@@ -46,6 +48,7 @@ describe('the page of an analysis with a marked day', () => {
     const old = text(page(analysis({ answer }), [marked, right]));
     expect(old.split('written before days were checked').length - 1).toBe(1);
     expect(old).toContain('Write the answer again');
+    expect(old).not.toContain('isn’t given');
     expect(text(page(analysis({ answer: { ...answer, daysChecked: true } }), [marked, right]))).not.toContain('written before');
     expect(text(page(analysis({ answer }), [right]))).not.toContain('written before');
   });
