@@ -10,7 +10,8 @@ import { snapshots } from './convertedSnapshots.js';
  * conversion in one transaction, with foreign keys off.
  *
  * A new install runs the whole list on the empty tables of version 0, so it cannot differ in shape
- * from a converted database. Until version 1 is released, new work goes into the first entry.
+ * from a converted database. An entry that a release has shipped stays as it is; what comes later is
+ * a new entry.
  */
 export interface Conversion {
   /** Change the shape and move the data. */
@@ -42,7 +43,7 @@ const POST_COLUMNS = [
 
 /**
  * What a run's walk read becomes a collection of its project, one for every run, and the run
- * points at it. A post keeps its number. The states part fills `status`.
+ * points at it. A post keeps its number. The last two parts fill `status` and `snapshot`.
  */
 const collections: Part = {
   apply(d) {
@@ -172,7 +173,7 @@ const JUDGED = `(o.prefilter <> 'keep' OR o.prefilter_reason IS NOT NULL OR o.je
 
 /**
  * The prefilter's and Jev's verdicts of a run become a selection of its collection, one for every
- * run, and the run points at it. The states part fills `status`. It needs the
+ * run, and the run points at it. The last two parts fill `status` and `snapshot`. It needs the
  * collections and their posts, so it comes after them.
  */
 const selections: Part = {

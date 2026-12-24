@@ -2,11 +2,10 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openUpToDate } from '../src/server/upgrade.js';
 import { parseCollectionSnapshot, parseSelectionSnapshot, type Value } from '../src/server/snapshot.js';
-import { buildFrozenDb, FROZEN_SQL } from './helpers/frozenDb.js';
+import { convertFrozenDb } from './helpers/frozenDb.js';
 
 /** What the conversion can and cannot say about the runs of earlier releases (#76). */
 
@@ -17,14 +16,8 @@ afterAll(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-/** The frozen database, changed by `sql` and then converted. */
 function converted(name: string, sql = ''): DatabaseSync {
-  const file = path.join(dir, `${name}.sqlite`);
-  const old = new DatabaseSync(file);
-  old.exec(fs.readFileSync(FROZEN_SQL, 'utf8'));
-  old.exec(sql);
-  old.close();
-  const d = openUpToDate(file);
+  const d = convertFrozenDb(dir, name, sql);
   opened.push(d);
   return d;
 }

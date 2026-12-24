@@ -40,7 +40,7 @@ export function planRun(project: Project, lookbackHours: number, config: AppConf
   };
 }
 
-/** A new run records every value. In this step the walk topic and the criteria are both the brief's. */
+/** A new run records every value. A project can't set the walk topic and the criteria apart yet, so both are the brief's. */
 export function snapshotsOf({ brief, seeds, lookbackHours, walk, jev }: RunPlan): RunSnapshots {
   const topic = () => ({
     topicStatement: recorded(brief.topicStatement),

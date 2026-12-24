@@ -14,7 +14,7 @@ Spec: [#65](https://github.com/behindthestack-cc/digestgram/issues/65), collecti
 
 ### Added
 
-- What a run produces is stored as three separate things that are never overwritten: the collection (the channels and posts a walk read), the selection (one filtering of them) and the digest made from it. Each keeps a record of the settings that shaped it. Later versions will let you reuse them. Pages and digests look as before.
+- What a run produces is stored as three separate things that are never overwritten: the collection (the channels and posts a walk read), the selection (one filtering of them) and the digest made from it. The collection and the selection each keep a snapshot of what shaped them: topic, seeds, window, settings, thresholds and model. Later versions will let you reuse them. Pages and digests look as before.
 - The database records its version. An app that is older than the database refuses to open it and says why ([#31](https://github.com/behindthestack-cc/digestgram/issues/31)). 0.3.x stops with a message on a converted database.
 - The command line scripts open the database read-only, and say in one line if it has to be converted first.
 

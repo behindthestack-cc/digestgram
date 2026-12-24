@@ -1,12 +1,11 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
-import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import { checksum } from './helpers/frozenDb.js';
+import { nodeArgs, stopProcess } from './helpers/serverProcess.js';
 import {
   storedAnalyses,
   storedDigests,
@@ -20,19 +19,11 @@ import { leaveChangeInWal, makeV0Database, SCHEMA_0_3_1 } from './helpers/v0Data
 /** What the start does with the database, asked of the real server as a process (#72). */
 
 const root = process.cwd();
-const tsx = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 const config = fs.readFileSync(path.join(root, 'config', 'config.yaml'), 'utf8');
 const children: ChildProcess[] = [];
 
 // Not after each test: they run at the same time.
-afterAll(() => Promise.all(children.map(stop)));
-
-function stop(child: ChildProcess): Promise<unknown> {
-  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
-  const gone = new Promise((resolve) => child.once('exit', resolve));
-  child.kill('SIGKILL');
-  return gone;
-}
+afterAll(() => Promise.all(children.map((child) => stopProcess(child))));
 
 /** A directory of its own with a config that points into it. Nothing of the developer's setup is read. */
 function install() {
@@ -66,8 +57,7 @@ interface Start {
 
 /** Start the server and wait until it listens or ends; a listening one is stopped again. */
 async function start(app: Install, preload?: string, script = 'src/server/main.ts', args: string[] = []): Promise<Start> {
-  const preloads = preload ? ['--import', pathToFileURL(path.join(root, 'tests', 'helpers', preload)).href] : [];
-  const child = spawn(process.execPath, ['--import', tsx, ...preloads, path.join(root, script), ...args], {
+  const child = spawn(process.execPath, [...nodeArgs(script, preload ? [preload] : []), ...args], {
     cwd: app.dir,
     env: { PATH: process.env.PATH, HOME: app.dir, CONFIG_PATH: app.configPath },
   });
@@ -82,11 +72,10 @@ async function start(app: Install, preload?: string, script = 'src/server/main.t
     child.stderr.on('data', (chunk) => (err += chunk));
     child.on('close', resolve);
   });
-  await stop(child);
+  await stopProcess(child);
   return { code, out, err };
 }
 
-const checksum = (file: string) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const backups = (app: Install) => fs.readdirSync(path.dirname(app.file)).filter((name) => name.includes('.backup'));
 
 /** Change the database and close it again: a connection left open would be closed at any later moment. */

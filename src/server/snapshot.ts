@@ -9,7 +9,8 @@ import { z } from 'zod';
  * so a reader has to look at `origin` before it can read anything, and cannot take a
  * reconstructed or unknown value for a recorded one:
  *
- * - `recorded`: the run stored it, or a new run really used it.
+ * - `recorded`: the run used it. It wrote it down itself, or it is an old run whose project still
+ *   has it and has not changed since.
  * - `reconstructed`: worked out afterwards, from what `from` says.
  * - `unknown`: nobody knows, and there is no value.
  *
@@ -40,7 +41,7 @@ const texts = value(z.array(z.string()));
 const number = value(z.number());
 const flag = value(z.boolean());
 
-/** The brief's topic statement, coverage and filter rules. In this step the walk topic and the criteria are each a copy of them. */
+/** The brief's topic statement, coverage and filter rules. Until a project sets the walk topic and the criteria apart, each is a copy of them. */
 const topic = z.strictObject({ topicStatement: text, coverage: texts, filterRules: texts });
 
 const seed = z.strictObject({

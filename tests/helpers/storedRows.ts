@@ -47,6 +47,17 @@ export function storedVerdictPosts(d: DatabaseSync, runId: string): number[] {
     .map((row) => row.msg_id as number);
 }
 
+/** The states of a run's collection and selection, in this order. */
+export function storedStates(d: DatabaseSync, runId: string): [string, string] {
+  const row = d
+    .prepare(
+      `SELECT c.status AS collection, s.status AS selection FROM runs r
+       JOIN collections c ON c.id = r.collection_id JOIN selections s ON s.id = r.selection_id WHERE r.id = ?`,
+    )
+    .get(runId)!;
+  return [row.collection as string, row.selection as string];
+}
+
 /** How many selections a collection has, and how many verdicts they hold. */
 export function countSelected(d: DatabaseSync, collectionId: string): { selections: number; verdicts: number } {
   const count = (sql: string) => d.prepare(sql).get(collectionId)!.n as number;

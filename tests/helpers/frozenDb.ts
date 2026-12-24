@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
+import { openUpToDate } from '../../src/server/upgrade.js';
 
 export const FROZEN_SQL = path.join(process.cwd(), 'tests', 'fixtures', 'frozen', 'database.sql');
 
@@ -18,11 +19,21 @@ export function buildFrozenDb(dir: string): { file: string; close(): void } {
   return { file, close: () => db.close() };
 }
 
+/** The frozen database, changed by `sql` and then converted, as `<name>.sqlite` in `dir`. The caller closes it. */
+export function convertFrozenDb(dir: string, name: string, sql = ''): DatabaseSync {
+  const file = path.join(dir, `${name}.sqlite`);
+  const old = new DatabaseSync(file);
+  old.exec(fs.readFileSync(FROZEN_SQL, 'utf8'));
+  old.exec(sql);
+  old.close();
+  return openUpToDate(file);
+}
+
+export const checksum = (file: string): string => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+
 /** The checksum of a database file and of its -wal file. */
 export function checksums(file: string): (string | null)[] {
-  return [file, `${file}-wal`].map((f) =>
-    fs.existsSync(f) ? createHash('sha256').update(fs.readFileSync(f)).digest('hex') : null,
-  );
+  return [file, `${file}-wal`].map((f) => (fs.existsSync(f) ? checksum(f) : null));
 }
 
 /** Every file under `dir`, by its path relative to it. */
