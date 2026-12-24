@@ -8,14 +8,39 @@ manual steps.
 
 ## [Unreleased]
 
+Spec: [#66](https://github.com/behindthestack-cc/digestgram/issues/66), another selection from a collection without walking again.
+
+**What an existing install sees:**
+
+- **The first start converts your database** to version 2, and saves a backup next to it first. You don't run a command. Older versions can't open the database afterwards. The way back is the backup; "Going back to the version before" in the README has the steps, which delete nothing.
+- **A new default model**, `typesafe/jev-1.16`. It misses fewer relevant posts than `jev-1.14` and costs half as much. A `config.yaml` that names a model keeps it.
+- **The window of a digest ends when the walk finished reading**, also for "Run now".
+- **Nothing has to be edited.** Your `config.yaml`, `.env`, Telegram session and stored digests work as they are.
+
+### Added
+
+- A page for each collection with its channels, every post the walk read and its selections, and a page for each selection with its posts, why each was dropped, and the digests made from it. The project page lists them. Old addresses still work.
+- Search in the posts of a collection, for part of a word, whatever the spelling: upper and lower case, accents, the Arabic and Persian forms of the same letter and ё/е count as the same. Filters by channel, date and reason, and all posts can be paged through.
+- **New selection** from a collection without walking again, started from a copy of an existing one: thresholds (free, with a live preview of what is kept), topic, coverage, filter rules and model, and the prefilter's rules. Jev's stored answers are reused, and the cost is shown before anything is asked. **Ask again** asks only the posts without an answer.
+- **Compare** two selections of one collection: the posts in both, only in the first and only in the second, with both verdicts and what differs between the criteria.
+- **Write digest** from any selection. The digest says which selection and criteria it was made from.
+- A **walk topic** of its own, broader than what a selection keeps. The interview offers one when your subject is much narrower than the channels.
+- Names for collections and selections, and deleting them, with a list of what goes with them. Deleting a project shows the same list.
+- Warnings when a selection keeps almost nothing or almost everything, when many posts have no answer and when a collection is incomplete, each with a button that prepares the next step.
+- Thresholds of their own for selections: `selection.relevanceThreshold` and `selection.minSignal` in the config. Unset, they take the `jev` values, so nothing changes for a digest.
+- The number of comments and reactions of each new post, and the report [how well Jev judges posts in Persian and Russian](docs/research/jev-languages.md), with the script that measured it.
+
 ### Changed
 
 - The window of a digest now ends when the walk finished reading, also for "Run now".
+- The project page puts its collections first once it has one.
+- Dates and amounts are written one way, "Dec 7, 2026" and "$0.08".
 
 ### Fixed
 
 - A digest whose answer reaches the output limit is asked for again with twice the room, up to 32,000 tokens, instead of failing after a repair round with the same limit. If that is not enough, the message says which setting to raise and what the calls cost ([#99](https://github.com/behindthestack-cc/digestgram/issues/99)).
 - The log on a failed run's page shows its error once instead of twice.
+- The Run page no longer scrolls sideways on a phone, and its list of posts leads to all of them ([#96](https://github.com/behindthestack-cc/digestgram/issues/96)).
 
 ## [0.4.0] - 2026-12-24
 

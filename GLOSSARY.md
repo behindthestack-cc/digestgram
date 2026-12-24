@@ -291,7 +291,7 @@ The record of one job: its status, phase, events, cost and models, and which col
 _Avoid_: job (alone), crawl
 
 **Incomplete**:
-Said of a collection or selection whose walk or filtering didn't finish, such as after a cancel or a failed Jev request. It is kept as it is and never changes.
+Said of a collection or selection whose walk or filtering didn't finish, such as after a cancel or a failed Jev request. It is kept as it is and never changes. Where the walk and the filtering ran to their end and only a few posts are without an answer, the pages give their number instead.
 _Avoid_: partial, broken
 
 **Window**:

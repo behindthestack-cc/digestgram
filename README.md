@@ -48,6 +48,83 @@ Update: after that session, the code was refactored with Claude (Claude Code).
 
 *Settings — global reasoning effort for the pipeline and for the planner, overridable at runtime without touching `config/config.yaml`.*
 
+## Collections, selections and digests
+
+A walk is the slow and careful part: it reads channels on your own Telegram account. What it reads is
+kept, so you can filter it again as often as you like without walking again.
+
+```
+run ──▶ collection                every channel and every post the walk read, frozen
+          ├── selection 1 ──▶ digest      the posts that met one set of criteria
+          └── selection 2 ──▶ digest      other criteria or thresholds, from the same posts
+                                          Compare shows what differs between 1 and 2
+```
+
+- A **collection** is what one walk read, kept or not.
+- A **selection** is one filtering of a collection: the posts that met its topic, coverage, filter rules and thresholds.
+- A **digest** is written from one selection.
+
+Nothing that is finished changes. Other values make a new selection next to the old one, and a new
+digest is written beside the earlier ones. "Run now" still does it all in one go: walk, select, write.
+
+### Filtering again
+
+The project page lists your collections, with the selections and digests of each. A collection has its
+own page with its channels, all its posts, and a search that matches part of a word (it ignores upper
+and lower case, accents and the Persian and Arabic forms of the same letter).
+
+1. Open a selection and choose **New selection**. The form starts as a copy of it.
+2. Change what you want: the thresholds, the topic, coverage and filter rules, the model, or the prefilter's rules.
+3. The preview shows how many posts and channels would be kept, with posts just above and just below the line, and, where Jev has to be asked, the cost first.
+4. **Make the selection**, then **Compare** it with the old one, or **Write digest** from it.
+
+Some posts have no answer from Jev, because a request failed or Jev refused. They are not dropped.
+**Ask again** makes a new selection in which only they are asked.
+
+A project can also have a **walk topic** of its own: a broad topic that decides where the walk goes,
+while the brief decides which posts are kept (see The interview).
+
+### What costs money
+
+Jev's answers are stored, so asking the same question about the same post costs nothing the second time.
+
+| Free | Costs model calls |
+|---|---|
+| Reading posts, searching, filtering the list, comparing, deleting | A walk: Jev judges every post that passes the prefilter |
+| Moving a threshold, in the preview and in a new selection | A new topic, coverage, filter rules or model: Jev is asked about every post that passed the prefilter (unless that question was asked before) |
+| Stricter prefilter rules that let no new post through | Prefilter rules that let posts through that Jev has no answer for (see below) |
+| | **Ask again**: only the posts without an answer |
+| | **Write digest**: the filter model, the writer and the proofreading pass |
+
+The form says what a new selection will cost before you start it, and the run shows the real cost
+afterwards. On a collection of 5,496 posts, other criteria cost $0.08 (193 requests to
+`typesafe/jev-1.16`, $0.08 estimated), and a digest of the 361 posts that were kept cost $0.19 and took
+about nine minutes. Prices are OpenRouter's and change.
+
+Because a repeated post can take the place of one that was dropped, changing a prefilter rule can let
+posts through even when you tighten it. For selections made before 0.5.0 that didn't store what Jev was
+asked, such a change asks Jev about every post that passes again. The form shows this before you start.
+
+### Thresholds, and what a filter misses
+
+Jev gives each post a probability that it is relevant and a signal score (how much substance it has),
+both from 0 to 1. A post is kept when both reach their threshold. Lower values keep more posts, and more
+irrelevant ones with them.
+
+**A filter can miss relevant posts.** Measured on 656 stored posts
+([report](docs/research/jev-languages.md)), at the default thresholds (0.55 and 0.35) `jev-1.16` missed
+31% of the relevant posts in the Persian collection and 7% in the Russian ones. The older `jev-1.14` missed
+50% and 15%. The language doesn't seem to be the cause, a narrow topic inside a field that nearly every
+post is about does. So read what was dropped: look at the posts near the line in the preview, search the
+collection for a word, and lower the thresholds where you find relevant posts below them. Jev also wavers
+near the line (asked twice, 38 of 300 verdicts changed), which is one more reason to compare selections
+that reuse the same answers.
+
+The app warns when a selection keeps almost nothing (under 1% of the posts read, or fewer than 10),
+almost everything (over 60%), when more than 5% of the posts have no answer, and when the collection is
+incomplete. A warning says what to try, has a button that prepares it and can be closed. It never
+stops you.
+
 ## Requirements
 
 - Node.js 22+ (developed on 26)
@@ -141,7 +218,7 @@ Jev is billed per input token only (output is free) and is the cheapest stage by
 depth-2 run over a few dozen channels is typically well under a dollar; every run reports
 its exact cost, and the digest shows it too.
 
-Measured on a live depth-1 run (8 channels, 226 posts, 51 in the digest):
+Measured on a live depth-1 run with `jev-1.14` (8 channels, 226 posts, 51 in the digest; `jev-1.16` costs about half as much):
 
 | Stage | Calls | Cost |
 |-------|-------|------|
@@ -163,16 +240,16 @@ The release procedure for agents is in [`docs/agents/releasing.md`](docs/agents/
 
 ### The first start after updating
 
-Coming from 0.3.x or older, the first start of the new version **converts your database**. You don't run a command and you don't change your config. The console says what happens:
+Coming from an older version, the first start of the new version **converts your database**. You don't run a command and you don't change your config. The console says what happens (from 0.4.x the first line says `from version 1 to 2`, from 0.3.x or older `from version 0 to 2`):
 
 ```
-Converting the database at /path/to/data/digestgram.sqlite from version 0 to 1.
-  backup     : /path/to/data/digestgram.v0-20260101T120000Z.backup.sqlite
+Converting the database at /path/to/data/digestgram.sqlite from version 1 to 2.
+  backup     : /path/to/data/digestgram.v1-20260101T120000Z.backup.sqlite
   to go back : ...
-Converted the database to version 1.
+Converted the database to version 2.
 ```
 
-The conversion splits each stored run into what it read, how it was filtered and the digest (see [`GLOSSARY.md`](GLOSSARY.md): collection, selection, analysis). Your pages and digests look as before. **After it, 0.3.x and older can't open the database any more**: they stop at the start with a message.
+Version 2 stores what selections need: the numbers of comments and reactions of new posts, the walk's thresholds, names and more. From 0.3.x or older, the conversion also splits each stored run into what it read, how it was filtered and the digest (see [`GLOSSARY.md`](GLOSSARY.md): collection, selection, analysis). Your pages and digests look as before. **After it, the older version can't open the database any more**: it stops at the start with a message.
 
 Before changing anything, the app copies the database to the **backup** file, next to the database, with the same file permissions. It can hold your API keys, so keep it as private as the database. The conversion is all or nothing: it checks that every channel, post, verdict and digest arrived, and if anything fails your database stays as it was.
 
@@ -187,35 +264,39 @@ Starting a second time converts nothing and makes no second backup.
 
 A run that was still running when the server stopped is shown as failed at the next start. This happens only when no other program has the database open.
 
-### Going back to 0.3.1
+A `config.yaml` that names `jev.model` keeps that model. The one shipped with this version names `typesafe/jev-1.16`, which misses fewer relevant posts and costs half as much as `jev-1.14`.
 
-The way back is the backup: the database as it was before the update. What you did after the update (new projects, runs, digests) isn't in it. That stays in the converted database, which these steps move into a folder of its own. Nothing is deleted, so you can also go forward again.
+### Going back to the version before
+
+The way back is the backup: the database as it was before the update. What you did after the update (new projects, runs, selections, digests) isn't in it. That stays in the converted database, which these steps move into a folder of its own. Nothing is deleted, so you can also go forward again.
+
+The backup's name says which version you came from: `digestgram.v1-…` is from 0.4.x, `digestgram.v0-…` from 0.3.x or older. Below, `<old>` is `v0.4.0` for a `v1` backup and `v0.3.1` for a `v0` backup.
 
 1. Stop Digestgram, and close anything else that has the database open.
-2. Find the backup in the `data/` folder. Its name is in the `backup` line of the console: `digestgram.v0-<date>.backup.sqlite`. If there are several, take the one from your last update.
+2. Find the backup in the `data/` folder. Its name is in the `backup` line of the console: `digestgram.v1-<date>.backup.sqlite`. If there are several, take the one from your last update.
 3. Move the converted database aside and copy the backup into its place. Put the name of your backup in the second line:
 
    ```bash
    cd data
-   backup=digestgram.v0-<date>.backup.sqlite
-   aside=converted-0.4.0
+   backup=digestgram.v1-<date>.backup.sqlite
+   aside=converted-0.5.0
    ls "$backup" && mkdir "$aside" && mv digestgram.sqlite* "$aside"/ && cp -p "$backup" digestgram.sqlite
    cd ..
    ```
 
-   If the backup's name is wrong or the folder `converted-0.4.0` is already there from an earlier time, you see a message and nothing has changed. Correct the name, or choose another one for the folder, and run the lines again. Don't copy the backup over the database without moving it first, together with its `-wal` file: SQLite would go on showing the converted one.
+   If the backup's name is wrong or the folder `converted-0.5.0` is already there from an earlier time, you see a message and nothing has changed. Correct the name, or choose another one for the folder, and run the lines again. Don't copy the backup over the database without moving it first, together with its `-wal` file: SQLite would go on showing the converted one.
 
-4. Get the old version and start it:
+4. Get the old version and start it, with `<old>` as above:
 
    ```bash
    git fetch --tags
-   git checkout v0.3.1
+   git checkout <old>
    npm ci
    npm run build
    npm start
    ```
 
-   If you installed without git, download the source code of [v0.3.1](https://github.com/behindthestack-cc/digestgram/releases/tag/v0.3.1), unpack it, copy your `data/` folder, `config/config.yaml` and, if you have one, `.env` into it, and run the last three commands there.
+   If you installed without git, download the source code of [the release](https://github.com/behindthestack-cc/digestgram/releases) you came from, unpack it, copy your `data/` folder, `config/config.yaml` and, if you have one, `.env` into it, and run the last three commands there. A `config.yaml` of the new version also works with the old one.
 
 If you set `storage.dbPath` in `config/config.yaml`, the database, the backup and the working files are in that folder. Use the name you gave instead of `digestgram.sqlite` in the commands.
 
@@ -223,32 +304,32 @@ If you set `storage.dbPath` in `config/config.yaml`, the database, the backup an
 
 ```bash
 docker run --rm -v <data>:/app/data -w /app/data <image> sh -c '
-  backup=digestgram.v0-<date>.backup.sqlite
-  aside=converted-0.4.0
+  backup=digestgram.v1-<date>.backup.sqlite
+  aside=converted-0.5.0
   ls "$backup" && mkdir "$aside" && mv digestgram.sqlite* "$aside"/ && cp -p "$backup" digestgram.sqlite
 '
 ```
 
-Then get the old version (`git fetch --tags`, `git checkout v0.3.1`), build its image (`docker build -t <image> .`) and start it the way you did before.
+Then get the old version (`git fetch --tags`, `git checkout <old>`), build its image (`docker build -t <image> .`) and start it the way you did before.
 
 ### Going forward again
 
 Stop Digestgram and get the new version: `git checkout main` and `git pull`, then `npm ci` and `npm run build`, or `docker build -t <image> .` with Docker. There are two ways to go on:
 
-- **With what you have in 0.3.1:** just start the new version. It converts the database again, with a new backup.
-- **With the converted database you moved aside:** put its files back before you start, as below. What you did in 0.3.1 meanwhile is then not in it; it stays in the folder `from-0.3.1`.
+- **With what you have in the old version:** just start the new version. It converts the database again, with a new backup.
+- **With the converted database you moved aside:** put its files back before you start, as below. What you did in the old version meanwhile is then not in it; it stays in the folder `from-old`.
 
   ```bash
   cd data
-  mkdir from-0.3.1 && mv digestgram.sqlite* from-0.3.1/ && mv converted-0.4.0/digestgram.sqlite* .
+  mkdir from-old && mv digestgram.sqlite* from-old/ && mv converted-0.5.0/digestgram.sqlite* .
   cd ..
   ```
 
-  With Docker, run the middle line in a throwaway container, as for the way back. If you gave the folder another name than `converted-0.4.0`, use that one.
+  With Docker, run the middle line in a throwaway container, as for the way back. If you gave the folder another name than `converted-0.5.0`, use that one.
 
 ### Copying the database
 
-Copy it while Digestgram is stopped, together with its `-wal` file if there is one, or use `.backup` in `sqlite3`. **A text dump is no backup here**: `sqlite3`'s `.dump` leaves out the version number of the database, and Digestgram refuses to open what you restore from it. A database restored from a dump also has lost the protection against old versions, even after its version is set by hand, so 0.3.x isn't stopped from writing into it.
+Copy it while Digestgram is stopped, together with its `-wal` file if there is one, or use `.backup` in `sqlite3`. **A text dump is no backup here**: `sqlite3`'s `.dump` leaves out the version number of the database, and Digestgram refuses to open what you restore from it. A database restored from a dump also has lost the protection against old versions, even after its version is set by hand, so an older version (0.3.x) isn't stopped from writing into it.
 
 ## Your data
 
@@ -258,11 +339,11 @@ Everything lives in `data/` (or where `storage.dbPath` and `storage.sessionPath`
 data/
   digestgram.sqlite                          projects, runs, collections, selections, digests, and keys entered in the wizard
   digestgram.sqlite-wal, digestgram.sqlite-shm   SQLite's working files; they belong to the database
-  digestgram.v0-<date>.backup.sqlite         the database as it was before the conversion
+  digestgram.v<n>-<date>.backup.sqlite          the database as it was before a conversion
   telegram.session                           your Telegram login
 ```
 
-Delete the backup when you no longer need the way back; the app never does. The same goes for a `converted-0.4.0` folder left from going back.
+Delete the backup when you no longer need the way back; the app never does. The same goes for a `converted-0.5.0` folder left from going back.
 
 ## The interview
 
@@ -305,23 +386,26 @@ npx tsx scripts/writer-ab.ts --db <copy.sqlite> [--run <id>] [--models a,b] [--o
 ```
 config/config.yaml        all tunables
 src/server/
-  api.ts                  HTTP API (Fastify) + SSE run events; GET /api/version answers { version }
+  api.ts                  the HTTP API's front (Fastify); the routes are in api/, one file per part (projects, runs, collections, selections, compare, deletion, digests, planner, setup)
+  db.ts                   the database module's front; the queries are in db/, one file per part
   config.ts, secrets.ts   YAML + env, secret resolution
-  sqlite.ts               the SQLite connection: getDb and the read-only one for the scripts, json, newId, nowIso, Row
+  sqlite.ts               the SQLite connection: getDb and the read-only one for the scripts
   upgrade.ts              opening the database: version check, backup, conversion, the refusals and their messages
-  conversions.ts          the conversions, one for each database version, each with its own check of what went in and came out
-  projects.ts             the project: the one schema for create and patch (patch derived), createProjectFrom, patchProject (validated, return a result), trusted createProject, reads, deleteProject, row mapping with fallbacks; the update is private
-  version.ts              appVersion(): package.json's version, resolved from the module's own file (also right in the Docker image); startupLine(host, port)
-  db.ts                   SQLite queries; re-exports getDb, newId, nowIso and the project functions
+  conversions.ts          the conversions, one for each database version, each with its own check; conversionTo2.ts and converted*.ts are the parts of them
+  projects.ts             the project: the one schema for create and patch, reads and deletion (ADR 0001)
+  selections/             making a selection from another one: the preview, the cost estimate, reused answers, the prefilter replayed over a collection, the job
+  analyses/               writing a digest from a selection, as a job
+  version.ts              appVersion(): package.json's version; startupLine(host, port)
   snapshot.ts             the snapshot of a collection and of a selection: what shaped it, each value recorded, reconstructed or unknown
-  convertedSnapshots.ts   the snapshots of runs stored by earlier releases, for the database conversion
   telegram.ts             MTProto: auth, search, join, similar channels, posts
   llm.ts                  OpenRouter chat + decisions clients
-  structuredChat.ts       parseJsonReply and chatJson: JSON chat calls with repair rounds, next to llm.ts so gateway mocks still reach it; the planner, the filter and the writer call the model only through it
+  structuredChat.ts       parseJsonReply and chatJson: JSON chat calls with repair rounds
   usage.ts                what a model call cost, and the cost an error carries when its attempts were paid for
+  outputLimit.ts, writerLimit.ts   the room a model's answer gets
   planner.ts              the lookup and the seed suggestions
   interview.ts            the interview: runInterviewRound, the summary and answer validation
   sample.ts               the sample paragraph
+  walkTopicSuggestion.ts, walkTopicCost.ts   the offer of a walk topic and what asking twice costs
   pipeline/
     prefilter.ts          stage 1
     jev.ts                stage 2
@@ -329,15 +413,19 @@ src/server/
     expansionGate.ts      the expansion gate: judgeLevel decides which channels get expanded
     digestCorpus.ts       digest corpus selection: selectDigestCorpus, behind a filter port and a reporter
     walk.ts               the walk: walkBubble reads a bubble level by level behind a three-operation Telegram port
+    walkTopic.ts          whether the walk asks Jev something else than the criteria do
+    criteriaSelection.ts  the second question of a run with a walk topic of its own
     mtprotoTelegram.ts    the MTProto adapter for that port, a thin layer over telegram.ts
     brief.ts              the brief fields each stage sees (ADR 0002)
     writer.ts             stage 4
     proofread.ts          the proofreading pass after the writer and its guard
     renderer.ts           document → HTML
+    digest.ts             from a selection's posts to a stored digest, for "Run now" and "Write digest"
     replay.ts             replayWriterInput: a stored run's writer input, for the diagnostic scripts
-    runLedger.ts          the run ledger: the run's stats, channel rows, event stream and terminal state; run.ts reports to it
+    runLedger.ts, runJob.ts   the run's observable record, and what every job does around its work
     runPlan.ts            what shapes a new run, read once from the project and the config, and its snapshots
     run.ts                orchestrator: lookback, walk, digest corpus, writer, proofread, render and store
+src/shared/               types and rules that the server and the pages use alike, such as search spelling, warnings and reasons
 src/client/               React UI (setup wizard, project wizard, live run, digest reader); AppVersion.tsx is the navigation sidebar's version footer, DigestVersion.tsx the digest sidebar's version row
 CHANGELOG.md              what changed in each release (Keep a Changelog)
 docs/agents/releasing.md  the release procedure for agents
@@ -352,7 +440,7 @@ scripts/                  probe and replay diagnostics, record-answers.ts (write
 ## Tests
 
 ```bash
-npm test          # 1101 tests
+npm test
 npm run typecheck
 ```
 
