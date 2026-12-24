@@ -117,17 +117,19 @@ const run = (status: RunSummary['status']): RunSummary => {
 };
 
 describe('the page of a job that makes a selection', () => {
-  const render = (status: RunSummary['status']) => renderToStaticMarkup(<SelectionRun run={run(status)} events={[]} onCancel={() => {}} cancelling={false} />);
+  const render = (status: RunSummary['status']) => renderToStaticMarkup(<SelectionRun run={run(status)} events={[]} onCancel={() => {}} cancelling={false} madeFrom="sel_1" />);
 
   it('shows what was kept and links to the selection, without a walk’s empty numbers', () => {
     const html = render('done');
     expect(html).toContain('href="#/selection/sel_2"');
     expect(html).toContain('42');
     expect(html).toContain('$0.00');
+    expect(html).toContain('href="#/compare/sel_1/sel_2"');
     for (const walk of ['gated out', 'depth reached', 'Seeds', 'Proofread']) expect(html).not.toContain(walk);
   });
 
   it('can be cancelled while it runs', () => {
+    expect(render('running')).not.toContain('#/compare/');
     expect(render('running')).toContain('Cancel');
   });
 });

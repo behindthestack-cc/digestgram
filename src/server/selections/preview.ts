@@ -2,7 +2,8 @@
 
 import * as db from '../db.js';
 import type { Movable, PreviewPost, SelectionPreview } from '../../shared/newSelection.js';
-import { valueOf, type SelectionSettings } from '../../shared/selectionSettings.js';
+import type { SelectionSettings } from '../../shared/selectionSettings.js';
+import { valueOf } from '../../shared/snapshotValue.js';
 import { judge, nameFrom, survivedBefore, type JudgedPost } from './judge.js';
 import type { Source } from './source.js';
 

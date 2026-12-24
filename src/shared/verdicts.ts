@@ -1,5 +1,5 @@
 import type { SelectionSnapshot } from '../server/snapshot.js';
-import { valueOf } from './selectionSettings.js';
+import { valueOf } from './snapshotValue.js';
 
 /** Jev's reasons that are no verdict: the request failed, or Jev refused the post. Such a post is without an answer, and never "dropped". */
 export const WITHOUT_ANSWER_REASONS: readonly string[] = ['jev_error', 'jev_refusal'];

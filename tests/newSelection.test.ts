@@ -4,6 +4,7 @@ import { channel, loadPipeline, setWorld, waitForRun, type Pipeline, type World 
 import type { PostRecord, RunSummary } from '../src/shared/types.js';
 import type { SelectionSettings } from '../src/shared/selectionSettings.js';
 import type { SelectionPreview } from '../src/shared/newSelection.js';
+import type { Comparison } from '../src/shared/compare.js';
 import type { CollectionDetail, SelectionDetail } from '../src/shared/collections.js';
 
 /** A new selection with other thresholds or dropped kinds, and its free preview (#85). */
@@ -254,6 +255,9 @@ describe('the pages’ answers', () => {
     const own = collection.selections.find((s) => s.name === 'Wide')!;
     const { selection } = (await call<{ selection: SelectionDetail }>('GET', `/api/selections/${own.id}`)).body;
     expect(selection).toMatchObject({ name: 'Wide', costUsd: 0 });
+    const { compare } = (await call<{ compare: Comparison }>('GET', `/api/compare/${source}/${own.id}`)).body;
+    expect([compare.first.name, compare.second.name]).toEqual([null, 'Wide']);
+    expect(compare.fields.filter((f) => f.status === 'different').map((f) => f.key)).toEqual(['thresholds.relevanceThreshold']);
   });
 });
 

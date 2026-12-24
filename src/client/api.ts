@@ -16,6 +16,7 @@ import type {
   RunSummary,
   SetupStatus,
 } from '../shared/types';
+import type { Comparison } from '../shared/compare';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
 import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
@@ -133,10 +134,16 @@ export const api = {
   projectCollections: (id: Id) => request<ProjectCollections>(`/api/projects/${id}/collections`),
   collection: (id: Id) => request<{ collection: CollectionDetail }>(`/api/collections/${id}`),
   selection: (id: Id) => request<{ selection: SelectionDetail }>(`/api/selections/${id}`),
+  compare: (a: Id, b: Id) => request<{ compare: Comparison }>(`/api/compare/${a}/${b}`),
   postPage: (scope: PostScope, filter: PostFilter, after?: string) => {
     const query = new URLSearchParams();
     for (const [name, value] of Object.entries({ ...filter, after })) if (value !== undefined && value !== '') query.set(name, String(value));
-    const base = 'selectionId' in scope ? `/api/selections/${scope.selectionId}` : `/api/collections/${scope.collectionId}`;
+    const base =
+      'selectionId' in scope
+        ? `/api/selections/${scope.selectionId}`
+        : 'compare' in scope
+          ? `/api/compare/${scope.compare[0]}/${scope.compare[1]}`
+          : `/api/collections/${scope.collectionId}`;
     return request<PostPage>(`${base}/posts?${query}`);
   },
 

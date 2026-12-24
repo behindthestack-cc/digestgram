@@ -9,6 +9,7 @@ import { SelectionFacts } from '../collections/SelectionFacts';
 import { DigestRow } from '../collections/SelectionRow';
 import { PostList } from '../posts/PostList';
 import type { SelectionDetail } from '../../shared/collections';
+import { valueOf } from '../../shared/snapshotValue';
 import { jevWasOff } from '../../shared/verdicts';
 
 export function SelectionPage({ id }: { id: string }) {
@@ -28,8 +29,7 @@ export function SelectionPage({ id }: { id: string }) {
 }
 
 export function SelectionView({ selection: s }: { selection: SelectionDetail }) {
-  const from = s.snapshot?.startedFrom;
-  const madeFrom = from?.origin === 'recorded' ? from.recorded : null;
+  const madeFrom = valueOf(s.snapshot?.startedFrom);
   return (
     <div className="space-y-5">
       <header>
@@ -57,6 +57,10 @@ export function SelectionView({ selection: s }: { selection: SelectionDetail }) 
               It was made from{' '}
               <a className="text-accent underline" href={`#/selection/${madeFrom}`}>
                 another selection
+              </a>
+              .{' '}
+              <a className="text-accent underline" href={`#/compare/${madeFrom}/${s.id}`}>
+                Compare the two
               </a>
               .
             </>

@@ -4,6 +4,8 @@
 
 import { z } from 'zod';
 import type { SelectionSnapshot, Value } from '../server/snapshot.js';
+import { compareSnapshots } from './snapshotCompare.js';
+import { valueOf } from './snapshotValue.js';
 
 /** The kinds of post that a selection can drop or keep. */
 export const SWITCHABLE_KINDS = ['promotion', 'off_topic'] as const;
@@ -42,12 +44,25 @@ export function parseSettings(input: unknown, base: SelectionSettings): ParsedSe
   return { ok: true, settings: { ...base, ...rest, dropKinds: inOneOrder(dropKinds ?? base.dropKinds) } };
 }
 
-export function sameSetting(key: SettingKey, a: SelectionSettings, b: SelectionSettings): boolean {
-  return key === 'dropKinds' ? inOneOrder(a.dropKinds).join() === inOneOrder(b.dropKinds).join() : a[key] === b[key];
+/** The settings as a part of a snapshot, so that the function which compares two selections compares them too. */
+const asSnapshot = (s: SelectionSettings): Partial<SelectionSnapshot> => {
+  const given = <T>(v: T): Value<T> => ({ origin: 'recorded', recorded: v });
+  return { thresholds: { relevanceThreshold: given(s.relevanceThreshold), minSignal: given(s.minSignal) }, dropKinds: given<string[]>(s.dropKinds) };
+};
+const SNAPSHOT_KEYS: Record<SettingKey, string> = {
+  relevanceThreshold: 'thresholds.relevanceThreshold',
+  minSignal: 'thresholds.minSignal',
+  dropKinds: 'dropKinds',
+};
+
+function changedKeys(from: SelectionSettings, to: SelectionSettings): Set<string> {
+  const fields = compareSnapshots(asSnapshot(from), asSnapshot(to));
+  return new Set(fields.filter((f) => f.status === 'different').map((f) => f.key));
 }
 
-export const sameSettings = (a: SelectionSettings, b: SelectionSettings): boolean =>
-  (['relevanceThreshold', 'minSignal', 'dropKinds'] as const).every((key) => sameSetting(key, a, b));
+export const sameSetting = (key: SettingKey, a: SelectionSettings, b: SelectionSettings): boolean => !changedKeys(a, b).has(SNAPSHOT_KEYS[key]);
+
+export const sameSettings = (a: SelectionSettings, b: SelectionSettings): boolean => changedKeys(a, b).size === 0;
 
 /** Where a value of a selection's snapshot comes from. */
 export type SettingOrigin = Value<unknown>['origin'];
@@ -58,10 +73,6 @@ export interface SnapshotSettings {
   origins: SettingOrigins;
   known: KnownSettings;
 }
-
-/** A value of a snapshot, whether it was recorded or reconstructed; undefined when nobody knows it. */
-export const valueOf = <T>(v: Value<T> | undefined): T | undefined =>
-  v?.origin === 'recorded' ? v.recorded : v?.origin === 'reconstructed' ? v.reconstructed : undefined;
 
 /**
  * What a selection was made with, as far as its snapshot says. A value that nobody knows is taken
@@ -97,7 +108,7 @@ export function settingsOfSnapshot(
 /** At least two decimals, and all of them when there are more. */
 export const thresholdWords = (n: number): string => (Number(n.toFixed(2)) === n ? n.toFixed(2) : String(n));
 
-const KIND_WORDS: Record<SwitchableKind, string> = { promotion: 'Promotions', off_topic: 'Off-topic posts' };
+export const KIND_WORDS: Record<SwitchableKind, string> = { promotion: 'Promotions', off_topic: 'Off-topic posts' };
 const NUMBER_WORDS = { relevanceThreshold: 'Relevance', minSignal: 'Signal' } as const;
 
 export interface SettingDifference {
@@ -108,7 +119,7 @@ export interface SettingDifference {
 export function differenceOfSettings(from: SelectionSettings, to: SelectionSettings, known: KnownSettings): SettingDifference[] {
   const differences: SettingDifference[] = [];
   for (const key of ['relevanceThreshold', 'minSignal'] as const) {
-    if (from[key] === to[key]) continue;
+    if (sameSetting(key, from, to)) continue;
     const was = known[key] ? ` (was ${thresholdWords(from[key])})` : '';
     differences.push({ key, words: `${NUMBER_WORDS[key]} from ${thresholdWords(to[key])}${was}` });
   }

@@ -1,23 +1,44 @@
 // The page of a run that made a selection. It walked nowhere, so it has none of a walk's numbers.
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, Ban } from 'lucide-react';
+import { api } from '../api';
 import { RunStatus } from '../pages/Project';
 import { Button, Callout, Card, Stat, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { RunLog } from './RunLog';
+import { valueOf } from '../../shared/snapshotValue';
 import type { RunEvent, RunSummary } from '../../shared/types';
 
-export function SelectionRun({
-  run,
-  events,
-  cancelling,
-  onCancel,
-}: {
+interface SelectionRunProps {
   run: RunSummary;
   events: RunEvent[];
   cancelling: boolean;
   onCancel: () => void;
-}) {
+}
+
+export function SelectionRunPage(props: SelectionRunProps) {
+  const { selectionId } = props.run;
+  const [madeFrom, setMadeFrom] = useState<string | null>(null);
+  useEffect(() => {
+    if (!selectionId) return;
+    let left = false;
+    api.selection(selectionId).then(
+      (r) => {
+        if (!left) setMadeFrom(valueOf(r.selection.snapshot?.startedFrom) ?? null);
+      },
+      () => {
+        /* without it only the link to Compare is missing */
+      },
+    );
+    return () => {
+      left = true;
+    };
+  }, [selectionId]);
+  return <SelectionRun {...props} madeFrom={madeFrom} />;
+}
+
+/** `madeFrom`: the selection that the new one was started from. */
+export function SelectionRun({ run, events, cancelling, onCancel, madeFrom }: SelectionRunProps & { madeFrom: string | null }) {
   const f = run.stats.funnel;
   const done = run.status === 'done';
   return (
@@ -74,6 +95,14 @@ export function SelectionRun({
             <a className="text-accent underline" href={`#/selection/${run.selectionId}`}>
               The selection and its posts
             </a>
+            {done && madeFrom ? (
+              <>
+                {' · '}
+                <a className="text-accent underline" href={`#/compare/${madeFrom}/${run.selectionId}`}>
+                  Compare the old and the new one
+                </a>
+              </>
+            ) : null}
           </p>
         ) : null}
       </Card>
