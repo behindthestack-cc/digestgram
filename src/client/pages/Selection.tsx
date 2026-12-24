@@ -96,6 +96,15 @@ export function SelectionView({
               </a>
               <p className="mt-1 text-[12.5px] text-muted">Every kept post is read; you get a table of quotes. It costs money.</p>
             </div>
+            <div>
+              <a
+                href={`#/selection/${s.id}/comments`}
+                className="inline-flex rounded-md border border-rule bg-card px-3.5 py-2 text-sm font-medium text-ink hover:bg-[#f3f0e9]"
+              >
+                Fetch comments
+              </a>
+              <p className="mt-1 text-[12.5px] text-muted">The newest comments under these posts, without names. It costs no money.</p>
+            </div>
           </div>
         ) : null}
       </header>

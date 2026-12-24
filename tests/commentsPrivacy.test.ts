@@ -63,7 +63,7 @@ async function drawnPages(): Promise<Record<string, string>> {
   const selectionId = (await get(`/api/runs/${selection.id}`)).run.selectionId;
   const { sets } = await get(`/api/selections/${selectionId}/comments`);
   const draw = (name: string, element: React.ReactElement) => (pages[name] = renderToStaticMarkup(element));
-  draw('page of the sets', createElement(CommentSets, { selectionId, sets }));
+  draw('page of the sets', createElement(CommentSets, { sets }));
   const { posts } = await get(`/api/selections/${selectionId}/comments/posts`);
   draw('page of the marks', createElement(MarkPosts, { posts, marked: new Set<number>(), onChange: () => {} }));
   for (const { id } of sets) {

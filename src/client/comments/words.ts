@@ -4,9 +4,10 @@ import { countWords } from '../../shared/words';
 import { formatNumber } from '../ui';
 import type { CommentPostView, CommentSettings, CommentWho } from '../../shared/comments';
 
-export function whoWords(who: CommentWho): string {
+export function whoWords(who: CommentWho, within = false): string {
   if (who.kind === 'commenter') return `Commenter ${who.number}`;
-  return { channel: 'The channel', admin: 'An anonymous admin', bot: 'A bot' }[who.kind];
+  const words = { channel: 'the channel', admin: 'an anonymous admin', bot: 'a bot' }[who.kind];
+  return within ? words : words[0]!.toUpperCase() + words.slice(1);
 }
 
 /** Why a post has no comments here, or fewer than were asked for; null where its counts say it all. */
@@ -15,13 +16,13 @@ export function stateWords({ state, why }: Pick<CommentPostView, 'state' | 'why'
     case 'read':
       return null;
     case 'partly':
-      return why === 'total_limit' ? 'Partly read: the limit for the whole fetch was reached' : 'Partly read: the fetch ended first';
+      return why === 'total_limit' ? 'Only partly read' : 'Partly read: the fetch ended first';
     case 'reading':
       return 'Being read';
     case 'not_reached':
-      return running ? 'Not read yet' : 'Not reached';
+      return running ? null : 'Not reached';
     case 'left_out':
-      return 'Left out: the limit for the whole fetch was reached';
+      return 'Left out';
     case 'none':
       return 'No comments';
     case 'closed':

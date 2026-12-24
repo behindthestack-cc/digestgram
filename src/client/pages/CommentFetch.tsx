@@ -84,7 +84,7 @@ export function CommentFetchForm({
       </header>
 
       <Card>
-        <fieldset className="space-y-3 px-5 py-4">
+        <fieldset className="min-w-0 space-y-3 px-5 py-4">
           <legend className="sr-only">Which posts</legend>
           <p className="text-[13px] font-medium text-ink">Which posts</p>
           {choice('all', `All ${formatNumber(posts.length)} kept posts`)}

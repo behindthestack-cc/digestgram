@@ -68,7 +68,7 @@ export function CommentSetPage({ set }: { set: CommentSetView }) {
       </header>
 
       {running ? (
-        <Callout tone="accent" title="Still being fetched">
+        <Callout title="Still being fetched">
           The numbers grow as comments arrive.{' '}
           {set.run ? (
             <a className="text-accent underline" href={`#/run/${set.run.id}`}>
@@ -79,7 +79,7 @@ export function CommentSetPage({ set }: { set: CommentSetView }) {
       ) : null}
       {set.status === 'incomplete' ? (
         <Callout tone="warn" title={set.run?.status === 'cancelled' ? 'This fetch was cancelled' : 'This fetch didn’t finish'}>
-          {set.run?.error ? `${set.run.error} ` : ''}What was read is here. Fetching again makes a new set.
+          {set.run?.error ?? 'What was read is here.'} Fetching again makes a new set.
         </Callout>
       ) : null}
       {leftOut + cut > 0 ? (

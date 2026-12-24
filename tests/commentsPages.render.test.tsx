@@ -51,7 +51,8 @@ describe('the page of a comment set', () => {
   it('lists what was left out, and says at the top why a set is incomplete', () => {
     const left = page({ posts: [post(1, { state: 'partly', why: 'total_limit' }), post(2, { state: 'left_out', read: 0 })] });
     expect(left).toContain('1 post was left out. 1 post was read only partly.');
-    expect(left).toContain('Left out: the limit for the whole fetch was reached');
+    expect(left).toContain('Left out');
+    expect(left.match(/limit for the whole fetch was reached/g)).toHaveLength(1);
     const failed = page({
       status: 'incomplete',
       run: { id: 'run_1', status: 'failed', error: 'The connection to Telegram broke.' },
@@ -62,7 +63,10 @@ describe('the page of a comment set', () => {
     expect(failed).toContain('Closed or deleted since the walk');
     expect(failed).toContain('can’t be read without joining it');
     expect(failed).toContain('Not reached');
-    expect(page({ status: 'incomplete', run: { id: 'run_1', status: 'cancelled', error: null } })).toContain('This fetch was cancelled');
+    expect(failed).not.toContain('What was read is here.');
+    const cancelled = page({ status: 'incomplete', run: { id: 'run_1', status: 'cancelled', error: null } });
+    expect(cancelled).toContain('This fetch was cancelled');
+    expect(cancelled).toContain('What was read is here.');
   });
 
   it('shows a running set as one, with no way to delete it yet', () => {
@@ -97,7 +101,7 @@ describe('the comments of a post', () => {
   });
 
   it('says which comment one answers, or that it was not read', () => {
-    expect(text(html)).toContain('Answers The channel');
+    expect(text(html)).toContain('Answers the channel');
     expect(text(html)).toContain('Answers a comment that wasn’t read');
     expect(html).toContain('comment=99');
   });
@@ -128,9 +132,8 @@ describe('asking for comments', () => {
     expect(shown).toContain('number of comments unknown');
   });
 
-  it('is reached from the sets of the selection, which say when, how many and from how many posts', () => {
-    const html = renderToStaticMarkup(<CommentSets selectionId="sel_1" sets={[{ ...set(), status: 'incomplete' }]} />);
-    expect(html).toContain('href="#/selection/sel_1/comments"');
+  it('lists on the selection the sets, which say when, how many and from how many posts', () => {
+    const html = renderToStaticMarkup(<CommentSets sets={[{ ...set(), status: 'incomplete' }]} />);
     expect(html).toContain('href="#/comments/cms_1"');
     expect(text(html)).toContain('103 comments under 2 posts');
     expect(text(html)).toContain('incomplete');

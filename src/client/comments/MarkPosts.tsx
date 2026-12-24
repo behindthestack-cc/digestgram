@@ -26,7 +26,7 @@ export function MarkPosts({ posts, marked, onChange }: { posts: CommentCandidate
     <div className="space-y-2">
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input aria-label="Search the posts" placeholder="Search words or a channel" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <Select aria-label="Sort the posts" className="sm:w-56" value={sort} onChange={(e) => setSort(e.target.value as 'comments' | 'newest')}>
+        <Select aria-label="Sort the posts" className="sm:w-60 sm:shrink-0" value={sort} onChange={(e) => setSort(e.target.value as 'comments' | 'newest')}>
           <option value="comments">Most comments first</option>
           <option value="newest">Newest first</option>
         </Select>

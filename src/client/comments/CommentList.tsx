@@ -106,7 +106,7 @@ export function Comments({
             <p className="mt-0.5 text-[12.5px] text-muted">
               {c.replyTo.read ? (
                 <button type="button" className="cursor-pointer text-accent underline" onClick={() => onJump(c.replyTo!.msgId)}>
-                  Answers {whoWords(c.replyTo.who!)}
+                  Answers {whoWords(c.replyTo.who!, true)}
                 </button>
               ) : (
                 <>
