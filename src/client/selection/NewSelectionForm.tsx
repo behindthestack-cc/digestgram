@@ -15,7 +15,9 @@ import { ModelField } from './ModelField';
 import { NearTheLine, PreviewCounts, PreviewLine } from './PreviewResult';
 import { ThresholdField } from './ThresholdField';
 import { WalkTopicBeside } from '../walkTopic/WalkTopicBeside';
-import { SWITCHABLE_KINDS, type SelectionSettings, type SettingKey, type SwitchableKind } from '../../shared/selectionSettings';
+import { ORIGIN_WORDS } from '../../shared/selectionThresholds';
+import type { PublicConfig } from '../../shared/types';
+import { SWITCHABLE_KINDS, thresholdWords, type SelectionSettings, type SettingKey, type SwitchableKind } from '../../shared/selectionSettings';
 import { MAX_NAME_LENGTH } from '../../shared/names';
 import type { Movable, SelectionPreview } from '../../shared/newSelection';
 
@@ -23,6 +25,20 @@ const SWITCH_WORDS: Record<SwitchableKind, { label: string; help: string }> = {
   promotion: { label: 'Drop promotions', help: 'Adverts, sponsoring, giveaways and recruiting.' },
   off_topic: { label: 'Drop off-topic posts', help: 'Posts Jev says are about something else.' },
 };
+
+function NewRunValues({ relevanceThreshold, minSignal, from }: PublicConfig['selection']) {
+  const relevance = thresholdWords(relevanceThreshold);
+  const signal = thresholdWords(minSignal);
+  return from.relevanceThreshold === from.minSignal ? (
+    <>
+      A new run would use relevance {relevance} and signal {signal} ({ORIGIN_WORDS[from.minSignal]}).{' '}
+    </>
+  ) : (
+    <>
+      A new run would use relevance {relevance} ({ORIGIN_WORDS[from.relevanceThreshold]}) and signal {signal} ({ORIGIN_WORDS[from.minSignal]}).{' '}
+    </>
+  );
+}
 
 /** What the preview's numbers warn about. While Jev still has to be asked there is nothing to count. */
 function previewWarnings(p: SelectionPreview, toAsk: number): Warning[] {
@@ -53,6 +69,7 @@ export function NewSelectionForm({
   onShowCost,
   onAskAgain,
   projectId,
+  newRun,
 }: {
   preview: SelectionPreview;
   settings: SelectionSettings;
@@ -75,6 +92,8 @@ export function NewSelectionForm({
   onAskAgain?: () => void;
   /** For the warning whose step is to walk again. */
   projectId?: string;
+  /** What a new run would use; the form starts with the values of the selection it is made from. */
+  newRun?: PublicConfig['selection'];
 }) {
   // What Jev would have to be asked first: until then there is nothing to count.
   const toAsk = preview.ask?.posts ?? 0;
@@ -131,8 +150,9 @@ export function NewSelectionForm({
               onChange={(v) => onChange({ ...settings, minSignal: v }, 'minSignal')}
             />
             <p className="text-[12.5px] leading-snug text-muted">
-              Measured: at the usual values (0.55 and 0.35) the filter can miss up to half of the relevant posts when the topic is narrow. Look at
-              the posts just below the line to find out.
+              {newRun ? <NewRunValues {...newRun} /> : null}
+              Lower values keep more of the relevant posts, and more that aren’t. Measured: at the walk’s 0.55 and 0.35 the filter can miss up to
+              half of the relevant posts when the topic is narrow. Look at the posts just below the line to find out.
             </p>
             <div className="space-y-3 border-t border-rule pt-4">
               {SWITCHABLE_KINDS.map((kind) => (

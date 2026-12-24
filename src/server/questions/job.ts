@@ -15,30 +15,29 @@ import {
 import { inTransaction } from '../db/parts.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
-import { readParts } from '../readers/read.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
+import { resolveOnly } from './only.js';
+import { amongAsked } from './posts.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { openRouterKey } from '../secrets.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { countWords } from '../../shared/words.js';
-import type { Id, RunStats } from '../../shared/types.js';
+import type { Id, Project, RunStats } from '../../shared/types.js';
 import { ANSWER_FAILED, type Answer } from '../../shared/answers.js';
-import { estimateOf, type Prices } from './estimate.js';
+import { estimateOf, keptAnswerSizes, type Prices } from './estimate.js';
+import { promptRefOf } from './prompts.js';
 import type { QuestionRequest } from './request.js';
-import type { FindingRow } from './answer.js';
 import { reconcilerNow, snapshotFor } from './snapshotFor.js';
 import { asking, questionParts, questionTask, reconcilerSettings } from './task.js';
+import { endedEarly, readInto, wholeParts, type Work } from './reading.js';
 
 export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string };
 
-const fail = (error: string): StartQuestionResult => ({ ok: false, error });
+const fail = (error: string) => ({ ok: false as const, error });
 
 export const NO_KEY = 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.';
-
-/** Why a part wasn't read whose answer was cut off. The run's log also has the limit, which differs from part to part. */
-const TOO_LONG = 'The reader’s answer was too long and broke off, also with more room.';
 
 /** Why a selection without a surviving post can't be asked. */
 function nothingToRead(selectionId: Id): string {
@@ -48,19 +47,33 @@ function nothingToRead(selectionId: Id): string {
   } Make a selection with lower thresholds or other criteria.`;
 }
 
-/** `prices` are those of the two chosen models. */
-export function startQuestionJob(selectionId: Id, request: QuestionRequest, prices: Prices): StartQuestionResult {
+/** What a question of this selection can be asked of, with `only` (#113) of the posts that result cites; or why it can't be. */
+export function askable(selectionId: Id, only?: QuestionRequest['only']) {
   const selection = db.selectionRecord(selectionId);
   if (!selection) return fail('Selection not found.');
   if (selection.status === 'being_made') return fail('This selection is still being made. Try again when it is done.');
   const project = db.getProject(selection.projectId);
   if (!project) return fail('Project not found.');
   if (!openRouterKey()) return fail('No OpenRouter key is set, so no reader can be asked. Add one on the Setup page.');
-  const posts = readerPosts(db.listPosts(selectionId, { stage: 'jev' }));
-  if (posts.length === 0) return fail(nothingToRead(selectionId));
+  const resolved = only ? resolveOnly(only, selectionId) : null;
+  if (resolved && !resolved.ok) return fail(resolved.error);
+  const posts = amongAsked({ only: resolved?.only }, readerPosts(db.listPosts(selectionId, { stage: 'jev' })));
+  if (posts.length === 0) {
+    return fail(resolved ? `“${resolved.only.madeFrom.name}” cites none of the posts, so there is nothing to read.` : nothingToRead(selectionId));
+  }
+  return { ok: true as const, selection, project, posts, only: resolved?.only };
+}
+
+/** `prices` are those of the two chosen models. */
+export function startQuestionJob(selectionId: Id, request: QuestionRequest, prices: Prices): StartQuestionResult {
+  const from = askable(selectionId, request.only);
+  if (!from.ok) return from;
+  const { selection, project, posts, only } = from;
 
   // Everything that shapes the requests is read here, once: project and config can change meanwhile.
-  const snapshot = snapshotFor(request, project);
+  const asked = promptRefOf(request, project);
+  if (!asked.ok) return fail(asked.error);
+  const snapshot = snapshotFor(request, project, selectionId, asked.prompt, only);
   const reader = valueOf(snapshot.models.reader)!;
   const parts = questionParts(snapshot, posts);
 
@@ -68,7 +81,8 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   stats.appVersion = appVersion();
   stats.models = { planner: '', filter: '', writer: '', jev: '', reader, reconciler: valueOf(snapshot.models.reconciler) };
   stats.funnel.postsAfterJev = posts.length;
-  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd: estimateOf(snapshot, posts, prices).costUsd };
+  if (asked.prompt && !asked.prompt.changed) stats.promptId = asked.prompt.id;
+  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd: estimateOf(snapshot, posts, prices, { answer: keptAnswerSizes(selectionId, snapshot) }).costUsd };
   stats.reading = { posts: posts.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
   const { runId, analysisId } = createQuestionRun({
     projectId: project.id,
@@ -82,80 +96,17 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   return { ok: true, runId, analysisId };
 }
 
-/** What one reader is asked about: a part, or a piece of one (#109). */
-export interface Work {
-  /** The part's number. */
-  part: number;
-  from: number;
-  to: number;
-  /** All posts of the part, which the piece's `from` and `to` count in. */
-  all: ReaderPost[];
-}
-
-const wholeParts = (parts: ReaderPost[][]): Work[] => parts.map((all, i) => ({ part: i + 1, from: 0, to: all.length, all }));
-
-/**
- * A finding's place in its whole part: by post, then by its place in the answer. Those that name no
- * post of the request come after all others, in the order of the pieces.
- */
-const placed = (rows: FindingRow[], { all, from }: Work): FindingRow[] =>
-  rows.map((r) => {
-    const at = r.postId === null ? all.length + from : all.findIndex((p) => p.postId === r.postId);
-    return { ...r, position: at * 100_000 + r.position };
-  });
-
 /**
  * Reads the given parts or pieces and writes the answer: the job of a new question, and of reading what
  * is missing of one. Where nothing was newly read, an answer that is there stays as it is.
  */
 export async function read(ledger: RunLedger, analysisId: Id, snapshot: QuestionSnapshot, work: Work[]): Promise<void> {
-  const task = questionTask(snapshot);
-  const groups = work.map((w) => w.all.slice(w.from, w.to));
-  const total = groups.reduce((n, p) => n + p.length, 0);
   const of = analysisView(analysisId)!.parts.length;
-  const name = (i: number) => {
-    const w = work[i]!;
-    const posts = w.to - w.from === 1 ? `post ${w.to}` : `posts ${w.from + 1} to ${w.to}`;
-    return `Part ${w.part} of ${of}${w.to - w.from === w.all.length ? '' : ` (${posts} of it)`}`;
-  };
-  ledger.phase('read');
-  ledger.event('llm', 'info', `Reading ${countWords(total, 'post', 'posts')} in ${countWords(work.length, 'request', 'requests')} with ${task.model}`);
-
-  let newlyRead = 0;
-  const { stopped } = await readParts(groups, task, Math.max(1, getConfig().llm.maxConcurrency), {
-    cancelled: () => ledger.cancelRequested(),
-    charge: (usage) => ledger.chargeChat(1, usage),
-    sentAgain: (number, why) => ledger.event('llm', 'warn', `${name(number - 1)} is asked once more: ${why}`),
-    done(result, piece) {
-      const i = result.number - 1;
-      const w = work[i]!;
-      // The piece, its findings and its cost are stored together, so a stopped server loses at most what was on its way.
-      inTransaction(() => {
-        const error = result.cutOff ? TOO_LONG : result.error;
-        savePart(analysisId, { ...result, error, number: w.part, rows: placed(result.rows, w) }, w);
-        ledger.partRead(result.state === 'read' ? piece.length : 0, result.state === 'failed' ? 1 : 0, result.rows.length);
-        ledger.checkpoint();
-      });
-      if (result.state === 'read') {
-        newlyRead += piece.length;
-        ledger.event('llm', 'info', `${name(i)}: ${countWords(result.rows.length, 'finding', 'findings')}`);
-      } else if (result.state === 'failed') {
-        ledger.event('llm', 'warn', `${name(i)} failed: ${result.error}`);
-      }
-    },
-  });
-
+  const reading = await readInto(ledger, questionTask(snapshot), work, of, (result, piece) => savePart(analysisId, result, piece));
   const view = analysisView(analysisId);
   if (!view) throw new Error('The selection was deleted while it was read.');
   // After a cancel, a refused key or when nothing was read, the reconciler isn't asked.
-  if (ledger.cancelRequested()) return ledger.cancelled();
-  if (stopped !== null) return ledger.fail(`Reading stopped: ${stopped}`);
-  if (newlyRead === 0) {
-    const why = view.parts.find((p) => p.error)?.error ?? 'No answer came.';
-    return ledger.fail(
-      view.postsRead === 0 ? `No part could be read, so there are no findings. ${why}` : `None of the missing posts could be read. ${why}`,
-    );
-  }
+  if (endedEarly(ledger, reading, view.postsRead, view.parts)) return;
   await write(ledger, analysisId);
 }
 
@@ -163,7 +114,7 @@ export async function read(ledger: RunLedger, analysisId: Id, snapshot: Question
  * Writes the answer from what was read and ends the run. With every post read, that finishes the
  * analysis. With no finding to write from, no model is asked.
  */
-async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
+export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
   const view = analysisView(analysisId);
   if (!view) throw new Error('The selection was deleted while its answer was written.');
@@ -203,6 +154,25 @@ async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
   ledger.done(null);
 }
 
+/** The snapshot and the run's numbers for asking the reconciler about an analysis, with its settings of now. */
+export function toWriteWith(analysisId: Id, project: Project): { snapshot: QuestionSnapshot; stats: RunStats } {
+  const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
+  // The user's own instructions stay, and their own model; otherwise the model is the one set now.
+  const now = reconcilerNow(project, valueOf(snapshot.reconciler.ownModel) ? valueOf(snapshot.models.reconciler) : undefined);
+  const stats = db.emptyStats();
+  stats.appVersion = appVersion();
+  stats.models = { planner: '', filter: '', writer: '', jev: '', reconciler: valueOf(now.model) };
+  stats.writingOnly = true;
+  return {
+    snapshot: {
+      ...snapshot,
+      models: { ...snapshot.models, reconciler: now.model },
+      reconciler: { instructions: snapshot.reconciler.instructions, ownModel: snapshot.reconciler.ownModel, ...now.settings },
+    },
+    stats,
+  };
+}
+
 export type StartAnswerResult = { ok: true; runId: Id } | { ok: false; error: string; status: number };
 
 /** Asks the reconciler alone for an analysis whose answer is missing. The readers aren't asked again. */
@@ -217,18 +187,7 @@ export function startAnswerJob(analysisId: Id): StartAnswerResult {
   if (!project) return refuse('Project not found.', 404);
   if (evidenceOf(analysisId).length > 0 && !openRouterKey()) return refuse(NO_KEY);
 
-  const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
-  // The user's own instructions stay, and their own model; otherwise the model is the one set now.
-  const now = reconcilerNow(project, valueOf(snapshot.reconciler.ownModel) ? valueOf(snapshot.models.reconciler) : undefined);
-  const changed: QuestionSnapshot = {
-    ...snapshot,
-    models: { ...snapshot.models, reconciler: now.model },
-    reconciler: { instructions: snapshot.reconciler.instructions, ownModel: snapshot.reconciler.ownModel, ...now.settings },
-  };
-  const stats = db.emptyStats();
-  stats.appVersion = appVersion();
-  stats.models = { planner: '', filter: '', writer: '', jev: '', reconciler: valueOf(now.model) };
-  stats.writingOnly = true;
+  const { snapshot: changed, stats } = toWriteWith(analysisId, project);
   const runId = createAnswerRun(analysisId, stats, changed);
   if (!runId) return refuse('This question is being worked on right now.', 409);
   runJob(runId, (ledger) => write(ledger, analysisId));

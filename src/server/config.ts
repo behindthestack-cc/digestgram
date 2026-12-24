@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import { z } from 'zod';
 import type { PublicConfig } from '../shared/types.js';
+import { selectionThreshold } from '../shared/selectionThresholds.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const projectRoot = path.resolve(here, '..', '..');
@@ -105,8 +106,8 @@ const schema = z.object({
     })
     .prefault({}),
   /**
-   * The thresholds of a selection, which decide what reaches a digest. Each one that is left out
-   * takes the walk's value (`jev`), which decides where the walk goes.
+   * The thresholds of a selection, which decide what reaches a digest. What a left-out one takes is
+   * said by `selectionThreshold`.
    */
   selection: z.preprocess((v) => v ?? {}, z.object({ relevanceThreshold: optNum, minSignal: optNum })),
   llm: z
@@ -174,13 +175,17 @@ const schema = z.object({
       sections: z.array(z.string()).default([]),
     })
     .prefault({}),
-}).transform((cfg) => ({
-  ...cfg,
-  selection: {
-    relevanceThreshold: cfg.selection.relevanceThreshold ?? cfg.jev.relevanceThreshold,
-    minSignal: cfg.selection.minSignal ?? cfg.jev.minSignal,
-  },
-}));
+}).transform((cfg) => {
+  const of = (key: 'relevanceThreshold' | 'minSignal') =>
+    selectionThreshold(key, { selection: cfg.selection[key], walk: cfg.jev[key], model: cfg.jev.model });
+  const relevance = of('relevanceThreshold');
+  const signal = of('minSignal');
+  return {
+    ...cfg,
+    selection: { relevanceThreshold: relevance.value, minSignal: signal.value },
+    selectionFrom: { relevanceThreshold: relevance.from, minSignal: signal.from },
+  };
+});
 
 export type AppConfig = z.infer<typeof schema>;
 
@@ -268,6 +273,7 @@ export function publicConfig(cfg: AppConfig = getConfig()): PublicConfig {
     selection: {
       relevanceThreshold: cfg.selection.relevanceThreshold,
       minSignal: cfg.selection.minSignal,
+      from: cfg.selectionFrom,
     },
     llm: {
       plannerModel: cfg.llm.plannerModel,

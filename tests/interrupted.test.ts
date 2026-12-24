@@ -101,7 +101,8 @@ async function startRun(server: Server): Promise<string> {
     seeds: [{ tgId: '1', username: 'invented_quay', title: 'invented_quay', participants: 1000 }],
     settings: { depth: 1, lookbackHours: 24, postsPerChannel: 10, maxChannelsTotal: 10, maxSimilarPerChannel: 5, language: 'en' },
   });
-  return (await server.api(`/projects/${project.id}/runs`, {})).runId;
+  // A project made over the API runs nothing on its selection unless asked (#114).
+  return (await server.api(`/projects/${project.id}/runs`, { thenRun: 'digest' })).runId;
 }
 
 /** Starts a run and waits until it is where the fakes stop it. */

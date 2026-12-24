@@ -61,7 +61,7 @@ The broad topic that decides which channels a walk explores: a topic statement a
 _Avoid_: selection criteria (those are narrower and can change without a new walk)
 
 **Selection**:
-One filtering of a collection: the posts that met its selection criteria. Changing the criteria makes a new selection next to the old one; it never overwrites it.
+One filtering of a collection: the posts that met its selection criteria. Changing the criteria makes a new selection next to the old one; it never overwrites it. A selection chosen from findings has no criteria: it keeps the posts that the chosen findings of an analysis came from.
 _Avoid_: writer selection (the few posts the writer reads), filter result
 
 **Selection criteria**:
@@ -82,7 +82,11 @@ _Avoid_: report, summary
 
 **Origin**:
 The collection or selection a post came from, kept as a label on the post when several are combined, so an analysis can compare them.
-_Avoid_: source (that is the post a finding or digest cites)
+_Avoid_: source (that is the post a finding or digest cites), made from (that is said of results, not of posts)
+
+**Made from**:
+Said of a selection or an analysis that started from an earlier result: a selection from another one or from chosen findings, a question about cited posts. It stays, and says so, when the earlier one is deleted.
+_Avoid_: origin (that is a post's label), parent
 
 **Combined selection**:
 A selection made from two others: the posts in either, in both, or in the first but not the second.
@@ -93,8 +97,12 @@ Repeating a collection's walk with the same settings as a new collection, then r
 _Avoid_: update (the old collection stays as it was), rerun
 
 **Saved prompt**:
-A question with its columns, kept for reuse in any project. The digest is one of the prompts supplied with the app.
+A question with its columns and its settings, kept for reuse in any project. The digest is one of the prompts supplied with the app.
 _Avoid_: template, preset
+
+**Supplied prompt**:
+A prompt that comes with the app and is improved with it. Its **wording** has a number, and a result names both. The user changes a copy.
+_Avoid_: built-in template, default prompt
 
 **Column**:
 One piece of information a prompt asks for in every finding, such as the group or its position.
@@ -112,12 +120,17 @@ _Avoid_: colophon, metadata
 One row of an analysis's result table, tied to the post it came from. The analysis's written answer is based on its findings.
 _Avoid_: result (that is the whole analysis), fact
 
+**Cited posts**:
+The posts a result rests on: those a digest links to or quotes, or those of the verified findings an answer names. A follow-up question can be asked of only these.
+_Avoid_: sources, kept posts (those are all posts of a selection)
+
 **Unverified finding**:
-A finding whose quote is neither in the stored text of its post word for word nor close enough to a passage there.
+A finding whose quote can't be taken for what its post says: it isn't there, or the post says nearly the same in words that could mean something else, or its post wasn't given to the reader. It isn't counted and doesn't reach the written answer.
 _Avoid_: false finding (the claim may still be right)
 
 **Corrected quote**:
-The passage of a post that is shown for a quote with a slip in it: at least 90 % the same, between whole words, with the same numbers and in one place only. The finding counts as verified and keeps what the reader wrote.
+The passage of a post that is shown for a quote that differs from it in form alone, such as case, punctuation, optional vowel marks, the same letter written another way or an emoji left out, at one place only. The finding counts as verified and keeps what the reader wrote.
+_Avoid_: using it for a nearly right quote (90 % the same): the post's words are shown for that too, but the finding is unverified
 
 **Reader**:
 The cheap model that reads one part of a selection and extracts findings from it. An analysis uses as many readers as the selection's length needs.
@@ -309,6 +322,10 @@ _Avoid_: copy edit, second pass, repair round (that is the writer's own second r
 The record of one job: its status, phase, events, cost and models, and which collection, selection and digest it made. A walk with a walk topic of its own makes two selections and points at the one made with the criteria. Deleting the digest leaves the run, its collection and its selection.
 _Avoid_: job (alone), crawl
 
+**Then run**:
+What “Run now” does with the selection it made: nothing, the digest, or a supplied or saved prompt. The project remembers the last choice.
+_Avoid_: follow-up (that is a further question about a result), pipeline
+
 **Incomplete**:
 Said of a collection or selection whose walk or filtering didn't finish, such as after a cancel or a failed Jev request. It is kept as it is and never changes. Where the walk and the filtering ran to their end and only a few posts are without an answer, the pages give their number instead.
 _Avoid_: partial, broken
@@ -326,7 +343,7 @@ What a run spent on models, charged either to Jev or to chat (the readers, the w
 _Avoid_: LLM cost (Jev is an LLM too), spend
 
 **Cancel request**:
-A request to stop a running run. A walk honours it while the walk is under way, and while Jev is asked the criteria after a walk with a walk topic of its own, once the step in progress finishes; a request that arrives later is ignored, and the run goes on to write its digest.
+A request to stop a running run. A walk honours it while the walk is under way, while Jev is asked the criteria after a walk with a walk topic of its own, and while the digest's readers read, once the step in progress finishes; a request that arrives after the writer has started is ignored.
 _Avoid_: abort, stop
 
 ### Releases

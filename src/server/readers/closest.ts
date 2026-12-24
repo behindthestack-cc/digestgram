@@ -1,13 +1,16 @@
-// A quote with a slip of the reader's pen (#117): when it isn't in its post word for word, the closest
-// passage of that post is looked for, and the post's own words are what is shown. No field of the
-// model's answer has a say in it. The check of quote.ts stays as it is and comes first.
+// A quote that isn't in its post word for word (#117, #127). No field of the model's answer has a say
+// in what becomes of it, and the post's own words are what is shown. In this order:
+// 1. The check of quote.ts: the post's wording. Verified.
+// 2. It differs in form alone (form.ts), at one place in the post. Verified, "wording corrected".
+// 3. The closest passage of the post is nearly the same. Shown, but not verified: the difference may be
+//    a "not", a name or a month, and the reader filled the columns from its own words.
 //
-// Both work in the same compared form. A passage is taken when all of this holds:
+// The closest passage works in the compared form of quote.ts. It is taken when all of this holds:
 // - At least 90 % is the same: 1 - d / L is at least 0.9, where d is the number of characters of the
 //   compared form (code points) that have to be inserted, dropped or changed to make the quote of the
 //   passage, and L is the length of the longer of the two.
 // - The quote has at least 20 such characters, without the quotation marks around it.
-// - It neither begins nor ends inside a word, as the platform's segmenter sees words.
+// - It neither begins nor ends inside a word or a number (words.ts).
 // - There is only one such place: two passages that reach 90 % and don't overlap make none of them it.
 //   Of passages that overlap, the one with the largest share that is the same counts, then the shorter
 //   one (so that punctuation the reader didn't write stays out), then the earlier one.
@@ -17,11 +20,14 @@
 //
 // The search yields now and then: a long quote of a repetitive post can take a second (see turns.ts).
 
-import { compared, formOf, isMark, quoteFinder, type Compared, type FoundQuote } from './quote.js';
+import { agreement, digitValue, meaningOf, type Meaning } from './form.js';
+import { compared, formOf, isMark, postPieces, quoteFinder, quotePieces, type Compared, type FoundQuote } from './quote.js';
 
 export interface Passage extends FoundQuote {
   /** What the reader wrote, when the passage isn't word for word what it said; otherwise null. */
   readerQuote: string | null;
+  /** False where the difference could carry a meaning. */
+  verified: boolean;
 }
 
 const MIN_CHARACTERS = 20;
@@ -31,18 +37,9 @@ const MAX_CHARACTERS = 2000;
 const MAX_PLACES = 1000;
 
 const SPACE = 32;
-const words = new Intl.Segmenter(undefined, { granularity: 'word' });
 const DIGIT = /\p{Nd}/u;
 /** Digits, and signs like ½ and ². A minus belongs to the number unless it joins it to something, as in 10-12. */
 const NUMBER = /(?:(?<![\p{L}\p{M}\p{N}])[-−–])?\p{N}+/gu;
-
-/** Digits of one script are ten code points in a row from its zero, and scripts can follow each other. */
-function digitValue(digit: string): number {
-  const point = digit.codePointAt(0)!;
-  let zero = point;
-  while (DIGIT.test(String.fromCodePoint(zero - 1))) zero--;
-  return (point - zero) % 10;
-}
 
 const numbersOf = (form: string): string =>
   (form.match(NUMBER) ?? []).map((n) => [...n.replace(/^[−–]/, '-')].map((c) => (DIGIT.test(c) ? digitValue(c) : c)).join('')).join(' ');
@@ -87,18 +84,14 @@ function closestFinder(text: string, { form, beginsAt, endsAt }: Compared): (quo
     indexAt[offsets[i + 1]!] = i + 1;
   });
 
-  const inWord = new Set<number>();
-  for (const { segment, index, isWordLike } of words.segment(text)) {
-    if (isWordLike) for (let at = index + 1; at < index + segment.length; at++) inWord.add(at);
-  }
   /** Where a passage that begins before the code point `i` begins in the original, if it may. */
   const startOf = (i: number) => {
     const at = beginsAt.get(offsets[i]!);
-    return at === undefined || inWord.has(at) || points[i] === SPACE ? undefined : at;
+    return points[i] === SPACE ? undefined : at;
   };
   const endOf = (j: number) => {
     const at = endsAt.get(offsets[j]!);
-    return at === undefined || inWord.has(at) || points[j - 1] === SPACE ? undefined : at;
+    return points[j - 1] === SPACE ? undefined : at;
   };
 
   /**
@@ -234,19 +227,78 @@ function closestFinder(text: string, { form, beginsAt, endsAt }: Compared): (quo
   };
 }
 
+/** A search for quotes that differ in form alone: null unless there is exactly one such place. */
+function formFinder(text: string, post: Meaning): (quote: string) => FoundQuote | null {
+  return (quote) => {
+    const wanted = meaningOf(quotePieces(quote));
+    if (!/[\p{L}\p{N}]/u.test(wanted.form)) return null;
+    let found: { start: number; end: number } | null = null;
+    for (let i = post.form.indexOf(wanted.form); i >= 0; i = post.form.indexOf(wanted.form, i + 1)) {
+      const start = post.beginsAt.get(i);
+      const end = post.endsAt.get(i + wanted.form.length);
+      if (start === undefined || end === undefined) continue;
+      const around = agreement(wanted, post, i);
+      if (!around) continue;
+      if (found) return null;
+      found = { start: around.start ?? start, end: around.end ?? end };
+    }
+    return found && withMarks(text, found, quote.trim());
+  };
+}
+
+const marksOf = (marks: string): string[] => marks.match(/\p{P}\uFE0F?/gu) ?? [];
+const DOUBLE_MARK = /["“”„‟«»＂〝〞〟]/;
+/** How many more brackets open than close. */
+const openBrackets = (text: string): number => (text.match(/[([{（]/g) ?? []).length - (text.match(/[)\]}）]/g) ?? []).length;
+const isPaired = (text: string): boolean => text.split(DOUBLE_MARK).length % 2 === 1 && openBrackets(text) === 0;
+
 /**
- * A search for quotes in one text: the quote as it stands there, or else the closest passage, or null.
- * The text is prepared once, and for the closest passage only when a quote isn't found as it is.
+ * Punctuation is form, so a match leaves it out at both ends. As many of the post's own marks as the
+ * reader had there are taken along, so that a question keeps its "?"; one more or fewer where that puts
+ * quotation marks and brackets in pairs.
+ */
+function withMarks(text: string, { start, end }: { start: number; end: number }, wrote: string): FoundQuote {
+  // Only marks right beside the passage, and none that hangs on another word.
+  const before = marksOf(/(?<![\p{L}\p{N}\p{M}])(?:\p{P}\uFE0F?){0,4}$/u.exec(text.slice(Math.max(0, start - 9), start))?.[0] ?? '');
+  const after = marksOf(/^(?:\p{P}\uFE0F?){0,4}(?![\p{L}\p{N}])/u.exec(text.slice(end, end + 9))?.[0] ?? '');
+  const wroteBefore = Math.min(before.length, marksOf(/^[\p{P}\s\uFE0F]*/u.exec(wrote)![0]).length);
+  const wroteAfter = Math.min(after.length, marksOf(/[\p{P}\s\uFE0F]*$/u.exec(wrote)![0]).length);
+  let best = { start, end, cost: Infinity };
+  for (let b = before.length; b >= 0; b--) {
+    for (let a = after.length; a >= 0; a--) {
+      const from = start - before.slice(before.length - b).join('').length;
+      const to = end + after.slice(0, a).join('').length;
+      const cost = Math.abs(b - wroteBefore) + Math.abs(a - wroteAfter) + (isPaired(text.slice(from, to)) ? 0 : 100);
+      if (cost < best.cost) best = { start: from, end: to, cost };
+    }
+  }
+  return { quote: text.slice(best.start, best.end), start: best.start, end: best.end };
+}
+
+/**
+ * A search for quotes in one text: the quote as it stands there, or else what differs from it in form
+ * alone, or else the closest passage, or null. The text is prepared once, and for the second and third
+ * only when a quote isn't found before.
  */
 export function passageFinder(text: string): (quote: string) => Generator<void, Passage | null> {
-  const prepared = compared(text);
+  const pieces = postPieces(text);
+  const prepared = compared(pieces);
   const exact = quoteFinder(text, prepared);
+  let sameMeaning: ReturnType<typeof formFinder> | undefined;
   let closest: ReturnType<typeof closestFinder> | undefined;
   return function* (quote) {
     const found = exact(quote);
-    if (found) return { ...found, readerQuote: null };
+    if (found) return { ...found, readerQuote: null, verified: true };
+    // Preparing a long post for the second and third takes a while each, so the server gets a turn between.
+    if (!sameMeaning) {
+      yield;
+      sameMeaning = formFinder(text, meaningOf(pieces));
+      yield;
+    }
+    const same = sameMeaning(quote);
+    if (same) return { ...same, readerQuote: quote, verified: true };
     closest ??= closestFinder(text, prepared);
     const near = yield* closest(quote);
-    return near && { ...near, readerQuote: quote };
+    return near && { ...near, readerQuote: quote, verified: false };
   };
 }

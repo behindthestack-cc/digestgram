@@ -1,7 +1,9 @@
 // What the form of a question and the server share: its limits, what the server offers as defaults
 // and what the estimate says.
 
+import type { PromptEntry, PromptRef } from './prompts.js';
 import type { Column } from './questions.js';
+import type { OnlyRequest, ResultKind } from './madeFrom.js';
 
 export const MAX_INSTRUCTIONS = 8000;
 export const MAX_MODEL_ID = 200;
@@ -28,7 +30,25 @@ export interface QuestionBody {
   instructions?: Partial<ByRole>;
   models?: Partial<ByRole>;
   partChars?: number;
+  /** Read only the posts a result cites (#113). */
+  only?: OnlyRequest;
+  /** The prompt the form was filled from, or the earlier analysis whose prompt it keeps. */
+  basedOn?: BasedOn;
 }
+
+/** The posts a result cites, as the form offers them beside all the posts of the selection. */
+export interface QuestionAfter {
+  only: OnlyRequest;
+  kind: ResultKind;
+  /** The question, or the digest's title. */
+  name: string;
+  posts: number;
+  all: number;
+  /** Of an analysis: whether it has an answer, which decides which findings count. */
+  answered?: boolean;
+}
+
+export type BasedOn = { prompt: string } | { analysis: string };
 
 /** What the form starts from. */
 export interface QuestionFormData {
@@ -43,6 +63,10 @@ export interface QuestionFormData {
   };
   /** The values of the analysis the form was started from, or null. */
   from: QuestionFrom | null;
+  /** Only when the form was opened after a result (#113). */
+  after?: QuestionAfter;
+  /** The supplied and the saved prompts, to choose from. */
+  prompts?: PromptEntry[];
 }
 
 export interface QuestionFrom {
@@ -54,6 +78,8 @@ export interface QuestionFrom {
   instructions: ByRole;
   models: ByRole;
   partChars: number;
+  /** The prompt that analysis was asked from. */
+  prompt?: PromptRef;
 }
 
 /** What asking would cost and how long it would take, worked out from the requests it would send. */
@@ -68,6 +94,8 @@ export interface QuestionEstimate {
   /** How many findings the answer's share assumes. */
   assumedFindings: number;
   seconds: number;
+  /** A trial of the drawn posts: the readers alone, without a written answer (#110). */
+  trial?: { posts: number; costUsd: number | null };
 }
 
 /** A suggestion of columns, and what asking for it cost. */

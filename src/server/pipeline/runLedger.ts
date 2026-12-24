@@ -5,6 +5,7 @@ import { appVersion } from '../version.js';
 import type { Usage } from '../llm.js';
 import type { GateResult } from './expansionGate.js';
 import { countWords } from '../../shared/words.js';
+import type { RunThen } from '../../shared/thenRun.js';
 import type { UsingJob } from '../../shared/deletion.js';
 import type { ChannelRecord, Id, RunEvent, RunPhase, RunStats, RunSummary } from '../../shared/types.js';
 
@@ -72,11 +73,11 @@ const END_EVENT: Record<
     type: 'done',
     level: 'success',
     message: (stats, _error, kind) =>
-      kind === 'selection'
+      kind === 'selection' || (kind === 'walk' && stats.thenRun)
         ? `Selection ready: ${stats.funnel.postsAfterJev} of ${stats.funnel.postsFetched} posts kept`
         : kind === 'question' && !stats.reading
           ? 'The answer is written'
-          : kind === 'question'
+          : kind === 'question' || kind === 'trial'
           ? `${stats.reading!.postsRead} of ${stats.reading!.posts} posts read, ${stats.reading!.findings} findings`
           : kind === 'comments'
           ? commentsDone(stats)
@@ -148,11 +149,13 @@ export function createRun(
   lookbackHours?: number,
   snapshots?: db.RunSnapshots,
   ownWalkTopic?: boolean,
+  thenRun?: RunThen,
 ): Id {
   const stats = db.emptyStats();
   stats.models = models;
   if (lookbackHours !== undefined) stats.lookbackHours = lookbackHours;
   stats.appVersion = appVersion();
+  if (thenRun) stats.thenRun = thenRun;
   return db.createRun(projectId, stats, snapshots, ownWalkTopic);
 }
 
@@ -207,6 +210,9 @@ export interface RunLedger {
   event(type: RunEvent['type'], level: RunEvent['level'], message: string, data?: Record<string, unknown>): void;
   checkpoint(): void;
   cancelRequested(): boolean;
+
+  /** The question that the run started on its selection. */
+  followedBy(runId: Id, analysisId: Id): void;
 
   done(digestId: Id | null): void;
   fail(message: string): void;
@@ -370,6 +376,10 @@ export function openRunLedger(runId: Id): RunLedger {
       db.updateRun(runId, { stats });
     },
     cancelRequested: () => cancelRequests.has(runId),
+
+    followedBy(questionRunId, analysisId) {
+      stats.thenRun = { ...stats.thenRun!, runId: questionRunId, analysisId };
+    },
 
     done(digestId) {
       // A fetch of comments asks no model.

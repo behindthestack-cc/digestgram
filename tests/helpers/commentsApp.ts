@@ -19,6 +19,8 @@ export async function commentsApp(config: Record<string, object> = {}) {
     JSON.stringify({
       storage: { dbPath: path.join(tmp, 'db.sqlite'), sessionPath: path.join(tmp, 'telegram.session') },
       telegram: { maxRequestsPerSecond: 100000 },
+      // A name that never resolves: a test that sets a key and forgets the fake gateway reaches nobody.
+      llm: { baseUrl: 'http://openrouter.invalid/api/v1' },
       ...config,
     }),
   );

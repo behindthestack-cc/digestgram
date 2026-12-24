@@ -6,7 +6,7 @@ import { DELETABLE_PATHS, inUseWords, type DeletableKind } from '../../shared/de
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
-const WORDS: Record<Exclude<DeletableKind, 'project'>, string> = { collection: 'Collection', selection: 'Selection', comment_set: 'Comment set' };
+const WORDS = { collection: 'Collection', selection: 'Selection', analysis: 'Analysis', comment_set: 'Comment set' } as const;
 
 /** Says why nothing was deleted, with the list as it is now. `what` is the word for it, such as "Project". */
 export function refuseDeletion(reply: FastifyReply, what: string, result: Extract<DeleteResult, { ok: false }>): FastifyReply {
@@ -19,7 +19,7 @@ export function refuseDeletion(reply: FastifyReply, what: string, result: Extrac
 }
 
 export function registerDeletion(app: FastifyInstance): void {
-  for (const kind of ['collection', 'selection', 'comment_set'] as const) {
+  for (const kind of ['collection', 'selection', 'analysis', 'comment_set'] as const) {
     const path = `/api/${DELETABLE_PATHS[kind]}`;
     app.get(`${path}/:id/deletion`, async (req, reply) => {
       const deletion = deletionOf(kind, (req.params as { id: Id }).id);
