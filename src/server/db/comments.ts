@@ -20,6 +20,7 @@ import { commentsBehind, hasText, judgedComments, type StoredComment } from './c
 import type { Id, RunStats } from '../../shared/types.js';
 import type { FetchedComment } from '../comments/port.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
+import { accountsOfSet } from './commentAccounts.js';
 import { close, inTransaction, mustBeBeingMade, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
 import { stageOf } from './postPages.js';
@@ -272,7 +273,7 @@ function stateOf(r: Row, status: CommentSetStatus, read: number): Pick<CommentPo
   return { state, why: null };
 }
 
-const excerpt = (text: string) => (text.length > 160 ? `${text.slice(0, 159)}…` : text);
+export const excerpt = (text: string) => (text.length > 160 ? `${text.slice(0, 159)}…` : text);
 
 export function commentSetView(setId: Id): CommentSetView | null {
   const db = getDb();
@@ -286,6 +287,7 @@ export function commentSetView(setId: Id): CommentSetView | null {
   const viewOf = (r: Row | undefined): SetRun | null =>
     r ? { id: r.id as string, status: r.status as SetRun['status'], error: (r.error as string | null) ?? null } : null;
   const judged = judgedComments(setId);
+  const accounts = accountsOfSet(setId);
   const rows = db
     .prepare(
       `SELECT cp.*, p.msg_id, p.date, p.channel_tg_id, p.text, ch.username, ch.title,
@@ -304,6 +306,7 @@ export function commentSetView(setId: Id): CommentSetView | null {
     return {
       postId: Number(r.post_id),
       msgId: Number(r.msg_id),
+      channelId: r.channel_tg_id as string,
       channelTitle: (r.title as string | null) ?? '',
       username,
       date: Number(r.date),
@@ -316,6 +319,7 @@ export function commentSetView(setId: Id): CommentSetView | null {
       whole: Boolean(r.whole),
       pool: r.pool === null ? null : Number(r.pool),
       reaction: reactionOf(judged.get(Number(r.post_id))?.chosen ?? [], rulesOf(summary.settings, r.text as string)),
+      fewAccounts: accounts.posts.get(Number(r.post_id)) ?? null,
     };
   });
   return {
@@ -325,6 +329,7 @@ export function commentSetView(setId: Id): CommentSetView | null {
     run: viewOf(runs.find((r) => r.id === summary.runId)),
     judgedBy: viewOf(runs.filter((r) => json<Partial<RunStats>>(r.stats_json, {}).judging).at(-1)),
     posts,
+    fewAccounts: accounts.set,
     extraRequests: Number(set.extra_requests),
     exist: posts.reduce((sum, p) => sum + (p.total ?? 0), 0),
     existOpen: posts.some((p) => p.total === null),
@@ -332,7 +337,7 @@ export function commentSetView(setId: Id): CommentSetView | null {
 }
 
 /** How the comments under a post are counted: by the limits its set was fetched with. */
-const rulesOf = ({ hostileFrom, sureFrom }: CommentSettings, postText: string): CountingRules => ({ postHasText: hasText(postText), hostileFrom, sureFrom });
+export const rulesOf = ({ hostileFrom, sureFrom }: CommentSettings, postText: string): CountingRules => ({ postHasText: hasText(postText), hostileFrom, sureFrom });
 
 function answersOf(c: StoredComment, rules: CountingRules): Pick<CommentView, 'standing' | 'stance' | 'leaned' | 'hostile' | 'probabilities'> {
   const stance = countedStance(c, rules);

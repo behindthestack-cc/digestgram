@@ -5,7 +5,7 @@ import React from 'react';
 import { cx, formatNumber } from '../ui';
 import { reactionParts } from '../../shared/commentNumbers';
 import type { CommentPostView, CommentWay, ShownBy } from '../../shared/comments';
-import { notAskedWords, partWords, restsOnWords } from './words';
+import { accountsWords, listWords, notAskedWords, partWords, restsOnWords } from './words';
 
 export function PostReaction({
   post,
@@ -55,6 +55,12 @@ export function PostReaction({
       ) : null}
       {r.without > 0 ? <p>{button('without', `${formatNumber(r.without)} without an answer`)}</p> : null}
       {r.judged > 0 && notAsked ? <p>Not asked: {notAsked}</p> : null}
+      {post.fewAccounts ? (
+        <p>
+          {accountsWords({ accounts: post.fewAccounts.top.length, wrote: post.fewAccounts.wrote, of: post.fewAccounts.of })}
+          {post.fewAccounts.top.length > 1 ? `: ${listWords(post.fewAccounts.top.map(formatNumber))}` : ''}.
+        </p>
+      ) : null}
     </div>
   );
 }

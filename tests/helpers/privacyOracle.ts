@@ -200,7 +200,7 @@ const TABLE_OF_SEGMENT: Record<string, string> = {
   prompts: 'prompts',
 };
 
-function urlsOf(route: string, ids: (table: string) => string[]): string[] {
+export function urlsOf(route: string, ids: (table: string) => string[]): string[] {
   const parts = route.split('/');
   let urls = [''];
   for (let i = 1; i < parts.length; i++) {

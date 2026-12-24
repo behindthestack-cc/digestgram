@@ -17,6 +17,10 @@ export interface StoredComment extends CountedComment {
   msgId: number;
   words: string;
   replyTo: number | null;
+  date: number;
+  reactions: number;
+  /** The commenter's row, never sent anywhere; null where no commenter wrote it. */
+  commenterId: number | null;
   probabilities: { stance?: Partial<Record<Stance, number>>; hostile?: number };
 }
 
@@ -33,7 +37,7 @@ export interface StoredThread {
 export function judgedComments(setId: Id, postId?: number): Map<number, StoredThread> {
   const rows = getDb()
     .prepare(
-      `SELECT c.post_id, c.msg_id, c.text, c.reply_to, c.sender, c.context, a.question, a.answer
+      `SELECT c.post_id, c.msg_id, c.text, c.reply_to, c.sender, c.context, c.date, c.reactions, c.commenter_id, a.question, a.answer
        FROM comments c
        LEFT JOIN comment_answers a ON a.set_id = c.set_id AND a.post_id = c.post_id AND a.msg_id = c.msg_id
        WHERE c.set_id = ? ${postId === undefined ? '' : 'AND c.post_id = ?'} ORDER BY c.post_id, c.msg_id`,
@@ -53,6 +57,9 @@ export function judgedComments(setId: Id, postId?: number): Map<number, StoredTh
         text: hasText(r.text as string),
         replyTo: r.reply_to === null ? null : Number(r.reply_to),
         sender: r.sender as StoredComment['sender'],
+        date: Number(r.date),
+        reactions: Number(r.reactions),
+        commenterId: r.commenter_id === null ? null : Number(r.commenter_id),
         probabilities: {},
       };
       out.get(post)![r.context ? 'context' : 'chosen'].push(last);

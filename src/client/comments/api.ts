@@ -5,6 +5,8 @@ import type {
   CommentCandidate,
   CommentChoice,
   CommentEstimate,
+  CommentedPosts,
+  CommentExamples,
   CommentPage,
   CommentSetsOfSelection,
   CommentSetView,
@@ -36,6 +38,8 @@ export const commentsApi = {
     const query = new URLSearchParams({ ...(before === null ? {} : { before: String(before) }), ...(show ? { show } : {}) }).toString();
     return request<CommentPage>(`/api/comments/${id}/posts/${postId}${query ? `?${query}` : ''}`);
   },
+  examples: (id: Id, postId: number | null) => request<CommentExamples>(`/api/comments/${id}/examples${postId === null ? '' : `?post=${postId}`}`),
+  commentedPosts: (selectionId: Id) => request<CommentedPosts>(`/api/selections/${selectionId}/comments/read`),
   fetchCost: (selectionId: Id, choice: CommentChoice) =>
     request<JudgingCost>(`/api/selections/${selectionId}/comments/cost`, { method: 'POST', body: JSON.stringify(choice) }),
   judgingCost: (id: Id) => request<JudgingCost>(`/api/comments/${id}/judgement`),

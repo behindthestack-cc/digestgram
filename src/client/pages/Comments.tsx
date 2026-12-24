@@ -6,10 +6,14 @@ import { navigate } from '../App';
 import { commentsApi } from '../comments/api';
 import { JudgeCard } from '../comments/JudgeCard';
 import { SetPost } from '../comments/SetPost';
-import { askedWords } from '../comments/words';
+import { FindBar } from '../comments/FindBar';
+import { SetReaction } from '../comments/SetReaction';
+import { useFind } from '../comments/useFind';
+import { askedWords, leftWords } from '../comments/words';
 import { DeleteButton } from '../deletion/DeleteButton';
 import { Button, Callout, Card, Spinner, formatDateTime, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
+import { findPosts, findToParams, isFinding, NO_FIND, type Find } from '../../shared/commentFind';
 import type { CommentSetView } from '../../shared/comments';
 
 /** How many posts are drawn at once; a set can have hundreds. */
@@ -18,6 +22,7 @@ const SHOWN = 50;
 export function CommentsPage({ id }: { id: string }) {
   const [set, setSet] = useState<CommentSetView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { find, onFind } = useFind();
   const load = useCallback(() => {
     commentsApi.set(id).then(
       (r) => {
@@ -37,10 +42,20 @@ export function CommentsPage({ id }: { id: string }) {
   }, [running, load]);
   if (error && !set) return <Callout tone="bad">{error}</Callout>;
   if (!set) return <Spinner />;
-  return <CommentSetPage set={set} onAsked={load} />;
+  return <CommentSetPage set={set} onAsked={load} find={find} onFind={onFind} />;
 }
 
-export function CommentSetPage({ set, onAsked = () => {} }: { set: CommentSetView; onAsked?: () => void }) {
+export function CommentSetPage({
+  set,
+  onAsked = () => {},
+  find = NO_FIND,
+  onFind = () => {},
+}: {
+  set: CommentSetView;
+  onAsked?: () => void;
+  find?: Find;
+  onFind?: (find: Find, typing?: boolean) => void;
+}) {
   const [shown, setShown] = useState(SHOWN);
   const running = set.status === 'being_made';
   const judging = !running && set.judgedBy?.status === 'running';
@@ -50,6 +65,11 @@ export function CommentSetPage({ set, onAsked = () => {} }: { set: CommentSetVie
   const albums = set.posts.length - listed.length;
   const leftOut = set.posts.filter((p) => p.state === 'left_out').length;
   const cut = set.posts.filter((p) => p.why === 'total_limit').length;
+  const { found, left } = findPosts(listed, find);
+  const posts = find.showLeft ? [...found, ...left.map((l) => l.post)] : found;
+  // A new filter starts again from its first posts.
+  const asked = findToParams(find).toString();
+  useEffect(() => setShown(SHOWN), [asked]);
   return (
     <div className="space-y-5">
       <header>
@@ -119,13 +139,39 @@ export function CommentSetPage({ set, onAsked = () => {} }: { set: CommentSetVie
         </p>
       ) : null}
 
+      <SetReaction set={set} />
+
+      {find.post !== null ? (
+        <p className="text-[13px]">
+          <button type="button" className="cursor-pointer text-accent underline" onClick={() => onFind(NO_FIND)}>
+            Show all posts
+          </button>
+        </p>
+      ) : listed.length > 1 || isFinding(find) ? (
+        <FindBar find={find} judged={judged} onFind={onFind} />
+      ) : null}
+      {isFinding(find) ? (
+        <p className="text-[13px] text-muted">
+          {found.length === 0 ? 'No post meets this.' : `${countWords(found.length, 'post')}.`}
+          {left.length > 0 ? (
+            <>
+              {' '}
+              {countWords(left.length, 'post is', 'posts are')} left out: {leftWords(left)}.{' '}
+              <button type="button" className="cursor-pointer text-accent underline" onClick={() => onFind({ ...find, showLeft: !find.showLeft })}>
+                {find.showLeft ? 'Hide them' : 'Show them after the others'}
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+
       <Card>
         <div className="divide-y divide-rule">
-          {listed.slice(0, shown).map((p) => (
-            <SetPost key={p.postId} setId={set.id} post={p} way={set.settings.choose} running={running} />
+          {posts.slice(0, shown).map((p) => (
+            <SetPost key={p.postId} setId={set.id} post={p} way={set.settings.choose} running={running} opened={find.post === p.postId} />
           ))}
         </div>
-        {listed.length > shown ? (
+        {posts.length > shown ? (
           <div className="border-t border-rule px-5 py-3">
             <Button size="sm" onClick={() => setShown(shown + SHOWN)}>
               Show more posts

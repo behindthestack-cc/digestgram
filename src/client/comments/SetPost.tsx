@@ -5,12 +5,26 @@ import { ChevronRight } from 'lucide-react';
 import { cx, formatDay } from '../ui';
 import type { CommentPostView, CommentWay, ShownBy } from '../../shared/comments';
 import { CommentList } from './CommentList';
+import { Examples } from './Examples';
 import { PostReaction } from './PostReaction';
 import { countsWords, SHOWN_WORDS, stateWords } from './words';
 
-export function SetPost({ setId, post, way, running }: { setId: string; post: CommentPostView; way: CommentWay; running: boolean }) {
+export function SetPost({
+  setId,
+  post,
+  way,
+  running,
+  opened = false,
+}: {
+  setId: string;
+  post: CommentPostView;
+  way: CommentWay;
+  running: boolean;
+  /** With its comments shown from the start, as a link to this post means it. */
+  opened?: boolean;
+}) {
   /** Which comments of the post are shown, if any. */
-  const [shown, setShown] = useState<ShownBy | 'all' | null>(null);
+  const [shown, setShown] = useState<ShownBy | 'all' | null>(opened ? 'all' : null);
   const [jumpTo, setJumpTo] = useState<number | null>(null);
   const open = shown !== null;
   const show = (by: ShownBy | 'all') => {
@@ -36,6 +50,11 @@ export function SetPost({ setId, post, way, running }: { setId: string; post: Co
       </p>
       {words ? <p className={cx('mt-1 text-[12.5px]', post.state === 'none' ? 'text-muted' : 'text-warn')}>{words}</p> : null}
       <PostReaction post={post} way={way} shown={shown} onShow={show} />
+      {judged ? (
+        <div className="mt-1.5">
+          <Examples setId={setId} postId={post.postId} />
+        </div>
+      ) : null}
       {counts ? (
         <button
           type="button"
