@@ -64,7 +64,8 @@ function closestFinder(text: string, { form, beginsAt, endsAt }: Compared): (quo
 
   return (quote) => {
     let wanted = formOf(quote);
-    while (peeled(wanted) !== wanted) wanted = peeled(wanted);
+    // Marks at both ends are the reader's, around the quote. One at one end may be the post's.
+    while (/^["'].*["']$/.test(wanted)) wanted = peeled(wanted);
     const pattern = [...wanted];
     const m = pattern.length;
     if (m < MIN_CHARACTERS || m > MAX_CHARACTERS) return null;
@@ -96,30 +97,38 @@ function closestFinder(text: string, { form, beginsAt, endsAt }: Compared): (quo
     let lastStart = -1;
     const column = new Int32Array(m + 1);
     for (const [from, to] of merged) {
-      // Where some passage that ends there is close enough, whatever its start.
+      // Where some passage that ends there is close enough, whatever its start. No row below `deepest`
+      // can get under `most` in the next column, so none of them is computed.
       for (let i = 0; i <= m; i++) column[i] = i;
+      let deepest = Math.min(most, m);
       const ends: number[] = [];
       for (let j = from; j < to; j++) {
         let before = 0;
-        for (let i = 1; i <= m; i++) {
-          const above = column[i]!;
+        const reach = Math.min(deepest + 1, m);
+        for (let i = 1; i <= reach; i++) {
+          const above = i > deepest ? most + 1 : column[i]!;
           column[i] = Math.min(before + (pattern[i - 1] === points[j] ? 0 : 1), above + 1, column[i - 1]! + 1);
           before = above;
         }
-        if (column[m]! <= most && endOf(j + 1) !== undefined) ends.push(j + 1);
+        deepest = reach;
+        while (column[deepest]! > most) deepest--;
+        if (deepest === m && endOf(j + 1) !== undefined) ends.push(j + 1);
       }
-      // From each such end backwards: the distance to every start.
+      // From each such end backwards: the distance to every start. Where the lengths differ by more
+      // than `most`, the distance does too, so only that band of the table is computed.
       for (const end of ends) {
         for (let i = 0; i <= m; i++) column[i] = i;
         for (let start = end - 1; start >= Math.max(0, end - m - most); start--) {
-          let before = column[0]!;
-          column[0] = end - start;
-          for (let i = 1; i <= m; i++) {
+          const length = end - start;
+          const low = Math.max(1, length - most);
+          let before = column[low - 1]!;
+          column[low - 1] = low === 1 ? length : most + 1;
+          for (let i = low; i <= Math.min(m, length + most); i++) {
             const above = column[i]!;
             column[i] = Math.min(before + (pattern[m - i] === points[start] ? 0 : 1), above + 1, column[i - 1]! + 1);
             before = above;
           }
-          const length = end - start;
+          if (length < m - most) continue;
           const differences = column[m]!;
           const longer = Math.max(m, length);
           if (10 * differences > longer || startOf(start) === undefined) continue;

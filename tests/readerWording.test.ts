@@ -52,5 +52,5 @@ it('what a reader is asked has the number it had when it was last changed', () =
   expect(
     { number: READER_WORDING, checksum },
     'What a reader is asked has changed. Raise READER_WORDING in src/server/questions/prompt.ts, then put the new number and the checksum from this failure into this test.',
-  ).toEqual({ number: 1, checksum: 'cd6a97bf5cc5eeb6e6fb7336a5d0f349b88710147ff77cbc3a2197b9474caeae' });
+  ).toEqual({ number: 2, checksum: '93a3807616759a5d6002b7c0bf162493c23e7db7f2ca4fdf0c1ae7899848bb9c' });
 });

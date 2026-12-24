@@ -8,7 +8,7 @@ import type { Column } from '../../shared/questions.js';
  * The number of the texts and rules in the code that a reader's request is made of. The snapshot
  * keeps it. Raise it when one of them changes; tests/readerWording.test.ts notices.
  */
-export const READER_WORDING = 1;
+export const READER_WORDING = 2;
 
 export const READER_TEMPERATURE = 0.1;
 
@@ -16,6 +16,8 @@ export const DEFAULT_INSTRUCTIONS = [
   'You read posts from Telegram channels for a researcher and note what they say about one question.',
   'Note every statement in the posts that answers the question or bears on it, and nothing else.',
   'A statement belongs to the post it is in. Do not add what you know from elsewhere, and do not guess.',
+  'Take names and roles only from the post, never complete them. If the post writes a name in another alphabet than the answer language, give the usual spelling in the answer language and the post’s own spelling in brackets.',
+  'Note what is said, not what could be concluded from it.',
 ].join('\n');
 
 const FIXED = [

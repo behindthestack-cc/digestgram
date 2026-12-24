@@ -40,7 +40,8 @@ const numbers = (s: string) =>
 type Expected = { start: number; end: number } | null;
 
 function slow(text: string, quote: string): Expected {
-  const wanted = canon(quote).replace(/^["'\s]+|["'\s]+$/g, '');
+  let wanted = canon(quote);
+  while (wanted.length > 1 && `"'`.includes(wanted[0]!) && `"'`.includes(wanted.at(-1)!)) wanted = wanted.slice(1, -1).trim();
   const pattern = [...wanted];
   const m = pattern.length;
   if (m < 20) return null;
