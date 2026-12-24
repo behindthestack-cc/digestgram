@@ -20,6 +20,16 @@ function partStatus(part: Part, id: Id): PartStatus | null {
   return (row?.status as PartStatus | undefined) ?? null;
 }
 
+/** Said when a job would start from something that was deleted a moment ago. */
+export class DeletedMeanwhile extends Error {
+  readonly statusCode = 409;
+}
+
+/** Throws when the collection or selection was deleted. Called where a job starts, in the same transaction. */
+export function mustStillExist(part: Part, id: Id): void {
+  if (partStatus(part, id) === null) throw new DeletedMeanwhile(`The ${part} this job would use was deleted. Nothing was started.`);
+}
+
 /** The state of a collection; null when there is none. */
 export function collectionStatus(collectionId: Id): PartStatus | null {
   return partStatus('collection', collectionId);

@@ -34,6 +34,8 @@ export interface SelectionSummary {
 
 export interface CollectionSummary {
   id: Id;
+  /** Given by the user; null for the made name, which is its date and window. */
+  name: string | null;
   status: PartState;
   createdAt: string;
   runId: Id | null;
@@ -74,6 +76,8 @@ export interface CollectionDetail extends CollectionSummary {
 export interface SelectionDetail extends SelectionSummary {
   projectId: Id;
   projectName: string;
-  collection: { id: Id; status: PartState; createdAt: string; window: CollectionSnapshot['window'] | null };
+  collection: { id: Id; name: string | null; status: PartState; createdAt: string; window: CollectionSnapshot['window'] | null };
   snapshot: SelectionSnapshot | null;
+  /** The snapshot names the selection this one was made from, and that one was deleted. */
+  madeFromDeleted: boolean;
 }

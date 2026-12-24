@@ -23,6 +23,7 @@ import { COUNTS_NOTE } from '../PostCounts';
 import type { ChannelRecord, PostRecord, RunEvent, RunPhase, RunSummary } from '../../shared/types';
 import { RunStatus } from './Project';
 import { RunLog } from '../runs/RunLog';
+import { RunResults } from '../runs/RunResults';
 import { withEvent } from '../runs/runEvents';
 import { SelectionRunPage } from '../runs/SelectionRun';
 import { DigestRun } from '../runs/DigestRun';
@@ -160,6 +161,8 @@ export function RunPage({ id }: { id: string }) {
   }
 
   const f = run.stats.funnel;
+  const collectionDeleted = Boolean(run.deleted?.includes('collection'));
+  const selectionDeleted = Boolean(run.deleted?.includes('selection'));
   const currentIndex = PHASE_ORDER[run.phase] ?? -1;
   const maxPosts = Math.max(1, f.postsFetched);
   const proofreadSkipped = events.some((e) => e.type === 'phase' && e.data?.phase === 'proofread' && e.data?.skipped === true);
@@ -183,11 +186,7 @@ export function RunPage({ id }: { id: string }) {
             {run.stats.durationMs ? ` · took ${formatDuration(run.stats.durationMs)}` : ''}
             {run.stats.models.writer ? ` · writer ${run.stats.models.writer}` : ''}
           </p>
-          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-            {run.collectionId ? <a className="text-accent underline" href={`#/collection/${run.collectionId}`}>Its collection</a> : null}
-            {run.selectionId ? <a className="text-accent underline" href={`#/selection/${run.selectionId}`}>Its selection</a> : null}
-            {run.digestId ? <a className="text-accent underline" href={`#/digest/${run.digestId}`}>Its digest</a> : null}
-          </p>
+          <RunResults run={run} />
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {run.status === 'running' ? (
@@ -195,7 +194,7 @@ export function RunPage({ id }: { id: string }) {
               Cancel
             </Button>
           ) : null}
-          {run.digestId ? (
+          {run.digestId && !run.deleted?.includes('digest') ? (
             <Button variant="primary" onClick={() => (window.location.hash = `#/digest/${run.digestId}`)} icon={<BookOpen className="h-4 w-4" />}>
               Open digest
             </Button>
@@ -278,7 +277,7 @@ export function RunPage({ id }: { id: string }) {
       {/* tabs */}
       <div className="flex items-center gap-1 border-b border-rule">
         <TabButton active={tab === 'channels'} onClick={() => setTab('channels')} icon={<GitBranch className="h-3.5 w-3.5" />}>
-          Channels ({channels.length})
+          Channels{collectionDeleted ? '' : ` (${channels.length})`}
         </TabButton>
         <TabButton active={tab === 'posts'} onClick={() => setTab('posts')} icon={<ListTree className="h-3.5 w-3.5" />}>
           Posts
@@ -288,7 +287,9 @@ export function RunPage({ id }: { id: string }) {
         </TabButton>
       </div>
 
-      {tab === 'channels' ? (
+      {tab === 'channels' && collectionDeleted ? (
+        <Callout title="The channels were deleted">They went with the collection. The numbers above still say what this run read.</Callout>
+      ) : tab === 'channels' ? (
         <div className="space-y-4">
           {run.status === 'done' ? <WalkCountsNote channels={channels} surviving={f.postsAfterJev} /> : null}
           {byDepth.length === 0 ? (
@@ -345,7 +346,19 @@ export function RunPage({ id }: { id: string }) {
         </div>
       ) : null}
 
-      {tab === 'posts' ? (
+      {tab === 'posts' && selectionDeleted ? (
+        <Callout title="The verdicts were deleted">
+          They went with the selection. The numbers above still say what each stage kept.
+          {collectionDeleted ? null : (
+            <>
+              {' '}
+              <a className="text-accent underline" href={`#/collection/${run.collectionId}`}>
+                The posts are still in the collection.
+              </a>
+            </>
+          )}
+        </Callout>
+      ) : tab === 'posts' ? (
         <Card>
           <CardHeader
             title="Posts"

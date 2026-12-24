@@ -4,6 +4,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { registerAnalyses } from './api/analyses.js';
 import { registerCollections } from './api/collections.js';
 import { registerCompare } from './api/compare.js';
+import { registerDeletion } from './api/deletion.js';
+import { registerNames } from './api/names.js';
 import { registerDigests } from './api/digests.js';
 import { registerNewSelection } from './api/newSelection.js';
 import { registerPlanner } from './api/planner.js';
@@ -40,6 +42,8 @@ export function buildApp(): FastifyInstance {
   registerCollections(app);
   registerSelections(app);
   registerCompare(app);
+  registerDeletion(app);
+  registerNames(app);
   registerSecretsMask(app);
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {

@@ -5,7 +5,7 @@ import { getDb, newId, nowIso } from './sqlite.js';
 export { getDb, newId, nowIso };
 export { openDbForScript, openReadOnlyDb } from './sqlite.js';
 export { DatabaseRefusal } from './upgrade.js';
-export { createProject, deleteProject, getProject, listProjects } from './projects.js';
+export { createProject, getProject, listProjects } from './projects.js';
 export { analysisOfRun, analysisSnapshot, createAnalysis, createRunAnalysis, madeFromOfDigest, type AnalysisKind, type AnalysisStatus } from './db/analyses.js';
 export {
   addEdge,
@@ -19,6 +19,7 @@ export {
   upsertChannel,
   type NewPost,
 } from './db/collections.js';
+export { deleteProject, whenCollectionGoes } from './db/deletion.js';
 export { createDigest, deleteDigest, getDigest, listDigests } from './db/digests.js';
 export { appendEvent, lastWalkEventAt, listEvents } from './db/events.js';
 export { collectionStatus, PART_STATUSES, selectionStatus, withDatabaseToItself, type PartStatus } from './db/parts.js';

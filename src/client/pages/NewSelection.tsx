@@ -1,7 +1,7 @@
 // The page where a new selection is made from another one, with a preview that follows the values.
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { api } from '../api';
+import { ApiError, api, loadFailure } from '../api';
 import { navigate } from '../App';
 import { selectionName } from '../names';
 import { NewSelectionForm } from '../selection/NewSelectionForm';
@@ -25,6 +25,8 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
   const [askAgain, setAskAgain] = useState(startAskingAgain);
   /** Whether the shown preview is one of asking again. */
   const [previewedAgain, setPreviewedAgain] = useState(startAskingAgain);
+  /** The start was refused because more would be asked than the preview says. */
+  const [costsMore, setCostsMore] = useState(false);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,13 +43,14 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
           setPreview(answer);
           setMoved(asked);
           setPreviewedAgain(again);
+          setCostsMore(false);
           setSettings((current) => current ?? answer.settings);
           setStale(false);
           setError(null);
         },
         (err) => {
           setStale(false);
-          setError(err.message);
+          setError(loadFailure(err));
         },
         PAUSE,
       ),
@@ -61,7 +64,7 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
     setName('');
     api.selection(id).then(
       (r) => setFrom(r.selection),
-      (err: Error) => setError(err.message),
+      (err: Error) => setError(loadFailure(err)),
     );
     latest.ask({ moved: 'relevanceThreshold', askAgain: startAskingAgain });
     return () => latest.stop();
@@ -87,9 +90,10 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
     setBusy(true);
     setError(null);
     try {
-      const made = await api.makeSelection(id, { ...settings, name, askAgain });
+      const made = await api.makeSelection(id, { ...settings, name, askAgain, shownPosts: preview?.ask?.posts ?? 0 });
       navigate(`run/${made.runId}`);
     } catch (err) {
+      setCostsMore(err instanceof ApiError && err.status === 409);
       setError((err as Error).message);
     } finally {
       setBusy(false);
@@ -100,7 +104,10 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
 
   // Until the preview is that of the question and the rules in the form, the cost it shows is another one's.
   const costSeen =
-    previewedAgain === askAgain && sameQuestion(preview.settings, settings) && sameSetting('prefilter', preview.settings, settings);
+    !costsMore &&
+    previewedAgain === askAgain &&
+    sameQuestion(preview.settings, settings) &&
+    sameSetting('prefilter', preview.settings, settings);
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">

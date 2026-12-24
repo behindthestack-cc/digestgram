@@ -83,7 +83,7 @@ function copyOfSource(change: { snapshot?: (s: SelectionSnapshot) => void; answe
   const { projectId, collectionId } = db.selectionRecord(source)!;
   const snapshot = structuredClone(db.selectionSnapshot(source)!);
   change.snapshot?.(snapshot);
-  const { runId, selectionId } = db.createSelectionRun({ projectId, collectionId, stats: db.emptyStats(), snapshot, name: 'Copy' });
+  const { runId, selectionId } = db.createSelectionRun({ projectId, collectionId, stats: db.emptyStats(), snapshot, name: 'Copy', fromSelectionId: source });
   let passed = 0;
   const answer = (post: SelectionPostRow) => (post.prefilter === 'keep' && change.answer ? change.answer(post, passed++) : post.jev);
   db.insertSelectionPosts(selectionId, db.selectionPostRows(source).map((post) => ({ ...post, verdict: answer(post) })));

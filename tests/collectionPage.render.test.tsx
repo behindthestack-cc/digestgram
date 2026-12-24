@@ -14,7 +14,7 @@ const complete: CollectionDetail = {
   id: 'col_1',
   projectId: 'prj_1',
   projectName: 'Rock pools',
-  status: 'finished',
+  name: null, status: 'finished',
   createdAt: '2026-03-01T10:00:00.000Z',
   runId: 'run_1',
   posts: 120,
@@ -125,8 +125,8 @@ describe('the page of a selection', () => {
     renderToStaticMarkup(
       <SelectionView
         selection={{
-          ...complete.selections[0]!, projectId: 'prj_1', projectName: 'Rock pools', snapshot: snapshot(jevOn),
-          collection: { id: 'col_1', status: 'finished', createdAt: complete.createdAt, window: complete.window }, ...patch,
+          ...complete.selections[0]!, projectId: 'prj_1', projectName: 'Rock pools', snapshot: snapshot(jevOn), madeFromDeleted: false,
+          collection: { id: 'col_1', name: null, status: 'finished', createdAt: complete.createdAt, window: complete.window }, ...patch,
         }}
       />,
     );

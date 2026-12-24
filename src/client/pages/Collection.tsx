@@ -1,9 +1,12 @@
 // The page of a collection: what a walk read.
 
 import React, { useEffect, useState } from 'react';
-import { api } from '../api';
+import { api, loadFailure } from '../api';
 import { Callout, Card, CardHeader, Pill, Spinner, Stat, formatNumber } from '../ui';
-import { PART_STATE_WORDS, collectionName } from '../names';
+import { PART_STATE_WORDS, collectionName, madeCollectionName } from '../names';
+import { Rename } from '../Rename';
+import { DeleteButton } from '../deletion/DeleteButton';
+import { navigate } from '../App';
 import { CollectionFacts } from '../collections/CollectionFacts';
 import { ChannelList } from '../collections/ChannelList';
 import { SelectionRow } from '../collections/SelectionRow';
@@ -20,16 +23,26 @@ export function CollectionPage({ id }: { id: string }) {
     api
       .collection(id)
       .then((r) => setCollection(r.collection))
-      .catch((err) => setError((err as Error).message));
+      .catch((err) => setError(loadFailure(err)));
   }, [id]);
   if (error) return <Callout tone="bad">{error}</Callout>;
   if (!collection) return <Spinner />;
-  return <CollectionView key={collection.id} collection={collection} />;
+  const rename = async (name: string) => {
+    await api.rename('collection', id, name);
+    setCollection((await api.collection(id)).collection);
+  };
+  return <CollectionView key={collection.id} collection={collection} onRename={rename} />;
 }
 
 const orUnknown = (n: number | null) => (n === null ? 'unknown' : formatNumber(n));
 
-export function CollectionView({ collection: c }: { collection: CollectionDetail }) {
+export function CollectionView({
+  collection: c,
+  onRename = async () => {},
+}: {
+  collection: CollectionDetail;
+  onRename?: (name: string) => Promise<void>;
+}) {
   const withoutAnswer = c.selections.find((s) => s.id === c.counts.selectionId)?.stages.withoutAnswer ?? 0;
   return (
     <div className="space-y-5">
@@ -40,10 +53,11 @@ export function CollectionView({ collection: c }: { collection: CollectionDetail
           </a>{' '}
           · collection
         </p>
-        <h1 className="mt-0.5 flex flex-wrap items-center gap-2.5 text-[22px] font-semibold tracking-tight text-ink">
-          {collectionName(c)}
+        <div className="mt-0.5 flex flex-wrap items-center gap-2.5 text-[22px] font-semibold tracking-tight text-ink">
+          <Rename what="collection" name={collectionName(c)} given={c.name ?? ''} onSave={onRename} />
           <Pill tone={c.status === 'finished' ? 'ok' : 'warn'}>{PART_STATE_WORDS[c.status]}</Pill>
-        </h1>
+        </div>
+        {c.name ? <p className="mt-0.5 text-[12.5px] text-muted">Read {madeCollectionName(c)}</p> : null}
         <p className="mt-1 max-w-2xl text-[13px] text-muted">
           A collection is what one walk read: its channels and every post there, whether it was kept or not. It never changes.
           Selections are filterings of it.
@@ -57,6 +71,9 @@ export function CollectionView({ collection: c }: { collection: CollectionDetail
             </>
           ) : null}
         </p>
+        <div className="mt-2">
+          <DeleteButton kind="collection" id={c.id} onDeleted={() => navigate(`project/${c.projectId}`)} />
+        </div>
       </header>
 
       {c.status === 'incomplete' ? (
@@ -75,14 +92,21 @@ export function CollectionView({ collection: c }: { collection: CollectionDetail
           <Stat label="Judged by Jev" value={orUnknown(c.counts.judged)} hint={`Posts the classifier answered about, in the walk's selection.${withoutAnswer > 0 ? ` ${formatNumber(withoutAnswer)} more got no answer.` : ''}`} />
         </div>
         {c.counts.selectionId === null ? (
-          <p className="border-t border-rule px-5 py-3 text-[12.5px] text-muted">There is no selection of this collection.</p>
+          <p className="border-t border-rule px-5 py-3 text-[12.5px] text-muted">
+            {c.selections.length === 0
+              ? 'There is no selection of this collection.'
+              : 'The walk’s own selection was deleted, so what its prefilter and Jev did is unknown here.'}
+          </p>
         ) : null}
       </Card>
 
       <Card>
         <CardHeader title="Selections" subtitle="Each selection filters these posts by its criteria and keeps its own verdicts." />
         {c.selections.length === 0 ? (
-          <p className="px-5 py-6 text-[13px] text-muted">There is no selection of this collection.</p>
+          <p className="px-5 py-6 text-[13px] text-muted">
+            There is no selection of this collection. A new one is always made from an existing one, so these posts can be read and searched
+            here, but not filtered again. A new walk makes a new collection with a selection.
+          </p>
         ) : (
           <div className="divide-y divide-rule">
             {c.selections.map((s) => (

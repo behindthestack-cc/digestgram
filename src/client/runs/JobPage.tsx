@@ -5,6 +5,7 @@ import { ArrowRight, Ban } from 'lucide-react';
 import { RunStatus } from '../pages/Project';
 import { Button, Callout, Card, formatDateTime } from '../ui';
 import { RunLog } from './RunLog';
+import { deletedSentence } from './RunResults';
 import type { RunEvent, RunSummary } from '../../shared/types';
 
 export interface JobProps {
@@ -64,6 +65,7 @@ export function JobPage({
           <p className="mt-1 text-[13px] text-muted">
             started {formatDateTime(run.createdAt)}. {about}
           </p>
+          {run.deleted?.length ? <p className="mt-1 text-[13px] text-warn">{deletedSentence(run)}</p> : null}
           {running && step ? <p className="mt-1 text-[13px] text-ink">{step}</p> : null}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">

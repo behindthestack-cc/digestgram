@@ -7,7 +7,7 @@ import { convertedResults } from './convertedResults.js';
  *
  * **Open until 0.5.0 is released, frozen afterwards.** Until then a later ticket of the spec adds its
  * columns to `ADDED_COLUMNS` (the kind of a job and the name of a selection, #85; the name of a
- * collection, #90) and nothing makes a version 3 for them. After the release the list is what 0.5.0
+ * collection, and what deleting and renaming need, #90) and nothing makes a version 3 for them. After the release the list is what 0.5.0
  * shipped, and what comes later is a new conversion.
  *
  * It only adds columns, so no old value of a row is rewritten. A new column is empty on the old
@@ -25,6 +25,13 @@ const ADDED_COLUMNS: { table: string; column: string; definition: string; filled
   { table: 'runs', column: 'kind', definition: `TEXT NOT NULL DEFAULT 'walk' CHECK (kind IN ('walk', 'selection', 'digest'))`, filledWith: 'walk' },
   // The name of a selection, NULL for one that was never given one, as every old one.
   { table: 'selections', column: 'name', definition: 'TEXT' },
+  // Deleting and renaming (#90). A collection's own name, NULL while it has only the made one.
+  { table: 'collections', column: 'name', definition: 'TEXT' },
+  // The name the app made for a selection, which an emptied name brings back; NULL where the app made none.
+  { table: 'selections', column: 'made_name', definition: 'TEXT' },
+  // The selection a job makes a new one from, so that it can't be deleted while the job runs. No
+  // reference: the run stays when the selection goes.
+  { table: 'runs', column: 'from_selection_id', definition: 'TEXT' },
   // When the reading of a collection ended (#89): a value with its origin, as in a snapshot; NULL for unknown.
   { table: 'collections', column: 'read_ended', definition: 'TEXT', workedOut: true },
   // What shaped a digest (#89), written once with its analysis.

@@ -1,10 +1,10 @@
 // Runs.
 
-import type { Id, RunPhase, RunStats, RunSummary } from '../../shared/types.js';
+import type { Id, RunPhase, RunResult, RunStats, RunSummary } from '../../shared/types.js';
 import type { CollectionSnapshot, SelectionSnapshot } from '../snapshot.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { noteReadEnded } from './collections.js';
-import { allJudged, close, inTransaction, type PartStatus } from './parts.js';
+import { allJudged, close, inTransaction, mustStillExist, type PartStatus } from './parts.js';
 import { createSelection } from './selections.js';
 
 /**
@@ -56,17 +56,21 @@ export function createSelectionRun(job: {
   stats: RunStats;
   snapshot?: SelectionSnapshot;
   name: string;
+  /** The name the app made, where `name` is the user's own. */
+  madeName?: string;
+  fromSelectionId: Id;
 }): { runId: Id; selectionId: Id } {
   const runId = newId('run');
   const ts = nowIso();
   return inTransaction(() => {
-    const selectionId = createSelection(job.collectionId, job.snapshot, job.name);
+    mustStillExist('selection', job.fromSelectionId);
+    const selectionId = createSelection(job.collectionId, job.snapshot, job.name, job.madeName);
     getDb()
       .prepare(
-        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind)
-         VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'selection')`,
+        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind, from_selection_id)
+         VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'selection', ?)`,
       )
-      .run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, selectionId);
+      .run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, selectionId, job.fromSelectionId);
     return { runId, selectionId };
   });
 }
@@ -75,12 +79,15 @@ export function createSelectionRun(job: {
 export function createDigestRun(job: { projectId: Id; collectionId: Id; selectionId: Id; stats: RunStats }): Id {
   const runId = newId('run');
   const ts = nowIso();
-  getDb()
-    .prepare(
-      `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind)
-       VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'digest')`,
-    )
-    .run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, job.selectionId);
+  inTransaction(() => {
+    mustStillExist('selection', job.selectionId);
+    getDb()
+      .prepare(
+        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind)
+         VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'digest')`,
+      )
+      .run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, job.selectionId);
+  });
   return runId;
 }
 
@@ -167,6 +174,22 @@ export function updateRun(
   });
 }
 
+/** A run with its project's name, and whether the digest it names is still there. */
+const RUNS = `SELECT r.*, p.name AS project_name, EXISTS (SELECT 1 FROM digests g WHERE g.id = r.digest_id) AS digest_there
+  FROM runs r LEFT JOIN projects p ON p.id = r.project_id`;
+
+/**
+ * Every run gets a collection and a selection when it is started, so a missing one was deleted. A
+ * digest's id stays with the run, so it was deleted when no digest has it any more.
+ */
+function deletedOf(row: Row): RunResult[] {
+  return [
+    ...(row.collection_id ? [] : (['collection'] as const)),
+    ...(row.selection_id ? [] : (['selection'] as const)),
+    ...(row.digest_id && !row.digest_there ? (['digest'] as const) : []),
+  ];
+}
+
 function rowToRunSummary(row: Row): RunSummary {
   return {
     id: row.id as string,
@@ -182,12 +205,13 @@ function rowToRunSummary(row: Row): RunSummary {
     collectionId: (row.collection_id as string) ?? null,
     selectionId: (row.selection_id as string) ?? null,
     analysisId: (row.analysis_id as string) ?? null,
+    deleted: deletedOf(row),
   };
 }
 
 export function getRun(id: Id): RunSummary | null {
   const row = getDb()
-    .prepare('SELECT r.*, p.name AS project_name FROM runs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.id = ?')
+    .prepare(`${RUNS} WHERE r.id = ?`)
     .get(id) as Row | undefined;
   return row ? rowToRunSummary(row) : null;
 }
@@ -196,12 +220,10 @@ export function listRuns(projectId?: Id): RunSummary[] {
   const rows = (
     projectId
       ? getDb()
-          .prepare(
-            'SELECT r.*, p.name AS project_name FROM runs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.project_id = ? ORDER BY r.created_at DESC',
-          )
+          .prepare(`${RUNS} WHERE r.project_id = ? ORDER BY r.created_at DESC`)
           .all(projectId)
       : getDb()
-          .prepare('SELECT r.*, p.name AS project_name FROM runs r LEFT JOIN projects p ON p.id = r.project_id ORDER BY r.created_at DESC LIMIT 100')
+          .prepare(`${RUNS} ORDER BY r.created_at DESC LIMIT 100`)
           .all()
   ) as Row[];
   return rows.map(rowToRunSummary);
@@ -210,9 +232,7 @@ export function listRuns(projectId?: Id): RunSummary[] {
 /** The last 100 walks of all projects, newest first, however many other jobs ran since. */
 export function listWalks(): RunSummary[] {
   const rows = getDb()
-    .prepare(
-      "SELECT r.*, p.name AS project_name FROM runs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.kind = 'walk' ORDER BY r.created_at DESC LIMIT 100",
-    )
+    .prepare(`${RUNS} WHERE r.kind = 'walk' ORDER BY r.created_at DESC LIMIT 100`)
     .all() as Row[];
   return rows.map(rowToRunSummary);
 }

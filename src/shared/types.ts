@@ -315,6 +315,8 @@ export interface RunStats {
   estimate?: { posts: number; requests: number; reused: number; costUsd: number | null };
 }
 
+export type RunResult = 'collection' | 'selection' | 'digest';
+
 export interface RunSummary {
   id: Id;
   projectId: Id;
@@ -331,6 +333,8 @@ export interface RunSummary {
   collectionId: Id | null;
   selectionId: Id | null;
   analysisId: Id | null;
+  /** What this run made or read and was deleted since. Absent ids alone don't tell that for a digest. */
+  deleted?: RunResult[];
 }
 
 export interface RunEvent {

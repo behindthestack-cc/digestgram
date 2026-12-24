@@ -12,6 +12,7 @@ import { ModelField } from './ModelField';
 import { NearTheLine, PreviewCounts, PreviewLine } from './PreviewResult';
 import { ThresholdField } from './ThresholdField';
 import { SWITCHABLE_KINDS, type SelectionSettings, type SettingKey, type SwitchableKind } from '../../shared/selectionSettings';
+import { MAX_NAME_LENGTH } from '../../shared/names';
 import type { Movable, SelectionPreview } from '../../shared/newSelection';
 
 const SWITCH_WORDS: Record<SwitchableKind, { label: string; help: string }> = {
@@ -156,7 +157,7 @@ export function NewSelectionForm({
       <Card>
         <div className="space-y-3 p-5">
           <Field label="Name (optional)" hint="Without one it is named after what you changed.">
-            <Input value={name} onChange={(e) => onName(e.target.value)} maxLength={120} placeholder={preview.madeName} dir="auto" />
+            <Input value={name} onChange={(e) => onName(e.target.value)} maxLength={MAX_NAME_LENGTH} placeholder={preview.madeName} dir="auto" />
           </Field>
           {preview.differences.length > 0 ? (
             <p className="text-[13px] break-words text-muted">Differs from “<span dir="auto">{fromName}</span>”: {preview.differences.join(', ')}.</p>
@@ -167,7 +168,7 @@ export function NewSelectionForm({
           </Button>
           <p className="text-[12.5px] text-muted">
             {onShowCost
-              ? 'You changed what Jev is asked, or about which posts. What that takes is worked out before anything starts.'
+              ? 'What Jev is asked, or about which posts, has changed. What that takes is worked out before anything starts.'
               : toAsk > 0
                 ? `Jev is asked about ${countWords(toAsk, 'post')}: ${expectedCost(preview.ask!.costUsd)}. The old selection stays as it is.`
                 : 'It costs nothing: Jev’s stored answers are used again. The old selection stays as it is.'}

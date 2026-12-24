@@ -1,0 +1,152 @@
+// Deleting a collection, a selection or a project, with everything that was made from it.
+
+import { createHash } from 'node:crypto';
+import type { DeletableKind, Deletion, DeletionList, UsingJob } from '../../shared/deletion.js';
+import type { Id } from '../../shared/types.js';
+import { getDb, type Row } from '../sqlite.js';
+import { inTransaction } from './parts.js';
+import { forgetSelectionCounts } from './postPages.js';
+import { forgetSearchTexts } from './postSearch.js';
+
+const forgetters: ((collectionId: Id) => void)[] = [];
+
+/** Has `forget` called for every collection that was deleted: for what is kept in memory of its posts. */
+export function whenCollectionGoes(forget: (collectionId: Id) => void): void {
+  forgetters.push(forget);
+}
+
+function forgetCollection(id: Id): void {
+  forgetSearchTexts(id);
+  for (const forget of forgetters) forget(id);
+}
+
+const marks = (ids: unknown[]) => (ids.length === 0 ? 'NULL' : ids.map(() => '?').join(', '));
+
+/** What goes with a collection or a selection; null when there is none. */
+function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
+  const d = getDb();
+  const own = d.prepare(`SELECT name FROM ${kind === 'collection' ? 'collections' : 'selections'} WHERE id = ?`).get(id) as Row | undefined;
+  if (!own) return null;
+  const selections = (
+    d
+      .prepare(
+        `SELECT s.id, s.name, s.created_at,
+           (SELECT r.id FROM runs r WHERE r.selection_id = s.id AND r.kind != 'digest') AS run_id
+         FROM selections s WHERE s.${kind === 'collection' ? 'collection_id' : 'id'} = ? ORDER BY s.created_at, s.id`,
+      )
+      .all(id) as Row[]
+  ).map((s) => ({ id: s.id as string, name: (s.name as string | null) ?? null, runId: (s.run_id as string | null) ?? null, createdAt: s.created_at as string }));
+  const ids = selections.map((s) => s.id);
+  const digests = d
+    .prepare(
+      `SELECT g.id, g.title FROM digests g JOIN analyses a ON a.id = g.analysis_id
+       WHERE a.selection_id IN (${marks(ids)}) ORDER BY g.created_at, g.id`,
+    )
+    .all(...ids) as { id: string; title: string }[];
+  const runs = d
+    .prepare(
+      `SELECT r.id, r.kind, r.created_at FROM runs r
+       WHERE ${kind === 'collection' ? 'r.collection_id = ? OR ' : ''}r.selection_id IN (${marks(ids)})
+         OR r.analysis_id IN (SELECT a.id FROM analyses a WHERE a.selection_id IN (${marks(ids)}))
+       ORDER BY r.created_at, r.id`,
+    )
+    .all(...(kind === 'collection' ? [id] : []), ...ids, ...ids) as { id: string; kind: DeletionList['runs'][number]['kind']; created_at: string }[];
+  const otherSelections =
+    kind === 'collection'
+      ? 0
+      : Number((d.prepare('SELECT count(*) AS n FROM selections WHERE id <> ? AND collection_id = (SELECT collection_id FROM selections WHERE id = ?)').get(id, id) as Row).n);
+  const posts =
+    kind === 'collection' ? Number((d.prepare('SELECT count(*) AS n FROM collection_posts WHERE collection_id = ?').get(id) as Row).n) : 0;
+  return {
+    kind,
+    id,
+    name: (own.name as string | null) ?? null,
+    selections,
+    digests: digests.map((g) => ({ id: g.id, title: g.title })),
+    otherSelections,
+    posts,
+    runs: runs.map((r) => ({ id: r.id, kind: r.kind, createdAt: r.created_at })),
+  };
+}
+
+/**
+ * The running job that uses it: one that writes into the collection or one of its selections, reads
+ * one of them, or makes a selection from one.
+ */
+function jobUsing(list: DeletionList): UsingJob | null {
+  const ids = list.selections.map((s) => s.id);
+  const collection = list.kind === 'collection' ? 'collection_id = ? OR ' : '';
+  const row = getDb()
+    .prepare(
+      `SELECT id, kind FROM runs WHERE status = 'running'
+         AND (${collection}selection_id IN (${marks(ids)}) OR from_selection_id IN (${marks(ids)}))
+       ORDER BY created_at, id LIMIT 1`,
+    )
+    .get(...(collection ? [list.id] : []), ...ids, ...ids) as Row | undefined;
+  return row ? { runId: row.id as string, kind: row.kind as UsingJob['kind'] } : null;
+}
+
+const tokenOf = (list: DeletionList) => createHash('sha256').update(JSON.stringify(list)).digest('hex');
+
+export function deletionOf(kind: DeletableKind, id: Id): Deletion | null {
+  return inTransaction(() => {
+    const list = goesWith(kind, id);
+    return list && { list, token: tokenOf(list), inUse: jobUsing(list) };
+  });
+}
+
+/** Removes what the list names. Runs stay, without their pointers to what is gone. */
+function removeListed(list: DeletionList): void {
+  const d = getDb();
+  const ids = list.selections.map((s) => s.id);
+  const run = (sql: string, ...params: string[]) => d.prepare(sql).run(...params);
+  const analyses = `SELECT a.id FROM analyses a WHERE a.selection_id IN (${marks(ids)})`;
+  run(`UPDATE runs SET analysis_id = NULL WHERE analysis_id IN (${analyses})`, ...ids);
+  run(`UPDATE runs SET selection_id = NULL WHERE selection_id IN (${marks(ids)})`, ...ids);
+  const digests = list.digests.map((g) => g.id);
+  run(`DELETE FROM digests WHERE id IN (${marks(digests)})`, ...digests);
+  // The verdicts and analyses of a selection, and the posts and channels of a collection, go with their row.
+  run(`DELETE FROM selections WHERE id IN (${marks(ids)})`, ...ids);
+  if (list.kind === 'collection') {
+    run('UPDATE runs SET collection_id = NULL WHERE collection_id = ?', list.id);
+    run('DELETE FROM collections WHERE id = ?', list.id);
+  }
+}
+
+export type DeleteResult =
+  | { ok: true; deleted: DeletionList }
+  | { ok: false; reason: 'gone' }
+  | ({ ok: false; reason: 'in_use' | 'changed' } & Deletion);
+
+/**
+ * Deletes a collection or a selection if what goes with it is still what `token` names and no job
+ * uses it. Everything is looked up again and removed in one transaction, or nothing is.
+ */
+export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteResult {
+  const result = inTransaction((): DeleteResult => {
+    const now = deletionOf(kind, id);
+    if (!now) return { ok: false, reason: 'gone' };
+    if (now.inUse) return { ok: false, reason: 'in_use', ...now };
+    if (now.token !== token) return { ok: false, reason: 'changed', ...now };
+    removeListed(now.list);
+    return { ok: true, deleted: now.list };
+  });
+  if (result.ok) {
+    forgetSelectionCounts(result.deleted.selections.map((s) => s.id));
+    if (kind === 'collection') forgetCollection(id);
+  }
+  return result;
+}
+
+/** Deletes a project with everything in it. Whether a job is running in it is asked before, with `jobGoingIn`. */
+export function deleteProject(id: Id): void {
+  const idsOf = (sql: string) => (getDb().prepare(sql).all(id) as Row[]).map((r) => r.id as string);
+  const { collections, selections } = inTransaction(() => {
+    const collections = idsOf('SELECT id FROM collections WHERE project_id = ?');
+    const selections = idsOf('SELECT s.id FROM selections s JOIN collections c ON c.id = s.collection_id WHERE c.project_id = ?');
+    getDb().prepare('DELETE FROM projects WHERE id = ?').run(id);
+    return { collections, selections };
+  });
+  forgetSelectionCounts(selections);
+  collections.forEach(forgetCollection);
+}

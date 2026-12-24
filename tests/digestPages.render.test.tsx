@@ -19,9 +19,9 @@ const criteria = (known: boolean) => ({
 });
 
 const selection = (kept: number, known = true, status: SelectionDetail['status'] = 'finished'): SelectionDetail => ({
-  id: 'sel_1', name: 'Crabs only', status, createdAt: '2026-03-01T10:00:00.000Z', runId: null, costUsd: null, digests: [],
+  id: 'sel_1', name: 'Crabs only', status, createdAt: '2026-03-01T10:00:00.000Z', runId: null, costUsd: null, digests: [], madeFromDeleted: false,
   stages: { read: 100, droppedByPrefilter: 10, withoutAnswer: 0, droppedByJev: 90 - kept, kept },
-  projectId: 'prj_1', projectName: 'Shore', collection: { id: 'col_1', status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', window: null },
+  projectId: 'prj_1', projectName: 'Shore', collection: { id: 'col_1', name: null, status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', window: null },
   snapshot: { criteria: criteria(known), thresholds: { relevanceThreshold: unknown, minSignal: unknown }, jev: { model: unknown }, startedFrom: recorded(null), prefilter: {}, dropKinds: recorded([]), wording: recorded(1) } as unknown as SelectionSnapshot,
 });
 
