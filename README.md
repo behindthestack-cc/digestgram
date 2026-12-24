@@ -2,7 +2,8 @@
 
 Builds LLM-written digests of Telegram channel "bubbles" by walking Telegram's own
 similar-channels graph, filtering aggressively at every step, and storing the result as a
-rich HTML document you can reopen any time.
+rich HTML document you can reopen any time. You can also ask any question of the same posts and
+get a table of what they say, with a written answer on top of it.
 
 ```
 seeds ──▶ walk similar channels ──▶ deterministic prefilter ──▶ Jev classifier
@@ -112,9 +113,11 @@ Jev's answers are stored, so asking the same question about the same post costs 
 | Stricter prefilter rules that let no new post through | Prefilter rules that let posts through that Jev has no answer for (see below) |
 | | **Ask again**: only the posts without an answer |
 | | **Write digest**: the readers, the writer and the proofreading pass |
+| | **Ask a question**, its trial, **Suggest columns** and **Write the answer again** |
 
-The form says what a new selection will cost before you start it, and the run shows the real cost
-afterwards. On a collection of 5,496 posts, other criteria cost $0.08 (193 requests to
+A question costs the readers and the writing of the answer, a follow-up the same again; a trial reads 20
+posts only. The form says what a new selection or question will cost before you start it, and the run shows
+the real cost afterwards. On a collection of 5,496 posts, other criteria cost $0.08 (193 requests to
 `typesafe/jev-1.16`, $0.08 estimated), and a digest of the 361 posts that were kept cost $0.19 and took
 about nine minutes. Prices are OpenRouter's and change.
 
@@ -128,8 +131,11 @@ Jev gives each post a probability that it is relevant and a signal score (how mu
 both from 0 to 1. A post is kept when both reach their threshold. Lower values keep more posts, and more
 irrelevant ones with them.
 
+A new selection starts from 0.30 and 0.15 (the walk keeps its 0.55 and 0.35; see Configuration), lower than
+before 0.6.0, so it keeps more; selections you have keep their values.
+
 **A filter can miss relevant posts.** Measured on 656 stored posts
-([report](docs/research/jev-languages.md)), at the default thresholds (0.55 and 0.35) `jev-1.16` missed
+([report](docs/research/jev-languages.md)), at the thresholds 0.55 and 0.35 `jev-1.16` missed
 31% of the relevant posts in the Persian collection and 7% in the Russian ones. The older `jev-1.14` missed
 50% and 15%. The language doesn't seem to be the cause, a narrow topic inside a field that nearly every
 post is about does. So read what was dropped: look at the posts near the line in the preview, search the
@@ -139,8 +145,53 @@ that reuse the same answers.
 
 The app warns when a selection keeps almost nothing (under 1% of the posts read, or fewer than 10),
 almost everything (over 60%), when more than 5% of the posts Jev was to judge have no answer, and when the
-collection is incomplete. A warning says what to try, has a button that prepares it and can be closed. It never
-stops you.
+collection is incomplete. A digest or a question made from such an incomplete selection says that posts may be
+missing from it. A question also warns when more than 20% of its findings are unverified (and at least 5 are),
+and a trial that read 10 posts or more warns when none of them, or at least 95% of them, gave a finding. A
+warning says what to try and can be closed; where it can, it has a button that prepares it. It never stops you.
+
+## Asking questions
+
+A digest is one question: "what is being talked about?". Open a selection and choose **Ask a question** to
+ask your own, such as who says what about something, or what happened and when. You describe the
+**columns** of the table you want (what each row is about, and whether a column takes free text or one of
+a list of values), or let the app **Suggest columns** from your question, usually for less than a cent (it
+sends your question and the selection's criteria, no posts). Values of a list are shown as you typed them,
+whatever the language of the answer.
+
+**Try it first.** A trial reads 20 random posts of the selection and shows the rows they give, without a
+written answer, usually for less than a cent. Change the question or a column and try again before you pay
+for the whole selection. The form shows the estimated cost of both before anything is sent.
+
+**What you get.** Each row is a **finding**, tied to the post it came from, and above the table a written
+answer that names the findings it rests on. It is short on purpose and chooses; where it names fewer than
+all, the page says how many, and the table has them all. Code checks each finding's quote against its post
+and marks it:
+
+- **verified**: the post says these words. A lost comma, the case of a letter (also in a unit), все/всё or a left-out emoji still count as the same words.
+- **wording corrected**: the reader's words differed in form alone, so the post's own words are shown.
+- **unverified**: the quote isn't in the post, or the post says nearly the same in words that could mean something else, or the reader named a post it wasn't given. It isn't counted and doesn't reach the answer.
+- **excluded**: you took it out, with a reason if you like. You can take it back. An answer already written stays as it was and says so; **Write the answer again** brings it up to date.
+
+"**Every post was read**" means that every post the selection kept went to a reader, in parts. It doesn't
+mean that a model noticed everything in it. Parts that failed are listed with the reason and can be read
+again, and a question with unread parts doesn't count as finished.
+
+**Keep and reuse.** Save a question as a **saved prompt** with its columns and settings, for any project.
+The app also supplies prompts (who holds which position, a timeline of events); to change one, change a copy.
+A project's **Run now** can then run a prompt after the walk: nothing (what a new project starts with),
+the digest, or a supplied or saved prompt. Every result has a box for a **follow-up question**: ask it about
+all the posts, or only those the result cites. Findings you mark can become a new selection, free.
+
+**Export.** A question's ZIP has all its findings as CSV, the answer as Markdown and HTML, and a
+**method note** that says how the result was made: seeds, dates, criteria, models, the posts left at each
+stage, and what was unverified, excluded or not read. A digest's ZIP has the digest and its method note. In
+the CSV, a text that a spreadsheet would read as a formula starts with an apostrophe.
+
+**What a digest or an answer can get wrong.** The quote check covers quotes and nothing else. A
+translation can be wrong, a date can be converted wrongly, a "not" can get lost, one source can be counted
+twice, a topic can be left out, and the language named above a quote is guessed by code. Read the posts
+behind what you rely on.
 
 ## Requirements
 
@@ -196,9 +247,11 @@ Notable knobs:
 - `crawl.maxDepth` — default walk depth (each project overrides it in the UI)
 - `crawl.expandMinKeptPosts` / `expandMinChannelScore` — the gate
 - `jev.relevanceThreshold` / `jev.minSignal` — the walk's keep rule per post: it decides which channels are expanded
-- `selection.relevanceThreshold` / `selection.minSignal` — the keep rule for the posts of a selection, and so of the digest. Each one that is not set takes the `jev` value. Lower ones keep more posts without walking into more channels. A filter can miss relevant posts, up to half of them when the topic is narrow ([measurement](docs/research/jev-languages.md))
+- `selection.relevanceThreshold` / `selection.minSignal` — the keep rule for the posts of a selection, and so of the digest. For each one that is not set: the `jev` value if you changed it from the shipped one, else 0.30 and 0.15 for `typesafe/jev-1.16` (and the `jev` value for another Jev model). The Settings page shows the value and where it comes from. Lower ones keep more posts without walking into more channels. A filter can miss relevant posts, up to half of them when the topic is narrow ([measurement](docs/research/jev-languages.md))
 - `jev.model` — the classifier; a config file that names one keeps it
 - `llm.readerModel` — the model of the readers; empty uses `llm.filterModel`
+- `llm.reconcilerModel` — the model that writes a question's answer; empty uses `llm.writerModel`
+- `analysis.partChars` — the characters of posts one reader reads in one request, 12,000 by default
 - `llm.writerMaxInputChars` — how much of the posts the writer gets: most of it for posts in full, the rest for further posts as gists
 - `llm.readerReasoningEffort` — effort of every reader, of a question and of a digest, `low` by default: they mostly extract, and more thinking about a big part can run into the output limit
 - `llm.reconcilerReasoningEffort` — effort of the model that groups a question's findings and writes the answer, `low` by default: with more, its thinking can take all the room of a request
@@ -247,7 +300,18 @@ Measured on a live depth-1 run with `jev-1.14` (8 channels, 226 posts, 51 in the
 | Cheap filter (`minimax-m3.1-flash`) | 4 | $0.0050 |
 | Writer (`minimax-m4`, effort `low`) | 1 | $0.033 – $0.041 |
 
-The writer dominates. On the same 55-post corpus, `reasoningEffort: minimal` wrote a valid
+The writer dominates.
+
+Measured on 2026-12-24 with `minimax/minimax-m3.1-flash` as the reader and `minimax/minimax-m4` as the
+writer, from version 0.6.0, which reads every post of a selection:
+
+| What | Cost |
+|------|------|
+| A digest of 67, 360 and 1,015 posts | $0.03, $0.18 and $0.22 (0.5.0 read 359 of the 1,015) |
+| A question on 74 posts, two prompts (estimated) | $0.04 to $0.25 each |
+| Writing an answer from about 200 findings | $0.13 to $0.14 |
+
+Prices are OpenRouter's and change. On the same 55-post corpus, `reasoningEffort: minimal` wrote a valid
 digest in 62 s for $0.017 versus 115 s for $0.041 at `low` — roughly 2× faster and 2.4×
 cheaper, at the price of a slightly thinner synthesis.
 
@@ -278,16 +342,16 @@ With Docker, get the new version the same way, build the image (`docker build -t
 
 ### The first start after updating
 
-Coming from an older version, the first start of the new version **converts your database**. You don't run a command and you don't change your config. The console says what happens (from 0.4.x the first line says `from version 1 to 2`, from 0.3.x or older `from version 0 to 2`):
+Coming from an older version, the first start of the new version **converts your database**. You don't run a command and you don't change your config. The console says what happens (from 0.5.x the first line says `from version 2 to 3`, from 0.4.x `from version 1 to 3`, from 0.3.x or older `from version 0 to 3`):
 
 ```
-Converting the database at /path/to/data/digestgram.sqlite from version 1 to 2.
-  backup     : /path/to/data/digestgram.v1-20260101T120000Z.backup.sqlite
+Converting the database at /path/to/data/digestgram.sqlite from version 2 to 3.
+  backup     : /path/to/data/digestgram.v2-20260101T120000Z.backup.sqlite
   to go back : ...
-Converted the database to version 2.
+Converted the database to version 3.
 ```
 
-Version 2 stores what selections need: the numbers of comments and reactions of new posts, the walk's thresholds, names and more. From 0.3.x or older, the conversion also splits each stored run into what it read, how it was filtered and the digest (see [`GLOSSARY.md`](GLOSSARY.md): collection, selection, analysis). Your pages and digests look as before. **After it, the older version can't open the database any more**: it stops at the start with a message.
+Version 3 adds what questions store: parts, findings, answers and saved prompts. From 0.5.x no old row changes. From 0.4.x or older it also stores what selections need (version 2: the numbers of comments and reactions of new posts, the walk's thresholds, names and more). From 0.3.x or older, the conversion also splits each stored run into what it read, how it was filtered and the digest (see [`GLOSSARY.md`](GLOSSARY.md): collection, selection, analysis). Your pages and digests look as before. **After it, the older version can't open the database any more**: it stops at the start with a message.
 
 Before changing anything, the app copies the database to the **backup** file, next to the database, with the same file permissions. It can hold your API keys, so keep it as private as the database. The conversion is all or nothing: it checks that every channel, post, verdict and digest arrived, and if anything fails your database stays as it was.
 
@@ -306,21 +370,21 @@ A run that was still running when the server stopped is shown as failed at the n
 
 The way back is the backup: the database as it was before the update. What you did after the update (new projects, runs, selections, digests) isn't in it. That stays in the converted database, which these steps move into a folder of its own. Nothing is deleted, so you can also go forward again.
 
-The backup's name says which version you came from: `digestgram.v1-…` is from 0.4.x, `digestgram.v0-…` from 0.3.x or older. Below, `<old>` is `v0.4.0` for a `v1` backup and `v0.3.1` for a `v0` backup.
+The backup's name says which version you came from: `digestgram.v2-…` is from 0.5.x, `digestgram.v1-…` from 0.4.x, `digestgram.v0-…` from 0.3.x or older. Below, `<old>` is `v0.5.0` for a `v2` backup, `v0.4.0` for a `v1` backup and `v0.3.1` for a `v0` backup.
 
 1. Stop Digestgram, and close anything else that has the database open.
-2. Find the backup in the `data/` folder. Its name is in the `backup` line of the console: `digestgram.v1-<date>.backup.sqlite`. If there are several, take the one from your last update.
+2. Find the backup in the `data/` folder. Its name is in the `backup` line of the console: `digestgram.v2-<date>.backup.sqlite`. If there are several, take the one from your last update.
 3. Move the converted database aside and copy the backup into its place. Put the name of your backup in the second line:
 
    ```bash
    cd data
-   backup=digestgram.v1-<date>.backup.sqlite
-   aside=converted-0.5.0
+   backup=digestgram.v2-<date>.backup.sqlite
+   aside=converted-0.6.0
    ls "$backup" && mkdir "$aside" && mv digestgram.sqlite* "$aside"/ && cp -p "$backup" digestgram.sqlite
    cd ..
    ```
 
-   If the backup's name is wrong or the folder `converted-0.5.0` is already there from an earlier time, you see a message and nothing has changed. Correct the name, or choose another one for the folder, and run the lines again. Don't copy the backup over the database without moving it first, together with its `-wal` file: SQLite would go on showing the converted one.
+   If the backup's name is wrong or the folder `converted-0.6.0` is already there from an earlier time, you see a message and nothing has changed. Correct the name, or choose another one for the folder, and run the lines again. Don't copy the backup over the database without moving it first, together with its `-wal` file: SQLite would go on showing the converted one.
 
 4. Get the old version and start it, with `<old>` as above. Git doesn't switch versions over a `config/config.yaml` that you changed, so the first two lines put your file aside and take the shipped one back:
 
@@ -343,8 +407,8 @@ If you set `storage.dbPath` in `config/config.yaml`, the database, the backup an
 
 ```bash
 docker run --rm -v <data>:/app/data -w /app/data <image> sh -c '
-  backup=digestgram.v1-<date>.backup.sqlite
-  aside=converted-0.5.0
+  backup=digestgram.v2-<date>.backup.sqlite
+  aside=converted-0.6.0
   ls "$backup" && mkdir "$aside" && mv digestgram.sqlite* "$aside"/ && cp -p "$backup" digestgram.sqlite
 '
 ```
@@ -360,11 +424,11 @@ Stop Digestgram. Put your `config/config.yaml` aside as in step 4, run `git chec
 
   ```bash
   cd data
-  mkdir from-old && mv digestgram.sqlite* from-old/ && mv converted-0.5.0/digestgram.sqlite* .
+  mkdir from-old && mv digestgram.sqlite* from-old/ && mv converted-0.6.0/digestgram.sqlite* .
   cd ..
   ```
 
-  With Docker, run the middle line in a throwaway container, as for the way back. If you gave the folder another name than `converted-0.5.0`, use that one.
+  With Docker, run the middle line in a throwaway container, as for the way back. If you gave the folder another name than `converted-0.6.0`, use that one.
 
 ### Copying the database
 
@@ -382,7 +446,7 @@ data/
   telegram.session                           your Telegram login
 ```
 
-Delete the backup when you no longer need the way back; the app never does. The same goes for a `converted-0.5.0` folder left from going back.
+Delete the backup when you no longer need the way back; the app never does. The same goes for a `converted-0.6.0` folder left from going back.
 
 ## The interview
 
@@ -436,6 +500,7 @@ src/server/
   analyses/               writing a digest from a selection, as a job
   readers/                going through every post of a selection in parts, whatever for: the split, the limits, the requests side by side, finding a quote in its post
   questions/              asking a question of a selection: what the readers are told, checking their answer into findings, the job, the requests rebuilt from the snapshot
+  export/                 the ZIP of a result: CSV, Markdown, HTML and the method note
   version.ts              appVersion(): package.json's version; startupLine(host, port)
   snapshot.ts             the snapshot of a collection, a selection and a question: what shaped it, each value recorded, reconstructed or unknown
   telegram.ts             MTProto: auth, search, join, similar channels, posts
@@ -450,7 +515,7 @@ src/server/
   pipeline/
     prefilter.ts          stage 1
     jev.ts                stage 2
-    llmFilter.ts          stage 3
+    digestTask.ts         stage 3: what a digest’s reader is asked, and what code makes of its answer
     expansionGate.ts      the expansion gate: judgeLevel decides which channels get expanded
     digestCorpus.ts       digest corpus selection: selectDigestCorpus, behind a filter port and a reporter
     walk.ts               the walk: walkBubble reads a bubble level by level behind a three-operation Telegram port
@@ -459,6 +524,8 @@ src/server/
     mtprotoTelegram.ts    the MTProto adapter for that port, a thin layer over telegram.ts
     brief.ts              the brief fields each stage sees (ADR 0002)
     writer.ts             stage 4
+    quotes.ts             the quotes of a digest, checked against their posts
+    thenRun.ts            what “Run now” runs after the walk
     proofread.ts          the proofreading pass after the writer and its guard
     renderer.ts           document → HTML
     digest.ts             from a selection's posts to a stored digest, for "Run now" and "Write digest"
