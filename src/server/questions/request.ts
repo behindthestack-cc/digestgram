@@ -15,6 +15,7 @@ import {
 } from '../../shared/questions.js';
 import { fold, namedValues, SOMETHING_TO_SEE } from '../../shared/columnCheck.js';
 import { MAX_INSTRUCTIONS, MAX_MODEL_ID, MAX_PART_CHARS } from '../../shared/questionForm.js';
+import { MAX_DRAW } from '../../shared/trials.js';
 
 const visible = (what: string, max: number) =>
   z
@@ -72,18 +73,31 @@ const request = z.strictObject({
 
 export type QuestionRequest = z.infer<typeof request>;
 
+const draw = z
+  .number({ error: 'The number of the draw is a whole number.' })
+  .int('The number of the draw is a whole number.')
+  .min(0, `The number of the draw is a whole number between 0 and ${MAX_DRAW.toLocaleString('en-US')}.`)
+  .max(MAX_DRAW, `The number of the draw is a whole number between 0 and ${MAX_DRAW.toLocaleString('en-US')}.`);
+
+/** The request of a trial: a question, and the number its posts are drawn with. */
+const tried = request.extend({ draw });
+
 /** The request of an estimate: the same, but the question may not be written yet. */
-const estimated = request.extend({ question: z.string().max(MAX_QUESTION_LENGTH).default('') });
+const estimated = request.extend({ question: z.string().max(MAX_QUESTION_LENGTH).default(''), draw: draw.default(0) });
 
 export function parseQuestion(input: unknown): { ok: true; question: QuestionRequest } | { ok: false; error: string } {
   return parsedBy(request, input);
 }
 
-export function parseEstimated(input: unknown): { ok: true; question: QuestionRequest } | { ok: false; error: string } {
+export function parseTrial(input: unknown): { ok: true; question: QuestionRequest & { draw: number } } | { ok: false; error: string } {
+  return parsedBy(tried, input);
+}
+
+export function parseEstimated(input: unknown): { ok: true; question: QuestionRequest & { draw: number } } | { ok: false; error: string } {
   return parsedBy(estimated, input);
 }
 
-function parsedBy(schema: typeof request | typeof estimated, input: unknown): { ok: true; question: QuestionRequest } | { ok: false; error: string } {
+function parsedBy<T>(schema: z.ZodType<T>, input: unknown): { ok: true; question: T } | { ok: false; error: string } {
   const parsed = schema.safeParse(input ?? {});
   if (parsed.success) return { ok: true, question: parsed.data };
   return { ok: false, error: parsed.error.issues[0]!.message };

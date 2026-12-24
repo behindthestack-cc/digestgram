@@ -1,0 +1,292 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import type { TrialView } from '../src/shared/trials.js';
+import type { QuestionEstimate } from '../src/shared/questionForm.js';
+
+/** A trial of a question on 20 posts (#110). The main seam is the HTTP API with a fake model gateway. */
+
+fs.writeFileSync(
+  process.env.CONFIG_PATH!,
+  patchedConfig([
+    ["readerModel: ''", 'readerModel: test/reader'],
+    ['maxConcurrency: 4', 'maxConcurrency: 2'],
+    ["reconcilerModel: ''", 'reconcilerModel: test/reconciler'],
+  ]),
+);
+
+let db: Pipeline['db'];
+let startRun: Pipeline['startRun'];
+let llm: Pipeline['llm'];
+let app: FastifyInstance;
+
+type Request = Parameters<Pipeline['llm']['chat']>[0];
+let calls: Request[] = [];
+/** Rejects a request whose user text holds it. */
+let breaks: string | null = null;
+let during: (() => Promise<void>) | null = null;
+
+const WORDS = 'harbour wall winter fisherman pier storm repair council boat tide ferry market bridge quay dredger lamp rope net crane'.split(' ');
+/** Words that differ from post to post, so that none counts as a repost of another. */
+const text = (n: number) =>
+  `Statement ${n}: ${Array.from({ length: 25 }, (_, i) => WORDS[createHash('sha256').update(`${n}.${i}`).digest()[0]! % WORDS.length]).join(' ')}.`;
+const posts = (from: number, count: number) => Array.from({ length: count }, (_, i) => ({ text: text(from + i), views: 1000 }));
+const world: World = {
+  channels: {
+    alpha: channel('1', 'alpha', 'Alpha'),
+    beta: channel('2', 'beta', 'Beta'),
+    small: channel('3', 'small', 'Small'),
+  },
+  similar: { alpha: ['beta'], beta: [], small: [] },
+  posts: { alpha: posts(0, 40), beta: posts(100, 30), small: posts(500, 12) },
+};
+
+/** A post whose number is a multiple of three gives nothing. */
+const silentNumber = (t: string) => Number(t.match(/Statement (\d+)/)![1]) % 3 === 0;
+
+beforeAll(async () => {
+  ({ db, llm, startRun } = await loadPipeline());
+  app = (await import('../src/server/api.js')).buildApp();
+  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  setWorld(world);
+  vi.spyOn(llm, 'listModels').mockResolvedValue({
+    chat: ['test/reader', 'test/reconciler'].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.1, completionPrice: 0.4, description: '' })),
+    decisions: [],
+  });
+  const fallback = vi.mocked(llm.chat).getMockImplementation()!;
+  vi.mocked(llm.chat).mockImplementation(async (opts) => {
+    if (opts.model !== 'test/reader' && opts.model !== 'test/reconciler') return fallback(opts);
+    calls.push(opts);
+    await during?.();
+    if (breaks && opts.user.includes(breaks)) throw new Error('no answer on purpose');
+    const usage = { inputTokens: 100, outputTokens: 50, costUsd: 0.0001 };
+    if (opts.model === 'test/reconciler') return { model: opts.model, usage, text: JSON.stringify({ sections: [] }) };
+    const req = JSON.parse(opts.user) as { posts: { post: number; text: string }[] };
+    const findings = req.posts
+      .filter((p) => !silentNumber(p.text))
+      .map((p) => ({ post: p.post, quote: p.text.slice(0, 40), translation: 'the wall', values: {} }));
+    return { model: opts.model, usage, text: JSON.stringify({ findings }) };
+  });
+});
+
+beforeEach(() => {
+  calls = [];
+  breaks = null;
+  during = null;
+});
+
+const call = async <T>(method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) => {
+  const res = await app.inject({ method, url, payload });
+  return { status: res.statusCode, body: res.json() as T & { error?: string } };
+};
+
+let count = 0;
+async function walked(seed = 'alpha') {
+  const project = db.createProject({
+    name: `Harbour ${++count}`,
+    brief: {
+      description: 'd',
+      answers: [],
+      keywords: [],
+      topicStatement: 'harbour life',
+      coverage: ['walls'],
+      sections: ['What happened'],
+      sourceNote: '',
+      filterRules: [],
+    },
+    seeds: [world.channels[seed]!].map(({ tgId, username, title, participants }) => ({ tgId, username, title, participants })),
+    settings: { depth: 2, lookbackHours: 720, postsPerChannel: 100, maxChannelsTotal: 20, maxSimilarPerChannel: 5, language: 'en' },
+  });
+  const run = await waitForRun(db, (await startRun(project.id)).runId);
+  expect(run.status, run.error ?? '').toBe('done');
+  return { selectionId: run.selectionId!, projectId: project.id };
+}
+
+const view = async (trialId: string) => {
+  const res = await call<{ trial: TrialView }>('GET', `/api/trials/${trialId}`);
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return res.body.trial;
+};
+
+async function tryIt(selectionId: string, body: object = {}) {
+  const res = await call<{ runId: string; trialId: string }>('POST', `/api/selections/${selectionId}/trials`, {
+    question: 'Who speaks about the wall?',
+    columns: [],
+    draw: 1,
+    ...body,
+  });
+  expect(res.status, JSON.stringify(res.body)).toBe(202);
+  const run = await waitForRun(db, res.body.runId);
+  return { ...res.body, run, trial: await view(res.body.trialId) };
+}
+
+const requestPosts = (r: Request) => (JSON.parse(r.user) as { posts: { text: string }[] }).posts.map((p) => p.text);
+const asked = () => calls.filter((c) => c.model === 'test/reader').flatMap(requestPosts).sort();
+/** What of a request says what is asked, and not the gateway's own settings. */
+const shape = ({ model, system, user, temperature, maxTokens, reasoningEffort }: Request) =>
+  JSON.stringify({ model, system, user, temperature, maxTokens, reasoningEffort });
+
+describe('a trial', () => {
+  let selectionId: string;
+  let projectId: string;
+  beforeAll(async () => {
+    ({ selectionId, projectId } = await walked());
+  });
+
+  it('reads 20 posts, asks no reconciler and shows the rows and the posts that gave nothing', async () => {
+    const { run, trial } = await tryIt(selectionId);
+    expect(run.status, run.error ?? '').toBe('done');
+    expect(run.kind).toBe('trial');
+    expect(calls.filter((c) => c.model === 'test/reconciler')).toEqual([]);
+    expect(asked()).toHaveLength(20);
+    expect(trial).toMatchObject({ status: 'done', draw: 1, selectionPosts: 70, posts: 20, postsRead: 20, unread: [] });
+    const silent = asked().filter(silentNumber);
+    expect(trial.silent.map((p) => p.text).sort()).toEqual(silent);
+    expect(trial.silent[0]).toMatchObject({ channel: expect.stringMatching(/Alpha|Beta/), date: expect.any(Number) });
+    expect(trial.findings).toHaveLength(20 - silent.length);
+    expect(trial.findings[0]).toMatchObject({ number: 1, verified: true, channel: expect.any(String), url: expect.stringContaining('t.me') });
+    expect(trial.postsWithFindings).toBe(20 - silent.length);
+    expect(trial.costUsd).toBe(run.stats.cost.totalUsd);
+    expect(run.stats.cost.totalUsd).toBeGreaterThan(0);
+  });
+
+  it('reads the same posts for the same number and others for another', async () => {
+    const first = (await tryIt(selectionId, { draw: 7 }), asked());
+    calls = [];
+    const again = (await tryIt(selectionId, { draw: 7 }), asked());
+    expect(again).toEqual(first);
+    calls = [];
+    const { trial } = await tryIt(selectionId, { draw: 8 });
+    expect(asked()).not.toEqual(first);
+    expect(trial.draw).toBe(8);
+
+    // "20 others" are others.
+    calls = [];
+    await tryIt(selectionId, { draw: trial.others });
+    expect(asked().filter((t) => requestsOfDraw8.includes(t))).toEqual([]);
+  });
+  let requestsOfDraw8: string[] = [];
+  beforeAll(async () => {
+    calls = [];
+    await tryIt(selectionId, { draw: 8 });
+    requestsOfDraw8 = asked();
+    calls = [];
+  });
+
+  it('asks for a post exactly what a full run whose part holds it asks', async () => {
+    // One post a part, so that every part of the trial is a part of the full run.
+    const body = { question: 'Who speaks about the wall?', columns: [{ name: 'Who' }], partChars: 1, instructions: { reader: 'Read closely.' } };
+    await tryIt(selectionId, body);
+    const ofTrial = calls.map(shape);
+    calls = [];
+    const full = await call<{ runId: string }>('POST', `/api/selections/${selectionId}/analyses`, body);
+    await waitForRun(db, full.body.runId);
+    const ofFull = new Set(calls.filter((c) => c.model === 'test/reader').map(shape));
+    expect(ofTrial).toHaveLength(20);
+    expect(ofTrial.filter((r) => !ofFull.has(r))).toEqual([]);
+  });
+
+  it('asks exactly what a full run asks when it reads the whole selection', async () => {
+    const small = await walked('small');
+    const { trial } = await tryIt(small.selectionId);
+    expect(trial).toMatchObject({ selectionPosts: 12, posts: 12 });
+    const ofTrial = calls.map(shape);
+    calls = [];
+    const full = await call<{ runId: string }>('POST', `/api/selections/${small.selectionId}/analyses`, { question: 'Who speaks about the wall?', columns: [] });
+    await waitForRun(db, full.body.runId);
+    expect(calls.filter((c) => c.model === 'test/reader').map(shape)).toEqual(ofTrial);
+  });
+
+  it('is in no list of analyses, but its run and cost are the project’s', async () => {
+    const own = await walked();
+    const before = (await call<{ selection: { runId: string } }>('GET', `/api/selections/${own.selectionId}`)).body.selection;
+    const { runId, run } = await tryIt(own.selectionId);
+    for (const url of [`/api/selections/${own.selectionId}/analyses`, `/api/projects/${own.projectId}/analyses`]) {
+      expect((await call<{ analyses: unknown[] }>('GET', url)).body.analyses).toEqual([]);
+    }
+    expect((await call<{ selection: { runId: string } }>('GET', `/api/selections/${own.selectionId}`)).body.selection).toEqual(before);
+    const listed = (await call<{ runs: { id: string; kind: string; stats: { cost: { totalUsd: number } } }[] }>('GET', `/api/runs?projectId=${own.projectId}`)).body.runs;
+    expect(listed.find((r) => r.id === runId)).toMatchObject({ kind: 'trial', stats: { cost: { totalUsd: run.stats.cost.totalUsd } } });
+    expect(db.getDb().prepare("SELECT count(*) AS n FROM analyses WHERE selection_id = ? AND kind <> 'digest'").get(own.selectionId)).toEqual({ n: 0 });
+  });
+
+  it('says of posts whose part failed that they weren’t read, not that they gave nothing', async () => {
+    breaks = 'Statement ';
+    const failed = await tryIt(selectionId, { partChars: 1 });
+    expect(failed.run.status).toBe('failed');
+    expect(failed.trial).toMatchObject({ status: 'failed', postsRead: 0, silent: [] });
+    expect(failed.trial.unread.reduce((n, u) => n + u.posts, 0)).toBe(20);
+    expect(failed.trial.error).toMatch(/no part|No part/);
+
+    calls = [];
+    breaks = null;
+    await tryIt(selectionId, { draw: 3, partChars: 1 });
+    breaks = asked()[0]!;
+    const half = await tryIt(selectionId, { draw: 3, partChars: 1 });
+    expect(half.trial).toMatchObject({ status: 'done', postsRead: 19 });
+    expect(half.trial.unread).toEqual([{ posts: 1, why: expect.stringContaining('no answer on purpose') }]);
+    expect(half.trial.silent.map((p) => p.text)).not.toContain(breaks);
+    expect(half.trial.silent.length + half.trial.findings.length).toBe(19);
+  });
+
+  it('keeps the rows that came when it is cancelled halfway, and says how many posts were read', async () => {
+    let runId = '';
+    during = async () => {
+      if (calls.length === 3) await call('POST', `/api/runs/${runId}/cancel`);
+    };
+    const res = await call<{ runId: string; trialId: string }>('POST', `/api/selections/${selectionId}/trials`, { question: 'q', draw: 1, partChars: 1 });
+    runId = res.body.runId;
+    expect((await waitForRun(db, runId)).status).toBe('cancelled');
+    const trial = await view(res.body.trialId);
+    expect(trial.status).toBe('cancelled');
+    expect(trial.postsRead).toBeGreaterThan(0);
+    expect(trial.postsRead).toBeLessThan(20);
+    expect(trial.findings.length + trial.silent.length).toBe(trial.postsRead);
+    expect(trial.unread.reduce((n, u) => n + u.posts, 0)).toBe(20 - trial.postsRead);
+  });
+
+  it('keeps only the last ten of a selection', async () => {
+    const own = await walked('small');
+    const ids: string[] = [];
+    for (let i = 0; i < 12; i++) ids.push((await tryIt(own.selectionId)).trialId);
+    const statuses = await Promise.all(ids.map(async (id) => (await call('GET', `/api/trials/${id}`)).status));
+    expect(statuses).toEqual([404, 404, ...Array(10).fill(200)]);
+  });
+
+  it('goes with its selection, which the list of the deletion says, and its run stays', async () => {
+    const own = await walked('small');
+    const { trialId, runId } = await tryIt(own.selectionId);
+    const gone = (await call<{ list: { trials?: number }; token: string }>('GET', `/api/selections/${own.selectionId}/deletion`)).body;
+    expect(gone.list.trials).toBe(1);
+    expect((await call('DELETE', `/api/selections/${own.selectionId}`, { token: gone.token })).status).toBe(200);
+    expect((await call('GET', `/api/trials/${trialId}`)).status).toBe(404);
+    const run = (await call<{ run: { selectionId: string | null; deleted: string[] } }>('GET', `/api/runs/${runId}`)).body.run;
+    expect(run).toMatchObject({ selectionId: null });
+  });
+
+  it('refuses a selection without a post to read, and a number that is none', async () => {
+    const own = await walked('small');
+    const bad = await call('POST', `/api/selections/${own.selectionId}/trials`, { question: 'q', draw: -1 });
+    expect(bad.status).toBe(400);
+    expect((await call('POST', `/api/selections/nope/trials`, { question: 'q', draw: 1 })).status).toBe(404);
+    db.getDb().prepare('DELETE FROM selection_posts WHERE selection_id = ?').run(own.selectionId);
+    const none = await call('POST', `/api/selections/${own.selectionId}/trials`, { question: 'q', draw: 1 });
+    expect(none.body.error).toMatch(/nothing to read/);
+  });
+
+  it('says what it costs beforehand, from the same estimate, without a written answer', async () => {
+    const res = await call<{ estimate: QuestionEstimate }>('POST', `/api/selections/${selectionId}/question-estimate`, {
+      question: 'Who speaks about the wall?',
+      columns: [],
+      draw: 1,
+    });
+    const { trial, costUsd } = res.body.estimate;
+    expect(trial).toMatchObject({ posts: 20, costUsd: expect.any(Number) });
+    expect(trial!.costUsd!).toBeGreaterThan(0);
+    expect(trial!.costUsd!).toBeLessThan(costUsd!);
+    const { run } = await tryIt(selectionId);
+    expect(run.stats.estimate).toMatchObject({ posts: 20, costUsd: trial!.costUsd });
+  });
+});

@@ -15,7 +15,6 @@ import {
 import { inTransaction } from '../db/parts.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
-import { readParts } from '../readers/read.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { openRouterKey } from '../secrets.js';
@@ -29,10 +28,11 @@ import { estimateOf, type Prices } from './estimate.js';
 import type { QuestionRequest } from './request.js';
 import { reconcilerNow, snapshotFor } from './snapshotFor.js';
 import { asking, questionParts, questionTask, reconcilerSettings } from './task.js';
+import { endedEarly, readInto } from './reading.js';
 
 export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string };
 
-const fail = (error: string): StartQuestionResult => ({ ok: false, error });
+const fail = (error: string) => ({ ok: false as const, error });
 
 const NO_KEY = 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.';
 
@@ -44,8 +44,8 @@ function nothingToRead(selectionId: Id): string {
   } Make a selection with lower thresholds or other criteria.`;
 }
 
-/** `prices` are those of the two chosen models. */
-export function startQuestionJob(selectionId: Id, request: QuestionRequest, prices: Prices): StartQuestionResult {
+/** What a question of this selection can be asked of, or why it can't be. */
+export function askable(selectionId: Id) {
   const selection = db.selectionRecord(selectionId);
   if (!selection) return fail('Selection not found.');
   if (selection.status === 'being_made') return fail('This selection is still being made. Try again when it is done.');
@@ -54,6 +54,14 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   if (!openRouterKey()) return fail('No OpenRouter key is set, so no reader can be asked. Add one on the Setup page.');
   const posts = readerPosts(db.listPosts(selectionId, { stage: 'jev' }));
   if (posts.length === 0) return fail(nothingToRead(selectionId));
+  return { ok: true as const, selection, project, posts };
+}
+
+/** `prices` are those of the two chosen models. */
+export function startQuestionJob(selectionId: Id, request: QuestionRequest, prices: Prices): StartQuestionResult {
+  const from = askable(selectionId);
+  if (!from.ok) return from;
+  const { selection, project, posts } = from;
 
   // Everything that shapes the requests is read here, once: project and config can change meanwhile.
   const snapshot = snapshotFor(request, project);
@@ -79,39 +87,11 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
 }
 
 async function read(ledger: RunLedger, analysisId: Id, snapshot: QuestionSnapshot, parts: ReaderPost[][]): Promise<void> {
-  const task = questionTask(snapshot);
-  const total = parts.reduce((n, p) => n + p.length, 0);
-  ledger.phase('read');
-  ledger.event('llm', 'info', `Reading ${countWords(total, 'post', 'posts')} in ${countWords(parts.length, 'part', 'parts')} with ${task.model}`);
-
-  const { stopped } = await readParts(parts, task, Math.max(1, getConfig().llm.maxConcurrency), {
-    cancelled: () => ledger.cancelRequested(),
-    charge: (usage) => ledger.chargeChat(1, usage),
-    sentAgain: (number, why) => ledger.event('llm', 'warn', `Part ${number} of ${parts.length} is asked once more: ${why}`),
-    done(result, part) {
-      // The part, its findings and its cost are stored together, so a stopped server loses at most what was on its way.
-      inTransaction(() => {
-        savePart(analysisId, result);
-        ledger.partRead(result.state === 'read' ? part.length : 0, result.state === 'failed' ? 1 : 0, result.rows.length);
-        ledger.checkpoint();
-      });
-      if (result.state === 'read') {
-        ledger.event('llm', 'info', `Part ${result.number} of ${parts.length}: ${countWords(result.rows.length, 'finding', 'findings')}`);
-      } else if (result.state === 'failed') {
-        ledger.event('llm', 'warn', `Part ${result.number} of ${parts.length} failed: ${result.error}`);
-      }
-    },
-  });
-
+  const { stopped } = await readInto(ledger, questionTask(snapshot), parts, (result) => savePart(analysisId, result));
   const view = analysisView(analysisId);
   if (!view) throw new Error('The selection was deleted while it was read.');
   // After a cancel, a refused key or when nothing was read, the reconciler isn't asked.
-  if (ledger.cancelRequested()) return ledger.cancelled();
-  if (stopped !== null) return ledger.fail(`Reading stopped: ${stopped}`);
-  if (view.postsRead === 0) {
-    const why = view.parts.find((p) => p.error)?.error ?? 'No answer came.';
-    return ledger.fail(`No part could be read, so there are no findings. ${why}`);
-  }
+  if (endedEarly(ledger, stopped, view.postsRead, view.parts)) return;
   await write(ledger, analysisId);
 }
 

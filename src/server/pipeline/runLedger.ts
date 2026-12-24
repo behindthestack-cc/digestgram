@@ -66,7 +66,7 @@ const END_EVENT: Record<
         ? `Selection ready: ${stats.funnel.postsAfterJev} of ${stats.funnel.postsFetched} posts kept`
         : kind === 'question' && !stats.reading
           ? 'The answer is written'
-          : kind === 'question'
+          : kind === 'question' || kind === 'trial'
           ? `${stats.reading!.postsRead} of ${stats.reading!.posts} posts read, ${stats.reading!.findings} findings`
           : `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
   },

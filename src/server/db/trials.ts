@@ -1,0 +1,119 @@
+// The trials of questions (#110). They are not analyses and have a table of their own, so that no
+// query of the analyses finds them.
+
+import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
+import { inTransaction, mustStillExist } from './parts.js';
+import { postUrl } from './posts.js';
+import type { PartResult } from '../readers/read.js';
+import type { FindingRow } from '../questions/answer.js';
+import type { ReadingState } from '../../shared/reading.js';
+import type { TrialPost } from '../../shared/trials.js';
+import type { Id, RunStats } from '../../shared/types.js';
+
+/** How many trials of a selection are kept: the pages need only the last ones. */
+export const TRIALS_KEPT = 10;
+
+export interface TrialPart {
+  posts: number[];
+  state: ReadingState;
+  error: string | null;
+  rows: FindingRow[];
+}
+
+export interface TrialRecord {
+  id: Id;
+  runId: Id;
+  selectionId: Id;
+  draw: number;
+  selectionPosts: number;
+  snapshot: string;
+  parts: TrialPart[];
+}
+
+/** A new run that tries a question, with its trial and every part not yet reached. Older trials of the selection go. */
+export function createTrialRun(job: {
+  projectId: Id;
+  collectionId: Id;
+  selectionId: Id;
+  stats: RunStats;
+  snapshot: unknown;
+  draw: number;
+  selectionPosts: number;
+  /** The posts of each part. */
+  parts: number[][];
+}): { runId: Id; trialId: Id } {
+  const runId = newId('run');
+  const trialId = newId('try');
+  const ts = nowIso();
+  inTransaction(() => {
+    mustStillExist('selection', job.selectionId);
+    const d = getDb();
+    d.prepare(
+      `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind)
+       VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'trial')`,
+    ).run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, job.selectionId);
+    const parts: TrialPart[] = job.parts.map((posts) => ({ posts, state: 'not_reached', error: null, rows: [] }));
+    d.prepare(
+      'INSERT INTO trials (id, selection_id, run_id, draw, selection_posts, snapshot, parts_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(trialId, job.selectionId, runId, job.draw, job.selectionPosts, JSON.stringify(job.snapshot), JSON.stringify(parts), ts);
+    d.prepare(
+      `DELETE FROM trials WHERE selection_id = ?1
+         AND id NOT IN (SELECT id FROM trials WHERE selection_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT ${TRIALS_KEPT})
+         AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.id = trials.run_id AND r.status = 'running')`,
+    ).run(job.selectionId);
+  });
+  return { runId, trialId };
+}
+
+/** Null when there is none, also when its selection was deleted. */
+export function trialRecord(id: Id): TrialRecord | null {
+  const row = getDb().prepare('SELECT * FROM trials WHERE id = ?').get(id) as Row | undefined;
+  if (!row) return null;
+  return {
+    id,
+    runId: row.run_id as string,
+    selectionId: row.selection_id as string,
+    draw: Number(row.draw),
+    selectionPosts: Number(row.selection_posts),
+    snapshot: row.snapshot as string,
+    parts: json<TrialPart[]>(row.parts_json, []),
+  };
+}
+
+export function saveTrialPart(trialId: Id, { number, state, error, rows }: PartResult<FindingRow>): void {
+  inTransaction(() => {
+    const trial = trialRecord(trialId);
+    const part = trial?.parts[number - 1];
+    if (!trial || !part) throw new Error('The selection was deleted while it was read.');
+    Object.assign(part, { state, error, rows });
+    getDb().prepare('UPDATE trials SET parts_json = ? WHERE id = ?').run(JSON.stringify(trial.parts), trialId);
+  });
+}
+
+/** Stored posts with their channel and link, by their ids. */
+export function trialPosts(ids: number[]): Map<number, TrialPost> {
+  const rows = getDb()
+    .prepare(
+      `SELECT p.id, p.msg_id, p.date, p.channel_tg_id, p.text, c.title, c.username
+       FROM collection_posts p
+       LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
+       WHERE p.id IN (SELECT value FROM json_each(?))`,
+    )
+    .all(JSON.stringify(ids)) as Row[];
+  return new Map(
+    rows.map((r) => [
+      Number(r.id),
+      {
+        postId: Number(r.id),
+        channel: (r.title as string | null) ?? (r.channel_tg_id as string),
+        date: Number(r.date),
+        text: r.text as string,
+        url: postUrl(r.username as string | null, r.channel_tg_id as string, Number(r.msg_id)),
+      },
+    ]),
+  );
+}
+
+export function channelOfPost(postId: number): string | null {
+  return ((getDb().prepare('SELECT channel_tg_id AS id FROM collection_posts WHERE id = ?').get(postId) as Row | undefined)?.id as string) ?? null;
+}

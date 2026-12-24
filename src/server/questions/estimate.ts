@@ -18,6 +18,7 @@ import type { QuestionEstimate } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';
 import { asking, must, questionParts, questionTask, reconcilerSettings } from './task.js';
 import { defaultReader, defaultReconciler } from './snapshotFor.js';
+import { drawPosts } from './draw.js';
 
 // The constants marked "measured" come from real readers (minimax-m3.1-flash, #104): one question to 1,015
 // posts in Persian with effort medium, and another six times to 67 posts in Russian, with low and medium.
@@ -184,5 +185,13 @@ export function estimateOf(snapshot: QuestionSnapshot, posts: ReaderPost[], pric
   };
 }
 
-export const estimateQuestion = (selectionId: Id, snapshot: QuestionSnapshot, prices: Prices): QuestionEstimate =>
-  estimateOf(snapshot, readerPosts(db.listPosts(selectionId, { stage: 'jev' })), prices);
+/** What a trial of these drawn posts costs: its readers alone, with no written answer. */
+export function trialEstimateOf(snapshot: QuestionSnapshot, drawn: ReaderPost[], price: Price | null): { posts: number; costUsd: number | null } {
+  if (drawn.length === 0) return { posts: 0, costUsd: 0 };
+  return { posts: drawn.length, costUsd: price ? costOf(readerSizes(snapshot, questionParts(snapshot, drawn)), price) : null };
+}
+
+export function estimateQuestion(selectionId: Id, snapshot: QuestionSnapshot, prices: Prices, draw: number): QuestionEstimate {
+  const posts = readerPosts(db.listPosts(selectionId, { stage: 'jev' }));
+  return { ...estimateOf(snapshot, posts, prices), trial: trialEstimateOf(snapshot, drawPosts(posts, draw), prices.reader) };
+}

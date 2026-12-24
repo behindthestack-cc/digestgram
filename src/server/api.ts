@@ -15,6 +15,7 @@ import { registerQuestions } from './api/questions.js';
 import { registerRuns } from './api/runs.js';
 import { registerSelections } from './api/selections.js';
 import { registerWalkTopic } from './api/walkTopic.js';
+import { registerTrials } from './api/trials.js';
 import { registerSecretsMask, registerSetup } from './api/setup.js';
 import { errorMessage } from './util.js';
 
@@ -43,6 +44,7 @@ export function buildApp(): FastifyInstance {
   registerAnalyses(app);
   registerQuestions(app);
   registerQuestionForm(app);
+  registerTrials(app);
   registerDigests(app);
   registerCollections(app);
   registerSelections(app);
