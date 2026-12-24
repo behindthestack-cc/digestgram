@@ -5,7 +5,8 @@ import type { PartState } from '../../shared/collections.js';
 import { compareSnapshots } from '../../shared/snapshotCompare.js';
 import type { Id } from '../../shared/types.js';
 import { getDb, type Row } from '../sqlite.js';
-import { postCounts } from './postPages.js';
+import { brokeOff } from './parts.js';
+import { postCounts, stageCounts } from './postPages.js';
 import { selectionSnapshot } from './selections.js';
 
 /** The collection of a selection; null when there is no such selection. */
@@ -16,11 +17,14 @@ export function collectionOfSelection(id: Id): Id | null {
 
 function side(id: Id): ComparedSelection {
   const row = getDb().prepare('SELECT name, status, created_at FROM selections WHERE id = ?').get(id) as Row;
-  const run = getDb().prepare("SELECT id FROM runs WHERE selection_id = ? AND kind != 'digest'").get(id) as Row | undefined;
+  const run = getDb().prepare("SELECT id, kind FROM runs WHERE selection_id = ? AND kind != 'digest'").get(id) as Row | undefined;
+  const status = (row.status as PartState | null) ?? 'incomplete';
   return {
     id,
     name: (row.name as string | null) ?? null,
-    status: (row.status as PartState | null) ?? 'incomplete',
+    status,
+    brokeOff: status === 'incomplete' && brokeOff(id, run?.kind === 'walk'),
+    stages: stageCounts(id),
     createdAt: row.created_at as string,
     runId: (run?.id as string) ?? null,
     snapshot: selectionSnapshot(id),

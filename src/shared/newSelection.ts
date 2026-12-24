@@ -86,7 +86,7 @@ export interface SelectionPreview {
   /** False when Jev was asked without the question for the kind of post, so dropping kinds decides nothing. */
   kindsAsked: boolean;
   collectionStatus: 'finished' | 'incomplete' | 'being_made';
-  posts: { total: number; kept: number; withoutAnswer: number };
+  posts: { total: number; kept: number; withoutAnswer: number; droppedByPrefilter?: number };
   channels: { total: number; kept: number; perChannel: ChannelPreview[] };
   /** The selection that is started from. */
   before: { posts: number; channels: number };

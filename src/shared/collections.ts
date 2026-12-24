@@ -23,6 +23,8 @@ export interface SelectionSummary {
   /** Given or made from what was changed; null for the one a walk made. */
   name: string | null;
   status: PartState;
+  /** Of an incomplete one: the filtering didn't run to its end, rather than a request having failed. */
+  brokeOff?: boolean;
   createdAt: string;
   /** The run that made it; null when none did. */
   runId: Id | null;

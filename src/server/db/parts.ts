@@ -56,6 +56,30 @@ export function close(part: Part, id: Id, status: Exclude<PartStatus, 'being_mad
 }
 
 /** Whether every post of the selection's collection has a prefilter verdict, and Jev's answer if the prefilter kept it. */
+/**
+ * Whether the filtering didn't run to its end, for a selection that is incomplete: a post was never
+ * asked about, none is without an answer (so something else stopped it), or the walk that read its
+ * collection broke off. A failed request leaves a note on its posts, so it is none of these.
+ */
+export function brokeOff(selectionId: Id, walkRun: boolean): boolean {
+  const d = getDb();
+  const has = (condition: string) =>
+    d
+      .prepare(
+        `SELECT 1 FROM selections s
+         JOIN collection_posts p ON p.collection_id = s.collection_id
+         LEFT JOIN selection_posts v ON v.selection_id = s.id AND v.post_id = p.id
+         WHERE s.id = ? AND (${condition}) LIMIT 1`,
+      )
+      .get(selectionId) !== undefined;
+  if (has("v.post_id IS NULL OR v.prefilter = 'keep' AND v.jev_json IS NULL")) return true;
+  if (!has("v.prefilter = 'keep' AND json_extract(v.jev_json, '$.reason') IS 'jev_error'")) return true;
+  const walk = d
+    .prepare('SELECT c.status FROM selections s JOIN collections c ON c.id = s.collection_id WHERE s.id = ?')
+    .get(selectionId) as { status: string | null } | undefined;
+  return walkRun && walk?.status !== 'finished';
+}
+
 export function allJudged(selectionId: Id): boolean {
   return (
     getDb()

@@ -15,6 +15,7 @@ import { jevWasOff } from '../../shared/verdicts.js';
 import { reconstructed, type CollectionSnapshot, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { getDb, json, type Row } from '../sqlite.js';
 import { collectionSnapshot, listChannels } from './collections.js';
+import { brokeOff } from './parts.js';
 import { stageCounts } from './postPages.js';
 import { selectionSnapshot } from './selections.js';
 
@@ -67,11 +68,12 @@ function digestsOf(where: string, id: Id): StoredDigest[] {
 
 function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
   const id = row.id as string;
-  const run = getDb().prepare("SELECT id, stats_json FROM runs WHERE selection_id = ? AND kind != 'digest'").get(id) as Row | undefined;
+  const run = getDb().prepare("SELECT id, kind, stats_json FROM runs WHERE selection_id = ? AND kind != 'digest'").get(id) as Row | undefined;
   return {
     id,
     name: (row.name as string | null) ?? null,
     status: state(row.status),
+    brokeOff: state(row.status) === 'incomplete' && brokeOff(id, run?.kind === 'walk'),
     createdAt: row.created_at as string,
     runId: (run?.id as string) ?? null,
     stages: stageCounts(id),

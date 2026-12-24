@@ -297,6 +297,8 @@ const noLeaks = (runId: string) => {
   for (const post of world.posts.alpha!) expect(everything).not.toContain(post.text.slice(0, 40));
 };
 
+const brokeOff = async (selectionId: string) => (await call<{ selection: { brokeOff: boolean } }>('GET', `/api/selections/${selectionId}`)).body.selection.brokeOff;
+
 describe('failures', () => {
   it('leaves the posts of a failed batch without an answer, goes on, and asks only for them again', async () => {
     failWhen = (_, i) => (i === 1 ? failure() : null);
@@ -305,6 +307,8 @@ describe('failures', () => {
     expect(made.run.status).toBe('done');
     expect(db.selectionStatus(made.selectionId)).toBe('incomplete');
     expect(answered(made.selectionId)).toHaveLength(total() - 4);
+    // The filtering ran to its end: a gap, not a broken-off job.
+    expect(await brokeOff(made.selectionId)).toBe(false);
     noLeaks(made.runId);
     expect(JSON.stringify(log.mock.calls)).not.toContain(KEY);
     log.mockRestore();
@@ -340,6 +344,7 @@ describe('failures', () => {
     const ended = await waitForRun(db, started.runId);
     expect(ended.status).toBe('cancelled');
     expect(db.selectionStatus(started.selectionId)).toBe('incomplete');
+    expect(await brokeOff(started.selectionId)).toBe(true);
     const kept = answered(started.selectionId).length;
     expect(kept).toBeGreaterThan(0);
     expect(kept).toBeLessThan(total());

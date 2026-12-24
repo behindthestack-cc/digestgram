@@ -374,7 +374,7 @@ describe('a selection with posts that Jev never answered about', () => {
     const made = await make(all, selectionId);
 
     const { selection } = (await call<{ selection: SelectionDetail }>('GET', `/api/selections/${made.selectionId}`)).body;
-    expect(forecast.posts).toEqual({ total: rows.length, kept: selection.stages.kept, withoutAnswer: selection.stages.withoutAnswer });
+    expect(forecast.posts).toEqual({ total: rows.length, kept: selection.stages.kept, withoutAnswer: selection.stages.withoutAnswer, droppedByPrefilter: selection.stages.droppedByPrefilter });
     expect(selection.stages.withoutAnswer).toBeGreaterThanOrEqual(13);
     expect(selection.status).toBe('incomplete');
   });
