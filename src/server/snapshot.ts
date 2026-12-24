@@ -119,6 +119,8 @@ export const selectionV2 = selectionV1.extend({
  * The snapshot of a digest's analysis: what shaped the filter model's and the writer's requests,
  * read once when the digest was started (#89). Together with the collection's and the selection's
  * snapshot and the stored posts it rebuilds what the writer was asked. There is no version 1.
+ *
+ * Released with 0.5.0 and frozen. Digests write `digestV3` since 0.6.0.
  */
 export const analysisV2 = z.strictObject({
   version: z.literal(2),
@@ -168,12 +170,158 @@ export const analysisV2 = z.strictObject({
   }),
 });
 
-export type AnalysisSnapshot = z.infer<typeof analysisV2>;
+export type AnalysisSnapshotV2 = z.infer<typeof analysisV2>;
+/** The snapshot of a digest, as stored since 0.5.0 (version 2) and since #105 (version 3). */
+export type AnalysisSnapshot = AnalysisSnapshotV2 | DigestSnapshot;
 
-/** Throws when the document is not a snapshot. */
-export function parseAnalysisSnapshot(json: string): AnalysisSnapshot {
-  return analysisV2.parse(JSON.parse(json));
+const column = z.strictObject({
+  name: z.string(),
+  description: z.string(),
+  type: z.enum(['text', 'list']),
+  /** The values of a fixed list, "unclear" among them; empty for free text. */
+  values: z.array(z.string()),
+});
+
+/**
+ * Version 3 of an analysis's snapshot, release 0.6.0. **Open until 0.6.0 is released**: a later
+ * ticket of spec #67 adds its fields here and makes no version 4. With the stored posts of the
+ * selection it rebuilds every request of the analysis: the splitting is a function of the posts and
+ * `limits`, and the texts in the code are those of `wording`.
+ */
+export const analysisV3 = z.strictObject({
+  version: z.literal(3),
+  kind: z.literal('question'),
+  question: text,
+  /** Which prompt the question was asked from, and which wording of it (#111); absent when it was typed. */
+  prompt: value(
+    z.strictObject({
+      id: z.string(),
+      name: z.string(),
+      wording: z.number().nullable(),
+      changedAt: z.string().nullable(),
+      changed: z.boolean(),
+    }),
+  ).optional(),
+  /** The editable part of the readers' instructions. */
+  instructions: text,
+  columns: value(z.array(column)),
+  language: text,
+  /** The readers' effort, sent with every call; null sends none. */
+  reasoningEffort: value(z.enum(['minimal', 'low', 'medium', 'high']).nullable()),
+  temperature: number,
+  models: z.strictObject({ reader: text, reconciler: text }),
+  limits: z.strictObject({ partChars: number, partPosts: number }),
+  /** Only of a question on only the posts a result cites (#113): these posts and where the choice came from. */
+  only: z
+    .strictObject({
+      madeFrom: z.strictObject({ kind: z.enum(['analysis', 'digest']), id: z.string(), name: z.string() }),
+      posts: z.array(z.number()),
+    })
+    .optional(),
+  /** The number of the wording of the readers' requests (READER_WORDING). */
+  wording: number,
+  /**
+   * What shapes the reconciler's requests, as of the last time it was asked. `inputChars` is what one
+   * request may hold, `maxTokens` what it may answer, `nearDistance` how different the hashes of two
+   * posts may be that count as one text, `wording` RECONCILER_WORDING.
+   */
+  reconciler: z.strictObject({
+    instructions: text,
+    /** Whether the user chose the reconciler's model: writing again then keeps it (#107). */
+    ownModel: flag,
+    temperature: number,
+    reasoningEffort: value(z.enum(['minimal', 'low', 'medium', 'high']).nullable()),
+    inputChars: number,
+    maxTokens: number,
+    nearDistance: number,
+    wording: number,
+  }),
+});
+
+export type QuestionSnapshot = z.infer<typeof analysisV3>;
+
+/**
+ * Version 3 of the snapshot of a digest (#105): every selected post is read in parts, and the writer
+ * gets posts in full and further ones as gists. The same release as `analysisV3`, so it is **open**
+ * with it: a later ticket adds its fields to it and makes no version 4.
+ */
+export const digestV3 = z.strictObject({
+  ...analysisV2.omit({ version: true, models: true, limits: true }).shape,
+  version: z.literal(3),
+  kind: z.literal('digest'),
+  /** The editable part of the readers' instructions. */
+  instructions: text,
+  /** How long it was asked to be, and the writer's editable instructions as they were used (#112). */
+  length: value(z.enum(['short', 'medium', 'long'])).optional(),
+  writerInstructions: text.optional(),
+  /** Whether those instructions were the project's own and not the app's. */
+  ownInstructions: flag.optional(),
+  /**
+   * Every quote of the digest was checked against its post (#118). Absent means that none was, as in
+   * every digest before 0.6.0.
+   */
+  quotesChecked: flag.optional(),
+  /** The readers' effort; `reasoningEffort` is the writer's, and the proofreader's up to low. */
+  readerReasoningEffort: value(z.enum(['minimal', 'low', 'medium', 'high']).nullable()),
+  models: z.strictObject({
+    writer: text,
+    reader: text,
+    /** The proofreading model; null when proofreading was off. */
+    proofread: value(z.string().nullable()),
+    jev: value(z.string().nullable()),
+  }),
+  limits: z.strictObject({
+    partChars: number,
+    partPosts: number,
+    readerTemperature: number,
+    writerMaxInputChars: number,
+    /** The share of the budget for posts in full. */
+    fullShare: number,
+    gistChars: number,
+    mechanicalGistChars: number,
+    writerMaxChannels: number,
+    writerMaxTokens: number,
+    temperature: number,
+    /** The section ids the writer is given when the project names no section. */
+    sectionIds: texts,
+  }),
+});
+
+export type DigestSnapshot = z.infer<typeof digestV3>;
+
+/** Throws when the document is not a snapshot of a question. */
+export function parseQuestionSnapshot(json: string): QuestionSnapshot {
+  return analysisV3.parse(JSON.parse(json));
 }
+
+const anyDigest = z.discriminatedUnion('version', [analysisV2, digestV3]);
+
+/** Throws when the document is not a snapshot of a digest. */
+export function parseAnalysisSnapshot(json: string): AnalysisSnapshot {
+  return anyDigest.parse(JSON.parse(json));
+}
+
+const fromFindings = z.strictObject({
+  selectionId: z.string(),
+  analysisId: z.string(),
+  question: z.string(),
+  chosen: z.enum(['marked', 'filtered']),
+  filter: z.string(),
+  filterWords: z.string(),
+  findings: z.number(),
+  posts: z.number(),
+  withoutPost: z.number(),
+  excludedLeftOut: z.number(),
+});
+
+/**
+ * Version 3 of a selection's snapshot, release 0.6.0: only a selection chosen from findings (#113)
+ * writes it. **Open until 0.6.0 is released.** `startedFrom` says which analysis and which filter.
+ */
+export const selectionV3 = selectionV2.extend({
+  version: z.literal(3),
+  startedFrom: value(z.union([z.string(), fromFindings]).nullable()),
+});
 
 export type CollectionV1 = z.infer<typeof collectionV1>;
 export type SelectionV1 = z.infer<typeof selectionV1>;
@@ -181,7 +329,9 @@ export type CollectionV2 = z.infer<typeof collectionV2>;
 export type SelectionV2 = z.infer<typeof selectionV2>;
 
 export type CollectionSnapshot = CollectionV2;
-export type SelectionSnapshot = SelectionV2;
+export type SelectionV3 = z.infer<typeof selectionV3>;
+/** A document of version 2 or 3; a reader of version 1 gives the form of version 2. */
+export type SelectionSnapshot = Omit<SelectionV2, 'version' | 'startedFrom'> & { version: 2 | 3; startedFrom: SelectionV3['startedFrom'] };
 
 /**
  * A document of version 1 doesn't name the walk's thresholds. Up to 0.4.0 a run had one pair for
@@ -204,7 +354,7 @@ const fromV1Selection = (v1: SelectionV1): SelectionV2 => ({
 });
 
 const anyCollection = z.discriminatedUnion('version', [collectionV1, collectionV2]);
-const anySelection = z.discriminatedUnion('version', [selectionV1, selectionV2]);
+const anySelection = z.discriminatedUnion('version', [selectionV1, selectionV2, selectionV3]);
 
 /** Throws when the document is not a snapshot. */
 export function parseCollectionSnapshot(json: string): CollectionSnapshot {

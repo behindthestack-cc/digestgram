@@ -14,8 +14,8 @@ vi.mock('../src/server/llm.js', async (importOriginal) => ({
   ...((await importOriginal()) as object),
   chat: vi.fn(async (opts: ChatOptions) => {
     asked.push(opts);
-    // The filter model says nothing of any post, so that each gets the gist the code makes.
-    const text = opts.user.startsWith('Digest topic')
+    // A reader says nothing of any post, so that each gets the gist the code makes.
+    const text = opts.user.startsWith('{"topic"')
       ? '{"items":[]}'
       : '{"title":"Title","summary":"A summary of it.","sections":[{"id":"a","heading":"A","blocks":[{"type":"paragraph","text":"B"}]}]}';
     return { text, model: opts.model, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 } };
@@ -32,30 +32,26 @@ const channels = Array.from({ length: 45 }, (_, i): ChannelRecord => ({
   stats: { postsFetched: 0, postsAfterPrefilter: 0, postsAfterJev: 0, meanRelevance: 0, meanSignal: 0, keptRatio: 0 },
 }));
 
-/** Everything the three models are asked about invented posts, with every limit of the config fixed here. */
+/** Everything the three models are asked about invented posts, with every limit fixed here. */
 async function wording(): Promise<string> {
-  const { selectDigestCorpus } = await import('../src/server/pipeline/digestCorpus.js');
-  const { filterWithLlm } = await import('../src/server/pipeline/llmFilter.js');
+  const { selectWriterPosts, standInVerdict } = await import('../src/server/pipeline/digestCorpus.js');
+  const { DIGEST_INSTRUCTIONS, digestTask } = await import('../src/server/pipeline/digestTask.js');
+  const { readParts } = await import('../src/server/readers/read.js');
+  const { splitParts } = await import('../src/server/readers/split.js');
   const { buildWriterInput, writeDigest } = await import('../src/server/pipeline/writer.js');
   const { proofreadDigest } = await import('../src/server/pipeline/proofread.js');
   const { getConfig } = await import('../src/server/config.js');
-  Object.assign(getConfig().llm, { filterBatchPosts: 30, maxConcurrency: 1 });
+  Object.assign(getConfig().llm, { maxConcurrency: 1 });
 
   const full = { topicStatement: 'T', coverage: ['U', 'V'], filterRules: ['R', 'S'], sections: ['X', 'Y'], sourceNote: 'N' };
   const bare = { topicStatement: 'T', coverage: [], filterRules: [], sections: [], sourceNote: '' };
   const posts = Array.from({ length: 25 }, (_, i) => post(i));
-  for (const [fields, filterStage] of [[full, 'always'], [bare, 'never']] as const) {
-    const selected = await selectDigestCorpus(
-      {
-        posts,
-        channels,
-        settings: { filterStage, autoSkipFilterMaxChars: 1, writerMaxInputChars: 20_000, maxItemsForWriter: 22, writerPostChars: 800 },
-      },
-      {
-        filter: (inputs, callbacks) => filterWithLlm(inputs, fields, callbacks),
-        reporter: { filterStarted() {}, event() {}, onBatch() {}, onBatchError() {} },
-      },
-    );
+  // A budget that holds every post, and one that leaves some to their gists and cuts none.
+  for (const [fields, maxInputChars] of [[full, 100_000], [bare, 8_000]] as const) {
+    const task = digestTask({ model: 'reader', temperature: 0.1, reasoningEffort: 'low', instructions: DIGEST_INSTRUCTIONS, ...fields });
+    const parts = splitParts(posts.map((p) => ({ postId: p.id, channelTgId: p.channelTgId, msgId: p.msgId, channel: 'C', date: p.date, text: p.text })), { partChars: 10_000, partPosts: 10 });
+    await readParts(parts, task, 1, { cancelled: () => false, charge: () => {}, sentAgain: () => {}, done: () => {} });
+    const selected = selectWriterPosts({ posts: posts.map((p) => ({ ...p, llm: standInVerdict(p.text) })), channels, maxInputChars });
     const input = buildWriterInput({
       project: { name: 'P', brief: { description: '', answers: [], keywords: [], topicStatement: '' } },
       fields,
@@ -63,12 +59,16 @@ async function wording(): Promise<string> {
       windowFrom: 'F',
       windowTo: 'G',
       channels: selected.channels,
-      posts: selected.selection,
+      posts: selected.full,
+      gists: selected.gists,
     });
-    const { doc } = await writeDigest({ ...input, writerPostChars: 700, sectionIds: [] });
+    const { doc } = await writeDigest({ ...input, sectionIds: [] });
     await proofreadDigest(doc, { language: 'en' });
   }
-  const requests = asked.map(({ system, user }) => ({ system, user }));
+  // What the other lengths and a project's own instructions add to the writer's prompt (#112).
+  const { systemPrompt } = await import('../src/server/pipeline/writer.js');
+  const others = [{ length: 'short' as const }, { length: 'long' as const }, { instructions: 'Own.' }].map((shape) => systemPrompt('en', shape));
+  const requests = [...asked.map(({ system, user }) => ({ system, user })), ...others];
   return createHash('sha256').update(JSON.stringify(requests)).digest('hex');
 }
 
@@ -77,6 +77,8 @@ it('what the models of a digest are asked has the number it had when it was last
   expect(
     { number: DIGEST_WORDING, checksum: await wording() },
     "What a digest's models are asked has changed. Raise DIGEST_WORDING in src/server/pipeline/digest.ts, then put the new number and the checksum from this failure into this test.",
-  ).toEqual({ number: 1, checksum: '8387f891bb4e8af353b6be33a42e0081e4202e87f04864fdd69e3699bcd9517d' });
-  expect(asked.map((o) => o.user.slice(0, 7))).toEqual(['Digest ', 'Bubble:', '{"title', 'Bubble:', '{"title']);
+  ).toEqual({ number: 4, checksum: 'ed8dcd5491b226b5ed2ef9b7c2b67b78a70db62f73ec2d3457104a3668398b32' });
+  // For each of the two: three parts of at most ten posts and their fourth for the characters, the writer, the proofreader.
+  const one = ['{"topic', '{"topic', '{"topic', '{"topic', 'Bubble:', '{"title'];
+  expect(asked.map((o) => o.user.slice(0, 7))).toEqual([...one, ...one]);
 });

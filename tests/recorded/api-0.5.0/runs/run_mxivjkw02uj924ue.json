@@ -1,0 +1,137 @@
+{
+  "GET /api/runs/run_mxivjkw02uj924ue": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "run": {
+        "id": "run_mxivjkw02uj924ue",
+        "projectId": "prj_mx5u5fk011fm9ynu",
+        "projectName": "Rock pools",
+        "status": "done",
+        "phase": "done",
+        "stats": {"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":16,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"2026-12-11T11:00:00.000Z","finishedAt":"2026-12-11T11:00:00.000Z","durationMs":0,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0"},
+        "error": null,
+        "digestId": null,
+        "createdAt": "2026-12-11T11:00:00.000Z",
+        "kind": "selection",
+        "collectionId": "col_mx7bqg00jpk8mb3z",
+        "selectionId": null,
+        "analysisId": null,
+        "deleted": ["selection"]
+      },
+      "channels": [
+        {"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464}},
+        {"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"expanded","score":0.705,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":8,"meanRelevance":0.6727272727272727,"meanSignal":0.5636363636363637,"keptRatio":0.6153846153846154}},
+        {"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.19,"reason":"only 0 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0.22,"meanSignal":0.26666666666666666,"keptRatio":0}},
+        {"tgId":"7301","username":"shore_diary","title":"shore diary","about":"Invented notes of shore diary.","participants":411,"depth":2,"discoveredVia":"-1008000002","status":"fetched","score":0.481,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":6,"postsAfterJev":2,"meanRelevance":0.56,"meanSignal":0.3361111111111111,"keptRatio":0.25}}
+      ],
+      "edges": [
+        {"from":"-1008000001","to":"-1008000002"},
+        {"from":"-1008000001","to":"-1008000004"},
+        {"from":"-1008000002","to":"7301"}
+      ]
+    }
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/channels": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "channels": [
+        {"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464}},
+        {"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"expanded","score":0.705,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":8,"meanRelevance":0.6727272727272727,"meanSignal":0.5636363636363637,"keptRatio":0.6153846153846154}},
+        {"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.19,"reason":"only 0 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0.22,"meanSignal":0.26666666666666666,"keptRatio":0}},
+        {"tgId":"7301","username":"shore_diary","title":"shore diary","about":"Invented notes of shore diary.","participants":411,"depth":2,"discoveredVia":"-1008000002","status":"fetched","score":0.481,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":6,"postsAfterJev":2,"meanRelevance":0.56,"meanSignal":0.3361111111111111,"keptRatio":0.25}}
+      ],
+      "edges": [
+        {"from":"-1008000001","to":"-1008000002"},
+        {"from":"-1008000001","to":"-1008000004"},
+        {"from":"-1008000002","to":"7301"}
+      ]
+    }
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/events": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": [
+      {
+        "id": 237,
+        "ts": 1796986800000,
+        "type": "phase",
+        "level": "info",
+        "message": "Judging the stored posts",
+        "data": {"phase":"select"}
+      },
+      {
+        "id": 238,
+        "ts": 1796986800000,
+        "type": "cost",
+        "level": "info",
+        "message": "Total cost $0.00",
+        "data": {"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0}}
+      },
+      {
+        "id": 239,
+        "ts": 1796986800000,
+        "type": "done",
+        "level": "success",
+        "message": "Selection ready: 16 of 37 posts kept",
+        "data": {"digestId":null,"stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":16,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"2026-12-11T11:00:00.000Z","finishedAt":"2026-12-11T11:00:00.000Z","durationMs":0,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0"}}
+      }
+    ]
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/events?after=238": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": [239]
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/events?after=239": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": []
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/events?after=-1": {
+    "sameAs": "GET /api/runs/run_mxivjkw02uj924ue/events"
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/events?after=abc": {
+    "sameAs": "GET /api/runs/run_mxivjkw02uj924ue/events"
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/posts": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": []
+    }
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/posts?limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxivjkw02uj924ue/posts"
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/posts?stage=all": {
+    "sameAs": "GET /api/runs/run_mxivjkw02uj924ue/posts"
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/posts?stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxivjkw02uj924ue/posts"
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/posts?stage=prefilter": {
+    "sameAs": "GET /api/runs/run_mxivjkw02uj924ue/posts"
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxivjkw02uj924ue/posts"
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/posts?stage=jev": {
+    "sameAs": "GET /api/runs/run_mxivjkw02uj924ue/posts"
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/posts?stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxivjkw02uj924ue/posts"
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/posts?stage=llm": {
+    "sameAs": "GET /api/runs/run_mxivjkw02uj924ue/posts"
+  },
+  "GET /api/runs/run_mxivjkw02uj924ue/posts?stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxivjkw02uj924ue/posts"
+  },
+  "replay": {
+    "body": {
+      "error": "No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml."
+    }
+  }
+}

@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { QUESTION_TARGETS } from '../shared/types.js';
 import type { Id, Project, ProjectBrief, ProjectSettings, ProjectSummary } from '../shared/types.js';
+import { NOTHING, UNSET_CHOICE } from '../shared/thenRun.js';
+import { DEFAULT_LENGTH, MAX_DIGEST_INSTRUCTIONS, type DigestLength } from '../shared/digestLength.js';
+import { ownInstructions } from './pipeline/digestPrompt.js';
 import { walkTopicToSave, type WalkTopic } from '../shared/walkTopic.js';
 import { getDb, json, newId, nowIso, type Row } from './sqlite.js';
 
@@ -60,7 +63,18 @@ const createSchema = z.object({
     maxSimilarPerChannel: z.number().int().min(1).max(50),
     language: z.string().default('auto'),
     reasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
-  }),
+    thenRun: z.string().min(1).max(80).optional(),
+    digestLength: z.enum(['short', 'medium', 'long']).optional(),
+    digestInstructions: z
+      .string()
+      .max(MAX_DIGEST_INSTRUCTIONS, `The instructions for the digest have at most ${MAX_DIGEST_INSTRUCTIONS.toLocaleString('en-US')} characters.`)
+      .optional(),
+  })
+    // The app's own instructions are never stored as a copy, so that an improved original is used.
+    .transform(({ digestInstructions, ...rest }) => {
+      const own = ownInstructions(digestInstructions);
+      return own === null ? rest : { ...rest, digestInstructions: own };
+    }),
   walkTopic: walkTopicSchema.optional(),
 });
 
@@ -127,7 +141,9 @@ export type CreateProjectResult = { ok: true; project: Project } | { ok: false; 
 export function createProjectFrom(body: unknown): CreateProjectResult {
   const parsed = createSchema.safeParse(body);
   if (!parsed.success) return { ok: false, error: invalidMessage(parsed.error) };
-  return { ok: true, project: createProject(parsed.data) };
+  // A new project runs nothing on its selection until the user says so.
+  const settings = { ...parsed.data.settings, thenRun: parsed.data.settings.thenRun ?? NOTHING };
+  return { ok: true, project: createProject({ ...parsed.data, settings }) };
 }
 
 export function getProject(id: Id): Project | null {
@@ -148,7 +164,7 @@ export function listProjects(): ProjectSummary[] {
   return rows.map((r) => ({ ...rowToProject(r), runCount: Number(r.run_count ?? 0), digestCount: Number(r.digest_count ?? 0) }));
 }
 
-/** Unvalidated update, private: patchProject is the only caller. */
+/** Unvalidated update, private: patchProject and rememberThenRun are the only callers. */
 function updateProject(
   current: Project,
   patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>> & { walkTopic?: WalkTopic | null },
@@ -175,6 +191,20 @@ export type PatchProjectResult =
   | { ok: true; project: Project }
   | { ok: false; error: string }
   | { ok: false; notFound: true };
+
+/** Keeps the choice “then run” that a run was started with, in the project as it is stored now. */
+export function rememberThenRun(projectId: Id, choice: string): void {
+  const project = getProject(projectId);
+  if (!project || (project.settings.thenRun ?? UNSET_CHOICE) === choice) return;
+  updateProject(project, { settings: { ...project.settings, thenRun: choice } });
+}
+
+/** Keeps the length a digest was started with, as `rememberThenRun` does. */
+export function rememberDigestLength(projectId: Id, digestLength: DigestLength): void {
+  const project = getProject(projectId);
+  if (!project || (project.settings.digestLength ?? DEFAULT_LENGTH) === digestLength) return;
+  updateProject(project, { settings: { ...project.settings, digestLength } });
+}
 
 /** Existence first, then validates `body` against the patch schema; each field present replaces the stored value whole (ADR 0001). */
 export function patchProject(id: Id, body: unknown): PatchProjectResult {

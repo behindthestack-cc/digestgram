@@ -5,35 +5,9 @@ import { Pill } from '../ui';
 import { AskAgain } from '../selection/AskAgain';
 import { PART_STATE_WORDS } from '../names';
 import { countWords } from '../../shared/words';
-import { isQuiet, warningsFor, type Warning } from '../../shared/warnings';
-import { jevWasOff } from '../../shared/verdicts';
-import { valueOf } from '../../shared/snapshotValue';
-import type { PartState } from '../../shared/collections';
-import type { StageCounts } from '../../shared/postPages';
-import type { SelectionSnapshot } from '../../server/snapshot';
+import { quietGap, selectionWarnings, type Judged } from '../../shared/selectionWarnings';
 
-export interface Judged {
-  status: PartState;
-  brokeOff?: boolean;
-  ofWalkTopic?: true;
-  stages: StageCounts;
-}
-
-const brokeOffOf = (s: Judged) => s.brokeOff ?? s.status === 'incomplete';
-
-export const quietGap = (s: Judged): boolean => s.status !== 'being_made' && isQuiet({ ...s.stages, brokeOff: brokeOffOf(s) });
-
-export function selectionWarnings(s: Judged & { snapshot?: SelectionSnapshot | null }, collection: PartState): Warning[] {
-  if (s.status === 'being_made') return [];
-  const warnings = warningsFor({
-    ...s.stages,
-    brokeOff: brokeOffOf(s),
-    collectionIncomplete: collection === 'incomplete',
-    jevOff: jevWasOff(s.snapshot ?? null),
-    relevanceThreshold: valueOf(s.snapshot?.thresholds.relevanceThreshold),
-  });
-  return s.ofWalkTopic ? warnings.filter((w) => w.kind !== 'keeps_many') : warnings;
-}
+export { quietGap, selectionWarnings, type Judged };
 
 /** "incomplete" is kept for a filtering that broke off or lost many posts; of a few, `QuietGap` says how many. */
 export function SelectionBadge({ selection: s }: { selection: Judged }) {

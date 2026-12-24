@@ -1,0 +1,59 @@
+// A question as something readers can read: made from its snapshot alone, so that the requests of an
+// analysis can be built again later, for the parts that are missing.
+
+import { checkAnswer, type FindingRow } from './answer.js';
+import { systemPrompt, userPrompt } from './prompt.js';
+import { READER_MAX_TOKENS } from '../readers/limits.js';
+import { readerRequest, type ReaderTask } from '../readers/read.js';
+import { splitParts, type ReaderPost } from '../readers/split.js';
+import type { Asking } from '../reconciler/prompt.js';
+import type { ReconcilerSettings } from '../reconciler/reconcile.js';
+import type { QuestionSnapshot } from '../snapshot.js';
+import { valueOf } from '../../shared/snapshotValue.js';
+
+/** A snapshot of a question holds every value as recorded. */
+export const must = <T>(value: T | undefined): T => {
+  if (value === undefined) throw new Error('The snapshot of this question lacks a value.');
+  return value;
+};
+
+export function questionTask(snapshot: QuestionSnapshot): ReaderTask<FindingRow> {
+  const columns = must(valueOf(snapshot.columns));
+  const asked = asking(snapshot);
+  return {
+    model: must(valueOf(snapshot.models.reader)),
+    temperature: must(valueOf(snapshot.temperature)),
+    reasoningEffort: must(valueOf(snapshot.reasoningEffort)),
+    system: systemPrompt(must(valueOf(snapshot.instructions))),
+    user: (part) => userPrompt(asked, part),
+    maxTokens: () => READER_MAX_TOKENS,
+    check: (answer, part) => checkAnswer(answer, { columns, posts: part }),
+  };
+}
+
+export const questionParts = (snapshot: QuestionSnapshot, posts: ReaderPost[]): ReaderPost[][] =>
+  splitParts(posts, { partChars: must(valueOf(snapshot.limits.partChars)), partPosts: must(valueOf(snapshot.limits.partPosts)) });
+
+/** The first request of every part: what the stored analysis asked. */
+export function requestsFor(snapshot: QuestionSnapshot, posts: ReaderPost[]): ReturnType<typeof readerRequest>[] {
+  const task = questionTask(snapshot);
+  return questionParts(snapshot, posts).map((part) => readerRequest(task, part));
+}
+
+export const asking = (snapshot: QuestionSnapshot): Asking => ({
+  question: must(valueOf(snapshot.question)),
+  language: must(valueOf(snapshot.language)),
+  columns: must(valueOf(snapshot.columns)),
+});
+
+/** The reconciler's settings that the snapshot holds; how many ask at once comes from the config. */
+export function reconcilerSettings(snapshot: QuestionSnapshot): Omit<ReconcilerSettings, 'concurrency'> {
+  return {
+    model: must(valueOf(snapshot.models.reconciler)),
+    instructions: must(valueOf(snapshot.reconciler.instructions)),
+    temperature: must(valueOf(snapshot.reconciler.temperature)),
+    reasoningEffort: must(valueOf(snapshot.reconciler.reasoningEffort)),
+    inputChars: must(valueOf(snapshot.reconciler.inputChars)),
+    nearDistance: must(valueOf(snapshot.reconciler.nearDistance)),
+  };
+}

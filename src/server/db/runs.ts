@@ -35,7 +35,7 @@ export const WALK_SELECTION = "json_extract(stats_json, '$.walkTopic.selectionId
  * one it points at, or the walk's where it has a walk topic of its own.
  */
 export const madeBy = (id: string): string =>
-  `kind != 'digest' AND (selection_id = ${id} OR ${WALK_SELECTION} = ${id})`;
+  `kind NOT IN ('digest', 'question', 'trial') AND (selection_id = ${id} OR ${WALK_SELECTION} = ${id})`;
 
 /** The name of the selection that holds a walk's own answers, beside the one made with the criteria. */
 export const WALK_SELECTION_NAME = 'Walk topic';
@@ -229,6 +229,8 @@ function deletedOf(row: Row, { walkTopic }: RunStats): RunResult[] {
     // Until the criteria are asked, the walk's selection is the one the run points at.
     ...(walkTopic?.asked && !row.walk_selection_there ? (['walk_selection'] as const) : []),
     ...(row.digest_id && !row.digest_there ? (['digest'] as const) : []),
+    // A question's analysis deleted on its own: with its selection, the selection says it already.
+    ...(row.kind === 'question' && row.selection_id && !row.analysis_id ? (['analysis'] as const) : []),
   ];
 }
 

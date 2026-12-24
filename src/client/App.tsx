@@ -1,6 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
+  Bookmark,
   CheckCircle2,
   FolderKanban,
   Layers,
@@ -15,20 +16,28 @@ import {
 } from 'lucide-react';
 import { api } from './api';
 import { AppVersion } from './AppVersion';
+import { PageBoundary } from './PageBoundary';
 import { breakableId, cx, Pill, Spinner } from './ui';
 import type { SetupStatus } from '../shared/types';
-import { SetupPage } from './pages/Setup';
 import { ProjectsPage } from './pages/Projects';
-import { NewProjectPage } from './pages/NewProject';
 import { ProjectPage } from './pages/Project';
 import { RunPage } from './pages/Run';
 import { CollectionPage } from './pages/Collection';
 import { SelectionPage } from './pages/Selection';
-import { NewSelectionPage } from './pages/NewSelection';
-import { ComparePage } from './pages/Compare';
-import { DigestPage } from './pages/Digest';
 import { LibraryPage } from './pages/Library';
-import { SettingsPage } from './pages/Settings';
+
+// The pages that few visits need are loaded when they are first opened, so that the first one stays small.
+const SetupPage = lazy(() => import('./pages/Setup').then((m) => ({ default: m.SetupPage })));
+const NewProjectPage = lazy(() => import('./pages/NewProject').then((m) => ({ default: m.NewProjectPage })));
+const NewSelectionPage = lazy(() => import('./pages/NewSelection').then((m) => ({ default: m.NewSelectionPage })));
+const AskQuestionPage = lazy(() => import('./pages/AskQuestion').then((m) => ({ default: m.AskQuestionPage })));
+const AnalysisPage = lazy(() => import('./pages/Analysis').then((m) => ({ default: m.AnalysisPage })));
+const SideBySidePage = lazy(() => import('./pages/SideBySide').then((m) => ({ default: m.SideBySidePage })));
+const ComparePage = lazy(() => import('./pages/Compare').then((m) => ({ default: m.ComparePage })));
+const DigestPage = lazy(() => import('./pages/Digest').then((m) => ({ default: m.DigestPage })));
+const PromptsPage = lazy(() => import('./pages/Prompts').then((m) => ({ default: m.PromptsPage })));
+const PromptPageView = lazy(() => import('./pages/Prompt').then((m) => ({ default: m.PromptPageView })));
+const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
 
 // ---------------------------------------------------------------- routing
 
@@ -42,9 +51,14 @@ export type Route =
   | { name: 'digest'; id: string }
   | { name: 'collection'; id: string }
   | { name: 'selection'; id: string }
+  | { name: 'askQuestion'; id: string; from: string | null; after: string | null; question: string }
+  | { name: 'analysis'; id: string; finding?: number }
+  | { name: 'sideBySide'; a: string; b: string }
   | { name: 'newSelection'; id: string; askAgain: boolean; step?: 'looser' | 'stricter' }
   | { name: 'compare'; a: string; b: string }
-  | { name: 'library' };
+  | { name: 'library' }
+  | { name: 'prompts' }
+  | { name: 'prompt'; id: string };
 
 function parseHash(hash: string): Route {
   // What follows a "?" is the page's own, such as a search.
@@ -65,15 +79,25 @@ function parseHash(hash: string): Route {
       return id ? { name: 'collection', id } : { name: 'projects' };
     case 'selection':
       if (!id) return { name: 'projects' };
+      if (sub === 'ask') {
+        const query = new URLSearchParams(hash.split('?')[1] ?? '');
+        return { name: 'askQuestion', id, from: query.get('from'), after: query.get('after'), question: query.get('q') ?? '' };
+      }
       return sub === 'new'
         ? { name: 'newSelection', id, askAgain: more === 'ask-again', step: more === 'looser' || more === 'stricter' ? more : undefined }
         : { name: 'selection', id };
+    case 'analysis':
+      return id ? { name: 'analysis', id, finding: sub ? Number(sub) : undefined } : { name: 'projects' };
+    case 'analyses':
+      return id && path[2] ? { name: 'sideBySide', a: id, b: path[2] } : { name: 'projects' };
     case 'compare':
       return id && path[2] ? { name: 'compare', a: id, b: path[2] } : { name: 'projects' };
     case 'digest':
       return id ? { name: 'digest', id } : { name: 'library' };
     case 'library':
       return { name: 'library' };
+    case 'prompts':
+      return id ? { name: 'prompt', id } : { name: 'prompts' };
     default:
       return { name: 'projects' };
   }
@@ -125,7 +149,7 @@ const NAV: NavItem[] = [
     to: 'projects',
     label: 'Projects',
     icon: <FolderKanban className="h-4 w-4 shrink-0" />,
-    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'compare'].includes(r.name),
+    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'sideBySide', 'compare'].includes(r.name),
   },
   { to: 'new', label: 'New project', icon: <Plus className="h-4 w-4 shrink-0" />, active: (r) => r.name === 'new' },
   {
@@ -133,6 +157,12 @@ const NAV: NavItem[] = [
     label: 'Digests',
     icon: <BookOpen className="h-4 w-4 shrink-0" />,
     active: (r) => r.name === 'library' || r.name === 'digest',
+  },
+  {
+    to: 'prompts',
+    label: 'Prompts',
+    icon: <Bookmark className="h-4 w-4 shrink-0" />,
+    active: (r) => r.name === 'prompts' || r.name === 'prompt',
   },
   { to: 'setup', label: 'Setup', icon: <Settings className="h-4 w-4 shrink-0" />, active: (r) => r.name === 'setup' },
   {
@@ -255,7 +285,7 @@ function ModelList({ status }: { status: SetupStatus | null }) {
     <p className="px-1 text-[11.5px] leading-relaxed text-muted">
       writer <span className="font-mono text-ink/80">{breakableId(status.openrouter.models.writer)}</span>
       <br />
-      filter <span className="font-mono text-ink/80">{breakableId(status.openrouter.models.filter)}</span>
+      reader <span className="font-mono text-ink/80">{breakableId(status.config.llm.readerModel || status.config.llm.filterModel)}</span>
       <br />
       jev <span className="font-mono text-ink/80">{breakableId(status.openrouter.models.jev)}</span>
     </p>
@@ -476,7 +506,9 @@ export function App() {
               <Spinner className="h-5 w-5" />
             </div>
           ) : (
-            <div className="mx-auto w-full max-w-5xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+            <div className={cx('mx-auto w-full px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8', route.name === 'sideBySide' ? 'max-w-[100rem]' : 'max-w-5xl')}>
+              <PageBoundary key={route.name}>
+              <Suspense fallback={<Spinner className="h-5 w-5" />}>
               {route.name === 'setup' ? <SetupPage /> : null}
               {route.name === 'settings' ? <SettingsPage /> : null}
               {route.name === 'projects' ? <ProjectsPage /> : null}
@@ -486,9 +518,22 @@ export function App() {
               {route.name === 'collection' ? <CollectionPage id={route.id} /> : null}
               {route.name === 'selection' ? <SelectionPage id={route.id} /> : null}
               {route.name === 'newSelection' ? <NewSelectionPage key={`${route.id} ${route.askAgain} ${route.step}`} id={route.id} askAgain={route.askAgain} step={route.step} /> : null}
+              {route.name === 'askQuestion' ? <AskQuestionPage
+                  key={`${route.id} ${route.from ?? ''} ${route.after ?? ''} ${route.question}`}
+                  id={route.id}
+                  from={route.from}
+                  after={route.after}
+                  question={route.question}
+                /> : null}
+              {route.name === 'analysis' ? <AnalysisPage key={route.id} id={route.id} finding={route.finding} /> : null}
+              {route.name === 'sideBySide' ? <SideBySidePage key={`${route.a} ${route.b}`} a={route.a} b={route.b} /> : null}
               {route.name === 'compare' ? <ComparePage a={route.a} b={route.b} /> : null}
               {route.name === 'digest' ? <DigestPage id={route.id} /> : null}
               {route.name === 'library' ? <LibraryPage /> : null}
+              {route.name === 'prompts' ? <PromptsPage /> : null}
+              {route.name === 'prompt' ? <PromptPageView key={route.id} id={route.id} /> : null}
+              </Suspense>
+              </PageBoundary>
             </div>
           )}
         </main>

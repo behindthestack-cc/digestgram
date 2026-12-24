@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Card, formatNumber } from '../ui';
-import { STAGE_WORDS } from '../posts/PostFilters';
+import { CHOSEN_STAGE_WORDS, STAGE_WORDS } from '../posts/PostFilters';
 import { POST_STAGES, STAGE_COUNT_KEY, type PostStage, type StageCounts } from '../../shared/postPages';
 
 const HELP: Record<PostStage, string> = {
@@ -12,7 +12,18 @@ const HELP: Record<PostStage, string> = {
   kept: 'The posts of this selection.',
 };
 
-export function StageCountsCard({ stages }: { stages: StageCounts }) {
+export function StageCountsCard({ stages, chosen = false }: { stages: StageCounts; /** Chosen from findings (#113): nothing judged the posts. */ chosen?: boolean }) {
+  if (chosen) {
+    return (
+      <Card>
+        <dl className="grid grid-cols-3 gap-x-4 px-5 py-3.5">
+          <Count label="Posts read" value={stages.read} />
+          <Count label={CHOSEN_STAGE_WORDS.kept} value={stages.kept} />
+          <Count label={CHOSEN_STAGE_WORDS.dropped_jev} value={stages.droppedByJev} />
+        </dl>
+      </Card>
+    );
+  }
   return (
     <Card>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 px-5 py-3.5 sm:grid-cols-5">

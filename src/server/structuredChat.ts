@@ -7,21 +7,35 @@
 // `chat` and `extractJson`, so the module uses nothing else from the gateway at runtime (usage
 // arithmetic comes from usage.ts, the output limit's from outputLimit.ts).
 //
-// Two things make it ask again, and they don't use each other up. An answer the gateway reports as
+// Three things make it ask again, and they don't use each other up. An answer the gateway reports as
 // cut off (`cutOff`; a mock without it means "not cut off") that can't be read as the schema wants
-// is asked for once more with the same request and more room. A complete but wrong one gets the
-// repair rounds.
+// is asked for once more with the same request and more room, unless the caller asks for less
+// itself (`oneTry`), which then gets what came (`text`). A complete but wrong one gets the
+// repair rounds. A request without an answer is sent once more if the caller wants that (`resend`).
 import type { z } from 'zod';
 import { chat, extractJson } from './llm.js';
-import type { ChatOptions, Citation } from './llm.js';
+import type { ChatOptions, ChatResult, Citation, LlmError, Patience } from './llm.js';
 import { moreRoom, tooLong, type CutOff } from './outputLimit.js';
-import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
+import { addUsage, paidUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 
 export type ParseFailure =
-  | { ok: false; kind: 'unparseable'; message: string }
+  // `detail`: the message with what only the model is told (see MalformedReply in llm.ts).
+  | { ok: false; kind: 'unparseable'; message: string; detail?: string }
   | { ok: false; kind: 'schema'; issues: z.ZodError['issues'] };
 
 export type ParseResult<T> = { ok: true; data: T } | ParseFailure;
+
+function extract(text: string, normalize: (value: unknown) => unknown = (value) => value): ParseResult<unknown> {
+  try {
+    return { ok: true, data: normalize(extractJson(text)) };
+  } catch (err) {
+    const { message, detail } = err as Error & { detail?: string };
+    return { ok: false, kind: 'unparseable', message, ...(detail ? { detail } : {}) };
+  }
+}
+
+const validated = <T>(parsed: z.ZodSafeParseResult<T>): ParseResult<T> =>
+  parsed.success ? { ok: true, data: parsed.data } : { ok: false, kind: 'schema', issues: parsed.error.issues };
 
 /** Extract, then normalise, then validate. Pure: never throws for a bad reply. */
 export function parseJsonReply<S extends z.ZodType>(
@@ -29,16 +43,8 @@ export function parseJsonReply<S extends z.ZodType>(
   schema: S,
   normalize?: (value: unknown) => unknown,
 ): ParseResult<z.output<S>> {
-  let value: unknown;
-  try {
-    value = extractJson(text);
-    if (normalize) value = normalize(value);
-  } catch (err) {
-    return { ok: false, kind: 'unparseable', message: (err as Error).message };
-  }
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) return { ok: false, kind: 'schema', issues: parsed.error.issues };
-  return { ok: true, data: parsed.data };
+  const json = extract(text, normalize);
+  return json.ok ? validated(schema.safeParse(json.data)) : json;
 }
 
 /**
@@ -60,7 +66,7 @@ export const repairFor = (user: string) => ({
   rounds: 1,
   prompt: (failure: ParseFailure) =>
     `${user}\n\nYour previous answer was rejected: ${
-      failure.kind === 'schema' ? failure.issues.map((i) => `${i.path.join('.') || 'answer'}: ${i.message}`).join('; ') : failure.message
+      failure.kind === 'schema' ? failure.issues.map((i) => `${i.path.join('.') || 'answer'}: ${i.message}`).join('; ') : failure.detail ?? failure.message
     }\nReturn corrected JSON only.`,
 });
 
@@ -68,12 +74,30 @@ export interface ChatJsonOptions {
   normalize?: (value: unknown) => unknown;
   /** After a parse failure with rounds left, ask again with `prompt(failure)` as the user message. */
   repair?: { rounds: number; prompt: (failure: ParseFailure) => string };
+  /**
+   * Send a request once more that got no answer though it may have been paid: its time limit was
+   * over or the connection broke. Told why, before it is sent. Without this the error is thrown.
+   */
+  resend?: (why: Error) => void;
+  /**
+   * The caller handles a cut-off answer itself (by asking for less): neither this nor the gateway
+   * asks for it again with more room.
+   */
+  oneTry?: boolean;
+  /** Passed to the gateway: waits out an endpoint that gets too many requests. */
+  patience?: Patience;
 }
+
+/** Whether it may help to send the request again. Where no connection opened, the gateway has tried already. */
+const mayAnswerNextTime = (err: unknown): err is LlmError => {
+  const { noAnswer } = (err ?? {}) as Partial<LlmError>;
+  return noAnswer !== undefined && noAnswer !== 'not_connected';
+};
 
 export type ChatJsonResult<T> =
   | ({ ok: true; data: T; model: string; usage: Usage; repaired: boolean } & WebSearchInfo)
   // `cutOff`: the answer stayed cut off, with the limit of the last one.
-  | (ParseFailure & { model: string; usage: Usage; cutOff?: CutOff } & WebSearchInfo);
+  | (ParseFailure & { model: string; usage: Usage; cutOff?: CutOff; text?: string } & WebSearchInfo);
 
 /**
  * Present only when the call used `webSearch`. `searchCount` is summed over all attempts, like
@@ -92,29 +116,39 @@ export interface WebSearchInfo {
 export async function chatJson<S extends z.ZodType>(
   opts: Omit<ChatOptions, 'json'>,
   schema: S,
-  { normalize, repair }: ChatJsonOptions = {},
+  { normalize, repair, resend, oneTry, patience }: ChatJsonOptions = {},
 ): Promise<ChatJsonResult<z.output<S>>> {
   const rounds = repair?.rounds ?? 0;
-  let request: ChatOptions = { ...opts, json: true };
+  let request: ChatOptions = { ...opts, json: true, ...(oneTry ? { oneTry } : {}) };
   let gaveMoreRoom = false;
+  let resent = false;
   let repairs = 0;
   let usage = zeroUsage;
   let searches = 0;
   for (;;) {
-    const res = await chat(request).catch((err: unknown) => {
-      throw withPaidUsage(err, usage);
-    });
+    let res: ChatResult;
+    try {
+      res = await (patience ? chat(request, patience) : chat(request));
+    } catch (err) {
+      if (!resend || resent || !mayAnswerNextTime(err)) throw withPaidUsage(err, usage);
+      resent = true;
+      usage = addUsage(usage, paidUsage(err) ?? zeroUsage);
+      resend(err);
+      continue;
+    }
     usage = addUsage(usage, res.usage);
     searches += res.searchCount ?? 0;
     const search: WebSearchInfo = opts.webSearch
       ? { citations: res.citations ?? [], searchCount: searches }
       : {};
-    const parsed = parseJsonReply(res.text, schema, normalize);
+    const json = extract(res.text, normalize);
+    // A schema may check for long, and lets others in meanwhile (readers/read.ts).
+    const parsed: ParseResult<z.output<S>> = json.ok ? validated(await schema.safeParseAsync(json.data)) : json;
     if (parsed.ok) return { ok: true, data: parsed.data, model: res.model, usage, repaired: repairs > 0, ...search };
     if (res.cutOff) {
-      const maxTokens = moreRoom(res.cutOff.maxTokens);
-      if (gaveMoreRoom || maxTokens === res.cutOff.maxTokens) {
-        return { ok: false, kind: 'unparseable', message: tooLong(res.cutOff), model: res.model, usage, cutOff: res.cutOff, ...search };
+      const maxTokens = moreRoom(res.cutOff.maxTokens, opts.modelMaxOutput);
+      if (oneTry || gaveMoreRoom || maxTokens === res.cutOff.maxTokens) {
+        return { ok: false, kind: 'unparseable', message: tooLong(res.cutOff), model: res.model, usage, cutOff: res.cutOff, text: res.text, ...search };
       }
       gaveMoreRoom = true;
       request = { ...request, maxTokens };

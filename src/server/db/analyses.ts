@@ -6,10 +6,11 @@ import type { Id } from '../../shared/types.js';
 import { parseAnalysisSnapshot, type AnalysisSnapshot } from '../snapshot.js';
 import { getDb, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
+import { madeFromResult } from './madeFrom.js';
 import { madeBy, selectionOfRun } from './runs.js';
 
 /** What an analysis can be. */
-export type AnalysisKind = 'digest';
+export type AnalysisKind = 'digest' | 'question';
 /**
  * `unfinished` while it is made, and for good when its digest was never written; `done` once the
  * digest is stored; `digest_deleted` when the digest was deleted again and only the verdicts are left.
@@ -60,6 +61,7 @@ export function madeFromOfDigest(digestId: Id): MadeFrom | null {
     )
     .get(digestId) as Row | undefined;
   if (!row) return null;
+  const madeFromIt = madeFromResult('digest', digestId);
   return {
     selection: {
       id: row.id as string,
@@ -70,5 +72,6 @@ export function madeFromOfDigest(digestId: Id): MadeFrom | null {
       collectionId: row.collection_id as string,
     },
     snapshot: analysisSnapshot(row.analysis_id as string),
+    ...(madeFromIt.length > 0 ? { madeFromIt } : {}),
   };
 }

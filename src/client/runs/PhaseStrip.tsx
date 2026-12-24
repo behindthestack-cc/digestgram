@@ -16,21 +16,47 @@ const PHASES: { id: RunPhase; label: string }[] = [
 ];
 
 // With a walk topic of its own, the criteria are asked after the walk, which is Jev's step too.
-const indexOfPhase = (phase: unknown) => PHASES.findIndex((p) => p.id === (phase === 'select' ? 'jev' : phase));
+// The readers have the place the filter model had.
+const SLOTS: Partial<Record<string, RunPhase>> = { select: 'jev', read: 'llm_filter' };
+const indexOfPhase = (phase: unknown) => PHASES.findIndex((p) => p.id === (SLOTS[phase as string] ?? phase));
 
-export function PhaseStrip({ status, phase, events }: { status: RunSummary['status']; phase: RunPhase; events: RunEvent[] }) {
+/** A run of before the readers, which shows its steps as it did: it ran the filter model, or wrote without one. */
+function hadFilterStep(events: RunEvent[]) {
+  const began = (...phases: string[]) => events.some((e) => e.type === 'phase' && phases.includes(e.data?.phase as string));
+  return began('llm_filter') || (began('write') && !began('read'));
+}
+
+export function PhaseStrip({
+  status,
+  phase,
+  events,
+  digest = true,
+  selected = false,
+}: {
+  status: RunSummary['status'];
+  phase: RunPhase;
+  events: RunEvent[];
+  /** False for a run that writes no digest: its steps end with Jev's. */
+  digest?: boolean;
+  /** The selection is finished, so that a run without a digest got through all its steps, however it ended. */
+  selected?: boolean;
+}) {
   const skipped = events.some((e) => e.type === 'phase' && e.data?.phase === 'proofread' && e.data?.skipped === true);
   const ended = status === 'failed' || status === 'cancelled';
+  const readStep = hadFilterStep(events) ? 'Filter' : 'Read';
+  const phases = digest ? PHASES : PHASES.slice(0, indexOfPhase('jev') + 1);
   // A run that ended early says in its log how far it got; its own phase then only says that it ended.
-  const at = ended
+  const at = !digest && selected
+    ? phases.length
+    : ended
     ? Math.max(-1, ...events.filter((e) => e.type === 'phase').map((e) => indexOfPhase(e.data?.phase)))
     : status === 'done'
-      ? PHASES.length
+      ? phases.length
       : indexOfPhase(phase);
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-2 px-5 py-4">
-        {PHASES.map((p, i) => {
+        {phases.map((p, i) => {
           const state = i < at ? 'done' : i === at ? (ended ? 'stopped' : 'active') : 'todo';
           return (
             <React.Fragment key={p.id}>
@@ -45,11 +71,11 @@ export function PhaseStrip({ status, phase, events }: { status: RunSummary['stat
                 )}
               >
                 {state === 'active' ? <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-accent" /> : null}
-                {p.label}
+                {p.id === 'llm_filter' ? readStep : p.label}
                 {state === 'stopped' ? ' (stopped here)' : ''}
                 {p.id === 'proofread' && skipped ? ' (skipped)' : ''}
               </span>
-              {i < PHASES.length - 1 ? <ArrowRight className="h-3.5 w-3.5 text-rule" /> : null}
+              {i < phases.length - 1 ? <ArrowRight className="h-3.5 w-3.5 text-rule" /> : null}
             </React.Fragment>
           );
         })}

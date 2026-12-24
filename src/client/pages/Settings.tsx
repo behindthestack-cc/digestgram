@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../App';
-import { Button, Callout, Card, CardHeader, Field, SectionTitle, Select, Spinner } from '../ui';
-import { GLOBAL_EFFORT_OPTIONS, GLOBAL_INFO } from '../settingsCopy';
+import { Button, Callout, Card, CardHeader, Field, SectionTitle, Select, Spinner, formatNumber } from '../ui';
+import { Thresholds } from '../settings/Thresholds';
+import { GLOBAL_EFFORT_OPTIONS, GLOBAL_INFO, WRITER_EFFORT_HINT } from '../settingsCopy';
+import { DIGEST_LENGTHS } from '../../shared/digestLength';
 import type { EffortChoice, GlobalSettings } from '../../shared/types';
 
-type Field_ = 'reasoningEffort' | 'plannerReasoningEffort';
+type Field_ = 'reasoningEffort' | 'plannerReasoningEffort' | 'readerReasoningEffort' | 'reconcilerReasoningEffort';
 
 export function SettingsPage() {
   const { status, refresh } = useApp();
@@ -22,7 +24,7 @@ export function SettingsPage() {
   }, []);
 
   const save = useCallback(
-    async (patch: { reasoningEffort?: EffortChoice | null; plannerReasoningEffort?: EffortChoice | null }, field: Field_ | 'reset') => {
+    async (patch: Partial<Record<Field_, EffortChoice | null>>, field: Field_ | 'reset') => {
       setBusy(field);
       setError(null);
       try {
@@ -41,7 +43,7 @@ export function SettingsPage() {
   if (error && !settings) return <Callout tone="bad">{error}</Callout>;
   if (!settings) return <Spinner />;
 
-  const fromApp = settings.source.reasoningEffort === 'app' || settings.source.plannerReasoningEffort === 'app';
+  const fromApp = Object.values(settings.source).includes('app');
 
   const hint = (field: Field_) =>
     settings.source[field] === 'app'
@@ -72,14 +74,14 @@ export function SettingsPage() {
               icon={<RotateCcw className="h-3.5 w-3.5" />}
               disabled={!fromApp || busy !== null}
               loading={busy === 'reset'}
-              onClick={() => void save({ reasoningEffort: null, plannerReasoningEffort: null }, 'reset')}
+              onClick={() => void save({ reasoningEffort: null, plannerReasoningEffort: null, readerReasoningEffort: null, reconcilerReasoningEffort: null }, 'reset')}
             >
               Back to config.yaml
             </Button>
           }
         />
-        <div className="grid gap-5 p-5 sm:grid-cols-2">
-          <Field label="Default effort" info={GLOBAL_INFO.reasoningEffort} hint={hint('reasoningEffort')}>
+        <div className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4">
+          <Field label="Default effort" info={GLOBAL_INFO.reasoningEffort} hint={<>{hint('reasoningEffort')} {WRITER_EFFORT_HINT}</>}>
             <Select
               value={settings.reasoningEffort}
               disabled={busy !== null}
@@ -105,10 +107,37 @@ export function SettingsPage() {
               ))}
             </Select>
           </Field>
+          <Field label="Reader effort" info={GLOBAL_INFO.readerReasoningEffort} hint={hint('readerReasoningEffort')}>
+            <Select
+              value={settings.readerReasoningEffort}
+              disabled={busy !== null}
+              onChange={(e) => void save({ readerReasoningEffort: e.target.value as EffortChoice }, 'readerReasoningEffort')}
+            >
+              {GLOBAL_EFFORT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label} — {o.note}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Reconciler effort" info={GLOBAL_INFO.reconcilerReasoningEffort} hint={hint('reconcilerReasoningEffort')}>
+            <Select
+              value={settings.reconcilerReasoningEffort}
+              disabled={busy !== null}
+              onChange={(e) => void save({ reconcilerReasoningEffort: e.target.value as EffortChoice }, 'reconcilerReasoningEffort')}
+            >
+              {GLOBAL_EFFORT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label} — {o.note}
+                </option>
+              ))}
+            </Select>
+          </Field>
         </div>
         <p className="border-t border-rule px-5 py-3 text-[12.5px] leading-relaxed text-muted">
           A project can still pick its own effort under <strong>Walk settings → Model effort</strong>; it overrides the
-          default effort for that project’s filter and writer.
+          default effort of the writer and the proofreader. The readers and the reconciler of your questions have the
+          effort set here.
         </p>
       </Card>
 
@@ -131,10 +160,6 @@ export function SettingsPage() {
               <dl className="space-y-1.5 text-[13px]">
                 <Row k="min kept posts" v={status.config.crawl.expandMinKeptPosts} />
                 <Row k="min channel score" v={status.config.crawl.expandMinChannelScore} />
-                <Row k="walk: Jev relevance ≥" v={status.config.jev.relevanceThreshold} />
-                <Row k="walk: Jev signal ≥" v={status.config.jev.minSignal} />
-                <Row k="selection: relevance ≥" v={status.config.selection.relevanceThreshold} />
-                <Row k="selection: signal ≥" v={status.config.selection.minSignal} />
                 <Row k="near-dup ≥" v={status.config.prefilter.nearDuplicateThreshold} />
               </dl>
             </div>
@@ -142,18 +167,21 @@ export function SettingsPage() {
               <SectionTitle>Models</SectionTitle>
               <dl className="space-y-1.5 text-[13px]">
                 <Row k="planner" v={status.config.llm.plannerModel} mono />
-                <Row k="filter" v={status.config.llm.filterModel} mono />
+                <Row k="proofreading" v={status.config.llm.proofreadModel || status.config.llm.filterModel} mono />
                 <Row k="writer" v={status.config.llm.writerModel} mono />
+                <Row k="reader" v={status.config.llm.readerModel || status.config.llm.filterModel} mono />
+                <Row k="reconciler" v={status.config.llm.reconcilerModel || status.config.llm.writerModel} mono />
                 <Row k="writer max tokens" v={status.config.llm.writerMaxTokens} />
                 <Row k="jev" v={status.config.jev.model} mono />
-                <Row k="filter stage" v={status.config.llm.filterStage} />
               </dl>
+              <p className="mt-2 text-[12px] text-muted">
+                A digest’s length goes with <code>llm.writerMaxInputChars</code> and writer max tokens: they are those of a medium digest. A short
+                one reads half as much. A long one reads twice as much and may write {formatNumber(DIGEST_LENGTHS.long.room!)} tokens, or writer max
+                tokens where that is more, because with less it is cut off.
+              </p>
             </div>
           </div>
-          <p className="border-t border-rule px-5 py-3 text-[12.5px] leading-relaxed text-muted">
-            The walk’s values decide which channels are walked further. The selection’s values decide which posts reach the
-            digest. A filter can miss relevant posts, up to half of them when the topic is narrow; lower values keep more.
-          </p>
+          <Thresholds walk={status.config.jev} selection={status.config.selection} />
         </Card>
       ) : null}
     </div>
@@ -164,7 +192,7 @@ function Row({ k, v, mono }: { k: string; v: React.ReactNode; mono?: boolean }) 
   return (
     <div className="flex items-baseline justify-between gap-3">
       <dt className="text-muted">{k}</dt>
-      <dd className={mono ? 'font-mono text-[12px] text-ink' : 'font-medium text-ink tabular-nums'}>{v}</dd>
+      <dd className={mono ? 'min-w-0 text-right font-mono text-[12px] text-ink [overflow-wrap:anywhere]' : 'font-medium text-ink tabular-nums'}>{v}</dd>
     </div>
   );
 }

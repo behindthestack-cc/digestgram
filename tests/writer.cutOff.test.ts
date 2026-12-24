@@ -164,15 +164,20 @@ describe('the other calls with the writer’s limit', () => {
 });
 
 describe('a call without a limit of its own', () => {
-  it('says in the filter batch’s warning that the answer was too long', async () => {
-    const { filterWithLlm } = await import('../src/server/pipeline/llmFilter.js');
+  it('says in the warning about a digest reader’s part that the answer was too long', async () => {
+    const { readParts } = await import('../src/server/readers/read.js');
+    const { DIGEST_INSTRUCTIONS, digestTask } = await import('../src/server/pipeline/digestTask.js');
     answers(reply('{"items":[', 'length', 9000));
-    const errors: string[] = [];
-    const posts = [{ key: 'a:1', channel: 'Alpha', text: 'A post about markets.', views: 1 }];
-    await filterWithLlm(posts as never, { topicStatement: 'Markets', coverage: [], filterRules: [] } as never, {
-      onBatchError: ({ error }) => errors.push(error),
+    const task = digestTask({
+      model: 'test/reader', temperature: 0.1, reasoningEffort: null, instructions: DIGEST_INSTRUCTIONS, topicStatement: 'Markets', coverage: [], filterRules: [],
     });
-    expect(limits()).toEqual([undefined, 32000]);
-    expect(errors).toEqual(['The answer was longer than the limit of 32,000 tokens (thinking included).']);
+    const errors: (string | null)[] = [];
+    await readParts([[{ postId: 1, channelTgId: '1', msgId: 1, channel: 'Alpha', date: 1_700_000_000, text: 'A post about markets.' }]], task, 1, {
+      cancelled: () => false, charge: () => {}, sentAgain: () => {}, done: (result) => errors.push(result.error),
+    });
+    expect({ limits: limits(), errors }).toEqual({
+      limits: [16_000, 32_000],
+      errors: ['The answer was longer than the limit of 32,000 tokens (thinking included).'],
+    });
   });
 });

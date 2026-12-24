@@ -1,0 +1,38 @@
+{
+  "GET /api/projects/prj_mxbjwu80kr24ozmk/collections": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "collections": [
+        {"id":"col_mxbm20006e9sq7wb","name":null,"status":"incomplete","createdAt":"2026-12-06T09:00:00.000Z","runId":"run_mxbm20002ljlvncn","posts":0,"channelCount":0,"window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1795942800}},"selections":[{"id":"sel_mxbm2000qzrhuibl","name":null,"status":"incomplete","brokeOff":true,"createdAt":"2026-12-06T09:00:00.000Z","runId":"run_mxbm20002ljlvncn","stages":{"read":0,"droppedByPrefilter":0,"withoutAnswer":0,"droppedByJev":0,"kept":0},"costUsd":0,"digests":[]}]}
+      ],
+      "digestsWithoutSelection": []
+    }
+  },
+  "GET /api/projects/prj_mxbjwu80kr24ozmk/deletion": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "list": {
+        "kind": "project",
+        "id": "prj_mxbjwu80kr24ozmk",
+        "name": "No such seeds",
+        "collections": 1,
+        "selections": [{"id":"sel_mxbm2000qzrhuibl","name":null,"runId":"run_mxbm20002ljlvncn","createdAt":"2026-12-06T09:00:00.000Z"}],
+        "digests": [],
+        "otherSelections": 0,
+        "posts": 0,
+        "runs": [{"id":"run_mxbm20002ljlvncn","kind":"walk","createdAt":"2026-12-06T09:00:00.000Z"}]
+      },
+      "token": "7a8364457b0888a6529f440652b8ea37feea92affc6c7bf6ef1b9312916ea479",
+      "inUse": null
+    }
+  },
+  "GET /api/projects/prj_mxbjwu80kr24ozmk/walk-topic-cost": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "cost": null
+    }
+  }
+}

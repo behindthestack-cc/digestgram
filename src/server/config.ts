@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import { z } from 'zod';
 import type { PublicConfig } from '../shared/types.js';
+import { selectionThreshold } from '../shared/selectionThresholds.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const projectRoot = path.resolve(here, '..', '..');
@@ -105,8 +106,8 @@ const schema = z.object({
     })
     .prefault({}),
   /**
-   * The thresholds of a selection, which decide what reaches a digest. Each one that is left out
-   * takes the walk's value (`jev`), which decides where the walk goes.
+   * The thresholds of a selection, which decide what reaches a digest. What a left-out one takes is
+   * said by `selectionThreshold`.
    */
   selection: z.preprocess((v) => v ?? {}, z.object({ relevanceThreshold: optNum, minSignal: optNum })),
   llm: z
@@ -115,14 +116,17 @@ const schema = z.object({
       apiKey: optString,
       plannerModel: z.string().default('minimax/minimax-m4'),
       filterModel: z.string().default('minimax/minimax-m3.1-flash'),
+      /** The model that reads the posts for a question or a digest; empty means the filter model. */
+      readerModel: z.string().default(''),
+      /** The model that writes a question's answer from its findings; empty means the writer model. */
+      reconcilerModel: z.string().default(''),
       writerModel: z.string().default('minimax/minimax-m4'),
       temperature: num(0.2),
       maxConcurrency: num(4),
       requestTimeoutMs: num(180000),
-      /** auto = skip the cheap filter LLM when the surviving corpus is small. */
-      filterStage: z.enum(['auto', 'always', 'never']).default('auto'),
-      autoSkipFilterMaxChars: num(12000),
-      filterBatchPosts: num(20),
+      // Without effect since 0.6.0: accepted, whatever they hold (see IGNORED). The status API still names them.
+      filterStage: z.any().default('auto'),
+      autoSkipFilterMaxChars: z.any().default(12000),
       writerMaxInputChars: num(60000),
       /** Output budget for the writer model (a long digest needs room). */
       writerMaxTokens: num(16000),
@@ -138,6 +142,10 @@ const schema = z.object({
        * they think harder than the rest by default.
        */
       plannerReasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).nullable().default('high'),
+      /** Effort of every reader, of a question and of a digest; see appSettings.ts for why it is its own. */
+      readerReasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).nullable().default('low'),
+      /** Effort of the reconciler of a question, apart from the writer's and a project's: with more, the thinking fills the room. */
+      reconcilerReasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).nullable().default('low'),
       /** Run the cheap proofreading pass over the digest after the writer. */
       proofread: z.coerce.boolean().default(true),
       /** Model of the proofreading pass; empty means the filter model. */
@@ -146,26 +154,48 @@ const schema = z.object({
       plannerWebSearch: z.coerce.boolean().default(true),
     })
     .prefault({}),
+  analysis: z
+    .object({
+      /** The characters of the posts of one reader's request. */
+      partChars: z.coerce.number().int('analysis.partChars is a whole number').min(1, 'analysis.partChars is at least 1').default(12000),
+    })
+    .prefault({}),
   digest: z
     .object({
       language: z.string().default('auto'),
-      maxItemsForWriter: num(60),
-      /** Characters of each post handed to the writer; the filter's gist carries the rest. */
-      writerPostChars: num(420),
+      maxItemsForWriter: z.any().default(60),
+      writerPostChars: z.any().default(420),
       sections: z.array(z.string()).default([]),
     })
     .prefault({}),
-}).transform((cfg) => ({
-  ...cfg,
-  selection: {
-    relevanceThreshold: cfg.selection.relevanceThreshold ?? cfg.jev.relevanceThreshold,
-    minSignal: cfg.selection.minSignal ?? cfg.jev.minSignal,
-  },
-}));
+}).transform((cfg) => {
+  const of = (key: 'relevanceThreshold' | 'minSignal') =>
+    selectionThreshold(key, { selection: cfg.selection[key], walk: cfg.jev[key], model: cfg.jev.model });
+  const relevance = of('relevanceThreshold');
+  const signal = of('minSignal');
+  return {
+    ...cfg,
+    selection: { relevanceThreshold: relevance.value, minSignal: signal.value },
+    selectionFrom: { relevanceThreshold: relevance.from, minSignal: signal.from },
+  };
+});
 
 export type AppConfig = z.infer<typeof schema>;
 
+/** Settings of a config.yaml that have no effect since 0.6.0: every selected post is read, and none is cut. */
+const IGNORED = ['llm.filterStage', 'llm.autoSkipFilterMaxChars', 'llm.filterBatchPosts', 'digest.maxItemsForWriter', 'digest.writerPostChars'];
+
 let cached: AppConfig | null = null;
+let ignored: string[] = [];
+
+/** Those of them that the loaded config.yaml names. */
+export const ignoredSettings = (): string[] => ignored;
+
+/** What the server says about them when it starts; null when there is nothing to say. */
+export const ignoredSettingsLine = (named: string[]): string | null =>
+  named.length === 0
+    ? null
+    : `These settings of config.yaml have no effect any more and are ignored: ${named.join(', ')}. Every selected post is read now, and llm.writerMaxInputChars is the writer’s budget.`;
 
 export function configPath(): string {
   return process.env.CONFIG_PATH
@@ -183,6 +213,12 @@ export function loadConfig(): AppConfig {
   } else {
     console.warn(`[config] ${file} not found — using defaults`);
   }
+  const names = (path: string): boolean => {
+    const [section, key] = path.split('.') as [string, string];
+    const of = (raw as Record<string, unknown>)[section];
+    return typeof of === 'object' && of !== null && Object.hasOwn(of, key);
+  };
+  ignored = IGNORED.filter(names);
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n  ');
@@ -230,10 +266,14 @@ export function publicConfig(cfg: AppConfig = getConfig()): PublicConfig {
     selection: {
       relevanceThreshold: cfg.selection.relevanceThreshold,
       minSignal: cfg.selection.minSignal,
+      from: cfg.selectionFrom,
     },
     llm: {
       plannerModel: cfg.llm.plannerModel,
       filterModel: cfg.llm.filterModel,
+      proofreadModel: cfg.llm.proofreadModel,
+      readerModel: cfg.llm.readerModel,
+      reconcilerModel: cfg.llm.reconcilerModel,
       writerModel: cfg.llm.writerModel,
       writerMaxTokens: cfg.llm.writerMaxTokens,
       filterStage: cfg.llm.filterStage,
@@ -241,6 +281,8 @@ export function publicConfig(cfg: AppConfig = getConfig()): PublicConfig {
       temperature: cfg.llm.temperature,
       reasoningEffort: cfg.llm.reasoningEffort,
       plannerReasoningEffort: cfg.llm.plannerReasoningEffort,
+      readerReasoningEffort: cfg.llm.readerReasoningEffort,
+      reconcilerReasoningEffort: cfg.llm.reconcilerReasoningEffort,
     },
     digest: {
       language: cfg.digest.language,

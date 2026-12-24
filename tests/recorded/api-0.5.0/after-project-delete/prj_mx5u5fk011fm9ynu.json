@@ -1,0 +1,88 @@
+{
+  "GET /api/projects": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "projects": []
+    }
+  },
+  "GET /api/projects/prj_mx5u5fk011fm9ynu": {
+    "status": 404,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "Project not found."
+    }
+  },
+  "GET /api/runs": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "runs": []
+    }
+  },
+  "GET /api/digests": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "digests": []
+    }
+  },
+  "GET /api/runs/run_mxlm4yo0fv9drsh6": {
+    "status": 404,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "Run not found."
+    }
+  },
+  "GET /api/runs/run_mxlm4yo0fv9drsh6/channels": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "channels": [],
+      "edges": []
+    }
+  },
+  "GET /api/runs/run_mxlm4yo0fv9drsh6/posts?limit=1": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": []
+    }
+  },
+  "GET /api/runs/run_mxfwdk00c5lbdxsh": {
+    "sameAs": "GET /api/runs/run_mxlm4yo0fv9drsh6"
+  },
+  "GET /api/runs/run_mxfwdk00c5lbdxsh/channels": {
+    "sameAs": "GET /api/runs/run_mxlm4yo0fv9drsh6/channels"
+  },
+  "GET /api/runs/run_mxfwdk00c5lbdxsh/posts?limit=1": {
+    "sameAs": "GET /api/runs/run_mxlm4yo0fv9drsh6/posts?limit=1"
+  },
+  "GET /api/runs/run_mxd1huo0g8z6ym4v": {
+    "sameAs": "GET /api/runs/run_mxlm4yo0fv9drsh6"
+  },
+  "GET /api/runs/run_mxd1huo0g8z6ym4v/channels": {
+    "sameAs": "GET /api/runs/run_mxlm4yo0fv9drsh6/channels"
+  },
+  "GET /api/runs/run_mxd1huo0g8z6ym4v/posts?limit=1": {
+    "sameAs": "GET /api/runs/run_mxlm4yo0fv9drsh6/posts?limit=1"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu": {
+    "sameAs": "GET /api/runs/run_mxlm4yo0fv9drsh6"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/channels": {
+    "sameAs": "GET /api/runs/run_mxlm4yo0fv9drsh6/channels"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=1": {
+    "sameAs": "GET /api/runs/run_mxlm4yo0fv9drsh6/posts?limit=1"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k": {
+    "sameAs": "GET /api/runs/run_mxlm4yo0fv9drsh6"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/channels": {
+    "sameAs": "GET /api/runs/run_mxlm4yo0fv9drsh6/channels"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=1": {
+    "sameAs": "GET /api/runs/run_mxlm4yo0fv9drsh6/posts?limit=1"
+  }
+}

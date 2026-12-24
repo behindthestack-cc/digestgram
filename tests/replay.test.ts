@@ -12,11 +12,11 @@ vi.hoisted(() => {
 import { channel, patchedConfig, setWorld, tmp, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
 
 /**
- * Replay: replayWriterInput rebuilds a stored run's writer input. Runs are stored by the
- * bubble fixture; the committed digest-corpus goldens are read, never written.
+ * Replay: replayWriterInput rebuilds a stored run's writer input. Runs are stored by the bubble
+ * fixture and the writer call the run made is the expected one. The recorded answers of 0.3.1 and
+ * 0.5.0 (recorded*.test.ts) hold the replay of a digest written before the readers.
  */
 
-const GOLDEN_DIR = path.join(process.cwd(), 'tests', 'golden', 'digest-corpus');
 const PIN_JEV: [string, string] = ['maxConcurrency: 4', 'maxConcurrency: 1'];
 
 // Same sentences, marks and views as the corpus world of the golden test (eight posts).
@@ -107,28 +107,41 @@ describe('replayWriterInput', () => {
   async function writerCallOf(input: Parameters<typeof writeDigest>[0]) {
     chatMock.mockClear();
     await writeDigest(input);
-    const [opts] = chatMock.mock.calls[0] as [Record<string, any>];
+    const [opts] = chatMock.mock.calls[0] as unknown as [Record<string, any>];
     const { model, system, user, ...options } = opts;
     return JSON.parse(
       JSON.stringify(normalise({ model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], options })),
     );
   }
 
-  function goldenWriterCall(name: string) {
-    const golden = JSON.parse(fs.readFileSync(path.join(GOLDEN_DIR, `${name}.json`), 'utf8'));
-    return golden.chatCalls.filter((c: { model: string }) => c.model === 'test/writer')[0];
-  }
+  const writerCalls = () =>
+    chatMock.mock.calls
+      .map(([opts]) => opts as Record<string, any>)
+      .filter((o) => o.model === 'test/writer')
+      .map(({ system, user, model, ...options }) => JSON.parse(JSON.stringify(normalise({ model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], options }))));
 
-  const equalsGolden: [string, [string, string][]][] = [
-    ['budget-tripped', [['writerMaxInputChars: 60000', 'writerMaxInputChars: 573']]],
-    ['stage-never', [['filterStage: always', 'filterStage: never']]],
-    ['auto-skip', [['filterStage: always', 'filterStage: auto'], ['autoSkipFilterMaxChars: 12000', 'autoSkipFilterMaxChars: 100000']]],
+  const budgets: [string, [string, string][], string][] = [
+    ['all-in-full', [], 'Posts (8):'],
+    ['full-and-gists', [['writerMaxInputChars: 60000', 'writerMaxInputChars: 1400']], 'Further posts, as gists'],
   ];
-  for (const [name, config] of equalsGolden) {
+  it('rebuilds a digest from before the readers with the caps of the config, also when they are quoted there', { timeout: 30_000 }, async () => {
+    const { runId } = await storeRun('quoted-cap', [['\ndigest:\n', '\ndigest:\n  maxItemsForWriter: "3"\n  writerPostChars: "40"\n']]);
+    // Without an analysis of its own the run is one of an older release.
+    pipeline.db.getDb().prepare('UPDATE runs SET analysis_id = NULL WHERE id = ?').run(runId);
+    const { input } = await replayWriterInput(runId);
+    expect(input.posts).toHaveLength(3);
+    expect(Math.max(...input.posts.map((p) => p.text.length))).toBeLessThanOrEqual(40);
+  });
+
+  for (const [name, config, holds] of budgets) {
     it(`replays the writer call of the ${name} run`, { timeout: 30_000 }, async () => {
+      chatMock.mockClear();
       const { runId } = await storeRun(name, config);
-      const { input } = await replayWriterInput(runId);
-      expect(await writerCallOf(input)).toEqual(goldenWriterCall(name));
+      const [sent] = writerCalls();
+      expect(sent!.messages[1].content).toContain(holds);
+      const { input, provenance } = await replayWriterInput(runId);
+      expect(await writerCallOf(input)).toEqual(sent);
+      expect(provenance).toContainEqual(expect.objectContaining({ field: 'writerMaxInputChars', source: "the digest's snapshot" }));
     });
   }
 
@@ -221,19 +234,6 @@ describe('replayWriterInput', () => {
     } finally {
       writeGlobalSettings({ reasoningEffort: null });
     }
-  });
-
-  it('replays every stored filter verdict, including the ones that drop a post', { timeout: 30_000 }, async () => {
-    const { runId } = await storeRun('verdicts', []);
-    const { replayFilterPort } = await import('../src/server/pipeline/replay.js');
-    const survivors = pipeline.db.listPosts(pipeline.db.selectionOfRun(runId), { stage: 'jev', limit: 5000 });
-    const inputs = survivors.map((p) => ({ key: `${p.channelTgId}:${p.msgId}`, channel: 'c', text: p.text, views: p.views, signal: 0, relevance: 0 }));
-    const { verdicts, calls } = await replayFilterPort(pipeline.db.selectionOfRun(runId), pipeline.db.analysisOfRun(runId))(inputs, { onBatch() {}, onBatchError() {} });
-    const all = [...verdicts.values()];
-    expect(calls).toBe(0);
-    expect(all.some((v) => v.keep === false)).toBe(true);
-    expect(all.some((v) => v.keep === true)).toBe(true);
-    expect(verdicts.size).toBe(survivors.length);
   });
 
   it('throws for a missing run', async () => {

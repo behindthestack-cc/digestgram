@@ -7,11 +7,11 @@ vi.hoisted(() => {
 });
 
 import { defaultWorld, loadPipeline, setWorld, type Pipeline } from './fixtures/bubble.js';
-import { recorded, runScenario, runningRunId, STAGE_NEVER } from './helpers/runLedgerOracle.js';
+import { recorded, runScenario, runningRunId } from './helpers/runLedgerOracle.js';
 
 /**
  * The run-ledger golden oracle (spec #14): the run row as written phase by phase, the final
- * row and the event stream, including cancel requests and a failure after the filter stage.
+ * row and the event stream, including cancel requests and a failure after the readers.
  * The renderer failure lives in run.ledger.render.golden.test.ts (its mock is per file).
  */
 
@@ -75,7 +75,6 @@ describe('run ledger golden oracle', () => {
     });
 
   scenario('fixture-run', []);
-  scenario('stage-never', [STAGE_NEVER]);
 
   scenario('cancel-during-read', [], async () => {
     trigger((await tg()).fetchPosts, (ch) => (ch as { username: string }).username === 'beta', cancelIt);
@@ -115,8 +114,8 @@ describe('run ledger golden oracle', () => {
     restores.push(() => similar.mockImplementation(original as never));
   });
 
-  // A cancel request recorded inside the first filter-model chat call, after the walk: ignored.
-  scenario('cancel-during-filter', [], async () => {
+  // A cancel request recorded inside the first reader's request: the digest stops before the writer (#114).
+  scenario('cancel-during-readers', [], async () => {
     trigger(vi.mocked(pipeline.llm.chat), (opts) => (opts as { model: string }).model === 'test/filter', cancelIt);
   });
 });

@@ -11,6 +11,8 @@ A run used to own everything it produced: channels, posts, one prefilter and Jev
 - The channel score and the gate result belong to the collection: they say why the walk went where it went. They aren't recomputed for another selection.
 - The filter model's verdicts belong to the analysis and not to the selection, because they serve the digest only.
 - A collection from a failed or cancelled walk is kept and marked incomplete.
+- An analysis with parts that weren't read isn't finished yet, so reading them completes the same analysis and writes its answer anew. A finished one is never read again.
 - The database module offers no function that changes a finished collection or selection. Deleting is allowed.
 - Databases from before this are converted once, at the first start. What a run never recorded is marked in its snapshot as reconstructed or unknown, and never shown as if it had been recorded.
 - ADR 0002 still decides which stage sees which part of the brief. The topic and coverage that Jev sees come from the walk topic during the walk and from the selection criteria in a selection; only the criteria have filter rules. As long as both give the same question, Jev is asked once and there is one selection.
+- One mark may change on a finished analysis: a finding that the user excludes by hand, or takes back. It is kept beside the finding with its time and reason. The findings, their quotes and checks and the written answer stay as they were; the mark only changes what is counted and sent from then on. Writing the answer again makes a new analysis that takes the findings over, so that the earlier answer is still the one that was cited.

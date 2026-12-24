@@ -1,0 +1,283 @@
+{
+  "GET /api/projects": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "projects": [
+        {"id":"prj_mx5u5fk011fm9ynu","name":"Rock pools","brief":{"description":"Rock pools: invented","answers":[],"keywords":["tide"],"topicStatement":"Life in rock pools at low tide","coverage":["Tides","Shore animals"],"sections":["What happened","Signals","Notable"],"filterRules":["Drop posts that sell something"],"sourceNote":"Hobby observers."},"seeds":[{"tgId":"-1008000001","username":"pool_watch","title":"pool watch","participants":411}],"settings":{"depth":2,"lookbackHours":168,"postsPerChannel":100,"maxChannelsTotal":40,"maxSimilarPerChannel":10,"language":"en"},"createdAt":"2026-12-02T08:00:00.000Z","updatedAt":"2026-12-02T08:00:00.000Z","runCount":4,"digestCount":0}
+      ]
+    }
+  },
+  "GET /api/projects/prj_mx5walc09lmzpitg": {
+    "status": 404,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "Project not found."
+    }
+  },
+  "GET /api/runs": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "runs": [
+        {"id":"run_mxlm4yo0fv9drsh6","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":26,"postsAfterLlm":20,"postsInDigest":20},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":4,"chatInputTokens":2800,"chatOutputTokens":360,"chatCostUsd":0.0008,"totalUsd":0.0008},"depthReached":2,"startedAt":"2026-12-13T09:00:00.000Z","finishedAt":"2026-12-13T09:00:15.000Z","durationMs":15000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"},"error":null,"digestId":"dig_mxlm5a8otj0pi3t4","createdAt":"2026-12-13T09:00:00.000Z","kind":"walk","collectionId":"col_mxlm4yo095ou9vr8","selectionId":"sel_mxlm4yo0oj9mycqq","analysisId":"ana_mxlm575kbbos694t","deleted":["digest"]},
+        {"id":"run_mxk8u9s0z91iba2j","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"cancelled","phase":"cancelled","stats":{"funnel":{"channelsDiscovered":3,"channelsFetched":3,"channelsExpanded":1,"channelsGatedOut":2,"postsFetched":29,"postsAfterPrefilter":20,"postsAfterJev":13,"postsAfterLlm":10,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":1,"chatInputTokens":700,"chatOutputTokens":90,"chatCostUsd":0.0002,"totalUsd":0.0002},"depthReached":1,"startedAt":"2026-12-12T10:00:00.000Z","finishedAt":"2026-12-12T10:00:02.000Z","durationMs":2000,"llmFilterUsed":true,"models":{"planner":"","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"appVersion":"0.5.0"},"error":null,"digestId":null,"createdAt":"2026-12-12T10:00:00.000Z","kind":"digest","collectionId":"col_mx8r6ao0d18ejpp2","selectionId":"sel_mxk6p400dpe53n2c","analysisId":"ana_mxk8ubbkwxxlkz4b","deleted":[]},
+        {"id":"run_mxk6p400svjy5hut","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":29,"postsAfterPrefilter":20,"postsAfterJev":13,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":2,"jevInputTokens":1400,"jevCostUsd":0.0004,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0.0004},"depthReached":0,"startedAt":"2026-12-12T09:00:00.000Z","finishedAt":"2026-12-12T09:00:04.000Z","durationMs":4000,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0","estimate":{"posts":10,"requests":2,"reused":10,"costUsd":0.00013322083333333333}},"error":null,"digestId":null,"createdAt":"2026-12-12T09:00:00.000Z","kind":"selection","collectionId":"col_mx8r6ao0d18ejpp2","selectionId":"sel_mxk6p400dpe53n2c","analysisId":null,"deleted":[]},
+        {"id":"run_mxixoqo0rz6gx15d","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":14,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"2026-12-11T12:00:00.000Z","finishedAt":"2026-12-11T12:00:00.000Z","durationMs":0,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0"},"error":null,"digestId":null,"createdAt":"2026-12-11T12:00:00.000Z","kind":"selection","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mxixoqo0k499viih","analysisId":null,"deleted":[]},
+        {"id":"run_mxivjkw02uj924ue","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":16,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"2026-12-11T11:00:00.000Z","finishedAt":"2026-12-11T11:00:00.000Z","durationMs":0,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0"},"error":null,"digestId":null,"createdAt":"2026-12-11T11:00:00.000Z","kind":"selection","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":null,"analysisId":null,"deleted":["selection"]},
+        {"id":"run_mxitef40e4m7n3ct","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":17,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"2026-12-11T10:00:00.000Z","finishedAt":"2026-12-11T10:00:00.000Z","durationMs":0,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0"},"error":null,"digestId":null,"createdAt":"2026-12-11T10:00:00.000Z","kind":"selection","collectionId":null,"selectionId":null,"analysisId":null,"deleted":["collection","selection"]},
+        {"id":"run_mxir99c030hjedcd","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":15,"postsAfterLlm":12,"postsInDigest":12},"cost":{"jevCalls":4,"jevInputTokens":2800,"jevCostUsd":0.0008,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.0014000000000000002},"depthReached":2,"startedAt":"2026-12-11T09:00:00.000Z","finishedAt":"2026-12-11T09:00:21.000Z","durationMs":21000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"},"error":null,"digestId":"dig_mxir9pjc6ky4dvnw","createdAt":"2026-12-11T09:00:00.000Z","kind":"walk","collectionId":null,"selectionId":null,"analysisId":null,"deleted":["collection","selection","digest"]},
+        {"id":"run_mxg0nvk0fu8vbur7","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"failed","phase":"failed","stats":{"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":22,"postsAfterJev":13,"postsAfterLlm":10,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":1,"chatInputTokens":700,"chatOutputTokens":90,"chatCostUsd":0.0002,"totalUsd":0.0002},"depthReached":2,"startedAt":"2026-12-09T11:00:00.000Z","finishedAt":"2026-12-09T11:00:04.000Z","durationMs":4000,"llmFilterUsed":true,"models":{"planner":"","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"appVersion":"0.5.0"},"error":"The writer model is down.","digestId":null,"createdAt":"2026-12-09T11:00:00.000Z","kind":"digest","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mxel80w055xidg0t","analysisId":"ana_mxg0nx3kh7rre475","deleted":[]},
+        {"id":"run_mxfyips0kl4p0cvi","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":20,"postsAfterLlm":15,"postsInDigest":15},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.0006000000000000001},"depthReached":2,"startedAt":"2026-12-09T10:00:00.000Z","finishedAt":"2026-12-09T10:00:06.000Z","durationMs":6000,"llmFilterUsed":true,"models":{"planner":"","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"appVersion":"0.5.0"},"error":null,"digestId":"dig_mxfyiueog2nd08u6","createdAt":"2026-12-09T10:00:00.000Z","kind":"digest","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mxej2v408k7arim9","analysisId":"ana_mxfyirbk8xy8z6vo","deleted":["digest"]},
+        {"id":"run_mxfwdk00c5lbdxsh","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":20,"postsAfterLlm":15,"postsInDigest":15},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.0006000000000000001},"depthReached":2,"startedAt":"2026-12-09T09:00:00.000Z","finishedAt":"2026-12-09T09:00:06.000Z","durationMs":6000,"llmFilterUsed":true,"models":{"planner":"","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"appVersion":"0.5.0"},"error":null,"digestId":"dig_mxfwdomoounp7x0w","createdAt":"2026-12-09T09:00:00.000Z","kind":"digest","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mxegxpc0bseh3rjm","analysisId":"ana_mxfwdljkm97a15b2","deleted":["digest"]},
+        {"id":"run_mxend6o07fr4ktmk","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"cancelled","phase":"cancelled","stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":4,"jevInputTokens":2800,"jevCostUsd":0.0008,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0.0008},"depthReached":0,"startedAt":"2026-12-08T12:00:00.000Z","finishedAt":"2026-12-08T12:00:08.000Z","durationMs":8000,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0","estimate":{"posts":26,"requests":4,"reused":0,"costUsd":0.0003430333333333333}},"error":null,"digestId":null,"createdAt":"2026-12-08T12:00:00.000Z","kind":"selection","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mxend6o0sarswcpo","analysisId":null,"deleted":[]},
+        {"id":"run_mxel80w0d2y9qj2x","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":37,"postsAfterPrefilter":22,"postsAfterJev":13,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"2026-12-08T11:00:00.000Z","finishedAt":"2026-12-08T11:00:00.000Z","durationMs":0,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0"},"error":null,"digestId":null,"createdAt":"2026-12-08T11:00:00.000Z","kind":"selection","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mxel80w055xidg0t","analysisId":null,"deleted":[]},
+        {"id":"run_mxej2v40c94j5vyh","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":20,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":4,"jevInputTokens":2800,"jevCostUsd":0.0008,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0.0008},"depthReached":0,"startedAt":"2026-12-08T10:00:00.000Z","finishedAt":"2026-12-08T10:00:08.000Z","durationMs":8000,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0","estimate":{"posts":26,"requests":4,"reused":0,"costUsd":0.00034358333333333333}},"error":null,"digestId":null,"createdAt":"2026-12-08T10:00:00.000Z","kind":"selection","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mxej2v408k7arim9","analysisId":null,"deleted":[]},
+        {"id":"run_mxegxpc0nmywctmm","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":20,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"2026-12-08T09:00:00.000Z","finishedAt":"2026-12-08T09:00:00.000Z","durationMs":0,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0"},"error":null,"digestId":null,"createdAt":"2026-12-08T09:00:00.000Z","kind":"selection","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mxegxpc0bseh3rjm","analysisId":null,"deleted":[]},
+        {"id":"run_mx8r6ao0horunsfu","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":3,"channelsFetched":3,"channelsExpanded":1,"channelsGatedOut":2,"postsFetched":29,"postsAfterPrefilter":20,"postsAfterJev":6,"postsAfterLlm":5,"postsInDigest":5},"cost":{"jevCalls":2,"jevInputTokens":1400,"jevCostUsd":0.0004,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.001},"depthReached":1,"startedAt":"2026-12-04T09:00:00.000Z","finishedAt":"2026-12-04T09:00:17.000Z","durationMs":17000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"},"error":null,"digestId":"dig_mx8r6ns8dihglbc3","createdAt":"2026-12-04T09:00:00.000Z","kind":"walk","collectionId":"col_mx8r6ao0d18ejpp2","selectionId":"sel_mx8r6ao04vpxse09","analysisId":"ana_mx8r6kp4wt0npy9r","deleted":["digest"]},
+        {"id":"run_mx7bqg00431bhe7k","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":15,"postsAfterLlm":12,"postsInDigest":12},"cost":{"jevCalls":4,"jevInputTokens":2800,"jevCostUsd":0.0008,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.0014000000000000002},"depthReached":2,"startedAt":"2026-12-03T09:00:00.000Z","finishedAt":"2026-12-03T09:00:21.000Z","durationMs":21000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"},"error":null,"digestId":"dig_mx7bqw7c25wezjke","createdAt":"2026-12-03T09:00:00.000Z","kind":"walk","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mx7bqg00gd984309","analysisId":"ana_mx7bqt48isxiap4r","deleted":["digest"]}
+      ]
+    }
+  },
+  "GET /api/digests": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "digests": []
+    }
+  },
+  "GET /api/runs/run_mxlm4yo0fv9drsh6": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "run": {
+        "id": "run_mxlm4yo0fv9drsh6",
+        "projectId": "prj_mx5u5fk011fm9ynu",
+        "projectName": "Rock pools",
+        "status": "done",
+        "phase": "done",
+        "stats": {"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":26,"postsAfterLlm":20,"postsInDigest":20},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":4,"chatInputTokens":2800,"chatOutputTokens":360,"chatCostUsd":0.0008,"totalUsd":0.0008},"depthReached":2,"startedAt":"2026-12-13T09:00:00.000Z","finishedAt":"2026-12-13T09:00:15.000Z","durationMs":15000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"},
+        "error": null,
+        "digestId": "dig_mxlm5a8otj0pi3t4",
+        "createdAt": "2026-12-13T09:00:00.000Z",
+        "kind": "walk",
+        "collectionId": "col_mxlm4yo095ou9vr8",
+        "selectionId": "sel_mxlm4yo0oj9mycqq",
+        "analysisId": "ana_mxlm575kbbos694t",
+        "deleted": ["digest"]
+      },
+      "channels": [
+        {"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":1,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":8,"meanRelevance":1,"meanSignal":1,"keptRatio":0.6153846153846154}},
+        {"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"expanded","score":1,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":11,"meanRelevance":1,"meanSignal":1,"keptRatio":0.8461538461538461}},
+        {"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.85,"reason":"only 1 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":1,"meanRelevance":1,"meanSignal":1,"keptRatio":0.3333333333333333}},
+        {"tgId":"7301","username":"shore_diary","title":"shore diary","about":"Invented notes of shore diary.","participants":411,"depth":2,"discoveredVia":"-1008000002","status":"fetched","score":1,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":6,"postsAfterJev":6,"meanRelevance":1,"meanSignal":1,"keptRatio":0.75}}
+      ],
+      "edges": [
+        {"from":"-1008000001","to":"-1008000002"},
+        {"from":"-1008000001","to":"-1008000004"},
+        {"from":"-1008000002","to":"7301"}
+      ]
+    }
+  },
+  "GET /api/runs/run_mxlm4yo0fv9drsh6/channels": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "channels": [
+        {"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":1,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":8,"meanRelevance":1,"meanSignal":1,"keptRatio":0.6153846153846154}},
+        {"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"expanded","score":1,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":11,"meanRelevance":1,"meanSignal":1,"keptRatio":0.8461538461538461}},
+        {"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.85,"reason":"only 1 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":1,"meanRelevance":1,"meanSignal":1,"keptRatio":0.3333333333333333}},
+        {"tgId":"7301","username":"shore_diary","title":"shore diary","about":"Invented notes of shore diary.","participants":411,"depth":2,"discoveredVia":"-1008000002","status":"fetched","score":1,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":6,"postsAfterJev":6,"meanRelevance":1,"meanSignal":1,"keptRatio":0.75}}
+      ],
+      "edges": [
+        {"from":"-1008000001","to":"-1008000002"},
+        {"from":"-1008000001","to":"-1008000004"},
+        {"from":"-1008000002","to":"7301"}
+      ]
+    }
+  },
+  "GET /api/runs/run_mxlm4yo0fv9drsh6/posts?limit=1": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [
+        {"id":143,"channelTgId":"-1008000004","channelTitle":"quiet cove","channelUsername":"quiet_cove","msgId":500,"date":1796907600,"text":"Completely unrelated: the football results of the village league from last Saturday","views":400,"forwards":0,"isForward":false,"hasMedia":true,"links":[],"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/quiet_cove/500","prefilter":"drop","prefilterReason":"duplicate","jev":null,"llm":null}
+      ]
+    }
+  },
+  "GET /api/runs/run_mxfwdk00c5lbdxsh": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "run": {
+        "id": "run_mxfwdk00c5lbdxsh",
+        "projectId": "prj_mx5u5fk011fm9ynu",
+        "projectName": "Rock pools",
+        "status": "done",
+        "phase": "done",
+        "stats": {"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":20,"postsAfterLlm":15,"postsInDigest":15},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.0006000000000000001},"depthReached":2,"startedAt":"2026-12-09T09:00:00.000Z","finishedAt":"2026-12-09T09:00:06.000Z","durationMs":6000,"llmFilterUsed":true,"models":{"planner":"","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"appVersion":"0.5.0"},
+        "error": null,
+        "digestId": "dig_mxfwdomoounp7x0w",
+        "createdAt": "2026-12-09T09:00:00.000Z",
+        "kind": "digest",
+        "collectionId": "col_mx7bqg00jpk8mb3z",
+        "selectionId": "sel_mxegxpc0bseh3rjm",
+        "analysisId": "ana_mxfwdljkm97a15b2",
+        "deleted": ["digest"]
+      },
+      "channels": [
+        {"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464}},
+        {"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"expanded","score":0.705,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":8,"meanRelevance":0.6727272727272727,"meanSignal":0.5636363636363637,"keptRatio":0.6153846153846154}},
+        {"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.19,"reason":"only 0 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0.22,"meanSignal":0.26666666666666666,"keptRatio":0}},
+        {"tgId":"7301","username":"shore_diary","title":"shore diary","about":"Invented notes of shore diary.","participants":411,"depth":2,"discoveredVia":"-1008000002","status":"fetched","score":0.481,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":6,"postsAfterJev":2,"meanRelevance":0.56,"meanSignal":0.3361111111111111,"keptRatio":0.25}}
+      ],
+      "edges": [
+        {"from":"-1008000001","to":"-1008000002"},
+        {"from":"-1008000001","to":"-1008000004"},
+        {"from":"-1008000002","to":"7301"}
+      ]
+    }
+  },
+  "GET /api/runs/run_mxfwdk00c5lbdxsh/channels": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "channels": [
+        {"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464}},
+        {"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"expanded","score":0.705,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":8,"meanRelevance":0.6727272727272727,"meanSignal":0.5636363636363637,"keptRatio":0.6153846153846154}},
+        {"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.19,"reason":"only 0 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0.22,"meanSignal":0.26666666666666666,"keptRatio":0}},
+        {"tgId":"7301","username":"shore_diary","title":"shore diary","about":"Invented notes of shore diary.","participants":411,"depth":2,"discoveredVia":"-1008000002","status":"fetched","score":0.481,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":6,"postsAfterJev":2,"meanRelevance":0.56,"meanSignal":0.3361111111111111,"keptRatio":0.25}}
+      ],
+      "edges": [
+        {"from":"-1008000001","to":"-1008000002"},
+        {"from":"-1008000001","to":"-1008000004"},
+        {"from":"-1008000002","to":"7301"}
+      ]
+    }
+  },
+  "GET /api/runs/run_mxfwdk00c5lbdxsh/posts?limit=1": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [
+        {"id":27,"channelTgId":"-1008000004","channelTitle":"quiet cove","channelUsername":"quiet_cove","msgId":500,"date":1796043600,"text":"Completely unrelated: the football results of the village league from last Saturday","views":400,"forwards":0,"isForward":false,"hasMedia":true,"links":[],"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/quiet_cove/500","prefilter":"drop","prefilterReason":"duplicate","jev":null,"llm":null}
+      ]
+    }
+  },
+  "GET /api/runs/run_mxd1huo0g8z6ym4v": {
+    "status": 404,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "Run not found."
+    }
+  },
+  "GET /api/runs/run_mxd1huo0g8z6ym4v/channels": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "channels": [],
+      "edges": []
+    }
+  },
+  "GET /api/runs/run_mxd1huo0g8z6ym4v/posts?limit=1": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": []
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "run": {
+        "id": "run_mx8r6ao0horunsfu",
+        "projectId": "prj_mx5u5fk011fm9ynu",
+        "projectName": "Rock pools",
+        "status": "done",
+        "phase": "done",
+        "stats": {"funnel":{"channelsDiscovered":3,"channelsFetched":3,"channelsExpanded":1,"channelsGatedOut":2,"postsFetched":29,"postsAfterPrefilter":20,"postsAfterJev":6,"postsAfterLlm":5,"postsInDigest":5},"cost":{"jevCalls":2,"jevInputTokens":1400,"jevCostUsd":0.0004,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.001},"depthReached":1,"startedAt":"2026-12-04T09:00:00.000Z","finishedAt":"2026-12-04T09:00:17.000Z","durationMs":17000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"},
+        "error": null,
+        "digestId": "dig_mx8r6ns8dihglbc3",
+        "createdAt": "2026-12-04T09:00:00.000Z",
+        "kind": "walk",
+        "collectionId": "col_mx8r6ao0d18ejpp2",
+        "selectionId": "sel_mx8r6ao04vpxse09",
+        "analysisId": "ana_mx8r6kp4wt0npy9r",
+        "deleted": ["digest"]
+      },
+      "channels": [
+        {"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464}},
+        {"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.19,"reason":"only 0 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0.22,"meanSignal":0.26666666666666666,"keptRatio":0}},
+        {"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.111,"reason":"only 1 surviving post(s), needs 2","stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":1,"meanRelevance":0.08363636363636363,"meanSignal":0.06363636363636363,"keptRatio":0.07692307692307693}}
+      ],
+      "edges": [
+        {"from":"-1008000001","to":"-1008000002"},
+        {"from":"-1008000001","to":"-1008000004"}
+      ]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/channels": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "channels": [
+        {"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464}},
+        {"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.19,"reason":"only 0 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0.22,"meanSignal":0.26666666666666666,"keptRatio":0}},
+        {"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.111,"reason":"only 1 surviving post(s), needs 2","stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":1,"meanRelevance":0.08363636363636363,"meanSignal":0.06363636363636363,"keptRatio":0.07692307692307693}}
+      ],
+      "edges": [
+        {"from":"-1008000001","to":"-1008000002"},
+        {"from":"-1008000001","to":"-1008000004"}
+      ]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=1": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [
+        {"id":64,"channelTgId":"-1008000004","channelTitle":"quiet cove","channelUsername":"quiet_cove","msgId":500,"date":1796130000,"text":"Completely unrelated: the football results of the village league from last Saturday","views":400,"forwards":0,"isForward":false,"hasMedia":true,"links":[],"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/quiet_cove/500","prefilter":"drop","prefilterReason":"duplicate","jev":null,"llm":null}
+      ]
+    }
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "run": {
+        "id": "run_mx7bqg00431bhe7k",
+        "projectId": "prj_mx5u5fk011fm9ynu",
+        "projectName": "Rock pools",
+        "status": "done",
+        "phase": "done",
+        "stats": {"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":15,"postsAfterLlm":12,"postsInDigest":12},"cost":{"jevCalls":4,"jevInputTokens":2800,"jevCostUsd":0.0008,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.0014000000000000002},"depthReached":2,"startedAt":"2026-12-03T09:00:00.000Z","finishedAt":"2026-12-03T09:00:21.000Z","durationMs":21000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"},
+        "error": null,
+        "digestId": "dig_mx7bqw7c25wezjke",
+        "createdAt": "2026-12-03T09:00:00.000Z",
+        "kind": "walk",
+        "collectionId": "col_mx7bqg00jpk8mb3z",
+        "selectionId": "sel_mx7bqg00gd984309",
+        "analysisId": "ana_mx7bqt48isxiap4r",
+        "deleted": ["digest"]
+      },
+      "channels": [
+        {"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464}},
+        {"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"expanded","score":0.705,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":8,"meanRelevance":0.6727272727272727,"meanSignal":0.5636363636363637,"keptRatio":0.6153846153846154}},
+        {"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.19,"reason":"only 0 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0.22,"meanSignal":0.26666666666666666,"keptRatio":0}},
+        {"tgId":"7301","username":"shore_diary","title":"shore diary","about":"Invented notes of shore diary.","participants":411,"depth":2,"discoveredVia":"-1008000002","status":"fetched","score":0.481,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":6,"postsAfterJev":2,"meanRelevance":0.56,"meanSignal":0.3361111111111111,"keptRatio":0.25}}
+      ],
+      "edges": [
+        {"from":"-1008000001","to":"-1008000002"},
+        {"from":"-1008000001","to":"-1008000004"},
+        {"from":"-1008000002","to":"7301"}
+      ]
+    }
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/channels": {
+    "sameAs": "GET /api/runs/run_mxfwdk00c5lbdxsh/channels"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=1": {
+    "sameAs": "GET /api/runs/run_mxfwdk00c5lbdxsh/posts?limit=1"
+  }
+}

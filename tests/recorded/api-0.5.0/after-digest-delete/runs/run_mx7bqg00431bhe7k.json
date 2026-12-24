@@ -1,0 +1,280 @@
+{
+  "GET /api/runs/run_mx7bqg00431bhe7k": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "run": {
+        "id": "run_mx7bqg00431bhe7k",
+        "projectId": "prj_mx5u5fk011fm9ynu",
+        "projectName": "Rock pools",
+        "status": "done",
+        "phase": "done",
+        "stats": {"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":15,"postsAfterLlm":12,"postsInDigest":12},"cost":{"jevCalls":4,"jevInputTokens":2800,"jevCostUsd":0.0008,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.0014000000000000002},"depthReached":2,"startedAt":"2026-12-03T09:00:00.000Z","finishedAt":"2026-12-03T09:00:21.000Z","durationMs":21000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"},
+        "error": null,
+        "digestId": "dig_mx7bqw7c25wezjke",
+        "createdAt": "2026-12-03T09:00:00.000Z",
+        "kind": "walk",
+        "collectionId": "col_mx7bqg00jpk8mb3z",
+        "selectionId": "sel_mx7bqg00gd984309",
+        "analysisId": "ana_mx7bqt48isxiap4r",
+        "deleted": ["digest"]
+      },
+      "channels": [
+        {"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464}},
+        {"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"expanded","score":0.705,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":8,"meanRelevance":0.6727272727272727,"meanSignal":0.5636363636363637,"keptRatio":0.6153846153846154}},
+        {"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.19,"reason":"only 0 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0.22,"meanSignal":0.26666666666666666,"keptRatio":0}},
+        {"tgId":"7301","username":"shore_diary","title":"shore diary","about":"Invented notes of shore diary.","participants":411,"depth":2,"discoveredVia":"-1008000002","status":"fetched","score":0.481,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":6,"postsAfterJev":2,"meanRelevance":0.56,"meanSignal":0.3361111111111111,"keptRatio":0.25}}
+      ],
+      "edges": [
+        {"from":"-1008000001","to":"-1008000002"},
+        {"from":"-1008000001","to":"-1008000004"},
+        {"from":"-1008000002","to":"7301"}
+      ]
+    }
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/channels": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/channels"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/events": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/events"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/events?after=23": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/events?after=23"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/events?after=44": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/events?after=44"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/events?after=-1": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/events"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/events?after=abc": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/events"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=all": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=all&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=all&limit=1": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=all&limit=36": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=all&limit=36"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=prefilter": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=prefilter&limit=1": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=prefilter&limit=25": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=prefilter&limit=25"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=jev": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=jev"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=jev&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=jev"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=jev&limit=1": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=jev&limit=11": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=jev&limit=11"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=llm": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=llm"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=llm&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=llm"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=llm&limit=1": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=llm&limit=6": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=llm&limit=6"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=unknown": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=0": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=0"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=1": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=-1": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=0"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=1.5": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=1.5"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=abc": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=1.5"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=36": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=all&limit=36"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=37": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=38": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000001": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000001"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000001&stage=all&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000001"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000001&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000001&stage=prefilter&limit=1000000"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000001&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000001&stage=jev&limit=1000000"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000001&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000001&stage=jev&limit=1000000"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000002": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000002"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000002&stage=all&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000002"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000002&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000002&stage=prefilter&limit=1000000"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000002&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000002&stage=jev&limit=1000000"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000002&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000002&stage=llm&limit=1000000"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000004": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000004"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000004&stage=all&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000004"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000004&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000004&stage=prefilter&limit=1000000"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000004&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=0"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=-1008000004&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=0"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=7301": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=7301"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=7301&stage=all&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=7301"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=7301&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=7301&stage=prefilter&limit=1000000"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=7301&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=7301&stage=jev&limit=1000000"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=7301&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=7301&stage=jev&limit=1000000"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=unknown": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=0"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=unknown&stage=all&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=0"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=unknown&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=0"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=unknown&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=0"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=unknown&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?limit=0"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=&stage=all&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=&stage=all&limit=1": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=&stage=all&limit=36": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=all&limit=36"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=&stage=prefilter&limit=1": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=&stage=prefilter&limit=25": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=prefilter&limit=25"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=jev"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=&stage=jev&limit=1": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=&stage=jev&limit=11": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=jev&limit=11"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=llm"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=&stage=llm&limit=1": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_mx7bqg00431bhe7k/posts?channel=&stage=llm&limit=6": {
+    "sameAs": "runs/run_mx7bqg00431bhe7k.json: GET /api/runs/run_mx7bqg00431bhe7k/posts?stage=llm&limit=6"
+  },
+  "replay": {
+    "body": {
+      "input": {
+        "projectName": "Rock pools",
+        "topic": "Life in rock pools at low tide",
+        "coverage": ["Tides","Shore animals"],
+        "sections": ["What happened","Signals","Notable"],
+        "sourceNote": "Hobby observers.",
+        "language": "en",
+        "windowFrom": "2026-11-26 09:00 UTC",
+        "windowTo": "2026-12-03 09:00 UTC",
+        "channels": [{"title":"pool watch","username":"pool_watch","participants":411},{"title":"tide notes","username":"tide_notes","participants":522},{"title":"quiet cove","username":"quiet_cove","participants":744},{"title":"shore diary","username":"shore_diary","participants":411}],
+        "posts": [{"key":"-1008000001:496","channel":"pool watch","username":"pool_watch","date":1796029200,"views":372,"importance":5,"gist":"Invented gist 4: the tide was low.","text":"سجل مقياس المد في الميناء انخفاضاً غير معتاد هذا الصباح وظهرت الصخور المغطاة بالمحار"},{"key":"-1008000002:494","channel":"tide notes","username":"tide_notes","date":1796022000,"views":358,"importance":5,"gist":"Invented gist 9: the tide was low.","text":"Gelgit sırasında dalgakıran yanındaki kayalıklarda yeni bir midye kümesi görüldü"},{"key":"7301:499","channel":"shore diary","username":"shore_diary","date":1796040000,"views":393,"importance":5,"gist":"Invented gist 14: the tide was low.","text":"Bu yıl kıyıdaki deniz kestanelerinin sayısı geçen yıla göre oldukça azaldı 🐡"},{"key":"-1008000002:500","channel":"tide notes","username":"tide_notes","date":1796043600,"views":400,"importance":4,"gist":"Invented gist 8: the tide was low.","text":"Our count of limpets on the north ledge is up by a third since the spring survey 📈"},{"key":"-1008000002:490","channel":"tide notes","username":"tide_notes","date":1796007600,"views":90,"importance":4,"gist":"Invented gist 13: the tide was low.","text":"Forwarded from a neighbour: two seals rested on the rocks next to the lifeboat slip"},{"key":"-1008000001:499","channel":"pool watch","username":"pool_watch","date":1796040000,"views":393,"importance":3,"gist":"Invented gist 2: the tide was low.","text":"امروز آب دریا به پایین‌ترین اندازه رسید و حوضچه‌های سنگی کنار موج‌شکن پر از خرچنگ بود 🦀"},{"key":"7301:500","channel":"shore diary","username":"shore_diary","date":1796043600,"views":400,"importance":3,"gist":"Invented gist 12: the tide was low.","text":"Волонтери рахують молюсків на камінні: цього місяця їх помітно побільшало 🐚"},{"key":"-1008000001:497","channel":"pool watch","username":"pool_watch","date":1796032800,"views":379,"importance":2,"gist":"Invented gist 1: the tide was low.","text":"La marea bajó más de lo habitual y aparecieron pozas llenas de anémonas y cangrejos ermitaños"},{"key":"-1008000002:495","channel":"tide notes","username":"tide_notes","date":1796025600,"views":365,"importance":2,"gist":"Invented gist 6: the tide was low.","text":"Під час відпливу біля хвилеріза з’явилися заводі з крабами та морськими анемонами"},{"key":"-1008000001:500","channel":"pool watch","username":"pool_watch","date":1796043600,"views":400,"importance":1,"gist":"Invented gist 0: the tide was low.","text":"The lowest spring tide of the year uncovered a ledge of anemones below the harbour wall"},{"key":"-1008000001:498","channel":"pool watch","username":"pool_watch","date":1796036400,"views":386,"importance":1,"gist":"Invented gist 5: the tide was low.","text":"Во время отлива на камнях у маяка нашли колонию мидий, которой ещё весной здесь не было"},{"key":"-1008000002:498","channel":"tide notes","username":"tide_notes","date":1796036400,"views":386,"importance":1,"gist":"Invented gist 10: the tide was low.","text":"Морской еж вернулся в бухту: за неделю насчитали сорок особей у старого причала"}]
+      },
+      "provenance": [
+        {"field":"filterStage","value":"always","source":"run stats"},
+        {"field":"selection settings","value":{"autoSkipFilterMaxChars":12000,"maxItemsForWriter":60,"writerMaxInputChars":60000,"writerPostChars":420},"source":"current config"},
+        {"field":"projectName","value":"Rock pools","source":"current project"},
+        {"field":"windowFrom","value":"2026-11-26 09:00 UTC","source":"run stats lookbackHours"},
+        {"field":"windowTo","value":"2026-12-03 09:00 UTC","source":"run stats"},
+        {"field":"topic","value":"Life in rock pools at low tide","source":"current project"},
+        {"field":"coverage","value":["Tides","Shore animals"],"source":"current project"},
+        {"field":"sections","value":["What happened","Signals","Notable"],"source":"current project"},
+        {"field":"sourceNote","value":"Hobby observers.","source":"current project"},
+        {"field":"language","value":"en","source":"current project"},
+        {"field":"reasoningEffort","value":"medium","source":"Settings override or config.yaml"}
+      ]
+    }
+  }
+}

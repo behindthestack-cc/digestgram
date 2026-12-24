@@ -1,0 +1,119 @@
+{
+  "GET /api/runs/run_mxitef40e4m7n3ct": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "run": {
+        "id": "run_mxitef40e4m7n3ct",
+        "projectId": "prj_mx5u5fk011fm9ynu",
+        "projectName": "Rock pools",
+        "status": "done",
+        "phase": "done",
+        "stats": {"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":17,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"2026-12-11T10:00:00.000Z","finishedAt":"2026-12-11T10:00:00.000Z","durationMs":0,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0"},
+        "error": null,
+        "digestId": null,
+        "createdAt": "2026-12-11T10:00:00.000Z",
+        "kind": "selection",
+        "collectionId": null,
+        "selectionId": null,
+        "analysisId": null,
+        "deleted": ["collection","selection"]
+      },
+      "channels": [],
+      "edges": []
+    }
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/channels": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "channels": [],
+      "edges": []
+    }
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/events": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": [
+      {
+        "id": 234,
+        "ts": 1796983200000,
+        "type": "phase",
+        "level": "info",
+        "message": "Judging the stored posts",
+        "data": {"phase":"select"}
+      },
+      {
+        "id": 235,
+        "ts": 1796983200000,
+        "type": "cost",
+        "level": "info",
+        "message": "Total cost $0.00",
+        "data": {"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0}}
+      },
+      {
+        "id": 236,
+        "ts": 1796983200000,
+        "type": "done",
+        "level": "success",
+        "message": "Selection ready: 17 of 37 posts kept",
+        "data": {"digestId":null,"stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":17,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"2026-12-11T10:00:00.000Z","finishedAt":"2026-12-11T10:00:00.000Z","durationMs":0,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0"}}
+      }
+    ]
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/events?after=235": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": [236]
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/events?after=236": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": []
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/events?after=-1": {
+    "sameAs": "GET /api/runs/run_mxitef40e4m7n3ct/events"
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/events?after=abc": {
+    "sameAs": "GET /api/runs/run_mxitef40e4m7n3ct/events"
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/posts": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": []
+    }
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/posts?limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxitef40e4m7n3ct/posts"
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/posts?stage=all": {
+    "sameAs": "GET /api/runs/run_mxitef40e4m7n3ct/posts"
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/posts?stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxitef40e4m7n3ct/posts"
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/posts?stage=prefilter": {
+    "sameAs": "GET /api/runs/run_mxitef40e4m7n3ct/posts"
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxitef40e4m7n3ct/posts"
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/posts?stage=jev": {
+    "sameAs": "GET /api/runs/run_mxitef40e4m7n3ct/posts"
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/posts?stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxitef40e4m7n3ct/posts"
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/posts?stage=llm": {
+    "sameAs": "GET /api/runs/run_mxitef40e4m7n3ct/posts"
+  },
+  "GET /api/runs/run_mxitef40e4m7n3ct/posts?stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxitef40e4m7n3ct/posts"
+  },
+  "replay": {
+    "body": {
+      "error": "No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml."
+    }
+  }
+}

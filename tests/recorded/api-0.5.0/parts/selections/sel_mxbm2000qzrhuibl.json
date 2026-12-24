@@ -1,0 +1,74 @@
+{
+  "GET /api/selections/sel_mxbm2000qzrhuibl": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "selection": {
+        "id": "sel_mxbm2000qzrhuibl",
+        "name": null,
+        "status": "incomplete",
+        "brokeOff": true,
+        "createdAt": "2026-12-06T09:00:00.000Z",
+        "runId": "run_mxbm20002ljlvncn",
+        "stages": {"read":0,"droppedByPrefilter":0,"withoutAnswer":0,"droppedByJev":0,"kept":0},
+        "costUsd": 0,
+        "digests": [],
+        "projectId": "prj_mxbjwu80kr24ozmk",
+        "projectName": "No such seeds",
+        "collection": {"id":"col_mxbm20006e9sq7wb","name":null,"status":"incomplete","createdAt":"2026-12-06T09:00:00.000Z","window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1795942800}}},
+        "snapshot": {"version":2,"criteria":{"topicStatement":{"origin":"recorded","recorded":"Nothing"},"coverage":{"origin":"recorded","recorded":["Tides","Shore animals"]},"filterRules":{"origin":"recorded","recorded":["Drop posts that sell something"]}},"thresholds":{"relevanceThreshold":{"origin":"recorded","recorded":0.55},"minSignal":{"origin":"recorded","recorded":0.35}},"prefilter":{"minTextLength":{"origin":"recorded","recorded":40},"minViews":{"origin":"recorded","recorded":0},"dropForwards":{"origin":"recorded","recorded":false},"dropLinkOnly":{"origin":"recorded","recorded":true},"dropAdPatterns":{"origin":"recorded","recorded":true},"adPatterns":{"origin":"recorded","recorded":["(?i)\\b(розыгрыш|giveaway|конкурс|разыгрываем)\\b","(?i)\\b(скидка|промокод|promo ?code)\\b","(?i)\\b(подпишись|подпишитесь|subscribe)\\b.{0,40}\\b(канал|channel)\\b","(?i)\\b(реклама|advert|спонсор|sponsored)\\b","(?i)\\b(заработок|инвестиц|крипт|airdrop)\\b.{0,30}\\b(доход|прибыль|profit)\\b"]},"nearDuplicateThreshold":{"origin":"recorded","recorded":0.78},"languages":{"origin":"recorded","recorded":[]},"linkOnlyMinLetters":{"origin":"recorded","recorded":12},"scriptMinLetters":{"origin":"recorded","recorded":8},"scriptMinShare":{"origin":"recorded","recorded":0.6},"simhashBits":{"origin":"recorded","recorded":64},"shingles":{"origin":"recorded","recorded":[{"minWords":6,"size":3},{"minWords":3,"size":2}]},"languageScripts":{"origin":"recorded","recorded":{"ru":"cyrillic","uk":"cyrillic","be":"cyrillic","bg":"cyrillic","sr":"cyrillic","en":"latin","de":"latin","fr":"latin","es":"latin","it":"latin","pt":"latin","pl":"latin","nl":"latin","tr":"latin"}}},"jev":{"enabled":{"origin":"recorded","recorded":true},"model":{"origin":"recorded","recorded":"invented/jev"},"maxCharsPerPost":{"origin":"recorded","recorded":900},"maxPostsPerRequest":{"origin":"recorded","recorded":8},"maxCharsPerRequest":{"origin":"recorded","recorded":18000},"askKind":{"origin":"recorded","recorded":true}},"wording":{"origin":"recorded","recorded":1},"dropKinds":{"origin":"recorded","recorded":["promotion","off_topic"]},"startedFrom":{"origin":"recorded","recorded":null}},
+        "madeFromDeleted": false,
+        "changed": []
+      }
+    }
+  },
+  "GET /api/selections/sel_mxbm2000qzrhuibl/posts?stage=all&limit=1000000": {
+    "status": 400,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "Unknown stage. Use one of: dropped_prefilter, no_answer, dropped_jev, kept."
+    }
+  },
+  "GET /api/selections/sel_mxbm2000qzrhuibl/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/selections/sel_mxbm2000qzrhuibl/posts?stage=all&limit=1000000"
+  },
+  "GET /api/selections/sel_mxbm2000qzrhuibl/posts?stage=jev&limit=1000000": {
+    "sameAs": "GET /api/selections/sel_mxbm2000qzrhuibl/posts?stage=all&limit=1000000"
+  },
+  "GET /api/selections/sel_mxbm2000qzrhuibl/posts?stage=llm&limit=1000000": {
+    "sameAs": "GET /api/selections/sel_mxbm2000qzrhuibl/posts?stage=all&limit=1000000"
+  },
+  "GET /api/selections/sel_mxbm2000qzrhuibl/posts?limit=3": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [],
+      "next": null,
+      "total": 0,
+      "counts": {
+        "stages": {"read":0,"droppedByPrefilter":0,"withoutAnswer":0,"droppedByJev":0,"kept":0},
+        "reasons": [],
+        "channels": [],
+        "matching": null
+      }
+    }
+  },
+  "GET /api/selections/sel_mxbm2000qzrhuibl/deletion": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "list": {
+        "kind": "selection",
+        "id": "sel_mxbm2000qzrhuibl",
+        "name": null,
+        "selections": [{"id":"sel_mxbm2000qzrhuibl","name":null,"runId":"run_mxbm20002ljlvncn","createdAt":"2026-12-06T09:00:00.000Z"}],
+        "digests": [],
+        "otherSelections": 0,
+        "posts": 0,
+        "runs": [{"id":"run_mxbm20002ljlvncn","kind":"walk","createdAt":"2026-12-06T09:00:00.000Z"}]
+      },
+      "token": "b87658aaba3b1c8d00cb23182eb11516db6a9d2fc34ab5c8f7491985a43499ad",
+      "inUse": null
+    }
+  }
+}

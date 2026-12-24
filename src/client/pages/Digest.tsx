@@ -4,10 +4,17 @@ import { api, loadFailure } from '../api';
 import { navigate } from '../App';
 import { Button, Callout, Card, CardHeader, InlineList, SectionTitle, Spinner, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { DigestVersion } from '../DigestVersion';
+import { ExportButton } from '../export/ExportButton';
 import type { Digest } from '../../shared/types';
 import type { MadeFrom } from '../../shared/analyses';
+import { UnreadNote } from '../runs/UnreadNote';
 import { MadeFromCard } from '../digests/MadeFromCard';
+import { digestDeletionWords } from '../digests/deletionWords';
 import { selectionName } from '../names';
+import { MadeFromItList } from '../madeFrom/MadeFromIt';
+import { QuestionBox } from '../questions/QuestionBox';
+import { Warnings } from '../warnings/Warnings';
+import { useIncompleteInput } from '../warnings/useIncompleteInput';
 
 export function DigestPage({ id }: { id: string }) {
   const [digest, setDigest] = useState<Digest | null>(null);
@@ -15,27 +22,23 @@ export function DigestPage({ id }: { id: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [frameHeight, setFrameHeight] = useState(640);
 
+  const observer = useRef<ResizeObserver | null>(null);
   /**
-   * Grow the frame to its document instead of scrolling inside a fixed box: a short digest
-   * used to leave a large empty area under the colophon.
+   * Keep the frame as high as its document instead of scrolling inside a fixed box: a short digest
+   * used to leave a large empty area under the colophon, and a quote's original opens and closes.
+   * Called on load, because the frame holds another, blank document before.
    */
-  const measure = useCallback(() => {
-    const doc = frame.current?.contentDocument;
-    const height = doc?.documentElement?.scrollHeight ?? 0;
-    if (height > 0) setFrameHeight(height);
+  const follow = useCallback(() => {
+    const root = frame.current?.contentDocument?.documentElement;
+    if (!root) return;
+    observer.current?.disconnect();
+    observer.current = new ResizeObserver(() => {
+      const height = Math.ceil(root.getBoundingClientRect().height);
+      if (height > 0) setFrameHeight(height);
+    });
+    observer.current.observe(root);
   }, []);
-
-  useEffect(() => {
-    const doc = frame.current?.contentDocument;
-    if (!doc?.documentElement) return;
-    const observer = new ResizeObserver(() => measure());
-    observer.observe(doc.documentElement);
-    window.addEventListener('resize', measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [measure, digest?.html]);
+  useEffect(() => () => observer.current?.disconnect(), []);
 
   /** Undefined until it has been asked for. */
   const [madeFrom, setMadeFrom] = useState<MadeFrom | null | undefined>(undefined);
@@ -56,6 +59,8 @@ export function DigestPage({ id }: { id: string }) {
       .catch((err) => setError(loadFailure(err)));
   }, [id]);
 
+  const gap = useIncompleteInput(madeFrom?.selection.id);
+
   if (error) return <Callout tone="bad">{error}</Callout>;
   if (!digest) return <Spinner />;
 
@@ -70,7 +75,7 @@ export function DigestPage({ id }: { id: string }) {
   };
 
   const remove = async () => {
-    if (!window.confirm('Delete this digest?')) return;
+    if (!window.confirm(digestDeletionWords('Delete this digest?', madeFrom?.madeFromIt))) return;
     await api.deleteDigest(digest.id);
     navigate('library');
   };
@@ -85,8 +90,9 @@ export function DigestPage({ id }: { id: string }) {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        {/* Under this width the buttons go below, so that the title keeps room to be read. */}
+        <div className="min-w-0 basis-80 grow">
           <button
             type="button"
             onClick={() => navigate('library')}
@@ -97,6 +103,7 @@ export function DigestPage({ id }: { id: string }) {
           <h1 className="font-serif text-[26px] leading-tight font-medium text-ink">{digest.title}</h1>
           <p className="mt-1 text-[13px] text-muted">
             {digest.projectName} · {formatDateTime(digest.createdAt)}
+            {digest.length ? ` · ${digest.length} digest` : ''}
             {madeFrom ? (
               <>
                 {' '}
@@ -109,7 +116,7 @@ export function DigestPage({ id }: { id: string }) {
             ) : null}
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={print} icon={<Printer className="h-3.5 w-3.5" />}>
             Print
           </Button>
@@ -124,11 +131,17 @@ export function DigestPage({ id }: { id: string }) {
           >
             <ExternalLink className="h-3.5 w-3.5" /> Open standalone
           </a>
+          <ExportButton of="digests" id={digest.id} />
           <Button size="sm" variant="ghost" onClick={remove} icon={<Trash2 className="h-3.5 w-3.5" />}>
             Delete
           </Button>
         </div>
       </header>
+
+      {/* The key: which warnings were closed is read when it is mounted, and the selection is known only later. */}
+      <Warnings key={madeFrom?.selection.id} warnings={gap ? [gap] : []} selectionId={madeFrom?.selection.id} />
+
+      <UnreadNote note={m.note} />
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
         <div className="min-w-0 overflow-hidden rounded-lg border border-rule bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
@@ -137,7 +150,7 @@ export function DigestPage({ id }: { id: string }) {
             ref={frame}
             title={digest.title}
             srcDoc={digest.html}
-            onLoad={measure}
+            onLoad={follow}
             style={{ height: frameHeight }}
             className="block w-full border-0"
           />
@@ -173,6 +186,7 @@ export function DigestPage({ id }: { id: string }) {
                 <div className="space-y-1">
                   {m.models.writer ? <ModelRow label="writer" id={m.models.writer} /> : null}
                   {m.models.filter ? <ModelRow label="filter" id={m.models.filter} /> : null}
+                  {m.models.reader ? <ModelRow label="reader" id={m.models.reader} /> : null}
                   {m.models.jev ? <ModelRow label="jev" id={m.models.jev} /> : null}
                 </div>
               </div>
@@ -194,6 +208,13 @@ export function DigestPage({ id }: { id: string }) {
           </Card>
         </aside>
       </div>
+
+      {madeFrom ? (
+        <>
+          <MadeFromItList items={madeFrom.madeFromIt} />
+          <QuestionBox selectionId={madeFrom.selection.id} after={{ kind: 'digest', id: digest.id }} />
+        </>
+      ) : null}
     </div>
   );
 }

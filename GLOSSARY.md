@@ -27,7 +27,7 @@ A heading the digest is organised under. The brief lists three to five of them, 
 _Avoid_: block (a section holds blocks), chapter
 
 **Filter rule**:
-A condition under which Jev and the filter model drop a post, phrased as "Drop posts that …". The writer never sees it.
+A condition under which Jev drops a post and a digest’s readers rate it least important, phrased as "Drop posts that …". The writer never sees it.
 _Avoid_: exclusion (the earlier name for the same idea, not phrased so a filter can act on it)
 
 **Source note**:
@@ -61,7 +61,7 @@ The broad topic that decides which channels a walk explores: a topic statement a
 _Avoid_: selection criteria (those are narrower and can change without a new walk)
 
 **Selection**:
-One filtering of a collection: the posts that met its selection criteria. Changing the criteria makes a new selection next to the old one; it never overwrites it.
+One filtering of a collection: the posts that met its selection criteria. Changing the criteria makes a new selection next to the old one; it never overwrites it. A selection chosen from findings has no criteria: it keeps the posts that the chosen findings of an analysis came from.
 _Avoid_: writer selection (the few posts the writer reads), filter result
 
 **Selection criteria**:
@@ -73,7 +73,7 @@ What shaped a collection or a selection, kept with it from the moment it is made
 _Avoid_: project settings (those can change afterwards), backup
 
 **Analysis**:
-One prompt run on one selection, with its result. A selection can have many analyses.
+One prompt run on one selection, with its result. A selection can have many analyses. One that isn't the digest is a **question** on the pages.
 _Avoid_: query, report
 
 **Digest**:
@@ -82,7 +82,11 @@ _Avoid_: report, summary
 
 **Origin**:
 The collection or selection a post came from, kept as a label on the post when several are combined, so an analysis can compare them.
-_Avoid_: source (that is the post a finding or digest cites)
+_Avoid_: source (that is the post a finding or digest cites), made from (that is said of results, not of posts)
+
+**Made from**:
+Said of a selection or an analysis that started from an earlier result: a selection from another one or from chosen findings, a question about cited posts. It stays, and says so, when the earlier one is deleted.
+_Avoid_: origin (that is a post's label), parent
 
 **Combined selection**:
 A selection made from two others: the posts in either, in both, or in the first but not the second.
@@ -93,36 +97,76 @@ Repeating a collection's walk with the same settings as a new collection, then r
 _Avoid_: update (the old collection stays as it was), rerun
 
 **Saved prompt**:
-A question with its columns, kept for reuse in any project. The digest is one of the prompts supplied with the app.
+A question with its columns and its settings, kept for reuse in any project. A user's own is saved; the digest is one of the prompts supplied with the app.
 _Avoid_: template, preset
+
+**Supplied prompt**:
+A prompt that comes with the app and is improved with it. The user changes a copy.
+_Avoid_: built-in template, default prompt
+
+**Wording**:
+The text of a supplied prompt as one version of the app has it. It has a number, and a result names the prompt and that number. (A finding's "wording corrected" is about its quote, see Corrected quote.)
+_Avoid_: revision, version (that is the app's or the database's)
 
 **Column**:
 One piece of information a prompt asks for in every finding, such as the group or its position.
 _Avoid_: field (that is a part of the brief)
 
 **Trial**:
-An analysis run on a few posts of a selection, to judge a prompt before paying for the full run.
+A question tried on a few posts of a selection, to judge it before paying for the full run. It is not an analysis: it has no written answer, isn't listed with the results and can't be cited.
 _Avoid_: sample paragraph (that one judges the brief), preview
 
 **Method note**:
-The part of an export that says how a result was made: seeds, dates, criteria, models, the posts left at each stage and what the scope check found.
+The part of an export that says how a result was made: seeds, dates, criteria, models, the posts left at each stage, and what was unverified, excluded or not read.
 _Avoid_: colophon, metadata
 
 **Finding**:
 One row of an analysis's result table, tied to the post it came from. The analysis's written answer is based on its findings.
 _Avoid_: result (that is the whole analysis), fact
 
+**Excluded finding**:
+A finding that the user took out by hand. While it is excluded it isn't counted and isn't sent to the reconciler. The mark is kept beside it with its time and reason, and can be taken back. An answer already written stays as it was.
+_Avoid_: deleted, hidden, rejected
+
+**Verified finding**:
+A finding whose quote the code found in its post: word for word, or (a **corrected quote**) differing in form alone. Only verified, not excluded findings reach the written answer.
+_Avoid_: true finding, confirmed (the code checks the words, not the claim)
+
+**Part**:
+One piece of a selection that one request to a reader reads: whole posts, up to a number of characters. Failed or unread parts can be read again.
+_Avoid_: batch, chunk
+
+**Digest length**:
+Short, medium or long: what decides a digest's words, how many posts the writer gets in full and how much it may write. The project keeps the last choice.
+_Avoid_: detail level, fidelity
+
+**Digest instructions**:
+The writer's editable text of a project's digest, on style and structure. The output form, the rules for citing posts and the length are not part of it.
+_Avoid_: writer prompt (that is the whole request)
+
+**Cited posts**:
+The posts a result rests on: those a digest links to or quotes, or those of the verified findings an answer names. A follow-up question can be asked of only these.
+_Avoid_: sources, kept posts (those are all posts of a selection)
+
 **Unverified finding**:
-A finding whose quote does not appear word for word in the stored text of its post.
+A finding whose quote can't be taken for what its post says: it isn't there, or the post says nearly the same in words that could mean something else (then the post's words are shown), or its post wasn't given to the reader. It isn't counted and doesn't reach the written answer.
 _Avoid_: false finding (the claim may still be right)
+
+**Corrected quote**:
+The passage of a post that is shown for a quote that differs from it in form alone, such as case, punctuation, optional vowel marks, the same letter written another way or an emoji left out, at one place only. The finding counts as verified and keeps what the reader wrote.
+_Avoid_: using it for a nearly right quote (90 % the same): the post's words are shown for that too, but the finding is unverified
 
 **Reader**:
 The cheap model that reads one part of a selection and extracts findings from it. An analysis uses as many readers as the selection's length needs.
-_Avoid_: agent, filter model (that one keeps or drops posts)
+_Avoid_: agent
 
 **Reconciler**:
-The strong model that merges the readers' findings and writes the analysis's answer from them.
+The strong model that groups the readers' findings, puts spellings of a name together, checks the groups and writes the analysis's answer from them.
 _Avoid_: orchestrator (it does not split the work or start readers), writer (that one writes a digest)
+
+**Group**:
+Findings that say the same, put together by the reconciler and checked by a request of their own before they are counted. It shows only the values all its findings share. A finding the check doesn't confirm stands alone.
+_Avoid_: cluster, topic (that is the brief's)
 
 **Scope check**:
 The measurement before an analysis of how much its question misses: a search and a sample of the posts the selection left out. It suggests a wider selection or a new walk and never changes anything itself.
@@ -223,11 +267,11 @@ Said of a post Jev was asked about and gave no verdict on, because the request f
 _Avoid_: dropped, off topic, failed post
 
 **Filter model**:
-The cheap chat-model pass over the surviving posts that gives each one a filter verdict; it may be skipped.
+The cheap chat-model pass that stood between Jev and the writer up to release 0.5.0; readers have its place. `llm.filterModel` still names the model of the proofreading pass and, when no reader model is set, of the readers.
 _Avoid_: LLM filter (Jev is an LLM too), cheap filter
 
 **Filter verdict**:
-The filter model's keep or drop, one-line gist and importance for one surviving post. It belongs to the digest it was made for.
+The one-line gist, topic and importance that a digest's reader (before 0.6.0, the filter model, which could also drop) gave one surviving post. It belongs to the digest it was made for.
 _Avoid_: LLM verdict
 
 ### The expansion gate
@@ -263,15 +307,15 @@ _Avoid_: gated out, held back
 ### The writer's input
 
 **Digest corpus**:
-The ranked posts the writer may read: the surviving posts the filter model kept, or all surviving posts when the filter model was skipped or kept nothing.
+The surviving posts of the selection a digest is written from. Readers read every one of them.
 _Avoid_: corpus (alone, it is ambiguous with the surviving posts), posts after filter
 
 **Writer selection**:
-The head of the digest corpus that fits the writer's item cap and input budget: the posts the writer actually reads.
+What the writer gets of the digest corpus within its input budget: the most important posts in full and further ones as gists, taken channel by channel inside one importance.
 _Avoid_: posts in digest (the writer may not cite all of them)
 
 **Replay**:
-Rebuilding the writer selection of a stored run's digest from its selection and the filter verdicts kept with it, without walking or calling the filter model again.
+Rebuilding the writer selection of a stored run's digest from its selection and the verdicts kept with it, without walking or asking a reader again.
 _Avoid_: rerun, re-crawl
 
 **Repair round**:
@@ -281,7 +325,7 @@ _Avoid_: retry (the gateway retries empty answers and failed requests on its own
 ### After the writer
 
 **Proofreading pass**:
-A cheap model call after the writer that may fix only spelling, grammar and glued words in the digest. A string whose numbers, links or post ids changed keeps its original wording.
+A cheap model call after the writer that may fix only spelling, grammar and glued words in the digest. A string whose numbers, links or post ids changed keeps its original wording. It never thinks harder than low.
 _Avoid_: copy edit, second pass, repair round (that is the writer's own second request)
 
 ### The run
@@ -289,6 +333,10 @@ _Avoid_: copy edit, second pass, repair round (that is the writer's own second r
 **Run**:
 The record of one job: its status, phase, events, cost and models, and which collection, selection and digest it made. A walk with a walk topic of its own makes two selections and points at the one made with the criteria. Deleting the digest leaves the run, its collection and its selection.
 _Avoid_: job (alone), crawl
+
+**Then run**:
+What “Run now” does with the selection it made: nothing, the digest, or a supplied or saved prompt. The project remembers the last choice.
+_Avoid_: follow-up (that is a further question about a result), pipeline
 
 **Incomplete**:
 Said of a collection or selection whose walk or filtering didn't finish, such as after a cancel or a failed Jev request. It is kept as it is and never changes. Where the walk and the filtering ran to their end and only a few posts are without an answer, the pages give their number instead.
@@ -303,11 +351,11 @@ A run's counts of channels and posts at each stage, as they stood for that run's
 _Avoid_: stats (a run's stats also hold its run cost and timings), pipeline counts
 
 **Run cost**:
-What a run spent on models, charged either to Jev or to chat (the filter model, the writer and the proofreading pass), with the two added up as its total.
+What a run spent on models, charged either to Jev or to chat (the readers, the writer and the proofreading pass), with the two added up as its total.
 _Avoid_: LLM cost (Jev is an LLM too), spend
 
 **Cancel request**:
-A request to stop a running run. A walk honours it while the walk is under way, and while Jev is asked the criteria after a walk with a walk topic of its own, once the step in progress finishes; a request that arrives later is ignored, and the run goes on to write its digest.
+A request to stop a running run. A walk honours it while the walk is under way, while Jev is asked the criteria after a walk with a walk topic of its own, and while the digest's readers read, once the step in progress finishes; a request that arrives after the writer has started is ignored.
 _Avoid_: abort, stop
 
 ### Releases

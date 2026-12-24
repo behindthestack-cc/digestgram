@@ -19,8 +19,6 @@ export function patchedConfig(extra: [string, string][] = []): string {
     ['lookbackHours: 168', 'lookbackHours: 720'],
     ['filterModel: minimax/minimax-m3.1-flash', 'filterModel: test/filter'],
     ['writerModel: minimax/minimax-m4', 'writerModel: test/writer'],
-    ['filterStage: auto', 'filterStage: always'],
-    ['filterBatchPosts: 20', 'filterBatchPosts: 10'],
     ...extra,
   ];
   let out = real;
@@ -136,10 +134,16 @@ vi.mock('../../src/server/telegram.js', () => ({
   disconnect: vi.fn(async () => {}),
 }));
 
+const realFetch = globalThis.fetch;
+
 vi.mock('../../src/server/llm.js', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
   return {
     ...actual,
+    // No test asks the real list of models: it is empty unless the test answers `fetch` itself.
+    listModels: vi.fn(async (force?: boolean) =>
+      globalThis.fetch === realFetch ? { chat: [], decisions: [] } : (actual.listModels as typeof import('../../src/server/llm.js').listModels)(force),
+    ),
     // Jev: typed answers per post, one question per post per dimension.
     decide: vi.fn(async (opts: { state: { posts: { id: string; text: string }[] }; questions: Record<string, unknown> }) => {
       const answers: Record<string, unknown> = {};
@@ -161,26 +165,30 @@ vi.mock('../../src/server/llm.js', async (importOriginal) => {
         usage: { inputTokens: 800, outputTokens: 60, costUsd: 0.0002 },
       };
     }),
-    // Chat models: the document back for the proofreading pass, a filter reply for the cheap model, a document for the writer.
+    // Chat models: the document back for the proofreading pass, rows for the readers, a document for the writer.
     chat: vi.fn(async (opts: { model: string; system?: string; user: string }) => {
       const usage = { inputTokens: 500, outputTokens: 200, costUsd: 0.0005 };
       // The proofreading pass: the document comes back unchanged.
       if (opts.system?.startsWith('You are a proofreader')) return { model: opts.model, usage, text: opts.user };
-      if (opts.model === 'test/filter') {
-        // A batch holding a post marked [filter=fail] fails as a whole.
-        if (opts.user.includes('[filter=fail]')) throw new Error('filter batch failed on purpose');
+      // The filter model of release 0.5.0, which the digest A/B script still asks: it drops the first
+      // post of every batch.
+      if (opts.user.startsWith('Digest topic')) {
         const ids = [...opts.user.matchAll(/"id":\s*"(p\d+)"/g)].map((m) => m[1]);
+        const items = ids.map((id, i) => ({ id, keep: i !== 0, gist: `Gist for ${id}`, topic: 'policy', importance: 4 }));
+        return { model: opts.model, usage, text: JSON.stringify({ items }) };
+      }
+      // The readers of a digest: one item for each post of the part. A part holding a post marked
+      // [filter=fail] fails as a whole; a post marked [omit] gets no item; [imp=N] sets the importance.
+      if (opts.system?.startsWith('You are the filtering editor')) {
+        if (opts.user.includes('[filter=fail]')) throw new Error('reader failed on purpose');
+        const { posts } = JSON.parse(opts.user) as { posts: { post: number; text: string }[] };
         return {
           model: opts.model,
           usage,
           text: JSON.stringify({
-            items: ids.map((id, i) => ({
-              id,
-              keep: i !== 0, // drop the first post of every batch to exercise the filter
-              gist: `Gist for ${id}`,
-              topic: 'policy',
-              importance: 4,
-            })),
+            items: posts
+              .filter((p) => !p.text.includes('[omit]'))
+              .map((p) => ({ post: p.post, gist: `Gist of post ${p.post}`, topic: 'policy', importance: Number(p.text.match(/\[imp=(\d)\]/)?.[1] ?? 4) })),
           }),
         };
       }

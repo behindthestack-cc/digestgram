@@ -1,0 +1,444 @@
+{
+  "GET /api/runs/run_mxir99c030hjedcd": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "run": {
+        "id": "run_mxir99c030hjedcd",
+        "projectId": "prj_mx5u5fk011fm9ynu",
+        "projectName": "Rock pools",
+        "status": "done",
+        "phase": "done",
+        "stats": {"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":15,"postsAfterLlm":12,"postsInDigest":12},"cost":{"jevCalls":4,"jevInputTokens":2800,"jevCostUsd":0.0008,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.0014000000000000002},"depthReached":2,"startedAt":"2026-12-11T09:00:00.000Z","finishedAt":"2026-12-11T09:00:21.000Z","durationMs":21000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"},
+        "error": null,
+        "digestId": "dig_mxir9pjc6ky4dvnw",
+        "createdAt": "2026-12-11T09:00:00.000Z",
+        "kind": "walk",
+        "collectionId": null,
+        "selectionId": null,
+        "analysisId": null,
+        "deleted": ["collection","selection","digest"]
+      },
+      "channels": [],
+      "edges": []
+    }
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/channels": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "channels": [],
+      "edges": []
+    }
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/events": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": [
+      {
+        "id": 190,
+        "ts": 1796979600000,
+        "type": "phase",
+        "level": "info",
+        "message": "Resolving seed channels",
+        "data": {"phase":"resolve_seeds"}
+      },
+      {
+        "id": 191,
+        "ts": 1796979601000,
+        "type": "channel",
+        "level": "info",
+        "message": "pool watch — queued",
+        "data": {"tgId":"-1008000001","title":"pool watch","username":"pool_watch","depth":0,"status":"queued","score":null,"reason":null,"stats":{"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":411}
+      },
+      {
+        "id": 192,
+        "ts": 1796979601000,
+        "type": "phase",
+        "level": "info",
+        "message": "Walking the bubble",
+        "data": {"phase":"crawl"}
+      },
+      {
+        "id": 193,
+        "ts": 1796979601000,
+        "type": "log",
+        "level": "info",
+        "message": "Depth 0: 1 channel(s) to read."
+      },
+      {
+        "id": 194,
+        "ts": 1796979602000,
+        "type": "channel",
+        "level": "info",
+        "message": "pool watch — fetched",
+        "data": {"tgId":"-1008000001","title":"pool watch","username":"pool_watch","depth":0,"status":"fetched","score":null,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":411}
+      },
+      {
+        "id": 195,
+        "ts": 1796979602000,
+        "type": "posts",
+        "level": "info",
+        "message": "pool watch: 13 posts, 8 after prefilter",
+        "data": {"tgId":"-1008000001","title":"pool watch","fetched":13,"kept":8}
+      },
+      {
+        "id": 196,
+        "ts": 1796979602000,
+        "type": "phase",
+        "level": "info",
+        "message": "Classifying posts with Jev",
+        "data": {"phase":"jev"}
+      },
+      {
+        "id": 197,
+        "ts": 1796979604000,
+        "type": "jev",
+        "level": "info",
+        "message": "Jev batch 1/1: 8 posts classified",
+        "data": {"batch":1,"total":1,"posts":8}
+      },
+      {
+        "id": 198,
+        "ts": 1796979604000,
+        "type": "jev",
+        "level": "success",
+        "message": "Jev kept 5 of 8 posts so far, 1 without an answer",
+        "data": {"kept":5,"considered":8,"costUsd":0.0002,"withoutAnswer":1}
+      },
+      {
+        "id": 199,
+        "ts": 1796979605000,
+        "type": "channel",
+        "level": "info",
+        "message": "tide notes — queued",
+        "data": {"tgId":"-1008000002","title":"tide notes","username":"tide_notes","depth":1,"status":"queued","score":null,"reason":null,"stats":{"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":522}
+      },
+      {
+        "id": 200,
+        "ts": 1796979605000,
+        "type": "channel",
+        "level": "info",
+        "message": "quiet cove — queued",
+        "data": {"tgId":"-1008000004","title":"quiet cove","username":"quiet_cove","depth":1,"status":"queued","score":null,"reason":null,"stats":{"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":744}
+      },
+      {
+        "id": 201,
+        "ts": 1796979605000,
+        "type": "channel",
+        "level": "info",
+        "message": "pool watch — expanded",
+        "data": {"tgId":"-1008000001","title":"pool watch","username":"pool_watch","depth":0,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464},"participants":411}
+      },
+      {
+        "id": 202,
+        "ts": 1796979605000,
+        "type": "expand",
+        "level": "info",
+        "message": "pool watch → 2 new similar channel(s)",
+        "data": {"tgId":"-1008000001","title":"pool watch","added":2,"suggested":2,"score":0.728}
+      },
+      {
+        "id": 203,
+        "ts": 1796979605000,
+        "type": "phase",
+        "level": "info",
+        "message": "Walking the bubble",
+        "data": {"phase":"crawl"}
+      },
+      {
+        "id": 204,
+        "ts": 1796979605000,
+        "type": "log",
+        "level": "info",
+        "message": "Depth 1: 2 channel(s) to read."
+      },
+      {
+        "id": 205,
+        "ts": 1796979606000,
+        "type": "channel",
+        "level": "info",
+        "message": "tide notes — fetched",
+        "data": {"tgId":"-1008000002","title":"tide notes","username":"tide_notes","depth":1,"status":"fetched","score":null,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":522}
+      },
+      {
+        "id": 206,
+        "ts": 1796979606000,
+        "type": "posts",
+        "level": "info",
+        "message": "tide notes: 13 posts, 11 after prefilter",
+        "data": {"tgId":"-1008000002","title":"tide notes","fetched":13,"kept":11}
+      },
+      {
+        "id": 207,
+        "ts": 1796979607000,
+        "type": "channel",
+        "level": "info",
+        "message": "quiet cove — fetched",
+        "data": {"tgId":"-1008000004","title":"quiet cove","username":"quiet_cove","depth":1,"status":"fetched","score":null,"reason":null,"stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":744}
+      },
+      {
+        "id": 208,
+        "ts": 1796979607000,
+        "type": "posts",
+        "level": "info",
+        "message": "quiet cove: 3 posts, 1 after prefilter",
+        "data": {"tgId":"-1008000004","title":"quiet cove","fetched":3,"kept":1}
+      },
+      {
+        "id": 209,
+        "ts": 1796979607000,
+        "type": "phase",
+        "level": "info",
+        "message": "Classifying posts with Jev",
+        "data": {"phase":"jev"}
+      },
+      {
+        "id": 210,
+        "ts": 1796979611000,
+        "type": "jev",
+        "level": "info",
+        "message": "Jev batch 1/2: 8 posts classified",
+        "data": {"batch":1,"total":2,"posts":8}
+      },
+      {
+        "id": 211,
+        "ts": 1796979611000,
+        "type": "jev",
+        "level": "info",
+        "message": "Jev batch 2/2: 4 posts classified",
+        "data": {"batch":2,"total":2,"posts":4}
+      },
+      {
+        "id": 212,
+        "ts": 1796979611000,
+        "type": "jev",
+        "level": "success",
+        "message": "Jev kept 13 of 12 posts so far, 2 without an answer",
+        "data": {"kept":13,"considered":12,"costUsd":0.0006000000000000001,"withoutAnswer":2}
+      },
+      {
+        "id": 213,
+        "ts": 1796979612000,
+        "type": "channel",
+        "level": "info",
+        "message": "shore diary — queued",
+        "data": {"tgId":"7301","title":"shore diary","username":"shore_diary","depth":2,"status":"queued","score":null,"reason":null,"stats":{"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":411}
+      },
+      {
+        "id": 214,
+        "ts": 1796979612000,
+        "type": "channel",
+        "level": "info",
+        "message": "tide notes — expanded",
+        "data": {"tgId":"-1008000002","title":"tide notes","username":"tide_notes","depth":1,"status":"expanded","score":0.705,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":8,"meanRelevance":0.6727272727272727,"meanSignal":0.5636363636363637,"keptRatio":0.6153846153846154},"participants":522}
+      },
+      {
+        "id": 215,
+        "ts": 1796979612000,
+        "type": "expand",
+        "level": "info",
+        "message": "tide notes → 1 new similar channel(s)",
+        "data": {"tgId":"-1008000002","title":"tide notes","added":1,"suggested":1,"score":0.705}
+      },
+      {
+        "id": 216,
+        "ts": 1796979612000,
+        "type": "channel",
+        "level": "info",
+        "message": "quiet cove — gated_out",
+        "data": {"tgId":"-1008000004","title":"quiet cove","username":"quiet_cove","depth":1,"status":"gated_out","score":0.19,"reason":"only 0 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0.22,"meanSignal":0.26666666666666666,"keptRatio":0},"participants":744}
+      },
+      {
+        "id": 217,
+        "ts": 1796979612000,
+        "type": "phase",
+        "level": "info",
+        "message": "Walking the bubble",
+        "data": {"phase":"crawl"}
+      },
+      {
+        "id": 218,
+        "ts": 1796979612000,
+        "type": "log",
+        "level": "info",
+        "message": "Depth 2: 1 channel(s) to read."
+      },
+      {
+        "id": 219,
+        "ts": 1796979613000,
+        "type": "channel",
+        "level": "info",
+        "message": "shore diary — fetched",
+        "data": {"tgId":"7301","title":"shore diary","username":"shore_diary","depth":2,"status":"fetched","score":null,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":6,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":411}
+      },
+      {
+        "id": 220,
+        "ts": 1796979613000,
+        "type": "posts",
+        "level": "info",
+        "message": "shore diary: 8 posts, 6 after prefilter",
+        "data": {"tgId":"7301","title":"shore diary","fetched":8,"kept":6}
+      },
+      {
+        "id": 221,
+        "ts": 1796979613000,
+        "type": "phase",
+        "level": "info",
+        "message": "Classifying posts with Jev",
+        "data": {"phase":"jev"}
+      },
+      {
+        "id": 222,
+        "ts": 1796979615000,
+        "type": "jev",
+        "level": "info",
+        "message": "Jev batch 1/1: 6 posts classified",
+        "data": {"batch":1,"total":1,"posts":6}
+      },
+      {
+        "id": 223,
+        "ts": 1796979615000,
+        "type": "jev",
+        "level": "success",
+        "message": "Jev kept 15 of 6 posts so far, 2 without an answer",
+        "data": {"kept":15,"considered":6,"costUsd":0.0008,"withoutAnswer":2}
+      },
+      {
+        "id": 224,
+        "ts": 1796979615000,
+        "type": "channel",
+        "level": "info",
+        "message": "shore diary — fetched",
+        "data": {"tgId":"7301","title":"shore diary","username":"shore_diary","depth":2,"status":"fetched","score":0.481,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":6,"postsAfterJev":2,"meanRelevance":0.56,"meanSignal":0.3361111111111111,"keptRatio":0.25},"participants":411}
+      },
+      {
+        "id": 225,
+        "ts": 1796979615000,
+        "type": "phase",
+        "level": "info",
+        "message": "Filtering with a language model",
+        "data": {"phase":"llm_filter"}
+      },
+      {
+        "id": 226,
+        "ts": 1796979617000,
+        "type": "llm",
+        "level": "info",
+        "message": "Filter batch 1/1: 12 kept",
+        "data": {"batch":1,"total":1,"kept":12}
+      },
+      {
+        "id": 227,
+        "ts": 1796979617000,
+        "type": "phase",
+        "level": "info",
+        "message": "Writing the digest",
+        "data": {"phase":"write"}
+      },
+      {
+        "id": 228,
+        "ts": 1796979619000,
+        "type": "llm",
+        "level": "success",
+        "message": "Digest written by invented/writer",
+        "data": {"model":"invented/writer","posts":12,"costUsd":0.0002}
+      },
+      {
+        "id": 229,
+        "ts": 1796979619000,
+        "type": "phase",
+        "level": "info",
+        "message": "Proofreading the digest",
+        "data": {"phase":"proofread"}
+      },
+      {
+        "id": 230,
+        "ts": 1796979621000,
+        "type": "llm",
+        "level": "success",
+        "message": "Digest proofread by invented/filter",
+        "data": {"model":"invented/filter","costUsd":0.0002}
+      },
+      {
+        "id": 231,
+        "ts": 1796979621000,
+        "type": "phase",
+        "level": "info",
+        "message": "Rendering the document",
+        "data": {"phase":"render"}
+      },
+      {
+        "id": 232,
+        "ts": 1796979621000,
+        "type": "cost",
+        "level": "info",
+        "message": "Total cost $0.00140",
+        "data": {"cost":{"jevCalls":4,"jevInputTokens":2800,"jevCostUsd":0.0008,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.0014000000000000002}}
+      },
+      {
+        "id": 233,
+        "ts": 1796979621000,
+        "type": "done",
+        "level": "success",
+        "message": "Digest ready (12 posts from 4 channels)",
+        "data": {"digestId":"dig_mxir9pjc6ky4dvnw","stats":{"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":15,"postsAfterLlm":12,"postsInDigest":12},"cost":{"jevCalls":4,"jevInputTokens":2800,"jevCostUsd":0.0008,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.0014000000000000002},"depthReached":2,"startedAt":"2026-12-11T09:00:00.000Z","finishedAt":"2026-12-11T09:00:21.000Z","durationMs":21000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"}}
+      }
+    ]
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/events?after=212": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": [213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,228,229,230,231,232,233]
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/events?after=233": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": []
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/events?after=-1": {
+    "sameAs": "GET /api/runs/run_mxir99c030hjedcd/events"
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/events?after=abc": {
+    "sameAs": "GET /api/runs/run_mxir99c030hjedcd/events"
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/posts": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": []
+    }
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/posts?limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxir99c030hjedcd/posts"
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/posts?stage=all": {
+    "sameAs": "GET /api/runs/run_mxir99c030hjedcd/posts"
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/posts?stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxir99c030hjedcd/posts"
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/posts?stage=prefilter": {
+    "sameAs": "GET /api/runs/run_mxir99c030hjedcd/posts"
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxir99c030hjedcd/posts"
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/posts?stage=jev": {
+    "sameAs": "GET /api/runs/run_mxir99c030hjedcd/posts"
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/posts?stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxir99c030hjedcd/posts"
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/posts?stage=llm": {
+    "sameAs": "GET /api/runs/run_mxir99c030hjedcd/posts"
+  },
+  "GET /api/runs/run_mxir99c030hjedcd/posts?stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxir99c030hjedcd/posts"
+  },
+  "replay": {
+    "body": {
+      "error": "No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml."
+    }
+  }
+}

@@ -1,9 +1,11 @@
+import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import * as db from '../db.js';
 import { publish } from '../events.js';
 import { formatUsd } from '../util.js';
 import { appVersion } from '../version.js';
 import type { Usage } from '../llm.js';
 import type { GateResult } from './expansionGate.js';
+import type { RunThen } from '../../shared/thenRun.js';
 import type { UsingJob } from '../../shared/deletion.js';
 import type { ChannelRecord, Id, RunEvent, RunPhase, RunStats, RunSummary } from '../../shared/types.js';
 
@@ -46,6 +48,8 @@ const PHASE_LABEL: Record<RunPhase, string> = {
   proofread: 'Proofreading the digest',
   render: 'Rendering the document',
   select: 'Judging the stored posts',
+  read: 'Reading the posts',
+  reconcile: 'Writing the answer',
   done: 'Done',
   failed: 'Failed',
   cancelled: 'Cancelled',
@@ -60,9 +64,13 @@ const END_EVENT: Record<
     type: 'done',
     level: 'success',
     message: (stats, _error, kind) =>
-      kind === 'selection'
+      kind === 'selection' || (kind === 'walk' && stats.thenRun)
         ? `Selection ready: ${stats.funnel.postsAfterJev} of ${stats.funnel.postsFetched} posts kept`
-        : `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
+        : kind === 'question' && !stats.reading
+          ? 'The answer is written'
+          : kind === 'question' || kind === 'trial'
+          ? `${stats.reading!.postsRead} of ${stats.reading!.posts} posts read, ${stats.reading!.findings} findings`
+          : `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
   },
   failed: { type: 'error', level: 'error', message: (_stats, error) => error ?? 'Run failed' },
   cancelled: { type: 'error', level: 'warn', message: () => 'Run cancelled' },
@@ -130,11 +138,13 @@ export function createRun(
   lookbackHours?: number,
   snapshots?: db.RunSnapshots,
   ownWalkTopic?: boolean,
+  thenRun?: RunThen,
 ): Id {
   const stats = db.emptyStats();
   stats.models = models;
   if (lookbackHours !== undefined) stats.lookbackHours = lookbackHours;
   stats.appVersion = appVersion();
+  if (thenRun) stats.thenRun = thenRun;
   return db.createRun(projectId, stats, snapshots, ownWalkTopic);
 }
 
@@ -156,10 +166,12 @@ export interface RunLedger {
   levelStarted(depth: number): void;
   /** Adds to `funnel.postsAfterJev`. */
   survived(n: number): void;
-  /** Sets `funnel.postsAfterLlm` and `llmFilterUsed`. */
-  digestCorpusSelected(n: number, opts: { filterModelRan: boolean }): void;
-  /** Sets `funnel.postsInDigest`. */
-  writerSelection(n: number): void;
+  /** The readers of a digest begin: what there is to read. Sets `reading` and `funnel.postsAfterLlm`. */
+  readingStarted(posts: number, parts: number, reader: string): void;
+  /** The note on posts that weren't read. */
+  unread(note: string): void;
+  /** Sets `funnel.postsInDigest`, `postsInFull` and `postsAsGist`. */
+  writerSelection(full: number, gists: number, length?: DigestLength): void;
 
   /** The counts of a job that made a selection: the posts it read, those past the prefilter, and those it kept. */
   selectionMade(counts: { read: number; afterPrefilter: number; kept: number }): void;
@@ -172,12 +184,18 @@ export interface RunLedger {
   /** Sets `funnel.postsAfterJev` to what the criteria keep, so far or in the end. */
   criteriaKept(n: number): void;
 
+  /** Adds one part of a question's reading to `stats.reading`. */
+  partRead(posts: number, failed: number, findings: number): void;
+
   chargeJev(calls: number, usage: Usage): void;
   chargeChat(calls: number, usage: Usage): void;
 
   event(type: RunEvent['type'], level: RunEvent['level'], message: string, data?: Record<string, unknown>): void;
   checkpoint(): void;
   cancelRequested(): boolean;
+
+  /** The question that the run started on its selection. */
+  followedBy(runId: Id, analysisId: Id): void;
 
   done(digestId: Id | null): void;
   fail(message: string): void;
@@ -275,12 +293,19 @@ export function openRunLedger(runId: Id): RunLedger {
     survived(n) {
       stats.funnel.postsAfterJev += n;
     },
-    digestCorpusSelected(n, { filterModelRan }) {
-      if (filterModelRan) stats.llmFilterUsed = true;
-      stats.funnel.postsAfterLlm = n;
+    readingStarted(posts, parts, reader) {
+      stats.models.reader = reader;
+      stats.reading = { posts, postsRead: 0, parts, partsFailed: 0, findings: 0 };
+      stats.funnel.postsAfterLlm = posts;
     },
-    writerSelection(n) {
-      stats.funnel.postsInDigest = n;
+    unread(note) {
+      stats.reading!.note = note;
+    },
+    writerSelection(full, gists, length) {
+      if (length && length !== DEFAULT_LENGTH) stats.digestLength = length;
+      stats.funnel.postsInDigest = full + gists;
+      stats.funnel.postsInFull = full;
+      stats.funnel.postsAsGist = gists;
     },
 
     selectionMade({ read, afterPrefilter, kept }) {
@@ -299,6 +324,13 @@ export function openRunLedger(runId: Id): RunLedger {
     },
     criteriaKept(n) {
       stats.funnel.postsAfterJev = n;
+    },
+
+    partRead(posts, failed, findings) {
+      const reading = stats.reading!;
+      reading.postsRead += posts;
+      reading.partsFailed += failed;
+      reading.findings += findings;
     },
 
     chargeJev(calls, usage) {
@@ -320,6 +352,10 @@ export function openRunLedger(runId: Id): RunLedger {
       db.updateRun(runId, { stats });
     },
     cancelRequested: () => cancelRequests.has(runId),
+
+    followedBy(questionRunId, analysisId) {
+      stats.thenRun = { ...stats.thenRun!, runId: questionRunId, analysisId };
+    },
 
     done(digestId) {
       emit('cost', 'info', `Total cost ${formatUsd(stats.cost.totalUsd)}`, { cost: stats.cost });

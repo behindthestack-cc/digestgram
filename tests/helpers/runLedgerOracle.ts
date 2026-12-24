@@ -36,7 +36,6 @@ export function normalise(value: unknown): unknown {
 }
 
 export const PIN_JEV: [string, string] = ['maxConcurrency: 4', 'maxConcurrency: 1'];
-export const STAGE_NEVER: [string, string] = ['filterStage: always', 'filterStage: never'];
 
 export interface RunRowSnapshot {
   status: string;

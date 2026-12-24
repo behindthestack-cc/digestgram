@@ -1,8 +1,10 @@
 // What the pages of projects, collections and selections ask for.
 
+import type { DigestLength } from './digestLength.js';
 import type { CollectionSnapshot, SelectionSnapshot } from '../server/snapshot.js';
 import type { ChannelRecord, Id } from './types.js';
 import type { StageCounts } from './postPages.js';
+import type { FromFindings, MadeFromIt } from './madeFrom.js';
 import type { FieldComparison } from './snapshotCompare.js';
 
 /** `being_made` while it is written; `incomplete` when the making ended before everything was in it. */
@@ -17,6 +19,10 @@ export interface DigestRef {
   costUsd: number | null;
   /** The whole run's cost as the digest stored it; shown when `costUsd` is unknown. */
   runCostUsd: number | null;
+  /** How long it was asked to be; absent in one from before the lengths (#112). */
+  length?: DigestLength;
+  /** The questions asked about only the posts it cites (#113); absent when there are none. */
+  madeFromIt?: MadeFromIt[];
 }
 
 export interface SelectionSummary {
@@ -35,6 +41,8 @@ export interface SelectionSummary {
   /** Jev's cost of the run that made it; null when unknown. */
   costUsd: number | null;
   digests: DigestRef[];
+  /** Of one that was chosen from findings (#113). */
+  fromFindings?: FromFindings & { deleted: boolean };
 }
 
 export interface CollectionSummary {

@@ -629,7 +629,7 @@
     },
     {
       "status": "running",
-      "phase": "llm_filter",
+      "phase": "read",
       "error": null,
       "digestId": null,
       "stats": {
@@ -671,7 +671,7 @@
     },
     {
       "status": "running",
-      "phase": "llm_filter",
+      "phase": "read",
       "error": null,
       "digestId": null,
       "stats": {
@@ -683,7 +683,57 @@
           "postsFetched": 6,
           "postsAfterPrefilter": 6,
           "postsAfterJev": 6,
-          "postsAfterLlm": 5,
+          "postsAfterLlm": 6,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 2,
+          "jevInputTokens": 1600,
+          "jevCostUsd": 0.0004,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0.0004
+        },
+        "depthReached": 1,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14",
+          "reader": "test/filter"
+        },
+        "lookbackHours": 720,
+        "appVersion": "<app-version>",
+        "reading": {
+          "posts": 6,
+          "postsRead": 0,
+          "parts": 1,
+          "partsFailed": 0,
+          "findings": 0
+        }
+      }
+    },
+    {
+      "status": "running",
+      "phase": "read",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 3,
+          "channelsFetched": 3,
+          "channelsExpanded": 1,
+          "channelsGatedOut": 0,
+          "postsFetched": 6,
+          "postsAfterPrefilter": 6,
+          "postsAfterJev": 6,
+          "postsAfterLlm": 6,
           "postsInDigest": 0
         },
         "cost": {
@@ -700,15 +750,23 @@
         "startedAt": "<time>",
         "finishedAt": null,
         "durationMs": null,
-        "llmFilterUsed": true,
+        "llmFilterUsed": false,
         "models": {
           "planner": "minimax/minimax-m4",
           "filter": "test/filter",
           "writer": "test/writer",
-          "jev": "typesafe/jev-1.14"
+          "jev": "typesafe/jev-1.14",
+          "reader": "test/filter"
         },
         "lookbackHours": 720,
-        "appVersion": "<app-version>"
+        "appVersion": "<app-version>",
+        "reading": {
+          "posts": 6,
+          "postsRead": 6,
+          "parts": 1,
+          "partsFailed": 0,
+          "findings": 0
+        }
       }
     },
     {
@@ -725,7 +783,7 @@
           "postsFetched": 6,
           "postsAfterPrefilter": 6,
           "postsAfterJev": 6,
-          "postsAfterLlm": 5,
+          "postsAfterLlm": 6,
           "postsInDigest": 0
         },
         "cost": {
@@ -742,15 +800,23 @@
         "startedAt": "<time>",
         "finishedAt": null,
         "durationMs": null,
-        "llmFilterUsed": true,
+        "llmFilterUsed": false,
         "models": {
           "planner": "minimax/minimax-m4",
           "filter": "test/filter",
           "writer": "test/writer",
-          "jev": "typesafe/jev-1.14"
+          "jev": "typesafe/jev-1.14",
+          "reader": "test/filter"
         },
         "lookbackHours": 720,
-        "appVersion": "<app-version>"
+        "appVersion": "<app-version>",
+        "reading": {
+          "posts": 6,
+          "postsRead": 6,
+          "parts": 1,
+          "partsFailed": 0,
+          "findings": 0
+        }
       }
     },
     {
@@ -767,8 +833,10 @@
           "postsFetched": 6,
           "postsAfterPrefilter": 6,
           "postsAfterJev": 6,
-          "postsAfterLlm": 5,
-          "postsInDigest": 5
+          "postsAfterLlm": 6,
+          "postsInDigest": 6,
+          "postsInFull": 6,
+          "postsAsGist": 0
         },
         "cost": {
           "jevCalls": 2,
@@ -784,15 +852,23 @@
         "startedAt": "<time>",
         "finishedAt": null,
         "durationMs": null,
-        "llmFilterUsed": true,
+        "llmFilterUsed": false,
         "models": {
           "planner": "minimax/minimax-m4",
           "filter": "test/filter",
           "writer": "test/writer",
-          "jev": "typesafe/jev-1.14"
+          "jev": "typesafe/jev-1.14",
+          "reader": "test/filter"
         },
         "lookbackHours": 720,
-        "appVersion": "<app-version>"
+        "appVersion": "<app-version>",
+        "reading": {
+          "posts": 6,
+          "postsRead": 6,
+          "parts": 1,
+          "partsFailed": 0,
+          "findings": 0
+        }
       }
     },
     {
@@ -809,8 +885,10 @@
           "postsFetched": 6,
           "postsAfterPrefilter": 6,
           "postsAfterJev": 6,
-          "postsAfterLlm": 5,
-          "postsInDigest": 5
+          "postsAfterLlm": 6,
+          "postsInDigest": 6,
+          "postsInFull": 6,
+          "postsAsGist": 0
         },
         "cost": {
           "jevCalls": 2,
@@ -826,15 +904,23 @@
         "startedAt": "<time>",
         "finishedAt": null,
         "durationMs": null,
-        "llmFilterUsed": true,
+        "llmFilterUsed": false,
         "models": {
           "planner": "minimax/minimax-m4",
           "filter": "test/filter",
           "writer": "test/writer",
-          "jev": "typesafe/jev-1.14"
+          "jev": "typesafe/jev-1.14",
+          "reader": "test/filter"
         },
         "lookbackHours": 720,
-        "appVersion": "<app-version>"
+        "appVersion": "<app-version>",
+        "reading": {
+          "posts": 6,
+          "postsRead": 6,
+          "parts": 1,
+          "partsFailed": 0,
+          "findings": 0
+        }
       }
     },
     {
@@ -851,8 +937,10 @@
           "postsFetched": 6,
           "postsAfterPrefilter": 6,
           "postsAfterJev": 6,
-          "postsAfterLlm": 5,
-          "postsInDigest": 5
+          "postsAfterLlm": 6,
+          "postsInDigest": 6,
+          "postsInFull": 6,
+          "postsAsGist": 0
         },
         "cost": {
           "jevCalls": 2,
@@ -868,15 +956,23 @@
         "startedAt": "<time>",
         "finishedAt": null,
         "durationMs": null,
-        "llmFilterUsed": true,
+        "llmFilterUsed": false,
         "models": {
           "planner": "minimax/minimax-m4",
           "filter": "test/filter",
           "writer": "test/writer",
-          "jev": "typesafe/jev-1.14"
+          "jev": "typesafe/jev-1.14",
+          "reader": "test/filter"
         },
         "lookbackHours": 720,
-        "appVersion": "<app-version>"
+        "appVersion": "<app-version>",
+        "reading": {
+          "posts": 6,
+          "postsRead": 6,
+          "parts": 1,
+          "partsFailed": 0,
+          "findings": 0
+        }
       }
     },
     {
@@ -893,8 +989,10 @@
           "postsFetched": 6,
           "postsAfterPrefilter": 6,
           "postsAfterJev": 6,
-          "postsAfterLlm": 5,
-          "postsInDigest": 5
+          "postsAfterLlm": 6,
+          "postsInDigest": 6,
+          "postsInFull": 6,
+          "postsAsGist": 0
         },
         "cost": {
           "jevCalls": 2,
@@ -910,15 +1008,23 @@
         "startedAt": "<time>",
         "finishedAt": null,
         "durationMs": null,
-        "llmFilterUsed": true,
+        "llmFilterUsed": false,
         "models": {
           "planner": "minimax/minimax-m4",
           "filter": "test/filter",
           "writer": "test/writer",
-          "jev": "typesafe/jev-1.14"
+          "jev": "typesafe/jev-1.14",
+          "reader": "test/filter"
         },
         "lookbackHours": 720,
-        "appVersion": "<app-version>"
+        "appVersion": "<app-version>",
+        "reading": {
+          "posts": 6,
+          "postsRead": 6,
+          "parts": 1,
+          "partsFailed": 0,
+          "findings": 0
+        }
       }
     },
     {
@@ -935,8 +1041,10 @@
           "postsFetched": 6,
           "postsAfterPrefilter": 6,
           "postsAfterJev": 6,
-          "postsAfterLlm": 5,
-          "postsInDigest": 5
+          "postsAfterLlm": 6,
+          "postsInDigest": 6,
+          "postsInFull": 6,
+          "postsAsGist": 0
         },
         "cost": {
           "jevCalls": 2,
@@ -952,15 +1060,23 @@
         "startedAt": "<time>",
         "finishedAt": "<time>",
         "durationMs": "<time>",
-        "llmFilterUsed": true,
+        "llmFilterUsed": false,
         "models": {
           "planner": "minimax/minimax-m4",
           "filter": "test/filter",
           "writer": "test/writer",
-          "jev": "typesafe/jev-1.14"
+          "jev": "typesafe/jev-1.14",
+          "reader": "test/filter"
         },
         "lookbackHours": 720,
-        "appVersion": "<app-version>"
+        "appVersion": "<app-version>",
+        "reading": {
+          "posts": 6,
+          "postsRead": 6,
+          "parts": 1,
+          "partsFailed": 0,
+          "findings": 0
+        }
       }
     }
   ],
@@ -978,8 +1094,10 @@
         "postsFetched": 6,
         "postsAfterPrefilter": 6,
         "postsAfterJev": 6,
-        "postsAfterLlm": 5,
-        "postsInDigest": 5
+        "postsAfterLlm": 6,
+        "postsInDigest": 6,
+        "postsInFull": 6,
+        "postsAsGist": 0
       },
       "cost": {
         "jevCalls": 2,
@@ -995,15 +1113,23 @@
       "startedAt": "<time>",
       "finishedAt": "<time>",
       "durationMs": "<time>",
-      "llmFilterUsed": true,
+      "llmFilterUsed": false,
       "models": {
         "planner": "minimax/minimax-m4",
         "filter": "test/filter",
         "writer": "test/writer",
-        "jev": "typesafe/jev-1.14"
+        "jev": "typesafe/jev-1.14",
+        "reader": "test/filter"
       },
       "lookbackHours": 720,
-      "appVersion": "<app-version>"
+      "appVersion": "<app-version>",
+      "reading": {
+        "posts": 6,
+        "postsRead": 6,
+        "parts": 1,
+        "partsFailed": 0,
+        "findings": 0
+      }
     }
   },
   "channels": [
@@ -1399,20 +1525,20 @@
     {
       "type": "phase",
       "level": "info",
-      "message": "Filtering with a language model",
+      "message": "Reading the posts",
       "data": {
-        "phase": "llm_filter"
+        "phase": "read"
       }
     },
     {
       "type": "llm",
       "level": "info",
-      "message": "Filter batch 1/1: 5 kept",
-      "data": {
-        "batch": 1,
-        "total": 1,
-        "kept": 5
-      }
+      "message": "Reading 6 posts in 1 part with test/filter"
+    },
+    {
+      "type": "llm",
+      "level": "info",
+      "message": "Part 1 of 1: 6 posts read"
     },
     {
       "type": "phase",
@@ -1428,9 +1554,15 @@
       "message": "Digest written by test/writer",
       "data": {
         "model": "test/writer",
-        "posts": 5,
+        "posts": 6,
+        "gists": 0,
         "costUsd": 0.0005
       }
+    },
+    {
+      "type": "llm",
+      "level": "info",
+      "message": "Quotes: 0 kept after checking them against their posts, 1 left out: 1 not in the post."
     },
     {
       "type": "phase",
@@ -1477,7 +1609,7 @@
     {
       "type": "done",
       "level": "success",
-      "message": "Digest ready (5 posts from 3 channels)",
+      "message": "Digest ready (6 posts from 3 channels)",
       "data": {
         "digestId": "<id>",
         "stats": {
@@ -1489,8 +1621,10 @@
             "postsFetched": 6,
             "postsAfterPrefilter": 6,
             "postsAfterJev": 6,
-            "postsAfterLlm": 5,
-            "postsInDigest": 5
+            "postsAfterLlm": 6,
+            "postsInDigest": 6,
+            "postsInFull": 6,
+            "postsAsGist": 0
           },
           "cost": {
             "jevCalls": 2,
@@ -1506,15 +1640,23 @@
           "startedAt": "<time>",
           "finishedAt": "<time>",
           "durationMs": "<time>",
-          "llmFilterUsed": true,
+          "llmFilterUsed": false,
           "models": {
             "planner": "minimax/minimax-m4",
             "filter": "test/filter",
             "writer": "test/writer",
-            "jev": "typesafe/jev-1.14"
+            "jev": "typesafe/jev-1.14",
+            "reader": "test/filter"
           },
           "lookbackHours": 720,
-          "appVersion": "<app-version>"
+          "appVersion": "<app-version>",
+          "reading": {
+            "posts": 6,
+            "postsRead": 6,
+            "parts": 1,
+            "partsFailed": 0,
+            "findings": 0
+          }
         }
       }
     }

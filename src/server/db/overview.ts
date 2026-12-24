@@ -1,5 +1,6 @@
 // The collections of a project, each with its selections and digests, and one of either in detail.
 
+import type { DigestLength } from '../../shared/digestLength.js';
 import type {
   CollectionDetail,
   CollectionSummary,
@@ -12,6 +13,8 @@ import type {
 import type { DigestMeta, Id, RunCost, RunStats } from '../../shared/types.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { jevWasOff } from '../../shared/verdicts.js';
+import { fromFindingsOf, sourceSelectionId, type MadeFromIt } from '../../shared/madeFrom.js';
+import { madeFromResult, resultExists } from './madeFrom.js';
 import { compareSnapshots, type FieldComparison } from '../../shared/snapshotCompare.js';
 import { reconstructed, type CollectionSnapshot, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { getDb, json, type Row } from '../sqlite.js';
@@ -38,11 +41,13 @@ interface StoredDigest {
   ref: DigestRef;
 }
 
+const listed = (madeFromIt: MadeFromIt[]) => (madeFromIt.length > 0 ? { madeFromIt } : {});
+
 /** The digests of a project, or of one selection of it, newest first. */
 function digestsOf(where: string, id: Id): StoredDigest[] {
   const rows = getDb()
     .prepare(
-      `SELECT d.id, d.title, d.created_at, d.meta_json, a.selection_id, c.project_id AS selection_project, r.stats_json
+      `SELECT d.id, d.title, d.created_at, d.meta_json, a.selection_id, json_extract(a.snapshot, '$.length.recorded') AS length, c.project_id AS selection_project, r.stats_json
        FROM digests d
        LEFT JOIN analyses a ON a.id = d.analysis_id
        LEFT JOIN selections s ON s.id = a.selection_id
@@ -63,6 +68,8 @@ function digestsOf(where: string, id: Id): StoredDigest[] {
         posts: known(meta.postsInDigest),
         costUsd: known(costOf(r.stats_json).chatCostUsd),
         runCostUsd: known(meta.costUsd),
+        ...(r.length ? { length: r.length as DigestLength } : {}),
+        ...listed(madeFromResult('digest', r.id as string)),
       },
     };
   });
@@ -84,16 +91,19 @@ function jevCostOf(run: Row | undefined, selectionId: Id): number | null {
 function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
   const id = row.id as string;
   const run = getDb().prepare(`SELECT id, kind, status, stats_json, collection_id, selection_id FROM runs WHERE ${madeBy('?')}`).get(id, id) as Row | undefined;
+  const found = fromFindingsOf(selectionSnapshot(id));
   return {
     id,
     name: (row.name as string | null) ?? null,
+    ...(found ? { fromFindings: { ...found, deleted: !resultExists('analysis', found.analysisId) } } : {}),
     status: state(row.status),
     brokeOff: state(row.status) === 'incomplete' && brokeOff(id, run),
     ...(json<Partial<RunStats>>(run?.stats_json, {}).walkTopic?.selectionId === id ? { ofWalkTopic: true as const } : {}),
     createdAt: row.created_at as string,
     runId: (run?.id as string) ?? null,
     stages: stageCounts(id),
-    costUsd: jevCostOf(run, id),
+    // Choosing from findings asked no model.
+    costUsd: found ? 0 : jevCostOf(run, id),
     digests,
   };
 }
@@ -213,14 +223,14 @@ export function selectionDetail(id: Id): SelectionDetail | null {
 }
 
 function changedFromSource(snapshot: SelectionSnapshot | null): FieldComparison[] {
-  const from = valueOf(snapshot?.startedFrom);
-  if (typeof from !== 'string' || !selectionExists(from)) return [];
+  const from = sourceSelectionId(snapshot);
+  if (from === null || !selectionExists(from)) return [];
   return compareSnapshots(selectionSnapshot(from), snapshot).filter((f) => f.status === 'different');
 }
 
 function sourceWasDeleted(snapshot: SelectionSnapshot | null): boolean {
-  const from = valueOf(snapshot?.startedFrom);
-  return typeof from === 'string' && !selectionExists(from);
+  const from = sourceSelectionId(snapshot);
+  return from !== null && !selectionExists(from);
 }
 
 export function collectionExists(id: Id): boolean {

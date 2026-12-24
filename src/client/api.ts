@@ -1,3 +1,4 @@
+import type { DigestLength, DigestPromptView, SuppliedDigest } from '../shared/digestLength';
 import type { InterviewSummary } from '../shared/planner';
 import type { WalkTopic, WalkTopicCost, WalkTopicSuggestion } from '../shared/walkTopic';
 import type { Movable, SelectionPreview, StartedSelection } from '../shared/newSelection';
@@ -21,7 +22,12 @@ import type {
 import type { Comparison } from '../shared/compare';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
 import type { MadeFrom } from '../shared/analyses';
+import type { ChoiceRequest } from '../shared/findingChoice';
 import type { DeletableKind, Deletion, DeletionList } from '../shared/deletion';
+import type { AnalysisView, Column, FindingPost, FindingView, QuestionSummary } from '../shared/questions';
+import type { ListedPrompt, PromptEntry, PromptPage } from '../shared/prompts';
+import type { TrialView } from '../shared/trials';
+import type { ColumnSuggestion, CostRange, QuestionBody, QuestionEstimate, QuestionFormData } from '../shared/questionForm';
 import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
 
@@ -76,6 +82,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T>(path: string, body?: unknown) =>
   request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
 
+const plural = (kind: DeletableKind) => (kind === 'analysis' ? 'analyses' : `${kind}s`);
+
 export const api = {
   status: () => request<SetupStatus>('/api/status'),
   version: () => request<{ version: string }>('/api/version'),
@@ -107,7 +115,7 @@ export const api = {
 
   // global settings
   settings: () => request<GlobalSettings>('/api/settings'),
-  saveSettings: (patch: { reasoningEffort?: EffortChoice | null; plannerReasoningEffort?: EffortChoice | null }) =>
+  saveSettings: (patch: Partial<Record<'reasoningEffort' | 'plannerReasoningEffort' | 'readerReasoningEffort' | 'reconcilerReasoningEffort', EffortChoice | null>>) =>
     post<GlobalSettings>('/api/settings', patch),
 
   // telegram
@@ -167,19 +175,54 @@ export const api = {
     post<StartedSelection>(`/api/selections/${from}/selections`, changes),
 
   // names and deleting
-  rename: (kind: DeletableKind, id: Id, name: string) =>
+  rename: (kind: Exclude<DeletableKind, 'analysis'>, id: Id, name: string) =>
     request<{ ok: boolean }>(`/api/${kind}s/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
-  deletion: (kind: DeletableKind, id: Id) => request<Deletion>(`/api/${kind}s/${id}/deletion`),
+  deletion: (kind: DeletableKind, id: Id) => request<Deletion>(`/api/${plural(kind)}/${id}/deletion`),
   deletePart: (kind: DeletableKind, id: Id, token: string) =>
-    request<{ deleted: DeletionList }>(`/api/${kind}s/${id}`, { method: 'DELETE', body: JSON.stringify({ token }) }),
+    request<{ deleted: DeletionList }>(`/api/${plural(kind)}/${id}`, { method: 'DELETE', body: JSON.stringify({ token }) }),
 
   // analyses
-  writeDigest: (selectionId: Id) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`),
+  writeDigest: (selectionId: Id, length?: DigestLength) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`, { length }),
+  digestPrompt: (of: 'projects' | 'selections', id: Id) => request<DigestPromptView>(`/api/${of}/${id}/digest-prompt`),
+  askQuestion: (selectionId: Id, body: QuestionBody) => post<{ runId: Id; analysisId: Id }>(`/api/selections/${selectionId}/analyses`, body),
+  questionForm: (selectionId: Id, from: Id | null, after: string | null = null) => {
+    const query = new URLSearchParams({ ...(from ? { from } : {}), ...(after ? { after } : {}) }).toString();
+    return request<{ form: QuestionFormData }>(`/api/selections/${selectionId}/question-form${query ? `?${query}` : ''}`);
+  },
+  startTrial: (selectionId: Id, body: QuestionBody & { draw: number }) =>
+    post<{ runId: Id; trialId: Id }>(`/api/selections/${selectionId}/trials`, body),
+  trial: (id: Id) => request<{ trial: TrialView }>(`/api/trials/${id}`),
+  questionEstimate: (selectionId: Id, body: QuestionBody & { draw?: number }) =>
+    post<{ estimate: QuestionEstimate }>(`/api/selections/${selectionId}/question-estimate`, body),
+  suggestColumns: (selectionId: Id, question: string) =>
+    post<{ suggestion: ColumnSuggestion }>(`/api/selections/${selectionId}/column-suggestion`, { question }),
+  writeAnswer: (id: Id) => post<{ runId: Id }>(`/api/analyses/${id}/answer`, {}),
+  missingPartsCost: (id: Id) => request<CostRange>(`/api/analyses/${id}/missing-parts`),
+  readMissingParts: (id: Id) => post<{ runId: Id }>(`/api/analyses/${id}/missing-parts`, {}),
+  questions: (of: 'selections' | 'projects', id: Id) => request<{ analyses: QuestionSummary[] }>(`/api/${of}/${id}/analyses`),
+  analysis: (id: Id) => request<{ analysis: AnalysisView }>(`/api/analyses/${id}`),
+  findings: (id: Id) => request<{ findings: FindingView[] }>(`/api/analyses/${id}/findings`),
+  findingPost: (id: Id, number: number) => request<{ post: FindingPost }>(`/api/analyses/${id}/findings/${number}/post`),
+  setExcluded: (id: Id, excluded: boolean, numbers: number[], reason?: string) =>
+    post<{ changed: number[] }>(`/api/analyses/${id}/findings/${excluded ? 'exclude' : 'include'}`, { numbers, ...(reason === undefined ? {} : { reason }) }),
+  rewriteCost: (id: Id) => request<CostRange>(`/api/analyses/${id}/rewrite`),
+  writeAgain: (id: Id) => post<{ runId: Id; analysisId: Id }>(`/api/analyses/${id}/rewrite`, {}),
+  selectionFromFindings: (id: Id, choice: ChoiceRequest) =>
+    post<{ selectionId: Id; posts: number; withoutPost: number; excludedLeftOut: number }>(`/api/analyses/${id}/selection`, choice),
   madeFrom: (digestId: Id) => request<{ madeFrom: MadeFrom | null }>(`/api/digests/${digestId}/made-from`),
 
+  // prompts
+  prompts: () => request<{ prompts: ListedPrompt[]; digest: SuppliedDigest }>('/api/prompts'),
+  prompt: (id: Id) => request<PromptPage>(`/api/prompts/${id}`),
+  savePrompt: (body: { name: string; values?: QuestionBody; fromAnalysis?: Id; copyOf?: Id }) => post<{ prompt: PromptEntry }>('/api/prompts', body),
+  changePrompt: (id: Id, patch: { name?: string; values?: QuestionBody }) =>
+    request<{ prompt: PromptEntry }>(`/api/prompts/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  promptToOriginal: (id: Id) => post<{ prompt: PromptEntry }>(`/api/prompts/${id}/original`, {}),
+  deletePrompt: (id: Id) => request<{ ok: boolean }>(`/api/prompts/${id}`, { method: 'DELETE' }),
+
   // runs
-  startRun: (projectId: Id, lookbackHours?: number) =>
-    post<{ runId: Id }>(`/api/projects/${projectId}/runs`, lookbackHours === undefined ? undefined : { lookbackHours }),
+  startRun: (projectId: Id, lookbackHours?: number, thenRun?: string, digestLength?: DigestLength) =>
+    post<{ runId: Id }>(`/api/projects/${projectId}/runs`, { lookbackHours, thenRun, digestLength }),
   run: (id: Id) => request<{ run: RunSummary; channels: ChannelRecord[]; edges: { from: string; to: string }[] }>(`/api/runs/${id}`),
   runs: (projectId?: Id) => request<{ runs: RunSummary[] }>(`/api/runs${projectId ? `?projectId=${projectId}` : ''}`),
   posts: (id: Id, stage: string, channel?: string) =>
@@ -198,6 +241,7 @@ export interface ModelInfo {
   id: string;
   name: string;
   contextLength: number;
+  maxOutput?: number | null;
   promptPrice: number | null;
   completionPrice: number | null;
   description: string;

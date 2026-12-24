@@ -4,10 +4,13 @@ import React from 'react';
 import { BookOpen } from 'lucide-react';
 import { Pill, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { AskAgain } from '../selection/AskAgain';
+import { MadeFromItList } from '../madeFrom/MadeFromIt';
+import { ResultName } from '../madeFrom/ResultName';
 import { PART_STATE_WORDS, selectionName } from '../names';
 import { quietGap } from '../warnings/ofSelection';
 import type { DigestRef, SelectionSummary } from '../../shared/collections';
 import { countWords } from '../../shared/words';
+import { lengthLabel } from '../../shared/digestLength';
 
 export function digestCost(d: DigestRef): string {
   if (d.costUsd !== null) return `writing cost ${formatUsd(d.costUsd)}`;
@@ -16,18 +19,32 @@ export function digestCost(d: DigestRef): string {
 
 export function DigestRow({ digest }: { digest: DigestRef }) {
   return (
-    <a href={`#/digest/${digest.id}`} className="flex items-start gap-2 py-1.5 text-[13px] hover:text-accent">
-      <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" />
-      <span className="min-w-0">
-        <span className="break-words text-ink" dir="auto">
-          {digest.title}
+    <>
+      <a href={`#/digest/${digest.id}`} className="flex items-start gap-2 py-1.5 text-[13px] hover:text-accent">
+        <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" />
+        <span className="min-w-0">
+          <span className="break-words text-ink" dir="auto">
+            {digest.title}
+          </span>
+          <span className="block text-[12px] text-muted">
+            {digest.length ? `${lengthLabel(digest.length)} digest` : 'Digest'} of {formatDateTime(digest.createdAt)}
+            {digest.posts !== null ? ` · ${countWords(digest.posts, 'post')}` : ''} · {digestCost(digest)}
+          </span>
         </span>
-        <span className="block text-[12px] text-muted">
-          Digest of {formatDateTime(digest.createdAt)}
-          {digest.posts !== null ? ` · ${countWords(digest.posts, 'post')}` : ''} · {digestCost(digest)}
-        </span>
-      </span>
-    </a>
+      </a>
+      <MadeFromItList items={digest.madeFromIt} className="pb-1 ps-5" />
+    </>
+  );
+}
+
+/** Where a selection chosen from findings came from (#113). */
+function ChosenFrom({ from }: { from: NonNullable<SelectionSummary['fromFindings']> }) {
+  return (
+    <p className="mt-0.5 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
+      Chosen from findings of{' '}
+      <ResultName name={from.question} href={from.deleted ? undefined : `#/analysis/${from.analysisId}`} />
+      {from.deleted ? ', which was deleted' : ''}
+    </p>
   );
 }
 
@@ -57,16 +74,17 @@ export function SelectionRow({
         </span>
         <span className="block text-[12.5px] text-muted">
           kept {formatNumber(kept)} of {countWords(read, 'post')}
-          {withoutAnswer > 0 ? ` · ${formatNumber(withoutAnswer)} without an answer${selection.status === 'being_made' ? ' so far' : ''}` : ''} ·{' '}
-          {selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}
+          {withoutAnswer > 0 ? ` · ${formatNumber(withoutAnswer)} without an answer${selection.status === 'being_made' ? ' so far' : ''}` : ''}
+          {selection.fromFindings ? '' : ` · ${selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}`}
         </span>
       </a>
+      {selection.fromFindings ? <ChosenFrom from={selection.fromFindings} /> : null}
       {withoutAnswer > 0 && selection.status !== 'being_made' ? (
         <span className="mr-3 mt-1 inline-block text-[12.5px]">
           <AskAgain selectionId={selection.id} />
         </span>
       ) : null}
-      {offerNew && selection.status !== 'being_made' ? (
+      {offerNew && selection.status !== 'being_made' && !selection.fromFindings ? (
         <a href={`#/selection/${selection.id}/new`} className="mt-1 inline-block text-[12.5px] text-accent underline">
           New selection from this one
         </a>

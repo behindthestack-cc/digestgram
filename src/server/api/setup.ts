@@ -2,7 +2,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { globalEffort, plannerEffort, readGlobalSettings, writeGlobalSettings } from '../appSettings.js';
+import { globalEffort, plannerEffort, readerEffort, reconcilerEffort, readGlobalSettings, writeGlobalSettings } from '../appSettings.js';
 import { getConfig, publicConfig } from '../config.js';
 import { listModels, verifyKey } from '../llm.js';
 import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } from '../secrets.js';
@@ -40,7 +40,7 @@ async function status(): Promise<SetupStatus> {
     config: {
       ...publicConfig(cfg),
       // The effective values, including whatever the settings page stored.
-      llm: { ...publicConfig(cfg).llm, reasoningEffort: globalEffort(), plannerReasoningEffort: plannerEffort() },
+      llm: { ...publicConfig(cfg).llm, reasoningEffort: globalEffort(), plannerReasoningEffort: plannerEffort(), readerReasoningEffort: readerEffort(), reconcilerReasoningEffort: reconcilerEffort() },
     },
   };
 }
@@ -157,7 +157,12 @@ export function registerSetup(app: FastifyInstance): void {
   app.post('/api/settings', async (req, reply) => {
     const effort = z.enum(['minimal', 'low', 'medium', 'high', 'none']);
     const parsed = z
-      .object({ reasoningEffort: effort.nullable().optional(), plannerReasoningEffort: effort.nullable().optional() })
+      .object({
+        reasoningEffort: effort.nullable().optional(),
+        plannerReasoningEffort: effort.nullable().optional(),
+        readerReasoningEffort: effort.nullable().optional(),
+        reconcilerReasoningEffort: effort.nullable().optional(),
+      })
       .safeParse(req.body);
     if (!parsed.success) return fail(reply, parsed.error.issues[0]?.message ?? 'Invalid settings.');
     return reply.send(writeGlobalSettings(parsed.data));

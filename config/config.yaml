@@ -84,62 +84,88 @@ jev:
   askKind: true
   requestTimeoutMs: 60000
 
-# The thresholds of a selection: which of the posts reach the digest. Each one that is not set
-# here takes the walk's value above. Lower ones keep more posts without walking into more channels.
+# The thresholds of a selection: which of the posts reach the digest. Lower ones keep more posts,
+# the relevant ones with more that aren't, without walking into more channels. Which value counts,
+# for each of the two:
+#   1. the one set here,
+#   2. else the walk's value above, if you changed it from the shipped 0.55 and 0.35 (a value you
+#      typed that equals the shipped one can't be told apart, and counts as shipped),
+#   3. else 0.30 and 0.15, measured for typesafe/jev-1.16 (docs/research/jev-languages.md); for
+#      another Jev model the walk's value counts, because nobody measured it.
+# Selections that exist keep theirs. The Settings page shows the value and where it comes from.
 # selection:
-#   relevanceThreshold: 0.55
-#   minSignal: 0.35
+#   relevanceThreshold: 0.30
+#   minSignal: 0.15
 
 # Stage 3 + 4 — chat models via OpenRouter
+# Every post that reaches a digest is read; its readers work in parts (analysis.partChars below)
 llm:
   baseUrl: https://openrouter.ai/api/v1
   apiKey: "${OPENROUTER_API_KEY}"
   # Interviews the user and ranks seed candidates
   plannerModel: minimax/minimax-m4
-  # Cheap second filter over the Jev survivors
+  # Cheap model that reads every selected post for a digest, and proofreads
   filterModel: minimax/minimax-m3.1-flash
+  # Reads the posts, for a digest and for a question of a selection; empty = the filterModel
+  readerModel: ''
+  # Writes the answer of a question from the readers' findings; empty = the writerModel
+  reconcilerModel: ''
   # Writes the digest itself
   writerModel: minimax/minimax-m4
   temperature: 0.2
+  # How many model requests are on their way at once; the readers of posts have twice as many, unless it
+  # is 1. Lower it if the endpoint refuses requests for being too many.
   maxConcurrency: 4
+  # A request that may write a long answer gets longer: up to 16 minutes for 32,000 tokens
   requestTimeoutMs: 180000
-  # auto  = skip the cheap filter when the surviving corpus is small
-  # always / never force the stage on or off
-  filterStage: auto
-  autoSkipFilterMaxChars: 12000
-  filterBatchPosts: 20
+  # What the writer gets of the selected posts, in characters: the most important posts in full
+  # (about three quarters of it), further posts as one-line gists. This is the budget of a medium
+  # digest: a short one gets half of it, a long one twice it
   writerMaxInputChars: 60000
   # Output budget for the writer, thinking included (a full digest is long). The sample paragraph
   # and the proofreading use it too. An answer cut off at it is asked for once more with twice the
-  # room, up to 32,000; a value of 32,000 or more is never asked for less.
+  # room, up to 32,000; a value of 32,000 or more is never asked for less. This is the room of a
+  # short or medium digest; a long one gets 48,000, or this value where it is more, because with
+  # less it is cut off (and the time to write it, whatever writerTimeoutMs says below).
   writerMaxTokens: 16000
   # The writer can generate for minutes on a large corpus — do not abort it at the
-  # general request timeout, or the retry pays for the same digest twice.
+  # general request timeout: what was written by then is paid for and lost.
   # Raise it together with writerMaxTokens: 16,000 tokens took about four minutes in a real run.
   writerTimeoutMs: 900000
   # Reasoning models (minimax/minimax-m4 is one) spend the entire max_tokens budget on
   # reasoning and return an empty answer unless the effort is capped. "low" keeps the
   # reasoning short and leaves the budget for the digest itself. null = send nothing.
   reasoningEffort: low
+  # The readers, of a question and of a digest, go through many posts and extract from them. On real
+  # posts "low" and "medium" found the same; "low" cost about half and was quicker, and with
+  # "medium" the thinking about a big part ran into the output limit.
+  readerReasoningEffort: low
+  # The reconciler groups and checks the findings of a question and writes the answer. With more than
+  # "low" its thinking took all the room of a request. The check of the groups has an output limit of
+  # its own, 8,000 tokens (less where writerMaxTokens or the model allows less).
+  reconcilerReasoningEffort: low
   # The planner's lookup, interview rounds and summary shape every later stage, so they think harder.
-  # Both can be changed at runtime under Settings in the app (stored in SQLite, and
+  # All four can be changed at runtime under Settings in the app (stored in SQLite, and
   # overriding the values here without rewriting this file).
   plannerReasoningEffort: high
-  # A cheap pass after the writer that fixes only spelling, grammar and glued words
+  # A cheap pass after the writer that fixes only spelling, grammar and glued words. It never thinks
+  # harder than low, whatever the effort above or a project says.
   proofread: true
   # Model for that pass; empty = the filterModel
   proofreadModel: ''
   # The planner's lookup may use web search
   plannerWebSearch: true
 
+# How the posts of a selection are read, for a question and for a digest
+analysis:
+  # Every post is read in parts of about this many characters, one request each. A post is never
+  # cut; a longer one gets a part of its own. A part has at most 100 posts, or 60 for a digest.
+  # Small on purpose: with 40,000 characters most answers of dense posts were cut off and paid for twice.
+  partChars: 12000
+
 digest:
   # auto | en | ru | de | ...
   language: auto
-  # Upper bound of posts handed to the writer model
-  maxItemsForWriter: 60
-  # Characters of each post the writer sees. The filter model already wrote a gist, so the
-  # writer does not need the full text — a shorter prompt is faster and cheaper.
-  writerPostChars: 420
   sections:
     - what_happened
     - signals

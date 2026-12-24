@@ -48,7 +48,7 @@ export function ProjectCollectionsView({
       <Card>
         <CardHeader
           title="Collections"
-          subtitle="A collection is what one walk read. Each selection filters it, and digests are written from a selection."
+          subtitle="A collection is what one walk read. Each selection filters it; digests are written from a selection and questions asked of it."
           action={
             onRefresh ? (
               <Button size="sm" variant="ghost" onClick={onRefresh} icon={<RefreshCw className="h-3.5 w-3.5" />}>
@@ -140,7 +140,12 @@ function RunRow({ run: r }: { run: RunSummary }) {
           {deletedLabel(r) ? <Pill>{deletedLabel(r)}</Pill> : null}
         </div>
         <p className="mt-1 text-[12.5px] text-muted">
-          {r.kind === 'digest' ? (
+          {r.kind === 'question' || r.kind === 'trial' ? (
+            <>
+              {r.kind === 'trial' ? 'Trial of a question' : 'Question about a selection'}
+              {r.stats.reading ? `: ${formatNumber(r.stats.reading.postsRead)} of ${countWords(r.stats.reading.posts, 'post')} read` : ''}
+            </>
+          ) : r.kind === 'digest' ? (
             <>
               Digest from a selection
               {r.status === 'done' ? `: ${countWords(r.stats.funnel.postsInDigest, 'post')}` : ''}
@@ -155,7 +160,7 @@ function RunRow({ run: r }: { run: RunSummary }) {
           ) : (
             <>
               {countWords(r.stats.funnel.channelsFetched, 'channel')} · {countWords(r.stats.funnel.postsFetched, 'post')} read →{' '}
-              {formatNumber(r.stats.funnel.postsInDigest)} in digest
+              {r.stats.thenRun ? `${formatNumber(r.stats.funnel.postsAfterJev)} kept` : `${formatNumber(r.stats.funnel.postsInDigest)} in digest`}
             </>
           )}{' '}
           · {formatUsd(r.stats.cost.totalUsd)}

@@ -7,6 +7,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { convertedResults } from '../src/server/convertedResults.js';
 import { openUpToDate } from '../src/server/upgrade.js';
 import { parseAnalysisSnapshot } from '../src/server/snapshot.js';
+import type { AnalysisSnapshotV2 } from '../src/server/snapshot.js';
 import type { DigestMeta } from '../src/shared/types.js';
 import { buildFrozenDb, checksum, FROZEN_040_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
 import { nodeArgs, stopProcess } from './helpers/serverProcess.js';
@@ -92,12 +93,12 @@ describe('the conversion to version 2', { timeout: 60_000 }, () => {
     const result = await start(app);
 
     expect(result.code, result.err).toBeNull();
-    expect(result.out).toContain(`Converting the database at ${app.file} from version 1 to 2.`);
+    expect(result.out).toContain(`Converting the database at ${app.file} from version 1 to 3.`);
     const [backup, ...more] = fs.readdirSync(path.dirname(app.file)).filter((name) => name.includes('.backup'));
     expect(more).toEqual([]);
     expect(backup).toMatch(/^digestgram\.v1-\d{8}T\d{6}Z\.backup\.sqlite$/);
     expect(look(path.join(path.dirname(app.file), backup!), rows)).toEqual(original);
-    expect(look(app.file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(2);
+    expect(look(app.file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(3);
     expect(look(app.file, rows)).toEqual(original);
     // Nothing is known about the old posts.
     expect(
@@ -191,7 +192,7 @@ describe('what the conversion to version 2 works out for stored runs (#89)', { t
        DELETE FROM run_events;`,
     );
     try {
-      for (const s of snapshotsOf(d, 'done')) {
+      for (const s of snapshotsOf(d, 'done') as AnalysisSnapshotV2[]) {
         expect([s.models.writer.origin, s.models.filter.origin, s.window.untilUnix.origin]).toEqual(['unknown', 'unknown', 'unknown']);
         expect(s.models.jev).toEqual({ origin: 'recorded', recorded: null });
       }
@@ -250,7 +251,7 @@ describe('what the conversion to version 2 works out for stored runs (#89)', { t
         .all();
       expect(rows.length).toBeGreaterThan(2);
       for (const row of rows) {
-        const snapshot = parseAnalysisSnapshot(String(row.snapshot));
+        const snapshot = parseAnalysisSnapshot(String(row.snapshot)) as AnalysisSnapshotV2;
         expect(snapshot.limits.writerPostChars).toEqual({ origin: 'unknown' });
         expect(snapshot.proofreading).toEqual({ origin: 'unknown' });
         if (row.meta_json !== null) {

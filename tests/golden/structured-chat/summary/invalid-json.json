@@ -81,7 +81,7 @@
     },
     {
       "level": "warn",
-      "line": "[planner] summary fell back: Model reply contains malformed JSON: Unexpected token ',', \"{\"broken\": [1, 2,, }\" is not valid JSON"
+      "line": "[planner] summary fell back: Model reply contains malformed JSON"
     }
   ]
 }
