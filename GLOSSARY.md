@@ -121,7 +121,7 @@ A finding whose quote can't be taken for what its post says: it isn't there, or 
 _Avoid_: false finding (the claim may still be right)
 
 **Corrected quote**:
-The passage of a post that is shown for a quote that differs from it in form alone, such as case, punctuation, vowel marks or the same letter written another way, at one place only. The finding counts as verified and keeps what the reader wrote.
+The passage of a post that is shown for a quote that differs from it in form alone, such as case, punctuation, optional vowel marks, the same letter written another way or an emoji left out, at one place only. The finding counts as verified and keeps what the reader wrote.
 _Avoid_: using it for a nearly right quote (90 % the same): the post's words are shown for that too, but the finding is unverified
 
 **Reader**:
