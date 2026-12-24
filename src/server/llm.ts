@@ -283,6 +283,8 @@ export interface ChatOptions {
   timeoutMs?: number;
   /** Overrides llm.reasoningEffort for this call. */
   reasoningEffort?: ReasoningEffort | null;
+  /** Ask a model that may, to answer without thinking. It outranks `reasoningEffort`. */
+  noThinking?: boolean;
   /** Let the model search the web (OpenRouter's `openrouter:web_search` server tool). */
   webSearch?: boolean;
   /** How often it is asked in all while the answer is empty; 3 when left out. With 1 it costs at most what one answer does. */
@@ -365,7 +367,7 @@ export async function chat(opts: ChatOptions, patience?: Patience): Promise<Chat
   // Reasoning models must be told how hard to think. Left alone, minimax/minimax-m4 puts
   // every completion token into `reasoning`, stops on finish_reason=length and returns an
   // empty `content` — which used to fail the whole run.
-  let effort: string | null = effectiveEffort(opts.reasoningEffort);
+  let effort: string | null = opts.noThinking ? 'none' : effectiveEffort(opts.reasoningEffort);
   if (effort) body.reasoning = { effort };
 
   const url = `${cfg.llm.baseUrl.replace(/\/$/, '')}/chat/completions`;
