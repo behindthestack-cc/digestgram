@@ -162,34 +162,33 @@ describe('a reading that never fits', () => {
     [8, 15, 8],
   ])('stops after three parts, %i posts each, so that 80 parts cost at most ten parts’ worth', async (posts, usual, double) => {
     answering((o) => cut(o.maxTokens));
-    const { stopped, neverFits, results } = await read(partsOf(80, posts));
-    expect(neverFits).toBe(true);
-    expect(stopped).toMatch(/every answer of m was cut off or empty/i);
+    const { stopped, gaveUp, results } = await read(partsOf(80, posts));
+    expect(stopped).toBeNull();
+    expect(gaveUp).toMatch(/every answer of m was cut off or empty/i);
     // Three have ended when it stops; the eight that are asked at once are the most that were begun beside two of them.
     expect(new Set(sent.map((s) => s.part)).size).toBeLessThanOrEqual(10);
     expect(sent.filter((s) => s.maxTokens === 16_000).length).toBeLessThanOrEqual(10 * usual);
     expect(sent.filter((s) => s.maxTokens === 32_000).length).toBeLessThanOrEqual(10 * double);
     expect(sent.reduce((n, s) => n + s.maxTokens, 0)).toBeLessThanOrEqual(10 * (15 * 16_000 + 8 * 32_000));
     expect(results).toHaveLength(80);
-    expect(results.filter((r) => r.state === 'not_reached').length).toBeGreaterThanOrEqual(70);
-    expect(results.filter((r) => r.state === 'not_reached').every((r) => r.error === stopped)).toBe(true);
-    expect(results.every((r) => r.state !== 'read')).toBe(true);
+    expect(results.every((r) => r.state === 'failed')).toBe(true);
+    expect(results.filter((r) => r.error === gaveUp).length).toBeGreaterThanOrEqual(70);
   });
 
   it('stops also where the answers come empty and the gateway gives up', async () => {
     answering(() => {
       throw new LlmError('Model m returned an empty response.', undefined, undefined, undefined, true);
     });
-    const { neverFits, results } = await read(partsOf(40, 2), 1);
-    expect(neverFits).toBe(true);
+    const { gaveUp, results } = await read(partsOf(40, 2), 1);
+    expect(gaveUp).toMatch(/cut off or empty/);
     expect(sent).toHaveLength(3);
-    expect(results.map((r) => r.state).slice(0, 4)).toEqual(['failed', 'failed', 'failed', 'not_reached']);
+    expect(results.map((r) => r.state)).toEqual(Array(40).fill('failed'));
   });
 
   it('goes on as before once any answer anywhere was usable', async () => {
     answering((o) => (o.user.startsWith('part0 ') ? { text: '{}', model: 'm', usage } : cut(o.maxTokens)));
-    const { stopped, neverFits, results } = await read(partsOf(20, 1), 1);
-    expect([stopped, neverFits]).toEqual([null, undefined]);
+    const { stopped, gaveUp, results } = await read(partsOf(20, 1), 1);
+    expect([stopped, gaveUp]).toEqual([null, undefined]);
     expect(results.filter((r) => r.state === 'failed')).toHaveLength(19);
   });
 
@@ -197,8 +196,8 @@ describe('a reading that never fits', () => {
     answering(() => {
       throw new LlmError('The model didn’t answer.', 500);
     });
-    const { stopped, results } = await read(partsOf(10, 2), 1);
-    expect(stopped).toBeNull();
+    const { gaveUp, results } = await read(partsOf(10, 2), 1);
+    expect(gaveUp).toBeUndefined();
     expect(results).toHaveLength(10);
     expect(sent).toHaveLength(10);
   });

@@ -102,15 +102,16 @@ describe('a reader whose every answer is cut off', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(202);
     const asked = await waitForRun(db, res.body.runId);
     expect(asked.status).toBe('failed');
-    expect(asked.error).toMatch(/^Reading stopped: No more was asked/);
+    expect(asked.error).toMatch(/^No part could be read, so there are no findings\. No more was asked/);
     expect(asked.error).toMatch(SAID);
     // Each part is one post: once with the usual room and once with double.
     expect(reads).toBeLessThanOrEqual(2 * MOST_PARTS);
     const view = await analysisOf(res.body.analysisId);
     expect(view.parts.length).toBeGreaterThan(30);
-    const left = view.parts.filter((p) => p.state === 'not_reached');
+    // Every part failed, and those that weren't asked say why.
+    expect(view.parts.every((p) => p.state === 'failed')).toBe(true);
+    const left = view.parts.filter((p) => SAID.test(p.error!));
     expect(left.length).toBeGreaterThanOrEqual(view.parts.length - MOST_PARTS);
-    expect(left.every((p) => SAID.test(p.error!))).toBe(true);
 
     thinks.question = false;
     const more = await call<{ runId: string }>('POST', `/api/analyses/${res.body.analysisId}/missing-parts`);

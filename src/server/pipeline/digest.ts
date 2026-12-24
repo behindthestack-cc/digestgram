@@ -18,7 +18,8 @@ import {
   selectWriterPosts,
 } from './digestCorpus.js';
 import { DIGEST_INSTRUCTIONS, DIGEST_PART_POSTS, digestParts, digestReaderTask, verdictOf } from './digestTask.js';
-import { neverFits, readParts } from '../readers/read.js';
+import { readersAtOnce } from '../readers/limits.js';
+import { readParts, TOO_MANY_REQUESTS } from '../readers/read.js';
 import { readerPosts } from '../readers/split.js';
 import { countWords } from '../../shared/words.js';
 import { WRITER_MAX_CHANNELS, buildWriterInput, resolveLanguage, sectionIdsOrDefault, writeDigest } from './writer.js';
@@ -306,9 +307,9 @@ interface ReadSelection {
 }
 
 /** Why posts weren't read by a reader: the parts that failed and the posts the answers left out. */
-function whyUnread(parts: number, failures: string[], leftOut: number): string {
+function whyUnread(parts: number, failures: string[], leftOut: number, gaveUp?: string): string {
   return [
-    ...(failures.length ? [`${failures.length} of ${countWords(parts, 'part', 'parts')} failed (${failures[0]!.replace(/\.$/, '')})`] : []),
+    ...(failures.length ? [`${failures.length} of ${countWords(parts, 'part', 'parts')} failed (${(gaveUp ?? failures[0]!).replace(/\.$/, '')})`] : []),
     // A reason alone speaks of all the unread posts; after a failed part it counts its own.
     ...(leftOut > 0 ? [failures.length ? `the answers left out ${leftOut} more` : `the answers left ${leftOut === 1 ? 'it' : 'them'} out`] : []),
   ].join('; ');
@@ -345,7 +346,8 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled }: Rea
   ledger.event('llm', 'info', `Reading ${countWords(survivors.length, 'post', 'posts')} in ${countWords(parts.length, 'part', 'parts')} with ${task.model}`);
   ledger.checkpoint();
 
-  const { stopped, neverFits: gaveUp } = await readParts(parts, task, Math.max(1, shape.cfg.llm.maxConcurrency), {
+  const { stopped, gaveUp } = await readParts(parts, task, readersAtOnce(shape.cfg.llm.maxConcurrency), {
+    waiting: () => ledger.event('llm', 'warn', TOO_MANY_REQUESTS),
     cancelled: () => cancelled?.() ?? false,
     charge: (usage) => ledger.chargeChat(1, usage),
     sentAgain: (number, why) => ledger.event('llm', 'warn', `Part ${number} of ${parts.length} is asked once more: ${why}`),
@@ -364,8 +366,7 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled }: Rea
       inTransaction(() => {
         db.savePartState(analysisId, result);
         for (const { postId } of part) {
-          // Not asked because nothing fits: the post goes on with its first words, as one of a failed part.
-          if (result.state === 'not_reached' && result.error !== neverFits(task.model)) continue;
+          if (result.state === 'not_reached') continue;
           const post = byId.get(postId)!;
           const verdict = verdictOf(rows.get(postId), post.text);
           db.setLlmVerdict(analysisId, post.channelTgId, post.msgId, verdict);
@@ -384,15 +385,15 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled }: Rea
     },
   });
   if (cancelled?.()) return null;
-  // A refused key or no credit would fail the writer too: the job ends here, with that reason. A reader
-  // whose answers never fit is another matter: the writer can still be asked.
-  if (stopped !== null && !gaveUp) throw new Error(`Reading stopped: ${stopped}`);
-  if (gaveUp) ledger.event('llm', 'warn', stopped!);
+  // A refused key or no credit would fail the writer too: the job ends here, with that reason.
+  if (stopped !== null) throw new Error(`Reading stopped: ${stopped}`);
+  if (gaveUp) ledger.event('llm', 'warn', gaveUp);
 
   const read = survivors.map((p) => ({ ...p, llm: verdicts.get(p.id!) ?? null }));
   const unread = survivors.length - ledger.stats.reading!.postsRead;
   if (unread > 0) {
-    const why = whyUnread(parts.length, failures, leftOut) + (gaveUp ? `. ${stopped!.replace(/\.$/, '')}` : '');
+    // Where the reading was given up, its reason says more than that of the first part that failed.
+    const why = whyUnread(parts.length, failures, leftOut, gaveUp);
     const inFull = () => selectWriterPosts({ posts: read, channels: [], maxInputChars: shape.cfg.llm.writerMaxInputChars }).full.length;
     if (unread === survivors.length && inFull() < survivors.length) {
       throw new Error(

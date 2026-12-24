@@ -4,7 +4,8 @@
 import { getConfig } from '../config.js';
 import { inTransaction } from '../db/parts.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
-import { readParts, type PartResult, type ReaderTask, type Span } from '../readers/read.js';
+import { readersAtOnce } from '../readers/limits.js';
+import { readParts, TOO_MANY_REQUESTS, type PartResult, type ReaderTask, type Span } from '../readers/read.js';
 import type { ReaderPost } from '../readers/split.js';
 import { countWords } from '../../shared/words.js';
 import type { FindingRow } from './answer.js';
@@ -37,6 +38,8 @@ const placed = (rows: FindingRow[], { all, from }: Work): FindingRow[] =>
 export interface Reading {
   /** Why no more was asked; null when everything was. */
   stopped: string | null;
+  /** Why the reading was given up, where it got nowhere. */
+  gaveUp?: string;
   /** How many posts this job read. */
   newlyRead: number;
 }
@@ -68,7 +71,8 @@ export async function readInto(ledger: RunLedger, task: ReaderTask<FindingRow>, 
 
   let newlyRead = 0;
   const failedParts = new Set<number>();
-  const { stopped } = await readParts(groups, task, Math.max(1, getConfig().llm.maxConcurrency), {
+  const { stopped, gaveUp } = await readParts(groups, task, readersAtOnce(getConfig().llm.maxConcurrency), {
+    waiting: () => ledger.event('llm', 'warn', TOO_MANY_REQUESTS),
     cancelled: () => ledger.cancelRequested(),
     charge: (usage) => ledger.chargeChat(1, usage),
     sentAgain: (number, why) => ledger.event('llm', 'warn', `${name(work[number - 1]!)} is asked once more: ${why}`),
@@ -105,18 +109,19 @@ export async function readInto(ledger: RunLedger, task: ReaderTask<FindingRow>, 
       }
     },
   });
-  return { stopped, newlyRead };
+  if (gaveUp) ledger.event('llm', 'warn', gaveUp);
+  return { stopped, gaveUp, newlyRead };
 }
 
 /**
  * Ends the run and says so when the reading was cancelled, stopped or gave nothing. `postsRead` counts
  * what earlier jobs read too.
  */
-export function endedEarly(ledger: RunLedger, { stopped, newlyRead }: Reading, postsRead: number, parts: { error: string | null }[]): boolean {
+export function endedEarly(ledger: RunLedger, { stopped, gaveUp, newlyRead }: Reading, postsRead: number, parts: { error: string | null }[]): boolean {
   if (ledger.cancelRequested()) ledger.cancelled();
   else if (stopped !== null) ledger.fail(`Reading stopped: ${stopped}`);
   else if (newlyRead === 0) {
-    const why = parts.find((p) => p.error)?.error ?? 'No answer came.';
+    const why = gaveUp ?? parts.find((p) => p.error)?.error ?? 'No answer came.';
     ledger.fail(postsRead === 0 ? `No part could be read, so there are no findings. ${why}` : `None of the missing posts could be read. ${why}`);
   } else return false;
   return true;

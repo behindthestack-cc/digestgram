@@ -7,7 +7,7 @@ import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 import { wholeWords } from './helpers/wholeWords.js';
 
 /**
- * A question about 120 dense posts, with models that behave as the real ones did (#130): 2 to 4 findings
+ * A question about 160 dense posts, with models that behave as the real ones did (#130): 2 to 4 findings
  * for a post, up to 19,000 tokens of thinking inside the room of the answer, answers that are cut off and
  * answers that are empty because the thinking took all of it. Which request misbehaves is planned by the
  * posts it holds, and the clock is fixed, so that every run does the same.
@@ -32,7 +32,7 @@ type Asked = Record<string, any>;
 
 const hash = (...of: unknown[]) => parseInt(createHash('sha256').update(JSON.stringify(of)).digest('hex').slice(0, 8), 16);
 const words = (seed: number) => Array.from({ length: 110 }, (_, i) => createHash('sha256').update(`${seed}.${i}`).digest('hex').slice(0, 6)).join(' ');
-const posts = (from: number) => Array.from({ length: 60 }, (_, i) => ({ text: `Statement ${from + i}: ${words(from + i)}`, views: 1000 }));
+const posts = (from: number) => Array.from({ length: 80 }, (_, i) => ({ text: `Statement ${from + i}: ${words(from + i)}`, views: 1000 }));
 const world: World = {
   channels: { alpha: channel('1', 'alpha', 'Alpha'), beta: channel('2', 'beta', 'Beta') },
   similar: { alpha: ['beta'], beta: [] },
@@ -128,7 +128,7 @@ const call = async <T>(method: 'GET' | 'POST', url: string, payload?: object) =>
   return res.json() as T;
 };
 
-describe('a question about 120 dense posts', () => {
+describe('a question about 160 dense posts', () => {
   // A walk and a question about some 400 findings take 2 to 3 seconds alone, and more beside other work:
   // too close to the usual limit of 5.
   it('ends with every post read and a written answer, halving what didn’t fit and paying no post twice', { timeout: 20_000 }, async () => {
@@ -155,18 +155,18 @@ describe('a question about 120 dense posts', () => {
     expect(run.status, run.error ?? '').toBe('done');
 
     const { analysis } = await call<{ analysis: AnalysisView }>('GET', `/api/analyses/${started.analysisId}`);
-    expect(analysis).toMatchObject({ status: 'finished', posts: 120, postsRead: 120 });
+    expect(analysis).toMatchObject({ status: 'finished', posts: 160, postsRead: 160 });
     expect(analysis.answer!.sections[0]!.statements.length).toBeGreaterThan(0);
     // No group holds both sides.
     for (const group of analysis.answer!.groups) expect(group.values!.find((v) => v.column === 'Side')!.values).toHaveLength(1);
 
     // The models did misbehave in each way, or this would prove nothing.
-    expect(brokenOff).toEqual({ readers: 1, empty: 1, reconciler: 6 });
+    expect(brokenOff).toEqual({ readers: 1, empty: 1, reconciler: 9 });
     // Every post is in exactly one answer that could be used.
-    expect(answeredPosts).toHaveLength(120);
-    expect(new Set(answeredPosts).size).toBe(120);
+    expect(answeredPosts).toHaveLength(160);
+    expect(new Set(answeredPosts).size).toBe(160);
     const { findings } = await call<{ findings: FindingView[] }>('GET', `/api/analyses/${started.analysisId}/findings`);
-    expect(findings.length).toBeGreaterThanOrEqual(240);
+    expect(findings.length).toBeGreaterThanOrEqual(320);
     expect(grouped.length).toBeGreaterThanOrEqual(findings.length);
     expect(run.stats.cost.totalUsd).toBeCloseTo(paid, 8);
   });
