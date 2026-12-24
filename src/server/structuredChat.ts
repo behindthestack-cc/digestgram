@@ -9,11 +9,12 @@
 //
 // Three things make it ask again, and they don't use each other up. An answer the gateway reports as
 // cut off (`cutOff`; a mock without it means "not cut off") that can't be read as the schema wants
-// is asked for once more with the same request and more room. A complete but wrong one gets the
+// is asked for once more with the same request and more room, unless the caller asks for less
+// itself (`oneTry`), which then gets what came (`text`). A complete but wrong one gets the
 // repair rounds. A request without an answer is sent once more if the caller wants that (`resend`).
 import type { z } from 'zod';
 import { chat, extractJson } from './llm.js';
-import type { ChatOptions, ChatResult, Citation, LlmError } from './llm.js';
+import type { ChatOptions, ChatResult, Citation, LlmError, Patience } from './llm.js';
 import { moreRoom, tooLong, type CutOff } from './outputLimit.js';
 import { addUsage, paidUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 
@@ -78,6 +79,13 @@ export interface ChatJsonOptions {
    * over or the connection broke. Told why, before it is sent. Without this the error is thrown.
    */
   resend?: (why: Error) => void;
+  /**
+   * The caller handles a cut-off answer itself (by asking for less): neither this nor the gateway
+   * asks for it again with more room.
+   */
+  oneTry?: boolean;
+  /** Passed to the gateway: waits out an endpoint that gets too many requests. */
+  patience?: Patience;
 }
 
 /** Whether it may help to send the request again. Where no connection opened, the gateway has tried already. */
@@ -89,7 +97,7 @@ const mayAnswerNextTime = (err: unknown): err is LlmError => {
 export type ChatJsonResult<T> =
   | ({ ok: true; data: T; model: string; usage: Usage; repaired: boolean } & WebSearchInfo)
   // `cutOff`: the answer stayed cut off, with the limit of the last one.
-  | (ParseFailure & { model: string; usage: Usage; cutOff?: CutOff } & WebSearchInfo);
+  | (ParseFailure & { model: string; usage: Usage; cutOff?: CutOff; text?: string } & WebSearchInfo);
 
 /**
  * Present only when the call used `webSearch`. `searchCount` is summed over all attempts, like
@@ -108,10 +116,10 @@ export interface WebSearchInfo {
 export async function chatJson<S extends z.ZodType>(
   opts: Omit<ChatOptions, 'json'>,
   schema: S,
-  { normalize, repair, resend }: ChatJsonOptions = {},
+  { normalize, repair, resend, oneTry, patience }: ChatJsonOptions = {},
 ): Promise<ChatJsonResult<z.output<S>>> {
   const rounds = repair?.rounds ?? 0;
-  let request: ChatOptions = { ...opts, json: true };
+  let request: ChatOptions = { ...opts, json: true, ...(oneTry ? { oneTry } : {}) };
   let gaveMoreRoom = false;
   let resent = false;
   let repairs = 0;
@@ -120,7 +128,7 @@ export async function chatJson<S extends z.ZodType>(
   for (;;) {
     let res: ChatResult;
     try {
-      res = await chat(request);
+      res = await (patience ? chat(request, patience) : chat(request));
     } catch (err) {
       if (!resend || resent || !mayAnswerNextTime(err)) throw withPaidUsage(err, usage);
       resent = true;
@@ -138,9 +146,9 @@ export async function chatJson<S extends z.ZodType>(
     const parsed: ParseResult<z.output<S>> = json.ok ? validated(await schema.safeParseAsync(json.data)) : json;
     if (parsed.ok) return { ok: true, data: parsed.data, model: res.model, usage, repaired: repairs > 0, ...search };
     if (res.cutOff) {
-      const maxTokens = moreRoom(res.cutOff.maxTokens);
-      if (gaveMoreRoom || maxTokens === res.cutOff.maxTokens) {
-        return { ok: false, kind: 'unparseable', message: tooLong(res.cutOff), model: res.model, usage, cutOff: res.cutOff, ...search };
+      const maxTokens = moreRoom(res.cutOff.maxTokens, opts.modelMaxOutput);
+      if (oneTry || gaveMoreRoom || maxTokens === res.cutOff.maxTokens) {
+        return { ok: false, kind: 'unparseable', message: tooLong(res.cutOff), model: res.model, usage, cutOff: res.cutOff, text: res.text, ...search };
       }
       gaveMoreRoom = true;
       request = { ...request, maxTokens };

@@ -1,5 +1,6 @@
 // Shared domain types (server + client). No runtime imports here.
 
+import type { DigestLength } from './digestLength.js';
 import type { CommentCount, Reactions } from './postCounts.js';
 import type { ThresholdOrigin } from './selectionThresholds.js';
 import type { RunThen } from './thenRun.js';
@@ -66,6 +67,8 @@ export interface PublicConfig {
     plannerModel: string;
     filterModel: string;
     /** Empty means the filter model. */
+    proofreadModel: string;
+    /** Empty means the filter model. */
     readerModel: string;
     /** Empty means the writer model. */
     reconcilerModel: string;
@@ -81,6 +84,8 @@ export interface PublicConfig {
     plannerReasoningEffort: ReasoningEffort | null;
     /** Effort of every reader, of a question and of a digest (null = send nothing). */
     readerReasoningEffort: ReasoningEffort | null;
+    /** Effort of the reconciler of a question (null = send nothing). */
+    reconcilerReasoningEffort: ReasoningEffort | null;
   };
   digest: {
     language: string;
@@ -256,10 +261,12 @@ export interface GlobalSettings {
   plannerReasoningEffort: EffortChoice;
   /** Effective effort of every reader, of a question and of a digest. */
   readerReasoningEffort: EffortChoice;
+  /** Effective effort of the reconciler of a question. */
+  reconcilerReasoningEffort: EffortChoice;
   /** Whether each value comes from the app (stored in SQLite) or from config/config.yaml. */
-  source: { reasoningEffort: 'app' | 'yaml'; plannerReasoningEffort: 'app' | 'yaml'; readerReasoningEffort: 'app' | 'yaml' };
+  source: { reasoningEffort: 'app' | 'yaml'; plannerReasoningEffort: 'app' | 'yaml'; readerReasoningEffort: 'app' | 'yaml'; reconcilerReasoningEffort: 'app' | 'yaml' };
   /** What config/config.yaml says, so the UI can offer "back to the file". */
-  yaml: { reasoningEffort: EffortChoice; plannerReasoningEffort: EffortChoice; readerReasoningEffort: EffortChoice };
+  yaml: { reasoningEffort: EffortChoice; plannerReasoningEffort: EffortChoice; readerReasoningEffort: EffortChoice; reconcilerReasoningEffort: EffortChoice };
 }
 
 export interface ProjectSettings {
@@ -273,6 +280,10 @@ export interface ProjectSettings {
   reasoningEffort?: ReasoningEffort;
   /** What “Run now” runs on the selection, as last chosen: `nothing`, `digest` or a prompt's id. Absent is the digest. */
   thenRun?: string;
+  /** The length of the last digest, as chosen (#112). Absent is medium. */
+  digestLength?: DigestLength;
+  /** The project's own instructions for the digest. Absent is the app's, which may be improved. */
+  digestInstructions?: string;
 }
 
 // ---------------------------------------------------------------- runs
@@ -348,7 +359,7 @@ export interface RunStats {
   /** The window this run read, in hours. Absent on runs stored before it was recorded. */
   lookbackHours?: number;
   /** What a job that asks Jev expected before it started; absent on other runs. */
-  estimate?: { posts: number; requests: number; reused: number; costUsd: number | null };
+  estimate?: { posts: number; requests: number; reused: number; costUsd: number | null; costHighUsd?: number | null };
   /** How far a question got: its posts and parts, those read and failed, and the findings. */
   reading?: { posts: number; postsRead: number; parts: number; partsFailed: number; findings: number; note?: string };
   /** A job that only writes a question's answer again: it reads no post. */
@@ -359,6 +370,8 @@ export interface RunStats {
   judging?: { comments: number; done: number; without: number };
   /** What “Run now” runs on the selection; absent for the digest (#114). */
   thenRun?: RunThen;
+  /** The length of the digest this run wrote, when it isn't medium (#112). */
+  digestLength?: DigestLength;
   /** The prompt that a question's run asked as it is, without changes (#114). */
   promptId?: string;
   /** Only for a walk with a walk topic of its own; see the type. */
@@ -458,6 +471,8 @@ export interface DigestMeta {
   models: { writer: string; filter: string | null; reader?: string; jev: string | null };
   /** Why posts weren't read by a reader, when some weren't; absent otherwise. */
   note?: string;
+  /** Only of a short or a long digest, whose document says so; a medium one's is as before (#112). */
+  length?: DigestLength;
   costUsd: number;
   generatedAt: string;
   depth: number;
@@ -475,6 +490,8 @@ export interface DigestSummary {
   summary: string;
   meta: DigestMeta;
   createdAt: string;
+  /** How long it was asked to be; absent in a digest from before the lengths (#112). */
+  length?: DigestLength;
 }
 
 export interface Digest extends DigestSummary {

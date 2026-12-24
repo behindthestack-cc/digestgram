@@ -17,7 +17,7 @@ import { WriteDigest } from '../digests/WriteDigest';
 import { Questions } from '../questions/QuestionList';
 import { CommentSetsCard } from '../comments/CommentSetsCard';
 import type { SelectionDetail } from '../../shared/collections';
-import { sourceSelectionId } from '../../shared/madeFrom';
+import { NOTHING_ASKED, sourceSelectionId } from '../../shared/madeFrom';
 import { FromFindingsCard } from '../collections/FromFindingsCard';
 import { jevWasOff } from '../../shared/verdicts';
 import { SnapshotValue } from '../SnapshotValue';
@@ -213,7 +213,7 @@ export function SelectionView({
                 .
               </>
             ) : null}{' '}
-            {found ? 'No model was asked; it cost nothing.' : s.costUsd === null ? 'Its cost is unknown.' : `Jev cost ${formatUsd(s.costUsd)}.`}
+            {found ? NOTHING_ASKED : s.costUsd === null ? 'Its cost is unknown.' : `Jev cost ${formatUsd(s.costUsd)}.`}
           </p>
           {s.changed?.length ? <Changed fields={s.changed} /> : null}
           <DeleteButton kind="selection" id={s.id} onDeleted={() => navigate(`collection/${s.collection.id}`)} />

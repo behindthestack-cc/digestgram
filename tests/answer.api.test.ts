@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { numbersSent, staged, writes } from './fixtures/staged.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 import { wholeWords } from './helpers/wholeWords.js';
 
@@ -16,7 +17,7 @@ fs.writeFileSync(
   patchedConfig([
     ["readerModel: ''", 'readerModel: test/reader'],
     ["reconcilerModel: ''", 'reconcilerModel: test/reconciler'],
-    ['partChars: 40000', 'partChars: 900'],
+    ['partChars: 12000', 'partChars: 900'],
   ]),
 );
 
@@ -58,7 +59,7 @@ beforeAll(async () => {
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
-    const answer = opts.model === 'test/reader' ? reader : opts.model === 'test/reconciler' ? reconciler : null;
+    const answer = opts.model === 'test/reader' ? reader : opts.model === 'test/reconciler' ? (req: Asked) => staged(req, reconciler) : null;
     if (!answer) return fallback(opts);
     const req = bodyOf(opts.user);
     (answer === reader ? readerCalls : reconcilerCalls).push(req);
@@ -128,9 +129,9 @@ describe('the written answer of a question', () => {
     expect(findings.map((f) => f.number)).toEqual(findings.map((_, i) => i + 1));
     const verified = findings.filter((f) => f.verified).map((f) => f.number);
     expect(verified.length).toBeLessThan(findings.length);
-    expect(reconcilerCalls).toHaveLength(1);
-    expect(reconcilerCalls[0]!.findings.map((f: Asked) => f.finding)).toEqual(verified);
-    expect(reconcilerCalls[0]!.posts).toEqual({ read: findings.length, withFindings: verified.length });
+    expect(writes(reconcilerCalls)).toHaveLength(1);
+    expect(numbersSent(writes(reconcilerCalls)[0]!)).toEqual(verified);
+    expect(writes(reconcilerCalls)[0]!.posts).toEqual({ read: findings.length, withFindings: verified.length });
 
     const analysis = await analysisOf(analysisId);
     expect(analysis).toMatchObject({
@@ -138,8 +139,9 @@ describe('the written answer of a question', () => {
       answer: { model: 'test/reconciler', sections: [{ title: 'Positions', statements: [{ findings: verified, takenOut: 0 }] }] },
     });
     expect(analysis.answer!.groups.flatMap((g) => g.findings)).toEqual(verified);
-    expect(analysis.answer!.costUsd).toBeCloseTo(usage.costUsd, 6);
-    expect(analysis.costUsd).toBeCloseTo((readerCalls.length + 1) * usage.costUsd, 6);
+    // The grouping request and the one that writes.
+    expect(analysis.answer!.costUsd).toBeCloseTo(2 * usage.costUsd, 6);
+    expect(analysis.costUsd).toBeCloseTo((readerCalls.length + 2) * usage.costUsd, 6);
     expect(run.stats.cost.totalUsd).toBeCloseTo(analysis.costUsd, 6);
   });
 
@@ -201,13 +203,13 @@ describe('the written answer of a question', () => {
     const second = await waitForRun(db, again.body.runId);
     expect(second.status, second.error ?? '').toBe('done');
     expect(second).toMatchObject({ kind: 'question', analysisId });
-    expect(second.stats.cost.totalUsd).toBeCloseTo(usage.costUsd, 6);
+    expect(second.stats.cost.totalUsd).toBeCloseTo(2 * usage.costUsd, 6);
     expect(readerCalls).toHaveLength(readersAsked);
     expect(await findingsOf(analysisId)).toEqual(before);
     const analysis = await analysisOf(analysisId);
     expect(analysis).toMatchObject({ status: 'finished', runId: again.body.runId });
-    // Both reconciler requests of the first job, which got a broken answer twice, and this one.
-    expect(analysis.costUsd).toBeCloseTo((readersAsked + 3) * usage.costUsd, 6);
+    // The first job's grouping and writing requests, each of which got a broken answer twice, and these two.
+    expect(analysis.costUsd).toBeCloseTo((readersAsked + 6) * usage.costUsd, 6);
 
     const refused = await writeAnswer(analysisId);
     expect(refused.status).toBe(409);
@@ -235,17 +237,17 @@ describe('the written answer of a question', () => {
     reconciler = () => 'broken';
     const { analysisId } = await ask();
     let release = () => {};
-    reconciler = (req) => new Promise((resolve) => (release = () => resolve(goodReconciler(req))));
+    reconciler = (req) => ('posts' in req ? new Promise((resolve) => (release = () => resolve(goodReconciler(req)))) : goodReconciler(req));
     reconcilerCalls = [];
     const [one, two] = await Promise.all([writeAnswer(analysisId), writeAnswer(analysisId)]);
     expect([one.status, two.status].sort()).toEqual([202, 409]);
-    await vi.waitFor(() => expect(reconcilerCalls).toHaveLength(1));
+    await vi.waitFor(() => expect(writes(reconcilerCalls)).toHaveLength(1));
     expect(await analysisOf(analysisId)).toMatchObject({ status: 'running' });
     const deletion = (await call<{ token: string }>('GET', `/api/selections/${selectionId}/deletion`)).body;
     expect((await call('DELETE', `/api/selections/${selectionId}`, { token: deletion.token })).status).toBe(409);
     release();
     await waitForRun(db, (one.status === 202 ? one : two).body.runId);
-    expect(reconcilerCalls).toHaveLength(1);
+    expect(writes(reconcilerCalls)).toHaveLength(1);
     expect(await analysisOf(analysisId)).toMatchObject({ status: 'finished' });
   });
 
@@ -361,7 +363,7 @@ describe('the counts the reconciler gets', () => {
     reconciler = goodReconciler;
     reconcilerCalls = [];
     await waitForRun(db, (await writeAnswer(analysisId)).body.runId);
-    const sent = reconcilerCalls[0]!;
+    const sent = writes(reconcilerCalls)[0]!;
     const expected = countedFromTable(analysisId, ['for', 'against', 'unclear']);
     expect(sent.posts.withFindings).toBe(expected.posts);
     expect(sent.counts.perColumn).toEqual([{ name: 'Side', values: expected.perColumn }]);

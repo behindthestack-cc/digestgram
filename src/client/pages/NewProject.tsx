@@ -26,7 +26,7 @@ import { WalkTopicLater } from '../walkTopic/WalkTopicLater';
 import { WalkTopicOffer } from '../walkTopic/WalkTopicOffer';
 import { useWalkTopicOffer } from '../walkTopic/useWalkTopicOffer';
 import { walkTopicToSave } from '../../shared/walkTopic';
-import { EFFORT_OPTIONS, SETTINGS_INFO } from '../settingsCopy';
+import { EFFORT_OPTIONS, SETTINGS_INFO, WRITER_EFFORT_HINT } from '../settingsCopy';
 import type {
   ChannelCandidate,
   ProjectSettings,
@@ -612,7 +612,7 @@ export function NewProjectPage() {
                 />
               ) : null}
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Model effort" info={SETTINGS_INFO.reasoningEffort}>
+                <Field label="Model effort" info={SETTINGS_INFO.reasoningEffort} hint={WRITER_EFFORT_HINT}>
                   <Select
                     value={settings.reasoningEffort ?? 'low'}
                     onChange={(e) => setSettings((s) => ({ ...s, reasoningEffort: e.target.value as ReasoningEffort }))}

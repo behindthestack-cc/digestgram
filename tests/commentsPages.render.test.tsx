@@ -9,6 +9,7 @@ import { Comments } from '../src/client/comments/CommentList.js';
 import { FetchTakes } from '../src/client/comments/FetchEstimate.js';
 import { estimateWords } from '../src/client/comments/words.js';
 import { MarkPosts, postsToMark, toggled } from '../src/client/comments/MarkPosts.js';
+import { incompleteWarning } from '../src/shared/selectionWarnings.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
 import type { CommentCandidate, CommentPage, CommentPostView, CommentSetView, CommentView, JudgingCost } from '../src/shared/comments.js';
 import type { Deletion } from '../src/shared/deletion.js';
@@ -41,6 +42,15 @@ describe('the page of a comment set', () => {
     expect(page({ existOpen: true })).toContain('103 of at least 260 comments');
     expect(page()).toContain('commenters under these posts');
     expect(page()).not.toContain('public opinion');
+  });
+
+  it('warns once, above the posts, that posts may be missing from a selection that was not finished (#116)', () => {
+    const gap = incompleteWarning({ status: 'finished', stages: { read: 100, droppedByPrefilter: 0, withoutAnswer: 0, droppedByJev: 50, kept: 50 } }, 'incomplete');
+    const html = renderToStaticMarkup(<CommentSetPage set={set()} gap={gap} />);
+    expect(html.match(/Posts may be missing from this result/g)).toHaveLength(1);
+    expect(html.indexOf('Posts may be missing')).toBeLessThan(html.indexOf('Crab 1'));
+    expect(html).toContain('href="#/selection/sel_1"');
+    expect(page()).not.toContain('Posts may be missing');
   });
 
   it('says what was asked for, and of each post how much of it is here', () => {

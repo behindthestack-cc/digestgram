@@ -14,8 +14,11 @@ import { useFind } from '../comments/useFind';
 import { askedWords, leftWords } from '../comments/words';
 import { DeleteButton } from '../deletion/DeleteButton';
 import { Button, Callout, Card, Spinner, formatDateTime, formatNumber } from '../ui';
+import { useIncompleteInput } from '../warnings/useIncompleteInput';
+import { Warnings } from '../warnings/Warnings';
 import { countWords } from '../../shared/words';
 import { findIn, findPosts, findToParams, isFinding, NO_FIND, type Find } from '../../shared/commentFind';
+import type { Warning } from '../../shared/warnings';
 import type { CommentSetView } from '../../shared/comments';
 
 /** How many posts are drawn at once; a set can have hundreds. */
@@ -42,18 +45,22 @@ export function CommentsPage({ id }: { id: string }) {
     const timer = setInterval(load, 2000);
     return () => clearInterval(timer);
   }, [running, load]);
+  const gap = useIncompleteInput(set?.selectionId);
   if (error && !set) return <Callout tone="bad">{error}</Callout>;
   if (!set) return <Spinner />;
-  return <CommentSetPage set={set} onAsked={load} find={find} onFind={onFind} />;
+  return <CommentSetPage set={set} gap={gap} onAsked={load} find={find} onFind={onFind} />;
 }
 
 export function CommentSetPage({
   set,
+  gap = null,
   onAsked = () => {},
   find: asked = NO_FIND,
   onFind = () => {},
 }: {
   set: CommentSetView;
+  /** That posts of its selection may be missing. */
+  gap?: Warning | null;
   onAsked?: () => void;
   find?: Find;
   onFind?: (find: Find, typing?: boolean) => void;
@@ -97,6 +104,8 @@ export function CommentSetPage({
         </p>
         {judged || set.questions.length > 0 ? <HowToRead set={set} /> : null}
       </header>
+
+      <Warnings warnings={gap ? [gap] : []} selectionId={set.selectionId} />
 
       {running ? (
         <Callout title="Still being fetched">

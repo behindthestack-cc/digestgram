@@ -2,6 +2,10 @@
  * The fields that existing API answers have gained since each recording in tests/recorded/ was
  * made, one list per recording. The recorder takes exactly these out of today's answers, so that everything else is compared as before, order
  * and all. A field that isn't listed here makes the comparison fail; never record again for one.
+ *
+ * GET /api/status isn't recorded, because it tells about the keys and the Telegram login of the machine.
+ * Since 0.5.0 its `config` has gained `selection.from` and, in `llm`, `proofreadModel`, `readerModel`,
+ * `reconcilerModel`, `readerReasoningEffort` and `reconcilerReasoningEffort`.
  */
 
 export interface AddedField {
@@ -35,6 +39,9 @@ export const ADDED_FIELDS: AddedField[] = [
   { answers: '/api/settings', at: 'readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
   { answers: '/api/settings', at: 'source.readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
   { answers: '/api/settings', at: 'yaml.readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
+  { answers: '/api/settings', at: 'reconcilerReasoningEffort', why: 'the reconciler has an effort of its own (#130)' },
+  { answers: '/api/settings', at: 'source.reconcilerReasoningEffort', why: 'the reconciler has an effort of its own (#130)' },
+  { answers: '/api/settings', at: 'yaml.reconcilerReasoningEffort', why: 'the reconciler has an effort of its own (#130)' },
 ];
 
 /** Since tests/recorded/api-0.5.0/, made with the code of v0.5.0. */
@@ -42,6 +49,9 @@ export const ADDED_FIELDS_050: AddedField[] = [
   { answers: '/api/settings', at: 'readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
   { answers: '/api/settings', at: 'source.readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
   { answers: '/api/settings', at: 'yaml.readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
+  { answers: '/api/settings', at: 'reconcilerReasoningEffort', why: 'the reconciler has an effort of its own (#130)' },
+  { answers: '/api/settings', at: 'source.reconcilerReasoningEffort', why: 'the reconciler has an effort of its own (#130)' },
+  { answers: '/api/settings', at: 'yaml.reconcilerReasoningEffort', why: 'the reconciler has an effort of its own (#130)' },
 ];
 
 /** Whether an answer, by the url it is recorded under ('GET /api/runs/run_1?x=1'), is one of the entry's. */

@@ -1,3 +1,5 @@
+import { countWords } from '../../shared/words.js';
+import { isRightToLeft, rtlLanguageOf } from './direction.js';
 import type { DigestBlock, DigestDoc, DigestMeta } from '../../shared/types.js';
 
 /**
@@ -37,7 +39,7 @@ function safeUrl(url: string): string | null {
   return trimmed;
 }
 
-function shortenUrl(url: string): string {
+export function shortenUrl(url: string): string {
   try {
     const u = new URL(url);
     const path = u.pathname === '/' ? '' : u.pathname;
@@ -114,7 +116,8 @@ const CHECKED_QUOTE_STYLE = `
   figure.quote details { margin: 0 0 8px; }
   figure.quote summary { font-family: var(--sans); font-size: 12.5px; color: var(--muted); cursor: pointer; }
   figure.quote .original { margin: 6px 0 0; font-size: 17px; overflow-wrap: anywhere; }
-  figure.quote blockquote { overflow-wrap: anywhere; }`;
+  figure.quote blockquote { overflow-wrap: anywhere; }
+  @media print { figure.quote details::details-content { content-visibility: visible; } }`;
 
 function blockHtml(block: DigestBlock, sources: Map<string, SourceInfo>, used: Set<string>): string {
   switch (block.type) {
@@ -129,8 +132,8 @@ function blockHtml(block: DigestBlock, sources: Map<string, SourceInfo>, used: S
     case 'quote': {
       const source = block.postId ? sources.get(block.postId) : undefined;
       if (block.postId) used.add(block.postId);
-      // A name in the other direction would pull the date into its own, so a checked quote sets it apart.
-      const channel = source && (block.start === undefined ? escapeHtml(source.channel) : `<bdi>${escapeHtml(source.channel)}</bdi>`);
+      // A name in the other direction would pull the date into its own, so it is set apart.
+      const channel = source && (block.start !== undefined || isRightToLeft(source.channel) ? `<bdi>${escapeHtml(source.channel)}</bdi>` : escapeHtml(source.channel));
       const attribution = source
         ? `<cite><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${channel}</a> · ${formatDate(source.date)}</cite>`
         : '<cite>Channel post</cite>';
@@ -140,6 +143,16 @@ function blockHtml(block: DigestBlock, sources: Map<string, SourceInfo>, used: S
     }
   }
 }
+
+/** A channel's name in a list beside its date. */
+const channelName = (name: string): string => (isRightToLeft(name) ? `<bdi>${escapeHtml(name)}</bdi>` : escapeHtml(name));
+
+/** For a page that runs from the right: the lists and the rules along the left move over. */
+const RTL_STYLE = `
+  ul, ol, ol.notable, ol.sources { padding-left: 0; padding-right: 22px; }
+  .themes, nav.toc ol { padding-right: 0; }
+  .summary { border-left: 1px solid var(--rule); border-right: 3px solid var(--accent); }
+  figure.quote { border-left: 0; border-right: 2px solid var(--rule); padding: 4px 22px 4px 0; }`;
 
 export function renderDigestHtml(input: RenderInput): string {
   const { doc, meta, sources } = input;
@@ -170,7 +183,7 @@ export function renderDigestHtml(input: RenderInput): string {
         .map((n) => {
           const source = sources.get(n.postId);
           if (!source) return '';
-          return `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.channel)}</a>
+          return `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${channelName(source.channel)}</a>
             <span class="why">${inline(n.why)}</span>
             <span class="meta">${formatDate(source.date)}${source.views ? ` · ${source.views.toLocaleString('en-US')} views` : ''}</span></li>`;
         })
@@ -186,9 +199,9 @@ export function renderDigestHtml(input: RenderInput): string {
     ? `<section id="sources">\n<h2>Sources</h2>\n<ol class="sources">${sourceList
         .map(({ source }) => {
           const excerpt = source.text.replace(/\s+/g, ' ').slice(0, 220);
-          return `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.channel)}</a>
+          return `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${channelName(source.channel)}</a>
             <span class="meta">${formatDate(source.date)}${source.views ? ` · ${source.views.toLocaleString('en-US')} views` : ''}</span>
-            <p class="excerpt">${escapeHtml(excerpt)}${source.text.length > 220 ? '…' : ''}</p></li>`;
+            <p class="excerpt"${isRightToLeft(excerpt) ? ' dir="auto"' : ''}>${escapeHtml(excerpt)}${source.text.length > 220 ? '…' : ''}</p></li>`;
         })
         .join('')}</ol>\n</section>`
     : '';
@@ -199,8 +212,12 @@ export function renderDigestHtml(input: RenderInput): string {
 
   const models = [meta.models.writer, meta.models.filter, meta.models.reader, meta.models.jev].filter(Boolean).join(' · ');
 
+  const language = rtlLanguageOf([doc.title, doc.subtitle, doc.summary, ...doc.sections.map((s) => s.heading)].join(' '));
+  // The labels are English: in a page that runs from the right they stay left to right.
+  const ltr = language ? ' dir="ltr"' : '';
+
   return `<!doctype html>
-<html lang="en">
+<html lang="${language ?? 'en'}"${language ? ' dir="rtl"' : ''}>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -281,7 +298,7 @@ export function renderDigestHtml(input: RenderInput): string {
     .page { padding: 0; max-width: none; }
     nav.toc { display: none; }
     a { color: inherit; text-decoration: none; }
-  }${hasChecked ? CHECKED_QUOTE_STYLE : ''}
+  }${hasChecked ? CHECKED_QUOTE_STYLE : ''}${language ? RTL_STYLE : ''}
 </style>
 </head>
 <body>
@@ -291,10 +308,10 @@ export function renderDigestHtml(input: RenderInput): string {
     <h1>${inline(doc.title)}</h1>
     ${doc.subtitle ? `<p class="subtitle">${inline(doc.subtitle)}</p>` : ''}
     <div class="dateline">
-      <span>${escapeHtml(meta.windowFrom)} → ${escapeHtml(meta.windowTo)}</span>
-      <span>${meta.channelsCount} channels</span>
-      <span>${meta.postsInDigest} posts in digest</span>
-      <span>depth ${meta.depth}</span>
+      <span${ltr}>${escapeHtml(meta.windowFrom)} → ${escapeHtml(meta.windowTo)}</span>
+      <span${ltr}>${countWords(meta.channelsCount, 'channel')}</span>
+      <span${ltr}>${countWords(meta.postsInDigest, 'post')} in digest</span>
+      <span${ltr}>depth ${meta.depth}</span>${meta.length ? `\n      <span${ltr}>${meta.length} digest</span>` : ''}
     </div>
   </header>
 
@@ -309,7 +326,7 @@ export function renderDigestHtml(input: RenderInput): string {
   <footer class="colophon">
     <dl>
       <dt>Topic</dt><dd>${inline(meta.topicStatement || '—')}</dd>
-      <dt>Funnel</dt><dd>${meta.postsConsidered.toLocaleString('en-US')} posts read → ${meta.postsInDigest.toLocaleString('en-US')} in digest</dd>
+      <dt>Funnel</dt><dd${ltr}>${meta.postsConsidered.toLocaleString('en-US')} posts read → ${meta.postsInDigest.toLocaleString('en-US')} in digest</dd>
       <dt>Models</dt><dd>${escapeHtml(models || '—')}</dd>
       <dt>Cost</dt><dd>${formatMoney(meta.costUsd)}</dd>
       <dt>Generated</dt><dd>${escapeHtml(meta.generatedAt)}</dd>

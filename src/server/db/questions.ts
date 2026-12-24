@@ -80,6 +80,17 @@ export function storedParts(analysisId: Id): StoredPart[] {
   }));
 }
 
+/** Stores that a piece is asked as two halves from `at` on, as if the part had been planned so. */
+export function halvePiece(analysisId: Id, number: number, { from, to }: { from: number; to: number }, at: number): void {
+  const d = getDb();
+  const stored = d.prepare('SELECT posts, pieces FROM analysis_parts WHERE analysis_id = ? AND number = ?').get(analysisId, number) as Row | undefined;
+  const pieces = stored ? piecesOf(stored.pieces, Number(stored.posts)) : [];
+  const i = pieces.findIndex((p) => p.from === from && p.to === to && p.state !== 'read');
+  if (i < 0) throw new Error(`Part ${number} of the analysis ${analysisId} was read already or doesn't exist.`);
+  pieces.splice(i, 1, { from, to: at, state: 'todo' }, { from: at, to, state: 'todo' });
+  d.prepare('UPDATE analysis_parts SET pieces = ? WHERE analysis_id = ? AND number = ?').run(JSON.stringify(pieces), analysisId, number);
+}
+
 /**
  * What the reader's request about one piece of a part did, with its findings, in one go. A piece that
  * was read can't change any more, and so neither can a read part or a finished analysis. `result.number`
@@ -305,12 +316,14 @@ export function analysisView(analysisId: Id): AnalysisView | null {
   const parts = getDb()
     .prepare('SELECT number, posts, state, error, cause, pieces FROM analysis_parts WHERE analysis_id = ? ORDER BY number')
     .all(analysisId) as Row[];
-  const { answer, cost, excluded, excluded_since } = getDb()
+  const { answer, cost, excluded, excluded_since, taken_back_since } = getDb()
     .prepare(
       `SELECT answer,
          (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1) AS excluded,
          (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1 AND verified = 1
             AND excluded_at > json_extract(a.answer, '$.writtenAt')) AS excluded_since,
+         (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 0 AND verified = 1
+            AND number IN (SELECT value FROM json_each(a.answer, '$.heldBack'))) AS taken_back_since,
          (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs WHERE analysis_id = a.id) AS cost
        FROM analyses a WHERE a.id = ?`,
     )
@@ -340,6 +353,7 @@ export function analysisView(analysisId: Id): AnalysisView | null {
     answer: json<WrittenAnswer | null>(answer, null),
     excluded: Number(excluded),
     excludedSince: Number(excluded_since),
+    takenBackSince: Number(taken_back_since),
     costUsd: Number(cost),
     reading: reading ? { status: reading.status, error: reading.error } : null,
   };
@@ -377,6 +391,10 @@ export function findingsOf(analysisId: Id): FindingView[] {
     url: r.post_id === null ? null : postUrl(r.username as string | null, r.channel_tg_id as string, Number(r.msg_id)),
   }));
 }
+
+/** The numbers of the verified findings that are excluded now, so that an answer written now leaves them out. */
+export const heldBackOf = (analysisId: Id): number[] =>
+  (getDb().prepare('SELECT number FROM findings WHERE analysis_id = ? AND verified = 1 AND excluded = 1 ORDER BY number').all(analysisId) as Row[]).map((r) => Number(r.number));
 
 /** The findings an answer may rest on: verified and not excluded, with what counting and comparing them needs. */
 export function evidenceOf(analysisId: Id): Evidence[] {

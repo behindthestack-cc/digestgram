@@ -75,7 +75,7 @@ const listOf = (request: ChatOptions, heading: string) => {
 
 describe('the readers of a digest', () => {
   it('read every selected post, in parts, each in one request with its full text', async () => {
-    configure([['partChars: 40000', 'partChars: 500']]);
+    configure([['partChars: 12000', 'partChars: 500']]);
     const done = await run(corpus(Array.from({ length: 30 }, (_, i) => ({ length: i % 4 ? 0 : 40 }))));
     expect(done.status, done.error ?? '').toBe('done');
     const stored = db.listPosts(done.selectionId!, { stage: 'jev' }).map((p) => p.text);
@@ -113,7 +113,7 @@ describe('the readers of a digest', () => {
   });
 
   it('keep a post whose part failed, with its first words, and say so once', async () => {
-    configure([['partChars: 40000', 'partChars: 300']]);
+    configure([['partChars: 12000', 'partChars: 300']]);
     const done = await run(corpus([{}, {}, { mark: '[filter=fail]' }, {}]));
     expect(done.status, done.error ?? '').toBe('done');
     const writer = writerRequests()[0]!;
@@ -155,7 +155,7 @@ describe('the readers of a digest', () => {
   });
 
   it('ask at most four times about one part, however it goes wrong, and never in halves', async () => {
-    configure([['partChars: 40000', 'partChars: 300']]);
+    configure([['partChars: 12000', 'partChars: 300']]);
     const chat = vi.mocked(llm.chat);
     const original = chat.getMockImplementation()!;
     const asked = new Map<string, ChatOptions[]>();

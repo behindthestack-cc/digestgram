@@ -117,10 +117,10 @@ beforeAll(async () => {
     if (opts.model === 'test/reconciler' || opts.system?.startsWith('Write it my way.')) {
       calls.push({ model: opts.model, system: opts.system!, user: opts.user });
       if (failWriting) throw new Error('no answer on purpose');
-      const req = JSON.parse(opts.user) as { posts?: object; values?: object; findings?: { finding: number }[]; groups?: { findings: number[] }[] };
+      const req = JSON.parse(opts.user) as { posts?: object; values?: object; groups?: { findings: number[] }[] };
       // Only the requests that write have the counts of posts. The others find nothing to put together.
       if (!req.posts) return answered(JSON.stringify(req.values ? { names: [] } : { groups: [] }), 700);
-      const found = req.findings?.map((f) => f.finding) ?? req.groups!.flatMap((g) => g.findings);
+      const found = req.groups!.flatMap((g) => g.findings);
       const text = JSON.stringify({
         sections: [{ title: 'Answer', statements: found.map((n) => ({ text: `Channel says thing number ${n} about the wall.`, findings: [n] })) }],
       });
@@ -192,13 +192,19 @@ async function ask(selectionId: string, body: object) {
   return { ...res.body, run: await waitForRun(db, res.body.runId) };
 }
 
+/** That what was paid lies in the range that was named, a fifth below its low end at most. */
+function inRange({ costUsd, costHighUsd }: QuestionEstimate, real: number): void {
+  expect(real, `range ${costUsd} to ${costHighUsd}`).toBeGreaterThan(costUsd! * 0.8);
+  expect(real, `range ${costUsd} to ${costHighUsd}`).toBeLessThan(costHighUsd!);
+}
+
 describe('the estimate of a question', () => {
   let selectionId: string;
   beforeAll(async () => {
     selectionId = await walked();
   });
 
-  it('has as many requests as the question sends, and its cost within 20%', async () => {
+  it('has as many requests as the question sends, and its cost in the range', async () => {
     for (const partChars of [1, 700, 3000, 12_000, 1_000_000]) {
       calls = [];
       const body = { question: 'Who speaks about the wall?', columns: [], partChars };
@@ -209,24 +215,24 @@ describe('the estimate of a question', () => {
       expect(expected.posts).toBe(run.stats.reading!.posts);
       const real = run.stats.cost.totalUsd;
       expect(calls.some((c) => c.model === 'test/reconciler')).toBe(true);
-      expect(Math.abs(expected.costUsd! - real) / real, `estimate ${expected.costUsd}, real ${real}`).toBeLessThan(0.2);
+      inRange(expected, real);
       // What was shown is stored with the run.
       expect(run.stats.estimate).toMatchObject({ posts: expected.posts, requests: expected.parts, costUsd: expected.costUsd });
     }
   });
 
-  it.each(['russian', 'persian', 'arabic'])('is within 20% for posts in %s too', async (seed) => {
+  it.each(['russian', 'persian', 'arabic'])('holds for posts in %s too', async (seed) => {
     const id = await walked(seed);
     const body = { question: 'Who speaks about the wall?', columns: [], partChars: 3000 };
     const expected = await estimate(id, body);
     const { run } = await ask(id, body);
     expect(calls.filter((c) => c.model === 'test/reader').length).toBe(expected.parts);
     const real = run.stats.cost.totalUsd;
-    expect(Math.abs(expected.costUsd! - real) / real, `estimate ${expected.costUsd}, real ${real}`).toBeLessThan(0.2);
+    inRange(expected, real);
   });
 
   it.each([
-    ['few', 60_000, ['answer']],
+    ['few', 60_000, ['group', 'names', 'write']],
     ['many', 9000, ['group', 'names', 'merge', 'write']],
   ])('knows the reconciler’s requests for %s findings, and the form shows the fixed text of each', async (_name, inputChars, stages) => {
     const { getConfig } = await import('../src/server/config.js');
@@ -244,16 +250,28 @@ describe('the estimate of a question', () => {
       expect(run.status, run.error ?? '').toBe('done');
       const { fixed, instructions } = (await call<{ form: QuestionFormData }>('GET', `/api/selections/${selectionId}/question-form`)).body.form.defaults;
       const stageOf = ({ system }: { system: string }) =>
-        Object.entries(fixed.reconciler).find(([, text]) => system === `${instructions.reconciler}\n\n${text}`)?.[0];
+        Object.entries(fixed.reconciler).find(([stage, text]) => system === (stage === 'check' ? text : `${instructions.reconciler}\n\n${text}`))?.[0];
       const sent = calls.filter((c) => c.model === 'test/reconciler');
       const told = answerRequests(parseQuestionSnapshot(analysisSnapshotJson(analysisId)), readerPosts(db.listPosts(selectionId, { stage: 'jev' })));
       expect(sent.map(stageOf).sort()).toEqual(told.map(stageOf).sort());
       expect([...new Set(told.map(stageOf))]).toEqual(stages);
       const real = run.stats.cost.totalUsd;
-      expect(Math.abs(expected.costUsd! - real) / real, `estimate ${expected.costUsd}, real ${real}`).toBeLessThan(0.2);
+      inRange(expected, real);
     } finally {
       set.writerMaxInputChars = was;
     }
+  });
+
+  it('counts a check only where findings may be put together: never for those of one post', async () => {
+    const { expectedRequests } = await import('../src/server/questions/estimate.js');
+    const { analysisSnapshotJson, evidenceOf } = await import('../src/server/db/questions.js');
+    const { parseQuestionSnapshot } = await import('../src/server/snapshot.js');
+    const { analysisId } = await ask(selectionId, { question: 'Who speaks about the wall?', columns: [] });
+    const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
+    const [first, second] = evidenceOf(analysisId);
+    const stages = (findings: typeof first[]) => expectedRequests(snapshot, findings.map((f) => f!), 2).map((r) => r.stage);
+    expect(stages([first, { ...second!, postId: first!.postId }])).toEqual(['write']);
+    expect(stages([first, second])).toEqual(['group', 'write', 'check']);
   });
 
   // What minimax-m3.1-flash was charged for readers' requests with this many letters of each script (#104).
@@ -269,7 +287,7 @@ describe('the estimate of a question', () => {
   });
 
   it('works before the question is written, and says when the price isn’t known', async () => {
-    expect(await estimate(selectionId, { columns: [] })).toMatchObject({ posts: 55, assumedFindings: 44, unpriced: [] });
+    expect(await estimate(selectionId, { columns: [] })).toMatchObject({ posts: 55, assumedFindings: 39, assumedFindingsHigh: 193, fromTrial: false, unpriced: [] });
     for (const models of [{ reader: 'test/unlisted' }, { reconciler: 'test/unlisted' }]) {
       expect(await estimate(selectionId, { models })).toMatchObject({ costUsd: null, unpriced: ['test/unlisted'] });
     }
@@ -358,7 +376,7 @@ describe('asking with own instructions, model and part size', () => {
         const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
         expect(JSON.parse(analysisSnapshotJson(analysisId))).toMatchObject({
           reasoningEffort: { recorded: readers },
-          reconciler: { reasoningEffort: { recorded: projects } },
+          reconciler: { reasoningEffort: { recorded: 'low' } },
         });
         const { rebuildRequests } = await import('../src/server/questions/rebuild.js');
         expect(new Set(rebuildRequests(analysisId).map((r) => r.reasoningEffort))).toEqual(new Set([readers]));
@@ -382,7 +400,11 @@ describe('asking with own instructions, model and part size', () => {
     const again = await call<{ runId: string }>('POST', `/api/analyses/${analysisId}/answer`, {});
     expect(again.status, JSON.stringify(again.body)).toBe(202);
     await waitForRun(db, again.body.runId);
-    expect(calls.map((c) => [c.model, c.system.startsWith('Write it my way.')])).toEqual([['test/other', true]]);
+    // Grouping and writing: both with the instructions.
+    expect(calls.map((c) => [c.model, c.system.startsWith('Write it my way.')])).toEqual([
+      ['test/other', true],
+      ['test/other', true],
+    ]);
   });
 
   it('refuses empty or too long instructions', async () => {
@@ -402,8 +424,8 @@ describe('asking with own instructions, model and part size', () => {
     expect(body.form.defaults.models.reader).toBe('test/reader');
     const { systemPrompt } = await import('../src/server/questions/prompt.js');
     const reconciler = await import('../src/server/reconciler/prompt.js');
-    expect(reconciler.systemPrompt('answer', body.form.defaults.instructions.reconciler)).toBe(
-      `${body.form.defaults.instructions.reconciler}\n\n${body.form.defaults.fixed.reconciler.answer}`,
+    expect(reconciler.systemPrompt('write', body.form.defaults.instructions.reconciler)).toBe(
+      `${body.form.defaults.instructions.reconciler}\n\n${body.form.defaults.fixed.reconciler.write}`,
     );
     expect(body.form.defaults.models.reconciler).toBe('test/reconciler');
     expect(systemPrompt(body.form.defaults.instructions.reader)).toBe(
@@ -448,7 +470,7 @@ describe('suggested columns', () => {
         { name: 'Actor', description: 'who <b>speaks</b>‮\n now', type: 'list', values: [] },
         { name: 'actor' },
         { name: 'Ac\u2060tor' },
-        { name: 'x'.repeat(100), description: 'y'.repeat(600), type: 'nonsense' },
+        { name: 'x'.repeat(100), description: 'y'.repeat(900), type: 'nonsense' },
         { name: '   ' },
         ...Array.from({ length: 20 }, (_, i) => ({ name: `Column ${i}` })),
       ],
@@ -457,7 +479,7 @@ describe('suggested columns', () => {
     expect(columns).toHaveLength(12);
     expect(columns[0]).toEqual({ name: 'Actor', description: 'who <b>speaks</b> now', type: 'text', values: [] });
     expect(columns[1]!.name).toBe('x'.repeat(60));
-    expect(columns[1]!.description).toHaveLength(500);
+    expect(columns[1]!.description).toHaveLength(700);
     expect(columns.map((c) => c.name)).not.toContain('actor');
     const { columnProblems } = await import('../src/shared/columnCheck.js');
     expect(columnProblems(columns).filter(Boolean)).toEqual([]);

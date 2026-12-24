@@ -77,6 +77,21 @@ const remove = async (url: string) => {
   return { list: body.list, res: await t.json('DELETE', url, { token: body.token }) };
 };
 
+/** A digest of the selection's project, with words of the test in it. */
+async function digestSaying(projectId: string, words: string) {
+  const db = await import('../src/server/db.js');
+  return db.createDigest({
+    projectId,
+    runId: null,
+    title: words,
+    subtitle: '',
+    summary: '',
+    html: `<html><head><style></style></head><body><article><header></header><p>${words}</p>\n</article></body></html>`,
+    doc: { title: words, subtitle: '', summary: '', themes: [], sections: [], notable: [] },
+    meta: { projectName: '', topicStatement: '', windowFrom: '', windowTo: '', channelsCount: 1, postsConsidered: 1, postsInDigest: 1, models: { writer: 'w', filter: null, jev: null }, costUsd: 0, generatedAt: '', depth: 1 },
+  }).id;
+}
+
 describe('a selection with a question and comments', () => {
   it('names both when it is deleted, and takes both', async () => {
     const one = await both();
@@ -137,15 +152,35 @@ describe('a selection with a question and comments', () => {
     expect(again.set.posts[0].reaction.judged).toBe(2);
   });
 
-  it('shows nobody of the comments in a question, a trial or a prompt, nor to a model', async () => {
+  it('shows nobody of the comments in a question, a trial, a prompt or an export, nor to a model', async () => {
     const one = await both();
     await tried(one.selectionId);
     expect((await t.json('POST', '/api/prompts', { name: 'Harbour voices', fromAnalysis: one.analysisId })).status).toBe(201);
+    await digestSaying(one.projectId, 'The harbour.');
     const database = path.join(t.tmp, 'db.sqlite');
-    const { answers, unreached } = await answersOf(t.app, database, /analyses|trials|prompts|question-form|made-from/);
-    // There is no digest here, and every part was read.
-    expect(unreached.sort()).toEqual(['/api/analyses/:id/missing-parts', '/api/digests/:id/made-from']);
+    const { answers, unreached } = await answersOf(t.app, database, /analyses|trials|prompts|question-form|made-from|export/);
+    // Every part was read, so there are no missing ones.
+    expect(unreached).toEqual(['/api/analyses/:id/missing-parts']);
+    expect([...answers].filter(([url, body]) => url.endsWith('/export') && body.includes('Method note')).length).toBeGreaterThanOrEqual(2);
     expect(sent.length).toBeGreaterThan(0);
     expect(leaks({ hidden: t.fake.hidden(), folder: t.tmp, database, answers, output: output.text(), also: { 'sent to a model': [...sent, ...gateway.asked.map((r) => r.body)].join('\n') } })).toEqual([]);
+  }, 60_000);
+});
+
+describe('the oracle for privacy and an export', () => {
+  it('looks into the files of the ZIP, where packed bytes hide everything', async () => {
+    const one = await both();
+    const who = t.fake.hidden().find((w) => w.kind === 'person' && w.roles.has('sender'))!;
+    const database = path.join(t.tmp, 'db.sqlite');
+    const d = (await import('../src/server/db.js')).getDb();
+    const places = async (answers: Map<string, string>) => leaks({ hidden: t.fake.hidden(), folder: t.tmp, database, answers, output: '' }).map((l) => l.place);
+    const digestId = await digestSaying(one.projectId, `by ${who.name}`);
+    d.prepare('UPDATE findings SET quote = ? WHERE analysis_id = ?').run(`by ${who.name}`, one.analysisId);
+    const { answers } = await answersOf(t.app, database, /export/);
+    const found = await places(answers);
+    d.prepare('DELETE FROM findings WHERE analysis_id = ?').run(one.analysisId);
+    d.prepare('DELETE FROM digests WHERE id = ?').run(digestId);
+    expect(found).toContain(`GET /api/analyses/${one.analysisId}/export`);
+    expect(found).toContain(`GET /api/digests/${digestId}/export`);
   }, 60_000);
 });

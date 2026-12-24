@@ -129,7 +129,11 @@ export function ColumnEditor({
                 onChange={(e) => set(i, { description: e.target.value })}
               />
             </Field>
-            <Field label="Kind of value">
+            <Field
+              label="Kind of value"
+              // Only where the column asks for it: said of every column, it would be noise.
+              hint={column.type === 'text' && /\bunclear\b/i.test(column.description) ? `Free text shows “${UNCLEAR}” as empty. If it is an answer of its own, choose a fixed list.` : undefined}
+            >
               <Select value={column.type} onChange={(e) => set(i, { type: e.target.value as Column['type'] })}>
                 <option value="text">Free text</option>
                 <option value="list">One of a fixed list</option>

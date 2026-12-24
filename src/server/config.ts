@@ -144,6 +144,8 @@ const schema = z.object({
       plannerReasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).nullable().default('high'),
       /** Effort of every reader, of a question and of a digest; see appSettings.ts for why it is its own. */
       readerReasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).nullable().default('low'),
+      /** Effort of the reconciler of a question, apart from the writer's and a project's: with more, the thinking fills the room. */
+      reconcilerReasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).nullable().default('low'),
       /** Run the cheap proofreading pass over the digest after the writer. */
       proofread: z.coerce.boolean().default(true),
       /** Model of the proofreading pass; empty means the filter model. */
@@ -155,7 +157,7 @@ const schema = z.object({
   analysis: z
     .object({
       /** The characters of the posts of one reader's request. */
-      partChars: z.coerce.number().int('analysis.partChars is a whole number').min(1, 'analysis.partChars is at least 1').default(40000),
+      partChars: z.coerce.number().int('analysis.partChars is a whole number').min(1, 'analysis.partChars is at least 1').default(12000),
     })
     .prefault({}),
   /** How many comments a fetch reads at most, as the form proposes. */
@@ -278,6 +280,7 @@ export function publicConfig(cfg: AppConfig = getConfig()): PublicConfig {
     llm: {
       plannerModel: cfg.llm.plannerModel,
       filterModel: cfg.llm.filterModel,
+      proofreadModel: cfg.llm.proofreadModel,
       readerModel: cfg.llm.readerModel,
       reconcilerModel: cfg.llm.reconcilerModel,
       writerModel: cfg.llm.writerModel,
@@ -288,6 +291,7 @@ export function publicConfig(cfg: AppConfig = getConfig()): PublicConfig {
       reasoningEffort: cfg.llm.reasoningEffort,
       plannerReasoningEffort: cfg.llm.plannerReasoningEffort,
       readerReasoningEffort: cfg.llm.readerReasoningEffort,
+      reconcilerReasoningEffort: cfg.llm.reconcilerReasoningEffort,
     },
     digest: {
       language: cfg.digest.language,

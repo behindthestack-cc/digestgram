@@ -25,7 +25,7 @@ for (const p of provenance) console.log(`  ${p.field} = ${JSON.stringify(p.value
 
 console.log(
   `run ${runId}: ${writerPosts.length} posts with their text, ${input.gists?.length ?? 0} as gists, ` +
-    `effort=${effectiveEffort(input.reasoningEffort) ?? 'none'}, maxTokens=${cfg.llm.writerMaxTokens}, timeout=${cfg.llm.writerTimeoutMs} ms`,
+    `effort=${effectiveEffort(input.reasoningEffort) ?? 'none'}, length=${input.length ?? 'medium'}, maxTokens=${input.maxTokens ?? cfg.llm.writerMaxTokens}, timeout=${cfg.llm.writerTimeoutMs} ms`,
 );
 
 const started = Date.now();

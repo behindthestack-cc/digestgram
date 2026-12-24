@@ -1,4 +1,20 @@
 // Asking a question of a selection: a job, and so a run. It walks nowhere and needs no Telegram.
+//
+// The most a question can ask for and cost, with the shipped models at their list prices, 8 readers and
+// 4 reconciler requests at once, for 74, 160 and 1,015 posts (4, 9 and 80 parts, up to 259, 560 and
+// 3,553 findings, one free text column). The estimate's upper ends are about $0.20, $0.36 and $2.07.
+// - A reader that never gives a usable answer: at most 10 parts are begun (readers/read.ts), each at
+//   most 23 requests and about $0.30: 92, 207 and 230 requests, $1.20, $2.70 and $3. No answer is asked.
+// - A reconciler that never gives one: at most 6 runs are begun (reconciler/reconcile.ts), each at most
+//   7 requests, and 3 for the writing: 45 requests and about $2.70, at every size.
+// - The most there is, were one answer usable and every other cut off, which none of these stops:
+//   reading 92, 207 and 1,840 requests ($1.20, $2.70, $24); the answer, with 4 rounds of comparing,
+//   122, 248 and 1,452 requests (about $7, $15 and $83).
+// - On top of these, the check of the groups (reconciler/requests.ts): one request for every 40 groups of
+//   several findings or 100 of their findings, each asked twice at the most and given 8,000 tokens to
+//   write: at the most 8, 14 and 90 requests (about $0.20, $0.35 and $2.25). A check that never gives a
+//   usable answer: at most 6 of these are begun (about $0.15), at every size.
+// A request that got no answer in time may be sent once more (readers only), at a cost nobody knows.
 
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
@@ -8,11 +24,14 @@ import {
   createAnswerRun,
   createQuestionRun,
   evidenceOf,
+  heldBackOf,
   finishQuestion,
+  halvePiece,
   saveAnswer,
   savePart,
 } from '../db/questions.js';
 import { inTransaction } from '../db/parts.js';
+import { mostOutputOf } from '../pipeline/digestLimits.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
@@ -24,9 +43,10 @@ import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { countWords } from '../../shared/words.js';
-import type { Id, Project, RunStats } from '../../shared/types.js';
+import type { Id, RunStats } from '../../shared/types.js';
 import { ANSWER_FAILED, type Answer } from '../../shared/answers.js';
 import { estimateOf, keptAnswerSizes, type Prices } from './estimate.js';
+import { measuredByTrial } from './fromTrial.js';
 import { promptRefOf } from './prompts.js';
 import type { QuestionRequest } from './request.js';
 import { reconcilerNow, snapshotFor } from './snapshotFor.js';
@@ -38,6 +58,9 @@ export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok
 const fail = (error: string) => ({ ok: false as const, error });
 
 export const NO_KEY = 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.';
+
+/** What the reconciler's answers to each request hold. */
+const BEGUN = { group: 'group', merge: 'group', names: 'name', check: 'set', write: 'statement' } as const;
 
 /** Why a selection without a surviving post can't be asked. */
 function nothingToRead(selectionId: Id): string {
@@ -82,7 +105,9 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   stats.models = { planner: '', filter: '', writer: '', jev: '', reader, reconciler: valueOf(snapshot.models.reconciler) };
   stats.funnel.postsAfterJev = posts.length;
   if (asked.prompt && !asked.prompt.changed) stats.promptId = asked.prompt.id;
-  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd: estimateOf(snapshot, posts, prices, { answer: keptAnswerSizes(selectionId, snapshot) }).costUsd };
+  const measured = measuredByTrial(selectionId, snapshot);
+  const { costUsd, costHighUsd } = estimateOf(snapshot, posts, prices, { measured, answer: keptAnswerSizes(selectionId, snapshot, measured) });
+  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd, costHighUsd };
   stats.reading = { posts: posts.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
   const { runId, analysisId } = createQuestionRun({
     projectId: project.id,
@@ -102,7 +127,10 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
  */
 export async function read(ledger: RunLedger, analysisId: Id, snapshot: QuestionSnapshot, work: Work[]): Promise<void> {
   const of = analysisView(analysisId)!.parts.length;
-  const reading = await readInto(ledger, questionTask(snapshot), work, of, (result, piece) => savePart(analysisId, result, piece));
+  const reading = await readInto(ledger, questionTask(snapshot), work, of, {
+    halved: (piece, at) => halvePiece(analysisId, piece.part, piece, at),
+    piece: (result, piece) => savePart(analysisId, result, piece),
+  });
   const view = analysisView(analysisId);
   if (!view) throw new Error('The selection was deleted while it was read.');
   // After a cancel, a refused key or when nothing was read, the reconciler isn't asked.
@@ -129,9 +157,20 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
       asking(snapshot),
       findings,
       { read: view.postsRead },
-      { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency) },
+      { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency), mostOutput: await mostOutputOf(settings.model) },
       {
         cancelled: () => ledger.cancelRequested(),
+        skipped: (stage, why) => ledger.event('llm', 'warn', `A request of the reconciler about ${BEGUN[stage]}s got no usable answer, and ${stage === 'check' ? 'their findings stand alone' : 'what it was about goes on as it is'}: ${why}`),
+        checked: (sets, takenOut) =>
+          ledger.event('llm', 'info', `Checked ${countWords(sets, 'set', 'sets')} of findings that seemed to say the same: ${countWords(takenOut, 'finding was', 'findings were')} taken out`),
+        cutOff(stage, came, halved) {
+          const next = halved ? 'what it was about is halved' : stage === 'check' ? 'its findings stand alone' : 'what it was about goes on as it is';
+          ledger.event(
+            'llm',
+            'warn',
+            `The reconciler’s answer was cut off after ${came.chars.toLocaleString('en-US')} characters with ${countWords(came.begun, BEGUN[stage], `${BEGUN[stage]}s`)} begun; ${next}`,
+          );
+        },
         charge(usage) {
           costUsd += usage.costUsd;
           ledger.chargeChat(1, usage);
@@ -145,6 +184,8 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
   inTransaction(() => {
     saveAnswer(analysisId, {
       ...answer,
+      from: findings.length,
+      heldBack: heldBackOf(analysisId),
       model: findings.length > 0 ? view.reconciler : null,
       writtenAt: new Date().toISOString(),
       costUsd,
@@ -155,10 +196,10 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
 }
 
 /** The snapshot and the run's numbers for asking the reconciler about an analysis, with its settings of now. */
-export function toWriteWith(analysisId: Id, project: Project): { snapshot: QuestionSnapshot; stats: RunStats } {
+export function toWriteWith(analysisId: Id): { snapshot: QuestionSnapshot; stats: RunStats } {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
   // The user's own instructions stay, and their own model; otherwise the model is the one set now.
-  const now = reconcilerNow(project, valueOf(snapshot.reconciler.ownModel) ? valueOf(snapshot.models.reconciler) : undefined);
+  const now = reconcilerNow(valueOf(snapshot.reconciler.ownModel) ? valueOf(snapshot.models.reconciler) : undefined);
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
   stats.models = { planner: '', filter: '', writer: '', jev: '', reconciler: valueOf(now.model) };
@@ -187,7 +228,7 @@ export function startAnswerJob(analysisId: Id): StartAnswerResult {
   if (!project) return refuse('Project not found.', 404);
   if (evidenceOf(analysisId).length > 0 && !openRouterKey()) return refuse(NO_KEY);
 
-  const { snapshot: changed, stats } = toWriteWith(analysisId, project);
+  const { snapshot: changed, stats } = toWriteWith(analysisId);
   const runId = createAnswerRun(analysisId, stats, changed);
   if (!runId) return refuse('This question is being worked on right now.', 409);
   runJob(runId, (ledger) => write(ledger, analysisId));

@@ -14,6 +14,7 @@ const KEYS = {
   reasoningEffort: 'config:llm.reasoningEffort',
   plannerReasoningEffort: 'config:llm.plannerReasoningEffort',
   readerReasoningEffort: 'config:llm.readerReasoningEffort',
+  reconcilerReasoningEffort: 'config:llm.reconcilerReasoningEffort',
 } as const;
 
 type Field = keyof typeof KEYS;
@@ -32,8 +33,9 @@ const fromYaml = (effort: ReasoningEffort | null): EffortChoice => effort ?? 'no
 const toEffort = (choice: EffortChoice): ReasoningEffort | null => (choice === 'none' ? null : choice);
 
 /**
- * Effort for every chat call that does not carry its own: the writer, the proofreader, the reconciler and the
- * seed ranking. A project's own setting overrides it. The readers have their own.
+ * Effort for every chat call that does not carry its own: the writer, the proofreader and the seed ranking.
+ * A project's own setting overrides it; the proofreader is never asked for more than low (proofread.ts).
+ * The readers and the reconciler have their own.
  */
 export function globalEffort(): ReasoningEffort | null {
   const cfg = getConfig();
@@ -68,27 +70,40 @@ export function readerEffort(): ReasoningEffort | null {
   return toEffort(override('readerReasoningEffort') ?? fromYaml(cfg.llm.readerReasoningEffort));
 }
 
+/**
+ * Effort of the reconciler of a question. Its own, because it groups many findings: with medium its
+ * thinking took all the room of a request and no answer came.
+ */
+export function reconcilerEffort(): ReasoningEffort | null {
+  const cfg = getConfig();
+  return toEffort(override('reconcilerReasoningEffort') ?? fromYaml(cfg.llm.reconcilerReasoningEffort));
+}
+
 export function readGlobalSettings(): GlobalSettings {
   const cfg = getConfig();
   const yaml = {
     reasoningEffort: fromYaml(cfg.llm.reasoningEffort),
     plannerReasoningEffort: fromYaml(cfg.llm.plannerReasoningEffort),
     readerReasoningEffort: fromYaml(cfg.llm.readerReasoningEffort),
+    reconcilerReasoningEffort: fromYaml(cfg.llm.reconcilerReasoningEffort),
   };
   const over = {
     reasoningEffort: override('reasoningEffort'),
     plannerReasoningEffort: override('plannerReasoningEffort'),
     readerReasoningEffort: override('readerReasoningEffort'),
+    reconcilerReasoningEffort: override('reconcilerReasoningEffort'),
   };
   const source = (field: Field) => (over[field] === null ? 'yaml' : 'app');
   return {
     reasoningEffort: over.reasoningEffort ?? yaml.reasoningEffort,
     plannerReasoningEffort: over.plannerReasoningEffort ?? yaml.plannerReasoningEffort,
     readerReasoningEffort: over.readerReasoningEffort ?? yaml.readerReasoningEffort,
+    reconcilerReasoningEffort: over.reconcilerReasoningEffort ?? yaml.reconcilerReasoningEffort,
     source: {
       reasoningEffort: source('reasoningEffort'),
       plannerReasoningEffort: source('plannerReasoningEffort'),
       readerReasoningEffort: source('readerReasoningEffort'),
+      reconcilerReasoningEffort: source('reconcilerReasoningEffort'),
     },
     yaml,
   };
@@ -99,6 +114,7 @@ export function writeGlobalSettings(patch: {
   reasoningEffort?: EffortChoice | null;
   plannerReasoningEffort?: EffortChoice | null;
   readerReasoningEffort?: EffortChoice | null;
+  reconcilerReasoningEffort?: EffortChoice | null;
 }): GlobalSettings {
   for (const field of Object.keys(KEYS) as Field[]) {
     const value = patch[field];

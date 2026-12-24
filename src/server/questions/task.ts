@@ -3,7 +3,7 @@
 
 import { checkAnswer, type FindingRow } from './answer.js';
 import { systemPrompt, userPrompt } from './prompt.js';
-import { readerMaxTokens } from '../readers/limits.js';
+import { READER_MAX_TOKENS } from '../readers/limits.js';
 import { readerRequest, type ReaderTask } from '../readers/read.js';
 import { splitParts, type ReaderPost } from '../readers/split.js';
 import type { Asking } from '../reconciler/prompt.js';
@@ -26,7 +26,7 @@ export function questionTask(snapshot: QuestionSnapshot): ReaderTask<FindingRow>
     reasoningEffort: must(valueOf(snapshot.reasoningEffort)),
     system: systemPrompt(must(valueOf(snapshot.instructions))),
     user: (part) => userPrompt(asked, part),
-    maxTokens: (part) => readerMaxTokens(part, columns.length),
+    maxTokens: () => READER_MAX_TOKENS,
     check: (answer, part) => checkAnswer(answer, { columns, posts: part }),
   };
 }

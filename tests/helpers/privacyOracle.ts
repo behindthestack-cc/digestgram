@@ -14,6 +14,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { format, inspect } from 'node:util';
 import type { FastifyInstance } from 'fastify';
 import type { Identity } from './fake-comments-telegram.js';
+import { unzip } from './unzip.js';
 
 export interface Leak {
   /** Where it was found: 'file db.sqlite', 'table comments', 'GET /api/…', 'console', … */
@@ -159,11 +160,17 @@ export function finder(patterns: { bytes: Uint8Array; what: string }[], anyCase 
   };
 }
 
+/** Packed bytes hide every name: a ZIP, known by its first bytes, is looked into file by file. One that can't be read throws. */
+function unpacked(bytes: Buffer): Buffer {
+  if (!/^PK[\x03\x05]/.test(bytes.toString('latin1', 0, 3))) return bytes;
+  return Buffer.from(Object.entries(unzip(bytes)).map(([name, text]) => `${name}\n${text}`).join('\n'));
+}
+
 function searcher(needles: Needle[]): (place: string, haystack: string | Buffer) => Leak[] {
   const texts = finder(needles.filter((n) => n.text).map((n) => ({ bytes: Buffer.from(n.text!), what: n.what })), true);
   const raw = finder(needles.filter((n) => n.bytes).map((n) => ({ bytes: n.bytes!, what: n.what })));
   return (place, haystack) => {
-    const buffer = Buffer.isBuffer(haystack) ? haystack : Buffer.from(haystack, 'utf8');
+    const buffer = Buffer.isBuffer(haystack) ? unpacked(haystack) : Buffer.from(haystack, 'utf8');
     return [...new Set([...texts(buffer), ...raw(buffer)])].map((what) => ({ place, what }));
   };
 }
@@ -248,7 +255,9 @@ async function bodyOf(url: string, saysNothing: boolean): Promise<{ status: numb
     }
   }
   stop.abort();
-  return { status: res?.status ?? 0, body: Buffer.concat(chunks).toString('utf8') };
+  // A download's name is part of what is said.
+  const savedAs = res?.headers.get('content-disposition');
+  return { status: res?.status ?? 0, body: `${savedAs ? `${savedAs}\n` : ''}${unpacked(Buffer.concat(chunks)).toString('utf8')}` };
 }
 
 /** Every GET route of the app, found from the app itself, with every id of the database. */

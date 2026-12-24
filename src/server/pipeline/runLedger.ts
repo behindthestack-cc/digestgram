@@ -1,3 +1,4 @@
+import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import * as db from '../db.js';
 import { publish } from '../events.js';
 import { formatUsd } from '../util.js';
@@ -182,7 +183,7 @@ export interface RunLedger {
   /** The note on posts that weren't read. */
   unread(note: string): void;
   /** Sets `funnel.postsInDigest`, `postsInFull` and `postsAsGist`. */
-  writerSelection(full: number, gists: number): void;
+  writerSelection(full: number, gists: number, length?: DigestLength): void;
 
   /** The counts of a job that made a selection: the posts it read, those past the prefilter, and those it kept. */
   selectionMade(counts: { read: number; afterPrefilter: number; kept: number }): void;
@@ -318,7 +319,8 @@ export function openRunLedger(runId: Id): RunLedger {
     unread(note) {
       stats.reading!.note = note;
     },
-    writerSelection(full, gists) {
+    writerSelection(full, gists, length) {
+      if (length && length !== DEFAULT_LENGTH) stats.digestLength = length;
       stats.funnel.postsInDigest = full + gists;
       stats.funnel.postsInFull = full;
       stats.funnel.postsAsGist = gists;

@@ -4,14 +4,13 @@ import React from 'react';
 import { Card, CardHeader } from '../ui';
 import { Fact, SnapshotValue, textList } from '../SnapshotValue';
 import { selectionName } from '../names';
-import { digestSettings } from './digestSettings';
+import { shownFormat } from '../snapshotFields';
+import { CRITERIA_FIELD_WORDS, DIGEST_LANGUAGE_AUTO, digestSettings } from '../../shared/snapshotWords';
 import type { MadeFrom } from '../../shared/analyses';
 import { LANGUAGES, isLanguageCode } from '../../shared/languages';
 import { valueOf } from '../../shared/snapshotValue';
 
-const FIELD_WORDS: Record<string, string> = { topicStatement: 'topic', coverage: 'coverage', filterRules: 'filter rules' };
-
-const languageName = (v: string) => (isLanguageCode(v) ? LANGUAGES[v].label : v === 'auto' ? 'that of the posts' : v);
+const languageName = (v: string) => (isLanguageCode(v) ? LANGUAGES[v].label : v === 'auto' ? DIGEST_LANGUAGE_AUTO : v);
 
 export function MadeFromCard({ madeFrom }: { madeFrom: MadeFrom | null }) {
   if (!madeFrom) {
@@ -38,7 +37,7 @@ export function MadeFromCard({ madeFrom }: { madeFrom: MadeFrom | null }) {
         {fromProject.length > 0 ? (
           <p className="text-warn">
             What the selection asked for isn't fully known. Taken from the project instead:{' '}
-            {fromProject.map((f) => FIELD_WORDS[f] ?? f).join(', ')}.
+            {fromProject.map((f) => CRITERIA_FIELD_WORDS[f] ?? f).join(', ')}.
           </p>
         ) : null}
         {snapshot ? (
@@ -65,10 +64,10 @@ export function MadeFromCard({ madeFrom }: { madeFrom: MadeFrom | null }) {
             </dl>
             <details>
               <summary className="cursor-pointer font-medium text-accent">Models, window and limits</summary>
-              <dl className="mt-3 space-y-4">
-                {digestSettings(snapshot).map(({ label, help, value, format }) => (
+              <dl className="mt-3 space-y-4 whitespace-pre-line">
+                {digestSettings(snapshot).map(({ label, help, value, format, model }) => (
                   <Fact key={label} label={label} help={help}>
-                    <SnapshotValue value={value} format={format} />
+                    <SnapshotValue value={value} format={shownFormat({ format, model })} />
                   </Fact>
                 ))}
               </dl>

@@ -26,6 +26,8 @@ export class LlmError extends Error {
     /** Only when every answer was empty and the last one was cut off at the output limit. */
     readonly cutOff?: CutOff,
     readonly noAnswer?: NoAnswer,
+    /** Every answer had no text. */
+    readonly empty?: boolean,
   ) {
     super(message);
     this.name = 'LlmError';
@@ -149,14 +151,55 @@ function assertSendable(url: string, headers: Record<string, string>): void {
 const TRIES = 4;
 
 /**
+ * For a caller that rather waits than gives up where the endpoint says that it gets too many requests
+ * (429): the readers, whose limit may be counted by the minute. Such a wait is no try.
+ */
+export interface Patience {
+  /** Ends a wait: the request is given up with `GivenUp`. */
+  cancelled(): boolean;
+  /** A wait begins. */
+  waiting(): void;
+}
+
+/** The wait was ended by the caller before the request was answered. Nothing was paid for it. */
+export class GivenUp extends LlmError {}
+
+/** The longest that one request is waited for, all its waits together, without what sets them apart. */
+const MOST_PATIENCE_MS = 5 * 60_000;
+/** A longer Retry-After is cut to this. */
+const LONGEST_RETRY_AFTER_MS = 2 * 60_000;
+/** 2 seconds, then twice as long each time, up to this; longer where a Retry-After asks for it. */
+const LONGEST_WAIT_MS = 60_000;
+const CANCEL_SEEN_MS = 250;
+
+/** What a Retry-After header asks for, in seconds or as a date; 0 where it says nothing usable. */
+function retryAfterMs(header: string | null): number {
+  if (header === null) return 0;
+  const ms = /^\s*\d+(\.\d+)?\s*$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  return Number.isNaN(ms) ? 0 : Math.min(Math.max(ms, 0), LONGEST_RETRY_AFTER_MS);
+}
+
+async function waitUnlessGivenUp(ms: number, patience: Patience): Promise<void> {
+  for (let left = ms; ; left -= CANCEL_SEEN_MS) {
+    if (patience.cancelled()) throw new GivenUp('The wait for the model’s endpoint was ended.', 429);
+    if (left <= 0) return;
+    await sleep(Math.min(left, CANCEL_SEEN_MS));
+  }
+}
+
+/**
  * Sends one request. It is sent again, up to TRIES times in all, only after 429, 5xx or a connection
  * that couldn't be opened; after its time limit or a lost connection the model may have answered and
- * been paid, so the caller decides.
+ * been paid, so the caller decides. With `patience`, a 429 is waited out, up to MOST_PATIENCE_MS.
  */
-async function postJson(url: string, body: { model: string; [key: string]: unknown }, limit: TimeLimit): Promise<any> {
+async function postJson(url: string, body: { model: string; [key: string]: unknown }, limit: TimeLimit, patience?: Patience): Promise<any> {
   const init = { method: 'POST', headers: headers(), body: JSON.stringify(body) };
   assertSendable(url, init.headers);
-  for (let attempt = 1; ; attempt++) {
+  let patienceLeft = MOST_PATIENCE_MS;
+  let longer = 2000;
+  for (let attempt = 1; ; ) {
+    /** What the endpoint's Retry-After says; null unless its refusal is one to wait out. */
+    let retryAfter: number | null = null;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), limit.ms);
     let failure: LlmError;
@@ -190,14 +233,27 @@ async function postJson(url: string, body: { model: string; [key: string]: unkno
         if (res.ok) return parseOrNull(text);
         failure = new LlmError(refusedRequest(res.status, body.model), res.status);
         if (res.status !== 429 && res.status < 500) throw failure;
+        if (res.status === 429 && patience) retryAfter = retryAfterMs(res.headers.get('retry-after'));
         why = `status ${res.status}, ${whatHappened(res.status)}`;
       }
     } finally {
       clearTimeout(timer);
     }
+    if (retryAfter !== null && patience) {
+      if (patienceLeft <= 0) throw failure!;
+      const wait = Math.min(Math.max(retryAfter, longer), patienceLeft);
+      longer = Math.min(2 * longer, LONGEST_WAIT_MS);
+      patienceLeft -= wait;
+      console.warn(`[llm] ${body.model}: ${why!}; waiting ${Math.round(wait / 1000)}s before asking again`);
+      patience.waiting();
+      // Up to a quarter more, so that those refused at the same moment don't all come back at the same moment.
+      await waitUnlessGivenUp(wait * (1 + Math.random() / 4), patience);
+      continue;
+    }
     if (attempt === TRIES) throw failure!;
     console.warn(`[llm] ${body.model}: ${why!}; sending the request again (${attempt + 1} of ${TRIES})`);
     await sleep(1200 * 2 ** (attempt - 1) + Math.random() * 400);
+    attempt++;
   }
 }
 
@@ -231,6 +287,14 @@ export interface ChatOptions {
   webSearch?: boolean;
   /** How often it is asked in all while the answer is empty; 3 when left out. With 1 it costs at most what one answer does. */
   attempts?: number;
+  /**
+   * The caller asks again in its own way when the answer didn't fit, with less to do: an answer
+   * that was cut off, or empty because all its room went into thinking, isn't asked for again here
+   * with more room or less effort.
+   */
+  oneTry?: boolean;
+  /** The most tokens the model writes, where that is known: asking again with more room stops there. */
+  modelMaxOutput?: number;
 }
 
 /** A `url_citation` annotation of a web-searched answer. */
@@ -279,7 +343,7 @@ function providerError(error: any): string | null {
 }
 
 /** Asks again while the answer is empty, up to `attempts`. An error it throws carries what the attempts cost (`paidUsage`). */
-export async function chat(opts: ChatOptions): Promise<ChatResult> {
+export async function chat(opts: ChatOptions, patience?: Patience): Promise<ChatResult> {
   const cfg = getConfig();
   const messages: { role: string; content: string }[] = [];
   if (opts.system) messages.push({ role: 'system', content: opts.system });
@@ -315,7 +379,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     const started = Date.now();
     const maxTokens = typeof body.max_tokens === 'number' ? body.max_tokens : null;
     const limit = opts.timeoutMs === undefined ? limitFor(maxTokens) : { ms: opts.timeoutMs };
-    const res = await postJson(url, body as { model: string }, limit).catch((err: unknown) => {
+    const res = await postJson(url, body as { model: string }, limit, patience).catch((err: unknown) => {
       throw withPaidUsage(err, spent);
     });
     const elapsed = Date.now() - started;
@@ -360,7 +424,15 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     ]
       .filter(Boolean)
       .join(', ');
-    console.warn(`[llm] ${opts.model} returned an empty response (attempt ${attempt}/${attempts}): ${diagnostic}`);
+    // What an empty answer cost, too, so that the prices in the log add up to what was paid.
+    const price = Number(usage.cost) > 0 ? `, $${Number(usage.cost).toFixed(5)}` : '';
+    console.warn(`[llm] ${opts.model} returned an empty response (attempt ${attempt}/${attempts}): ${diagnostic}${price}`);
+    // All the room went into thinking, or the answer broke off before its first letter.
+    const full = cutOff !== undefined || (maxTokens !== null && completionTokens >= maxTokens * 0.9 && reasoningTokens >= completionTokens * 0.8);
+    if (opts.oneTry && full) {
+      cutOff ??= { maxTokens };
+      break;
+    }
     if (attempt === attempts) break;
 
     if (reasoningTokens > 0 && reasoningTokens >= completionTokens * 0.8) {
@@ -371,16 +443,16 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
         body.reasoning = { effort };
         console.warn('[llm] the whole budget went into reasoning; retrying with reasoning.effort=low');
       } else if (maxTokens !== null) {
-        body.max_tokens = moreRoom(maxTokens);
+        body.max_tokens = moreRoom(maxTokens, opts.modelMaxOutput);
         console.warn(`[llm] still cut off; retrying with max_tokens=${body.max_tokens}`);
       }
     } else if (cutOff && maxTokens !== null) {
-      body.max_tokens = moreRoom(maxTokens);
+      body.max_tokens = moreRoom(maxTokens, opts.modelMaxOutput);
       console.warn(`[llm] the answer was cut off; retrying with max_tokens=${body.max_tokens}`);
     }
     await sleep(1500 * attempt);
   }
-  throw withPaidUsage(new LlmError(`Model ${opts.model} returned an empty response (${diagnostic}).`, undefined, cutOff), spent);
+  throw withPaidUsage(new LlmError(`Model ${opts.model} returned an empty response (${diagnostic}).`, undefined, cutOff, undefined, true), spent);
 }
 
 // ------------------------------------------------------------------ decisions (Jev)
@@ -490,6 +562,8 @@ export interface ModelInfo {
   id: string;
   name: string;
   contextLength: number;
+  /** The most tokens of one answer, where the list says it. */
+  maxOutput?: number | null;
   promptPrice: number | null;
   completionPrice: number | null;
   description: string;
@@ -516,6 +590,7 @@ export async function listModels(force = false): Promise<{ chat: ModelInfo[]; de
       id: m.id as string,
       name: (m.name as string) ?? (m.id as string),
       contextLength: Number(m.context_length ?? 0),
+      maxOutput: Number(m.top_provider?.max_completion_tokens) || null,
       promptPrice: m.pricing?.prompt != null ? Number(m.pricing.prompt) * 1_000_000 : null,
       completionPrice: m.pricing?.completion != null ? Number(m.pricing.completion) * 1_000_000 : null,
       description: String(m.description ?? '').slice(0, 240),

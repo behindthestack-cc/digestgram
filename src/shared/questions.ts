@@ -9,7 +9,7 @@ import type { Id, RunSummary } from './types.js';
 export const MAX_QUESTION_LENGTH = 2000;
 export const MAX_COLUMNS = 12;
 export const MAX_COLUMN_NAME = 60;
-export const MAX_COLUMN_DESCRIPTION = 500;
+export const MAX_COLUMN_DESCRIPTION = 700;
 export const MAX_COLUMN_VALUES = 30;
 export const MAX_VALUE_LENGTH = 100;
 /** The reason why a finding was excluded. */
@@ -90,7 +90,7 @@ export interface FindingPost {
 
 export interface AnalysisView extends QuestionSummary {
   /** What was expected before it started (#107); null or absent where nothing was stored. */
-  estimate?: { costUsd: number | null } | null;
+  estimate?: { costUsd: number | null; costHighUsd?: number | null } | null;
   projectId: Id;
   projectName: string;
   collectionId: Id;
@@ -109,6 +109,8 @@ export interface AnalysisView extends QuestionSummary {
   /** How many findings are excluded, and how many that the answer could rest on were since it was written. */
   excluded: number;
   excludedSince: number;
+  /** How many that it was written without were taken back since (#129); 0 where an older answer doesn't say. */
+  takenBackSince?: number;
   /** What all its jobs cost. */
   costUsd: number;
   /** How the job that read the posts ended, for why parts weren't read. */

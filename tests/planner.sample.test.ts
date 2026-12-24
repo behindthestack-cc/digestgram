@@ -143,7 +143,8 @@ describe('POST /api/planner/sample', () => {
     expect(req.user).toContain('The channels are state outlets.');
     const all = `${req.system}\n${req.user}`;
     for (const secret of ['SECRET-DESCRIPTION', 'SECRET-ANSWER', 'SECRET-KEYWORD', 'SECRET-RULE']) expect(all).not.toContain(secret);
-    expect(chatMock.mock.calls[1]![0].reasoningEffort).toBe('high');
+    // The proofreader thinks no harder than low (#130).
+    expect(chatMock.mock.calls[1]![0].reasoningEffort).toBe('low');
   });
 
   it('leaves the digest-only rules out of the sample prompt', async () => {

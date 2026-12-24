@@ -43,17 +43,3 @@ export function sourcesOf(findings: Sourced[], nearDistance: number): Pick<Findi
     forwards: posts.filter((p) => p.isForward).length,
   };
 }
-
-/** For each finding whose post has the text of an earlier post in another channel: the first finding of that post. */
-export function sameTexts(findings: (Sourced & { number: number })[], nearDistance: number): Map<number, number> {
-  const { posts, textOf } = postsByText(findings, nearDistance);
-  const placeOf = new Map(posts.map((p, i) => [p.postId, i]));
-  const firstOf = new Map<number, number>();
-  for (const f of findings) if (!firstOf.has(f.postId)) firstOf.set(f.postId, f.number);
-  return new Map(
-    findings.flatMap((f): [number, number][] => {
-      const first = posts[textOf[placeOf.get(f.postId)!]!]!;
-      return first.channelId === f.channelId ? [] : [[f.number, firstOf.get(first.postId)!]];
-    }),
-  );
-}

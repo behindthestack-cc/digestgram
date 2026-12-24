@@ -1,0 +1,60 @@
+// Which warnings a selection has: its pages show them and its export's method note says them.
+
+import { isQuiet, warningsFor, type Warning } from './warnings.js';
+import { jevWasOff } from './verdicts.js';
+import { valueOf } from './snapshotValue.js';
+import type { PartState } from './collections.js';
+import type { StageCounts } from './postPages.js';
+import type { SelectionSnapshot } from '../server/snapshot.js';
+
+export interface Judged {
+  status: PartState;
+  brokeOff?: boolean;
+  ofWalkTopic?: true;
+  stages: StageCounts;
+}
+
+const brokeOffOf = (s: Judged) => s.brokeOff ?? s.status === 'incomplete';
+
+export const quietGap = (s: Judged): boolean => s.status !== 'being_made' && isQuiet({ ...s.stages, brokeOff: brokeOffOf(s) });
+
+export function selectionWarnings(s: Judged & { snapshot?: SelectionSnapshot | null; fromFindings?: object }, collection: PartState): Warning[] {
+  if (s.status === 'being_made') return [];
+  const warnings = warningsFor({
+    ...s.stages,
+    brokeOff: brokeOffOf(s),
+    collectionIncomplete: collection === 'incomplete',
+    jevOff: jevWasOff(s.snapshot ?? null),
+    relevanceThreshold: valueOf(s.snapshot?.thresholds.relevanceThreshold),
+  });
+  // One chosen from findings has no thresholds or criteria that could have kept too little or too much (#113).
+  if (s.fromFindings) return warnings.filter((w) => w.kind === 'incomplete_collection');
+  return s.ofWalkTopic ? warnings.filter((w) => w.kind !== 'keeps_many') : warnings;
+}
+
+/**
+ * One warning for a result whose posts may not be all there were: its selection has posts without an
+ * answer, or its collection's walk didn't finish. What to do about it is on the selection's page.
+ */
+export function incompleteWarning(s: Judged & { snapshot?: SelectionSnapshot | null; fromFindings?: object }, collection: PartState): Warning | null {
+  const gaps = selectionWarnings(s, collection)
+    // One that broke off after every post was judged lacks none.
+    .filter((w) => w.kind !== 'broke_off' || s.stages.withoutAnswer > 0)
+    .flatMap((w) => GAP_WORDS[w.kind] ?? []);
+  if (gaps.length === 0) return null;
+  return {
+    kind: 'incomplete_input',
+    title: 'Posts may be missing from this result',
+    unusual: `It was made from a selection where ${gaps.join(' and ')}.`,
+    meaning: 'What isn’t here wasn’t read, so it can’t be said that nobody wrote it.',
+    tryThis: 'The selection’s page says how to get them; then make this result again from the new selection.',
+    button: 'Open the selection',
+    step: 'open_selection',
+  };
+}
+
+const GAP_WORDS: Partial<Record<Warning['kind'], string>> = {
+  broke_off: 'the filtering didn’t run to its end',
+  no_answer: 'many posts got no answer from Jev',
+  incomplete_collection: 'the walk that read the posts didn’t finish',
+};

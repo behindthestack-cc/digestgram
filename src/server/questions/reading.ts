@@ -4,13 +4,14 @@
 import { getConfig } from '../config.js';
 import { inTransaction } from '../db/parts.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
-import { readParts, type PartResult, type ReaderTask } from '../readers/read.js';
+import { readersAtOnce } from '../readers/limits.js';
+import { readParts, TOO_MANY_REQUESTS, type PartResult, type ReaderTask, type Span } from '../readers/read.js';
 import type { ReaderPost } from '../readers/split.js';
 import { countWords } from '../../shared/words.js';
 import type { FindingRow } from './answer.js';
 
-/** Why a part wasn't read whose answer was cut off. The run's log also has the limit, which differs from part to part. */
-const TOO_LONG = 'The reader’s answer was too long and broke off, also with more room.';
+/** Why posts weren't read whose answer was cut off; they are halved when they are read again. */
+const TOO_LONG = 'The reader’s answer was too long and broke off.';
 
 /** What one reader is asked about: a part, or a piece of one (#109). */
 export interface Work {
@@ -37,25 +38,31 @@ const placed = (rows: FindingRow[], { all, from }: Work): FindingRow[] =>
 export interface Reading {
   /** Why no more was asked; null when everything was. */
   stopped: string | null;
+  /** Why the reading was given up, where it got nowhere. */
+  gaveUp?: string;
   /** How many posts this job read. */
   newlyRead: number;
 }
 
+/** Where what was read goes: every piece as it ends, so that a cancel or a stopped server loses little. */
+export interface Store {
+  /** A piece is asked as two halves from `at`, a place in the whole part, on. */
+  halved?(piece: Work, at: number): void;
+  /** What one request said of a piece, with the rows' places within the whole part. */
+  piece(result: PartResult<FindingRow>, piece: Work): void;
+}
+
 /**
- * Reads the parts or pieces, storing each with its cost as it ends, and reporting it to the run. `of` is
- * how many parts there are in all. `save` gets a result with its part's number and its places in the whole part.
+ * Reads the parts or pieces, storing what each request says with its cost as it ends, and reporting it
+ * to the run. `of` is how many parts there are in all. Results have their part's number and their
+ * places in the whole part.
  */
-export async function readInto(
-  ledger: RunLedger,
-  task: ReaderTask<FindingRow>,
-  work: Work[],
-  of: number,
-  save: (result: PartResult<FindingRow>, piece: Work) => void,
-): Promise<Reading> {
+export async function readInto(ledger: RunLedger, task: ReaderTask<FindingRow>, work: Work[], of: number, store: Store): Promise<Reading> {
   const groups = work.map((w) => w.all.slice(w.from, w.to));
   const total = groups.reduce((n, p) => n + p.length, 0);
-  const name = (i: number) => {
-    const w = work[i]!;
+  /** The piece of the part that a span of a request's posts is. */
+  const within = (w: Work, { from, to }: Span): Work => ({ ...w, from: w.from + from, to: w.from + to });
+  const name = (w: Work) => {
     const posts = w.to - w.from === 1 ? `post ${w.to}` : `posts ${w.from + 1} to ${w.to}`;
     return `Part ${w.part} of ${of}${w.to - w.from === w.all.length ? '' : ` (${posts} of it)`}`;
   };
@@ -63,40 +70,58 @@ export async function readInto(
   ledger.event('llm', 'info', `Reading ${countWords(total, 'post', 'posts')} in ${countWords(work.length, 'request', 'requests')} with ${task.model}`);
 
   let newlyRead = 0;
-  const { stopped } = await readParts(groups, task, Math.max(1, getConfig().llm.maxConcurrency), {
+  const failedParts = new Set<number>();
+  const { stopped, gaveUp } = await readParts(groups, task, readersAtOnce(getConfig().llm.maxConcurrency), {
+    waiting: () => ledger.event('llm', 'warn', TOO_MANY_REQUESTS),
     cancelled: () => ledger.cancelRequested(),
     charge: (usage) => ledger.chargeChat(1, usage),
-    sentAgain: (number, why) => ledger.event('llm', 'warn', `${name(number - 1)} is asked once more: ${why}`),
-    done(result, piece) {
-      const i = result.number - 1;
-      const w = work[i]!;
+    sentAgain: (number, why) => ledger.event('llm', 'warn', `${name(work[number - 1]!)} is asked once more: ${why}`),
+    cutOff(number, span, came, halved) {
+      const piece = within(work[number - 1]!, span);
+      const what = `${name(piece)} was cut off after ${came.chars.toLocaleString('en-US')} characters with ${countWords(came.begun, 'finding', 'findings')} begun`;
+      const next = halved ? '; it is halved' : piece.to - piece.from === 1 ? '; it is asked once more with more room' : '';
+      ledger.event('llm', 'warn', what + next);
+    },
+    halved(number, span, at) {
+      const w = work[number - 1]!;
+      inTransaction(() => {
+        store.halved?.(within(w, span), w.from + at);
+        ledger.checkpoint();
+      });
+    },
+    piece(result, posts, span) {
+      const w = within(work[result.number - 1]!, span);
+      const rows = placed(result.rows, w);
+      const error = result.cutOff ? TOO_LONG : result.error;
       // The piece, its findings and its cost are stored together, so a stopped server loses at most what was on its way.
       inTransaction(() => {
-        const error = result.cutOff ? TOO_LONG : result.error;
-        save({ ...result, error, number: w.part, rows: placed(result.rows, w) }, w);
-        ledger.partRead(result.state === 'read' ? piece.length : 0, result.state === 'failed' ? 1 : 0, result.rows.length);
+        store.piece({ ...result, error, number: w.part, rows }, w);
+        const failed = result.state === 'failed' && !failedParts.has(result.number);
+        if (failed) failedParts.add(result.number);
+        ledger.partRead(result.state === 'read' ? posts.length : 0, failed ? 1 : 0, result.rows.length);
         ledger.checkpoint();
       });
       if (result.state === 'read') {
-        newlyRead += piece.length;
-        ledger.event('llm', 'info', `${name(i)}: ${countWords(result.rows.length, 'finding', 'findings')}`);
+        newlyRead += posts.length;
+        ledger.event('llm', 'info', `${name(w)}: ${countWords(result.rows.length, 'finding', 'findings')}`);
       } else if (result.state === 'failed') {
-        ledger.event('llm', 'warn', `${name(i)} failed: ${result.error}`);
+        ledger.event('llm', 'warn', `${name(w)} failed: ${result.error}`);
       }
     },
   });
-  return { stopped, newlyRead };
+  if (gaveUp) ledger.event('llm', 'warn', gaveUp);
+  return { stopped, gaveUp, newlyRead };
 }
 
 /**
  * Ends the run and says so when the reading was cancelled, stopped or gave nothing. `postsRead` counts
  * what earlier jobs read too.
  */
-export function endedEarly(ledger: RunLedger, { stopped, newlyRead }: Reading, postsRead: number, parts: { error: string | null }[]): boolean {
+export function endedEarly(ledger: RunLedger, { stopped, gaveUp, newlyRead }: Reading, postsRead: number, parts: { error: string | null }[]): boolean {
   if (ledger.cancelRequested()) ledger.cancelled();
   else if (stopped !== null) ledger.fail(`Reading stopped: ${stopped}`);
   else if (newlyRead === 0) {
-    const why = parts.find((p) => p.error)?.error ?? 'No answer came.';
+    const why = gaveUp ?? parts.find((p) => p.error)?.error ?? 'No answer came.';
     ledger.fail(postsRead === 0 ? `No part could be read, so there are no findings. ${why}` : `None of the missing posts could be read. ${why}`);
   } else return false;
   return true;

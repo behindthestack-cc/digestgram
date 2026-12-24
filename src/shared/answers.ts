@@ -28,6 +28,8 @@ export interface FindingGroup {
   texts: number;
   /** How many of its posts are forwards. Where from isn't stored. */
   forwards: number;
+  /** Who says it, and of what: the values that all its findings have, names as they are unified. Before #130 some of the values they have. */
+  values?: { column: string; values: string[] }[];
 }
 
 /** A value of a free text column that is shown as the same as another spelling. The original stays. */
@@ -41,6 +43,8 @@ export interface Answer {
   sections: AnswerSection[];
   groups: FindingGroup[];
   names: UnifiedName[];
+  /** Set where a request that groups, names, compares or checks got no usable answer (#130). */
+  uncompared?: true;
 }
 
 /** An answer as an analysis stores it. */
@@ -50,4 +54,8 @@ export interface WrittenAnswer extends Answer {
   writtenAt: string;
   /** What writing it cost, this time. */
   costUsd: number;
+  /** How many findings it was written from (#130); not in an answer that was stored before. */
+  from?: number;
+  /** The verified findings that were excluded when it was written, by number (#129). */
+  heldBack?: number[];
 }

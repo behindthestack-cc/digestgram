@@ -23,12 +23,14 @@ import {
   formatNumber,
 } from '../ui';
 import { DigestLanguageField } from '../SettingsStepFields';
-import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy';
+import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor, WRITER_EFFORT_HINT } from '../settingsCopy';
 import type { ReasoningEffort, RunSummary } from '../../shared/types';
 import type { ProjectCollections } from '../../shared/collections';
 import type { ListedPrompt } from '../../shared/prompts';
 import { ProjectBody } from '../project/ProjectBody';
 import { Questions } from '../questions/QuestionList';
+import { DigestInstructions } from '../project/DigestInstructions';
+import type { DigestLength, DigestPromptView } from '../../shared/digestLength';
 
 export function ProjectPage({ id }: { id: string }) {
   const { status } = useApp();
@@ -41,6 +43,7 @@ export function ProjectPage({ id }: { id: string }) {
   const [savingBrief, setSavingBrief] = useState(false);
   const [editingBrief, setEditingBrief] = useState(false);
   const [prompts, setPrompts] = useState<ListedPrompt[] | null>(null);
+  const [digest, setDigest] = useState<DigestPromptView | null>(null);
 
   const walkCost = useWalkTopicCost(id, `${project?.updatedAt}/${runs.length}/${runs[0]?.status}`);
 
@@ -69,11 +72,16 @@ export function ProjectPage({ id }: { id: string }) {
     );
   }, []);
 
-  const start = async (lookbackHours: number, thenRun?: string) => {
+  // Loaded again when the project changes: its length, its instructions and its language.
+  useEffect(() => {
+    api.digestPrompt('projects', id).then(setDigest, () => undefined);
+  }, [id, project?.updatedAt]);
+
+  const start = async (lookbackHours: number, thenRun?: string, digestLength?: DigestLength) => {
     setStarting(true);
     setError(null);
     try {
-      const res = await api.startRun(id, lookbackHours, thenRun);
+      const res = await api.startRun(id, lookbackHours, thenRun, digestLength);
       navigate(`run/${res.runId}`);
     } catch (err) {
       setError((err as Error).message);
@@ -86,7 +94,9 @@ export function ProjectPage({ id }: { id: string }) {
     if (!project) return;
     setSaving(true);
     try {
-      const res = await api.updateProject(project.id, { settings: { ...project.settings, ...patch } });
+      // The settings are replaced whole, and another tab may have saved instructions since this one loaded.
+      const { project: stored } = await api.project(project.id);
+      const res = await api.updateProject(project.id, { settings: { ...stored.settings, ...patch } });
       setProject(res.project);
     } catch (err) {
       setError((err as Error).message);
@@ -150,7 +160,8 @@ export function ProjectPage({ id }: { id: string }) {
             thenRun={project.settings.thenRun}
             prompts={prompts}
             runs={runs}
-            onStart={(hours, thenRun) => void start(hours, thenRun)}
+            digest={digest}
+            onStart={(hours, thenRun, digestLength) => void start(hours, thenRun, digestLength)}
             loading={starting}
             disabled={!status?.ready}
             running={Boolean(running)}
@@ -212,7 +223,8 @@ export function ProjectPage({ id }: { id: string }) {
               </div>
         }
         settings={
-        <Card>
+        <>
+        <Card className={digest ? 'lg:row-span-2' : undefined}>
           <CardHeader title="Walk settings" subtitle={saving ? 'Saving…' : 'Applies to the next run.'} />
           <div className="space-y-4 p-5">
             <Field label="Depth" info={SETTINGS_INFO.depth}>
@@ -270,9 +282,12 @@ export function ProjectPage({ id }: { id: string }) {
               label="Model effort"
               info={SETTINGS_INFO.reasoningEffort}
               hint={
-                project.settings.reasoningEffort
-                  ? undefined
-                  : `Not set for this project — the global default (${status?.config.llm.reasoningEffort ?? 'low'}) applies.`
+                <>
+                  {project.settings.reasoningEffort
+                    ? null
+                    : `Not set for this project — the global default (${status?.config.llm.reasoningEffort ?? 'low'}) applies. `}
+                  {WRITER_EFFORT_HINT}
+                </>
               }
             >
               <Select
@@ -288,6 +303,11 @@ export function ProjectPage({ id }: { id: string }) {
             </Field>
           </div>
         </Card>
+        {digest ? (
+          // Keyed by the stored text, so that saving another setting keeps what is being typed.
+          <DigestInstructions key={JSON.stringify(digest.own)} view={digest} saving={saving} onSave={(digestInstructions) => void patchSettings({ digestInstructions })} />
+        ) : null}
+        </>
         }
       />
     </div>

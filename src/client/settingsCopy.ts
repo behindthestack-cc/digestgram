@@ -14,7 +14,7 @@ export const SETTINGS_INFO = {
   maxSimilarPerChannel: 'How many similar channels one expanded channel may contribute.',
   language: "Language of the written digest. 'auto' follows the language of the posts.",
   reasoningEffort:
-    'How hard the writer, the proofreader and the reconciler of your questions think; the readers have an effort of their own under Settings. Minimal is about twice as fast and 2.4× cheaper on the writer; low writes a fuller synthesis.',
+    'How hard the writer thinks, and the proofreader up to low; the readers and the reconciler of your questions have efforts of their own under Settings. Minimal is about twice as fast and 2.4× cheaper on the writer; low writes a fuller synthesis.',
   name: 'Only for you — it labels the project in the sidebar and on every digest.',
   description:
     'What these channels talk about, in which language, and what would make a digest useful. The planner turns this into a brief.',
@@ -38,13 +38,19 @@ export const GLOBAL_EFFORT_OPTIONS: { value: EffortChoice; label: string; note: 
   { value: 'none', label: 'none', note: 'send nothing — the provider decides' },
 ];
 
+/** Beside the effort that the writer gets. Said of the default model by its name, so that it stays true with another. */
+export const WRITER_EFFORT_HINT =
+  'With the writer minimax/minimax-m4, medium and higher often pay for one attempt that ends without a text.';
+
 export const GLOBAL_INFO = {
   reasoningEffort:
-    'Applies to every model call that has no effort of its own: the writer, the proofreader, the reconciler of your questions and the seed ranking. It also preselects the effort of new projects. Reasoning models spend their whole budget thinking unless this is capped, so “none” is only safe for non-reasoning models.',
+    'Applies to every model call that has no effort of its own: the writer, the proofreader (never harder than low) and the seed ranking. It also preselects the effort of new projects. Reasoning models spend their whole budget thinking unless this is capped, so “none” is only safe for non-reasoning models.',
   plannerReasoningEffort:
     'Applies to the planner\'s lookup, interview rounds and summary. They shape the brief that Jev, the readers and the writer are held to, so a wrong answer here costs you the digest — “high” is the default.',
   readerReasoningEffort:
     'Applies to the readers, who go through the posts for a digest or a question. They mostly extract: “low” found as much as “medium” for about half the cost, and more thinking can run a big part into its output limit.',
+  reconcilerReasoningEffort:
+    'Applies to the model that groups a question’s findings and writes the answer. “low” is the default: with more thinking it can fill all the room of a request and give no answer.',
 } as const;
 
 /** The windows the project's lookback and "Run now" offer. */

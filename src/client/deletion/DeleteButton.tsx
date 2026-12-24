@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { ApiError, api } from '../api';
 import { Button, Callout, Spinner } from '../ui';
-import { DeletionDialogBody } from './DeletionDialogBody';
+import { DeletionDialogBody, DeletionTitle } from './DeletionDialogBody';
 import { DELETABLE_WORDS, type DeletableKind, type Deletion } from '../../shared/deletion';
 import type { Id } from '../../shared/types';
 
@@ -74,16 +74,7 @@ function DeleteDialog({ kind, id, onDeleted, onClose }: Props & { onClose: () =>
       className="m-auto max-h-[85vh] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-rule bg-card p-0 text-ink backdrop:bg-ink/40"
     >
       <div className="space-y-4 p-5 text-[13px] leading-relaxed">
-        <h2 className="text-[15px] font-semibold break-words">
-          Delete this {word}
-          {deletion?.list.name ? (
-            <>
-              : <bdi>{deletion.list.name}</bdi>
-            </>
-          ) : null}
-          {/* A question ends with its own mark. */}
-          {/[?؟]\s*$/.test(deletion?.list.name ?? '') ? null : '?'}
-        </h2>
+        <DeletionTitle word={word} name={deletion?.list.name} />
         {deletion ? <DeletionDialogBody deletion={deletion} /> : message ? null : <Spinner />}
         {/* Stays in view under a long list, and so does what the server answered. */}
         <div className="sticky bottom-0 -mx-5 -mb-5 space-y-3 border-t border-rule bg-card px-5 py-4">
