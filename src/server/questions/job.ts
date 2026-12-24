@@ -22,6 +22,7 @@ import {
   analysisSnapshotJson,
   analysisView,
   anythingRead,
+  cannotCount,
   createAnswerRun,
   createQuestionRun,
   evidenceOf,
@@ -151,6 +152,8 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
   const view = analysisView(analysisId);
   if (!view) throw new Error('The selection was deleted while its answer was written.');
+  const gone = cannotCount(analysisId);
+  if (gone) return ledger.fail(`${ANSWER_FAILED} ${gone}`);
   const findings = evidenceOf(analysisId);
   let answer: Answer = { sections: [], groups: [], names: [] };
   let costUsd = 0;
@@ -161,7 +164,7 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
     const written = await reconcile(
       asking(snapshot),
       findings,
-      { read: view.postsRead },
+      { read: view.postsRead, ...(snapshot.comments ? { comments: snapshot.comments } : {}) },
       { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency), mostOutput: await mostOutputOf(settings.model) },
       {
         cancelled: () => ledger.cancelRequested(),
@@ -229,6 +232,8 @@ export function startAnswerJob(analysisId: Id): StartAnswerResult {
   if (view.status === 'running') return refuse('This question is being worked on right now.', 409);
   if (view.status === 'finished' || view.answer) return refuse('Its answer is written already. For a new one, ask the question again.', 409);
   if (!anythingRead(analysisId)) return refuse('No post was read, so there is nothing to write an answer from.');
+  const gone = cannotCount(analysisId);
+  if (gone) return refuse(gone);
   const project = db.getProject(view.projectId);
   if (!project) return refuse('Project not found.', 404);
   if (evidenceOf(analysisId).length > 0 && !openRouterKey()) return refuse(NO_KEY);

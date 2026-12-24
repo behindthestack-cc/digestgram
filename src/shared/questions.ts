@@ -1,6 +1,7 @@
 // A question asked of a selection, its columns and its findings: what the server and the pages share.
 
 import type { WrittenAnswer } from './answers.js';
+import type { CommentWay } from './comments.js';
 import type { PromptRef } from './prompts.js';
 import type { PartView } from './reading.js';
 import type { MadeFromIt, OnlyView } from './madeFrom.js';
@@ -88,7 +89,29 @@ export interface FindingPost {
   text: string;
 }
 
+/** Which comments an analysis read (#125): how the set was chosen, and its numbers for the posts asked. */
+export interface AnalysisComments {
+  setId: Id;
+  /** When the set was fetched. */
+  fetchedAt: string;
+  way: CommentWay;
+  share: number | null;
+  posts: 'all' | 'most' | 'marked';
+  perPost: number;
+  total: number;
+  /** Comments with words, which are read; those without; how many these posts have (`existOpen`: at least). */
+  read: number;
+  withoutWords: number;
+  exist: number;
+  existOpen: boolean;
+  postsWithComments: number;
+  /** The set was deleted: the quotes stay, nothing around them does. */
+  deleted: boolean;
+}
+
 export interface AnalysisView extends QuestionSummary {
+  /** Only of a question that read comments too. */
+  comments?: AnalysisComments;
   /** What was expected before it started (#107); null or absent where nothing was stored. */
   estimate?: { costUsd: number | null; costHighUsd?: number | null } | null;
   projectId: Id;

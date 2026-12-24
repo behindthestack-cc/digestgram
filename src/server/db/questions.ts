@@ -17,6 +17,8 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import type { PartView, ReadingState } from '../../shared/reading.js';
 import type { Id, RunStats } from '../../shared/types.js';
 
+export const NOT_COUNTABLE = 'The comments were deleted, so those who wrote them can’t be counted and the answer can’t be written anew.';
+
 /** A new run that asks a question of a selection, with its analysis and every part not yet reached. */
 export function createQuestionRun(job: {
   projectId: Id;
@@ -393,6 +395,7 @@ export function analysisView(analysisId: Id): AnalysisView | null {
     .get(analysisId) as Row | undefined;
   return {
     ...summaryOf(row),
+    ...commentsView(snapshot),
     estimate: json<AnalysisView['estimate']>(first?.estimate ?? null, null),
     projectId: row.project_id as string,
     projectName: row.project_name as string,
@@ -411,6 +414,12 @@ export function analysisView(analysisId: Id): AnalysisView | null {
     costUsd: Number(cost),
     reading: reading ? { status: reading.status, error: reading.error } : null,
   };
+}
+
+function commentsView({ comments }: QuestionSnapshot): Pick<AnalysisView, 'comments'> {
+  if (!comments) return {};
+  const { entryComments: _, entryCommentChars: __, partComments: ___, wording: ____, reconcilerWording: _____, ...shown } = comments;
+  return { comments: { ...shown, deleted: !commentSetExists(shown.setId) } };
 }
 
 /** The findings of an analysis, in their order: by part, and in it by post and place in the answer. */
@@ -500,9 +509,14 @@ export function evidenceOf(analysisId: Id): Evidence[] {
   }));
 }
 
-/** Whether the analysis has findings of comments that were deleted since, so that nobody can be counted any more. */
+/** Whether the comments that the analysis read were deleted since. */
 export const commentsDeleted = (analysisId: Id): boolean => {
-  const json = analysisSnapshotJson(analysisId);
-  const setId = parseQuestionSnapshot(json).comments?.setId;
+  const setId = parseQuestionSnapshot(analysisSnapshotJson(analysisId)).comments?.setId;
   return setId !== undefined && !commentSetExists(setId);
 };
+
+/** Why no answer can be written any more, for an analysis with findings of comments that are gone; otherwise null. */
+export function cannotCount(analysisId: Id): string | null {
+  const found = getDb().prepare('SELECT 1 FROM findings WHERE analysis_id = ? AND comment_msg_id IS NOT NULL LIMIT 1').get(analysisId);
+  return found !== undefined && commentsDeleted(analysisId) ? NOT_COUNTABLE : null;
+}

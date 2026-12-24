@@ -109,6 +109,9 @@ export interface QuestionEstimate {
   /** A trial of this question made the range closer. */
   fromTrial: boolean;
   seconds: number;
+  /** Where comments are read too (#125): how many, under how many posts, and the cost without them. */
+  comments?: { read: number; posts: number };
+  without?: { costUsd: number | null; costHighUsd: number | null };
   /** A trial of the drawn posts: the readers alone, without a written answer (#110). */
   trial?: { posts: number; costUsd: number | null; costHighUsd: number | null };
 }
