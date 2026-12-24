@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { getConfig } from '../config.js';
 import { type Usage } from '../llm.js';
-import { chatJson, UnusableAnswer, type ParseFailure } from '../structuredChat.js';
+import { UnusableAnswer, type ParseFailure } from '../structuredChat.js';
 import { truncate } from '../util.js';
+import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import { detectLanguage, instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
 import { rankedCoverageLine, topicForProject, type BriefFields } from './brief.js';
 import type { DigestBlock, DigestDoc, DigestSection, Project } from '../../shared/types.js';
@@ -347,18 +348,18 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
   const system = options.prompts?.system ?? systemPrompt(language);
   const user = options.prompts?.user ?? userPrompt(input, ids);
 
-  const res = await chatJson(
+  const res = await chatJsonWithWriterLimit(
     {
       model: options.model ?? cfg.llm.writerModel,
       system,
       user,
       temperature: cfg.llm.temperature,
-      maxTokens: cfg.llm.writerMaxTokens,
-      timeoutMs: cfg.llm.writerTimeoutMs,
       reasoningEffort: input.reasoningEffort,
     },
     DocSchema,
     {
+      who: "The writer's",
+      after: 'No digest was written, but the posts and the selection are kept: open the selection and choose “Write digest”; nothing is walked again.',
       normalize: normalizeDoc,
       repair: { rounds: 1, prompt: (failure) => `${user}\n\nYour previous answer was rejected: ${failureReason(failure)}\nReturn corrected JSON only.` },
     },

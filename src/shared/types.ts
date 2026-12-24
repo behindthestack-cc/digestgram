@@ -62,6 +62,8 @@ export interface PublicConfig {
     plannerModel: string;
     filterModel: string;
     writerModel: string;
+    /** Output budget of the writer, thinking included. */
+    writerMaxTokens: number;
     filterStage: 'auto' | 'always' | 'never';
     autoSkipFilterMaxChars: number;
     temperature: number;

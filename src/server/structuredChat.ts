@@ -5,10 +5,16 @@
 // gateway's own unmocked `chat` and would be missing from the second mock. Living here, it
 // imports `chat` from './llm.js' and every mock reaches it. The settings tests' mock offers only
 // `chat` and `extractJson`, so the module uses nothing else from the gateway at runtime (usage
-// arithmetic comes from usage.ts).
+// arithmetic comes from usage.ts, the output limit's from outputLimit.ts).
+//
+// Two things make it ask again, and they don't use each other up. An answer the gateway reports as
+// cut off (`cutOff`; a mock without it means "not cut off") that can't be read as the schema wants
+// is asked for once more with the same request and more room. A complete but wrong one gets the
+// repair rounds.
 import type { z } from 'zod';
 import { chat, extractJson } from './llm.js';
 import type { ChatOptions, Citation } from './llm.js';
+import { moreRoom, tooLong, type CutOff } from './outputLimit.js';
 import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 
 export type ParseFailure =
@@ -66,7 +72,8 @@ export interface ChatJsonOptions {
 
 export type ChatJsonResult<T> =
   | ({ ok: true; data: T; model: string; usage: Usage; repaired: boolean } & WebSearchInfo)
-  | (ParseFailure & { model: string; usage: Usage } & WebSearchInfo);
+  // `cutOff`: the answer stayed cut off, with the limit of the last one.
+  | (ParseFailure & { model: string; usage: Usage; cutOff?: CutOff } & WebSearchInfo);
 
 /**
  * Present only when the call used `webSearch`. `searchCount` is summed over all attempts, like
@@ -88,11 +95,13 @@ export async function chatJson<S extends z.ZodType>(
   { normalize, repair }: ChatJsonOptions = {},
 ): Promise<ChatJsonResult<z.output<S>>> {
   const rounds = repair?.rounds ?? 0;
-  let user = opts.user;
+  let request: ChatOptions = { ...opts, json: true };
+  let gaveMoreRoom = false;
+  let repairs = 0;
   let usage = zeroUsage;
   let searches = 0;
-  for (let attempt = 0; ; attempt++) {
-    const res = await chat({ ...opts, user, json: true }).catch((err: unknown) => {
+  for (;;) {
+    const res = await chat(request).catch((err: unknown) => {
       throw withPaidUsage(err, usage);
     });
     usage = addUsage(usage, res.usage);
@@ -101,8 +110,18 @@ export async function chatJson<S extends z.ZodType>(
       ? { citations: res.citations ?? [], searchCount: searches }
       : {};
     const parsed = parseJsonReply(res.text, schema, normalize);
-    if (parsed.ok) return { ok: true, data: parsed.data, model: res.model, usage, repaired: attempt > 0, ...search };
-    if (attempt >= rounds || !repair) return { ...parsed, model: res.model, usage, ...search };
-    user = repair.prompt(parsed);
+    if (parsed.ok) return { ok: true, data: parsed.data, model: res.model, usage, repaired: repairs > 0, ...search };
+    if (res.cutOff) {
+      const maxTokens = moreRoom(res.cutOff.maxTokens);
+      if (gaveMoreRoom || maxTokens === res.cutOff.maxTokens) {
+        return { ok: false, kind: 'unparseable', message: tooLong(res.cutOff), model: res.model, usage, cutOff: res.cutOff, ...search };
+      }
+      gaveMoreRoom = true;
+      request = { ...request, maxTokens };
+      continue;
+    }
+    if (repairs >= rounds || !repair) return { ...parsed, model: res.model, usage, ...search };
+    repairs++;
+    request = { ...request, user: repair.prompt(parsed) };
   }
 }

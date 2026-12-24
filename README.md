@@ -127,7 +127,10 @@ summary. `reasoning.max_tokens` is silently ignored by this provider and
 `reasoning.enabled: false` is rejected ("Reasoning is mandatory for this endpoint").
 
 If a response still comes back empty, `chat()` retries: it lowers the effort when the budget
-went into reasoning, and grows `max_tokens` when the answer itself was cut off.
+went into reasoning, and grows `max_tokens` when the answer itself was cut off. A JSON answer
+that began and was cut off is asked for once more with the same request and twice the room, up
+to 32,000 tokens. If that is not enough, the run fails and says what to raise. The posts and the
+selection are kept, so the digest can be written again without walking.
 
 The planner asks for **4–7 seed hubs**; if the model returns fewer, unranked candidates are
 topped up by size (channels it explicitly rejected are never promoted).
