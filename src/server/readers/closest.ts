@@ -268,7 +268,12 @@ export function passageFinder(text: string): (quote: string) => Generator<void, 
   return function* (quote) {
     const found = exact(quote);
     if (found) return { ...found, readerQuote: null, verified: true };
-    sameMeaning ??= formFinder(text, meaningOf(pieces));
+    // Preparing a long post for the second and third takes a while each, so the server gets a turn between.
+    if (!sameMeaning) {
+      yield;
+      sameMeaning = formFinder(text, meaningOf(pieces));
+      yield;
+    }
     const same = sameMeaning(quote);
     if (same) return { ...same, readerQuote: quote, verified: true };
     closest ??= closestFinder(text, prepared);
