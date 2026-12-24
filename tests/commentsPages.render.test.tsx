@@ -109,7 +109,7 @@ describe('the comments of a post', () => {
   });
 
   it('shows the words of an answered comment that was not chosen beside its answer', () => {
-    expect(text(html)).toContain('Answers Commenter 4, which was not chosen: “Bring a net.”');
+    expect(text(html)).toContain('Answers Commenter 4, which was not chosen: “ Bring a net. ”');
   });
 });
 

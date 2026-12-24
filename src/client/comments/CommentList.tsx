@@ -89,8 +89,8 @@ export function Comments({
               ) : c.replyTo.quote !== null ? (
                 <>
                   Answers {whoWords(c.replyTo.who!, true)}, which was not chosen:{' '}
-                  <span dir="auto" className="break-words [overflow-wrap:anywhere]">
-                    “{c.replyTo.quote}”
+                  <span className="break-words [overflow-wrap:anywhere]">
+                    “<bdi>{c.replyTo.quote}</bdi>”
                   </span>{' '}
                   <a className="text-accent underline" href={c.replyTo.url} target="_blank" rel="noreferrer">
                     on Telegram

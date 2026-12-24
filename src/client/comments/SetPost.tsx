@@ -39,7 +39,7 @@ export function SetPost({ setId, post, running }: { setId: string; post: Comment
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="mt-1.5 flex cursor-pointer items-center gap-1 text-[13px] font-medium text-accent"
+          className="mt-1.5 flex cursor-pointer items-center gap-1 text-left text-[13px] font-medium text-accent"
         >
           <ChevronRight className={cx('h-4 w-4 transition-transform', open && 'rotate-90')} />
           {counts}
