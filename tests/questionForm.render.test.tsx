@@ -1,0 +1,128 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { QuestionForm } from '../src/client/questions/QuestionForm.js';
+import { EstimateStart, type EstimateShown } from '../src/client/questions/EstimateStart.js';
+import { bodyOf, estimateBodyOf, partCharsProblem, startingState } from '../src/client/questions/draft.js';
+import { withSuggested } from '../src/client/questions/SuggestColumns.js';
+import { newColumn } from '../src/client/questions/ColumnEditor.js';
+import type { QuestionFormData } from '../src/shared/questionForm.js';
+
+/** What the form of a question shows and sends (#107). */
+
+const data = (patch: Partial<QuestionFormData> = {}): QuestionFormData => ({
+  defaults: {
+    instructions: { reader: 'Note what they say.' },
+    fixed: { reader: 'Answer with JSON only.' },
+    models: { reader: 'test/reader' },
+    partChars: 40000,
+    projectLanguage: 'ru',
+  },
+  from: null,
+  ...patch,
+});
+
+const form = (d: QuestionFormData, initial = startingState(d)) =>
+  renderToStaticMarkup(<QuestionForm selectionId="sel_1" data={d} fromId={null} initial={initial} onAsk={async () => {}} />);
+
+describe('the form of a question', () => {
+  it('shows everything on one page, in order, with the fixed part under the instructions', () => {
+    const page = form(data());
+    const at = (text: string) => {
+      const i = page.indexOf(text);
+      expect(i, text).toBeGreaterThan(-1);
+      return i;
+    };
+    const order = ['Your question', 'Suggest columns', 'Columns (optional)', 'Language of the translations', 'Ask · working out the cost…', 'More: instructions, model, part size'];
+    const places = order.map(at);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(at('Note what they say.')).toBeLessThan(at('Answer with JSON only.'));
+    expect(page).toContain('Russian (the project’s)');
+    expect(page).not.toContain('changed:');
+  });
+
+  it('names a changed value while “More” is closed', () => {
+    const d = data();
+    const page = form(d, { ...startingState(d), instructions: { reader: 'Mine.' }, partChars: '100' });
+    expect(page).toContain('changed: readers’ instructions, part size');
+    expect(page).toContain('Back to the original');
+  });
+
+  it('starts from an analysis with all its values, and says when a language is gone', () => {
+    const d = data({
+      from: {
+        question: 'Old question?',
+        columns: [{ name: 'Side', description: '', type: 'list', values: ['for', 'unclear'] }],
+        language: null,
+        languageName: 'Klingon',
+        instructions: { reader: 'Note what they say.' },
+        models: { reader: 'test/gone' },
+        partChars: 500,
+      },
+    });
+    const state = startingState(d);
+    expect(state.columns.map((c) => [c.name, c.values])).toEqual([['Side', 'for']]);
+    const page = form(d, state);
+    expect(page).toContain('Old question?');
+    expect(page).toContain('Klingon');
+    expect(page).toContain('changed: readers’ model, part size');
+    expect(bodyOf(state, d)).toMatchObject({ models: { reader: 'test/gone' }, partChars: 500 });
+  });
+
+  it('sends only what differs from the defaults', () => {
+    const d = data();
+    expect(bodyOf({ ...startingState(d), question: 'Q?' }, d)).toEqual({ question: 'Q?', columns: [] });
+  });
+
+  it('still estimates while a column or the part size is half typed', () => {
+    const d = data();
+    const state = { ...startingState(d), columns: [newColumn(), newColumn({ name: 'Side' })], partChars: 'x' };
+    expect(estimateBodyOf(state, d)).toEqual({ question: '', columns: [{ name: 'Side', description: '', type: 'text', values: [] }] });
+    expect(partCharsProblem('0')).toContain('whole number');
+    expect(partCharsProblem('1')).toBeNull();
+  });
+
+  it('says at the column what is wrong with it', () => {
+    const d = data();
+    const page = form(d, { ...startingState(d), columns: [newColumn({ name: 'Side' }), newColumn({ name: 'side' })] });
+    expect(page).toContain('Two columns have the same name.');
+  });
+
+  it('adds suggested columns without doubling names', () => {
+    const mine = [newColumn({ name: 'Side' })];
+    const added = withSuggested(mine, [
+      { name: 'side', description: '', type: 'text', values: [] },
+      { name: 'Actor', description: '', type: 'text', values: [] },
+    ]);
+    expect(added.map((c) => c.name)).toEqual(['Side', 'Actor']);
+  });
+});
+
+describe('the estimate and the start', () => {
+  const estimate = { posts: 1015, parts: 20, model: 'test/reader', costUsd: 0.06, seconds: 120 };
+  const show = (shown: EstimateShown) => renderToStaticMarkup(<EstimateStart shown={shown} busy={false} onStart={() => {}} />);
+
+  it('says posts, parts, time and on the button the cost', () => {
+    const page = show({ estimate, current: true, failed: null });
+    expect(page).toContain('1,015 posts in 20 parts, about 2 minutes. The written answer comes on top of the cost.');
+    expect(page).toContain('Ask · about $0.06');
+  });
+
+  it('never shows the cost of an older input as the present one', () => {
+    const page = show({ estimate, current: false, failed: null });
+    expect(page).toContain('Ask · working out the cost…');
+    expect(page).not.toContain('$0.06');
+  });
+
+  it('says that a price isn’t known, never nothing', () => {
+    const page = show({ estimate: { ...estimate, costUsd: null }, current: true, failed: null });
+    expect(page).toContain('The price of test/reader isn’t known.');
+    expect(page).toContain('Ask · price unknown');
+    expect(page).not.toContain('$0');
+  });
+
+  it('can still be started when the estimate failed', () => {
+    const page = show({ estimate: null, current: false, failed: 'no answer' });
+    expect(page).toContain('Ask · cost unknown');
+    expect(page).not.toContain('disabled=""');
+  });
+});

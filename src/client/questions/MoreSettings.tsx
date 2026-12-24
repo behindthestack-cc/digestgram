@@ -1,0 +1,98 @@
+// What someone who wants every value can change: the instructions, the models and the size of a
+// part. A value that differs from the default is named while this is closed.
+
+import React from 'react';
+import { RotateCcw } from 'lucide-react';
+import { Button, Field, Input, Select, Textarea, formatNumber } from '../ui';
+import { MAX_INSTRUCTIONS, type QuestionFormData } from '../../shared/questionForm';
+import { changedUnderMore, partCharsProblem, type FormState, type Role } from './draft';
+
+/** The endpoint's chat models; `loading` until the list is there, null when it can't be had. */
+export type ModelList = { id: string; name: string }[] | 'loading' | null;
+
+const ROLES: { key: Role; title: string; does: string }[] = [
+  { key: 'reader', title: 'Readers', does: 'Each reads one part of the posts and notes what they say.' },
+];
+
+/** The roles whose chosen model the endpoint no longer lists. */
+export const missingModels = (models: ModelList, state: FormState): string[] =>
+  Array.isArray(models) && models.length > 0 ? ROLES.map((r) => state.models[r.key]).filter((m) => !models.some((x) => x.id === m)) : [];
+
+export function MoreSettings({
+  state,
+  data,
+  models,
+  onChange,
+}: {
+  state: FormState;
+  data: QuestionFormData;
+  models: ModelList;
+  onChange: (patch: Partial<FormState>) => void;
+}) {
+  const changed = changedUnderMore(state, data);
+  const listed = Array.isArray(models) ? models : [];
+  const problem = partCharsProblem(state.partChars);
+  return (
+    <details className="border-t border-rule pt-3">
+      <summary className="cursor-pointer text-[13px] font-medium break-words text-accent">
+        More: instructions, model, part size{changed.length > 0 ? ` · changed: ${changed.join(', ')}` : ''}
+      </summary>
+      <div className="mt-4 space-y-5">
+        {ROLES.map(({ key, title, does }) => (
+          <section key={key} className="space-y-3">
+            <Field label={`${title}’ instructions`} hint={does}>
+              <Textarea
+                dir="auto"
+                className="min-h-[140px]"
+                maxLength={MAX_INSTRUCTIONS}
+                value={state.instructions[key]}
+                onChange={(e) => onChange({ instructions: { ...state.instructions, [key]: e.target.value } })}
+              />
+            </Field>
+            {state.instructions[key] !== data.defaults.instructions[key] ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                icon={<RotateCcw className="h-3.5 w-3.5" />}
+                onClick={() => onChange({ instructions: { ...state.instructions, [key]: data.defaults.instructions[key] } })}
+              >
+                Back to the original
+              </Button>
+            ) : null}
+            <div>
+              <p className="text-[12.5px] text-muted">Always added after them, so that the answer can be read. It can’t be edited.</p>
+              <pre className="mt-1 max-h-48 overflow-y-auto rounded-md border border-rule bg-[#f7f5ef] p-3 font-mono text-[11.5px] leading-relaxed break-words whitespace-pre-wrap text-muted">
+                {data.defaults.fixed[key]}
+              </pre>
+            </div>
+            <Field
+              label={`${title}’ model`}
+              hint={models === null ? 'The list of models couldn’t be loaded, so only this one can be chosen.' : undefined}
+            >
+              <Select value={state.models[key]} onChange={(e) => onChange({ models: { ...state.models, [key]: e.target.value } })}>
+                {listed.some((m) => m.id === state.models[key]) ? null : <option value={state.models[key]}>{state.models[key]}</option>}
+                {listed.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </section>
+        ))}
+        <Field
+          label="Part size, in characters"
+          hint={`Smaller parts mean more requests and a little more cost, and each reader has less to look through; larger ones the opposite. A part never has more than 100 posts. Usual: ${formatNumber(data.defaults.partChars)}.`}
+        >
+          <Input inputMode="numeric" value={state.partChars} onChange={(e) => onChange({ partChars: e.target.value })} />
+        </Field>
+        {problem ? (
+          <p role="alert" className="text-[12.5px] text-bad">
+            {problem}
+          </p>
+        ) : null}
+      </div>
+    </details>
+  );
+}

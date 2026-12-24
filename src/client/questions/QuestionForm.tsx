@@ -1,60 +1,159 @@
-// The form of a question: the question, the language of the translations and the columns.
+// The form of a question, everything on one page: the question, the columns, the language, what it
+// costs and the start; the rest under “More”.
 
-import React, { useState } from 'react';
-import { MessageCircleQuestion } from 'lucide-react';
-import { Button, Callout, Field, Select, Textarea } from '../ui';
-import { ColumnEditor, columnOf, type ColumnDraft } from './ColumnEditor';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../api';
+import { Callout, Field, Select, Textarea } from '../ui';
+import { latestOnly } from '../selection/latestOnly';
+import { columnProblems } from '../../shared/columnCheck';
 import { LANGUAGES, LANGUAGE_CODES, isLanguageCode } from '../../shared/languages';
-import { MAX_QUESTION_LENGTH, type Column } from '../../shared/questions';
+import { MAX_QUESTION_LENGTH } from '../../shared/questions';
+import type { QuestionBody, QuestionEstimate, QuestionFormData } from '../../shared/questionForm';
+import { ColumnEditor, columnOf } from './ColumnEditor';
+import { bodyOf, estimateBodyOf, loadDraft, partCharsProblem, saveDraft, startingState, type FormState } from './draft';
+import { EstimateStart, type EstimateShown } from './EstimateStart';
+import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
+import { SuggestColumns } from './SuggestColumns';
 
-export interface Question {
-  question: string;
-  columns: Column[];
-  language?: string;
+const PAUSE = 500;
+
+type Answered = { key: string; estimate?: QuestionEstimate; failed?: string };
+
+/** The estimate for the form as it is now, asked after a pause; the last one stays until the new one is there. */
+function useEstimate(selectionId: string, body: QuestionBody): EstimateShown {
+  const key = JSON.stringify(body);
+  const [last, setLast] = useState<Answered | null>(null);
+  const [estimate, setEstimate] = useState<QuestionEstimate | null>(null);
+  const asker = useRef<ReturnType<typeof latestOnly<string, Answered>> | null>(null);
+  asker.current ??= latestOnly(
+    (asked: string) =>
+      api.questionEstimate(selectionId, JSON.parse(asked) as QuestionBody).then(
+        (r): Answered => ({ key: asked, estimate: r.estimate }),
+        (err: Error): Answered => ({ key: asked, failed: err.message }),
+      ),
+    (answer) => {
+      setLast(answer);
+      if (answer.estimate) setEstimate(answer.estimate);
+    },
+    () => {},
+    PAUSE,
+  );
+  useEffect(() => asker.current!.ask(key), [key]);
+  useEffect(() => () => asker.current!.stop(), []);
+  const current = last?.key === key;
+  return { estimate, current, failed: current ? (last?.failed ?? null) : null };
+}
+
+/** The language a question gets when none is chosen, in words. */
+function projectsLanguage(code: string): string {
+  return isLanguageCode(code) ? `${LANGUAGES[code].label} (the project’s)` : 'The language of your question';
 }
 
 export function QuestionForm({
-  projectLanguage,
+  selectionId,
+  data,
+  fromId,
+  initial,
   onAsk,
 }: {
-  /** The project's setting, which the translations follow when none is chosen. */
-  projectLanguage: string;
-  onAsk: (question: Question) => Promise<void>;
+  selectionId: string;
+  data: QuestionFormData;
+  fromId: string | null;
+  /** Only for tests; a kept draft or the starting values otherwise. */
+  initial?: FormState;
+  onAsk: (question: QuestionBody) => Promise<void>;
 }) {
-  const [question, setQuestion] = useState('');
-  const [language, setLanguage] = useState('');
-  const [columns, setColumns] = useState<ColumnDraft[]>([]);
+  const [state, setState] = useState<FormState>(() => initial ?? loadDraft(selectionId, fromId) ?? startingState(data));
+  const [models, setModels] = useState<ModelList>('loading');
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const started = useRef(false);
+  const change = (patch: Partial<FormState>) => setState((s) => ({ ...s, ...patch }));
 
-  const ask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
+  useEffect(() => {
+    api.models().then(
+      (r) => setModels(r.chat),
+      () => setModels(null),
+    );
+  }, []);
+  // Kept from the first change on, so that going back or a reload doesn't lose what was written.
+  useEffect(() => {
+    if (!started.current) saveDraft(selectionId, fromId, state);
+  }, [selectionId, fromId, state]);
+
+  const estimateBody = useMemo(() => estimateBodyOf(state, data), [state, data]);
+  const shown = useEstimate(selectionId, estimateBody);
+
+  const ask = async () => {
+    setSent(true);
     setError(null);
+    // What is wrong with a column is said at the column; the part size may be folded away under “More”.
+    if (columnProblems(state.columns.map(columnOf)).some(Boolean)) return setError('Nothing was asked: a column above needs a change.');
+    const size = partCharsProblem(state.partChars);
+    if (size) return setError(size);
+    setBusy(true);
     try {
-      await onAsk({ question, columns: columns.map(columnOf), ...(language ? { language } : {}) });
+      started.current = true;
+      await onAsk(bodyOf(state, data));
+      saveDraft(selectionId, fromId, null);
     } catch (err) {
+      started.current = false;
       setError((err as Error).message);
       setBusy(false);
     }
   };
 
+  const from = data.from;
+  const missing = missingModels(models, state);
   return (
-    <form onSubmit={(e) => void ask(e)} className="space-y-4">
-      <Field label="Your question">
-        <Textarea
-          dir="auto"
-          value={question}
-          maxLength={MAX_QUESTION_LENGTH}
-          placeholder="What do the posts say about the new bridge, and who says it?"
-          onChange={(e) => setQuestion(e.target.value)}
-        />
-      </Field>
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void ask();
+      }}
+      // Enter in a one-line field must not start a question that costs money.
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') e.preventDefault();
+      }}
+      className="space-y-5"
+    >
+      {/* The choice of a saved prompt goes here (#111). */}
+      {from && from.language === null ? (
+        <Callout tone="warn">
+          The earlier answer was in {from.languageName || 'a language'} that isn’t offered any more, so the project’s language is chosen.
+        </Callout>
+      ) : null}
+      {missing.length > 0 ? (
+        <Callout tone="warn">
+          The model {missing.join(', ')} isn’t in the endpoint’s list any more. Choose another under “More”.
+        </Callout>
+      ) : null}
+      <div className="space-y-2">
+        <Field label="Your question">
+          <Textarea
+            dir="auto"
+            value={state.question}
+            maxLength={MAX_QUESTION_LENGTH}
+            placeholder="What do the posts say about the new bridge, and who says it?"
+            onChange={(e) => change({ question: e.target.value })}
+          />
+        </Field>
+        <SuggestColumns selectionId={selectionId} question={state.question} columns={state.columns} onChange={(columns) => change({ columns })} />
+      </div>
+      <div>
+        <p className="text-[13px] font-medium text-ink">Columns (optional)</p>
+        <p className="mt-0.5 mb-2 text-[12.5px] text-muted">
+          The table always has the quote, its translation and its post. A column notes one more thing about every quote.
+        </p>
+        <ColumnEditor columns={state.columns} showAll={sent} onChange={(columns) => change({ columns })} />
+      </div>
       <Field label="Language of the translations">
-        <Select value={language} onChange={(e) => setLanguage(e.target.value)}>
-          <option value="">
-            {isLanguageCode(projectLanguage) ? `${LANGUAGES[projectLanguage].label} (the project’s)` : 'As the project is set'}
-          </option>
+        <Select value={state.language} onChange={(e) => change({ language: e.target.value })}>
+          <option value="">{projectsLanguage(data.defaults.projectLanguage)}</option>
+          {isLanguageCode(data.defaults.projectLanguage) || state.language === 'auto' ? (
+            <option value="auto">The language of your question</option>
+          ) : null}
           {LANGUAGE_CODES.map((code) => (
             <option key={code} value={code}>
               {LANGUAGES[code].label}
@@ -62,17 +161,10 @@ export function QuestionForm({
           ))}
         </Select>
       </Field>
-      <div>
-        <p className="text-[13px] font-medium text-ink">Columns (optional)</p>
-        <p className="mt-0.5 mb-2 text-[12.5px] text-muted">
-          The table always has the quote, its translation and its post. A column adds one thing to note about every quote.
-        </p>
-        <ColumnEditor columns={columns} onChange={setColumns} />
-      </div>
+      {/* The trial (#110) and the scope check go here. */}
       {error ? <Callout tone="bad">{error}</Callout> : null}
-      <Button type="submit" variant="primary" loading={busy} icon={<MessageCircleQuestion className="h-4 w-4" />}>
-        Ask
-      </Button>
+      <EstimateStart shown={shown} busy={busy} onStart={() => void ask()} />
+      <MoreSettings state={state} data={data} models={models} onChange={change} />
     </form>
   );
 }
