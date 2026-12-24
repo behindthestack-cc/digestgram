@@ -162,20 +162,19 @@ export interface Patience {
 /** The wait was ended by the caller before the request was answered. Nothing was paid for it. */
 export class GivenUp extends LlmError {}
 
-/** The longest that one request is waited for, all its waits together. */
+/** The longest that one request is waited for, all its waits together, without what sets them apart. */
 const MOST_PATIENCE_MS = 5 * 60_000;
 /** A longer Retry-After is cut to this. */
 const LONGEST_RETRY_AFTER_MS = 2 * 60_000;
-/** Without a Retry-After: 2 seconds, then twice as long each time, up to this. */
+/** 2 seconds, then twice as long each time, up to this; longer where a Retry-After asks for it. */
 const LONGEST_WAIT_MS = 60_000;
 const CANCEL_SEEN_MS = 250;
 
-/** What a Retry-After header asks for, in seconds or as a date; null where it says nothing usable. */
-function retryAfterMs(header: string | null): number | null {
-  if (header === null || header.trim() === '') return null;
+/** What a Retry-After header asks for, in seconds or as a date; 0 where it says nothing usable. */
+function retryAfterMs(header: string | null): number {
+  if (header === null) return 0;
   const ms = /^\s*\d+(\.\d+)?\s*$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
-  if (!Number.isFinite(ms) || ms < 0) return null;
-  return Math.min(Math.max(ms, 1000), LONGEST_RETRY_AFTER_MS);
+  return Number.isNaN(ms) ? 0 : Math.min(Math.max(ms, 0), LONGEST_RETRY_AFTER_MS);
 }
 
 async function waitUnlessGivenUp(ms: number, patience: Patience): Promise<void> {
@@ -197,8 +196,8 @@ async function postJson(url: string, body: { model: string; [key: string]: unkno
   let patienceLeft = MOST_PATIENCE_MS;
   let longer = 2000;
   for (let attempt = 1; ; ) {
-    /** Set where the endpoint asks for patience: what its Retry-After says, or null. */
-    let tooMany: { after: number | null } | null = null;
+    /** What the endpoint's Retry-After says; null unless its refusal is one to wait out. */
+    let retryAfter: number | null = null;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), limit.ms);
     let failure: LlmError;
@@ -232,21 +231,21 @@ async function postJson(url: string, body: { model: string; [key: string]: unkno
         if (res.ok) return parseOrNull(text);
         failure = new LlmError(refusedRequest(res.status, body.model), res.status);
         if (res.status !== 429 && res.status < 500) throw failure;
-        if (res.status === 429 && patience) tooMany = { after: retryAfterMs(res.headers.get('retry-after')) };
+        if (res.status === 429 && patience) retryAfter = retryAfterMs(res.headers.get('retry-after'));
         why = `status ${res.status}, ${whatHappened(res.status)}`;
       }
     } finally {
       clearTimeout(timer);
     }
-    if (tooMany && patience) {
+    if (retryAfter !== null && patience) {
       if (patienceLeft <= 0) throw failure!;
-      const wait = Math.min(tooMany.after ?? longer, patienceLeft);
-      if (tooMany.after === null) longer = Math.min(2 * longer, LONGEST_WAIT_MS);
+      const wait = Math.min(Math.max(retryAfter, longer), patienceLeft);
+      longer = Math.min(2 * longer, LONGEST_WAIT_MS);
       patienceLeft -= wait;
       console.warn(`[llm] ${body.model}: ${why!}; waiting ${Math.round(wait / 1000)}s before asking again`);
       patience.waiting();
-      // A little apart, so that the readers that wait don't all come back at once.
-      await waitUnlessGivenUp(wait + Math.random() * 400, patience);
+      // Up to a quarter more, so that those refused at the same moment don't all come back at the same moment.
+      await waitUnlessGivenUp(wait * (1 + Math.random() / 4), patience);
       continue;
     }
     if (attempt === TRIES) throw failure!;

@@ -100,7 +100,7 @@ describe('a reader that is told that there are too many requests', () => {
     expect(sent).toHaveLength(6);
     const waits = sent.slice(1).map((s, i) => s.at - sent[i]!.at);
     [2, 4, 8, 16, 32].forEach((s, i) => expect(Math.floor(waits[i]!)).toBeGreaterThanOrEqual(s));
-    expect(waits[4]).toBeLessThan(34);
+    expect(waits[4]).toBeLessThanOrEqual(40.5);
     expect(seen).toMatchObject({ cost: 0.001, halved: 0, waits: 1 });
   });
 
@@ -108,14 +108,57 @@ describe('a reader that is told that there are too many requests', () => {
     ['seconds', '30', 30],
     ['a date', 'Sun, 01 Mar 2026 12:00:45 GMT', 45],
     ['hours, which is cut', '7200', 120],
+    ['a number too big to count', '9'.repeat(400), 120],
     ['nonsense, which is not taken', 'soon', 2],
+    ['no time at all', '0', 2],
+    ['less than none', '-5', 2],
+    ['a date that has passed, as with a clock that is wrong', 'Sun, 01 Mar 2026 11:00:00 GMT', 2],
+    ['a date far ahead, which is cut', 'Mon, 02 Mar 2026 12:00:00 GMT', 120],
   ])('waits as long as Retry-After says in %s', async (_, header, seconds) => {
     answer = (__, nth) => (nth === 1 ? tooMany(header) : good());
     const { reading } = await read([part('a')]);
     await vi.runAllTimersAsync();
     await reading;
     expect(sent[1]!.at).toBeGreaterThanOrEqual(seconds);
-    expect(sent[1]!.at).toBeLessThan(seconds + 1);
+    expect(sent[1]!.at).toBeLessThanOrEqual(seconds * 1.25 + 0.5);
+  });
+
+  it('waits longer each time also where Retry-After always says one second', async () => {
+    answer = () => tooMany('1');
+    const { reading } = await read([part('a')]);
+    await vi.runAllTimersAsync();
+    await reading;
+    expect(sent.length).toBeLessThan(12);
+  });
+
+  it('has all of its time limit after the wait', async () => {
+    const quick = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      const res = await quick(url, init);
+      if (!res.ok) return res;
+      // An answer that takes 100 of the 180 seconds, after a wait of 120.
+      return new Promise<Response>((resolve, reject) => {
+        setTimeout(() => resolve(res), 100_000);
+        init.signal!.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    });
+    answer = (_, nth) => (nth === 1 ? tooMany('120') : good());
+    const { done, reading } = await read([part('a')]);
+    await vi.runAllTimersAsync();
+    await reading;
+    expect(sent).toHaveLength(2);
+    expect(done).toMatchObject([{ state: 'read' }]);
+  });
+
+  it('doesn’t come back at the same moment as the others that were refused with it', async () => {
+    answer = (_, nth) => (nth === 1 ? tooMany('60') : good());
+    const { reading } = await read('abcdefgh'.split('').map(part));
+    await vi.runAllTimersAsync();
+    await reading;
+    const back = sent.slice(8).map((s) => s.at);
+    expect(back).toHaveLength(8);
+    expect(Math.min(...back)).toBeGreaterThanOrEqual(60);
+    expect(Math.max(...back) - Math.min(...back)).toBeGreaterThan(1);
   });
 
   it('gives a part up after five minutes of waiting, with the message of today, and reads the others', async () => {
@@ -127,8 +170,38 @@ describe('a reader that is told that there are too many requests', () => {
     expect(done.find((r) => r.number === 1)).toMatchObject({ state: 'failed', error: expect.stringContaining('429') });
     const last = sent.at(-1)!.at;
     expect(last).toBeGreaterThanOrEqual(300);
-    expect(last).toBeLessThan(310);
+    expect(last).toBeLessThan(380);
     expect(seen).toMatchObject({ cost: 0.001, halved: 0, waits: 1 });
+  });
+
+  it('gives all parts up, with that message, once nobody was answered for those five minutes', async () => {
+    const names = Array.from({ length: 80 }, (_, i) => `p${i}-`);
+    answer = (user) => (Number(/\d+/.exec(user)![0]) < 10 ? good() : tooMany());
+    const { done, seen, reading } = await read(names.map(part));
+    // Eight that look for a cancel four times a second are more timers than runAllTimers allows.
+    await vi.advanceTimersByTimeAsync(400_000);
+    await reading;
+    expect(done.filter((r) => r.state === 'read').map((r) => r.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    const left = done.filter((r) => r.state === 'failed');
+    expect(left).toHaveLength(70);
+    expect(left.every((r) => r.error!.includes('429'))).toBe(true);
+    expect(sent.at(-1)!.at).toBeLessThan(380);
+    // Ten answered, eight refused, and a few that started when one was given up that had begun before the
+    // last answer came. The others are never asked.
+    expect(new Set(sent.map((s) => s.user)).size).toBeLessThanOrEqual(26);
+    expect(seen).toMatchObject({ halved: 0, waits: 1 });
+    expect(seen.cost).toBeCloseTo(0.01);
+  });
+
+  it('goes on past parts that are given up as long as others are answered', async () => {
+    const names = Array.from({ length: 40 }, (_, i) => `p${i}-`);
+    // One part is refused for good; the others are read, one of them only after a while.
+    answer = (user, nth) => (user.startsWith('p0-') || (user.startsWith('p1-') && nth < 5) ? tooMany() : good());
+    const { done, reading } = await read(names.map(part));
+    await vi.runAllTimersAsync();
+    await reading;
+    expect(done.filter((r) => r.state === 'failed').map((r) => r.number)).toEqual([1]);
+    expect(done.filter((r) => r.state === 'read')).toHaveLength(39);
   });
 
   it('ends a wait within a second of a cancel and leaves the part as never started', async () => {
