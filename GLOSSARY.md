@@ -61,7 +61,7 @@ The broad topic that decides which channels a walk explores: a topic statement a
 _Avoid_: selection criteria (those are narrower and can change without a new walk)
 
 **Selection**:
-One filtering of a collection: the posts that met its selection criteria. Changing the criteria makes a new selection next to the old one; it never overwrites it.
+One filtering of a collection: the posts that met its selection criteria. Changing the criteria makes a new selection next to the old one; it never overwrites it. A selection chosen from findings has no criteria: it keeps the posts that the chosen findings of an analysis came from.
 _Avoid_: writer selection (the few posts the writer reads), filter result
 
 **Selection criteria**:
