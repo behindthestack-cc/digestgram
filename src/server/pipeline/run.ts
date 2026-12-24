@@ -5,7 +5,7 @@ import { classifyWithJev, judgeAgain } from './jev.js';
 import { planRun, snapshotsOf, type RunPlan } from './runPlan.js';
 import { walkBubble } from './walk.js';
 import { mtprotoTelegram } from './mtprotoTelegram.js';
-import { NO_SURVIVORS_MESSAGE, corpusSettings, postKey, selectDigestCorpus } from './digestCorpus.js';
+import { corpusSettings, noSurvivorsMessage, postKey, selectDigestCorpus } from './digestCorpus.js';
 import { filterWithLlm } from './llmFilter.js';
 import { buildWriterInput, resolveLanguage, writeDigest } from './writer.js';
 import { proofreadDigest } from './proofread.js';
@@ -15,6 +15,7 @@ import { renderDigestHtml, type SourceInfo } from './renderer.js';
 import { lookbackHoursSchema } from '../projects.js';
 import { appVersion } from '../version.js';
 import { errorMessage, formatUtc, sleep } from '../util.js';
+import { isWithoutAnswer } from '../../shared/verdicts.js';
 import type { Id, PostRecord, Project } from '../../shared/types.js';
 
 export { cancelRun };
@@ -94,7 +95,7 @@ async function execute(runId: Id, project: Project, cfg: AppConfig, plan: RunPla
     // ---------------------------------------------------------- corpus
     const survivors: PostRecord[] = db.listPosts(selectionId, { stage: 'jev' });
     if (survivors.length === 0) {
-      throw new Error(NO_SURVIVORS_MESSAGE);
+      throw new Error(noSurvivorsMessage(db.listPosts(selectionId).filter((p) => isWithoutAnswer(p.jev?.reason)).length));
     }
 
     // ---------------------------------------------------------- digest corpus

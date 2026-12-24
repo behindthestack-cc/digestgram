@@ -121,7 +121,11 @@ export type SelectionV2 = z.infer<typeof selectionV2>;
 export type CollectionSnapshot = CollectionV2;
 export type SelectionSnapshot = SelectionV2;
 
-/** A document of version 1 does not say which thresholds its walk had. */
+/**
+ * A document of version 1 doesn't name the walk's thresholds. Up to 0.4.0 a run had one pair for
+ * both, so they are those in the snapshot of the collection's first selection, when that knows
+ * them. This reader sees only the collection, and so it says `unknown`.
+ */
 const fromV1Collection = (v1: CollectionV1): CollectionV2 => ({
   ...v1,
   version: 2,

@@ -3,6 +3,7 @@ import { ArrowRight, Ban, BookOpen, Filter, GitBranch, ListTree, ScrollText } fr
 import { api } from '../api';
 import { useApp } from '../App';
 import { JevPill } from '../JevPill';
+import { WalkCountsNote } from '../WalkCountsNote';
 import {
   Button,
   Callout,
@@ -265,6 +266,7 @@ export function RunPage({ id }: { id: string }) {
 
       {tab === 'channels' ? (
         <div className="space-y-4">
+          {run.status === 'done' ? <WalkCountsNote channels={channels} surviving={f.postsAfterJev} /> : null}
           {byDepth.length === 0 ? (
             <p className="py-8 text-center text-[13px] text-muted">No channels yet.</p>
           ) : (

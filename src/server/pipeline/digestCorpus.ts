@@ -16,6 +16,13 @@ import type { WriterInput, WriterPost } from './writer.js';
 export const NO_SURVIVORS_MESSAGE =
   'No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml.';
 
+/** The same when posts are without an answer: they weren't dropped, and other thresholds don't bring them back. */
+export const noSurvivorsMessage = (withoutAnswer: number): string =>
+  withoutAnswer === 0
+    ? NO_SURVIVORS_MESSAGE
+    : `No posts survived filtering. ${withoutAnswer} post(s) are without an answer from Jev, because a request failed or Jev refused them. ` +
+      'The log says what failed. Run again before you change the window, the seeds or the thresholds.';
+
 /** The filter model sees at most this many of the ranked surviving posts. */
 export const FILTER_INPUT_CAP = 400;
 /** Chars charged against the writer budget per post on top of its text and gist. */

@@ -167,6 +167,7 @@ export function parseAnswers(
 ): Map<string, JevVerdict> {
   const out = new Map<string, JevVerdict>();
   const maxScore = SIGNAL_LEVELS.length - 1;
+  const limits: JevLimits = { relevanceThreshold: cfg.relevanceThreshold, minSignal: cfg.minSignal, dropKinds: DROPPED_KINDS };
 
   for (const [id, key] of req.index) {
     const rel = answers[`rel_${id}`];
@@ -181,9 +182,8 @@ export function parseAnswers(
     const signal = typeof sig?.score === 'number' ? clamp(sig.score / maxScore, 0, 1) : 0;
     const kind = typeof kindAns?.choice === 'string' ? kindAns.choice : null;
 
-    const { relevanceThreshold, minSignal } = cfg;
-    const { keep, reason } = applyThresholds({ relevance, signal, kind }, { relevanceThreshold, minSignal, dropKinds: DROPPED_KINDS });
-    out.set(key, { relevance, signal, kind, keep, reason });
+    const answer = { relevance, signal, kind };
+    out.set(key, { ...answer, ...applyThresholds(answer, limits) });
   }
   return out;
 }

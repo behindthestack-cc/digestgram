@@ -100,5 +100,8 @@ describe('a selection with lower thresholds than the walk', () => {
       ['Jev kept 0 of 3 posts so far, 3 without an answer', expect.objectContaining({ kept: 0, considered: 3, withoutAnswer: 3 })],
     ]);
     expect(failed.posts.map((p) => p.jev?.reason)).toEqual(['jev_error', 'jev_error', 'jev_error']);
+    // Lower thresholds, the advice for posts that were dropped, would not help these.
+    expect(failed.result.error).toMatch(/^No posts survived filtering\. 3 post\(s\) are without an answer from Jev/);
+    expect(failed.result.error).not.toMatch(/lower the Jev thresholds/);
   });
 });

@@ -140,6 +140,10 @@ export function estimateCost(posts: UsablePost[], briefs: Map<string, FilterBrie
 export const ARMS = ['stored', 'written', 'english', 'own', 'translated'] as const;
 export type Arm = (typeof ARMS)[number];
 
+/** The answers a report measures: the stored ones, or the new ones when a stored run used another model than the one asked now. */
+export const measuredArm = (jevModel: string, storedModels: string[]): 'stored' | 'written' =>
+  storedModels.every((model) => model === jevModel) ? 'stored' : 'written';
+
 /** Everything that was paid for, by model. */
 export interface Answers {
   judge: Record<string, Record<string, JudgeVerdict>>;

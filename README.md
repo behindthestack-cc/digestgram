@@ -84,7 +84,7 @@ proxying `/api`).
 | 4 | Writer | `minimax/minimax-m4` | Produces a structured document, validated with a schema (one repair round), then rendered to standalone HTML. |
 
 **The expansion gate.** Before a channel's similar channels are requested, its posts must
-survive stages 1 and 2 (`crawl.expandMinKeptPosts`, `crawl.expandMinChannelScore`). Channels
+survive stages 1 and 2 by the walk's thresholds (`crawl.expandMinKeptPosts`, `crawl.expandMinChannelScore`). Channels
 that fail are not expanded, so dead ends never multiply. This is what keeps a depth-2 walk
 from turning into hundreds of channels.
 

@@ -13,9 +13,10 @@ import { getConfig } from '../src/server/config.js';
 function wording(): string {
   const posts = [
     { key: 'a', channel: 'C', text: 'X' },
-    { key: 'b', channel: 'D', text: 'Y' },
+    // Longer than the limit below, because the mark of a cut text is something Jev reads too.
+    { key: 'b', channel: 'D', text: 'Y'.repeat(20) },
   ];
-  const settings = jevSettings(getConfig());
+  const settings = { ...jevSettings(getConfig()), maxCharsPerPost: 10 };
   const full = { topicStatement: 'T', coverage: ['U', 'V'], filterRules: ['R', 'S'] };
   const bare = { topicStatement: 'T', coverage: [], filterRules: [] };
   const requests = [
@@ -30,6 +31,6 @@ describe("the wording of Jev's questions", () => {
     expect(
       { number: JEV_WORDING, checksum: wording() },
       "What a request to Jev says has changed. Raise JEV_WORDING in src/server/pipeline/jev.ts, then put the new number and the checksum from this failure into this test. A selection's snapshot records the number, so old answers are never taken for answers to the new questions.",
-    ).toEqual({ number: 1, checksum: '359d37c3a09966bbc2314d44f3ed2beb4e5bac44fe5035e4028262fbe4948c05' });
+    ).toEqual({ number: 1, checksum: 'ec134fac9ce593ef9133f4c30c908df7627d4acd1f21d5347023e969c49cb4fa' });
   });
 });

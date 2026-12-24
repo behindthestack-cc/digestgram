@@ -33,7 +33,7 @@ const share = (items: Judged[], which: (i: Judged) => boolean, among: (i: Judged
   total(items, (i) => among(i) && which(i)) / total(items, among);
 
 const outcome = (arm: string, limits: Limits) => (i: Judged) => applyThresholds(i.arms[arm]!, { ...limits, dropKinds: DROPPED_KINDS });
-const keeps = (arm: string, limits: Limits) => (i: Judged) => outcome(arm, limits)(i).keep;
+export const keeps = (arm: string, limits: Limits) => (i: Judged) => outcome(arm, limits)(i).keep;
 
 /** The share of the relevant posts that Jev drops. */
 export const missed = (arm: string, limits: Limits): Metric => (items) => share(items, (i) => !keeps(arm, limits)(i), (i) => i.relevant);
