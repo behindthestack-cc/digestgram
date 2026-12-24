@@ -184,7 +184,7 @@ and marks it:
 **Counts and groups.** A model puts the findings that say the same together, and a request of its own
 then checks every group before anything is counted. A group it doesn't confirm stands apart, so a number of
 channels can be too low, but it doesn't come from a group nobody checked. Under a group stand only the values
-all its findings share. Where a grouping request gets no usable reply, the answer is still written and says
+all its findings share. Where a request that groups or checks gets no usable reply, the answer is still written and says
 that the same statement may stand twice. A reading in which no request ever gets a usable reply stops early.
 
 "**Every post was read**" means that every post the selection kept went to a reader, in parts. It doesn't
