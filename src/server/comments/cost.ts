@@ -10,7 +10,7 @@ import type { CommentChoice, JudgingCost } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
 import { planned } from './choose.js';
 import { judgingBlocker, requestsOfSet } from './judge.js';
-import { commentRequests } from './question.js';
+import { commentRequests, COMMENTS_PER_REQUEST } from './question.js';
 
 /** The length a comment is taken to have, in characters. */
 const TYPICAL_CHARS = 100;
@@ -54,12 +54,13 @@ export async function costOfFetch(selectionId: Id, choice: CommentChoice): Promi
             comments: Array.from({ length: n }, (_, i) => ({ msgId: i + 1, text: 'x', replyTo: null, sender: 'commenter' as const })),
             asked: new Map(Array.from({ length: n }, (_, i) => [i + 1, text.trim() ? ['stance', 'hostile'] : ['hostile']] as const)),
           },
-          { maxCharsPerPost, maxCharsPerRequest },
+          // Never split here: what one comment more takes is the difference of the two.
+          { maxCharsPerPost, maxCharsPerRequest: Infinity },
         )[0]!,
       );
     const each = of(2) - of(1);
     const fixed = of(1) - each;
-    const perRequest = Math.max(1, Math.min(30, Math.floor((maxCharsPerRequest - text.length) / TYPICAL_CHARS)));
+    const perRequest = Math.max(1, Math.min(COMMENTS_PER_REQUEST, Math.floor((maxCharsPerRequest - text.length) / TYPICAL_CHARS)));
     const n = Math.ceil(post.comments / perRequest);
     requests += n;
     comments += post.comments;
