@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { wholeWords } from './helpers/wholeWords.js';
 import type { TrialView } from '../src/shared/trials.js';
 import type { QuestionEstimate } from '../src/shared/questionForm.js';
 
@@ -32,7 +33,7 @@ let tooLong = false;
 let during: (() => Promise<void>) | null = null;
 /** Adds a finding that names a post the reader wasn't given. */
 let strayPost = false;
-/** Quotes with one letter wrong. */
+/** Quotes that aren't word for word: one letter wrong in some, and only the case changed in the others. */
 let slip = false;
 
 const WORDS = 'harbour wall winter fisherman pier storm repair council boat tide ferry market bridge quay dredger lamp rope net crane'.split(' ');
@@ -49,6 +50,8 @@ const world: World = {
   similar: { alpha: ['beta'], beta: [], small: [] },
   posts: { alpha: posts(0, 40), beta: posts(100, 30), small: posts(500, 12) },
 };
+
+const slipped = (t: string) => (Number(t.match(/Statement (\d+)/)![1]) % 3 === 1 ? t.replace('Statement', 'Statemant') : t.toUpperCase());
 
 /** A post whose number is a multiple of three gives nothing. */
 const silentNumber = (t: string) => Number(t.match(/Statement (\d+)/)![1]) % 3 === 0;
@@ -74,7 +77,7 @@ beforeAll(async () => {
     const req = JSON.parse(opts.user) as { posts: { post: number; text: string }[] };
     const findings = req.posts
       .filter((p) => !silentNumber(p.text))
-      .map((p) => ({ post: p.post, quote: slip ? p.text.replace('Statement', 'Statemant') : p.text.slice(0, 40), translation: 'the wall', values: {} }));
+      .map((p) => ({ post: p.post, quote: slip ? slipped(p.text) : wholeWords(p.text, 0, 40), translation: 'the wall', values: {} }));
     if (strayPost) findings.push({ post: 999, quote: 'Nobody wrote this.', translation: 'x', values: {} });
     return { model: opts.model, usage, text: JSON.stringify({ findings }) };
   });
@@ -209,9 +212,10 @@ describe('a trial', () => {
     await waitForRun(db, full.body.runId);
     expect(calls.filter((c) => c.model === 'test/reader').map(shape)).toEqual(ofTrial);
 
-    // And shows what a full run shows: corrected quotes and posts that weren't given included.
+    // And shows what a full run shows: quotes in another form or wording and posts that weren't given included.
     const { findings } = (await call<{ findings: TrialView['findings'] }>('GET', `/api/analyses/${full.body.analysisId}/findings`)).body;
-    expect(findings.some((f) => f.readerQuote !== null)).toBe(true);
+    expect(new Set(findings.map((f) => f.reason))).toEqual(new Set([null, 'wording_differs', 'not_in_part']));
+    expect(findings.filter((f) => f.readerQuote !== null && f.verified).length).toBeGreaterThan(0);
     expect(trial.findings.map((f) => ({ ...f, id: 0 }))).toEqual(findings.map((f) => ({ ...f, id: 0 })));
   });
 

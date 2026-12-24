@@ -20,7 +20,7 @@
 //
 // The search yields now and then: a long quote of a repetitive post can take a second (see turns.ts).
 
-import { digitValue, meaningOf } from './form.js';
+import { agreement, digitValue, meaningOf, type Meaning } from './form.js';
 import { compared, formOf, isMark, postPieces, quoteFinder, quotePieces, type Compared, type FoundQuote } from './quote.js';
 
 export interface Passage extends FoundQuote {
@@ -227,31 +227,52 @@ function closestFinder(text: string, { form, beginsAt, endsAt }: Compared): (quo
   };
 }
 
-/** A search for quotes that differ in form alone: null unless the form stands at exactly one place. */
-function formFinder(text: string, { form, beginsAt, endsAt }: Compared): (quote: string) => FoundQuote | null {
+/** A search for quotes that differ in form alone: null unless there is exactly one such place. */
+function formFinder(text: string, post: Meaning): (quote: string) => FoundQuote | null {
   return (quote) => {
-    const wanted = meaningOf(quotePieces(quote)).form;
-    if (!/[\p{L}\p{N}]/u.test(wanted)) return null;
-    let found: FoundQuote | null = null;
-    for (let i = form.indexOf(wanted); i >= 0; i = form.indexOf(wanted, i + 1)) {
-      const start = beginsAt.get(i);
-      const end = endsAt.get(i + wanted.length);
+    const wanted = meaningOf(quotePieces(quote));
+    if (!/[\p{L}\p{N}]/u.test(wanted.form)) return null;
+    let found: { start: number; end: number } | null = null;
+    for (let i = post.form.indexOf(wanted.form); i >= 0; i = post.form.indexOf(wanted.form, i + 1)) {
+      const start = post.beginsAt.get(i);
+      const end = post.endsAt.get(i + wanted.form.length);
       if (start === undefined || end === undefined) continue;
+      const around = agreement(wanted, post, i);
+      if (!around) continue;
       if (found) return null;
-      found = { quote: text.slice(start, end), start, end };
+      found = { start: around.start ?? start, end: around.end ?? end };
     }
     return found && withMarks(text, found, quote.trim());
   };
 }
 
+const marksOf = (marks: string): string[] => marks.match(/\p{P}\uFE0F?/gu) ?? [];
+const DOUBLE_MARK = /["“”„‟«»＂〝〞〟]/;
+/** How many more brackets open than close. */
+const openBrackets = (text: string): number => (text.match(/[([{（]/g) ?? []).length - (text.match(/[)\]}）]/g) ?? []).length;
+const isPaired = (text: string): boolean => text.split(DOUBLE_MARK).length % 2 === 1 && openBrackets(text) === 0;
+
 /**
- * Punctuation is form, so a match leaves it out at both ends. Where the reader had some at an end, as
- * many marks of the post's own are taken along: «…» isn't shown half open, nor a question without its mark.
+ * Punctuation is form, so a match leaves it out at both ends. As many of the post's own marks as the
+ * reader had there are taken along, so that a question keeps its "?"; one more or fewer where that puts
+ * quotation marks and brackets in pairs.
  */
-function withMarks(text: string, { start, end }: FoundQuote, wrote: string): FoundQuote {
-  for (let n = /^\p{P}*/u.exec(wrote)![0].length; n > 0 && /(?<![\p{L}\p{N}])\p{P}$/u.test(text.slice(Math.max(0, start - 3), start)); n--) start--;
-  for (let n = /\p{P}*$/u.exec(wrote)![0].length; n > 0 && /^\p{P}(?![\p{L}\p{N}])/u.test(text.slice(end, end + 3)); n--) end++;
-  return { quote: text.slice(start, end), start, end };
+function withMarks(text: string, { start, end }: { start: number; end: number }, wrote: string): FoundQuote {
+  // Only marks right beside the passage, and none that hangs on another word.
+  const before = marksOf(/(?<![\p{L}\p{N}\p{M}])(?:\p{P}\uFE0F?){0,4}$/u.exec(text.slice(Math.max(0, start - 9), start))?.[0] ?? '');
+  const after = marksOf(/^(?:\p{P}\uFE0F?){0,4}(?![\p{L}\p{N}])/u.exec(text.slice(end, end + 9))?.[0] ?? '');
+  const wroteBefore = Math.min(before.length, marksOf(/^[\p{P}\s\uFE0F]*/u.exec(wrote)![0]).length);
+  const wroteAfter = Math.min(after.length, marksOf(/[\p{P}\s\uFE0F]*$/u.exec(wrote)![0]).length);
+  let best = { start, end, cost: Infinity };
+  for (let b = before.length; b >= 0; b--) {
+    for (let a = after.length; a >= 0; a--) {
+      const from = start - before.slice(before.length - b).join('').length;
+      const to = end + after.slice(0, a).join('').length;
+      const cost = Math.abs(b - wroteBefore) + Math.abs(a - wroteAfter) + (isPaired(text.slice(from, to)) ? 0 : 100);
+      if (cost < best.cost) best = { start: from, end: to, cost };
+    }
+  }
+  return { quote: text.slice(best.start, best.end), start: best.start, end: best.end };
 }
 
 /**
