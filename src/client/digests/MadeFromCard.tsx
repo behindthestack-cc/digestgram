@@ -29,11 +29,11 @@ export function MadeFromCard({ madeFrom }: { madeFrom: MadeFrom | null }) {
       <CardHeader title="Selection" />
       <div className="space-y-4 p-5 text-[13px]">
         <p>
-          Made from{' '}
+          Made from the selection “
           <a className="text-accent underline break-words" href={`#/selection/${selection.id}`} dir="auto">
             {selectionName(selection)}
           </a>
-          .
+          ”.
         </p>
         {fromProject.length > 0 ? (
           <p className="text-warn">

@@ -100,10 +100,11 @@ export function DigestPage({ id }: { id: string }) {
             {madeFrom ? (
               <>
                 {' '}
-                · from{' '}
+                · from the selection “
                 <a className="text-accent underline" href={`#/selection/${madeFrom.selection.id}`} dir="auto">
                   {selectionName(madeFrom.selection)}
                 </a>
+                ”
               </>
             ) : null}
           </p>
