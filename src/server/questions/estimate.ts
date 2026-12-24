@@ -85,6 +85,11 @@ const VALUE_CHARS = 30;
  * finding; where it groups, the numbers again. Its thinking is measured for minimax-m4 with low: the
  * request that writes the answer wrote 1,900 to 12,100 tokens, mostly thinking. The other requests
  * think little. The other efforts are assumed.
+ *
+ * For a question of few parts the time shown is mostly this thinking, and too long: one run of 74
+ * comments under 3 posts took 28 seconds, shown 143 (#125). It stays with comments too: a question of
+ * few posts without them is shown the same way, so that reading comments would look faster than not
+ * reading them, and one run doesn't say how much of its time was the writer's.
  */
 const reconcilerThinking = (stage: Stage, effort: ReturnType<typeof questionTask>['reasoningEffort']): { low: number; high: number } => {
   if (stage === 'write') return quick(effort) ? { low: 1000, high: 10_000 } : { low: 2000, high: 14_000 };
@@ -148,6 +153,11 @@ function readerSizes(snapshot: QuestionSnapshot, parts: ReaderPost[][], end: End
         (snapshot.comments ? AROUND_TRIAL_COMMENTS : AROUND_TRIAL)[end]
       : share * inputTokens + FINDINGS_PER_POST[end] * written() + (snapshot.comments ? ofComments(part) : 0);
     const limit = request.maxTokens ?? Infinity;
+    // With comments the high end is all the output, however it is split, and the low end at most the
+    // limit: halving as below can be cheaper for a set that goes into more parts, and so make more or
+    // longer comments look cheaper. What an answer that is cut off costs on top is left to the margin of
+    // the findings above.
+    if (snapshot.comments) return [{ inputTokens, outputTokens: end === 'high' ? outputTokens : Math.min(limit, outputTokens) }];
     return end === 'high' ? halvedSizes(inputTokens, system, outputTokens, limit, part.length, MOST_HALVINGS) : [{ inputTokens, outputTokens: Math.min(limit, outputTokens) }];
   });
 }

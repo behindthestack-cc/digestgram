@@ -109,6 +109,13 @@ describe('the findings assumed for comments', () => {
     expectNeverCheaper(seen);
   });
 
+  // Longer comments go into more and smaller parts, whose answers are cut off less often.
+  it('cost no less where longer comments are split over more parts', async () => {
+    const seen: Awaited<ReturnType<typeof estimateFor>>[] = [];
+    for (const length of [450, 2000]) seen.push(await estimateFor([Array<number>(20).fill(length), []]));
+    expectNeverCheaper(seen);
+  });
+
   it('grow with the number of comments, and so does every end of the price', async () => {
     const seen: Awaited<ReturnType<typeof estimateFor>>[] = [];
     for (const n of [1, 7, 40, 41, 100, 101, 260]) seen.push(await estimateFor([Array.from({ length: n }, (_, i) => 20 + ((i * 97) % 600)), [30, 30]]));
