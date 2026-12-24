@@ -19,7 +19,7 @@ import type { Deletion } from '../src/shared/deletion.js';
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 const post = (n: number, over: Partial<CommentPostView> = {}): CommentPostView => ({
-  postId: n, msgId: n, channelTitle: 'Rock pool diary', username: 'rockpool', date: 1_772_000_000, excerpt: `Crab ${n}`, url: `https://t.me/rockpool/${n}`,
+  postId: n, msgId: n, channelId: '100', fewAccounts: null, channelTitle: 'Rock pool diary', username: 'rockpool', date: 1_772_000_000, excerpt: `Crab ${n}`, url: `https://t.me/rockpool/${n}`,
   state: 'read', why: null, read: 3, total: 3, whole: true, pool: null, hasText: true, own: [], waiting: (over.reaction?.open ?? 0) + (over.reaction?.without ?? 0),
   reaction: reactionOf([], { postHasText: true, hostileFrom: 0.5, sureFrom: 0.6 }), ...over,
 });
@@ -27,7 +27,7 @@ const post = (n: number, over: Partial<CommentPostView> = {}): CommentPostView =
 const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
   id: 'cms_1', runId: 'run_1', createdAt: '2026-01-02T10:00:00Z', status: 'finished', selectionId: 'sel_1', projectId: 'prj_1',
   settings: { version: 1, choose: 'newest', posts: 'all', most: null, marked: 0, perPost: 100, total: 5000, hostileFrom: 0.5, sureFrom: 0.6 },
-  comments: 103, postsWithComments: 2, questions: [], exist: 260, existOpen: false, extraRequests: 0, run: null, judgedBy: null, reliability: null,
+  fewAccounts: null, comments: 103, postsWithComments: 2, questions: [], exist: 260, existOpen: false, extraRequests: 0, run: null, judgedBy: null, reliability: null,
   posts: [post(1, { read: 100, total: 257 }), post(2), post(3, { state: 'no_number', read: 0, total: null })],
   ...over,
 });
@@ -330,7 +330,7 @@ describe('the reaction of a post on the page', () => {
     expect(page).toContain('1 supports · 2 oppose · 1 hostile');
     expect(page).toContain('From 3 of 3 comments');
     expect(page).not.toContain('comments, the newest');
-    expect(page).not.toContain('%');
+    expect(page.slice(page.indexOf('Crab 1'))).not.toContain('%');
     expect(html({ read: 2, reaction: judged([[1, 'oppose'], [1, 'mixed']], 0) })).toContain('1 opposes · 1 mixed · none hostile');
   });
 

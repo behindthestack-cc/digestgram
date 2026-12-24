@@ -5,15 +5,19 @@ import { loadFailure } from '../api';
 import { navigate } from '../App';
 import { AddQuestionCard } from '../comments/AddQuestionCard';
 import { commentsApi } from '../comments/api';
-import { UNMEASURED } from '../comments/QuestionFields';
+import { HowToRead } from '../comments/HowToRead';
 import { JudgeCard } from '../comments/JudgeCard';
 import { SetPost } from '../comments/SetPost';
-import { askedWords } from '../comments/words';
+import { FindBar } from '../comments/FindBar';
+import { SetReaction } from '../comments/SetReaction';
+import { useFind } from '../comments/useFind';
+import { askedWords, leftWords } from '../comments/words';
 import { DeleteButton } from '../deletion/DeleteButton';
 import { Button, Callout, Card, Spinner, formatDateTime, formatNumber } from '../ui';
 import { useIncompleteInput } from '../warnings/useIncompleteInput';
 import { Warnings } from '../warnings/Warnings';
 import { countWords } from '../../shared/words';
+import { findIn, findPosts, findToParams, isFinding, NO_FIND, type Find } from '../../shared/commentFind';
 import type { Warning } from '../../shared/warnings';
 import type { CommentSetView } from '../../shared/comments';
 
@@ -23,6 +27,7 @@ const SHOWN = 50;
 export function CommentsPage({ id }: { id: string }) {
   const [set, setSet] = useState<CommentSetView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { find, onFind } = useFind();
   const load = useCallback(() => {
     commentsApi.set(id).then(
       (r) => {
@@ -43,19 +48,37 @@ export function CommentsPage({ id }: { id: string }) {
   const gap = useIncompleteInput(set?.selectionId);
   if (error && !set) return <Callout tone="bad">{error}</Callout>;
   if (!set) return <Spinner />;
-  return <CommentSetPage set={set} gap={gap} onAsked={load} />;
+  return <CommentSetPage set={set} gap={gap} onAsked={load} find={find} onFind={onFind} />;
 }
 
-export function CommentSetPage({ set, gap = null, onAsked = () => {} }: { set: CommentSetView; gap?: Warning | null; onAsked?: () => void }) {
+export function CommentSetPage({
+  set,
+  gap = null,
+  onAsked = () => {},
+  find: asked = NO_FIND,
+  onFind = () => {},
+}: {
+  set: CommentSetView;
+  /** That posts of its selection may be missing. */
+  gap?: Warning | null;
+  onAsked?: () => void;
+  find?: Find;
+  onFind?: (find: Find, typing?: boolean) => void;
+}) {
   const [shown, setShown] = useState(SHOWN);
   const running = set.status === 'being_made';
   const judging = !running && set.judgedBy?.status === 'running';
   const judged = set.posts.some((p) => p.reaction.judged > 0);
-  const unsure = set.posts.some((p) => p.reaction.unsure > 0);
   const listed = set.posts.filter((p) => p.state !== 'no_number');
   const albums = set.posts.length - listed.length;
   const leftOut = set.posts.filter((p) => p.state === 'left_out').length;
   const cut = set.posts.filter((p) => p.why === 'total_limit').length;
+  const find = findIn(asked, set.questions);
+  const { found, left } = findPosts(listed, find);
+  const posts = find.showLeft ? [...found, ...left.map((l) => l.post)] : found;
+  // A new filter starts again from its first posts.
+  const address = findToParams(find).toString();
+  useEffect(() => setShown(SHOWN), [address]);
   return (
     <div className="space-y-5">
       <header>
@@ -79,15 +102,7 @@ export function CommentSetPage({ set, gap = null, onAsked = () => {} }: { set: C
           {countWords(set.exist, 'comment')} under {countWords(listed.filter((p) => p.state !== 'none').length, 'post')}. These are the commenters under these
           posts, not people in general.
         </p>
-        {judged ? (
-          <p className="mt-1 text-[13px] leading-relaxed text-muted">
-            Jev judged whether each comment supports or opposes its post, or what it reports, and whether it is hostile (insults, threats, contempt for a group;
-            not sharp criticism alone) with a probability from {set.settings.hostileFrom} on. Select a number to read its comments.
-            {unsure ? ' The unsure ones often take a side, so there are probably more for and against than shown.' : ''}
-          </p>
-        ) : null}
-        {judged && set.reliability ? <p className="mt-1 text-[13px] leading-relaxed text-muted">{set.reliability}</p> : null}
-        {set.questions.length > 0 ? <p className="mt-1 text-[13px] leading-relaxed text-muted">{UNMEASURED}</p> : null}
+        {judged || set.questions.length > 0 ? <HowToRead set={set} /> : null}
       </header>
 
       <Warnings warnings={gap ? [gap] : []} selectionId={set.selectionId} />
@@ -130,20 +145,53 @@ export function CommentSetPage({ set, gap = null, onAsked = () => {} }: { set: C
         </p>
       ) : null}
 
-      <Card>
-        <div className="divide-y divide-rule">
-          {listed.slice(0, shown).map((p) => (
-            <SetPost key={p.postId} setId={set.id} post={p} way={set.settings.choose} questions={set.questions} running={running} />
-          ))}
-        </div>
-        {listed.length > shown ? (
-          <div className="border-t border-rule px-5 py-3">
-            <Button size="sm" onClick={() => setShown(shown + SHOWN)}>
-              Show more posts
-            </Button>
+      <SetReaction set={set} />
+
+      {find.post !== null ? (
+        <p className="text-[13px]">
+          <button type="button" className="cursor-pointer text-accent underline" onClick={() => onFind(NO_FIND)}>
+            Show all posts
+          </button>
+        </p>
+      ) : listed.length > 1 || isFinding(find) ? (
+        <FindBar find={find} judged={judged} questions={set.questions} onFind={onFind} />
+      ) : null}
+      {find.post !== null && found.length === 0 ? <p className="text-[13px] text-muted">The post of this link isn’t in this set.</p> : null}
+      {isFinding(find) ? (
+        <p className="text-[13px] text-muted">
+          {found.length === 0 ? 'No post meets this.' : `${formatNumber(found.length)} of ${countWords(listed.length, 'post')}.`}
+          {left.length > 0 ? (
+            <>
+              {' '}
+              {countWords(left.length, 'post is', 'posts are')} left out: {leftWords(left)}.{' '}
+              <button type="button" className="cursor-pointer text-accent underline" onClick={() => onFind({ ...find, showLeft: !find.showLeft })}>
+                {find.showLeft ? 'Hide them' : 'Show them after the others'}
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : null}
+
+      {posts.length > 0 ? (
+        <Card>
+          <div className="divide-y divide-rule">
+            {posts.slice(0, shown).map((p, i) => (
+              <React.Fragment key={p.postId}>
+                {i === found.length ? <p className="px-4 py-2 text-[12.5px] font-semibold text-muted sm:px-5">Left out: too few comments to say</p> : null}
+                <SetPost setId={set.id} post={p} way={set.settings.choose} questions={set.questions} running={running} opened={find.post === p.postId} />
+              </React.Fragment>
+            ))}
           </div>
-        ) : null}
-      </Card>
+          {posts.length > shown ? (
+            <div className="flex flex-wrap items-center gap-3 border-t border-rule px-5 py-3 text-[12.5px] text-muted">
+              <Button size="sm" onClick={() => setShown(shown + SHOWN)}>
+                Show more posts
+              </Button>
+              {formatNumber(shown)} of {formatNumber(posts.length)} shown
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
 
       {!running && !judging ? <DeleteButton kind="comment_set" id={set.id} onDeleted={() => navigate(`selection/${set.selectionId}`)} /> : null}
     </div>

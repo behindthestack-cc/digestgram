@@ -165,7 +165,7 @@ analysis:
 
 # Comments of the posts of a selection, fetched when you ask for them
 comments:
-  # At most this many comments per post, the newest
+  # At most this many comments per post; the form says how they are chosen
   perPost: 100
   # At most this many in one fetch
   total: 5000

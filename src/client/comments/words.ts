@@ -2,7 +2,8 @@
 
 import { countWords } from '../../shared/words';
 import { formatNumber, formatUsd } from '../ui';
-import type { Reaction, ReactionPart, Stance } from '../../shared/commentNumbers';
+import { MIN_SIDES, type LeftWhy } from '../../shared/commentFind';
+import { MIN_FOR_SHARE, type Reaction, type ReactionPart, type Stance } from '../../shared/commentNumbers';
 import type { CommentEstimate, CommentPostView, CommentSettings, CommentWay, CommentWho, SHOWN_BY, ShownBy } from '../../shared/comments';
 import type { SetQuestion } from '../../shared/commentQuestions';
 
@@ -62,6 +63,26 @@ export function notAskedWords({ noText, channel, admin, bot }: Reaction): string
     channel ? `${formatNumber(channel)} by the channel` : '',
     admin ? `${formatNumber(admin)} by an anonymous admin` : '',
     bot ? `${formatNumber(bot)} by bots` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** A fact beside the numbers: few accounts wrote much of these comments. */
+export function accountsWords({ accounts, wrote, of }: { accounts: number; wrote: number; of: number }): string {
+  return `${countWords(accounts, 'account')} wrote ${formatNumber(wrote)} of ${countWords(of, 'comment')}`;
+}
+
+/** "31, 12 and 9". */
+export const listWords = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : (items[0] ?? ''));
+
+/** Why posts are left out of a filter or a sorting, such as "1 with under 20 judged comments". */
+export function leftWords(left: { why: LeftWhy }[]): string {
+  const count = (why: LeftWhy) => left.filter((l) => l.why === why).length;
+  return [
+    count('judged') ? `${formatNumber(count('judged'))} with under ${MIN_FOR_SHARE} judged comments` : '',
+    count('sides') ? `${formatNumber(count('sides'))} with fewer than ${MIN_SIDES} comments for or against` : '',
+    count('answers') ? `${formatNumber(count('answers'))} with under ${MIN_FOR_SHARE} answers to your question` : '',
   ]
     .filter(Boolean)
     .join(', ');

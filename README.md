@@ -181,8 +181,8 @@ that reuse the same answers.
 
 The app warns when a selection keeps almost nothing (under 1% of the posts read, or fewer than 10),
 almost everything (over 60%), when more than 5% of the posts Jev was to judge have no answer, and when the
-collection is incomplete. A digest or a question made from such an incomplete selection says that posts may be
-missing from it. A question also warns when more than 20% of its findings are unverified (and at least 5 are),
+collection is incomplete. A digest, a question or a comment set made from such an incomplete selection says that
+posts may be missing from it. A question also warns when more than 20% of its findings are unverified (and at least 5 are),
 and a trial that read 10 posts or more warns when none of them, or at least 95% of them, gave a finding. A
 warning says what to try and can be closed; where it can, it has a button that prepares it. It never stops you.
 

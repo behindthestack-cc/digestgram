@@ -10,9 +10,12 @@ import { MarkPosts } from '../src/client/comments/MarkPosts.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
 import { CommentSetPage } from '../src/client/pages/Comments.js';
 import { CommentsRun } from '../src/client/runs/CommentsRun.js';
-import { SHOWN_BY, type CommentPage } from '../src/shared/comments.js';
+import { ExampleGroups } from '../src/client/comments/Examples.js';
+import { NO_FIND, READY } from '../src/shared/commentFind.js';
+import { SHOWN_BY, type CommentExamples, type CommentPage, type CommentPostView } from '../src/shared/comments.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
 import { commentsApp } from './helpers/commentsApp.js';
+import { makeZip } from '../src/server/export/zip.js';
 import { ROLES } from './helpers/fake-comments-telegram.js';
 import { seedSelection } from './helpers/commentedSelection.js';
 import type { SetQuestion } from '../src/shared/commentQuestions.js';
@@ -34,6 +37,14 @@ beforeAll(async () => {
   gateway.install();
   // Some requests fail and some answers are refused, so that those paths are looked into too.
   gateway.fail = (n) => (n % 5 === 2 ? 400 : null);
+  // Every third comment takes a side and is hostile, so that there are examples to look into (#123).
+  gateway.answer = (answers) =>
+    Object.fromEntries(
+      Object.entries(answers).map(([name, a], i) => [
+        name,
+        i % 3 ? a : name.startsWith('hostile') ? { type: 'noul', noul: 0.9 } : { type: 'choice', choice: 'support', confidence: 0.9, probabilities: { support: 0.9 } },
+      ]),
+    );
   database = path.join(t.tmp, 'db.sqlite');
   const { selectionId } = await seedSelection(t.fake, [
     {
@@ -142,8 +153,16 @@ async function drawnPages(): Promise<Record<string, string>> {
         before = page.next;
       }
     }
+    // Finding posts by their reaction (#123): the filtered pages, the examples of the set and of each post.
+    for (const ready of READY) draw(`${ready} of ${id}`, createElement(CommentSetPage, { set, find: { ...NO_FIND, ready, showLeft: true } }));
+    for (const post of [null, ...set.posts.map((p: CommentPostView) => p.postId)]) {
+      const examples: CommentExamples = await get(`/api/comments/${id}/examples${post === null ? '' : `?post=${post}`}`);
+      draw(`examples ${id} ${post ?? 'all'}`, createElement(ExampleGroups, examples));
+    }
     draw(`deletion of ${id}`, createElement(DeletionDialogBody, { deletion: await get(`/api/comments/${id}/deletion`) }));
   }
+  await get(`/api/selections/${selectionId}/comments/read`);
+  await get(`/api/selections/${otherSelection}/comments/read`);
   return pages;
 }
 
@@ -160,6 +179,9 @@ describe('after a fetch of comments', { timeout: 60_000 }, () => {
     expect(urls).toMatch(/\/api\/runs\/run_\w+\/events/);
     expect([...looked.answers].filter(([url]) => url.endsWith('/events')).some(([, body]) => body.includes('comments read'))).toBe(true);
     expect(unreached.filter((route) => /comment|selections|runs|projects|collections/.test(route))).toEqual([]);
+    expect(urls).toMatch(/\/api\/comments\/cms_\w+\/examples\n/);
+    expect(urls).toMatch(/\/api\/selections\/sel_\w+\/comments\/read\n/);
+    expect(Object.entries(looked.also!).some(([name, html]) => name.startsWith('examples') && String(html).includes('on Telegram'))).toBe(true);
   });
 
   it('has drawn the pages, with comments on them', () => {
@@ -255,6 +277,18 @@ describe('the oracle for privacy', { timeout: 60_000 }, () => {
     fs.appendFileSync(session, who().name);
     expect(places()).toContain('file telegram.session');
     fs.writeFileSync(session, before);
+  });
+
+  it('looks into a ZIP wherever it is, at its files and their names, and fails where it can’t be read', async () => {
+    const zipOf = (name: string, text: string) => makeZip([{ name: 'note.md', data: Buffer.from('Nothing.') }, { name, data: Buffer.from(text) }], new Date('2026-01-01T00:00:00Z'));
+    const packed = await zipOf('findings.csv', `by ${who().name}`);
+    expect(leaks({ ...looked, also: { export: packed } }).map((l) => l.place)).toContain('export');
+    expect(leaks({ ...looked, also: { export: await zipOf(`${who().username}.csv`, 'by nobody') } }).map((l) => l.place)).toContain('export');
+    const file = path.join(t.tmp, 'export.zip');
+    fs.writeFileSync(file, packed);
+    expect(places()).toContain('file export.zip');
+    fs.rmSync(file);
+    expect(() => leaks({ ...looked, also: { export: packed.subarray(0, 60) } })).toThrow('unzip');
   });
 
   it.each(['log', 'error', 'stdout', 'stderr'] as const)('finds what is written to %s', (where) => {
