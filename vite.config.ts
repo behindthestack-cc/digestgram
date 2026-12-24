@@ -15,7 +15,7 @@ export default defineConfig({
   esbuild: { jsx: 'automatic' },
   // Agent worktrees under .claude/ hold copies of the tests; keep them out of the main checkout's run.
   // Spread, because vitest bundles its own vite types, so `test` is not a known key of this defineConfig.
-  ...{ test: { exclude: [...configDefaults.exclude, '.claude/**'] } },
+  ...{ test: { exclude: [...configDefaults.exclude, '.claude/**'], setupFiles: ['tests/helpers/onlyThisMachine.setup.ts'] } },
   build: {
     outDir: 'dist/client',
     emptyOutDir: true,
