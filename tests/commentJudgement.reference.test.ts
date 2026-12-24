@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { COMMENTS_WORDING } from '../src/server/comments/question.js';
 import { run } from '../scripts/commentJudgement/command.js';
 import { fakeGateway, type ChatRequest } from './helpers/fakeGateway.js';
 import { sampleFile, strongModel } from './helpers/commentSample.js';
@@ -71,7 +72,7 @@ describe('a run with Jev only, against earlier strong verdicts', () => {
     const report = read('jev', 'report.md');
     expect(report).toContain('50 of 60 comments');
     expect(report).toContain('wording 2');
-    expect(report).toContain('wording 3');
+    expect(report).toContain(`wording ${COMMENTS_WORDING}`);
     expect(report).toContain('| all comments | 50 of 50 |');
     expect(report).toContain('| 0 | 50 | 50 of 50 (100 %) |');
     expect(JSON.parse(read('jev', 'summary.json'))).toMatchObject({ comments: 50, languages: { ru: { stance: { of: 25, agree: 25 } } } });

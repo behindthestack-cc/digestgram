@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { COMMENTS_WORDING } from '../src/server/comments/question.js';
 import { run } from '../scripts/commentJudgement/command.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
 import { comments, POSTS, sampleFile, strongModel } from './helpers/commentSample.js';
@@ -61,7 +62,7 @@ describe('the report of the measurement of comments', () => {
 
   it('has a summary for the app', () => {
     const s = JSON.parse(summary);
-    expect(s).toMatchObject({ measured: true, wording: 3, comments: 60, posts: 3 });
+    expect(s).toMatchObject({ measured: true, wording: COMMENTS_WORDING, comments: 60, posts: 3 });
     expect(s.languages.ru).toMatchObject({ comments: 30, posts: 1, channels: 1, stance: { of: 30, agree: 25 }, hostile: { of: 30, agree: 30, kappa: 1 } });
     expect(s.languages.ru.stance.kappa).toBeCloseTo(0.769, 2);
   });
