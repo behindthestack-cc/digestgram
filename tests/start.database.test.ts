@@ -1,10 +1,10 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { backup, DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
@@ -15,7 +15,7 @@ import {
   storedPosts,
   storedVerdictPosts,
 } from './helpers/storedRows.js';
-import { leaveChangeInWal, makeV0Database } from './helpers/v0Database.js';
+import { leaveChangeInWal, makeV0Database, SCHEMA_0_3_1 } from './helpers/v0Database.js';
 
 /** What the start does with the database, asked of the real server as a process (#72). */
 
@@ -227,6 +227,30 @@ describe.concurrent('the start of the server', slow, () => {
     expect(checksum(app.file)).toBe(before);
     expect(contents(app.file).posts).toHaveLength(2);
     expect(backups(app)).toEqual([]);
+  });
+
+  it('refuses a converted database that lost its version, and opens it once that is set as it says', async () => {
+    const app = withV0Database();
+    await start(app);
+    const original = contents(app.file);
+    // What restoring the output of sqlite3's .dump leaves: no version, and no row in the guard for old versions.
+    alter(app.file, 'DELETE FROM run_posts; PRAGMA user_version = 0; PRAGMA journal_mode = DELETE');
+    const before = checksum(app.file);
+
+    const refused = await start(app);
+
+    expectRefusal(refused, /tables of Digestgram 0\.4\.0 or newer but no version number.*\.dump.*The database was not changed/);
+    expect(refused.out).not.toMatch(/convert/i);
+    expectRefusal(await start(app, undefined, 'scripts/writer-ab.ts', ['--db', app.file]), /but no version number/);
+    expect(checksum(app.file)).toBe(before);
+    expect(backups(app)).toHaveLength(1);
+
+    alter(app.file, /"(PRAGMA [^"]+)"/.exec(refused.err)![1]!);
+    const result = await start(app);
+
+    expect(result.code, result.err).toBeNull();
+    expect(result.out).not.toMatch(/convert/i);
+    expect(contents(app.file)).toEqual(original);
   });
 
   it('refuses to convert without the disk space for it', async () => {
@@ -568,7 +592,10 @@ describe.concurrent('the start of the server', slow, () => {
       expect(storedPosts(d).map((p) => p.rowid)).toEqual([2]);
       d.exec("INSERT INTO collection_posts (collection_id, channel_tg_id, msg_id, date, text) VALUES ('col_run_a', '-1001', 3, 300, 'new')");
       expect(storedPosts(d).map((p) => p.rowid)).toEqual([2, 3]);
-      expect(d.prepare("SELECT name FROM sqlite_schema WHERE name LIKE 'run\\_%' ESCAPE '\\' AND type = 'table' ORDER BY name").all().map((t) => t.name)).toEqual(['run_events']);
+      expect(d.prepare("SELECT name FROM sqlite_schema WHERE name LIKE 'run\\_%' ESCAPE '\\' AND type = 'table' ORDER BY name").all().map((t) => t.name)).toEqual([
+        // Empty but for the guard for old versions.
+        'run_channels', 'run_edges', 'run_events', 'run_posts',
+      ]);
     });
   });
 
@@ -670,5 +697,87 @@ describe.concurrent('a script that opens the database', slow, () => {
 
     expect(checksum(app.file)).toBe(before);
     expect(backups(app)).toEqual([]);
+  });
+});
+
+/**
+ * What release 0.3.1 does with the database when it starts, frozen here: the pragmas and then every
+ * statement in one go, as it did. A process of its own that does not close, like a server that dies.
+ */
+function startOf031(file: string): { code: number | null; err: string } {
+  const code = `
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(${JSON.stringify(file)});
+    db.exec('PRAGMA journal_mode = WAL');
+    db.exec('PRAGMA foreign_keys = ON');
+    db.exec('PRAGMA busy_timeout = 5000');
+    db.exec(${JSON.stringify(SCHEMA_0_3_1)});
+  `;
+  const result = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' });
+  return { code: result.status, err: result.stderr };
+}
+
+const MESSAGE =
+  'This database was made or converted by Digestgram 0.4.0 or newer. Start that version. ' +
+  'To go back after a conversion, use the *.backup.sqlite file next to the database.';
+
+describe.concurrent('versions up to 0.3.x', slow, () => {
+  const converted = async () => {
+    const app = withV0Database();
+    expect((await start(app)).code).toBeNull();
+    return app;
+  };
+  const fresh = async () => {
+    const app = install();
+    expect((await start(app)).code).toBeNull();
+    return app;
+  };
+
+  it.each([
+    ['a converted database', converted],
+    ['a new database', fresh],
+  ])('stop at their start on %s with a message, and change nothing', async (_name, make) => {
+    const app = await make();
+    const before = checksum(app.file);
+    const schema = () => read(app.file, (d) => d.prepare('SELECT * FROM sqlite_schema ORDER BY name').all());
+    const shape = schema();
+
+    const result = startOf031(app.file);
+
+    expect(result.code).not.toBe(0);
+    expect(result.err).toContain(MESSAGE);
+    expect(checksum(app.file)).toBe(before);
+    expect(schema()).toEqual(shape);
+  });
+
+  it.each([
+    ['a converted database', converted],
+    ['a new database', fresh],
+  ])('leave checking, compacting and backing up of %s working', async (_name, make) => {
+    const app = await make();
+    const d = new DatabaseSync(app.file);
+    const copy = path.join(app.dir, 'vacuumed.sqlite');
+    const saved = path.join(app.dir, 'saved.sqlite');
+
+    expect(d.prepare('PRAGMA integrity_check').all().map((r) => r.integrity_check)).toEqual(['ok']);
+    expect(d.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    d.exec('VACUUM');
+    d.prepare('VACUUM INTO ?').run(copy);
+    await backup(d, saved);
+    d.close();
+
+    // Both copies are still guarded.
+    for (const file of [app.file, copy, saved]) expect(startOf031(file).err).toContain(MESSAGE);
+  });
+
+  it('do not get in the way of a later conversion that fails: the database reads like its backup', async () => {
+    const app = await converted();
+    const before = checksum(app.file);
+
+    const result = await start(app, 'preloadNextConversionFails.ts');
+
+    expectRefusal(result, /failed: the next conversion failed\. The database was not changed.*no backup is needed/);
+    expect(checksum(app.file)).toBe(before);
+    expect(backups(app)).toHaveLength(1);
   });
 });

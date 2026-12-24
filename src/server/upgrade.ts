@@ -55,6 +55,7 @@ export function openCurrentReadOnly(file: string): DatabaseSync {
     const version = versionOf(d);
     refuseNewer(file, version);
     if (version < currentVersion()) {
+      refuseLostVersion(file, d);
       throw new DatabaseRefusal(
         `The database at ${file} has not been converted yet (version ${version}, this Digestgram needs ${currentVersion()}). ` +
           'Start Digestgram once to convert it, then run this again.',
@@ -80,6 +81,23 @@ function refuseNewer(file: string, version: number): void {
   throw new DatabaseRefusal(
     `The database at ${file} has version ${version}, newer than this Digestgram understands (version ${currentVersion()}). ` +
       'Start the newer Digestgram that wrote it, or put a backup back in its place. The database was not changed.',
+  );
+}
+
+/**
+ * A converted database without its version must not be converted again. The `.dump` command of
+ * sqlite3 leaves the version out, and restoring its output gives such a database. Asked in one
+ * statement, so that a conversion by another start cannot come in between.
+ */
+function refuseLostVersion(file: string, d: DatabaseSync): void {
+  const lost = d
+    .prepare(`SELECT 1 FROM sqlite_schema WHERE name = 'collections' AND (SELECT user_version FROM pragma_user_version) = 0`)
+    .get();
+  if (!lost) return;
+  throw new DatabaseRefusal(
+    `The database at ${file} has the tables of Digestgram 0.4.0 or newer but no version number, as after restoring it from ` +
+      'the output of .dump in sqlite3. Copy the original with .backup instead. If the original is gone, open this one in an ' +
+      'SQLite tool and set the version that it had; for Digestgram 0.4.0 run "PRAGMA user_version = 1". The database was not changed.',
   );
 }
 
@@ -146,6 +164,7 @@ function convert(d: DatabaseSync, file: string): void {
   const from = versionOf(d);
   refuseNewer(file, from);
   if (from === currentVersion()) return release(d);
+  refuseLostVersion(file, d);
 
   checkDiskSpace(file);
   const backup = writeBackup(d, file, from);
@@ -193,8 +212,13 @@ function readsLike(d: DatabaseSync, backup: string): boolean {
     if (!same('PRAGMA user_version')) return false;
     if (!same('SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name')) return false;
     const tables = d.prepare(`SELECT name FROM sqlite_schema WHERE type = 'table'`).all() as { name: string }[];
-    // NOT INDEXED: in the order of the table itself, whatever indexes SQLite would choose.
-    return tables.every(({ name }) => same(`SELECT * FROM "${name.replaceAll('"', '""')}" NOT INDEXED`));
+    const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
+    return tables.every(({ name }) => {
+      // The stored columns only: a computed one can fail to compute, as the guard for old versions does.
+      const columns = d.prepare('SELECT name FROM pragma_table_info(?)').all(name) as { name: string }[];
+      // NOT INDEXED: in the order of the table itself, whatever indexes SQLite would choose.
+      return same(`SELECT ${columns.map((c) => quoted(c.name)).join(', ')} FROM ${quoted(name)} NOT INDEXED`);
+    });
   } finally {
     saved.close();
   }
