@@ -262,6 +262,39 @@ describe('whatever happens to the readers', () => {
     expect(run.stats.cost.chatCostUsd).toBeCloseTo((calls.length - unpaid) * usage.costUsd);
   });
 
+  const FAILURES: Record<string, (maxTokens: number) => unknown> = {
+    'cut off': (maxTokens) => ({ text: '{"findings":[{"post":1,"quote":"ha', cutOff: { maxTokens } }),
+    'time limit': () => {
+      throw new llm.LlmError('OpenRouter gave no answer within 3 minutes; what it cost isn’t known', undefined, undefined, 'timed_out');
+    },
+    'broken JSON': () => '{"findings": [ {"post": 1, ]',
+  };
+  const orders = (kinds: string[]): string[][] =>
+    kinds.length === 0 ? [[]] : kinds.flatMap((k) => orders(kinds.filter((o) => o !== k)).map((rest) => [k, ...rest]));
+
+  it.each(orders(Object.keys(FAILURES)))(
+    'asks a part once more for each kind of failure and no more often, whatever comes together: %s, %s, %s',
+    async (...kinds) => {
+      cfg.analysis.partChars = 40_000;
+      selectionOf(1, 5);
+      // After the three, the first again: its second chance is used up.
+      const all = [...kinds, kinds[0]!];
+      answer = (_req, nth) => FAILURES[all[Math.min(nth, 4) - 1]!]!(9000);
+      const res = await start();
+      const run = await waitForRun(db, res.body.runId);
+      expect(run.status).toBe('failed');
+      expect(calls).toHaveLength(4);
+      expect(run.stats.cost.chatCostUsd).toBeCloseTo(all.filter((k) => k !== 'time limit').length * usage.costUsd);
+
+      // And an answer that is right in the end is taken.
+      calls = [];
+      answer = (_req, nth) => (nth <= 3 ? FAILURES[kinds[nth - 1]!]!(9000) : { findings: [] });
+      const again = await start();
+      expect((await waitForRun(db, again.body.runId)).status).toBe('done');
+      expect((await analysisOf(again.body.analysisId)).status).toBe('finished');
+    },
+  );
+
   it('leaves an incomplete analysis with its findings when the server stops', async () => {
     posts();
     cfg.llm.maxConcurrency = 1;

@@ -2,7 +2,7 @@ import { effectiveEffort, globalEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { moreTime, refusedRequest, whatHappened } from './failureWords.js';
 import { openRouterKey } from './secrets.js';
-import { moreRoom, type CutOff } from './outputLimit.js';
+import { moreRoom, timeToFill, type CutOff } from './outputLimit.js';
 import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 import type { LookupSource } from '../shared/planner.js';
 import type { ReasoningEffort } from '../shared/types.js';
@@ -84,6 +84,15 @@ function notConnected(cause: any): string | null {
 interface TimeLimit {
   ms: number;
   setting?: string;
+  /** The limit is longer than the setting, which gives more time only above it. */
+  aboveSetting?: boolean;
+}
+
+/** The time limit of a chat request: what the user has set, or more where its room for an answer takes longer to fill. */
+function limitFor(maxTokens: number | null): TimeLimit {
+  const set = { ms: getConfig().llm.requestTimeoutMs, setting: 'llm.requestTimeoutMs' };
+  const needed = timeToFill(maxTokens ?? 0);
+  return needed > set.ms ? { ...set, ms: needed, aboveSetting: true } : set;
 }
 
 function inPlainUnits(ms: number): string {
@@ -91,10 +100,10 @@ function inPlainUnits(ms: number): string {
   return `${n} ${unit}${n === 1 ? '' : 's'}`;
 }
 
-function timedOut({ ms, setting }: TimeLimit): LlmError {
+function timedOut({ ms, setting, aboveSetting }: TimeLimit): LlmError {
   const words =
     `OpenRouter gave no answer within ${inPlainUnits(ms)}, the time limit of this request; ` +
-    `what it cost isn’t known${setting ? moreTime(setting) : ''}`;
+    `what it cost isn’t known${setting ? moreTime(setting, aboveSetting ? ms : undefined) : ''}`;
   return new LlmError(words, undefined, undefined, 'timed_out');
 }
 
@@ -211,8 +220,9 @@ export interface ChatOptions {
   /** Ask the provider for a JSON object response (ignored by models that do not support it). */
   json?: boolean;
   /**
-   * Without it the limit is llm.requestTimeoutMs, and the message of a timeout names that setting. A
-   * caller that passes another setting's value names it itself (see writerLimit.ts).
+   * Without it the limit is llm.requestTimeoutMs, or longer where `maxTokens` takes longer to write,
+   * and the message of a timeout names that setting. A caller that passes another setting's value
+   * names it itself (see writerLimit.ts).
    */
   timeoutMs?: number;
   /** Overrides llm.reasoningEffort for this call. */
@@ -294,17 +304,14 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
 
   const url = `${cfg.llm.baseUrl.replace(/\/$/, '')}/chat/completions`;
 
-  const limit: TimeLimit =
-    opts.timeoutMs === undefined
-      ? { ms: cfg.llm.requestTimeoutMs, setting: 'llm.requestTimeoutMs' }
-      : { ms: opts.timeoutMs };
-
   let diagnostic = 'no choices in the response';
   let spent = zeroUsage;
   let searches = 0;
   let cutOff: CutOff | undefined;
   for (let attempt = 1; attempt <= 3; attempt++) {
     const started = Date.now();
+    const maxTokens = typeof body.max_tokens === 'number' ? body.max_tokens : null;
+    const limit = opts.timeoutMs === undefined ? limitFor(maxTokens) : { ms: opts.timeoutMs };
     const res = await postJson(url, body as { model: string }, limit).catch((err: unknown) => {
       throw withPaidUsage(err, spent);
     });
@@ -319,7 +326,6 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
       costUsd: Number(usage.cost ?? 0),
     });
     searches += Number(usage.server_tool_use_details?.web_search_requests ?? 0);
-    const maxTokens = typeof body.max_tokens === 'number' ? body.max_tokens : null;
     cutOff = choice?.finish_reason === 'length' ? { maxTokens } : undefined;
     if (text.trim()) {
       const thinking = usage.completion_tokens_details?.reasoning_tokens;

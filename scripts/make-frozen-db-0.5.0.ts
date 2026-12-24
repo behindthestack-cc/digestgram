@@ -12,12 +12,17 @@
  * code, and do not make it again. Later tickets lean on what is in it, listed below.
  *
  * Two projects ("Rock pools" and "Night trains", which has a walk topic of its own) and a third
- * whose seed doesn't exist. Posts have comment and reaction counts.
+ * whose seed doesn't exist, one that was never run and one whose server stopped. Posts have comment
+ * and reaction counts.
  *  runs: a finished walk with its digest, one whose selection is incomplete (a Jev request failed),
  *    one cancelled during the walk, one failed at the seeds, a finished walk with a walk topic of
  *    its own, a selection made from the first with lower thresholds, one made from that with other
  *    criteria, one made from the first with other prefilter rules, a cancelled selection job,
- *    digests as jobs (one finished, one deleted again, one whose writer failed)
+ *    digests as jobs (one finished, one deleted again, one whose writer failed, one cancelled), a
+ *    selection that asked the posts without an answer again, a walk without Jev
+ *  runs whose result is gone: a walk and a selection job of a deleted collection, a selection job of
+ *    a deleted selection from which another one was made
+ *  a walk that still says "running", as a server leaves it that is stopped in the middle
  *  given names for a collection and a selection; the second project changed afterwards
  */
 import fs from 'node:fs';
@@ -136,7 +141,9 @@ const counts = (i: number) =>
 // ------------------------------------------------------------------ the invented Telegram and models
 
 /** What the job under way should go through. */
-const act: { failJevOn?: string; writerFails?: boolean; cancelAt?: () => void } = {};
+const act: { failJevOn?: string; writerFails?: boolean; cancelAt?: () => void; hang?: boolean } = {};
+/** A channel is being read whose posts never come. */
+let hangs = false;
 const usage = { inputTokens: 700, outputTokens: 90, costUsd: 0.0002 };
 
 (globalThis as any).fake = {
@@ -155,6 +162,7 @@ const usage = { inputTokens: 700, outputTokens: 90, costUsd: 0.0002 };
   fetchPosts: async (of: { tgId: string; username: string }, opts: { sinceUnix: number }) => {
     clock += 1000;
     if (of.username === 'tide_notes') act.cancelAt?.();
+    if (of.username === 'tide_notes' && act.hang) await new Promise(() => (hangs = true));
     const newest = opts.sinceUnix + 100 * 3600;
     return WORLD[of.username]!.map((key, i) => {
       const p = P[key]!;
@@ -191,6 +199,7 @@ const usage = { inputTokens: 700, outputTokens: 90, costUsd: 0.0002 };
   },
   chat: async (opts: { model: string; system?: string; user: string }) => {
     clock += 2000;
+    act.cancelAt?.();
     if (opts.system?.startsWith('You are a proofreader')) return { model: opts.model, usage, text: opts.user };
     if (opts.model === 'invented/filter') {
       const ids = [...opts.user.matchAll(/"id":\s*"(p\d+)"/g)].map((m) => m[1]);
@@ -267,6 +276,7 @@ fs.writeFileSync(process.env.CONFIG_PATH, config);
 
 const db = await import('../src/server/db.js');
 const { buildApp } = await import('../src/server/api.js');
+const { getConfig } = await import('../src/server/config.js');
 const app = buildApp();
 
 const at = (iso: string) => void (clock = RealDate.parse(iso));
@@ -356,11 +366,40 @@ await call('PATCH', `/api/projects/${trains}`, {
   brief: { description: 'Night trains: invented', topicStatement: 'Mussels on harbour walls', coverage: ['Mussels'], filterRules: [] },
   settings: { ...settings, depth: 1, lookbackHours: 24, language: 'de' },
 });
+
+// What was deleted leaves its runs behind.
+const remove = async (what: string) => call('DELETE', `/api/${what}`, { token: (await call('GET', `/api/${what}/deletion`)).token });
+const goneWalk = await walk(pools, '2026-12-11T09:00:00Z');
+const goneRun = db.getRun(goneWalk.runId)!;
+const goneSelection = await job('2026-12-11T10:00:00Z', `/api/selections/${goneRun.selectionId}/selections`, { relevanceThreshold: 0.2 });
+await remove(`collections/${goneRun.collectionId}`);
+const between = await job('2026-12-11T11:00:00Z', `/api/selections/${runA.selectionId}/selections`, { relevanceThreshold: 0.5 });
+const fromBetween = await job('2026-12-11T12:00:00Z', `/api/selections/${between.selectionId}/selections`, { relevanceThreshold: 0.6, name: 'Made from a deleted one' });
+await remove(`selections/${between.selectionId}`);
+
+// The posts without an answer asked again, a digest job that was cancelled, a walk without Jev.
+const again = await job('2026-12-12T09:00:00Z', `/api/selections/${db.getRun(b.runId)!.selectionId}/selections`, { askAgain: true });
+const d4 = await job('2026-12-12T10:00:00Z', `/api/selections/${again.selectionId}/digests`, {}, { cancel: true });
+const jev = getConfig().jev;
+jev.enabled = false;
+const unjudged = await walk(pools, '2026-12-13T09:00:00Z');
+jev.enabled = true;
+
+at('2026-12-14T08:00:00Z');
+project('Never run', 'Life on mudflats', ['quiet_cove']);
+const lights = project('Harbour lights', 'Life under the lamps', ['pool_watch']);
+
+// The last one: the server stops while it reads the second channel, so it is never finished.
+at('2026-12-14T09:00:00Z');
+act.hang = true;
+const cut: { runId: Id } = await call('POST', `/api/projects/${lights}/runs`, {});
+while (!hangs) await new Promise((r) => setTimeout(r, 20));
+await new Promise((r) => setTimeout(r, 500));
 await app.close();
 
 const source = db.getDb();
 console.table(
-  [a, b, e, f, g, lower, other, rules, stopped, d1, d2, d3].map(({ runId }) => {
+  [a, b, e, f, g, lower, other, rules, stopped, d1, d2, d3, goneWalk, goneSelection, between, fromBetween, again, d4, unjudged, cut].map(({ runId }) => {
     const row = source
       .prepare(
         `SELECT r.kind, r.status, c.status AS collection, s.status AS selection,

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { DEFAULT_INSTRUCTIONS, PART_POSTS, READER_TEMPERATURE, READER_WORDING } from '../src/server/questions/prompt.js';
+import { DEFAULT_INSTRUCTIONS, READER_TEMPERATURE, READER_WORDING } from '../src/server/questions/prompt.js';
+import { PART_POSTS } from '../src/server/readers/limits.js';
 import { requestsFor } from '../src/server/questions/task.js';
 import type { ReaderPost } from '../src/server/readers/split.js';
 import { recorded, type QuestionSnapshot } from '../src/server/snapshot.js';
@@ -39,9 +40,9 @@ const snapshot: QuestionSnapshot = {
 };
 
 it('what a reader is asked has the number it had when it was last changed', () => {
-  const checksum = createHash('sha256').update(JSON.stringify([requestsFor(snapshot, posts), READER_TEMPERATURE])).digest('hex');
+  const checksum = createHash('sha256').update(JSON.stringify(requestsFor(snapshot, posts))).digest('hex');
   expect(
     { number: READER_WORDING, checksum },
     'What a reader is asked has changed. Raise READER_WORDING in src/server/questions/prompt.ts, then put the new number and the checksum from this failure into this test.',
-  ).toEqual({ number: 1, checksum: 'f16409b8df19734200fe52e523f0f69120b3778109c8a2355be07889bd41b4c6' });
+  ).toEqual({ number: 1, checksum: 'cd6a97bf5cc5eeb6e6fb7336a5d0f349b88710147ff77cbc3a2197b9474caeae' });
 });

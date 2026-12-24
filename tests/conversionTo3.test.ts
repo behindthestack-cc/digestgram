@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
+import { conversionTo3 } from '../src/server/conversionTo3.js';
 import { openUpToDate } from '../src/server/upgrade.js';
 import { buildFrozenDb, FROZEN_040_SQL, FROZEN_050_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
 import { nodeArgs, stopProcess } from './helpers/serverProcess.js';
@@ -88,7 +89,7 @@ const RELEASES: [name: string, version: number, sqlFile: string][] = [
 ];
 
 describe('the conversion to version 3', { timeout: 90_000 }, () => {
-  it.each(RELEASES)('converts a database of %s once, after one backup, and keeps what it had', async (name, from, sqlFile) => {
+  it.each(RELEASES)('converts a database of %s once, after one backup', async (name, from, sqlFile) => {
     const app = install(`from-${name}`, sqlFile);
     // Every table and column that the old database had, apart from the unused ones of the old guard.
     const rows = rowsOf(look(app.file, columnsOf));
@@ -104,8 +105,6 @@ describe('the conversion to version 3', { timeout: 90_000 }, () => {
     expect(look(path.join(path.dirname(app.file), backup!), rows)).toEqual(original);
     expect(version(app.file)).toBe(3);
 
-    // Version 0 is rebuilt by its conversion, so only what it names the same way can be compared.
-    if (from > 0) expect(look(app.file, rows)).toEqual(original);
     expect(look(app.file, (d) => d.prepare('SELECT count(*) AS n FROM findings').get()!.n)).toBe(0);
     expect(look(app.file, (d) => d.prepare('SELECT count(*) AS n FROM analysis_parts').get()!.n)).toBe(0);
 
@@ -113,6 +112,39 @@ describe('the conversion to version 3', { timeout: 90_000 }, () => {
     expect(second.code, second.err).toBeNull();
     expect(second.out).not.toContain('Converting');
     expect(backupsOf(app.file)).toEqual([backup]);
+  });
+
+  // Without a server's start, which ends the runs that a stopped server left. Version 0 is made into
+  // other tables, so what it had is compared by the tests of its own conversion.
+  it.each(RELEASES.filter(([, from]) => from > 0))('changes no row of a database of %s', (name, _from, sqlFile) => {
+    const { file } = install(`rows-${name}`, sqlFile);
+    const rows = rowsOf(look(file, columnsOf));
+    const original = look(file, rows);
+    openUpToDate(file).close();
+    expect(version(file)).toBe(3);
+    expect(look(file, rows)).toEqual(original);
+  });
+
+  it.each([
+    ['lost', 'DELETE FROM runs_remade WHERE rowid = 3'],
+    ['changed', "UPDATE runs_remade SET stats_json = '{}' WHERE rowid = 3"],
+    ['moved to another place', 'UPDATE runs_remade SET rowid = 9999 WHERE rowid = 3'],
+    ['made up', "INSERT INTO runs_remade SELECT 'run_new', project_id, status, phase, stats_json, error, digest_id, created_at, updated_at, collection_id, selection_id, analysis_id, kind, from_selection_id FROM runs LIMIT 1"],
+  ])('stops when a run is %s', (what, harm) => {
+    const { file } = install(`harm-${what}`, FROZEN_050_SQL);
+    const d = new DatabaseSync(file);
+    const harmed = {
+      prepare: (sql: string) => d.prepare(sql),
+      exec: (sql: string) => {
+        d.exec(sql);
+        if (sql.startsWith('INSERT INTO runs_remade')) d.exec(harm);
+      },
+    };
+    try {
+      expect(() => conversionTo3.apply(harmed as unknown as DatabaseSync)).toThrow('the converted data is not the data that was there (runs)');
+    } finally {
+      d.close();
+    }
   });
 
   it('keeps every digest byte for byte', async () => {

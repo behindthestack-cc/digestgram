@@ -52,7 +52,7 @@ const count = (text: string, part: string) => text.split(part).length - 1;
 describe('the page of a question', () => {
   it('says that every post was read, and marks an unverified finding with one explanation', () => {
     const page = html(analysis(), [finding(), finding({ id: 2, verified: false, reason: 'not_in_post', values: [{ value: 'unclear', said: 'maybe' }] })]);
-    expect(page).toContain('All 40 posts were read. 2 of them gave findings (2 findings).');
+    expect(page).toContain('All 40 posts the selection kept were read. 2 of them gave findings (2 findings).');
     expect(page).not.toContain('read</p><ul');
     expect(count(page, '>unverified<')).toBe(1);
     expect(count(page, 'marked “unverified”')).toBe(1);
@@ -80,8 +80,44 @@ describe('the page of a question', () => {
     expect(page.indexOf('30 of 40 posts weren’t read')).toBeLessThan(page.indexOf('gave findings'));
     expect(page).toContain('20 posts: No answer came from OpenRouter.');
     expect(page).toContain('10 posts: Their turn didn’t come.');
-    expect(page).not.toContain('were read.');
+    expect(page).not.toContain('All ');
+    expect(page).toContain('2 of the 10 posts read gave findings');
     expect(page).not.toContain('unverified');
+  });
+
+  it('says what it is when nothing was found, and claims it only of the posts that were read', () => {
+    const nothing = { findings: 0, unverified: 0, postsWithFindings: 0 };
+    const all = html(analysis(nothing), []);
+    expect(all).toContain('All 40 posts the selection kept were read. Nothing about this question was found in them.');
+    expect(all).not.toContain('<table');
+    const some = html(
+      analysis({
+        ...nothing,
+        status: 'incomplete',
+        postsRead: 1,
+        parts: [
+          { number: 1, posts: 1, state: 'read', error: null },
+          { number: 2, posts: 39, state: 'failed', error: 'No answer came from OpenRouter.' },
+        ],
+      }),
+      [],
+    );
+    expect(some).toContain('39 of 40 posts weren’t read');
+    expect(some).toContain('Nothing about this question was found in the 1 post that was read.');
+  });
+
+  it('has a sentence for findings of which none is from a post the reader was given', () => {
+    const page = html(analysis({ findings: 1, unverified: 1, postsWithFindings: 0 }), [
+      finding({ postId: null, verified: false, reason: 'not_in_part', channel: null, date: null, url: null }),
+    ]);
+    expect(page).toContain('1 finding, but none from a post the reader was given.');
+    expect(page).toContain('The reader named a post it wasn’t given.');
+  });
+
+  it('shows a quote once that needed no translation', () => {
+    const page = html(analysis(), [finding({ quote: 'The wall stands', translation: 'The wall stands' })]);
+    expect(count(page, 'The wall stands')).toBe(1);
+    expect(page).not.toContain('Translation');
   });
 
   it('shows what a post and a model wrote as text, never as markup', () => {
@@ -110,6 +146,6 @@ describe('what a deletion takes', () => {
         } as never}
       />,
     );
-    expect(page).toContain('Who speaks? (3 findings)');
+    expect(page).toContain('<bdi>Who speaks?</bdi> (3 findings)');
   });
 });

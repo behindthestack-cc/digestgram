@@ -38,5 +38,6 @@ export function whatHappened(status: number | undefined): string {
   return what === 'OpenRouter refused the request' ? `${what} (status ${status})` : what;
 }
 
-/** What a time limit's message ends with when a setting raises the limit. */
-export const moreTime = (setting: string): string => `; to give it more time, raise ${setting} in config.yaml and restart Digestgram`;
+/** What a time limit's message ends with when a setting raises the limit; `above`, when only a value above that one does. */
+export const moreTime = (setting: string, above?: number): string =>
+  `; to give it more time, raise ${setting} in config.yaml${above === undefined ? '' : ` above ${above}`} and restart Digestgram`;

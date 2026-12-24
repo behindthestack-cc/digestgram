@@ -67,11 +67,11 @@
         "name": null,
         "selections": [{"id":"sel_mx8r6ao04vpxse09","name":null,"runId":"run_mx8r6ao0horunsfu","createdAt":"2026-12-04T09:00:00.000Z"}],
         "digests": [{"id":"dig_mx8r6ns8dihglbc3","title":"Low tide, full pools"}],
-        "otherSelections": 0,
+        "otherSelections": 1,
         "posts": 0,
         "runs": [{"id":"run_mx8r6ao0horunsfu","kind":"walk","createdAt":"2026-12-04T09:00:00.000Z"}]
       },
-      "token": "88a25a389867d99ebf8494177d2d53777ef0abe4ec75330c2ee4bca49eef6de3",
+      "token": "2d1dec5551b640a8c9d08e32072bd5a2f126225dd75b9a82cf05c9f38b528bef",
       "inUse": null
     }
   }

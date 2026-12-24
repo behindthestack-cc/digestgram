@@ -1,6 +1,6 @@
 // The page of a question asked of a selection, at #/analysis/<id>.
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Callout, Spinner } from '../ui';
 import { AnalysisBody } from '../questions/AnalysisBody';
@@ -14,13 +14,17 @@ export function AnalysisPage({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
+  // A finding never changes, so they are fetched again only when there are more: there can be thousands.
+  const known = useRef<FindingView[]>([]);
+
   const load = useCallback(async () => {
     try {
       const { analysis } = await api.analysis(id);
-      const [{ findings }, run] = await Promise.all([
-        api.findings(id),
+      const [findings, run] = await Promise.all([
+        analysis.findings === known.current.length ? known.current : api.findings(id).then((r) => r.findings),
         analysis.runId ? api.run(analysis.runId).then((r) => r.run) : null,
       ]);
+      known.current = findings;
       setShown({ analysis, findings, run });
       setError(null);
     } catch (err) {

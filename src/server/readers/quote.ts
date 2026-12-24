@@ -14,14 +14,16 @@ export interface FoundQuote {
   end: number;
 }
 
-const INVISIBLE = /[\u00AD\u061C\u180B-\u180D\u180F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFE00-\uFE0F\uFEFF\u{E0100}-\u{E01EF}]/u;
+/** What nobody sees, apart from the tags that tell one flag of a region from another. */
+const INVISIBLE = /(?![\u{E0020}-\u{E007F}])\p{Default_Ignorable_Code_Point}/u;
 const WHITE_SPACE = /\p{White_Space}/u;
-const SINGLE_MARKS = new Set("'‘’‚‛‹›＇「」﹁﹂｢｣ʼ");
-const QUOTATION_MARK = /\p{Quotation_Mark}/u;
+const SINGLE_MARKS = new Set("'‘’‚‛‹›＇「」﹁﹂｢｣ʼ❛❜");
+/** With the apostrophe letter and the ornaments, which Unicode doesn't list as quotation marks. */
+const QUOTATION_MARK = /[\p{Quotation_Mark}ʼ❛❜❝❞]/u;
 /** A mark is part of the character before it. */
 const MARK = /\p{M}/u;
-/** Something to say: not only white space and punctuation. */
-const SAYS_SOMETHING = /[^\p{White_Space}\p{P}]/u;
+/** Something to say: not only white space, punctuation, loose marks, control characters and the braille blank. */
+const SAYS_SOMETHING = /[^\p{White_Space}\p{P}\p{M}\p{Cc}\p{Cf}\u2800]/u;
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
@@ -31,6 +33,12 @@ interface Piece {
   /** Where it lies in the original: it starts or ends a whole character there, or `null` if it doesn't. */
   from: number | null;
   to: number | null;
+}
+
+function comparedForm(point: string): string {
+  if (WHITE_SPACE.test(point)) return ' ';
+  if (!QUOTATION_MARK.test(point)) return point;
+  return SINGLE_MARKS.has(point) ? "'" : '"';
 }
 
 /** The text in the form that is compared, piece by piece. */
@@ -55,7 +63,7 @@ function piecesOf(text: string): Piece[] {
     const here = at;
     at += point.length;
     if (INVISIBLE.test(point)) continue;
-    const form = WHITE_SPACE.test(point) ? ' ' : QUOTATION_MARK.test(point) || point === 'ʼ' ? (SINGLE_MARKS.has(point) ? "'" : '"') : point;
+    const form = comparedForm(point);
     const run = runs.at(-1);
     if (run && MARK.test(point)) {
       run.chars += form;
@@ -84,32 +92,35 @@ function piecesOf(text: string): Piece[] {
 const formOf = (quote: string): string => piecesOf(quote).map((p) => p.form).join('').trim();
 
 /**
- * Where the quote stands in the text, or null. Quotation marks that the model put around the quote
- * are taken off if it isn't found with them.
+ * A search for quotes in one text: where a quote stands in it, or null. Quotation marks that the
+ * model put around the quote are taken off if it isn't found with them. The text is prepared once,
+ * because an answer can hold thousands of quotes of one post.
  */
-export function findQuote(text: string, quote: string): FoundQuote | null {
-  const pieces = piecesOf(text);
-  const form = pieces.map((p) => p.form).join('');
+export function quoteFinder(text: string): (quote: string) => FoundQuote | null {
   // Where each piece begins and ends in `form`.
   const beginsAt = new Map<number, number>();
   const endsAt = new Map<number, number>();
-  let offset = 0;
-  for (const piece of pieces) {
-    if (piece.from !== null) beginsAt.set(offset, piece.from);
-    offset += piece.form.length;
-    if (piece.to !== null) endsAt.set(offset, piece.to);
+  let form = '';
+  for (const piece of piecesOf(text)) {
+    if (piece.from !== null) beginsAt.set(form.length, piece.from);
+    form += piece.form;
+    if (piece.to !== null) endsAt.set(form.length, piece.to);
   }
 
-  let wanted = formOf(quote);
-  while (SAYS_SOMETHING.test(wanted)) {
-    for (let i = form.indexOf(wanted); i >= 0; i = form.indexOf(wanted, i + 1)) {
-      const start = beginsAt.get(i);
-      const end = endsAt.get(i + wanted.length);
-      if (start !== undefined && end !== undefined) return { quote: text.slice(start, end), start, end };
+  return (quote) => {
+    let wanted = formOf(quote);
+    while (SAYS_SOMETHING.test(wanted)) {
+      for (let i = form.indexOf(wanted); i >= 0; i = form.indexOf(wanted, i + 1)) {
+        const start = beginsAt.get(i);
+        const end = endsAt.get(i + wanted.length);
+        if (start !== undefined && end !== undefined) return { quote: text.slice(start, end), start, end };
+      }
+      const peeled = wanted.replace(/^["']/, '').replace(/["']$/, '').trim();
+      if (peeled === wanted) break;
+      wanted = peeled;
     }
-    const peeled = wanted.replace(/^["']/, '').replace(/["']$/, '').trim();
-    if (peeled === wanted) break;
-    wanted = peeled;
-  }
-  return null;
+    return null;
+  };
 }
+
+export const findQuote = (text: string, quote: string): FoundQuote | null => quoteFinder(text)(quote);

@@ -17,7 +17,7 @@ export function Findings({ columns, findings }: { columns: Column[]; findings: F
             <tr className="text-left">
               <th className="px-3 py-2.5 font-semibold">Quote</th>
               {columns.map((c) => (
-                <th key={c.name} className="px-3 py-2.5 font-semibold">
+                <th key={c.name} className="min-w-28 px-3 py-2.5 font-semibold">
                   <span className="inline-flex items-center gap-1">
                     <bdi>{c.name}</bdi>
                     {c.description ? <InfoTip text={c.description} label={c.name} /> : null}
@@ -30,7 +30,7 @@ export function Findings({ columns, findings }: { columns: Column[]; findings: F
           <tbody className="block lg:table-row-group">
             {findings.slice(0, shown).map((f) => (
               <tr key={f.id} className="block space-y-2 border-rule p-4 align-top not-first:border-t lg:table-row lg:space-y-0 lg:border-t lg:p-0">
-                <td className="block align-top lg:table-cell lg:min-w-72 lg:px-3 lg:py-3">
+                <td className="block align-top lg:table-cell lg:max-w-md lg:min-w-72 lg:px-3 lg:py-3">
                   {f.verified ? null : (
                     <Pill tone="warn" className="mb-1">
                       unverified
@@ -39,10 +39,15 @@ export function Findings({ columns, findings }: { columns: Column[]; findings: F
                   <blockquote dir="auto" className="break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
                     {f.quote}
                   </blockquote>
-                  <span className={`${LABEL} mt-2`}>Translation</span>
-                  <p dir="auto" className="break-words text-ink/80 [overflow-wrap:anywhere]">
-                    {f.translation}
-                  </p>
+                  {/* A quote that is already in the language of the translations comes back as it was. */}
+                  {f.translation === f.quote ? null : (
+                    <>
+                      <span className={`${LABEL} mt-2`}>Translation</span>
+                      <p dir="auto" className="break-words text-ink/80 [overflow-wrap:anywhere]">
+                        {f.translation}
+                      </p>
+                    </>
+                  )}
                 </td>
                 {columns.map((c, i) => (
                   <td key={c.name} className="block align-top break-words [overflow-wrap:anywhere] lg:table-cell lg:max-w-56 lg:px-3 lg:py-3">

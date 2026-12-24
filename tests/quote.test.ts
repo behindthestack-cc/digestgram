@@ -6,7 +6,7 @@ import { findQuote } from '../src/server/readers/quote.js';
  * and nothing else. Compared with a second, plain and slow implementation written another way.
  */
 
-const INVISIBLE = ['\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\u061C', '\u202B', '\u202C', '\u2067', '\u2069', '\u00AD', '\uFEFF', '\uFE0F', '\uFE0E'];
+const INVISIBLE = ['\u200B', '\u200C', '\u200D', '\u200E', '\u200F', '\u061C', '\u202B', '\u202C', '\u2067', '\u2069', '\u00AD', '\uFEFF', '\uFE0F', '\uFE0E', '\u2060', '\u2063', '\u034F'];
 const SPACES = [' ', '  ', '\n', '\r\n', '\t', '\u00A0', '\u2009', '\u3000', ' \n\n ', '\u2028'];
 const DOUBLE = ['"', '“', '”', '„', '«', '»', '‟', '＂'];
 const SINGLE = ["'", '‘', '’', '‚', '‹', '›', 'ʼ'];
@@ -16,8 +16,8 @@ const SINGLE = ["'", '‘', '’', '‚', '‹', '›', 'ʼ'];
 const strip = (s: string) => [...s].filter((c) => !INVISIBLE.includes(c)).join('');
 const canon = (s: string) =>
   strip(s)
-    .replace(/[“”„«»‟＂]/g, '"')
-    .replace(/[‘’‚‹›ʼ]/g, "'")
+    .replace(/[“”„«»‟＂❝❞]/g, '"')
+    .replace(/[‘’‚‹›ʼ❛❜]/g, "'")
     .split(/[ \n\r\t\u00A0\u2009\u3000\u2028]+/)
     .join(' ')
     .trim()
@@ -74,7 +74,8 @@ function agreed(quote: string): string {
       points.splice(int(points.length + 1), 0, pick(INVISIBLE));
       return points.join('');
     case 1:
-      return quote.replace(/\s+/g, () => pick(SPACES));
+      // JavaScript counts the byte order mark as white space; here it is an invisible character.
+      return quote.replace(/[^\S\uFEFF]+/g, () => pick(SPACES));
     case 2:
       return quote.replace(/["“”„«»‟＂]/g, () => pick(DOUBLE)).replace(/['‘’‚‹›ʼ]/g, () => pick(SINGLE));
     case 3:
@@ -169,6 +170,11 @@ describe('the check of quotes', () => {
     ['nothing', 'the rock', ''],
     ['only white space', 'the rock', '  \n '],
     ['only invisible characters', 'the\u200Brock', '\u200B\u200D'],
+    ['only characters nobody sees', 'the \u2060 rock \u3164 and \u2800 pool \u0001', '\u2060'],
+    ['only a blank that Unicode calls a letter', 'the rock \u3164 pool', '\u3164'],
+    ['only a blank that Unicode calls a symbol', 'the rock \u2800 pool', '\u2800'],
+    ['only a control character', 'the rock \u0001 pool', '\u0001'],
+    ['another flag of the same base', 'from 🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F} here', '🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F} here'],
     ['only punctuation', 'the rock: here — there', '— …'],
     ['only quotation marks', 'say «so» now', '""'],
   ])('%s', (_name, source, quote) => {
@@ -179,6 +185,8 @@ describe('the check of quotes', () => {
     ['line breaks and no-break spaces', 'the rock\n\npool\u00A0here', 'the rock pool here', 'the rock\n\npool\u00A0here'],
     ['outer white space of the quote', 'the rock pool', '  rock \n', 'rock'],
     ['zero width non-joiner', 'آن را می\u200Cخواهم.', 'میخواهم', 'می\u200Cخواهم'],
+    ['the invisible characters Telegram channels hide links in', 'the rock\u2060\u2063 pool', 'the rock pool', 'the rock\u2060\u2063 pool'],
+    ['ornamental quotation marks', 'she said ❝the tide❞ twice', 'said "the tide"', 'said ❝the tide❞'],
     ['quotation marks', 'she said «the tide» twice', 'said "the tide"', 'said «the tide»'],
     ['apostrophes', 'we don’t know', "don't", 'don’t'],
     ['composed and decomposed', 'a café there', 'café', 'café'],

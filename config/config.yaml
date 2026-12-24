@@ -104,6 +104,7 @@ llm:
   writerModel: minimax/minimax-m4
   temperature: 0.2
   maxConcurrency: 4
+  # A request that may write a long answer gets longer: up to 16 minutes for 32,000 tokens
   requestTimeoutMs: 180000
   # auto  = skip the cheap filter when the surviving corpus is small
   # always / never force the stage on or off

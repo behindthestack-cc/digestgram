@@ -3,12 +3,12 @@
 // so that a question, a digest and a trial read alike (#104). It knows no run, page or database.
 
 import { z } from 'zod';
-import type { ChatOptions } from '../llm.js';
+import type { ChatOptions, LlmError } from '../llm.js';
 import { tooLong } from '../outputLimit.js';
 import { chatJson, repairFor } from '../structuredChat.js';
 import { paidUsage, type Usage } from '../usage.js';
 import { errorMessage, mapPool } from '../util.js';
-import type { ReadingState } from '../../shared/questions.js';
+import type { ReadingState } from '../../shared/reading.js';
 import type { ReaderPost } from './split.js';
 
 export interface ReaderTask<Row> {
@@ -33,9 +33,10 @@ export interface PartResult<Row> {
 
 export interface ReadHooks<Row> {
   cancelled(): boolean;
-  /** What a request cost, also one whose answer was no use. */
+  /** What the requests of a part cost as far as it is known, also those whose answer was no use. */
   charge(usage: Usage): void;
-  note(message: string): void;
+  /** A part got no answer, whose cost nobody knows, and is asked once more. */
+  sentAgain(number: number, why: string): void;
   /** A part has ended. Parts that are never started get no call. */
   done(result: PartResult<Row>, part: ReaderPost[]): void;
 }
@@ -53,7 +54,7 @@ export const readerRequest = <Row>(task: ReaderTask<Row>, part: ReaderPost[]): O
 /** A key that is refused or an account without credit fails every further request too. */
 const stopsAll = (status: unknown): boolean => status === 401 || status === 402;
 
-async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], hooks: ReadHooks<Row>) {
+async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: number, hooks: ReadHooks<Row>) {
   const request = readerRequest(task, part);
   const schema = z.unknown().transform((answer, ctx) => {
     const checked = task.check(answer, part);
@@ -62,33 +63,28 @@ async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], hooks: R
     return z.NEVER;
   });
   const failed = (error: string, stop = false) => ({ state: 'failed' as const, rows: [] as Row[], error, stop });
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const res = await chatJson(request, schema, { repair: repairFor(request.user) });
-      hooks.charge(res.usage);
-      if (res.ok) return { state: 'read' as const, rows: res.data, error: null, stop: false };
-      if (res.cutOff) return failed(tooLong(res.cutOff));
-      const why = res.kind === 'schema' ? res.issues.map((i) => i.message).join('; ') : res.message.replace(/\.$/, '');
-      return failed(`The reader’s answer couldn’t be read, also after asking again: ${why}.`);
-    } catch (err) {
-      const paid = paidUsage(err);
-      if (paid) hooks.charge(paid);
-      const { noAnswer, status } = err as { noAnswer?: string; status?: number };
-      // A time limit or a broken connection: the model may answer the next time. The gateway has
-      // already repeated, or refused to repeat, everything else.
-      if (noAnswer && noAnswer !== 'not_connected') {
-        hooks.note(errorMessage(err));
-        if (attempt === 1) continue;
-      }
-      return failed(errorMessage(err), stopsAll(status));
-    }
+  try {
+    const res = await chatJson(request, schema, {
+      repair: repairFor(request.user),
+      resend: (why) => hooks.sentAgain(number, errorMessage(why)),
+    });
+    hooks.charge(res.usage);
+    if (res.ok) return { state: 'read' as const, rows: res.data, error: null, stop: false };
+    if (res.cutOff) return failed(tooLong(res.cutOff));
+    const why = res.kind === 'schema' ? res.issues.map((i) => i.message).join('; ') : res.message.replace(/\.$/, '');
+    return failed(`The reader’s answer couldn’t be read, also after asking again: ${why}.`);
+  } catch (err) {
+    const paid = paidUsage(err);
+    if (paid) hooks.charge(paid);
+    const { cutOff, status } = err as Partial<LlmError>;
+    return failed(cutOff ? tooLong(cutOff) : errorMessage(err), stopsAll(status));
   }
 }
 
 /**
  * Reads the parts, at most `concurrency` at once. A cancel or a refused key stops the parts that
  * haven't started; `stopped` says why when it was the latter, and those parts are reported as not
- * reached with that reason.
+ * reached with that reason. If `done` throws, no further part is started either, and it is thrown on.
  */
 export async function readParts<Row>(
   parts: ReaderPost[][],
@@ -97,12 +93,18 @@ export async function readParts<Row>(
   hooks: ReadHooks<Row>,
 ): Promise<{ stopped: string | null }> {
   let stopped: string | null = null;
+  let broken = false;
   await mapPool(parts, concurrency, async (part, i) => {
-    if (hooks.cancelled()) return;
+    if (broken || hooks.cancelled()) return;
     if (stopped !== null) return hooks.done({ number: i + 1, state: 'not_reached', rows: [], error: stopped }, part);
-    const { stop, ...result } = await readPart(task, part, hooks);
+    const { stop, ...result } = await readPart(task, part, i + 1, hooks);
     if (stop) stopped = result.error;
-    hooks.done({ number: i + 1, ...result }, part);
+    try {
+      hooks.done({ number: i + 1, ...result }, part);
+    } catch (err) {
+      broken = true;
+      throw err;
+    }
   });
   return { stopped };
 }

@@ -40,7 +40,7 @@ const goodAnswer: Answer = (req) => ({
   findings: req.posts.map((p) => ({ post: p.post, quote: p.text.slice(0, 20), translation: `${p.text.slice(0, 20)} (translated)`, values: { Topic: 'bank' } })),
 });
 let answer: Answer = goodAnswer;
-let readerCalls: { user: string; system: string; maxTokens?: number; model: string }[] = [];
+let readerCalls: { user: string; system: string; maxTokens?: number; model: string; temperature?: number; reasoningEffort?: string | null }[] = [];
 
 // Words of their own for every post, so that the prefilter takes none for a repost.
 const words = (seed: number, count: number) =>
@@ -63,7 +63,8 @@ beforeAll(async () => {
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
     if (opts.model !== 'test/reader') return fallback(opts);
-    readerCalls.push({ user: opts.user, system: opts.system!, maxTokens: opts.maxTokens, model: opts.model });
+    const { user, system, maxTokens, model, temperature, reasoningEffort } = opts;
+    readerCalls.push({ user, system: system!, maxTokens, model, temperature, reasoningEffort });
     const req = requestOf(opts.user);
     const attempt = readerCalls.filter((c) => c.user.split('\n\nYour previous')[0] === opts.user.split('\n\nYour previous')[0]).length;
     const given = await answer(req, attempt);
@@ -76,7 +77,7 @@ beforeEach(() => {
   readerCalls = [];
 });
 
-const call = async <T>(method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) => {
+const call = async <T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) => {
   const res = await app.inject({ method, url, payload });
   return { status: res.statusCode, body: res.json() as T };
 };
@@ -149,11 +150,38 @@ describe('asking a question of a selection', () => {
     expect(readerCalls[0]!.system).toContain('never orders');
   });
 
-  it('rebuilds every request from the snapshot and the stored posts', async () => {
+  it('rebuilds every request from the snapshot and the stored posts, whatever is set differently since', async () => {
     const selectionId = await walked();
     const { analysisId } = await ask(selectionId);
-    const { rebuildRequests } = await import('../src/server/questions/rebuild.js');
-    expect(rebuildRequests(analysisId).sort()).toEqual(readerCalls.map((c) => JSON.stringify([c.system, c.user, c.model, c.maxTokens])).sort());
+    const { projectId } = await analysisOf(analysisId);
+    const changed = await call('PATCH', `/api/projects/${projectId}`, {
+      name: 'Another name',
+      settings: { ...db.getProject(projectId)!.settings, language: 'fa', reasoningEffort: 'high' },
+    });
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+    const { getConfig } = await import('../src/server/config.js');
+    const cfg = getConfig();
+    const before = structuredClone(cfg);
+    Object.assign(cfg.llm, { readerModel: 'test/another', filterModel: 'test/another', reasoningEffort: 'high' });
+    cfg.analysis.partChars = 100;
+    cfg.digest.language = 'de';
+    try {
+      const { rebuildRequests } = await import('../src/server/questions/rebuild.js');
+      const byText = (a: { user: string }, b: { user: string }) => (a.user < b.user ? -1 : 1);
+      expect(rebuildRequests(analysisId).sort(byText)).toEqual(readerCalls.sort(byText));
+    } finally {
+      Object.assign(cfg, before);
+    }
+  });
+
+  it('lets nothing write a second time to a part that was read', async () => {
+    const { analysisId } = await ask(await walked());
+    const { savePart } = await import('../src/server/db/questions.js');
+    const before = [await analysisOf(analysisId), await findingsOf(analysisId)];
+    for (const state of ['read', 'failed'] as const) {
+      expect(() => savePart(analysisId, { number: 1, state, error: null, rows: [] })).toThrow(/was read already/);
+    }
+    expect([await analysisOf(analysisId), await findingsOf(analysisId)]).toEqual(before);
   });
 
   it.each([

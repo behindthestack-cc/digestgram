@@ -421,22 +421,24 @@ npx tsx scripts/writer-ab.ts --db <copy.sqlite> [--run <id>] [--models a,b] [--o
 ```
 config/config.yaml        all tunables
 src/server/
-  api.ts                  the HTTP API's front (Fastify); the routes are in api/, one file per part (projects, runs, collections, selections, compare, deletion, digests, planner, setup)
+  api.ts                  the HTTP API's front (Fastify); the routes are in api/, one file per part (projects, runs, collections, selections, compare, deletion, digests, questions, planner, setup)
   db.ts                   the database module's front; the queries are in db/, one file per part
   config.ts, secrets.ts   YAML + env, secret resolution
   sqlite.ts               the SQLite connection: getDb and the read-only one for the scripts
   upgrade.ts              opening the database: version check, backup, conversion, the refusals and their messages
-  conversions.ts          the conversions, one for each database version, each with its own check; conversionTo2.ts and converted*.ts are the parts of them
+  conversions.ts          the conversions, one for each database version, each with its own check; conversionTo2.ts, conversionTo3.ts and converted*.ts are the parts of them
   projects.ts             the project: the one schema for create and patch, reads and deletion (ADR 0001)
   selections/             making a selection from another one: the preview, the cost estimate, reused answers, the prefilter replayed over a collection, the job
   analyses/               writing a digest from a selection, as a job
+  readers/                going through every post of a selection in parts, whatever for: the split, the limits, the requests side by side, finding a quote in its post
+  questions/              asking a question of a selection: what the readers are told, checking their answer into findings, the job, the requests rebuilt from the snapshot
   version.ts              appVersion(): package.json's version; startupLine(host, port)
-  snapshot.ts             the snapshot of a collection and of a selection: what shaped it, each value recorded, reconstructed or unknown
+  snapshot.ts             the snapshot of a collection, a selection and a question: what shaped it, each value recorded, reconstructed or unknown
   telegram.ts             MTProto: auth, search, join, similar channels, posts
   llm.ts                  OpenRouter chat + decisions clients
   structuredChat.ts       parseJsonReply and chatJson: JSON chat calls with repair rounds
   usage.ts                what a model call cost, and the cost an error carries when its attempts were paid for
-  outputLimit.ts, writerLimit.ts   the room a model's answer gets
+  outputLimit.ts, writerLimit.ts   the room a model's answer gets, and the time for it
   planner.ts              the lookup and the seed suggestions
   interview.ts            the interview: runInterviewRound, the summary and answer validation
   sample.ts               the sample paragraph

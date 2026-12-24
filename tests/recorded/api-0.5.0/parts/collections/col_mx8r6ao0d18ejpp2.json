@@ -12,7 +12,7 @@
         "posts": 29,
         "channelCount": 3,
         "window": {"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1795770000}},
-        "selections": [{"id":"sel_mx8r6ao04vpxse09","name":null,"status":"incomplete","brokeOff":false,"createdAt":"2026-12-04T09:00:00.000Z","runId":"run_mx8r6ao0horunsfu","stages":{"read":29,"droppedByPrefilter":9,"withoutAnswer":10,"droppedByJev":4,"kept":6},"costUsd":0.0004,"digests":[{"id":"dig_mx8r6ns8dihglbc3","title":"Low tide, full pools","createdAt":"2026-12-04T09:00:17.000Z","posts":5,"costUsd":0.0006000000000000001,"runCostUsd":0.001}]}],
+        "selections": [{"id":"sel_mx8r6ao04vpxse09","name":null,"status":"incomplete","brokeOff":false,"createdAt":"2026-12-04T09:00:00.000Z","runId":"run_mx8r6ao0horunsfu","stages":{"read":29,"droppedByPrefilter":9,"withoutAnswer":10,"droppedByJev":4,"kept":6},"costUsd":0.0004,"digests":[{"id":"dig_mx8r6ns8dihglbc3","title":"Low tide, full pools","createdAt":"2026-12-04T09:00:17.000Z","posts":5,"costUsd":0.0006000000000000001,"runCostUsd":0.001}]},{"id":"sel_mxk6p400dpe53n2c","name":"Asked again","status":"finished","brokeOff":false,"createdAt":"2026-12-12T09:00:00.000Z","runId":"run_mxk6p400svjy5hut","stages":{"read":29,"droppedByPrefilter":9,"withoutAnswer":2,"droppedByJev":5,"kept":13},"costUsd":0.0004,"digests":[]}],
         "projectId": "prj_mx5u5fk011fm9ynu",
         "projectName": "Rock pools",
         "snapshot": {"version":2,"walkTopic":{"topicStatement":{"origin":"recorded","recorded":"Life in rock pools at low tide"},"coverage":{"origin":"recorded","recorded":["Tides","Shore animals"]},"filterRules":{"origin":"recorded","recorded":["Drop posts that sell something"]}},"seeds":{"origin":"recorded","recorded":[{"tgId":"-1008000001","username":"pool_watch","title":"pool watch","participants":411}]},"window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1795770000}},"walk":{"depth":{"origin":"recorded","recorded":2},"postsPerChannel":{"origin":"recorded","recorded":100},"maxSimilarPerChannel":{"origin":"recorded","recorded":10},"maxChannelsTotal":{"origin":"recorded","recorded":40}},"joinCap":{"origin":"recorded","recorded":40},"gate":{"expandMinKeptPosts":{"origin":"recorded","recorded":2},"expandMinChannelScore":{"origin":"recorded","recorded":0.35},"gateSamplePosts":{"origin":"recorded","recorded":30}},"walkThresholds":{"relevanceThreshold":{"origin":"recorded","recorded":0.55},"minSignal":{"origin":"recorded","recorded":0.35}}},
@@ -55,13 +55,13 @@
         "kind": "collection",
         "id": "col_mx8r6ao0d18ejpp2",
         "name": null,
-        "selections": [{"id":"sel_mx8r6ao04vpxse09","name":null,"runId":"run_mx8r6ao0horunsfu","createdAt":"2026-12-04T09:00:00.000Z"}],
+        "selections": [{"id":"sel_mx8r6ao04vpxse09","name":null,"runId":"run_mx8r6ao0horunsfu","createdAt":"2026-12-04T09:00:00.000Z"},{"id":"sel_mxk6p400dpe53n2c","name":"Asked again","runId":"run_mxk6p400svjy5hut","createdAt":"2026-12-12T09:00:00.000Z"}],
         "digests": [{"id":"dig_mx8r6ns8dihglbc3","title":"Low tide, full pools"}],
         "otherSelections": 0,
         "posts": 29,
-        "runs": [{"id":"run_mx8r6ao0horunsfu","kind":"walk","createdAt":"2026-12-04T09:00:00.000Z"}]
+        "runs": [{"id":"run_mx8r6ao0horunsfu","kind":"walk","createdAt":"2026-12-04T09:00:00.000Z"},{"id":"run_mxk6p400svjy5hut","kind":"selection","createdAt":"2026-12-12T09:00:00.000Z"},{"id":"run_mxk8u9s0z91iba2j","kind":"digest","createdAt":"2026-12-12T10:00:00.000Z"}]
       },
-      "token": "fc7c01f89dc52f457a98314e43783391062c3472ae275dc8c70e02a9bb30ccab",
+      "token": "649610981096c6f8300a37008c9980acc1db882e4ca7d0b168940e82a22b9b5c",
       "inUse": null
     }
   }

@@ -20,6 +20,13 @@ export function moreRoom(limit: number | null): number {
   return Math.max(limit, Math.min(limit * 2, MOST_OUTPUT_TOKENS));
 }
 
+/**
+ * The time in ms, in whole minutes, that a request with this room may need. In a real run a writer
+ * took about four minutes for 16,000 tokens; this is twice that. With less time an answer would be
+ * given up at an unknown cost before it reaches its output limit.
+ */
+export const timeToFill = (maxTokens: number): number => Math.ceil((maxTokens * 30) / 60_000) * 60_000;
+
 const tokens = (n: number): string => n.toLocaleString('en-US');
 
 const longerThan = ({ maxTokens }: CutOff): string =>

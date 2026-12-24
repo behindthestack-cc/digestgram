@@ -67,11 +67,11 @@
         "name": "Lower thresholds",
         "selections": [{"id":"sel_mxegxpc0bseh3rjm","name":"Lower thresholds","runId":"run_mxegxpc0nmywctmm","createdAt":"2026-12-08T09:00:00.000Z"}],
         "digests": [{"id":"dig_mxfwdomoounp7x0w","title":"Low tide, full pools"}],
-        "otherSelections": 4,
+        "otherSelections": 5,
         "posts": 0,
         "runs": [{"id":"run_mxegxpc0nmywctmm","kind":"selection","createdAt":"2026-12-08T09:00:00.000Z"},{"id":"run_mxfwdk00c5lbdxsh","kind":"digest","createdAt":"2026-12-09T09:00:00.000Z"}]
       },
-      "token": "839de6bcb6d84b8a649b4747118f416c30a444f7fd35cbddb732df96ba5454d9",
+      "token": "c96c472a6df54bca2cdd38003a86e4c09f2de9eeb45f121c10d3c5da2f1beb3d",
       "inUse": null
     }
   }

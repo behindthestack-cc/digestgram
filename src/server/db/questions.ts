@@ -1,7 +1,7 @@
 // Questions asked of a selection: their analyses, parts and findings.
 
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
-import { inTransaction } from './parts.js';
+import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
 import { parseQuestionSnapshot } from '../snapshot.js';
 import type { PartResult } from '../readers/read.js';
@@ -24,8 +24,8 @@ export function createQuestionRun(job: {
   const analysisId = newId('ana');
   const ts = nowIso();
   inTransaction(() => {
+    mustStillExist('selection', job.selectionId);
     const d = getDb();
-    if (!d.prepare('SELECT 1 FROM selections WHERE id = ?').get(job.selectionId)) throw new Error('Selection not found.');
     d.prepare("INSERT INTO analyses (id, selection_id, kind, status, created_at, snapshot) VALUES (?, ?, 'question', 'unfinished', ?, ?)").run(
       analysisId,
       job.selectionId,
@@ -42,11 +42,14 @@ export function createQuestionRun(job: {
   return { runId, analysisId };
 }
 
-/** What a part did, with its findings, in one go. */
+/** What a part did, with its findings, in one go. A part that was read can't change any more, and so neither can a finished analysis. */
 export function savePart(analysisId: Id, { number, state, error, rows }: PartResult<FindingRow>): void {
   inTransaction(() => {
     const d = getDb();
-    d.prepare('UPDATE analysis_parts SET state = ?, error = ? WHERE analysis_id = ? AND number = ?').run(state, error, analysisId, number);
+    const { changes } = d
+      .prepare("UPDATE analysis_parts SET state = ?, error = ? WHERE analysis_id = ? AND number = ? AND state <> 'read'")
+      .run(state, error, analysisId, number);
+    if (changes !== 1) throw new Error(`Part ${number} of the analysis ${analysisId} was read already or doesn't exist.`);
     const insert = d.prepare(
       `INSERT INTO findings (analysis_id, part, position, post_id, quote, quote_start, quote_end, translation, verified, unverified_reason, values_json)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

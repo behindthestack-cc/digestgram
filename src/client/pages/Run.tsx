@@ -131,7 +131,12 @@ export function RunPage({ id }: { id: string }) {
   }
 
   if (run.kind === 'question') {
-    return <QuestionRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />;
+    return (
+      <>
+        {error ? <Callout tone="bad">{error}</Callout> : null}
+        <QuestionRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
+      </>
+    );
   }
 
   if (run.kind === 'digest') {

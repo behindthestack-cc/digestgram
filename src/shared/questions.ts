@@ -1,5 +1,6 @@
 // A question asked of a selection, its columns and its findings: what the server and the pages share.
 
+import type { PartView } from './reading.js';
 import type { Id } from './types.js';
 
 export const MAX_QUESTION_LENGTH = 2000;
@@ -31,9 +32,6 @@ export interface FieldValue {
 /** Why a finding is unverified: its quote isn't in its post, or its post wasn't in the reader's part. */
 export type UnverifiedReason = 'not_in_post' | 'not_in_part';
 
-/** What happened to one part of a selection. */
-export type ReadingState = 'read' | 'failed' | 'not_reached';
-
 export type AnalysisState = 'running' | 'finished' | 'incomplete';
 
 /** A question of a selection as a list shows it. */
@@ -51,13 +49,6 @@ export interface QuestionSummary {
   findings: number;
   unverified: number;
   postsWithFindings: number;
-}
-
-export interface PartView {
-  number: number;
-  posts: number;
-  state: ReadingState;
-  error: string | null;
 }
 
 export interface AnalysisView extends QuestionSummary {

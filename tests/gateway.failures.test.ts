@@ -148,6 +148,56 @@ describe('a request without an answer', () => {
     );
   });
 
+  describe('gets the time that its room for an answer takes', () => {
+    /** The time limits, in minutes, of the requests that `call` sends to a server that never answers. */
+    const limitsOf = async (call: () => Promise<unknown>) => {
+      vi.useFakeTimers();
+      try {
+        const limits: number[] = [];
+        vi.stubGlobal('fetch', (_url: string, { signal }: RequestInit) => {
+          const sent = Date.now();
+          return new Promise((_, reject) => {
+            signal!.addEventListener('abort', () => {
+              limits.push((Date.now() - sent) / 60_000);
+              reject(signal!.reason);
+            });
+          });
+        });
+        const err = failure(call());
+        await vi.advanceTimersByTimeAsync(60 * 60_000);
+        return { limits, err: await err };
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+
+    it.each([
+      [undefined, 3],
+      [4_000, 3],
+      [16_000, 8],
+      [32_000, 16],
+    ])('with %s tokens: %s minutes', async (maxTokens, minutes) => {
+      const { limits } = await limitsOf(() => chat({ model: 'm', user: 'hi', maxTokens }));
+      expect(limits).toEqual([minutes]);
+    });
+
+    it('and says from which value on the setting gives it more', async () => {
+      const { err } = await limitsOf(() => chat({ model: 'm', user: 'hi', maxTokens: 16_000 }));
+      expect(err.message).toBe(
+        'OpenRouter gave no answer within 8 minutes, the time limit of this request; what it cost isn’t known; ' +
+          'to give it more time, raise llm.requestTimeoutMs in config.yaml above 480000 and restart Digestgram',
+      );
+    });
+
+    it('but never less than the user has set, nor another time than its caller has', async () => {
+      getConfig().llm.requestTimeoutMs = 20 * 60_000;
+      const { limits, err } = await limitsOf(() => chat({ model: 'm', user: 'hi', maxTokens: 16_000 }));
+      expect(limits).toEqual([20]);
+      expect(err.message).toMatch(/raise llm\.requestTimeoutMs in config\.yaml and restart/);
+      expect((await limitsOf(() => chat({ model: 'm', user: 'hi', maxTokens: 16_000, timeoutMs: 60_000 }))).limits).toEqual([1]);
+    });
+  });
+
   it('names no setting for a limit that is fixed in the code', async () => {
     await server(() => {});
     const err = await failure(chat({ model: 'm', user: 'hi', timeoutMs: 300 }));

@@ -67,11 +67,11 @@
         "name": "Everything about the pools",
         "selections": [{"id":"sel_mx7bqg00gd984309","name":"Everything about the pools","runId":"run_mx7bqg00431bhe7k","createdAt":"2026-12-03T09:00:00.000Z"}],
         "digests": [{"id":"dig_mx7bqw7c25wezjke","title":"Low tide, full pools"}],
-        "otherSelections": 4,
+        "otherSelections": 5,
         "posts": 0,
         "runs": [{"id":"run_mx7bqg00431bhe7k","kind":"walk","createdAt":"2026-12-03T09:00:00.000Z"}]
       },
-      "token": "94b97c620b90e36d623280287ebb9f547ca113e9f435f4c5a7473793aaebd273",
+      "token": "c0bddc34dde40df75f5ecd85b6be15324bea9ad7dc12061195134791408bbbae",
       "inUse": null
     }
   }

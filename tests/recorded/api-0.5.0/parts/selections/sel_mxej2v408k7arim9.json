@@ -67,11 +67,11 @@
         "name": "Mussels and limpets, Other coverage and 1 more",
         "selections": [{"id":"sel_mxej2v408k7arim9","name":"Mussels and limpets, Other coverage and 1 more","runId":"run_mxej2v40c94j5vyh","createdAt":"2026-12-08T10:00:00.000Z"}],
         "digests": [],
-        "otherSelections": 4,
+        "otherSelections": 5,
         "posts": 0,
         "runs": [{"id":"run_mxej2v40c94j5vyh","kind":"selection","createdAt":"2026-12-08T10:00:00.000Z"},{"id":"run_mxfyips0kl4p0cvi","kind":"digest","createdAt":"2026-12-09T10:00:00.000Z"}]
       },
-      "token": "76b8ca50cfa03fbbb5ae3193c806901b9473d9ab3a9db89718b0c21695eaea1d",
+      "token": "51802f5eb15af8da19481002e9dfc950a64a77241f7e53f1c267aa1db3db4f94",
       "inUse": null
     }
   }

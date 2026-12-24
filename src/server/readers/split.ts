@@ -2,6 +2,7 @@
 // posts and the limits alone, so that reading again, or estimating, gives the same parts (#104).
 
 import { formatUtc } from '../util.js';
+import type { PostRecord } from '../../shared/types.js';
 
 /** A post as a reader gets it. `postId` is stored; `number` in a request is the post's place in its part. */
 export interface ReaderPost {
@@ -15,6 +16,17 @@ export interface ReaderPost {
   /** The stored text, never cut. */
   text: string;
 }
+
+/** Stored posts as the readers get them. */
+export const readerPosts = (posts: PostRecord[]): ReaderPost[] =>
+  posts.map((p) => ({
+    postId: p.id!,
+    channelTgId: p.channelTgId,
+    msgId: p.msgId,
+    channel: p.channelTitle ?? p.channelTgId,
+    date: p.date,
+    text: p.text,
+  }));
 
 export interface PartLimits {
   /** Characters of the posts of one part, counted as they are sent. */

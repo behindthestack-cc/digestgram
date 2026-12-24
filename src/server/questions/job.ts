@@ -8,16 +8,17 @@ import { inTransaction } from '../db/parts.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { readParts } from '../readers/read.js';
-import type { ReaderPost } from '../readers/split.js';
+import { PART_POSTS } from '../readers/limits.js';
+import { readerPosts, type ReaderPost } from '../readers/split.js';
 import { openRouterKey } from '../secrets.js';
 import { recorded, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { LANGUAGES, type LanguageCode } from '../../shared/languages.js';
 import { countWords } from '../../shared/words.js';
 import type { Id, RunStats } from '../../shared/types.js';
-import { DEFAULT_INSTRUCTIONS, PART_POSTS, READER_TEMPERATURE, READER_WORDING } from './prompt.js';
+import { DEFAULT_INSTRUCTIONS, READER_TEMPERATURE, READER_WORDING } from './prompt.js';
 import type { QuestionRequest } from './request.js';
-import { questionParts, questionTask, readerPosts } from './task.js';
+import { questionParts, questionTask } from './task.js';
 
 export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string };
 
@@ -45,6 +46,7 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest): Sta
 
   // Everything that shapes the requests is read here, once: project and config can change meanwhile.
   const cfg = getConfig();
+  const reader = cfg.llm.readerModel || cfg.llm.filterModel;
   const language = request.language ?? (project.settings.language || cfg.digest.language);
   const snapshot: QuestionSnapshot = {
     version: 3,
@@ -55,7 +57,7 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest): Sta
     language: recorded(languageName(language)),
     reasoningEffort: recorded(effectiveEffort(project.settings.reasoningEffort)),
     temperature: recorded(READER_TEMPERATURE),
-    models: { reader: recorded(cfg.llm.readerModel || cfg.llm.filterModel) },
+    models: { reader: recorded(reader) },
     limits: { partChars: recorded(cfg.analysis.partChars), partPosts: recorded(PART_POSTS) },
     wording: recorded(READER_WORDING),
   };
@@ -63,7 +65,7 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest): Sta
 
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
-  stats.models = { planner: '', filter: '', writer: '', jev: '', reader: cfg.llm.readerModel || cfg.llm.filterModel };
+  stats.models = { planner: '', filter: '', writer: '', jev: '', reader };
   stats.funnel.postsAfterJev = posts.length;
   stats.reading = { posts: posts.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
   const { runId, analysisId } = createQuestionRun({
@@ -87,7 +89,7 @@ async function read(ledger: RunLedger, analysisId: Id, snapshot: QuestionSnapsho
   const { stopped } = await readParts(parts, task, Math.max(1, getConfig().llm.maxConcurrency), {
     cancelled: () => ledger.cancelRequested(),
     charge: (usage) => ledger.chargeChat(1, usage),
-    note: (message) => ledger.event('llm', 'warn', message),
+    sentAgain: (number, why) => ledger.event('llm', 'warn', `Part ${number} of ${parts.length} is asked once more: ${why}`),
     done(result, part) {
       // The part, its findings and its cost are stored together, so a stopped server loses at most what was on its way.
       inTransaction(() => {

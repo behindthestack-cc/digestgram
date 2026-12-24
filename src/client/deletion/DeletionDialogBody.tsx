@@ -7,13 +7,13 @@ import { countWords } from '../../shared/words';
 import { InUse } from './InUse';
 import type { Deletion } from '../../shared/deletion';
 
-function Items({ items }: { items: { key: string; name: string; made?: string }[] }) {
+function Items({ items }: { items: { key: string; name: string; note?: string }[] }) {
   return (
     <ul className="mt-1 list-disc space-y-0.5 pl-5">
       {items.map((i) => (
         <li key={i.key} className="break-words">
           <bdi>{i.name}</bdi>
-          {i.made ? ` (${i.made})` : null}
+          {i.note ? ` (${i.note})` : null}
         </li>
       ))}
     </ul>
@@ -22,7 +22,7 @@ function Items({ items }: { items: { key: string; name: string; made?: string }[
 
 export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: Deletion }) {
   if (inUse) return <InUse job={inUse} />;
-  const selections = list.selections.map((s) => ({ key: s.id, name: selectionName(s), made: formatDateTime(s.createdAt) }));
+  const selections = list.selections.map((s) => ({ key: s.id, name: selectionName(s), note: formatDateTime(s.createdAt) }));
   const runs = list.runs.length;
   return (
     <div className="space-y-3">
@@ -70,7 +70,7 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
       {list.analyses?.length ? (
         <div>
           <p>These questions are deleted too, with their findings:</p>
-          <Items items={list.analyses.map((a) => ({ key: a.id, name: `${a.question} (${countWords(a.findings, 'finding')})` }))} />
+          <Items items={list.analyses.map((a) => ({ key: a.id, name: a.question, note: countWords(a.findings, 'finding') }))} />
         </div>
       ) : null}
       {list.kind === 'project' ? (

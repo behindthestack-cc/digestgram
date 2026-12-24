@@ -73,7 +73,7 @@ export function AnalysisBody({
       <div className="space-y-2">
         <p className="text-[14px] text-ink">{countSentence(a)}</p>
         <p className="text-[12.5px] break-words text-muted">
-          Read by <span className="font-mono [overflow-wrap:anywhere]">{a.reader}</span> · translations in {a.language}
+          Read by the model <span className="font-mono [overflow-wrap:anywhere]">{a.reader}</span> · translations in {a.language}
           {run ? ` · cost ${formatUsd(run.stats.cost.totalUsd)}` : ''}
           {a.runId ? (
             <>
@@ -102,17 +102,19 @@ export function AnalysisBody({
 
 function countSentence(a: AnalysisView): string {
   const read = a.postsRead === a.posts;
-  const all = a.posts === 1 ? 'The 1 post was read.' : `All ${formatNumber(a.posts)} posts were read.`;
+  const all = a.posts === 1 ? 'The 1 post the selection kept was read.' : `All ${formatNumber(a.posts)} posts the selection kept were read.`;
   const found =
     a.findings === 0
       ? a.status === 'running'
         ? 'Nothing found yet.'
         : read
-          ? 'They say nothing about this question.'
+          ? 'Nothing about this question was found in them.'
           : a.postsRead > 0
-            ? 'The posts that were read say nothing about this question.'
+            ? `Nothing about this question was found in the ${countWords(a.postsRead, 'post')} that ${a.postsRead === 1 ? 'was' : 'were'} read.`
             : ''
-      : `${formatNumber(a.postsWithFindings)} of ${read ? 'them' : `the ${formatNumber(a.postsRead)} posts read`} gave findings (${countWords(a.findings, 'finding')}).`;
+      : a.postsWithFindings === 0
+        ? `${countWords(a.findings, 'finding')}, but none from a post the reader was given.`
+        : `${formatNumber(a.postsWithFindings)} of ${read ? 'them' : `the ${formatNumber(a.postsRead)} posts read`} gave findings (${countWords(a.findings, 'finding')}).`;
   return read ? `${all} ${found}` : found;
 }
 

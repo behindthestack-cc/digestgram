@@ -1,0 +1,78 @@
+{
+  "GET /api/selections/sel_mxk6p400dpe53n2c": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "selection": {
+        "id": "sel_mxk6p400dpe53n2c",
+        "name": "Asked again",
+        "status": "finished",
+        "brokeOff": false,
+        "createdAt": "2026-12-12T09:00:00.000Z",
+        "runId": "run_mxk6p400svjy5hut",
+        "stages": {"read":29,"droppedByPrefilter":9,"withoutAnswer":2,"droppedByJev":5,"kept":13},
+        "costUsd": 0.0004,
+        "digests": [],
+        "projectId": "prj_mx5u5fk011fm9ynu",
+        "projectName": "Rock pools",
+        "collection": {"id":"col_mx8r6ao0d18ejpp2","name":null,"status":"finished","createdAt":"2026-12-04T09:00:00.000Z","window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1795770000}}},
+        "snapshot": {"version":2,"criteria":{"topicStatement":{"origin":"recorded","recorded":"Life in rock pools at low tide"},"coverage":{"origin":"recorded","recorded":["Tides","Shore animals"]},"filterRules":{"origin":"recorded","recorded":["Drop posts that sell something"]}},"thresholds":{"relevanceThreshold":{"origin":"recorded","recorded":0.55},"minSignal":{"origin":"recorded","recorded":0.35}},"prefilter":{"minTextLength":{"origin":"recorded","recorded":40},"minViews":{"origin":"recorded","recorded":0},"dropForwards":{"origin":"recorded","recorded":false},"dropLinkOnly":{"origin":"recorded","recorded":true},"dropAdPatterns":{"origin":"recorded","recorded":true},"adPatterns":{"origin":"recorded","recorded":["(?i)\\b(розыгрыш|giveaway|конкурс|разыгрываем)\\b","(?i)\\b(скидка|промокод|promo ?code)\\b","(?i)\\b(подпишись|подпишитесь|subscribe)\\b.{0,40}\\b(канал|channel)\\b","(?i)\\b(реклама|advert|спонсор|sponsored)\\b","(?i)\\b(заработок|инвестиц|крипт|airdrop)\\b.{0,30}\\b(доход|прибыль|profit)\\b"]},"nearDuplicateThreshold":{"origin":"recorded","recorded":0.78},"languages":{"origin":"recorded","recorded":[]},"linkOnlyMinLetters":{"origin":"recorded","recorded":12},"scriptMinLetters":{"origin":"recorded","recorded":8},"scriptMinShare":{"origin":"recorded","recorded":0.6},"simhashBits":{"origin":"recorded","recorded":64},"shingles":{"origin":"recorded","recorded":[{"minWords":6,"size":3},{"minWords":3,"size":2}]},"languageScripts":{"origin":"recorded","recorded":{"ru":"cyrillic","uk":"cyrillic","be":"cyrillic","bg":"cyrillic","sr":"cyrillic","en":"latin","de":"latin","fr":"latin","es":"latin","it":"latin","pt":"latin","pl":"latin","nl":"latin","tr":"latin"}}},"jev":{"enabled":{"origin":"recorded","recorded":true},"model":{"origin":"recorded","recorded":"invented/jev"},"maxCharsPerPost":{"origin":"recorded","recorded":900},"maxPostsPerRequest":{"origin":"recorded","recorded":8},"maxCharsPerRequest":{"origin":"recorded","recorded":18000},"askKind":{"origin":"recorded","recorded":true}},"wording":{"origin":"recorded","recorded":1},"dropKinds":{"origin":"recorded","recorded":["promotion","off_topic"]},"startedFrom":{"origin":"recorded","recorded":"sel_mx8r6ao04vpxse09"}},
+        "madeFromDeleted": false,
+        "changed": []
+      }
+    }
+  },
+  "GET /api/selections/sel_mxk6p400dpe53n2c/posts?stage=all&limit=1000000": {
+    "status": 400,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "Unknown stage. Use one of: dropped_prefilter, no_answer, dropped_jev, kept."
+    }
+  },
+  "GET /api/selections/sel_mxk6p400dpe53n2c/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/selections/sel_mxk6p400dpe53n2c/posts?stage=all&limit=1000000"
+  },
+  "GET /api/selections/sel_mxk6p400dpe53n2c/posts?stage=jev&limit=1000000": {
+    "sameAs": "GET /api/selections/sel_mxk6p400dpe53n2c/posts?stage=all&limit=1000000"
+  },
+  "GET /api/selections/sel_mxk6p400dpe53n2c/posts?stage=llm&limit=1000000": {
+    "sameAs": "GET /api/selections/sel_mxk6p400dpe53n2c/posts?stage=all&limit=1000000"
+  },
+  "GET /api/selections/sel_mxk6p400dpe53n2c/posts?limit=3": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [
+        {"channelTgId":"-1008000004","channelTitle":"quiet cove","msgId":500,"date":1796130000,"text":"Completely unrelated: the football results of the village league from last Saturday","views":400,"forwards":0,"isForward":false,"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/quiet_cove/500","verdict":{"stage":"dropped_prefilter","reason":"duplicate","jev":null}},
+        {"channelTgId":"-1008000002","channelTitle":"tide notes","msgId":500,"date":1796130000,"text":"Our count of limpets on the north ledge is up by a third since the spring survey 📈","views":400,"forwards":0,"isForward":false,"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/tide_notes/500","verdict":{"stage":"kept","reason":null,"jev":{"relevance":0.81,"signal":0.7333333333333334,"kind":"analysis","keep":true,"reason":null}}},
+        {"channelTgId":"-1008000001","channelTitle":"pool watch","msgId":500,"date":1796130000,"text":"The lowest spring tide of the year uncovered a ledge of anemones below the harbour wall","views":400,"forwards":0,"isForward":false,"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/pool_watch/500","verdict":{"stage":"kept","reason":null,"jev":{"relevance":0.96,"signal":0.9666666666666667,"kind":"news","keep":true,"reason":null}}}
+      ],
+      "next": "1796130000_38",
+      "total": 29,
+      "counts": {
+        "stages": {"read":29,"droppedByPrefilter":9,"withoutAnswer":2,"droppedByJev":5,"kept":13},
+        "reasons": [{"reason":"jev_off_topic","count":4},{"reason":"duplicate","count":3},{"reason":"jev_refusal","count":2},{"reason":"ad_pattern","count":1},{"reason":"emoji_or_punctuation_only","count":1},{"reason":"jev_promotion","count":1},{"reason":"link_only","count":1},{"reason":"near_duplicate","count":1},{"reason":"no_text","count":1},{"reason":"too_short","count":1}],
+        "channels": [{"tgId":"-1008000001","title":"pool watch","count":13},{"tgId":"-1008000002","title":"tide notes","count":13},{"tgId":"-1008000004","title":"quiet cove","count":3}],
+        "matching": null
+      }
+    }
+  },
+  "GET /api/selections/sel_mxk6p400dpe53n2c/deletion": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "list": {
+        "kind": "selection",
+        "id": "sel_mxk6p400dpe53n2c",
+        "name": "Asked again",
+        "selections": [{"id":"sel_mxk6p400dpe53n2c","name":"Asked again","runId":"run_mxk6p400svjy5hut","createdAt":"2026-12-12T09:00:00.000Z"}],
+        "digests": [],
+        "otherSelections": 1,
+        "posts": 0,
+        "runs": [{"id":"run_mxk6p400svjy5hut","kind":"selection","createdAt":"2026-12-12T09:00:00.000Z"},{"id":"run_mxk8u9s0z91iba2j","kind":"digest","createdAt":"2026-12-12T10:00:00.000Z"}]
+      },
+      "token": "7edae59a543e7cc05b329e2d9f3a1630626f7549a1c20bee39bd2a492289b2f5",
+      "inUse": null
+    }
+  }
+}

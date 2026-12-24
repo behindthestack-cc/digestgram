@@ -1,4 +1,14 @@
 {
+  "GET /api/digests/dig_mxlm5a8otj0pi3t4/made-from": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "madeFrom": {
+        "selection": {"id":"sel_mxlm4yo0oj9mycqq","name":null,"runId":"run_mxlm4yo0fv9drsh6","status":"finished","createdAt":"2026-12-13T09:00:00.000Z","collectionId":"col_mxlm4yo095ou9vr8"},
+        "snapshot": {"version":2,"projectName":{"origin":"recorded","recorded":"Rock pools"},"topicStatement":{"origin":"recorded","recorded":"Life in rock pools at low tide"},"coverage":{"origin":"recorded","recorded":["Tides","Shore animals"]},"filterRules":{"origin":"recorded","recorded":["Drop posts that sell something"]},"criteriaFromProject":{"origin":"recorded","recorded":[]},"sections":{"origin":"recorded","recorded":["What happened","Signals","Notable"]},"sourceNote":{"origin":"recorded","recorded":"Hobby observers."},"language":{"origin":"recorded","recorded":"en"},"reasoningEffort":{"origin":"recorded","recorded":"medium"},"window":{"sinceUnix":{"origin":"recorded","recorded":1796547600},"untilUnix":{"origin":"recorded","recorded":1797152407}},"models":{"writer":{"origin":"recorded","recorded":"invented/writer"},"filter":{"origin":"recorded","recorded":"invented/filter"},"proofread":{"origin":"recorded","recorded":"invented/filter"},"jev":{"origin":"recorded","recorded":null}},"proofreading":{"origin":"recorded","recorded":true},"wording":{"origin":"recorded","recorded":1},"limits":{"filterStage":{"origin":"recorded","recorded":"always"},"autoSkipFilterMaxChars":{"origin":"recorded","recorded":12000},"filterInputCap":{"origin":"recorded","recorded":400},"filterBatchPosts":{"origin":"recorded","recorded":20},"filterPostChars":{"origin":"recorded","recorded":900},"filterTemperature":{"origin":"recorded","recorded":0.1},"writerMaxInputChars":{"origin":"recorded","recorded":60000},"postOverheadChars":{"origin":"recorded","recorded":160},"mechanicalGistChars":{"origin":"recorded","recorded":160},"maxItemsForWriter":{"origin":"recorded","recorded":60},"writerPostChars":{"origin":"recorded","recorded":420},"writerMaxChannels":{"origin":"recorded","recorded":40},"writerMaxTokens":{"origin":"recorded","recorded":16000},"temperature":{"origin":"recorded","recorded":0.2},"sectionIds":{"origin":"recorded","recorded":["what_happened","signals","notable_posts"]}}}
+      }
+    }
+  },
   "GET /api/digests/dig_mxfwdomoounp7x0w/made-from": {
     "status": 200,
     "type": "application/json; charset=utf-8",

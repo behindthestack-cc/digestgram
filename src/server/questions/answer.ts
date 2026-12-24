@@ -4,7 +4,7 @@
 // An answer in a form that can't be read is a wrong answer as a whole. A wrong post or a value outside
 // a list is not: that finding is kept and marked.
 
-import { findQuote } from '../readers/quote.js';
+import { quoteFinder } from '../readers/quote.js';
 import { UNCLEAR, type Column, type FieldValue, type UnverifiedReason } from '../../shared/questions.js';
 
 export interface FindingRow {
@@ -64,14 +64,15 @@ function placeOf(post: unknown, posts: number): number {
   return typeof number === 'number' && Number.isInteger(number) && number >= 1 && number <= posts ? number - 1 : -1;
 }
 
-function rowOf(item: unknown, { columns, posts }: Asked): { place: number; row: Omit<FindingRow, 'position'> } {
+/** `finders` holds the search of quotes in each post, in the order of the posts. */
+function rowOf(item: unknown, { columns, posts }: Asked, finders: ReturnType<typeof quoteFinder>[]): { place: number; row: Omit<FindingRow, 'position'> } {
   if (!isObject(item)) throw new BadForm('a finding is not an object');
   const { quote, translation } = item;
   if (typeof quote !== 'string') throw new BadForm('a finding has no quote');
   if (typeof translation !== 'string') throw new BadForm('a finding has no translation');
   const place = placeOf(item.post, posts.length);
   const post = place < 0 ? null : posts[place]!;
-  const found = post && findQuote(post.text, quote);
+  const found = post && finders[place]!(quote);
   return {
     place: place < 0 ? posts.length : place,
     row: {
@@ -92,7 +93,8 @@ export function checkAnswer(answer: unknown, asked: Asked): CheckedAnswer {
     return { ok: false, reason: 'the answer has no list “findings”' };
   }
   try {
-    const rows = answer.findings.map((item) => rowOf(item, asked));
+    const finders = asked.posts.map(({ text }) => quoteFinder(text));
+    const rows = answer.findings.map((item) => rowOf(item, asked, finders));
     // Sorting keeps the order of the answer among the findings of one post.
     rows.sort((a, b) => a.place - b.place);
     const seen = new Set<string>();
