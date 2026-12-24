@@ -11,3 +11,10 @@ export function formatUsd(value: number | null | undefined): string {
   if (value < 0.01) return 'under $0.01';
   return `$${value.toFixed(2)}`;
 }
+
+/** From the low to the high end of what something costs; one amount where both read the same, or only one is known. */
+export function usdRange(low: number, high: number | null | undefined): string {
+  const from = formatUsd(low);
+  const to = high == null ? from : formatUsd(high);
+  return from === to ? from : `${from} to ${to}`;
+}

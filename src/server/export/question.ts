@@ -20,6 +20,7 @@ import {
   markOf,
   missingAnswerReason,
   promptDetails,
+  restsOnSentence,
   unreadOf,
   UNREAD_CONSEQUENCE,
   unverifiedSentence,
@@ -100,6 +101,8 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
     numbers.forEach((n) => named.add(n));
     return [text, ...referencesOf(numbers), ...(mark ? [' ', { italic: `(${mark})` }] : [])];
   };
+  const restsOn = restsOnSentence(answer);
+  if (restsOn) blocks.push({ p: restsOn, quiet: true });
   for (const section of answer.sections) {
     if (section.title) blocks.push({ h: 2, text: section.title });
     for (const s of section.statements) blocks.push({ p: statement(s.text, s.findings, markOf(s)) });
@@ -111,7 +114,9 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
     blocks.push({
       list: groups.map((g): Text => {
         g.findings.forEach((n) => named.add(n));
-        return [g.text, ` — ${channelsOf(g)}${g.forwards > 0 ? ` · ${countWords(g.forwards, 'forwarded post')}` : ''} ·`, ...referencesOf(g.findings)];
+        // With its values, as on the page: a quote often doesn't say who speaks.
+        const values = (g.values ?? []).map((v) => `${v.column}: ${v.values.join(', ')}`).join(' · ');
+        return [g.text, ...(values ? [` (${values})`] : []), ` — ${channelsOf(g)}${g.forwards > 0 ? ` · ${countWords(g.forwards, 'forwarded post')}` : ''} ·`, ...referencesOf(g.findings)];
       }),
     });
     blocks.push({ p: GROUPS_HINT, quiet: true });

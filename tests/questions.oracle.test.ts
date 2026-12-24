@@ -280,19 +280,26 @@ describe('whatever happens to the readers', () => {
   const orders = (kinds: string[]): string[][] =>
     kinds.length === 0 ? [[]] : kinds.flatMap((k) => orders(kinds.filter((o) => o !== k)).map((rest) => [k, ...rest]));
 
+  // A post alone can't be halved: it has one request with the usual room and one with the double,
+  // and each may be sent again after a time limit and once more for its form: six calls at the most.
   it.each(orders(Object.keys(FAILURES)))(
-    'asks a part once more for each kind of failure and no more often, whatever comes together: %s, %s, %s',
+    'asks for a post alone at most six times, whatever comes together: %s, %s, %s',
     async (...kinds) => {
       cfg.analysis.partChars = 40_000;
-      selectionOf(1, 5);
-      // After the three, the first again: its second chance is used up.
+      selectionOf(1, 1);
+      let unpaid = 0;
+      // After the three, the first again, for good.
       const all = [...kinds, kinds[0]!];
-      answer = (_req, nth) => FAILURES[all[Math.min(nth, 4) - 1]!]!(9000);
+      const kindOf = (nth: number) => all[Math.min(nth, 4) - 1]!;
+      answer = (_req, nth) => {
+        if (kindOf(nth) === 'time limit') unpaid++;
+        return FAILURES[kindOf(nth)]!(9000);
+      };
       const res = await start();
       const run = await waitForRun(db, res.body.runId);
       expect(run.status).toBe('failed');
-      expect(calls).toHaveLength(4);
-      expect(run.stats.cost.chatCostUsd).toBeCloseTo(all.filter((k) => k !== 'time limit').length * usage.costUsd);
+      expect(calls.length).toBeLessThanOrEqual(6);
+      expect(run.stats.cost.chatCostUsd).toBeCloseTo((calls.length - unpaid) * usage.costUsd);
 
       // And an answer that is right in the end is taken.
       calls = [];

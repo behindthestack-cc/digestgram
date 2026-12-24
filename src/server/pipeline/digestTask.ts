@@ -2,6 +2,7 @@
 // one-line gist, a topic and an importance. The instructions come apart from the fixed part, which
 // keeps the answer readable, so that they can be edited (#112).
 
+import { READER_MAX_TOKENS } from '../readers/limits.js';
 import type { ReaderTask } from '../readers/read.js';
 import { postEntry, splitParts, type ReaderPost } from '../readers/split.js';
 import type { DigestSnapshot } from '../snapshot.js';
@@ -55,13 +56,9 @@ const TOPIC_CHARS = 60;
  */
 const ITEM_TOKENS = 200;
 const THINKING_TOKENS = 4_000;
-const MOST_TOKENS = 16_000;
 
 /** The most posts of one part of a digest: every post gets an item, and the answer has to have room for all. */
-export const DIGEST_PART_POSTS = (MOST_TOKENS - THINKING_TOKENS) / ITEM_TOKENS;
-
-/** The output limit of a request; see readers/limits.ts for the room for thinking and the most. */
-export const digestMaxTokens = (part: ReaderPost[]): number => Math.min(MOST_TOKENS, THINKING_TOKENS + part.length * ITEM_TOKENS);
+export const DIGEST_PART_POSTS = (READER_MAX_TOKENS - THINKING_TOKENS) / ITEM_TOKENS;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const textOf = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
@@ -108,7 +105,7 @@ export function digestTask(asking: DigestAsking): ReaderTask<DigestRow> {
         filterRules,
         posts: part.map((post, i) => postEntry(post, i + 1)),
       }),
-    maxTokens: digestMaxTokens,
+    maxTokens: () => READER_MAX_TOKENS,
     check,
   };
 }

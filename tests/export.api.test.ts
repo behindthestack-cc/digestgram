@@ -20,7 +20,7 @@ fs.writeFileSync(
   patchedConfig([
     ["readerModel: ''", 'readerModel: test/reader'],
     ["reconcilerModel: ''", 'reconcilerModel: test/reconciler'],
-    ['partChars: 40000', 'partChars: 900'],
+    ['partChars: 12000', 'partChars: 900'],
   ]),
 );
 
@@ -187,6 +187,18 @@ describe('the export of an analysis', () => {
     // Cells that would start a formula don't.
     expect(rows.flat().filter((c) => /^\s*[=+@\t\r\n]|^-(?!\d+(\.\d+)?$)/.test(c))).toEqual([]);
     expect(findings.some((f) => !f.verified) && findings.some((f) => f.excluded) && findings.some((f) => f.values[0]!.said)).toBe(true);
+  });
+
+  it('says in both answer files, as the page does, how much of its findings the answer rests on', async () => {
+    const kept = reconciler;
+    reconciler = (req) => ({ sections: [{ title: '', statements: [{ text: 'One.', findings: [req.findings[0].finding] }] }], groups: [], names: [] });
+    const { analysisId } = await ask();
+    reconciler = kept;
+    const { answer, findings: of } = await viewOf(analysisId);
+    expect(answer!.from).toBeGreaterThan(1);
+    expect(of).toBeGreaterThanOrEqual(answer!.from!);
+    const made = (await exportOf(`/api/analyses/${analysisId}/export`)).files;
+    for (const name of ['answer.md', 'answer.html']) expect(made[name]).toContain(`This answer rests on 1 of ${answer!.from} findings; the table has them all.`);
   });
 
   it('says in the method note what the pages say, with their numbers', async () => {

@@ -349,6 +349,16 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled }: Rea
     cancelled: () => cancelled?.() ?? false,
     charge: (usage) => ledger.chargeChat(1, usage),
     sentAgain: (number, why) => ledger.event('llm', 'warn', `Part ${number} of ${parts.length} is asked once more: ${why}`),
+    cutOff(number, { from, to }, came, halved) {
+      const whole = to - from === parts[number - 1]!.length;
+      const what = `Part ${number} of ${parts.length}${whole ? '' : ` (${to - from === 1 ? `post ${to}` : `posts ${from + 1} to ${to}`} of it)`}`;
+      const next = halved ? '; it is halved' : to - from === 1 ? '; it is asked once more with more room' : '';
+      ledger.event(
+        'llm',
+        'warn',
+        `${what} was cut off after ${came.chars.toLocaleString('en-US')} characters with ${countWords(came.begun, 'item', 'items')} begun${next}`,
+      );
+    },
     done(result, part) {
       const rows = new Map(result.rows.map((r) => [r.postId, r]));
       inTransaction(() => {

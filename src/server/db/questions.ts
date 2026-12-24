@@ -80,6 +80,17 @@ export function storedParts(analysisId: Id): StoredPart[] {
   }));
 }
 
+/** Stores that a piece is asked as two halves from `at` on, as if the part had been planned so. */
+export function halvePiece(analysisId: Id, number: number, { from, to }: { from: number; to: number }, at: number): void {
+  const d = getDb();
+  const stored = d.prepare('SELECT posts, pieces FROM analysis_parts WHERE analysis_id = ? AND number = ?').get(analysisId, number) as Row | undefined;
+  const pieces = stored ? piecesOf(stored.pieces, Number(stored.posts)) : [];
+  const i = pieces.findIndex((p) => p.from === from && p.to === to && p.state !== 'read');
+  if (i < 0) throw new Error(`Part ${number} of the analysis ${analysisId} was read already or doesn't exist.`);
+  pieces.splice(i, 1, { from, to: at, state: 'todo' }, { from: at, to, state: 'todo' });
+  d.prepare('UPDATE analysis_parts SET pieces = ? WHERE analysis_id = ? AND number = ?').run(JSON.stringify(pieces), analysisId, number);
+}
+
 /**
  * What the reader's request about one piece of a part did, with its findings, in one go. A piece that
  * was read can't change any more, and so neither can a read part or a finished analysis. `result.number`

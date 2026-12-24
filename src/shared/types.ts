@@ -81,6 +81,8 @@ export interface PublicConfig {
     plannerReasoningEffort: ReasoningEffort | null;
     /** Effort of every reader, of a question and of a digest (null = send nothing). */
     readerReasoningEffort: ReasoningEffort | null;
+    /** Effort of the reconciler of a question (null = send nothing). */
+    reconcilerReasoningEffort: ReasoningEffort | null;
   };
   digest: {
     language: string;
@@ -256,10 +258,12 @@ export interface GlobalSettings {
   plannerReasoningEffort: EffortChoice;
   /** Effective effort of every reader, of a question and of a digest. */
   readerReasoningEffort: EffortChoice;
+  /** Effective effort of the reconciler of a question. */
+  reconcilerReasoningEffort: EffortChoice;
   /** Whether each value comes from the app (stored in SQLite) or from config/config.yaml. */
-  source: { reasoningEffort: 'app' | 'yaml'; plannerReasoningEffort: 'app' | 'yaml'; readerReasoningEffort: 'app' | 'yaml' };
+  source: { reasoningEffort: 'app' | 'yaml'; plannerReasoningEffort: 'app' | 'yaml'; readerReasoningEffort: 'app' | 'yaml'; reconcilerReasoningEffort: 'app' | 'yaml' };
   /** What config/config.yaml says, so the UI can offer "back to the file". */
-  yaml: { reasoningEffort: EffortChoice; plannerReasoningEffort: EffortChoice; readerReasoningEffort: EffortChoice };
+  yaml: { reasoningEffort: EffortChoice; plannerReasoningEffort: EffortChoice; readerReasoningEffort: EffortChoice; reconcilerReasoningEffort: EffortChoice };
 }
 
 export interface ProjectSettings {
@@ -346,7 +350,7 @@ export interface RunStats {
   /** The window this run read, in hours. Absent on runs stored before it was recorded. */
   lookbackHours?: number;
   /** What a job that asks Jev expected before it started; absent on other runs. */
-  estimate?: { posts: number; requests: number; reused: number; costUsd: number | null };
+  estimate?: { posts: number; requests: number; reused: number; costUsd: number | null; costHighUsd?: number | null };
   /** How far a question got: its posts and parts, those read and failed, and the findings. */
   reading?: { posts: number; postsRead: number; parts: number; partsFailed: number; findings: number; note?: string };
   /** A job that only writes a question's answer again: it reads no post. */

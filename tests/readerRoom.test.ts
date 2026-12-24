@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { moreRoom } from '../src/server/outputLimit.js';
-import { readerMaxTokens } from '../src/server/readers/limits.js';
+import { READER_MAX_TOKENS } from '../src/server/readers/limits.js';
 import type { ReaderPost } from '../src/server/readers/split.js';
 import { roughTokens } from '../src/server/selections/estimate.js';
 
@@ -9,7 +9,7 @@ import { roughTokens } from '../src/server/selections/estimate.js';
  * counted with the weights that Jev's charges gave (selections/estimate.ts).
  */
 
-const THINKING = 3_000;
+const THINKING = 8_000;
 const PERSIAN = 'آب دریا امروز پایین رفت و مردم کنار دیوار بندر جمع شدند و گفتند این دیوار باید بماند ';
 const ENGLISH = 'The sea went down today and people gathered at the harbour wall and said that it has to stay ';
 const long = (text: string, length: number) => text.repeat(Math.ceil(length / text.length)).slice(0, length);
@@ -35,28 +35,17 @@ const answerTokens = (part: ReaderPost[], quoted: number, columns: number) =>
   );
 
 describe('the output limit of a reader', () => {
-  it.each([
-    ['100 short posts that all give a finding', posts(100, 90), 90, 3],
-    ['100 short posts that all give a finding, with six columns', posts(100, 90), 90, 6],
-    ['100 posts of two lines that all give a finding', posts(100, 200), 200, 3],
-  ])('holds the answer to %s, at the latest with twice the room', (_name, part, quoted, columns) => {
-    expect(answerTokens(part, quoted, columns)).toBeLessThan(moreRoom(readerMaxTokens(part, columns)));
-  });
-
-  // Asking again is paid for twice.
+  // Asking again is paid for twice, and a single post can't be halved.
   it.each([
     ['one post as long as Telegram allows, quoted from end to end', posts(1, 4096), 400, 3],
     ['a few short posts, as in a last part', posts(4, 120), 120, 6],
     ['30 short posts that all give a finding', posts(30, 90), 90, 6],
-  ])('holds the answer to %s at once', (_name, part, quoted, columns) => {
-    expect(answerTokens(part, quoted, columns)).toBeLessThan(readerMaxTokens(part, columns));
+  ])('holds the answer to %s at once, with real thinking', (_name, part, quoted, columns) => {
+    expect(answerTokens(part, quoted, columns)).toBeLessThan(READER_MAX_TOKENS);
   });
 
-  it('can always be doubled, and grows with the length, the posts and the columns', () => {
-    expect(readerMaxTokens(posts(100, 400), 12)).toBe(16_000);
-    expect(moreRoom(readerMaxTokens(posts(100, 400), 12))).toBe(32_000);
-    const small = readerMaxTokens(posts(5, 100), 1);
-    expect(small).toBeLessThan(16_000);
-    for (const [part, columns] of [[posts(5, 200), 1], [posts(6, 100), 1], [posts(5, 100), 2]] as const) expect(readerMaxTokens(part, columns)).toBeGreaterThan(small);
+  it('is the same for every request and can be doubled once for a post alone', () => {
+    expect(READER_MAX_TOKENS).toBe(16_000);
+    expect(moreRoom(READER_MAX_TOKENS)).toBe(32_000);
   });
 });

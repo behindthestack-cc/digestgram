@@ -135,8 +135,11 @@ llm:
   # posts "low" and "medium" found the same; "low" cost about half and was quicker, and with
   # "medium" the thinking about a big part ran into the output limit.
   readerReasoningEffort: low
+  # The reconciler groups the findings of a question and writes the answer. With more than "low"
+  # its thinking took all the room of a request.
+  reconcilerReasoningEffort: low
   # The planner's lookup, interview rounds and summary shape every later stage, so they think harder.
-  # All three can be changed at runtime under Settings in the app (stored in SQLite, and
+  # All four can be changed at runtime under Settings in the app (stored in SQLite, and
   # overriding the values here without rewriting this file).
   plannerReasoningEffort: high
   # A cheap pass after the writer that fixes only spelling, grammar and glued words
@@ -150,7 +153,8 @@ llm:
 analysis:
   # Every post is read in parts of about this many characters, one request each. A post is never
   # cut; a longer one gets a part of its own. A part has at most 100 posts, or 60 for a digest.
-  partChars: 40000
+  # Small on purpose: with 40,000 characters most answers of dense posts were cut off and paid for twice.
+  partChars: 12000
 
 digest:
   # auto | en | ru | de | ...

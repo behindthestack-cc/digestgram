@@ -82,20 +82,33 @@ export interface QuestionFrom {
   prompt?: PromptRef;
 }
 
+/** The low and the high end of an expected cost; null when a price isn't known. */
+export interface CostRange {
+  costUsd: number | null;
+  costHighUsd: number | null;
+}
+
 /** What asking would cost and how long it would take, worked out from the requests it would send. */
 export interface QuestionEstimate {
   posts: number;
   /** The parts, and so the readers' requests. */
   parts: number;
-  /** Readers and written answer together; null when a price isn't known. */
+  /**
+   * Readers and written answer together, the low and the high end of what it is expected to cost (#130);
+   * null when a price isn't known.
+   */
   costUsd: number | null;
+  costHighUsd: number | null;
   /** The chosen models whose price isn't known. */
   unpriced: string[];
-  /** How many findings the answer's share assumes. */
+  /** How many findings the two ends assume. */
   assumedFindings: number;
+  assumedFindingsHigh: number;
+  /** A trial of this question made the range closer. */
+  fromTrial: boolean;
   seconds: number;
   /** A trial of the drawn posts: the readers alone, without a written answer (#110). */
-  trial?: { posts: number; costUsd: number | null };
+  trial?: { posts: number; costUsd: number | null; costHighUsd: number | null };
 }
 
 /** A suggestion of columns, and what asking for it cost. */

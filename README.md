@@ -201,13 +201,14 @@ Notable knobs:
 - `llm.readerModel` — the model of the readers; empty uses `llm.filterModel`
 - `llm.writerMaxInputChars` — how much of the posts the writer gets: most of it for posts in full, the rest for further posts as gists
 - `llm.readerReasoningEffort` — effort of every reader, of a question and of a digest, `low` by default: they mostly extract, and more thinking about a big part can run into the output limit
+- `llm.reconcilerReasoningEffort` — effort of the model that groups a question's findings and writes the answer, `low` by default: with more, its thinking can take all the room of a request
 - `llm.reasoningEffort` — see below; `minimal` | `low` | `medium` | `high` | `null`. Every project can override it under **Walk settings → Model effort**; the global value preselects the dropdown for new projects.
 - `llm.plannerReasoningEffort` — effort for the planner's lookup, interview rounds and summary, `high` by default: they shape every later stage.
 - `llm.proofread` / `llm.proofreadModel` — the proofreading pass (see below).
 - `llm.plannerWebSearch` — whether the lookup may use web search (default `true`).
 - `crawl.lookbackHours` — the lookback new projects start with; 168 hours (7 days).
 
-The three efforts can be changed at runtime on the **Settings** page. The app stores the change in
+The four efforts can be changed at runtime on the **Settings** page. The app stores the change in
 SQLite and it wins over `config/config.yaml`, so the file (comments included) is never rewritten;
 **Back to config.yaml** drops the override again.
 - `llm.writerMaxTokens` / `llm.writerTimeoutMs` — output budget and timeout for the writer

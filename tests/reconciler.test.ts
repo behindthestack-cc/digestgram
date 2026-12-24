@@ -94,6 +94,7 @@ describe('the reconciler', () => {
     expect(asked[0]!.user.posts).toEqual({ read: 7, withFindings: 1 });
     expect(asked[0]!.user.findings[0]).toEqual({
       finding: 1,
+      post: 1,
       channel: 'Channel 1',
       date: expect.stringMatching(/^2025-10-09 /),
       quote: 'quote number 1',
@@ -130,16 +131,12 @@ describe('the reconciler', () => {
   it('puts every finding in exactly one group, whatever the model leaves out or names twice', async () => {
     answers = () =>
       written([{ text: 'A', findings: [1] }], {
-        groups: [
-          { text: 'For the wall', findings: [1, 2, 2, 50] },
-          { text: 'Also for it', findings: [2, 3] },
-          { text: 'Nothing left', findings: [1] },
-        ],
+        groups: [[2, 1, 2, 50], [2, 3], [1]],
       });
     const result = await run([1, 2, 3, 4].map((n) => finding(n)));
     if (!result.ok) throw new Error('failed');
     expect(result.answer.groups.map((g) => [g.text, g.findings])).toEqual([
-      ['For the wall', [1, 2]],
+      ['translation 2', [1, 2]],
       ['translation 3', [3]],
       ['translation 4', [4]],
     ]);
@@ -147,7 +144,7 @@ describe('the reconciler', () => {
 
   it('counts for each group the channels and, apart from them, copies of one text and forwards', async () => {
     const same = 'The council said today that the wall along the harbour will be raised by two metres before the winter storms arrive';
-    answers = () => written([{ text: 'A', findings: [1] }], { groups: [{ text: 'Raised', findings: [1, 2, 3, 4, 5, 6] }] });
+    answers = () => written([{ text: 'A', findings: [1] }], { groups: [[1, 2, 3, 4, 5, 6]] });
     const result = await run([
       finding(1, { channelId: 'a', text: same }),
       finding(2, { channelId: 'b', text: `${same}!`, isForward: true }),
@@ -193,7 +190,7 @@ describe('the reconciler', () => {
   });
 
   it('lets a group that only one finding is left of say what that finding says', async () => {
-    answers = () => written([{ text: 'A', findings: [1] }], { groups: [{ text: 'Everybody wants it', findings: [2, 99] }] });
+    answers = () => written([{ text: 'A', findings: [1] }], { groups: [[2, 99]] });
     const result = await run([finding(1), finding(2)]);
     expect(result).toMatchObject({ answer: { groups: [{ text: 'translation 1' }, { text: 'translation 2', findings: [2] }] } });
   });
@@ -227,9 +224,10 @@ describe('the reconciler', () => {
   it('asks a cut-off answer once more with more room, then says how to get more', async () => {
     answers = () => ({ raw: '{"sections":[', cutOff: { maxTokens: asked.at(-1)!.maxTokens! } });
     const result = await run([finding(1)]);
-    expect(asked.map((c) => c.maxTokens)).toEqual([16_000, 32_000]);
+    // The request that writes everything is not asked again but in several; only the last one gets more room.
+    expect(asked.map((c) => c.maxTokens)).toEqual([16_000, 16_000, 32_000]);
     expect(result).toMatchObject({ ok: false, error: expect.stringContaining('The reconciler’s answer was longer than') });
-    expect(spent).toBeCloseTo(0.004, 6);
+    expect(spent).toBeCloseTo(0.006, 6);
   });
 });
 
@@ -243,20 +241,20 @@ describe('findings that are too long for one request', () => {
     if (stage === 'group') {
       const numbers = user.findings.map((f: Asked) => f.finding);
       const groups = [];
-      for (let i = 0; i + 1 < numbers.length - 1; i += 2) groups.push({ text: `pair ${numbers[i]}`, findings: [numbers[i], numbers[i + 1], numbers[0]] });
+      for (let i = 0; i + 1 < numbers.length - 1; i += 2) groups.push([numbers[i], numbers[i + 1], numbers[0]]);
       return { groups };
     }
     if (stage === 'names') return { names: [{ shownAs: 'Harbour Council', values: Object.keys(user.values[0].values) }] };
     if (stage === 'merge') {
       const ids = user.groups.map((g: Asked) => g.group);
-      return { groups: [{ text: 'merged', groups: [...ids.slice(0, 3), 0, 9999] }, { text: 'again', groups: ids.slice(2, 4) }] };
+      return { groups: [[...ids.slice(0, 3), 0, 9999], ids.slice(2, 4)] };
     }
     return { sections: [{ title: 'T', statements: [{ text: 'All', findings: user.groups.flatMap((g: Asked) => g.findings) }] }] };
   };
 
   const numbers = many.map((f) => f.number);
 
-  it.each([3000, 6000, 12_000])('groups them in parts of %i characters, each in exactly one group, all named in the last request', async (inputChars) => {
+  it.each([3500, 6000, 12_000])('groups them in parts of %i characters, each in exactly one group, all named in the last request', async (inputChars) => {
     answers = grouping;
     const result = await run(many, { inputChars });
     if (!result.ok) throw new Error(result.error);
@@ -291,8 +289,8 @@ describe('findings that are too long for one request', () => {
     const said = (n: number, channelId: string) => finding(n, { channelId, channel: channelId, text: `Post ${n}: ${'word '.repeat(n)}`, translation: n % 2 ? 'The wall is raised' : `Something else ${n}` });
     answers = (user) => {
       const same = (entries: Asked[], id: string) => entries.filter((e) => e.text === 'The wall is raised').map((e) => e[id]);
-      if (stageOf(user) === 'group') return { groups: [{ text: 'The wall is raised', findings: same(user.findings, 'finding') }] };
-      if (stageOf(user) === 'merge') return { groups: [{ text: 'The wall is raised', groups: same(user.groups, 'group') }] };
+      if (stageOf(user) === 'group') return { groups: [same(user.findings, 'finding')] };
+      if (stageOf(user) === 'merge') return { groups: [same(user.groups, 'group')] };
       return grouping(user);
     };
     const result = await run(Array.from({ length: 60 }, (_, i) => said(i + 1, String(Math.floor(i / 6)))), { inputChars: 4000 });
@@ -372,6 +370,217 @@ it('holds up with 700 findings and hundreds of spellings in one column', async (
   // The requests whose answer grows with them keep to the budget, the others to four times as much.
   expect(Math.max(...sizes.slice(0, -2))).toBeLessThanOrEqual(60_000);
   expect(Math.max(...sizes)).toBeLessThanOrEqual(240_000);
-  expect(asked.length).toBeLessThan(10);
-  expect(asked.filter((c) => 'values' in c.user).flatMap((c) => c.user.values.flatMap((v: Asked) => Object.values(v.values))).length).toBe(201);
+  // 7 requests group and 3 name, a hundred at a time, 7 compare the groups and one writes.
+  expect(asked.length).toBeLessThan(20);
+  expect(Math.max(...asked.map((c) => (c.user.findings ?? []).length))).toBeLessThanOrEqual(100);
+  expect(Math.max(...asked.map((c) => (c.user.groups ?? []).length).slice(0, -1))).toBeLessThanOrEqual(100);
+  expect(asked.filter((c) => 'values' in c.user).flatMap((c) => c.user.values.flatMap((v: Asked) => Object.values(v.values))).length).toBe(200);
+  // A name that is left alone in a request has nothing to be put together with, and isn't asked about.
+});
+
+describe('a group, which is numbers', () => {
+  const sided = (n: number, side: string, who: string) => finding(n, { translation: 'We will not bow our heads', values: [{ value: side }, { value: who }] });
+  const stageOf = (user: Asked) => ('findings' in user ? ('counts' in user ? 'answer' : 'group') : 'posts' in user ? 'write' : 'values' in user ? 'names' : 'merge');
+  const last = { sections: [{ title: '', statements: [{ text: 'a', findings: [1] }] }] };
+
+  it('says what its first finding says, the one the model named as saying it best', async () => {
+    answers = () => written([{ text: 'A', findings: [1] }], { groups: [[3, 1]] });
+    const result = await run([1, 2, 3].map((n) => finding(n)));
+    if (!result.ok) throw new Error(result.error);
+    expect(result.answer.groups.map((g) => [g.text, g.findings])).toEqual([
+      ['translation 3', [1, 3]],
+      ['translation 2', [2]],
+    ]);
+    expect(result.answer.groups[0]!.values).toEqual([
+      { column: 'Side', values: ['for'] },
+      { column: 'Who', values: ['Harbour Council'] },
+    ]);
+  });
+
+  it('is split where its findings have different values of a list column, “unclear” being one', async () => {
+    answers = () => written([{ text: 'A', findings: [1] }], { groups: [[2, 1, 3, 4]] });
+    const result = await run([sided(1, 'for', 'A'), sided(2, 'against', 'B'), sided(3, 'unclear', 'C'), sided(4, 'against', 'D')]);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.answer.groups.map((g) => g.findings)).toEqual([[1], [2, 4], [3]]);
+  });
+
+  it('keeps two speakers with the same words apart after merging: the merge request holds their values', async () => {
+    const speakers = [sided(1, 'for', 'Anna'), sided(2, 'for', 'Boris'), ...Array.from({ length: 118 }, (_, i) => finding(i + 3))];
+    let merged: Asked[] = [];
+    answers = (user) => {
+      if (stageOf(user) === 'group') return { groups: [] };
+      if (stageOf(user) === 'names') return { names: [] };
+      if (stageOf(user) === 'write') return last;
+      merged.push(...user.groups);
+      // Puts together what a reader of the entries would: the same words with the same values.
+      const same = new Map<string, number[]>();
+      for (const g of user.groups) same.set(g.text + JSON.stringify(g.values), [...(same.get(g.text + JSON.stringify(g.values)) ?? []), g.group]);
+      return { groups: [...same.values()].filter((g) => g.length > 1) };
+    };
+    const result = await run(speakers);
+    if (!result.ok) throw new Error(result.error);
+    expect(merged.find((g) => g.values?.Who?.[0] === 'Anna')).toMatchObject({ text: 'We will not bow our heads', values: { Side: ['for'], Who: ['Anna'] } });
+    expect(result.answer.groups.filter((g) => g.text === 'We will not bow our heads').map((g) => g.findings)).toEqual([[1], [2]]);
+  });
+
+  it('keeps “says it” and “reported by others” apart for the positions prompt, whatever the model groups', async () => {
+    const { SUPPLIED } = await import('../src/server/questions/supplied.js');
+    const positions = SUPPLIED.find((s) => s.id === 'positions')!.values.columns;
+    const listed = positions.findIndex((c) => c.type === 'list' && c.values.includes('reported by others'));
+    expect(listed).toBeGreaterThanOrEqual(0);
+    const said = (n: number, how: string) => finding(n, { values: positions.map((c, i) => ({ value: i === listed ? how : c.type === 'list' ? c.values[0]! : 'x' })) });
+    answers = () => written([{ text: 'A', findings: [1] }], { groups: [[1, 2, 3]] });
+    const result = await reconcile(
+      { question: 'Who holds which position?', language: 'English', columns: positions },
+      [said(1, 'says it'), said(2, 'reported by others'), said(3, 'says it')],
+      { read: 3 },
+      settings(),
+      { charge: () => {}, cancelled: () => false },
+    );
+    if (!result.ok) throw new Error(result.error);
+    expect(result.answer.groups.map((g) => g.findings)).toEqual([[1, 3], [2]]);
+  });
+});
+
+describe('findings of one post', () => {
+  /** Findings 1 and 2 are of one post, 3 and 4 of others. */
+  const found = () => [finding(1), finding(2, { postId: 1, channelId: '1', channel: 'Channel 1' }), finding(3), finding(4)];
+  const groupsOf = (result: Awaited<ReturnType<typeof run>>) => {
+    if (!result.ok) throw new Error(result.error);
+    return result.answer.groups.map((g) => [g.text, g.findings]);
+  };
+
+  it('are never in one group of the request that does everything, which names each finding’s post', async () => {
+    answers = () => written([{ text: 'A', findings: [1] }], { groups: [[2, 1, 3], [4]] });
+    // The one named as saying it best stays; the other finding of its post goes on alone.
+    expect(groupsOf(await run(found()))).toEqual([
+      ['translation 1', [1]],
+      ['translation 2', [2, 3]],
+      ['translation 4', [4]],
+    ]);
+    expect(asked[0]!.user.findings.map((f: Asked) => [f.finding, f.post])).toEqual([
+      [1, 1],
+      [2, 1],
+      [3, 3],
+      [4, 4],
+    ]);
+  });
+
+  const many = (n: number) => Array.from({ length: n }, (_, i) => finding(i + 1, i % 2 ? { postId: i, values: [{ value: 'for' }, { value: 'x' }] } : { values: [{ value: 'for' }, { value: 'x' }] }));
+  const oneOfAPost = (groups: { findings: number[] }[]) => {
+    for (const g of groups) expect(new Set(g.findings.map((n) => (n % 2 ? n : n - 1))).size).toBe(g.findings.length);
+    expect(groups.flatMap((g) => g.findings).sort((a, b) => a - b)).toEqual(Array.from({ length: 120 }, (_, i) => i + 1));
+  };
+
+  it('are apart after the first grouping and after every merge, none lost or counted twice', async () => {
+    let groups = 0;
+    answers = (user) => {
+      if ('posts' in user) return { sections: [{ title: '', statements: [{ text: 'a', findings: [1] }] }] };
+      if ('values' in user) return { names: [] };
+      // Grouping puts all findings of a request together, merging all groups.
+      if ('findings' in user) return { groups: [user.findings.map((f: Asked) => f.finding)] };
+      groups = user.groups.length;
+      return { groups: [user.groups.map((g: Asked) => g.group)] };
+    };
+    const result = await run(many(120));
+    if (!result.ok) throw new Error(result.error);
+    expect(groups).toBeGreaterThan(1);
+    oneOfAPost(result.answer.groups);
+    for (const g of result.answer.groups) expect(g.text).toBe(`translation ${g.findings[0]}`);
+    expect(asked.find((c) => 'findings' in c.user)!.user.findings[1]).toMatchObject({ finding: 2, post: 1 });
+  });
+
+  it('names for each group at most three of its channels, and keeps an answer that is longer than asked for', async () => {
+    const statements = Array.from({ length: 40 }, (_, i) => ({ text: `s${i}`, findings: [i + 1] }));
+    answers = (user) => {
+      if ('posts' in user) return { sections: [{ title: '', statements }] };
+      if ('values' in user) return { names: [] };
+      if ('findings' in user) return { groups: [[1, 3, 5, 7, 9]] };
+      return { groups: [] };
+    };
+    const given = Array.from({ length: 120 }, (_, i) => finding(i + 1, { channelId: String(i), channel: `Channel ${i}`, values: [{ value: 'for' }, { value: 'x' }] }));
+    const result = await run(given);
+    const last = asked.find((c) => 'posts' in c.user)!;
+    expect(last.user.groups[0]).toMatchObject({ channels: 5, in: ['Channel 0', 'Channel 2', 'Channel 4'] });
+    expect(last.system).toContain('at most 6 sections with at most 5 statements');
+    if (!result.ok) throw new Error(result.error);
+    expect(result.answer.sections[0]!.statements).toHaveLength(40);
+  });
+});
+
+describe('more groups than one request compares', () => {
+  it('puts together what the first and the last channel say on one day, and never asks to compare two values of a list', async () => {
+    // Findings come by channel, each channel's by day: what is said twice is far apart.
+    const said = Array.from({ length: 240 }, (_, i) => {
+      const [channel, day] = [Math.floor(i / 60), i % 60];
+      const twice = day === 30 && (channel === 0 || channel === 3);
+      return finding(i + 1, {
+        channelId: String(channel),
+        channel: `Channel ${channel}`,
+        date: 1_760_000_000 + day * 86_400,
+        translation: twice ? 'The wall is raised' : `Something else ${i}`,
+        values: [{ value: i % 2 ? 'for' : 'against' }, { value: 'Harbour Council' }],
+      });
+    });
+    const compared: Asked[][] = [];
+    answers = (user) => {
+      if ('posts' in user) return { sections: [{ title: '', statements: [{ text: 'a', findings: [1] }] }] };
+      if ('values' in user) return { names: [] };
+      const entries = (user.findings ?? user.groups) as Asked[];
+      if (user.groups) compared.push(entries);
+      return { groups: [entries.filter((e) => e.text === 'The wall is raised').map((e) => e.finding ?? e.group)] };
+    };
+    const result = await run(said);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.answer.groups.filter((g) => g.text === 'The wall is raised')).toMatchObject([{ findings: [31, 211], channels: 2 }]);
+    expect(Math.max(...compared.map((c) => c.length))).toBeLessThanOrEqual(100);
+    expect(compared.flat()).toHaveLength(240);
+  });
+});
+
+describe('a request whose answer doesn’t fit', () => {
+  const many = Array.from({ length: 80 }, (_, i) => finding(i + 1));
+  const stageOf = (user: Asked) => ('findings' in user ? ('counts' in user ? 'answer' : 'group') : 'posts' in user ? 'write' : 'values' in user ? 'names' : 'merge');
+  const cut = { raw: '{"groups":[[1,2],[3,4],[5', cutOff: { maxTokens: 16_000 } };
+  const last = { sections: [{ title: '', statements: [{ text: 'a', findings: [1] }] }] };
+  const came: unknown[] = [];
+  const reconcileMany = (inputChars: number) =>
+    reconcile({ question: 'Who?', language: 'English', columns }, many, { read: 90 }, settings({ inputChars, concurrency: 1 }), {
+      charge: (u) => (spent += u.costUsd),
+      cancelled: () => false,
+      cutOff: (stage, of, halved) => came.push({ stage, chars: of.chars, begun: of.begun, halved }),
+    });
+
+  beforeEach(() => void came.splice(0));
+
+  it('goes the way with several requests when the one that writes everything is cut off', async () => {
+    answers = (user) => (stageOf(user) === 'answer' ? cut : stageOf(user) === 'write' ? last : stageOf(user) === 'names' ? { names: [] } : { groups: [] });
+    expect(await reconcileMany(60_000)).toMatchObject({ ok: true });
+    expect(asked.map((c) => stageOf(c.user))).toEqual(['answer', 'group', 'names', 'write']);
+    expect(came).toEqual([{ stage: 'answer', chars: cut.raw.length, begun: 0, halved: false }]);
+    expect(asked.map((c) => c.maxTokens)).toEqual([16_000, 16_000, 16_000, 16_000]);
+  });
+
+  it('is halved, and the halves’ groups are then compared', async () => {
+    answers = (user) => {
+      const stage = stageOf(user);
+      if (stage === 'group') return user.findings.length > 40 ? cut : { groups: [] };
+      return stage === 'write' ? last : stage === 'names' ? { names: [] } : { groups: [] };
+    };
+    expect(await reconcileMany(15_000)).toMatchObject({ ok: true });
+    const stages = asked.map((c) => stageOf(c.user));
+    expect(stages).toContain('merge');
+    expect(came).toContainEqual({ stage: 'group', chars: cut.raw.length, begun: 3, halved: true });
+    expect(asked.filter((c) => stageOf(c.user) === 'group' && c.user.findings.length <= 40).flatMap((c) => c.user.findings).length).toBe(80);
+    expect(asked.every((c) => c.maxTokens === 16_000)).toBe(true);
+  });
+
+  it('is halved at most twice, seven requests at the most, and then the writing fails as it did', async () => {
+    answers = (user) => (stageOf(user) === 'group' ? cut : stageOf(user) === 'answer' ? cut : { names: [] });
+    const result = await reconcileMany(60_000);
+    expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/The reconciler’s answer was longer than.*no post has to be read again\./) });
+    // The one for everything, then a grouping request of 80 findings, halved down to 20.
+    expect(asked.filter((c) => stageOf(c.user) === 'group').length).toBeLessThanOrEqual(7);
+    expect(spent).toBeCloseTo(asked.length * 0.002, 6);
+  });
 });

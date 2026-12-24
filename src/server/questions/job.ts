@@ -9,6 +9,7 @@ import {
   createQuestionRun,
   evidenceOf,
   finishQuestion,
+  halvePiece,
   saveAnswer,
   savePart,
 } from '../db/questions.js';
@@ -24,9 +25,10 @@ import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { countWords } from '../../shared/words.js';
-import type { Id, Project, RunStats } from '../../shared/types.js';
+import type { Id, RunStats } from '../../shared/types.js';
 import { ANSWER_FAILED, type Answer } from '../../shared/answers.js';
 import { estimateOf, keptAnswerSizes, type Prices } from './estimate.js';
+import { measuredByTrial } from './fromTrial.js';
 import { promptRefOf } from './prompts.js';
 import type { QuestionRequest } from './request.js';
 import { reconcilerNow, snapshotFor } from './snapshotFor.js';
@@ -38,6 +40,9 @@ export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok
 const fail = (error: string) => ({ ok: false as const, error });
 
 export const NO_KEY = 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.';
+
+/** What the reconciler's answers to each request hold. */
+const BEGUN = { answer: 'statement', group: 'group', merge: 'group', names: 'name', write: 'statement' } as const;
 
 /** Why a selection without a surviving post can't be asked. */
 function nothingToRead(selectionId: Id): string {
@@ -82,7 +87,9 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   stats.models = { planner: '', filter: '', writer: '', jev: '', reader, reconciler: valueOf(snapshot.models.reconciler) };
   stats.funnel.postsAfterJev = posts.length;
   if (asked.prompt && !asked.prompt.changed) stats.promptId = asked.prompt.id;
-  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd: estimateOf(snapshot, posts, prices, { answer: keptAnswerSizes(selectionId, snapshot) }).costUsd };
+  const measured = measuredByTrial(selectionId, snapshot);
+  const { costUsd, costHighUsd } = estimateOf(snapshot, posts, prices, { measured, answer: keptAnswerSizes(selectionId, snapshot, measured) });
+  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd, costHighUsd };
   stats.reading = { posts: posts.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
   const { runId, analysisId } = createQuestionRun({
     projectId: project.id,
@@ -102,7 +109,10 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
  */
 export async function read(ledger: RunLedger, analysisId: Id, snapshot: QuestionSnapshot, work: Work[]): Promise<void> {
   const of = analysisView(analysisId)!.parts.length;
-  const reading = await readInto(ledger, questionTask(snapshot), work, of, (result, piece) => savePart(analysisId, result, piece));
+  const reading = await readInto(ledger, questionTask(snapshot), work, of, {
+    halved: (piece, at) => halvePiece(analysisId, piece.part, piece, at),
+    piece: (result, piece) => savePart(analysisId, result, piece),
+  });
   const view = analysisView(analysisId);
   if (!view) throw new Error('The selection was deleted while it was read.');
   // After a cancel, a refused key or when nothing was read, the reconciler isn't asked.
@@ -132,6 +142,14 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
       { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency) },
       {
         cancelled: () => ledger.cancelRequested(),
+        cutOff(stage, came, halved) {
+          const next = halved ? 'what it was about is halved' : stage === 'answer' ? 'the findings are asked about in several requests' : 'no further halving';
+          ledger.event(
+            'llm',
+            'warn',
+            `The reconciler’s answer was cut off after ${came.chars.toLocaleString('en-US')} characters with ${countWords(came.begun, BEGUN[stage], `${BEGUN[stage]}s`)} begun; ${next}`,
+          );
+        },
         charge(usage) {
           costUsd += usage.costUsd;
           ledger.chargeChat(1, usage);
@@ -145,6 +163,7 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
   inTransaction(() => {
     saveAnswer(analysisId, {
       ...answer,
+      from: findings.length,
       model: findings.length > 0 ? view.reconciler : null,
       writtenAt: new Date().toISOString(),
       costUsd,
@@ -155,10 +174,10 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
 }
 
 /** The snapshot and the run's numbers for asking the reconciler about an analysis, with its settings of now. */
-export function toWriteWith(analysisId: Id, project: Project): { snapshot: QuestionSnapshot; stats: RunStats } {
+export function toWriteWith(analysisId: Id): { snapshot: QuestionSnapshot; stats: RunStats } {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
   // The user's own instructions stay, and their own model; otherwise the model is the one set now.
-  const now = reconcilerNow(project, valueOf(snapshot.reconciler.ownModel) ? valueOf(snapshot.models.reconciler) : undefined);
+  const now = reconcilerNow(valueOf(snapshot.reconciler.ownModel) ? valueOf(snapshot.models.reconciler) : undefined);
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
   stats.models = { planner: '', filter: '', writer: '', jev: '', reconciler: valueOf(now.model) };
@@ -187,7 +206,7 @@ export function startAnswerJob(analysisId: Id): StartAnswerResult {
   if (!project) return refuse('Project not found.', 404);
   if (evidenceOf(analysisId).length > 0 && !openRouterKey()) return refuse(NO_KEY);
 
-  const { snapshot: changed, stats } = toWriteWith(analysisId, project);
+  const { snapshot: changed, stats } = toWriteWith(analysisId);
   const runId = createAnswerRun(analysisId, stats, changed);
   if (!runId) return refuse('This question is being worked on right now.', 409);
   runJob(runId, (ledger) => write(ledger, analysisId));

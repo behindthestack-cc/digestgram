@@ -104,10 +104,18 @@ describe('config defaults added for digest quality', () => {
     expect(shipped).toMatch(/^# selection:\n#   relevanceThreshold: 0\.30\n#   minSignal: 0\.15$/m);
   });
 
-  it('reads 40,000 characters into a part unless the config says otherwise, and refuses a size that is none', () => {
-    expect(loadFrom('server:\n  port: 4477\n').analysis.partChars).toBe(40_000);
+  it('reads 12,000 characters into a part unless the config says otherwise, and refuses a size that is none', () => {
+    expect(loadFrom('server:\n  port: 4477\n').analysis.partChars).toBe(12_000);
     expect(loadFrom('analysis:\n  partChars: 9000\n').analysis.partChars).toBe(9000);
     for (const size of ['0', '-5', '1.5', 'many']) expect(() => loadFrom(`analysis:\n  partChars: ${size}\n`), size).toThrow(/analysis\.partChars/);
+  });
+
+  it('ships parts of 12,000 characters, says why in one line, and gives the reconciler a low effort of its own', () => {
+    const shipped = fs.readFileSync(path.join(process.cwd(), 'config', 'config.yaml'), 'utf8');
+    expect(shipped).toMatch(/^  # [^\n]*cut off[^\n]*\n  partChars: 12000\s*$/m);
+    expect(shipped).toMatch(/^\s*reconcilerReasoningEffort: low\s*$/m);
+    expect(loadFrom('llm:\n  reconcilerReasoningEffort: null\n').llm.reconcilerReasoningEffort).toBeNull();
+    expect(loadFrom('server:\n  port: 4477\n').llm.reconcilerReasoningEffort).toBe('low');
   });
 
   it('ships 168 hours and the new llm keys in config.yaml', () => {

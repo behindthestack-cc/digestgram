@@ -28,6 +28,8 @@ export interface FindingGroup {
   texts: number;
   /** How many of its posts are forwards. Where from isn't stored. */
   forwards: number;
+  /** Per column some of the values its findings have, names as they are unified: who says it, and of what. */
+  values?: { column: string; values: string[] }[];
 }
 
 /** A value of a free text column that is shown as the same as another spelling. The original stays. */
@@ -50,4 +52,6 @@ export interface WrittenAnswer extends Answer {
   writtenAt: string;
   /** What writing it cost, this time. */
   costUsd: number;
+  /** How many findings it was written from (#130); not in an answer that was stored before. */
+  from?: number;
 }

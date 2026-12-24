@@ -64,6 +64,21 @@ const html = (a: AnalysisView, findings: FindingView[]) => renderToStaticMarkup(
 const count = (text: string, part: string) => text.split(part).length - 1;
 
 describe('the page of a question', () => {
+  it('says once how much of its findings the answer rests on, and nothing where it rests on all', () => {
+    const written = (from?: number) => ({
+      sections: [{ title: '', statements: [{ text: 'a', findings: [1, 2], takenOut: 0 }, { text: 'b', findings: [2], takenOut: 0 }] }],
+      groups: [],
+      names: [],
+      model: 'test/reconciler',
+      writtenAt: '2026-01-02T10:05:00.000Z',
+      costUsd: 0.01,
+      from,
+    });
+    const page = html(analysis({ answer: written(191) }), [finding()]);
+    expect(count(page, 'This answer rests on 2 of 191 findings; the table has them all.')).toBe(1);
+    for (const from of [2, undefined]) expect(html(analysis({ answer: written(from) }), [finding()])).not.toContain('rests on');
+  });
+
   it('says that every post was read, and marks an unverified finding with one explanation', () => {
     const page = html(analysis(), [finding(), finding({ id: 2, verified: false, reason: 'not_in_post', values: [{ value: 'unclear', said: 'maybe' }] })]);
     expect(page).toContain('All 40 posts the selection kept were read. 2 of them gave findings (2 findings).');
@@ -244,6 +259,13 @@ describe('the written answer on the page', () => {
     expect(count(page, 'where a forward came from isn’t stored')).toBe(1);
   });
 
+  it('shows with a group who says it: the values its findings have, each pair once', () => {
+    const groups = [{ text: 'We will not bow our heads', findings: [1, 2], channels: 2, copying: 0, texts: 2, forwards: 0, values: [{ column: 'Who', values: ['Anna', '<b>Boris</b>'] }] }];
+    const shown = html(analysis({ columns, answer: written({ groups }) }), three);
+    expect(shown).toContain('We will not bow our heads');
+    expect(shown).toMatch(/Who: <bdi[^>]*>Anna, &lt;b&gt;Boris&lt;\/b&gt;<\/bdi>/);
+  });
+
   it('says in words that hold how channels copy one another', () => {
     const told = (channels: number, copying: number, texts: number) =>
       html(analysis({ columns, answer: written({ groups: [{ text: 'G', findings: [1, 2], channels, copying, texts, forwards: 0 }] }) }), three);
@@ -320,7 +342,7 @@ describe('a question with parts that weren’t read', () => {
     });
 
   it('says how many posts in how many parts, offers to read them and what that costs', () => {
-    const page = renderToStaticMarkup(<AnalysisBody analysis={missing()} findings={[]} readingCost={0.04} />);
+    const page = renderToStaticMarkup(<AnalysisBody analysis={missing()} findings={[]} readingCost={{ costUsd: 0.04, costHighUsd: 0.04 }} />);
     expect(page).toContain('25 of 40 posts weren’t read, in 2 parts');
     expect(page).toContain('Read the missing parts');
     expect(page).toContain('are read in halves');

@@ -18,9 +18,10 @@
       ],
       "options": {
         "temperature": 0.1,
-        "maxTokens": 4400,
+        "maxTokens": 16000,
         "reasoningEffort": "low",
-        "json": true
+        "json": true,
+        "oneTry": true
       }
     },
     {
