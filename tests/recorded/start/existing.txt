@@ -1,0 +1,5 @@
+--- stdout
+Digestgram <version> running on http://127.0.0.1:<port>
+  database : <data>/data/digestgram.sqlite
+  config   : config/config.yaml
+--- stderr

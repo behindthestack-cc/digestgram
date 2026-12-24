@@ -1,0 +1,232 @@
+{
+  "GET /api/runs/run_m9guf1c03let8c7r": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/channels": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/channels"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/events": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/events"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/events?after=1045": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/events?after=1045"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/events?after=2044": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/events?after=2044"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/events?after=-1": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/events"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/events?after=abc": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/events"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?limit=1000000"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?stage=all": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?stage=all&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?limit=1000000"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?stage=all&limit=1": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?stage=all&limit=319": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=all&limit=319"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?stage=prefilter": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?stage=prefilter&limit=1": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?stage=prefilter&limit=213": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=prefilter&limit=213"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?stage=jev": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=jev"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?stage=jev&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=jev"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?stage=jev&limit=1": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?stage=jev&limit=71": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=jev&limit=71"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?stage=llm": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?stage=llm&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?stage=unknown": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?limit=0": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?limit=1": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?limit=-1": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?limit=1000000"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?limit=": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?limit=1.5": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?limit=1.5"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?limit=abc": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?limit=1.5"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?limit=319": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=all&limit=319"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?limit=320": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?limit=1000000"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?limit=321": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?limit=1000000"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000001": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000001"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000001&stage=all&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000001"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000001&stage=all&limit=1": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000001&stage=all&limit=159": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000001&stage=all&limit=159"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000001&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000001&stage=prefilter&limit=1000000"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000001&stage=prefilter&limit=1": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000001&stage=prefilter&limit=106": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000001&stage=prefilter&limit=106"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000001&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000001&stage=jev&limit=1000000"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000001&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002&stage=all&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002&stage=all&limit=1": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002&stage=all&limit=1"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002&stage=all&limit=159": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002&stage=all&limit=159"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002&stage=prefilter&limit=1000000"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002&stage=prefilter&limit=1": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002&stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002&stage=prefilter&limit=106": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002&stage=prefilter&limit=106"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002&stage=jev&limit=1000000"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=-1009000002&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=unknown": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=unknown&stage=all&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=unknown&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=unknown&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=unknown&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=&stage=all&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?limit=1000000"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=&stage=all&limit=1": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=&stage=all&limit=319": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=all&limit=319"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=&stage=prefilter&limit=1": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=&stage=prefilter&limit=213": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=prefilter&limit=213"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=jev"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=&stage=jev&limit=1": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=&stage=jev&limit=71": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=jev&limit=71"
+  },
+  "GET /api/runs/run_m9guf1c03let8c7r/posts?channel=&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_m9guf1c03let8c7r.json: GET /api/runs/run_m9guf1c03let8c7r/posts?stage=llm"
+  },
+  "replay": {
+    "body": {
+      "input": {
+        "projectName": "Rock pools",
+        "topic": "Life in rock pools",
+        "coverage": [],
+        "sections": [],
+        "sourceNote": "",
+        "language": "en",
+        "windowFrom": "2025-04-07 09:00 UTC",
+        "windowTo": "2025-04-14 09:05 UTC",
+        "channels": [{"title":"Invented channel 001","username":"invented_pool","participants":501},{"title":"Invented channel 002","username":null,"participants":502}],
+        "posts": [{"key":"-1009000002:1019","channel":"Invented channel 002","username":null,"date":1746007200,"views":250,"importance":4,"gist":"Field note 19: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 19: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1027","channel":"Invented channel 002","username":null,"date":1746003600,"views":250,"importance":4,"gist":"Field note 27: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 27: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1055","channel":"Invented channel 002","username":null,"date":1745989200,"views":250,"importance":4,"gist":"Наблюдение 55: отлив открыл \"новую\" заводь 🦀 Вторая строка <b>&</b>.","text":"Наблюдение 55: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>."},{"key":"-1009000002:1063","channel":"Invented channel 002","username":null,"date":1745982000,"views":250,"importance":4,"gist":"Field note 63: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 63: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1091","channel":"Invented channel 002","username":null,"date":1745967600,"views":250,"importance":4,"gist":"Field note 91: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 91: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1099","channel":"Invented channel 002","username":null,"date":1745964000,"views":250,"importance":4,"gist":"Наблюдение 99: отлив открыл \"новую\" заводь 🦀 Вторая строка <b>&</b>.","text":"Наблюдение 99: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>."},{"key":"-1009000002:1127","channel":"Invented channel 002","username":null,"date":1745949600,"views":250,"importance":4,"gist":"Field note 127: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 127: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1135","channel":"Invented channel 002","username":null,"date":1745946000,"views":250,"importance":4,"gist":"Field note 135: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 135: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1163","channel":"Invented channel 002","username":null,"date":1745931600,"views":250,"importance":4,"gist":"Field note 163: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 163: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1171","channel":"Invented channel 002","username":null,"date":1745928000,"views":250,"importance":4,"gist":"Field note 171: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 171: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1199","channel":"Invented channel 002","username":null,"date":1745913600,"views":250,"importance":4,"gist":"Field note 199: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 199: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1207","channel":"Invented channel 002","username":null,"date":1745910000,"views":250,"importance":4,"gist":"Field note 207: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 207: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1235","channel":"Invented channel 002","username":null,"date":1745895600,"views":250,"importance":4,"gist":"Field note 235: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 235: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1243","channel":"Invented channel 002","username":null,"date":1745892000,"views":250,"importance":4,"gist":"Field note 243: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 243: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1271","channel":"Invented channel 002","username":null,"date":1745877600,"views":250,"importance":4,"gist":"Field note 271: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 271: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1279","channel":"Invented channel 002","username":null,"date":1745874000,"views":250,"importance":4,"gist":"Field note 279: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 279: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1307","channel":"Invented channel 002","username":null,"date":1745859600,"views":250,"importance":4,"gist":"Field note 307: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 307: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1315","channel":"Invented channel 002","username":null,"date":1745852400,"views":250,"importance":4,"gist":"Field note 315: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 315: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1010","channel":"Invented channel 001","username":"invented_pool","date":1746010800,"views":200,"importance":4,"gist":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1018","channel":"Invented channel 001","username":"invented_pool","date":1746007200,"views":200,"importance":4,"gist":"Field note 18: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 18: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1046","channel":"Invented channel 001","username":"invented_pool","date":1745992800,"views":200,"importance":4,"gist":"Field note 46: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 46: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1054","channel":"Invented channel 001","username":"invented_pool","date":1745989200,"views":200,"importance":4,"gist":"Field note 54: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 54: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1082","channel":"Invented channel 001","username":"invented_pool","date":1745974800,"views":200,"importance":4,"gist":"Field note 82: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 82: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1090","channel":"Invented channel 001","username":"invented_pool","date":1745971200,"views":200,"importance":4,"gist":"Field note 90: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 90: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1118","channel":"Invented channel 001","username":"invented_pool","date":1745956800,"views":200,"importance":4,"gist":"Field note 118: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 118: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1126","channel":"Invented channel 001","username":"invented_pool","date":1745949600,"views":200,"importance":4,"gist":"Field note 126: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 126: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1154","channel":"Invented channel 001","username":"invented_pool","date":1745935200,"views":200,"importance":4,"gist":"Наблюдение 154: отлив открыл \"новую\" заводь 🦀 Вторая строка <b>&</b>.","text":"Наблюдение 154: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>."},{"key":"-1009000001:1162","channel":"Invented channel 001","username":"invented_pool","date":1745931600,"views":200,"importance":4,"gist":"Field note 162: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 162: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1190","channel":"Invented channel 001","username":"invented_pool","date":1745917200,"views":200,"importance":4,"gist":"Field note 190: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 190: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1198","channel":"Invented channel 001","username":"invented_pool","date":1745913600,"views":200,"importance":4,"gist":"Наблюдение 198: отлив открыл \"новую\" заводь 🦀 Вторая строка <b>&</b>.","text":"Наблюдение 198: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>."},{"key":"-1009000001:1226","channel":"Invented channel 001","username":"invented_pool","date":1745899200,"views":200,"importance":4,"gist":"Field note 226: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 226: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1234","channel":"Invented channel 001","username":"invented_pool","date":1745895600,"views":200,"importance":4,"gist":"Field note 234: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 234: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1262","channel":"Invented channel 001","username":"invented_pool","date":1745881200,"views":200,"importance":4,"gist":"Field note 262: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 262: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1270","channel":"Invented channel 001","username":"invented_pool","date":1745877600,"views":200,"importance":4,"gist":"Field note 270: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 270: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1298","channel":"Invented channel 001","username":"invented_pool","date":1745863200,"views":200,"importance":4,"gist":"Field note 298: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 298: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1306","channel":"Invented channel 001","username":"invented_pool","date":1745859600,"views":200,"importance":4,"gist":"Field note 306: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 306: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1001","channel":"Invented channel 002","username":null,"date":1746014400,"views":150,"importance":4,"gist":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1009","channel":"Invented channel 002","username":null,"date":1746010800,"views":150,"importance":4,"gist":"Field note 9: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 9: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1037","channel":"Invented channel 002","username":null,"date":1745996400,"views":150,"importance":4,"gist":"Field note 37: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 37: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1045","channel":"Invented channel 002","username":null,"date":1745992800,"views":150,"importance":4,"gist":"Field note 45: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 45: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1073","channel":"Invented channel 002","username":null,"date":1745978400,"views":150,"importance":4,"gist":"Field note 73: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 73: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1081","channel":"Invented channel 002","username":null,"date":1745974800,"views":150,"importance":4,"gist":"Field note 81: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 81: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1109","channel":"Invented channel 002","username":null,"date":1745960400,"views":150,"importance":4,"gist":"Field note 109: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 109: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1117","channel":"Invented channel 002","username":null,"date":1745956800,"views":150,"importance":4,"gist":"Field note 117: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 117: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1145","channel":"Invented channel 002","username":null,"date":1745942400,"views":150,"importance":4,"gist":"Field note 145: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 145: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1153","channel":"Invented channel 002","username":null,"date":1745938800,"views":150,"importance":4,"gist":"Field note 153: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 153: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1181","channel":"Invented channel 002","username":null,"date":1745924400,"views":150,"importance":4,"gist":"Field note 181: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 181: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1189","channel":"Invented channel 002","username":null,"date":1745917200,"views":150,"importance":4,"gist":"Field note 189: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 189: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1217","channel":"Invented channel 002","username":null,"date":1745902800,"views":150,"importance":4,"gist":"Field note 217: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 217: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1225","channel":"Invented channel 002","username":null,"date":1745899200,"views":150,"importance":4,"gist":"Field note 225: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 225: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1253","channel":"Invented channel 002","username":null,"date":1745884800,"views":150,"importance":4,"gist":"Наблюдение 253: отлив открыл \"новую\" заводь 🦀 Вторая строка <b>&</b>.","text":"Наблюдение 253: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>."},{"key":"-1009000002:1261","channel":"Invented channel 002","username":null,"date":1745881200,"views":150,"importance":4,"gist":"Field note 261: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 261: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1289","channel":"Invented channel 002","username":null,"date":1745866800,"views":150,"importance":4,"gist":"Field note 289: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 289: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000002:1297","channel":"Invented channel 002","username":null,"date":1745863200,"views":150,"importance":4,"gist":"Наблюдение 297: отлив открыл \"новую\" заводь 🦀 Вторая строка <b>&</b>.","text":"Наблюдение 297: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>."},{"key":"-1009000001:1000","channel":"Invented channel 001","username":"invented_pool","date":1746014400,"views":100,"importance":4,"gist":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀 Вторая строка <b>&</b>.","text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>."},{"key":"-1009000001:1028","channel":"Invented channel 001","username":"invented_pool","date":1746000000,"views":100,"importance":4,"gist":"Field note 28: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 28: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1036","channel":"Invented channel 001","username":"invented_pool","date":1745996400,"views":100,"importance":4,"gist":"Field note 36: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 36: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1064","channel":"Invented channel 001","username":"invented_pool","date":1745982000,"views":100,"importance":4,"gist":"Field note 64: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 64: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1072","channel":"Invented channel 001","username":"invented_pool","date":1745978400,"views":100,"importance":4,"gist":"Field note 72: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 72: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1100","channel":"Invented channel 001","username":"invented_pool","date":1745964000,"views":100,"importance":4,"gist":"Field note 100: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 100: the low tide showed an anemone, a limpet and 'two' small crabs."}]
+      },
+      "provenance": [
+        {"field":"filterStage","value":"never","source":"run stats"},
+        {"field":"selection settings","value":{"autoSkipFilterMaxChars":12000,"maxItemsForWriter":60,"writerMaxInputChars":60000,"writerPostChars":420},"source":"current config"},
+        {"field":"projectName","value":"Rock pools","source":"current project"},
+        {"field":"windowFrom","value":"2025-04-07 09:00 UTC","source":"run stats and current project lookbackHours"},
+        {"field":"windowTo","value":"2025-04-14 09:05 UTC","source":"run stats"},
+        {"field":"topic","value":"Life in rock pools","source":"current project"},
+        {"field":"coverage","value":[],"source":"current project"},
+        {"field":"sections","value":[],"source":"current project"},
+        {"field":"sourceNote","value":"","source":"current project"},
+        {"field":"language","value":"en","source":"current project"},
+        {"field":"reasoningEffort","value":"medium","source":"Settings override or config.yaml"}
+      ]
+    }
+  }
+}

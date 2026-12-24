@@ -1,0 +1,88 @@
+{
+  "GET /api/digests/dig_m9tpqkaocqh1n158": {
+    "status": 404,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "Digest not found."
+    }
+  },
+  "GET /api/digests/dig_m9tpqkaocqh1n158/html": {
+    "sameAs": "GET /api/digests/dig_m9tpqkaocqh1n158"
+  },
+  "GET /api/digests/dig_m9gurwaoyynk7tj8": {
+    "sameAs": "GET /api/digests/dig_m9tpqkaocqh1n158"
+  },
+  "GET /api/digests/dig_m9gurwaoyynk7tj8/html": {
+    "sameAs": "GET /api/digests/dig_m9tpqkaocqh1n158"
+  },
+  "GET /api/digests/dig_m9dzw6yojekkw62g": {
+    "sameAs": "GET /api/digests/dig_m9tpqkaocqh1n158"
+  },
+  "GET /api/digests/dig_m9dzw6yojekkw62g/html": {
+    "sameAs": "GET /api/digests/dig_m9tpqkaocqh1n158"
+  },
+  "GET /api/digests/dig_m9b50hmo4z68okn1": {
+    "sameAs": "GET /api/digests/dig_m9tpqkaocqh1n158"
+  },
+  "GET /api/digests/dig_m9b50hmo4z68okn1/html": {
+    "sameAs": "GET /api/digests/dig_m9tpqkaocqh1n158"
+  },
+  "GET /api/digests": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "digests": [
+        {"id":"dig_m9mk6g00azp5rx8t","projectId":"prj_m8zmznk0hulycy7e","projectName":"Rock pools","runId":"","title":"It never had a run","subtitle":"What the invented channels saw","summary":"The tide was **low** and the pools were full. \"Quoted\" & <marked>.","meta":{"projectName":"Name at the time of writing","topicStatement":"Life in rock pools","windowFrom":"2025-04-23 12:00 UTC","windowTo":"2025-04-30 12:00 UTC","channelsCount":6,"postsConsidered":40,"postsInDigest":12,"models":{"writer":"invented/writer","filter":"invented/filter","jev":"invented/jev"},"costUsd":0.0345,"generatedAt":"2025-04-30 12:05 UTC","depth":2,"appVersion":"0.3.1"},"createdAt":"2025-04-18T09:00:00.000Z"},
+        {"id":"dig_m9mk6g00epwdjvgj","projectId":"prj_m912fi80qju3nbbz","projectName":"Allotment gardens","runId":"","title":"Seed swap notes","subtitle":"What the invented channels saw","summary":"The tide was **low** and the pools were full. \"Quoted\" & <marked>.","meta":{"projectName":"Name at the time of writing","topicStatement":"Life in rock pools","windowFrom":"2025-04-23 12:00 UTC","windowTo":"2025-04-30 12:00 UTC","channelsCount":6,"postsConsidered":40,"postsInDigest":12,"models":{"writer":"invented/writer","filter":"invented/filter","jev":"invented/jev"},"costUsd":0.0345,"generatedAt":"2025-04-30 12:05 UTC","depth":2,"appVersion":"0.3.1"},"createdAt":"2025-04-18T09:00:00.000Z"},
+        {"id":"dig_m9mk6g0073oonbmx","projectId":"prj_m912fi80qju3nbbz","projectName":"Allotment gardens","runId":"run_gone","title":"Its run is gone","subtitle":"What the invented channels saw","summary":"The tide was **low** and the pools were full. \"Quoted\" & <marked>.","meta":{"projectName":"Name at the time of writing","topicStatement":"Life in rock pools","windowFrom":"2025-04-23 12:00 UTC","windowTo":"2025-04-30 12:00 UTC","channelsCount":6,"postsConsidered":40,"postsInDigest":12,"models":{"writer":"invented/writer","filter":"invented/filter","jev":"invented/jev"},"costUsd":0.0345,"generatedAt":"2025-04-30 12:05 UTC","depth":2,"appVersion":"0.3.1"},"createdAt":"2025-04-18T09:00:00.000Z"}
+      ]
+    }
+  },
+  "GET /api/digests?projectId=prj_m92hvcw0d2zugoll": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "digests": []
+    }
+  },
+  "GET /api/digests?projectId=prj_m912fi80qju3nbbz": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "digests": [
+        "dig_m9mk6g00epwdjvgj",
+        "dig_m9mk6g0073oonbmx"
+      ]
+    }
+  },
+  "GET /api/digests?projectId=prj_m912fi807io72a3e": {
+    "sameAs": "GET /api/digests?projectId=prj_m92hvcw0d2zugoll"
+  },
+  "GET /api/digests?projectId=prj_m8zmznk0hulycy7e": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "digests": [
+        "dig_m9mk6g00azp5rx8t"
+      ]
+    }
+  },
+  "GET /api/digests?projectId=": {
+    "sameAs": "GET /api/digests"
+  },
+  "GET /api/digests?projectId=unknown": {
+    "sameAs": "GET /api/digests?projectId=prj_m92hvcw0d2zugoll"
+  },
+  "GET /api/projects": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "projects": [
+        {"id":"prj_m92hvcw0d2zugoll","name":"Harbour walls","brief":{"description":"Who lives on harbour walls","answers":[],"keywords":[],"topicStatement":"Mussels on harbour walls","coverage":["Mussels"],"filterRules":["Drop posts about boats"]},"seeds":[{"tgId":"-1009000002","username":"invented_quay","title":"Another seed","participants":null}],"settings":{"depth":1,"lookbackHours":24,"postsPerChannel":100,"maxChannelsTotal":40,"maxSimilarPerChannel":10,"language":"de"},"createdAt":"2025-04-04T08:00:00.000Z","updatedAt":"2025-04-20T08:00:00.000Z","runCount":6,"digestCount":0},
+        {"id":"prj_m912fi80qju3nbbz","name":"Allotment gardens","brief":{"description":"Channels about allotments","answers":[{"questionId":"q1","question":"Which plants?","answer":"Beans","round":1,"how":"own","target":"brief.coverage"}],"keywords":["allotment"],"topicStatement":"Growing food on allotments","coverage":["Sowing","Pests"],"sections":["Sowing","Pests","Harvest"],"filterRules":["Drop posts that sell something"],"sourceNote":"Hobby gardeners.","roundNotes":["Asked about plants"]},"seeds":[{"tgId":"-1009000001","username":"invented_seed","title":"Allotment gardens seed","participants":1200}],"settings":{"depth":2,"lookbackHours":168,"postsPerChannel":100,"maxChannelsTotal":40,"maxSimilarPerChannel":10,"language":"","reasoningEffort":"high"},"createdAt":"2025-04-03T08:00:00.000Z","updatedAt":"2025-04-03T08:00:00.000Z","runCount":3,"digestCount":2},
+        {"id":"prj_m912fi807io72a3e","name":"Night trains","brief":{"description":"Sleeper services","answers":[],"keywords":[],"topicStatement":"Night trains","exclusions":[]},"seeds":[{"tgId":"-1009000001","username":"invented_seed","title":"Night trains seed","participants":1200}],"settings":{"depth":2,"lookbackHours":168,"postsPerChannel":100,"maxChannelsTotal":40,"maxSimilarPerChannel":10,"language":"en"},"createdAt":"2025-04-03T08:00:00.000Z","updatedAt":"2025-04-03T08:00:00.000Z","runCount":99,"digestCount":0},
+        {"id":"prj_m8zmznk0hulycy7e","name":"Rock pools","brief":{"description":"Channels of people who watch rock pools","answers":[{"questionId":"q1","question":"Which coast?","answer":"Any"}],"keywords":["rock pool","tide"],"topicStatement":"Life in rock pools","exclusions":["memes"]},"seeds":[{"tgId":"-1009000001","username":"invented_seed","title":"Rock pools seed","participants":1200}],"settings":{"depth":2,"lookbackHours":168,"postsPerChannel":100,"maxChannelsTotal":40,"maxSimilarPerChannel":10,"language":"en"},"createdAt":"2025-04-02T08:00:00.000Z","updatedAt":"2025-04-02T08:00:00.000Z","runCount":4,"digestCount":1}
+      ]
+    }
+  }
+}

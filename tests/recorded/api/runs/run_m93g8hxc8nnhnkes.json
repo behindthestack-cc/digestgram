@@ -1,0 +1,73 @@
+{
+  "GET /api/runs/run_m93g8hxc8nnhnkes": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "run": {
+        "id": "run_m93g8hxc8nnhnkes",
+        "projectId": "prj_m912fi807io72a3e",
+        "projectName": "Night trains",
+        "status": "failed",
+        "phase": "failed",
+        "stats": {"funnel":{"channelsDiscovered":9,"channelsFetched":6,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":40,"postsAfterPrefilter":0,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":3,"jevInputTokens":0,"jevCostUsd":0.0012,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0.0345},"depthReached":2,"startedAt":"2025-04-05T00:02:00.000Z","finishedAt":"2025-04-05T00:07:12.000Z","durationMs":312000,"llmFilterUsed":false,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"appVersion":"0.3.1","lookbackHours":168},
+        "error": "Invented failure 62",
+        "digestId": null,
+        "createdAt": "2025-04-05T00:02:00.000Z"
+      },
+      "channels": [],
+      "edges": []
+    }
+  },
+  "GET /api/runs/run_m93g8hxc8nnhnkes/channels": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "channels": [],
+      "edges": []
+    }
+  },
+  "GET /api/runs/run_m93g8hxc8nnhnkes/events": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": []
+  },
+  "GET /api/runs/run_m93g8hxc8nnhnkes/posts": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": []
+    }
+  },
+  "GET /api/runs/run_m93g8hxc8nnhnkes/posts?limit=1000000": {
+    "sameAs": "GET /api/runs/run_m93g8hxc8nnhnkes/posts"
+  },
+  "GET /api/runs/run_m93g8hxc8nnhnkes/posts?stage=all": {
+    "sameAs": "GET /api/runs/run_m93g8hxc8nnhnkes/posts"
+  },
+  "GET /api/runs/run_m93g8hxc8nnhnkes/posts?stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m93g8hxc8nnhnkes/posts"
+  },
+  "GET /api/runs/run_m93g8hxc8nnhnkes/posts?stage=prefilter": {
+    "sameAs": "GET /api/runs/run_m93g8hxc8nnhnkes/posts"
+  },
+  "GET /api/runs/run_m93g8hxc8nnhnkes/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m93g8hxc8nnhnkes/posts"
+  },
+  "GET /api/runs/run_m93g8hxc8nnhnkes/posts?stage=jev": {
+    "sameAs": "GET /api/runs/run_m93g8hxc8nnhnkes/posts"
+  },
+  "GET /api/runs/run_m93g8hxc8nnhnkes/posts?stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m93g8hxc8nnhnkes/posts"
+  },
+  "GET /api/runs/run_m93g8hxc8nnhnkes/posts?stage=llm": {
+    "sameAs": "GET /api/runs/run_m93g8hxc8nnhnkes/posts"
+  },
+  "GET /api/runs/run_m93g8hxc8nnhnkes/posts?stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m93g8hxc8nnhnkes/posts"
+  },
+  "replay": {
+    "body": {
+      "error": "No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml."
+    }
+  }
+}
