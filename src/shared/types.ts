@@ -1,6 +1,7 @@
 // Shared domain types (server + client). No runtime imports here.
 
 import type { CommentCount, Reactions } from './postCounts.js';
+import type { ThresholdOrigin } from './selectionThresholds.js';
 import type { WalkTopic } from './walkTopic.js';
 
 export type Id = string;
@@ -54,10 +55,11 @@ export interface PublicConfig {
     minSignal: number;
     maxPostsPerRequest: number;
   };
-  /** The thresholds of a selection; `jev` holds the walk's. */
+  /** The thresholds of a new selection, and where each comes from; `jev` holds the walk's. */
   selection: {
     relevanceThreshold: number;
     minSignal: number;
+    from: { relevanceThreshold: ThresholdOrigin; minSignal: ThresholdOrigin };
   };
   llm: {
     plannerModel: string;
