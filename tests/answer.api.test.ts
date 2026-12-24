@@ -137,9 +137,9 @@ describe('the written answer of a question', () => {
       answer: { model: 'test/reconciler', sections: [{ title: 'Positions', statements: [{ findings: verified, takenOut: 0 }] }] },
     });
     expect(analysis.answer!.groups.flatMap((g) => g.findings)).toEqual(verified);
-    expect(analysis.answer!.costUsd).toBeCloseTo(usage.costUsd);
-    expect(analysis.costUsd).toBeCloseTo((readerCalls.length + 1) * usage.costUsd);
-    expect(run.stats.cost.totalUsd).toBeCloseTo(analysis.costUsd);
+    expect(analysis.answer!.costUsd).toBeCloseTo(usage.costUsd, 6);
+    expect(analysis.costUsd).toBeCloseTo((readerCalls.length + 1) * usage.costUsd, 6);
+    expect(run.stats.cost.totalUsd).toBeCloseTo(analysis.costUsd, 6);
   });
 
   it('is not asked for when no finding is verified, and the analysis is finished', async () => {
@@ -200,13 +200,13 @@ describe('the written answer of a question', () => {
     const second = await waitForRun(db, again.body.runId);
     expect(second.status, second.error ?? '').toBe('done');
     expect(second).toMatchObject({ kind: 'question', analysisId });
-    expect(second.stats.cost.totalUsd).toBeCloseTo(usage.costUsd);
+    expect(second.stats.cost.totalUsd).toBeCloseTo(usage.costUsd, 6);
     expect(readerCalls).toHaveLength(readersAsked);
     expect(await findingsOf(analysisId)).toEqual(before);
     const analysis = await analysisOf(analysisId);
     expect(analysis).toMatchObject({ status: 'finished', runId: again.body.runId });
     // Both reconciler requests of the first job, which got a broken answer twice, and this one.
-    expect(analysis.costUsd).toBeCloseTo((readersAsked + 3) * usage.costUsd);
+    expect(analysis.costUsd).toBeCloseTo((readersAsked + 3) * usage.costUsd, 6);
 
     const refused = await writeAnswer(analysisId);
     expect(refused.status).toBe(409);
@@ -284,9 +284,30 @@ describe('the written answer of a question', () => {
   });
 
   it('can be rebuilt from the snapshot and the stored findings', async () => {
+    const { rebuildReconcilerRequests } = await import('../src/server/questions/rebuild.js');
     const { analysisId } = await ask();
-    const { rebuildReconcilerRequest } = await import('../src/server/questions/rebuild.js');
-    expect(JSON.parse(rebuildReconcilerRequest(analysisId).user)).toEqual(reconcilerCalls[0]);
+    expect(rebuildReconcilerRequests(analysisId).map((r) => JSON.parse(r.user))).toEqual(reconcilerCalls);
+
+    // The same for findings that need several requests, all but those that put groups together.
+    const { getConfig } = await import('../src/server/config.js');
+    const cfg = getConfig();
+    const before = { ...cfg.llm, nearDuplicateThreshold: cfg.prefilter.nearDuplicateThreshold };
+    cfg.llm.writerMaxInputChars = 2600;
+    reconcilerCalls = [];
+    reconciler = (req) => (req.posts ? { sections: [{ title: '', statements: [{ text: 'All.', findings: [1] }] }] } : req.values ? { names: [] } : { groups: [] });
+    try {
+      const { run, analysisId: long } = await ask();
+      expect(run.status, run.error ?? '').toBe('done');
+      cfg.llm.writerMaxInputChars = before.writerMaxInputChars;
+      cfg.prefilter.nearDuplicateThreshold = 0.1;
+      const sorted = (of: Asked[]) => of.map((r) => JSON.stringify(r)).sort();
+      const merges = reconcilerCalls.filter((r) => r.groups && !r.posts);
+      expect(merges.length).toBeGreaterThan(0);
+      expect(sorted(rebuildReconcilerRequests(long).map((r) => JSON.parse(r.user)))).toEqual(sorted(reconcilerCalls.filter((r) => !merges.includes(r))));
+    } finally {
+      cfg.llm.writerMaxInputChars = before.writerMaxInputChars;
+      cfg.prefilter.nearDuplicateThreshold = before.nearDuplicateThreshold;
+    }
   });
 });
 

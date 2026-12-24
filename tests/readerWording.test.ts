@@ -43,6 +43,7 @@ const snapshot: QuestionSnapshot = {
     reasoningEffort: recorded('low'),
     inputChars: recorded(60_000),
     maxTokens: recorded(16_000),
+    nearDistance: recorded(14),
     wording: recorded(1),
   },
 };
