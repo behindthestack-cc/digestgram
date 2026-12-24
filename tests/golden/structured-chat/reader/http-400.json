@@ -30,7 +30,9 @@
           "number": 1,
           "state": "failed",
           "rows": [],
-          "error": "OpenRouter refused the request, status 400: check the model’s name in config.yaml, and if it is right, choose fewer posts or a model that reads more text"
+          "error": "OpenRouter refused the request, status 400: check the model’s name in config.yaml, and if it is right, choose fewer posts or a model that reads more text",
+          "cutOff": false,
+          "refused": true
         }
       ],
       "charged": []
