@@ -261,3 +261,92 @@ describe('chatJson', () => {
     expect((err as { usage?: unknown }).usage).toBeUndefined();
   });
 });
+
+describe('chatJson and an answer cut off at the output limit (#99)', () => {
+  const base = { model: 'm', system: 'sys', user: 'ask', temperature: 0.3, maxTokens: 16000 };
+  const cut = (text: string, maxTokens: number | null = 16000, costUsd = 0.5): ChatResult => ({
+    ...answer(text, 'm1', 10, 5, costUsd),
+    cutOff: { maxTokens },
+  });
+  const repair = { repair: { rounds: 1, prompt: () => 'fix it' } };
+
+  it('asks again for the same request with twice the limit, without a word about a rejected answer', async () => {
+    queue.push(cut('{"n":'), answer('{"n":1}', 'm2', 20, 7, 0.25));
+    const r = await chatJson(base, schema, repair);
+    expect(calls).toEqual([{ ...base, json: true }, { ...base, json: true, maxTokens: 32000 }]);
+    expect(r).toEqual({ ok: true, data: { n: 1 }, model: 'm2', usage: { inputTokens: 30, outputTokens: 12, costUsd: 0.75 }, repaired: false });
+  });
+
+  it('fails when it is cut off again, and says at which limit', async () => {
+    queue.push(cut('{"n":'), cut('{"n":', 32000));
+    const r = await chatJson(base, schema, repair);
+    expect(calls).toHaveLength(2);
+    expect(r).toMatchObject({ ok: false, cutOff: { maxTokens: 32000 }, usage: { costUsd: 1 } });
+  });
+
+  it('gives the length as the reason, not the broken form, whichever way the end is missing', async () => {
+    for (const text of ['{"n":', '{}']) {
+      queue.push(cut(text), cut(text, 32000));
+      expect(await chatJson(base, schema, repair)).toMatchObject({
+        ok: false,
+        kind: 'unparseable',
+        message: 'The answer was longer than the limit of 32,000 tokens (thinking included).',
+      });
+    }
+  });
+
+  it('still has its repair round after a cut, with the greater limit', async () => {
+    queue.push(cut('{"n":'), answer('{"n":"x"}'), answer('{"n":2}'));
+    const r = await chatJson(base, schema, repair);
+    expect(calls.map((c) => [c.user, c.maxTokens])).toEqual([['ask', 16000], ['ask', 32000], ['fix it', 32000]]);
+    expect(r).toMatchObject({ ok: true, repaired: true, usage: { costUsd: 1.5 } });
+  });
+
+  it('still asks for more room when the repaired answer is the one cut off', async () => {
+    queue.push(answer('{"n":"x"}'), cut('{"n":'), answer('{"n":2}'));
+    const r = await chatJson(base, schema, repair);
+    expect(calls.map((c) => [c.user, c.maxTokens])).toEqual([['ask', 16000], ['fix it', 16000], ['fix it', 32000]]);
+    expect(r.ok && r.repaired).toBe(true);
+  });
+
+  it('uses an answer that is cut off and still reads and fits', async () => {
+    queue.push(cut('{"n":3} and then'));
+    expect(await chatJson(base, schema, repair)).toMatchObject({ ok: true, data: { n: 3 } });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('takes an answer that reads but lacks its end as cut off, not as wrong', async () => {
+    queue.push(cut('{}'), answer('{"n":1}'));
+    await chatJson(base, schema, repair);
+    expect(calls[1]).toEqual({ ...base, json: true, maxTokens: 32000 });
+  });
+
+  it.each([
+    [20000, 32000],
+    [8000, 16000],
+  ])('gives a limit of %i no more than %i', async (from, to) => {
+    queue.push(cut('{', from), answer('{"n":1}'));
+    await chatJson({ ...base, maxTokens: from }, schema, {});
+    expect(calls[1]!.maxTokens).toBe(to);
+  });
+
+  it.each([32000, 50000])('fails at once when the limit is %i already, and lowers nothing', async (limit) => {
+    queue.push(cut('{', limit));
+    const r = await chatJson({ ...base, maxTokens: limit }, schema, repair);
+    expect(calls).toHaveLength(1);
+    expect(r).toMatchObject({ ok: false, cutOff: { maxTokens: limit } });
+  });
+
+  it('doubles the limit the gateway had reached, not the one it was called with', async () => {
+    queue.push(cut('{', 32000));
+    await chatJson(base, schema, {});
+    expect(calls).toHaveLength(1);
+  });
+
+  it('asks a call without a limit of its own again with 32,000', async () => {
+    const { maxTokens: _, ...open } = base;
+    queue.push(cut('{', null), answer('{"n":1}'));
+    await chatJson(open, schema, {});
+    expect(calls[1]).toEqual({ ...open, json: true, maxTokens: 32000 });
+  });
+});

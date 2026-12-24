@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noWaiting } from './helpers/noWaiting.js';
 
 // A throwaway config so the test never reads the user's keys or data.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-llm-'));
@@ -155,5 +156,75 @@ describe('chat', () => {
     mockFetch([{ status: 400, body: { error: { message: 'refused' } } }]);
     const err = await chat({ model: 'm', user: 'hi' }).catch((e: unknown) => e);
     expect((err as { usage?: unknown }).usage).toBeUndefined();
+  });
+
+  // ---------------------------------------------------------------- answers cut off at the limit (#99)
+  const half = (finish: string, extra: object = {}) => ({
+    choices: [{ finish_reason: finish, message: { role: 'assistant', content: '{"title":"o' } }],
+    usage: { prompt_tokens: 100, completion_tokens: 8000, cost: 0.02, ...extra },
+  });
+
+  it('reports that an answer was cut off, and at which limit', async () => {
+    mockFetch([{ body: half('length') }]);
+    expect((await chat({ model: 'm', user: 'hi', maxTokens: 8000 })).cutOff).toEqual({ maxTokens: 8000 });
+    mockFetch([{ body: half('length') }]);
+    expect((await chat({ model: 'm', user: 'hi' })).cutOff).toEqual({ maxTokens: null });
+  });
+
+  it('reports the limit of the attempt that answered, after an empty one took it higher', async () => {
+    const emptyCut = { choices: [{ finish_reason: 'length', message: { content: '' } }], usage: { completion_tokens: 8000 } };
+    mockFetch([{ body: emptyCut }, { body: half('length') }]);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await chat({ model: 'm', user: 'hi', maxTokens: 8000 })).cutOff).toEqual({ maxTokens: 16000 });
+  });
+
+  it('says nothing of a cut when the answer is complete', async () => {
+    mockFetch([{ body: goodAnswer }]);
+    expect(await chat({ model: 'm', user: 'hi', maxTokens: 8000 })).not.toHaveProperty('cutOff');
+  });
+
+  it('never takes a limit down when an empty answer is asked for again', async () => {
+    const emptyCut = { choices: [{ finish_reason: 'length', message: { content: '' } }], usage: { completion_tokens: 40000 } };
+    const bodies = mockFetch([{ body: emptyCut }, { body: goodAnswer }]);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await chat({ model: 'm', user: 'hi', maxTokens: 40000 });
+    expect(bodies[1].max_tokens).toBe(40000);
+  });
+
+  it('says on the error of three empty answers whether the last one was cut off, and at which limit', async () => {
+    noWaiting();
+    const empty = (finish: string) => ({ choices: [{ finish_reason: finish, message: { content: '' } }], usage: { completion_tokens: 8000 } });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockFetch([{ body: empty('length') }]);
+    expect(await chat({ model: 'm', user: 'hi', maxTokens: 8000 }).catch((e: unknown) => e)).toMatchObject({ cutOff: { maxTokens: 32000 } });
+    mockFetch([{ body: empty('stop') }]);
+    expect((await chat({ model: 'm', user: 'hi', maxTokens: 8000 }).catch((e: unknown) => e) as { cutOff?: unknown }).cutOff).toBeUndefined();
+  });
+
+  it('reads an answer behind the white space that OpenRouter sends while the model works', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(`${'\n         \n'.repeat(50)}${JSON.stringify(goodAnswer)}`, { status: 200 })));
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    expect((await chat({ model: 'm', user: 'hi' })).text).toBe('{"title":"ok"}');
+  });
+
+  it('claims no tokens of thinking when the endpoint sends null for them', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    mockFetch([{ body: half('length', { completion_tokens_details: { reasoning_tokens: null } }) }]);
+    await chat({ model: 'm', user: 'hi', maxTokens: 8000 });
+    expect(String(info.mock.calls[0]![0])).not.toContain('thinking');
+  });
+
+  it('logs the tokens of thinking when they are reported, and a cut, but no text of the answer', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    mockFetch([{ body: half('length', { completion_tokens_details: { reasoning_tokens: 6500 } }) }]);
+    await chat({ model: 'm', user: 'hi', maxTokens: 8000 });
+    mockFetch([{ body: goodAnswer }]);
+    await chat({ model: 'm', user: 'hi' });
+    const [cut, whole] = info.mock.calls.map(([line]) => String(line));
+    expect(cut).toContain('8000 out tokens (6500 of them thinking)');
+    expect(cut).toContain('cut off');
+    expect(cut).not.toContain('title');
+    expect(whole).not.toContain('thinking');
+    expect(whole).not.toContain('cut off');
   });
 });

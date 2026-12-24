@@ -23,6 +23,7 @@ import { COUNTS_NOTE } from '../PostCounts';
 import type { ChannelRecord, PostRecord, RunEvent, RunPhase, RunSummary } from '../../shared/types';
 import { RunStatus } from './Project';
 import { RunLog } from '../runs/RunLog';
+import { withEvent } from '../runs/runEvents';
 import { SelectionRunPage } from '../runs/SelectionRun';
 import { DigestRun } from '../runs/DigestRun';
 import { PostRow } from '../posts/PostRow';
@@ -86,7 +87,7 @@ export function RunPage({ id }: { id: string }) {
     es.onmessage = (e) => {
       try {
         const ev = JSON.parse(e.data) as RunEvent;
-        setEvents((prev) => (prev.some((x) => x.id === ev.id) ? prev : [...prev.slice(-1999), ev]));
+        setEvents((prev) => withEvent(prev, ev));
         if (ev.type === 'done' || ev.type === 'error') void fetchRun();
       } catch {
         /* ignore malformed frame */

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { getConfig } from '../config.js';
 import { type Usage } from '../llm.js';
-import { chatJson, UnusableAnswer } from '../structuredChat.js';
+import { UnusableAnswer } from '../structuredChat.js';
+import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import { instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
 import type { DigestDoc, ReasoningEffort } from '../../shared/types.js';
 
@@ -83,17 +84,16 @@ export async function proofreadDigest(
   opts: { language: LanguageCode | string; reasoningEffort?: ReasoningEffort | null },
 ): Promise<ProofreadOutcome> {
   const cfg = getConfig();
-  const res = await chatJson(
+  const res = await chatJsonWithWriterLimit(
     {
       model: cfg.llm.proofreadModel || cfg.llm.filterModel,
       system: proofreadSystemPrompt(opts.language),
       user: JSON.stringify(doc),
       temperature: 0,
-      maxTokens: cfg.llm.writerMaxTokens,
-      timeoutMs: cfg.llm.writerTimeoutMs,
       reasoningEffort: opts.reasoningEffort,
     },
     z.object({}).passthrough(),
+    { who: "The proofreading model's" },
   );
   if (!res.ok) {
     throw new UnusableAnswer(

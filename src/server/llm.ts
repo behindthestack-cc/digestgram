@@ -1,6 +1,7 @@
 import { effectiveEffort, globalEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { openRouterKey } from './secrets.js';
+import { moreRoom, type CutOff } from './outputLimit.js';
 import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 import type { LookupSource } from '../shared/planner.js';
 import type { ReasoningEffort } from '../shared/types.js';
@@ -9,6 +10,8 @@ export class LlmError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    /** Only when every answer was empty and the last one was cut off at the output limit. */
+    readonly cutOff?: CutOff,
   ) {
     super(message);
     this.name = 'LlmError';
@@ -99,6 +102,11 @@ export interface ChatResult {
   /** Summed over all attempts: an empty answer that was retried was paid for too. */
   usage: Usage;
   model: string;
+  /**
+   * Only when the answer was cut off at the output limit (`finish_reason=length`), with the limit of
+   * that attempt. The text may still be complete.
+   */
+  cutOff?: CutOff;
   /** Only with `webSearch`: the answer's url citations. */
   citations?: Citation[];
   /** Only with `webSearch`: `usage.server_tool_use_details.web_search_requests`, summed like `usage`. */
@@ -151,6 +159,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
   let diagnostic = 'no choices in the response';
   let spent = zeroUsage;
   let searches = 0;
+  let cutOff: CutOff | undefined;
   for (let attempt = 1; attempt <= 3; attempt++) {
     const started = Date.now();
     const res = await postJson(url, body, opts.timeoutMs ?? cfg.llm.requestTimeoutMs).catch((err: unknown) => {
@@ -167,16 +176,21 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
       costUsd: Number(usage.cost ?? 0),
     });
     searches += Number(usage.server_tool_use_details?.web_search_requests ?? 0);
+    const limit = typeof body.max_tokens === 'number' ? body.max_tokens : null;
+    cutOff = choice?.finish_reason === 'length' ? { maxTokens: limit } : undefined;
     if (text.trim()) {
+      const thinking = usage.completion_tokens_details?.reasoning_tokens;
       console.info(
-        `[llm] ${opts.model}: ${Number(usage.prompt_tokens ?? 0)} in / ${Number(usage.completion_tokens ?? 0)} out ` +
-          `tokens, $${Number(usage.cost ?? 0).toFixed(5)}, ${(elapsed / 1000).toFixed(1)}s, effort=${effort ?? 'unset'}` +
+        `[llm] ${opts.model}: ${Number(usage.prompt_tokens ?? 0)} in / ${Number(usage.completion_tokens ?? 0)} out tokens` +
+          `${thinking == null ? '' : ` (${Number(thinking)} of them thinking)`}${cutOff ? ', cut off' : ''}, ` +
+          `$${Number(usage.cost ?? 0).toFixed(5)}, ${(elapsed / 1000).toFixed(1)}s, effort=${effort ?? 'unset'}` +
           `${attempt > 1 ? ` (attempt ${attempt})` : ''}`,
       );
       return {
         text,
         model: res?.model ?? opts.model,
         usage: spent,
+        ...(cutOff ? { cutOff } : {}),
         ...(opts.webSearch ? { citations: urlCitations(message), searchCount: searches } : {}),
       };
     }
@@ -203,17 +217,17 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
         effort = 'low';
         body.reasoning = { effort };
         console.warn('[llm] the whole budget went into reasoning; retrying with reasoning.effort=low');
-      } else if (typeof body.max_tokens === 'number') {
-        body.max_tokens = Math.min(body.max_tokens * 2, 32_000);
+      } else if (limit !== null) {
+        body.max_tokens = moreRoom(limit);
         console.warn(`[llm] still cut off; retrying with max_tokens=${body.max_tokens}`);
       }
-    } else if (choice?.finish_reason === 'length' && typeof body.max_tokens === 'number') {
-      body.max_tokens = Math.min(body.max_tokens * 2, 32_000);
+    } else if (cutOff && limit !== null) {
+      body.max_tokens = moreRoom(limit);
       console.warn(`[llm] the answer was cut off; retrying with max_tokens=${body.max_tokens}`);
     }
     await sleep(1500 * attempt);
   }
-  throw withPaidUsage(new LlmError(`Model ${opts.model} returned an empty response (${diagnostic}).`), spent);
+  throw withPaidUsage(new LlmError(`Model ${opts.model} returned an empty response (${diagnostic}).`, undefined, cutOff), spent);
 }
 
 // ------------------------------------------------------------------ decisions (Jev)
