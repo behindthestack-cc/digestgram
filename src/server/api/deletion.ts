@@ -6,7 +6,7 @@ import { inUseWords, type DeletableKind } from '../../shared/deletion.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
-const WORDS: Record<DeletableKind, string> = { collection: 'Collection', selection: 'Selection' };
+const WORDS: Record<Exclude<DeletableKind, 'project'>, string> = { collection: 'Collection', selection: 'Selection' };
 
 export function registerDeletion(app: FastifyInstance): void {
   for (const kind of ['collection', 'selection'] as const) {
