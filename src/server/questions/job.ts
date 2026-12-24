@@ -15,7 +15,6 @@ import {
 import { inTransaction } from '../db/parts.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
-import { readParts } from '../readers/read.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { openRouterKey } from '../secrets.js';
@@ -25,20 +24,18 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import { countWords } from '../../shared/words.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import { ANSWER_FAILED, type Answer } from '../../shared/answers.js';
-import { estimateOf, type Prices } from './estimate.js';
+import { estimateOf, keptAnswerSizes, type Prices } from './estimate.js';
+import { promptRefOf } from './prompts.js';
 import type { QuestionRequest } from './request.js';
-import type { FindingRow } from './answer.js';
 import { reconcilerNow, snapshotFor } from './snapshotFor.js';
 import { asking, questionParts, questionTask, reconcilerSettings } from './task.js';
+import { endedEarly, readInto, wholeParts, type Work } from './reading.js';
 
 export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string };
 
-const fail = (error: string): StartQuestionResult => ({ ok: false, error });
+const fail = (error: string) => ({ ok: false as const, error });
 
 export const NO_KEY = 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.';
-
-/** Why a part wasn't read whose answer was cut off. The run's log also has the limit, which differs from part to part. */
-const TOO_LONG = 'The reader’s answer was too long and broke off, also with more room.';
 
 /** Why a selection without a surviving post can't be asked. */
 function nothingToRead(selectionId: Id): string {
@@ -48,8 +45,8 @@ function nothingToRead(selectionId: Id): string {
   } Make a selection with lower thresholds or other criteria.`;
 }
 
-/** `prices` are those of the two chosen models. */
-export function startQuestionJob(selectionId: Id, request: QuestionRequest, prices: Prices): StartQuestionResult {
+/** What a question of this selection can be asked of, or why it can't be. */
+export function askable(selectionId: Id) {
   const selection = db.selectionRecord(selectionId);
   if (!selection) return fail('Selection not found.');
   if (selection.status === 'being_made') return fail('This selection is still being made. Try again when it is done.');
@@ -58,9 +55,19 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   if (!openRouterKey()) return fail('No OpenRouter key is set, so no reader can be asked. Add one on the Setup page.');
   const posts = readerPosts(db.listPosts(selectionId, { stage: 'jev' }));
   if (posts.length === 0) return fail(nothingToRead(selectionId));
+  return { ok: true as const, selection, project, posts };
+}
+
+/** `prices` are those of the two chosen models. */
+export function startQuestionJob(selectionId: Id, request: QuestionRequest, prices: Prices): StartQuestionResult {
+  const from = askable(selectionId);
+  if (!from.ok) return from;
+  const { selection, project, posts } = from;
 
   // Everything that shapes the requests is read here, once: project and config can change meanwhile.
-  const snapshot = snapshotFor(request, project);
+  const asked = promptRefOf(request, project);
+  if (!asked.ok) return fail(asked.error);
+  const snapshot = snapshotFor(request, project, selectionId, asked.prompt);
   const reader = valueOf(snapshot.models.reader)!;
   const parts = questionParts(snapshot, posts);
 
@@ -68,7 +75,7 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   stats.appVersion = appVersion();
   stats.models = { planner: '', filter: '', writer: '', jev: '', reader, reconciler: valueOf(snapshot.models.reconciler) };
   stats.funnel.postsAfterJev = posts.length;
-  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd: estimateOf(snapshot, posts, prices).costUsd };
+  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd: estimateOf(snapshot, posts, prices, { answer: keptAnswerSizes(selectionId, snapshot) }).costUsd };
   stats.reading = { posts: posts.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
   const { runId, analysisId } = createQuestionRun({
     projectId: project.id,
@@ -82,80 +89,17 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   return { ok: true, runId, analysisId };
 }
 
-/** What one reader is asked about: a part, or a piece of one (#109). */
-export interface Work {
-  /** The part's number. */
-  part: number;
-  from: number;
-  to: number;
-  /** All posts of the part, which the piece's `from` and `to` count in. */
-  all: ReaderPost[];
-}
-
-const wholeParts = (parts: ReaderPost[][]): Work[] => parts.map((all, i) => ({ part: i + 1, from: 0, to: all.length, all }));
-
-/**
- * A finding's place in its whole part: by post, then by its place in the answer. Those that name no
- * post of the request come after all others, in the order of the pieces.
- */
-const placed = (rows: FindingRow[], { all, from }: Work): FindingRow[] =>
-  rows.map((r) => {
-    const at = r.postId === null ? all.length + from : all.findIndex((p) => p.postId === r.postId);
-    return { ...r, position: at * 100_000 + r.position };
-  });
-
 /**
  * Reads the given parts or pieces and writes the answer: the job of a new question, and of reading what
  * is missing of one. Where nothing was newly read, an answer that is there stays as it is.
  */
 export async function read(ledger: RunLedger, analysisId: Id, snapshot: QuestionSnapshot, work: Work[]): Promise<void> {
-  const task = questionTask(snapshot);
-  const groups = work.map((w) => w.all.slice(w.from, w.to));
-  const total = groups.reduce((n, p) => n + p.length, 0);
   const of = analysisView(analysisId)!.parts.length;
-  const name = (i: number) => {
-    const w = work[i]!;
-    const posts = w.to - w.from === 1 ? `post ${w.to}` : `posts ${w.from + 1} to ${w.to}`;
-    return `Part ${w.part} of ${of}${w.to - w.from === w.all.length ? '' : ` (${posts} of it)`}`;
-  };
-  ledger.phase('read');
-  ledger.event('llm', 'info', `Reading ${countWords(total, 'post', 'posts')} in ${countWords(work.length, 'request', 'requests')} with ${task.model}`);
-
-  let newlyRead = 0;
-  const { stopped } = await readParts(groups, task, Math.max(1, getConfig().llm.maxConcurrency), {
-    cancelled: () => ledger.cancelRequested(),
-    charge: (usage) => ledger.chargeChat(1, usage),
-    sentAgain: (number, why) => ledger.event('llm', 'warn', `${name(number - 1)} is asked once more: ${why}`),
-    done(result, piece) {
-      const i = result.number - 1;
-      const w = work[i]!;
-      // The piece, its findings and its cost are stored together, so a stopped server loses at most what was on its way.
-      inTransaction(() => {
-        const error = result.cutOff ? TOO_LONG : result.error;
-        savePart(analysisId, { ...result, error, number: w.part, rows: placed(result.rows, w) }, w);
-        ledger.partRead(result.state === 'read' ? piece.length : 0, result.state === 'failed' ? 1 : 0, result.rows.length);
-        ledger.checkpoint();
-      });
-      if (result.state === 'read') {
-        newlyRead += piece.length;
-        ledger.event('llm', 'info', `${name(i)}: ${countWords(result.rows.length, 'finding', 'findings')}`);
-      } else if (result.state === 'failed') {
-        ledger.event('llm', 'warn', `${name(i)} failed: ${result.error}`);
-      }
-    },
-  });
-
+  const reading = await readInto(ledger, questionTask(snapshot), work, of, (result, piece) => savePart(analysisId, result, piece));
   const view = analysisView(analysisId);
   if (!view) throw new Error('The selection was deleted while it was read.');
   // After a cancel, a refused key or when nothing was read, the reconciler isn't asked.
-  if (ledger.cancelRequested()) return ledger.cancelled();
-  if (stopped !== null) return ledger.fail(`Reading stopped: ${stopped}`);
-  if (newlyRead === 0) {
-    const why = view.parts.find((p) => p.error)?.error ?? 'No answer came.';
-    return ledger.fail(
-      view.postsRead === 0 ? `No part could be read, so there are no findings. ${why}` : `None of the missing posts could be read. ${why}`,
-    );
-  }
+  if (endedEarly(ledger, reading, view.postsRead, view.parts)) return;
   await write(ledger, analysisId);
 }
 

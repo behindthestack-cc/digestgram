@@ -41,7 +41,18 @@ function costNote({ unpriced, assumedFindings, costUsd }: QuestionEstimate): str
   return assumedFindings > 0 ? ` The cost assumes about ${countWords(assumedFindings, 'finding', 'findings')}.` : '';
 }
 
-export function EstimateStart({ shown, busy, onStart }: { shown: EstimateShown; busy: boolean; onStart: () => void }) {
+export function EstimateStart({
+  shown,
+  busy,
+  onStart,
+  label = 'Ask',
+}: {
+  shown: EstimateShown;
+  busy: boolean;
+  onStart: () => void;
+  /** What the button says before the cost. */
+  label?: string;
+}) {
   const [warned, setWarned] = useState(false);
   const { estimate, current, failed } = shown;
   const waiting = !failed && (!estimate || !current);
@@ -66,7 +77,7 @@ export function EstimateStart({ shown, busy, onStart }: { shown: EstimateShown; 
           onStart();
         }}
       >
-        Ask · {costLabel(shown)}
+        {label} · {costLabel(shown)}
       </Button>
       {warned && waiting ? (
         <p role="status" className="text-[12.5px] text-muted">

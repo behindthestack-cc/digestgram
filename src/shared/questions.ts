@@ -1,6 +1,7 @@
 // A question asked of a selection, its columns and its findings: what the server and the pages share.
 
 import type { WrittenAnswer } from './answers.js';
+import type { PromptRef } from './prompts.js';
 import type { PartView } from './reading.js';
 import type { Id, RunSummary } from './types.js';
 
@@ -47,6 +48,8 @@ export interface QuestionSummary {
   /** `finished`: every post was read and the answer is there. It never changes again. */
   status: AnalysisState;
   question: string;
+  /** The prompt it was asked from. */
+  prompt?: PromptRef;
   /** How many posts the selection gave the readers, and how many of them were read. */
   posts: number;
   postsRead: number;
