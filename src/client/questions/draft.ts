@@ -4,6 +4,8 @@
 import { columnOf, newColumn, type ColumnDraft } from './ColumnEditor';
 import { columnProblems } from '../../shared/columnCheck';
 import { MAX_PART_CHARS, type ByRole, type QuestionBody, type QuestionFormData, type Role } from '../../shared/questionForm';
+import type { BasedOn } from '../../shared/questionForm';
+import type { PromptValues } from '../../shared/prompts';
 import type { Column } from '../../shared/questions';
 
 export const ROLES: Role[] = ['reader', 'reconciler'];
@@ -17,6 +19,8 @@ export interface FormState {
   models: ByRole;
   /** As typed. */
   partChars: string;
+  /** The prompt or the earlier analysis it was filled from. */
+  basedOn?: BasedOn;
 }
 
 export const draftsOf = (columns: Column[]): ColumnDraft[] =>
@@ -36,6 +40,25 @@ export function startingState({ defaults, from }: QuestionFormData): FormState {
   };
 }
 
+/** The form filled with a prompt's values; what the prompt leaves out is the default. */
+export function stateOf(values: PromptValues, { defaults }: QuestionFormData, basedOn?: BasedOn): FormState {
+  return {
+    question: values.question,
+    columns: draftsOf(values.columns),
+    language: values.language ?? '',
+    instructions: { ...defaults.instructions, ...values.instructions },
+    models: { ...defaults.models, ...values.models },
+    partChars: String(values.partChars ?? defaults.partChars),
+    ...(basedOn ? { basedOn } : {}),
+  };
+}
+
+/** Whether two states would ask the same; where the form was filled from doesn't count. */
+export function sameAsked(a: FormState, b: FormState, data: QuestionFormData): boolean {
+  const asked = (s: FormState) => JSON.stringify({ ...bodyOf(s, data), basedOn: undefined });
+  return asked(a) === asked(b);
+}
+
 /** Why the typed part size can't be sent; null when it can. */
 export function partCharsProblem(typed: string): string | null {
   const n = Number(typed);
@@ -52,9 +75,9 @@ const differing = (values: ByRole, defaults: ByRole): Role[] => ROLES.filter((r)
 const only = (values: ByRole, roles: Role[]): Partial<ByRole> => Object.fromEntries(roles.map((r) => [r, values[r]]));
 
 /** Which of the values under “More” differ from the defaults, in words. */
-export function changedUnderMore(state: FormState, { defaults }: QuestionFormData): string[] {
+export function changedUnderMore(state: FormState, { defaults }: QuestionFormData, originals: ByRole = defaults.instructions): string[] {
   return [
-    ...differing(state.instructions, defaults.instructions).map((r) => `${NAMES[r]} instructions`),
+    ...differing(state.instructions, originals).map((r) => `${NAMES[r]} instructions`),
     ...differing(state.models, defaults.models).map((r) => `${NAMES[r]} model`),
     ...(state.partChars.trim() !== String(defaults.partChars) ? ['part size'] : []),
   ];
@@ -71,6 +94,7 @@ export function bodyOf(state: FormState, { defaults }: QuestionFormData): Questi
     ...(instructions.length > 0 ? { instructions: only(state.instructions, instructions) } : {}),
     ...(models.length > 0 ? { models: only(state.models, models) } : {}),
     ...(state.partChars.trim() !== String(defaults.partChars) ? { partChars: Number(state.partChars) } : {}),
+    ...(state.basedOn ? { basedOn: state.basedOn } : {}),
   };
 }
 
@@ -90,7 +114,11 @@ type Draft = Pick<FormState, 'question' | 'columns' | 'language'> & {
   instructions: Partial<ByRole>;
   models: Partial<ByRole>;
   partChars?: string;
+  basedOn?: BasedOn;
 };
+
+const isBasedOn = (v: unknown): v is BasedOn =>
+  typeof v === 'object' && v !== null && (typeof (v as { prompt?: unknown }).prompt === 'string' || typeof (v as { analysis?: unknown }).analysis === 'string');
 
 const textOrNone = (v: unknown): boolean => v === undefined || typeof v === 'string';
 
@@ -118,6 +146,7 @@ export function loadDraft(selectionId: string, from: string | null, { defaults }
       instructions: { ...defaults.instructions, ...stored.instructions },
       models: { ...defaults.models, ...stored.models },
       partChars: stored.partChars ?? String(defaults.partChars),
+      ...(isBasedOn(stored.basedOn) ? { basedOn: stored.basedOn } : {}),
     };
   } catch {
     return null;
@@ -132,6 +161,7 @@ export function saveDraft(selectionId: string, from: string | null, state: FormS
     instructions: only(state.instructions, differing(state.instructions, defaults.instructions)),
     models: only(state.models, differing(state.models, defaults.models)),
     ...(state.partChars.trim() === String(defaults.partChars) ? {} : { partChars: state.partChars }),
+    ...(state.basedOn ? { basedOn: state.basedOn } : {}),
   };
   try {
     window.sessionStorage.setItem(keyOf(selectionId, from), JSON.stringify(draft));

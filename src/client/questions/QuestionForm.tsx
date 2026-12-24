@@ -10,9 +10,11 @@ import { LANGUAGES, LANGUAGE_CODES, isLanguageCode } from '../../shared/language
 import { MAX_QUESTION_LENGTH } from '../../shared/questions';
 import type { QuestionBody, QuestionEstimate, QuestionFormData } from '../../shared/questionForm';
 import { ColumnEditor, columnOf } from './ColumnEditor';
-import { bodyOf, estimateBodyOf, forgetDraft, loadDraft, partCharsProblem, saveDraft, startingState, type FormState } from './draft';
+import { bodyOf, estimateBodyOf, forgetDraft, loadDraft, partCharsProblem, sameAsked, saveDraft, startingState, stateOf, type FormState } from './draft';
 import { EstimateStart, type EstimateShown } from './EstimateStart';
 import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
+import { PromptChoice } from './PromptChoice';
+import { SaveAsPrompt } from './SaveAsPrompt';
 import { SuggestColumns } from './SuggestColumns';
 
 const PAUSE = 500;
@@ -44,9 +46,10 @@ function useEstimate(selectionId: string, body: QuestionBody): EstimateShown {
   return { estimate, current, failed: current ? (last?.failed ?? null) : null };
 }
 
-/** The language a question gets when none is chosen, in words. */
-function projectsLanguage(code: string): string {
-  return isLanguageCode(code) ? `${LANGUAGES[code].label} (the project’s)` : 'The language of your question';
+/** The language a question gets when none is chosen, in words. `supplied` is a question the app brought, in English. */
+function projectsLanguage(code: string, supplied: boolean): string {
+  if (isLanguageCode(code)) return `${LANGUAGES[code].label} (the project’s)`;
+  return supplied ? 'The language most posts are written in' : 'The language of your question';
 }
 
 export function QuestionForm({
@@ -63,7 +66,11 @@ export function QuestionForm({
   initial?: FormState;
   onAsk: (question: QuestionBody) => Promise<void>;
 }) {
-  const [state, setState] = useState<FormState>(() => initial ?? loadDraft(selectionId, fromId, data) ?? startingState(data));
+  /** The form as it was opened: an earlier question keeps the prompt it was asked from. */
+  const opened = (): FormState => ({ ...startingState(data), ...(fromId && data.from?.prompt ? { basedOn: { analysis: fromId } } : {}) });
+  const [state, setState] = useState<FormState>(() => initial ?? loadDraft(selectionId, fromId, data) ?? opened());
+  const [prompts, setPrompts] = useState(data.prompts ?? []);
+  const [pending, setPending] = useState<{ name: string; state: FormState } | null>(null);
   const [models, setModels] = useState<ModelList>('loading');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -106,6 +113,29 @@ export function QuestionForm({
   };
 
   const from = data.from;
+  const basedOn = state.basedOn;
+  const chosen = basedOn && 'prompt' in basedOn ? (prompts.find((p) => p.id === basedOn.prompt) ?? null) : null;
+  /** What the form held when its present contents were put into it. */
+  const baseline = chosen
+    ? stateOf(chosen.values, data)
+    : basedOn && 'prompt' in basedOn
+      ? null
+      : basedOn || fromId
+        ? startingState(data)
+        : startingState({ ...data, from: null });
+  const choose = (id: string | null) => {
+    setError(null);
+    const prompt = prompts.find((p) => p.id === id);
+    const next = prompt ? stateOf(prompt.values, data, { prompt: prompt.id }) : startingState({ ...data, from: null });
+    const nothingTyped = !state.question.trim() && state.columns.length === 0;
+    if (nothingTyped || (baseline && sameAsked(state, baseline, data))) {
+      setPending(null);
+      return setState(next);
+    }
+    setPending({ name: prompt?.name ?? 'an empty form', state: next });
+  };
+  const originals = chosen ? stateOf(chosen.values, data).instructions : data.defaults.instructions;
+  const supplied = prompts.some((p) => p.kind === 'supplied' && p.values.question === state.question.trim());
   const missing = missingModels(models, state);
   return (
     <form
@@ -119,7 +149,21 @@ export function QuestionForm({
       }}
       className="space-y-5"
     >
-      {/* The choice of a saved prompt goes here (#111). */}
+      {prompts.length > 0 ? (
+        <PromptChoice
+          prompts={prompts}
+          chosen={chosen?.id ?? null}
+          earlier={basedOn && 'analysis' in basedOn ? (data.from?.prompt?.name ?? null) : null}
+          changed={Boolean(chosen && !sameAsked(state, stateOf(chosen.values, data), data))}
+          pending={pending}
+          onChoose={choose}
+          onReplace={() => {
+            setState(pending!.state);
+            setPending(null);
+          }}
+          onKeep={() => setPending(null)}
+        />
+      ) : null}
       {from && from.language === null ? (
         <Callout tone="warn">
           The earlier answer was in {from.languageName || 'a language'} that isn’t offered any more, so the project’s language is chosen.
@@ -151,9 +195,9 @@ export function QuestionForm({
       </div>
       <Field label="Language of the answer and the translations">
         <Select value={state.language} onChange={(e) => change({ language: e.target.value })}>
-          <option value="">{projectsLanguage(data.defaults.projectLanguage)}</option>
+          <option value="">{projectsLanguage(data.defaults.projectLanguage, supplied)}</option>
           {isLanguageCode(data.defaults.projectLanguage) || state.language === 'auto' ? (
-            <option value="auto">The language of your question</option>
+            <option value="auto">{supplied ? 'The language most posts are written in' : 'The language of your question'}</option>
           ) : null}
           {LANGUAGE_CODES.map((code) => (
             <option key={code} value={code}>
@@ -165,7 +209,14 @@ export function QuestionForm({
       {/* The trial (#110) and the scope check go here. */}
       {error ? <Callout tone="bad">{error}</Callout> : null}
       <EstimateStart shown={shown} busy={busy} onStart={() => void ask()} />
-      <MoreSettings state={state} data={data} models={models} onChange={change} />
+      <SaveAsPrompt
+        what={() => ({ values: bodyOf(state, data) })}
+        onSaved={(prompt) => {
+          setPrompts((all) => [...all, prompt]);
+          change({ basedOn: { prompt: prompt.id } });
+        }}
+      />
+      <MoreSettings state={state} data={data} models={models} onChange={change} originals={originals} />
     </form>
   );
 }

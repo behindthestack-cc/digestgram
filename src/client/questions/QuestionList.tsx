@@ -22,6 +22,12 @@ export function QuestionRows({ questions }: { questions: QuestionSummary[] }) {
                 ? `${countWords(q.posts, 'post')} read`
                 : `${formatNumber(q.postsRead)} of ${countWords(q.posts, 'post')} read`}{' '}
               · {countWords(q.findings, 'finding')} · {formatDateTime(q.createdAt)}
+              {q.prompt ? (
+                <>
+                  {' · '}
+                  <bdi>{q.prompt.name}</bdi>
+                </>
+              ) : null}
             </span>
           </span>
         </a>

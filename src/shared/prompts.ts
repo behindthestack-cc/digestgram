@@ -1,6 +1,6 @@
 // Saved and supplied prompts (#111): what the server and the pages share.
 
-import type { QuestionBody } from './questionForm.js';
+import type { QuestionBody, QuestionFormData } from './questionForm.js';
 
 export const MAX_PROMPT_NAME = 80;
 
@@ -58,4 +58,11 @@ export interface PromptPage {
   /** Empty for a supplied prompt, and for a saved one that was copied from none. */
   differences: PromptDifference[];
   uses: PromptUse[];
+  /** What the form that changes it starts with where the prompt says nothing. */
+  defaults: QuestionFormData['defaults'];
+}
+
+export interface ListedPrompt extends PromptEntry {
+  /** How many results were asked from it. */
+  uses: number;
 }

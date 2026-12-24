@@ -1,0 +1,93 @@
+// The form that changes a saved prompt: the fields of the form of a question, without a selection.
+
+import React, { useEffect, useState } from 'react';
+import { api } from '../api';
+import { Button, Callout, Card, Field, Input, Select, Textarea } from '../ui';
+import { columnProblems } from '../../shared/columnCheck';
+import { LANGUAGES, LANGUAGE_CODES } from '../../shared/languages';
+import { MAX_PROMPT_NAME, type PromptPage } from '../../shared/prompts';
+import type { QuestionFormData } from '../../shared/questionForm';
+import { MAX_QUESTION_LENGTH } from '../../shared/questions';
+import { ColumnEditor, columnOf } from '../questions/ColumnEditor';
+import { bodyOf, partCharsProblem, stateOf, type FormState } from '../questions/draft';
+import { MoreSettings, type ModelList } from '../questions/MoreSettings';
+
+export function PromptEditor({ page, onSaved }: { page: PromptPage; onSaved: () => void }) {
+  const data: QuestionFormData = { defaults: page.defaults, from: null };
+  const [state, setState] = useState<FormState>(() => stateOf(page.prompt.values, data));
+  const [name, setName] = useState(page.prompt.name);
+  const [models, setModels] = useState<ModelList>('loading');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+  const change = (patch: Partial<FormState>) => {
+    setNote(null);
+    setState((s) => ({ ...s, ...patch }));
+  };
+  /** For a copy, “Back to the original” goes to the supplied wording, not to the app's usual one. */
+  const original = (key: 'reader' | 'reconciler'): string => {
+    const differs = page.differences.find((d) => d.key === (key === 'reader' ? 'readerInstructions' : 'reconcilerInstructions'));
+    return (differs?.original as string | undefined) ?? stateOf(page.prompt.values, data).instructions[key];
+  };
+  const originals = page.prompt.copiedFrom ? { reader: original('reader'), reconciler: original('reconciler') } : data.defaults.instructions;
+  useEffect(() => {
+    api.models().then(
+      (r) => setModels(r.chat),
+      () => setModels(null),
+    );
+  }, []);
+
+  const save = async () => {
+    const wrong = columnProblems(state.columns.map(columnOf)).some(Boolean)
+      ? 'Nothing was saved: a column above needs a change.'
+      : partCharsProblem(state.partChars);
+    if (wrong) return setNote({ tone: 'bad', text: wrong });
+    setBusy(true);
+    try {
+      await api.changePrompt(page.prompt.id, { name, values: bodyOf(state, data) });
+      setNote({ tone: 'ok', text: 'Saved.' });
+      onSaved();
+    } catch (err) {
+      setNote({ tone: 'bad', text: (err as Error).message });
+    }
+    setBusy(false);
+  };
+
+  return (
+    <Card className="p-4 sm:p-5">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+        className="space-y-5"
+      >
+        <Field label="Name">
+          <Input dir="auto" value={name} maxLength={MAX_PROMPT_NAME} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="Question">
+          <Textarea dir="auto" value={state.question} maxLength={MAX_QUESTION_LENGTH} onChange={(e) => change({ question: e.target.value })} />
+        </Field>
+        <div>
+          <p className="mb-2 text-[13px] font-medium text-ink">Columns</p>
+          <ColumnEditor columns={state.columns} showAll onChange={(columns) => change({ columns })} />
+        </div>
+        <Field label="Language of the answer and the translations">
+          <Select value={state.language} onChange={(e) => change({ language: e.target.value })}>
+            <option value="">The project’s</option>
+            {LANGUAGE_CODES.map((code) => (
+              <option key={code} value={code}>
+                {LANGUAGES[code].label}
+              </option>
+            ))}
+            {state.language === 'auto' ? <option value="auto">The language of the question</option> : null}
+          </Select>
+        </Field>
+        <MoreSettings state={state} data={data} models={models} onChange={change} originals={originals} />
+        {note ? <Callout tone={note.tone}>{note.text}</Callout> : null}
+        <Button type="submit" variant="primary" loading={busy}>
+          Save changes
+        </Button>
+      </form>
+    </Card>
+  );
+}

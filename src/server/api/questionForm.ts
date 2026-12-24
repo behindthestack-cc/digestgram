@@ -2,16 +2,14 @@
 // planner's suggestion of columns.
 
 import type { FastifyInstance } from 'fastify';
-import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { selectionExists } from '../db/overview.js';
 import { estimateQuestion, pricesOf } from '../questions/estimate.js';
-import { DEFAULT_INSTRUCTIONS, FIXED } from '../questions/prompt.js';
-import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, systemPrompt as reconcilerPrompt, type Stage } from '../reconciler/prompt.js';
 import { parseEstimated } from '../questions/request.js';
+import { formDefaults } from '../questions/formDefaults.js';
 import { fromAnalysis } from '../questions/from.js';
 import { allPrompts } from '../questions/prompts.js';
-import { defaultReader, defaultReconciler, snapshotFor } from '../questions/snapshotFor.js';
+import { snapshotFor } from '../questions/snapshotFor.js';
 import { suggestColumns } from '../questions/suggest.js';
 import { MAX_QUESTION_LENGTH } from '../../shared/questions.js';
 import type { Id, Project } from '../../shared/types.js';
@@ -24,9 +22,6 @@ function selectionProject(id: Id): Project | null {
   return record ? db.getProject(record.projectId) : null;
 }
 
-/** Without instructions a prompt is the two line breaks before the fixed part, and that part. */
-const fixedOf = (stage: Stage): string => reconcilerPrompt(stage, '').trimStart();
-
 export function registerQuestionForm(app: FastifyInstance): void {
   app.get('/api/selections/:id/question-form', async (req, reply) => {
     const project = selectionProject((req.params as { id: Id }).id);
@@ -34,23 +29,7 @@ export function registerQuestionForm(app: FastifyInstance): void {
     const { from: fromId } = req.query as { from?: string };
     const from = fromId ? fromAnalysis(fromId) : null;
     if (fromId && !from) return fail(reply, 'The analysis this form was to start from doesn’t exist any more.', 404);
-    const cfg = getConfig();
-    return reply.send({
-      form: {
-        defaults: {
-          instructions: { reader: DEFAULT_INSTRUCTIONS, reconciler: RECONCILER_INSTRUCTIONS },
-          fixed: {
-            reader: FIXED,
-            reconciler: { answer: fixedOf('answer'), group: fixedOf('group'), names: fixedOf('names'), merge: fixedOf('merge'), write: fixedOf('write') } satisfies Record<Stage, string>,
-          },
-          models: { reader: defaultReader(), reconciler: defaultReconciler() },
-          partChars: cfg.analysis.partChars,
-          projectLanguage: project.settings.language || cfg.digest.language,
-        },
-        from,
-        prompts: allPrompts(),
-      },
-    });
+    return reply.send({ form: { defaults: formDefaults(project.settings.language), from, prompts: allPrompts() } });
   });
 
   app.post('/api/selections/:id/question-estimate', async (req, reply) => {

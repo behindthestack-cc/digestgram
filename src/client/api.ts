@@ -23,6 +23,7 @@ import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../s
 import type { MadeFrom } from '../shared/analyses';
 import type { DeletableKind, Deletion, DeletionList } from '../shared/deletion';
 import type { AnalysisView, FindingView, QuestionSummary } from '../shared/questions';
+import type { ListedPrompt, PromptEntry, PromptPage } from '../shared/prompts';
 import type { ColumnSuggestion, QuestionBody, QuestionEstimate, QuestionFormData } from '../shared/questionForm';
 import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
@@ -189,6 +190,15 @@ export const api = {
   analysis: (id: Id) => request<{ analysis: AnalysisView }>(`/api/analyses/${id}`),
   findings: (id: Id) => request<{ findings: FindingView[] }>(`/api/analyses/${id}/findings`),
   madeFrom: (digestId: Id) => request<{ madeFrom: MadeFrom | null }>(`/api/digests/${digestId}/made-from`),
+
+  // prompts
+  prompts: () => request<{ prompts: ListedPrompt[] }>('/api/prompts'),
+  prompt: (id: Id) => request<PromptPage>(`/api/prompts/${id}`),
+  savePrompt: (body: { name: string; values?: QuestionBody; fromAnalysis?: Id; copyOf?: Id }) => post<{ prompt: PromptEntry }>('/api/prompts', body),
+  changePrompt: (id: Id, patch: { name?: string; values?: QuestionBody }) =>
+    request<{ prompt: PromptEntry }>(`/api/prompts/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  promptToOriginal: (id: Id) => post<{ prompt: PromptEntry }>(`/api/prompts/${id}/original`, {}),
+  deletePrompt: (id: Id) => request<{ ok: boolean }>(`/api/prompts/${id}`, { method: 'DELETE' }),
 
   // runs
   startRun: (projectId: Id, lookbackHours?: number) =>

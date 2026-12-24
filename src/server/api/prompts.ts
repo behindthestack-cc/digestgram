@@ -2,6 +2,7 @@
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { deletePrompt, insertPrompt, storedPrompt, updatePrompt, usesOfPrompt, type StoredPrompt } from '../db/prompts.js';
+import { formDefaults } from '../questions/formDefaults.js';
 import { parseQuestion, visible } from '../questions/request.js';
 import {
   allPrompts,
@@ -13,7 +14,7 @@ import {
   valuesToStore,
 } from '../questions/prompts.js';
 import { SUPPLIED } from '../questions/supplied.js';
-import { MAX_PROMPT_NAME, type PromptPage, type PromptValues } from '../../shared/prompts.js';
+import { MAX_PROMPT_NAME, type ListedPrompt, type PromptPage, type PromptValues } from '../../shared/prompts.js';
 import { fail } from './shared.js';
 
 const TAKEN = 'Another prompt already has this name.';
@@ -46,12 +47,14 @@ function checkedValues(values: unknown): { ok: true; values: PromptValues; copie
 }
 
 export function registerPrompts(app: FastifyInstance): void {
-  app.get('/api/prompts', async (_req, reply) => reply.send({ prompts: allPrompts() }));
+  app.get('/api/prompts', async (_req, reply) =>
+    reply.send({ prompts: allPrompts().map((p): ListedPrompt => ({ ...p, uses: usesOfPrompt(p.id).length })) }),
+  );
 
   app.get('/api/prompts/:id', async (req, reply) => {
     const prompt = promptById((req.params as { id: string }).id);
     if (!prompt) return fail(reply, MISSING, 404);
-    return reply.send({ prompt, differences: differencesOf(prompt), uses: usesOfPrompt(prompt.id) } satisfies PromptPage);
+    return reply.send({ prompt, differences: differencesOf(prompt), uses: usesOfPrompt(prompt.id), defaults: formDefaults('') } satisfies PromptPage);
   });
 
   app.post('/api/prompts', async (req, reply) => {
