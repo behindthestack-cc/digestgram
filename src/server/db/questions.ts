@@ -192,8 +192,12 @@ export function analysisView(analysisId: Id): AnalysisView | null {
        ORDER BY created_at DESC, rowid DESC LIMIT 1`,
     )
     .get(analysisId) as AnalysisView['reading'] | undefined;
+  const first = getDb()
+    .prepare("SELECT json_extract(stats_json, '$.estimate') AS estimate FROM runs WHERE analysis_id = ? ORDER BY created_at, rowid LIMIT 1")
+    .get(analysisId) as Row | undefined;
   return {
     ...summaryOf(row),
+    estimate: json<AnalysisView['estimate']>(first?.estimate ?? null, null),
     projectId: row.project_id as string,
     projectName: row.project_name as string,
     collectionId: row.collection_id as string,

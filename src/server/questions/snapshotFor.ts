@@ -1,0 +1,68 @@
+// The snapshot a question would get: from the request, the project and the config, read once. The
+// start of a question and its estimate both make it here, so that they see the same requests.
+
+import { effectiveEffort } from '../appSettings.js';
+import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, RECONCILER_TEMPERATURE, RECONCILER_WORDING } from '../reconciler/prompt.js';
+import { getConfig } from '../config.js';
+import { PREFILTER_CODE_RULES } from '../pipeline/prefilter.js';
+import { PART_POSTS } from '../readers/limits.js';
+import { recorded, type QuestionSnapshot } from '../snapshot.js';
+import { LANGUAGES, type LanguageCode } from '../../shared/languages.js';
+import type { Project } from '../../shared/types.js';
+import { DEFAULT_INSTRUCTIONS, READER_TEMPERATURE, READER_WORDING } from './prompt.js';
+import type { QuestionRequest } from './request.js';
+
+export const QUESTIONS_OWN = 'the language of the question';
+
+export const languageName = (code: string): string => LANGUAGES[code as LanguageCode]?.label ?? QUESTIONS_OWN;
+
+/** The reader that reads when the request names none. */
+export function defaultReader(): string {
+  const { llm } = getConfig();
+  return llm.readerModel || llm.filterModel;
+}
+
+/** The model that writes the answer when the request names none. */
+export function defaultReconciler(): string {
+  const { llm } = getConfig();
+  return llm.reconcilerModel || llm.writerModel;
+}
+
+/** What shapes the reconciler's requests, as it is now, apart from the instructions. */
+export function reconcilerNow(project: Project, model: string | undefined) {
+  const { llm, prefilter } = getConfig();
+  return {
+    model: recorded(model ?? defaultReconciler()),
+    settings: {
+      temperature: recorded(RECONCILER_TEMPERATURE),
+      reasoningEffort: recorded(effectiveEffort(project.settings.reasoningEffort)),
+      inputChars: recorded(llm.writerMaxInputChars),
+      maxTokens: recorded(llm.writerMaxTokens),
+      nearDistance: recorded(Math.max(0, Math.round((1 - prefilter.nearDuplicateThreshold) * PREFILTER_CODE_RULES.simhashBits))),
+      wording: recorded(RECONCILER_WORDING),
+    },
+  };
+}
+
+export function snapshotFor(request: QuestionRequest, project: Project): QuestionSnapshot {
+  const cfg = getConfig();
+  const reconciler = reconcilerNow(project, request.models?.reconciler);
+  return {
+    version: 3,
+    kind: 'question',
+    question: recorded(request.question),
+    instructions: recorded(request.instructions?.reader ?? DEFAULT_INSTRUCTIONS),
+    columns: recorded(request.columns),
+    language: recorded(languageName(request.language ?? (project.settings.language || cfg.digest.language))),
+    reasoningEffort: recorded(effectiveEffort(project.settings.reasoningEffort)),
+    temperature: recorded(READER_TEMPERATURE),
+    models: { reader: recorded(request.models?.reader ?? defaultReader()), reconciler: reconciler.model },
+    limits: { partChars: recorded(request.partChars ?? cfg.analysis.partChars), partPosts: recorded(PART_POSTS) },
+    wording: recorded(READER_WORDING),
+    reconciler: {
+      instructions: recorded(request.instructions?.reconciler ?? RECONCILER_INSTRUCTIONS),
+      ownModel: recorded(request.models?.reconciler !== undefined),
+      ...reconciler.settings,
+    },
+  };
+}
