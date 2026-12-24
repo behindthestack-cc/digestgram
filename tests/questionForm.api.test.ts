@@ -117,10 +117,10 @@ beforeAll(async () => {
     if (opts.model === 'test/reconciler' || opts.system?.startsWith('Write it my way.')) {
       calls.push({ model: opts.model, system: opts.system!, user: opts.user });
       if (failWriting) throw new Error('no answer on purpose');
-      const req = JSON.parse(opts.user) as { posts?: object; values?: object; findings?: { finding: number }[]; groups?: { findings: number[] }[] };
+      const req = JSON.parse(opts.user) as { posts?: object; values?: object; groups?: { findings: number[] }[] };
       // Only the requests that write have the counts of posts. The others find nothing to put together.
       if (!req.posts) return answered(JSON.stringify(req.values ? { names: [] } : { groups: [] }), 700);
-      const found = req.findings?.map((f) => f.finding) ?? req.groups!.flatMap((g) => g.findings);
+      const found = req.groups!.flatMap((g) => g.findings);
       const text = JSON.stringify({
         sections: [{ title: 'Answer', statements: found.map((n) => ({ text: `Channel says thing number ${n} about the wall.`, findings: [n] })) }],
       });
@@ -260,6 +260,18 @@ describe('the estimate of a question', () => {
     } finally {
       set.writerMaxInputChars = was;
     }
+  });
+
+  it('counts a check only where findings may be put together: never for those of one post', async () => {
+    const { expectedRequests } = await import('../src/server/questions/estimate.js');
+    const { analysisSnapshotJson, evidenceOf } = await import('../src/server/db/questions.js');
+    const { parseQuestionSnapshot } = await import('../src/server/snapshot.js');
+    const { analysisId } = await ask(selectionId, { question: 'Who speaks about the wall?', columns: [] });
+    const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
+    const [first, second] = evidenceOf(analysisId);
+    const stages = (findings: typeof first[]) => expectedRequests(snapshot, findings.map((f) => f!), 2).map((r) => r.stage);
+    expect(stages([first, { ...second!, postId: first!.postId }])).toEqual(['write']);
+    expect(stages([first, second])).toEqual(['group', 'write', 'check']);
   });
 
   // What minimax-m3.1-flash was charged for readers' requests with this many letters of each script (#104).

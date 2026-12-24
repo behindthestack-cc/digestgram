@@ -14,7 +14,7 @@ export const SETTINGS_INFO = {
   maxSimilarPerChannel: 'How many similar channels one expanded channel may contribute.',
   language: "Language of the written digest. 'auto' follows the language of the posts.",
   reasoningEffort:
-    'How hard the writer and the reconciler of your questions think; the proofreader never thinks harder than low, and the readers have an effort of their own under Settings. Minimal is about twice as fast and 2.4× cheaper on the writer; low writes a fuller synthesis.',
+    'How hard the writer thinks, and the proofreader up to low; the readers and the reconciler of your questions have efforts of their own under Settings. Minimal is about twice as fast and 2.4× cheaper on the writer; low writes a fuller synthesis.',
   name: 'Only for you — it labels the project in the sidebar and on every digest.',
   description:
     'What these channels talk about, in which language, and what would make a digest useful. The planner turns this into a brief.',

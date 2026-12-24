@@ -174,11 +174,12 @@ function assumedChecks(from: Material): Request[] {
   return checkRequests(from, groups).map((r) => r.request);
 }
 
-/** All requests that the reconciler is expected to send for these findings. */
-const expectedRequests = (snapshot: QuestionSnapshot, findings: Evidence[], read: number): Request[] => {
+/** All requests that the reconciler is expected to send for these findings; a check only where some may be put together. */
+export const expectedRequests = (snapshot: QuestionSnapshot, findings: Evidence[], read: number): Request[] => {
   if (findings.length === 0) return [];
   const from: Material = { asking: asking(snapshot), findings, read, settings: reconcilerSettings(snapshot) };
-  return [...requestsAtMost(from), ...assumedChecks(from)];
+  const unchecked = requestsAtMost(from);
+  return unchecked.some((r) => r.stage === 'group' || r.stage === 'merge') ? [...unchecked, ...assumedChecks(from)] : unchecked;
 };
 
 /** The reconciler's requests for the assumed findings, if no two of them say the same. */

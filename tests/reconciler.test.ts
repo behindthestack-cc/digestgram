@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { patchedConfig } from './fixtures/bubble.js';
+import { allSame, partOf, stageOf } from './fixtures/staged.js';
 import type { Evidence, ReconcilerSettings } from '../src/server/reconciler/reconcile.js';
 import type { Column } from '../src/shared/questions.js';
 
@@ -21,20 +22,7 @@ type Asked = Record<string, any>;
 let answers: (asked: Asked, system: string) => unknown;
 let asked: { user: Asked; system: string; sent: string; maxTokens?: number }[] = [];
 let spent = 0;
-/** Confirms every set as it was proposed. */
-const allSame = (user: Asked) => ({ sets: user.sets.map((s: Asked) => ({ set: s.set, same: s.findings.slice(1).map((f: Asked) => f.finding) })) });
 let checking: (user: Asked) => unknown = allSame;
-const stageOf = (user: Asked) => ('sets' in user ? 'check' : 'findings' in user ? 'group' : 'posts' in user ? 'write' : 'values' in user ? 'names' : 'merge');
-/** A model that would put `groups` and `names` whenever it is asked for them, and writes `sections`. */
-const asAsked = (user: Asked, given: Asked) => {
-  const stage = stageOf(user);
-  if (stage === 'group') return { groups: given.groups ?? [] };
-  if (stage === 'write') return { sections: given.sections };
-  if (stage !== 'names') return { groups: [] };
-  const numberOf = (column: string, value: string) =>
-    user.values.flatMap((v: Asked) => (v.column.toLowerCase() === column.toLowerCase() ? Object.entries(v.values).flatMap(([n, at]) => (at === value ? [Number(n)] : [])) : []));
-  return { names: (given.names ?? []).map((n: Asked) => ({ shownAs: n.shownAs, values: n.values.flatMap((v: string) => numberOf(n.column, v)) })) };
-};
 
 beforeAll(async () => {
   ({ reconcile } = await import('../src/server/reconciler/reconcile.js'));
@@ -43,7 +31,7 @@ beforeAll(async () => {
     const user = JSON.parse(opts.user.split('\n\nYour previous answer was rejected')[0]!) as Asked;
     asked.push({ user, system: opts.system!, sent: opts.user, maxTokens: opts.maxTokens });
     let given = 'sets' in user ? await checking(user) : await answers(user, opts.system!);
-    if (typeof given === 'object' && given !== null && 'sections' in given && !('sets' in user)) given = asAsked(user, given as Asked);
+    if (typeof given === 'object' && given !== null && 'sections' in given) given = partOf(user, given);
     const reply = typeof given === 'object' && given !== null && 'raw' in given ? (given as { raw: string; cutOff?: { maxTokens: number } }) : { raw: JSON.stringify(given) };
     return { model: opts.model, usage, text: reply.raw, ...('cutOff' in reply ? { cutOff: reply.cutOff as { maxTokens: number } } : {}) };
   });
@@ -137,11 +125,17 @@ describe('the reconciler', () => {
     expect(asked.map((c) => stageOf(c.user)).sort()).toEqual(['check', 'group', 'names', 'write']);
   });
 
+  it.each([1, 2, 3])('asks nothing more when it is cancelled after request %i of these four', async (sent) => {
+    answers = () => written([{ text: 'A', findings: [1] }], { groups: [[1, 2]] });
+    expect(await run([finding(1), finding(2), finding(3)], { concurrency: 1 }, () => asked.length >= sent)).toMatchObject({ ok: false, cancelled: true });
+    expect(asked).toHaveLength(sent);
+  });
+
   it('tells the request that writes that only a group says how many channels say a thing', async () => {
     answers = () => written([{ text: 'A', findings: [1] }]);
     await run([finding(1)]);
     expect(asked[0]!.system).toContain(
-      '- How many channels say the same is only what one group says in "channels". Never add the channels of different groups, and never write that several, many or most channels say something that no single group says: two groups may say much the same, and then each is told as it is. A statement may rest on several groups; then say what each says and who says it. "counts" tell how often a name, value, channel or day appears, not how many say the same thing.',
+      '- How many channels say a thing is only what the "channels" of one group says. Never add up the channels of several groups, and write that several, many or most channels say something only where the "channels" of one group says so: two groups may say much the same, and then each is told as it is. A statement may rest on several groups; then say what each says and who says it. "counts" tell how often a name, value, channel or day appears, not how many say the same thing.',
     );
   });
 
@@ -489,7 +483,7 @@ it('tells before there are answers what it sends when no two findings say the sa
   const { requestsAtMost } = await import('../src/server/reconciler/requests.js');
   const asking = { question: 'Who speaks about the wall?', language: 'English', columns };
   answers = (user) => ('posts' in user ? { sections: [{ title: '', statements: [{ text: 'a', findings: [1] }] }] } : 'values' in user ? { names: [] } : { groups: [] });
-  for (const [count, inputChars] of [[3, 60_000], [120, 9000], [120, 4000]] as const) {
+  for (const [count, inputChars] of [[1, 60_000], [2, 60_000], [5, 60_000], [30, 60_000], [100, 60_000], [120, 9000], [120, 4000]] as const) {
     asked = [];
     const findings = Array.from({ length: count }, (_, i) => finding(i + 1));
     expect(await run(findings, { inputChars })).toMatchObject({ ok: true });
@@ -530,10 +524,10 @@ it('holds up with 700 findings and hundreds of spellings in one column', async (
 
 // What a real names request got wrong (#130), with invented examples.
 describe('which values are asked about as names', () => {
-  const answers_ = () => written([{ text: 'A', findings: [1] }]);
+  const writesOne = () => written([{ text: 'A', findings: [1] }]);
   const asking = (second: string) => [columns[0]!, columns[1]!, { name: second, description: second, type: 'text' as const, values: [] }];
   const sentToName = async (found: [string, string][]) => {
-    answers = answers_;
+    answers = writesOne;
     const result = await reconcile(
       { question: 'Who says what?', language: 'English', columns: asking('What happened') },
       found.map(([who, what], i) => finding(i + 1, { values: [{ value: 'for' }, { value: who }, { value: what }] })),
@@ -565,6 +559,11 @@ describe('which values are asked about as names', () => {
     expect(await sentToName([['Arne Keller', '3 May'], ['5 June', '4 May']])).toEqual([]);
   });
 
+  it.each([[60, true], [61, false]])('with %i letters in the middle of a column: asked about it %s', async (letters, isAsked) => {
+    const who = ['Arne Keller', 'K'.repeat(letters), 'L'.repeat(90)];
+    expect(await sentToName(who.map((w) => [w, '']))).toEqual(isAsked ? [['Who', [...who].sort()]] : []);
+  });
+
   it('keeps a column of names, some of them long', async () => {
     const who = ['Arne Keller', 'Mayor Keller', `The joint committee of the harbour council and the fishermen’s cooperative ${'x'.repeat(5)}`];
     expect(await sentToName(who.map((w) => [w, '']))).toEqual([['Who', ['Arne Keller', 'Mayor Keller', who[2]].sort()]]);
@@ -576,7 +575,7 @@ describe('which values are asked about as names', () => {
     const person = (i: number) => `${given[i % 11]} ${family[Math.floor(i / 11)]}`;
     const columnsAsked = () => asked.filter((c) => stageOf(c.user) === 'names').map((c) => (c.user.values as Asked[]).flatMap((v) => Object.values(v.values) as string[]));
     const people = async (who: string[], second: (i: number) => string = () => '') => {
-      answers = answers_;
+      answers = writesOne;
       const result = await reconcile(
         { question: 'Who says what?', language: 'English', columns: asking('About whom') },
         who.map((name, i) => finding(i + 1, { values: [{ value: 'for' }, { value: name }, { value: second(i) }] })),
@@ -781,8 +780,8 @@ describe('a request whose answer doesn’t fit', () => {
   const cut = { raw: '{"groups":[[1,2],[3,4],[5', cutOff: { maxTokens: 16_000 } };
   const last = { sections: [{ title: '', statements: [{ text: 'a', findings: [1] }] }] };
   const came: unknown[] = [];
-  const reconcileMany = (inputChars: number) =>
-    reconcile({ question: 'Who?', language: 'English', columns }, many, { read: 90 }, settings({ inputChars, concurrency: 1 }), {
+  const reconcileMany = (inputChars: number, findings = many) =>
+    reconcile({ question: 'Who?', language: 'English', columns }, findings, { read: 90 }, settings({ inputChars, concurrency: 1 }), {
       charge: (u) => (spent += u.costUsd),
       cancelled: () => false,
       cutOff: (stage, of, halved) => came.push({ stage, chars: of.chars, begun: of.begun, halved }),
@@ -810,6 +809,15 @@ describe('a request whose answer doesn’t fit', () => {
     // A grouping request of 80 findings, halved down to 20.
     expect(asked.filter((c) => stageOf(c.user) === 'group')).toHaveLength(7);
     expect(spent).toBeCloseTo(asked.length * 0.002, 6);
+  });
+
+  it('is not halved where neither half has two findings that may be one group, and the answer says that not all were compared', async () => {
+    answers = (user) => (stageOf(user) === 'group' ? cut : stageOf(user) === 'write' ? last : { names: [] });
+    // Two findings of one post in each half: only findings of different halves could be put together.
+    const halves = [1, 2, 3, 4].map((n) => finding(n, { postId: Math.ceil(n / 2) }));
+    expect(await reconcileMany(60_000, halves)).toMatchObject({ ok: true, answer: { uncompared: true } });
+    expect(asked.map((c) => stageOf(c.user)).sort()).toEqual(['group', 'names', 'write']);
+    expect(came).toEqual([{ stage: 'group', chars: cut.raw.length, begun: 3, halved: false }]);
   });
 });
 

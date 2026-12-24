@@ -14,7 +14,7 @@ import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import type { Answer, AnswerSection, UnifiedName } from '../../shared/answers.js';
 import { checkNames, checkSchema, checkSections, groupSchema, mergeSchema, namesSchema, partition, writeSchema, type Grouped } from './check.js';
 import { CHECK_TEMPERATURE, saidIn, type Asking, type Stage } from './prompt.js';
-import { alone, CHECK_MAX_TOKENS, checkRequests, firstRequests, lastRequest, mergeRequests, sharedValues, sideOf, type Evidence, type FirstRuns, type Material, type Request, type Run } from './requests.js';
+import { alone, CHECK_MAX_TOKENS, checkRequests, firstRequests, lastRequest, mergeRequests, sharedValues, sideOf, type Evidence, type Material, type Request, type Run } from './requests.js';
 import { sourcesOf } from './sources.js';
 
 export type { Evidence };
@@ -32,7 +32,7 @@ export type ReconcilerSettings = Material['settings'] & {
 export interface ReconcileHooks {
   charge(usage: Usage): void;
   cancelled(): boolean;
-  /** A request that groups, names or compares failed and is done without; why, in words. */
+  /** A request that groups, names, compares or checks failed and is done without; why, in words. */
   skipped?(stage: Stage, why: string): void;
   /** Groups of several findings were checked: how many got an answer, and how many findings it took out. */
   checked?(sets: number, takenOut: number): void;
@@ -128,32 +128,34 @@ export async function reconcile(
   /** Whether a request that groups, names, compares or checks got no usable answer in the end. */
   let uncompared = false;
 
-  /** Stops asking requests of one kind once none of them has been answered usably (`NEVER_FITS_RUNS`). */
-  const giveUp = () => {
-    const turn = inTurn(settings.concurrency);
+  /** Requests that are given up together, once none of them has been answered usably (`NEVER_FITS_RUNS`). */
+  const givenUpTogether = () => {
+    const workTurn = inTurn(settings.concurrency);
     let useless = 0;
-    const kind = {
+    const requests = {
       usable: false,
       gaveUp: false,
-      /** `work` gives whether it ended with a usable answer; `skipped` stands for it once the kind is given up. */
+      /** Does `work`, whose result is `useful` if it got a usable answer; `skipped` is the result once these are given up. */
       run: <T>(stage: Stage, work: () => Promise<T>, useful: (given: T) => boolean, skipped: T): Promise<T> =>
-        turn(async () => {
-          if (kind.gaveUp) {
+        workTurn(async () => {
+          if (requests.gaveUp) {
             uncompared = true;
             return skipped;
           }
           const given = await work();
-          if (!useful(given) && ++useless >= NEVER_FITS_RUNS && !kind.usable && !kind.gaveUp) {
-            kind.gaveUp = true;
+          if (useful(given)) requests.usable = true;
+          else if (++useless >= NEVER_FITS_RUNS && !requests.usable && !requests.gaveUp) {
+            requests.gaveUp = true;
             hooks.skipped?.(stage, 'No request has been answered usably, so no more of these are asked.');
           }
           return given;
         }),
     };
-    return kind;
+    return requests;
   };
-  const putting = giveUp();
-  const checking = giveUp();
+  /** Those that group, name and compare. */
+  const putting = givenUpTogether();
+  const checking = givenUpTogether();
 
   /**
    * Sends one request that is asked for less when its answer doesn't fit: nothing gives it more room.
@@ -238,7 +240,7 @@ export async function reconcile(
     schema: S,
     halvings = 0,
   ): Promise<{ items: T[]; data: z.output<S> }[]> => {
-    // A half may have nothing to put together.
+    // One of the halves may have nothing to put together.
     if (!worth(items) || putting.gaveUp) return [];
     const got = await ask(() => sendOnce(of(items), schema));
     if ('data' in got) {
@@ -246,17 +248,18 @@ export async function reconcile(
       return [{ items, data: got.data }];
     }
     if ('failed' in got) return [];
-    const halve = halvings < MOST_HALVINGS && items.length > 2;
+    const at = Math.ceil(items.length / 2);
+    const [firstHalf, secondHalf] = [items.slice(0, at), items.slice(at)];
+    const halve = halvings < MOST_HALVINGS && (worth(firstHalf) || worth(secondHalf));
     hooks.cutOff?.(stage, got.broke, halve);
     if (!halve) {
       uncompared = true;
       return [];
     }
     if (stage === 'group') groupsHalved = true;
-    const at = Math.ceil(items.length / 2);
     const [first, second] = await together<[{ items: T[]; data: z.output<S> }[], { items: T[]; data: z.output<S> }[]]>([
-      askRun(stage, { items: items.slice(0, at), of, worth }, schema, halvings + 1),
-      askRun(stage, { items: items.slice(at), of, worth }, schema, halvings + 1),
+      askRun(stage, { items: firstHalf, of, worth }, schema, halvings + 1),
+      askRun(stage, { items: secondHalf, of, worth }, schema, halvings + 1),
     ]);
     return [...first, ...second];
   };
@@ -316,11 +319,7 @@ export async function reconcile(
       requests.map(async ({ request, sets }) => {
         const got = await checking.run<Got<z.output<typeof checkSchema>>>(
           'check',
-          async () => {
-            const given = await ask(() => sendOnce(request, checkSchema));
-            if ('data' in given) checking.usable = true;
-            return given;
-          },
+          () => ask(() => sendOnce(request, checkSchema)),
           (given) => 'data' in given,
           { failed: true },
         );
@@ -386,7 +385,8 @@ export async function reconcile(
   };
 
   /** Group and name, compare the groups, check them, then write from them. */
-  const inSteps = async (first: FirstRuns): Promise<ReconcileResult> => {
+  const inSteps = async (): Promise<ReconcileResult> => {
+    const first = firstRequests(from);
     // Findings are in the order of their channels, so what several channels say is in different
     // requests: groups of different requests are always compared once, those most likely to say the
     // same with each other. More rounds only shorten the last request, and only while they are worth it.
@@ -438,7 +438,7 @@ export async function reconcile(
   };
 
   try {
-    return await inSteps(firstRequests(from));
+    return await inSteps();
   } catch (err) {
     if (!(err instanceof Stopped)) throw err;
     return { ok: false, cancelled: err.cancelled, error: err.message };

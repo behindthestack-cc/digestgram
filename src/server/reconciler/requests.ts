@@ -63,7 +63,8 @@ const LONGEST_NAME = 100;
 /**
  * A text column whose different values are, by their median, longer than this holds sentences, not
  * names, and none of its values is asked about: a real column "what happened" (medians of 95 and 116
- * letters; name columns: 20 to 44) had four events shown as one person.
+ * letters; name columns: 20 to 44) had four events shown as one person. Of an even number of values the
+ * longer of the two in the middle counts: a name not asked about is only shown in two spellings.
  */
 const SENTENCES_MEDIAN = 60;
 /** A value that begins with a digit, in any script, is a day or a number, and no name. */

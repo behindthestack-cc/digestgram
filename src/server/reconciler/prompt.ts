@@ -3,9 +3,8 @@
 //
 // Requests of findings group them ('group'), others put spellings together ('names'), one puts together
 // the groups that say the same ('merge'), and a last one writes from the groups ('write'). What goes
-// into which, and what needn't be sent, is in requests.ts. Before anything is counted of a group, every
-// group of several findings is checked ('check'). No request both writes and groups: every group is
-// checked before a statement is written from it (#130).
+// into which, and what needn't be sent, is in requests.ts. Every group of several findings is checked
+// ('check') before anything is counted of it or written from it, so no request both groups and writes (#130).
 
 import { formatUtc } from '../util.js';
 import type { Column } from '../../shared/questions.js';
@@ -33,7 +32,7 @@ const STATEMENTS = [
   '- Every statement rests on findings. Do not write finding numbers into a "title" or "text".',
   '- Numbers of findings, posts and channels: use only those you are given as counts. Never count or estimate yourself.',
   '- Channels that post the same text are one source, not several.',
-  '- How many channels say the same is only what one group says in "channels". Never add the channels of different groups, and never write that several, many or most channels say something that no single group says: two groups may say much the same, and then each is told as it is. A statement may rest on several groups; then say what each says and who says it. "counts" tell how often a name, value, channel or day appears, not how many say the same thing.',
+  '- How many channels say a thing is only what the "channels" of one group says. Never add up the channels of several groups, and write that several, many or most channels say something only where the "channels" of one group says so: two groups may say much the same, and then each is told as it is. A statement may rest on several groups; then say what each says and who says it. "counts" tell how often a name, value, channel or day appears, not how many say the same thing.',
   '- The page shows every finding in a table beside your answer, so choose: at most 6 sections with at most 5 statements each. The first section answers the question as a whole in 2 to 4 statements. After that comes what matters most for the question and what most channels say. Put findings that belong together into one statement, instead of one statement for each finding.',
   '- Say whose word it is by name: the person or source the finding names, or else the channel. Never “a post reports”.',
   '- Write in the language "answerLanguage". Plain text only: no Markdown, no HTML, no links.',
