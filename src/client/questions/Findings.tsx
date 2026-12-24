@@ -1,14 +1,33 @@
 // The table of a question's findings. On a narrow screen each finding is a card of its own.
 
-import React, { useState } from 'react';
-import { Button, InfoTip, Pill, formatDay, formatNumber } from '../ui';
+import React, { useEffect, useState } from 'react';
+import { Button, InfoTip, Pill, cx, formatDay, formatNumber } from '../ui';
+import type { UnifiedName } from '../../shared/answers';
 import type { Column, FindingView } from '../../shared/questions';
 
 const PAGE = 200;
 const LABEL = 'block text-[11px] font-semibold tracking-wide text-muted uppercase';
 
-export function Findings({ columns, findings }: { columns: Column[]; findings: FindingView[] }) {
-  const [shown, setShown] = useState(PAGE);
+export function Findings({
+  columns,
+  findings,
+  names = [],
+  focus,
+}: {
+  columns: Column[];
+  findings: FindingView[];
+  /** Spellings that the answer takes for the same; the table keeps the original. */
+  names?: UnifiedName[];
+  /** The number of the finding to show. */
+  focus?: number;
+}) {
+  const [asked, setShown] = useState(PAGE);
+  const at = focus === undefined ? -1 : findings.findIndex((f) => f.number === focus);
+  // A finding that is linked to is among those shown.
+  const shown = Math.max(asked, at + 1);
+  useEffect(() => {
+    if (focus !== undefined) document.getElementById(`finding-${focus}`)?.scrollIntoView({ block: 'center' });
+  }, [focus, at >= 0]);
   return (
     <div className="space-y-3">
       <div className="overflow-x-auto rounded-lg border border-rule bg-card">
@@ -29,8 +48,16 @@ export function Findings({ columns, findings }: { columns: Column[]; findings: F
           </thead>
           <tbody className="block lg:table-row-group">
             {findings.slice(0, shown).map((f) => (
-              <tr key={f.id} className="block space-y-2 border-rule p-4 align-top not-first:border-t lg:table-row lg:space-y-0 lg:border-t lg:p-0">
+              <tr
+                key={f.id}
+                id={`finding-${f.number}`}
+                className={cx(
+                  'block space-y-2 border-rule p-4 align-top not-first:border-t lg:table-row lg:space-y-0 lg:border-t lg:p-0',
+                  f.number === focus && 'bg-[#fdf3d8]',
+                )}
+              >
                 <td className="block align-top lg:table-cell lg:max-w-md lg:min-w-72 lg:px-3 lg:py-3">
+                  <span className="mr-2 text-[11.5px] font-semibold text-muted tabular-nums">#{f.number}</span>
                   {f.verified ? null : (
                     <Pill tone="warn" className="mb-1">
                       unverified
@@ -55,6 +82,13 @@ export function Findings({ columns, findings }: { columns: Column[]; findings: F
                     <span dir="auto" className="block">
                       {f.values[i]?.value || '—'}
                     </span>
+                    {names
+                      .filter((n) => n.column === c.name && n.value === f.values[i]?.value)
+                      .map((n) => (
+                        <span key={n.shownAs} className="block text-[12px] text-muted">
+                          same as <bdi>{n.shownAs}</bdi>
+                        </span>
+                      ))}
                     {f.values[i]?.said ? (
                       <span className="block text-[12px] text-muted">
                         The reader said “<bdi>{f.values[i]!.said}</bdi>”, which isn’t in the list.

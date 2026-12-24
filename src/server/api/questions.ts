@@ -3,7 +3,7 @@
 import type { FastifyInstance } from 'fastify';
 import * as db from '../db.js';
 import { analysisView, findingsOf, questionsOf } from '../db/questions.js';
-import { startQuestionJob } from '../questions/job.js';
+import { startAnswerJob, startQuestionJob } from '../questions/job.js';
 import { parseQuestion } from '../questions/request.js';
 import { selectionExists } from '../db/overview.js';
 import type { Id } from '../../shared/types.js';
@@ -36,6 +36,13 @@ export function registerQuestions(app: FastifyInstance): void {
     const analysis = analysisView((req.params as { id: Id }).id);
     if (!analysis) return fail(reply, 'Analysis not found.', 404);
     return reply.send({ analysis });
+  });
+
+  /** Asks the reconciler alone, for an analysis whose answer is missing. */
+  app.post('/api/analyses/:id/answer', async (req, reply) => {
+    const started = startAnswerJob((req.params as { id: Id }).id);
+    if (!started.ok) return fail(reply, started.error, started.status);
+    return reply.code(202).send({ runId: started.runId });
   });
 
   app.get('/api/analyses/:id/findings', async (req, reply) => {

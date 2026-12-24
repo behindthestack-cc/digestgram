@@ -15,6 +15,7 @@ fs.writeFileSync(
   patchedConfig([
     ["readerModel: ''", 'readerModel: test/reader'],
     ['partChars: 40000', 'partChars: 700'],
+    ["reconcilerModel: ''", 'reconcilerModel: test/reconciler'],
     ['maxConcurrency: 4', 'maxConcurrency: 3'],
   ]),
 );
@@ -62,6 +63,10 @@ beforeAll(async () => {
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
+    if (opts.model === 'test/reconciler') {
+      // The answer isn't what these tests are about (see answer.api.test.ts): one statement, at no cost.
+      return { model: opts.model, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 }, text: JSON.stringify({ sections: [{ title: '', statements: [{ text: 'A.', findings: [] }] }] }) };
+    }
     if (opts.model !== 'test/reader') return fallback(opts);
     const { user, system, maxTokens, model, temperature, reasoningEffort } = opts;
     readerCalls.push({ user, system: system!, maxTokens, model, temperature, reasoningEffort });

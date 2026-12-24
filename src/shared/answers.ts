@@ -1,0 +1,53 @@
+// The written answer of a question, as it is stored and shown: what the server and the pages share.
+// Its texts are a model's: checked by code where they can be, and always shown as text.
+
+/** How the job's error begins when the reconciler didn't deliver; the page's own title says it already. */
+export const ANSWER_FAILED = 'The answer couldn’t be written.';
+
+export interface Statement {
+  text: string;
+  /** The findings it rests on, by number. Only verified and not excluded ones. */
+  findings: number[];
+  /** How many numbers it named that don't exist or may not be used. */
+  takenOut: number;
+}
+
+export interface AnswerSection {
+  title: string;
+  statements: Statement[];
+}
+
+/** Findings that say the same, with how many say it, counted by code. */
+export interface FindingGroup {
+  text: string;
+  findings: number[];
+  /** How many channels say it. */
+  channels: number;
+  /** How many of those channels only repeat one another's post text, and how many different texts there are. */
+  copying: number;
+  texts: number;
+  /** How many of its posts are forwards. Where from isn't stored. */
+  forwards: number;
+}
+
+/** A value of a free text column that is shown as the same as another spelling. The original stays. */
+export interface UnifiedName {
+  column: string;
+  value: string;
+  shownAs: string;
+}
+
+export interface Answer {
+  sections: AnswerSection[];
+  groups: FindingGroup[];
+  names: UnifiedName[];
+}
+
+/** An answer as an analysis stores it. */
+export interface WrittenAnswer extends Answer {
+  /** Null when there was no finding to write from, so that no model was asked. */
+  model: string | null;
+  writtenAt: string;
+  /** What writing it cost, this time. */
+  costUsd: number;
+}

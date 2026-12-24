@@ -8,8 +8,8 @@ import type { Conversion } from './conversions.js';
  * this file and makes no version 4: add the columns and tables it needs here. After the release the
  * list is what 0.6.0 shipped, and what comes later is a new conversion.
  *
- * It adds what a question of a selection stores, `analysis_parts` and `findings`, and gives a run the
- * kind `question`. No old row changes.
+ * It adds what a question of a selection stores, `analysis_parts`, `findings` and an analysis's written
+ * answer, and gives a run the kind `question`. No old row changes.
  */
 
 /** The kinds a run can have. SQLite can't change a CHECK, so `runs` is made again when they change. */
@@ -42,10 +42,17 @@ const NEW_TABLES = `
     verified INTEGER NOT NULL CHECK (verified IN (0, 1)),
     unverified_reason TEXT,
     values_json TEXT NOT NULL,
+    -- What the page shows and the answer names: 1 to N in the table's order, given by code.
+    number INTEGER NOT NULL DEFAULT 0,
+    -- Left out of what is written from now on (#108). It keeps its number.
+    excluded INTEGER NOT NULL DEFAULT 0 CHECK (excluded IN (0, 1)),
     CHECK (verified = 0 OR post_id IS NOT NULL AND quote_start IS NOT NULL AND quote_end IS NOT NULL)
   );
   CREATE INDEX findings_analysis_idx ON findings(analysis_id, part, position);
   CREATE INDEX findings_post_idx ON findings(post_id);
+
+  -- A question's written answer with who wrote it, when and at what cost, as JSON.
+  ALTER TABLE analyses ADD COLUMN answer TEXT;
 `;
 
 /** `runs` again, with the same columns and rows and a CHECK of today's kinds. */
