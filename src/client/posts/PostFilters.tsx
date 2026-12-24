@@ -15,13 +15,9 @@ import {
 } from '../../shared/postPages';
 import { groupWords } from '../compare/words';
 import { SearchBox } from './SearchBox';
+import { STAGE_WORDS } from '../../shared/postPages';
 
-export const STAGE_WORDS: Record<PostStage, string> = {
-  dropped_prefilter: 'Dropped by the prefilter',
-  no_answer: 'Without an answer',
-  dropped_jev: 'Dropped by Jev',
-  kept: 'Kept',
-};
+export { STAGE_WORDS };
 
 /**
  * A day of the date inputs as the first or last second of it, in the reader's time. While a year is

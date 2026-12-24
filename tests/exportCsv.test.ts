@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { csv, neutralised, restored } from '../src/server/export/csv.js';
+import { parseCsv } from './helpers/parseCsv.js';
+
+/** The CSV of an export: what a spreadsheet reads back, and no formula from a post or a model (#115). */
+
+const RTL = 'دیوار "باید" ساخته شود،\nاین‌جا';
+const rows = [
+  ['number', 'quote', 'translation'],
+  ['1', RTL, 'a, b; "c"\r\nd'],
+  ['2', '  leading and trailing  ', ''],
+];
+
+describe('csv', () => {
+  it('has the mark for Excel and CRLF, and a parser reads every cell back', () => {
+    const text = csv(rows);
+    expect(text.startsWith('﻿')).toBe(true);
+    expect(text.endsWith('\r\n')).toBe(true);
+    expect(parseCsv(text)).toEqual(rows);
+  });
+});
+
+describe('a cell that a spreadsheet would take for a formula', () => {
+  const formulas = [
+    '=1+1', '+1+1', '-cmd|x', '@SUM(A1)', '\t=1', '\r=1', '\n=1', '  =1', '​=1', ' +1',
+    '＝1+1', '＋1', '－x', '＠x', '- a list item', '\tplain text', '-5 degrees', "'=quoted",
+  ];
+  it.each(formulas)('gets a mark that keeps %j from starting one', (cell) => {
+    expect(neutralised(cell).startsWith("'")).toBe(true);
+    expect(restored(neutralised(cell))).toBe(cell);
+  });
+
+  it.each(['', 'word', 'a=b', "'quoted'", 'x\n=1', '-5', '-1.5', '-0', '12'])('leaves %j as it is', (cell) => {
+    expect(neutralised(cell)).toBe(cell);
+    expect(restored(cell)).toBe(cell);
+  });
+});

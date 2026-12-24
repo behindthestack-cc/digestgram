@@ -7,6 +7,14 @@ import type { Id, JevVerdict } from './types.js';
 export const POST_STAGES = ['dropped_prefilter', 'no_answer', 'dropped_jev', 'kept'] as const;
 export type PostStage = (typeof POST_STAGES)[number];
 
+/** What the pages call each stage. */
+export const STAGE_WORDS: Record<PostStage, string> = {
+  dropped_prefilter: 'Dropped by the prefilter',
+  no_answer: 'Without an answer',
+  dropped_jev: 'Dropped by Jev',
+  kept: 'Kept',
+};
+
 /** The page size of a list, and the most one request may ask for. */
 export const DEFAULT_PAGE_SIZE = 50;
 export const MAX_PAGE_SIZE = 200;
