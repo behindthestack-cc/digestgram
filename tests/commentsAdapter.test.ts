@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createFakeTelegram, type CommentSpec, type FakeTelegram } from './helpers/fake-comments-telegram.js';
 import { logInToFake } from './helpers/fakeLogin.js';
 
@@ -24,7 +24,10 @@ afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 beforeAll(async () => logInToFake());
 
 const off: (() => void)[] = [];
-afterEach(() => off.splice(0).forEach((f) => f()));
+afterEach(() => {
+  off.splice(0).forEach((f) => f());
+  vi.useRealTimers();
+});
 
 const hash = (kind: 'user' | 'channel', id: string) => createHmac('sha256', 'k').update(`${kind}:${id}`).digest();
 
@@ -91,6 +94,25 @@ describe('the adapter of the comments', () => {
     expect(block.comments.map((c) => c.place)).toEqual([4, 2]);
     expect(block.lastId).toBe(fake.threadIds('harbour', 7)[0]);
     expect(block.count).toBe(4);
+  });
+
+  it.each([1, 2])('waits as long as Telegram says, also when the library does the waiting (request %i)', async (request) => {
+    const fake = createFakeTelegram();
+    fake.failRequest(request, 'FLOOD_WAIT_55');
+    // Not the date: the limiter remembers when it last asked, also for the next test.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const asked = read([{}], fake).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect((await asked).block?.count).toBe(1);
+  });
+
+  it('takes of the module that talks to Telegram only what reads', () => {
+    const folder = path.join(import.meta.dirname, '../src/server/comments');
+    const taken = fs.readdirSync(folder).flatMap((file) => {
+      const imports = fs.readFileSync(path.join(folder, file), 'utf8').matchAll(/import ([^;]*?) from '\.\.\/telegram\.js'/g);
+      return [...imports].flatMap(([, names]) => names!.replace(/[{}]/g, '').split(',').map((name) => name.trim()));
+    });
+    expect(taken.sort()).toEqual(['TelegramError', 'WITH_ITS_OWN_WAITING_MS', 'getReplies', 'resolveChannel', 'status', 'type TgChannel']);
   });
 
   it.each([

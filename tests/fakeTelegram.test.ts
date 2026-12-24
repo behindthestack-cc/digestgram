@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import bigInt from 'big-integer';
-import { afterEach, describe, expect, it } from 'vitest';
-import { createFakeTelegram, type FakeTelegram } from './helpers/fake-comments-telegram.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createFakeTelegram, ROLES, type FakeTelegram } from './helpers/fake-comments-telegram.js';
 
 /**
  * The rules of the fake Telegram of the comments (#119), so that a later change of the fake can't
@@ -14,7 +14,10 @@ const { Api, TelegramClient } = createRequire(import.meta.url)('telegram') as an
 
 let fake: FakeTelegram;
 const uninstall: (() => void)[] = [];
-afterEach(() => uninstall.splice(0).forEach((off) => off()));
+afterEach(() => {
+  uninstall.splice(0).forEach((off) => off());
+  vi.useRealTimers();
+});
 
 function world(size = 250, options: Parameters<FakeTelegram['addThread']>[2] = {}) {
   fake = createFakeTelegram();
@@ -24,10 +27,15 @@ function world(size = 250, options: Parameters<FakeTelegram['addThread']>[2] = {
   return fake;
 }
 
-const client = () => new TelegramClient(new (createRequire(import.meta.url)('telegram/sessions').StringSession)(''), 1, 'x', {});
+async function client() {
+  const made = new TelegramClient(new (createRequire(import.meta.url)('telegram/sessions').StringSession)(''), 1, 'x', {});
+  made.setLogLevel('none');
+  await made.connect();
+  return made;
+}
 
 async function ask(msgId = 7, over: { offsetId?: number; addOffset?: number; limit?: number } = {}) {
-  const c = client();
+  const c = await client();
   const channel = await c.getEntity('harbour');
   return c.invoke(
     new Api.messages.GetReplies({ peer: channel, msgId, offsetId: 0, offsetDate: 0, addOffset: 0, limit: 100, maxId: 0, minId: 0, hash: bigInt(0), ...over }),
@@ -43,7 +51,7 @@ describe('the window of the fake', () => {
     expect(answer.messages).toHaveLength(100);
     expect(ids(answer)).toEqual([...ids(answer)].sort((a, b) => b - a));
     expect(answer.count).toBe(250);
-    expect(answer.offsetIdOffset).toBeUndefined();
+    expect(answer.offsetIdOffset).toBeNull();
   });
 
   it('begins at the rank of the offset plus add_offset, and names the rank of the offset alone', async () => {
@@ -105,6 +113,26 @@ describe('what the fake puts into an answer', () => {
     expect(dates).toEqual([...dates].sort((a: number, b: number) => b - a));
   });
 
+  it('has somebody in every place, among them where the library or a page could overlook them', async () => {
+    const comments = Array.from({ length: 300 }, () => ({}));
+    world(0, { comments: [{ holds: 'service' }, ...comments], size: 301 });
+    fake.failRequest(5, 'MSG_ID_INVALID');
+    const all = fake.threadIds('harbour', 7);
+    const answers = [await ask(7, { offsetId: all[100]! }), await ask(7, { offsetId: all[200]! })];
+    await ask().catch(() => {});
+    answers.push(await ask());
+    const messages = answers.flatMap((a) => a.messages);
+    const has = (what: (m: (typeof messages)[number]) => unknown) => messages.some(what);
+    expect(new Set(fake.hidden().flatMap((w) => [...w.roles]))).toEqual(new Set(ROLES));
+    expect(has((m) => m.fwdFrom?.fromId && m.fwdFrom.fromName && m.fwdFrom.postAuthor), 'forwarded').toBe(true);
+    expect(has((m) => m.viaBotId), 'via a bot').toBe(true);
+    expect(has((m) => m.media?.className === 'MessageMediaContact' && m.media.phoneNumber), 'a contact').toBe(true);
+    expect(has((m) => m.media?.results?.recentVoters?.length), 'who voted').toBe(true);
+    expect(has((m) => m.className === 'MessageService' && m.action.users.length), 'who was added').toBe(true);
+    const users = answers.flatMap((a) => a.users);
+    expect(users.some((u) => u.username) && users.some((u) => u.usernames?.length) && users.some((u) => u.phone)).toBe(true);
+  });
+
   it('has every kind of sender, names in every place, and no replies or views', async () => {
     world(300);
     const answers = [await ask(), await ask(7, { offsetId: fake.threadIds('harbour', 7)[200]! }), await ask(7, { offsetId: fake.threadIds('harbour', 7)[100]! })];
@@ -123,7 +151,7 @@ describe('what the fake puts into an answer', () => {
     expect(of((m) => m.reactions?.recentReactions?.length)).toBeGreaterThan(0);
     expect(of((m) => m.reactions?.topReactors?.length)).toBeGreaterThan(0);
     expect(of((m) => m.reactions && m.reactions.results.length === 0), 'reactions without a result').toBeGreaterThan(0);
-    expect(of((m) => m.replyTo?.quoteText)).toBeGreaterThan(0);
+    expect(of((m) => m.replyTo?.quoteText && fake.hidden().some((w) => w.name && m.replyTo.quoteText.includes(w.name)))).toBeGreaterThan(0);
     expect(of((m) => m.replyTo?.replyFrom?.fromName)).toBeGreaterThan(0);
     expect(of((m) => m.entities?.some((e: { className: string }) => e.className === 'MessageEntityMentionName'))).toBeGreaterThan(0);
     expect(of((m) => m.editDate)).toBeGreaterThan(0);
@@ -150,7 +178,7 @@ describe('what the fake puts into an answer', () => {
     world(300);
     fake.threadIds('harbour', 7);
     const all = fake.everyone();
-    for (const key of ['name', 'username', 'id'] as const) {
+    for (const key of ['name', 'username', 'id', 'phone'] as const) {
       const values = all.map((w) => w[key]).filter(Boolean);
       expect(new Set(values).size, key).toBe(values.length);
     }
@@ -176,6 +204,16 @@ describe('what the fake puts into an answer', () => {
     expect((await ask()).count).toBe(5);
     expect((await ask()).count).toBe(6);
   });
+
+  it('leaves a comment as it was when others go', async () => {
+    world(60);
+    const all = fake.threadIds('harbour', 7);
+    const shape = (answer: { messages: { id: number }[] }) => answer.messages.map((m) => JSON.stringify(m));
+    const before = shape(await ask());
+    fake.remove('harbour', 7, all[10]!);
+    expect(shape(await ask())).toEqual(before.filter((_, i) => i !== 49));
+    expect(() => fake.remove('harbour', 7, all[10]!)).toThrow('no comment');
+  });
 });
 
 describe('the errors of the fake', () => {
@@ -187,24 +225,50 @@ describe('the errors of the fake', () => {
     expect(hidden.some((w) => err.message.includes(w.name) && err.message.includes(w.id))).toBe(true);
   });
 
-  it('can come at a chosen request, short and long waiting times among them', async () => {
+  it('can come at a chosen request, a long waiting time and a lost connection among them', async () => {
     world(5);
     // Every request counts, the one that finds the channel too.
-    fake.failRequest(4, 'FLOOD_WAIT_3');
-    fake.failRequest(6, 'FLOOD_WAIT_900');
-    fake.failRequest(8, 'CONNECTION');
+    fake.failRequest(4, 'FLOOD_WAIT_900');
+    fake.failRequest(6, 'CONNECTION');
     await ask();
-    await expect(ask()).rejects.toMatchObject({ seconds: 3 });
     await expect(ask()).rejects.toMatchObject({ seconds: 900 });
     await expect(ask()).rejects.not.toHaveProperty('errorMessage');
     expect((await ask()).count).toBe(5);
+  });
+
+  it('leave a short waiting time to the library, which asks again by itself', async () => {
+    world(5);
+    fake.failRequest(2, 'FLOOD_WAIT_45');
+    vi.useFakeTimers();
+    let answered = false;
+    const asked = ask().then((answer) => ((answered = true), answer));
+    await vi.advanceTimersByTimeAsync(44_000);
+    expect(answered).toBe(false);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect((await asked).count).toBe(5);
+    expect(fake.requests().map((r) => r.name)).toEqual(['contacts.ResolveUsername', 'messages.GetReplies', 'messages.GetReplies']);
+  });
+
+  it('come for a name that nobody holds in the words of the library alone, without a code', async () => {
+    world(5);
+    fake.freeName('harbour');
+    const err = await ask().catch((e) => e);
+    expect(err.message).toContain('No user has');
+    expect(err.errorMessage).toBeUndefined();
+  });
+
+  it('give a person when a person holds the name now', async () => {
+    world(5);
+    fake.giveToPerson('harbour');
+    const found = await (await client()).getEntity('harbour');
+    expect(found.className).toBe('User');
   });
 
   it('logs every request that reaches the client', async () => {
     world(5);
     await ask();
     expect(fake.requests().map((r) => r.name)).toEqual(['contacts.ResolveUsername', 'messages.GetReplies']);
-    await expect(client().invoke(new Api.channels.JoinChannel({ channel: 'harbour' }))).rejects.toThrow();
+    await expect((await client()).invoke(new Api.channels.JoinChannel({ channel: 'harbour' }))).rejects.toThrow();
     expect(fake.requests().at(-1)!.name).toBe('channels.JoinChannel');
   });
 });

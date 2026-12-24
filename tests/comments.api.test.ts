@@ -51,6 +51,14 @@ describe('a fetch of the newest comments', () => {
     expect(comments.map((c) => c.place)).toEqual(Array.from({ length: size }, (_, i) => size - i));
   });
 
+  it('says in its log what it read, and nothing about a cost it doesn’t have', async () => {
+    const { selectionId } = await selection([{ msgId: 1, comments: 1, thread: { size: 1 } }]);
+    const { run } = await t.fetchComments(selectionId);
+    const db = await import('../src/server/db.js');
+    const said = db.listEvents(run.id).map((e) => e.message);
+    expect(said).toEqual(['Fetching comments', 'Post 1 of 1: 1 comment read', 'Comments fetched: 1 comment, 1 post done']);
+  });
+
   it('asks nothing for a post with 0 comments or none', async () => {
     const { selectionId } = await selection([{ msgId: 1, comments: 0 }, { msgId: 2, comments: 'none' }]);
     const before = t.fake.requests().length;
@@ -144,6 +152,42 @@ describe('a fetch of the newest comments', () => {
   });
 });
 
+describe('a post whose number changed since the walk', () => {
+  it('is read up to the limit per post, not up to the number the walk stored, with one request for a page', async () => {
+    const { selectionId } = await selection([
+      { msgId: 1, comments: 5, thread: { size: 60 } },
+      { msgId: 2, comments: 9, thread: { size: 4 } },
+      { msgId: 3, comments: 2, thread: { size: 0 } },
+    ]);
+    const before = t.fake.requests().length;
+    const { set } = await t.fetchComments(selectionId);
+    expect(set.posts.map((p: CommentPostView) => [p.msgId, p.state, p.read, p.total])).toEqual([[2, 'read', 4, 4], [1, 'read', 60, 60], [3, 'none', 0, 0]]);
+    // The channel, and one page for each post.
+    expect(t.fake.requests().slice(before)).toHaveLength(4);
+  });
+
+  it('is partly read when the limit for the whole fetch cuts it, also below what the walk stored', async () => {
+    const { selectionId } = await selection([{ msgId: 1, comments: 5, thread: { size: 60 } }]);
+    const { set } = await t.fetchComments(selectionId, { total: 20 });
+    expect(set.posts[0]).toMatchObject({ read: 20, total: 60, state: 'partly', why: 'total_limit' });
+  });
+});
+
+describe('two fetches at once', () => {
+  it('give the commenters of a collection the same numbers, each once', async () => {
+    const people = Array.from({ length: 150 }, (_, who) => ({ sender: 'person' as const, who }));
+    const { selectionId, collectionId, postId } = await selection([{ msgId: 1, comments: 150, thread: { comments: people, pageSize: () => 20 } }]);
+    const [one, two] = await Promise.all([1, 2].map(() => t.fetchComments(selectionId, { perPost: 150 })));
+    const db = await import('../src/server/db.js');
+    const numbers = db.getDb().prepare('SELECT number FROM commenters WHERE collection_id = ? ORDER BY number').all(collectionId).map((r) => r.number);
+    expect(numbers).toEqual(Array.from({ length: 150 }, (_, i) => i + 1));
+    const post = postId(`harbour${next}/1`);
+    const comments = await allComments(one!.setId, post);
+    expect(comments).toHaveLength(150);
+    expect(await allComments(two!.setId, post)).toEqual(comments);
+  });
+});
+
 describe('who wrote a comment', () => {
   it('is a commenter with a number that holds within a collection, or a marked sender', async () => {
     const { selectionId, postId } = await selection([
@@ -212,7 +256,7 @@ describe('a post whose comments are not read', () => {
   it.each([
     ['AUTH_KEY_UNREGISTERED', /login has ended/],
     ['FLOOD_WAIT_900', /slow down/],
-    ['CONNECTION', /connection to Telegram was lost/],
+    ['CONNECTION', /connection was lost/],
   ])('ends the job as failed with what was read, on %s', async (code, words) => {
     const { selectionId, postId } = await selection([
       { msgId: 1, comments: 250, thread: { size: 250 } },
@@ -224,12 +268,41 @@ describe('a post whose comments are not read', () => {
     const { run, set } = await t.fetchComments(selectionId, { perPost: 250 });
     expect(run.status).toBe('failed');
     expect(run.error).toMatch(words);
+    // The page of the job says the same as the page of the set.
+    expect(run.stats.comments).toEqual({ posts: 2, done: 0, read: 100 });
     expect(set.status).toBe('incomplete');
     expect(postOf(set, postId(`${channel}/1`))).toMatchObject({ read: 100, state: 'partly', why: 'stopped' });
     expect(postOf(set, postId(`${channel}/2`)).state).toBe('not_reached');
     const events = await import('../src/server/db.js').then((db) => db.listEvents(run.id));
     const words_ = [run.error, ...events.map((e) => JSON.stringify(e))].join(' ');
     for (const who of t.fake.hidden()) for (const w of [who.name, who.username, who.id]) if (w) expect(words_).not.toContain(w);
+  });
+
+  it('goes on after a channel whose name nobody holds any more, or a person holds now', async () => {
+    const { selectionId, postId } = await selection(
+      [{ msgId: 1, comments: 2, thread: { size: 2 } }],
+      ['freed', 'taken'].map((name, i) => ({ username: `${name}${next + 1}`, tgId: `${8000 + i}`, posts: [{ msgId: 1, comments: 9 - i, thread: { size: 3 } }] })),
+    );
+    t.fake.freeName(`freed${next}`);
+    t.fake.giveToPerson(`taken${next}`);
+    const { run, set } = await t.fetchComments(selectionId);
+    expect(run.status).toBe('done');
+    const at = (key: string) => postOf(set, postId(key)).state;
+    expect([`freed${next}/1`, `taken${next}/1`, `harbour${next}/1`].map(at)).toEqual(['channel_gone', 'channel_gone', 'read']);
+  });
+
+  it('goes on after a channel whose name the library takes for none, and does not call it gone', async () => {
+    const { selectionId, postId } = await selection([{ msgId: 1, comments: 1, thread: { size: 1 } }], [{ username: 'quay', tgId: '8100', posts: [{ msgId: 1, comments: 2, thread: { size: 2 } }] }]);
+    const { set } = await t.fetchComments(selectionId);
+    expect([postOf(set, postId('quay/1')).state, postOf(set, postId(`harbour${next}/1`)).state]).toEqual(['error', 'read']);
+  });
+
+  it('says closed, not without comments, when that happens after a page was read', async () => {
+    const { selectionId } = await selection([{ msgId: 1, reactionsKnown: false, thread: { size: 250 } }]);
+    t.fake.failRequest(t.fake.requests().length + 3, 'MSG_ID_INVALID');
+    const { run, set } = await t.fetchComments(selectionId, { perPost: 250 });
+    expect(run.status).toBe('done');
+    expect(set.posts[0]).toMatchObject({ state: 'closed', read: 100, total: 250 });
   });
 
   it('waits out a short waiting time and reads on', async () => {
@@ -279,6 +352,9 @@ describe('starting a fetch', () => {
     [{ posts: 'marked', marked: [999999] }, /not one of this selection/],
     [{ perPost: 0 }, /at least 1/],
     [{ total: -1 }, /at least 1/],
+    [{ perPost: 2.5 }, /is a whole number/],
+    [{ total: null }, /is a whole number/],
+    [{ posts: 'most', most: 'ten' }, /is a whole number/],
   ])('refuses %j', async (choice, words) => {
     const { selectionId } = await selection([{ msgId: 1, comments: 0 }]);
     const res = await t.json('POST', `/api/selections/${selectionId}/comments`, choice);

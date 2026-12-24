@@ -26,14 +26,12 @@ export function CommentFetchForm({
   selectionId,
   posts,
   defaults,
-  initialWhich = 'all',
 }: {
   selectionId: string;
   posts: CommentCandidate[];
   defaults: { perPost: number; total: number };
-  initialWhich?: CommentChoice['posts'];
 }) {
-  const [which, setWhich] = useState<CommentChoice['posts']>(initialWhich);
+  const [which, setWhich] = useState<CommentChoice['posts']>('all');
   const [most, setMost] = useState('20');
   const [marked, setMarked] = useState<Set<number>>(new Set());
   const [perPost, setPerPost] = useState(String(defaults.perPost));

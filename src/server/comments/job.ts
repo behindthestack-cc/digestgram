@@ -5,8 +5,9 @@ import * as db from '../db.js';
 import * as sets from '../db/comments.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
-import * as tg from '../telegram.js';
+import { status } from '../telegram.js';
 import { appVersion } from '../version.js';
+import { countWords } from '../../shared/words.js';
 import type { CommentChoice, CommentSettings } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
 import { planned } from './choose.js';
@@ -21,7 +22,7 @@ export async function startCommentFetch(selectionId: Id, choice: CommentChoice):
   if (record.status !== 'finished') {
     return { ok: false, error: 'Comments can be fetched for a finished selection only. This one is not complete.' };
   }
-  if (!(await tg.status()).authorized) return { ok: false, error: 'Telegram is not connected. Finish the setup wizard first.' };
+  if (!(await status()).authorized) return { ok: false, error: 'Telegram is not connected. Finish the setup wizard first.' };
 
   const kept = sets.keptPosts(selectionId);
   if (choice.posts === 'marked') {
@@ -52,10 +53,13 @@ export async function startCommentFetch(selectionId: Id, choice: CommentChoice):
 const FATAL: Partial<Record<CommentsFailure, string>> = {
   login: 'Telegram is not connected any more: the login has ended. Connect it again in Setup, then fetch again. What was read stays.',
   flood: 'Telegram asked us to slow down for longer than telegram.floodWaitMaxSeconds allows. What was read stays. Try again later.',
-  connection: 'The connection to Telegram was lost. What was read stays.',
+  connection: 'Telegram gave no answer: the connection was lost, or Telegram has a fault. What was read stays. Try again later.',
 };
 
 class Cancelled extends Error {}
+
+/** A channel that was found, or why its posts are not read. */
+type FoundChannel = ChannelHandle | 'private' | 'channel_gone' | 'error';
 
 /**
  * The fetch itself. Nothing that comes from Telegram's library goes into an event, an error or the
@@ -77,7 +81,7 @@ async function fetchInto(ledger: RunLedger, setId: Id, collectionId: Id, kept: s
 
 async function readPosts(ledger: RunLedger, setId: Id, collectionId: Id, kept: sets.PostToRead[], settings: CommentSettings): Promise<void> {
   const port = mtprotoComments(sets.hashOfCollection(collectionId));
-  const channels = new Map<string, ChannelHandle | 'private' | 'channel_gone' | 'error'>();
+  const channels = new Map<string, FoundChannel>();
   const byId = new Map(kept.map((p) => [p.postId, p]));
   const set = sets.commentSetView(setId)!;
   const toRead = set.posts.filter((p) => p.state === 'not_reached');
@@ -85,6 +89,15 @@ async function readPosts(ledger: RunLedger, setId: Id, collectionId: Id, kept: s
   let remaining = settings.total;
   const stopIfAsked = () => {
     if (ledger.cancelRequested()) throw new Cancelled();
+  };
+  const report = () => {
+    ledger.commentsFetched({ ...progress });
+    ledger.checkpoint();
+  };
+  const onRead = (comments: number) => {
+    remaining -= comments;
+    progress.read += comments;
+    report();
   };
 
   for (const { postId } of toRead) {
@@ -95,51 +108,42 @@ async function readPosts(ledger: RunLedger, setId: Id, collectionId: Id, kept: s
       const channel = await channelOf(port, channels, post);
       if (typeof channel === 'string') sets.setPostState(setId, postId, channel);
       else {
-        const read = await readPost({ port, setId, collectionId, postId, channel, post, perPost: settings.perPost, remaining, stopIfAsked });
-        remaining -= read;
-        progress.read += read;
-        ledger.event('log', 'info', `Post ${progress.done + 1} of ${progress.posts}: ${read} comments read`);
+        const read = await readPost({ port, setId, collectionId, postId, channel, post, perPost: settings.perPost, remaining, stopIfAsked, onRead });
+        ledger.event('log', 'info', `Post ${progress.done + 1} of ${progress.posts}: ${countWords(read, 'comment')} read`);
       }
     }
     progress.done++;
-    ledger.commentsFetched({ ...progress });
-    ledger.checkpoint();
+    report();
   }
 }
 
-/** The channel of a post, found once for each channel; a string says why its posts are not read. */
-async function channelOf(
-  port: CommentsPort,
-  channels: Map<string, ChannelHandle | 'private' | 'channel_gone' | 'error'>,
-  post: sets.PostToRead,
-): Promise<ChannelHandle | 'private' | 'channel_gone' | 'error'> {
+/** The channel of a post, found once for each channel. */
+async function channelOf(port: CommentsPort, channels: Map<string, FoundChannel>, post: sets.PostToRead): Promise<FoundChannel> {
   const known = channels.get(post.channelTgId);
   if (known) return known;
-  let found: ChannelHandle | 'private' | 'channel_gone' | 'error' = 'channel_gone';
+  let found: FoundChannel = 'channel_gone';
   if (post.username) {
     try {
       const channel = await port.findChannel(post.username);
       // A public name can belong to another channel by now.
       if (channel.tgId === post.channelTgId) found = channel;
     } catch (err) {
-      const state = stateOfFailure(err, post);
+      const state = stateOfFailure(err);
       // Only finding a channel is asked here, so nothing says that a post was closed.
-      found = state === 'closed' || state === 'none' ? 'error' : state;
+      found = state === 'no_thread' ? 'error' : state;
     }
   }
   channels.set(post.channelTgId, found);
   return found;
 }
 
-/** Where a failure leaves one post; a fatal one is thrown on. */
-function stateOfFailure(err: unknown, post: sets.PostToRead): 'closed' | 'none' | 'private' | 'channel_gone' | 'error' {
+/** Where a failure leaves a post; one that no other post would get past is thrown on. */
+function stateOfFailure(err: unknown): 'no_thread' | 'private' | 'channel_gone' | 'error' {
   if (!(err instanceof CommentsError) || FATAL[err.kind]) throw err;
   switch (err.kind) {
     case 'no_thread':
-      // Telegram doesn't say why; the number the post had when it was read tells the two apart.
-      return typeof post.comments === 'number' && post.comments > 0 ? 'closed' : 'none';
     case 'private':
-      return 'private';
+      return err.kind;
     case 'channel_gone':
     case 'not_found':
       return 'channel_gone';
@@ -159,11 +163,11 @@ async function readPost(job: {
   perPost: number;
   remaining: number;
   stopIfAsked: () => void;
+  /** Told after every page, with the comments it added. */
+  onRead: (comments: number) => void;
 }): Promise<number> {
-  const { port, setId, collectionId, postId, channel, post } = job;
-  const asked = Math.min(typeof post.comments === 'number' ? post.comments : job.perPost, job.perPost);
-  const want = Math.min(asked, job.remaining);
-  const cut = asked > job.remaining;
+  const { port, setId, collectionId, postId, channel, post, perPost, remaining } = job;
+  const want = Math.min(perPost, remaining);
   let read = 0;
   let offsetId = 0;
   for (;;) {
@@ -172,20 +176,24 @@ async function readPost(job: {
     try {
       block = await port.readBlock(channel, post.msgId, { offsetId, addOffset: 0, limit: Math.min(100, want - read) });
     } catch (err) {
-      sets.setPostState(setId, postId, stateOfFailure(err, post));
+      const state = stateOfFailure(err);
+      // Telegram doesn't say why there is no thread; that the post had comments tells the two reasons apart.
+      const hadComments = read > 0 || (typeof post.comments === 'number' && post.comments > 0);
+      sets.setPostState(setId, postId, state !== 'no_thread' ? state : hadComments ? 'closed' : 'none');
       return read;
     }
     const comments = block.comments.slice(0, want - read);
     // The next page begins after the oldest message of this one, comment or not.
-    const stuck = block.lastId !== null && offsetId !== 0 && block.lastId >= offsetId;
-    const done = read + comments.length >= want || block.lastId === null || stuck;
-    const empty = done && block.count === 0 && read === 0 && comments.length === 0;
-    read += sets.saveBlock(setId, collectionId, postId, {
+    const stuck = offsetId !== 0 && block.lastId !== null && block.lastId >= offsetId;
+    const done = read + comments.length >= want || !block.older || stuck;
+    const stored = sets.saveBlock(setId, collectionId, postId, {
       comments,
       total: block.count,
-      state: !done ? 'reading' : empty ? 'none' : 'read',
-      cut,
+      state: !done ? 'reading' : block.count === 0 && read + comments.length === 0 ? 'none' : 'read',
+      cut: perPost > remaining,
     });
+    read += stored;
+    job.onRead(stored);
     if (done) return read;
     offsetId = block.lastId!;
   }

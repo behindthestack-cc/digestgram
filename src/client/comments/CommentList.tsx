@@ -1,10 +1,10 @@
 // The comments of one post, newest first, loaded when the post is opened and then page by page.
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button, Callout, Spinner, cx, formatDateTime } from '../ui';
 import { countWords } from '../../shared/words';
-import type { CommentView } from '../../shared/comments';
-import { commentsApi } from './api';
+import type { CommentPage, CommentView } from '../../shared/comments';
+import { commentsApi, readUntil } from './api';
 import { whoWords } from './words';
 
 export function CommentList({ setId, postId }: { setId: string; postId: number }) {
@@ -15,47 +15,12 @@ export function CommentList({ setId, postId }: { setId: string; postId: number }
   /** The comment that was jumped to. */
   const [found, setFound] = useState<number | null>(null);
 
-  useEffect(() => {
-    commentsApi.page(setId, postId, null).then(
-      (page) => {
-        setComments(page.comments);
-        setNext(page.next);
-      },
-      (err: Error) => setError(err.message),
-    );
-  }, [setId, postId]);
-
-  const show = useCallback((msgId: number) => {
-    setFound(msgId);
-    requestAnimationFrame(() => document.getElementById(`c-${postId}-${msgId}`)?.scrollIntoView({ block: 'center' }));
-  }, [postId]);
-
-  /** An answered comment is older: pages are read until it is there. */
-  const jump = async (msgId: number) => {
-    let all = comments!;
-    let cursor = next;
+  const take = async (read: () => Promise<CommentPage>) => {
     setBusy(true);
+    setError(null);
     try {
-      while (!all.some((c) => c.msgId === msgId) && cursor !== null) {
-        const page = await commentsApi.page(setId, postId, cursor);
-        all = [...all, ...page.comments];
-        cursor = page.next;
-      }
-      setComments(all);
-      setNext(cursor);
-      show(msgId);
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const more = async () => {
-    setBusy(true);
-    try {
-      const page = await commentsApi.page(setId, postId, next);
-      setComments([...comments!, ...page.comments]);
+      const page = await read();
+      setComments(page.comments);
       setNext(page.next);
     } catch (err) {
       setError((err as Error).message);
@@ -63,12 +28,25 @@ export function CommentList({ setId, postId }: { setId: string; postId: number }
       setBusy(false);
     }
   };
+  useEffect(() => void take(() => commentsApi.page(setId, postId, null)), [setId, postId]);
 
-  if (error) return <Callout tone="bad">{error}</Callout>;
-  if (!comments) return <Spinner />;
+  const older = (before: number) => commentsApi.page(setId, postId, before);
+  const more = () =>
+    take(async () => {
+      const page = await older(next!);
+      return { comments: [...comments!, ...page.comments], next: page.next };
+    });
+  const jump = async (msgId: number) => {
+    await take(() => readUntil(msgId, comments!, next, older));
+    setFound(msgId);
+    requestAnimationFrame(() => document.getElementById(`c-${postId}-${msgId}`)?.scrollIntoView({ block: 'center' }));
+  };
+
+  if (!comments) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
   return (
     <div>
       <Comments postId={postId} comments={comments} found={found} onJump={(msgId) => void jump(msgId)} />
+      {error ? <Callout tone="bad">{error}</Callout> : null}
       {next !== null ? (
         <Button size="sm" className="mt-2" onClick={() => void more()} loading={busy}>
           Show older comments

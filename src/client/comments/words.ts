@@ -30,7 +30,7 @@ export function stateWords({ state, why }: Pick<CommentPostView, 'state' | 'why'
     case 'private':
       return 'The group can’t be read without joining it';
     case 'channel_gone':
-      return 'The channel isn’t found under its name any more';
+      return 'The channel can’t be found by its public name';
     case 'no_number':
       return 'Telegram gave no number of comments';
     case 'error':

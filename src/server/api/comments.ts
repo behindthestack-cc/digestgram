@@ -10,7 +10,7 @@ import type { CommentSetsOfSelection } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
-const count = (what: string) => z.number().int(`${what} is a whole number.`).min(1, `${what} is at least 1.`);
+const count = (what: string) => z.number(`${what} is a whole number.`).int(`${what} is a whole number.`).min(1, `${what} is at least 1.`);
 
 const startBody = z
   .looseObject({

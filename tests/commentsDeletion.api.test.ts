@@ -72,7 +72,7 @@ describe('deleting a comment set', () => {
   });
 
   it('is refused while the fetch runs, which also keeps the selection and the collection', async () => {
-    const made = await seedSelection(t.fake, [{ username: 'quay', tgId: '999', posts: [{ msgId: 1, comments: 2, thread: { size: 2 } }] }]);
+    const made = await seedSelection(t.fake, [{ username: 'quayside', tgId: '999', posts: [{ msgId: 1, comments: 2, thread: { size: 2 } }] }]);
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
     t.fake.beforeRequest(async (_n, request) => {

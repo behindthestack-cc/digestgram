@@ -8,7 +8,7 @@ The comments under a post show how people react to it, which can be the opposite
 
 - Every number about comments is shown with how many were read, how many exist and how they were chosen. The app speaks of the commenters under these posts and never of public opinion.
 - Pseudonyms protect screens, exports and analyses. They don't protect against someone who holds the database with its keys and a list of account numbers (every number can be hashed and compared), against what a writer says about themselves or others in a text, or against the link: every comment links to its original on Telegram, where the author is visible. The docs say so.
-- Nothing else that names an account is kept: not who reacted, was mentioned, quoted or answered, not the signature of an admin. Errors of Telegram's library are replaced by the app's own words before they are logged or stored, because they can carry names.
+- Nothing else that names an account is kept: not who reacted, was mentioned, quoted or answered, not the signature of an admin. Errors of Telegram's library are replaced by the app's own words before they are logged or stored, because they can carry names. The library's own log can print a whole answer, so only its messages that are known to be harmless get through.
 - Deleting comments overwrites them in the database file, and a collection's key goes with the collection. A backup made before still holds them.
 - The text of a comment is stored as it was written, also when it names someone, because quotes are checked against it.
 - Merging two collections doesn't merge their commenters.

@@ -137,7 +137,7 @@ export function saveBlock(
   return inTransaction(() => {
     mustBeBeingMade('comment_set', setId);
     const insert = getDb().prepare(
-      `INSERT OR IGNORE INTO comments (set_id, post_id, msg_id, date, text, reactions, reply_to, place, sender, commenter_id)
+      `INSERT INTO comments (set_id, post_id, msg_id, date, text, reactions, reply_to, place, sender, commenter_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const seen = getDb().prepare('SELECT 1 FROM comments WHERE set_id = ? AND post_id = ? AND msg_id = ?');
@@ -238,7 +238,7 @@ export function commentSetView(setId: Id): CommentSetView | null {
     ...summary,
     selectionId: set.selection_id as string,
     projectId: where.project_id as string,
-    run: run ? { id: summary.runId!, status: run.status as never, error: (run.error as string | null) ?? null } : null,
+    run: run ? { id: summary.runId!, status: run.status as NonNullable<CommentSetView['run']>['status'], error: (run.error as string | null) ?? null } : null,
     posts,
     exist: posts.reduce((sum, p) => sum + (p.total ?? 0), 0),
     existOpen: posts.some((p) => p.total === null),

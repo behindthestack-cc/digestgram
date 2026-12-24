@@ -9,19 +9,24 @@ const numberOf = (p: CommentCandidate) => (typeof p.comments === 'number' ? p.co
 const commentWords = (p: CommentCandidate) =>
   p.comments === null ? 'number of comments unknown' : p.comments === 'none' ? 'no comments' : countWords(p.comments, 'comment');
 
+/** The posts whose words or channel hold the search, in the order asked for. */
+export function postsToMark(posts: CommentCandidate[], search: string, sort: 'comments' | 'newest'): CommentCandidate[] {
+  const words = search.trim().toLocaleLowerCase();
+  const found = posts.filter((p) => `${p.excerpt} ${p.channelTitle}`.toLocaleLowerCase().includes(words));
+  return found.sort((a, b) => (sort === 'comments' ? numberOf(b) - numberOf(a) : 0) || b.date - a.date);
+}
+
+/** Marks a post, or takes its mark away. */
+export function toggled(marked: Set<number>, id: number): Set<number> {
+  const next = new Set(marked);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
+
 export function MarkPosts({ posts, marked, onChange }: { posts: CommentCandidate[]; marked: Set<number>; onChange: (marked: Set<number>) => void }) {
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<'comments' | 'newest'>('comments');
-  const shown = useMemo(() => {
-    const words = search.trim().toLocaleLowerCase();
-    const found = words ? posts.filter((p) => `${p.excerpt} ${p.channelTitle}`.toLocaleLowerCase().includes(words)) : posts;
-    return [...found].sort((a, b) => (sort === 'comments' ? numberOf(b) - numberOf(a) : 0) || b.date - a.date);
-  }, [posts, search, sort]);
-  const toggle = (id: number) => {
-    const next = new Set(marked);
-    if (!next.delete(id)) next.add(id);
-    onChange(next);
-  };
+  const shown = useMemo(() => postsToMark(posts, search, sort), [posts, search, sort]);
   return (
     <div className="space-y-2">
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -44,7 +49,7 @@ export function MarkPosts({ posts, marked, onChange }: { posts: CommentCandidate
         {shown.map((p) => (
           <li key={p.postId}>
             <label className="flex cursor-pointer items-start gap-3 px-3 py-2 hover:bg-[#f7f5ef]">
-              <input type="checkbox" className="mt-1 shrink-0" checked={marked.has(p.postId)} onChange={() => toggle(p.postId)} />
+              <input type="checkbox" className="mt-1 shrink-0" checked={marked.has(p.postId)} onChange={() => onChange(toggled(marked, p.postId))} />
               <span className="min-w-0">
                 <span dir="auto" className="line-clamp-2 text-[13px] break-words text-ink [overflow-wrap:anywhere]">
                   {p.excerpt}

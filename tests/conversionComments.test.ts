@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
+import { conversionComments } from '../src/server/conversionComments.js';
 import { conversionTo3 } from '../src/server/conversionTo3.js';
 import { openUpToDate } from '../src/server/upgrade.js';
 import { buildFrozenDb, FROZEN_040_SQL, FROZEN_050_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
@@ -75,6 +76,24 @@ describe('the conversion that brings the comments', () => {
     expect(look(file, (d) => d.prepare('PRAGMA foreign_key_check').all())).toEqual(
       look(make(`fk-${name}`), (d) => d.prepare('PRAGMA foreign_key_check').all()),
     );
+  });
+
+  it('works as well after a conversion of another spec that changed the runs', () => {
+    const file = versionThree('other-spec');
+    const d = new DatabaseSync(file);
+    const kinds = String(d.prepare("SELECT sql FROM sqlite_schema WHERE name = 'runs'").get()!.sql).replace(/kind IN \(([^)]*)\)/, "kind IN ($1, 'scope')");
+    // Newer versions of Node guard the schema unless asked not to.
+    d.enableDefensive?.(false);
+    d.exec('PRAGMA foreign_keys = OFF; PRAGMA writable_schema = ON');
+    d.prepare("UPDATE sqlite_schema SET sql = ? WHERE name = 'runs'").run(kinds);
+    d.exec('PRAGMA writable_schema = RESET; ALTER TABLE runs ADD COLUMN scope_note TEXT; CREATE INDEX runs_scope_idx ON runs(scope_note)');
+    d.exec("UPDATE runs SET scope_note = 'kept', kind = 'scope' WHERE id = 'run_question'");
+    const before = d.prepare('SELECT rowid, * FROM runs').all();
+    conversionComments.apply(d);
+    expect(d.prepare('SELECT rowid, * FROM runs').all()).toEqual(before.map((row) => ({ ...row, comment_set_id: null })));
+    expect(d.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'runs_scope_idx'").get()).toBeTruthy();
+    d.exec("UPDATE runs SET kind = 'comments' WHERE id = 'run_question'");
+    d.close();
   });
 
   it('gives a database of every release the shape of a new one, and lets a run be a fetch of comments', () => {

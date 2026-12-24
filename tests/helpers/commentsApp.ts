@@ -25,9 +25,12 @@ export async function commentsApp(config: Record<string, object> = {}) {
   await logInToFake();
   const app: FastifyInstance = (await import('../../src/server/api.js')).buildApp();
 
+  /** Every answer the app gave to `json`, whatever the method. */
+  const said: string[] = [];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const json = async <T = any>(method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object): Promise<{ status: number; body: T }> => {
     const res = await app.inject({ method, url, ...(payload ? { payload } : {}) });
+    said.push(res.body);
     return { status: res.statusCode, body: res.json() as T };
   };
 
@@ -54,6 +57,7 @@ export async function commentsApp(config: Record<string, object> = {}) {
     tmp,
     app,
     fake,
+    said,
     json,
     ended,
     fetchComments,

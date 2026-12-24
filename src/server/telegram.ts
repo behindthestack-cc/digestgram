@@ -5,6 +5,7 @@ import { absolutePath, getConfig } from './config.js';
 import { getSetting, setSetting } from './db.js';
 import { countsOf } from './postCounts.js';
 import { setSecret, telegramCredentials } from './secrets.js';
+import { kindOfError, TelegramLog } from './telegramLog.js';
 import { appVersion } from './version.js';
 import type { ChannelCandidate } from '../shared/types.js';
 import type { NewPost } from './db.js';
@@ -212,6 +213,7 @@ export function telegramClientOptions() {
     deviceModel: 'Digestgram',
     appVersion: appVersion(),
     systemVersion: process.platform,
+    baseLogger: new TelegramLog(),
   };
 }
 
@@ -236,6 +238,7 @@ async function ensureClient(): Promise<Any> {
     creds.apiHash,
     telegramClientOptions(),
   );
+  client.onError = async (err: unknown) => console.warn(`[telegram] ${kindOfError(err)}`);
   clientCredsKey = key;
   await withTimeout(client.connect(), 15_000, 'connect');
   saveSession();
@@ -407,14 +410,20 @@ export async function searchChannels(query: string, limit = 20): Promise<TgChann
   return chats.map(toChannel).filter((x): x is TgChannel => x !== null);
 }
 
-export async function resolveChannel(usernameOrLink: string): Promise<TgChannel> {
+/**
+ * Long enough for the waiting the library does by itself: up to 60 seconds, before it asks again and
+ * tells nobody. With a shorter limit such a wait looks like a lost connection.
+ */
+export const WITH_ITS_OWN_WAITING_MS = 120_000;
+
+export async function resolveChannel(usernameOrLink: string, timeoutMs?: number): Promise<TgChannel> {
   const c = await ensureClient();
   let handle = usernameOrLink.trim();
   handle = handle.replace(/^https?:\/\/(t\.me|telegram\.me)\//i, '');
   handle = handle.replace(/^@/, '').split(/[/?#]/)[0] ?? '';
   if (!handle) throw new TelegramError(`"${usernameOrLink}" is not a channel username or link.`, 'BAD_USERNAME');
   try {
-    const entity = await tgCall(() => c.getEntity(handle));
+    const entity = await tgCall(() => c.getEntity(handle), { timeoutMs });
     const ch = toChannel(entity);
     if (!ch) throw new TelegramError(`@${handle} is not a channel.`, 'NOT_A_CHANNEL');
     return ch;
@@ -563,7 +572,7 @@ export async function getReplies(
     hash: returnBigInt(0),
     ...window,
   });
-  return tgCall(() => c.invoke(request));
+  return tgCall(() => c.invoke(request), { timeoutMs: WITH_ITS_OWN_WAITING_MS });
 }
 
 export async function disconnect(): Promise<void> {

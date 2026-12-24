@@ -4,6 +4,7 @@ import { formatUsd } from '../util.js';
 import { appVersion } from '../version.js';
 import type { Usage } from '../llm.js';
 import type { GateResult } from './expansionGate.js';
+import { countWords } from '../../shared/words.js';
 import type { UsingJob } from '../../shared/deletion.js';
 import type { ChannelRecord, Id, RunEvent, RunPhase, RunStats, RunSummary } from '../../shared/types.js';
 
@@ -70,7 +71,7 @@ const END_EVENT: Record<
           : kind === 'question'
           ? `${stats.reading!.postsRead} of ${stats.reading!.posts} posts read, ${stats.reading!.findings} findings`
           : kind === 'comments'
-          ? `Comments fetched: ${stats.comments?.read ?? 0} comments under ${stats.comments?.posts ?? 0} posts`
+          ? `Comments fetched: ${countWords(stats.comments?.read, 'comment')}, ${countWords(stats.comments?.done, 'post')} done`
           : `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
   },
   failed: { type: 'error', level: 'error', message: (_stats, error) => error ?? 'Run failed' },
@@ -356,7 +357,8 @@ export function openRunLedger(runId: Id): RunLedger {
     cancelRequested: () => cancelRequests.has(runId),
 
     done(digestId) {
-      emit('cost', 'info', `Total cost ${formatUsd(stats.cost.totalUsd)}`, { cost: stats.cost });
+      // A fetch of comments asks no model.
+      if (!stats.comments || stats.cost.totalUsd > 0) emit('cost', 'info', `Total cost ${formatUsd(stats.cost.totalUsd)}`, { cost: stats.cost });
       finish('done', digestId);
     },
     fail(message) {

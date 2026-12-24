@@ -2,11 +2,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CommentFetchForm } from '../src/client/pages/CommentFetch.js';
 import { CommentSetPage } from '../src/client/pages/Comments.js';
+import { readUntil } from '../src/client/comments/api.js';
 import { CommentSets } from '../src/client/comments/CommentSetsCard.js';
 import { Comments } from '../src/client/comments/CommentList.js';
-import { MarkPosts } from '../src/client/comments/MarkPosts.js';
+import { MarkPosts, postsToMark, toggled } from '../src/client/comments/MarkPosts.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
-import type { CommentCandidate, CommentPostView, CommentSetView, CommentView } from '../src/shared/comments.js';
+import type { CommentCandidate, CommentPage, CommentPostView, CommentSetView, CommentView } from '../src/shared/comments.js';
 import type { Deletion } from '../src/shared/deletion.js';
 
 /** The pages of the comments (#119). */
@@ -107,6 +108,22 @@ describe('the comments of a post', () => {
   });
 });
 
+describe('jumping to the comment that one answers', () => {
+  const pageOf = (from: number, next: number | null): CommentPage => ({ comments: [from, from - 1].map((msgId) => ({ msgId }) as CommentView), next });
+  const pages = new Map([[8, pageOf(7, 6)], [6, pageOf(5, 4)], [4, pageOf(3, null)]]);
+
+  it('reads older pages until it is there and no further, and keeps those that were shown', async () => {
+    const asked: number[] = [];
+    const read = (before: number) => (asked.push(before), Promise.resolve(pages.get(before)!));
+    const first = pageOf(9, 8);
+    const found = await readUntil(4, first.comments, first.next, read);
+    expect(found.comments.map((c) => c.msgId)).toEqual([9, 8, 7, 6, 5, 4]);
+    expect([found.next, asked]).toEqual([4, [8, 6]]);
+    expect((await readUntil(9, first.comments, first.next, read)).comments).toHaveLength(2);
+    expect((await readUntil(1, first.comments, first.next, read)).next).toBeNull();
+  });
+});
+
 describe('asking for comments', () => {
   const candidates: CommentCandidate[] = [
     { postId: 1, channelTitle: 'Rock pool diary', date: 1_772_000_000, excerpt: 'Limpets', comments: 2 },
@@ -130,6 +147,18 @@ describe('asking for comments', () => {
     expect(shown.indexOf('Limpets')).toBeLessThan(shown.indexOf('Kelp'));
     expect(shown).toContain('40 comments');
     expect(shown).toContain('number of comments unknown');
+  });
+
+  it('finds posts to mark by their words or their channel, and marks and unmarks one', () => {
+    const ids = (search: string, sort: 'comments' | 'newest' = 'comments') => postsToMark(candidates, search, sort).map((p) => p.postId);
+    expect(ids('')).toEqual([2, 1, 3]);
+    expect(ids('', 'newest')).toEqual([3, 2, 1]);
+    expect(ids(' ANEM ')).toEqual([2]);
+    expect(ids('tide')).toEqual([3]);
+    const marked = new Set([2]);
+    expect([...toggled(marked, 3)]).toEqual([2, 3]);
+    expect([...toggled(marked, 2)]).toEqual([]);
+    expect([...marked]).toEqual([2]);
   });
 
   it('lists on the selection the sets, which say when, how many and from how many posts', () => {

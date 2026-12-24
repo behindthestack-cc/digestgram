@@ -201,14 +201,13 @@ export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteRe
 /** Deletes a project with everything in it. Whether a job is running in it is asked before, with `jobGoingIn`. */
 export function deleteProject(id: Id): void {
   const idsOf = (sql: string) => (getDb().prepare(sql).all(id) as Row[]).map((r) => r.id as string);
-  const hadComments = () =>
+  const hadComments =
     getDb()
       .prepare(
         `SELECT 1 FROM comment_sets cs JOIN selections s ON s.id = cs.selection_id
          JOIN collections c ON c.id = s.collection_id WHERE c.project_id = ? LIMIT 1`,
       )
       .get(id) !== undefined;
-  const comments = hadComments();
   const { collections, selections } = inTransaction(() => {
     const collections = idsOf('SELECT id FROM collections WHERE project_id = ?');
     const selections = idsOf('SELECT s.id FROM selections s JOIN collections c ON c.id = s.collection_id WHERE c.project_id = ?');
@@ -216,7 +215,7 @@ export function deleteProject(id: Id): void {
     return { collections, selections };
   });
   // Inside a transaction, the caller empties the log after it.
-  if (comments && !getDb().isTransaction) emptyLog();
+  if (hadComments && !getDb().isTransaction) emptyLog();
   forgetSelectionCounts(selections);
   collections.forEach(forgetCollection);
 }

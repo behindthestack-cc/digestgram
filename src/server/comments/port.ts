@@ -26,6 +26,8 @@ export interface CommentBlock {
   comments: FetchedComment[];
   /** The id of the oldest message of the answer, a comment or not; null for an empty answer. */
   lastId: number | null;
+  /** Whether the thread has older ones than this answer. */
+  older: boolean;
 }
 
 export interface ChannelHandle {

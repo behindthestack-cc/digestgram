@@ -9,8 +9,10 @@ import { Comments } from '../src/client/comments/CommentList.js';
 import { MarkPosts } from '../src/client/comments/MarkPosts.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
 import { CommentSetPage } from '../src/client/pages/Comments.js';
+import { CommentsRun } from '../src/client/runs/CommentsRun.js';
 import type { CommentPage } from '../src/shared/comments.js';
 import { commentsApp } from './helpers/commentsApp.js';
+import { ROLES } from './helpers/fake-comments-telegram.js';
 import { seedSelection } from './helpers/commentedSelection.js';
 import { answersOf, captureOutput, leaks, type Looked } from './helpers/privacyOracle.js';
 
@@ -35,20 +37,30 @@ beforeAll(async () => {
         { msgId: 2, comments: 120, thread: { size: 120, group: 'second', pageSize: () => 33 } },
         { msgId: 3, comments: 5, thread: { size: 5, error: 'MSG_ID_INVALID' } },
         { msgId: 4, comments: 5, thread: { size: 5, error: 'SOMETHING_NEW' } },
+        { msgId: 5, comments: 4, thread: { comments: [{}, { holds: 'service' }, { holds: 'empty' }, {}] } },
       ],
     },
+    { username: 'taken', tgId: '101', posts: [{ msgId: 1, comments: 3 }] },
+    { username: 'freed', tgId: '102', posts: [{ msgId: 1, comments: 2 }] },
   ]);
+  // Two public names that no channel holds any more: one is a person's now, one nobody's.
+  t.fake.giveToPerson('taken');
+  t.fake.freeName('freed');
   await t.fetchComments(selectionId, { perPost: 500 });
   // And one that ends as failed, with an error whose words name somebody.
   t.fake.failRequest(t.fake.requests().length + 3, 'CONNECTION');
   await t.fetchComments(selectionId, { perPost: 500 });
   // And one whose channel can't be found, for an error of the library while the channel is looked up.
   t.fake.failRequest(t.fake.requests().length + 1, 'SOMETHING_ELSE');
-  await t.fetchComments(selectionId);
+  const { setId } = await t.fetchComments(selectionId);
+  // And one that is deleted again.
+  const { body } = await t.json('GET', `/api/comments/${setId}/deletion`);
+  await t.json('DELETE', `/api/comments/${setId}`, { token: body.token });
 
   const found = await answersOf(t.app, database);
   unreached = found.unreached;
   looked = { hidden: t.fake.hidden(), folder: t.tmp, database, answers: found.answers, output: output.text(), also: await drawnPages() };
+  looked.also!['answers to every method'] = t.said.join('\n');
 }, 120_000);
 afterAll(async () => {
   output.stop();
@@ -57,6 +69,7 @@ afterAll(async () => {
 
 /** The pages of the comments, drawn from what the API answered: what a browser would show. */
 async function drawnPages(): Promise<Record<string, string>> {
+  const db = await import('../src/server/db.js');
   const get = async (url: string) => (await t.json('GET', url)).body;
   const pages: Record<string, string> = {};
   const [selection] = (await get('/api/runs')).runs.filter((r: { kind: string }) => r.kind === 'comments');
@@ -66,6 +79,10 @@ async function drawnPages(): Promise<Record<string, string>> {
   draw('page of the sets', createElement(CommentSets, { sets }));
   const { posts } = await get(`/api/selections/${selectionId}/comments/posts`);
   draw('page of the marks', createElement(MarkPosts, { posts, marked: new Set<number>(), onChange: () => {} }));
+  for (const { id: runId } of (await get('/api/runs')).runs) {
+    const { run } = await get(`/api/runs/${runId}`);
+    draw(`page of ${runId}`, createElement(CommentsRun, { run, events: db.listEvents(runId), cancelling: false, onCancel: () => {} }));
+  }
   for (const { id } of sets) {
     const { set } = await get(`/api/comments/${id}`);
     draw(`page of ${id}`, createElement(CommentSetPage, { set }));
@@ -83,9 +100,8 @@ async function drawnPages(): Promise<Record<string, string>> {
 
 describe('after a fetch of comments', () => {
   it('has had something to hide, of every kind and place', () => {
-    const roles = new Set(looked.hidden.flatMap((w) => [...w.roles]));
-    expect([...roles].sort()).toEqual(['author', 'error', 'listed', 'mentioned', 'quoted', 'reactor', 'replier', 'sender']);
-    expect(new Set(looked.hidden.map((w) => w.kind))).toEqual(new Set(['person', 'deleted', 'bot', 'channel']));
+    expect(new Set(looked.hidden.flatMap((w) => [...w.roles]))).toEqual(new Set(ROLES));
+    expect(new Set(looked.hidden.map((w) => w.kind))).toEqual(new Set(['person', 'deleted', 'bot', 'channel', 'group']));
   });
 
   it('has looked into the answers of the comments, the runs and their events', () => {
@@ -111,13 +127,15 @@ describe('the oracle for privacy', () => {
   const who = () => looked.hidden.find((w) => w.kind === 'person' && w.roles.has('sender'))!;
   const places = () => new Set(leaks(looked).map((l) => l.place));
 
-  it('refuses to say anything when there was nothing to hide', () => {
+  it('refuses to say anything when there was nothing to hide or nothing to look into', () => {
     expect(() => leaks({ ...looked, hidden: [] })).toThrow('nothing to hide');
+    expect(() => leaks({ ...looked, answers: new Map() })).toThrow('looked into');
   });
 
   it.each([
     ['name', () => who().name],
     ['username', () => who().username],
+    ['phone', () => who().phone],
     ['number', () => who().id],
     ['marked number', () => String(10n ** 12n + BigInt(who().id))],
     ['hex number', () => BigInt(who().id).toString(16).toUpperCase()],
@@ -139,7 +157,11 @@ describe('the oracle for privacy', () => {
       fs.rmSync(path.dirname(file), { recursive: true });
       return found;
     };
-    expect(planted('INSERT INTO x VALUES (?)', Number(who().id))).toContain('file planted.sqlite');
+    for (const n of [Number(who().id), -(10 ** 12) - Number(who().id)]) {
+      expect(planted('INSERT INTO x VALUES (?)', n)).toContain('file planted.sqlite');
+    }
+    expect(planted('INSERT INTO x (rowid) VALUES (?)', Number(who().id))).toContain('file planted.sqlite');
+    expect(planted('INSERT INTO x VALUES (?)', createHash('sha256').update(who().username).digest('hex').slice(0, 16))).toContain('file planted.sqlite');
     expect(planted('INSERT INTO x VALUES (?)', createHash('sha256').update(`user:${who().id}`).digest())).toContain('file planted.sqlite');
   });
 
@@ -178,6 +200,17 @@ describe('the oracle for privacy', () => {
     expect(leaks({ ...looked, output: caught.text() }).map((l) => l.place)).toContain('console');
   });
 
+  it('finds a name in what is no text: bytes, and an object that the console would shorten', () => {
+    const caught = captureOutput({ quiet: true });
+    const deep = { a: { b: { c: { d: [who().name] } } } };
+    for (const say of [() => process.stdout.write(Buffer.from(who().name)), () => console.log(Buffer.from(who().name)), () => console.warn(deep), () => console.error(new Error('x', { cause: new Error(who().name) }))]) {
+      const before = caught.text().length;
+      say();
+      expect(leaks({ ...looked, output: caught.text().slice(before) }).map((l) => l.place), String(say)).toContain('console');
+    }
+    caught.stop();
+  });
+
   it('finds what a route answers and what the stream of the events sends', async () => {
     const db = await import('../src/server/db.js');
     const { run } = (await t.json('GET', `/api/runs/${(await t.json('GET', '/api/runs')).body.runs[0].id}`)).body;
@@ -192,7 +225,7 @@ describe('the oracle for privacy', () => {
     const { key } = d.prepare('SELECT key FROM collection_keys LIMIT 1').get() as { key: Uint8Array };
     const { hash } = d.prepare('SELECT hash FROM commenters LIMIT 1').get() as { hash: Uint8Array };
     d.close();
-    for (const value of [Buffer.from(key).toString('hex'), Buffer.from(hash).toString('base64'), JSON.stringify(Buffer.from(hash))]) {
+    for (const value of [Buffer.from(key).toString('hex'), Buffer.from(hash).toString('hex').slice(0, 16), Buffer.from(hash).toString('base64'), JSON.stringify(Buffer.from(hash))]) {
       expect(leaks({ ...looked, answers: new Map([['/x', value]]) }).map((l) => l.place)).toContain('GET /x');
     }
   });
