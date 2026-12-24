@@ -39,6 +39,7 @@ Spec: [#67](https://github.com/behindthestack-cc/digestgram/issues/67), ask any 
 - **A digest reads every post** of its selection, in parts, and the writer gets the most important ones in full and more as gists. Before, posts over a limit were never seen.
 - A digest shows only words its post holds; a translation says it is one and has the original a click away, and it opens in print.
 - A Persian, Arabic or Hebrew digest is laid out from the right.
+- The readers of posts run twice `llm.maxConcurrency` at once (8 by default), and wait out an endpoint that refuses requests for being too many.
 - New digests say "1 channel" and "1 post", not "1 channels".
 
 ### Fixed

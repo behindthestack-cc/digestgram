@@ -250,6 +250,7 @@ Notable knobs:
 - `selection.relevanceThreshold` / `selection.minSignal` — the keep rule for the posts of a selection, and so of the digest. For each one that is not set: the `jev` value if you changed it from the shipped one, else 0.30 and 0.15 for `typesafe/jev-1.16` (and the `jev` value for another Jev model). The Settings page shows the value and where it comes from. Lower ones keep more posts without walking into more channels. A filter can miss relevant posts, up to half of them when the topic is narrow ([measurement](docs/research/jev-languages.md))
 - `jev.model` — the classifier; a config file that names one keeps it
 - `llm.readerModel` — the model of the readers; empty uses `llm.filterModel`
+- `llm.maxConcurrency` — how many model requests go out at once, 4 by default; the readers have twice as many, unless it is 1. A lower number helps if the endpoint refuses requests for being too many. A refused reader waits and tries again, for up to about five minutes. A question about 1,015 posts takes about 10 minutes (about 14 with 4 readers at once): worked out from measured requests, not timed.
 - `llm.reconcilerModel` — the model that writes a question's answer; empty uses `llm.writerModel`
 - `analysis.partChars` — the characters of posts one reader reads in one request, 12,000 by default
 - `llm.writerMaxInputChars` — how much of the posts the writer gets: most of it for posts in full, the rest for further posts as gists
