@@ -18,7 +18,7 @@ import { WITHOUT_ANSWER_REASONS } from '../../shared/verdicts.js';
 import type { CommentCount, Reactions } from '../../shared/postCounts.js';
 import type { JevVerdict } from '../../shared/types.js';
 import { getDb, json, type Row } from '../sqlite.js';
-import { foundPosts } from './postSearch.js';
+import { foundPosts, prepareSearch } from './postSearch.js';
 
 export interface Cursor {
   date: number;
@@ -63,12 +63,13 @@ type Params = (string | number)[];
 function search(scope: PostScope, filter: PostFilter): string | undefined {
   const query = readQuery(filter.q ?? '');
   if (query.terms.length === 0) return undefined;
-  const collectionId =
-    'collectionId' in scope
-      ? scope.collectionId
-      : ((getDb().prepare('SELECT collection_id FROM selections WHERE id = ?').get(scope.selectionId) as Row | undefined)
-          ?.collection_id as string | undefined) ?? '';
-  return JSON.stringify(foundPosts(collectionId, query));
+  return JSON.stringify(foundPosts(collectionOf(scope), query));
+}
+
+function collectionOf(scope: PostScope): string {
+  if ('collectionId' in scope) return scope.collectionId;
+  const row = getDb().prepare('SELECT collection_id FROM selections WHERE id = ?').get(scope.selectionId) as Row | undefined;
+  return (row?.collection_id as string | undefined) ?? '';
 }
 
 function conditions(source: Source, filter: PostFilter, found: string | undefined): { where: string; params: Params } {
@@ -156,6 +157,7 @@ export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: C
   const source = sourceOf(scope);
   const limit = opts.limit ?? DEFAULT_PAGE_SIZE;
   const found = search(scope, filter);
+  if (found === undefined && !opts.after) prepareSearch(collectionOf(scope));
   const { where, params } = conditions(source, filter, found);
   const after = opts.after ? ' AND (p.date < ? OR (p.date = ? AND p.id < ?))' : '';
   if (opts.after) params.push(opts.after.date, opts.after.date, opts.after.rowId);

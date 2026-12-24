@@ -2,18 +2,16 @@
 // same string. Case, accents, the Arabic and Persian forms of a letter, vowel signs, invisible
 // characters and the kind of white space don't count. Emoji stay, and й, ї and ґ are letters.
 //
-// A post is mostly characters that stay as they are, so only the runs of other characters are looked
-// at one by one; this is what keeps thousands of posts fast.
+// A post is mostly characters that stay as they are, so the text is scanned by code unit, the others
+// are looked up, and what stays is copied in one piece. This is what keeps thousands of posts fast.
 
-/** Characters that normalise to themselves (the space is treated apart). Every other one is looked up. */
-const PLAIN =
-  '!-@\\[-_a-~«»' +
-  'а-яєіїґ' + // Cyrillic
-  '\\u060C\\u061B\\u061F\\u0621\\u0627-\\u063A\\u0641\\u0642\\u0644-\\u0648\\u067E\\u0686\\u0698\\u06A9\\u06AF\\u06CC'; // Arabic
-/** A run to look at: characters that aren't plain, and spaces that another such character or space follows. */
-const RUN = new RegExp(`(?:[^${PLAIN} ]| (?![${PLAIN}]))+`, 'gu');
-/** A character with the combining signs on it. */
-const CLUSTER = /[^]\p{M}*/gu;
+/** Characters that normalise to themselves. Every other one is looked up; the space is treated apart. */
+const PLAIN = new RegExp(
+  '^[!-@\\[-_a-~«»' +
+    'а-яєіїґ' + // Cyrillic
+    '\\u060C\\u061B\\u061F\\u0621\\u0627-\\u063A\\u0641\\u0642\\u0644-\\u0648\\u067E\\u0686\\u0698\\u06A9\\u06AF\\u06CC]$', // Arabic
+  'u',
+);
 
 const MARK = /^\p{M}/u;
 const INVISIBLE = /\p{Default_Ignorable_Code_Point}/u;
@@ -25,6 +23,13 @@ const APOSTROPHE = /^[`´ʹʻʼ‘’′＇]/u;
 const EMOJI_BEFORE_JOINER = /^[\p{Extended_Pictographic}\p{Emoji_Modifier}]/u;
 const EMOJI_AFTER_JOINER = /^\p{Extended_Pictographic}/u;
 const JOINER = '\u200D';
+
+/** `before` is what stands before the joiner in the normalised text. */
+function joinsEmoji(before: string, original: string, at: number): boolean {
+  return (
+    EMOJI_BEFORE_JOINER.test(Array.from(before).pop() ?? '') && EMOJI_AFTER_JOINER.test(original.slice(at + 1, at + 3))
+  );
+}
 
 /** One form for the letters that count as the same. */
 const LETTERS: Record<string, string> = {
@@ -95,64 +100,133 @@ function lookUp(cluster: string): string {
   return result;
 }
 
+/** What a UTF-16 code unit is, found out when it is first met. */
+const enum Kind {
+  unmet,
+  plain,
+  other,
+  mark,
+  /** Half of a character beyond the first 65,536. */
+  half,
+}
+const kinds = new Uint8Array(0x10000);
+/** For an `other` character on its own, what it normalises to. */
+const single: string[] = [];
+
+function kindOf(code: number): Kind {
+  let kind = kinds[code] as Kind;
+  if (kind === Kind.unmet) {
+    const c = String.fromCharCode(code);
+    kind = code >= 0xd800 && code <= 0xdfff ? Kind.half : MARK.test(c) ? Kind.mark : PLAIN.test(c) ? Kind.plain : Kind.other;
+    if (kind === Kind.other) single[code] = normaliseCluster(c);
+    kinds[code] = kind;
+  }
+  return kind;
+}
+
+const markAt = (text: string, at: number): boolean => {
+  if (at >= text.length) return false;
+  const kind = kindOf(text.charCodeAt(at));
+  return kind === Kind.mark || (kind === Kind.half && MARK.test(String.fromCodePoint(text.codePointAt(at)!)));
+};
+
+const lengthAt = (text: string, at: number) => (text.codePointAt(at)! > 0xffff ? 2 : 1);
+
 /** Where each unit of the normalised text comes from. */
 interface Places {
   starts: number[];
   ends: number[];
 }
 
-function walk(original: string, places?: Places): string {
-  let out = '';
-  let done = 0;
+/**
+ * The normalised text as it is put together. A class and not functions inside `walk`: the server runs
+ * through tsx, which names every function each time it is made, and that is slow for thousands of posts.
+ */
+class Output {
+  text = '';
+  /** Up to where the original is in `text`. */
+  done = 0;
+  endsInSpace = false;
 
-  /** The plain characters between two runs, which stay as they are. */
-  const keep = (to: number) => {
-    let from = done;
-    if (from < to && original[from] === ' ' && out.endsWith(' ')) from++;
-    if (places) {
-      for (let i = from; i < to; i++) {
-        places.starts.push(i);
-        places.ends.push(i + 1);
+  constructor(
+    readonly original: string,
+    readonly places?: Places,
+  ) {}
+
+  /** The characters that stay as they are, up to `to`. */
+  keep(to: number): void {
+    if (to <= this.done) return;
+    if (this.places) {
+      for (let i = this.done; i < to; i++) {
+        this.places.starts.push(i);
+        this.places.ends.push(i + 1);
       }
     }
-    out += original.slice(from, to);
-    done = to;
-  };
-
-  const add = (piece: string, start: number, end: number) => {
-    if (piece[0] === ' ' && out.endsWith(' ')) piece = piece.slice(1);
-    if (places) {
-      for (let i = 0; i < piece.length; i++) {
-        places.starts.push(start);
-        places.ends.push(end);
-      }
-    }
-    out += piece;
-  };
-
-  RUN.lastIndex = 0;
-  for (let run = RUN.exec(original); run; run = RUN.exec(original)) {
-    let start = run.index;
-    const end = start + run[0].length;
-    // A combining sign belongs to the plain letter before it.
-    if (start > done && MARK.test(String.fromCodePoint(original.codePointAt(start)!))) start--;
-    keep(start);
-    CLUSTER.lastIndex = 0;
-    const text = original.slice(start, end);
-    for (let match = CLUSTER.exec(text); match; match = CLUSTER.exec(text)) {
-      const cluster = match[0];
-      const at = start + match.index;
-      // A joiner is invisible, except where it makes one emoji of two.
-      const joinsEmoji =
-        cluster === JOINER &&
-        EMOJI_BEFORE_JOINER.test(Array.from(out.slice(-2)).pop() ?? '') &&
-        EMOJI_AFTER_JOINER.test(original.slice(at + 1, at + 3));
-      add(joinsEmoji ? JOINER : lookUp(cluster), at, at + cluster.length);
-    }
-    done = end;
+    this.text += this.original.slice(this.done, to);
+    this.endsInSpace = this.original.charCodeAt(to - 1) === 32;
+    this.done = to;
   }
-  keep(original.length);
-  return out;
+
+  /** `piece` in the place of what stands from `start` to before `end`. */
+  add(piece: string, start: number, end: number): void {
+    this.keep(start);
+    this.done = end;
+    if (this.endsInSpace && piece.charCodeAt(0) === 32) piece = piece.slice(1);
+    if (piece === '') return;
+    if (this.places) {
+      for (let i = 0; i < piece.length; i++) {
+        this.places.starts.push(start);
+        this.places.ends.push(end);
+      }
+    }
+    this.text += piece;
+    this.endsInSpace = piece.charCodeAt(piece.length - 1) === 32;
+  }
+
+  /** The last two units of the text up to `at`. */
+  before(at: number): string {
+    return at > this.done ? this.original.slice(Math.max(this.done, at - 2), at) : this.text.slice(-2);
+  }
+}
+
+function walk(original: string, places?: Places): string {
+  const out = new Output(original, places);
+  const { length } = original;
+  for (let i = 0; i < length; ) {
+    const code = original.charCodeAt(i);
+    if (code === 32) {
+      // A second space in a row is left out.
+      if (i > out.done ? original.charCodeAt(i - 1) === 32 : out.endsInSpace) out.add('', i, i + 1);
+      i++;
+      continue;
+    }
+    // The usual case, decided without a call: a plain character that no combining sign follows.
+    if (kinds[code] === Kind.plain) {
+      const after = kinds[original.charCodeAt(i + 1) | 0];
+      if (after === Kind.plain || after === Kind.other) {
+        i++;
+        continue;
+      }
+    }
+    const kind = kindOf(code);
+    let end = i + (kind === Kind.half ? lengthAt(original, i) : 1);
+    const marked = markAt(original, end);
+    if (kind === Kind.plain && !marked) {
+      i = end;
+      continue;
+    }
+    while (markAt(original, end)) end += lengthAt(original, end);
+    if (kind === Kind.other && !marked) {
+      // A joiner is invisible, except where it makes one emoji of two.
+      const stays = code === 0x200d && joinsEmoji(out.before(i), original, i);
+      out.add(stays ? JOINER : single[code]!, i, end);
+    } else {
+      out.add(lookUp(original.slice(i, end)), i, end);
+    }
+    i = end;
+  }
+  out.keep(length);
+  return out.text;
 }
 
 export function normalise(original: string): string {

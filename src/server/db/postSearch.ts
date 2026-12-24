@@ -41,6 +41,21 @@ function normalisedTexts(collectionId: Id): Texts {
   return read;
 }
 
+/**
+ * Somebody opened a list and may search it next: read its texts once the answer has left, so that the
+ * first search doesn't wait for it. Should that fail, the search does it again and says why.
+ */
+export function prepareSearch(collectionId: Id): void {
+  if (kept?.collectionId === collectionId) return;
+  setImmediate(() => {
+    try {
+      if (collectionStatus(collectionId) !== 'being_made') normalisedTexts(collectionId);
+    } catch {
+      // Such as a database that was closed meanwhile.
+    }
+  });
+}
+
 /** The row numbers of the posts that the search finds. */
 export function foundPosts(collectionId: Id, query: SearchQuery): number[] {
   const { ids, texts } = normalisedTexts(collectionId);
