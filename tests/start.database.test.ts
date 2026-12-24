@@ -283,6 +283,8 @@ describe.concurrent('the start of the server', slow, () => {
     ['one text is changed', "UPDATE collection_posts SET text = 'other words' WHERE msg_id = 3", /posts: 1 missing, for example post 3 of run run_a.*1 too many/],
     ['one row is too many', "INSERT INTO collection_edges SELECT collection_id, '-1001', '-1002' FROM runs", /edges: 1 too many, for example -1001 to -1002 of run run_a/],
     ['a run got no collection', 'UPDATE runs SET collection_id = NULL', /runs: 1 missing, for example run run_a/],
+    ['a collection got no snapshot', 'UPDATE collections SET snapshot = NULL', /snapshots of collections: 1 missing or unreadable, for example col_run_a/],
+    ['a snapshot lost a value', "UPDATE selections SET snapshot = json_remove(snapshot, '$.jev.model')", /snapshots of selections: 1 missing or unreadable, for example sel_run_a/],
   ])('rolls the conversion back when the comparison finds that %s', async (_name, sql, message) => {
     const app = withV0Database();
     // Posts 2 and 3; the numbers in the messages are the posts' own.
