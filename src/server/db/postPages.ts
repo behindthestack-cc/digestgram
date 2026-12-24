@@ -11,17 +11,20 @@ import {
   type PagePost,
   type PostCounts,
   type PostFilter,
+  type PostOutcomes,
   type PostPage,
   type PostScope,
   type PostStage,
   type PostVerdict,
   type StageCounts,
 } from '../../shared/postPages.js';
+import { readQuery } from '../../shared/searchQuery.js';
 import { WITHOUT_ANSWER_REASONS } from '../../shared/verdicts.js';
 import type { CommentCount, Reactions } from '../../shared/postCounts.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 import { getDb, json, type Row } from '../sqlite.js';
 import { selectionStatus } from './parts.js';
+import { foundPosts, prepareSearch } from './postSearch.js';
 
 export interface Cursor {
   date: number;
@@ -95,13 +98,28 @@ function sourceOf(scope: PostScope, only?: number[]): Source {
 
 type Params = (string | number)[];
 
-function conditions(source: Source, filter: PostFilter): { where: string; params: Params } {
+/** The row numbers of the posts the search finds, as one JSON parameter; undefined when there is no search. */
+function search(scope: PostScope, filter: PostFilter): string | undefined {
+  const query = readQuery(filter.q ?? '');
+  if (query.terms.length === 0) return undefined;
+  return JSON.stringify(foundPosts(collectionOf(scope), query));
+}
+
+function collectionOf(scope: PostScope): string {
+  if ('collectionId' in scope) return scope.collectionId;
+  const selectionId = 'selectionId' in scope ? scope.selectionId : scope.compare[0];
+  const row = getDb().prepare('SELECT collection_id FROM selections WHERE id = ?').get(selectionId) as Row | undefined;
+  return (row?.collection_id as string | undefined) ?? '';
+}
+
+function conditions(source: Source, filter: PostFilter, found?: string): { where: string; params: Params } {
   const where = [source.where];
   const params: Params = [...source.ids];
   const add = (sql: string, ...values: Params) => {
     where.push(sql);
     params.push(...values);
   };
+  if (found !== undefined) add('p.id IN (SELECT value FROM json_each(?))', found);
   const part = filter.stage ?? filter.group;
   if (part) add(`${source.part} = ?`, part);
   if (filter.reason) add(`(${source.reasons[0]} = ? OR ${source.reasons[1]} = ?)`, filter.reason, filter.reason);
@@ -125,12 +143,12 @@ type PostTally = Tally & { id: number; date: number };
  * How many posts there are of each channel, part and reason, within every part of the filter that
  * is not one of these three: the dates, and whatever is added.
  */
-function tally(source: Source, filter: PostFilter): Tally[];
+function tally(source: Source, filter: PostFilter, found: string | undefined): Tally[];
 /** Post by post, newest first. */
-function tally(source: Source, filter: PostFilter, each: 'post'): PostTally[];
-function tally(source: Source, filter: PostFilter, each?: 'post'): Tally[] {
+function tally(source: Source, filter: PostFilter, found: string | undefined, each: 'post'): PostTally[];
+function tally(source: Source, filter: PostFilter, found: string | undefined, each?: 'post'): Tally[] {
   const { stage: _stage, group: _group, reason: _reason, channel: _channel, ...rest } = filter;
-  const { where, params } = conditions(source, rest);
+  const { where, params } = conditions(source, rest, found);
   return getDb()
     .prepare(
       `SELECT p.channel_tg_id AS channel, ${source.part} AS part, ${source.reasons[0]} AS reason, ${source.reasons[1]} AS other,
@@ -186,58 +204,66 @@ function channelTitles(scope: PostScope): Map<string, { title: string; username:
   return new Map(rows.map((r) => [r.tg_id as string, { title: r.title as string, username: (r.username as string) ?? null }]));
 }
 
-/** Whether a post, or a number of like posts, passes the filter; `ignored` leaves one choice of it open. */
+/** Whether a post, or a number of like posts, passes the filter; `ignored` leaves choices of it open. */
 function matcher(filter: PostFilter) {
   const part = filter.stage ?? filter.group;
-  return (row: Tally, ignored?: 'part' | 'reason' | 'channel') =>
-    (ignored === 'part' || !part || row.part === part) &&
-    (ignored === 'reason' || !filter.reason || row.reason === filter.reason || row.other === filter.reason) &&
-    (ignored === 'channel' || !filter.channel || row.channel === filter.channel);
+  return (row: Tally, ...ignored: ('part' | 'reason' | 'channel')[]) =>
+    (ignored.includes('part') || !part || row.part === part) &&
+    (ignored.includes('reason') || !filter.reason || row.reason === filter.reason || row.other === filter.reason) &&
+    (ignored.includes('channel') || !filter.channel || row.channel === filter.channel);
+}
+
+function outcomes(scope: PostScope, rows: Tally[]): PostOutcomes {
+  const stages = 'selectionId' in scope ? emptyStageCounts() : null;
+  const groups = 'compare' in scope ? emptyGroupCounts() : null;
+  const reasons = new Map<string, number>();
+  for (const row of rows) {
+    if (row.part && stages) addToStage(stages, row.part as PostStage, row.n);
+    if (row.part && groups) {
+      groups[GROUP_COUNT_KEY[row.part as CompareGroup]] += row.n;
+      groups.read += row.n;
+    }
+    // A post that two selections left out for one reason counts once under it.
+    for (const reason of new Set([row.reason, row.other])) if (reason) reasons.set(reason, (reasons.get(reason) ?? 0) + row.n);
+  }
+  return {
+    stages,
+    ...(groups ? { groups } : {}),
+    reasons: [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)),
+  };
 }
 
 export function postCounts(
   scope: PostScope,
   filter: PostFilter,
-  rows: Tally[] = tally(sourceOf(scope), filter),
+  found = search(scope, filter),
+  rows: Tally[] = tally(sourceOf(scope), filter, found),
 ): { counts: PostCounts; total: number } {
   const titles = channelTitles(scope);
   const matches = matcher(filter);
-  const stages = 'selectionId' in scope ? emptyStageCounts() : null;
-  const groups = 'compare' in scope ? emptyGroupCounts() : null;
-  const reasons = new Map<string, number>();
   const channels = new Map<string, number>();
   let total = 0;
   for (const row of rows) {
-    if (row.part && matches(row, 'part')) {
-      if (stages) addToStage(stages, row.part as PostStage, row.n);
-      if (groups) {
-        groups[GROUP_COUNT_KEY[row.part as CompareGroup]] += row.n;
-        groups.read += row.n;
-      }
-    }
-    // A post that two selections left out for one reason counts once under it.
-    if (matches(row, 'reason')) {
-      for (const reason of new Set([row.reason, row.other])) if (reason) reasons.set(reason, (reasons.get(reason) ?? 0) + row.n);
-    }
     if (matches(row, 'channel')) channels.set(row.channel, (channels.get(row.channel) ?? 0) + row.n);
     if (matches(row)) total += row.n;
   }
   return {
     total,
     counts: {
-      stages,
-      ...(groups ? { groups } : {}),
-      reasons: [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)),
+      ...outcomes(scope, rows.filter((row) => matches(row, 'part'))),
+      reasons: outcomes(scope, rows.filter((row) => matches(row, 'reason'))).reasons,
       channels: [...channels]
         .map(([tgId, count]) => ({ tgId, title: titles.get(tgId)?.title ?? tgId, count }))
         .sort((a, b) => b.count - a.count || a.tgId.localeCompare(b.tgId)),
+      matching:
+        found === undefined || 'collectionId' in scope ? null : outcomes(scope, rows.filter((row) => matches(row, 'part', 'reason'))),
     },
   };
 }
 
 /** The rows of the posts that match, newest first, as many as `limit`. */
-function postRows(source: Source, filter: PostFilter, after: Cursor | undefined, limit: number): Row[] {
-  const { where, params } = conditions(source, filter);
+function postRows(source: Source, filter: PostFilter, found: string | undefined, after: Cursor | undefined, limit: number): Row[] {
+  const { where, params } = conditions(source, filter, found);
   const past = after ? ' AND (p.date < ? OR (p.date = ? AND p.id < ?))' : '';
   if (after) params.push(after.date, after.date, after.rowId);
   return getDb()
@@ -251,22 +277,24 @@ function postRows(source: Source, filter: PostFilter, after: Cursor | undefined,
 
 export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: Cursor; limit?: number } = {}): PostPage {
   const limit = opts.limit ?? DEFAULT_PAGE_SIZE;
+  const found = search(scope, filter);
+  if (found === undefined && !opts.after) prepareSearch(collectionOf(scope));
   let rows: Row[];
   let tallied: Tally[] | undefined;
   if ('compare' in scope) {
     // Reading two selections' verdicts is the slow part, so it is done once: the page is picked
     // from what is counted, and only its own posts are read again.
-    const all = tally(sourceOf(scope), filter, 'post');
+    const all = tally(sourceOf(scope), filter, found, 'post');
     const matches = matcher(filter);
     const { after } = opts;
     const ids = all
       .filter((r) => matches(r) && (!after || r.date < after.date || (r.date === after.date && r.id < after.rowId)))
       .slice(0, limit + 1)
       .map((r) => r.id);
-    rows = postRows(sourceOf(scope, ids), {}, undefined, limit + 1);
+    rows = postRows(sourceOf(scope, ids), {}, undefined, undefined, limit + 1);
     tallied = all;
   } else {
-    rows = postRows(sourceOf(scope), filter, opts.after, limit + 1);
+    rows = postRows(sourceOf(scope), filter, found, opts.after, limit + 1);
   }
   const titles = channelTitles(scope);
   const page = rows.slice(0, limit);
@@ -274,7 +302,7 @@ export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: C
   return {
     posts: page.map((r) => toPost(r, titles)),
     next: last ? `${last.date}_${last.id}` : null,
-    ...postCounts(scope, filter, tallied),
+    ...postCounts(scope, filter, found, tallied),
   };
 }
 

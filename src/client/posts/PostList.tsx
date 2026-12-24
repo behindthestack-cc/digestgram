@@ -1,12 +1,15 @@
 // The posts of a collection or a selection: filters, one page at a time from the server, and the pager.
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button, Callout, Card, CardHeader, Spinner, cx, formatNumber } from '../ui';
 import { COUNTS_NOTE } from '../PostCounts';
 import { DEFAULT_PAGE_SIZE, type PostPage, type PostScope } from '../../shared/postPages';
 import { PostRow } from './PostRow';
 import { VerdictPills } from './VerdictPills';
+import { SearchResult, matchingPosts } from './SearchResult';
+import { addressWithSearch, searchInAddress } from './searchAddress';
+import { readQuery } from '../../shared/searchQuery';
 import { ComparedVerdicts } from '../compare/ComparedVerdicts';
 import { PostFilters, filterOfDays, type FilterState } from './PostFilters';
 
@@ -24,17 +27,22 @@ export function PostList({
   /** What the two selections are called, where two are compared. */
   names?: [string, string];
 }) {
-  const [filter, setFilter] = useState<FilterState>(initialFilter);
+  const [filter, setFilter] = useState<FilterState>(() => ({
+    ...initialFilter,
+    q: (typeof window !== 'undefined' && searchInAddress(window.location.hash)) || undefined,
+  }));
   // The cursor of each page that was opened, so that "previous" needs no other question.
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
-  /** The page on the screen, which stays there while the next one is asked for. */
-  const [loaded, setLoaded] = useState<{ page: PostPage; key: string; start: number } | null>(null);
+  /** The page on the screen, which stays there while the next one is asked for, with the search it answers. */
+  const [loaded, setLoaded] = useState<{ page: PostPage; key: string; start: number; q: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
   const after = cursors[cursors.length - 1];
   const key = JSON.stringify([scope, filter, after]);
   const page = loaded?.page ?? null;
   const upToDate = loaded?.key === key;
+  const query = useMemo(() => readQuery(loaded?.q ?? ''), [loaded]);
+  const searching = query.terms.length > 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -42,7 +50,7 @@ export function PostList({
     api
       .postPage(scope, filterOfDays(filter), after)
       .then((r) => {
-        if (!cancelled) setLoaded({ page: r, key, start: (cursors.length - 1) * DEFAULT_PAGE_SIZE });
+        if (!cancelled) setLoaded({ page: r, key, start: (cursors.length - 1) * DEFAULT_PAGE_SIZE, q: filter.q ?? '' });
       })
       .catch((err) => {
         if (!cancelled) setError((err as Error).message);
@@ -53,8 +61,22 @@ export function PostList({
     // The key stands for the scope, the filter and the cursor.
   }, [key]);
 
+  // Another search in the address while the page is open, such as from a pasted link.
+  useEffect(() => {
+    const follow = () => {
+      const q = searchInAddress(window.location.hash) || undefined;
+      if (q === filter.q) return;
+      setFilter((f) => ({ ...f, q }));
+      setCursors([undefined]);
+    };
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, [filter.q]);
+
   const change = (next: FilterState) => {
     setFilter(next);
+    // Into the address without a new entry in the history, so that "back" leaves the page.
+    window.history.replaceState(null, '', addressWithSearch(window.location.hash || '#/', next.q ?? ''));
     setCursors([undefined]);
   };
 
@@ -69,6 +91,7 @@ export function PostList({
       <CardHeader title={title} subtitle={subtitle} />
       <PostFilters filter={filter} counts={page?.counts ?? null} names={names} onChange={change} />
       <div ref={top} className="scroll-mt-16" />
+      {searching && !error && page ? <SearchResult total={page.total} counts={page.counts} /> : null}
       {error ? (
         <div className="p-5">
           <Callout tone="bad">{error}</Callout>
@@ -78,12 +101,16 @@ export function PostList({
           <Spinner />
         </div>
       ) : page.posts.length === 0 ? (
-        <p className="px-5 py-8 text-center text-[13px] text-muted">No posts match these filters.</p>
+        <p className="px-5 py-8 text-center text-[13px] text-muted">
+          {searching && matchingPosts(page) === 0
+            ? 'No post matches. A search finds what is written: try a shorter part of the word.'
+            : 'No posts match these filters.'}
+        </p>
       ) : (
         <div className={cx('divide-y divide-rule', !upToDate && 'opacity-60')}>
           <p className="px-5 py-2 text-[12px] leading-snug text-muted">{COUNTS_NOTE}</p>
           {page.posts.map((p) => (
-            <PostRow key={`${p.channelTgId}:${p.msgId}`} post={p} pills={p.verdict ? <VerdictPills verdict={p.verdict} /> : null}>
+            <PostRow key={`${p.channelTgId}:${p.msgId}`} post={p} pills={p.verdict ? <VerdictPills verdict={p.verdict} /> : null} query={query}>
               {p.compared && names ? <ComparedVerdicts compared={p.compared} names={names} /> : null}
             </PostRow>
           ))}
