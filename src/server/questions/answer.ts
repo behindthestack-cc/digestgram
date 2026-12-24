@@ -4,7 +4,7 @@
 // An answer in a form that can't be read is a wrong answer as a whole. A wrong post or a value outside
 // a list is not: that finding is kept and marked.
 
-import { quoteFinder } from '../readers/quote.js';
+import { passageFinder } from '../readers/closest.js';
 import { UNCLEAR, type Column, type FieldValue, type UnverifiedReason } from '../../shared/questions.js';
 
 export interface FindingRow {
@@ -12,6 +12,8 @@ export interface FindingRow {
   postId: number | null;
   /** The stored wording of a verified quote; otherwise what the model said. */
   quote: string;
+  /** What the model wrote, where the stored passage is close to it and not word for word the same. */
+  readerQuote: string | null;
   quoteStart: number | null;
   quoteEnd: number | null;
   translation: string;
@@ -65,7 +67,7 @@ function placeOf(post: unknown, posts: number): number {
 }
 
 /** `finders` holds the search of quotes in each post, in the order of the posts. */
-function rowOf(item: unknown, { columns, posts }: Asked, finders: ReturnType<typeof quoteFinder>[]): { place: number; row: Omit<FindingRow, 'position'> } {
+function rowOf(item: unknown, { columns, posts }: Asked, finders: ReturnType<typeof passageFinder>[]): { place: number; row: Omit<FindingRow, 'position'> } {
   if (!isObject(item)) throw new BadForm('a finding is not an object');
   const { quote, translation } = item;
   if (typeof quote !== 'string') throw new BadForm('a finding has no quote');
@@ -78,6 +80,7 @@ function rowOf(item: unknown, { columns, posts }: Asked, finders: ReturnType<typ
     row: {
       postId: post?.postId ?? null,
       quote: found?.quote ?? quote,
+      readerQuote: found?.readerQuote ?? null,
       quoteStart: found?.start ?? null,
       quoteEnd: found?.end ?? null,
       translation,
@@ -93,18 +96,17 @@ export function checkAnswer(answer: unknown, asked: Asked): CheckedAnswer {
     return { ok: false, reason: 'the answer has no list “findings”' };
   }
   try {
-    const finders = asked.posts.map(({ text }) => quoteFinder(text));
+    const finders = asked.posts.map(({ text }) => passageFinder(text));
     const rows = answer.findings.map((item) => rowOf(item, asked, finders));
     // Sorting keeps the order of the answer among the findings of one post.
     rows.sort((a, b) => a.place - b.place);
-    const seen = new Set<string>();
-    const unique = rows.filter(({ row }) => {
-      const key = JSON.stringify(row);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-    return { ok: true, rows: unique.map(({ row }, position) => ({ ...row, position })) };
+    // The same finding twice is one, also when one of the two had a slip in its quote: then the other stays.
+    const unique = new Map<string, (typeof rows)[number]['row']>();
+    for (const { row } of rows) {
+      const key = JSON.stringify({ ...row, readerQuote: undefined });
+      if (!unique.has(key) || row.readerQuote === null) unique.set(key, row);
+    }
+    return { ok: true, rows: [...unique.values()].map((row, position) => ({ ...row, position })) };
   } catch (err) {
     if (!(err instanceof BadForm)) throw err;
     return { ok: false, reason: err.message };

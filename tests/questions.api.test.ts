@@ -41,6 +41,7 @@ const goodAnswer: Answer = (req) => ({
   findings: req.posts.map((p) => ({ post: p.post, quote: p.text.slice(0, 20), translation: `${p.text.slice(0, 20)} (translated)`, values: { Topic: 'bank' } })),
 });
 let answer: Answer = goodAnswer;
+let reconcilerCalls: string[] = [];
 let readerCalls: { user: string; system: string; maxTokens?: number; model: string; temperature?: number; reasoningEffort?: string | null }[] = [];
 
 // Words of their own for every post, so that the prefilter takes none for a repost.
@@ -64,6 +65,7 @@ beforeAll(async () => {
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
     if (opts.model === 'test/reconciler') {
+      reconcilerCalls.push(opts.user);
       // The answer isn't what these tests are about (see answer.api.test.ts): one statement, at no cost.
       return { model: opts.model, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 }, text: JSON.stringify({ sections: [{ title: '', statements: [{ text: 'A.', findings: [] }] }] }) };
     }
@@ -80,6 +82,7 @@ beforeAll(async () => {
 beforeEach(() => {
   answer = goodAnswer;
   readerCalls = [];
+  reconcilerCalls = [];
 });
 
 const call = async <T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) => {
@@ -248,6 +251,28 @@ describe('a reader that answers badly', () => {
     expect(findings.filter((f) => f.verified).every((f) => f.quote.startsWith('Statement'))).toBe(true);
     expect(findings.filter((f) => !f.verified).map((f) => f.reason).sort()).toEqual(['not_in_part', 'not_in_post', 'not_in_post']);
     expect(findings.find((f) => f.reason === 'not_in_part')).toMatchObject({ postId: null, url: null });
+  });
+
+  it('shows the post’s own words for a quote with a slip, and gives the reconciler those', async () => {
+    const selectionId = await walked();
+    // The first words of each post, to the end of one.
+    const beginning = (text: string) => text.slice(0, text.indexOf(' ', 45));
+    answer = (req) => ({
+      findings: req.posts.map((p) => ({ post: p.post, quote: beginning(p.text).replace('Statement', 'Statment'), translation: 't', values: { Topic: 'bank' } })),
+    });
+    const { run, analysisId } = await ask(selectionId);
+    expect(run.status, run.error ?? '').toBe('done');
+    const findings = await findingsOf(analysisId);
+    expect(findings.length).toBeGreaterThan(10);
+    const texts = new Map(survivors(selectionId).map((p) => [p.id, p.text]));
+    for (const f of findings) {
+      const text = texts.get(f.postId!)!;
+      expect(f).toMatchObject({ verified: true, quote: beginning(text), readerQuote: beginning(text).replace('Statement', 'Statment') });
+      expect(text.slice(f.quoteStart!, f.quoteEnd!)).toBe(f.quote);
+    }
+    expect(await analysisOf(analysisId)).toMatchObject({ unverified: 0, corrected: findings.length });
+    expect(reconcilerCalls.join('')).toContain('Statement ');
+    expect(reconcilerCalls.join('')).not.toContain('Statment');
   });
 
   it.each([

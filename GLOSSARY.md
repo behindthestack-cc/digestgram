@@ -113,8 +113,11 @@ One row of an analysis's result table, tied to the post it came from. The analys
 _Avoid_: result (that is the whole analysis), fact
 
 **Unverified finding**:
-A finding whose quote does not appear word for word in the stored text of its post.
+A finding whose quote is neither in the stored text of its post word for word nor close enough to a passage there.
 _Avoid_: false finding (the claim may still be right)
+
+**Corrected quote**:
+The passage of a post that is shown for a quote with a slip in it: at least 90 % the same, between whole words, with the same numbers and in one place only. The finding counts as verified and keeps what the reader wrote.
 
 **Reader**:
 The cheap model that reads one part of a selection and extracts findings from it. An analysis uses as many readers as the selection's length needs.

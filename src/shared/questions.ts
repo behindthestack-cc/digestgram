@@ -49,6 +49,8 @@ export interface QuestionSummary {
   postsRead: number;
   findings: number;
   unverified: number;
+  /** How many findings show the post's words for a quote with a slip in it. */
+  corrected: number;
   postsWithFindings: number;
 }
 
@@ -86,6 +88,8 @@ export interface FindingView {
   /** Null when the reader named a post that wasn't in its part: then there is no channel, date or link. */
   postId: number | null;
   quote: string;
+  /** What the reader wrote, where `quote` is the post's passage that is close to it; otherwise null. */
+  readerQuote: string | null;
   quoteStart: number | null;
   quoteEnd: number | null;
   translation: string;

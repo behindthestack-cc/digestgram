@@ -32,6 +32,7 @@ describe('a reader’s answer', () => {
         postId: 41,
         // The model's marks are one with the post's, so they belong to the stored wording.
         quote: '«we support the new wall»',
+        readerQuote: null,
         quoteStart: 23,
         quoteEnd: 48,
         translation: 'we support the new wall',
@@ -46,6 +47,33 @@ describe('a reader’s answer', () => {
   it('marks a quote that is not in the post, and keeps what the model said', () => {
     const [row] = rows({ findings: [finding({ quote: 'we oppose the wall', verified: true })] });
     expect(row).toMatchObject({ postId: 41, quote: 'we oppose the wall', quoteStart: null, verified: false, reason: 'not_in_post' });
+  });
+
+  it('takes the post’s passage for a quote with a slip, and keeps what the model wrote', () => {
+    const [near] = rows({ findings: [finding({ quote: 'harbour union said «we suport the new wall»' })] });
+    expect(near).toMatchObject({
+      postId: 41,
+      quote: 'harbour union said «we support the new wall»',
+      readerQuote: 'harbour union said «we suport the new wall»',
+      quoteStart: 4,
+      verified: true,
+      reason: null,
+    });
+  });
+
+  it('looks for a near quote only in the post the finding names', () => {
+    const [row] = rows({ findings: [finding({ post: 2, quote: 'The harbour union said we suport the new wall' })] });
+    expect(row).toMatchObject({ postId: 42, readerQuote: null, verified: false, reason: 'not_in_post' });
+  });
+
+  it('counts a finding once when it came with and without a slip', () => {
+    const exact = finding({ quote: 'harbour union said «we support the new wall»' });
+    const slipped = finding({ quote: 'harbour union said «we suport the new wall»' });
+    for (const findings of [[exact, slipped], [slipped, exact]]) {
+      const got = rows({ findings });
+      expect(got).toHaveLength(1);
+      expect(got[0]!.readerQuote).toBeNull();
+    }
   });
 
   it.each([0, 3, -1, 1.5, '9', 'p1'])('keeps a finding of post %j without a post, unverified', (post) => {

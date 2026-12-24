@@ -53,8 +53,8 @@ export function savePart(analysisId: Id, { number, state, error, rows }: PartRes
       .run(state, error, analysisId, number);
     if (changes !== 1) throw new Error(`Part ${number} of the analysis ${analysisId} was read already or doesn't exist.`);
     const insert = d.prepare(
-      `INSERT INTO findings (analysis_id, part, position, post_id, quote, quote_start, quote_end, translation, verified, unverified_reason, values_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO findings (analysis_id, part, position, post_id, quote, reader_quote, quote_start, quote_end, translation, verified, unverified_reason, values_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const r of rows) {
       insert.run(
@@ -63,6 +63,7 @@ export function savePart(analysisId: Id, { number, state, error, rows }: PartRes
         r.position,
         r.postId,
         r.quote,
+        r.readerQuote,
         r.quoteStart,
         r.quoteEnd,
         r.translation,
@@ -140,6 +141,7 @@ const QUESTIONS = `
     (SELECT COALESCE(sum(posts), 0) FROM analysis_parts WHERE analysis_id = a.id AND state = 'read') AS posts_read,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id) AS findings,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id AND verified = 0) AS unverified,
+    (SELECT count(*) FROM findings WHERE analysis_id = a.id AND reader_quote IS NOT NULL) AS corrected,
     (SELECT count(DISTINCT post_id) FROM findings WHERE analysis_id = a.id) AS posts_with_findings
   FROM analyses a
   JOIN selections s ON s.id = a.selection_id
@@ -160,6 +162,7 @@ function summaryOf(row: Row): QuestionSummary {
     postsRead: Number(row.posts_read),
     findings: Number(row.findings),
     unverified: Number(row.unverified),
+    corrected: Number(row.corrected),
     postsWithFindings: Number(row.posts_with_findings),
   };
 }
@@ -229,6 +232,7 @@ export function findingsOf(analysisId: Id): FindingView[] {
     channelId: r.post_id === null ? null : (r.channel_tg_id as string),
     postId: r.post_id === null ? null : Number(r.post_id),
     quote: r.quote as string,
+    readerQuote: (r.reader_quote as string | null) ?? null,
     quoteStart: r.quote_start === null ? null : Number(r.quote_start),
     quoteEnd: r.quote_end === null ? null : Number(r.quote_end),
     translation: r.translation as string,
