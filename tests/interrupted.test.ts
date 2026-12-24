@@ -7,6 +7,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import { openUpToDate, withSoleUse } from '../src/server/upgrade.js';
 import { buildFrozenDb, readTree } from './helpers/frozenDb.js';
 
 /** A run that was running when the server stopped is shown as failed at the next start (#77). */
@@ -154,7 +155,7 @@ describe('a run that was running when the server stopped', () => {
 
     const second = await serve(dir);
     const { run } = await second.api(`/runs/${runId}`);
-    expect(run).toEqual({ ...before.run, status: 'failed', phase: 'failed', error: MESSAGE, stats: run.stats });
+    expect(run).toEqual({ ...before.run, status: 'failed', phase: 'failed', error: MESSAGE });
     expect([run.stats.finishedAt, run.stats.durationMs]).toEqual([null, null]);
     expect(await second.api(`/runs/${runId}/posts`)).toEqual(posts);
     // As a failed run gets them from the ledger.
@@ -163,8 +164,9 @@ describe('a run that was running when the server stopped', () => {
       { type: 'error', level: 'error', message: MESSAGE, data: { digestId: null, stats: run.stats } },
     ]);
     expect(second.out()).not.toContain(LEFT_ALONE);
-    await second.end();
+    // Read beside the server, which has given the database back.
     expect(partStates(dir, runId)).toEqual(states);
+    await second.end();
   });
 
   it('is left alone while another server has the database open, and marked at a later start', { timeout: 90_000 }, async () => {
@@ -187,6 +189,33 @@ describe('a run that was running when the server stopped', () => {
   });
 });
 
+describe('sole use of the database', () => {
+  const setting = "INSERT OR REPLACE INTO settings VALUES ('a', 'b')";
+
+  it.each([
+    ['is done', () => {}, true],
+    ['fails', () => { throw new Error('no luck'); }, 'no luck'],
+  ])('is given back when the work %s', (_name, ending, expected) => {
+    // A new file, which this connection has not read since it got its write-ahead log.
+    const file = path.join(folder(), 'db.sqlite');
+    const d = openUpToDate(file);
+    const use = () => {
+      try {
+        return withSoleUse(d, () => {
+          d.exec(setting);
+          ending();
+        });
+      } catch (err) {
+        return (err as Error).message;
+      }
+    };
+    expect(use()).toBe(expected);
+    const code = `new (require('node:sqlite').DatabaseSync)(${JSON.stringify(file)}).exec(${JSON.stringify(setting)})`;
+    const other = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' });
+    d.close();
+    expect(other.status, other.stderr).toBe(0);
+  });
+});
 
 /** The three runs of the frozen database that say "running"; see scripts/make-frozen-db.ts. */
 const INTERRUPTED = ['run_m9jpaqo0q52b36po', 'run_m9s9xuo0p4mjph0z', 'run_m9tpdpc0fbxq55cq'];

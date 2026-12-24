@@ -220,10 +220,14 @@ export function analysisOfRun(runId: Id): Id {
   return (row?.analysis_id as string | null | undefined) ?? '';
 }
 
-/** All of `work` or nothing of it; inside another transaction it is part of that one. */
+/**
+ * All of `work` or nothing of it; inside another transaction it is part of that one. IMMEDIATE,
+ * because SQLite waits for another program's write only here: one that comes between the first read
+ * and the first write of `work` would make it fail at once.
+ */
 function inTransaction(work: () => void): void {
   if (getDb().isTransaction) return work();
-  getDb().exec('BEGIN');
+  getDb().exec('BEGIN IMMEDIATE');
   try {
     work();
     getDb().exec('COMMIT');
@@ -640,7 +644,7 @@ export function createDigest(d: {
   const id = newId('dig');
   const ts = nowIso();
   inTransaction(() => {
-    const status = d.runId === null ? null : (getRun(d.runId)?.status ?? null);
+    const status = d.runId === null ? undefined : getRun(d.runId)?.status;
     if (status === 'failed' || status === 'cancelled') {
       throw new Error(`The run ${d.runId} is ${status} and can't get a digest.`);
     }

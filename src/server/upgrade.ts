@@ -257,6 +257,9 @@ function release(d: DatabaseSync): void {
  */
 export function withSoleUse(d: DatabaseSync, work: () => void): boolean {
   d.exec(`PRAGMA busy_timeout = ${BUSY_MS}`);
+  // A connection whose first use of the write-ahead log is an exclusive one can't give it back
+  // before it is closed. So it reads once before.
+  isEmpty(d);
   try {
     d.exec('PRAGMA locking_mode = EXCLUSIVE');
     try {

@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadPipeline, type Pipeline } from './fixtures/bubble.js';
 import { storedText } from './helpers/storedRows.js';
@@ -58,6 +59,22 @@ describe('finished parts', () => {
     expect(states(run)).toEqual(['finished', 'finished']);
     db.updateRun(run.runId, { status: 'failed', phase: 'failed', error: 'the writer is down' });
     expect(states(run)).toEqual(['finished', 'finished']);
+  });
+
+  it('are finished also when another program is writing at that moment', async () => {
+    const run = walking();
+    const other = spawn(process.execPath, ['-e', `
+      const { DatabaseSync } = require('node:sqlite');
+      const d = new DatabaseSync(${JSON.stringify(db.getDb().location())});
+      d.exec("BEGIN IMMEDIATE; INSERT INTO settings VALUES ('other', 'program')");
+      process.stdout.write('writing');
+      setTimeout(() => d.exec('COMMIT'), 500);
+    `]);
+    await new Promise((resolve) => other.stdout.once('data', resolve));
+    const gone = new Promise((resolve) => other.once('exit', resolve));
+    db.finishWalk(run.runId);
+    expect(states(run)).toEqual(['finished', 'finished']);
+    await gone;
   });
 
   it.each([
