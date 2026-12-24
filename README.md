@@ -339,13 +339,13 @@ tests/                    unit tests + a full pipeline integration test with moc
   fixtures/               frozen/ (the frozen database, made by 0.3.1 with invented data, as SQL), the shared bubble fixture and its Telegram and model fakes, memoryBubble.ts (the in-memory bubble for the walk's unit tests), real-projects.json (the two real local project rows, exactly as stored)
   helpers/                shared test helpers (frozenDb.ts: builds and converts the frozen database; storedRows.ts: what a database holds, before or after the conversion, in one form; serverProcess.ts and the preload*.ts files: the real server as a process, with a fault or a fake loaded first; runLedgerOracle.ts: the run ledger oracle's scenarios and normalisation; walkOracle.ts: the walk oracle's scenarios and recorder; structuredChatOracle.ts: the structured chat oracle's fetch recorder, reply builders, console capture and normalisation; realProjectsOracle.ts: the real-projects oracles' throwaway config, project loader, fixed posts and golden comparison)
   golden/                 the frozen golden oracles: the expansion gate's scenario files at its root, golden/digest-corpus/ and golden/digest-corpus-run/ for the digest corpus, golden/run-ledger/ for the run row, golden/walk/ for the walk's Telegram calls, golden/structured-chat/ for the structured chat call sites, golden/real-projects/ for the two real projects' Jev request, filter prompts, writer input and prompts and the gateway request bodies
-scripts/                  probe and replay diagnostics, record-answers.ts (writes down what the app answers on a database, to compare two versions), make-frozen-db.ts (how the frozen test database was made; runs only on the 0.3.1 code), capture-golden.ts (captures all golden sets), writer-ab.ts (the writer A/B script: old vs new prompt, two models, proofread, Markdown report; needs live OpenRouter calls and reads `--db` read-only, so point it at a copy), writerAb/ (the frozen old writer prompt and the script's metrics)
+scripts/                  probe and replay diagnostics, record-answers.ts (writes down what the app answers on a database, to compare two versions), make-frozen-db.ts (how the frozen test database was made; runs only on the 0.3.1 code), capture-golden.ts (captures all golden sets), writer-ab.ts (the writer A/B script: old vs new prompt, two models, proofread, Markdown report; needs live OpenRouter calls and reads `--db` read-only, so point it at a copy), writerAb/ (the frozen old writer prompt and the script's metrics), jev-languages.ts (measures how well the decision model judges posts in one language; live OpenRouter calls, `--db` read-only, results in docs/research/jev-languages.md), jevLanguages/ (its sample, questions, metrics and report)
 ```
 
 ## Tests
 
 ```bash
-npm test          # 1055 tests
+npm test          # 1101 tests
 npm run typecheck
 ```
 
@@ -391,6 +391,7 @@ of `verify-writer` wins over a Settings override:
 npx tsx scripts/verify-writer.ts <runId> [minimal|low|medium|high]   # writer only, with timing and cost
 npx tsx scripts/diagnose-reasoning.ts <runId> [posts]                # compare reasoning settings
 npx tsx scripts/writer-ab.ts --db <copy.sqlite> [--run <id>] [--models a,b] [--out report.md]   # writer A/B
+npx tsx scripts/jev-languages.ts --db <copy.sqlite> --language fa --out <folder> [--estimate]             # how well Jev judges a language
 ```
 
 ## Notes and limits

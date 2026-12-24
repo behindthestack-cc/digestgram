@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildBatches, buildRequest, parseAnswers, type JevInput } from '../src/server/pipeline/jev.js';
+import { applyThresholds, buildBatches, buildRequest, parseAnswers, type JevInput } from '../src/server/pipeline/jev.js';
 import { topicForProject } from '../src/server/pipeline/brief.js';
 import { extractJson } from '../src/server/llm.js';
 
@@ -96,6 +96,19 @@ describe('parseAnswers', () => {
     expect(verdicts.get('chan:3')?.reason).toBe('jev_promotion');
     expect(verdicts.get('chan:4')?.reason).toBe('jev_refusal');
     expect([...verdicts.values()].every((v) => v.keep === false)).toBe(true);
+  });
+});
+
+describe('applyThresholds', () => {
+  const limits = { relevanceThreshold: 0.4, minSignal: 0.3 };
+  const scores = { relevance: 0.4, signal: 0.3, kind: 'news' };
+
+  it('keeps a post on both lines and names the first test a post fails', () => {
+    expect(applyThresholds(scores, limits)).toEqual({ keep: true, reason: null });
+    expect(applyThresholds({ relevance: 0.39, signal: 0, kind: 'promotion' }, limits)).toEqual({ keep: false, reason: 'jev_off_topic' });
+    expect(applyThresholds({ ...scores, signal: 0.29, kind: 'promotion' }, limits)).toEqual({ keep: false, reason: 'jev_low_signal' });
+    expect(applyThresholds({ ...scores, kind: 'promotion' }, limits)).toEqual({ keep: false, reason: 'jev_promotion' });
+    expect(applyThresholds({ ...scores, kind: null }, limits)).toEqual({ keep: true, reason: null });
   });
 });
 
