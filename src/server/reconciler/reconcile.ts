@@ -14,7 +14,7 @@ import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import type { Answer, AnswerSection, UnifiedName } from '../../shared/answers.js';
 import { answerSchema, checkNames, checkSections, groupSchema, mergeSchema, namesSchema, partition, writeSchema, type Grouped } from './check.js';
 import { saidIn, type Asking, type Stage } from './prompt.js';
-import { firstRequests, lastRequest, mergeRequests, valuesOf, type Evidence, type FirstRuns, type Material, type Request, type Run } from './requests.js';
+import { firstRequests, lastRequest, mergeRequests, sideOf, valuesOf, type Evidence, type FirstRuns, type Material, type Request, type Run } from './requests.js';
 import { sourcesOf } from './sources.js';
 
 export type { Evidence };
@@ -204,14 +204,13 @@ export async function reconcile(
     return [...first, ...second];
   };
 
-  /** The values by which findings are kept apart: those of the columns with a fixed list. */
-  const listed = columns.flatMap((c, i) => (c.type === 'list' ? [i] : []));
-  const sideOf = (n: number): string => JSON.stringify(listed.map((i) => byNumber.get(n)!.values[i]?.value ?? ''));
-
   /** What was put together, cut where its findings differ in a fixed column; the order is kept. */
   const apartBySide = <T>(members: T[], finding: (m: T) => number): T[][] => {
     const sides = new Map<string, T[]>();
-    for (const m of members) sides.set(sideOf(finding(m)), [...(sides.get(sideOf(finding(m))) ?? []), m]);
+    for (const m of members) {
+      const side = sideOf(columns, byNumber.get(finding(m))!);
+      sides.set(side, [...(sides.get(side) ?? []), m]);
+    }
     return [...sides.values()];
   };
 
@@ -275,8 +274,8 @@ export async function reconcile(
   /** The answer from several requests: group and name, compare the groups, then write from them. */
   const inSteps = async (first: FirstRuns): Promise<ReconcileResult> => {
     // Findings are in the order of their channels, so what several channels say is in different
-    // requests: groups of different requests are always compared once. More rounds only shorten the
-    // last request, and only while they are worth it.
+    // requests: groups of different requests are always compared once, those most likely to say the
+    // same with each other. More rounds only shorten the last request, and only while they are worth it.
     const grouping = async (): Promise<Grouped[]> => {
       const answers = await together(
         first.groups.map(async (run) => {

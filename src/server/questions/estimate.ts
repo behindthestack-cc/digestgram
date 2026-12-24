@@ -4,7 +4,7 @@
 // what the models write rests on the constants below, a low and a high one of each.
 
 import { getConfig } from '../config.js';
-import { readerRequest } from '../readers/read.js';
+import { MOST_HALVINGS, readerRequest } from '../readers/read.js';
 import type { ReaderPost } from '../readers/split.js';
 import { amongAsked } from './posts.js';
 import type { Stage } from '../reconciler/prompt.js';
@@ -51,9 +51,7 @@ const thinkingShare = (effort: ReturnType<typeof questionTask>['reasoningEffort'
   quick(effort) ? { low: 0.2, high: 0.65 } : { low: 0.3, high: 0.9 };
 
 // A reader whose expected answer is longer than its room is cut off: it is paid in full, and its
-// halves are asked.
-/** As often as the readers halve a part (readers/read.ts). */
-const HALVINGS = 3;
+// halves are asked, as often as readers/read.ts does it.
 
 /**
  * What the readers of a digest and the filter model of its comparison are taken to think about one post.
@@ -116,7 +114,7 @@ function readerSizes(snapshot: QuestionSnapshot, parts: ReaderPost[][], end: End
       ? part.length * measured.outputTokensPerPost * AROUND_TRIAL[end]
       : share * inputTokens + FINDINGS_PER_POST[end] * written();
     const limit = request.maxTokens ?? Infinity;
-    return end === 'high' ? halvedSizes(inputTokens, system, outputTokens, limit, part.length, HALVINGS) : [{ inputTokens, outputTokens: Math.min(limit, outputTokens) }];
+    return end === 'high' ? halvedSizes(inputTokens, system, outputTokens, limit, part.length, MOST_HALVINGS) : [{ inputTokens, outputTokens: Math.min(limit, outputTokens) }];
   });
 }
 

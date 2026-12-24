@@ -508,6 +508,36 @@ describe('findings of one post', () => {
   });
 });
 
+describe('more groups than one request compares', () => {
+  it('puts together what the first and the last channel say on one day, and never asks to compare two values of a list', async () => {
+    // Findings come by channel, each channel's by day: what is said twice is far apart.
+    const said = Array.from({ length: 240 }, (_, i) => {
+      const [channel, day] = [Math.floor(i / 60), i % 60];
+      const twice = day === 30 && (channel === 0 || channel === 3);
+      return finding(i + 1, {
+        channelId: String(channel),
+        channel: `Channel ${channel}`,
+        date: 1_760_000_000 + day * 86_400,
+        translation: twice ? 'The wall is raised' : `Something else ${i}`,
+        values: [{ value: i % 2 ? 'for' : 'against' }, { value: 'Harbour Council' }],
+      });
+    });
+    const compared: Asked[][] = [];
+    answers = (user) => {
+      if ('posts' in user) return { sections: [{ title: '', statements: [{ text: 'a', findings: [1] }] }] };
+      if ('values' in user) return { names: [] };
+      const entries = (user.findings ?? user.groups) as Asked[];
+      if (user.groups) compared.push(entries);
+      return { groups: [entries.filter((e) => e.text === 'The wall is raised').map((e) => e.finding ?? e.group)] };
+    };
+    const result = await run(said);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.answer.groups.filter((g) => g.text === 'The wall is raised')).toMatchObject([{ findings: [31, 211], channels: 2 }]);
+    expect(Math.max(...compared.map((c) => c.length))).toBeLessThanOrEqual(100);
+    expect(compared.flat()).toHaveLength(240);
+  });
+});
+
 describe('a request whose answer doesn’t fit', () => {
   const many = Array.from({ length: 80 }, (_, i) => finding(i + 1));
   const stageOf = (user: Asked) => ('findings' in user ? ('counts' in user ? 'answer' : 'group') : 'posts' in user ? 'write' : 'values' in user ? 'names' : 'merge');
