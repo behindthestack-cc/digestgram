@@ -9,6 +9,9 @@ import { judgedComments, type StoredComment } from './commentAnswers.js';
 import { rulesOf } from './comments.js';
 import { postUrl } from './posts.js';
 
+/** Emoji and signs alone are judged like any comment, and say too little to stand as an example. */
+const SAYS_SOMETHING = /[\p{L}\p{N}]/u;
+
 /** How many of each group. */
 const PER_GROUP = 3;
 
@@ -41,7 +44,7 @@ export function commentExamples(setId: Id, postId: number | null): CommentExampl
     const rules = rulesOf(settings, post.text as string);
     const url = postUrl((post.username as string | null) ?? null, post.channel_tg_id as string, Number(post.msg_id));
     for (const comment of comments.get(id)?.chosen ?? []) {
-      if (comment.sender !== 'commenter' || !comment.text) continue;
+      if (comment.sender !== 'commenter' || !SAYS_SOMETHING.test(comment.words)) continue;
       const add = (group: (typeof EXAMPLE_GROUPS)[number], sure: number) =>
         candidates[group].push({ postId: id, comment, sure, url: `${url}?comment=${comment.msgId}` });
       const stance = countedStance(comment, rules);

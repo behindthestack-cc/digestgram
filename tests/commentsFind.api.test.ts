@@ -274,6 +274,22 @@ describe('the rule of the examples', () => {
     expect(texts('mixed')).toEqual(['same words', 'other words']);
   });
 
+  it('takes no comment without a letter or a digit, also where a side has no other', async () => {
+    // Emoji and signs alone are judged, and say too little to stand as an example.
+    const texts = ['👍👍', '+', '100', 'بله', '🤬', '!!!'];
+    const sides = ['support', 'support', 'support', 'support', 'oppose', 'oppose'];
+    gateway.answer = () =>
+      Object.fromEntries(sides.flatMap((choice, i) => [[`stance_c${i}`, { type: 'choice', choice, confidence: 0.99 }], [`hostile_c${i}`, { type: 'noul', noul: choice === 'oppose' ? 0.99 : 0 }]]));
+    const comments = texts.map((text, i) => by(i + 1, text));
+    const { selectionId: id } = await seedSelection(t.fake, [{ username: 'slipway', tgId: '103', posts: [{ msgId: 1, comments: texts.length, thread: { size: texts.length, comments } }] }], 'Slipway');
+    const { setId, set } = await t.fetchComments(id);
+    gateway.answer = null;
+    expect(set.posts[0]!.reaction).toMatchObject({ judged: 6, support: 4, oppose: 2, hostile: 2 });
+    const { body } = await t.json<CommentExamples>('GET', `/api/comments/${setId}/examples`);
+    expect(body.examples.support.map((e) => e.text).sort()).toEqual(['100', 'بله']);
+    expect([body.examples.oppose, body.examples.hostile]).toEqual([[], []]);
+  });
+
   it('answers 404 for a set or a post that isn’t there', async () => {
     const { setId } = sets.get('newest')!;
     expect((await t.json('GET', '/api/comments/cms_none/examples')).status).toBe(404);
