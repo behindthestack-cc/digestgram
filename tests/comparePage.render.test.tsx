@@ -26,10 +26,11 @@ const snapshot: SelectionSnapshot = selectionV2.parse({
   },
   wording: recorded(1),
   dropKinds: recorded(['promotion', 'off_topic']),
+  startedFrom: recorded(null),
 });
 
 const side = (id: string, runId: string | null, s: SelectionSnapshot | null): ComparedSelection => ({
-  id, status: 'finished', createdAt: id === 'sel_1' ? '2026-03-01T10:00:00.000Z' : '2026-03-02T10:00:00.000Z', runId, snapshot: s,
+  id, name: null, status: 'finished', createdAt: id === 'sel_1' ? '2026-03-01T10:00:00.000Z' : '2026-03-02T10:00:00.000Z', runId, snapshot: s,
 });
 
 const comparisonOf = (groups: GroupCounts, second: SelectionSnapshot | null): Comparison => {
@@ -119,7 +120,7 @@ describe('two selections without a common post', () => {
 
   it('shows what differs with both values, and the unknown apart from it', () => {
     const [differs, rest] = html.split('The same in both');
-    for (const text of ['Life in rock pools', 'Life in salt marshes', 'Relevance threshold', '0.55', '0.4', 'unknown for the second']) {
+    for (const text of ['Life in rock pools', 'Life in salt marshes', 'Relevance threshold', '0.55', '0.40', 'unknown for the second']) {
       expect(differs).toContain(text);
     }
     expect(differs).not.toContain('Drop posts about boats');
@@ -171,8 +172,8 @@ describe('the verdicts of one post', () => {
 
 describe('the choice of two selections on a collection', () => {
   const selections = [
-    { id: 'sel_1', runId: 'run_1', createdAt: '2026-03-01T10:00:00.000Z' },
-    { id: 'sel_2', runId: null, createdAt: '2026-03-02T10:00:00.000Z' },
+    { id: 'sel_1', name: null, runId: 'run_1', createdAt: '2026-03-01T10:00:00.000Z' },
+    { id: 'sel_2', name: 'Wide', runId: null, createdAt: '2026-03-02T10:00:00.000Z' },
   ];
 
   it('is offered only with at least two', () => {
@@ -180,5 +181,6 @@ describe('the choice of two selections on a collection', () => {
     const html = renderToStaticMarkup(<CompareChooser selections={selections} />);
     expect(html).toContain('href="#/compare/sel_1/sel_2"');
     expect(html).toContain('Compare');
+    expect(html).toContain('Wide, ');
   });
 });

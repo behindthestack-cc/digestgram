@@ -9,6 +9,7 @@ import { SelectionFacts } from '../collections/SelectionFacts';
 import { DigestRow } from '../collections/SelectionRow';
 import { PostList } from '../posts/PostList';
 import type { SelectionDetail } from '../../shared/collections';
+import { valueOf } from '../../shared/snapshotValue';
 import { jevWasOff } from '../../shared/verdicts';
 
 export function SelectionPage({ id }: { id: string }) {
@@ -28,6 +29,7 @@ export function SelectionPage({ id }: { id: string }) {
 }
 
 export function SelectionView({ selection: s }: { selection: SelectionDetail }) {
+  const madeFrom = valueOf(s.snapshot?.startedFrom);
   return (
     <div className="space-y-5">
       <header>
@@ -38,7 +40,9 @@ export function SelectionView({ selection: s }: { selection: SelectionDetail }) 
           · selection
         </p>
         <h1 className="mt-0.5 flex flex-wrap items-center gap-2.5 text-[22px] font-semibold tracking-tight text-ink">
-          {selectionName(s)}
+          <span className="min-w-0 break-words" dir="auto">
+            {selectionName(s)}
+          </span>
           <Pill tone={s.status === 'finished' ? 'ok' : 'warn'}>{PART_STATE_WORDS[s.status]}</Pill>
         </h1>
         <p className="mt-1 max-w-2xl text-[13px] text-muted">
@@ -47,6 +51,20 @@ export function SelectionView({ selection: s }: { selection: SelectionDetail }) 
             the collection of {collectionName(s.collection)}
           </a>
           .
+          {madeFrom ? (
+            <>
+              {' '}
+              It was made from{' '}
+              <a className="text-accent underline" href={`#/selection/${madeFrom}`}>
+                another selection
+              </a>
+              .{' '}
+              <a className="text-accent underline" href={`#/compare/${madeFrom}/${s.id}`}>
+                Compare the two
+              </a>
+              .
+            </>
+          ) : null}
           {s.runId ? (
             <>
               {' '}
@@ -58,6 +76,17 @@ export function SelectionView({ selection: s }: { selection: SelectionDetail }) 
           ) : null}{' '}
           {s.costUsd === null ? 'Its cost is unknown.' : `Jev cost ${formatUsd(s.costUsd)}.`}
         </p>
+        {s.status === 'being_made' ? null : (
+          <div className="mt-3">
+            <a
+              href={`#/selection/${s.id}/new`}
+              className="inline-flex rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white hover:bg-[#9d3923]"
+            >
+              New selection
+            </a>
+            <p className="mt-1 text-[12.5px] text-muted">Change the thresholds and see at once what would be kept. It costs nothing.</p>
+          </div>
+        )}
       </header>
 
       {s.status === 'incomplete' ? (

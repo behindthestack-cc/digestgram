@@ -86,7 +86,7 @@ export function CollectionView({ collection: c }: { collection: CollectionDetail
         ) : (
           <div className="divide-y divide-rule">
             {c.selections.map((s) => (
-              <SelectionRow key={s.id} selection={s} />
+              <SelectionRow key={s.id} selection={s} incompleteCollection={c.status === 'incomplete'} offerNew />
             ))}
           </div>
         )}

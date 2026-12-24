@@ -22,7 +22,7 @@ const complete: CollectionDetail = {
   window: { hours: recorded(168), sinceUnix: recorded(1_772_000_000) },
   selections: [
     {
-      id: 'sel_1', status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', runId: 'run_1', costUsd: 0.02,
+      id: 'sel_1', name: null, status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', runId: 'run_1', costUsd: 0.02,
       stages: { read: 120, droppedByPrefilter: 30, withoutAnswer: 4, droppedByJev: 56, kept: 30 },
       digests: [{ id: 'dig_1', title: 'A week of crabs', createdAt: '2026-03-01T11:00:00.000Z', posts: 20, costUsd: 0.1, runCostUsd: 0.12 }],
     },
@@ -117,7 +117,7 @@ describe('the page of a selection', () => {
   const allUnknown = (keys: string[]) => Object.fromEntries(keys.map((k) => [k, unknown]));
   const snapshot = (jevOn: boolean): SelectionSnapshot =>
     selectionV2.parse({
-      version: 2, criteria: topic, thresholds: { relevanceThreshold: recorded(0.55), minSignal: recorded(0.35) }, wording: recorded(1), dropKinds: recorded(['promotion']),
+      version: 2, criteria: topic, thresholds: { relevanceThreshold: recorded(0.55), minSignal: recorded(0.35) }, wording: recorded(1), dropKinds: recorded(['promotion']), startedFrom: recorded(null),
       prefilter: allUnknown(Object.keys(selectionV2.shape.prefilter.shape)),
       jev: { ...allUnknown(Object.keys(selectionV2.shape.jev.shape)), enabled: recorded(jevOn) },
     });
@@ -145,5 +145,9 @@ describe('the page of a selection', () => {
   it('says when Jev was off, since nothing was judged then', () => {
     expect(page({}, false)).toContain('Jev was off');
     expect(page({})).not.toContain('Jev was off');
+    // An old run without a digest didn't record it; its verdicts tell.
+    const old = snapshot(true);
+    old.jev.enabled = reconstructed(false, 'its verdicts');
+    expect(page({ snapshot: old })).toContain('Jev was off');
   });
 });

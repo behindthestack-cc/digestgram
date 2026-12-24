@@ -77,7 +77,7 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
           {sides.map(({ side, name, selection }) => (
             <div key={side} className="min-w-0 rounded-md border border-rule px-3 py-2">
               <Pill>{side}</Pill>
-              <a className="mt-1 block text-[13.5px] font-medium break-words text-ink hover:text-accent" href={`#/selection/${selection.id}`}>
+              <a className="mt-1 block text-[13.5px] font-medium break-words text-ink hover:text-accent" dir="auto" href={`#/selection/${selection.id}`}>
                 {name}
               </a>
             </div>

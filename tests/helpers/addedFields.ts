@@ -25,6 +25,9 @@ export const ADDED_FIELDS: AddedField[] = [
   { answers: '/api/runs/:id', at: 'run.analysisId', why: 'a run says what it made (#83)' },
   { answers: '/api/runs/:id/posts', at: 'posts[].comments', why: 'the number of comments of a post (#84)' },
   { answers: '/api/runs/:id/posts', at: 'posts[].reactions', why: 'the reactions of a post (#84)' },
+  { answers: '/api/runs', at: 'runs[].kind', why: 'what a run did (#85)' },
+  { answers: '/api/runs/:id', at: 'run.kind', why: 'what a run did (#85)' },
+  { answers: '/api/projects/:id', at: 'runs[].kind', why: 'what a run did (#85)' },
 ];
 
 /** Whether an answer, by the url it is recorded under ('GET /api/runs/run_1?x=1'), is one of the entry's. */

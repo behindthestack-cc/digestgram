@@ -75,6 +75,7 @@ export function snapshotsOf({ brief, seeds, lookbackHours, walk, jev, selection 
       version: 2,
       wording: recorded(JEV_WORDING),
       dropKinds: recorded([...selection.dropKinds]),
+      startedFrom: recorded(null),
       criteria: topic(),
       thresholds: { relevanceThreshold: recorded(selection.relevanceThreshold), minSignal: recorded(selection.minSignal) },
       prefilter: {

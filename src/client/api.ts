@@ -1,3 +1,5 @@
+import type { Movable, SelectionPreview, StartedSelection } from '../shared/newSelection';
+import type { SelectionSettings } from '../shared/selectionSettings';
 import type {
   ChannelCandidate,
   ChannelRecord,
@@ -144,6 +146,11 @@ export const api = {
           : `/api/collections/${scope.collectionId}`;
     return request<PostPage>(`${base}/posts?${query}`);
   },
+
+  previewSelection: (from: Id, changes: Partial<SelectionSettings> & { moved?: Movable }) =>
+    post<{ preview: SelectionPreview }>(`/api/selections/${from}/preview`, changes),
+  makeSelection: (from: Id, changes: SelectionSettings & { name?: string }) =>
+    post<StartedSelection>(`/api/selections/${from}/selections`, changes),
 
   // runs
   startRun: (projectId: Id, lookbackHours?: number) =>

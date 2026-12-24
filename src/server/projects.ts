@@ -122,7 +122,8 @@ export function listProjects(): ProjectSummary[] {
   const rows = getDb()
     .prepare(
       `SELECT p.*,
-              (SELECT COUNT(*) FROM runs r WHERE r.project_id = p.id) AS run_count,
+              -- runCount has always counted the walks; other jobs are runs too.
+              (SELECT COUNT(*) FROM runs r WHERE r.project_id = p.id AND r.kind = 'walk') AS run_count,
               (SELECT COUNT(*) FROM digests d WHERE d.project_id = p.id) AS digest_count
        FROM projects p ORDER BY p.created_at DESC`,
     )

@@ -24,14 +24,27 @@ export { listPosts } from './db/posts.js';
 export {
   collectionOfRun,
   createRun,
+  createSelectionRun,
   emptyStats,
   finishWalk,
   getRun,
   listRuns,
+  listWalks,
   runningRunIds,
   selectionOfRun,
   updateRun,
   type RunSnapshots,
 } from './db/runs.js';
-export { createSelection, selectionSnapshot, setJevVerdict, setLlmVerdict, setPrefilterVerdict } from './db/selections.js';
+export {
+  createSelection,
+  finishSelection,
+  insertSelectionPosts,
+  selectionPostRows,
+  selectionRecord,
+  selectionSnapshot,
+  setJevVerdict,
+  setLlmVerdict,
+  setPrefilterVerdict,
+  type SelectionPostRow,
+} from './db/selections.js';
 export { getSetting, setSetting } from './db/settings.js';

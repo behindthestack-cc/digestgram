@@ -6,6 +6,7 @@ import { comparedName } from './words';
 
 interface Choice {
   id: string;
+  name: string | null;
   runId: string | null;
   createdAt: string;
 }

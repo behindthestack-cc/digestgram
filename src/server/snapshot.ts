@@ -111,6 +111,8 @@ export const selectionV2 = selectionV1.extend({
   wording: number,
   /** The kinds of post that were dropped. */
   dropKinds: texts,
+  /** The selection this one was made from; null for one that a walk made. */
+  startedFrom: value(z.string().nullable()),
 });
 
 export type CollectionV1 = z.infer<typeof collectionV1>;
@@ -138,6 +140,7 @@ const fromV1Selection = (v1: SelectionV1): SelectionV2 => ({
   version: 2,
   wording: recorded(1),
   dropKinds: recorded(['promotion', 'off_topic']),
+  startedFrom: recorded(null),
 });
 
 const anyCollection = z.discriminatedUnion('version', [collectionV1, collectionV2]);
