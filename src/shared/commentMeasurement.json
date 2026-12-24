@@ -1,0 +1,41 @@
+{
+ "measured": true,
+ "wording": 4,
+ "jevModel": "typesafe/jev-1.16",
+ "judgeModel": "google/gemini-3.8-flash",
+ "sample": 200,
+ "comments": 186,
+ "posts": 3,
+ "languages": {
+  "fa": {
+   "comments": 93,
+   "posts": 2,
+   "channels": 1,
+   "stance": {
+    "of": 93,
+    "agree": 74,
+    "kappa": 0.6025641025641025
+   },
+   "hostile": {
+    "of": 93,
+    "agree": 82,
+    "kappa": 0.6559031281533804
+   }
+  },
+  "ru": {
+   "comments": 93,
+   "posts": 1,
+   "channels": 1,
+   "stance": {
+    "of": 93,
+    "agree": 90,
+    "kappa": 0.8665710186513631
+   },
+   "hostile": {
+    "of": 93,
+    "agree": 93,
+    "kappa": 1
+   }
+  }
+ }
+}

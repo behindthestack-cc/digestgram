@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
-import { detectConfidently } from '../../src/shared/languages.js';
+import { postLanguage } from '../../src/shared/postLanguage.js';
 import type { JevVerdict, PostRecord } from '../../src/shared/types.js';
 import { isWithoutAnswer } from '../../src/shared/verdicts.js';
+
+export { postLanguage };
 
 /** Which stored posts the Jev language measurement can use, and the sample it draws from them. */
 
@@ -15,19 +17,6 @@ export interface UsablePost {
   text: string;
   /** Jev's answer from the stored run. */
   stored: JevVerdict;
-}
-
-const count = (text: string, re: RegExp): number => (text.match(re) ?? []).length;
-
-/** A post's language, or null when unclear. Adds Persian to the app's detector, which knows only digest languages. */
-export function postLanguage(input: string): string | null {
-  const text = input.replace(/https?:\/\/\S+|t\.me\/\S+|@\w+/gi, ' ');
-  const arabicScript = count(text, /\p{Script=Arabic}/gu);
-  if (arabicScript > count(text, /\p{L}/gu) / 2) {
-    // Letters only Persian uses against letters (and letter forms) only Arabic uses.
-    return count(text, /[پچژگیک]/g) > count(text, /[يكةىأإ]/g) ? 'fa' : null;
-  }
-  return detectConfidently(text);
 }
 
 /** Each post once per project: runs of one project repeat posts, and the first run given wins. */

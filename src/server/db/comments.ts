@@ -16,6 +16,7 @@ import type {
   ShownBy,
 } from '../../shared/comments.js';
 import { countedStance, reactionOf, standingOf, type CountingRules } from '../../shared/commentNumbers.js';
+import { languagesOfComments } from '../../shared/commentReliability.js';
 import { commentsBehind, hasText, judgedComments, type StoredComment } from './commentAnswers.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import type { FetchedComment } from '../comments/port.js';
@@ -274,7 +275,8 @@ function stateOf(r: Row, status: CommentSetStatus, read: number): Pick<CommentPo
 
 const excerpt = (text: string) => (text.length > 160 ? `${text.slice(0, 159)}…` : text);
 
-export function commentSetView(setId: Id): CommentSetView | null {
+/** A set for its page. `languages`: those of the measurement (#124) that its judged comments are in. */
+export function commentSetView(setId: Id): (Omit<CommentSetView, 'reliability'> & { languages: string[] }) | null {
   const db = getDb();
   const set = db.prepare(`${SUMMARY} WHERE s.id = ?`).get(setId) as Row | undefined;
   if (!set) return null;
@@ -318,6 +320,7 @@ export function commentSetView(setId: Id): CommentSetView | null {
       reaction: reactionOf(judged.get(Number(r.post_id))?.chosen ?? [], rulesOf(summary.settings, r.text as string)),
     };
   });
+  const judgedTexts = [...judged.values()].flatMap((p) => p.chosen).filter((c) => c.stance || typeof c.hostile === 'number').map((c) => c.words);
   return {
     ...summary,
     selectionId: set.selection_id as string,
@@ -328,6 +331,7 @@ export function commentSetView(setId: Id): CommentSetView | null {
     extraRequests: Number(set.extra_requests),
     exist: posts.reduce((sum, p) => sum + (p.total ?? 0), 0),
     existOpen: posts.some((p) => p.total === null),
+    languages: languagesOfComments(judgedTexts),
   };
 }
 

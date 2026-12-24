@@ -73,6 +73,16 @@ describe('a fetch with a key', () => {
     expect(comments[5]!.probabilities).toEqual({ stance: { oppose: 0.7 }, hostile: 0.9 });
   });
 
+  it('says for comments in Russian how far the judgement was tried, and nothing for English ones', async () => {
+    const setFor = async (...comments: object[]) =>
+      (await t.fetchComments((await selection([{ msgId: 1, comments: comments.length, thread: thread(comments) }])).selectionId)).setId;
+    expect((await setOf(await setFor(person('Да, это хорошая затея')))).reliability).toContain('comments in Russian');
+    // The channel's own words are not judged, so their language doesn't matter.
+    const english = await setOf(await setFor(person('Yes, that is a good idea'), person('Да, это хорошая затея', { sender: 'self' })));
+    expect(english.reliability).toBeNull();
+    expect(english).not.toHaveProperty('languages');
+  });
+
   it('shows the comments behind a number, and only those', async () => {
     const texts = ['[oppose] a [hateful]', '[support] b', '[oppose] c', 'd [hateful]'];
     const { selectionId, postId } = await selection([{ msgId: 1, comments: 4, thread: thread(texts.map((x) => person(x))) }]);
@@ -234,6 +244,21 @@ describe('a comment that was not chosen, but is answered by a chosen one', () =>
     expect(await commentsOf(setId, id, '?show=hostile')).toEqual([]);
     expect(await commentsOf(setId, id)).toHaveLength(1);
     expect((await t.json('GET', `/api/comments/${setId}/judgement`)).body).toMatchObject({ comments: 0, requests: 0 });
+  });
+});
+
+describe('the languages of a spread set', () => {
+  it('are those of its chosen comments, not of one kept only because it is answered', async () => {
+    const setWith = async (persian: number) => {
+      const comments = Array.from({ length: 30 }, (_, i) => person(i === persian ? 'خیلی خوب است چه عالی' : `Yes, that is a good idea, number ${i}`));
+      const { selectionId } = await selection([{ msgId: 1, comments: 30, thread: thread(comments) }]);
+      // The spread of two takes the last and the first; the last answers the one in the middle.
+      answerPlaces(t.fake, `harbour${next}`, 1, comments, [[29, 15]]);
+      return (await t.fetchComments(selectionId, { choose: 'spread', perPost: 2 })).set as CommentSetView;
+    };
+    expect(await setWith(15)).toMatchObject({ comments: 2, reliability: null });
+    expect(gateway.asked.at(-1)!.state.context).toEqual([{ id: 'x0', text: 'خیلی خوب است چه عالی' }]);
+    expect((await setWith(29)).reliability).toContain('comments in Persian');
   });
 });
 
