@@ -5,6 +5,7 @@ import React from 'react';
 import { PenLine } from 'lucide-react';
 import { Button, Callout, Card, CardHeader, Pill, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
+import { ANSWER_TRANSLATION_NOTE } from '../../shared/translationNote';
 import type { WrittenAnswer } from '../../shared/answers';
 import { answerGroups, channelsOf, emptyAnswerSentence, GROUPS_HINT, MARKED_EXPLANATION, markOf, missingAnswerReason, restsOnSentence, uncomparedSentence } from '../../shared/analysisWords';
 import type { AnalysisView } from '../../shared/questions';
@@ -38,7 +39,8 @@ function References({ analysisId, findings }: { analysisId: string; findings: nu
   );
 }
 
-export function AnswerCard({ analysis: a, idPrefix = '' }: { analysis: AnalysisView; idPrefix?: string }) {
+/** `dated`: whether findings have days, which the model may have converted. */
+export function AnswerCard({ analysis: a, idPrefix = '', dated = false }: { analysis: AnalysisView; idPrefix?: string; dated?: boolean }) {
   const answer: WrittenAnswer = a.answer!;
   if (answer.model === null) {
     return <Card className="p-5 text-[14px] text-ink">{emptyAnswerSentence(a)}</Card>;
@@ -53,6 +55,7 @@ export function AnswerCard({ analysis: a, idPrefix = '' }: { analysis: AnalysisV
       <div className="space-y-4 p-5 text-[14px] leading-relaxed break-words text-ink [overflow-wrap:anywhere]">
         {restsOn ? <p className="text-[13px] text-muted">{restsOn}</p> : null}
         {uncompared ? <p className="text-[13px] text-muted">{uncompared}</p> : null}
+        {dated ? <p className="text-[13px] text-muted">{ANSWER_TRANSLATION_NOTE}</p> : null}
         {answer.sections.map((section, i) => (
           <section key={i} className="space-y-2">
             {section.title ? (

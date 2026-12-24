@@ -5,7 +5,7 @@ import { Ban, BookOpen } from 'lucide-react';
 import { Button, Callout, Card, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { SaveAsPrompt } from './SaveAsPrompt';
 import { ExportButton } from '../export/ExportButton';
-import { Findings } from './Findings';
+import { Findings, isDated } from './Findings';
 import { FindingFilters } from './FindingFilters';
 import { PostDialog } from './PostDialog';
 import { ChooseBar } from './ChooseBar';
@@ -226,7 +226,7 @@ export function AnalysisBody({
         </Callout>
       ) : null}
 
-      {a.answer ? <AnswerCard analysis={a} idPrefix={idPrefix} /> : running || a.postsRead === 0 ? null : <MissingAnswer run={run} writing={writing} onWrite={onWrite} />}
+      {a.answer ? <AnswerCard analysis={a} idPrefix={idPrefix} dated={findings.some(isDated)} /> : running || a.postsRead === 0 ? null : <MissingAnswer run={run} writing={writing} onWrite={onWrite} />}
 
       {a.unverified > 0 ? (
         <Callout tone="warn">

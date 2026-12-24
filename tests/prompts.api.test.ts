@@ -8,6 +8,8 @@ import { LANGUAGES, LANGUAGE_CODES } from '../src/shared/languages.js';
 import type { AnalysisView, FindingView, QuestionSummary } from '../src/shared/questions.js';
 import type { PromptEntry, PromptPage, PromptValues } from '../src/shared/prompts.js';
 import { SUPPLIED } from '../src/server/questions/supplied.js';
+import { bodyOf, stateOf } from '../src/client/questions/draft.js';
+import type { QuestionFormData } from '../src/shared/questionForm.js';
 
 /** Saved and supplied prompts (#111), over the HTTP API with a fake model gateway. */
 
@@ -181,6 +183,25 @@ describe('the list of prompts', () => {
     const back = await call<{ prompt: PromptEntry }>('POST', `/api/prompts/${copy.id}/original`);
     expect(back.body.prompt).toMatchObject({ name: 'My positions', copiedFrom: { wording: positions.wording, improved: false } });
     expect((await page(copy.id)).differences).toEqual([]);
+  });
+});
+
+describe('a supplied prompt’s own instructions for the answer', () => {
+  it('reach the request that writes, from the form and by “Write the answer again”', async () => {
+    const { selectionId } = await walked();
+    const timeline = SUPPLIED.find((p) => p.id === 'timeline')!;
+    const { form } = (await call<{ form: QuestionFormData }>('GET', `/api/selections/${selectionId}/question-form`)).body;
+    // What the form sends once the prompt is chosen.
+    const state = stateOf((await page(timeline.id)).prompt.values, form, { prompt: timeline.id });
+    const id = await ask(selectionId, bodyOf(state, form));
+    const writing = () => reconcilerCalls.filter((c) => 'posts' in c.user).map((c) => c.system);
+    const own = 'Tell the events in the order they happened, by their “when”, and name the day of each.';
+    expect(writing()).toEqual([expect.stringContaining(own)]);
+
+    reconcilerCalls = [];
+    const again = await call<{ runId: string }>('POST', `/api/analyses/${id}/rewrite`);
+    await waitForRun(db, again.body.runId);
+    expect(writing()).toEqual([expect.stringContaining(own)]);
   });
 });
 
