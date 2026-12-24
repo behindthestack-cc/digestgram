@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { reactionOf, type CountedComment } from '../src/shared/commentNumbers.js';
-import { CommentFetchForm } from '../src/client/pages/CommentFetch.js';
+import { CommentFetchForm, JudgingLine } from '../src/client/pages/CommentFetch.js';
 import { CommentSetPage } from '../src/client/pages/Comments.js';
 import { readUntil } from '../src/client/comments/api.js';
 import { CommentSets } from '../src/client/comments/CommentSetsCard.js';
@@ -254,6 +254,13 @@ describe('the reaction of a post on the page', () => {
     const page = html({ read: 1, total: 1, reaction });
     expect(page).toContain('Jev hasn’t judged these comments yet');
     expect(page.match(/commenters under these posts, not people in general/g)).toHaveLength(1);
+  });
+
+  it('says what judging costs, also when no price is to be had', () => {
+    const line = (costUsd: number | null, comments = 40) => text(renderToStaticMarkup(<JudgingLine cost={{ comments, requests: 2, costUsd, blocked: null }} />));
+    expect(line(0.12)).toContain('Judging up to 40 comments costs about $0.12. It is a rough figure');
+    expect(line(null)).toContain('Judging up to 40 comments costs money, but how much can’t be said now; the job shows it.');
+    expect(line(0, 0).trim()).toBe('');
   });
 
   it('shows the stance of a comment, that it is hostile, and the probabilities only on demand', () => {

@@ -59,7 +59,7 @@ const PHASE_LABEL: Record<RunPhase, string> = {
 
 /** What a run of comments did: a fetch, which may have judged too, or a judgement alone. */
 function commentsDone({ comments, judging }: RunStats): string {
-  const judged = judging ? `${judging.done - judging.without} of ${countWords(judging.comments, 'comment')}` : null;
+  const judged = judging ? `${(judging.done - judging.without).toLocaleString('en-US')} of ${countWords(judging.comments, 'comment')}` : null;
   if (!comments) return `Jev judged ${judged}`;
   return `Comments fetched: ${countWords(comments.read, 'comment')}, ${countWords(comments.done, 'post')} done${judged ? `; Jev judged ${judged}` : ''}`;
 }

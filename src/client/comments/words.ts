@@ -51,7 +51,7 @@ export function notAskedWords({ noText, channel, admin, bot }: Reaction): string
 }
 
 /** The cost of asking Jev; it is a rough figure in every case. */
-export const costWords = (usd: number | null): string => (usd === null ? 'a cost that isn’t known' : usd < 0.01 ? 'under $0.01' : `about ${formatUsd(usd)}`);
+export const costWords = (usd: number): string => (usd < 0.01 ? 'under $0.01' : `about ${formatUsd(usd)}`);
 
 /** Why a post has no comments here, or fewer than were asked for; null where its counts say it all. */
 export function stateWords({ state, why }: Pick<CommentPostView, 'state' | 'why'>, running: boolean): string | null {

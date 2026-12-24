@@ -100,7 +100,7 @@ export function commentRequests(thread: PostThread, limits: RequestLimits): Comm
   const cut = (text: string) => sentText(text, limits.maxCharsPerPost);
   const stored = new Map(thread.comments.map((c) => [c.msgId, c]));
   const post = thread.postText.trim() ? cut(thread.postText) : NO_POST_TEXT;
-  const wordsOf = (c: ThreadComment) => (c.text ? cut(c.text) : NO_WORDS);
+  const wordsOf = (c: ThreadComment) => (c.text.trim() ? cut(c.text) : NO_WORDS);
   const asked = thread.comments.filter((c) => thread.asked.has(c.msgId)).sort((a, b) => a.msgId - b.msgId);
 
   // Oldest first, so the comment that one answers is before it: in the same batch or in none yet.

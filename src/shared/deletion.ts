@@ -56,7 +56,7 @@ const JOBS: Record<UsingJob['kind'], string> = {
   selection: 'A job that makes a selection',
   digest: 'A job that writes a digest',
   question: 'A question about its posts',
-  comments: 'A fetch of comments',
+  comments: 'A job that fetches or judges comments',
   trial: 'A trial of a question',
 };
 

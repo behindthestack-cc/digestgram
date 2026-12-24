@@ -155,10 +155,13 @@ export function JudgingLine({ cost }: { cost: JudgingCost }) {
       </Callout>
     );
   }
+  if (cost.comments === 0) return null;
+  const judging = `Judging up to ${countWords(cost.comments, 'comment')} costs`;
   return (
     <p className="text-[13px] text-muted">
-      Judging up to {countWords(cost.comments, 'comment')} costs {costWords(cost.costUsd)}. It is a rough figure, because nobody knows their length yet; the
-      job shows the real one.
+      {cost.costUsd === null
+        ? `${judging} money, but how much can’t be said now; the job shows it.`
+        : `${judging} ${costWords(cost.costUsd)}. It is a rough figure, because nobody knows their length yet; the job shows the real one.`}
     </p>
   );
 }
