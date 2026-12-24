@@ -24,6 +24,7 @@ export function PostRow({
   pills,
   query,
   withoutCounts = false,
+  commentsIn,
   children,
 }: {
   post: PostRowPost;
@@ -32,6 +33,8 @@ export function PostRow({
   query?: SearchQuery;
   /** Leave out comments and reactions, where the list says once that there are none. */
   withoutCounts?: boolean;
+  /** The newest comment set that has comments of it (#123). */
+  commentsIn?: { postId: number; setId: string };
   children?: React.ReactNode;
 }) {
   const [whole, setWhole] = useState(false);
@@ -49,6 +52,11 @@ export function PostRow({
         <span>{formatDateTime(new Date(post.date * 1000).toISOString())}</span>
         {post.views ? <span>{countWords(post.views, 'view')}</span> : null}
         {withoutCounts ? null : <PostCounts comments={post.comments} reactions={post.reactions} />}
+        {commentsIn ? (
+          <a className="font-medium text-accent underline" href={`#/comments/${commentsIn.setId}?post=${commentsIn.postId}`}>
+            read the comments
+          </a>
+        ) : null}
         {post.isForward ? <Pill>forward</Pill> : null}
         {pills}
       </div>

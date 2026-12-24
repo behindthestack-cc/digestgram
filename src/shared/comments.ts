@@ -1,6 +1,7 @@
 // What the API and the pages say about the comments of a selection.
 
 import type { CommentStanding, OwnTally, Reaction, Stance } from './commentNumbers.js';
+import type { FewAccounts } from './commentAccounts.js';
 import type { QuestionDraft, SetQuestion } from './commentQuestions.js';
 import type { Id } from './types.js';
 
@@ -81,6 +82,8 @@ export type CommentPostState =
 export interface CommentPostView {
   postId: number;
   msgId: number;
+  /** Telegram's id of the channel, which tells channels of one title apart. */
+  channelId: string;
   channelTitle: string;
   username: string | null;
   date: number;
@@ -99,6 +102,8 @@ export interface CommentPostView {
   /** For "most reactions or replies": from how many of the oldest comments it was chosen. */
   pool: number | null;
   reaction: Reaction;
+  /** Where few accounts wrote much of its comments (#123); else null. */
+  fewAccounts: FewAccounts | null;
   /** The answers to the set's own questions, in their order. */
   own: OwnTally[];
   /** The comments that miss an answer to some question of the set, the app's or the user's. */
@@ -125,6 +130,8 @@ export interface CommentSetView extends CommentSetSummary {
   judgedBy: SetRun | null;
   /** The posts it was fetched for, those with the most comments first. */
   posts: CommentPostView[];
+  /** The same for the set, without what each account wrote: that could be looked up under the posts. */
+  fewAccounts: { accounts: number; wrote: number; of: number } | null;
   /** The user's own questions. */
   questions: SetQuestion[];
   /** The requests that were sent beyond the planned ones. */
@@ -217,4 +224,26 @@ export interface CommentSetsOfSelection {
   defaults: { perPost: number; total: number };
   /** What the project asked last, for the next form. */
   questions: QuestionDraft[];
+}
+
+/** The groups that examples are given of. */
+export const EXAMPLE_GROUPS = ['support', 'oppose', 'mixed', 'hostile'] as const;
+export type ExampleGroup = (typeof EXAMPLE_GROUPS)[number];
+
+/** A comment shown as an example: nothing about who wrote it, not even the number. */
+export interface CommentExample {
+  postId: number;
+  date: number;
+  text: string;
+  url: string;
+}
+
+export interface CommentExamples {
+  examples: Record<ExampleGroup, CommentExample[]>;
+}
+
+/** The posts of a selection whose comments were read, each with the newest set that has them. */
+export interface CommentedPosts {
+  /** The channel and message id name the post in the lists of the selection's page. */
+  posts: { channelId: string; msgId: number; postId: number; setId: Id }[];
 }

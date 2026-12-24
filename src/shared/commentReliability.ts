@@ -57,6 +57,9 @@ const numberWord = (n: number): string => ['no', 'one', 'two', 'three', 'four', 
 const listed = (names: string[]) => names.join(' and ');
 const low = ({ of, agree, kappa }: Agreement) => of > 0 && (agree / of < LOW_AGREEMENT || (kappa !== null && kappa < LOW_KAPPA));
 
+/** What every page with a share of comments says in sight, whatever the language. */
+export const SHARE_IS_A_HINT = 'A share is a hint and not a result: Jev can mix up for and against, above all under short or ironic posts.';
+
 /**
  * One sentence or two for a set whose comments are in these languages; null when none of them is one
  * the measurement is about. An answer of another wording or model was not measured.
@@ -71,8 +74,7 @@ export function reliabilitySentence(languages: string[], measurement: Measuremen
   const channels = Object.values(m.languages).reduce((n, l) => n + l.channels, 0);
   const sentence =
     `Jev was only tried on a small sample of ${names}: ` +
-    `${m.sample} comments under ${numberWord(m.posts)} posts of ${numberWord(channels)} channels${tried === names ? '' : ` in ${tried}`}. ` +
-    'It can mix up for and against, above all under short or ironic posts, so a share is a hint and not a result.';
+    `${m.sample} comments under ${numberWord(m.posts)} posts of ${numberWord(channels)} channels${tried === names ? '' : ` in ${tried}`}.`;
 
   const lowIn = (question: 'stance' | 'hostile') => languages.filter((l) => low(m.languages[l]![question])).map(nameOf);
   const stance = lowIn('stance');
