@@ -68,11 +68,14 @@ const VALUE_CHARS = 30;
 
 /**
  * What the reconciler writes: for the answer 1,500 tokens, about 900 words, and the number of each
- * finding; where it groups, the numbers again. Its thinking for each request isn't measured with a
- * model: assumed.
+ * finding; where it groups, the numbers again. Its thinking is measured for minimax-m4 with low: the
+ * request that writes the answer wrote 1,900 to 12,100 tokens, mostly thinking. Grouping and merging
+ * requests think little. The other efforts are assumed.
  */
-const reconcilerThinking = (effort: ReturnType<typeof questionTask>['reasoningEffort']): { low: number; high: number } =>
-  quick(effort) ? { low: 500, high: 2000 } : { low: 1500, high: 8000 };
+const reconcilerThinking = (stage: Stage, effort: ReturnType<typeof questionTask>['reasoningEffort']): { low: number; high: number } => {
+  if (stage === 'write' || stage === 'answer') return quick(effort) ? { low: 1000, high: 10_000 } : { low: 2000, high: 14_000 };
+  return quick(effort) ? { low: 500, high: 2000 } : { low: 1500, high: 8000 };
+};
 const ANSWER_TOKENS = 1500;
 const ANSWER_TOKENS_PER_FINDING = 3;
 const GROUPING_TOKENS_PER_FINDING = 6;
@@ -177,7 +180,7 @@ function answerSize({ stage, system, user }: Request, findings: number, grouped:
     names: 0,
     merge: 0,
   };
-  const thinking = reconcilerThinking(valueOf(snapshot.reconciler.reasoningEffort) ?? null)[end];
+  const thinking = reconcilerThinking(stage, valueOf(snapshot.reconciler.reasoningEffort) ?? null)[end];
   const limit = must(valueOf(snapshot.reconciler.maxTokens));
   return { inputTokens: chatTokens(system) + chatTokens(user), outputTokens: Math.min(limit, thinking + written[stage]) };
 }
