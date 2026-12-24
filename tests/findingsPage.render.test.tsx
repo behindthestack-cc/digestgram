@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AnalysisBody } from '../src/client/questions/AnalysisBody.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
 import { PostBody } from '../src/client/questions/PostDialog.js';
+import { QuestionRows } from '../src/client/questions/QuestionList.js';
 import { columnsShown, hideColumn, moveColumn } from '../src/client/questions/columnView.js';
 import { NO_FILTER, NO_SORT, type FindingFilter, type FindingSort } from '../src/shared/findingFilter.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
@@ -201,5 +202,17 @@ describe('the dialog that deletes an analysis', () => {
     expect(page).toContain('12 findings');
     expect(page).toContain('1 analysis was written from its findings. It stays');
     expect(page).toContain('1 run stays');
+  });
+});
+
+describe('the list of a selection’s questions', () => {
+  const summary = (id: string, patch: Record<string, unknown> = {}) => ({ ...analysis({ id }), ...patch });
+
+  it('offers two analyses side by side where there are two, and marks an answer written again', () => {
+    const rows = renderToStaticMarkup(<QuestionRows questions={[summary('ana_1'), summary('ana_2', { origin: { id: 'ana_1', createdAt: null, deleted: true } })]} pick />);
+    expect(count(rows, 'type="checkbox"')).toBe(2);
+    expect(rows).toContain('Tick two to see them side by side');
+    expect(count(rows, 'findings taken over')).toBe(1);
+    expect(renderToStaticMarkup(<QuestionRows questions={[summary('ana_1')]} pick />)).not.toContain('type="checkbox"');
   });
 });

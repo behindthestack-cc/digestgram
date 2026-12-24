@@ -27,6 +27,7 @@ import { SelectionPage } from './pages/Selection';
 import { NewSelectionPage } from './pages/NewSelection';
 import { AskQuestionPage } from './pages/AskQuestion';
 import { AnalysisPage } from './pages/Analysis';
+import { SideBySidePage } from './pages/SideBySide';
 import { ComparePage } from './pages/Compare';
 import { DigestPage } from './pages/Digest';
 import { LibraryPage } from './pages/Library';
@@ -46,6 +47,7 @@ export type Route =
   | { name: 'selection'; id: string }
   | { name: 'askQuestion'; id: string }
   | { name: 'analysis'; id: string; finding?: number }
+  | { name: 'sideBySide'; a: string; b: string }
   | { name: 'newSelection'; id: string; askAgain: boolean; step?: 'looser' | 'stricter' }
   | { name: 'compare'; a: string; b: string }
   | { name: 'library' };
@@ -75,6 +77,8 @@ function parseHash(hash: string): Route {
         : { name: 'selection', id };
     case 'analysis':
       return id ? { name: 'analysis', id, finding: sub ? Number(sub) : undefined } : { name: 'projects' };
+    case 'analyses':
+      return id && path[2] ? { name: 'sideBySide', a: id, b: path[2] } : { name: 'projects' };
     case 'compare':
       return id && path[2] ? { name: 'compare', a: id, b: path[2] } : { name: 'projects' };
     case 'digest':
@@ -132,7 +136,7 @@ const NAV: NavItem[] = [
     to: 'projects',
     label: 'Projects',
     icon: <FolderKanban className="h-4 w-4 shrink-0" />,
-    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'compare'].includes(r.name),
+    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'sideBySide', 'compare'].includes(r.name),
   },
   { to: 'new', label: 'New project', icon: <Plus className="h-4 w-4 shrink-0" />, active: (r) => r.name === 'new' },
   {
@@ -483,7 +487,7 @@ export function App() {
               <Spinner className="h-5 w-5" />
             </div>
           ) : (
-            <div className="mx-auto w-full max-w-5xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+            <div className={cx('mx-auto w-full px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8', route.name === 'sideBySide' ? 'max-w-[100rem]' : 'max-w-5xl')}>
               {route.name === 'setup' ? <SetupPage /> : null}
               {route.name === 'settings' ? <SettingsPage /> : null}
               {route.name === 'projects' ? <ProjectsPage /> : null}
@@ -495,6 +499,7 @@ export function App() {
               {route.name === 'newSelection' ? <NewSelectionPage key={`${route.id} ${route.askAgain} ${route.step}`} id={route.id} askAgain={route.askAgain} step={route.step} /> : null}
               {route.name === 'askQuestion' ? <AskQuestionPage key={route.id} id={route.id} /> : null}
               {route.name === 'analysis' ? <AnalysisPage key={route.id} id={route.id} finding={route.finding} /> : null}
+              {route.name === 'sideBySide' ? <SideBySidePage key={`${route.a} ${route.b}`} a={route.a} b={route.b} /> : null}
               {route.name === 'compare' ? <ComparePage a={route.a} b={route.b} /> : null}
               {route.name === 'digest' ? <DigestPage id={route.id} /> : null}
               {route.name === 'library' ? <LibraryPage /> : null}

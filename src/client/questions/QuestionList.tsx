@@ -6,17 +6,42 @@ import { Card, CardHeader, Pill, formatDateTime, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
 import type { QuestionSummary } from '../../shared/questions';
 
-export function QuestionRows({ questions }: { questions: QuestionSummary[] }) {
+export function QuestionRows({ questions, pick = false }: { questions: QuestionSummary[]; /** Two can be ticked to see them side by side. */ pick?: boolean }) {
+  const [ticked, setTicked] = useState<string[]>([]);
+  const pickable = pick && questions.length > 1;
+  // The later tick replaces the earlier of two.
+  const tick = (id: string, on: boolean) => setTicked((t) => (on ? [...t, id].slice(-2) : t.filter((x) => x !== id)));
   return (
     <div className="divide-y divide-rule">
+      {pickable ? (
+        <p className="flex flex-wrap items-center gap-x-3 px-5 py-2 text-[12.5px] text-muted">
+          Tick two to see them side by side.
+          {ticked.length === 2 ? (
+            <a className="font-medium text-accent underline" href={`#/analyses/${ticked[0]}/${ticked[1]}`}>
+              Open side by side
+            </a>
+          ) : null}
+        </p>
+      ) : null}
       {questions.map((q) => (
-        <a key={q.id} href={`#/analysis/${q.id}`} className="block px-5 py-3 hover:bg-[#f7f5ef]">
+        <div key={q.id} className="flex items-start hover:bg-[#f7f5ef]">
+          {pickable ? (
+            <input
+              type="checkbox"
+              className="mt-4 ms-5 shrink-0 cursor-pointer"
+              aria-label={`Show side by side: ${q.question}`}
+              checked={ticked.includes(q.id)}
+              onChange={(e) => tick(q.id, e.target.checked)}
+            />
+          ) : null}
+        <a href={`#/analysis/${q.id}`} className="block min-w-0 flex-1 px-5 py-3">
           <span className="line-clamp-2 text-[13.5px] font-medium break-words text-ink" dir="auto">
             {q.question}
           </span>
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted">
             {q.status === 'running' ? <Pill tone="accent">reading</Pill> : null}
             {q.status === 'incomplete' ? <Pill tone="warn">incomplete</Pill> : null}
+            {q.origin ? <Pill>findings taken over</Pill> : null}
             <span>
               {q.status === 'finished'
                 ? `${countWords(q.posts, 'post')} read`
@@ -25,6 +50,7 @@ export function QuestionRows({ questions }: { questions: QuestionSummary[] }) {
             </span>
           </span>
         </a>
+        </div>
       ))}
     </div>
   );
@@ -41,7 +67,7 @@ export function Questions({ of, id }: { of: 'selections' | 'projects'; id: strin
   return (
     <Card>
       <CardHeader title={`Questions (${formatNumber(questions.length)})`} />
-      <QuestionRows questions={questions} />
+      <QuestionRows questions={questions} pick={of === 'selections'} />
     </Card>
   );
 }
