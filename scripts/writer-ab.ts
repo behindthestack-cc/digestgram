@@ -36,7 +36,11 @@ if (!fs.existsSync(dbFile)) {
   console.error(`No database at ${dbFile}.`);
   process.exit(2);
 }
-openReadOnlyDb(dbFile);
+try {
+  openReadOnlyDb(dbFile);
+} catch (err) {
+  db.exitOnRefusal(err);
+}
 
 const runId = args.run ?? db.listRuns().find((r) => db.listPosts(r.id, { stage: 'jev', limit: 1 }).length > 0)?.id;
 if (!runId) {

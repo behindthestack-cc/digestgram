@@ -7,7 +7,7 @@
 import 'dotenv/config';
 import { effectiveEffort } from '../src/server/appSettings.js';
 import { getConfig } from '../src/server/config.js';
-import { getDb } from '../src/server/db.js';
+import { exitOnRefusal, getDb } from '../src/server/db.js';
 import { replayWriterInput } from '../src/server/pipeline/replay.js';
 import { writeDigest } from '../src/server/pipeline/writer.js';
 
@@ -15,7 +15,11 @@ const runId = process.argv[2];
 const effort = process.argv[3] as 'minimal' | 'low' | 'medium' | 'high' | undefined;
 if (!runId) throw new Error('usage: verify-writer.ts <runId> [effort]');
 
-getDb();
+try {
+  getDb();
+} catch (err) {
+  exitOnRefusal(err);
+}
 const cfg = getConfig();
 
 const { input, provenance } = await replayWriterInput(runId, { effort });

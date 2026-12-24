@@ -6,7 +6,7 @@
  */
 import 'dotenv/config';
 import { getConfig } from '../src/server/config.js';
-import { getDb } from '../src/server/db.js';
+import { exitOnRefusal, getDb } from '../src/server/db.js';
 import { replayWriterInput } from '../src/server/pipeline/replay.js';
 import { openRouterKey } from '../src/server/secrets.js';
 import { resolveLanguage, systemPrompt, userPrompt } from '../src/server/pipeline/writer.js';
@@ -15,7 +15,11 @@ const runId = process.argv[2];
 const count = Number(process.argv[3] ?? 12);
 if (!runId) throw new Error('usage: diagnose-reasoning.ts <runId> [posts]');
 
-getDb();
+try {
+  getDb();
+} catch (err) {
+  exitOnRefusal(err);
+}
 const cfg = getConfig();
 const replayed = await replayWriterInput(runId);
 for (const p of replayed.provenance) console.log(`  ${p.field} = ${JSON.stringify(p.value)}  <- ${p.source}`);
