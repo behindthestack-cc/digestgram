@@ -6,9 +6,10 @@ import * as db from '../db.js';
 import { jevPrice, type Price } from '../selections/estimate.js';
 import { previewSelection } from '../selections/preview.js';
 import { startSelectionJob } from '../selections/job.js';
+import { parseSettings } from '../selections/requestedSettings.js';
 import { readSource, type Source } from '../selections/source.js';
 import { MOVABLE } from '../../shared/newSelection.js';
-import { parseSettings, sameQuestion, sameSetting, type SelectionSettings } from '../../shared/selectionSettings.js';
+import { sameQuestion, sameSetting, type SelectionSettings } from '../../shared/selectionSettings.js';
 import { SlowPattern } from '../selections/prefiltering.js';
 import type { Id } from '../../shared/types.js';
 import { nameField } from './names.js';
@@ -59,7 +60,7 @@ export function registerNewSelection(app: FastifyInstance): void {
       const lines = (body as { prefilter?: { adPatterns?: string[] } }).prefilter?.adPatterns ?? [];
       const line = lines.indexOf(err.pattern) + 1;
       const where = line > 0 ? `on line ${line}` : `“${err.pattern}”`;
-      return fail(reply, `Advertising pattern ${where} takes too long on these posts, so it can’t be used. Simplify it or remove it.`);
+      return fail(reply, `Advert pattern ${where} takes too long on these posts, so it can’t be used. Simplify it or remove it.`);
     }
   }
 

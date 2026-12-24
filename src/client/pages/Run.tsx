@@ -16,7 +16,7 @@ import {
   formatNumber,
   formatUsd,
 } from '../ui';
-import type { ChannelRecord, PostRecord, RunEvent, RunPhase, RunSummary } from '../../shared/types';
+import type { ChannelRecord, PostRecord, RunEvent, RunSummary } from '../../shared/types';
 import { RunStatus } from './Project';
 import { RunLog } from '../runs/RunLog';
 import { PhaseStrip } from '../runs/PhaseStrip';

@@ -147,7 +147,7 @@ describe('a selection with posts without an answer', () => {
   });
 
   it('knows nothing of a selection without a snapshot', () => {
-    expect(html).toContain('Not known for the second');
+    expect(html).toContain('The second selection didn’t record these');
     expect(html).not.toContain('Nothing differs');
   });
 });
@@ -227,9 +227,50 @@ describe('rules nobody knows for either of two selections, one made from the oth
   const c = comparisonOf(groups({ both: 100 }), second);
   const html = render({ ...c, first: { ...c.first, snapshot: first }, fields: compareSnapshots(first, second) });
 
-  it('leaves them out, and keeps what only one side doesn’t know in one folded line', () => {
+  it('leaves them out, and shows what only one side knows', () => {
     expect(html).not.toContain('Fewest views');
-    expect(html).toContain('Not known for the first: signal threshold');
-    expect(html).not.toContain('Not known for either');
+    expect(html).toContain('Signal threshold');
+    expect(html).not.toContain('Not known for');
+  });
+});
+
+describe('values that only one of the two knows (#66)', () => {
+  const old = structuredClone(snapshot);
+  old.thresholds = { relevanceThreshold: unknown, minSignal: unknown };
+  old.prefilter.minViews = unknown;
+  const lowered = structuredClone(snapshot);
+  lowered.thresholds = { relevanceThreshold: recorded(0.3), minSignal: recorded(0.15) };
+  lowered.prefilter.minViews = unknown;
+  const differencesOf = (first: SelectionSnapshot, second: SelectionSnapshot) => {
+    const c = comparisonOf(groups({ both: 40, onlySecond: 25, neither: 35 }), second);
+    return render({ ...c, fields: compareSnapshots(first, second) }).split('What differs')[1]!.split('The same in both')[0]!;
+  };
+
+  it('stand open where nothing else differs, and the page says why it can’t tell', () => {
+    const html = differencesOf(old, lowered);
+    expect(html).toContain('The first selection didn’t record these, so this page can’t say for sure what differs.');
+    const open = html.split('<details')[0]!;
+    for (const text of ['Relevance threshold', '0.30', 'Signal threshold', '0.15', 'unknown']) expect(open).toContain(text);
+    expect(html).not.toContain('Nothing that is known differs');
+    // Known to neither, so it says nothing about the difference and stays folded.
+    expect(open).not.toContain('Fewest views');
+    expect(html).toContain('What isn’t known (1)');
+    expect(differencesOf(lowered, old)).toContain('The second selection didn’t record these');
+  });
+
+  it('are said to be missing on both sides where each knows what the other doesn’t', () => {
+    const other = structuredClone(old);
+    const one = structuredClone(old);
+    one.thresholds.minSignal = recorded(0.35);
+    other.thresholds.relevanceThreshold = recorded(0.3);
+    expect(differencesOf(one, other)).toContain('Each selection has values here that the other didn’t record');
+  });
+
+  it('are folded away below a real difference', () => {
+    const other = structuredClone(lowered);
+    other.criteria.topicStatement = recorded('Life in salt marshes');
+    const html = differencesOf(old, other);
+    expect(html).toContain('What isn’t known (3)');
+    expect(html.split('<details')[0]).not.toContain('Relevance threshold');
   });
 });

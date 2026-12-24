@@ -11,7 +11,6 @@ import { useWalkTopicCost } from '../walkTopic/useWalkTopicCost';
 import type { WalkTopic } from '../../shared/walkTopic';
 import { BriefEditor } from '../BriefEditor';
 import {
-  Button,
   Callout,
   Card,
   CardHeader,

@@ -28,7 +28,7 @@ export type WalkTopicCost = {
   costUsd: number | null;
 } & (
   | { basis: 'last_run'; /** When that run was started. */ runAt: string }
-  /** No run yet: posts that are each as long as the text Jev reads of one, in Latin letters. */
+  /** No run to go by: posts that are each as long as the text Jev reads of one, in Latin letters. */
   | { basis: 'longest_posts'; charsPerPost: number }
 );
 

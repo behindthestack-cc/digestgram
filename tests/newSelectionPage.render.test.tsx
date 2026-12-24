@@ -85,7 +85,7 @@ describe('the form for a new selection', () => {
       origins: { relevanceThreshold: 'unknown', minSignal: 'reconstructed', dropKinds: 'recorded', criteria: 'recorded', model: 'recorded', prefilter: 'recorded' },
       known: { relevanceThreshold: false, minSignal: true, dropKinds: true, criteria: true, model: true, prefilter: true },
     });
-    expect(old).toContain('aren’t known');
+    expect(old).toContain('Some old values aren’t known');
     expect(old).toContain('reconstructed');
   });
 
@@ -121,7 +121,7 @@ describe('the prefilter’s rules in the form', () => {
 
   it('are closed with one line that says what they do', () => {
     const html = form(preview);
-    expect(html).toContain('at least 40 letters');
+    expect(html).toContain('at least 40 letters and digits');
     expect(html).not.toContain('Fewest views');
   });
 

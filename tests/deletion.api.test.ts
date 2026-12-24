@@ -321,6 +321,16 @@ describe('deleting a project (#93)', () => {
     expect(db.getProject(project.id)).toBeNull();
   });
 
+  it('is not kept from it by a run that is only stored as running, because its server was stopped', async () => {
+    const project = makeProject('Left running');
+    const run = await walk(project.id);
+    db.getDb().prepare("UPDATE runs SET status = 'running' WHERE id = ?").run(run.id);
+    const asked = await call<Deletion>('GET', `/api/projects/${project.id}/deletion`);
+    expect(asked.body.inUse).toBeNull();
+    expect(await call('DELETE', `/api/projects/${project.id}`, { token: asked.body.token })).toEqual({ status: 200, body: { ok: true } });
+    expect(db.getProject(project.id)).toBeNull();
+  });
+
   it('still takes a request without a list, as before', async () => {
     const project = makeProject('plain');
     expect((await call('DELETE', `/api/projects/${project.id}`)).status).toBe(200);

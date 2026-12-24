@@ -2,9 +2,9 @@
 
 import React from 'react';
 import { Card, CardHeader, Spinner, formatDay, formatNumber } from '../ui';
-import { countWords } from './words';
+import { countWords } from '../../shared/words';
 import { Excerpt } from '../posts/Excerpt';
-import { reasonWords } from '../../shared/reasons';
+import { kindWords, reasonWords } from '../../shared/reasons';
 import { hasManyWithoutAnswer } from '../../shared/warnings';
 import type { Movable, PreviewPost, SelectionPreview } from '../../shared/newSelection';
 
@@ -123,8 +123,7 @@ function Side({ title, posts }: { title: string; posts: PreviewPost[] }) {
                 </a>
                 <span>{formatDay(post.date)}</span>
                 <span className="tabular-nums">
-                  relevance {post.relevance.toFixed(2)} · signal {post.signal.toFixed(2)}
-                  {post.kind ? ` · ${post.kind.replace('_', ' ')}` : ''}
+                  {[`relevance ${post.relevance.toFixed(2)}`, `signal ${post.signal.toFixed(2)}`, kindWords(post.kind, post.reason)].filter(Boolean).join(' · ')}
                 </span>
                 {post.reason ? <span>{reasonWords(post.reason)}</span> : null}
               </div>

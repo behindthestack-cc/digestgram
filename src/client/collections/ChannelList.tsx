@@ -1,7 +1,7 @@
 // The channels of a collection, level by level, with what the walk decided about each.
 
 import React from 'react';
-import { Card, CardHeader, Pill, formatNumber } from '../ui';
+import { Card, CardHeader, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
 import { ChannelStatus } from '../pages/Run';
 import type { ChannelRecord } from '../../shared/types';

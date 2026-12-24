@@ -1,10 +1,8 @@
-// What a selection is made with: its type, its check, the difference between two of them and the
-// words for that difference. Later criteria, the model and the prefilter's rules (#88, #91) join
-// the type here, so that the form, the preview and the name of a selection learn of them in one place.
+// What a selection is made with: its type, the difference between two of them and the
+// words for that difference. The form, the preview and the name of a selection all go by it.
 
-import { z } from 'zod';
 import { cleaned } from './brief.js';
-import { cleanedRules, DEFAULT_RULES, parseRules, ruleChanges, RULE_KEYS, type PrefilterSettings, type RuleKey } from './prefilterSettings.js';
+import { cleanedRules, DEFAULT_RULES, RULE_KEYS, type PrefilterSettings, type RuleKey } from './prefilterSettings.js';
 import type { SelectionSnapshot, Value } from '../server/snapshot.js';
 import { compareSnapshots } from './snapshotCompare.js';
 import { valueOf } from './snapshotValue.js';
@@ -36,52 +34,6 @@ export type SettingKey = keyof SelectionSettings;
 
 /** Which values of a selection are known, so that words never say what something "was" without knowing it. */
 export type KnownSettings = Record<SettingKey, boolean> & { rules?: Partial<Record<RuleKey, boolean>> };
-
-const inOneOrder = (kinds: readonly SwitchableKind[]): SwitchableKind[] => SWITCHABLE_KINDS.filter((k) => kinds.includes(k));
-
-const limit = z.number().min(0).max(1);
-/** The items trimmed, blanks dropped, as the brief saves them. */
-const lines = z.array(z.string().max(2000)).max(50).transform(cleaned);
-const criteria = z
-  .strictObject({ topicStatement: z.string().trim().min(1, 'Say what the posts should be about.').max(4000), coverage: lines, filterRules: lines })
-  .partial();
-const changes = z.strictObject({
-  relevanceThreshold: limit,
-  minSignal: limit,
-  dropKinds: z.array(z.enum(SWITCHABLE_KINDS)).refine((kinds) => new Set(kinds).size === kinds.length, 'A kind is listed twice.'),
-  criteria,
-  model: z.string().trim().min(1, 'Name a model.').max(200),
-  prefilter: ruleChanges,
-}).partial();
-
-/** What the form calls the fields that can be left empty there. */
-const FIELD_NAMES: Record<string, string> = { 'criteria.topicStatement': 'Topic', model: 'Model' };
-
-export type ParsedSettings = { ok: true; settings: SelectionSettings } | { ok: false; error: string };
-
-/** The settings a request asks for: the base ones, with what it names in their place. */
-export function parseSettings(input: unknown, base: SelectionSettings): ParsedSettings {
-  const parsed = changes.safeParse(input === undefined ? {} : input);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0]!;
-    const at = issue.path.join('.');
-    return { ok: false, error: `${FIELD_NAMES[at] ?? (at || 'The settings')}: ${issue.message}` };
-  }
-  const { dropKinds, criteria: asked, prefilter, ...rest } = parsed.data;
-  const rules = parseRules(prefilter, base.prefilter);
-  if (!rules.ok) return rules;
-  const settings = {
-    ...base,
-    ...rest,
-    criteria: { ...base.criteria, ...asked },
-    dropKinds: inOneOrder(dropKinds ?? base.dropKinds),
-    prefilter: rules.rules,
-  };
-  // What only lost its blanks stays as Jev was sent it: other blanks would make it another question.
-  if (sameSetting('criteria', base, settings)) settings.criteria = base.criteria;
-  if (sameSetting('prefilter', base, settings)) settings.prefilter = base.prefilter;
-  return { ok: true, settings };
-}
 
 /**
  * The settings as a part of a snapshot, so that the function which compares two selections compares
@@ -274,7 +226,7 @@ function topicName(old: string, topic: string): string {
 /** What a changed rule of the prefilter now does, in a few words. */
 function ruleName(key: RuleKey, r: PrefilterSettings): string {
   return {
-    minTextLength: `${r.minTextLength} characters`,
+    minTextLength: `${r.minTextLength} letters and digits`,
     dropLinkOnly: `link-only posts ${r.dropLinkOnly ? 'dropped' : 'kept'}`,
     dropForwards: `forwards ${r.dropForwards ? 'dropped' : 'kept'}`,
     minViews: `${r.minViews} views`,

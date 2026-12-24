@@ -1,8 +1,9 @@
 // The routes that compare two selections of one collection.
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { collectionOfSelection, comparison } from '../db/compare.js';
+import { comparison } from '../db/compare.js';
 import { postPage } from '../db/postPages.js';
+import { selectionRecord } from '../db/selections.js';
 import type { Id } from '../../shared/types.js';
 import { parsePostQuery } from './postFilter.js';
 import { fail } from './shared.js';
@@ -11,9 +12,9 @@ type Pair = { a: Id; b: Id };
 
 /** The collection both selections are of; null after the reply said why they can't be compared. */
 function commonCollection({ a, b }: Pair, reply: FastifyReply): Id | null {
-  const one = collectionOfSelection(a);
-  const other = collectionOfSelection(b);
-  if (one === null || other === null) {
+  const one = selectionRecord(a)?.collectionId;
+  const other = selectionRecord(b)?.collectionId;
+  if (one === undefined || other === undefined) {
     fail(reply, 'Selection not found.', 404);
     return null;
   }

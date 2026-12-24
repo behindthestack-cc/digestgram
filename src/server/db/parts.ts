@@ -1,5 +1,6 @@
 // The states of a collection and a selection, and the transaction around what writes them.
 
+import type { PartState } from '../../shared/collections.js';
 import type { Id } from '../../shared/types.js';
 import { getDb, type Row } from '../sqlite.js';
 import { commitOrRollBack, withSoleUse } from '../upgrade.js';
@@ -9,15 +10,14 @@ import { commitOrRollBack, withSoleUse } from '../upgrade.js';
  * everything it was made for is in it; `incomplete` when the making ended before that. Only one
  * that is being made can be written to, and nothing turns it back into one.
  */
-export const PART_STATUSES = ['being_made', 'finished', 'incomplete'] as const;
-export type PartStatus = (typeof PART_STATUSES)[number];
+export const PART_STATUSES = ['being_made', 'finished', 'incomplete'] as const satisfies PartState[];
 
 const TABLE_OF_PART = { collection: 'collections', selection: 'selections' } as const;
 type Part = keyof typeof TABLE_OF_PART;
 
-function partStatus(part: Part, id: Id): PartStatus | null {
+function partStatus(part: Part, id: Id): PartState | null {
   const row = getDb().prepare(`SELECT status FROM ${TABLE_OF_PART[part]} WHERE id = ?`).get(id) as Row | undefined;
-  return (row?.status as PartStatus | undefined) ?? null;
+  return (row?.status as PartState | undefined) ?? null;
 }
 
 /** Said when a job would start from something that was deleted a moment ago. */
@@ -31,12 +31,12 @@ export function mustStillExist(part: Part, id: Id): void {
 }
 
 /** The state of a collection; null when there is none. */
-export function collectionStatus(collectionId: Id): PartStatus | null {
+export function collectionStatus(collectionId: Id): PartState | null {
   return partStatus('collection', collectionId);
 }
 
 /** The state of a selection; null when there is none. */
-export function selectionStatus(selectionId: Id): PartStatus | null {
+export function selectionStatus(selectionId: Id): PartState | null {
   return partStatus('selection', selectionId);
 }
 
@@ -51,7 +51,7 @@ export function mustBeBeingMade(part: Part, id: Id): void {
   throw new Error(`The ${part} ${id} is ${status} and can't change.`);
 }
 
-export function close(part: Part, id: Id, status: Exclude<PartStatus, 'being_made'>): void {
+export function close(part: Part, id: Id, status: Exclude<PartState, 'being_made'>): void {
   getDb().prepare(`UPDATE ${TABLE_OF_PART[part]} SET status = ? WHERE id = ? AND status = 'being_made'`).run(status, id);
 }
 

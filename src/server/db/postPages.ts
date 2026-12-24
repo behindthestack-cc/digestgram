@@ -8,8 +8,8 @@ import {
   STAGE_COUNT_KEY,
   type CompareGroup,
   type GroupCounts,
+  type FilterCounts,
   type PagePost,
-  type PostCounts,
   type PostFilter,
   type PostOutcomes,
   type PostPage,
@@ -25,6 +25,8 @@ import type { Id, JevVerdict } from '../../shared/types.js';
 import { getDb, json, type Row } from '../sqlite.js';
 import { selectionStatus } from './parts.js';
 import { foundPosts, prepareSearch } from './postSearch.js';
+import { postUrl } from './posts.js';
+import { selectionRecord } from './selections.js';
 
 export interface Cursor {
   date: number;
@@ -108,8 +110,7 @@ function search(scope: PostScope, filter: PostFilter): string | undefined {
 function collectionOf(scope: PostScope): string {
   if ('collectionId' in scope) return scope.collectionId;
   const selectionId = 'selectionId' in scope ? scope.selectionId : scope.compare[0];
-  const row = getDb().prepare('SELECT collection_id FROM selections WHERE id = ?').get(selectionId) as Row | undefined;
-  return (row?.collection_id as string | undefined) ?? '';
+  return selectionRecord(selectionId)?.collectionId ?? '';
 }
 
 function conditions(source: Source, filter: PostFilter, found?: string): { where: string; params: Params } {
@@ -243,7 +244,7 @@ export function postCounts(
   filter: PostFilter,
   found = search(scope, filter),
   rows: Tally[] = tally(sourceOf(scope), filter, found),
-): { counts: PostCounts; total: number } {
+): { counts: FilterCounts; total: number } {
   const titles = channelTitles(scope);
   const matches = matcher(filter);
   const channels = new Map<string, number>();
@@ -332,9 +333,7 @@ function toPost(r: Row, titles: ReturnType<typeof channelTitles>): PagePost {
     isForward: Boolean(r.is_forward),
     comments: (r.comments as CommentCount | null) ?? 'unknown',
     reactions: json<Reactions>(r.reactions_json, 'unknown'),
-    url: channel?.username
-      ? `https://t.me/${channel.username}/${msgId}`
-      : `https://t.me/c/${channelTgId.replace(/^-100/, '')}/${msgId}`,
+    url: postUrl(channel?.username, channelTgId, msgId),
     // Of two selections, `part` is a group, and each selection's stage is read on its own.
     verdict: part && !r.stage_1 ? verdict(part, r.reason, r.jev_json) : null,
     ...(r.stage_1

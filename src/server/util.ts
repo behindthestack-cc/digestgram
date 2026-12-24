@@ -30,6 +30,7 @@ export async function mapPool<T, R>(items: T[], limit: number, fn: (item: T, ind
   return results;
 }
 
+/** An amount in the log, with five decimals under a cent. The pages have their own, in src/client/ui.tsx. */
 export function formatUsd(value: number): string {
   if (value === 0) return '$0.00';
   if (value < 0.01) return `$${value.toFixed(5)}`;

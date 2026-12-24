@@ -9,7 +9,7 @@ import {
   POST_STAGES,
   STAGE_COUNT_KEY,
   type CompareGroup,
-  type PostCounts,
+  type FilterCounts,
   type PostFilter,
   type PostStage,
 } from '../../shared/postPages';
@@ -60,7 +60,7 @@ export function PostFilters({
   onChange,
 }: {
   filter: FilterState;
-  counts: PostCounts | null;
+  counts: FilterCounts | null;
   names?: [string, string];
   onChange: (next: FilterState) => void;
 }) {

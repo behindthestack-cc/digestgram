@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Filter } from 'lucide-react';
-import { Card, CardHeader, Pill, Select, Spinner, formatNumber } from '../ui';
+import { Card, Pill, Select, Spinner, formatNumber } from '../ui';
 import { JevPill } from '../JevPill';
 import { PostRow } from '../posts/PostRow';
 import { CountsNote, countsMissing } from '../PostCounts';

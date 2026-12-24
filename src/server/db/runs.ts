@@ -1,10 +1,11 @@
 // Runs.
 
+import type { PartState } from '../../shared/collections.js';
 import type { Id, RunPhase, RunResult, RunStats, RunSummary } from '../../shared/types.js';
 import type { CollectionSnapshot, SelectionSnapshot } from '../snapshot.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { noteReadEnded } from './collections.js';
-import { allJudged, close, inTransaction, mustStillExist, type PartStatus } from './parts.js';
+import { allJudged, close, inTransaction, mustStillExist } from './parts.js';
 import { createSelection } from './selections.js';
 
 /**
@@ -51,7 +52,7 @@ export function createRun(projectId: Id, stats: RunStats, snapshots?: RunSnapsho
   inTransaction(() => {
     getDb()
       .prepare('INSERT INTO collections (id, project_id, status, snapshot, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(collectionId, projectId, 'being_made' satisfies PartStatus, snapshots ? JSON.stringify(snapshots.collection) : null, ts);
+      .run(collectionId, projectId, 'being_made' satisfies PartState, snapshots ? JSON.stringify(snapshots.collection) : null, ts);
     const selectionId = createSelection(collectionId, snapshots?.selection, ownWalkTopic ? WALK_SELECTION_NAME : undefined);
     getDb()
       .prepare(

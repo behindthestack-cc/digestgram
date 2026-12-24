@@ -1,15 +1,15 @@
 // What collections and selections are called on every page.
 
 import type { CollectionSnapshot } from '../server/snapshot';
+import { valueOf } from '../shared/snapshotValue';
 import { formatDateTime } from './ui';
 
 /** "7 days", "36 hours", or "unknown". */
 export function windowLength(window: CollectionSnapshot['window'] | null): string {
-  const hours = window?.hours;
-  if (!hours || hours.origin === 'unknown') return 'unknown';
-  const n = hours.origin === 'recorded' ? hours.recorded : hours.reconstructed;
+  const n = valueOf(window?.hours);
+  if (n === undefined) return 'unknown';
   const words = n % 24 === 0 ? `${n / 24} day${n === 24 ? '' : 's'}` : `${n} hour${n === 1 ? '' : 's'}`;
-  return hours.origin === 'reconstructed' ? `${words} (reconstructed)` : words;
+  return window?.hours.origin === 'reconstructed' ? `${words} (reconstructed)` : words;
 }
 
 /** The given name of a collection, or else its date and window. */

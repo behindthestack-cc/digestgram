@@ -16,7 +16,7 @@ export function WalkTopicCostNote({ cost }: { cost: WalkTopicCost }) {
           The walk asks the walk topic. Afterwards Jev is asked your criteria about the posts that passed the prefilter.{' '}
           {cost.basis === 'last_run'
             ? `The last run (${formatDateTime(cost.runAt)}) had ${countWords(cost.posts, 'such post')}; the price is the current one of ${cost.model}. A new walk reads other posts, so it can be more or less.`
-            : `There is no run yet, so this is for ${formatNumber(cost.posts)} posts that each fill the ${formatNumber(cost.charsPerPost)} characters Jev reads, in Latin letters, at the current price of ${cost.model}. Shorter posts cost less; posts in Cyrillic or Arabic letters take about three times as much.`}
+            : `There is no earlier run to go by, so this is for ${formatNumber(cost.posts)} posts that each fill the ${formatNumber(cost.charsPerPost)} characters Jev reads, in Latin letters, at the current price of ${cost.model}. Shorter posts cost less; posts in Cyrillic or Arabic letters take about three times as much.`}
         </p>
       </details>
     </Callout>

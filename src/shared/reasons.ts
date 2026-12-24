@@ -23,3 +23,7 @@ export const REASON_WORDS: Record<string, string> = {
 
 /** A reason as a reader sees it. One that isn't listed is shown as it was stored. */
 export const reasonWords = (reason: string): string => REASON_WORDS[reason] ?? reason;
+
+/** The kind of post Jev named, in words; null where there is none, or where the reason beside it says the same. */
+export const kindWords = (kind: string | null, reason: string | null): string | null =>
+  !kind || reason === `jev_${kind}` ? null : kind.replaceAll('_', ' ');
