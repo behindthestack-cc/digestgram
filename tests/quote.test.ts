@@ -138,7 +138,8 @@ describe('the check of quotes', () => {
     expect(no).toBeGreaterThan(500);
   });
 
-  it('finds every true quote that changed only in the agreed ways', () => {
+  // The slow check behind it is quadratic: a few seconds alone, several times that on a busy machine.
+  it('finds every true quote that changed only in the agreed ways', { timeout: 60_000 }, () => {
     for (let round = 0; round < 1500; round++) {
       const source = text();
       const true_ = stretch(source);

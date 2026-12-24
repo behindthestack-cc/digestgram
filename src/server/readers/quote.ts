@@ -89,15 +89,21 @@ function piecesOf(text: string): Piece[] {
 }
 
 /** A quote in the form that is compared, without white space around it. */
-const formOf = (quote: string): string => piecesOf(quote).map((p) => p.form).join('').trim();
+export const formOf = (quote: string): string => piecesOf(quote).map((p) => p.form).join('').trim();
 
-/**
- * A search for quotes in one text: where a quote stands in it, or null. Quotation marks that the
- * model put around the quote are taken off if it isn't found with them. The text is prepared once,
- * because an answer can hold thousands of quotes of one post.
- */
-export function quoteFinder(text: string): (quote: string) => FoundQuote | null {
-  // Where each piece begins and ends in `form`.
+/** A quote without one quotation mark at each end: a model puts them around what it quotes. */
+export const peeled = (form: string): string => form.replace(/^["']/, '').replace(/["']$/, '').trim();
+
+/** A text in the form that is compared, with the places in the original where a passage may begin and end. */
+export interface Compared {
+  form: string;
+  /** By a position in `form`: where the character there begins in the original. */
+  beginsAt: Map<number, number>;
+  /** By a position in `form`: where the character before it ends in the original. */
+  endsAt: Map<number, number>;
+}
+
+export function compared(text: string): Compared {
   const beginsAt = new Map<number, number>();
   const endsAt = new Map<number, number>();
   let form = '';
@@ -106,6 +112,16 @@ export function quoteFinder(text: string): (quote: string) => FoundQuote | null 
     form += piece.form;
     if (piece.to !== null) endsAt.set(form.length, piece.to);
   }
+  return { form, beginsAt, endsAt };
+}
+
+/**
+ * A search for quotes in one text: where a quote stands in it, or null. Quotation marks that the
+ * model put around the quote are taken off if it isn't found with them. The text is prepared once,
+ * because an answer can hold thousands of quotes of one post.
+ */
+export function quoteFinder(text: string, prepared: Compared = compared(text)): (quote: string) => FoundQuote | null {
+  const { form, beginsAt, endsAt } = prepared;
 
   return (quote) => {
     let wanted = formOf(quote);
@@ -115,9 +131,9 @@ export function quoteFinder(text: string): (quote: string) => FoundQuote | null 
         const end = endsAt.get(i + wanted.length);
         if (start !== undefined && end !== undefined) return { quote: text.slice(start, end), start, end };
       }
-      const peeled = wanted.replace(/^["']/, '').replace(/["']$/, '').trim();
-      if (peeled === wanted) break;
-      wanted = peeled;
+      const inner = peeled(wanted);
+      if (inner === wanted) break;
+      wanted = inner;
     }
     return null;
   };
