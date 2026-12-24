@@ -28,13 +28,25 @@ export function DigestRow({ digest }: { digest: DigestRef }) {
   );
 }
 
-export function SelectionRow({ selection }: { selection: SelectionSummary }) {
+export function SelectionRow({
+  selection,
+  incompleteCollection,
+  offerNew,
+}: {
+  selection: SelectionSummary;
+  incompleteCollection?: boolean;
+  /** Offer to make a new selection from this one. */
+  offerNew?: boolean;
+}) {
   const { kept, read, withoutAnswer } = selection.stages;
   return (
     <div className="px-5 py-3">
       <a href={`#/selection/${selection.id}`} className="block hover:text-accent">
         <span className="flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-ink">
-          {selectionName(selection)}
+          <span className="min-w-0 break-words" dir="auto">
+            {selectionName(selection)}
+          </span>
+          {incompleteCollection ? <Pill tone="warn">from an incomplete collection</Pill> : null}
           {selection.status !== 'finished' ? <Pill tone="warn">{PART_STATE_WORDS[selection.status]}</Pill> : null}
         </span>
         <span className="block text-[12.5px] text-muted">
@@ -43,6 +55,11 @@ export function SelectionRow({ selection }: { selection: SelectionSummary }) {
           {selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}
         </span>
       </a>
+      {offerNew && selection.status !== 'being_made' ? (
+        <a href={`#/selection/${selection.id}/new`} className="mt-1 inline-block text-[12.5px] text-accent underline">
+          New selection from this one
+        </a>
+      ) : null}
       {selection.digests.length > 0 ? (
         <div className="mt-1 border-l-2 border-rule pl-3">
           {selection.digests.map((d) => (

@@ -4,6 +4,7 @@ import { channel, loadPipeline, setWorld, waitForRun, type Pipeline, type World 
 import type { PostRecord, RunSummary } from '../src/shared/types.js';
 import type { SelectionSettings } from '../src/shared/selectionSettings.js';
 import type { SelectionPreview } from '../src/shared/newSelection.js';
+import type { CollectionDetail, SelectionDetail } from '../src/shared/collections.js';
 
 /** A new selection with other thresholds or dropped kinds, and its free preview (#85). */
 
@@ -240,6 +241,19 @@ describe('the name and the snapshot of a new selection', () => {
     const given = await make({ relevanceThreshold: 0.4, name: '  Wide  ' });
     expect(nameOf(given.selectionId)).toBe('Wide');
     expect(nameOf(source)).toBeNull();
+  });
+});
+
+describe('the pages’ answers', () => {
+  it('list the new selections with their names under the collection, whose run stays the walk', async () => {
+    const collectionId = db.collectionOfRun(walkRun);
+    const { collection } = (await call<{ collection: CollectionDetail }>('GET', `/api/collections/${collectionId}`)).body;
+    expect(collection.runId).toBe(walkRun);
+    expect(collection.selections.find((s) => s.id === source)!.name).toBeNull();
+    expect(collection.selections.map((s) => s.name)).toContain('Wide');
+    const own = collection.selections.find((s) => s.name === 'Wide')!;
+    const { selection } = (await call<{ selection: SelectionDetail }>('GET', `/api/selections/${own.id}`)).body;
+    expect(selection).toMatchObject({ name: 'Wide', costUsd: 0 });
   });
 });
 

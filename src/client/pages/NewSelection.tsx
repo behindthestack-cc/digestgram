@@ -1,0 +1,110 @@
+// The page where a new selection is made from another one, with a preview that follows the values.
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { api } from '../api';
+import { navigate } from '../App';
+import { selectionName } from '../names';
+import { NewSelectionForm } from '../selection/NewSelectionForm';
+import { latestOnly } from '../selection/latestOnly';
+import { Callout, Spinner } from '../ui';
+import type { SelectionDetail } from '../../shared/collections';
+import type { Movable, SelectionPreview } from '../../shared/newSelection';
+import type { SelectionSettings } from '../../shared/selectionSettings';
+
+/** How long after the last move the preview is asked for, in milliseconds. */
+const PAUSE = 250;
+
+export function NewSelectionPage({ id }: { id: string }) {
+  const [from, setFrom] = useState<SelectionDetail | null>(null);
+  const [preview, setPreview] = useState<SelectionPreview | null>(null);
+  const [settings, setSettings] = useState<SelectionSettings | null>(null);
+  const [moved, setMoved] = useState<Movable>('relevanceThreshold');
+  const [stale, setStale] = useState(false);
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const latest = useMemo(
+    () =>
+      latestOnly(
+        (question: Partial<SelectionSettings> & { moved?: Movable }) => api.previewSelection(id, question),
+        ({ preview: answer }) => {
+          setPreview(answer);
+          setSettings((current) => current ?? answer.settings);
+          setStale(false);
+          setError(null);
+        },
+        (err) => {
+          setStale(false);
+          setError(err.message);
+        },
+        PAUSE,
+      ),
+    [id],
+  );
+
+  useEffect(() => {
+    setFrom(null);
+    setPreview(null);
+    setSettings(null);
+    setName('');
+    api.selection(id).then(
+      (r) => setFrom(r.selection),
+      (err: Error) => setError(err.message),
+    );
+    latest.ask({});
+    return () => latest.stop();
+  }, [id, latest]);
+
+  const change = (next: SelectionSettings, what: Movable) => {
+    setSettings(next);
+    setMoved(what);
+    setStale(true);
+    latest.ask({ ...next, moved: what });
+  };
+
+  const make = async () => {
+    if (!settings) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const made = await api.makeSelection(id, { ...settings, name });
+      navigate(`run/${made.runId}`);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!from || !preview || !settings) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-5">
+      <header>
+        <p className="text-[11.5px] font-semibold tracking-wider text-muted uppercase">
+          <a className="hover:text-accent" href={`#/selection/${id}`}>
+            back to the selection
+          </a>
+        </p>
+        <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">New selection</h1>
+        <p className="mt-1 text-[13px] break-words text-muted">
+          A copy of “<span dir="auto">{selectionName(from)}</span>” in {from.projectName || 'this project'} that you can change.
+        </p>
+      </header>
+      {error ? <Callout tone="bad">{error}</Callout> : null}
+      <NewSelectionForm
+        preview={preview}
+        settings={settings}
+        moved={moved}
+        name={name}
+        fromName={selectionName(from)}
+        busy={busy}
+        stale={stale}
+        onChange={change}
+        onName={setName}
+        onMake={() => void make()}
+      />
+    </div>
+  );
+}

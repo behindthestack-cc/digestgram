@@ -71,7 +71,7 @@ export function ProjectCollectionsView({
                   <ArrowRight className="h-4 w-4 shrink-0 text-muted" />
                 </a>
                 {c.selections.map((s) => (
-                  <SelectionRow key={s.id} selection={s} />
+                  <SelectionRow key={s.id} selection={s} incompleteCollection={c.status === 'incomplete'} />
                 ))}
               </section>
             ))}
@@ -128,8 +128,20 @@ function RunRow({ run: r }: { run: RunSummary }) {
           {r.digestId ? <Pill tone="ok">digest</Pill> : null}
         </div>
         <p className="mt-1 text-[12.5px] text-muted">
-          {formatNumber(r.stats.funnel.channelsFetched)} channels · {formatNumber(r.stats.funnel.postsFetched)} posts read →{' '}
-          {formatNumber(r.stats.funnel.postsInDigest)} in digest · {formatUsd(r.stats.cost.totalUsd)}
+          {r.kind === 'selection' ? (
+            <>
+              New selection
+              {r.status === 'done'
+                ? `: ${formatNumber(r.stats.funnel.postsAfterJev)} of ${formatNumber(r.stats.funnel.postsFetched)} posts kept`
+                : ''}
+            </>
+          ) : (
+            <>
+              {formatNumber(r.stats.funnel.channelsFetched)} channels · {formatNumber(r.stats.funnel.postsFetched)} posts read →{' '}
+              {formatNumber(r.stats.funnel.postsInDigest)} in digest
+            </>
+          )}{' '}
+          · {formatUsd(r.stats.cost.totalUsd)}
           {r.stats.durationMs ? ` · ${formatDuration(r.stats.durationMs)}` : ''}
         </p>
         {r.error ? <p className="mt-1 text-[12.5px] break-words text-bad">{r.error}</p> : null}

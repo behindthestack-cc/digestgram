@@ -68,6 +68,7 @@ function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
   const run = getDb().prepare('SELECT id, stats_json FROM runs WHERE selection_id = ?').get(id) as Row | undefined;
   return {
     id,
+    name: (row.name as string | null) ?? null,
     status: state(row.status),
     createdAt: row.created_at as string,
     runId: (run?.id as string) ?? null,
@@ -79,9 +80,10 @@ function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
 
 function collectionSummary(row: Row, digestsBySelection: (selectionId: Id) => DigestRef[]): CollectionSummary {
   const id = row.id as string;
-  const run = getDb().prepare('SELECT id FROM runs WHERE collection_id = ?').get(id) as Row | undefined;
+  // Jobs on a collection are runs too; the one that made it is its walk.
+  const run = getDb().prepare("SELECT id FROM runs WHERE collection_id = ? AND kind = 'walk'").get(id) as Row | undefined;
   const selections = getDb()
-    .prepare('SELECT id, status, created_at FROM selections WHERE collection_id = ? ORDER BY created_at, id')
+    .prepare('SELECT id, status, created_at, name FROM selections WHERE collection_id = ? ORDER BY created_at, id')
     .all(id) as Row[];
   return {
     id,
@@ -161,7 +163,7 @@ export function collectionDetail(id: Id): CollectionDetail | null {
 }
 
 export function selectionDetail(id: Id): SelectionDetail | null {
-  const row = getDb().prepare('SELECT id, status, created_at, collection_id FROM selections WHERE id = ?').get(id) as Row | undefined;
+  const row = getDb().prepare('SELECT id, status, created_at, collection_id, name FROM selections WHERE id = ?').get(id) as Row | undefined;
   if (!row) return null;
   const collection = getDb().prepare(PROJECT_OF_COLLECTION).get(row.collection_id as string) as Row;
   return {

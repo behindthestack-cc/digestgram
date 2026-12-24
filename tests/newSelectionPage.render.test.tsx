@@ -1,0 +1,143 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { NewSelectionForm } from '../src/client/selection/NewSelectionForm.js';
+import { latestOnly } from '../src/client/selection/latestOnly.js';
+import { SelectionRun } from '../src/client/runs/SelectionRun.js';
+import { SelectionView } from '../src/client/pages/Selection.js';
+import { emptyStats } from '../src/server/db/runs.js';
+import { recorded } from '../src/server/snapshot.js';
+import type { SelectionPreview } from '../src/shared/newSelection.js';
+import type { SelectionDetail } from '../src/shared/collections.js';
+import type { RunSummary } from '../src/shared/types.js';
+
+/** The form for a new selection, the page of the job that makes it, and where it is offered (#85). */
+
+const example = (text: string, relevance: number, keep: boolean) => ({
+  channel: 'Rock pool diary', date: 1_772_000_000, url: 'https://t.me/invented/1', text, relevance, signal: 0.7, kind: 'news', keep,
+  reason: keep ? null : 'jev_off_topic',
+});
+
+const preview: SelectionPreview = {
+  settings: { relevanceThreshold: 0.4, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] },
+  start: { relevanceThreshold: 0.55, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] },
+  origins: { relevanceThreshold: 'recorded', minSignal: 'recorded', dropKinds: 'recorded' },
+  known: { relevanceThreshold: true, minSignal: true, dropKinds: true },
+  jevOff: false,
+  collectionStatus: 'finished',
+  posts: { total: 120, kept: 42, withoutAnswer: 3 },
+  channels: { total: 2, kept: 2, perChannel: [{ tgId: '-1001', title: 'Rock pool diary', kept: 40, before: 30 }, { tgId: '-1002', title: 'Harbour talk', kept: 2, before: 1 }] },
+  before: { posts: 31, channels: 2 },
+  added: 12,
+  removed: 1,
+  madeName: 'Relevance from 0.40 (was 0.55)',
+  examples: { above: [example('Crabs moult in spring', 0.41, true)], below: [example('Ferry times change', 0.39, false)] },
+};
+
+const form = (p: SelectionPreview) =>
+  renderToStaticMarkup(
+    <NewSelectionForm preview={p} settings={p.settings} moved="relevanceThreshold" name="" busy={false} fromName="Selection made by the run"
+      onChange={() => {}} onName={() => {}} onMake={() => {}} />,
+  );
+
+describe('the form for a new selection', () => {
+  const html = form(preview);
+
+  it('shows the thresholds as a slider with a number field, and the kinds as switches', () => {
+    expect(html.match(/type="range"/g)).toHaveLength(2);
+    expect(html.match(/type="number"/g)).toHaveLength(2);
+    expect(html.match(/role="switch"/g)).toHaveLength(2);
+    expect(html).toContain('up to half');
+  });
+
+  it('shows what is kept, the difference, the posts on both sides of the line and each channel', () => {
+    for (const text of ['42', '12 more', '1 fewer', '3 posts have no answer', 'Crabs moult in spring', 'Ferry times change', '0.39', 'Harbour talk']) {
+      expect(html).toContain(text);
+    }
+    expect(html).toContain('placeholder="Relevance from 0.40 (was 0.55)"');
+    expect(html).not.toContain('disabled=""');
+  });
+
+  it('says that old values are not known, and marks reconstructed ones', () => {
+    const old = form({
+      ...preview,
+      origins: { relevanceThreshold: 'unknown', minSignal: 'reconstructed', dropKinds: 'recorded' },
+      known: { relevanceThreshold: false, minSignal: true, dropKinds: true },
+    });
+    expect(old).toContain('aren’t known');
+    expect(old).toContain('reconstructed');
+  });
+
+  it('shows no scores when Jev was switched off', () => {
+    const off = form({ ...preview, jevOff: true, examples: { above: [], below: [] } });
+    expect(off).toContain('Jev was switched off');
+    expect(off).not.toContain('Just above the line');
+  });
+
+  it('says when the collection is incomplete', () => {
+    expect(form({ ...preview, collectionStatus: 'incomplete' })).toContain('incomplete');
+  });
+});
+
+describe('the latest answer', () => {
+  it('waits for a pause, and a late answer never replaces a newer one', async () => {
+    vi.useFakeTimers();
+    const answers: ((v: string) => void)[] = [];
+    const asked: string[] = [];
+    const shown: string[] = [];
+    const latest = latestOnly<string, string>((q) => {
+      asked.push(q);
+      return new Promise((resolve) => answers.push(resolve));
+    }, (a) => shown.push(a), () => {}, 200);
+
+    latest.ask('a');
+    latest.ask('b');
+    await vi.advanceTimersByTimeAsync(200);
+    latest.ask('c');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(asked).toEqual(['b', 'c']);
+    answers[1]!('C');
+    answers[0]!('B');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown).toEqual(['C']);
+    vi.useRealTimers();
+  });
+});
+
+const run = (status: RunSummary['status']): RunSummary => {
+  const stats = emptyStats();
+  Object.assign(stats.funnel, { postsFetched: 120, postsAfterPrefilter: 90, postsAfterJev: 42 });
+  return { id: 'run_2', projectId: 'prj_1', projectName: 'Rock pools', status, phase: status === 'done' ? 'done' : 'select', stats, error: null,
+    digestId: null, createdAt: '2026-03-01T10:00:00.000Z', collectionId: 'col_1', selectionId: 'sel_2', analysisId: null, kind: 'selection' };
+};
+
+describe('the page of a job that makes a selection', () => {
+  const render = (status: RunSummary['status']) => renderToStaticMarkup(<SelectionRun run={run(status)} events={[]} onCancel={() => {}} cancelling={false} />);
+
+  it('shows what was kept and links to the selection, without a walk’s empty numbers', () => {
+    const html = render('done');
+    expect(html).toContain('href="#/selection/sel_2"');
+    expect(html).toContain('42');
+    expect(html).toContain('$0.00');
+    for (const walk of ['gated out', 'depth reached', 'Seeds', 'Proofread']) expect(html).not.toContain(walk);
+  });
+
+  it('can be cancelled while it runs', () => {
+    expect(render('running')).toContain('Cancel');
+  });
+});
+
+describe('the selection page', () => {
+  const selection: SelectionDetail = {
+    id: 'sel_1', name: 'Wide', status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', runId: 'run_1', costUsd: 0.02, digests: [],
+    stages: { read: 120, droppedByPrefilter: 30, withoutAnswer: 0, droppedByJev: 60, kept: 30 },
+    projectId: 'prj_1', projectName: 'Rock pools',
+    collection: { id: 'col_1', status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', window: { hours: recorded(24), sinceUnix: recorded(1) } },
+    snapshot: null,
+  };
+
+  it('offers a new selection from it, under its name', () => {
+    const html = renderToStaticMarkup(<SelectionView selection={selection} />);
+    expect(html).toContain('href="#/selection/sel_1/new"');
+    expect(html).toContain('Wide');
+  });
+});

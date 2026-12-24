@@ -20,7 +20,7 @@ const complete: CollectionDetail = {
   window: { hours: recorded(168), sinceUnix: recorded(1_772_000_000) },
   selections: [
     {
-      id: 'sel_1', status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', runId: 'run_1', costUsd: 0.02,
+      id: 'sel_1', name: null, status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', runId: 'run_1', costUsd: 0.02,
       stages: { read: 120, droppedByPrefilter: 30, withoutAnswer: 4, droppedByJev: 56, kept: 30 },
       digests: [{ id: 'dig_1', title: 'A week of crabs', createdAt: '2026-03-01T11:00:00.000Z', posts: 20, costUsd: 0.1, runCostUsd: 0.12 }],
     },
