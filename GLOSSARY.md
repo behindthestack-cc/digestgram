@@ -139,6 +139,18 @@ _Avoid_: reply, post
 The comments one fetch read under posts of one selection, with what was asked for and, for each post, how far it got. A new fetch makes a new set. A selection can have many.
 _Avoid_: comment batch, thread (that is the comments under one post)
 
+**Stance**:
+What Jev said of a comment towards its post: support, oppose, mixed (both) or unrelated. Comments that support, oppose or are mixed **relate to the post**; shares of stances are of those.
+_Avoid_: sentiment, opinion (of the public)
+
+**Hostile**:
+Said of a comment that holds insults, threats or contempt for groups of people, by Jev's probability and the set's limit. Sharp criticism alone is not.
+_Avoid_: toxic, hate speech (a legal term)
+
+**Reaction**:
+The numbers of one post's judged comments: the stances and the hostile ones, with how many comments they rest on. A comment the channel, an anonymous admin or a bot wrote, or one without text, is in none.
+_Avoid_: reactions (those are Telegram's emoji on a post), public opinion
+
 **Commenter**:
 An account that wrote a comment, a person or a channel writing under its own name, known only by a number that holds within one collection. A bot, the channel that posted and an anonymous admin are shown as what they are and are not commenters.
 _Avoid_: user (that is the person using Digestgram), author
