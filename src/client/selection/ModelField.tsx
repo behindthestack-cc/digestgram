@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
-import { Card, CardHeader, Field, Select } from '../ui';
+import { Field, Select } from '../ui';
 
 /** The endpoint's list; `loading` until it is there, null when it can't be had. */
 type Models = { id: string; name: string }[] | 'loading' | null;
@@ -39,11 +39,11 @@ export function ModelField({ value, onChange }: { value: string; onChange: (mode
     );
   }, []);
   return (
-    <Card>
-      <CardHeader title="Model" />
-      <div className="p-5">
+    <details className="border-t border-rule pt-3">
+      <summary className="cursor-pointer text-[13px] font-medium break-words text-accent">Model: {value}</summary>
+      <div className="mt-3">
         <ModelSelect value={value} models={models} onChange={onChange} />
       </div>
-    </Card>
+    </details>
   );
 }

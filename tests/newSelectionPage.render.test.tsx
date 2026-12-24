@@ -58,7 +58,7 @@ describe('the form for a new selection', () => {
 
   it('shows the thresholds as a slider with a number field, and the kinds as switches', () => {
     expect(html.match(/type="range"/g)).toHaveLength(2);
-    expect(html.match(/type="number"/g)).toHaveLength(2);
+    expect(html.match(/inputMode="decimal"/g)).toHaveLength(2);
     expect(html.match(/role="switch"/g)).toHaveLength(2);
     expect(html).toContain('up to half');
   });
@@ -286,5 +286,26 @@ describe('the warnings in the preview (#93)', () => {
 
   it('are not said while Jev still has to be asked, since there is nothing to count', () => {
     expect(form({ ...few, ask: { posts: 80, requests: 3, reused: 0, refusedBefore: 0, costUsd: 0.004, seconds: 9, why: null, blocked: null } })).not.toContain('Almost nothing');
+  });
+});
+
+describe('the form’s fields and examples (#93)', () => {
+  const long = Array.from({ length: 12 }, (_, i) => `Line ${i} about crabs`).join('\n');
+
+  it('offers the whole text of a long example near the line', () => {
+    const html = form({ ...preview, examples: { above: [example(long, 0.41, true)], below: [] } });
+    expect(html).toContain('show the whole text');
+  });
+
+  it('writes numbers as the texts do, whatever the machine’s locale', () => {
+    const html = form(preview);
+    expect(html).not.toContain('type="number" min="0" max="1"');
+    expect(html).toContain('value="0.40"');
+  });
+
+  it('folds the model at the end of what to look for, with its name in sight', () => {
+    const html = form(preview);
+    expect(html.indexOf('What to look for')).toBeLessThan(html.indexOf('Model: typesafe/jev-1.16'));
+    expect(html.indexOf('Model: typesafe/jev-1.16')).toBeLessThan(html.indexOf('What a post needs to be kept'));
   });
 });

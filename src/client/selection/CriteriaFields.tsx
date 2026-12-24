@@ -10,11 +10,14 @@ export function CriteriaFields({
   criteria,
   note,
   onChange,
+  children,
 }: {
   criteria: Criteria;
   /** Why the fields may not be the selection's own; null when they are. */
   note: string | null;
   onChange: (criteria: Criteria) => void;
+  /** What else belongs to this box, at its end. */
+  children?: React.ReactNode;
 }) {
   const warnings = checkBrief({ description: '', answers: [], keywords: [], ...criteria }, 'auto');
   return (
@@ -50,6 +53,7 @@ export function CriteriaFields({
           <p className="mt-1 text-[12.5px] text-muted">Posts to leave out, such as “Drop posts that only greet”. It can be empty.</p>
         </div>
         <BriefWarnings warnings={warnings} />
+        {children}
       </div>
     </Card>
   );

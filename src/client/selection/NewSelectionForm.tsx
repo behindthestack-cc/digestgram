@@ -99,8 +99,9 @@ export function NewSelectionForm({
               : 'Nobody recorded what Jev was asked for this selection, so these are the project’s, and its old answers aren’t used for a new question.'
         }
         onChange={(criteria) => onChange({ ...settings, criteria }, moved)}
-      />
-      <ModelField value={settings.model} onChange={(model) => onChange({ ...settings, model }, moved)} />
+      >
+        <ModelField value={settings.model} onChange={(model) => onChange({ ...settings, model }, moved)} />
+      </CriteriaFields>
 
       {preview.jevOff && !preview.ask ? (
         <Callout tone="warn" title="Jev was switched off">

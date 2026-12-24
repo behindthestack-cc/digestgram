@@ -146,14 +146,17 @@ function NumberRule({
       {labelLine(label, note)}
       <span className="block text-[12.5px] leading-snug text-muted">{help}</span>
       <Input
-        type="number"
+        // A fraction is typed as text: the browser would write it with the machine's decimal mark.
+        type={step === 1 ? 'number' : 'text'}
+        inputMode={step === 1 ? 'numeric' : 'decimal'}
         min={0}
         max={max}
-        step={step === 1 ? 1 : 'any'}
+        step={step === 1 ? 1 : undefined}
         value={typed}
         onChange={(e) => {
-          setTyped(e.target.value);
-          if (isUsable(e.target.value)) onChange(Number(e.target.value));
+          const text = e.target.value.replace(',', '.');
+          setTyped(text);
+          if (isUsable(text)) onChange(Number(text));
         }}
         onBlur={() => setTyped(String(value))}
         className={cx('mt-2 w-32 tabular-nums', !usable && 'border-bad')}

@@ -3,6 +3,7 @@
 import React from 'react';
 import { Card, CardHeader, Spinner, formatDay, formatNumber } from '../ui';
 import { countWords } from './words';
+import { Excerpt } from '../posts/Excerpt';
 import { reasonWords } from '../../shared/reasons';
 import type { Movable, PreviewPost, SelectionPreview } from '../../shared/newSelection';
 
@@ -124,9 +125,7 @@ function Side({ title, posts }: { title: string; posts: PreviewPost[] }) {
                 </span>
                 {post.reason ? <span>{reasonWords(post.reason)}</span> : null}
               </div>
-              <p dir="auto" className="mt-1.5 line-clamp-4 text-[13.5px] break-words whitespace-pre-line text-ink/90">
-                {post.text}
-              </p>
+              <Excerpt text={post.text} />
             </article>
           ))}
         </div>

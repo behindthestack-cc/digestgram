@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, X, Trash2 } from 'lucide-react';
-import { Button, Input, SectionTitle } from './ui';
+import { Button, GrowingTextarea, Input, SectionTitle } from './ui';
 
 /** Move the item at `index` by `by` places; out-of-range moves leave the list as it is. */
 function move<T>(list: T[], index: number, by: -1 | 1): T[] {
@@ -32,10 +32,15 @@ export function TextList({
         {items.map((item, i) => (
           <li key={i} className="flex items-center gap-1.5">
             {reorder ? <span className="w-5 text-right text-[12.5px] text-muted">{i + 1}.</span> : null}
-            <Input
+            <GrowingTextarea
               aria-label={`${noun} ${i + 1}`}
+              dir="auto"
               value={item}
-              onChange={(e) => onChange(items.map((x, j) => (j === i ? e.target.value : x)))}
+              onChange={(e) => onChange(items.map((x, j) => (j === i ? e.target.value.replace(/\n/g, ' ') : x)))}
+              // One item is one line of text; a long one only takes more than one line to show.
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.preventDefault();
+              }}
             />
             {reorder ? (
               <>
