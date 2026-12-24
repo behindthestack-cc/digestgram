@@ -92,6 +92,11 @@ export function AnalysisBody({
             )}
           </p>
         ) : null}
+        <p className="mt-1">
+          <a className="text-[13px] text-accent underline" href={`#/selection/${a.selectionId}/ask?from=${a.id}`}>
+            Ask again with changes
+          </a>
+        </p>
       </header>
 
       <Unread analysis={a} />
@@ -141,7 +146,7 @@ export function AnalysisBody({
             </>
           ) : null}{' '}
           · in {a.language}
-          {run ? ` · cost ${formatUsd(a.costUsd)}` : ''}
+          {run ? ` · cost ${formatUsd(a.costUsd)}${estimatedWords(a)}` : ''}
           {a.runId ? (
             <>
               {' · '}
@@ -291,6 +296,12 @@ function Table({
       {opened ? <PostDialog analysis={a} finding={opened} idPrefix={idPrefix} onClose={() => setOpen(null)} /> : null}
     </div>
   );
+}
+
+/** What was estimated before the start, beside the real cost. */
+function estimatedWords({ estimate }: AnalysisView): string {
+  if (!estimate) return '';
+  return estimate.costUsd === null ? ' (no estimate: the price wasn’t known)' : ` (estimated ${formatUsd(estimate.costUsd)})`;
 }
 
 function countSentence(a: AnalysisView): string {

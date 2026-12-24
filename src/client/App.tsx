@@ -45,7 +45,7 @@ export type Route =
   | { name: 'digest'; id: string }
   | { name: 'collection'; id: string }
   | { name: 'selection'; id: string }
-  | { name: 'askQuestion'; id: string }
+  | { name: 'askQuestion'; id: string; from: string | null }
   | { name: 'analysis'; id: string; finding?: number }
   | { name: 'sideBySide'; a: string; b: string }
   | { name: 'newSelection'; id: string; askAgain: boolean; step?: 'looser' | 'stricter' }
@@ -71,7 +71,7 @@ function parseHash(hash: string): Route {
       return id ? { name: 'collection', id } : { name: 'projects' };
     case 'selection':
       if (!id) return { name: 'projects' };
-      if (sub === 'ask') return { name: 'askQuestion', id };
+      if (sub === 'ask') return { name: 'askQuestion', id, from: new URLSearchParams(hash.split('?')[1] ?? '').get('from') };
       return sub === 'new'
         ? { name: 'newSelection', id, askAgain: more === 'ask-again', step: more === 'looser' || more === 'stricter' ? more : undefined }
         : { name: 'selection', id };
@@ -497,7 +497,7 @@ export function App() {
               {route.name === 'collection' ? <CollectionPage id={route.id} /> : null}
               {route.name === 'selection' ? <SelectionPage id={route.id} /> : null}
               {route.name === 'newSelection' ? <NewSelectionPage key={`${route.id} ${route.askAgain} ${route.step}`} id={route.id} askAgain={route.askAgain} step={route.step} /> : null}
-              {route.name === 'askQuestion' ? <AskQuestionPage key={route.id} id={route.id} /> : null}
+              {route.name === 'askQuestion' ? <AskQuestionPage key={`${route.id} ${route.from ?? ''}`} id={route.id} from={route.from} /> : null}
               {route.name === 'analysis' ? <AnalysisPage key={route.id} id={route.id} finding={route.finding} /> : null}
               {route.name === 'sideBySide' ? <SideBySidePage key={`${route.a} ${route.b}`} a={route.a} b={route.b} /> : null}
               {route.name === 'compare' ? <ComparePage a={route.a} b={route.b} /> : null}

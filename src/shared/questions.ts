@@ -78,6 +78,8 @@ export interface FindingPost {
 }
 
 export interface AnalysisView extends QuestionSummary {
+  /** What was expected before it started (#107); null or absent where nothing was stored. */
+  estimate?: { costUsd: number | null } | null;
   projectId: Id;
   projectName: string;
   collectionId: Id;

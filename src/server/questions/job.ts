@@ -1,6 +1,5 @@
 // Asking a question of a selection: a job, and so a run. It walks nowhere and needs no Telegram.
 
-import { effectiveEffort } from '../appSettings.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import {
@@ -17,44 +16,23 @@ import { inTransaction } from '../db/parts.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { readParts } from '../readers/read.js';
-import { PART_POSTS } from '../readers/limits.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
-import { RECONCILER_TEMPERATURE, RECONCILER_WORDING, DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS } from '../reconciler/prompt.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { openRouterKey } from '../secrets.js';
-import { parseQuestionSnapshot, recorded, type QuestionSnapshot } from '../snapshot.js';
-import { PREFILTER_CODE_RULES } from '../pipeline/prefilter.js';
+import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
-import { LANGUAGES, type LanguageCode } from '../../shared/languages.js';
-import { countWords } from '../../shared/words.js';
 import { valueOf } from '../../shared/snapshotValue.js';
+import { countWords } from '../../shared/words.js';
 import type { Id, Project, RunStats } from '../../shared/types.js';
 import { ANSWER_FAILED, type Answer } from '../../shared/answers.js';
-import { DEFAULT_INSTRUCTIONS, READER_TEMPERATURE, READER_WORDING } from './prompt.js';
+import { estimateOf, type Prices } from './estimate.js';
 import type { QuestionRequest } from './request.js';
+import { reconcilerNow, snapshotFor } from './snapshotFor.js';
 import { asking, questionParts, questionTask, reconcilerSettings } from './task.js';
 
 export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string };
 
 const fail = (error: string): StartQuestionResult => ({ ok: false, error });
-
-const languageName = (code: string): string => LANGUAGES[code as LanguageCode]?.label ?? 'the language of the question';
-
-/** What shapes the reconciler's requests, as it is now. */
-function reconcilerNow(project: Project) {
-  const cfg = getConfig();
-  return {
-    model: recorded(cfg.llm.reconcilerModel || cfg.llm.writerModel),
-    settings: {
-      temperature: recorded(RECONCILER_TEMPERATURE),
-      reasoningEffort: recorded(effectiveEffort(project.settings.reasoningEffort)),
-      inputChars: recorded(cfg.llm.writerMaxInputChars),
-      maxTokens: recorded(cfg.llm.writerMaxTokens),
-      nearDistance: recorded(Math.max(0, Math.round((1 - cfg.prefilter.nearDuplicateThreshold) * PREFILTER_CODE_RULES.simhashBits))),
-      wording: recorded(RECONCILER_WORDING),
-    },
-  };
-}
 
 const NO_KEY = 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.';
 
@@ -66,7 +44,8 @@ function nothingToRead(selectionId: Id): string {
   } Make a selection with lower thresholds or other criteria.`;
 }
 
-export function startQuestionJob(selectionId: Id, request: QuestionRequest): StartQuestionResult {
+/** `prices` are those of the two chosen models. */
+export function startQuestionJob(selectionId: Id, request: QuestionRequest, prices: Prices): StartQuestionResult {
   const selection = db.selectionRecord(selectionId);
   if (!selection) return fail('Selection not found.');
   if (selection.status === 'being_made') return fail('This selection is still being made. Try again when it is done.');
@@ -77,30 +56,15 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest): Sta
   if (posts.length === 0) return fail(nothingToRead(selectionId));
 
   // Everything that shapes the requests is read here, once: project and config can change meanwhile.
-  const cfg = getConfig();
-  const reader = cfg.llm.readerModel || cfg.llm.filterModel;
-  const language = request.language ?? (project.settings.language || cfg.digest.language);
-  const reconciler = reconcilerNow(project);
-  const snapshot: QuestionSnapshot = {
-    version: 3,
-    kind: 'question',
-    question: recorded(request.question),
-    instructions: recorded(DEFAULT_INSTRUCTIONS),
-    columns: recorded(request.columns),
-    language: recorded(languageName(language)),
-    reasoningEffort: recorded(effectiveEffort(project.settings.reasoningEffort)),
-    temperature: recorded(READER_TEMPERATURE),
-    models: { reader: recorded(reader), reconciler: reconciler.model },
-    limits: { partChars: recorded(cfg.analysis.partChars), partPosts: recorded(PART_POSTS) },
-    wording: recorded(READER_WORDING),
-    reconciler: { instructions: recorded(RECONCILER_INSTRUCTIONS), ...reconciler.settings },
-  };
+  const snapshot = snapshotFor(request, project);
+  const reader = valueOf(snapshot.models.reader)!;
   const parts = questionParts(snapshot, posts);
 
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
-  stats.models = { planner: '', filter: '', writer: '', jev: '', reader, reconciler: valueOf(reconciler.model) };
+  stats.models = { planner: '', filter: '', writer: '', jev: '', reader, reconciler: valueOf(snapshot.models.reconciler) };
   stats.funnel.postsAfterJev = posts.length;
+  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd: estimateOf(snapshot, posts, prices).costUsd };
   stats.reading = { posts: posts.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
   const { runId, analysisId } = createQuestionRun({
     projectId: project.id,
@@ -198,13 +162,18 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
 /** The snapshot and the run's numbers for asking the reconciler about an analysis, with its settings of now. */
 export function toWriteWith(analysisId: Id, project: Project): { snapshot: QuestionSnapshot; stats: RunStats } {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
-  const now = reconcilerNow(project);
+  // The user's own instructions stay, and their own model; otherwise the model is the one set now.
+  const now = reconcilerNow(project, valueOf(snapshot.reconciler.ownModel) ? valueOf(snapshot.models.reconciler) : undefined);
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
   stats.models = { planner: '', filter: '', writer: '', jev: '', reconciler: valueOf(now.model) };
   stats.writingOnly = true;
   return {
-    snapshot: { ...snapshot, models: { ...snapshot.models, reconciler: now.model }, reconciler: { instructions: snapshot.reconciler.instructions, ...now.settings } },
+    snapshot: {
+      ...snapshot,
+      models: { ...snapshot.models, reconciler: now.model },
+      reconciler: { instructions: snapshot.reconciler.instructions, ownModel: snapshot.reconciler.ownModel, ...now.settings },
+    },
     stats,
   };
 }
