@@ -25,7 +25,7 @@ export function SearchWords({ check, busy, onStart }: { check: ScopeCheckView; b
     let over = false;
     const timer = setTimeout(() => {
       scopeApi.estimate(check.selectionId, { question: check.question, columns: check.columns, postQuestion: check.postQuestion, words, commonToo }).then(
-        (r) => !over && setCost(costWords(r.estimate)),
+        (r) => !over && setCost(r.estimate.costUsd === 0 ? 'nothing new to pay for' : costWords(r.estimate)),
         () => {},
       );
     }, PAUSE);
