@@ -6,7 +6,7 @@ import { CompareChooser } from '../src/client/compare/CompareChooser.js';
 import type { Comparison, ComparedSelection } from '../src/shared/compare.js';
 import type { GroupCounts } from '../src/shared/postPages.js';
 import { compareSnapshots } from '../src/shared/snapshotCompare.js';
-import { recorded, selectionV2, unknown, type SelectionSnapshot } from '../src/server/snapshot.js';
+import { recorded, reconstructed, selectionV2, unknown, type SelectionSnapshot } from '../src/server/snapshot.js';
 
 /** The Compare page: equal selections, no common post, posts without an answer (#87). */
 
@@ -67,6 +67,46 @@ describe('two equal selections', () => {
   });
 });
 
+describe('the order of the page', () => {
+  it('has the numbers before the settings, which can be a long list for an old selection', () => {
+    const html = render(comparisonOf(groups({ both: 30, onlyFirst: 5, neither: 65 }), null));
+    expect(html.indexOf('Posts read')).toBeGreaterThan(-1);
+    expect(html.indexOf('Posts read')).toBeLessThan(html.indexOf('What differs'));
+  });
+});
+
+describe('a value that is the same in both, but known in different ways', () => {
+  it('says which of the two was reconstructed', () => {
+    const other = structuredClone(snapshot);
+    other.prefilter.scriptMinShare = reconstructed(0.5, 'the code of that version');
+    const same = render(comparisonOf(groups({ both: 100 }), other)).split('The same in both')[1];
+    expect(same).toMatch(/second: 0\.5 <span[^>]*>\(reconstructed from the code of that version\)/);
+    expect(same).toContain('first: 0.5');
+  });
+});
+
+describe('the state of a compared selection', () => {
+  const withSecond = (patch: Partial<ComparedSelection>) => {
+    const c = comparisonOf(groups({ both: 10, withoutAnswer: 90 }), structuredClone(snapshot));
+    return render({ ...c, second: { ...c.second, ...patch } });
+  };
+
+  it('is said when it is being made or incomplete, and not when it is complete', () => {
+    expect(withSecond({ status: 'being_made' })).toContain('The second selection is being made');
+    expect(withSecond({ status: 'being_made' })).toContain('the moment you opened this page');
+    expect(withSecond({ status: 'incomplete' })).toContain('The second selection is incomplete');
+    expect(withSecond({ status: 'incomplete' })).toContain('or a request to Jev failed');
+    expect(withSecond({})).not.toMatch(/The (first|second) selection is/);
+  });
+
+  it('is said when Jev was off, because its scores then say nothing', () => {
+    const off = structuredClone(snapshot);
+    off.jev.enabled = recorded(false);
+    expect(withSecond({ snapshot: off })).toContain('Jev was off for the second selection');
+    expect(withSecond({})).not.toContain('Jev was off');
+  });
+});
+
 describe('two selections without a common post', () => {
   const other = structuredClone(snapshot);
   other.criteria.topicStatement = recorded('Life in salt marshes');
@@ -85,6 +125,12 @@ describe('two selections without a common post', () => {
 
   it('says that no post is in both', () => {
     expect(html).toContain('No post is in both');
+  });
+
+  it('does not claim that they asked for different things when nothing says so', () => {
+    const equal = render(comparisonOf(groups({ onlyFirst: 20, neither: 80 }), structuredClone(snapshot)));
+    expect(equal).toContain('No post is in both');
+    expect(equal).not.toContain('asked for different things');
   });
 });
 

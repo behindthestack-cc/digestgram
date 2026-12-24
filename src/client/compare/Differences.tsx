@@ -51,7 +51,16 @@ export function Differences({ fields, names }: { fields: FieldComparison[]; name
                 <div key={f.key} className="min-w-0">
                   <dt className="text-[11.5px] font-medium tracking-wide text-muted uppercase">{label}</dt>
                   <dd className="mt-0.5 text-[13.5px] break-words text-ink">
-                    <SnapshotValue value={f.first} format={format} />
+                    {f.first.origin === f.second.origin ? (
+                      <SnapshotValue value={f.first} format={format} />
+                    ) : (
+                      // The same value, but known in different ways, so each side says how.
+                      SIDES.map((side) => (
+                        <div key={side}>
+                          {side}: <SnapshotValue value={f[side]} format={format} />
+                        </div>
+                      ))
+                    )}
                   </dd>
                 </div>
               );

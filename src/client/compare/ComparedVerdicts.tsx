@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Pill } from '../ui';
-import { VerdictPills } from '../posts/PostList';
+import { VerdictPills } from '../posts/VerdictPills';
 import { SIDES } from './words';
 import type { PagePost } from '../../shared/postPages';
 

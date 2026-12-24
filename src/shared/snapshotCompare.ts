@@ -13,7 +13,7 @@ export interface FieldComparison {
 }
 
 /** Lists whose order says nothing. Coverage is ranked and filter rules are read in order, so they aren't here. */
-const SETS = new Set(['dropKinds', 'prefilter.languages']);
+const SETS = new Set(['dropKinds', 'prefilter.languages', 'prefilter.adPatterns']);
 
 const UNKNOWN: Value<never> = { origin: 'unknown' };
 

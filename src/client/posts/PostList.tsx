@@ -2,32 +2,13 @@
 
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
-import { Button, Callout, Card, CardHeader, Pill, Spinner, formatNumber } from '../ui';
-import { reasonWords } from '../../shared/reasons';
-import { isWithoutAnswer } from '../../shared/verdicts';
-import { JevPill } from '../JevPill';
+import { Button, Callout, Card, CardHeader, Spinner, formatNumber } from '../ui';
 import { COUNTS_NOTE } from '../PostCounts';
-import { DEFAULT_PAGE_SIZE, type PagePost, type PostPage, type PostScope } from '../../shared/postPages';
+import { DEFAULT_PAGE_SIZE, type PostPage, type PostScope } from '../../shared/postPages';
 import { PostRow } from './PostRow';
+import { VerdictPills } from './VerdictPills';
 import { ComparedVerdicts } from '../compare/ComparedVerdicts';
-import { PostFilters, STAGE_WORDS, filterOfDays, type FilterState } from './PostFilters';
-
-/** Where the selection left the post, and what Jev said about it. */
-export function VerdictPills({ verdict }: { verdict: NonNullable<PagePost['verdict']> }) {
-  const { stage, reason, jev } = verdict;
-  // Jev's own pill says that a post is without an answer, and why.
-  if (jev && isWithoutAnswer(jev.reason)) return <JevPill verdict={jev} />;
-  const tone = stage === 'kept' ? 'ok' : stage === 'no_answer' ? 'warn' : stage === 'dropped_jev' ? 'neutral' : 'bad';
-  return (
-    <>
-      <Pill tone={tone} wrap>
-        {STAGE_WORDS[stage]}
-        {stage === 'dropped_prefilter' && reason ? `: ${reasonWords(reason)}` : ''}
-      </Pill>
-      {jev && stage !== 'dropped_prefilter' ? <JevPill verdict={jev} /> : null}
-    </>
-  );
-}
+import { PostFilters, filterOfDays, type FilterState } from './PostFilters';
 
 export function PostList({
   scope,

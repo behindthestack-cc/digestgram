@@ -9,6 +9,7 @@ import { Differences } from '../compare/Differences';
 import { SIDES, comparedName } from '../compare/words';
 import { PostList } from '../posts/PostList';
 import { COMPARE_GROUPS, GROUP_COUNT_KEY, type CompareGroup } from '../../shared/postPages';
+import { jevWasOff } from '../../shared/verdicts';
 import type { Comparison } from '../../shared/compare';
 
 export function ComparePage({ a, b }: { a: string; b: string }) {
@@ -47,7 +48,10 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
     setShown({ group, times: shown.times + 1 });
     list.current?.scrollIntoView({ behavior: 'smooth' });
   };
-  const incomplete = [c.first, c.second].flatMap((s, i) => (s.status === 'finished' ? [] : [{ side: SIDES[i]!, s, name: names[i]! }]));
+  const sides = [
+    { side: SIDES[0], name: names[0], selection: c.first },
+    { side: SIDES[1], name: names[1], selection: c.second },
+  ];
 
   return (
     <div className="space-y-5">
@@ -64,17 +68,17 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
         </p>
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Compare two selections</h1>
         <p className="mt-1 max-w-2xl text-[13px] text-muted">
-          Both filtered the same posts. A post is “in” a selection when that selection kept it.
+          Both filtered the same posts. This page shows which posts each kept, and what they were asked.
         </p>
       </header>
 
       <Card>
         <div className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2">
-          {([c.first, c.second] as const).map((s, i) => (
-            <div key={SIDES[i]} className="min-w-0 rounded-md border border-rule px-3 py-2">
-              <Pill>{SIDES[i]}</Pill>
-              <a className="mt-1 block text-[13.5px] font-medium break-words text-ink hover:text-accent" href={`#/selection/${s.id}`}>
-                {names[i]}
+          {sides.map(({ side, name, selection }) => (
+            <div key={side} className="min-w-0 rounded-md border border-rule px-3 py-2">
+              <Pill>{side}</Pill>
+              <a className="mt-1 block text-[13.5px] font-medium break-words text-ink hover:text-accent" href={`#/selection/${selection.id}`}>
+                {name}
               </a>
             </div>
           ))}
@@ -89,26 +93,36 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
         </div>
       </Card>
 
-      {incomplete.map(({ side, s, name }) => (
-        <Callout key={side} tone="warn" title={`The ${side} selection is ${PART_STATE_WORDS[s.status]}`}>
-          {name}:{' '}
-          {s.status === 'being_made'
-            ? 'the filtering is still running, so the numbers here can change.'
-            : 'the filtering did not get to every post.'}{' '}
-          Those it didn’t judge are without an answer, not dropped.
-        </Callout>
+      <GroupsCard groups={c.groups} names={names} onShow={show} />
+
+      {sides.map(({ side, name, selection }) => (
+        <React.Fragment key={side}>
+          {selection.status !== 'finished' ? (
+            <Callout tone="warn" title={`The ${side} selection is ${PART_STATE_WORDS[selection.status]}`}>
+              {name}:{' '}
+              {selection.status === 'being_made'
+                ? 'the filtering is still running, and the numbers are those of the moment you opened this page.'
+                : 'not every post was judged, because the filtering ended early or a request to Jev failed.'}{' '}
+              Posts it didn’t judge are without an answer, not dropped.
+            </Callout>
+          ) : null}
+          {jevWasOff(selection.snapshot) ? (
+            <Callout tone="warn" title={`Jev was off for the ${side} selection`}>
+              {name}: every post that passed the prefilter was kept without being judged, so its scores of 1.00 say nothing.
+            </Callout>
+          ) : null}
+        </React.Fragment>
       ))}
 
       <Differences fields={c.fields} names={names} />
-      <GroupsCard groups={c.groups} names={names} onShow={show} />
-      <div ref={list} className="scroll-mt-4">
+      <div ref={list} className="scroll-mt-16">
         <PostList
           key={shown.times}
           scope={{ compare: [c.first.id, c.second.id] }}
           names={names}
           initialFilter={{ group: shown.group }}
           title="Posts and both verdicts"
-          subtitle="The two numbers after “jev” are relevance and signal, each from 0 to 1. Change the group, channel or reason below."
+          subtitle="The two numbers after “jev” are relevance and signal (how much substance a post has), each from 0 to 1. Change the group, channel or reason below."
         />
       </div>
     </div>

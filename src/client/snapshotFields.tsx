@@ -21,8 +21,8 @@ export const SNAPSHOT_FIELDS: Record<string, FieldWords> = {
     help: 'A post needs at least this score (0 to 1) for how much it is on the topic.',
   },
   'thresholds.minSignal': {
-    label: 'Signal threshold (substance)',
-    help: 'A post needs at least this score (0 to 1) for having something to say.',
+    label: 'Signal threshold',
+    help: 'A post needs at least this score (0 to 1) for how much substance it has.',
   },
   'jev.model': { label: 'Model', help: 'Jev, the model that answered about each post.', format: breakableId },
   dropKinds: {

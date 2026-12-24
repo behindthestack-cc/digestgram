@@ -10,7 +10,7 @@ const base: SelectionSnapshot = selectionV2.parse({
   thresholds: { relevanceThreshold: recorded(0.55), minSignal: recorded(0.35) },
   prefilter: {
     minTextLength: recorded(40), minViews: recorded(0), dropForwards: recorded(false), dropLinkOnly: recorded(true),
-    dropAdPatterns: recorded(true), adPatterns: recorded(['buy now']), nearDuplicateThreshold: recorded(3),
+    dropAdPatterns: recorded(true), adPatterns: recorded(['buy now', 'giveaway']), nearDuplicateThreshold: recorded(3),
     languages: recorded(['en', 'ru']), linkOnlyMinLetters: recorded(10), scriptMinLetters: recorded(20), scriptMinShare: recorded(0.5),
     simhashBits: recorded(64), shingles: recorded([{ minWords: 0, size: 2 }]), languageScripts: recorded({ en: 'latin', ru: 'cyrillic' }),
   },
@@ -54,10 +54,11 @@ describe('comparing two snapshots', () => {
     );
   });
 
-  it('takes languages, scripts and dropped kinds as sets, and the order of the criteria as meant', () => {
+  it('takes languages, scripts, advert patterns and dropped kinds as sets, and the order of the criteria as meant', () => {
     const reordered = changed((s) => {
       s.prefilter.languages = recorded(['ru', 'en']);
       s.prefilter.languageScripts = recorded({ ru: 'cyrillic', en: 'latin' });
+      s.prefilter.adPatterns = recorded(['giveaway', 'buy now']);
       s.dropKinds = recorded(['off_topic', 'promotion']);
       s.criteria.filterRules = recorded(['Drop weather', 'Drop boats']);
     });
