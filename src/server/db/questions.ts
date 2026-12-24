@@ -245,7 +245,7 @@ export function findingsOf(analysisId: Id): FindingView[] {
 export function evidenceOf(analysisId: Id): Evidence[] {
   const rows = getDb()
     .prepare(
-      `SELECT f.number, f.post_id, f.quote, f.translation, f.values_json, p.channel_tg_id, p.date, p.text, p.is_forward, c.title
+      `SELECT f.number, f.post_id, f.quote, f.reader_quote, f.translation, f.values_json, p.channel_tg_id, p.date, p.text, p.is_forward, c.title
        FROM findings f
        JOIN collection_posts p ON p.id = f.post_id
        LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
@@ -259,7 +259,8 @@ export function evidenceOf(analysisId: Id): Evidence[] {
     channel: (r.title as string | null) ?? (r.channel_tg_id as string),
     date: Number(r.date),
     quote: r.quote as string,
-    translation: r.translation as string,
+    // The translation of a corrected quote is of what the reader wrote; the post's own words stand for themselves.
+    translation: r.reader_quote === null ? (r.translation as string) : '',
     values: json<Evidence['values']>(r.values_json, []),
     text: r.text as string,
     isForward: Boolean(r.is_forward),

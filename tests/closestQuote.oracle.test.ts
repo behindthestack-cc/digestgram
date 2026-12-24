@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { passageFinder } from '../src/server/readers/closest.js';
+import { findPassage } from './helpers/findPassage.js';
 
 /**
  * The corrected quotes (#117) against a plain, slow search written another way: every stretch of the
@@ -141,7 +141,7 @@ describe('corrected quotes', () => {
       let source = post(words);
       if (round % 3 === 0) source += ` ${source.slice(0, int(source.length))}`;
       const quote = quoted(source, words);
-      const found = passageFinder(source)(quote);
+      const found = findPassage(source, quote);
       const why = JSON.stringify({ source, quote, found });
       if (found) expect(found.quote, why).toBe(source.slice(found.start, found.end));
       if (found && found.readerQuote === null) continue; // the exact check, which has its own oracle
@@ -161,7 +161,7 @@ describe('corrected quotes', () => {
     for (let round = 0; round < 200; round++) {
       const source = post(SCRIPTS.Latin);
       const madeUp = Array.from({ length: 6 }, () => pick(words)).join(' ');
-      const found = passageFinder(source)(madeUp);
+      const found = findPassage(source, madeUp);
       if (found) expect(found.quote).toBe(source.slice(found.start, found.end));
       if (found && found.readerQuote !== null) expect(slow(source, madeUp)).not.toBeNull();
     }

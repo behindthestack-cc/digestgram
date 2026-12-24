@@ -11,10 +11,13 @@
 // - There is only one such place: two passages that reach 90 % and don't overlap make none of them it.
 //   Of passages that overlap, the one with the largest share that is the same counts, then the shorter
 //   one (so that punctuation the reader didn't write stays out), then the earlier one.
-// - Its numbers are the quote's: the same numbers in the same order, a digit of any script being the
-//   digit it is. It is asked of the closest passage only, so that no narrower one gets round a number.
+// - Its numbers are the quote's: the same numbers in the same order, with their minus, a digit of any
+//   script being the digit it is. It is asked of the closest passage only, so that no narrower one gets
+//   round a number.
+//
+// The search yields now and then: a long quote of a repetitive post can take a second (see turns.ts).
 
-import { compared, formOf, peeled, quoteFinder, type Compared, type FoundQuote } from './quote.js';
+import { compared, formOf, isMark, quoteFinder, type Compared, type FoundQuote } from './quote.js';
 
 export interface Passage extends FoundQuote {
   /** What the reader wrote, when the passage isn't word for word what it said; otherwise null. */
@@ -24,10 +27,14 @@ export interface Passage extends FoundQuote {
 const MIN_CHARACTERS = 20;
 /** A quote is a sentence or a few. Beyond this the search would cost more than it can be worth. */
 const MAX_CHARACTERS = 2000;
+/** With more places to look at than this, the whole post is compared instead. */
+const MAX_PLACES = 1000;
 
+const SPACE = 32;
 const words = new Intl.Segmenter(undefined, { granularity: 'word' });
 const DIGIT = /\p{Nd}/u;
-const NUMBER = /\p{Nd}+/gu;
+/** Digits, and signs like ½ and ². A minus belongs to the number unless it joins it to something, as in 10-12. */
+const NUMBER = /(?:(?<![\p{L}\p{M}\p{N}])[-−–])?\p{N}+/gu;
 
 /** Digits of one script are ten code points in a row from its zero, and scripts can follow each other. */
 function digitValue(digit: string): number {
@@ -37,16 +44,48 @@ function digitValue(digit: string): number {
   return (point - zero) % 10;
 }
 
-const numbersOf = (form: string): string => (form.match(NUMBER) ?? []).map((n) => [...n].map(digitValue).join('')).join(' ');
+const numbersOf = (form: string): string =>
+  (form.match(NUMBER) ?? []).map((n) => [...n.replace(/^[−–]/, '-')].map((c) => (DIGIT.test(c) ? digitValue(c) : c)).join('')).join(' ');
+
+const pointsOf = (form: string): Int32Array => Int32Array.from([...form], (c) => c.codePointAt(0)!);
+
+/** Marks at both ends are the reader's, around the quote. One at one end may be the post's. */
+function withoutMarksAround(form: string): string {
+  let from = 0;
+  let to = form.length;
+  while (to - from > 1 && isMark(form[from]) && isMark(form[to - 1])) {
+    from++;
+    to--;
+    while (from < to && form[from] === ' ') from++;
+    while (from < to && form[to - 1] === ' ') to--;
+  }
+  return form.slice(from, to);
+}
+
+interface Candidate {
+  from: number;
+  to: number;
+  differences: number;
+  /** The length of the longer one, the quote or this passage. */
+  longer: number;
+}
+
+/** Whether `a` counts before `b`: the larger share that is the same, then the shorter, then the earlier one. */
+function isBetter(a: Candidate, b: Candidate): boolean {
+  const share = a.differences * b.longer - b.differences * a.longer;
+  return (share || a.to - a.from - (b.to - b.from) || a.from - b.from) < 0;
+}
 
 /** The search for the closest passage of one text. */
-function closestFinder(text: string, { form, beginsAt, endsAt }: Compared): (quote: string) => FoundQuote | null {
-  const points = [...form];
+function closestFinder(text: string, { form, beginsAt, endsAt }: Compared): (quote: string) => Generator<void, FoundQuote | null> {
+  const points = pointsOf(form);
   // Where each code point begins in `form`, and the other way round.
-  const offsets = [0];
-  for (const point of points) offsets.push(offsets.at(-1)! + point.length);
+  const offsets = new Int32Array(points.length + 1);
   const indexAt = new Int32Array(form.length + 1);
-  offsets.forEach((offset, i) => (indexAt[offset] = i));
+  points.forEach((point, i) => {
+    offsets[i + 1] = offsets[i]! + (point > 0xffff ? 2 : 1);
+    indexAt[offsets[i + 1]!] = i + 1;
+  });
 
   const inWord = new Set<number>();
   for (const { segment, index, isWordLike } of words.segment(text)) {
@@ -55,54 +94,50 @@ function closestFinder(text: string, { form, beginsAt, endsAt }: Compared): (quo
   /** Where a passage that begins before the code point `i` begins in the original, if it may. */
   const startOf = (i: number) => {
     const at = beginsAt.get(offsets[i]!);
-    return at === undefined || inWord.has(at) || points[i] === ' ' ? undefined : at;
+    return at === undefined || inWord.has(at) || points[i] === SPACE ? undefined : at;
   };
   const endOf = (j: number) => {
     const at = endsAt.get(offsets[j]!);
-    return at === undefined || inWord.has(at) || points[j - 1] === ' ' ? undefined : at;
+    return at === undefined || inWord.has(at) || points[j - 1] === SPACE ? undefined : at;
   };
 
-  return (quote) => {
-    let wanted = formOf(quote);
-    // Marks at both ends are the reader's, around the quote. One at one end may be the post's.
-    while (/^["'].*["']$/.test(wanted)) wanted = peeled(wanted);
-    const pattern = [...wanted];
+  /**
+   * The stretches of the post that hold every passage with at most `most` differences: one of
+   * `most + 1` pieces of the quote is in such a passage as it is.
+   */
+  function* stretchesFor(pattern: Int32Array, most: number): Generator<void, [from: number, to: number][]> {
     const m = pattern.length;
-    if (m < MIN_CHARACTERS || m > MAX_CHARACTERS) return null;
-    // 10 d <= max(m, n) and n <= m + d, so no passage that counts has more than m / 9 differences.
-    const most = Math.floor(m / 9);
-    if (points.length < m - most) return null;
-
-    // With at most `most` differences, one of `most + 1` pieces of the quote is in the passage as it
-    // is. Only the surroundings of those places are compared.
-    const windows: [from: number, to: number][] = [];
+    const starts: number[] = [];
     for (let piece = 0; piece <= most; piece++) {
+      yield;
       const from = Math.floor((piece * m) / (most + 1));
-      const part = pattern.slice(from, Math.floor(((piece + 1) * m) / (most + 1))).join('');
+      const part = String.fromCodePoint(...pattern.subarray(from, Math.floor(((piece + 1) * m) / (most + 1))));
       for (let at = form.indexOf(part); at >= 0; at = form.indexOf(part, at + 1)) {
-        const start = indexAt[at]! - from - most;
-        windows.push([Math.max(0, start), Math.min(points.length, start + m + 2 * most)]);
+        starts.push(Math.max(0, indexAt[at]! - from - most));
+        if (starts.length > MAX_PLACES) return [[0, points.length]];
       }
     }
-    windows.sort((a, b) => a[0] - b[0]);
-    const merged: [number, number][] = [];
-    for (const [from, to] of windows) {
-      const last = merged.at(-1);
+    const stretches: [number, number][] = [];
+    for (const from of starts.sort((a, b) => a - b)) {
+      const to = Math.min(points.length, from + m + 2 * most);
+      const last = stretches.at(-1);
       if (last && from <= last[1]) last[1] = Math.max(last[1], to);
-      else merged.push([from, to]);
+      else stretches.push([from, to]);
     }
+    return stretches;
+  }
 
-    let best: { from: number; to: number; differences: number; length: number; longer: number } | null = null;
-    let firstEnd = Infinity;
-    let lastStart = -1;
+  /** Where a passage with at most `most` differences may end, wherever it begins, and the fewest it can have. */
+  function* endsFor(pattern: Int32Array, most: number): Generator<void, { at: number; fewest: number }[]> {
+    const m = pattern.length;
     const column = new Int32Array(m + 1);
-    for (const [from, to] of merged) {
-      // Where some passage that ends there is close enough, whatever its start. No row below `deepest`
-      // can get under `most` in the next column, so none of them is computed.
+    const ends: { at: number; fewest: number }[] = [];
+    for (const [from, to] of yield* stretchesFor(pattern, most)) {
       for (let i = 0; i <= m; i++) column[i] = i;
+      // No row below `deepest` can get under `most` in the next column, so none of them is computed.
       let deepest = Math.min(most, m);
-      const ends: number[] = [];
       for (let j = from; j < to; j++) {
+        if (j % 256 === 0) yield;
         let before = 0;
         const reach = Math.min(deepest + 1, m);
         for (let i = 1; i <= reach; i++) {
@@ -112,40 +147,89 @@ function closestFinder(text: string, { form, beginsAt, endsAt }: Compared): (quo
         }
         deepest = reach;
         while (column[deepest]! > most) deepest--;
-        if (deepest === m && endOf(j + 1) !== undefined) ends.push(j + 1);
-      }
-      // From each such end backwards: the distance to every start. Where the lengths differ by more
-      // than `most`, the distance does too, so only that band of the table is computed.
-      for (const end of ends) {
-        for (let i = 0; i <= m; i++) column[i] = i;
-        for (let start = end - 1; start >= Math.max(0, end - m - most); start--) {
-          const length = end - start;
-          const low = Math.max(1, length - most);
-          let before = column[low - 1]!;
-          column[low - 1] = low === 1 ? length : most + 1;
-          for (let i = low; i <= Math.min(m, length + most); i++) {
-            const above = column[i]!;
-            column[i] = Math.min(before + (pattern[m - i] === points[start] ? 0 : 1), above + 1, column[i - 1]! + 1);
-            before = above;
-          }
-          if (length < m - most) continue;
-          const differences = column[m]!;
-          const longer = Math.max(m, length);
-          if (10 * differences > longer || startOf(start) === undefined) continue;
-          firstEnd = Math.min(firstEnd, end);
-          lastStart = Math.max(lastStart, start);
-          // Two that don't overlap: nobody knows which was meant.
-          if (lastStart >= firstEnd) return null;
-          const share = best ? differences * best.longer - best.differences * longer : -1;
-          if (share < 0 || (share === 0 && (length < best!.length || (length === best!.length && start < best!.from)))) {
-            best = { from: start, to: end, differences, length, longer };
-          }
-        }
+        if (deepest === m && endOf(j + 1) !== undefined) ends.push({ at: j + 1, fewest: column[m]! });
       }
     }
-    if (!best || numbersOf(points.slice(best.from, best.to).join('')) !== numbersOf(wanted)) return null;
-    const start = startOf(best.from)!;
-    const end = endOf(best.to)!;
+    return ends;
+  }
+
+  /** The passages that count and end at `end`, of those with at most `limit` differences. */
+  function passagesTo(end: number, pattern: Int32Array, limit: number): Candidate[] {
+    const m = pattern.length;
+    const passages: Candidate[] = [];
+    const column = new Int32Array(m + 1);
+    for (let i = 0; i <= m; i++) column[i] = i;
+    // Backwards, start by start. Where the lengths differ by more than `limit`, the distance does
+    // too, so only that band of the table is computed.
+    for (let start = end - 1; start >= Math.max(0, end - m - limit); start--) {
+      const length = end - start;
+      const low = Math.max(1, length - limit);
+      let before = column[low - 1]!;
+      column[low - 1] = low === 1 ? length : limit + 1;
+      for (let i = low; i <= Math.min(m, length + limit); i++) {
+        const above = column[i]!;
+        column[i] = Math.min(before + (pattern[m - i] === points[start] ? 0 : 1), above + 1, column[i - 1]! + 1);
+        before = above;
+      }
+      if (length < m - limit) continue;
+      const differences = column[m]!;
+      const longer = Math.max(m, length);
+      if (differences <= limit && 10 * differences <= longer && startOf(start) !== undefined) {
+        passages.push({ from: start, to: end, differences, longer });
+      }
+    }
+    return passages;
+  }
+
+  /** The passage that counts, or null if there is none or a second place. */
+  function* closest(pattern: Int32Array): Generator<void, Candidate | null> {
+    const m = pattern.length;
+    // 10 d <= max(m, n) and n <= m + d, so no passage that counts has more than m / 9 differences.
+    const most = Math.floor(m / 9);
+    if (points.length < m - most) return null;
+    const ends = yield* endsFor(pattern, most);
+
+    let best: Candidate | undefined;
+    const take = (passages: Candidate[]) => {
+      for (const p of passages) if (!best || isBetter(p, best)) best = p;
+    };
+    let next = 0;
+    for (; !best && next < ends.length; next++) {
+      yield;
+      take(passagesTo(ends[next]!.at, pattern, most));
+    }
+    if (!best) return null;
+
+    // Two that don't overlap: nobody knows which was meant. Only an end this far on can belong to a second one.
+    const firstEnd = best.to;
+    const others = ends.slice(next);
+    const isFar = (at: number) => at - firstEnd >= m - most;
+    for (const { at } of others) {
+      if (!isFar(at)) continue;
+      yield;
+      const passages = passagesTo(at, pattern, most);
+      if (passages.some((p) => p.from >= firstEnd)) return null;
+      take(passages);
+    }
+    // The others only matter if they are as good as the best so far. A passage with d differences is
+    // at most m + d long, so none with more than `limit` differences is.
+    for (const { at, fewest } of others.filter((e) => !isFar(e.at)).sort((a, b) => a.fewest - b.fewest)) {
+      yield;
+      const limit = Math.min(most, Math.floor((best.differences * m) / (best.longer - best.differences)));
+      if (fewest > limit) break;
+      take(passagesTo(at, pattern, limit));
+    }
+    return best;
+  }
+
+  return function* (quote) {
+    const wanted = withoutMarksAround(formOf(quote));
+    const pattern = pointsOf(wanted);
+    if (pattern.length < MIN_CHARACTERS || pattern.length > MAX_CHARACTERS) return null;
+    const found = yield* closest(pattern);
+    if (!found || numbersOf(form.slice(offsets[found.from], offsets[found.to])) !== numbersOf(wanted)) return null;
+    const start = startOf(found.from)!;
+    const end = endOf(found.to)!;
     return { quote: text.slice(start, end), start, end };
   };
 }
@@ -154,15 +238,15 @@ function closestFinder(text: string, { form, beginsAt, endsAt }: Compared): (quo
  * A search for quotes in one text: the quote as it stands there, or else the closest passage, or null.
  * The text is prepared once, and for the closest passage only when a quote isn't found as it is.
  */
-export function passageFinder(text: string): (quote: string) => Passage | null {
+export function passageFinder(text: string): (quote: string) => Generator<void, Passage | null> {
   const prepared = compared(text);
   const exact = quoteFinder(text, prepared);
-  let closest: ((quote: string) => FoundQuote | null) | undefined;
-  return (quote) => {
+  let closest: ReturnType<typeof closestFinder> | undefined;
+  return function* (quote) {
     const found = exact(quote);
     if (found) return { ...found, readerQuote: null };
     closest ??= closestFinder(text, prepared);
-    const near = closest(quote);
+    const near = yield* closest(quote);
     return near && { ...near, readerQuote: quote };
   };
 }

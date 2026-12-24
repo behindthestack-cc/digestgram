@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { passageFinder } from '../src/server/readers/closest.js';
+import { findPassage as find } from './helpers/findPassage.js';
 
 /**
  * A quote with a slip of the reader's pen (#117): the closest passage of the post is taken when at
@@ -7,8 +7,6 @@ import { passageFinder } from '../src/server/readers/closest.js';
  * only one such place and the numbers are the same. The generated cases are compared with a plain,
  * slow search written another way.
  */
-
-const find = (text: string, quote: string) => passageFinder(text)(quote);
 
 describe('a quote that is nearly right', () => {
   it.each([
@@ -66,6 +64,9 @@ describe('a quote that is nearly right', () => {
     ['Persian', 'شورای شهر ۲۵۰ میلیون به بندرگاه پرداخت', 'شورای شهر ۳۵۰ میلیون به بندرگاه پرداخت'],
     ['Arabic', 'دفع مجلس المدينة ٢٥٠ مليونا إلى الميناء', 'دفع مجلس المدينة ٣٥٠ مليونا إلى الميناء'],
     ['a number that lost its point', 'the tide rose by 1.5 metres last night', 'the tide rose by 15 metres last night'],
+    ['a number that lost its minus', 'the water in the harbour fell to -5 degrees', 'the water in the harbour fell to 5 degrees'],
+    ['a fraction', 'the council takes ½ of the harbour fees', 'the council takes ¼ of the harbour fees'],
+    ['an exponent', 'the new harbour takes 30 km² of the coast', 'the new harbour takes 30 km³ of the coast'],
     ['a number that is left out', 'we saw 40 boats leave the harbour this morning', 'we saw boats leave the harbour this morning'],
     ['a number that is added', 'we saw the boats leave the harbour this morning', 'we saw the 40 boats leave the harbour this morning'],
   ])('keeps a quote that differs in a number unverified: %s', (_name, passage, quote) => {
@@ -77,10 +78,23 @@ describe('a quote that is nearly right', () => {
     expect(find(passage, 'شورای شهر 250 میلیون به بندرگاه پرداخت کرد و رفت')?.quote).toBe(passage);
   });
 
+  it('takes a number after a hyphen or a dash that is no minus', () => {
+    const passage = 'on 10-12 May the COVID-19 ward – 40 beds – was closed';
+    expect(find(passage, 'on 10–12 May the COVID 19 ward - 40 beds - was closd')?.quote).toBe(passage);
+  });
+
   it('ends at a whole word', () => {
     const post = 'They say the lighthouse keeper left yesterday evening.';
     // Cutting "evening" would match better; the whole word is taken.
     expect(find(post, 'the lighthouse keper left yesterday eveni')?.quote).toBe('the lighthouse keeper left yesterday evening');
+  });
+
+  it('takes a long quote with many slips, and none of a post that repeats one word', () => {
+    const passage = Array.from({ length: 245 }, (_, i) => `word${'abcdefghij'[i % 10]}${'klmnopqrst'[Math.floor(i / 10) % 10]}${'uvwxyz'[Math.floor(i / 100)]}`).join(' ');
+    const quote = passage.replace(/worda/g, 'wrda');
+    expect(quote.length).toBeGreaterThan(1900);
+    expect(find(`Before. ${passage}. After.`, quote)?.quote).toBe(passage);
+    expect(find('tide '.repeat(800), `${'tide '.repeat(390)}tda`)).toBeNull();
   });
 
   it('leaves out punctuation that the reader didn’t write', () => {
