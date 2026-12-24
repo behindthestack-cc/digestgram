@@ -47,8 +47,11 @@ function textOf(value: unknown): string {
   throw new BadForm('a value is neither a text nor a number');
 }
 
+/** How a reader that was told “unclear” for lists writes that it has nothing for a free text. */
+const NOTHING = new RegExp(`^${UNCLEAR}\\s*\\.?$`, 'i');
+
 function fieldOf(column: Column, said: string): FieldValue {
-  if (column.type === 'text') return { value: said };
+  if (column.type === 'text') return { value: NOTHING.test(said) ? '' : said };
   if (said === '') return { value: UNCLEAR };
   const found = column.values.find((v) => fold(v) === fold(said));
   return found !== undefined ? { value: found } : { value: UNCLEAR, said };
