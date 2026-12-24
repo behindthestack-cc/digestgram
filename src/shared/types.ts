@@ -2,6 +2,7 @@
 
 import type { CommentCount, Reactions } from './postCounts.js';
 import type { ThresholdOrigin } from './selectionThresholds.js';
+import type { RunThen } from './thenRun.js';
 import type { WalkTopic } from './walkTopic.js';
 
 export type Id = string;
@@ -270,6 +271,8 @@ export interface ProjectSettings {
   language: string;
   /** How hard the reasoning models think for this project (defaults to llm.reasoningEffort). */
   reasoningEffort?: ReasoningEffort;
+  /** What “Run now” runs on the selection, as last chosen: `nothing`, `digest` or a prompt's id. Absent is the digest. */
+  thenRun?: string;
 }
 
 // ---------------------------------------------------------------- runs
@@ -348,6 +351,10 @@ export interface RunStats {
   reading?: { posts: number; postsRead: number; parts: number; partsFailed: number; findings: number; note?: string };
   /** A job that only writes a question's answer again: it reads no post. */
   writingOnly?: boolean;
+  /** What “Run now” runs on the selection; absent for the digest (#114). */
+  thenRun?: RunThen;
+  /** The prompt that a question's run was asked from (#114). */
+  promptId?: string;
   /** Only for a walk with a walk topic of its own; see the type. */
   walkTopic?: WalkTopicStats;
 }

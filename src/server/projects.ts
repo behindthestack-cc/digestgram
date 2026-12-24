@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { QUESTION_TARGETS } from '../shared/types.js';
 import type { Id, Project, ProjectBrief, ProjectSettings, ProjectSummary } from '../shared/types.js';
+import { NOTHING, UNSET_CHOICE } from '../shared/thenRun.js';
 import { walkTopicToSave, type WalkTopic } from '../shared/walkTopic.js';
 import { getDb, json, newId, nowIso, type Row } from './sqlite.js';
 
@@ -60,6 +61,7 @@ const createSchema = z.object({
     maxSimilarPerChannel: z.number().int().min(1).max(50),
     language: z.string().default('auto'),
     reasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
+    thenRun: z.string().min(1).max(80).optional(),
   }),
   walkTopic: walkTopicSchema.optional(),
 });
@@ -127,7 +129,9 @@ export type CreateProjectResult = { ok: true; project: Project } | { ok: false; 
 export function createProjectFrom(body: unknown): CreateProjectResult {
   const parsed = createSchema.safeParse(body);
   if (!parsed.success) return { ok: false, error: invalidMessage(parsed.error) };
-  return { ok: true, project: createProject(parsed.data) };
+  // A new project runs nothing on its selection until the user says so.
+  const settings = { ...parsed.data.settings, thenRun: parsed.data.settings.thenRun ?? NOTHING };
+  return { ok: true, project: createProject({ ...parsed.data, settings }) };
 }
 
 export function getProject(id: Id): Project | null {
@@ -175,6 +179,12 @@ export type PatchProjectResult =
   | { ok: true; project: Project }
   | { ok: false; error: string }
   | { ok: false; notFound: true };
+
+/** Keeps the choice “then run” that a run was started with. */
+export function rememberThenRun(project: Project, choice: string): void {
+  if ((project.settings.thenRun ?? UNSET_CHOICE) === choice) return;
+  updateProject(project, { settings: { ...project.settings, thenRun: choice } });
+}
 
 /** Existence first, then validates `body` against the patch schema; each field present replaces the stored value whole (ADR 0001). */
 export function patchProject(id: Id, body: unknown): PatchProjectResult {

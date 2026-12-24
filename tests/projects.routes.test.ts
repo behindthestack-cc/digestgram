@@ -79,7 +79,7 @@ describe('project routes', () => {
       const res = await post(valid());
       expect(res.statusCode).toBe(201);
       expect(normalise(res.json())).toEqual({
-        project: { id: '<id>', name: 'Rates watch', brief: BRIEF, seeds: [SEED], settings: SETTINGS, createdAt: '<ts>', updatedAt: '<ts>' },
+        project: { id: '<id>', name: 'Rates watch', brief: BRIEF, seeds: [SEED], settings: { ...SETTINGS, thenRun: 'nothing' }, createdAt: '<ts>', updatedAt: '<ts>' },
       });
     });
 
@@ -103,7 +103,7 @@ describe('project routes', () => {
           name: 'Defaults',
           brief: { description: '', answers: [], keywords: [], topicStatement: '', exclusions: [] },
           seeds: [{ tgId: '9', username: null, title: 'Nine', participants: null }],
-          settings: { depth: 1, lookbackHours: 72, postsPerChannel: 100, maxChannelsTotal: 60, maxSimilarPerChannel: 12, language: 'auto' },
+          settings: { depth: 1, lookbackHours: 72, postsPerChannel: 100, maxChannelsTotal: 60, maxSimilarPerChannel: 12, language: 'auto', thenRun: 'nothing' },
           createdAt: '<ts>',
           updatedAt: '<ts>',
         },
@@ -116,7 +116,7 @@ describe('project routes', () => {
       for (const settings of [low, high]) {
         const res = await post({ ...valid(), settings });
         expect(res.statusCode).toBe(201);
-        expect(res.json().project.settings).toEqual({ ...settings, language: 'auto' });
+        expect(res.json().project.settings).toEqual({ ...settings, language: 'auto', thenRun: 'nothing' });
       }
     });
 
@@ -301,14 +301,14 @@ describe('project routes', () => {
         reasoningEffort: 'low',
       };
       const created = await create({ name: 'Wizard project', brief: BRIEF, seeds: [SEED], settings: wizardSettings });
-      const wizardJson = '{"depth":1,"lookbackHours":72,"postsPerChannel":100,"maxChannelsTotal":60,"maxSimilarPerChannel":12,"language":"auto","reasoningEffort":"low"}';
+      const wizardJson = '{"depth":1,"lookbackHours":72,"postsPerChannel":100,"maxChannelsTotal":60,"maxSimilarPerChannel":12,"language":"auto","reasoningEffort":"low","thenRun":"nothing"}';
       expect(storedSettingsJson(created.id)).toBe(wizardJson);
 
       // What Project.tsx patchSettings sends: { settings: { ...project.settings, ...patch } },
       // here with depth changed to 2.
       const res = await patch(created.id, { settings: { ...(created.settings as object), depth: 2 } });
       expect(res.statusCode).toBe(200);
-      const expectedSettings = { ...wizardSettings, depth: 2 };
+      const expectedSettings = { ...wizardSettings, thenRun: 'nothing', depth: 2 };
       expect(res.payload).toBe(
         JSON.stringify({
           project: {
@@ -327,7 +327,7 @@ describe('project routes', () => {
       });
       expect(res.json().project.createdAt).toBe(created.createdAt);
       expect(storedSettingsJson(created.id)).toBe(
-        '{"depth":2,"lookbackHours":72,"postsPerChannel":100,"maxChannelsTotal":60,"maxSimilarPerChannel":12,"language":"auto","reasoningEffort":"low"}',
+        '{"depth":2,"lookbackHours":72,"postsPerChannel":100,"maxChannelsTotal":60,"maxSimilarPerChannel":12,"language":"auto","reasoningEffort":"low","thenRun":"nothing"}',
       );
     });
   });
