@@ -33,7 +33,7 @@ export function DigestInstructions({
   const own = view.own !== null;
   const [text, setText] = useState(view.own ?? view.original);
   return (
-    <Card>
+    <Card className="lg:col-span-2">
       <CardHeader title="Digest instructions" subtitle={own ? 'This project’s own. For its next digest.' : 'The app’s. Change them for this project’s digests.'} />
       <div className="space-y-3 p-5">
         <Textarea
@@ -57,7 +57,7 @@ export function DigestInstructions({
         {own ? (
           <details>
             <summary className="cursor-pointer text-[13px] font-medium text-accent">Difference from the original</summary>
-            <div className="mt-2 grid gap-2">
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {(['original', 'own'] as const).map((side) => (
                 <div key={side} className="rounded-md border border-rule p-2.5">
                   <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">{side === 'original' ? 'Original' : 'Yours'}</p>

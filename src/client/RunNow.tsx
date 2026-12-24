@@ -83,7 +83,6 @@ export function RunNow({
             {prompts ? null : stored !== NOTHING && stored !== DIGEST ? <option value={stored}>…</option> : null}
           </Select>
         </label>
-        {choice === DIGEST && digest ? <LengthSelect value={length} onChange={setPickedLength} className="!w-60 max-w-full" /> : null}
         <Button
           variant="primary"
           onClick={() =>
@@ -96,10 +95,16 @@ export function RunNow({
           {running ? 'Run in progress' : 'Run now'}
         </Button>
       </div>
+      {/* A row of its own, so that the row above stays narrow enough to stand beside the project's name. */}
+      {choice === DIGEST && digest ? <LengthSelect value={length} onChange={setPickedLength} className="!w-64 max-w-full" /> : null}
       {gone && picked === null ? (
         <p className="text-[12.5px] text-warn xl:text-right">The prompt chosen last time was deleted. Choose what to run.</p>
       ) : null}
-      {choice === DIGEST ? <LengthWarning choice={digest?.choices.find((c) => c.length === length)} /> : null}
+      {choice === DIGEST ? (
+        <div className="max-w-md">
+          <LengthWarning choice={digest?.choices.find((c) => c.length === length)} />
+        </div>
+      ) : null}
       <FollowNote runs={runs} choice={choice} length={length} digest={digest} />
     </div>
   );

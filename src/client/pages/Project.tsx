@@ -223,7 +223,7 @@ export function ProjectPage({ id }: { id: string }) {
         }
         settings={
         <>
-        <Card>
+        <Card className={digest ? 'lg:row-span-2' : undefined}>
           <CardHeader title="Walk settings" subtitle={saving ? 'Saving…' : 'Applies to the next run.'} />
           <div className="space-y-4 p-5">
             <Field label="Depth" info={SETTINGS_INFO.depth}>

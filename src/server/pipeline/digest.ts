@@ -44,7 +44,7 @@ export const READER_TEMPERATURE = 0.1;
  * the writer and the proofreader, and the rules that rank and choose the posts. The snapshot keeps it.
  * Raise it when one of them changes; tests/digestWording.test.ts notices.
  */
-export const DIGEST_WORDING = 3;
+export const DIGEST_WORDING = 4;
 
 /** A criterion of a selection; absent when nobody knows it, and the project's is taken. */
 export interface Criteria {
