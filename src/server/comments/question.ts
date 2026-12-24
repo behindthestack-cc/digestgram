@@ -9,7 +9,7 @@ import type { CommentQuestion, StoredAnswer } from '../../shared/comments.js';
  * The number of the wording: what a request says apart from the texts. Raise it with every change of
  * that wording (tests/commentsQuestion.test.ts notices one). It is stored with each answer.
  */
-export const COMMENTS_WORDING = 2;
+export const COMMENTS_WORDING = 3;
 
 export const COMMENTS_PER_REQUEST = 30;
 
@@ -24,11 +24,11 @@ const MISSING = 'a comment that isn’t there';
 type Answered = string | 'missing' | null;
 
 /**
- * "Exactly right" agrees with the comment it answers and not with the post, so the question says what
- * that means for the post. Only a comment that answers another is told so.
+ * What a short agreement means for the post: "+" under the post supports it, "exactly right" under
+ * another comment agrees with that one. Each comment is told only the case that is its own.
  */
 function answeredWords(id: string, answered: Answered): string {
-  if (answered === null) return '';
+  if (answered === null) return ' A bare “+”, “agree” or thumbs up supports the post, a thumbs down opposes it.';
   if (answered === 'missing') return ` Comment ${id} answers another comment that is missing here: if it only agrees or disagrees with that one, its side is not shown.`;
   return (
     ` Comment ${id} answers comment ${answered}, so read the two together: to agree with a comment that opposes the post is to oppose the post, ` +
@@ -39,12 +39,17 @@ function answeredWords(id: string, answered: Answered): string {
 const stanceQuestion = (id: string, answered: Answered) => ({
   type: 'choice',
   instructions:
-    `Which side does comment ${id} in \`comments\` take on \`post\`: on the view that the post expresses or, if it only reports something, on what it reports? ` +
+    `Does comment ${id} in \`comments\` support or oppose \`post\`: does it agree or disagree with what the post says? Judge its stance on the post and not on ` +
+    'the people in the post. If the post criticises a person or a side, a comment that defends them opposes the post, and a comment that criticises them too ' +
+    'supports it. If the post praises a person or a side, a comment that praises them too supports the post, and a comment that criticises them opposes it. ' +
+    'If the post only reports something, a comment that approves of what is reported supports it, and one that disapproves opposes it. ' +
     'Go by what the comment means and not by its tone: irony means what it implies, and a rude comment can support the post.' +
     answeredWords(id, answered),
   criteria: {
-    support: 'It agrees with the post, or approves of or defends what the post stands for.',
-    oppose: 'It disagrees with the post, rejects or mocks what the post stands for, or does nothing but insult its author.',
+    support: 'It agrees with what the post says, also by criticising whom the post criticises or by praising whom the post praises.',
+    oppose:
+      'It disagrees with what the post says or mocks it, also by defending whom the post criticises or by criticising whom the post praises, ' +
+      'or it does nothing but insult the post’s author.',
     mixed: 'It supports one part of the post and opposes another.',
     unrelated: 'It takes no side on the post: it is about something else, really asks something, only adds information or sympathy, or doesn’t show its side.',
   },
