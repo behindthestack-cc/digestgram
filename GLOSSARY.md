@@ -164,6 +164,10 @@ _Avoid_: agent
 The strong model that merges the readers' findings and writes the analysis's answer from them.
 _Avoid_: orchestrator (it does not split the work or start readers), writer (that one writes a digest)
 
+**Group**:
+Findings that say the same, put together by the reconciler and checked by a request of their own before they are counted. It shows only the values all its findings share. An unconfirmed group falls apart into single findings.
+_Avoid_: cluster, topic (that is the brief's)
+
 **Scope check**:
 The measurement before an analysis of how much its question misses: a search and a sample of the posts the selection left out. It suggests a wider selection or a new walk and never changes anything itself.
 _Avoid_: validation, brief check (that one reads the brief, not the posts)

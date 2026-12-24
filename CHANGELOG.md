@@ -27,6 +27,7 @@ Spec: [#67](https://github.com/behindthestack-cc/digestgram/issues/67), ask any 
 
 - A digest comes in **three lengths**, short (about 300 words), medium (about 900, the default) and long (about 2,500), and each project can change the writer's **instructions**. A long one costs and takes more.
 - **Ask a question of a selection:** columns you describe or that are suggested from your question, a table of findings tied to their posts, and a written answer above it. The cost is shown first.
+- Findings that say the same are grouped, and every group is checked before it is counted. A grouping that fails no longer ends the answer; it says so.
 - A **trial** on 20 random posts, to judge a question before paying for all of them.
 - Each finding's quote is checked against its post: verified, wording corrected or unverified. You can **exclude** a finding, take that back, and have the answer written again.
 - Every post the selection kept is read, in parts. Parts that failed are listed with the reason and can be read again.

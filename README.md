@@ -173,6 +173,12 @@ and marks it:
 - **unverified**: the quote isn't in the post, or the post says nearly the same in words that could mean something else, or the reader named a post it wasn't given. It isn't counted and doesn't reach the answer.
 - **excluded**: you took it out, with a reason if you like. You can take it back. An answer already written stays as it was and says so; **Write the answer again** brings it up to date.
 
+**Counts and groups.** A model puts the findings that say the same together, and a request of its own
+then checks every group before anything is counted. A group it doesn't confirm stands apart, so a number of
+channels can be too low, but it doesn't come from a group nobody checked. Under a group stand only the values
+all its findings share. Where a grouping request gets no usable reply, the answer is still written and says
+that the same statement may stand twice. A reading in which no request ever gets a usable reply stops early.
+
 "**Every post was read**" means that every post the selection kept went to a reader, in parts. It doesn't
 mean that a model noticed everything in it. Parts that failed are listed with the reason and can be read
 again, and a question with unread parts doesn't count as finished.
