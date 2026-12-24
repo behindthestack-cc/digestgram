@@ -149,7 +149,7 @@ describe('chat', () => {
     mockFetch([{ body: emptyAndPaid }, { status: 400, body: { error: { message: 'refused' } } }]);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const err = await chat({ model: 'm', user: 'hi' }).catch((e: unknown) => e);
-    expect(err).toMatchObject({ message: 'OpenRouter 400: refused', status: 400, usage: { inputTokens: 100, outputTokens: 8000, costUsd: 0.08 } });
+    expect(err).toMatchObject({ message: expect.stringContaining('refused the request, status 400'), status: 400, usage: { inputTokens: 100, outputTokens: 8000, costUsd: 0.08 } });
   });
 
   it('carries no usage on the error when nothing was answered', async () => {

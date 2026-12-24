@@ -26,7 +26,7 @@
     }
   ],
   "outcome": {
-    "threw": "OpenRouter 400: bad request from oracle"
+    "threw": "OpenRouter refused the request, status 400: check the model’s name in config.yaml, and if it is right, choose fewer posts or a model that reads more text"
   },
   "console": []
 }

@@ -83,7 +83,7 @@
       "searchCount": 0,
       "costUsd": 0.004,
       "warnings": [
-        "The planner model did not return usable JSON (Model reply contains malformed JSON: Unexpected token ',', \"{\"broken\": [1, 2,, }\" is not valid JSON); keywords come from the description."
+        "The planner model did not return usable JSON (Model reply contains malformed JSON); keywords come from the description."
       ],
       "model": "oracle/model-a"
     }
@@ -99,7 +99,7 @@
     },
     {
       "level": "warn",
-      "line": "[planner] lookup fell back: Model reply contains malformed JSON: Unexpected token ',', \"{\"broken\": [1, 2,, }\" is not valid JSON"
+      "line": "[planner] lookup fell back: Model reply contains malformed JSON"
     }
   ]
 }

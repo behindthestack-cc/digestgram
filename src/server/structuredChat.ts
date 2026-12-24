@@ -18,7 +18,8 @@ import { moreRoom, tooLong, type CutOff } from './outputLimit.js';
 import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 
 export type ParseFailure =
-  | { ok: false; kind: 'unparseable'; message: string }
+  // `detail`: the message with what only the model is told (see MalformedReply in llm.ts).
+  | { ok: false; kind: 'unparseable'; message: string; detail?: string }
   | { ok: false; kind: 'schema'; issues: z.ZodError['issues'] };
 
 export type ParseResult<T> = { ok: true; data: T } | ParseFailure;
@@ -34,7 +35,8 @@ export function parseJsonReply<S extends z.ZodType>(
     value = extractJson(text);
     if (normalize) value = normalize(value);
   } catch (err) {
-    return { ok: false, kind: 'unparseable', message: (err as Error).message };
+    const { message, detail } = err as Error & { detail?: string };
+    return { ok: false, kind: 'unparseable', message, ...(detail ? { detail } : {}) };
   }
   const parsed = schema.safeParse(value);
   if (!parsed.success) return { ok: false, kind: 'schema', issues: parsed.error.issues };
@@ -60,7 +62,7 @@ export const repairFor = (user: string) => ({
   rounds: 1,
   prompt: (failure: ParseFailure) =>
     `${user}\n\nYour previous answer was rejected: ${
-      failure.kind === 'schema' ? failure.issues.map((i) => `${i.path.join('.') || 'answer'}: ${i.message}`).join('; ') : failure.message
+      failure.kind === 'schema' ? failure.issues.map((i) => `${i.path.join('.') || 'answer'}: ${i.message}`).join('; ') : failure.detail ?? failure.message
     }\nReturn corrected JSON only.`,
 });
 

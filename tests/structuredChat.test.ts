@@ -67,7 +67,10 @@ describe('parseJsonReply', () => {
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.kind).toBe('unparseable');
-      if (r.kind === 'unparseable') expect(r.message).toMatch(/^Model reply contains malformed JSON: /);
+      if (r.kind === 'unparseable') {
+        expect(r.message).toBe('Model reply contains malformed JSON');
+        expect(r.detail).toMatch(/^Model reply contains malformed JSON: /);
+      }
     }
   });
 

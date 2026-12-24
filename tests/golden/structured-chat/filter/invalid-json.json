@@ -58,7 +58,7 @@
         {
           "batch": 1,
           "total": 1,
-          "error": "Model reply contains malformed JSON: Unexpected token ',', \"{\"broken\": [1, 2,, }\" is not valid JSON"
+          "error": "Model reply contains malformed JSON"
         }
       ]
     }

@@ -102,7 +102,7 @@
     },
     {
       "level": "warn",
-      "line": "[planner] seed ranking fell back: Model reply contains malformed JSON: Unexpected token ',', \"{\"broken\": [1, 2,, }\" is not valid JSON"
+      "line": "[planner] seed ranking fell back: Model reply contains malformed JSON"
     }
   ]
 }

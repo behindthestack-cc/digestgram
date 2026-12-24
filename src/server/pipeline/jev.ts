@@ -1,5 +1,6 @@
 import { getConfig, type AppConfig } from '../config.js';
 import { decide, zeroUsage, addUsage, LlmError, type Usage } from '../llm.js';
+import { whatHappened } from '../failureWords.js';
 import { clamp, mapPool, truncate } from '../util.js';
 import type { JevAnswer, JevJudgement, JevVerdict } from '../../shared/types.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';
@@ -207,13 +208,8 @@ export interface ClassifyOptions {
 /** Why a request failed, in words of the app: what the endpoint sends back may hold the key or posts. */
 function failureWords(err: unknown): string {
   if (!(err instanceof LlmError)) return 'OpenRouter couldn’t be reached or took too long';
-  const { status } = err;
-  if (status === undefined) return 'no usable answer came from OpenRouter';
-  if (status === 401 || status === 403) return 'OpenRouter refused the key';
-  if (status === 402) return 'the OpenRouter account has no credit';
-  if (status === 429) return 'OpenRouter says there are too many requests';
-  if (status >= 500) return 'OpenRouter or the model had a problem';
-  return `OpenRouter refused the request (status ${status})`;
+  // The gateway's own words: it says what became of a request that got no answer.
+  return err.noAnswer ? err.message : whatHappened(err.status);
 }
 
 /**

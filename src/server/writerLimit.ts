@@ -3,7 +3,8 @@
 // that stays cut off says how.
 import type { z } from 'zod';
 import { getConfig } from './config.js';
-import type { ChatOptions } from './llm.js';
+import { moreTime } from './failureWords.js';
+import type { ChatOptions, NoAnswer } from './llm.js';
 import { tooLongForSetting, type CutOff } from './outputLimit.js';
 import { chatJson, UnusableAnswer, type ChatJsonOptions, type ChatJsonResult } from './structuredChat.js';
 import { paidUsage, zeroUsage, type Usage } from './usage.js';
@@ -28,7 +29,9 @@ export async function chatJsonWithWriterLimit<S extends z.ZodType>(
   };
   const res = await chatJson({ ...opts, maxTokens: setting, timeoutMs }, schema, options).catch((err: unknown) => {
     // The gateway asks again for empty answers itself, and gives up with an error.
-    const cutOff = (err as { cutOff?: CutOff } | null | undefined)?.cutOff;
+    const { cutOff, noAnswer } = (err ?? {}) as { cutOff?: CutOff; noAnswer?: NoAnswer };
+    // The gateway gets the time limit as a number: the setting is named here, on the same error.
+    if (noAnswer === 'timed_out') (err as Error).message += moreTime('llm.writerTimeoutMs');
     throw cutOff ? unusable(cutOff, paidUsage(err) ?? zeroUsage) : err;
   });
   if (!res.ok && res.cutOff) throw unusable(res.cutOff, res.usage);
