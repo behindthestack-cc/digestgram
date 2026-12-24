@@ -28,9 +28,15 @@ import type { Block } from './doc.js';
 /** A dated moment, always with its zone. */
 export const at = (iso: string): string => utcTime(Date.parse(iso) / 1000);
 
-export const fieldFacts = (fields: SnapshotField[]): Block => ({
+const fieldFacts = (fields: SnapshotField[]): Block => ({
   facts: fields.map(({ label, value, format }) => [label, valueText(value, format)]),
 });
+
+const PREFILTER_WORDS = 'The prefilter is a set of fixed rules, without a model.';
+const JEV_WORDS =
+  'Jev is the model that then judged each post left: how much it is on the topic (relevance) and how much substance it has (signal). A post under either threshold was dropped.';
+const WALK_WORDS =
+  'The walk began at the seed channels and went on to channels that Telegram calls similar. The gate is what the posts of a channel had to reach before it went on from there.';
 
 /** A selection chosen from findings: nothing judged the posts, so it has no criteria, thresholds or cost. */
 function chosenBlocks(s: SelectionDetail, from: NonNullable<SelectionDetail['fromFindings']>): Block[] {
@@ -75,6 +81,7 @@ function selectionBlocks(s: SelectionDetail): Block[] {
           : []),
     ],
   });
+  blocks.push({ p: jevWasOff(s.snapshot) ? PREFILTER_WORDS : `${PREFILTER_WORDS} ${JEV_WORDS}` });
   if (jevWasOff(s.snapshot)) blocks.push({ p: 'Jev was off: every post that passed the prefilter was kept without being judged, so its scores of 1.00 say nothing.' });
   for (const w of selectionWarnings(s, s.collection.status)) blocks.push({ p: [{ bold: w.title }, ` — ${w.unusual} ${w.meaning}`] });
   blocks.push(
@@ -102,11 +109,11 @@ function selectionBlocks(s: SelectionDetail): Block[] {
 function collectionBlocks(c: CollectionDetail): Block[] {
   const blocks: Block[] = [
     { h: 3, text: 'The collection and its walk' },
+    { p: WALK_WORDS },
     {
       facts: [
         ['State', PART_STATE_WORDS[c.status]],
         ['Read', at(c.createdAt)],
-        ['Posts read', formatNumber(c.counts.read)],
         ['Without text', formatNumber(c.counts.withoutText)],
         ['Channels reached', countWords(c.channelCount, 'channel')],
       ],

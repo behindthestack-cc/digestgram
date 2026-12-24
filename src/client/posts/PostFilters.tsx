@@ -4,10 +4,12 @@ import React from 'react';
 import { Button, Field, Input, Select, formatNumber } from '../ui';
 import { reasonWords } from '../../shared/reasons';
 import {
+  CHOSEN_STAGE_WORDS,
   COMPARE_GROUPS,
   GROUP_COUNT_KEY,
   POST_STAGES,
   STAGE_COUNT_KEY,
+  STAGE_WORDS,
   type CompareGroup,
   type FilterCounts,
   type PostFilter,
@@ -15,11 +17,8 @@ import {
 } from '../../shared/postPages';
 import { groupWords } from '../compare/words';
 import { SearchBox } from './SearchBox';
-import { CHOSEN_STAGE_WORDS, STAGE_WORDS } from '../../shared/postPages';
 
-export { STAGE_WORDS };
-
-export { CHOSEN_STAGE_WORDS };
+export { CHOSEN_STAGE_WORDS, STAGE_WORDS };
 
 /**
  * A day of the date inputs as the first or last second of it, in the reader's time. While a year is

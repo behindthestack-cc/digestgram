@@ -27,20 +27,23 @@ const POSTS = [EN, OTHER, RU, FA];
 
 interface Answered {
   blocks: unknown[];
+  notable?: unknown[];
+  topicStatement?: string;
+  channelTitle?: string;
   proofread?: (doc: any) => unknown;
 }
 
 /** Runs a project whose writer quotes what `blocks` says; q0 to q3 are the four posts in order. */
-async function digest({ blocks, proofread }: Answered, language = 'en') {
+async function digest({ blocks, notable = [], topicStatement = 'Harbour rules', channelTitle = 'Pier', proofread }: Answered, language = 'en') {
   setWorld({
-    channels: { quotes: channel('61', 'quotes', 'Pier') },
+    channels: { quotes: channel('61', 'quotes', channelTitle) },
     similar: {},
     posts: { quotes: POSTS.map((text, i) => ({ text, views: 1000 - i })) },
   });
   const project = db.createProject({
     name: 'Harbour',
-    brief: { description: 'd', answers: [], keywords: [], topicStatement: 'Harbour rules', coverage: ['tariffs'] },
-    seeds: [{ tgId: '61', username: 'quotes', title: 'Pier', participants: 1000 }],
+    brief: { description: 'd', answers: [], keywords: [], topicStatement, coverage: ['tariffs'] },
+    seeds: [{ tgId: '61', username: 'quotes', title: channelTitle, participants: 1000 }],
     settings: { depth: 0, lookbackHours: 720, postsPerChannel: 500, maxChannelsTotal: 5, maxSimilarPerChannel: 5, language },
   });
   const fake = vi.mocked(llm.chat).getMockImplementation()!;
@@ -57,6 +60,7 @@ async function digest({ blocks, proofread }: Answered, language = 'en') {
         title: 'Harbour week',
         summary: 'What the harbour said this week.',
         sections: [{ id: 'a', heading: 'A', blocks: [{ type: 'paragraph', text: 'Intro.' }, ...blocks] }],
+        notable,
       }),
     };
   });
@@ -159,5 +163,70 @@ describe('the export of a digest', () => {
     const { files: old } = await exportOf(stored.id);
     expect(old['method.md']!.replaceAll('\\', '')).toContain('unknown: nothing was kept about how this digest was made.');
     expect(old['digest.html']).toContain('https://t.me/');
+  });
+});
+
+describe('the export of a digest with odd texts', () => {
+  const DOLLARS = "Prices in US$ & 'A$' <b>";
+  let stored: Digest;
+  let files: Record<string, string> = {};
+  beforeAll(async () => {
+    const { run } = await digest({
+      topicStatement: DOLLARS,
+      channelTitle: DOLLARS,
+      blocks: [
+        { type: 'numbered', items: ['first step', 'second step'] },
+        { type: 'paragraph', text: '**Read [the post](https://t.me/quotes/1) now** and [site](http://evil.example/x)' },
+        q('Портовые власти повысят тарифы', 'q2', 'The port authorities will raise tariffs.'),
+      ],
+      notable: [{ postId: 'q0', why: 'Names \u202ethe date.' }],
+    });
+    stored = db.getDigest(run.digestId!)!;
+    files = (await exportOf(stored.id)).files;
+  });
+  const HTML_DOLLARS = 'Prices in US$ &amp; &#39;A$&#39; &lt;b&gt;';
+
+  it('keeps every sign of a name or topic, dollar signs too', () => {
+    const html = files['digest.html']!;
+    expect(html.match(/<\/article>/g)).toHaveLength(1);
+    expect(html).toContain(`<dt>Topic</dt><dd dir="auto">${HTML_DOLLARS}</dd>`);
+    expect(html).toContain(`><bdi>${HTML_DOLLARS}</bdi></a>`);
+  });
+
+  it('closes a direction mark, so that it can’t turn the date after it', () => {
+    expect(files['digest.md']).toContain('Names \u202ethe date.\u202c · ');
+  });
+
+  it('gives no two places the same id', () => {
+    const ids = [...files['digest.html']!.matchAll(/ id="([^"]*)"/g)].map((m) => m[1]!);
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+  });
+
+  it('keeps numbers, links in bold and the address of a link that is taken off', () => {
+    const md = files['digest.md']!;
+    expect(md).toContain('1. first step\n2. second step');
+    expect(md).toContain('**Read [the post](https://t.me/quotes/1) now**');
+    expect(md).toContain('site (http\\://evil.example/x)');
+    expect(files['digest.html']).toContain('site (http://evil.example/x)');
+  });
+
+  it('says before anything of the digest that not every post was read', async () => {
+    const note = '3 of 4 posts weren’t read.';
+    db.getDb().prepare("UPDATE digests SET meta_json = json_set(meta_json, '$.note', ?) WHERE id = ?").run(note, stored.id);
+    const { files: partly } = await exportOf(stored.id);
+    for (const name of ['digest.html', 'digest.md']) {
+      expect(partly[name]!.indexOf(note)).toBeGreaterThan(0);
+      expect(partly[name]!.indexOf(note)).toBeLessThan(partly[name]!.indexOf('What the harbour said this week.'));
+    }
+    expect(partly['method.md']).toContain(note);
+  });
+
+  it('keeps its texts and links, and claims nothing about the quotes, once its selection is gone', async () => {
+    db.getDb().prepare('UPDATE digests SET analysis_id = NULL WHERE id = ?').run(stored.id);
+    const { files: left } = await exportOf(stored.id);
+    expect(left['digest.md']).toContain('Names \u202ethe date.');
+    expect(left['digest.md']).toContain('[the post](https://t.me/quotes/1)');
+    expect(left['method.md']).not.toContain('weren’t checked');
+    expect(left['method.md']).toContain('unknown: nothing was kept about whether the quotes were checked');
   });
 });

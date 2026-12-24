@@ -28,7 +28,7 @@ import {
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { valueText } from '../../shared/snapshotWords.js';
 import { countWords } from '../../shared/words.js';
-import type { AnalysisView, FindingView, UnverifiedReason } from '../../shared/questions.js';
+import type { AnalysisState, AnalysisView, FindingView, UnverifiedReason } from '../../shared/questions.js';
 import { csv, CSV_RULE } from './csv.js';
 import { toMarkdown, htmlPage, type Block, type Inline, type Text } from './doc.js';
 import { at, originBlocks } from './note.js';
@@ -39,12 +39,21 @@ const NOT_VERIFIED: Record<UnverifiedReason, string> = {
   wording_differs: 'the reader changed the wording',
 };
 
+const STATE_WORDS: Record<AnalysisState, string> = { running: 'still running', finished: 'finished', incomplete: 'incomplete' };
+
 const isoDate = (unix: number) => new Date(unix * 1000).toISOString().replace('.000Z', 'Z');
 const yes = (v: boolean) => (v ? 'yes' : 'no');
 
 /** The columns of the page in their order, then everything a finding says beside them. */
 export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
-  const header = ['number', 'quote', 'translation', ...a.columns.map((c) => c.name), 'channel', 'date (UTC)', 'link', 'verified', 'why not verified', 'wording corrected', 'what the reader wrote', 'excluded', 'why excluded', 'said, not in the list'];
+  const header = ['number', 'quote', 'translation', ...a.columns.map((c) => c.name), 'channel', 'date (UTC)', 'link', 'verified', 'why not verified', 'wording corrected', 'what the reader wrote', 'excluded', 'why excluded', 'said, not in the list', 'same as'];
+  const names = a.answer?.names ?? [];
+  // What the table shows under a value, with its column.
+  const beside = (f: FindingView, of: (column: string, value: FindingView['values'][number]) => string | undefined) =>
+    a.columns.flatMap(({ name }, i) => {
+      const said = f.values[i] && of(name, f.values[i]);
+      return said ? [`${name}: ${said}`] : [];
+    }).join('\n');
   return csv([
     header,
     ...findings.map((f) => [
@@ -61,7 +70,9 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
       f.readerQuote ?? '',
       yes(f.excluded),
       f.excludedReason ?? '',
-      a.columns.flatMap((c, i) => (f.values[i]?.said ? [`${c.name}: ${f.values[i]!.said}`] : [])).join('\n'),
+      beside(f, (_, v) => v.said),
+      // Spellings that the answer takes for the same.
+      beside(f, (column, v) => names.find((n) => n.column === column && n.value === v.value)?.shownAs),
     ]),
   ]);
 }
@@ -74,7 +85,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
   const unread = unreadOf(a);
   // What wasn't read comes before anything that was found.
   if (a.status !== 'finished') {
-    blocks.push({ p: [{ bold: `This analysis is ${a.status === 'running' ? 'still running' : 'incomplete'}.` }, ...(unread ? [` ${unread.title}.`] : [])] });
+    blocks.push({ p: [{ bold: `This analysis is ${STATE_WORDS[a.status]}.` }, ...(unread ? [` ${unread.title}.`] : [])] });
   }
   const answer = a.answer;
   if (!answer) {
@@ -105,16 +116,16 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
     });
     blocks.push({ p: GROUPS_HINT, quiet: true });
   }
-  blocks.push({ p: TRANSLATIONS_NOTE, quiet: true });
   const cited = findings.filter((f) => named.has(f.number));
   if (cited.length > 0) {
     blocks.push({ h: 2, text: 'The findings it names' });
     for (const f of cited) {
-      blocks.push({ h: 3, text: `Finding ${f.number}` }, { quote: f.quote });
+      blocks.push({ h: 3, text: `Finding ${f.number}`, id: `finding-${f.number}` }, { quote: f.quote });
       if (f.translation && f.translation !== f.quote && f.translation !== f.readerQuote) blocks.push({ p: ['Translation: ', f.translation] });
       blocks.push({
         p: [
           ...(f.excluded ? ['excluded · '] : []),
+          ...(f.readerQuote === null ? [] : ['wording corrected · ']),
           ...(f.url ? [{ href: f.url, text: f.channel ?? f.url }] : [f.channel ?? '']),
           ...(f.date === null ? [] : [` · ${at(isoDate(f.date))}`]),
         ],
@@ -126,6 +137,9 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
 }
 
 const numbers = (findings: FindingView[]) => findings.map((f) => `#${f.number}`).join(', ');
+
+/** The answer says that there was nothing to write it from: no reconciler was asked. */
+const nothingToWrite = (a: AnalysisView): boolean => a.answer !== null && a.answer.model === null;
 
 /** What the reader and the reconciler were given: models, effort and the wording of the prompt. */
 function settingsBlocks(a: AnalysisView, snapshot: QuestionSnapshot): Block[] {
@@ -139,7 +153,7 @@ function settingsBlocks(a: AnalysisView, snapshot: QuestionSnapshot): Block[] {
     {
       facts: [
         ['Question', a.question],
-        ['Prompt', a.prompt ? `${a.prompt.name}${promptDetails(a.prompt, at)}` : 'none: the question was typed'],
+        ['Prompt', a.prompt ? `${a.prompt.name}${promptDetails(a.prompt, at)}` : 'none, the question was typed'],
         ['Instructions to the readers', valueText(snapshot.instructions)],
         ['Language of the answer and the translations', a.language],
         ['Reader model', a.reader],
@@ -148,11 +162,15 @@ function settingsBlocks(a: AnalysisView, snapshot: QuestionSnapshot): Block[] {
         ['Characters per request to a reader', valueText(snapshot.limits.partChars, formatNumber)],
         ['Most posts per request to a reader', valueText(snapshot.limits.partPosts)],
         ['Wording of the readers’ requests', valueText(snapshot.wording)],
-        ['Reconciler model', a.reconciler],
-        ['Instructions to the reconciler', valueText(snapshot.reconciler.instructions)],
-        ['Reconciler effort', valueText(snapshot.reconciler.reasoningEffort, effort)],
-        ['Reconciler temperature', valueText(snapshot.reconciler.temperature)],
-        ['Wording of the reconciler’s requests', valueText(snapshot.reconciler.wording)],
+        ...(nothingToWrite(a)
+          ? []
+          : ([
+              ['Reconciler model', a.answer?.model ?? a.reconciler],
+              ['Instructions to the reconciler', valueText(snapshot.reconciler.instructions)],
+              ['Reconciler effort', valueText(snapshot.reconciler.reasoningEffort, effort)],
+              ['Reconciler temperature', valueText(snapshot.reconciler.temperature)],
+              ['Wording of the reconciler’s requests', valueText(snapshot.reconciler.wording)],
+            ] as [string, string | string[]][])),
       ],
     },
     { h: 4, text: 'Columns' },
@@ -160,33 +178,37 @@ function settingsBlocks(a: AnalysisView, snapshot: QuestionSnapshot): Block[] {
   ];
 }
 
+/** How many findings a mark is on, and which. */
+const marked = (of: FindingView[]): string => (of.length > 0 ? `${formatNumber(of.length)} (${numbers(of)})` : '0');
+
 function findingBlocks(a: AnalysisView, findings: FindingView[]): Block[] {
-  const blocks: Block[] = [{ h: 3, text: 'Findings' }, { p: countSentence(a) }];
-  if (a.unverified > 0) blocks.push({ p: unverifiedSentence(a.unverified) });
-  blocks.push({
-    facts: [
-      ['Findings', formatNumber(a.findings)],
-      ['Unverified', formatNumber(a.unverified)],
-      ['Wording corrected', formatNumber(a.corrected)],
-      ['Excluded by hand', formatNumber(a.excluded)],
-    ],
-  });
-  const lists: Text[] = [];
-  for (const [reason, words] of Object.entries(NOT_VERIFIED)) {
+  const unverified = Object.entries(NOT_VERIFIED).flatMap(([reason, words]) => {
     const of = findings.filter((f) => !f.verified && (f.reason ?? 'not_in_post') === reason);
-    if (of.length > 0) lists.push(`Unverified, ${words}: ${numbers(of)}`);
-  }
-  const corrected = findings.filter((f) => f.verified && f.readerQuote !== null);
-  if (corrected.length > 0) lists.push(`Wording corrected (the post’s words are shown for what the reader wrote): ${numbers(corrected)}`);
+    return of.length > 0 ? [`${words}: ${marked(of)}`] : [];
+  });
   const excluded = findings.filter((f) => f.excluded);
-  if (excluded.length > 0) {
-    lists.push(`Excluded by hand: ${numbers(excluded)}`);
-    for (const f of excluded) if (f.excludedReason) lists.push(`Why #${f.number} was excluded: ${f.excludedReason}`);
-  }
-  if (lists.length > 0) blocks.push({ list: lists });
-  blocks.push({ p: `In findings.csv, all findings are listed, also excluded and unverified ones. ${CSV_RULE}`, quiet: true });
-  return blocks;
+  const count = countSentence(a);
+  return [
+    { h: 3, text: 'Findings' },
+    ...(count ? [{ p: count }] : []),
+    ...(a.unverified > 0 ? [{ p: unverifiedSentence(a.unverified) }] : []),
+    {
+      facts: [
+        ['Findings', formatNumber(a.findings)],
+        ['Unverified', unverified.length > 0 ? unverified : '0'],
+        ['Wording corrected (the post’s words are shown for what the reader wrote)', marked(findings.filter((f) => f.verified && f.readerQuote !== null))],
+        ['Excluded by hand', marked(excluded)],
+        ...excluded.flatMap((f): [string, string][] => (f.excludedReason ? [[`Why #${f.number} was excluded`, f.excludedReason]] : [])),
+      ],
+    },
+    { p: `In findings.csv, all findings are listed, also excluded and unverified ones. ${CSV_RULE}`, quiet: true },
+  ];
 }
+
+/** Who did what, for a reader who has only this file. */
+const HOW_IT_WORKS =
+  'Models called readers read the posts in parts and noted findings, each with a quote. Code, not a model, then looked for every quote in its post and marked a finding as unverified where it isn’t there.';
+const HOW_IT_WAS_ANSWERED = 'Another model, the reconciler, wrote the answer from the findings alone, without unverified and excluded ones.';
 
 export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(a.id));
@@ -200,11 +222,18 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
   return [
     { h: 2, text: 'Method note' },
     {
-      p: `Made from what was stored with the analysis of ${at(a.createdAt)}, not by a model. ${TRANSLATIONS_NOTE} Every quote of a finding was checked against its post.`,
+      p: `Made from what was stored with the analysis of ${at(a.createdAt)}, not by a model.`,
       quiet: true,
     },
+    { p: [HOW_IT_WORKS, ...(a.answer?.model ? [HOW_IT_WAS_ANSWERED] : []), TRANSLATIONS_NOTE].join(' ') },
     ...from,
-    { facts: [['State', a.status === 'finished' ? 'finished' : a.status === 'running' ? 'still running' : 'incomplete'], ['Cost', `${formatUsd(a.costUsd)}${estimatedWords(a)}`], ...(a.answer ? [['Answer written', at(a.answer.writtenAt)] as [string, string]] : [])] },
+    {
+      facts: [
+        ['State', STATE_WORDS[a.status]],
+        ['Cost', `${formatUsd(a.costUsd)}${estimatedWords(a)}`],
+        ['Answer written', nothingToWrite(a) ? 'no, there was nothing to write it from' : a.answer ? at(a.answer.writtenAt) : 'no'],
+      ],
+    },
     ...(unread
       ? [
           { h: 3, text: 'Posts not read' } satisfies Block,

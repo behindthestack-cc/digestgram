@@ -136,7 +136,7 @@ const nasty = (req: Asked) => ({
   })),
 });
 
-const columnsOfCsv = ['number', 'quote', 'translation', 'Side', 'Who', 'channel', 'date (UTC)', 'link', 'verified', 'why not verified', 'wording corrected', 'what the reader wrote', 'excluded', 'why excluded', 'said, not in the list'];
+const columnsOfCsv = ['number', 'quote', 'translation', 'Side', 'Who', 'channel', 'date (UTC)', 'link', 'verified', 'why not verified', 'wording corrected', 'what the reader wrote', 'excluded', 'why excluded', 'said, not in the list', 'same as'];
 
 describe('the export of an analysis', () => {
   let id = '';
@@ -180,7 +180,7 @@ describe('the export of an analysis', () => {
       ]);
       expect(cells.slice(8)).toEqual([
         f.verified ? 'yes' : 'no', f.verified ? '' : 'the quote isn’t in the post', 'no', '',
-        f.excluded ? 'yes' : 'no', f.excludedReason ?? '', f.values[0]!.said ? `Side: ${f.values[0]!.said}` : '',
+        f.excluded ? 'yes' : 'no', f.excludedReason ?? '', f.values[0]!.said ? `Side: ${f.values[0]!.said}` : '', '',
       ]);
     });
     // Cells that would start a formula don't.
@@ -196,7 +196,7 @@ describe('the export of an analysis', () => {
     expect(note).toContain(`Posts read: ${formatNumber(selection.stages.read)}`);
     expect(note).toContain(`Kept: ${formatNumber(selection.stages.kept)}`);
     expect(note).toContain(`Cost: ${formatUsd(view.costUsd)}`);
-    expect(note).toContain('Excluded by hand: #2');
+    expect(note).toContain('Excluded by hand: 1 (#2)');
     expect(note).toContain('not about the wall');
     expect(note).toContain('test/reader');
     expect(note).toContain('test/reconciler');
@@ -246,6 +246,7 @@ describe('the export of an analysis', () => {
     expect((await app.inject({ method: 'GET', url: '/api/analyses/ana_nothing/export' })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/digests/dig_nothing/export' })).statusCode).toBe(404);
   });
+
   it('says of a question on only the cited posts how many, and from which result', async () => {
     const { analysisId } = await ask();
     const res = await post(`/api/selections/${selectionId}/analyses`, { question: 'And the port?', columns: COLUMNS, only: { kind: 'analysis', id: analysisId } });
@@ -280,5 +281,42 @@ describe('the export of an analysis', () => {
     await waitForRun(db, run.runId);
     const note = (await exportOf(`/api/analyses/${run.analysisId}/export`)).files['method.md']!;
     expect(note).toContain('The findings were taken over from the analysis of');
+  });
+
+  it('gives the spellings the answer takes for the same, as the table does', async () => {
+    reader = (req) => ({
+      findings: req.posts.map((p: Asked) => ({ post: p.post, quote: wholeWords(p.text, 0, 20), translation: 't', values: { Side: 'for', Who: p.post % 2 ? 'council' : 'the town council' } })),
+    });
+    reconciler = (req) => ({ ...goodReconciler(req), names: [{ column: 'Who', shownAs: 'council', values: ['council', 'the town council'] }] });
+    const { analysisId } = await ask();
+    expect((await viewOf(analysisId)).answer!.names).toHaveLength(1);
+    const [header, ...rows] = parseCsv((await exportOf(`/api/analyses/${analysisId}/export`)).files['findings.csv']!);
+    const same = header!.indexOf('same as');
+    const who = header!.indexOf('Who');
+    expect(rows.length).toBeGreaterThan(2);
+    for (const row of rows) expect(row[same]).toBe(row[who] === 'council' ? '' : 'Who: council');
+  });
+
+  it('names no reconciler where no model was asked for the answer', async () => {
+    reader = () => ({ findings: [] });
+    const { analysisId } = await ask();
+    const { files: none } = await exportOf(`/api/analyses/${analysisId}/export`);
+    expect(reconcilerCalls).toHaveLength(0);
+    expect(none['method.md']).not.toContain('test/reconciler');
+    expect(none['method.md']).toContain('Answer written: no, there was nothing to write it from');
+  });
+
+  it('keeps control characters of a model from breaking a file, and a heading from taking a finding’s place', async () => {
+    reader = (req) => ({
+      findings: req.posts.map((p: Asked) => ({ post: p.post, quote: wholeWords(p.text, 0, 20), translation: 'a\u0000b\u001ac \ud800 d', values: { Side: 'for', Who: 'x\u0000y' } })),
+    });
+    reconciler = (req) => ({ sections: [{ title: 'Finding 1', statements: [{ text: 'They are for it.', findings: req.findings.map((f: Asked) => f.finding) }] }], groups: [], names: [] });
+    const { analysisId } = await ask();
+    const { files: odd } = await exportOf(`/api/analyses/${analysisId}/export`);
+    for (const text of Object.values(odd)) expect(text).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/);
+    expect(odd['findings.csv']).toContain('a\ufffdb\ufffdc');
+    // A heading of the answer can't take the place that the answer's numbers lead to.
+    expect(odd['answer.html']!.match(/ id="finding-1"/g)).toHaveLength(1);
+    expect(odd['answer.html']).toMatch(/ id="finding-1">Finding 1<\/h3>\s*<blockquote/);
   });
 });

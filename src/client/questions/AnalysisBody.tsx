@@ -21,7 +21,18 @@ import { Counts } from './Counts';
 import { RunLog } from '../runs/RunLog';
 import { costWords } from './EstimateStart';
 import { countWords } from '../../shared/words';
-import { onlyPostsWords, TAKEN_OVER_FROM, NO_POST_READ_AGAIN, countSentence, estimatedWords, excludedSinceSentence, promptDetails, unreadOf, UNREAD_CONSEQUENCE, unverifiedSentence } from '../../shared/analysisWords';
+import {
+  countSentence,
+  estimatedWords,
+  excludedSinceSentence,
+  NO_POST_READ_AGAIN,
+  onlyPostsWords,
+  promptDetails,
+  TAKEN_OVER_FROM,
+  UNREAD_CONSEQUENCE,
+  unreadOf,
+  unverifiedSentence,
+} from '../../shared/analysisWords';
 import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { RunEvent, RunSummary } from '../../shared/types';

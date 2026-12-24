@@ -10,12 +10,14 @@ export interface FieldWords {
   label: string;
   help?: string;
   format?: (v: any) => string | string[];
+  /** The value is a model's name, which may break after a slash. */
+  model?: true;
+  /** The value is a text in the user's own words, which finds its own side. */
+  ownWords?: true;
 }
 
 export interface SnapshotField extends FieldWords {
   value: Value<any>;
-  /** The value is a model's name, which may break after a slash. */
-  model?: true;
 }
 
 export const reconstructedWords = (from: string): string => `(reconstructed from ${from})`;
@@ -36,7 +38,7 @@ const listOrAll = (l: string[]) => (l.length ? l.join(', ') : 'all');
 export const utcTime = (unix: number): string => `${new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
 export const SELECTION_FIELDS: Record<string, FieldWords> = {
-  'criteria.topicStatement': { label: 'Topic' },
+  'criteria.topicStatement': { label: 'Topic', ownWords: true },
   'criteria.coverage': { label: 'Coverage', format: (v: string[]) => v },
   'criteria.filterRules': { label: 'Filter rules', help: 'Posts to leave out.', format: (v: string[]) => v },
   'thresholds.relevanceThreshold': {
@@ -49,7 +51,7 @@ export const SELECTION_FIELDS: Record<string, FieldWords> = {
     help: 'A post needs at least this score (0 to 1) for how much substance it has.',
     format: thresholdWords,
   },
-  'jev.model': { label: 'Model', help: 'Jev, the model that answered about each post.' },
+  'jev.model': { label: 'Model', help: 'Jev, the model that answered about each post.', model: true },
   dropKinds: {
     label: 'Kinds of post dropped',
     format: (kinds: string[]) => (kinds.length ? kinds.map((k) => (KIND_WORDS as Record<string, string>)[k] ?? k).join(', ') : 'none'),
@@ -88,7 +90,8 @@ export function selectionValue(snapshot: SelectionSnapshot, key: string): Value<
   return (name ? (snapshot[group] as unknown as Record<string, unknown>)[name] : snapshot[group]) as Value<unknown>;
 }
 
-const seedName = (s: { title: string; username: string | null }) => (s.username ? `${s.title} (@${s.username})` : s.title);
+/** The marks around the handle keep its brackets and sign in place after a name that reads from the right. */
+const seedName = (s: { title: string; username: string | null }) => (s.username ? `${s.title} \u200e(@${s.username})\u200e` : s.title);
 
 /** What a walk asked for, the few that matter first. The window's length and start are said apart. */
 export function collectionFields({ walkTopic, seeds, window, walk, joinCap, gate, walkThresholds }: CollectionSnapshot): {
@@ -98,7 +101,7 @@ export function collectionFields({ walkTopic, seeds, window, walk, joinCap, gate
   const list = (v: string[]) => v;
   return {
     main: [
-      { label: 'Walk topic', help: 'Decided which channels the walk went to. Which posts are kept is up to each selection.', value: walkTopic.topicStatement },
+      { label: 'Walk topic', help: 'Decided which channels the walk went to. Which posts are kept is up to each selection.', value: walkTopic.topicStatement, ownWords: true },
       { label: 'Coverage', value: walkTopic.coverage, format: list },
       { label: 'Seed channels', help: 'Where the walk started.', value: seeds, format: (v: Parameters<typeof seedName>[0][]) => v.map(seedName) },
     ],

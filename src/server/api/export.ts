@@ -10,9 +10,12 @@ import { makeZip } from '../export/zip.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
+/** Control characters that a model wrote make a file unreadable for other programs: Python takes no CSV with a NUL. */
+const printable = (text: string): string => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '\ufffd');
+
 async function send(reply: FastifyReply, name: string, files: Record<string, string>, createdAt: string) {
   const zip = await makeZip(
-    Object.entries(files).map(([file, text]) => ({ name: file, data: Buffer.from(text, 'utf8') })),
+    Object.entries(files).map(([file, text]) => ({ name: file, data: Buffer.from(printable(text), 'utf8') })),
     new Date(createdAt),
   );
   return reply.type('application/zip').header('content-disposition', `attachment; filename="${name}"`).send(zip);

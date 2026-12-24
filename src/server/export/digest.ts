@@ -4,7 +4,7 @@
 import { madeFromOfDigest } from '../db/analyses.js';
 import { selectionDetail } from '../db/overview.js';
 import { sourcesOf } from '../pipeline/sources.js';
-import type { SourceInfo } from '../pipeline/renderer.js';
+import { shortenUrl, type SourceInfo } from '../pipeline/renderer.js';
 import { TRANSLATIONS_NOTE } from '../../shared/analysisWords.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { isLanguageCode, LANGUAGES } from '../../shared/languages.js';
@@ -15,7 +15,7 @@ import type { MadeFrom } from '../../shared/analyses.js';
 import { EXPORT_STYLE, toHtml, toMarkdown, type Block, type Inline } from './doc.js';
 import { at, originBlocks } from './note.js';
 
-/** The writer's small inline syntax as the digest's page renders it; only a link to a post stays one. */
+/** The writer's small inline syntax as the digest's page renders it. Only a link to a post stays one; of any other, the address is text. */
 function writerText(raw: string, posts: Set<string>): Inline[] {
   const SYNTAX = /\[([^\]\n]+)\]\(([^)\s]+)\)|\*\*([^*\n]+)\*\*|(?<![*\w])\*([^*\n]+)\*(?![*\w])|`([^`\n]+)`|(https?:\/\/[^\s<)]+)/g;
   const parts: Inline[] = [];
@@ -23,9 +23,9 @@ function writerText(raw: string, posts: Set<string>): Inline[] {
   for (const m of raw.matchAll(SYNTAX)) {
     if (m.index > from) parts.push(raw.slice(from, m.index));
     const [whole, label, url, bold, italic, code, bare] = m;
-    if (label !== undefined) parts.push(posts.has(url!) ? { href: url!, text: label } : label);
-    else if (bold !== undefined) parts.push({ bold });
-    else if (italic !== undefined) parts.push({ italic });
+    if (label !== undefined) parts.push(posts.has(url!) ? { href: url!, text: label } : `${label} (${url!})`);
+    else if (bold !== undefined) parts.push({ bold: writerText(bold, posts) });
+    else if (italic !== undefined) parts.push({ italic: writerText(italic, posts) });
     else if (code !== undefined) parts.push({ code });
     else parts.push(posts.has(bare!) ? { href: bare!, text: bare! } : bare!);
     from = m.index + whole.length;
@@ -37,10 +37,25 @@ function writerText(raw: string, posts: Set<string>): Inline[] {
 const link = (s: SourceInfo): Inline => ({ href: s.url, text: s.channel });
 const posted = (s: SourceInfo) => (s.date ? ` · ${utcTime(s.date)}` : '');
 
-function digestBlocks(digest: Digest, sources: Map<string, SourceInfo>): Block[] {
+/** Said before anything of the digest, and in its note. */
+const unreadBlocks = ({ meta }: Digest): Block[] => (meta.note ? [{ p: [{ bold: 'Not every post was read.' }, ' ', meta.note] }] : []);
+
+const HOW_IT_WORKS =
+  'The reader model read the posts the selection kept, summed each up in a sentence and rated its importance. The writer model wrote the digest from the most important posts in full and from the sentences of further ones.';
+
+const NOT_KEPT = 'unknown: nothing was kept about';
+
+/** Whether its quotes were checked; a digest without its snapshot doesn't say. */
+function quotesSentence(snapshot: MadeFrom['snapshot']): string {
+  if (!snapshot) return `${NOT_KEPT} whether the quotes were checked against the posts.`;
+  return snapshot.version === 3 && valueOf(snapshot.quotesChecked) === true
+    ? 'Every quote of this digest was checked against its post.'
+    : 'The quotes of this digest weren’t checked against the posts.';
+}
+
+function digestBlocks(digest: Digest, sources: Map<string, SourceInfo>, posts: Set<string>): Block[] {
   const { doc, meta } = digest;
-  const urls = new Set([...sources.values()].map((s) => s.url));
-  const text = (raw: string) => writerText(raw, urls);
+  const text = (raw: string) => writerText(raw, posts);
   const used = new Set<string>();
 
   const block = (b: DigestBlock): Block[] => {
@@ -48,8 +63,9 @@ function digestBlocks(digest: Digest, sources: Map<string, SourceInfo>): Block[]
       case 'paragraph':
         return [{ p: text(b.text) }];
       case 'bullets':
-      case 'numbered':
         return [{ list: b.items.map(text) }];
+      case 'numbered':
+        return [{ list: b.items.map(text), numbered: true }];
       case 'callout':
         return [{ p: [...(b.title ? [{ bold: b.title } satisfies Inline, ': '] : []), ...text(b.text)] }];
       case 'quote': {
@@ -71,6 +87,7 @@ function digestBlocks(digest: Digest, sources: Map<string, SourceInfo>): Block[]
     { h: 1, text: doc.title },
     ...(doc.subtitle ? [{ p: text(doc.subtitle) } satisfies Block] : []),
     { p: `${meta.windowFrom} → ${meta.windowTo} · ${meta.channelsCount} channels · ${meta.postsInDigest} posts in digest · depth ${meta.depth}`, quiet: true },
+    ...unreadBlocks(digest),
     { p: text(doc.summary) },
     ...(doc.themes.length ? [{ list: doc.themes.map(text) } satisfies Block] : []),
     ...doc.sections.flatMap((s): Block[] => [{ h: 2, text: s.heading }, ...s.blocks.flatMap(block)]),
@@ -78,7 +95,9 @@ function digestBlocks(digest: Digest, sources: Map<string, SourceInfo>): Block[]
   const notable = doc.notable.flatMap((n) => {
     const source = sources.get(n.postId);
     used.add(n.postId);
-    return source ? [[link(source), ': ', ...text(n.why), posted(source)]] : [];
+    if (source) return [[link(source), ': ', ...text(n.why), posted(source)]];
+    // Without its selection no post is known, but why one was worth opening still is.
+    return sources.size === 0 ? [text(n.why)] : [];
   });
   if (notable.length) blocks.push({ h: 2, text: 'Worth opening' }, { list: notable });
   const cited = [...used].flatMap((k) => (sources.has(k) ? [sources.get(k)!] : [])).sort((a, b) => b.date - a.date);
@@ -94,15 +113,15 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
   const { meta } = digest;
   const snapshot = madeFrom?.snapshot ?? null;
   const fromProject = valueOf(snapshot?.criteriaFromProject) ?? [];
-  const checked = snapshot?.version === 3 && valueOf(snapshot.quotesChecked) === true;
   const blocks: Block[] = [
     { h: 2, text: 'Method note' },
     {
       p: `Made from what was stored with the digest of ${at(digest.createdAt)}, not by a model. ${TRANSLATIONS_NOTE}`,
       quiet: true,
     },
-    { p: checked ? 'Every quote of this digest was checked against its post.' : 'The quotes of this digest weren’t checked against the posts.' },
-    ...(meta.note ? [{ p: [{ bold: 'Not every post was read.' }, ' ', meta.note] } satisfies Block] : []),
+    { p: quotesSentence(snapshot) },
+    ...unreadBlocks(digest),
+    ...(snapshot?.version === 3 ? [{ p: HOW_IT_WORKS }] : []),
     { h: 3, text: 'This digest' },
     {
       facts: [
@@ -115,13 +134,12 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
         ['depth', String(meta.depth)],
         ...(snapshot ? [] : Object.entries(meta.models).flatMap(([role, id]): [string, string][] => (id && !(chosen && role === 'jev') ? [[`${role} model`, id]] : []))),
         ['Cost', formatUsd(meta.costUsd)],
-        ...(meta.appVersion ? [['Version', meta.appVersion] as [string, string]] : []),
-        ...(digest.doc.themes.length ? [['Themes', digest.doc.themes.join(', ')] as [string, string]] : []),
+        ...(meta.appVersion ? [['Digestgram version', meta.appVersion] as [string, string]] : []),
       ],
     },
   ];
   blocks.push({ h: 3, text: 'What shaped it' });
-  if (!snapshot) blocks.push({ p: 'unknown: nothing was kept about how this digest was made.' });
+  if (!snapshot) blocks.push({ p: `${NOT_KEPT} how this digest was made.` });
   else {
     if (fromProject.length) {
       blocks.push({ p: `What the selection asked for isn't fully known. Taken from the project instead: ${fromProject.map((f) => CRITERIA_FIELD_WORDS[f] ?? f).join(', ')}.` });
@@ -152,32 +170,39 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
 
 /**
  * The stored HTML, with nothing left that a browser would fetch, links to the posts only, the
- * originals open so that they print, each text on its own side, and the method note at its end.
- * The stored digest stays as it is.
+ * originals open so that they print, each text on its own side, a word at the top when posts weren't
+ * read, and the method note at its end. The stored digest stays as it is.
+ *
+ * What is put in is given by functions: in a plain text `replace` would read a `$` of a name or topic.
  */
-function standalone(html: string, posts: Set<string>, note: Block[]): string {
-  return html
+function standalone(digest: Digest, posts: Set<string>, note: Block[]): string {
+  return digest.html
     .replace(/<link [^>]*>\n?/g, '')
-    .replace(/<a href="(?!#)([^"]*)"[^>]*>([\s\S]*?)<\/a>/g, (all, href: string, label: string) =>
+    .replace(/<a href="(?!#)([^"]*)"[^>]*>([\s\S]*?)<\/a>/g, (all, href: string, label: string) => {
       // A channel's name in the other direction would pull the date beside it into its own.
-      posts.has(href) ? all.replace(`>${label}</a>`, `><bdi>${label}</bdi></a>`) : label,
-    )
+      if (posts.has(plainUrl(href))) return all.replace(`>${label}</a>`, () => `><bdi>${label}</bdi></a>`);
+      // An address the writer wrote as it is was shown shortened.
+      return label === shortenUrl(href) ? href : `${label} (${href})`;
+    })
     .replace(/<details>/g, '<details open>')
-    .replace('</style>', `${EXPORT_STYLE}\n  p, li, h1, h2, h3, blockquote, dd { unicode-bidi: plaintext; text-align: start; }\n</style>`)
-    .replace('\n</article>', `\n<section id="method-note">\n${toHtml(note)}\n</section>\n</article>`);
+    .replace('</style>', () => `${EXPORT_STYLE}\n  p, li, h1, h2, h3, blockquote, dd { unicode-bidi: plaintext; text-align: start; }\n</style>`)
+    .replace('</header>', () => `</header>\n${toHtml(unreadBlocks(digest))}`)
+    .replace('\n</article>', () => `\n<section id="method-note">\n${toHtml(note)}\n</section>\n</article>`);
 }
+
+/** An address as the stored HTML writes it, or as a post has it. */
+const plainUrl = (href: string): string => href.replace(/&amp;/g, '&');
 
 export function digestFiles(digest: Digest) {
   const madeFrom = madeFromOfDigest(digest.id);
   const sources = madeFrom ? sourcesOf(madeFrom.selection.id) : new Map<string, SourceInfo>();
   const note = digestNote(digest, madeFrom);
-  const posts = new Set([...sources.values()].map((s) => s.url));
   // Without the selection the posts are unknown: the links the page made itself are those to Telegram.
-  const allowed = posts.size > 0 ? posts : new Set([...digest.html.matchAll(/<a href="(https:\/\/t\.me\/[^"]*)"/g)].map((m) => m[1]!));
-  const escapedAllowed = new Set([...allowed].map((u) => u.replace(/&/g, '&amp;')));
+  const linked = sources.size > 0 ? [...sources.values()].map((s) => s.url) : [...digest.html.matchAll(/<a href="(https:\/\/t\.me\/[^"]*)"/g)].map((m) => plainUrl(m[1]!));
+  const posts = new Set(linked);
   return {
-    'digest.html': standalone(digest.html, escapedAllowed, note),
-    'digest.md': toMarkdown([...digestBlocks(digest, sources), ...note]),
+    'digest.html': standalone(digest, posts, note),
+    'digest.md': toMarkdown([...digestBlocks(digest, sources, posts), ...note]),
     'method.md': toMarkdown(note),
   };
 }

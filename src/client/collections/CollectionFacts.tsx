@@ -18,9 +18,9 @@ export function CollectionFacts({ snapshot }: { snapshot: CollectionSnapshot | n
   }
   const { window } = snapshot;
   const { main, more } = collectionFields(snapshot);
-  const fact = ({ label, help, value, format }: SnapshotField) => (
+  const fact = ({ label, help, value, ...shown }: SnapshotField) => (
     <Fact key={label} label={label} help={help}>
-      <SnapshotValue value={value} format={label === 'Walk topic' ? (v) => <span dir="auto">{v}</span> : shownFormat({ format })} />
+      <SnapshotValue value={value} format={shownFormat(shown)} />
     </Fact>
   );
   return (
