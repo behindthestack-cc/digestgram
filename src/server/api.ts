@@ -20,8 +20,16 @@ import { registerWalkTopic } from './api/walkTopic.js';
 import { registerSecretsMask, registerSetup } from './api/setup.js';
 import { errorMessage } from './util.js';
 
+/** The routes of each app that was built, for what has to know all of them, such as a test that looks into every answer. */
+export const routesOf = new WeakMap<FastifyInstance, { method: string; url: string }[]>();
+
 export function buildApp(): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 2 * 1024 * 1024 });
+  const routes: { method: string; url: string }[] = [];
+  routesOf.set(app, routes);
+  app.addHook('onRoute', (route) => {
+    for (const method of [route.method].flat()) routes.push({ method, url: route.url });
+  });
 
   // A bodyless POST is legitimate here ("start run", "cancel", "verify", "logout"). Fastify's
   // default JSON parser rejects an empty body with a 400, so treat it as an empty object.

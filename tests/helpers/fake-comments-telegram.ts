@@ -465,6 +465,8 @@ export function createFakeTelegram(): FakeTelegram {
         async invoke(request: any) {
           if (request.className === 'messages.GetReplies') return getReplies(request);
           log.push({ name: request.className });
+          // The search for channels of the seed picker, which finds nothing here.
+          if (request.className === 'contacts.Search') return { chats: [] };
           throw errorOf('METHOD_NOT_IN_THE_FAKE', request);
         },
       };
