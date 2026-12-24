@@ -93,7 +93,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
   }, [id, unread]);
 
   // Asked for while the page offers to write the answer again.
-  const since = shown?.analysis.excludedSince ?? 0;
+  const since = (shown?.analysis.excludedSince ?? 0) + (shown?.analysis.takenBackSince ?? 0);
   const excluded = shown?.analysis.excluded ?? 0;
   useEffect(() => {
     setRewriteCost(undefined);

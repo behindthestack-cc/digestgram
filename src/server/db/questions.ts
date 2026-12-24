@@ -316,12 +316,14 @@ export function analysisView(analysisId: Id): AnalysisView | null {
   const parts = getDb()
     .prepare('SELECT number, posts, state, error, cause, pieces FROM analysis_parts WHERE analysis_id = ? ORDER BY number')
     .all(analysisId) as Row[];
-  const { answer, cost, excluded, excluded_since } = getDb()
+  const { answer, cost, excluded, excluded_since, taken_back_since } = getDb()
     .prepare(
       `SELECT answer,
          (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1) AS excluded,
          (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1 AND verified = 1
             AND excluded_at > json_extract(a.answer, '$.writtenAt')) AS excluded_since,
+         (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 0 AND verified = 1
+            AND number IN (SELECT value FROM json_each(a.answer, '$.heldBack'))) AS taken_back_since,
          (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs WHERE analysis_id = a.id) AS cost
        FROM analyses a WHERE a.id = ?`,
     )
@@ -351,6 +353,7 @@ export function analysisView(analysisId: Id): AnalysisView | null {
     answer: json<WrittenAnswer | null>(answer, null),
     excluded: Number(excluded),
     excludedSince: Number(excluded_since),
+    takenBackSince: Number(taken_back_since),
     costUsd: Number(cost),
     reading: reading ? { status: reading.status, error: reading.error } : null,
   };
@@ -388,6 +391,10 @@ export function findingsOf(analysisId: Id): FindingView[] {
     url: r.post_id === null ? null : postUrl(r.username as string | null, r.channel_tg_id as string, Number(r.msg_id)),
   }));
 }
+
+/** The numbers of the verified findings that are excluded now, so that an answer written now leaves them out. */
+export const heldBackOf = (analysisId: Id): number[] =>
+  (getDb().prepare('SELECT number FROM findings WHERE analysis_id = ? AND verified = 1 AND excluded = 1 ORDER BY number').all(analysisId) as Row[]).map((r) => Number(r.number));
 
 /** The findings an answer may rest on: verified and not excluded, with what counting and comparing them needs. */
 export function evidenceOf(analysisId: Id): Evidence[] {

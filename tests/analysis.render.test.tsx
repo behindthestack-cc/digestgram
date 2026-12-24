@@ -426,3 +426,14 @@ describe('the warnings on the page of a question', () => {
     expect(page.indexOf('Posts may be missing')).toBeLessThan(page.indexOf('دیوار'));
   });
 });
+
+describe('a finding taken back after the answer was written', () => {
+  const answer = { sections: [], groups: [], names: [], model: 'test/reconciler', writtenAt: '2026-01-02T10:05:00.000Z', costUsd: 0.01 };
+
+  it('is said to be missing from the answer, with the way to write it again', () => {
+    const page = html(analysis({ answer, takenBackSince: 1 }), [finding()]);
+    expect(page).toContain('1 finding was taken back since this answer was written; the answer was written without it.');
+    expect(page).toContain('Write the answer again');
+    expect(html(analysis({ answer }), [finding()])).not.toContain('Write the answer again');
+  });
+});

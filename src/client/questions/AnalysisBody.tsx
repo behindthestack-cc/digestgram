@@ -25,6 +25,7 @@ import {
   countSentence,
   estimatedWords,
   excludedSinceSentence,
+  takenBackSentence,
   NO_POST_READ_AGAIN,
   onlyPostsWords,
   promptDetails,
@@ -102,6 +103,7 @@ export function AnalysisBody({
 }) {
   const running = a.status === 'running';
   const writingNow = running && (run?.phase === 'reconcile' || run?.stats.writingOnly === true);
+  const takenBack = a.takenBackSince ?? 0;
   const idPrefix = stacked ? `${a.id}-` : '';
   // While it reads, the share is of a part of the posts only.
   const manyUnverified = running ? null : unverifiedWarning(a);
@@ -220,11 +222,10 @@ export function AnalysisBody({
         </p>
       </div>
 
-      {a.answer && a.excludedSince > 0 ? (
+      {a.answer && (a.excludedSince > 0 || takenBack > 0) ? (
         <Callout tone="warn">
-          <p className="mb-2">
-            {excludedSinceSentence(a.excludedSince)}
-          </p>
+          {a.excludedSince > 0 ? <p className="mb-2">{excludedSinceSentence(a.excludedSince)}</p> : null}
+          {takenBack > 0 ? <p className="mb-2">{takenBackSentence(takenBack)}</p> : null}
           <Button size="sm" onClick={onRewrite} loading={rewriting}>
             Write the answer again
           </Button>

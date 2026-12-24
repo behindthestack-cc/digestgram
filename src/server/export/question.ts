@@ -15,6 +15,7 @@ import {
   emptyAnswerSentence,
   estimatedWords,
   excludedSinceSentence,
+  takenBackSentence,
   GROUPS_HINT,
   MARKED_EXPLANATION,
   markOf,
@@ -95,6 +96,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
     return blocks;
   }
   if (a.excludedSince > 0) blocks.push({ p: excludedSinceSentence(a.excludedSince) });
+  if (a.takenBackSince) blocks.push({ p: takenBackSentence(a.takenBackSince) });
   if (answer.model === null) return [...blocks, { p: emptyAnswerSentence(a) }];
   const named = new Set<number>();
   const statement = (text: string, numbers: number[], mark: string | null): Text => {

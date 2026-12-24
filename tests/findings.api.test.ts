@@ -206,6 +206,27 @@ describe('excluding a finding by hand', () => {
   });
 });
 
+describe('taking a finding back after the answer was written', () => {
+  it('counts the ones the answer was written without, and no other', async () => {
+    const { analysisId } = await ask();
+    await exclude(analysisId, [1]);
+    // Excluded after the answer: it rests on it, so taking it back changes nothing about that.
+    await include(analysisId, [1]);
+    expect(await analysisOf(analysisId)).toMatchObject({ excludedSince: 0, takenBackSince: 0 });
+
+    reconciler = () => 'broken';
+    const late = await ask();
+    await exclude(late.analysisId, [1]);
+    reconciler = goodReconciler;
+    await waitForRun(db, (await writeAnswer(late.analysisId)).body.runId);
+    expect(await analysisOf(late.analysisId)).toMatchObject({ excludedSince: 0, takenBackSince: 0 });
+    await include(late.analysisId, [1]);
+    expect(await analysisOf(late.analysisId)).toMatchObject({ takenBackSince: 1 });
+    await exclude(late.analysisId, [1]);
+    expect(await analysisOf(late.analysisId)).toMatchObject({ takenBackSince: 0 });
+  });
+});
+
 describe('writing the answer again', () => {
   it('asks the reconciler only, over the findings that aren’t excluded, and leaves the first analysis as it was', async () => {
     reader = partlyMadeUp;
