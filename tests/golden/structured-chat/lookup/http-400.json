@@ -73,8 +73,8 @@
       "searchCount": 0,
       "costUsd": 0,
       "warnings": [
-        "Web search failed (OpenRouter 400: bad request from oracle); the lookup went on without it.",
-        "The planner model could not be reached (OpenRouter 400: bad request from oracle); keywords come from the description."
+        "Web search failed (OpenRouter refused the request, status 400: check the model’s name in config.yaml, and if it is right, choose fewer posts or a model that reads more text); the lookup went on without it.",
+        "The planner model could not be reached (OpenRouter refused the request, status 400: check the model’s name in config.yaml, and if it is right, choose fewer posts or a model that reads more text); keywords come from the description."
       ],
       "model": null
     }
@@ -82,11 +82,11 @@
   "console": [
     {
       "level": "warn",
-      "line": "[planner] web search failed: OpenRouter 400: bad request from oracle"
+      "line": "[planner] web search failed: OpenRouter refused the request, status 400: check the model’s name in config.yaml, and if it is right, choose fewer posts or a model that reads more text"
     },
     {
       "level": "warn",
-      "line": "[planner] lookup fell back: OpenRouter 400: bad request from oracle"
+      "line": "[planner] lookup fell back: OpenRouter refused the request, status 400: check the model’s name in config.yaml, and if it is right, choose fewer posts or a model that reads more text"
     }
   ]
 }

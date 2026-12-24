@@ -50,7 +50,7 @@
     }
   ],
   "outcome": {
-    "threw": "The writer model did not return a valid digest document (Model reply contains malformed JSON: Unexpected token ',', \"{\"broken\": [1, 2,, }\" is not valid JSON)."
+    "threw": "The writer model did not return a valid digest document (Model reply contains malformed JSON)."
   },
   "console": [
     {

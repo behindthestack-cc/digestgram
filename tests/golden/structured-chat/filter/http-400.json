@@ -58,7 +58,7 @@
         {
           "batch": 1,
           "total": 1,
-          "error": "OpenRouter 400: bad request from oracle"
+          "error": "OpenRouter refused the request, status 400: check the model’s name in config.yaml, and if it is right, choose fewer posts or a model that reads more text"
         }
       ]
     }

@@ -86,6 +86,10 @@
   },
   "console": [
     {
+      "level": "warn",
+      "line": "[llm] minimax/minimax-m4: status 500, OpenRouter or the model had a problem; sending the request again (2 of 4)"
+    },
+    {
       "level": "info",
       "line": "[llm] minimax/minimax-m4: 120 in / 30 out tokens, $0.00200, #.#s, effort=high"
     }
