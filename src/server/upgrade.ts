@@ -76,11 +76,20 @@ function isEmpty(d: DatabaseSync): boolean {
   return d.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get() === undefined;
 }
 
+/**
+ * The first step of every way back. A backup that is only copied over the database would read like
+ * the database it replaced, because SQLite takes the old -wal file for its own. Moved together, the
+ * files stay a database that can be put back.
+ */
+const moveAside = (file: string): string =>
+  `move ${file} into another folder, together with ${file}-wal and ${file}-shm if they are there`;
+
 function refuseNewer(file: string, version: number): void {
   if (version <= currentVersion()) return;
   throw new DatabaseRefusal(
     `The database at ${file} has version ${version}, newer than this Digestgram understands (version ${currentVersion()}). ` +
-      'Start the newer Digestgram that wrote it, or put a backup back in its place. The database was not changed.',
+      `Start the newer Digestgram that wrote it. Or, to go back to a backup, ${moveAside(file)}, and copy the backup to ${file}. ` +
+      'The database was not changed.',
   );
 }
 
@@ -176,9 +185,7 @@ function convert(d: DatabaseSync, file: string): void {
 
   checkDiskSpace(file);
   const backup = writeBackup(d, file, from);
-  const toGoBack =
-    `stop the app, put the backup in place of ${file}, ` +
-    `remove ${file}-wal and ${file}-shm if they are there, then start the older version.`;
+  const toGoBack = `stop the app, ${moveAside(file)}, copy the backup to ${file}, then start the older version.`;
   console.log(`Converting the database at ${file} from version ${from} to ${currentVersion()}.`);
   console.log(`  backup     : ${backup}`);
   console.log(`  to go back : ${toGoBack}`);

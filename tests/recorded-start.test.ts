@@ -85,7 +85,7 @@ describe('the start of the server', () => {
     const conversion = [
       `Converting the database at ${db} from version 0 to 1.`,
       `  backup     : ${dir}/digestgram.v0-<time>.backup.sqlite`,
-      `  to go back : stop the app, put the backup in place of ${db}, remove ${db}-wal and ${db}-shm if they are there, then start the older version.`,
+      `  to go back : stop the app, move ${db} into another folder, together with ${db}-wal and ${db}-shm if they are there, copy the backup to ${db}, then start the older version.`,
       'Converted the database to version 1.',
     ];
 
