@@ -44,19 +44,20 @@ export function setSetting(key: string, value: string | null): void {
 
 // ------------------------------------------------------------------ runs
 
-/** A new run, with the collection its walk will write into. */
+/** A new run, with the collection its walk will write into and the selection of it that holds its verdicts. */
 export function createRun(projectId: Id, stats: RunStats): Id {
   const id = newId('run');
   const collectionId = newId('col');
   const ts = nowIso();
   inTransaction(() => {
     getDb().prepare('INSERT INTO collections (id, project_id, created_at) VALUES (?, ?, ?)').run(collectionId, projectId, ts);
+    const selectionId = createSelection(collectionId);
     getDb()
       .prepare(
-        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id)
-         VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?)`,
+        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id)
+         VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?)`,
       )
-      .run(id, projectId, JSON.stringify(stats), ts, ts, collectionId);
+      .run(id, projectId, JSON.stringify(stats), ts, ts, collectionId, selectionId);
   });
   return id;
 }
@@ -65,6 +66,19 @@ export function createRun(projectId: Id, stats: RunStats): Id {
 export function collectionOfRun(runId: Id): Id {
   const row = getDb().prepare('SELECT collection_id FROM runs WHERE id = ?').get(runId) as Row | undefined;
   return (row?.collection_id as string | undefined) ?? '';
+}
+
+/** The selection that holds a run's verdicts. A run that does not exist has none: '', which holds nothing. */
+export function selectionOfRun(runId: Id): Id {
+  const row = getDb().prepare('SELECT selection_id FROM runs WHERE id = ?').get(runId) as Row | undefined;
+  return (row?.selection_id as string | undefined) ?? '';
+}
+
+/** A new selection of a collection, with no verdicts yet. A collection can have any number of them. */
+export function createSelection(collectionId: Id): Id {
+  const id = newId('sel');
+  getDb().prepare('INSERT INTO selections (id, collection_id, created_at) VALUES (?, ?, ?)').run(id, collectionId, nowIso());
+  return id;
 }
 
 function inTransaction(work: () => void): void {
@@ -291,26 +305,42 @@ export function insertPosts(collectionId: Id, posts: NewPost[]): void {
   });
 }
 
+/** The posts of a selection's collection that have this channel and message number. */
+const POST_OF_SELECTION = `FROM selections s JOIN collection_posts p ON p.collection_id = s.collection_id
+  WHERE s.id = ? AND p.channel_tg_id = ? AND p.msg_id = ?`;
+
+/** Throws when the post is not in the selection's collection. */
 export function setPrefilterVerdict(
-  collectionId: Id,
+  selectionId: Id,
   channelTgId: string,
   msgId: number,
   verdict: 'keep' | 'drop',
   reason: string | null,
 ): void {
-  getDb()
+  const { changes } = getDb()
     .prepare(
-      'UPDATE collection_posts SET prefilter = ?, prefilter_reason = ? WHERE collection_id = ? AND channel_tg_id = ? AND msg_id = ?',
+      `INSERT INTO selection_posts (selection_id, post_id, prefilter, prefilter_reason)
+       SELECT s.id, p.id, ?, ? ${POST_OF_SELECTION}
+       ON CONFLICT(selection_id, post_id) DO UPDATE SET
+        prefilter = excluded.prefilter, prefilter_reason = excluded.prefilter_reason`,
     )
-    .run(verdict, reason, collectionId, channelTgId, msgId);
+    .run(verdict, reason, selectionId, channelTgId, msgId);
+  if (changes === 0) {
+    throw new Error(`Selection ${selectionId} has no post ${msgId} of channel ${channelTgId} to judge.`);
+  }
 }
 
-export function setJevVerdict(collectionId: Id, channelTgId: string, msgId: number, verdict: JevVerdict): void {
-  getDb()
+/** Jev judges what the prefilter judged: throws when the selection has no prefilter verdict on the post. */
+export function setJevVerdict(selectionId: Id, channelTgId: string, msgId: number, verdict: JevVerdict): void {
+  const { changes } = getDb()
     .prepare(
-      'UPDATE collection_posts SET jev_json = ? WHERE collection_id = ? AND channel_tg_id = ? AND msg_id = ?',
+      `UPDATE selection_posts SET jev_json = ?
+       WHERE selection_id = ? AND post_id = (SELECT p.id ${POST_OF_SELECTION})`,
     )
-    .run(JSON.stringify(verdict), collectionId, channelTgId, msgId);
+    .run(JSON.stringify(verdict), selectionId, selectionId, channelTgId, msgId);
+  if (changes === 0) {
+    throw new Error(`Selection ${selectionId} has no prefilter verdict on post ${msgId} of channel ${channelTgId}.`);
+  }
 }
 
 export function setLlmVerdict(collectionId: Id, channelTgId: string, msgId: number, verdict: LlmVerdict): void {
@@ -338,7 +368,7 @@ function rowToPost(r: Row): PostRecord {
     hasMedia: Boolean(r.has_media),
     links: json<string[]>(r.links_json, []),
     url: username ? `https://t.me/${username}/${msgId}` : `https://t.me/c/${String(r.channel_tg_id).replace(/^-100/, '')}/${msgId}`,
-    prefilter: (r.prefilter as 'keep' | 'drop') ?? 'keep',
+    prefilter: r.prefilter as 'keep' | 'drop',
     prefilterReason: (r.prefilter_reason as string) ?? null,
     jev: json<JevVerdict | null>(r.jev_json, null),
     llm: json<LlmVerdict | null>(r.llm_json, null),
@@ -346,17 +376,19 @@ function rowToPost(r: Row): PostRecord {
 }
 
 /**
- * A collection's posts, newest first: all of them unless `limit` is given. A limit drops the oldest
- * posts silently.
+ * The posts of a selection's collection with the verdicts of that selection, newest first: all of
+ * them unless `limit` is given. A limit drops the oldest posts silently. A post the selection has
+ * not judged counts as kept by the prefilter, with no reason and no Jev verdict.
  */
 export function listPosts(
-  collectionId: Id,
+  selectionId: Id,
   opts: { stage?: 'all' | 'prefilter' | 'jev' | 'llm'; channelTgId?: string; limit?: number } = {},
 ): PostRecord[] {
-  const where: string[] = ['p.collection_id = ?'];
-  const params: (string | number)[] = [collectionId];
-  if (opts.stage === 'prefilter') where.push("p.prefilter = 'keep'");
-  if (opts.stage === 'jev') where.push("p.prefilter = 'keep' AND p.jev_json IS NOT NULL AND json_extract(p.jev_json, '$.keep') = 1");
+  const prefilter = "COALESCE(v.prefilter, 'keep')";
+  const where: string[] = ['s.id = ?'];
+  const params: (string | number)[] = [selectionId];
+  if (opts.stage === 'prefilter') where.push(`${prefilter} = 'keep'`);
+  if (opts.stage === 'jev') where.push(`${prefilter} = 'keep' AND v.jev_json IS NOT NULL AND json_extract(v.jev_json, '$.keep') = 1`);
   if (opts.stage === 'llm') where.push("p.llm_json IS NOT NULL AND json_extract(p.llm_json, '$.keep') = 1");
   if (opts.channelTgId) {
     where.push('p.channel_tg_id = ?');
@@ -367,11 +399,15 @@ export function listPosts(
   // 'jev'. There and in a whole collection the prefilter's drops come first, then the order in which
   // the posts were read. The indexes of earlier releases gave this order.
   const byMessage = opts.channelTgId && opts.stage !== 'prefilter' && opts.stage !== 'jev';
-  const tieBreak = byMessage ? 'p.msg_id' : 'p.prefilter, p.id';
+  const tieBreak = byMessage ? 'p.msg_id' : `${prefilter}, p.id`;
   const rows = getDb()
     .prepare(
-      `SELECT p.*, c.title AS channel_title, c.username AS channel_username
-       FROM collection_posts p LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
+      `SELECT p.*, ${prefilter} AS prefilter, v.prefilter_reason, v.jev_json,
+         c.title AS channel_title, c.username AS channel_username
+       FROM selections s
+       JOIN collection_posts p ON p.collection_id = s.collection_id
+       LEFT JOIN selection_posts v ON v.selection_id = s.id AND v.post_id = p.id
+       LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
        WHERE ${where.join(' AND ')}
        ORDER BY p.date DESC, ${tieBreak}
        ${opts.limit === undefined ? '' : 'LIMIT ?'}`,

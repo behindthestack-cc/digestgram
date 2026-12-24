@@ -71,6 +71,7 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
   const { telegram, classify, pause, ledger, runId } = deps;
   const stats = ledger.stats;
   const collectionId = db.collectionOfRun(runId);
+  const selectionId = db.selectionOfRun(runId);
   const prefilter = new Prefilter();
 
   let joins = 0;
@@ -128,7 +129,7 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
       const results = prefilter.apply(posts);
       let kept = 0;
       for (const { post, verdict } of results) {
-        db.setPrefilterVerdict(collectionId, post.channelTgId, post.msgId, verdict.keep ? 'keep' : 'drop', verdict.reason);
+        db.setPrefilterVerdict(selectionId, post.channelTgId, post.msgId, verdict.keep ? 'keep' : 'drop', verdict.reason);
         if (!verdict.keep) continue;
         kept++;
         const key = postKey(post);
@@ -165,7 +166,7 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
         const verdict = outcome.verdicts.get(input.key);
         if (!verdict) continue;
         const [channelTgId, msgId] = input.key.split(':');
-        db.setJevVerdict(collectionId, channelTgId as string, Number(msgId), verdict);
+        db.setJevVerdict(selectionId, channelTgId as string, Number(msgId), verdict);
         const bucket = verdictsByChannel.get(channelTgId as string) ?? [];
         bucket.push(verdict);
         if (verdict.keep) jevKept++;

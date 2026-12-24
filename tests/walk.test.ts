@@ -109,7 +109,7 @@ describe('walkBubble on an in-memory bubble', () => {
       reads: () => bubble.calls.filter((c) => c.call === 'readPosts').map((c) => (c as { channel: string }).channel),
       expansions: () => bubble.calls.filter((c) => c.call === 'similarChannels').map((c) => (c as { channel: string }).channel),
       edges: () => db.listEdges(db.collectionOfRun(runId)).map((e) => `${e.from}>${e.to}`).sort(),
-      posts: () => db.listPosts(db.collectionOfRun(runId)),
+      posts: () => db.listPosts(db.selectionOfRun(runId)),
     };
   }
 

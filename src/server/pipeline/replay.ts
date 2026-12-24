@@ -40,9 +40,9 @@ export interface Replay {
 }
 
 /** The filter port that answers from the verdicts stored for the run, keep or drop. */
-export function replayFilterPort(collectionId: Id): FilterPort {
+export function replayFilterPort(selectionId: Id): FilterPort {
   return async (inputs) => {
-    const stored = new Map(db.listPosts(collectionId).map((p) => [postKey(p), p.llm]));
+    const stored = new Map(db.listPosts(selectionId).map((p) => [postKey(p), p.llm]));
     const verdicts = new Map();
     for (const input of inputs) {
       const verdict = stored.get(input.key);
@@ -58,7 +58,8 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
   const project = db.getProject(run.projectId);
   if (!project) throw new Error(`The project of run ${runId} no longer exists.`);
   const collectionId = db.collectionOfRun(runId);
-  const survivors = db.listPosts(collectionId, { stage: 'jev' });
+  const selectionId = db.selectionOfRun(runId);
+  const survivors = db.listPosts(selectionId, { stage: 'jev' });
   if (survivors.length === 0) throw new Error(NO_SURVIVORS_MESSAGE);
 
   const cfg = getConfig();
@@ -80,7 +81,7 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
   const selected = await selectDigestCorpus(
     { posts: survivors, channels: db.listChannels(collectionId), settings },
     {
-      filter: replayFilterPort(collectionId),
+      filter: replayFilterPort(selectionId),
       reporter: { filterStarted() {}, event() {}, onBatch() {}, onBatchError() {} },
     },
   );

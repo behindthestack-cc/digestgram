@@ -58,6 +58,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
   const ledger = openRunLedger(runId);
   const stats = ledger.stats;
   const collectionId = db.collectionOfRun(runId);
+  const selectionId = db.selectionOfRun(runId);
   /** A failed call whose model answered was still paid for. */
   const chargeFailedCall = (err: unknown) => {
     const paid = paidUsage(err);
@@ -95,7 +96,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
     }
 
     // ---------------------------------------------------------- corpus
-    const survivors: PostRecord[] = db.listPosts(collectionId, { stage: 'jev' });
+    const survivors: PostRecord[] = db.listPosts(selectionId, { stage: 'jev' });
     if (survivors.length === 0) {
       throw new Error(NO_SURVIVORS_MESSAGE);
     }
@@ -179,7 +180,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
 
     // ---------------------------------------------------------- render + store
     ledger.phase('render');
-    const allPosts = db.listPosts(collectionId);
+    const allPosts = db.listPosts(selectionId);
     const sources = new Map<string, SourceInfo>();
     for (const post of allPosts) {
       sources.set(postKey(post), {
