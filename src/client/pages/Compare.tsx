@@ -1,7 +1,7 @@
 // Two selections of one collection, side by side.
 
 import React, { useEffect, useRef, useState } from 'react';
-import { api } from '../api';
+import { api, loadFailure } from '../api';
 import { Callout, Card, Pill, Spinner } from '../ui';
 import { PART_STATE_WORDS } from '../names';
 import { GroupsCard } from '../compare/GroupsCard';
@@ -26,7 +26,7 @@ export function ComparePage({ a, b }: { a: string; b: string }) {
         if (!cancelled) setComparison(r.compare);
       })
       .catch((err) => {
-        if (!cancelled) setError((err as Error).message);
+        if (!cancelled) setError(loadFailure(err));
       });
     return () => {
       cancelled = true;

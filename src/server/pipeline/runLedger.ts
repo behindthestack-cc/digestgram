@@ -4,6 +4,7 @@ import { formatUsd } from '../util.js';
 import { appVersion } from '../version.js';
 import type { Usage } from '../llm.js';
 import type { GateResult } from './expansionGate.js';
+import type { UsingJob } from '../../shared/deletion.js';
 import type { ChannelRecord, Id, RunEvent, RunPhase, RunStats, RunSummary } from '../../shared/types.js';
 
 /**
@@ -68,6 +69,21 @@ const END_EVENT: Record<
 };
 
 const cancelRequests = new Set<Id>();
+
+/** The runs whose jobs this server is doing, oldest first. */
+const going = new Set<Id>();
+
+/**
+ * The job that this server is doing in a project; null when there is none. A run that is only stored
+ * as running, because its server was stopped, is no job and keeps no project from being deleted.
+ */
+export function jobGoingIn(projectId: Id): UsingJob | null {
+  for (const runId of going) {
+    const run = db.getRun(runId);
+    if (run?.projectId === projectId && run.status === 'running') return { runId, kind: run.kind };
+  }
+  return null;
+}
 
 export const INTERRUPTED_MESSAGE = 'The server stopped during this run.';
 
@@ -173,6 +189,7 @@ export interface RunLedger {
 export function openRunLedger(runId: Id): RunLedger {
   const stats: RunStats = db.getRun(runId)?.stats ?? db.emptyStats();
   const startedAt = Date.now();
+  going.add(runId);
   const collectionId = db.collectionOfRun(runId);
 
   const emit: RunLedger['event'] = (type, level, message, data) => publish(runId, { type, level, message, data });
@@ -317,6 +334,7 @@ export function openRunLedger(runId: Id): RunLedger {
     },
     release() {
       cancelRequests.delete(runId);
+      going.delete(runId);
     },
   };
 }

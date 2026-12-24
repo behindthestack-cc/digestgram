@@ -302,6 +302,7 @@ describe('a job and the runs', () => {
       stats: db.emptyStats(),
       snapshot: db.selectionSnapshot(source)!,
       name: 'x',
+      fromSelectionId: source,
     });
     failInterruptedRuns();
     expect(db.getRun(runId)).toMatchObject({ kind: 'selection', status: 'failed', error: 'The server stopped during this run.' });
@@ -315,6 +316,7 @@ describe('a job and the runs', () => {
       collectionId: db.collectionOfRun(walkRun),
       stats: db.emptyStats(),
       name: 'x',
+      fromSelectionId: source,
     });
     expect((await call('POST', `/api/selections/${selectionId}/selections`, {})).status).toBe(400);
     const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
@@ -356,7 +358,7 @@ describe('a collection whose posts were not asked for their kind', () => {
 describe('a selection with posts that Jev never answered about', () => {
   it('leaves them without an answer under every threshold, in the preview as in the selection', async () => {
     const { runId, selectionId } = db.createSelectionRun({
-      projectId, collectionId: db.collectionOfRun(walkRun), stats: db.emptyStats(), snapshot: db.selectionSnapshot(source)!, name: 'Gaps',
+      projectId, collectionId: db.collectionOfRun(walkRun), stats: db.emptyStats(), snapshot: db.selectionSnapshot(source)!, name: 'Gaps', fromSelectionId: source,
     });
     const reasons = ['jev_error', 'jev_refusal'];
     const rows = db.selectionPostRows(source);

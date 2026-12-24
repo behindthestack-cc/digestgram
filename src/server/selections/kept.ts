@@ -23,9 +23,14 @@ export class Kept<V> {
     }
     return made;
   }
+
+  forget(key: string): void {
+    this.map.delete(key);
+  }
 }
 
 const texts = new Kept<Map<number, { channel: string; text: string }>>(2);
+db.whenCollectionGoes((id) => texts.forget(id));
 
 /** `db.postTexts`, read once for a collection that is made. */
 export const textsOfCollection = (collectionId: Id) =>

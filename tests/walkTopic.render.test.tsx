@@ -8,6 +8,8 @@ import { WalkTopicCostNote } from '../src/client/walkTopic/WalkTopicCostNote.js'
 import { WalkTopicOffer } from '../src/client/walkTopic/WalkTopicOffer.js';
 import { WalkTopicBeside } from '../src/client/walkTopic/WalkTopicBeside.js';
 import { WalkTopicFunnelNote, funnelRows } from '../src/client/walkTopic/runWords.js';
+import { deletedSentence } from '../src/client/runs/RunResults.js';
+import type { RunSummary } from '../src/shared/types.js';
 import { emptyStats } from '../src/server/db/runs.js';
 
 /** The walk topic on the pages (#92). */
@@ -139,6 +141,17 @@ describe('the funnel of a run with a walk topic of its own', () => {
     expect(out).toContain('channels');
     expect(out).toContain('not a part of');
     expect(out).toContain('under 0.01 USD');
+  });
+
+  it('links to no selection that was deleted, and offers nothing about it', () => {
+    const note = (deleted: ('selection' | 'walk_selection')[]) =>
+      html(<WalkTopicFunnelNote stats={stats()} status="cancelled" phase="cancelled" deleted={deleted} />);
+    expect(note([])).toContain('#/selection/sel_walk');
+    expect(note(['walk_selection'])).not.toContain('#/selection/');
+    expect(note(['walk_selection'])).toContain('Ask again');
+    expect(note(['selection'])).not.toContain('Ask again');
+    expect(note(['selection'])).toContain('#/selection/sel_walk');
+    expect(deletedSentence({ kind: 'walk', deleted: ['walk_selection'] } as RunSummary)).toContain('Its walk topic’s selection was deleted');
   });
 
   it('speaks of no digest while the second question is asked, or once that was cancelled or has failed', () => {

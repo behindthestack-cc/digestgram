@@ -184,7 +184,3 @@ export function patchProject(id: Id, body: unknown): PatchProjectResult {
   if (!parsed.success) return { ok: false, error: invalidMessage(parsed.error) };
   return { ok: true, project: updateProject(current, parsed.data) };
 }
-
-export function deleteProject(id: Id): void {
-  getDb().prepare('DELETE FROM projects WHERE id = ?').run(id);
-}

@@ -76,6 +76,7 @@ function requestsOf(posts: JevInput[], brief: FilterBrief, jev: JevSettings) {
 }
 
 const calibrations = new Map<Id, number>();
+db.whenCollectionGoes((id) => calibrations.delete(id));
 const requestSizes = new Kept<ReturnType<typeof requestsOf>>(12);
 
 /** `requestsOf` for posts of a collection, worked out once: moving a threshold asks the same posts. */

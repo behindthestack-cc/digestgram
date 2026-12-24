@@ -3,6 +3,7 @@ import { Trash2, ArrowLeft, Pencil } from 'lucide-react';
 import { api } from '../api';
 import type { Project, ProjectBrief } from '../../shared/types';
 import { navigate, useApp } from '../App';
+import { deleteProject } from '../deletion/deleteProject';
 import { RunNow } from '../RunNow';
 import { ProjectWalkTopic } from '../walkTopic/ProjectWalkTopic';
 import { WalkTopicCostNote } from '../walkTopic/WalkTopicCostNote';
@@ -35,6 +36,8 @@ export function ProjectPage({ id }: { id: string }) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [collections, setCollections] = useState<ProjectCollections | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Why the project that was to be deleted is still there. */
+  const [kept, setKept] = useState<React.ReactNode>(null);
   const [starting, setStarting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingBrief, setSavingBrief] = useState(false);
@@ -115,9 +118,7 @@ export function ProjectPage({ id }: { id: string }) {
 
   const remove = async () => {
     if (!project) return;
-    if (!window.confirm(`Delete “${project.name}” with all its runs, collections, selections and digests?`)) return;
-    await api.deleteProject(project.id);
-    navigate('projects');
+    await deleteProject(project, () => navigate('projects'), setKept);
   };
 
   if (error && !project) return <Callout tone="bad">{error}</Callout>;
@@ -154,6 +155,7 @@ export function ProjectPage({ id }: { id: string }) {
         </div>
       </header>
 
+      {kept}
       {error ? <Callout tone="bad">{error}</Callout> : null}
       {status && !status.ready ? (
         <Callout tone="warn" title="Setup is incomplete">

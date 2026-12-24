@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
 import type { SelectionSnapshot } from '../src/server/snapshot.js';
+import type { Deletion } from '../src/shared/deletion.js';
 import type { Comparison } from '../src/shared/compare.js';
 import type { WalkTopic } from '../src/shared/walkTopic.js';
 
@@ -337,5 +338,60 @@ describe('the form for a new selection', () => {
     expect(await walkTopicBeside(selectionId)).toBeNull();
     expect(await walkTopicBeside(selectionId, { criteria: { filterRules: [] } })).toBeNull();
     expect(await walkTopicBeside(selectionId, { criteria: { topicStatement: 'orchard' } })).toEqual({ topicStatement: CRITERIA, coverage: [] });
+  });
+});
+
+describe('deleting the selections of a run with a walk topic of its own', () => {
+  const deletionOf = (kind: 'selections' | 'collections', id: string) => get<Deletion>(`/api/${kind}/${id}/deletion`);
+  const remove = async (id: string) => {
+    const { token } = await deletionOf('selections', id);
+    return app.inject({ method: 'DELETE', url: `/api/selections/${id}`, payload: { token } });
+  };
+
+  it('is refused for both while the criteria are asked', async () => {
+    const refused: number[] = [];
+    let tried = false;
+    onRequest = async (r) => {
+      if (r.state.digest_topic !== CRITERIA || tried) return;
+      tried = true;
+      const { collectionId } = db.listRuns().find((x) => x.status === 'running')!;
+      for (const { id } of (await selectionsOf(collectionId!)).selections) refused.push((await remove(id)).statusCode);
+    };
+    const { run: done, collectionId } = await run(WALK);
+    expect(refused).toEqual([409, 409]);
+    expect(done.status).toBe('done');
+    expect((await selectionsOf(collectionId)).selections).toHaveLength(2);
+  });
+
+  it('names the run for each of them, and both with the collection', async () => {
+    const { runId, collectionId } = await run(WALK);
+    const ids = (await selectionsOf(collectionId)).selections.map((s) => s.id);
+    for (const id of ids) {
+      const { list } = await deletionOf('selections', id);
+      expect(list.selections).toMatchObject([{ id, runId }]);
+      expect(list.runs.map((r) => r.id)).toEqual([runId]);
+    }
+    const { list } = await deletionOf('collections', collectionId);
+    expect(list.selections.map((s) => [s.id, s.runId])).toEqual(ids.map((id) => [id, runId]));
+    expect(list.runs.map((r) => r.id)).toEqual([runId]);
+  });
+
+  it('leaves a run that says the walk’s is gone, with its numbers and the other selection', async () => {
+    const { run: before, runId, collectionId, selectionId } = await run(WALK);
+    const [walk] = (await selectionsOf(collectionId)).selections;
+    expect((await remove(walk!.id)).statusCode).toBe(200);
+    const after = db.getRun(runId)!;
+    expect(after.deleted).toEqual(['walk_selection']);
+    expect(after.stats).toEqual(before.stats);
+    expect(after.selectionId).toBe(selectionId);
+    expect((await selectionsOf(collectionId)).selections.map((s) => s.id)).toEqual([selectionId]);
+  });
+
+  it('still knows the walk’s selection and charges once the one with the criteria is gone', async () => {
+    const { runId, collectionId, selectionId } = await run(WALK);
+    const before = db.walkOfCollection(collectionId);
+    expect((await remove(selectionId)).statusCode).toBe(200);
+    expect(db.getRun(runId)!.deleted).toEqual(['selection', 'digest']);
+    expect(db.walkOfCollection(collectionId)).toEqual(before);
   });
 });

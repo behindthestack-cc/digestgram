@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, ExternalLink, Printer, Trash2, ArrowLeft } from 'lucide-react';
-import { api } from '../api';
+import { api, loadFailure } from '../api';
 import { navigate } from '../App';
 import { Button, Callout, Card, CardHeader, InlineList, SectionTitle, Spinner, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { DigestVersion } from '../DigestVersion';
@@ -53,7 +53,7 @@ export function DigestPage({ id }: { id: string }) {
     api
       .digest(id)
       .then((r) => setDigest(r.digest))
-      .catch((err) => setError((err as Error).message));
+      .catch((err) => setError(loadFailure(err)));
   }, [id]);
 
   if (error) return <Callout tone="bad">{error}</Callout>;

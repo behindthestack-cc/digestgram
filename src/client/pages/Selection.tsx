@@ -1,9 +1,12 @@
 // The page of a selection: one filtering of a collection.
 
 import React, { useEffect, useState } from 'react';
-import { api } from '../api';
+import { api, loadFailure } from '../api';
 import { Callout, Card, CardHeader, Pill, Spinner, formatNumber, formatUsd } from '../ui';
 import { PART_STATE_WORDS, collectionName, selectionName } from '../names';
+import { Rename } from '../Rename';
+import { DeleteButton } from '../deletion/DeleteButton';
+import { navigate } from '../App';
 import { StageCountsCard } from '../collections/StageCountsCard';
 import { SelectionFacts } from '../collections/SelectionFacts';
 import { DigestRow } from '../collections/SelectionRow';
@@ -22,14 +25,24 @@ export function SelectionPage({ id }: { id: string }) {
     api
       .selection(id)
       .then((r) => setSelection(r.selection))
-      .catch((err) => setError((err as Error).message));
+      .catch((err) => setError(loadFailure(err)));
   }, [id]);
   if (error) return <Callout tone="bad">{error}</Callout>;
   if (!selection) return <Spinner />;
-  return <SelectionView key={selection.id} selection={selection} />;
+  const rename = async (name: string) => {
+    await api.rename('selection', id, name);
+    setSelection((await api.selection(id)).selection);
+  };
+  return <SelectionView key={selection.id} selection={selection} onRename={rename} />;
 }
 
-export function SelectionView({ selection: s }: { selection: SelectionDetail }) {
+export function SelectionView({
+  selection: s,
+  onRename = async () => {},
+}: {
+  selection: SelectionDetail;
+  onRename?: (name: string) => Promise<void>;
+}) {
   const madeFrom = valueOf(s.snapshot?.startedFrom);
   return (
     <div className="space-y-5">
@@ -40,19 +53,25 @@ export function SelectionView({ selection: s }: { selection: SelectionDetail }) 
           </a>{' '}
           · selection
         </p>
-        <h1 className="mt-0.5 flex flex-wrap items-center gap-2.5 text-[22px] font-semibold tracking-tight text-ink">
-          <span className="min-w-0 break-words" dir="auto">
-            {selectionName(s)}
-          </span>
+        <div className="mt-0.5 flex flex-wrap items-center gap-2.5 text-[22px] font-semibold tracking-tight text-ink">
+          <Rename what="selection" name={selectionName(s)} given={s.name ?? ''} onSave={onRename} />
           <Pill tone={s.status === 'finished' ? 'ok' : 'warn'}>{PART_STATE_WORDS[s.status]}</Pill>
-        </h1>
+        </div>
         <p className="mt-1 max-w-2xl text-[13px] text-muted">
           A selection is one filtering of a collection: the posts that met its criteria. It filters{' '}
           <a className="text-accent underline" href={`#/collection/${s.collection.id}`}>
-            the collection of {collectionName(s.collection)}
+            {s.collection.name ? (
+              <>
+                the collection “<bdi>{s.collection.name}</bdi>”
+              </>
+            ) : (
+              <>the collection of {collectionName(s.collection)}</>
+            )}
           </a>
           .
-          {madeFrom ? (
+          {s.madeFromDeleted ? (
+            <> It was made from a selection that was deleted.</>
+          ) : madeFrom ? (
             <>
               {' '}
               It was made from{' '}
@@ -93,6 +112,9 @@ export function SelectionView({ selection: s }: { selection: SelectionDetail }) 
             <WriteDigest selection={s} />
           </div>
         )}
+        <div className="mt-3">
+          <DeleteButton kind="selection" id={s.id} onDeleted={() => navigate(`collection/${s.collection.id}`)} />
+        </div>
       </header>
 
       {s.status === 'incomplete' ? (

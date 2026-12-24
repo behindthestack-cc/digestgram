@@ -175,6 +175,11 @@ function addToStage(counts: StageCounts, stage: PostStage, n: number): void {
  */
 const madeStageCounts = new WeakMap<DatabaseSync, Map<Id, StageCounts>>();
 
+/** Drops what is kept in memory of selections that were deleted. */
+export function forgetSelectionCounts(selectionIds: Id[]): void {
+  for (const id of selectionIds) madeStageCounts.get(getDb())?.delete(id);
+}
+
 /** All posts of a selection by stage: the same as the `stages` of `postCounts` without a filter. */
 export function stageCounts(selectionId: Id): StageCounts {
   const made = madeStageCounts.get(getDb()) ?? new Map<Id, StageCounts>();

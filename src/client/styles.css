@@ -38,6 +38,8 @@
     font-size: 14.5px;
     line-height: 1.55;
     margin: 0;
+    /* Names are the user's own words, and one long word mustn't push a page sideways. */
+    overflow-wrap: break-word;
   }
   ::selection {
     background: var(--color-accent-soft);

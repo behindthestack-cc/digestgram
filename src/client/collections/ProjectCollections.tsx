@@ -4,6 +4,7 @@ import React from 'react';
 import { ArrowRight, RefreshCw } from 'lucide-react';
 import { Button, Card, CardHeader, Pill, formatDateTime, formatDuration, formatNumber, formatUsd } from '../ui';
 import { RunStatus } from '../pages/Project';
+import { deletedLabel } from '../runs/RunResults';
 import { PART_STATE_WORDS, collectionName } from '../names';
 import { DigestRow, SelectionRow } from './SelectionRow';
 import type { ProjectCollections } from '../../shared/collections';
@@ -53,7 +54,11 @@ export function ProjectCollectionsView({
           }
         />
         {shown.length === 0 ? (
-          <p className="px-5 py-8 text-center text-[13px] text-muted">No collections yet. "Run now" makes the first one.</p>
+          <p className="px-5 py-8 text-center text-[13px] text-muted">
+            {runs.some((r) => r.deleted?.includes('collection'))
+              ? 'The collections of this project were deleted. "Run now" makes a new one.'
+              : 'No collections yet. "Run now" makes the first one.'}
+          </p>
         ) : (
           <div className="divide-y divide-rule">
             {(all ? shown : shown.slice(0, FIRST)).map((c) => (
@@ -61,7 +66,9 @@ export function ProjectCollectionsView({
                 <a href={`#/collection/${c.id}`} className="flex items-center justify-between gap-4 bg-[#f7f5ef] px-5 py-3 hover:text-accent">
                   <span className="min-w-0">
                     <span className="flex flex-wrap items-center gap-2 text-[14px] font-semibold text-ink">
-                      {collectionName(c)}
+                      <span className="min-w-0 break-words" dir="auto">
+                        {collectionName(c)}
+                      </span>
                       {c.status !== 'finished' ? <Pill tone="warn">{PART_STATE_WORDS[c.status]}</Pill> : null}
                     </span>
                     <span className="block text-[12.5px] text-muted">
@@ -125,7 +132,8 @@ function RunRow({ run: r }: { run: RunSummary }) {
         <div className="flex flex-wrap items-center gap-2">
           <RunStatus status={r.status} />
           <span className="text-[13.5px] text-ink">{formatDateTime(r.createdAt)}</span>
-          {r.digestId ? <Pill tone="ok">digest</Pill> : null}
+          {r.digestId && !r.deleted?.includes('digest') ? <Pill tone="ok">digest</Pill> : null}
+          {deletedLabel(r) ? <Pill>{deletedLabel(r)}</Pill> : null}
         </div>
         <p className="mt-1 text-[12.5px] text-muted">
           {r.kind === 'digest' ? (

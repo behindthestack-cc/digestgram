@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { usdWords } from '../selection/words';
-import type { RunPhase, RunStats, RunSummary } from '../../shared/types';
+import type { RunPhase, RunResult, RunStats, RunSummary } from '../../shared/types';
 
 /** The rows of the funnel between the prefilter and the filter model. */
 export function funnelRows({ funnel, walkTopic }: RunStats): { label: string; value: number }[] {
@@ -15,16 +15,28 @@ export function funnelRows({ funnel, walkTopic }: RunStats): { label: string; va
 }
 
 /** What became of the second question, as far as the status tells: a failed run says itself why it failed. */
-function secondQuestionWords(status: RunSummary['status'], asking: boolean): string {
+function secondQuestionWords(status: RunSummary['status'], asking: boolean, deleted: RunResult[]): string {
   if (asking) return 'It is being asked now, so the second count still grows. ';
   if (status === 'done') return 'The digest is written from the second. ';
   if (status === 'cancelled') {
-    return 'The run was cancelled before every post was answered, so the second count is incomplete and there is no digest. On the page of the run’s selection, “Ask again” asks about the rest. ';
+    const incomplete = 'The run was cancelled before every post was answered, so the second count is incomplete and there is no digest. ';
+    return deleted.includes('selection') ? incomplete : `${incomplete}On the page of the run’s selection, “Ask again” asks about the rest. `;
   }
   return '';
 }
 
-export function WalkTopicFunnelNote({ stats, status, phase }: { stats: RunStats; status: RunSummary['status']; phase: RunPhase }) {
+export function WalkTopicFunnelNote({
+  stats,
+  status,
+  phase,
+  deleted = [],
+}: {
+  stats: RunStats;
+  status: RunSummary['status'];
+  phase: RunPhase;
+  /** What the run made and is gone since. */
+  deleted?: RunResult[];
+}) {
   const { walkTopic, cost } = stats;
   if (!walkTopic) return null;
   const second = walkTopic.asked ? cost.jevCostUsd - walkTopic.asked.jevCostUsd : null;
@@ -35,7 +47,7 @@ export function WalkTopicFunnelNote({ stats, status, phase }: { stats: RunStats;
       {walkTopic.asked ? (
         <>
           After the walk, Jev is asked your criteria about the same posts, so the second count is not a part of the first.{' '}
-          {secondQuestionWords(status, asking)}
+          {secondQuestionWords(status, asking, deleted)}
           The second question {asking ? 'has so far cost' : 'cost'} {usdWords(second)}
           {stats.estimate?.costUsd != null ? ` (expected ${usdWords(stats.estimate.costUsd)})` : ''}.{' '}
         </>
@@ -44,9 +56,11 @@ export function WalkTopicFunnelNote({ stats, status, phase }: { stats: RunStats;
       ) : (
         'Your criteria were not asked: the run ended before that. '
       )}
-      <a className="text-accent underline" href={`#/selection/${walkTopic.selectionId}`}>
-        The walk topic’s selection
-      </a>
+      {deleted.includes(walkTopic.asked ? 'walk_selection' : 'selection') ? null : (
+        <a className="text-accent underline" href={`#/selection/${walkTopic.selectionId}`}>
+          The walk topic’s selection
+        </a>
+      )}
     </p>
   );
 }

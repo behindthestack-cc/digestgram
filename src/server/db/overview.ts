@@ -10,8 +10,9 @@ import type {
   SelectionSummary,
 } from '../../shared/collections.js';
 import type { DigestMeta, Id, RunCost, RunStats } from '../../shared/types.js';
+import { valueOf } from '../../shared/snapshotValue.js';
 import { jevWasOff } from '../../shared/verdicts.js';
-import { reconstructed, type CollectionSnapshot, type Value } from '../snapshot.js';
+import { reconstructed, type CollectionSnapshot, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { getDb, json, type Row } from '../sqlite.js';
 import { collectionSnapshot, listChannels } from './collections.js';
 import { madeBy } from './runs.js';
@@ -102,6 +103,7 @@ function collectionSummary(row: Row, digestsBySelection: (selectionId: Id) => Di
     .all(id) as Row[];
   return {
     id,
+    name: (row.name as string | null) ?? null,
     status: state(row.status),
     createdAt: row.created_at as string,
     runId: (run?.id as string) ?? null,
@@ -116,7 +118,7 @@ export function projectCollections(projectId: Id): ProjectCollections {
   const digests = digestsOf('d.project_id = ?', projectId);
   const ofThisProject = (d: StoredDigest) => d.selectionId !== null && d.selectionProjectId === projectId;
   const rows = getDb()
-    .prepare('SELECT id, status, created_at FROM collections WHERE project_id = ? ORDER BY created_at DESC, id')
+    .prepare('SELECT id, status, created_at, name FROM collections WHERE project_id = ? ORDER BY created_at DESC, id')
     .all(projectId) as Row[];
   return {
     collections: rows.map((row) =>
@@ -130,7 +132,8 @@ const FROM_FIRST_SELECTION = "the thresholds of the first selection, which up to
 
 /**
  * A run up to 0.4.0 had one pair of thresholds and stored it with its selection only, so a
- * collection that doesn't name the walk's takes them from its first selection, as reconstructed.
+ * collection that doesn't name the walk's takes them from the walk's own selection, as
+ * reconstructed. Once that one is deleted, another selection may have other ones: they are unknown.
  */
 function withWalkThresholds(snapshot: CollectionSnapshot | null, selectionId: Id | undefined): CollectionSnapshot | null {
   const first = selectionId === undefined ? null : selectionSnapshot(selectionId);
@@ -153,7 +156,7 @@ function withWalkThresholds(snapshot: CollectionSnapshot | null, selectionId: Id
 const digestsOfSelection = (selectionId: Id): DigestRef[] =>
   digestsOf('d.project_id = c.project_id AND a.selection_id = ?', selectionId).map((d) => d.ref);
 
-const PROJECT_OF_COLLECTION = `SELECT c.id, c.status, c.created_at, c.project_id, p.name AS project_name
+const PROJECT_OF_COLLECTION = `SELECT c.id, c.status, c.created_at, c.name, c.project_id, p.name AS project_name
   FROM collections c LEFT JOIN projects p ON p.id = c.project_id WHERE c.id = ?`;
 
 /** What the prefilter takes for blank, which is JavaScript's `trim`; SQLite's own takes off spaces only. */
@@ -167,12 +170,12 @@ export function collectionDetail(id: Id): CollectionDetail | null {
   const row = getDb().prepare(PROJECT_OF_COLLECTION).get(id) as Row | undefined;
   if (!row) return null;
   const summary = collectionSummary(row, digestsOfSelection);
-  const walk = summary.selections.find((s) => s.runId !== null && s.runId === summary.runId) ?? summary.selections[0];
+  const walk = summary.selections.find((s) => s.runId !== null && s.runId === summary.runId);
   return {
     ...summary,
     projectId: row.project_id as string,
     projectName: (row.project_name as string) ?? '',
-    snapshot: withWalkThresholds(collectionSnapshot(id), summary.selections[0]?.id),
+    snapshot: withWalkThresholds(collectionSnapshot(id), walk?.id),
     counts: {
       read: summary.posts,
       withoutText: count("SELECT count(*) AS n FROM collection_posts WHERE collection_id = ? AND trim(text, ?) = ''", id, BLANKS),
@@ -194,12 +197,19 @@ export function selectionDetail(id: Id): SelectionDetail | null {
     projectName: (collection.project_name as string) ?? '',
     collection: {
       id: collection.id as string,
+      name: (collection.name as string | null) ?? null,
       status: state(collection.status),
       createdAt: collection.created_at as string,
       window: collectionSnapshot(collection.id as string)?.window ?? null,
     },
     snapshot: selectionSnapshot(id),
+    madeFromDeleted: sourceWasDeleted(selectionSnapshot(id)),
   };
+}
+
+function sourceWasDeleted(snapshot: SelectionSnapshot | null): boolean {
+  const from = valueOf(snapshot?.startedFrom);
+  return typeof from === 'string' && !selectionExists(from);
 }
 
 export function collectionExists(id: Id): boolean {

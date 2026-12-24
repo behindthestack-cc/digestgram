@@ -104,17 +104,25 @@ export function askedSnapshot(source: Source, settings: SelectionSettings, plan:
   };
 }
 
-export type StartResult = ({ ok: true } & StartedSelection) | { ok: false; error: string };
+export type StartResult = ({ ok: true } & StartedSelection) | { ok: false; error: string; /** Than was shown. */ costsMore?: true };
 
 export function startSelectionJob(
   sourceId: Id,
   settings: SelectionSettings,
-  options: { name?: string; askAgain?: boolean; price?: Price | null } = {},
+  options: { name?: string; askAgain?: boolean; price?: Price | null; /** How many posts the user was told would be asked. */ shownPosts?: number } = {},
 ): StartResult {
   const source = readSource(sourceId);
   if (!source) return { ok: false, error: 'Selection not found.' };
   if (source.status === 'being_made') return { ok: false, error: 'This selection is still being made. Try again when it is done.' };
   const plan = planSelection(source, settings, options.askAgain);
+  // Such as after another selection was deleted, whose answers would have been used again.
+  if (options.shownPosts !== undefined && plan.toAsk.length > options.shownPosts) {
+    return {
+      ok: false,
+      costsMore: true,
+      error: `Jev would have to be asked about more posts than you were shown (${plan.toAsk.length} instead of ${options.shownPosts}), because fewer stored answers are left. Nothing was started; look at the cost again.`,
+    };
+  }
   const blocked = blocker(plan);
   if (blocked) return { ok: false, error: blocked };
 
@@ -125,12 +133,15 @@ export function startSelectionJob(
     const { posts, requests, reused, costUsd } = estimateAsk(source, plan, options.price ?? null);
     stats.estimate = { posts, requests, reused, costUsd };
   }
+  const madeName = nameFor(source, settings, plan.asks);
   const { runId, selectionId } = db.createSelectionRun({
     projectId: source.projectId,
     collectionId: source.collectionId,
     stats,
     snapshot: plan.asks ? askedSnapshot(source, settings, plan) : copiedSnapshot(source, settings, plan.rules),
-    name: options.name?.trim() || nameFor(source, settings, plan.asks),
+    name: options.name?.trim() || madeName,
+    madeName,
+    fromSelectionId: sourceId,
   });
   runJob(runId, (ledger) => makeSelection(ledger, selectionId, settings, plan));
   return { ok: true, runId, selectionId };

@@ -26,6 +26,11 @@ function forget(): void {
   kept = null;
 }
 
+/** Drops the texts of a collection that was deleted. */
+export function forgetSearchTexts(collectionId: Id): void {
+  if (kept?.collectionId === collectionId) forget();
+}
+
 function normalisedTexts(collectionId: Id): Texts {
   if (kept?.collectionId === collectionId) {
     kept.drop.refresh();

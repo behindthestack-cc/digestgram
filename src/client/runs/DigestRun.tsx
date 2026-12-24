@@ -27,7 +27,7 @@ export function DigestRun(props: JobProps) {
       step={`${STEPS[run.phase] ?? ''} ${tooLate ? 'It is too late to cancel.' : 'You can cancel until the writer starts.'}`}
       canCancel={!tooLate}
       result={
-        run.digestId ? (
+        run.digestId && !run.deleted?.includes('digest') ? (
           <Button variant="primary" onClick={() => (window.location.hash = `#/digest/${run.digestId}`)} icon={<BookOpen className="h-4 w-4" />}>
             Open digest
           </Button>

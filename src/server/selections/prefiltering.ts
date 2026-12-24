@@ -39,6 +39,7 @@ interface Index {
 }
 
 const indexes = new Kept<Index>(2);
+db.whenCollectionGoes((id) => indexes.forget(id));
 
 /** The posts of each channel, the channels in the order in which they were read. */
 function byChannel(posts: Post[]): Post[][] {

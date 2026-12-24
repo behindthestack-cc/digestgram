@@ -214,8 +214,9 @@ describe('the selection page', () => {
     id: 'sel_1', name: 'Wide', status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', runId: 'run_1', costUsd: 0.02, digests: [],
     stages: { read: 120, droppedByPrefilter: 30, withoutAnswer: 0, droppedByJev: 60, kept: 30 },
     projectId: 'prj_1', projectName: 'Rock pools',
-    collection: { id: 'col_1', status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', window: { hours: recorded(24), sinceUnix: recorded(1) } },
+    collection: { id: 'col_1', name: null, status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', window: { hours: recorded(24), sinceUnix: recorded(1) } },
     snapshot: null,
+    madeFromDeleted: false,
   };
 
   it('offers a new selection from it, under its name', () => {

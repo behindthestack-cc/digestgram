@@ -20,7 +20,7 @@ export function SelectionRunPage(props: JobProps) {
     api.selection(selectionId).then(
       (r) => {
         if (left) return;
-        setMadeFrom(valueOf(r.selection.snapshot?.startedFrom) ?? null);
+        if (!r.selection.madeFromDeleted) setMadeFrom(valueOf(r.selection.snapshot?.startedFrom) ?? null);
         setWithoutAnswer(r.selection.stages.withoutAnswer);
       },
       () => {
