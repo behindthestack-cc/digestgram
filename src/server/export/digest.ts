@@ -5,6 +5,7 @@ import { madeFromOfDigest } from '../db/analyses.js';
 import { selectionDetail } from '../db/overview.js';
 import { sourcesOf } from '../pipeline/sources.js';
 import { shortenUrl, type SourceInfo } from '../pipeline/renderer.js';
+import { countWords } from '../../shared/words.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { isLanguageCode, LANGUAGES } from '../../shared/languages.js';
 import { CRITERIA_FIELD_WORDS, DIGEST_LANGUAGE_AUTO, digestSettings, utcTime, valueText } from '../../shared/snapshotWords.js';
@@ -86,7 +87,7 @@ function digestBlocks(digest: Digest, sources: Map<string, SourceInfo>, posts: S
   const blocks: Block[] = [
     { h: 1, text: doc.title },
     ...(doc.subtitle ? [{ p: text(doc.subtitle) } satisfies Block] : []),
-    { p: `${meta.windowFrom} → ${meta.windowTo} · ${meta.channelsCount} channels · ${meta.postsInDigest} posts in digest · depth ${meta.depth}${meta.length ? ` · ${meta.length} digest` : ''}`, quiet: true },
+    { p: `${meta.windowFrom} → ${meta.windowTo} · ${countWords(meta.channelsCount, 'channel')} · ${countWords(meta.postsInDigest, 'post')} in digest · depth ${meta.depth}${meta.length ? ` · ${meta.length} digest` : ''}`, quiet: true },
     ...unreadBlocks(digest),
     { p: text(doc.summary) },
     ...(doc.themes.length ? [{ list: doc.themes.map(text) } satisfies Block] : []),

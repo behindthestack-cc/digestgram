@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { AnalysisBody } from '../src/client/questions/AnalysisBody.js';
+import { incompleteWarning } from '../src/shared/selectionWarnings.js';
 import { ANSWER_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../src/shared/translationNote.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
@@ -418,5 +419,39 @@ describe('the translations', () => {
   it('are not spoken of where there is none', () => {
     expect(html(analysis({ findings: 0 }), [])).not.toContain(note);
     expect(html(analysis(), [finding({ translation: finding().quote })])).not.toContain(note);
+  });
+});
+
+describe('the warnings on the page of a question', () => {
+  it('says once that many findings are unverified, and what to try', () => {
+    const page = html(analysis({ findings: 20, unverified: 8 }), [finding()]);
+    expect(count(page, 'Many findings are unverified')).toBe(1);
+    expect(page).toContain('8 of 20 findings are marked');
+    expect(count(page, 'Don’t rely on a marked finding.')).toBe(1);
+  });
+
+  it('keeps the plain sentence for a usual share', () => {
+    const page = html(analysis({ findings: 100, unverified: 6 }), [finding()]);
+    expect(page).not.toContain('Many findings are unverified');
+    expect(page).toContain('6 findings are marked');
+  });
+
+  it('says before anything that was found that posts may be missing, with a way to the selection', () => {
+    const gap = incompleteWarning({ status: 'finished', stages: { read: 100, droppedByPrefilter: 0, withoutAnswer: 0, droppedByJev: 50, kept: 50 } }, 'incomplete');
+    const page = renderToStaticMarkup(<AnalysisBody analysis={analysis()} findings={[finding()]} gap={gap} />);
+    expect(count(page, 'Posts may be missing from this result')).toBe(1);
+    expect(page).toContain('href="#/selection/sel_1"');
+    expect(page.indexOf('Posts may be missing')).toBeLessThan(page.indexOf('دیوار'));
+  });
+});
+
+describe('a finding taken back after the answer was written', () => {
+  const answer = { sections: [], groups: [], names: [], model: 'test/reconciler', writtenAt: '2026-01-02T10:05:00.000Z', costUsd: 0.01 };
+
+  it('is said to be missing from the answer, with the way to write it again', () => {
+    const page = html(analysis({ answer, takenBackSince: 1 }), [finding()]);
+    expect(page).toContain('1 finding was taken back since this answer was written; the answer was written without it.');
+    expect(page).toContain('Write the answer again');
+    expect(html(analysis({ answer }), [finding()])).not.toContain('Write the answer again');
   });
 });

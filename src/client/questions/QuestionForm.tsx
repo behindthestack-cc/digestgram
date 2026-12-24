@@ -70,6 +70,35 @@ function useEstimate(selectionId: string, body: QuestionBody): EstimateShown {
   return { estimate, current, failed: current ? (last?.failed ?? null) : null };
 }
 
+/**
+ * The columns. A supplied prompt brings five of them, which would stand between the choice and “Ask”:
+ * they are folded to their names until somebody wants to change them.
+ */
+function Columns({ fold, changed, ...editor }: { fold: string | null; changed: boolean } & React.ComponentProps<typeof ColumnEditor>) {
+  /** The prompt whose columns were opened: they stay open, also when a change is taken back. */
+  const [opened, setOpened] = useState<string | null>(null);
+  if (fold === null) return <ColumnEditor {...editor} />;
+  const names = editor.columns.map((c) => c.name).filter(Boolean);
+  const wrong = editor.showAll && columnProblems(editor.columns.map(columnOf)).some(Boolean);
+  return (
+    <details
+      key={fold}
+      data-columns
+      open={changed || wrong || opened === fold}
+      onToggle={(e) => setOpened(e.currentTarget.open ? fold : null)}
+      className="rounded-md border border-rule p-3"
+    >
+      <summary className="cursor-pointer text-[13px] break-words text-ink">
+        {countWords(editor.columns.length, 'column')}
+        {names.length > 0 ? `: ${names.join(', ')}` : ''} <span className="text-accent underline">Change them</span>
+      </summary>
+      <div className="mt-3">
+        <ColumnEditor {...editor} />
+      </div>
+    </details>
+  );
+}
+
 /** The language a question gets when none is chosen, in words. */
 const projectsLanguage = (code: string, supplied: boolean): string =>
   isLanguageCode(code) ? `${LANGUAGES[code].label} (the project’s)` : autoLanguage(supplied);
@@ -246,8 +275,15 @@ export function QuestionForm({
         <p className="text-[13px] font-medium text-ink">Columns (optional)</p>
         <p className="mt-0.5 mb-2 text-[12.5px] text-muted">
           The table always has the quote, its translation and its post. A column notes one more thing about every quote.
+          {state.columns.some((c) => c.type === 'list') ? ' The values of a fixed list are shown as typed here, whatever the language of the answer.' : ''}
         </p>
-        <ColumnEditor columns={state.columns} showAll={sent} onChange={(columns) => change({ columns })} />
+        <Columns
+          fold={chosen?.kind === 'supplied' ? chosen.id : null}
+          changed={JSON.stringify(state.columns.map(columnOf)) !== JSON.stringify(original.columns.map(columnOf))}
+          columns={state.columns}
+          showAll={sent}
+          onChange={(columns) => change({ columns })}
+        />
       </div>
       <Field label="Language of the answer and the translations">
         <Select value={state.language} onChange={(e) => change({ language: e.target.value })}>

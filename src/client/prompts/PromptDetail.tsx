@@ -9,6 +9,7 @@ import { LANGUAGES, isLanguageCode } from '../../shared/languages';
 import { UNCLEAR, type Column } from '../../shared/questions';
 import type { PromptDifference, PromptEntry, PromptPage } from '../../shared/prompts';
 import { PromptEditor } from './PromptEditor';
+import { forgetPromptDraft } from './promptDraft';
 
 const LABELS: Record<PromptDifference['key'], string> = {
   question: 'Question',
@@ -155,6 +156,7 @@ export function PromptDetail({ page, onChanged, onDeleted }: { page: PromptPage;
             void run(
               async () => {
                 await api.promptToOriginal(prompt.id);
+                forgetPromptDraft(prompt.id);
                 await onChanged();
               },
               () => setVersion((v) => v + 1),

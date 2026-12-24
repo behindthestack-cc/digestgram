@@ -84,6 +84,9 @@ export function estimatedWords({ estimate }: AnalysisView): string {
 export const excludedSinceSentence = (n: number): string =>
   `${n === 1 ? '1 finding was' : `${formatNumber(n)} findings were`} excluded since this answer was written; the answer was written with ${n === 1 ? 'it' : 'them'}.`;
 
+export const takenBackSentence = (n: number): string =>
+  `${n === 1 ? '1 finding was' : `${formatNumber(n)} findings were`} taken back since this answer was written; the answer was written without ${n === 1 ? 'it' : 'them'}.`;
+
 export const unverifiedSentence = (n: number): string =>
   `${n === 1 ? '1 finding is' : `${formatNumber(n)} findings are`} marked “unverified”: the reader didn’t quote the post’s words, or named a post it wasn’t given. Don’t rely on a marked finding.`;
 

@@ -9,8 +9,7 @@ import type { SelectionDetail } from '../src/shared/collections.js';
 import { countSentence, unverifiedSentence } from '../src/shared/analysisWords.js';
 import { FINDINGS_TRANSLATION_NOTE } from '../src/shared/translationNote.js';
 import { formatNumber, formatUsd } from '../src/shared/format.js';
-import { restored } from '../src/server/export/csv.js';
-import { parseCsv } from './helpers/parseCsv.js';
+import { parseCsv, unmarked } from './helpers/parseCsv.js';
 import { unzip } from './helpers/unzip.js';
 import { wholeWords } from './helpers/wholeWords.js';
 
@@ -175,7 +174,7 @@ describe('the export of an analysis', () => {
     expect(rows).toHaveLength(findings.length);
     rows.forEach((row, i) => {
       const f = findings[i]!;
-      const cells = row.map(restored);
+      const cells = row.map(unmarked);
       expect(cells.slice(0, 8)).toEqual([
         String(f.number), f.quote, f.translation, f.values[0]!.value, f.values[1]!.value,
         f.channel ?? '', f.date === null ? '' : new Date(f.date * 1000).toISOString().replace('.000Z', 'Z'), f.url ?? '',
@@ -335,6 +334,26 @@ describe('the export of an analysis', () => {
     expect(note).toContain('Chosen from findings:');
     const selection = note.slice(note.indexOf('### The selection'), note.indexOf('### The collection'));
     expect(selection).not.toMatch(/Jev|threshold|Coverage|Filter rules|Dropped by|prefilter/i);
+  });
+
+  it('says in the note that the collection behind the selection is incomplete, also of one chosen from findings', async () => {
+    const source = await ask();
+    const { selectionId: from } = (await post(`/api/analyses/${source.analysisId}/selection`, { filter: '' })).json() as { selectionId: string };
+    const { analysisId, runId } = (await post(`/api/selections/${from}/analyses`, { question: 'Deeper?', columns: COLUMNS })).json() as { runId: string; analysisId: string };
+    await waitForRun(db, runId);
+    // No function changes a finished collection, so the test writes the state that a cancelled walk leaves.
+    const { getDb } = await import('../src/server/sqlite.js');
+    const collectionId = (await viewOf(analysisId)).collectionId;
+    const state = (status: string) => getDb().prepare('UPDATE collections SET status = ? WHERE id = ?').run(status, collectionId);
+    state('incomplete');
+    try {
+      for (const id of [source.analysisId, analysisId]) {
+        const note = (await exportOf(`/api/analyses/${id}/export`)).files['method.md']!.replaceAll('\\', '');
+        expect(note.split('The collection is incomplete').length - 1).toBe(1);
+      }
+    } finally {
+      state('finished');
+    }
   });
 
   it('says that the findings were taken over where the answer was written again', async () => {

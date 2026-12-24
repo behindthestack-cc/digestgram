@@ -4,7 +4,7 @@ import { api } from '../api';
 import { useApp } from '../App';
 import { Button, Callout, Card, CardHeader, Field, SectionTitle, Select, Spinner, formatNumber } from '../ui';
 import { Thresholds } from '../settings/Thresholds';
-import { GLOBAL_EFFORT_OPTIONS, GLOBAL_INFO } from '../settingsCopy';
+import { GLOBAL_EFFORT_OPTIONS, GLOBAL_INFO, WRITER_EFFORT_HINT } from '../settingsCopy';
 import { DIGEST_LENGTHS } from '../../shared/digestLength';
 import type { EffortChoice, GlobalSettings } from '../../shared/types';
 
@@ -81,7 +81,7 @@ export function SettingsPage() {
           }
         />
         <div className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Default effort" info={GLOBAL_INFO.reasoningEffort} hint={hint('reasoningEffort')}>
+          <Field label="Default effort" info={GLOBAL_INFO.reasoningEffort} hint={<>{hint('reasoningEffort')} {WRITER_EFFORT_HINT}</>}>
             <Select
               value={settings.reasoningEffort}
               disabled={busy !== null}
@@ -167,7 +167,7 @@ export function SettingsPage() {
               <SectionTitle>Models</SectionTitle>
               <dl className="space-y-1.5 text-[13px]">
                 <Row k="planner" v={status.config.llm.plannerModel} mono />
-                <Row k="filter" v={status.config.llm.filterModel} mono />
+                <Row k="proofreading" v={status.config.llm.proofreadModel || status.config.llm.filterModel} mono />
                 <Row k="writer" v={status.config.llm.writerModel} mono />
                 <Row k="reader" v={status.config.llm.readerModel || status.config.llm.filterModel} mono />
                 <Row k="reconciler" v={status.config.llm.reconcilerModel || status.config.llm.writerModel} mono />
@@ -192,7 +192,7 @@ function Row({ k, v, mono }: { k: string; v: React.ReactNode; mono?: boolean }) 
   return (
     <div className="flex items-baseline justify-between gap-3">
       <dt className="text-muted">{k}</dt>
-      <dd className={mono ? 'font-mono text-[12px] text-ink' : 'font-medium text-ink tabular-nums'}>{v}</dd>
+      <dd className={mono ? 'min-w-0 text-right font-mono text-[12px] text-ink [overflow-wrap:anywhere]' : 'font-medium text-ink tabular-nums'}>{v}</dd>
     </div>
   );
 }

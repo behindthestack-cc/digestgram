@@ -24,6 +24,7 @@ import {
   createAnswerRun,
   createQuestionRun,
   evidenceOf,
+  heldBackOf,
   finishQuestion,
   halvePiece,
   saveAnswer,
@@ -184,6 +185,7 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
     saveAnswer(analysisId, {
       ...answer,
       from: findings.length,
+      heldBack: heldBackOf(analysisId),
       model: findings.length > 0 ? view.reconciler : null,
       writtenAt: new Date().toISOString(),
       costUsd,

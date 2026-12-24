@@ -9,6 +9,23 @@ import { InUse } from './InUse';
 import type { Deletion } from '../../shared/deletion';
 import type { MadeFromIt } from '../../shared/madeFrom';
 
+/** The heading of the dialog. A question can be long, and what will be deleted has to stay in sight. */
+export function DeletionTitle({ word, name }: { word: string; name?: string | null }) {
+  const short = name ? shortened(name, NAME_CHARS) : '';
+  return (
+    <h2 className="text-[15px] font-semibold break-words">
+      Delete this {word}
+      {short ? (
+        <>
+          : <bdi>{short}</bdi>
+        </>
+      ) : null}
+      {/* A question ends with its own mark. */}
+      {/[?؟]\s*$/.test(short) ? null : '?'}
+    </h2>
+  );
+}
+
 function Items({ items }: { items: { key: string; name: string; note?: string }[] }) {
   return (
     <ul className="mt-1 list-disc space-y-0.5 pl-5">
@@ -111,7 +128,7 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
       {list.analyses?.length ? (
         <div>
           <p>These questions are deleted too, with their findings:</p>
-          <Items items={list.analyses.map((a) => ({ key: a.id, name: a.question, note: countWords(a.findings, 'finding') }))} />
+          <Items items={list.analyses.map((a) => ({ key: a.id, name: shortened(a.question, NAME_CHARS), note: countWords(a.findings, 'finding') }))} />
         </div>
       ) : null}
       {list.trials ? <p>{list.trials === 1 ? '1 trial of a question is' : `${formatNumber(list.trials)} trials of questions are`} deleted too.</p> : null}

@@ -11,11 +11,30 @@ import { MAX_QUESTION_LENGTH } from '../../shared/questions';
 import { ColumnEditor, columnOf } from '../questions/ColumnEditor';
 import { autoLanguage, bodyOf, partCharsProblem, stateOf, type FormState } from '../questions/draft';
 import { MoreSettings, type ModelList } from '../questions/MoreSettings';
+import { differsFromSaved, forgetPromptDraft, loadPromptDraft, savePromptDraft, type PromptDraft } from './promptDraft';
 
-export function PromptEditor({ page, onSaved }: { page: PromptPage; onSaved: () => void }) {
+export function PromptEditor({
+  page,
+  onSaved,
+  initial,
+}: {
+  page: PromptPage;
+  onSaved: () => void;
+  /** Only for tests; what the tab kept, or the saved values, otherwise. */
+  initial?: PromptDraft;
+}) {
   const data: QuestionFormData = { defaults: page.defaults, from: null };
-  const [state, setState] = useState<FormState>(() => stateOf(page.prompt.values, data));
-  const [name, setName] = useState(page.prompt.name);
+  const [kept] = useState(() => initial ?? loadPromptDraft(page.prompt, data));
+  const [state, setState] = useState<FormState>(() => kept?.state ?? stateOf(page.prompt.values, data));
+  const [name, setName] = useState(kept?.name ?? page.prompt.name);
+  const unsaved = differsFromSaved(page.prompt, { name, state }, data);
+  useEffect(() => savePromptDraft(page.prompt, { name, state }, data), [name, state, page.prompt]);
+  const drop = () => {
+    forgetPromptDraft(page.prompt.id);
+    setState(stateOf(page.prompt.values, data));
+    setName(page.prompt.name);
+    setNote(null);
+  };
   const [models, setModels] = useState<ModelList>('loading');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
@@ -44,7 +63,10 @@ export function PromptEditor({ page, onSaved }: { page: PromptPage; onSaved: () 
     if (wrong) return setNote({ tone: 'bad', text: wrong });
     setBusy(true);
     try {
-      await api.changePrompt(page.prompt.id, { name, values: bodyOf(state, data) });
+      const { prompt } = await api.changePrompt(page.prompt.id, { name, values: bodyOf(state, data) });
+      // As it was stored, without spaces around it: what is typed would still differ and be kept as unsaved.
+      setState(stateOf(prompt.values, data));
+      setName(prompt.name);
       setNote({ tone: 'ok', text: 'Saved.' });
       onSaved();
     } catch (err) {
@@ -63,7 +85,15 @@ export function PromptEditor({ page, onSaved }: { page: PromptPage; onSaved: () 
         className="space-y-5"
       >
         <Field label="Name">
-          <Input dir="auto" value={name} maxLength={MAX_PROMPT_NAME} onChange={(e) => setName(e.target.value)} />
+          <Input
+            dir="auto"
+            value={name}
+            maxLength={MAX_PROMPT_NAME}
+            onChange={(e) => {
+              setNote(null);
+              setName(e.target.value);
+            }}
+          />
         </Field>
         <Field label="Question">
           <Textarea dir="auto" value={state.question} maxLength={MAX_QUESTION_LENGTH} onChange={(e) => change({ question: e.target.value })} />
@@ -85,9 +115,19 @@ export function PromptEditor({ page, onSaved }: { page: PromptPage; onSaved: () 
         </Field>
         <MoreSettings state={state} data={data} models={models} onChange={change} originals={originals} trial={false} />
         {note ? <Callout tone={note.tone}>{note.text}</Callout> : null}
-        <Button type="submit" variant="primary" loading={busy}>
-          Save changes
-        </Button>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button type="submit" variant="primary" loading={busy}>
+            Save changes
+          </Button>
+          {unsaved && note?.tone !== 'ok' ? (
+            <p role="status" className="text-[12.5px] text-muted">
+              Your changes are not saved yet; a copy takes the saved values.{' '}
+              <button type="button" className="cursor-pointer text-accent underline" onClick={drop}>
+                Drop them
+              </button>
+            </p>
+          ) : null}
+        </div>
       </form>
     </Card>
   );

@@ -5,6 +5,8 @@ import { api, loadFailure } from '../api';
 import { Callout, Spinner } from '../ui';
 import { AnalysisBody } from '../questions/AnalysisBody';
 import { useFindingView } from '../questions/useFindingView';
+import { analysisOverTable } from '../questions/overTable';
+import { useIncompleteInput } from '../warnings/useIncompleteInput';
 import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { CostRange } from '../../shared/questionForm';
 import { navigate } from '../App';
@@ -37,7 +39,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
         analysis.runId ? api.run(analysis.runId).then((r) => r.run) : null,
       ]);
       known.current = findings;
-      setShown({ analysis, findings, run });
+      setShown({ analysis: analysisOverTable(analysis, findings), findings, run });
       setError(null);
     } catch (err) {
       setError(loadFailure(err));
@@ -92,7 +94,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
   }, [id, unread]);
 
   // Asked for while the page offers to write the answer again.
-  const since = shown?.analysis.excludedSince ?? 0;
+  const since = (shown?.analysis.excludedSince ?? 0) + (shown?.analysis.takenBackSince ?? 0);
   const excluded = shown?.analysis.excluded ?? 0;
   useEffect(() => {
     setRewriteCost(undefined);
@@ -106,6 +108,9 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
       going = false;
     };
   }, [id, since, excluded]);
+
+  // Two analyses side by side are of one selection: it is said over the first of them only.
+  const gap = useIncompleteInput(!stacked || prefix === 'a.' ? shown?.analysis.selectionId : null);
 
   if (!shown) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
 
@@ -189,6 +194,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
     <>
       {error ? <Callout tone="bad">{error}</Callout> : null}
       <AnalysisBody
+        gap={gap}
         {...shown}
         events={events}
         cancelling={cancelling}

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Bookmark,
@@ -16,25 +16,28 @@ import {
 } from 'lucide-react';
 import { api } from './api';
 import { AppVersion } from './AppVersion';
+import { PageBoundary } from './PageBoundary';
 import { breakableId, cx, Pill, Spinner } from './ui';
 import type { SetupStatus } from '../shared/types';
-import { SetupPage } from './pages/Setup';
 import { ProjectsPage } from './pages/Projects';
-import { NewProjectPage } from './pages/NewProject';
 import { ProjectPage } from './pages/Project';
 import { RunPage } from './pages/Run';
 import { CollectionPage } from './pages/Collection';
 import { SelectionPage } from './pages/Selection';
-import { NewSelectionPage } from './pages/NewSelection';
-import { AskQuestionPage } from './pages/AskQuestion';
-import { AnalysisPage } from './pages/Analysis';
-import { SideBySidePage } from './pages/SideBySide';
-import { ComparePage } from './pages/Compare';
-import { DigestPage } from './pages/Digest';
 import { LibraryPage } from './pages/Library';
-import { PromptsPage } from './pages/Prompts';
-import { PromptPageView } from './pages/Prompt';
-import { SettingsPage } from './pages/Settings';
+
+// The pages that few visits need are loaded when they are first opened, so that the first one stays small.
+const SetupPage = lazy(() => import('./pages/Setup').then((m) => ({ default: m.SetupPage })));
+const NewProjectPage = lazy(() => import('./pages/NewProject').then((m) => ({ default: m.NewProjectPage })));
+const NewSelectionPage = lazy(() => import('./pages/NewSelection').then((m) => ({ default: m.NewSelectionPage })));
+const AskQuestionPage = lazy(() => import('./pages/AskQuestion').then((m) => ({ default: m.AskQuestionPage })));
+const AnalysisPage = lazy(() => import('./pages/Analysis').then((m) => ({ default: m.AnalysisPage })));
+const SideBySidePage = lazy(() => import('./pages/SideBySide').then((m) => ({ default: m.SideBySidePage })));
+const ComparePage = lazy(() => import('./pages/Compare').then((m) => ({ default: m.ComparePage })));
+const DigestPage = lazy(() => import('./pages/Digest').then((m) => ({ default: m.DigestPage })));
+const PromptsPage = lazy(() => import('./pages/Prompts').then((m) => ({ default: m.PromptsPage })));
+const PromptPageView = lazy(() => import('./pages/Prompt').then((m) => ({ default: m.PromptPageView })));
+const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
 
 // ---------------------------------------------------------------- routing
 
@@ -504,6 +507,8 @@ export function App() {
             </div>
           ) : (
             <div className={cx('mx-auto w-full px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8', route.name === 'sideBySide' ? 'max-w-[100rem]' : 'max-w-5xl')}>
+              <PageBoundary key={route.name}>
+              <Suspense fallback={<Spinner className="h-5 w-5" />}>
               {route.name === 'setup' ? <SetupPage /> : null}
               {route.name === 'settings' ? <SettingsPage /> : null}
               {route.name === 'projects' ? <ProjectsPage /> : null}
@@ -527,6 +532,8 @@ export function App() {
               {route.name === 'library' ? <LibraryPage /> : null}
               {route.name === 'prompts' ? <PromptsPage /> : null}
               {route.name === 'prompt' ? <PromptPageView key={route.id} id={route.id} /> : null}
+              </Suspense>
+              </PageBoundary>
             </div>
           )}
         </main>

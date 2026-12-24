@@ -56,7 +56,7 @@ export function WriteDigestForm({ selection: s, primary, view }: { selection: Se
       <p className="text-[12.5px] text-muted">
         {s.stages.kept === 0
           ? 'It kept no post to write from: writing ends with “No posts survived filtering” and no digest, no model is asked, and it costs nothing.'
-          : `Writes from the kept posts (${formatNumber(s.stages.kept)}), the strongest first. ${choice ? costSentence(choice) : 'It costs money'}; nothing is read from Telegram.`}
+          : `Writes from the kept posts (${formatNumber(s.stages.kept)}): every one is read, the most important in full. ${choice ? costSentence(choice) : 'It costs money'}; nothing is read from Telegram.`}
       </p>
       {error ? <Callout tone="bad">{error}</Callout> : null}
     </div>
