@@ -21,9 +21,10 @@ export function findingTokens(columns: { name: string }[], { quote, translation,
 }
 
 /**
- * The findings of a comment with words, by its length in characters (#125). Measured on one real run of
- * one set: 74 comments under 3 posts gave 0.92 findings each in its trial and 1.31 in the question.
- * Being one run, the ends are wide: about half and one and a half to twice of what was measured.
+ * The findings of a comment with words, by its length in characters (#125). Measured on one set, 74
+ * comments under 3 posts, with two wordings of the prompt: 0.92 and 1.18 findings each in the trials,
+ * 1.31 and 1.18 in the questions. By length they are known for the question with 1.31. Being one set,
+ * the ends are wide: about half and one and a half to twice of that.
  */
 const BY_LENGTH = [
   { under: 100, low: 0.4, measured: 0.9, high: 1.8 },

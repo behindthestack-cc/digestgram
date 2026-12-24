@@ -175,7 +175,8 @@ reader.answer = ({ perPost, perComment, thinking }, { system, user, maxTokens })
   return written > maxTokens ? { text: '{"findings":[', usage, cutOff: { maxTokens } } : { text, usage };
 };
 
-const MEASURED: Charged = { perPost: 2.2, perComment: [0.9, 1.2, 3.9], thinking: 0.6 };
+/** The thinking is that of the reading that thought most, of four. */
+const MEASURED: Charged = { perPost: 2.2, perComment: [0.9, 1.2, 3.9], thinking: 0.43 };
 /** The most that the estimate assumes. */
 const MOST: Charged = { perPost: 3.5, perComment: [1.8, 2.4, 6], thinking: 0.65 };
 const COLUMNS = ['aimed at', 'target', 'argument'].map((name) => ({ name, description: '', type: 'text' as const, values: [] }));
@@ -221,9 +222,9 @@ describe('the price of the readers', () => {
     const shown = trialEstimateOf(snapshot, posts, PRICES.reader);
     const most = await charge(MOST);
     expect(most.cutOff).toBeGreaterThan(0);
-    // The made-up findings are a little longer or shorter than the estimate's.
+    // The made-up findings are a little longer or shorter than the estimate's, and the estimate leaves some room for more thinking.
     expect(shown.costHighUsd! / most.costUsd).toBeGreaterThan(0.98);
-    expect(shown.costHighUsd! / most.costUsd).toBeLessThan(1.1);
+    expect(shown.costHighUsd! / most.costUsd).toBeLessThan(1.2);
     const measured = await charge(MEASURED);
     expect(measured.costUsd).toBeGreaterThan(shown.costUsd!);
     expect(measured.costUsd).toBeLessThan(shown.costHighUsd!);
@@ -252,6 +253,63 @@ describe('the price of the readers', () => {
     expect(costUsd).toBeLessThan(after.costHighUsd!);
     expect(after.costHighUsd! / after.costUsd!).toBeLessThan(before.costHighUsd! / before.costUsd!);
   });
+});
+
+describe('what one set of 74 comments under 3 posts really cost', () => {
+  // The same question four times, twice as a trial: what was charged, in USD.
+  const TRIALS = [0.0076, 0.0118];
+  const QUESTIONS = [0.0314, 0.049];
+  /**
+   * The list prices in USD for a million tokens, worked out from what the form showed then (trial 0.0029
+   * to 0.0071, question 0.0245 to 0.0845) and the tokens that the estimate of then gives for the comments
+   * below. The writer was charged as listed, the reader about 0.12 and 0.51: its providers differ.
+   */
+  const LISTED = { reader: { prompt: 0.092, completion: 0.33 }, reconciler: { prompt: 0.85, completion: 3.0 } };
+  const RUSSIAN = 'причал снова закрыт. ';
+
+  it('is inside what is shown, before and after a trial', async () => {
+    const { SUPPLIED } = await import('../src/server/questions/supplied.js');
+    const { estimateQuestion } = await import('../src/server/questions/estimate.js');
+    const { snapshotFor } = await import('../src/server/questions/snapshotFor.js');
+    const { parseQuestion } = await import('../src/server/questions/request.js');
+    const db = await import('../src/server/db.js');
+    // Invented, with lengths that make three parts of about as many tokens as the real ones.
+    const all = [...Array<number>(45).fill(50), ...Array<number>(21).fill(250), ...Array<number>(8).fill(1200)];
+    const made = await commented([0, 1, 2].map((k) => all.filter((_, i) => i % 3 === k)), { words: RUSSIAN, postLength: 2000 });
+    const { question, columns, instructions } = SUPPLIED.find((s) => s.id === 'reaction')!.values;
+    const asked = { question, columns, instructions, language: 'en' as const, comments: { set: made.setId } };
+    const parsed = parseQuestion(asked);
+    if (!parsed.ok) throw new Error(parsed.error);
+    const snapshot = snapshotFor(parsed.question, db.getProject(made.projectId)!, made.selectionId);
+
+    const before = estimateQuestion(made.selectionId, snapshot, LISTED, 0);
+    expect(before.parts).toBe(3);
+    expect(before.trial!.costUsd!).toBeLessThan(Math.min(...TRIALS));
+    expect(before.trial!.costHighUsd!).toBeGreaterThan(1.15 * Math.max(...TRIALS));
+    expect(before.costUsd!).toBeLessThan(Math.min(...QUESTIONS));
+    expect(before.costHighUsd!).toBeGreaterThan(1.15 * Math.max(...QUESTIONS));
+
+    // A trial like the first: 68 findings of comments, none of a post, and hardly any thinking.
+    reader.charged = { perPost: 0, perComment: [0.63, 0.84, 2.73], thinking: 0.04 };
+    const { body } = await t.json('POST', `/api/selections/${made.selectionId}/trials`, { ...asked, draw: 0 });
+    expect((await t.ended(body.runId)).status).toBe('done');
+    const after = estimateQuestion(made.selectionId, snapshot, LISTED, 0);
+    expect(after.fromTrial).toBe(true);
+    // The questions found 97 and 87.
+    expect(after.assumedFindings).toBeLessThan(87);
+    expect(after.assumedFindingsHigh).toBeGreaterThan(97);
+    expect(after.costUsd!).toBeLessThan(Math.min(...QUESTIONS));
+    expect(after.costHighUsd!).toBeGreaterThan(1.15 * Math.max(...QUESTIONS));
+    expect(after.costHighUsd! / after.costUsd!).toBeLessThan(before.costHighUsd! / before.costUsd!);
+  });
+});
+
+it('counts what the writer is told of the comments’ sides and of who says what', async () => {
+  const { answerRequests } = await import('../src/server/questions/estimate.js');
+  const { snapshot, posts } = await readersOf(await commented([[50, 50, 50], [50, 50]]));
+  const told = JSON.parse(answerRequests(snapshot, posts).at(-1)!.user);
+  expect(told.commentSides).toMatchObject({ read: 5, noSide: 5 });
+  expect(told.groups.at(-1)).toMatchObject({ sides: { noSide: 1 }, saidBy: [{ underPost: expect.any(Number), numbers: [expect.any(Number)] }] });
 });
 
 describe('a trial of a question with comments', () => {

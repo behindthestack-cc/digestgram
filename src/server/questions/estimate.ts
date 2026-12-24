@@ -13,6 +13,7 @@ import { CHECK_MAX_TOKENS, checkRequests, MOST_CHECKED_SETS, requestsAtMost, typ
 import { priceOf, type Price } from '../selections/estimate.js';
 import { moreRoom } from '../outputLimit.js';
 import { LANGUAGES } from '../../shared/languages.js';
+import { countSides, sidesOfLetters } from '../../shared/commentSide.js';
 import { UNCLEAR } from '../../shared/questions.js';
 import type { QuestionSnapshot } from '../snapshot.js';
 import { recorded } from '../snapshot.js';
@@ -40,7 +41,7 @@ export const FINDINGS_PER_POST = { low: 0.7, high: 3.5 };
 /** After a trial of the same question, its own findings and tokens a post, this much less and more. */
 const AROUND_TRIAL = { low: 0.75, high: 1.35 };
 
-/** The same of its findings a comment: one run's trial and its question gave 0.92 and 1.31 of the same comments. */
+/** The same of its findings a comment: two trials and two questions about the same comments gave 0.92, 1.18, 1.18 and 1.31. */
 const AROUND_TRIAL_COMMENTS = { low: 0.65, high: 1.6 };
 
 export type End = keyof typeof FINDINGS_PER_POST;
@@ -53,6 +54,15 @@ const quick = (effort: ReturnType<typeof questionTask>['reasoningEffort']): bool
  */
 const thinkingShare = (effort: ReturnType<typeof questionTask>['reasoningEffort']): { low: number; high: number } =>
   quick(effort) ? { low: 0.2, high: 0.65 } : { low: 0.3, high: 0.9 };
+
+/**
+ * With comments the high end leaves this much more room for thinking, once for all parts (#125). How much
+ * a reader thinks about a part is chance, which evens out over many parts and not over a few. Measured
+ * with low: four readings of the same three parts thought 586, 0, 5,900 and 7,029 tokens, up to 4,432
+ * about one part, whatever was found. So the low end has no thinking, and a trial says little about the
+ * next reading. The other efforts are assumed.
+ */
+const thinkingByChance = (effort: ReturnType<typeof questionTask>['reasoningEffort']): number => (quick(effort) ? 5000 : 7000);
 
 // A reader whose expected answer is longer than its room is cut off: it is paid in full, and its
 // halves are asked, as often as readers/read.ts does it.
@@ -74,10 +84,9 @@ const VALUE_CHARS = 30;
  * request that writes the answer wrote 1,900 to 12,100 tokens, mostly thinking. The other requests
  * think little. The other efforts are assumed.
  *
- * For a question of few parts the time shown is mostly this thinking, and too long: one run of 74
- * comments under 3 posts took 28 seconds, shown 143 (#125). It stays with comments too: a question of
- * few posts without them is shown the same way, so that reading comments would look faster than not
- * reading them, and one run doesn't say how much of its time was the writer's.
+ * With comments the low end has no thinking (#125): of two questions about 74 comments under 3 posts,
+ * one had none in any request, the other 4,750 tokens. They took 28 and 68 seconds; for so few parts
+ * the time shown is still too long, with comments and without (#153).
  */
 const reconcilerThinking = (stage: Stage, effort: ReturnType<typeof questionTask>['reasoningEffort']): { low: number; high: number } => {
   if (stage === 'write') return quick(effort) ? { low: 1000, high: 10_000 } : { low: 2000, high: 14_000 };
@@ -135,15 +144,20 @@ function readerSizes(snapshot: QuestionSnapshot, parts: ReaderPost[][], measured
     };
   });
   const at = (end: End) => {
-    const thinking = measured?.withComments?.thinkingShare;
-    const share = thinking == null ? thinkingShare(task.reasoningEffort)[end] : thinking * AROUND_TRIAL[end];
+    const share = thinkingShare(task.reasoningEffort)[end];
+    // A trial counts here only where its reader thought more than is assumed.
+    const most = Math.max(share, (measured?.withComments?.thinkingShare ?? 0) * AROUND_TRIAL.high);
+    const thinking = (inputTokens: number): number => {
+      if (!snapshot.comments) return share * inputTokens;
+      return end === 'low' ? 0 : most * inputTokens + thinkingByChance(task.reasoningEffort) / parts.length;
+    };
     const each = perComment(end, measured);
     return read.flatMap(({ entries, posts, shared, inputTokens, limit, ofPosts, ofComments }) => {
       // Without comments a trial's tokens a post hold all of it. With them they don't: a post and a comment are far apart.
       const outputTokens =
         measured && !snapshot.comments
           ? posts * measured.outputTokensPerPost * AROUND_TRIAL[end]
-          : share * inputTokens + perPost(end, measured) * ofPosts + sum(ofComments.map(({ comment, tokens }) => each(comment) * tokens));
+          : thinking(inputTokens) + perPost(end, measured) * ofPosts + sum(ofComments.map(({ comment, tokens }) => each(comment) * tokens));
       if (end === 'low') return [{ inputTokens, outputTokens: Math.min(limit, outputTokens) }];
       return halvedSizes(inputTokens, shared, outputTokens, limit, entries, MOST_HALVINGS, snapshot.comments && moreRoom(limit));
     });
@@ -179,7 +193,7 @@ function assumedFinding(snapshot: QuestionSnapshot): (post: ReaderPost, place: n
     const letters = language.endsWith(POSTS_OWN) ? said.trim() || 'a' : usual;
     const quote = said.slice(0, QUOTE_CHARS);
     return {
-      ...(comment ? { comment: { msgId: comment.msgId, by: 'commenter' as const, commenter: place } } : {}),
+      ...(comment ? { comment: { msgId: comment.msgId, by: 'commenter' as const, commenter: place, voice: place, side: comment.side } } : {}),
       postId: post.postId,
       channelId: post.channelTgId,
       channel: post.channel,
@@ -228,7 +242,11 @@ function assumedChecks(from: Material): Request[] {
   return checkRequests(from, groups).map((r) => r.request);
 }
 
-const commentsOf = ({ comments }: QuestionSnapshot): Pick<Material, 'comments'> => (comments ? { comments: { ...comments, onlyOf: comments.only?.of } } : {});
+function commentsOf({ comments }: QuestionSnapshot): Pick<Material, 'comments'> {
+  if (!comments) return {};
+  const sides = comments.sidesByPost && countSides(Object.values(comments.sidesByPost).flatMap(sidesOfLetters));
+  return { comments: { ...comments, onlyOf: comments.only?.of, sides } };
+}
 
 /** All requests that the reconciler is expected to send for these findings; a check only where some may be put together. */
 export const expectedRequests = (snapshot: QuestionSnapshot, findings: Evidence[], read: number): Request[] => {
@@ -255,7 +273,7 @@ function answerSize({ stage, system, user }: Request, findings: number, grouped:
     names: 0,
     merge: 0,
   };
-  const thinking = reconcilerThinking(stage, valueOf(snapshot.reconciler.reasoningEffort) ?? null)[end];
+  const thinking = snapshot.comments && end === 'low' ? 0 : reconcilerThinking(stage, valueOf(snapshot.reconciler.reasoningEffort) ?? null)[end];
   const set = must(valueOf(snapshot.reconciler.maxTokens));
   const limit = stage === 'check' ? Math.min(set, CHECK_MAX_TOKENS) : set;
   return { inputTokens: chatTokens(system) + chatTokens(user), outputTokens: Math.min(limit, thinking + written[stage]) };
