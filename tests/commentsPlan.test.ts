@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { planned } from '../src/server/comments/choose.js';
+import { estimate } from '../src/server/comments/estimate.js';
 import { blocksOf, capOf, requestsFor } from '../src/server/comments/plan.js';
+import type { PostToRead } from '../src/server/db/comments.js';
+import type { CommentChoice } from '../src/shared/comments.js';
 
 /** The planner of the requests for one post (#120): from its number, the way and the limits. */
 
@@ -70,5 +74,60 @@ describe('the requests of a post', () => {
   it('are whole pages when everything is wanted', () => {
     expect(requestsFor('spread', 150, limits({ perPost: 200 }))).toEqual([{ addOffset: 0, limit: 100 }, { addOffset: 0, limit: 100 }]);
     expect(requestsFor('newest', 1000, limits({ perPost: 1000 }))).toHaveLength(10);
+  });
+});
+
+describe('the estimate where numbers of comments are missing', () => {
+  const choice = (over: Partial<CommentChoice> = {}): CommentChoice => ({ choose: 'spread', share: null, posts: 'all', perPost: 100, total: 5000, ...over });
+  const post = (postId: number, comments: number | null): PostToRead => ({
+    postId, msgId: postId, date: postId, channelTgId: '1', username: 'harbour', comments, countsKnown: comments !== null,
+  });
+
+  /** What the job sends once it has asked: the channel, a request for each missing number, and the posts in their new order. */
+  function sent(posts: PostToRead[], real: Map<number, number>, c: CommentChoice): number {
+    let requests = 1 + posts.filter((p) => p.comments === null).length;
+    let remaining = c.total;
+    for (const { number } of planned(posts.map((p) => ({ ...p, comments: p.comments ?? real.get(p.postId)! })), c)) {
+      if (remaining <= 0 || !number) continue;
+      const limits = { perPost: c.perPost, share: c.share, remaining };
+      requests += requestsFor(c.choose, number, limits).length;
+      remaining -= Math.min(number, capOf(number, limits));
+    }
+    return requests;
+  }
+
+  it('counts a post without a number also when the known ones could use up the limit: it may have more than they', () => {
+    const posts = [post(1, 90), post(2, null)];
+    const c = choice({ total: 77 });
+    expect(sent(posts, new Map([[2, 4607]]), c)).toBe(7);
+    expect(estimate(posts, c, 1).requests).toBeGreaterThanOrEqual(7);
+  });
+
+  it.each(['spread', 'newest', 'most'] as const)('for %s is no less than what is sent, whatever the numbers turn out to be', (choose) => {
+    for (const total of [1, 77, 100, 250, 1000]) {
+      for (const share of [null, 1, 10]) {
+        for (const posts of ['all', 'most'] as const) {
+          const c = choice({ choose, total, share, posts, most: 3 });
+          const kept = [post(1, 90), post(2, null), post(3, 4000), post(4, null), post(5, null), post(6, 300)];
+          for (const numbers of [[0, 0, 0], [1, 2, 3], [101, 101, 101], [99, 5000, 350], [4607, 10_000, 1001]]) {
+            const real = new Map([2, 4, 5].map((id, i) => [id, numbers[i]!]));
+            expect(estimate(kept, c, 1).requests, JSON.stringify({ c, numbers })).toBeGreaterThanOrEqual(sent(kept, real, c));
+          }
+        }
+      }
+    }
+  });
+
+  it('takes the limit for the whole fetch into account: only so many posts can be long ones', () => {
+    const posts = Array.from({ length: 3000 }, (_, i) => post(i, null));
+    // The channel, a number for each, fifty posts of 100 comments in five blocks, and one page for each other.
+    expect(estimate(posts, choice(), 1)).toMatchObject({ requests: 1 + 3000 + 50 * 5 + 2950, comments: 5000, atMost: true });
+  });
+
+  it('is worked out at once also for limits that are set to a million', () => {
+    const posts = Array.from({ length: 20 }, (_, i) => post(i, null));
+    const before = process.cpuUsage();
+    estimate(posts, choice({ perPost: 1_000_000, total: 1_000_000 }), 1);
+    expect(process.cpuUsage(before).user / 1e6).toBeLessThan(2);
   });
 });

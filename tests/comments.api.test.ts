@@ -270,7 +270,7 @@ describe('a post whose comments are not read', () => {
     expect(run.status).toBe('failed');
     expect(run.error).toMatch(words);
     // The page of the job says the same as the page of the set.
-    expect(run.stats.comments).toEqual({ posts: 2, done: 0, read: 100 });
+    expect(run.stats.comments).toEqual({ posts: 2, done: 0, read: 100, postsWithComments: 1 });
     expect(set.status).toBe('incomplete');
     expect(postOf(set, postId(`${channel}/1`))).toMatchObject({ read: 100, state: 'partly', why: 'stopped' });
     expect(postOf(set, postId(`${channel}/2`)).state).toBe('not_reached');

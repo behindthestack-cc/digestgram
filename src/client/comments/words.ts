@@ -11,12 +11,14 @@ export function whoWords(who: CommentWho, within = false): string {
 }
 
 /** Why a post has no comments here, or fewer than were asked for; null where its counts say it all. */
-export function stateWords({ state, why }: Pick<CommentPostView, 'state' | 'why'>, running: boolean): string | null {
+export function stateWords({ state, why, read }: Pick<CommentPostView, 'state' | 'why' | 'read'>, running: boolean): string | null {
   switch (state) {
     case 'read':
       return null;
     case 'partly':
-      return why === 'total_limit' ? 'Only partly read' : 'Partly read: the fetch ended first';
+      if (why === 'total_limit') return 'Only partly read';
+      // Only a ranking leaves nothing: one of a part would mislead.
+      return read === 0 ? 'Nothing kept: the fetch ended before its comments could be compared' : 'Partly read: the fetch ended first';
     case 'reading':
       return 'Being read';
     case 'not_reached':
@@ -39,22 +41,22 @@ export function stateWords({ state, why }: Pick<CommentPostView, 'state' | 'why'
 }
 
 const WAY: Record<CommentWay, { asked: string; short: string }> = {
-  spread: { asked: 'Spread evenly by number (not by time) from the first to the last comment', short: 'Spread' },
+  spread: { asked: 'Groups of comments spread evenly, by number and not by time, from the first to the last', short: 'Spread' },
   newest: { asked: 'The newest comments', short: 'The newest' },
   most: { asked: 'The most reactions or replies', short: 'The most reactions or replies' },
 };
 
-const perPost = (s: CommentSettings, of: string) => `at most ${formatNumber(s.perPost)}${s.share ? ` or ${s.share} %${of}` : ''} per post`;
+const perPost = (s: CommentSettings) => `at most ${formatNumber(s.perPost)} per post${s.share ? `, no more than ${s.share} % of its comments` : ''}`;
 
 /** What was asked for, in one sentence. */
 export function askedWords(s: CommentSettings): string {
   const from =
     s.posts === 'all' ? 'every kept post' : s.posts === 'most' ? `the ${countWords(s.most, 'post')} with the most comments` : countWords(s.marked, 'marked post');
-  return `${WAY[s.choose].asked}, ${perPost(s, ' of a post’s comments')} and ${formatNumber(s.total)} in all, from ${from}.`;
+  return `${WAY[s.choose].asked}, ${perPost(s)}${s.share ? ',' : ''} and ${formatNumber(s.total)} in all, from ${from}.`;
 }
 
 /** What tells one set of a selection from another. */
-export const madeWords = (s: CommentSettings) => `${WAY[s.choose].short}, ${perPost(s, '')}`;
+export const madeWords = (s: CommentSettings) => `${WAY[s.choose].short}, ${perPost(s)}`;
 
 function timeWords(seconds: number): string {
   if (seconds < 60) return 'less than a minute';
@@ -67,6 +69,6 @@ function timeWords(seconds: number): string {
 
 export function estimateWords(e: CommentEstimate): string {
   const time = timeWords(e.seconds);
-  const sentence = `${e.atMost ? `At most ${time}` : time[0]!.toUpperCase() + time.slice(1)} for ${countWords(e.posts, 'post')}: ${e.atMost ? 'up to ' : ''}${countWords(e.comments, 'comment')}, ${countWords(e.requests, 'request')} to Telegram.`;
+  const sentence = `${e.atMost && e.seconds >= 60 ? `At most ${time}` : time[0]!.toUpperCase() + time.slice(1)} for ${countWords(e.posts, 'post')}: ${e.atMost ? 'up to ' : ''}${countWords(e.comments, 'comment')}, ${countWords(e.requests, 'request')} to Telegram.`;
   return e.atMost ? `${sentence} Posts without a stored number of comments are asked for it first.` : sentence;
 }

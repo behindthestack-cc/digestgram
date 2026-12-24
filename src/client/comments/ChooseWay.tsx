@@ -8,7 +8,7 @@ const WAYS: { value: CommentWay; label: string; about: string }[] = [
   {
     value: 'spread',
     label: 'Spread from the first to the last',
-    about: 'Blocks at even distances through the thread. Evenly by number and not by time, so a busy first hour weighs more.',
+    about: 'Groups of comments at even distances. Evenly by number and not by time, so a busy first hour weighs more.',
   },
   { value: 'newest', label: 'The newest', about: 'The last ones written. The current mood, not the first reactions.' },
   { value: 'most', label: 'The most reactions or replies', about: 'What caught on, among the oldest 1,000 comments. Later ones are not looked at.' },

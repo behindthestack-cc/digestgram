@@ -31,8 +31,10 @@ const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
 const page = (over: Partial<CommentSetView> = {}) => text(renderToStaticMarkup(<CommentSetPage set={set(over)} />));
 
 describe('the page of a comment set', () => {
-  it('says how many were read of how many exist, and that they are not the public', () => {
-    expect(page()).toContain('103 of 260 comments under 2 posts read.');
+  it('says how many it has of how many exist, and that they are not the public', () => {
+    expect(page()).toContain('This set has 103 of 260 comments under 2 posts.');
+    // A post without comments has none under it.
+    expect(page({ posts: [...set().posts, post(4, { state: 'none', read: 0, total: 0 })] })).toContain('260 comments under 2 posts.');
     expect(page({ existOpen: true })).toContain('103 of at least 260 comments');
     expect(page()).toContain('commenters under these posts');
     expect(page()).not.toContain('public opinion');
@@ -69,6 +71,13 @@ describe('the page of a comment set', () => {
     const cancelled = page({ status: 'incomplete', run: { id: 'run_1', status: 'cancelled', error: null } });
     expect(cancelled).toContain('This fetch was cancelled');
     expect(cancelled).toContain('What was read is here.');
+  });
+
+  it('says that nothing is kept of a post whose ranking was not finished', () => {
+    const stopped = { state: 'partly', why: 'stopped', whole: false } as const;
+    const incomplete = { status: 'incomplete', run: { id: 'run_1', status: 'cancelled', error: null } } as const;
+    expect(page({ ...incomplete, posts: [post(1, { ...stopped, read: 0, total: 900, pool: 300 })] })).toContain('Nothing kept: the fetch ended before its comments could be compared');
+    expect(page({ ...incomplete, posts: [post(1, { ...stopped, read: 40, total: 900 })] })).toContain('Partly read: the fetch ended first');
   });
 
   it('shows a running set as one, with no way to delete it yet', () => {
@@ -109,7 +118,7 @@ describe('the comments of a post', () => {
   });
 
   it('shows the words of an answered comment that was not chosen beside its answer', () => {
-    expect(text(html)).toContain('Answers Commenter 4, which was not chosen: “ Bring a net. ”');
+    expect(text(html)).toContain('Answers Commenter 4 (not chosen): “ Bring a net. ”');
   });
 });
 
@@ -219,6 +228,7 @@ describe('what a fetch takes', () => {
     expect(estimateWords({ posts: 2, requests: 90, seconds: 90, comments: 200, atMost: true })).toBe(
       'At most about 2 minutes for 2 posts: up to 200 comments, 90 requests to Telegram. Posts without a stored number of comments are asked for it first.',
     );
+    expect(estimateWords({ posts: 2, requests: 9, seconds: 9, comments: 200, atMost: true })).toMatch(/^Less than a minute for 2 posts: up to 200 comments/);
   });
 });
 
@@ -226,17 +236,19 @@ describe('how a set was made', () => {
   const made = (over: Partial<CommentSetView['settings']>) => ({ ...set().settings, ...over });
 
   it('is said once on its page, and in each post what is special there', () => {
-    expect(page({ settings: made({ choose: 'spread' }) })).toContain('Spread evenly by number (not by time) from the first to the last comment, at most 100 per post and 5,000 in all, from every kept post.');
+    expect(page({ settings: made({ choose: 'spread' }) })).toContain('Groups of comments spread evenly, by number and not by time, from the first to the last, at most 100 per post and 5,000 in all, from every kept post.');
     const most = page({ settings: made({ choose: 'most', share: 10 }), posts: [post(1, { read: 100, total: 4312, pool: 1000, whole: false })] });
-    expect(most).toContain('The most reactions or replies, at most 100 or 10 % of a post’s comments per post and 5,000 in all');
+    expect(most).toContain('The most reactions or replies, at most 100 per post, no more than 10 % of its comments, and 5,000 in all');
     expect(most).toContain('100 comments, chosen from the first 1,000 of 4,312');
+    // Read whole, with a service message among its thirty.
+    expect(page({ settings: made({ choose: 'most' }), posts: [post(1, { read: 5, total: 30, pool: 29 })] })).toContain('5 of 30 comments');
     expect(page({ extraRequests: 3 })).toContain('It took 3 requests more than planned.');
     expect(page()).not.toContain('more than planned');
   });
 
   it('tells the sets of a selection apart in their list', () => {
     const listed = text(renderToStaticMarkup(<CommentSets sets={[{ ...set(), settings: made({ choose: 'most', share: 10 }) }, { ...set(), id: 'cms_2' }]} />));
-    expect(listed).toContain('The most reactions or replies, at most 100 or 10 % per post');
+    expect(listed).toContain('The most reactions or replies, at most 100 per post, no more than 10 % of its comments');
     expect(listed).toContain('The newest, at most 100 per post');
   });
 });

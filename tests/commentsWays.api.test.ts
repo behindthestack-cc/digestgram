@@ -132,6 +132,14 @@ describe('most reactions or replies', () => {
   });
 });
 
+describe('a thread with a service message in it', () => {
+  it.each(['spread', 'newest', 'most'] as const)('for %s is known as read whole when it was', async (choose) => {
+    const { selectionId } = await selection([{ msgId: 1, comments: 30, thread: plain(30, (i) => (i === 4 ? { holds: 'service' } : {})) }]);
+    const { set } = await t.fetchComments(selectionId, { choose });
+    expect(set.posts[0]).toMatchObject({ read: 29, total: 30, whole: true });
+  });
+});
+
 describe('what is kept of comments that were read and not chosen', () => {
   it('is only what a chosen comment answers, beside it and in no number', async () => {
     const comments: CommentSpec[] = Array.from({ length: 30 }, (_, i) => ({ sender: 'person' as const, who: i, replyTo: null, reactions: [], text: `Comment ${i}` }));
@@ -300,6 +308,37 @@ describe('a cancel in the middle of a post', () => {
     expect((await t.ended(runId)).status).toBe('cancelled');
     // The first block and the one that was on its way, which nothing has proven yet.
     expect(await places(started.body.commentSetId, id(1))).toEqual(spreadPlaces(1000).slice(0, 40));
+  });
+});
+
+describe('a post of “most reactions” that was stopped in the middle', () => {
+  it('has nothing in the set and counts for nothing, because only the whole can be ranked', async () => {
+    const { selectionId, id } = await selection([
+      { msgId: 1, comments: 40, thread: plain(40) },
+      { msgId: 2, comments: 900, thread: plain(900) },
+    ]);
+    // The channel, three pages of the longer post, then the connection goes.
+    t.fake.failRequest(t.fake.requests().length + 5, 'CONNECTION');
+    const { run, set, setId } = await t.fetchComments(selectionId, { choose: 'most' });
+    expect(run.status).toBe('failed');
+    expect(set.posts.map((p: CommentPostView) => [p.msgId, p.state, p.why, p.read])).toEqual([[2, 'partly', 'stopped', 0], [1, 'not_reached', null, 0]]);
+    expect(await all(setId, id(2))).toEqual([]);
+    expect(run.stats.comments).toMatchObject({ read: 0, postsWithComments: 0 });
+  });
+});
+
+describe('the number of posts with comments', () => {
+  it('is the same for the run and for the set, without the posts that gave none', async () => {
+    const { selectionId } = await selection([
+      { msgId: 1, comments: 40, thread: plain(40) },
+      { msgId: 2, comments: 0 },
+      { msgId: 3, comments: 6 },
+      { msgId: 4, comments: 30, thread: plain(30) },
+      { msgId: 5, comments: 20, thread: plain(20) },
+    ]);
+    const { run, set } = await t.fetchComments(selectionId, { total: 60 });
+    expect(set.postsWithComments).toBe(2);
+    expect(run.stats.comments).toMatchObject({ posts: 5, postsWithComments: 2 });
   });
 });
 

@@ -12,7 +12,7 @@ import type { CommentChoice, CommentSettings } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
 import { planned } from './choose.js';
 import { mtprotoComments } from './mtproto.js';
-import { CommentsError, type ChannelHandle, type CommentsFailure, type CommentsPort } from './port.js';
+import { CommentsError, type ChannelHandle, type CommentsPort } from './port.js';
 import { readPost } from './read.js';
 import { Cancelled, FATAL, stateOfFailure } from './stops.js';
 
@@ -46,7 +46,7 @@ export async function startCommentFetch(selectionId: Id, choice: CommentChoice):
   };
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
-  stats.comments = { posts: posts.length, done: 0, read: 0 };
+  stats.comments = { posts: posts.length, done: 0, read: 0, postsWithComments: 0 };
   const { runId, setId } = sets.createCommentsRun({ selectionId, stats, settings, posts });
   runJob(runId, (ledger) => fetchInto(ledger, setId, record.collectionId, kept, settings));
   return { ok: true, runId, commentSetId: setId };
@@ -84,15 +84,18 @@ async function readPosts(ledger: RunLedger, setId: Id, collectionId: Id, kept: s
 
   const set = sets.commentSetView(setId)!;
   const toRead = set.posts.filter((p) => p.state === 'not_reached');
-  const progress = { posts: set.posts.length, done: set.posts.length - toRead.length, read: 0 };
+  const progress = { posts: set.posts.length, done: set.posts.length - toRead.length, read: 0, postsWithComments: 0 };
+  const withComments = new Set<number>();
   let remaining = settings.total;
   const report = () => {
     ledger.commentsFetched({ ...progress });
     ledger.checkpoint();
   };
-  const onRead = (comments: number) => {
+  const onRead = (postId: number, comments: number) => {
     remaining -= comments;
     progress.read += comments;
+    if (comments > 0) withComments.add(postId);
+    progress.postsWithComments = withComments.size;
     report();
   };
 
@@ -106,7 +109,8 @@ async function readPosts(ledger: RunLedger, setId: Id, collectionId: Id, kept: s
       else {
         const read = await readPost({
           port, setId, collectionId, postId, channel, post, number: total!,
-          way: settings.choose, limits: { perPost: settings.perPost, share: settings.share ?? null, remaining }, stopIfAsked, onRead,
+          way: settings.choose, limits: { perPost: settings.perPost, share: settings.share ?? null, remaining }, stopIfAsked,
+          onRead: (comments) => onRead(postId, comments),
         });
         ledger.event('log', 'info', `Post ${progress.done + 1} of ${progress.posts}: ${countWords(read, 'comment')} read`);
       }

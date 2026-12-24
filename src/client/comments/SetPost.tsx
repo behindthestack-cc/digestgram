@@ -9,9 +9,9 @@ import { CommentList } from './CommentList';
 import { stateWords } from './words';
 
 /** How much of a post is here, and for "most reactions" from how many it was chosen. */
-function countsWords({ read, total, pool }: CommentPostView): string | null {
+function countsWords({ read, total, pool, whole }: CommentPostView): string | null {
   if (read === 0) return null;
-  if (pool !== null && total !== null && total > pool) return `${countWords(read, 'comment')}, chosen from the first ${formatNumber(pool)} of ${formatNumber(total)}`;
+  if (pool !== null && total !== null && !whole) return `${countWords(read, 'comment')}, chosen from the first ${formatNumber(pool)} of ${formatNumber(total)}`;
   return total !== null && total > read ? `${formatNumber(read)} of ${countWords(total, 'comment')}` : countWords(read, 'comment');
 }
 

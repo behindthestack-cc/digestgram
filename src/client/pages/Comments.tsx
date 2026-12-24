@@ -64,8 +64,8 @@ export function CommentSetPage({ set }: { set: CommentSetView }) {
           {set.extraRequests > 0 ? ` It took ${countWords(set.extraRequests, 'request')} more than planned.` : ''}
         </p>
         <p className="mt-2 text-[14px] text-ink">
-          <strong>{formatNumber(set.comments)}</strong> of {set.existOpen ? 'at least ' : ''}
-          {countWords(set.exist, 'comment')} under {countWords(listed.length, 'post')} read. They show what the commenters under these posts wrote, not what
+          This set has <strong>{formatNumber(set.comments)}</strong> of {set.existOpen ? 'at least ' : ''}
+          {countWords(set.exist, 'comment')} under {countWords(listed.filter((p) => p.state !== 'none').length, 'post')}. They show what the commenters under these posts wrote, not what
           the public thinks.
         </p>
       </header>

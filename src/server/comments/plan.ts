@@ -9,7 +9,7 @@ import type { CommentWay } from '../../shared/comments.js';
 import type { CommentBlock, FetchedComment } from './port.js';
 
 /** The most comments one request returns. */
-const PAGE = 100;
+export const PAGE = 100;
 /** The most comments of one block of the spread; above 250 there are more than five blocks. */
 const BLOCK = 50;
 /** The comments from the oldest that "most reactions or replies" chooses from. */
@@ -66,7 +66,7 @@ interface Block extends Span {
 
 function blocksFor(way: CommentWay, count: number, cap: number): Block[] {
   if (cap <= 0) return [];
-  // All that is older than the newest thousand is not looked at; a thread that grew is read to its end.
+  // Only the oldest thousand; a thread that grew is read to its end.
   if (way === 'most') return [{ hi: Math.min(count, MOST_WINDOW), lo: 0, size: Infinity, taken: 0 }];
   if (way === 'spread' && cap < count) return blocksOf(count, cap).map((s) => ({ ...s, size: s.hi - s.lo, taken: 0 }));
   return [{ hi: count, lo: count - cap, size: cap, taken: 0 }];
@@ -115,6 +115,8 @@ export function reading(way: CommentWay, number: number, limits: Limits) {
   let sent: Window & { proves: boolean } = { offsetId: 0, addOffset: 0, limit: 0, proves: false };
   const read = new Map<number, FetchedComment>();
   const kept = new Map<number, FetchedComment>();
+  /** How many places of the thread were read, which a service message takes too. */
+  let places = 0;
 
   const open = (b: Block) => b.taken < b.size && state.below > Math.max(0, b.lo);
   const target = () => state.blocks.find(open);
@@ -141,7 +143,8 @@ export function reading(way: CommentWay, number: number, limits: Limits) {
     return { offsetId: sent.offsetId, addOffset, limit };
   }
 
-  function commit(page: Pick<Pending, 'comments' | 'kept'>) {
+  function commit(page: Pick<Pending, 'comments' | 'kept' | 'length'>) {
+    places += page.length;
     for (const c of page.comments) read.set(c.msgId, c);
     for (const c of page.kept) if (!kept.has(c.msgId)) kept.set(c.msgId, c);
   }
@@ -208,8 +211,8 @@ export function reading(way: CommentWay, number: number, limits: Limits) {
     state.lastId = answer.lastId;
     state.below = below;
     state.ended = !answer.older;
-    const page = { comments: answer.comments, kept: keep };
-    if (jumped && !sent.proves) pending = { ...page, below, length: answer.length, before };
+    const page = { comments: answer.comments, kept: keep, length: answer.length };
+    if (jumped && !sent.proves) pending = { ...page, below, before };
     else commit(page);
   }
 
@@ -240,7 +243,7 @@ export function reading(way: CommentWay, number: number, limits: Limits) {
       context: [...context.values()].map(counted),
       count,
       pool,
-      whole: finished && read.size >= count,
+      whole: finished && places >= count,
       done: finished,
     };
   }

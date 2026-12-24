@@ -118,7 +118,7 @@ async function drawnPages(): Promise<Record<string, string>> {
   return pages;
 }
 
-describe('after a fetch of comments', () => {
+describe('after a fetch of comments', { timeout: 60_000 }, () => {
   it('has had something to hide, of every kind and place', () => {
     expect(new Set(looked.hidden.flatMap((w) => [...w.roles]))).toEqual(new Set(ROLES));
     expect(new Set(looked.hidden.map((w) => w.kind))).toEqual(new Set(['person', 'deleted', 'bot', 'channel', 'group']));
@@ -143,7 +143,7 @@ describe('after a fetch of comments', () => {
     const { n } = d.prepare('SELECT count(*) AS n FROM comments WHERE context = 1').get() as { n: number };
     d.close();
     expect(n).toBeGreaterThan(0);
-    expect(Object.values(looked.also!).join('')).toContain('which was not chosen');
+    expect(Object.values(looked.also!).join('')).toContain('(not chosen)');
   });
 
   it('holds no name, username or number of anybody, and no key or hash outside the database', () => {
@@ -151,7 +151,7 @@ describe('after a fetch of comments', () => {
   });
 });
 
-// Each of these searches the whole database, every answer and every page again.
+// Each of these searches the whole database, every answer and every page again, as the last check above does.
 describe('the oracle for privacy', { timeout: 60_000 }, () => {
   const who = () => looked.hidden.find((w) => w.kind === 'person' && w.roles.has('sender'))!;
   const places = () => new Set(leaks(looked).map((l) => l.place));

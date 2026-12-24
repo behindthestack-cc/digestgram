@@ -88,7 +88,7 @@ export function Comments({
                 </button>
               ) : c.replyTo.quote !== null ? (
                 <>
-                  Answers {whoWords(c.replyTo.who!, true)}, which was not chosen:{' '}
+                  Answers {whoWords(c.replyTo.who!, true)} (not chosen):{' '}
                   <span className="break-words [overflow-wrap:anywhere]">
                     “<bdi>{c.replyTo.quote}</bdi>”
                   </span>{' '}
@@ -98,11 +98,10 @@ export function Comments({
                 </>
               ) : (
                 <>
-                  Answers a comment that wasn’t read (
+                  Answers{' '}
                   <a className="text-accent underline" href={c.replyTo.url} target="_blank" rel="noreferrer">
-                    on Telegram
+                    a comment that wasn’t read
                   </a>
-                  )
                 </>
               )}
             </p>
