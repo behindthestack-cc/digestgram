@@ -13,9 +13,8 @@ import {
   UNCLEAR,
   type Column,
 } from '../../shared/questions.js';
-
-const SOMETHING_TO_SEE = /[^\p{C}\p{Z}]/u;
-const fold = (s: string) => s.trim().toLowerCase();
+import { fold, namedValues, SOMETHING_TO_SEE } from '../../shared/columnCheck.js';
+import { MAX_INSTRUCTIONS, MAX_MODEL_ID, MAX_PART_CHARS } from '../../shared/questionForm.js';
 
 const visible = (what: string, max: number) =>
   z
@@ -33,8 +32,7 @@ const column = z
   })
   .transform((c, ctx): Column => {
     if (c.type === 'text') return { ...c, values: [] };
-    const values = c.values.filter((v, i) => SOMETHING_TO_SEE.test(v) && c.values.findIndex((o) => fold(o) === fold(v)) === i);
-    const named = values.filter((v) => fold(v) !== UNCLEAR);
+    const named = namedValues(c.values);
     if (named.length === 0) ctx.addIssue({ code: 'custom', message: `The list of “${c.name}” needs at least one value.` });
     if (named.length > MAX_COLUMN_VALUES) ctx.addIssue({ code: 'custom', message: `A list has at most ${MAX_COLUMN_VALUES} values.` });
     return { ...c, values: [...named, UNCLEAR] };
@@ -47,13 +45,46 @@ const request = z.strictObject({
     .max(MAX_COLUMNS, `At most ${MAX_COLUMNS} columns.`)
     .refine((cs) => new Set(cs.map((c) => fold(c.name))).size === cs.length, 'Two columns have the same name.')
     .default([]),
-  language: z.enum(Object.keys(LANGUAGES) as [LanguageCode, ...LanguageCode[]], { error: 'Choose a language of the list.' }).optional(),
+  /** `auto` asks for the language of the question, whatever the project is set to. */
+  language: z
+    .enum(['auto', ...(Object.keys(LANGUAGES) as LanguageCode[])], { error: 'Choose a language of the list.' })
+    .optional(),
+  /** The editable part of the instructions; the fixed part is added by the code. */
+  instructions: z
+    .strictObject({
+      reader: visible('The readers’ instructions', MAX_INSTRUCTIONS).optional(),
+      reconciler: visible('The reconciler’s instructions', MAX_INSTRUCTIONS).optional(),
+    })
+    .optional(),
+  models: z
+    .strictObject({
+      reader: visible('The readers’ model', MAX_MODEL_ID).optional(),
+      reconciler: visible('The reconciler’s model', MAX_MODEL_ID).optional(),
+    })
+    .optional(),
+  partChars: z
+    .number({ error: 'The part size is a whole number.' })
+    .int('The part size is a whole number.')
+    .min(1, `The part size is a whole number between 1 and ${MAX_PART_CHARS.toLocaleString('en-US')} characters.`)
+    .max(MAX_PART_CHARS, `The part size is a whole number between 1 and ${MAX_PART_CHARS.toLocaleString('en-US')} characters.`)
+    .optional(),
 });
 
 export type QuestionRequest = z.infer<typeof request>;
 
+/** The request of an estimate: the same, but the question may not be written yet. */
+const estimated = request.extend({ question: z.string().max(MAX_QUESTION_LENGTH).default('') });
+
 export function parseQuestion(input: unknown): { ok: true; question: QuestionRequest } | { ok: false; error: string } {
-  const parsed = request.safeParse(input ?? {});
+  return parsedBy(request, input);
+}
+
+export function parseEstimated(input: unknown): { ok: true; question: QuestionRequest } | { ok: false; error: string } {
+  return parsedBy(estimated, input);
+}
+
+function parsedBy(schema: typeof request | typeof estimated, input: unknown): { ok: true; question: QuestionRequest } | { ok: false; error: string } {
+  const parsed = schema.safeParse(input ?? {});
   if (parsed.success) return { ok: true, question: parsed.data };
   return { ok: false, error: parsed.error.issues[0]!.message };
 }
