@@ -23,8 +23,11 @@ const running: RunSummary = {
   createdAt: '2026-03-02T10:00:00.000Z', collectionId: 'col_2', selectionId: 'sel_2', analysisId: null, kind: 'walk',
 };
 
-const page = (data: ProjectCollections) =>
-  renderToStaticMarkup(<ProjectBody brief={brief} data={data} runs={[running]} editing={false} briefEditor={null} seeds={<p>Seed channels</p>} settings={<p>Walk settings</p>} />);
+const page = (data: ProjectCollections, hasWalkTopic = false) =>
+  renderToStaticMarkup(
+    <ProjectBody brief={brief} data={data} runs={[running]} editing={false} briefEditor={null} walkTopic={<p>Walk topic block</p>}
+      hasWalkTopic={hasWalkTopic} seeds={<p>Seed channels</p>} settings={<p>Walk settings</p>} />,
+  );
 const order = (html: string, texts: string[]) => {
   const at = texts.map((t) => html.indexOf(t));
   expect(at.filter((i) => i < 0), `missing among ${texts.join(' | ')}`).toEqual([]);
@@ -43,13 +46,18 @@ describe('a project with a collection', () => {
     expect(html).toContain('Show all');
     for (const rest of ['Anemones and their neighbours', 'Drop posts about boats', 'Seed channels']) expect(html).not.toContain(rest);
   });
+
+  it('folds away the offer of a walk topic, but never a walk topic it has', () => {
+    expect(html).not.toContain('Walk topic block');
+    expect(page({ collections: [collection], digestsWithoutSelection: [] }, true)).toContain('Walk topic block');
+  });
 });
 
 describe('a project without a collection', () => {
   const html = page({ collections: [], digestsWithoutSelection: [] });
 
   it('keeps the brief and the settings first, the brief whole', () => {
-    order(html, ['>Brief<', 'Anemones and their neighbours', 'Seed channels', 'Walk settings', 'Running now', '>Collections<']);
+    order(html, ['>Brief<', 'Anemones and their neighbours', 'Walk topic block', 'Seed channels', 'Walk settings', 'Running now', '>Collections<']);
     expect(html).not.toContain('Show all');
   });
 });
