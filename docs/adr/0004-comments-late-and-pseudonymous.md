@@ -13,4 +13,5 @@ The comments under a post show how people react to it, which can be the opposite
 - The text of a comment is stored as it was written, also when it names someone, because quotes are checked against it.
 - Merging two collections doesn't merge their commenters.
 - The app never joins a discussion group to read comments. Where reading needs that, the post is skipped with the reason.
+- The user's own questions about comments go in requests of their own, never beside the app's two on stance and hostility: beside them the app's answers moved, and how often they are right was measured without them. The post and the comments are sent twice for it.
 - A finished comment set can gain answers: to comments that have none, and to a question of the user that is added to it later. That doesn't go against ADR 0003, because nothing that is there changes: no comment, no answer and none of the settings. The new question is asked alone and its numbers say how many comments have an answer to it. Fetching the comments again for one more question would cost the user's Telegram account for nothing, and give another set of comments, so the numbers couldn't stand side by side.
