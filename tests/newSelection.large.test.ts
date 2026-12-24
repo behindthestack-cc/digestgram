@@ -85,7 +85,7 @@ describe('the preview of 8,000 posts', () => {
     await app.close();
     const median = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)]!;
     console.log(`preview of ${POSTS} posts: median CPU ${median(cpu).toFixed(0)} ms, median ${median(wall).toFixed(0)} ms, fastest ${Math.min(...wall).toFixed(0)} ms`);
-    // The fastest answer, so that another program's load on the machine doesn't decide the test.
-    expect(Math.min(...wall)).toBeLessThan(150);
+    // Judged by the processor time the answer takes: the wall time also measures what else runs on the machine.
+    expect(median(cpu)).toBeLessThan(150);
   }, 60_000);
 });
