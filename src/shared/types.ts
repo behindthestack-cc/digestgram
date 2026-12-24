@@ -1,6 +1,8 @@
 // Shared domain types (server + client). No runtime imports here.
 
 import type { CommentCount, Reactions } from './postCounts.js';
+import type { ThresholdOrigin } from './selectionThresholds.js';
+import type { RunThen } from './thenRun.js';
 import type { WalkTopic } from './walkTopic.js';
 
 export type Id = string;
@@ -54,10 +56,11 @@ export interface PublicConfig {
     minSignal: number;
     maxPostsPerRequest: number;
   };
-  /** The thresholds of a selection; `jev` holds the walk's. */
+  /** The thresholds of a new selection, and where each comes from; `jev` holds the walk's. */
   selection: {
     relevanceThreshold: number;
     minSignal: number;
+    from: { relevanceThreshold: ThresholdOrigin; minSignal: ThresholdOrigin };
   };
   llm: {
     plannerModel: string;
@@ -268,6 +271,8 @@ export interface ProjectSettings {
   language: string;
   /** How hard the reasoning models think for this project (defaults to llm.reasoningEffort). */
   reasoningEffort?: ReasoningEffort;
+  /** What “Run now” runs on the selection, as last chosen: `nothing`, `digest` or a prompt's id. Absent is the digest. */
+  thenRun?: string;
 }
 
 // ---------------------------------------------------------------- runs
@@ -349,11 +354,15 @@ export interface RunStats {
   writingOnly?: boolean;
   /** How far a fetch of comments got: its posts, those it is done with, and the comments read. */
   comments?: { posts: number; done: number; read: number };
+  /** What “Run now” runs on the selection; absent for the digest (#114). */
+  thenRun?: RunThen;
+  /** The prompt that a question's run asked as it is, without changes (#114). */
+  promptId?: string;
   /** Only for a walk with a walk topic of its own; see the type. */
   walkTopic?: WalkTopicStats;
 }
 
-export type RunResult = 'collection' | 'selection' | 'walk_selection' | 'digest' | 'comment_set';
+export type RunResult = 'collection' | 'selection' | 'walk_selection' | 'digest' | 'analysis' | 'comment_set';
 
 export interface RunSummary {
   id: Id;
@@ -365,8 +374,8 @@ export interface RunSummary {
   error: string | null;
   digestId: Id | null;
   createdAt: string;
-  /** What the run did: walked and wrote a digest, or made a selection from a collection. */
-  kind: 'walk' | 'selection' | 'digest' | 'question' | 'comments';
+  /** What the run did: walked and wrote a digest, made a selection, wrote a digest, asked a question, tried one or fetched comments. */
+  kind: 'walk' | 'selection' | 'digest' | 'question' | 'trial' | 'comments';
   /** What the run made. */
   collectionId: Id | null;
   selectionId: Id | null;
@@ -402,7 +411,20 @@ export interface RunEvent {
 export type DigestBlock =
   | { type: 'paragraph'; text: string }
   | { type: 'bullets'; items: string[] }
-  | { type: 'quote'; text: string; postId?: string }
+  | {
+      type: 'quote';
+      /** The post's wording, or its translation where `original` is there. */
+      text: string;
+      postId?: string;
+      // The rest is there from 0.6.0, when quotes are checked against their post (#118).
+      /** The post's wording, where `text` is a translation of it. */
+      original?: string;
+      /** The language of the post's wording, where it isn't the digest's and the code knows it. */
+      language?: string;
+      /** Where the post's wording lies in the stored text of the post. */
+      start?: number;
+      end?: number;
+    }
   | { type: 'callout'; title: string; text: string }
   | { type: 'numbered'; items: string[] };
 

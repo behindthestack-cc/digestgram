@@ -983,8 +983,8 @@
       }
     },
     {
-      "status": "running",
-      "phase": "write",
+      "status": "cancelled",
+      "phase": "cancelled",
       "error": null,
       "digestId": null,
       "stats": {
@@ -1011,266 +1011,6 @@
         },
         "depthReached": 2,
         "startedAt": "<time>",
-        "finishedAt": null,
-        "durationMs": null,
-        "llmFilterUsed": false,
-        "models": {
-          "planner": "minimax/minimax-m4",
-          "filter": "test/filter",
-          "writer": "test/writer",
-          "jev": "typesafe/jev-1.14",
-          "reader": "test/filter"
-        },
-        "lookbackHours": 720,
-        "appVersion": "<app-version>",
-        "reading": {
-          "posts": 7,
-          "postsRead": 7,
-          "parts": 1,
-          "partsFailed": 0,
-          "findings": 0
-        }
-      }
-    },
-    {
-      "status": "running",
-      "phase": "write",
-      "error": null,
-      "digestId": null,
-      "stats": {
-        "funnel": {
-          "channelsDiscovered": 4,
-          "channelsFetched": 4,
-          "channelsExpanded": 2,
-          "channelsGatedOut": 1,
-          "postsFetched": 13,
-          "postsAfterPrefilter": 10,
-          "postsAfterJev": 7,
-          "postsAfterLlm": 7,
-          "postsInDigest": 7,
-          "postsInFull": 7,
-          "postsAsGist": 0
-        },
-        "cost": {
-          "jevCalls": 3,
-          "jevInputTokens": 2400,
-          "jevCostUsd": 0.0006000000000000001,
-          "chatCalls": 2,
-          "chatInputTokens": 1000,
-          "chatOutputTokens": 400,
-          "chatCostUsd": 0.001,
-          "totalUsd": 0.0016
-        },
-        "depthReached": 2,
-        "startedAt": "<time>",
-        "finishedAt": null,
-        "durationMs": null,
-        "llmFilterUsed": false,
-        "models": {
-          "planner": "minimax/minimax-m4",
-          "filter": "test/filter",
-          "writer": "test/writer",
-          "jev": "typesafe/jev-1.14",
-          "reader": "test/filter"
-        },
-        "lookbackHours": 720,
-        "appVersion": "<app-version>",
-        "reading": {
-          "posts": 7,
-          "postsRead": 7,
-          "parts": 1,
-          "partsFailed": 0,
-          "findings": 0
-        }
-      }
-    },
-    {
-      "status": "running",
-      "phase": "proofread",
-      "error": null,
-      "digestId": null,
-      "stats": {
-        "funnel": {
-          "channelsDiscovered": 4,
-          "channelsFetched": 4,
-          "channelsExpanded": 2,
-          "channelsGatedOut": 1,
-          "postsFetched": 13,
-          "postsAfterPrefilter": 10,
-          "postsAfterJev": 7,
-          "postsAfterLlm": 7,
-          "postsInDigest": 7,
-          "postsInFull": 7,
-          "postsAsGist": 0
-        },
-        "cost": {
-          "jevCalls": 3,
-          "jevInputTokens": 2400,
-          "jevCostUsd": 0.0006000000000000001,
-          "chatCalls": 2,
-          "chatInputTokens": 1000,
-          "chatOutputTokens": 400,
-          "chatCostUsd": 0.001,
-          "totalUsd": 0.0016
-        },
-        "depthReached": 2,
-        "startedAt": "<time>",
-        "finishedAt": null,
-        "durationMs": null,
-        "llmFilterUsed": false,
-        "models": {
-          "planner": "minimax/minimax-m4",
-          "filter": "test/filter",
-          "writer": "test/writer",
-          "jev": "typesafe/jev-1.14",
-          "reader": "test/filter"
-        },
-        "lookbackHours": 720,
-        "appVersion": "<app-version>",
-        "reading": {
-          "posts": 7,
-          "postsRead": 7,
-          "parts": 1,
-          "partsFailed": 0,
-          "findings": 0
-        }
-      }
-    },
-    {
-      "status": "running",
-      "phase": "proofread",
-      "error": null,
-      "digestId": null,
-      "stats": {
-        "funnel": {
-          "channelsDiscovered": 4,
-          "channelsFetched": 4,
-          "channelsExpanded": 2,
-          "channelsGatedOut": 1,
-          "postsFetched": 13,
-          "postsAfterPrefilter": 10,
-          "postsAfterJev": 7,
-          "postsAfterLlm": 7,
-          "postsInDigest": 7,
-          "postsInFull": 7,
-          "postsAsGist": 0
-        },
-        "cost": {
-          "jevCalls": 3,
-          "jevInputTokens": 2400,
-          "jevCostUsd": 0.0006000000000000001,
-          "chatCalls": 3,
-          "chatInputTokens": 1500,
-          "chatOutputTokens": 600,
-          "chatCostUsd": 0.0015,
-          "totalUsd": 0.0021000000000000003
-        },
-        "depthReached": 2,
-        "startedAt": "<time>",
-        "finishedAt": null,
-        "durationMs": null,
-        "llmFilterUsed": false,
-        "models": {
-          "planner": "minimax/minimax-m4",
-          "filter": "test/filter",
-          "writer": "test/writer",
-          "jev": "typesafe/jev-1.14",
-          "reader": "test/filter"
-        },
-        "lookbackHours": 720,
-        "appVersion": "<app-version>",
-        "reading": {
-          "posts": 7,
-          "postsRead": 7,
-          "parts": 1,
-          "partsFailed": 0,
-          "findings": 0
-        }
-      }
-    },
-    {
-      "status": "running",
-      "phase": "render",
-      "error": null,
-      "digestId": null,
-      "stats": {
-        "funnel": {
-          "channelsDiscovered": 4,
-          "channelsFetched": 4,
-          "channelsExpanded": 2,
-          "channelsGatedOut": 1,
-          "postsFetched": 13,
-          "postsAfterPrefilter": 10,
-          "postsAfterJev": 7,
-          "postsAfterLlm": 7,
-          "postsInDigest": 7,
-          "postsInFull": 7,
-          "postsAsGist": 0
-        },
-        "cost": {
-          "jevCalls": 3,
-          "jevInputTokens": 2400,
-          "jevCostUsd": 0.0006000000000000001,
-          "chatCalls": 3,
-          "chatInputTokens": 1500,
-          "chatOutputTokens": 600,
-          "chatCostUsd": 0.0015,
-          "totalUsd": 0.0021000000000000003
-        },
-        "depthReached": 2,
-        "startedAt": "<time>",
-        "finishedAt": null,
-        "durationMs": null,
-        "llmFilterUsed": false,
-        "models": {
-          "planner": "minimax/minimax-m4",
-          "filter": "test/filter",
-          "writer": "test/writer",
-          "jev": "typesafe/jev-1.14",
-          "reader": "test/filter"
-        },
-        "lookbackHours": 720,
-        "appVersion": "<app-version>",
-        "reading": {
-          "posts": 7,
-          "postsRead": 7,
-          "parts": 1,
-          "partsFailed": 0,
-          "findings": 0
-        }
-      }
-    },
-    {
-      "status": "done",
-      "phase": "done",
-      "error": null,
-      "digestId": "<id>",
-      "stats": {
-        "funnel": {
-          "channelsDiscovered": 4,
-          "channelsFetched": 4,
-          "channelsExpanded": 2,
-          "channelsGatedOut": 1,
-          "postsFetched": 13,
-          "postsAfterPrefilter": 10,
-          "postsAfterJev": 7,
-          "postsAfterLlm": 7,
-          "postsInDigest": 7,
-          "postsInFull": 7,
-          "postsAsGist": 0
-        },
-        "cost": {
-          "jevCalls": 3,
-          "jevInputTokens": 2400,
-          "jevCostUsd": 0.0006000000000000001,
-          "chatCalls": 3,
-          "chatInputTokens": 1500,
-          "chatOutputTokens": 600,
-          "chatCostUsd": 0.0015,
-          "totalUsd": 0.0021000000000000003
-        },
-        "depthReached": 2,
-        "startedAt": "<time>",
         "finishedAt": "<time>",
         "durationMs": "<time>",
         "llmFilterUsed": false,
@@ -1294,10 +1034,10 @@
     }
   ],
   "finalRow": {
-    "status": "done",
-    "phase": "done",
+    "status": "cancelled",
+    "phase": "cancelled",
     "error": null,
-    "digestId": "<id>",
+    "digestId": null,
     "stats": {
       "funnel": {
         "channelsDiscovered": 4,
@@ -1308,19 +1048,17 @@
         "postsAfterPrefilter": 10,
         "postsAfterJev": 7,
         "postsAfterLlm": 7,
-        "postsInDigest": 7,
-        "postsInFull": 7,
-        "postsAsGist": 0
+        "postsInDigest": 0
       },
       "cost": {
         "jevCalls": 3,
         "jevInputTokens": 2400,
         "jevCostUsd": 0.0006000000000000001,
-        "chatCalls": 3,
-        "chatInputTokens": 1500,
-        "chatOutputTokens": 600,
-        "chatCostUsd": 0.0015,
-        "totalUsd": 0.0021000000000000003
+        "chatCalls": 1,
+        "chatInputTokens": 500,
+        "chatOutputTokens": 200,
+        "chatCostUsd": 0.0005,
+        "totalUsd": 0.0011
       },
       "depthReached": 2,
       "startedAt": "<time>",
@@ -1902,72 +1640,11 @@
       "message": "Part 1 of 1: 7 posts read"
     },
     {
-      "type": "phase",
-      "level": "info",
-      "message": "Writing the digest",
+      "type": "error",
+      "level": "warn",
+      "message": "Run cancelled",
       "data": {
-        "phase": "write"
-      }
-    },
-    {
-      "type": "llm",
-      "level": "success",
-      "message": "Digest written by test/writer",
-      "data": {
-        "model": "test/writer",
-        "posts": 7,
-        "gists": 0,
-        "costUsd": 0.0005
-      }
-    },
-    {
-      "type": "phase",
-      "level": "info",
-      "message": "Proofreading the digest",
-      "data": {
-        "phase": "proofread"
-      }
-    },
-    {
-      "type": "llm",
-      "level": "success",
-      "message": "Digest proofread by test/filter",
-      "data": {
-        "model": "test/filter",
-        "costUsd": 0.0005
-      }
-    },
-    {
-      "type": "phase",
-      "level": "info",
-      "message": "Rendering the document",
-      "data": {
-        "phase": "render"
-      }
-    },
-    {
-      "type": "cost",
-      "level": "info",
-      "message": "Total cost $0.00210",
-      "data": {
-        "cost": {
-          "jevCalls": 3,
-          "jevInputTokens": 2400,
-          "jevCostUsd": 0.0006000000000000001,
-          "chatCalls": 3,
-          "chatInputTokens": 1500,
-          "chatOutputTokens": 600,
-          "chatCostUsd": 0.0015,
-          "totalUsd": 0.0021000000000000003
-        }
-      }
-    },
-    {
-      "type": "done",
-      "level": "success",
-      "message": "Digest ready (7 posts from 4 channels)",
-      "data": {
-        "digestId": "<id>",
+        "digestId": null,
         "stats": {
           "funnel": {
             "channelsDiscovered": 4,
@@ -1978,19 +1655,17 @@
             "postsAfterPrefilter": 10,
             "postsAfterJev": 7,
             "postsAfterLlm": 7,
-            "postsInDigest": 7,
-            "postsInFull": 7,
-            "postsAsGist": 0
+            "postsInDigest": 0
           },
           "cost": {
             "jevCalls": 3,
             "jevInputTokens": 2400,
             "jevCostUsd": 0.0006000000000000001,
-            "chatCalls": 3,
-            "chatInputTokens": 1500,
-            "chatOutputTokens": 600,
-            "chatCostUsd": 0.0015,
-            "totalUsd": 0.0021000000000000003
+            "chatCalls": 1,
+            "chatInputTokens": 500,
+            "chatOutputTokens": 200,
+            "chatCostUsd": 0.0005,
+            "totalUsd": 0.0011
           },
           "depthReached": 2,
           "startedAt": "<time>",

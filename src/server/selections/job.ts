@@ -33,6 +33,7 @@ function copiedSnapshot(source: Source, settings: SelectionSettings, rules: Pref
   };
   return {
     ...snapshot,
+    version: 2,
     startedFrom: recorded(source.selectionId),
     thresholds: {
       relevanceThreshold: applied('relevanceThreshold', snapshot.thresholds.relevanceThreshold, settings.relevanceThreshold),

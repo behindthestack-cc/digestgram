@@ -4,7 +4,8 @@
 import * as db from '../db.js';
 import { analysisSnapshotJson, analysisView, createReadRun, storedParts, type Piece } from '../db/questions.js';
 import { runJob } from '../pipeline/runJob.js';
-import { readerPosts, sentLength, type ReaderPost } from '../readers/split.js';
+import { sentLength, type ReaderPost } from '../readers/split.js';
+import { postsAsked } from './posts.js';
 import { openRouterKey } from '../secrets.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
@@ -12,12 +13,11 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import type { AnalysisView } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
 import { estimateOf, pricesOf } from './estimate.js';
-import { NO_KEY, read, type Work } from './job.js';
+import { NO_KEY, read } from './job.js';
+import type { Work } from './reading.js';
 import { questionParts } from './task.js';
 
 export type StartReadResult = { ok: true; runId: Id } | { ok: false; error: string; status: number };
-
-const postsOf = (selectionId: Id): ReaderPost[] => readerPosts(db.listPosts(selectionId, { stage: 'jev' }));
 
 const BUSY = 'This question is being worked on right now.';
 const FINISHED = 'This analysis is finished and never changes. For another answer, ask the question again.';
@@ -53,7 +53,7 @@ interface Missing {
 /** The parts that weren't read, with their posts; null when the posts don't split as they did. */
 function missingOf(analysisId: Id, selectionId: Id): Missing | null {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
-  const split = questionParts(snapshot, postsOf(selectionId));
+  const split = questionParts(snapshot, postsAsked(snapshot, selectionId));
   const stored = storedParts(analysisId);
   if (split.length !== stored.length || stored.some((p, i) => p.posts !== split[i]!.length)) return null;
   return {
@@ -105,5 +105,5 @@ export async function readingCost(analysisId: Id): Promise<{ ok: true; costUsd: 
   const { snapshot } = got.missing;
   const prices = await pricesOf({ reader: valueOf(snapshot.models.reader), reconciler: valueOf(snapshot.models.reconciler) });
   const asked = workOf(got.missing).map((w) => w.all.slice(w.from, w.to));
-  return { ok: true, costUsd: estimateOf(snapshot, postsOf(got.view.selectionId), prices, asked).costUsd };
+  return { ok: true, costUsd: estimateOf(snapshot, postsAsked(snapshot, got.view.selectionId), prices, { parts: asked }).costUsd };
 }

@@ -5,6 +5,7 @@ import { navigate } from '../App';
 import { Button, Card, EmptyState, Pill, Spinner, formatDateTime, formatUsd } from '../ui';
 import type { DigestSummary } from '../../shared/types';
 import { countWords } from '../../shared/words';
+import { digestDeletionWords } from '../digests/deletionWords';
 
 export function LibraryPage() {
   const [digests, setDigests] = useState<DigestSummary[] | null>(null);
@@ -18,7 +19,9 @@ export function LibraryPage() {
   }, []);
 
   const remove = async (d: DigestSummary) => {
-    if (!window.confirm(`Delete the digest “${d.title}”?`)) return;
+    // Without the list it can still be deleted.
+    const made = await api.madeFrom(d.id).catch(() => null);
+    if (!window.confirm(digestDeletionWords(`Delete the digest “${d.title}”?`, made?.madeFrom?.madeFromIt))) return;
     await api.deleteDigest(d.id);
     setDigests((prev) => (prev ?? []).filter((x) => x.id !== d.id));
   };

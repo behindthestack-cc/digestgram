@@ -26,6 +26,7 @@ import { DigestLanguageField } from '../SettingsStepFields';
 import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy';
 import type { ReasoningEffort, RunSummary } from '../../shared/types';
 import type { ProjectCollections } from '../../shared/collections';
+import type { ListedPrompt } from '../../shared/prompts';
 import { ProjectBody } from '../project/ProjectBody';
 import { Questions } from '../questions/QuestionList';
 
@@ -39,6 +40,7 @@ export function ProjectPage({ id }: { id: string }) {
   const [saving, setSaving] = useState(false);
   const [savingBrief, setSavingBrief] = useState(false);
   const [editingBrief, setEditingBrief] = useState(false);
+  const [prompts, setPrompts] = useState<ListedPrompt[] | null>(null);
 
   const walkCost = useWalkTopicCost(id, `${project?.updatedAt}/${runs.length}/${runs[0]?.status}`);
 
@@ -58,11 +60,20 @@ export function ProjectPage({ id }: { id: string }) {
     void load();
   }, [load]);
 
-  const start = async (lookbackHours: number) => {
+  useEffect(() => {
+    api.prompts().then(
+      (r) => setPrompts(r.prompts),
+      () => {
+        /* the run then goes by the project's last choice */
+      },
+    );
+  }, []);
+
+  const start = async (lookbackHours: number, thenRun?: string) => {
     setStarting(true);
     setError(null);
     try {
-      const res = await api.startRun(id, lookbackHours);
+      const res = await api.startRun(id, lookbackHours, thenRun);
       navigate(`run/${res.runId}`);
     } catch (err) {
       setError((err as Error).message);
@@ -121,7 +132,7 @@ export function ProjectPage({ id }: { id: string }) {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <header className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
         <div className="min-w-0">
           <button
             type="button"
@@ -132,12 +143,14 @@ export function ProjectPage({ id }: { id: string }) {
           </button>
           <h1 className="text-[22px] font-semibold tracking-tight text-ink">{project.name}</h1>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-start gap-2">
           <DeleteButton kind="project" id={project.id} label="Delete" onDeleted={() => navigate('projects')} />
           <RunNow
-            key={project.settings.lookbackHours}
             lookbackHours={project.settings.lookbackHours}
-            onStart={(hours) => void start(hours)}
+            thenRun={project.settings.thenRun}
+            prompts={prompts}
+            runs={runs}
+            onStart={(hours, thenRun) => void start(hours, thenRun)}
             loading={starting}
             disabled={!status?.ready}
             running={Boolean(running)}

@@ -31,6 +31,8 @@ export function DeleteButton(props: Props) {
 
 function DeleteDialog({ kind, id, onDeleted, onClose }: Props & { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // As the lists name it.
+  const word = DELETABLE_WORDS[kind];
   const [deletion, setDeletion] = useState<Deletion | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -68,18 +70,19 @@ function DeleteDialog({ kind, id, onDeleted, onClose }: Props & { onClose: () =>
     <dialog
       ref={ref}
       onClose={onClose}
-      aria-label={`Delete ${DELETABLE_WORDS[kind]}`}
+      aria-label={`Delete ${word}`}
       className="m-auto max-h-[85vh] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-rule bg-card p-0 text-ink backdrop:bg-ink/40"
     >
       <div className="space-y-4 p-5 text-[13px] leading-relaxed">
         <h2 className="text-[15px] font-semibold break-words">
-          Delete this {DELETABLE_WORDS[kind]}
+          Delete this {word}
           {deletion?.list.name ? (
             <>
               : <bdi>{deletion.list.name}</bdi>
             </>
           ) : null}
-          ?
+          {/* A question ends with its own mark. */}
+          {/[?؟]\s*$/.test(deletion?.list.name ?? '') ? null : '?'}
         </h2>
         {deletion ? <DeletionDialogBody deletion={deletion} /> : message ? null : <Spinner />}
         {/* Stays in view under a long list, and so does what the server answered. */}

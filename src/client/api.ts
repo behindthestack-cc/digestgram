@@ -21,8 +21,11 @@ import type {
 import type { Comparison } from '../shared/compare';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
 import type { MadeFrom } from '../shared/analyses';
+import type { ChoiceRequest } from '../shared/findingChoice';
 import { DELETABLE_PATHS, type DeletableKind, type Deletion, type DeletionList } from '../shared/deletion';
-import type { AnalysisView, FindingView, QuestionSummary } from '../shared/questions';
+import type { AnalysisView, Column, FindingPost, FindingView, QuestionSummary } from '../shared/questions';
+import type { ListedPrompt, PromptEntry, PromptPage } from '../shared/prompts';
+import type { TrialView } from '../shared/trials';
 import type { ColumnSuggestion, QuestionBody, QuestionEstimate, QuestionFormData } from '../shared/questionForm';
 import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
@@ -169,7 +172,7 @@ export const api = {
     post<StartedSelection>(`/api/selections/${from}/selections`, changes),
 
   // names and deleting
-  rename: (kind: DeletableKind, id: Id, name: string) =>
+  rename: (kind: Exclude<DeletableKind, 'analysis' | 'comment_set'>, id: Id, name: string) =>
     request<{ ok: boolean }>(`/api/${DELETABLE_PATHS[kind]}/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
   deletion: (kind: DeletableKind, id: Id) => request<Deletion>(`/api/${DELETABLE_PATHS[kind]}/${id}/deletion`),
   deletePart: (kind: DeletableKind, id: Id, token: string) =>
@@ -178,9 +181,14 @@ export const api = {
   // analyses
   writeDigest: (selectionId: Id) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`),
   askQuestion: (selectionId: Id, body: QuestionBody) => post<{ runId: Id; analysisId: Id }>(`/api/selections/${selectionId}/analyses`, body),
-  questionForm: (selectionId: Id, from: Id | null) =>
-    request<{ form: QuestionFormData }>(`/api/selections/${selectionId}/question-form${from ? `?from=${encodeURIComponent(from)}` : ''}`),
-  questionEstimate: (selectionId: Id, body: QuestionBody) =>
+  questionForm: (selectionId: Id, from: Id | null, after: string | null = null) => {
+    const query = new URLSearchParams({ ...(from ? { from } : {}), ...(after ? { after } : {}) }).toString();
+    return request<{ form: QuestionFormData }>(`/api/selections/${selectionId}/question-form${query ? `?${query}` : ''}`);
+  },
+  startTrial: (selectionId: Id, body: QuestionBody & { draw: number }) =>
+    post<{ runId: Id; trialId: Id }>(`/api/selections/${selectionId}/trials`, body),
+  trial: (id: Id) => request<{ trial: TrialView }>(`/api/trials/${id}`),
+  questionEstimate: (selectionId: Id, body: QuestionBody & { draw?: number }) =>
     post<{ estimate: QuestionEstimate }>(`/api/selections/${selectionId}/question-estimate`, body),
   suggestColumns: (selectionId: Id, question: string) =>
     post<{ suggestion: ColumnSuggestion }>(`/api/selections/${selectionId}/column-suggestion`, { question }),
@@ -190,11 +198,27 @@ export const api = {
   questions: (of: 'selections' | 'projects', id: Id) => request<{ analyses: QuestionSummary[] }>(`/api/${of}/${id}/analyses`),
   analysis: (id: Id) => request<{ analysis: AnalysisView }>(`/api/analyses/${id}`),
   findings: (id: Id) => request<{ findings: FindingView[] }>(`/api/analyses/${id}/findings`),
+  findingPost: (id: Id, number: number) => request<{ post: FindingPost }>(`/api/analyses/${id}/findings/${number}/post`),
+  setExcluded: (id: Id, excluded: boolean, numbers: number[], reason?: string) =>
+    post<{ changed: number[] }>(`/api/analyses/${id}/findings/${excluded ? 'exclude' : 'include'}`, { numbers, ...(reason === undefined ? {} : { reason }) }),
+  rewriteCost: (id: Id) => request<{ costUsd: number | null }>(`/api/analyses/${id}/rewrite`),
+  writeAgain: (id: Id) => post<{ runId: Id; analysisId: Id }>(`/api/analyses/${id}/rewrite`, {}),
+  selectionFromFindings: (id: Id, choice: ChoiceRequest) =>
+    post<{ selectionId: Id; posts: number; withoutPost: number; excludedLeftOut: number }>(`/api/analyses/${id}/selection`, choice),
   madeFrom: (digestId: Id) => request<{ madeFrom: MadeFrom | null }>(`/api/digests/${digestId}/made-from`),
 
+  // prompts
+  prompts: () => request<{ prompts: ListedPrompt[] }>('/api/prompts'),
+  prompt: (id: Id) => request<PromptPage>(`/api/prompts/${id}`),
+  savePrompt: (body: { name: string; values?: QuestionBody; fromAnalysis?: Id; copyOf?: Id }) => post<{ prompt: PromptEntry }>('/api/prompts', body),
+  changePrompt: (id: Id, patch: { name?: string; values?: QuestionBody }) =>
+    request<{ prompt: PromptEntry }>(`/api/prompts/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  promptToOriginal: (id: Id) => post<{ prompt: PromptEntry }>(`/api/prompts/${id}/original`, {}),
+  deletePrompt: (id: Id) => request<{ ok: boolean }>(`/api/prompts/${id}`, { method: 'DELETE' }),
+
   // runs
-  startRun: (projectId: Id, lookbackHours?: number) =>
-    post<{ runId: Id }>(`/api/projects/${projectId}/runs`, lookbackHours === undefined ? undefined : { lookbackHours }),
+  startRun: (projectId: Id, lookbackHours?: number, thenRun?: string) =>
+    post<{ runId: Id }>(`/api/projects/${projectId}/runs`, { lookbackHours, thenRun }),
   run: (id: Id) => request<{ run: RunSummary; channels: ChannelRecord[]; edges: { from: string; to: string }[] }>(`/api/runs/${id}`),
   runs: (projectId?: Id) => request<{ runs: RunSummary[] }>(`/api/runs${projectId ? `?projectId=${projectId}` : ''}`),
   posts: (id: Id, stage: string, channel?: string) =>

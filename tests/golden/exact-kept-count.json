@@ -494,6 +494,11 @@
       }
     },
     {
+      "type": "llm",
+      "level": "info",
+      "message": "Quotes: 0 kept after checking them against their posts, 1 left out: 1 not in the post."
+    },
+    {
       "type": "phase",
       "level": "info",
       "message": "Proofreading the digest",
