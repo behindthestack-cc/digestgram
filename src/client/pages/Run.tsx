@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Ban, BookOpen, Filter, GitBranch, ListTree, ScrollText } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../App';
+import { JevPill } from '../JevPill';
+import { WalkCountsNote } from '../WalkCountsNote';
 import {
   Button,
   Callout,
@@ -264,6 +266,7 @@ export function RunPage({ id }: { id: string }) {
 
       {tab === 'channels' ? (
         <div className="space-y-4">
+          {run.status === 'done' ? <WalkCountsNote channels={channels} surviving={f.postsAfterJev} /> : null}
           {byDepth.length === 0 ? (
             <p className="py-8 text-center text-[13px] text-muted">No channels yet.</p>
           ) : (
@@ -354,13 +357,7 @@ export function RunPage({ id }: { id: string }) {
                     {p.views ? <span>{formatNumber(p.views)} views</span> : null}
                     {p.isForward ? <Pill>forward</Pill> : null}
                     {p.prefilter === 'drop' ? <Pill tone="bad" wrap>prefilter: {p.prefilterReason}</Pill> : null}
-                    {p.jev ? (
-                      <Pill tone={p.jev.keep ? 'ok' : 'neutral'} wrap>
-                        jev {p.jev.relevance.toFixed(2)}/{p.jev.signal.toFixed(2)}
-                        {p.jev.kind ? ` · ${p.jev.kind}` : ''}
-                        {p.jev.reason ? ` · ${p.jev.reason}` : ''}
-                      </Pill>
-                    ) : null}
+                    {p.jev ? <JevPill verdict={p.jev} /> : null}
                     {p.llm ? (
                       <Pill tone={p.llm.keep ? 'accent' : 'neutral'} wrap>
                         llm {p.llm.keep ? 'keep' : 'drop'} · {p.llm.importance}/5

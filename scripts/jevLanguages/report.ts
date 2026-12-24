@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
-import { applyThresholds } from '../../src/server/pipeline/jev.js';
 import {
   agreement,
   estimator,
   irrelevantKept,
   irrelevantShare,
+  keeps,
   keptTotal,
   lossReasons,
   missed,
@@ -37,7 +37,7 @@ const hash = (text: string): string => createHash('sha256').update(text).digest(
 
 function disagreements(judged: JudgedSample[], arm: Arm, limits: Limits): Disagreement[] {
   return judged
-    .filter((item) => applyThresholds(item.arms[arm]!, limits).keep !== item.relevant)
+    .filter((item) => keeps(arm, limits)(item) !== item.relevant)
     .map((item) => ({ id: hash(item.post.key).slice(0, 8), direction: item.relevant ? 'missed' : 'irrelevantKept', item }));
 }
 

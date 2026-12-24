@@ -79,12 +79,12 @@ proxying `/api`).
 | # | Stage | Model | What it does |
 |---|-------|-------|--------------|
 | 1 | Deterministic prefilter | none | Drops empty/link-only/emoji-only posts, ads matching regexes, posts outside the language allow-list, low-view posts and near-duplicates (64-bit simhash) across the whole bubble. |
-| 2 | Jev classifier | `typesafe/jev-1.14` | A typed decision model on OpenRouter's decisions endpoint. Per post it returns P(relevant), a 0–3 signal score and a kind. Dozens of posts per request. |
+| 2 | Jev classifier | `typesafe/jev-1.16` | A typed decision model on OpenRouter's decisions endpoint. Per post it returns P(relevant), a 0–3 signal score and a kind. Dozens of posts per request. |
 | 3 | Cheap filter | `minimax/minimax-m3.1-flash` | Writes a one-line gist, a topic tag and an importance score for every survivor. Skipped automatically when the corpus is small. |
 | 4 | Writer | `minimax/minimax-m4` | Produces a structured document, validated with a schema (one repair round), then rendered to standalone HTML. |
 
 **The expansion gate.** Before a channel's similar channels are requested, its posts must
-survive stages 1 and 2 (`crawl.expandMinKeptPosts`, `crawl.expandMinChannelScore`). Channels
+survive stages 1 and 2 by the walk's thresholds (`crawl.expandMinKeptPosts`, `crawl.expandMinChannelScore`). Channels
 that fail are not expanded, so dead ends never multiply. This is what keeps a depth-2 walk
 from turning into hundreds of channels.
 
@@ -99,7 +99,9 @@ Notable knobs:
 
 - `crawl.maxDepth` — default walk depth (each project overrides it in the UI)
 - `crawl.expandMinKeptPosts` / `expandMinChannelScore` — the gate
-- `jev.relevanceThreshold` / `jev.minSignal` — per-post keep rule
+- `jev.relevanceThreshold` / `jev.minSignal` — the walk's keep rule per post: it decides which channels are expanded
+- `selection.relevanceThreshold` / `selection.minSignal` — the keep rule for the posts of a selection, and so of the digest. Each one that is not set takes the `jev` value. Lower ones keep more posts without walking into more channels. A filter can miss relevant posts, up to half of them when the topic is narrow ([measurement](docs/research/jev-languages.md))
+- `jev.model` — the classifier; a config file that names one keeps it
 - `llm.filterStage` — `auto` (skip the filter model for small corpora), `always`, `never`
 - `llm.reasoningEffort` — see below; `minimal` | `low` | `medium` | `high` | `null`. Every project can override it under **Walk settings → Model effort**; the global value preselects the dropdown for new projects.
 - `llm.plannerReasoningEffort` — effort for the planner's lookup, interview rounds and summary, `high` by default: they shape every later stage.

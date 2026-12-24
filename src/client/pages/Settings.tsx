@@ -131,8 +131,10 @@ export function SettingsPage() {
               <dl className="space-y-1.5 text-[13px]">
                 <Row k="min kept posts" v={status.config.crawl.expandMinKeptPosts} />
                 <Row k="min channel score" v={status.config.crawl.expandMinChannelScore} />
-                <Row k="Jev relevance ≥" v={status.config.jev.relevanceThreshold} />
-                <Row k="Jev signal ≥" v={status.config.jev.minSignal} />
+                <Row k="walk: Jev relevance ≥" v={status.config.jev.relevanceThreshold} />
+                <Row k="walk: Jev signal ≥" v={status.config.jev.minSignal} />
+                <Row k="selection: relevance ≥" v={status.config.selection.relevanceThreshold} />
+                <Row k="selection: signal ≥" v={status.config.selection.minSignal} />
                 <Row k="near-dup ≥" v={status.config.prefilter.nearDuplicateThreshold} />
               </dl>
             </div>
@@ -147,6 +149,10 @@ export function SettingsPage() {
               </dl>
             </div>
           </div>
+          <p className="border-t border-rule px-5 py-3 text-[12.5px] leading-relaxed text-muted">
+            The walk’s values decide which channels are walked further. The selection’s values decide which posts reach the
+            digest. A filter can miss relevant posts, up to half of them when the topic is narrow; lower values keep more.
+          </p>
         </Card>
       ) : null}
     </div>

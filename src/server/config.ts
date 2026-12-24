@@ -19,6 +19,9 @@ export function interpolate(input: string, env: NodeJS.ProcessEnv = process.env)
 
 const num = (def: number) => z.coerce.number().default(def);
 
+/** A number that may be left out; an empty value counts as left out, not as 0. */
+const optNum = z.preprocess((v) => (v === null || v === '' ? undefined : v), z.coerce.number().optional());
+
 /**
  * An unset `${VAR}` interpolates to an empty YAML scalar, which parses as null, and a
  * numeric value such as an api_id or a `+49…` phone number parses as a number — accept
@@ -88,7 +91,7 @@ const schema = z.object({
   jev: z
     .object({
       enabled: z.coerce.boolean().default(true),
-      model: z.string().default('typesafe/jev-1.14'),
+      model: z.string().default('typesafe/jev-1.16'),
       /** Probability of "yes" on the relevance question required to keep a post. */
       relevanceThreshold: num(0.55),
       /** Normalised 0..1 signal score required to keep a post. */
@@ -101,6 +104,11 @@ const schema = z.object({
       requestTimeoutMs: num(60000),
     })
     .prefault({}),
+  /**
+   * The thresholds of a selection, which decide what reaches a digest. Each one that is left out
+   * takes the walk's value (`jev`), which decides where the walk goes.
+   */
+  selection: z.preprocess((v) => v ?? {}, z.object({ relevanceThreshold: optNum, minSignal: optNum })),
   llm: z
     .object({
       baseUrl: z.string().default('https://openrouter.ai/api/v1'),
@@ -147,7 +155,13 @@ const schema = z.object({
       sections: z.array(z.string()).default([]),
     })
     .prefault({}),
-});
+}).transform((cfg) => ({
+  ...cfg,
+  selection: {
+    relevanceThreshold: cfg.selection.relevanceThreshold ?? cfg.jev.relevanceThreshold,
+    minSignal: cfg.selection.minSignal ?? cfg.jev.minSignal,
+  },
+}));
 
 export type AppConfig = z.infer<typeof schema>;
 
@@ -212,6 +226,10 @@ export function publicConfig(cfg: AppConfig = getConfig()): PublicConfig {
       relevanceThreshold: cfg.jev.relevanceThreshold,
       minSignal: cfg.jev.minSignal,
       maxPostsPerRequest: cfg.jev.maxPostsPerRequest,
+    },
+    selection: {
+      relevanceThreshold: cfg.selection.relevanceThreshold,
+      minSignal: cfg.selection.minSignal,
     },
     llm: {
       plannerModel: cfg.llm.plannerModel,

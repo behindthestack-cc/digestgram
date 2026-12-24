@@ -16,7 +16,7 @@ import { listModels } from '../src/server/llm.js';
 import { topicForProject, type FilterBrief } from '../src/server/pipeline/brief.js';
 import { classifyWithJev } from '../src/server/pipeline/jev.js';
 import { judgePost, translateBrief, translatePost } from './jevLanguages/judge.js';
-import { emptyAnswers, estimateCost, HELP, LEDGER_HEAD, ledgerRow, ledgerTotal, measure, parseMeasureArgs, type Answers } from './jevLanguages/measure.js';
+import { emptyAnswers, estimateCost, HELP, LEDGER_HEAD, ledgerRow, ledgerTotal, measure, measuredArm, parseMeasureArgs, type Answers } from './jevLanguages/measure.js';
 import { pickDisagreements, renderReport } from './jevLanguages/report.js';
 import { drawSample, usablePosts } from './jevLanguages/sample.js';
 
@@ -93,9 +93,11 @@ const result = await measure(
   },
 );
 
-const limits = { relevanceThreshold: cfg.jev.relevanceThreshold, minSignal: cfg.jev.minSignal };
+// What a selection keeps is what reaches a digest, so its thresholds are the ones measured.
+const limits = { ...cfg.selection };
 // Another model than the stored runs' gets its own report, on its own answers.
-const other = args.jev && args.jev !== runs[0]!.stats.models.jev;
+const main = measuredArm(cfg.jev.model, runs.map((r) => r.stats.models.jev));
+const other = main !== 'stored';
 if (!other) {
   const picked = pickDisagreements(result.judged, limits, 40, args.seed);
   fs.writeFileSync(
@@ -116,7 +118,7 @@ const report = renderReport({
   judgeId,
   jevModel: cfg.jev.model,
   cutAt: cfg.jev.maxCharsPerPost,
-  main: other ? 'written' : 'stored',
+  main,
   // The reader's posts were picked from the stored run's disagreements, so they say nothing about another model.
   third: opinion && !other ? (JSON.parse(opinion) as Record<string, boolean>) : null,
 });

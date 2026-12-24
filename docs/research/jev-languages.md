@@ -134,10 +134,10 @@ That Jev reads only 900 characters isn't the main cause either: in Persian it mi
 A first run cost about 0.33 USD for each language, another decision model on the same posts about 0.01 USD, and the translated posts about 0.04 USD. The whole measurement with all trials cost 0.83 USD.
 
 ```bash
-npx tsx scripts/jev-languages.ts --db <copy.sqlite> --language fa --out <folder> --posts 5 --estimate
-npx tsx scripts/jev-languages.ts --db <copy.sqlite> --language fa --out <folder>
+npx tsx scripts/jev-languages.ts --db <copy.sqlite> --language fa --out <folder> --jev typesafe/jev-1.14 --posts 5 --estimate
+npx tsx scripts/jev-languages.ts --db <copy.sqlite> --language fa --out <folder> --jev typesafe/jev-1.14
 npx tsx scripts/jev-languages.ts --db <copy.sqlite> --language fa --out <folder> --jev typesafe/jev-1.16
-npx tsx scripts/jev-languages.ts --db <copy.sqlite> --language fa --out <folder> --translate-posts openai/gpt-6-luna
+npx tsx scripts/jev-languages.ts --db <copy.sqlite> --language fa --out <folder> --jev typesafe/jev-1.14 --translate-posts openai/gpt-6-luna
 ```
 
-The folder keeps every answer, so a further run pays only for what is new, and another decision model is compared on the same posts and verdicts. The files hold post text: keep the folder out of the repository.
+The commands name the model of the stored runs, because without `--jev` the script asks the one in the config, by now 1.16. The folder keeps every answer, so a further run pays only for what is new, and another decision model is compared on the same posts and verdicts. The files hold post text: keep the folder out of the repository.

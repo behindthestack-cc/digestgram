@@ -214,6 +214,14 @@ _Avoid_: hop, layer, ring
 A post that passed both the prefilter and Jev in one selection, and so may reach that selection's digest. The same post can survive one selection and not another.
 _Avoid_: kept post, post after Jev ("kept" is only a per-stage verb: the prefilter keeps a post, Jev keeps a post)
 
+**Walk's thresholds** and **selection's thresholds**:
+The two pairs of relevance and signal limits (`jev` and `selection` in the config) that judge the same answer of Jev. The walk's decide where the walk goes, the selection's which posts survive.
+_Avoid_: thresholds (alone, when the two can differ)
+
+**Without an answer**:
+Said of a post Jev was asked about and gave no verdict on, because the request failed or Jev refused the post. It is neither surviving nor dropped.
+_Avoid_: dropped, off topic, failed post
+
 **Filter model**:
 The cheap chat-model pass over the surviving posts that gives each one a filter verdict; it may be skipped.
 _Avoid_: LLM filter (Jev is an LLM too), cheap filter
@@ -225,7 +233,7 @@ _Avoid_: LLM verdict
 ### The expansion gate
 
 **Expansion gate**:
-The per-channel test that decides whether a channel's similar channels are requested, based on its surviving posts and its channel score.
+The per-channel test that decides whether a channel's similar channels are requested, based on the posts that pass by the walk's thresholds and on its channel score.
 _Avoid_: gate check, channel filter
 
 **Channel score**:
