@@ -442,6 +442,29 @@ function refuseRowsOfNothing(d: DatabaseSync): void {
   );
 }
 
+// ------------------------------------------------------------------ versions up to 0.3.x
+
+const OLD_VERSION_MESSAGE =
+  'This database was made or converted by Digestgram 0.4.0 or newer. Start that version. ' +
+  'To go back after a conversion, use the *.backup.sqlite file next to the database.';
+
+/**
+ * Releases up to 0.3.x know no version numbers. At each start they create whichever of their tables
+ * are missing and then an index on `run_posts(run_id, prefilter)`. Left over under the old names,
+ * the three dropped tables make them create nothing, and `prefilter` makes the index fail with the
+ * message: it is a virtual column that cannot be computed, so it needs a row to be computed for.
+ *
+ * The column has no declared type on purpose. With one, `PRAGMA integrity_check` computes it too
+ * and fails. Reading every column of `run_posts` fails as well: read the stored ones only.
+ */
+const GUARD_FOR_OLD_VERSIONS = `
+  CREATE TABLE run_channels (unused);
+  CREATE TABLE run_edges (unused);
+  CREATE TABLE run_posts (run_id);
+  INSERT INTO run_posts VALUES (NULL);
+  ALTER TABLE run_posts ADD COLUMN prefilter GENERATED ALWAYS AS (json_extract('{}', '${OLD_VERSION_MESSAGE}')) VIRTUAL;
+`;
+
 // ------------------------------------------------------------------ the list
 
 // The snapshots are made from the converted rows, so they come last.
@@ -460,6 +483,7 @@ export const conversions: Conversion[] = [
       const differing = parts.flatMap((part) => part.compare(d));
       if (differing.length > 0) throw new Error(`the converted data is not the data that was there (${differing.join('; ')})`);
       for (const table of parts.flatMap((part) => part.oldTables)) d.exec(`DROP TABLE ${table}`);
+      d.exec(GUARD_FOR_OLD_VERSIONS);
       const broken = brokenReferences(d).filter((reference) => !brokenBefore.get(d)!.has(reference));
       if (broken.length > 0) {
         throw new Error(`the conversion left ${broken.length} reference(s) to nothing, for example ${broken[0]}`);
