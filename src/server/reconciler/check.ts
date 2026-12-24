@@ -35,6 +35,8 @@ export const writeSchema = z.object({ sections });
 export const groupSchema = z.object({ groups: grouped });
 export const namesSchema = z.object({ names: z.array(z.object({ shownAs: text, values: references })) });
 export const mergeSchema = groupSchema;
+/** Per set of the request, the numbers of the findings that say the same as its first. */
+export const checkSchema = z.object({ sets: z.array(z.object({ set: reference, same: references })) });
 
 export interface Grouped {
   text: string;

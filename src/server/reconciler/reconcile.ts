@@ -12,9 +12,9 @@ import { paidUsage, type Usage } from '../usage.js';
 import { errorMessage } from '../util.js';
 import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import type { Answer, AnswerSection, UnifiedName } from '../../shared/answers.js';
-import { answerSchema, checkNames, checkSections, groupSchema, mergeSchema, namesSchema, partition, writeSchema, type Grouped } from './check.js';
-import { saidIn, type Asking, type Stage } from './prompt.js';
-import { firstRequests, lastRequest, mergeRequests, sideOf, valuesOf, type Evidence, type FirstRuns, type Material, type Request, type Run } from './requests.js';
+import { answerSchema, checkNames, checkSchema, checkSections, groupSchema, mergeSchema, namesSchema, partition, writeSchema, type Grouped } from './check.js';
+import { CHECK_TEMPERATURE, saidIn, type Asking, type Stage } from './prompt.js';
+import { alone, checkRequests, firstRequests, lastRequest, mergeRequests, sideOf, valuesOf, type Evidence, type FirstRuns, type Material, type Request, type Run } from './requests.js';
 import { sourcesOf } from './sources.js';
 
 export type { Evidence };
@@ -32,6 +32,8 @@ export interface ReconcileHooks {
   cancelled(): boolean;
   /** A request that groups, names or compares failed and is done without; why, in words. */
   skipped?(stage: Stage, why: string): void;
+  /** The groups of several findings were checked: how many there were, and how many findings were taken out. */
+  checked?(sets: number, takenOut: number): void;
   /** An answer didn't fit; `halved` says whether what it was about is asked in two halves now. */
   cutOff?(stage: Stage, came: { chars: number; begun: number }, halved: boolean): void;
 }
@@ -60,7 +62,9 @@ type Got<T> = { data: T } | { broke: Broke } | { failed: true };
 
 /** How many groups, names or statements the text of a broken answer had begun. */
 const begunIn = (stage: Stage, text: string): number =>
-  text.match(stage === 'group' || stage === 'merge' ? /\[\s*\d/g : stage === 'names' ? /"shownAs"\s*:/g : /"text"\s*:/g)?.length ?? 0;
+  text.match(
+    stage === 'group' || stage === 'merge' ? /\[\s*\d/g : stage === 'names' ? /"shownAs"\s*:/g : stage === 'check' ? /"set"\s*:/g : /"text"\s*:/g,
+  )?.length ?? 0;
 
 export type ReconcileResult = { ok: true; answer: Answer } | { ok: false; cancelled: boolean; error: string };
 
@@ -135,7 +139,7 @@ export async function reconcile(
     let res: Awaited<ReturnType<typeof chatJson<S>>>;
     try {
       res = await chatJson(
-        { model: settings.model, system, user, temperature: settings.temperature, reasoningEffort: settings.reasoningEffort, maxTokens, timeoutMs },
+        { model: settings.model, system, user, temperature: stage === 'check' ? CHECK_TEMPERATURE : settings.temperature, reasoningEffort: settings.reasoningEffort, maxTokens, timeoutMs },
         schema,
         { repair: repairFor(user), oneTry: true },
       );
@@ -282,7 +286,54 @@ export async function reconcile(
       .map((members) => ({ text: saidIn(byNumber.get(members[0]!)!), findings: ascending(members) }))
       .sort(readingOrder);
 
+  /**
+   * The groups with only what a check confirmed to say the same as their measure (#130). What the
+   * answer doesn't confirm stands alone, also everything of a request that gave no usable answer:
+   * a page never counts a channel on the word of an unchecked group.
+   */
+  const confirmed = async (groups: Grouped[]): Promise<Grouped[]> => {
+    const requests = checkRequests(from, groups);
+    if (requests.length === 0) return groups;
+    const same = new Map<number, Set<number>>();
+    await together(
+      requests.map(async ({ request, sets }) => {
+        const got = await ask(() => sendOnce(request, checkSchema));
+        if (!('data' in got)) {
+          uncompared = true;
+          if ('broke' in got) hooks.cutOff?.('check', got.broke, false);
+          return;
+        }
+        sets.forEach(({ group, findings }, i) => {
+          const said = got.data.sets.filter((s) => s.set === i + 1);
+          if (said.length === 0) uncompared = true;
+          for (const n of findings.slice(1)) {
+            if (said.length > 0 && said.every((s) => s.same.includes(n))) same.set(group, (same.get(group) ?? new Set([findings[0]!])).add(n));
+          }
+        });
+      }),
+    );
+    let sets = 0;
+    let takenOut = 0;
+    const checked = groups.flatMap((g, i) => {
+      if (g.findings.length < 2) return [g];
+      const kept = g.findings.filter((n) => same.get(i)?.has(n));
+      sets++;
+      takenOut += g.findings.length - kept.length;
+      const rest = g.findings.filter((n) => !kept.includes(n)).map((n) => alone(byNumber.get(n)!));
+      return [...(kept.length > 0 ? [{ text: g.text, findings: kept }] : []), ...rest];
+    });
+    hooks.checked?.(sets, takenOut);
+    return checked.sort(readingOrder);
+  };
+
   const shownAsOf = (names: UnifiedName[]) => new Map(names.map((n) => [JSON.stringify([n.column, n.value]), n.shownAs]));
+
+  /** The values that all findings of a group have, names as they are unified: the rest is in the table. */
+  const sharedValues = (g: Grouped, shownAs: ReadonlyMap<string, string>) =>
+    columns.flatMap(({ name }, i) => {
+      const each = g.findings.map((n) => valuesOf({ text: g.text, findings: [n] }, byNumber, columns, shownAs)[name]?.[0]);
+      return each.every((v) => v !== undefined && v === each[0]) ? [{ column: name, values: [each[0]!] }] : [];
+    });
 
   const finish = (sections: AnswerSection[], groups: Grouped[], names: UnifiedName[]): ReconcileResult => ({
     ok: true,
@@ -291,7 +342,7 @@ export async function reconcile(
       groups: groups.map((g) => ({
         ...g,
         ...sourcesOf(g.findings.map((n) => byNumber.get(n)!), settings.nearDistance),
-        values: Object.entries(valuesOf(g, byNumber, columns, shownAsOf(names))).map(([column, values]) => ({ column, values })),
+        values: sharedValues(g, shownAsOf(names)),
       })),
       names,
       ...(uncompared ? { uncompared: true as const } : {}),
@@ -359,7 +410,8 @@ export async function reconcile(
       );
       return checkNames(answers.flat(), columns, findings);
     };
-    const [groups, names] = await together<[Grouped[], UnifiedName[]]>([grouping(), naming()]);
+    const [proposed, names] = await together<[Grouped[], UnifiedName[]]>([grouping(), naming()]);
+    const groups = await confirmed(proposed);
     const last = lastRequest(from, groups, names).request;
     const given = await ask(() => sendLast(last, writeSchema));
     return finish(checkSections(given.sections, all), groups, names);
@@ -376,7 +428,8 @@ export async function reconcile(
     }
     // The request that writes everything is never done without: it gives data or ends the writing.
     const { data } = got as { data: z.output<typeof answerSchema> };
-    return finish(checkSections(data.sections, all), groupsFrom(data.groups), checkNames(data.names, columns, findings));
+    const groups = await confirmed(groupsFrom(data.groups));
+    return finish(checkSections(data.sections, all), groups, checkNames(data.names, columns, findings));
   } catch (err) {
     if (!(err instanceof Stopped)) throw err;
     return { ok: false, cancelled: err.cancelled, error: err.message };

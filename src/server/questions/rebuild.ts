@@ -19,7 +19,7 @@ export function rebuildRequests(analysisId: Id): ReturnType<typeof readerRequest
 
 /**
  * The reconciler's requests as they were sent the first time. Where the findings needed several, the
- * ones that put groups together are missing: they were made from groups that aren't stored.
+ * ones that put groups together and that check them are missing: they were made from groups that aren't stored.
  */
 export function rebuildReconcilerRequests(analysisId: Id): Request[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));

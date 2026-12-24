@@ -10,6 +10,9 @@
 // - The most there is, were one answer usable and every other cut off, which none of these stops:
 //   reading 92, 207 and 1,840 requests ($1.20, $2.70, $24); the answer, with 4 rounds of comparing,
 //   129, 255 and 1,515 requests (about $7, $15 and $86).
+// - On top of these, the check of the groups (reconciler/requests.ts): one request for every 40 groups of
+//   several findings or 100 of their findings, each asked twice at the most: at the most 8, 14 and 90
+//   requests (about $0.40, $0.70 and $4.50). A reconciler that never gives a usable answer makes no group.
 // A request that got no answer in time may be sent once more (readers only), at a cost nobody knows.
 
 import { getConfig } from '../config.js';
@@ -54,7 +57,7 @@ const fail = (error: string) => ({ ok: false as const, error });
 export const NO_KEY = 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.';
 
 /** What the reconciler's answers to each request hold. */
-const BEGUN = { answer: 'statement', group: 'group', merge: 'group', names: 'name', write: 'statement' } as const;
+const BEGUN = { answer: 'statement', group: 'group', merge: 'group', names: 'name', check: 'set', write: 'statement' } as const;
 
 /** Why a selection without a surviving post can't be asked. */
 function nothingToRead(selectionId: Id): string {
@@ -154,9 +157,11 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
       { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency) },
       {
         cancelled: () => ledger.cancelRequested(),
-        skipped: (stage, why) => ledger.event('llm', 'warn', `A request of the reconciler about ${BEGUN[stage]}s got no usable answer, and what it was about goes on as it is: ${why}`),
+        skipped: (stage, why) => ledger.event('llm', 'warn', `A request of the reconciler about ${BEGUN[stage]}s got no usable answer, and ${stage === 'check' ? 'their findings stand alone' : 'what it was about goes on as it is'}: ${why}`),
+        checked: (sets, takenOut) =>
+          ledger.event('llm', 'info', `Checked ${countWords(sets, 'set', 'sets')} of findings that seemed to say the same: ${countWords(takenOut, 'finding was', 'findings were')} taken out`),
         cutOff(stage, came, halved) {
-          const next = halved ? 'what it was about is halved' : stage === 'answer' ? 'the findings are asked about in several requests' : 'what it was about goes on as it is';
+          const next = halved ? 'what it was about is halved' : stage === 'answer' ? 'the findings are asked about in several requests' : stage === 'check' ? 'its findings stand alone' : 'what it was about goes on as it is';
           ledger.event(
             'llm',
             'warn',

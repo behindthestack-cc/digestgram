@@ -221,6 +221,36 @@ describe('the export of an analysis', () => {
     }
   });
 
+  // "Write the answer" again after a failure; one request writes everything and puts wrong findings together.
+  it('counts in the stored answer and in both answer files only what the check of a group confirmed', async () => {
+    const kept = reconciler;
+    reconciler = () => 'broken';
+    const { analysisId } = await ask();
+    reconciler = (req) =>
+      'sets' in req
+        ? // Of the three that were put together only the first two say the same.
+          { sets: [{ set: 1, same: [req.sets[0].findings[1].finding] }] }
+        : { sections: [{ title: '', statements: [{ text: 'One.', findings: [1] }] }], groups: [req.findings.slice(0, 3).map((f: Asked) => f.finding)], names: [] };
+    try {
+      const again = (await post(`/api/analyses/${analysisId}/answer`, {})).json() as { runId: string };
+      const run = await waitForRun(db, again.runId);
+      expect(run.status, run.error ?? '').toBe('done');
+      const { answer } = await viewOf(analysisId);
+      const together = answer!.groups.filter((g) => g.findings.length > 1);
+      expect(together.map((g) => g.findings)).toEqual([[1, 2]]);
+      expect(answer!.groups.find((g) => g.findings.includes(3))!.findings).toEqual([3]);
+      expect(answer!.uncompared).toBeUndefined();
+      const md = (await exportOf(`/api/analyses/${analysisId}/export`)).files['answer.md']!.replaceAll('\\', '');
+      const list = md.split('Findings that say the same')[1]!.split('The findings it names')[0]!;
+      expect(list.split('\n').filter((line) => line.startsWith('- '))).toHaveLength(1);
+      expect(list).toContain('[1]');
+      expect(list).toContain('[2]');
+      expect(list).not.toContain('[3]');
+    } finally {
+      reconciler = kept;
+    }
+  });
+
   it('says in the method note what the pages say, with their numbers', async () => {
     const note = files['method.md']!.replaceAll('\\', '');
     const { selection } = await get<{ selection: SelectionDetail }>(`/api/selections/${view.selectionId}`);

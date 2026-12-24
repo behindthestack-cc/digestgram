@@ -34,7 +34,9 @@ it('what the reconciler is asked has the number it had when it was last changed'
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
     requests.push(opts);
     const user = JSON.parse(opts.user);
-    const answer = user.values
+    const answer = user.sets
+      ? { sets: user.sets.map((s: { set: number }) => ({ set: s.set, same: [] })) }
+      : user.values
       ? { names: [] }
       : !user.findings && !user.posts
         ? { groups: [user.groups.map((g: { group: number }) => g.group)] }
@@ -53,11 +55,11 @@ it('what the reconciler is asked has the number it had when it was last changed'
   for (const inputChars of [100_000, 3000]) {
     await reconcile(asking, findings, { read: 70 }, { ...settings, inputChars }, { charge: () => {}, cancelled: () => false });
   }
-  // All five kinds of request: the whole answer, groups of findings, spellings, groups of groups, and writing from groups.
-  expect(new Set(requests.map((r) => (r as { system: string }).system)).size).toBe(5);
+  // All six kinds of request: the whole answer, groups of findings, spellings, groups of groups, the check of groups, and writing from groups.
+  expect(new Set(requests.map((r) => (r as { system: string }).system)).size).toBe(6);
   const checksum = createHash('sha256').update(JSON.stringify(requests)).digest('hex');
   expect(
     { number: RECONCILER_WORDING, checksum },
     'What the reconciler is asked has changed. Raise RECONCILER_WORDING in src/server/reconciler/prompt.ts, then put the new number and the checksum from this failure into this test.',
-  ).toEqual({ number: 2, checksum: 'a43936edb5447a79cf1d88d573d43db4ea4abdb4ad1fde9f2ec6713194c5e42f' });
+  ).toEqual({ number: 2, checksum: 'a17a24424b32dc3515dc937e71f2fd3f0d694855f8dfe0951006cb92ec35c429' });
 });

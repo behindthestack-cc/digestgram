@@ -90,6 +90,8 @@ function reader(model: string, user: string, room: number) {
 /** Groups findings in pairs; a request with much to group thinks so long that nothing is left now and then. */
 function reconciler(model: string, system: string, user: string, room: number) {
   const req = JSON.parse(user.split('\n\nYour previous answer was rejected')[0]!) as Asked;
+  // The check of the groups: of every set the last finding is said to differ.
+  if (req.sets) return reply(model, user, 2000, JSON.stringify({ sets: req.sets.map((s: Asked) => ({ set: s.set, same: s.findings.slice(1, -1).map((f: Asked) => f.finding) })) }));
   const format = system.split('Answer with JSON only: ')[1]!;
   const entries = (req.findings ?? req.groups ?? []) as Asked[];
   const last = format.startsWith('{"sections"') && !format.includes('"groups"');

@@ -250,7 +250,7 @@ describe('the estimate of a question', () => {
       expect(run.status, run.error ?? '').toBe('done');
       const { fixed, instructions } = (await call<{ form: QuestionFormData }>('GET', `/api/selections/${selectionId}/question-form`)).body.form.defaults;
       const stageOf = ({ system }: { system: string }) =>
-        Object.entries(fixed.reconciler).find(([, text]) => system === `${instructions.reconciler}\n\n${text}`)?.[0];
+        Object.entries(fixed.reconciler).find(([stage, text]) => system === (stage === 'check' ? text : `${instructions.reconciler}\n\n${text}`))?.[0];
       const sent = calls.filter((c) => c.model === 'test/reconciler');
       const told = answerRequests(parseQuestionSnapshot(analysisSnapshotJson(analysisId)), readerPosts(db.listPosts(selectionId, { stage: 'jev' })));
       expect(sent.map(stageOf).sort()).toEqual(told.map(stageOf).sort());
