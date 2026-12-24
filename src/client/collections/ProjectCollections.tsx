@@ -1,0 +1,140 @@
+// What a project holds: runs that are going, its collections with their selections and digests, and every run.
+
+import React from 'react';
+import { ArrowRight, RefreshCw } from 'lucide-react';
+import { Button, Card, CardHeader, Pill, formatDateTime, formatDuration, formatNumber, formatUsd } from '../ui';
+import { RunStatus } from '../pages/Project';
+import { PART_STATE_WORDS, collectionName } from '../names';
+import { DigestRow, SelectionRow } from './SelectionRow';
+import type { ProjectCollections } from '../../shared/collections';
+import type { RunSummary } from '../../shared/types';
+
+/** How many collections are shown before the rest is asked for. */
+const FIRST = 10;
+
+export function ProjectCollectionsView({
+  runs,
+  data,
+  onRefresh,
+}: {
+  runs: RunSummary[];
+  data: ProjectCollections;
+  onRefresh?: () => void;
+}) {
+  const [all, setAll] = React.useState(false);
+  const going = runs.filter((r) => r.status === 'running');
+  // A walk that read nothing has nothing to show here; its run stays in the list of runs.
+  const shown = data.collections.filter((c) => c.posts > 0 || c.selections.some((s) => s.digests.length > 0));
+  const empty = data.collections.length - shown.length;
+  const orphans = data.digestsWithoutSelection;
+  return (
+    <>
+      {going.length > 0 ? (
+        <Card>
+          <CardHeader title="Running now" />
+          <div className="divide-y divide-rule">
+            {going.map((r) => (
+              <RunRow key={r.id} run={r} />
+            ))}
+          </div>
+        </Card>
+      ) : null}
+
+      <Card>
+        <CardHeader
+          title="Collections"
+          subtitle="A collection is what one walk read. Each selection filters it, and digests are written from a selection."
+          action={
+            onRefresh ? (
+              <Button size="sm" variant="ghost" onClick={onRefresh} icon={<RefreshCw className="h-3.5 w-3.5" />}>
+                Refresh
+              </Button>
+            ) : null
+          }
+        />
+        {shown.length === 0 ? (
+          <p className="px-5 py-8 text-center text-[13px] text-muted">No collections yet. "Run now" makes the first one.</p>
+        ) : (
+          <div className="divide-y divide-rule">
+            {(all ? shown : shown.slice(0, FIRST)).map((c) => (
+              <section key={c.id}>
+                <a href={`#/collection/${c.id}`} className="flex items-center justify-between gap-4 bg-[#f7f5ef] px-5 py-3 hover:text-accent">
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-2 text-[14px] font-semibold text-ink">
+                      {collectionName(c)}
+                      {c.status !== 'finished' ? <Pill tone="warn">{PART_STATE_WORDS[c.status]}</Pill> : null}
+                    </span>
+                    <span className="block text-[12.5px] text-muted">
+                      {formatNumber(c.posts)} posts from {formatNumber(c.channelCount)} channels
+                    </span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-muted" />
+                </a>
+                {c.selections.map((s) => (
+                  <SelectionRow key={s.id} selection={s} />
+                ))}
+              </section>
+            ))}
+          </div>
+        )}
+        {!all && shown.length > FIRST ? (
+          <div className="px-5 py-3">
+            <Button size="sm" onClick={() => setAll(true)}>
+              Show all {formatNumber(shown.length)} collections
+            </Button>
+          </div>
+        ) : null}
+        {empty > 0 ? (
+          <p className="border-t border-rule px-5 py-3 text-[12.5px] text-muted">
+            {formatNumber(empty)} walk(s) read no post, for example because they failed early. They are under "All runs".
+          </p>
+        ) : null}
+      </Card>
+
+      {orphans.length > 0 ? (
+        <Card>
+          <CardHeader title="Digests with an unknown selection" subtitle="Made before selections were kept: which selection they came from isn't known." />
+          <div className="px-5 py-3">
+            {orphans.map((d) => (
+              <DigestRow key={d.id} digest={d} />
+            ))}
+          </div>
+        </Card>
+      ) : null}
+
+      <Card>
+        <details>
+          <summary className="cursor-pointer px-5 py-4 text-[15px] font-semibold text-ink">
+            All runs ({formatNumber(runs.length)}) <span className="text-[13px] font-normal text-muted">the record of every job</span>
+          </summary>
+          <div className="divide-y divide-rule border-t border-rule">
+            {runs.map((r) => (
+              <RunRow key={r.id} run={r} />
+            ))}
+          </div>
+        </details>
+      </Card>
+    </>
+  );
+}
+
+function RunRow({ run: r }: { run: RunSummary }) {
+  return (
+    <a href={`#/run/${r.id}`} className="flex items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-[#f7f5ef]">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <RunStatus status={r.status} />
+          <span className="text-[13.5px] text-ink">{formatDateTime(r.createdAt)}</span>
+          {r.digestId ? <Pill tone="ok">digest</Pill> : null}
+        </div>
+        <p className="mt-1 text-[12.5px] text-muted">
+          {formatNumber(r.stats.funnel.channelsFetched)} channels · {formatNumber(r.stats.funnel.postsFetched)} posts read →{' '}
+          {formatNumber(r.stats.funnel.postsInDigest)} in digest · {formatUsd(r.stats.cost.totalUsd)}
+          {r.stats.durationMs ? ` · ${formatDuration(r.stats.durationMs)}` : ''}
+        </p>
+        {r.error ? <p className="mt-1 text-[12.5px] break-words text-bad">{r.error}</p> : null}
+      </div>
+      <ArrowRight className="h-4 w-4 shrink-0 text-muted" />
+    </a>
+  );
+}

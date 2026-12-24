@@ -323,6 +323,10 @@ export interface RunSummary {
   createdAt: string;
   /** What the run did: walked and wrote a digest, or made a selection from a collection. */
   kind: 'walk' | 'selection' | 'digest';
+  /** What the run made. */
+  collectionId: Id | null;
+  selectionId: Id | null;
+  analysisId: Id | null;
 }
 
 export interface RunEvent {

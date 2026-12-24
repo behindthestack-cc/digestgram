@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Trash2, ArrowRight, ArrowLeft, BookOpen, Pencil, RefreshCw } from 'lucide-react';
+import { Trash2, ArrowLeft, Pencil } from 'lucide-react';
 import { api } from '../api';
 import type { Project, ProjectBrief } from '../../shared/types';
 import { navigate, useApp } from '../App';
@@ -17,20 +17,19 @@ import {
   SectionTitle,
   Select,
   Spinner,
-  formatDateTime,
-  formatDuration,
   formatNumber,
-  formatUsd,
 } from '../ui';
 import { DigestLanguageField } from '../SettingsStepFields';
 import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy';
-import type { DigestSummary, ReasoningEffort, RunSummary } from '../../shared/types';
+import type { ReasoningEffort, RunSummary } from '../../shared/types';
+import type { ProjectCollections } from '../../shared/collections';
+import { ProjectCollectionsView } from '../collections/ProjectCollections';
 
 export function ProjectPage({ id }: { id: string }) {
   const { status } = useApp();
   const [project, setProject] = useState<Project | null>(null);
   const [runs, setRuns] = useState<RunSummary[]>([]);
-  const [digests, setDigests] = useState<DigestSummary[]>([]);
+  const [collections, setCollections] = useState<ProjectCollections | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -39,10 +38,10 @@ export function ProjectPage({ id }: { id: string }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await api.project(id);
+      const [res, held] = await Promise.all([api.project(id), api.projectCollections(id)]);
       setProject(res.project);
       setRuns(res.runs);
-      setDigests(res.digests);
+      setCollections(held);
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -96,7 +95,7 @@ export function ProjectPage({ id }: { id: string }) {
 
   const remove = async () => {
     if (!project) return;
-    if (!window.confirm(`Delete “${project.name}” with all its runs and digests?`)) return;
+    if (!window.confirm(`Delete “${project.name}” with all its runs, collections, selections and digests?`)) return;
     await api.deleteProject(project.id);
     navigate('projects');
   };
@@ -263,71 +262,7 @@ export function ProjectPage({ id }: { id: string }) {
         </Card>
       </div>
 
-      <Card>
-        <CardHeader
-          title="Runs"
-          subtitle="Each run walks the bubble, filters, writes and stores a digest."
-          action={
-            <Button size="sm" variant="ghost" onClick={() => void load()} icon={<RefreshCw className="h-3.5 w-3.5" />}>
-              Refresh
-            </Button>
-          }
-        />
-        {runs.length === 0 ? (
-          <p className="px-5 py-8 text-center text-[13px] text-muted">No runs yet.</p>
-        ) : (
-          <div className="divide-y divide-rule">
-            {runs.map((r) => (
-              <a
-                key={r.id}
-                href={`#/run/${r.id}`}
-                className="flex items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-[#f7f5ef]"
-              >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <RunStatus status={r.status} />
-                    <span className="text-[13.5px] text-ink">{formatDateTime(r.createdAt)}</span>
-                    {r.digestId ? <Pill tone="ok">digest</Pill> : null}
-                  </div>
-                  <p className="mt-1 text-[12.5px] text-muted">
-                    {formatNumber(r.stats.funnel.channelsFetched)} channels · {formatNumber(r.stats.funnel.postsFetched)}{' '}
-                    posts read → {formatNumber(r.stats.funnel.postsInDigest)} in digest · {formatUsd(r.stats.cost.totalUsd)}
-                    {r.stats.durationMs ? ` · ${formatDuration(r.stats.durationMs)}` : ''}
-                  </p>
-                  {r.error ? <p className="mt-1 text-[12.5px] text-bad">{r.error}</p> : null}
-                </div>
-                <ArrowRight className="h-4 w-4 shrink-0 text-muted" />
-              </a>
-            ))}
-          </div>
-        )}
-      </Card>
-
-      <Card>
-        <CardHeader title="Digests" subtitle="Reopen any of them — they are stored as documents." />
-        {digests.length === 0 ? (
-          <p className="px-5 py-8 text-center text-[13px] text-muted">No digests yet.</p>
-        ) : (
-          <div className="divide-y divide-rule">
-            {digests.map((d) => (
-              <a
-                key={d.id}
-                href={`#/digest/${d.id}`}
-                className="flex items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-[#f7f5ef]"
-              >
-                <div className="min-w-0">
-                  <p className="font-serif text-[17px] font-medium text-ink">{d.title}</p>
-                  <p className="mt-0.5 line-clamp-1 text-[12.5px] text-muted">{d.summary}</p>
-                  <p className="mt-1 text-[12px] text-muted">
-                    {formatDateTime(d.createdAt)} · {formatNumber(d.meta.postsInDigest)} posts · {formatUsd(d.meta.costUsd)}
-                  </p>
-                </div>
-                <BookOpen className="h-4 w-4 shrink-0 text-muted" />
-              </a>
-            ))}
-          </div>
-        )}
-      </Card>
+      {collections ? <ProjectCollectionsView runs={runs} data={collections} onRefresh={() => void load()} /> : <Spinner />}
     </div>
   );
 }

@@ -14,6 +14,15 @@ export interface AddedField {
 }
 
 export const ADDED_FIELDS: AddedField[] = [
+  { answers: '/api/runs', at: 'runs[].collectionId', why: 'a run says what it made (#83)' },
+  { answers: '/api/runs', at: 'runs[].selectionId', why: 'a run says what it made (#83)' },
+  { answers: '/api/runs', at: 'runs[].analysisId', why: 'a run says what it made (#83)' },
+  { answers: '/api/projects/:id', at: 'runs[].collectionId', why: 'a run says what it made (#83)' },
+  { answers: '/api/projects/:id', at: 'runs[].selectionId', why: 'a run says what it made (#83)' },
+  { answers: '/api/projects/:id', at: 'runs[].analysisId', why: 'a run says what it made (#83)' },
+  { answers: '/api/runs/:id', at: 'run.collectionId', why: 'a run says what it made (#83)' },
+  { answers: '/api/runs/:id', at: 'run.selectionId', why: 'a run says what it made (#83)' },
+  { answers: '/api/runs/:id', at: 'run.analysisId', why: 'a run says what it made (#83)' },
   { answers: '/api/runs/:id/posts', at: 'posts[].comments', why: 'the number of comments of a post (#84)' },
   { answers: '/api/runs/:id/posts', at: 'posts[].reactions', why: 'the reactions of a post (#84)' },
   { answers: '/api/runs', at: 'runs[].kind', why: 'what a run did (#85)' },

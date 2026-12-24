@@ -22,6 +22,8 @@ import { ProjectsPage } from './pages/Projects';
 import { NewProjectPage } from './pages/NewProject';
 import { ProjectPage } from './pages/Project';
 import { RunPage } from './pages/Run';
+import { CollectionPage } from './pages/Collection';
+import { SelectionPage } from './pages/Selection';
 import { DigestPage } from './pages/Digest';
 import { LibraryPage } from './pages/Library';
 import { SettingsPage } from './pages/Settings';
@@ -36,6 +38,8 @@ export type Route =
   | { name: 'project'; id: string }
   | { name: 'run'; id: string }
   | { name: 'digest'; id: string }
+  | { name: 'collection'; id: string }
+  | { name: 'selection'; id: string }
   | { name: 'library' };
 
 function parseHash(hash: string): Route {
@@ -52,6 +56,10 @@ function parseHash(hash: string): Route {
       return id ? { name: 'project', id } : { name: 'projects' };
     case 'run':
       return id ? { name: 'run', id } : { name: 'projects' };
+    case 'collection':
+      return id ? { name: 'collection', id } : { name: 'projects' };
+    case 'selection':
+      return id ? { name: 'selection', id } : { name: 'projects' };
     case 'digest':
       return id ? { name: 'digest', id } : { name: 'library' };
     case 'library':
@@ -107,7 +115,7 @@ const NAV: NavItem[] = [
     to: 'projects',
     label: 'Projects',
     icon: <FolderKanban className="h-4 w-4 shrink-0" />,
-    active: (r) => r.name === 'projects' || r.name === 'project',
+    active: (r) => ['projects', 'project', 'collection', 'selection'].includes(r.name),
   },
   { to: 'new', label: 'New project', icon: <Plus className="h-4 w-4 shrink-0" />, active: (r) => r.name === 'new' },
   {
@@ -465,6 +473,8 @@ export function App() {
               {route.name === 'new' ? <NewProjectPage /> : null}
               {route.name === 'project' ? <ProjectPage id={route.id} /> : null}
               {route.name === 'run' ? <RunPage id={route.id} /> : null}
+              {route.name === 'collection' ? <CollectionPage id={route.id} /> : null}
+              {route.name === 'selection' ? <SelectionPage id={route.id} /> : null}
               {route.name === 'digest' ? <DigestPage id={route.id} /> : null}
               {route.name === 'library' ? <LibraryPage /> : null}
             </div>
