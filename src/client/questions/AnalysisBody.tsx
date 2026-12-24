@@ -37,7 +37,7 @@ export function AnalysisBody({
   onWrite?: () => void;
   /** Set while the reading of the missing parts is being asked for. */
   reading?: boolean;
-  /** What reading the missing parts costs at most; null when unknown, undefined while asked. */
+  /** What reading the missing parts and writing the answer anew costs; null when unknown, undefined while asked. */
   readingCost?: number | null;
   onReadMissing?: () => void;
   /** The number of the finding to show. */
@@ -61,6 +61,11 @@ export function AnalysisBody({
         <h1 dir="auto" className="mt-0.5 text-[20px] font-semibold tracking-tight break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
           {a.question}
         </h1>
+        <p className="mt-1">
+          <a className="text-[13px] text-accent underline" href={`#/selection/${a.selectionId}/ask?from=${a.id}`}>
+            Ask again with changes
+          </a>
+        </p>
       </header>
 
       <Unread analysis={a} busy={reading} cost={readingCost} onRead={onReadMissing} />
@@ -110,7 +115,7 @@ export function AnalysisBody({
             </>
           ) : null}{' '}
           · in {a.language}
-          {run ? ` · cost ${formatUsd(a.costUsd)}` : ''}
+          {run ? ` · cost ${formatUsd(a.costUsd)}${estimatedWords(a)}` : ''}
           {a.runId ? (
             <>
               {' · '}
@@ -140,6 +145,12 @@ export function AnalysisBody({
   );
 }
 
+/** What was estimated before the start, beside the real cost. */
+function estimatedWords({ estimate }: AnalysisView): string {
+  if (!estimate) return '';
+  return estimate.costUsd === null ? ' (no estimate: the price wasn’t known)' : ` (estimated ${formatUsd(estimate.costUsd)})`;
+}
+
 function countSentence(a: AnalysisView): string {
   const read = a.postsRead === a.posts;
   const all = a.posts === 1 ? 'The 1 post the selection kept was read.' : `All ${formatNumber(a.posts)} posts the selection kept were read.`;
@@ -161,7 +172,7 @@ function countSentence(a: AnalysisView): string {
   return read ? `${all} ${found}`.trim() : found;
 }
 
-const atMost = (usd: number): string => (usd < 0.01 ? formatUsd(usd) : `up to about ${formatUsd(usd)}`);
+const about = (usd: number): string => (usd < 0.01 ? formatUsd(usd) : `about ${formatUsd(usd)}`);
 
 /** Which posts weren't read, why, and how to have them read. While it runs, only the parts that failed: the others are still to come. */
 function Unread({
@@ -204,11 +215,10 @@ function Unread({
           <p>Neither the answer nor the table has anything from them.</p>
           {a.readerGone ? (
             <p className="break-words [overflow-wrap:anywhere]">
-              To use another reader model than <span className="font-mono">{a.reader}</span>, set llm.readerModel in config.yaml, restart, and{' '}
               <a className="underline" href={`#/selection/${a.selectionId}/ask?from=${a.id}`}>
-                ask the question anew
-              </a>
-              ; the form is filled in.
+                Ask the question anew
+              </a>{' '}
+              with another reader model than <span className="font-mono">{a.reader}</span>; the form is filled in.
             </p>
           ) : null}
           {missing.some((p) => p.halves) ? <p>A part whose answer didn’t fit is read in halves.</p> : null}
@@ -217,8 +227,7 @@ function Unread({
           </Button>
           <p className="text-[12.5px]">
             Only these posts are asked about, then the answer is written{a.answer ? ' again' : ''} from all findings, whose numbers can change.
-            {cost === undefined ? '' : cost === null ? ' The price of the reader model isn’t known.' : ` Reading them costs ${atMost(cost)}.`}
-            {a.answer?.model ? ` Writing the answer cost ${formatUsd(a.answer.costUsd)} the last time.` : ''}
+            {cost === undefined ? '' : cost === null ? ' What it costs isn’t known: a model has no price.' : ` Both together cost ${about(cost)}.`}
           </p>
         </div>
       )}

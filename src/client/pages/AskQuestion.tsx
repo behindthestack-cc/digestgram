@@ -1,26 +1,22 @@
-// The page on which a question is asked of a selection.
+// The page on which a question is asked of a selection, at #/selection/<id>/ask; with ?from=<analysis>
+// the form starts from what that one was asked with.
 
 import React, { useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Callout, Card, Spinner, formatNumber } from '../ui';
 import { selectionName } from '../names';
-import { QuestionForm, questionOf, type Question } from '../questions/QuestionForm';
+import { QuestionForm } from '../questions/QuestionForm';
 import { navigate } from '../App';
 import { countWords } from '../../shared/words';
 import type { SelectionDetail } from '../../shared/collections';
+import type { QuestionFormData } from '../../shared/questionForm';
 
-/** With `from`, the form is filled in with what that analysis was asked. */
 export function AskQuestionPage({ id, from }: { id: string; from: string | null }) {
-  const [loaded, setLoaded] = useState<{ selection: SelectionDetail; language: string; initial?: Question } | null>(null);
+  const [loaded, setLoaded] = useState<{ selection: SelectionDetail; form: QuestionFormData } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api
-      .selection(id)
-      .then(async ({ selection }) => {
-        const { project } = await api.project(selection.projectId);
-        const initial = from ? questionOf((await api.analysis(from)).analysis) : undefined;
-        setLoaded({ selection, language: project.settings.language, initial });
-      })
+    Promise.all([api.selection(id), api.questionForm(id, from)])
+      .then(([{ selection }, { form }]) => setLoaded({ selection, form }))
       .catch((err) => setError(loadFailure(err)));
   }, [id, from]);
   if (error) return <Callout tone="bad">{error}</Callout>;
@@ -41,8 +37,7 @@ export function AskQuestionPage({ id, from }: { id: string; from: string | null 
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Ask a question</h1>
         <p className="mt-1 text-[13px] text-muted">
           {s.stages.kept === 1 ? 'The 1 post this selection kept is read' : `All ${formatNumber(s.stages.kept)} posts this selection kept are read`} in
-          full. You get a table of what they say about your question, with quotes checked against the posts. It costs money; nothing is read
-          from Telegram.
+          full. You get a written answer and a table of what they say about your question, with quotes checked against the posts.
         </p>
       </header>
       {s.stages.kept === 0 ? (
@@ -54,10 +49,11 @@ export function AskQuestionPage({ id, from }: { id: string; from: string | null 
           with lower thresholds or other criteria.
         </Callout>
       ) : null}
-      <Card className="p-5">
+      <Card className="p-4 sm:p-5">
         <QuestionForm
-          projectLanguage={loaded.language}
-          initial={loaded.initial}
+          selectionId={s.id}
+          data={loaded.form}
+          fromId={from}
           onAsk={async (question) => navigate(`analysis/${(await api.askQuestion(s.id, question)).analysisId}`)}
         />
       </Card>

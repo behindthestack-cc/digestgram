@@ -338,7 +338,7 @@ describe('reading the missing parts', () => {
   it('says what reading them costs at most, or that it isn’t known', async () => {
     reader = failBeta;
     const { analysisId } = await ask();
-    const list = vi.spyOn(llm, 'listModels').mockResolvedValue({ chat: [{ id: 'test/reader', name: 'r', promptPrice: 1, completionPrice: 2 }], decisions: [] } as never);
+    const list = vi.spyOn(llm, 'listModels').mockResolvedValue({ chat: [{ id: 'test/reader', name: 'r', promptPrice: 1, completionPrice: 2 }, { id: 'test/reconciler', name: 'w', promptPrice: 3, completionPrice: 9 }], decisions: [] } as never);
     const res = await call<{ costUsd: number | null }>('GET', `/api/analyses/${analysisId}/missing-parts`);
     expect(res.status).toBe(200);
     expect(res.body.costUsd).toBeGreaterThan(0);

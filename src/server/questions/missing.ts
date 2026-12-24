@@ -3,20 +3,20 @@
 
 import * as db from '../db.js';
 import { analysisSnapshotJson, analysisView, createReadRun, storedParts, type Piece } from '../db/questions.js';
-import { listModels } from '../llm.js';
 import { runJob } from '../pipeline/runJob.js';
-import { readerRequest } from '../readers/read.js';
 import { readerPosts, sentLength, type ReaderPost } from '../readers/split.js';
 import { openRouterKey } from '../secrets.js';
-import { roughTokens } from '../selections/estimate.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';
+import { estimateOf, pricesOf } from './estimate.js';
 import { NO_KEY, read, type Work } from './job.js';
-import { questionParts, questionTask } from './task.js';
+import { questionParts } from './task.js';
 
 export type StartReadResult = { ok: true; runId: Id } | { ok: false; error: string; status: number };
+
+const postsOf = (selectionId: Id): ReaderPost[] => readerPosts(db.listPosts(selectionId, { stage: 'jev' }));
 
 const BUSY = 'This question is being worked on right now.';
 const FINISHED = 'This analysis is finished and never changes. For another answer, ask the question again.';
@@ -51,7 +51,7 @@ interface Missing {
 /** The parts that weren't read, with their posts; null when the posts don't split as they did. */
 function missingOf(analysisId: Id, selectionId: Id): Missing | null {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
-  const split = questionParts(snapshot, readerPosts(db.listPosts(selectionId, { stage: 'jev' })));
+  const split = questionParts(snapshot, postsOf(selectionId));
   const stored = storedParts(analysisId);
   if (split.length !== stored.length || stored.some((p, i) => p.posts !== split[i]!.length)) return null;
   return {
@@ -96,35 +96,12 @@ export function startReadJob(analysisId: Id): StartReadResult {
   return { ok: true, runId };
 }
 
-const PRICE_WAIT_MS = 5000;
-
-/** Dollars per million tokens of the model, from the endpoint's list; null when that can't be had. */
-async function priceOf(model: string): Promise<{ prompt: number; completion: number } | null> {
-  let timer: NodeJS.Timeout | undefined;
-  try {
-    const wait = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('no list of models')), PRICE_WAIT_MS);
-    });
-    const found = (await Promise.race([listModels(), wait])).chat.find((m) => m.id === model);
-    if (!found?.promptPrice || found.promptPrice <= 0) return null;
-    return { prompt: found.promptPrice, completion: Math.max(0, found.completionPrice ?? 0) };
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** What reading the missing parts costs at most, going by the room each answer gets; null when unknown. */
+/** What reading the missing parts and writing the answer anew costs, by the estimate of a question; null when unknown. */
 export async function readingCost(analysisId: Id): Promise<{ ok: true; costUsd: number | null } | { ok: false; error: string; status: number }> {
   const got = missing(analysisId);
   if (!got.ok) return got;
-  const task = questionTask(got.missing.snapshot);
-  const price = await priceOf(task.model);
-  if (!price) return { ok: true, costUsd: null };
-  const costUsd = workOf(got.missing).reduce((sum, w) => {
-    const request = readerRequest(task, w.all.slice(w.from, w.to));
-    return sum + (roughTokens(`${request.system ?? ''}${request.user}`) * price.prompt + (request.maxTokens ?? 0) * price.completion) / 1_000_000;
-  }, 0);
-  return { ok: true, costUsd };
+  const { snapshot } = got.missing;
+  const prices = await pricesOf({ reader: valueOf(snapshot.models.reader), reconciler: valueOf(snapshot.models.reconciler) });
+  const asked = workOf(got.missing).map((w) => w.all.slice(w.from, w.to));
+  return { ok: true, costUsd: estimateOf(snapshot, postsOf(got.view.selectionId), prices, asked).costUsd };
 }

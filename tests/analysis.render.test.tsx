@@ -296,14 +296,14 @@ describe('a question with parts that weren’t read', () => {
     expect(page).toContain('25 of 40 posts weren’t read, in 2 parts');
     expect(page).toContain('Read the missing parts');
     expect(page).toContain('is read in halves');
-    expect(page).toContain('costs up to about');
+    expect(page).toContain('cost about $0.04');
     expect(page.indexOf('weren’t read')).toBeLessThan(page.indexOf('Read by the model'));
   });
 
   it('offers to ask anew when the reader model is gone', () => {
     const page = html(missing({ readerGone: true }), []);
     expect(page).toContain('href="#/selection/sel_1/ask?from=ana_1"');
-    expect(page).toContain('set llm.readerModel');
+    expect(page).toContain('with another reader model');
   });
 
   it('offers nothing while the parts are being read', () => {
