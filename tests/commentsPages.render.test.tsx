@@ -23,7 +23,7 @@ const post = (n: number, over: Partial<CommentPostView> = {}): CommentPostView =
 const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
   id: 'cms_1', runId: 'run_1', createdAt: '2026-01-02T10:00:00Z', status: 'finished', selectionId: 'sel_1', projectId: 'prj_1',
   settings: { version: 1, choose: 'newest', posts: 'all', most: null, marked: 0, perPost: 100, total: 5000, hostileFrom: 0.5, sureFrom: 0.6 },
-  comments: 103, postsWithComments: 2, exist: 260, existOpen: false, run: null, judgedBy: null,
+  comments: 103, postsWithComments: 2, exist: 260, existOpen: false, run: null, judgedBy: null, reliability: null,
   posts: [post(1, { read: 100, total: 257 }), post(2), post(3, { state: 'no_number', read: 0, total: null })],
   ...over,
 });

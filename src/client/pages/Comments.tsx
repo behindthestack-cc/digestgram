@@ -76,6 +76,7 @@ export function CommentSetPage({ set, onAsked = () => {} }: { set: CommentSetVie
             {unsure ? ' Jev is unsure more often about comments that take a side, so there are probably more for and against than shown.' : ''}
           </p>
         ) : null}
+        {judged && set.reliability ? <p className="mt-1 text-[13px] leading-relaxed text-muted">{set.reliability}</p> : null}
       </header>
 
       {running ? (
