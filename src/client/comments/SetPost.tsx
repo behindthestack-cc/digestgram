@@ -8,11 +8,17 @@ import type { CommentPostView } from '../../shared/comments';
 import { CommentList } from './CommentList';
 import { stateWords } from './words';
 
+/** How much of a post is here, and for "most reactions" from how many it was chosen. */
+function countsWords({ read, total, pool }: CommentPostView): string | null {
+  if (read === 0) return null;
+  if (pool !== null && total !== null && total > pool) return `${countWords(read, 'comment')}, chosen from the first ${formatNumber(pool)} of ${formatNumber(total)}`;
+  return total !== null && total > read ? `${formatNumber(read)} of ${countWords(total, 'comment')}` : countWords(read, 'comment');
+}
+
 export function SetPost({ setId, post, running }: { setId: string; post: CommentPostView; running: boolean }) {
   const [open, setOpen] = useState(false);
   const words = stateWords(post, running);
-  const counts =
-    post.read === 0 ? null : post.total !== null && post.total > post.read ? `${formatNumber(post.read)} of ${countWords(post.total, 'comment')}` : countWords(post.read, 'comment');
+  const counts = countsWords(post);
   return (
     <div className="px-4 py-3 sm:px-5">
       <p dir="auto" className="line-clamp-3 text-[13.5px] break-words text-ink [overflow-wrap:anywhere]">
@@ -42,6 +48,7 @@ export function SetPost({ setId, post, running }: { setId: string; post: Comment
       {/* A post that is still being read is loaded again when more of it has arrived. */}
       {open ? (
         <div className="mt-2 border-t border-rule">
+          {post.whole ? null : <p className="pt-2 text-[12.5px] text-muted">Answers are counted among the comments that were read, so there may be more.</p>}
           <CommentList key={post.read} setId={setId} postId={post.postId} />
         </div>
       ) : null}

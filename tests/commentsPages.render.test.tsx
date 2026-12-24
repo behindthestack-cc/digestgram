@@ -5,6 +5,7 @@ import { CommentSetPage } from '../src/client/pages/Comments.js';
 import { readUntil } from '../src/client/comments/api.js';
 import { CommentSets } from '../src/client/comments/CommentSetsCard.js';
 import { Comments } from '../src/client/comments/CommentList.js';
+import { estimateWords } from '../src/client/comments/words.js';
 import { MarkPosts, postsToMark, toggled } from '../src/client/comments/MarkPosts.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
 import type { CommentCandidate, CommentPage, CommentPostView, CommentSetView, CommentView } from '../src/shared/comments.js';
@@ -16,13 +17,13 @@ const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '
 
 const post = (n: number, over: Partial<CommentPostView> = {}): CommentPostView => ({
   postId: n, msgId: n, channelTitle: 'Rock pool diary', username: 'rockpool', date: 1_772_000_000, excerpt: `Crab ${n}`, url: `https://t.me/rockpool/${n}`,
-  state: 'read', why: null, read: 3, total: 3, ...over,
+  state: 'read', why: null, read: 3, total: 3, whole: true, pool: null, ...over,
 });
 
 const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
   id: 'cms_1', runId: 'run_1', createdAt: '2026-01-02T10:00:00Z', status: 'finished', selectionId: 'sel_1', projectId: 'prj_1',
   settings: { version: 1, choose: 'newest', posts: 'all', most: null, marked: 0, perPost: 100, total: 5000 },
-  comments: 103, postsWithComments: 2, exist: 260, existOpen: false, run: null,
+  comments: 103, postsWithComments: 2, exist: 260, existOpen: false, extraRequests: 0, run: null,
   posts: [post(1, { read: 100, total: 257 }), post(2), post(3, { state: 'no_number', read: 0, total: null })],
   ...over,
 });
@@ -87,9 +88,9 @@ describe('the comments of a post', () => {
     <Comments
       postId={1}
       comments={[
-        comment(3, { replyTo: { msgId: 1, read: true, who: { kind: 'channel' }, url: 'https://t.me/rockpool/1?comment=1' } }),
-        comment(2, { who: { kind: 'bot' }, text: '', replyTo: { msgId: 99, read: false, who: null, url: 'https://t.me/rockpool/1?comment=99' } }),
-        comment(1, { who: { kind: 'admin' } }),
+        comment(3, { replyTo: { msgId: 1, read: true, who: { kind: 'channel' }, quote: null, url: 'https://t.me/rockpool/1?comment=1' } }),
+        comment(2, { who: { kind: 'bot' }, text: '', replyTo: { msgId: 99, read: false, who: null, quote: null, url: 'https://t.me/rockpool/1?comment=99' } }),
+        comment(1, { who: { kind: 'admin' }, replyTo: { msgId: 98, read: false, who: { kind: 'commenter', number: 4 }, quote: 'Bring a net.', url: 'https://t.me/rockpool/1?comment=98' } }),
       ]}
     />,
   );
@@ -105,6 +106,10 @@ describe('the comments of a post', () => {
     expect(text(html)).toContain('Answers the channel');
     expect(text(html)).toContain('Answers a comment that wasn’t read');
     expect(html).toContain('comment=99');
+  });
+
+  it('shows the words of an answered comment that was not chosen beside its answer', () => {
+    expect(text(html)).toContain('Answers Commenter 4, which was not chosen: “Bring a net.”');
   });
 });
 
@@ -185,5 +190,53 @@ describe('the dialog of a deletion', () => {
     const html = shown({ kind: 'selection', commentSets: [{ id: 'cms_1', createdAt: '2026-01-02T10:00:00Z', comments: 103 }] });
     expect(html).toContain('These comment sets are deleted too');
     expect(html).toContain('103 comments');
+  });
+});
+
+describe('choosing which comments', () => {
+  const form = () => renderToStaticMarkup(<CommentFetchForm selectionId="sel_1" posts={[]} defaults={{ perPost: 100, total: 5000 }} />);
+
+  it('has the spread chosen, and says of each way what it shows and what it leaves out', () => {
+    const shown = text(form());
+    expect(form()).toMatch(/<input[^>]*name="choose"[^>]*checked=""[^>]*value="spread"|<input[^>]*name="choose"[^>]*value="spread"[^>]*checked=""/);
+    expect(shown).toContain('Evenly by number and not by time, so a busy first hour weighs more.');
+    expect(shown).toContain('The current mood, not the first reactions.');
+    expect(shown).toContain('What caught on, among the oldest 1,000 comments. Later ones are not looked at.');
+    expect(shown).toContain('the smaller counts');
+  });
+});
+
+describe('what a fetch takes', () => {
+  it('is said as a time for so many posts, with the comments and requests', () => {
+    expect(estimateWords({ posts: 50, requests: 240, seconds: 240, comments: 4000, atMost: false })).toBe(
+      'About 4 minutes for 50 posts: 4,000 comments, 240 requests to Telegram.',
+    );
+    expect(estimateWords({ posts: 1, requests: 2, seconds: 2, comments: 1, atMost: false })).toBe('Less than a minute for 1 post: 1 comment, 2 requests to Telegram.');
+    expect(estimateWords({ posts: 900, requests: 9000, seconds: 9000, comments: 5000, atMost: false })).toContain('About 2 hours 30 minutes');
+  });
+
+  it('is said as “at most” where numbers of comments are missing', () => {
+    expect(estimateWords({ posts: 2, requests: 90, seconds: 90, comments: 200, atMost: true })).toBe(
+      'At most about 2 minutes for 2 posts: up to 200 comments, 90 requests to Telegram. Posts without a stored number of comments are asked for it first.',
+    );
+  });
+});
+
+describe('how a set was made', () => {
+  const made = (over: Partial<CommentSetView['settings']>) => ({ ...set().settings, ...over });
+
+  it('is said once on its page, and in each post what is special there', () => {
+    expect(page({ settings: made({ choose: 'spread' }) })).toContain('Spread evenly by number (not by time) from the first to the last comment, at most 100 per post and 5,000 in all, from every kept post.');
+    const most = page({ settings: made({ choose: 'most', share: 10 }), posts: [post(1, { read: 100, total: 4312, pool: 1000, whole: false })] });
+    expect(most).toContain('The most reactions or replies, at most 100 or 10 % of a post’s comments per post and 5,000 in all');
+    expect(most).toContain('100 comments, chosen from the first 1,000 of 4,312');
+    expect(page({ extraRequests: 3 })).toContain('It took 3 requests more than planned.');
+    expect(page()).not.toContain('more than planned');
+  });
+
+  it('tells the sets of a selection apart in their list', () => {
+    const listed = text(renderToStaticMarkup(<CommentSets sets={[{ ...set(), settings: made({ choose: 'most', share: 10 }) }, { ...set(), id: 'cms_2' }]} />));
+    expect(listed).toContain('The most reactions or replies, at most 100 or 10 % per post');
+    expect(listed).toContain('The newest, at most 100 per post');
   });
 });

@@ -5,8 +5,10 @@ import { loadFailure } from '../api';
 import { navigate } from '../App';
 import { commentsApi } from '../comments/api';
 import { MarkPosts } from '../comments/MarkPosts';
-import { Button, Callout, Card, Field, Input, Spinner, formatNumber } from '../ui';
-import type { CommentCandidate, CommentChoice } from '../../shared/comments';
+import { ChooseWay } from '../comments/ChooseWay';
+import { EstimateLine } from '../comments/EstimateLine';
+import { Button, Callout, Card, Input, Spinner, formatNumber } from '../ui';
+import type { CommentCandidate, CommentChoice, CommentWay } from '../../shared/comments';
 
 export function CommentFetchPage({ id }: { id: string }) {
   const [loaded, setLoaded] = useState<{ posts: CommentCandidate[]; defaults: { perPost: number; total: number } } | null>(null);
@@ -34,23 +36,27 @@ export function CommentFetchForm({
   const [which, setWhich] = useState<CommentChoice['posts']>('all');
   const [most, setMost] = useState('20');
   const [marked, setMarked] = useState<Set<number>>(new Set());
-  const [perPost, setPerPost] = useState(String(defaults.perPost));
-  const [total, setTotal] = useState(String(defaults.total));
+  const [way, setWay] = useState<CommentWay>('spread');
+  const [numbers, setNumbers] = useState({ perPost: String(defaults.perPost), share: '', total: String(defaults.total) });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const settings: CommentChoice = {
+    choose: way,
+    share: numbers.share === '' ? null : Number(numbers.share),
+    posts: which,
+    ...(which === 'most' ? { most: Number(most) } : {}),
+    ...(which === 'marked' ? { marked: [...marked] } : {}),
+    perPost: Number(numbers.perPost),
+    total: Number(numbers.total),
+  };
 
   const start = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const { commentSetId } = await commentsApi.start(selectionId, {
-        posts: which,
-        ...(which === 'most' ? { most: Number(most) } : {}),
-        ...(which === 'marked' ? { marked: [...marked] } : {}),
-        perPost: Number(perPost),
-        total: Number(total),
-      });
+      const { commentSetId } = await commentsApi.start(selectionId, settings);
       navigate(`comments/${commentSetId}`);
     } catch (err) {
       setError((err as Error).message);
@@ -76,7 +82,7 @@ export function CommentFetchForm({
         </p>
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Fetch comments</h1>
         <p className="mt-1 text-[13px] leading-relaxed text-muted">
-          Your Telegram account reads the newest comments under posts of this selection. It joins nothing and sends nothing. Names and account numbers are
+          Your Telegram account reads comments under posts of this selection. It joins nothing and sends nothing. Names and account numbers are
           not stored: a writer is shown as a number, such as “Commenter 17”.
         </p>
       </header>
@@ -104,20 +110,11 @@ export function CommentFetchForm({
           {choice('marked', 'Posts I mark')}
           {which === 'marked' ? <MarkPosts posts={posts} marked={marked} onChange={setMarked} /> : null}
         </fieldset>
-        <div className="grid gap-4 border-t border-rule px-5 py-4 sm:grid-cols-2">
-          <Field label="At most this many comments per post" hint="The newest ones. Older ones of a longer thread are left out.">
-            <Input type="number" min={1} value={perPost} onChange={(e) => setPerPost(e.target.value)} />
-          </Field>
-          <Field
-            label="At most this many in one fetch"
-            hint="Posts with the most comments are read first. The rest are listed as left out. More takes longer."
-          >
-            <Input type="number" min={1} value={total} onChange={(e) => setTotal(e.target.value)} />
-          </Field>
-        </div>
+        <ChooseWay way={way} onWay={setWay} numbers={numbers} onNumbers={setNumbers} />
       </Card>
 
       {error ? <Callout tone="bad">{error}</Callout> : null}
+      <EstimateLine selectionId={selectionId} choice={settings} />
       <Button type="submit" variant="primary" loading={busy}>
         Fetch comments
       </Button>

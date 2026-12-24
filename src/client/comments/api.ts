@@ -1,7 +1,7 @@
 // The calls of the pages of the comments.
 
 import { request } from '../api';
-import type { CommentCandidate, CommentChoice, CommentPage, CommentSetsOfSelection, CommentSetView, CommentView } from '../../shared/comments';
+import type { CommentCandidate, CommentEstimate, CommentChoice, CommentPage, CommentSetsOfSelection, CommentSetView, CommentView } from '../../shared/comments';
 import type { Id } from '../../shared/types';
 
 /** Reads page after page from `next` on until the comment is there: an answered comment is older than its answer. */
@@ -19,6 +19,8 @@ export const commentsApi = {
   candidates: (selectionId: Id) => request<{ posts: CommentCandidate[] }>(`/api/selections/${selectionId}/comments/posts`),
   start: (selectionId: Id, choice: CommentChoice) =>
     request<{ runId: Id; commentSetId: Id }>(`/api/selections/${selectionId}/comments`, { method: 'POST', body: JSON.stringify(choice) }),
+  estimate: (selectionId: Id, choice: CommentChoice) =>
+    request<CommentEstimate>(`/api/selections/${selectionId}/comments/estimate`, { method: 'POST', body: JSON.stringify(choice) }),
   set: (id: Id) => request<{ set: CommentSetView }>(`/api/comments/${id}`),
   page: (id: Id, postId: number, before: number | null) =>
     request<CommentPage>(`/api/comments/${id}/posts/${postId}${before === null ? '' : `?before=${before}`}`),

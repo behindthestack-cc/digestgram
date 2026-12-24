@@ -59,7 +59,10 @@ export function CommentSetPage({ set }: { set: CommentSetView }) {
           · comments
         </p>
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Comments, {formatDateTime(set.createdAt)}</h1>
-        <p className="mt-1 text-[13px] text-muted">{askedWords(set.settings)}</p>
+        <p className="mt-1 text-[13px] text-muted">
+          {askedWords(set.settings)}
+          {set.extraRequests > 0 ? ` It took ${countWords(set.extraRequests, 'request')} more than planned.` : ''}
+        </p>
         <p className="mt-2 text-[14px] text-ink">
           <strong>{formatNumber(set.comments)}</strong> of {set.existOpen ? 'at least ' : ''}
           {countWords(set.exist, 'comment')} under {countWords(listed.length, 'post')} read. They show what the commenters under these posts wrote, not what

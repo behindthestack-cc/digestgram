@@ -4,9 +4,10 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
-import { candidates, commentPage, commentSetsOfSelection, commentSetView } from '../db/comments.js';
+import { candidates, commentPage, commentSetsOfSelection, commentSetView, keptPosts } from '../db/comments.js';
+import { estimate } from '../comments/estimate.js';
 import { startCommentFetch } from '../comments/job.js';
-import type { CommentSetsOfSelection } from '../../shared/comments.js';
+import type { CommentChoice, CommentSetsOfSelection } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
@@ -14,6 +15,8 @@ const count = (what: string) => z.number(`${what} is a whole number.`).int(`${wh
 
 const startBody = z
   .looseObject({
+    choose: z.enum(['spread', 'newest', 'most'], 'Choose spread, newest or most.').default('spread'),
+    share: count('The share').max(100, 'A share is at most 100 per cent.').nullable().default(null),
     posts: z.enum(['all', 'most', 'marked']).default('all'),
     most: count('The number of posts').optional(),
     marked: z.array(z.number().int()).optional(),
@@ -23,18 +26,30 @@ const startBody = z
   .refine((b) => b.posts !== 'most' || b.most !== undefined, 'How many posts with the most comments?')
   .refine((b) => b.posts !== 'marked' || (b.marked?.length ?? 0) > 0, 'Mark at least one post.');
 
+/** The settings of a request, with the defaults filled in, or why they are no settings. */
+function choiceOf(body: unknown): CommentChoice | string {
+  const parsed = startBody.safeParse(body ?? {});
+  if (!parsed.success) return parsed.error.issues[0]!.message;
+  const defaults = getConfig().comments;
+  return { ...parsed.data, perPost: parsed.data.perPost ?? defaults.perPost, total: parsed.data.total ?? defaults.total };
+}
+
 export function registerComments(app: FastifyInstance): void {
   app.post('/api/selections/:id/comments', async (req, reply) => {
-    const body = startBody.safeParse(req.body ?? {});
-    if (!body.success) return fail(reply, body.error.issues[0]!.message);
-    const defaults = getConfig().comments;
-    const res = await startCommentFetch((req.params as { id: Id }).id, {
-      ...body.data,
-      perPost: body.data.perPost ?? defaults.perPost,
-      total: body.data.total ?? defaults.total,
-    });
+    const choice = choiceOf(req.body);
+    if (typeof choice === 'string') return fail(reply, choice);
+    const res = await startCommentFetch((req.params as { id: Id }).id, choice);
     if (!res.ok) return fail(reply, res.error, res.status);
     return reply.code(202).send({ runId: res.runId, commentSetId: res.commentSetId });
+  });
+
+  /** What a fetch with these settings would take. Nothing is asked of Telegram. */
+  app.post('/api/selections/:id/comments/estimate', async (req, reply) => {
+    const { id } = req.params as { id: Id };
+    if (!db.selectionRecord(id)) return fail(reply, 'Selection not found.', 404);
+    const choice = choiceOf(req.body);
+    if (typeof choice === 'string') return fail(reply, choice);
+    return reply.send(estimate(keptPosts(id), choice, getConfig().telegram.maxRequestsPerSecond));
   });
 
   app.get('/api/selections/:id/comments', async (req, reply) => {

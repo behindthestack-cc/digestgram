@@ -56,11 +56,13 @@ function senderOf(message: any, users: Map<string, any>, channelId: string, hash
   return users.get(id)?.bot ? { kind: 'bot' } : { kind: 'commenter', hash: hash('user', id) };
 }
 
-function blockOf(answer: any, channelId: string, hash: HashOfSender): CommentBlock {
+function blockOf(answer: any, addOffset: number, channelId: string, hash: HashOfSender): CommentBlock {
   const messages: any[] = answer.messages ?? [];
   const users = new Map<string, any>((answer.users ?? []).map((u: any) => [String(u.id), u]));
   const rank = Number(answer.offsetIdOffset ?? 0);
-  const count = Number(answer.count ?? rank + messages.length);
+  // Where the answer begins, if Telegram honoured the jump.
+  const start = rank + addOffset;
+  const count = Number(answer.count ?? start + messages.length);
   const comments = messages.flatMap((message, i): FetchedComment[] => {
     // A service message or an empty one takes a place and is no comment.
     if (message.className !== 'Message') return [];
@@ -73,13 +75,13 @@ function blockOf(answer: any, channelId: string, hash: HashOfSender): CommentBlo
         reactions: (message.reactions?.results ?? []).reduce((sum: number, r: any) => sum + Number(r.count), 0),
         // Only an answer to a comment names the post's copy beside it.
         replyTo: replyTo?.replyToTopId ? Number(replyTo.replyToMsgId) : null,
-        place: count - rank - i,
+        place: count - start - i,
         sender: senderOf(message, users, channelId, hash),
       },
     ];
   });
   const lastId = messages.length > 0 ? Number(messages.at(-1).id) : null;
-  return { count, comments, lastId, older: lastId !== null && rank + messages.length < count };
+  return { count, comments, offsetRank: rank, length: messages.length, lastId, older: lastId !== null && start + messages.length < count };
 }
 
 /** The port over the account's own client; `hash` turns an account into what is stored of it. */
@@ -105,7 +107,7 @@ export function mtprotoComments(hash: HashOfSender): CommentsPort {
         throw failureOf(err);
       }
       try {
-        return blockOf(answer, channel.tgId, hash);
+        return blockOf(answer, window.addOffset, channel.tgId, hash);
       } catch {
         throw new CommentsError('other');
       }

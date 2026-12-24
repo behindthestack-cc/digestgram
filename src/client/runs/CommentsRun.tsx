@@ -11,7 +11,7 @@ export function CommentsRun(props: JobProps) {
     <JobPage
       {...props}
       title={{ running: 'Fetching comments', done: 'Comments fetched' }}
-      about="It reads the newest comments under posts of a selection with your Telegram account. It joins nothing."
+      about="It reads comments under posts of a selection with your Telegram account. It joins nothing."
       result={
         run.commentSetId ? (
           <Button variant="primary" onClick={() => (window.location.hash = `#/comments/${run.commentSetId}`)}>

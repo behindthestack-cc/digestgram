@@ -101,7 +101,7 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
     .all(...(kind === 'project' ? [id] : ids)) as { id: string; title: string }[];
   const commentSets = d
     .prepare(
-      `SELECT c.id, c.created_at, (SELECT count(*) FROM comments m WHERE m.set_id = c.id) AS comments
+      `SELECT c.id, c.created_at, (SELECT count(*) FROM comments m WHERE m.set_id = c.id AND m.context = 0) AS comments
        FROM comment_sets c WHERE ${kind === 'comment_set' ? 'c.id = ?' : `c.selection_id IN (${marks(ids)})`} ORDER BY c.created_at, c.id`,
     )
     .all(...(kind === 'comment_set' ? [id] : ids)) as { id: string; created_at: string; comments: number }[];

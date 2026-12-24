@@ -2,7 +2,7 @@
 
 import { countWords } from '../../shared/words';
 import { formatNumber } from '../ui';
-import type { CommentPostView, CommentSettings, CommentWho } from '../../shared/comments';
+import type { CommentEstimate, CommentPostView, CommentSettings, CommentWay, CommentWho } from '../../shared/comments';
 
 export function whoWords(who: CommentWho, within = false): string {
   if (who.kind === 'commenter') return `Commenter ${who.number}`;
@@ -38,9 +38,35 @@ export function stateWords({ state, why }: Pick<CommentPostView, 'state' | 'why'
   }
 }
 
+const WAY: Record<CommentWay, { asked: string; short: string }> = {
+  spread: { asked: 'Spread evenly by number (not by time) from the first to the last comment', short: 'Spread' },
+  newest: { asked: 'The newest comments', short: 'The newest' },
+  most: { asked: 'The most reactions or replies', short: 'The most reactions or replies' },
+};
+
+const perPost = (s: CommentSettings, of: string) => `at most ${formatNumber(s.perPost)}${s.share ? ` or ${s.share} %${of}` : ''} per post`;
+
 /** What was asked for, in one sentence. */
 export function askedWords(s: CommentSettings): string {
   const from =
     s.posts === 'all' ? 'every kept post' : s.posts === 'most' ? `the ${countWords(s.most, 'post')} with the most comments` : countWords(s.marked, 'marked post');
-  return `The newest comments, at most ${formatNumber(s.perPost)} per post and ${formatNumber(s.total)} in all, from ${from}.`;
+  return `${WAY[s.choose].asked}, ${perPost(s, ' of a post’s comments')} and ${formatNumber(s.total)} in all, from ${from}.`;
+}
+
+/** What tells one set of a selection from another. */
+export const madeWords = (s: CommentSettings) => `${WAY[s.choose].short}, ${perPost(s, '')}`;
+
+function timeWords(seconds: number): string {
+  if (seconds < 60) return 'less than a minute';
+  const minutes = Math.round(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `about ${countWords(minutes, 'minute')}`;
+  return `about ${countWords(hours, 'hour')}${rest ? ` ${countWords(rest, 'minute')}` : ''}`;
+}
+
+export function estimateWords(e: CommentEstimate): string {
+  const time = timeWords(e.seconds);
+  const sentence = `${e.atMost ? `At most ${time}` : time[0]!.toUpperCase() + time.slice(1)} for ${countWords(e.posts, 'post')}: ${e.atMost ? 'up to ' : ''}${countWords(e.comments, 'comment')}, ${countWords(e.requests, 'request')} to Telegram.`;
+  return e.atMost ? `${sentence} Posts without a stored number of comments are asked for it first.` : sentence;
 }
