@@ -6,7 +6,7 @@ import { usdWords } from './words';
 import { CriteriaFields } from './CriteriaFields';
 import { EstimateCard } from './EstimateCard';
 import { ModelField } from './ModelField';
-import { NearTheLine, PreviewCounts } from './PreviewResult';
+import { NearTheLine, PreviewCounts, PreviewLine } from './PreviewResult';
 import { ThresholdField } from './ThresholdField';
 import { SWITCHABLE_KINDS, type SelectionSettings, type SettingKey, type SwitchableKind } from '../../shared/selectionSettings';
 import type { Movable, SelectionPreview } from '../../shared/newSelection';
@@ -31,6 +31,7 @@ export function NewSelectionForm({
 }: {
   preview: SelectionPreview;
   settings: SelectionSettings;
+  /** The value that the preview's examples were chosen by. */
   moved: Movable;
   name: string;
   /** What the selection that is started from is called. */
@@ -57,7 +58,7 @@ export function NewSelectionForm({
           The walk ended early, so there may be posts it never read. The new selection is marked as made from an incomplete collection.
         </Callout>
       ) : null}
-      {unknown ? (
+      {unknown && !preview.jevOff ? (
         <Callout tone="warn" title="The old values aren’t known">
           This selection comes from an older version that didn’t keep all of its values. The form starts with the config’s values and the
           project’s brief. Unchanged, the new selection is a copy. Once you change something, the values shown here are applied and recorded.
@@ -79,7 +80,8 @@ export function NewSelectionForm({
 
       {preview.jevOff && !preview.ask ? (
         <Callout tone="warn" title="Jev was switched off">
-          Every post of this collection was kept without Jev being asked, so there are no scores and thresholds would change nothing.
+          Every post that passed the prefilter was kept without Jev being asked. There are no scores, so thresholds would change nothing, and a new
+          selection is a copy of this one.
         </Callout>
       ) : (
         <Card>
@@ -93,8 +95,8 @@ export function NewSelectionForm({
               onChange={(v) => onChange({ ...settings, relevanceThreshold: v }, 'relevanceThreshold')}
             />
             <ThresholdField
-              label="Substance"
-              help="How much the post says, from filler to a key development."
+              label="Signal"
+              help="How much substance the post has, from filler to a key development. Higher keeps fewer."
               note={note('minSignal')}
               value={settings.minSignal}
               onChange={(v) => onChange({ ...settings, minSignal: v }, 'minSignal')}
@@ -118,6 +120,11 @@ export function NewSelectionForm({
                   }
                 />
               ))}
+              {preview.kindsAsked ? null : (
+                <p className="text-[12.5px] leading-snug text-warn">
+                  Jev wasn’t asked what kind of post these are, so these two switches change nothing.
+                </p>
+              )}
             </div>
           </div>
         </Card>
@@ -146,6 +153,7 @@ export function NewSelectionForm({
       </Card>
 
       {(preview.jevOff && !preview.ask) || toAsk > 0 ? null : <NearTheLine preview={preview} moved={moved} />}
+      {toAsk > 0 ? null : <PreviewLine preview={preview} />}
     </div>
   );
 }

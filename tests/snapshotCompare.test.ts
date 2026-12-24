@@ -20,6 +20,7 @@ const base: SelectionSnapshot = selectionV2.parse({
   },
   wording: recorded(1),
   dropKinds: recorded(['promotion', 'off_topic']),
+  startedFrom: recorded(null),
 });
 
 const changed = (patch: (s: SelectionSnapshot) => void): SelectionSnapshot => {
@@ -75,6 +76,14 @@ describe('comparing two snapshots', () => {
     const model = compareSnapshots(old, base).find((f) => f.key === 'jev.model')!;
     expect(model.status).toBe('same');
     expect(model.first.origin).toBe('reconstructed');
+  });
+
+  it('leaves out which selection one was made from, which is nothing it asked', () => {
+    const copy = changed((s) => {
+      s.startedFrom = recorded('sel_1');
+    });
+    expect(compareSnapshots(base, copy).map((f) => f.key)).not.toContain('startedFrom');
+    expect(ofStatus(base, copy, 'different')).toEqual([]);
   });
 
   it('knows nothing about a selection without a snapshot', () => {

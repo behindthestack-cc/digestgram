@@ -2,6 +2,7 @@
 // new selection, between the one it started from and what it holds now.
 
 import type { SelectionSnapshot, Value } from '../server/snapshot.js';
+import { valueOf } from './snapshotValue.js';
 
 export interface FieldComparison {
   /** Where the value sits in a snapshot, such as `thresholds.minSignal`. */
@@ -27,8 +28,6 @@ function valuesOf(node: object, prefix = '', into = new Map<string, Value<unknow
   return into;
 }
 
-const given = (v: Exclude<Value<unknown>, { origin: 'unknown' }>): unknown => (v.origin === 'recorded' ? v.recorded : v.reconstructed);
-
 /** The value as text in which the order of an object's keys, and of a set, doesn't show. */
 function canonical(value: unknown, isSet: boolean): string {
   const list = isSet && Array.isArray(value) ? [...value].sort() : value;
@@ -37,17 +36,23 @@ function canonical(value: unknown, isSet: boolean): string {
   );
 }
 
-/** Every value of either snapshot, in the order of a snapshot. A selection without one knows none. */
-export function compareSnapshots(first: SelectionSnapshot | null, second: SelectionSnapshot | null): FieldComparison[] {
+/**
+ * Every value of either snapshot, or of a part of one, in the order of a snapshot. A selection
+ * without one knows none. `startedFrom` is left out: it says where a selection comes from, not what
+ * it asked of the posts.
+ */
+export function compareSnapshots(first: Partial<SelectionSnapshot> | null, second: Partial<SelectionSnapshot> | null): FieldComparison[] {
   const a = valuesOf(first ?? {});
   const b = valuesOf(second ?? {});
-  return [...new Set([...a.keys(), ...b.keys()])].map((key) => {
+  const keys = new Set([...a.keys(), ...b.keys()]);
+  keys.delete('startedFrom');
+  return [...keys].map((key) => {
     const one = a.get(key) ?? UNKNOWN;
     const other = b.get(key) ?? UNKNOWN;
     const status =
       one.origin === 'unknown' || other.origin === 'unknown'
         ? 'unknown'
-        : canonical(given(one), SETS.has(key)) === canonical(given(other), SETS.has(key))
+        : canonical(valueOf(one), SETS.has(key)) === canonical(valueOf(other), SETS.has(key))
           ? 'same'
           : 'different';
     return { key, first: one, second: other, status };

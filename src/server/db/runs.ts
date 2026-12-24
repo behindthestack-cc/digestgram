@@ -192,6 +192,16 @@ export function listRuns(projectId?: Id): RunSummary[] {
   return rows.map(rowToRunSummary);
 }
 
+/** The last 100 walks of all projects, newest first, however many other jobs ran since. */
+export function listWalks(): RunSummary[] {
+  const rows = getDb()
+    .prepare(
+      "SELECT r.*, p.name AS project_name FROM runs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.kind = 'walk' ORDER BY r.created_at DESC LIMIT 100",
+    )
+    .all() as Row[];
+  return rows.map(rowToRunSummary);
+}
+
 export function emptyStats(): RunStats {
   return {
     funnel: {

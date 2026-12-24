@@ -29,6 +29,7 @@ export {
   finishWalk,
   getRun,
   listRuns,
+  listWalks,
   runningRunIds,
   secondsPerJevRequest,
   selectionOfRun,

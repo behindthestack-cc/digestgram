@@ -3,7 +3,7 @@
 
 import type { SelectionPostRow } from '../db.js';
 import { judgeAgain } from '../pipeline/jev.js';
-import { sameSettings, type SelectionSettings } from '../../shared/selectionSettings.js';
+import { madeName, sameSettings, type SelectionSettings } from '../../shared/selectionSettings.js';
 import type { JevVerdict } from '../../shared/types.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';
 import type { Source } from './source.js';
@@ -19,12 +19,26 @@ export interface JudgedPost extends SelectionPostRow {
 
 const survives = (prefilter: string | null, verdict: JevVerdict | null) => prefilter !== 'drop' && verdict?.keep === true;
 
-/** Whether the settings differ from those the selection was made with, so that its answers are judged again. */
-export const isChanged = (source: Source, settings: SelectionSettings): boolean => !sameSettings(source.start.settings, settings);
+/**
+ * Whether the settings differ from those the selection was made with, so that its answers are judged
+ * again. With Jev off every post was kept unasked: there is nothing to judge, and whatever is asked
+ * for, nothing changes.
+ */
+export const isChanged = (source: Source, settings: SelectionSettings): boolean =>
+  !source.jevOff && !sameSettings(source.start.settings, settings);
+
+/** The name of a new selection that was given none. */
+export const nameFrom = (source: Source, settings: SelectionSettings): string =>
+  madeName(source.start.settings, isChanged(source, settings) ? settings : source.start.settings, source.start.known);
+
+/** The same when Jev is asked again, where every value counts, also for a source Jev was off for. */
+export const nameFor = (source: Source, settings: SelectionSettings, asks: boolean): string => {
+  if (!asks) return nameFrom(source, settings);
+  return sameSettings(source.start.settings, settings) ? 'Asked again' : madeName(source.start.settings, settings, source.start.known);
+};
 
 export function judge(source: Source, rows: SelectionPostRow[], settings: SelectionSettings): JudgedPost[] {
-  // With Jev off every post was kept unasked, and there is nothing to judge.
-  const again = isChanged(source, settings) && !source.jevOff;
+  const again = isChanged(source, settings);
   return rows.map((row) => {
     const verdict = again && row.jev ? judgeAgain(row.jev, settings) : row.jev;
     return {

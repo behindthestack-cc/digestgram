@@ -27,6 +27,7 @@ const preview: SelectionPreview = {
   ask: null,
   differences: ['Relevance from 0.40 (was 0.55)'],
   jevOff: false,
+  kindsAsked: true,
   collectionStatus: 'finished',
   posts: { total: 120, kept: 42, withoutAnswer: 3 },
   channels: { total: 2, kept: 2, perChannel: [{ tgId: '-1001', title: 'Rock pool diary', kept: 40, before: 30 }, { tgId: '-1002', title: 'Harbour talk', kept: 2, before: 1 }] },
@@ -77,6 +78,11 @@ describe('the form for a new selection', () => {
     expect(off).not.toContain('Just above the line');
   });
 
+  it('says that the switches change nothing when Jev was not asked for the kinds', () => {
+    expect(form({ ...preview, kindsAsked: false })).toContain('these two switches change nothing');
+    expect(html).not.toContain('these two switches change nothing');
+  });
+
   it('says when the collection is incomplete', () => {
     expect(form({ ...preview, collectionStatus: 'incomplete' })).toContain('incomplete');
   });
@@ -115,17 +121,19 @@ const run = (status: RunSummary['status']): RunSummary => {
 };
 
 describe('the page of a job that makes a selection', () => {
-  const render = (status: RunSummary['status']) => renderToStaticMarkup(<SelectionRun run={run(status)} events={[]} onCancel={() => {}} cancelling={false} />);
+  const render = (status: RunSummary['status']) => renderToStaticMarkup(<SelectionRun run={run(status)} events={[]} onCancel={() => {}} cancelling={false} madeFrom="sel_1" />);
 
   it('shows what was kept and links to the selection, without a walk’s empty numbers', () => {
     const html = render('done');
     expect(html).toContain('href="#/selection/sel_2"');
     expect(html).toContain('42');
     expect(html).toContain('$0.00');
+    expect(html).toContain('href="#/compare/sel_1/sel_2"');
     for (const walk of ['gated out', 'depth reached', 'Seeds', 'Proofread']) expect(html).not.toContain(walk);
   });
 
   it('can be cancelled while it runs', () => {
+    expect(render('running')).not.toContain('#/compare/');
     expect(render('running')).toContain('Cancel');
   });
 });

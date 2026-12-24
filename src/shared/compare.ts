@@ -8,9 +8,9 @@ import type { Id } from './types.js';
 
 export interface ComparedSelection {
   id: Id;
-  status: PartState;
   /** Given or made from what was changed; null for the one a walk made. */
-  name?: string | null;
+  name: string | null;
+  status: PartState;
   createdAt: string;
   /** The run that made it; null when none did. */
   runId: Id | null;

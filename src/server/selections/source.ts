@@ -5,7 +5,9 @@ import * as db from '../db.js';
 import { topicForProject } from '../pipeline/brief.js';
 import type { SelectionSnapshot } from '../snapshot.js';
 import type { Id } from '../../shared/types.js';
-import { settingsOfSnapshot, valueOf, type SnapshotSettings } from '../../shared/selectionSettings.js';
+import { settingsOfSnapshot, type SnapshotSettings } from '../../shared/selectionSettings.js';
+import { valueOf } from '../../shared/snapshotValue.js';
+import { jevWasOff } from '../../shared/verdicts.js';
 
 export interface Source {
   selectionId: Id;
@@ -43,7 +45,7 @@ export function readSource(selectionId: Id): Source | null {
     ...row,
     snapshot,
     start: settingsOfSnapshot(snapshot, defaultsFor(row.projectId)),
-    jevOff: valueOf(snapshot?.jev.enabled) === false,
+    jevOff: jevWasOff(snapshot),
     model: valueOf(snapshot?.jev.model),
   };
 }

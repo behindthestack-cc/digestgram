@@ -3,9 +3,9 @@
 import * as db from '../db.js';
 import type { Movable, PreviewPost, SelectionPreview } from '../../shared/newSelection.js';
 import { differenceOfSettings, type SelectionSettings } from '../../shared/selectionSettings.js';
+import { valueOf } from '../../shared/snapshotValue.js';
 import { estimateAsk, type Price } from './estimate.js';
-import { survivedBefore, type JudgedPost } from './judge.js';
-import { nameFor } from './job.js';
+import { isChanged, nameFor, survivedBefore, type JudgedPost } from './judge.js';
 import { planSelection } from './plan.js';
 import type { Source } from './source.js';
 
@@ -53,6 +53,7 @@ export function previewSelection(
     origins: source.start.origins,
     known: source.start.known,
     jevOff: source.jevOff,
+    kindsAsked: valueOf(source.snapshot?.jev.askKind) !== false,
     collectionStatus: db.collectionStatus(source.collectionId) ?? 'incomplete',
     posts: counts,
     channels: {
@@ -62,7 +63,9 @@ export function previewSelection(
     },
     before: { posts: before, channels: perChannel.filter((c) => c.before > 0).length },
     ask: plan.asks ? estimateAsk(source, plan, options.price ?? null) : null,
-    differences: differenceOfSettings(source.start.settings, settings, source.start.known).map((d) => d.words),
+    differences: differenceOfSettings(source.start.settings, plan.asks || isChanged(source, settings) ? settings : source.start.settings, source.start.known).map(
+      (d) => d.words,
+    ),
     added,
     removed,
     madeName: nameFor(source, settings, plan.asks),
@@ -74,29 +77,29 @@ export function previewSelection(
  * The posts whose verdict the moved value decides: those that all the other limits let through.
  * Above are the surviving ones nearest the line, below the dropped ones nearest it. A kind has no
  * line: its posts are above while the kind is kept and below while it is dropped.
+ *
+ * The verdict says on which side a post is, not the settings: while nothing is changed, the stored
+ * verdicts stand, and those of an old selection may come from thresholds that nobody knows.
  */
 function nearTheLine(posts: JudgedPost[], settings: SelectionSettings, moved: Movable): { above: JudgedPost[]; below: JudgedPost[] } {
   const answered = posts.filter((p) => p.prefilter !== 'drop' && p.verdict && !p.withoutAnswer);
-  const passes = {
-    relevance: (p: JudgedPost) => p.verdict!.relevance >= settings.relevanceThreshold,
-    signal: (p: JudgedPost) => p.verdict!.signal >= settings.minSignal,
-    kind: (p: JudgedPost) => !(settings.dropKinds as string[]).includes(p.verdict!.kind ?? ''),
-  };
+  const passesRelevance = (p: JudgedPost) => p.verdict!.relevance >= settings.relevanceThreshold;
+  const passesSignal = (p: JudgedPost) => p.verdict!.signal >= settings.minSignal;
+  const passesKind = (p: JudgedPost) => !(settings.dropKinds as string[]).includes(p.verdict!.kind ?? '');
   if (moved === 'promotion' || moved === 'off_topic') {
     const decided = answered
-      .filter((p) => p.verdict!.kind === moved && passes.relevance(p) && passes.signal(p))
-      .sort((a, b) => b.verdict!.relevance - a.verdict!.relevance)
-      .slice(0, EXAMPLES);
-    return settings.dropKinds.includes(moved) ? { above: [], below: decided } : { above: decided, below: [] };
+      .filter((p) => p.verdict!.kind === moved && passesRelevance(p) && passesSignal(p))
+      .sort((a, b) => b.verdict!.relevance - a.verdict!.relevance);
+    return { above: decided.filter((p) => p.kept).slice(0, EXAMPLES), below: decided.filter((p) => !p.kept).slice(0, EXAMPLES) };
   }
-  const [score, line, others] =
+  const [score, reason, passesOthers] =
     moved === 'minSignal'
-      ? (['signal', settings.minSignal, [passes.relevance, passes.kind]] as const)
-      : (['relevance', settings.relevanceThreshold, [passes.signal, passes.kind]] as const);
-  const decided = answered.filter((p) => others.every((test) => test(p))).sort((a, b) => a.verdict![score] - b.verdict![score]);
+      ? (['signal', 'jev_low_signal', passesKind] as const)
+      : (['relevance', 'jev_off_topic', (p: JudgedPost) => passesSignal(p) && passesKind(p)] as const);
+  const sorted = answered.sort((a, b) => a.verdict![score] - b.verdict![score]);
   return {
-    above: decided.filter((p) => p.verdict![score] >= line).slice(0, EXAMPLES),
-    below: decided.filter((p) => p.verdict![score] < line).slice(-EXAMPLES).reverse(),
+    above: sorted.filter((p) => p.kept).slice(0, EXAMPLES),
+    below: sorted.filter((p) => p.verdict!.reason === reason && passesOthers(p)).slice(-EXAMPLES).reverse(),
   };
 }
 

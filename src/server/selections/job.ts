@@ -10,10 +10,10 @@ import { recorded, unknown, type SelectionSnapshot, type Value } from '../snapsh
 import { errorMessage } from '../util.js';
 import { appVersion } from '../version.js';
 import type { StartedSelection } from '../../shared/newSelection.js';
-import { madeName, sameSetting, sameSettings, type SelectionSettings, type SettingKey } from '../../shared/selectionSettings.js';
+import { sameSetting, type SelectionSettings, type SettingKey } from '../../shared/selectionSettings.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 import { estimateAsk, blocker, type Price } from './estimate.js';
-import { isChanged, type JudgedPost } from './judge.js';
+import { isChanged, nameFor, type JudgedPost } from './judge.js';
 import { planSelection, type Plan } from './plan.js';
 import { readSource, type Source } from './source.js';
 
@@ -83,10 +83,6 @@ function askedSnapshot(source: Source, settings: SelectionSettings, plan: Plan):
     },
   };
 }
-
-/** The name of a selection that was given none: what was changed, or that Jev was asked again. */
-export const nameFor = (source: Source, settings: SelectionSettings, asks: boolean): string =>
-  asks && sameSettings(source.start.settings, settings) ? 'Asked again' : madeName(source.start.settings, settings, source.start.known);
 
 export type StartResult = ({ ok: true } & StartedSelection) | { ok: false; error: string };
 

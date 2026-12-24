@@ -48,10 +48,10 @@ describe('what a selection is made with', () => {
     const known = { relevanceThreshold: true, minSignal: true, dropKinds: true, criteria: true, model: true };
     expect(differenceOfSettings(base, to, known).map((d) => d.words)).toEqual([
       'Relevance from 0.40 (was 0.55)',
-      'Substance from 0.555 (was 0.35)',
+      'Signal from 0.555 (was 0.35)',
       'Promotions kept (were dropped)',
     ]);
-    expect(madeName(base, to, known)).toBe('Relevance from 0.40 (was 0.55), Substance from 0.555 (was 0.35), Promotions kept (were dropped)');
+    expect(madeName(base, to, known)).toBe('Relevance from 0.40 (was 0.55), Signal from 0.555 (was 0.35), Promotions kept (were dropped)');
     // Nobody knows the old values, so none is named.
     expect(madeName(base, { ...base, relevanceThreshold: 0.4 }, { ...known, relevanceThreshold: false })).toBe('Relevance from 0.40');
     expect(madeName(base, base, known)).toBe('Same settings as before');

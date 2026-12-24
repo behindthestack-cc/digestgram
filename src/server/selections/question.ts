@@ -4,7 +4,7 @@
 import { JEV_WORDING, sentText, topicState } from '../pipeline/jev.js';
 import type { FilterBrief } from '../pipeline/brief.js';
 import type { SelectionSnapshot } from '../snapshot.js';
-import { valueOf } from '../../shared/selectionSettings.js';
+import { valueOf } from '../../shared/snapshotValue.js';
 
 /** Everything of a question except the post. */
 export interface AskContext {
