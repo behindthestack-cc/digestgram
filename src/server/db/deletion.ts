@@ -23,18 +23,20 @@ function forgetCollection(id: Id): void {
 
 const marks = (ids: unknown[]) => (ids.length === 0 ? 'NULL' : ids.map(() => '?').join(', '));
 
-const TABLES: Record<DeletableKind, string> = { project: 'projects', collection: 'collections', selection: 'selections' };
+const TABLES: Record<DeletableKind, string> = { project: 'projects', collection: 'collections', selection: 'selections', comment_set: 'comment_sets' };
 /** Which selections go. */
 const SELECTIONS: Record<DeletableKind, string> = {
   project: 's.collection_id IN (SELECT id FROM collections WHERE project_id = ?)',
   collection: 's.collection_id = ?',
   selection: 's.id = ?',
+  comment_set: '0 = ?',
 };
 
 /** What goes with a project, a collection or a selection; null when there is none. */
 function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
   const d = getDb();
-  const own = d.prepare(`SELECT name FROM ${TABLES[kind]} WHERE id = ?`).get(id) as Row | undefined;
+  // A comment set has no name.
+  const own = d.prepare(`SELECT ${kind === 'comment_set' ? 'NULL AS name' : 'name'} FROM ${TABLES[kind]} WHERE id = ?`).get(id) as Row | undefined;
   if (!own) return null;
   const count = (sql: string, ...params: string[]) => Number((d.prepare(sql).get(...params) as Row).n);
   const selections = (
@@ -56,8 +58,16 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
            WHERE a.selection_id IN (${marks(ids)}) ORDER BY g.created_at, g.id`,
     )
     .all(...(kind === 'project' ? [id] : ids)) as { id: string; title: string }[];
+  const commentSets = d
+    .prepare(
+      `SELECT c.id, c.created_at, (SELECT count(*) FROM comments m WHERE m.set_id = c.id) AS comments
+       FROM comment_sets c WHERE ${kind === 'comment_set' ? 'c.id = ?' : `c.selection_id IN (${marks(ids)})`} ORDER BY c.created_at, c.id`,
+    )
+    .all(...(kind === 'comment_set' ? [id] : ids)) as { id: string; created_at: string; comments: number }[];
   const ofRun =
-    kind === 'project'
+    kind === 'comment_set'
+      ? { where: 'r.comment_set_id = ?', params: [id] }
+      : kind === 'project'
       ? { where: 'r.project_id = ?', params: [id] }
       : {
           where: `${kind === 'collection' ? 'r.collection_id = ? OR ' : ''}r.selection_id IN (${marks(ids)})
@@ -94,6 +104,7 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
     selections,
     digests: digests.map((g) => ({ id: g.id, title: g.title })),
     ...(analyses.length > 0 ? { analyses: analyses.map((a) => ({ id: a.id, question: a.question, findings: Number(a.findings) })) } : {}),
+    ...(commentSets.length > 0 ? { commentSets: commentSets.map((c) => ({ id: c.id, createdAt: c.created_at, comments: Number(c.comments) })) } : {}),
     otherSelections,
     posts,
     runs: runs.map((r) => ({ id: r.id, kind: r.kind, createdAt: r.created_at })),
@@ -107,6 +118,10 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
  */
 function jobUsing(list: DeletionList): UsingJob | null {
   if (list.kind === 'project') return null;
+  if (list.kind === 'comment_set') {
+    const fetching = getDb().prepare("SELECT id, kind FROM runs WHERE status = 'running' AND comment_set_id = ?").get(list.id) as Row | undefined;
+    return fetching ? { runId: fetching.id as string, kind: fetching.kind as UsingJob['kind'] } : null;
+  }
   const ids = list.selections.map((s) => s.id);
   const collection = list.kind === 'collection' ? 'collection_id = ? OR ' : '';
   const row = getDb()
@@ -138,12 +153,20 @@ function removeListed(list: DeletionList): void {
   run(`UPDATE runs SET selection_id = NULL WHERE selection_id IN (${marks(ids)})`, ...ids);
   const digests = list.digests.map((g) => g.id);
   run(`DELETE FROM digests WHERE id IN (${marks(digests)})`, ...digests);
-  // The verdicts and analyses of a selection, and the posts and channels of a collection, go with their row.
+  if (list.kind === 'comment_set') run('DELETE FROM comment_sets WHERE id = ?', list.id);
+  // The verdicts, analyses and comment sets of a selection, and the posts and channels of a collection, go with their row.
   run(`DELETE FROM selections WHERE id IN (${marks(ids)})`, ...ids);
   if (list.kind === 'collection') {
     run('UPDATE runs SET collection_id = NULL WHERE collection_id = ?', list.id);
     run('DELETE FROM collections WHERE id = ?', list.id);
   }
+  // A commenter of whom no comment is left is forgotten; its number isn't given again.
+  if (list.commentSets) run('DELETE FROM commenters WHERE NOT EXISTS (SELECT 1 FROM comments m WHERE m.commenter_id = commenters.id)');
+}
+
+/** Moves the write-ahead log into the file and empties it, so deleted comment texts don't stay in it. */
+function emptyLog(): void {
+  getDb().exec('PRAGMA wal_checkpoint(TRUNCATE)');
 }
 
 export type DeleteResult =
@@ -167,6 +190,7 @@ export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteRe
     return { ok: true, deleted: now.list };
   });
   // A project's deletion has forgotten what it held itself.
+  if (result.ok && result.deleted.commentSets) emptyLog();
   if (result.ok && kind !== 'project') {
     forgetSelectionCounts(result.deleted.selections.map((s) => s.id));
     if (kind === 'collection') forgetCollection(id);
@@ -177,12 +201,22 @@ export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteRe
 /** Deletes a project with everything in it. Whether a job is running in it is asked before, with `jobGoingIn`. */
 export function deleteProject(id: Id): void {
   const idsOf = (sql: string) => (getDb().prepare(sql).all(id) as Row[]).map((r) => r.id as string);
+  const hadComments = () =>
+    getDb()
+      .prepare(
+        `SELECT 1 FROM comment_sets cs JOIN selections s ON s.id = cs.selection_id
+         JOIN collections c ON c.id = s.collection_id WHERE c.project_id = ? LIMIT 1`,
+      )
+      .get(id) !== undefined;
+  const comments = hadComments();
   const { collections, selections } = inTransaction(() => {
     const collections = idsOf('SELECT id FROM collections WHERE project_id = ?');
     const selections = idsOf('SELECT s.id FROM selections s JOIN collections c ON c.id = s.collection_id WHERE c.project_id = ?');
     getDb().prepare('DELETE FROM projects WHERE id = ?').run(id);
     return { collections, selections };
   });
+  // Inside a transaction, the caller empties the log after it.
+  if (comments && !getDb().isTransaction) emptyLog();
   forgetSelectionCounts(selections);
   collections.forEach(forgetCollection);
 }
