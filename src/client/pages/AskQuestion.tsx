@@ -41,7 +41,7 @@ export function AskQuestionPage({ id, from, after = null, question = '' }: { id:
             : s.stages.kept === 1
               ? 'The 1 post this selection kept is read in'
               : `All ${formatNumber(s.stages.kept)} posts this selection kept are read in`}{' '}
-          full. You get a written answer and a table of what they say about your question, with quotes checked against the posts.
+          full. You get a written answer and a table of what they say about your question, with quotes checked against the posts{loaded.form.commentSets?.length ? ' or comments they are from' : ''}.
         </p>
       </header>
       {s.stages.kept === 0 ? (

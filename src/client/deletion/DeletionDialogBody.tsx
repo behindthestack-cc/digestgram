@@ -50,6 +50,25 @@ function BuiltOn({ items }: { items?: MadeFromIt[] }) {
   );
 }
 
+const TrialsGo = ({ trials }: { trials: number }) => (
+  <p>{trials === 1 ? '1 trial of a question is' : `${formatNumber(trials)} trials of questions are`} deleted too.</p>
+);
+
+/** The analyses that read a comment set stay (#125): what they keep, what they lose, and how to be rid of the quotes. */
+function QuotedBy({ analyses }: { analyses: { id: string; question: string }[] }) {
+  const one = analyses.length === 1;
+  return (
+    <div>
+      <p>
+        {one ? '1 analysis quotes from it; its quotes stay.' : `${formatNumber(analyses.length)} analyses quote from it; their quotes stay.`} Without the
+        comments, posts that weren’t read can’t be read any more, the answer can’t be written anew, and the comment around a quote isn’t shown. To get rid
+        of the quotes, delete {one ? 'the analysis' : 'the analyses'}:
+      </p>
+      <Items items={analyses.map((a) => ({ key: a.id, name: shortened(a.question, NAME_CHARS) }))} />
+    </div>
+  );
+}
+
 export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: Deletion }) {
   if (inUse) return <InUse job={inUse} />;
   const selections = list.selections.map((s) => ({ key: s.id, name: selectionName(s), note: formatDateTime(s.createdAt) }));
@@ -59,6 +78,7 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
     return (
       <div className="space-y-3">
         <p>This deletes the question with its answer and {countWords(list.analyses?.[0]?.findings ?? 0, 'finding')}. The posts and the selection stay.</p>
+        {list.trials ? <TrialsGo trials={list.trials} /> : null}
         {written > 0 ? (
           <p>
             {written === 1 ? '1 analysis was written from its findings. It stays' : `${formatNumber(written)} analyses were written from its findings. They stay`}, and{' '}
@@ -75,7 +95,10 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
   return (
     <div className="space-y-3">
       {list.kind === 'comment_set' ? (
-        <p>This deletes the comments of this set and, where no other set holds a comment of theirs, their commenters. The posts and the selection stay.</p>
+        <>
+          <p>This deletes the comments of this set and, where no other set holds a comment of theirs, their commenters. The posts and the selection stay.</p>
+          {list.quotedBy ? <QuotedBy analyses={list.quotedBy} /> : null}
+        </>
       ) : list.kind === 'project' ? (
         <>
           <p>
@@ -139,7 +162,7 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
           <Items items={list.analyses.map((a) => ({ key: a.id, name: shortened(a.question, NAME_CHARS), note: countWords(a.findings, 'finding') }))} />
         </div>
       ) : null}
-      {list.trials ? <p>{list.trials === 1 ? '1 trial of a question is' : `${formatNumber(list.trials)} trials of questions are`} deleted too.</p> : null}
+      {list.trials ? <TrialsGo trials={list.trials} /> : null}
       <BuiltOn items={list.builtOn} />
       {list.kind === 'project' ? (
         <p className="text-muted">

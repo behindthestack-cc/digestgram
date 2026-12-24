@@ -21,6 +21,8 @@ import * as db from '../db.js';
 import {
   analysisSnapshotJson,
   analysisView,
+  anythingRead,
+  cannotCount,
   createAnswerRun,
   createQuestionRun,
   evidenceOf,
@@ -34,8 +36,10 @@ import { inTransaction } from '../db/parts.js';
 import { mostOutputOf } from '../pipeline/digestLimits.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
-import { readerPosts, type ReaderPost } from '../readers/split.js';
+import { askedComments, readerPosts, type ReaderPost } from '../readers/split.js';
 import { resolveOnly } from './only.js';
+import { NO_SUCH_SET } from './commentsAsked.js';
+import { readableSet } from '../db/commentEntries.js';
 import { amongAsked } from './posts.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { openRouterKey } from '../secrets.js';
@@ -71,13 +75,14 @@ function nothingToRead(selectionId: Id): string {
 }
 
 /** What a question of this selection can be asked of, with `only` (#113) of the posts that result cites; or why it can't be. */
-export function askable(selectionId: Id, only?: QuestionRequest['only']) {
+export function askable(selectionId: Id, only?: QuestionRequest['only'], comments?: QuestionRequest['comments']) {
   const selection = db.selectionRecord(selectionId);
   if (!selection) return fail('Selection not found.');
   if (selection.status === 'being_made') return fail('This selection is still being made. Try again when it is done.');
   const project = db.getProject(selection.projectId);
   if (!project) return fail('Project not found.');
   if (!openRouterKey()) return fail('No OpenRouter key is set, so no reader can be asked. Add one on the Setup page.');
+  if (comments && !readableSet(comments.set, selectionId)) return fail(NO_SUCH_SET);
   const resolved = only ? resolveOnly(only, selectionId) : null;
   if (resolved && !resolved.ok) return fail(resolved.error);
   const posts = amongAsked({ only: resolved?.only }, readerPosts(db.listPosts(selectionId, { stage: 'jev' })));
@@ -89,7 +94,7 @@ export function askable(selectionId: Id, only?: QuestionRequest['only']) {
 
 /** `prices` are those of the two chosen models. */
 export function startQuestionJob(selectionId: Id, request: QuestionRequest, prices: Prices): StartQuestionResult {
-  const from = askable(selectionId, request.only);
+  const from = askable(selectionId, request.only, request.comments);
   if (!from.ok) return from;
   const { selection, project, posts, only } = from;
 
@@ -116,6 +121,7 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
     stats,
     snapshot,
     parts: parts.map((p) => p.length),
+    ...(snapshot.comments ? { entries: parts.map((p) => p.map((entry) => ({ postId: entry.postId, comments: askedComments(entry) }))) } : {}),
   });
   runJob(runId, (ledger) => read(ledger, analysisId, snapshot, wholeParts(parts)));
   return { ok: true, runId, analysisId };
@@ -146,6 +152,8 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
   const view = analysisView(analysisId);
   if (!view) throw new Error('The selection was deleted while its answer was written.');
+  const gone = cannotCount(analysisId);
+  if (gone) return ledger.fail(`${ANSWER_FAILED} ${gone}`);
   const findings = evidenceOf(analysisId);
   let answer: Answer = { sections: [], groups: [], names: [] };
   let costUsd = 0;
@@ -156,7 +164,7 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
     const written = await reconcile(
       asking(snapshot),
       findings,
-      { read: view.postsRead },
+      { read: view.postsRead, ...(view.comments ? { comments: view.comments } : {}) },
       { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency), mostOutput: await mostOutputOf(settings.model) },
       {
         cancelled: () => ledger.cancelRequested(),
@@ -223,7 +231,9 @@ export function startAnswerJob(analysisId: Id): StartAnswerResult {
   if (!view) return refuse('Analysis not found.', 404);
   if (view.status === 'running') return refuse('This question is being worked on right now.', 409);
   if (view.status === 'finished' || view.answer) return refuse('Its answer is written already. For a new one, ask the question again.', 409);
-  if (view.postsRead === 0) return refuse('No post was read, so there is nothing to write an answer from.');
+  if (!anythingRead(analysisId)) return refuse('No post was read, so there is nothing to write an answer from.');
+  const gone = cannotCount(analysisId);
+  if (gone) return refuse(gone);
   const project = db.getProject(view.projectId);
   if (!project) return refuse('Project not found.', 404);
   if (evidenceOf(analysisId).length > 0 && !openRouterKey()) return refuse(NO_KEY);

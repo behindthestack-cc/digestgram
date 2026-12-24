@@ -4,6 +4,9 @@
 import { analysisSnapshotJson } from '../db/questions.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import {
+  AUTHOR_WORDS,
+  commentsSentence,
+  COMMENTS_DELETED,
   answerGroups,
   channelsOf,
   citedByWords,
@@ -22,6 +25,7 @@ import {
   missingAnswerReason,
   promptDetails,
   restsOnSentence,
+  saidInWords,
   uncomparedSentence,
   unreadOf,
   UNREAD_CONSEQUENCE,
@@ -29,7 +33,7 @@ import {
 } from '../../shared/analysisWords.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { valueText } from '../../shared/snapshotWords.js';
-import { FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote.js';
+import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote.js';
 import { countWords } from '../../shared/words.js';
 import type { AnalysisState, AnalysisView, FindingView, UnverifiedReason } from '../../shared/questions.js';
 import { csv, CSV_RULE } from './csv.js';
@@ -38,7 +42,9 @@ import { at, originBlocks } from './note.js';
 
 const NOT_VERIFIED: Record<UnverifiedReason, string> = {
   not_in_post: 'the quote isn’t in the post',
+  not_in_comment: 'the quote isn’t in the comment',
   not_in_part: 'the reader named a post it wasn’t given',
+  no_such_comment: 'the reader named a comment it wasn’t given',
   wording_differs: 'the reader changed the wording',
 };
 
@@ -49,7 +55,9 @@ const yes = (v: boolean) => (v ? 'yes' : 'no');
 
 /** The columns of the page in their order, then everything a finding says beside them. */
 export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
-  const header = ['number', 'quote', 'translation', ...a.columns.map((c) => c.name), 'channel', 'date (UTC)', 'link', 'verified', 'why not verified', 'wording corrected', 'what the reader wrote', 'excluded', 'why excluded', 'said, not in the list', 'same as'];
+  // Only a question that read comments says it: the files of the others stay as they were.
+  const saidIn = <T>(cells: T[]): T[] => (a.comments ? cells : []);
+  const header = ['number', 'quote', 'translation', ...a.columns.map((c) => c.name), 'channel', 'date (UTC)', 'link', ...saidIn(['said in', 'author of the comment']), 'verified', 'why not verified', 'wording corrected', 'what the reader wrote', 'excluded', 'why excluded', 'said, not in the list', 'same as'];
   const names = a.answer?.names ?? [];
   // What the table shows under a value, with its column.
   const beside = (f: FindingView, of: (column: string, value: FindingView['values'][number]) => string | undefined) =>
@@ -67,6 +75,8 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
       f.channel ?? '',
       f.date === null ? '' : isoDate(f.date),
       f.url ?? '',
+      // The kind of author alone: with a number, sorting the file would gather what one person wrote.
+      ...saidIn(f.comment ? ['comment', f.comment.by ? AUTHOR_WORDS[f.comment.by] : 'deleted'] : [f.reason === 'no_such_comment' ? 'a comment, not known which' : 'post', '']),
       yes(f.verified),
       f.verified ? '' : NOT_VERIFIED[f.reason ?? 'not_in_post'],
       yes(f.verified && f.readerQuote !== null),
@@ -136,6 +146,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
         p: [
           ...(f.excluded ? ['excluded · '] : []),
           ...(f.readerQuote === null ? [] : ['wording corrected · ']),
+          ...(a.comments ? [saidInWords(f)] : []),
           ...(f.url ? [{ href: f.url, text: f.channel ?? f.url }] : [f.channel ?? '']),
           ...(f.date === null ? [] : [` · ${at(isoDate(f.date))}`]),
         ],
@@ -172,6 +183,14 @@ function settingsBlocks(a: AnalysisView, snapshot: QuestionSnapshot): Block[] {
         ['Characters per request to a reader', valueText(snapshot.limits.partChars, formatNumber)],
         ['Most posts per request to a reader', valueText(snapshot.limits.partPosts)],
         ['Wording of the readers’ requests', valueText(snapshot.wording)],
+        ...(snapshot.comments
+          ? ([
+              ['Most comments per post in one request', formatNumber(snapshot.comments.entryComments)],
+              ['Most comments per request to a reader', formatNumber(snapshot.comments.partComments)],
+              ['Wording of what is said about comments', String(snapshot.comments.wording)],
+              ['Wording of what the reconciler is told about comments', String(snapshot.comments.reconcilerWording)],
+            ] as [string, string][])
+          : []),
         ...(nothingToWrite(a)
           ? []
           : ([
@@ -201,12 +220,12 @@ function findingBlocks(a: AnalysisView, findings: FindingView[]): Block[] {
   return [
     { h: 3, text: 'Findings' },
     ...(count ? [{ p: count }] : []),
-    ...(a.unverified > 0 ? [{ p: unverifiedSentence(a.unverified) }] : []),
+    ...(a.unverified > 0 ? [{ p: unverifiedSentence(a.unverified, !!a.comments) }] : []),
     {
       facts: [
         ['Findings', formatNumber(a.findings)],
         ['Unverified', unverified.length > 0 ? unverified : '0'],
-        ['Wording corrected (the post’s words are shown for what the reader wrote)', marked(findings.filter((f) => f.verified && f.readerQuote !== null))],
+        [`Wording corrected (the ${a.comments ? 'words of the post or comment' : 'post’s words'} are shown for what the reader wrote)`, marked(findings.filter((f) => f.verified && f.readerQuote !== null))],
         ['Excluded by hand', marked(excluded)],
         ...excluded.flatMap((f): [string, string][] => (f.excludedReason ? [[`Why #${f.number} was excluded`, f.excludedReason]] : [])),
       ],
@@ -218,6 +237,7 @@ function findingBlocks(a: AnalysisView, findings: FindingView[]): Block[] {
 /** Who did what, for a reader who has only this file. */
 const HOW_IT_WORKS =
   'Models called readers read the posts in parts and noted findings, each with a quote. Code, not a model, then looked for every quote in its post and marked a finding as unverified where it isn’t there.';
+const HOW_COMMENTS_WERE_READ = 'The readers read the comments with their posts, and a quote from a comment was looked for in that comment.';
 const HOW_IT_WAS_ANSWERED = 'The reconciler, a model too, wrote the answer from the findings alone, without unverified and excluded ones.';
 
 export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] {
@@ -235,8 +255,9 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
       p: `Made from what was stored with the analysis of ${at(a.createdAt)}, not by a model.`,
       quiet: true,
     },
-    { p: [HOW_IT_WORKS, ...(a.answer?.model ? [HOW_IT_WAS_ANSWERED] : []), FINDINGS_TRANSLATION_NOTE].join(' ') },
+    { p: [HOW_IT_WORKS, ...(a.comments ? [HOW_COMMENTS_WERE_READ] : []), ...(a.answer?.model ? [HOW_IT_WAS_ANSWERED] : []), a.comments ? COMMENT_FINDINGS_TRANSLATION_NOTE : FINDINGS_TRANSLATION_NOTE].join(' ') },
     ...from,
+    ...(a.comments ? [{ p: `${commentsSentence(a.comments)}${a.comments.deleted ? ` ${COMMENTS_DELETED}` : ''}` } satisfies Block] : []),
     {
       facts: [
         ['State', STATE_WORDS[a.status]],

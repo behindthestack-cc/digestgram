@@ -7,6 +7,7 @@
 // ('check') before anything is counted of it or written from it, so no request both groups and writes (#130).
 
 import { formatUtc } from '../util.js';
+import type { EvidenceComment } from './sources.js';
 import type { Column } from '../../shared/questions.js';
 import { dayOf, type FindingCounts, type NameCounts } from '../../shared/findingCounts.js';
 
@@ -111,6 +112,8 @@ export interface SentFinding {
   translation: string;
   /** In the order of the columns. */
   values: { value: string }[];
+  /** Of a finding of a comment (#125). */
+  comment?: EvidenceComment;
 }
 
 /** What a finding says, in the language of the answer where the reader translated it. */
@@ -119,7 +122,8 @@ export const saidIn = (f: Pick<SentFinding, 'translation' | 'quote'>): string =>
 /** A finding where only what it says matters: there can be hundreds, so nothing is sent twice. */
 export const shortEntry = (f: SentFinding) => ({
   finding: f.number,
-  post: f.postId,
+  // A comment stands under its post and is none of it.
+  ...(f.comment ? { under_post: f.postId } : { post: f.postId }),
   day: dayOf(f.date),
   text: saidIn(f),
   values: f.values.map((v) => v.value),
@@ -188,13 +192,35 @@ export interface WriteEntry {
   findings: number[];
 }
 
+/** A group of comments: no channel says it. */
+export interface CommentWriteEntry {
+  text: string;
+  days: string;
+  values: Record<string, string[]>;
+  in: string;
+  comments: number;
+  posts: number;
+  commenters?: number;
+  findings: number[];
+}
+
 /** The most names per column that the answer is told the counts of. */
 const COUNTED_NAMES = 50;
 
-export const writeUser = (asking: Asking, posts: Posts, counts: FindingCounts, perName: NameCounts[], groups: WriteEntry[]): string =>
+export const writeUser = (
+  asking: Asking,
+  posts: Posts,
+  counts: FindingCounts,
+  perName: NameCounts[],
+  groups: (WriteEntry | CommentWriteEntry)[],
+  /** Where comments were read: how many, and what code counted of their findings. */
+  comments?: { read: object; counts: { perName: { name: string; values: object[] }[] } & object },
+): string =>
   JSON.stringify({
     ...head(asking),
     posts,
+    ...(comments ? { comments: comments.read } : {}),
     counts: { ...countsEntry(counts), perName: perName.map(({ name, values }) => ({ name, values: values.slice(0, COUNTED_NAMES) })) },
+    ...(comments ? { commentCounts: { ...comments.counts, perName: comments.counts.perName.map(({ name, values }) => ({ name, values: values.slice(0, COUNTED_NAMES) })) } } : {}),
     groups,
   });

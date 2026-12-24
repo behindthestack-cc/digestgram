@@ -1,6 +1,8 @@
 // The written answer of a question, as it is stored and shown: what the server and the pages share.
 // Its texts are a model's: checked by code where they can be, and always shown as text.
 
+import type { CommentAuthor } from './questions.js';
+
 /** How the job's error begins when the reconciler didn't deliver; the page's own title says it already. */
 export const ANSWER_FAILED = 'The answer couldn’t be written.';
 
@@ -21,8 +23,16 @@ export interface AnswerSection {
 export interface FindingGroup {
   text: string;
   findings: number[];
-  /** How many channels say it. */
+  /** How many channels say it; 0 for a group of comments. */
   channels: number;
+  /**
+   * Of a group of comments (#125): who wrote them, by kind, how many comments they are and under how
+   * many posts. `commenters` only where all are under one post: nobody is counted across posts.
+   */
+  by?: CommentAuthor;
+  comments?: number;
+  posts?: number;
+  commenters?: number;
   /** How many of those channels only repeat one another's post text, and how many different texts there are. */
   copying: number;
   texts: number;

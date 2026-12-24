@@ -3,6 +3,7 @@
 
 import type { PromptEntry, PromptRef } from './prompts.js';
 import type { Column } from './questions.js';
+import type { CommentWay } from './comments.js';
 import type { OnlyRequest, ResultKind } from './madeFrom.js';
 
 export const MAX_INSTRUCTIONS = 8000;
@@ -32,6 +33,8 @@ export interface QuestionBody {
   partChars?: number;
   /** Read only the posts a result cites (#113). */
   only?: OnlyRequest;
+  /** Read the comments of this set of the selection too (#125). */
+  comments?: { set: string };
   /** The prompt the form was filled from, or the earlier analysis whose prompt it keeps. */
   basedOn?: BasedOn;
 }
@@ -67,6 +70,17 @@ export interface QuestionFormData {
   after?: QuestionAfter;
   /** The supplied and the saved prompts, to choose from. */
   prompts?: PromptEntry[];
+  /** The finished comment sets of the selection that have comments, the latest first (#125); absent when there are none. */
+  commentSets?: FormCommentSet[];
+}
+
+export interface FormCommentSet {
+  id: string;
+  createdAt: string;
+  way: CommentWay;
+  comments: number;
+  /** The posts it has comments of. */
+  posts: number;
 }
 
 export interface QuestionFrom {
@@ -80,6 +94,8 @@ export interface QuestionFrom {
   partChars: number;
   /** The prompt that analysis was asked from. */
   prompt?: PromptRef;
+  /** The comment set it read (#125). */
+  commentSet?: string;
 }
 
 /** The low and the high end of an expected cost; null when a price isn't known. */
@@ -107,6 +123,9 @@ export interface QuestionEstimate {
   /** A trial of this question made the range closer. */
   fromTrial: boolean;
   seconds: number;
+  /** Where comments are read too (#125): how many, under how many posts, and the cost without them. */
+  comments?: { read: number; posts: number };
+  without?: { costUsd: number | null; costHighUsd: number | null };
   /** A trial of the drawn posts: the readers alone, without a written answer (#110). */
   trial?: { posts: number; costUsd: number | null; costHighUsd: number | null };
 }

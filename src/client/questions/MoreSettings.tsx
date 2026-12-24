@@ -98,7 +98,7 @@ export function MoreSettings({
               </Button>
             ) : null}
             <div className="space-y-1">
-              <p className="text-[12.5px] text-muted">Always added after them, so that the answer can be read. It can’t be edited.</p>
+              <p className="text-[12.5px] text-muted">Always added after them, so that the answer can be read. It can’t be edited.{state.comments ? ' With comments, rules about them are added too.' : ''}</p>
               {key === 'reader' ? (
                 <FixedText>{data.defaults.fixed.reader}</FixedText>
               ) : (
