@@ -1,0 +1,309 @@
+// The comments of a selection: the sets, their posts and comments, and the commenters.
+
+import { createHmac, randomBytes } from 'node:crypto';
+import type {
+  CommentCandidate,
+  CommentPage,
+  CommentPostState,
+  CommentPostView,
+  CommentSettings,
+  CommentSetStatus,
+  CommentSetSummary,
+  CommentSetView,
+  CommentView,
+  CommentWho,
+} from '../../shared/comments.js';
+import type { Id, RunStats } from '../../shared/types.js';
+import type { FetchedComment } from '../comments/port.js';
+import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
+import { close, inTransaction, mustBeBeingMade, mustStillExist } from './parts.js';
+import { postUrl } from './posts.js';
+import { stageOf } from './postPages.js';
+
+/** The hash that an account is known by in this collection, with a key of its own. */
+export function hashOfCollection(collectionId: Id): (kind: 'user' | 'channel', id: string) => Buffer {
+  const db = getDb();
+  db.prepare('INSERT OR IGNORE INTO collection_keys (collection_id, key) VALUES (?, ?)').run(collectionId, randomBytes(32));
+  const { key } = db.prepare('SELECT key FROM collection_keys WHERE collection_id = ?').get(collectionId) as { key: Uint8Array };
+  return (kind, id) => createHmac('sha256', key).update(`${kind}:${id}`).digest();
+}
+
+/** A post of a selection that a fetch can read, with where to find it. */
+export interface PostToRead {
+  postId: number;
+  msgId: number;
+  date: number;
+  channelTgId: string;
+  username: string | null;
+  comments: number | 'none' | null;
+  /** Whether the post was read by 0.5.0 or newer, which stored its reactions. */
+  countsKnown: boolean;
+}
+
+/** The posts the selection kept. */
+export function keptPosts(selectionId: Id): (PostToRead & { title: string; text: string })[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT p.id, p.msg_id, p.date, p.channel_tg_id, p.comments, p.reactions_json, c.username, c.title, substr(p.text, 1, 200) AS text
+       FROM selections s
+       JOIN collection_posts p ON p.collection_id = s.collection_id
+       JOIN selection_posts v ON v.selection_id = s.id AND v.post_id = p.id
+       LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
+       WHERE s.id = ? AND ${stageOf('v')} = 'kept' ORDER BY p.date DESC, p.id`,
+    )
+    .all(selectionId) as Row[];
+  return rows.map((r) => ({
+    postId: Number(r.id),
+    msgId: Number(r.msg_id),
+    date: Number(r.date),
+    channelTgId: r.channel_tg_id as string,
+    username: (r.username as string | null) ?? null,
+    title: (r.title as string | null) ?? '',
+    text: r.text as string,
+    comments: r.comments === null ? null : r.comments === 'none' ? 'none' : Number(r.comments),
+    countsKnown: r.reactions_json !== null,
+  }));
+}
+
+export function candidates(selectionId: Id): CommentCandidate[] {
+  return keptPosts(selectionId).map((p) => ({
+    postId: p.postId,
+    channelTitle: p.title,
+    date: p.date,
+    excerpt: p.text,
+    comments: p.comments,
+  }));
+}
+
+/** A post of a set as it is planned, before anything is asked. */
+export interface PlannedPost {
+  postId: number;
+  state: 'not_reached' | 'none' | 'no_number';
+  number: number | null;
+}
+
+/** The run of a new fetch and the set it fills, with the posts in the order they are served in. */
+export function createCommentsRun(job: {
+  selectionId: Id;
+  stats: RunStats;
+  settings: CommentSettings;
+  posts: PlannedPost[];
+}): { runId: Id; setId: Id } {
+  const runId = newId('run');
+  const setId = newId('cms');
+  const ts = nowIso();
+  return inTransaction(() => {
+    mustStillExist('selection', job.selectionId);
+    const db = getDb();
+    db.prepare('INSERT INTO comment_sets (id, selection_id, status, settings, created_at) VALUES (?, ?, ?, ?, ?)').run(
+      setId,
+      job.selectionId,
+      'being_made',
+      JSON.stringify(job.settings),
+      ts,
+    );
+    const insert = db.prepare('INSERT INTO comment_posts (set_id, post_id, position, state, number) VALUES (?, ?, ?, ?, ?)');
+    job.posts.forEach((p, i) => insert.run(setId, p.postId, i, p.state, p.number));
+    db.prepare(
+      `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind, comment_set_id)
+       SELECT ?, c.project_id, 'running', 'queued', ?, ?, ?, c.id, s.id, 'comments', ?
+       FROM selections s JOIN collections c ON c.id = s.collection_id WHERE s.id = ?`,
+    ).run(runId, JSON.stringify(job.stats), ts, ts, setId, job.selectionId);
+    return { runId, setId };
+  });
+}
+
+/** The number that the collection's commenter with this hash has, making one at first sight. */
+function commenterOf(collectionId: Id, hash: Buffer): number {
+  const db = getDb();
+  const found = db.prepare('SELECT id FROM commenters WHERE collection_id = ? AND hash = ?').get(collectionId, hash) as Row | undefined;
+  if (found) return Number(found.id);
+  const { next_number: number } = db
+    .prepare('UPDATE collection_keys SET next_number = next_number + 1 WHERE collection_id = ? RETURNING next_number - 1 AS next_number')
+    .get(collectionId) as { next_number: number };
+  return Number(db.prepare('INSERT INTO commenters (collection_id, hash, number) VALUES (?, ?, ?)').run(collectionId, hash, number).lastInsertRowid);
+}
+
+/**
+ * One page of a post's comments and where the post stands after it, in one transaction, so that
+ * whatever stops the job, the set says exactly what is there. Returns how many comments were new.
+ */
+export function saveBlock(
+  setId: Id,
+  collectionId: Id,
+  postId: number,
+  block: { comments: FetchedComment[]; total: number; state: 'reading' | 'read' | 'none'; cut: boolean },
+): number {
+  return inTransaction(() => {
+    mustBeBeingMade('comment_set', setId);
+    const insert = getDb().prepare(
+      `INSERT INTO comments (set_id, post_id, msg_id, date, text, reactions, reply_to, place, sender, commenter_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const seen = getDb().prepare('SELECT 1 FROM comments WHERE set_id = ? AND post_id = ? AND msg_id = ?');
+    let added = 0;
+    for (const c of block.comments) {
+      // Asked first, so that a comment seen twice makes no commenter.
+      if (seen.get(setId, postId, c.msgId)) continue;
+      const commenter = c.sender.kind === 'commenter' ? commenterOf(collectionId, c.sender.hash) : null;
+      insert.run(setId, postId, c.msgId, c.date, c.text, c.reactions, c.replyTo, c.place, c.sender.kind, commenter);
+      added++;
+    }
+    getDb()
+      .prepare('UPDATE comment_posts SET state = ?, total = ?, cut = ? WHERE set_id = ? AND post_id = ?')
+      .run(block.state, block.total, block.cut ? 1 : 0, setId, postId);
+    return added;
+  });
+}
+
+export function setPostState(setId: Id, postId: number, state: Exclude<CommentPostState, 'partly' | 'reading' | 'read'>): void {
+  inTransaction(() => {
+    mustBeBeingMade('comment_set', setId);
+    getDb().prepare('UPDATE comment_posts SET state = ? WHERE set_id = ? AND post_id = ?').run(state, setId, postId);
+  });
+}
+
+export function finishCommentSet(setId: Id): void {
+  close('comment_set', setId, 'finished');
+}
+
+const SUMMARY = `SELECT s.*, (SELECT r.id FROM runs r WHERE r.comment_set_id = s.id) AS run_id,
+    (SELECT count(*) FROM comments c WHERE c.set_id = s.id) AS comments,
+    (SELECT count(DISTINCT c.post_id) FROM comments c WHERE c.set_id = s.id) AS posts_with_comments
+  FROM comment_sets s`;
+
+const summaryOf = (r: Row): CommentSetSummary => ({
+  id: r.id as string,
+  runId: (r.run_id as string | null) ?? null,
+  createdAt: r.created_at as string,
+  status: r.status as CommentSetStatus,
+  settings: json<CommentSettings>(r.settings, {} as CommentSettings),
+  comments: Number(r.comments),
+  postsWithComments: Number(r.posts_with_comments),
+});
+
+/** The comment sets of a selection, the newest first. */
+export function commentSetsOfSelection(selectionId: Id): CommentSetSummary[] {
+  const rows = getDb().prepare(`${SUMMARY} WHERE s.selection_id = ? ORDER BY s.created_at DESC, s.rowid DESC`).all(selectionId) as Row[];
+  return rows.map(summaryOf);
+}
+
+function stateOf(r: Row, status: CommentSetStatus, read: number): Pick<CommentPostView, 'state' | 'why'> {
+  const state = r.state as CommentPostState;
+  if (state === 'read' && r.cut && r.total !== null && Number(r.total) > read) return { state: 'partly', why: 'total_limit' };
+  if (state === 'reading' && status !== 'being_made') return { state: 'partly', why: 'stopped' };
+  return { state, why: null };
+}
+
+const excerpt = (text: string) => (text.length > 160 ? `${text.slice(0, 159)}…` : text);
+
+export function commentSetView(setId: Id): CommentSetView | null {
+  const db = getDb();
+  const set = db.prepare(`${SUMMARY} WHERE s.id = ?`).get(setId) as Row | undefined;
+  if (!set) return null;
+  const summary = summaryOf(set);
+  const where = db
+    .prepare('SELECT c.project_id FROM selections s JOIN collections c ON c.id = s.collection_id WHERE s.id = ?')
+    .get(set.selection_id as string) as Row;
+  const run = summary.runId ? (db.prepare('SELECT status, error FROM runs WHERE id = ?').get(summary.runId) as Row) : null;
+  const rows = db
+    .prepare(
+      `SELECT cp.*, p.msg_id, p.date, p.channel_tg_id, substr(p.text, 1, 200) AS text, ch.username, ch.title,
+         (SELECT count(*) FROM comments c WHERE c.set_id = cp.set_id AND c.post_id = cp.post_id) AS read
+       FROM comment_posts cp
+       JOIN collection_posts p ON p.id = cp.post_id
+       LEFT JOIN collection_channels ch ON ch.collection_id = p.collection_id AND ch.tg_id = p.channel_tg_id
+       WHERE cp.set_id = ? ORDER BY cp.position`,
+    )
+    .all(setId) as Row[];
+  const posts = rows.map((r): CommentPostView => {
+    const read = Number(r.read);
+    const username = (r.username as string | null) ?? null;
+    // A post without a comment section has 0, whatever the walk stored.
+    const known = r.state === 'none' ? 0 : (r.total ?? r.number);
+    return {
+      postId: Number(r.post_id),
+      msgId: Number(r.msg_id),
+      channelTitle: (r.title as string | null) ?? '',
+      username,
+      date: Number(r.date),
+      excerpt: excerpt(r.text as string),
+      url: postUrl(username, r.channel_tg_id as string, Number(r.msg_id)),
+      ...stateOf(r, summary.status, read),
+      read,
+      total: known === null ? null : Number(known),
+    };
+  });
+  return {
+    ...summary,
+    selectionId: set.selection_id as string,
+    projectId: where.project_id as string,
+    run: run ? { id: summary.runId!, status: run.status as NonNullable<CommentSetView['run']>['status'], error: (run.error as string | null) ?? null } : null,
+    posts,
+    exist: posts.reduce((sum, p) => sum + (p.total ?? 0), 0),
+    existOpen: posts.some((p) => p.total === null),
+  };
+}
+
+export const COMMENT_PAGE = 50;
+
+/** A page of one post's comments, newest first; null when the set doesn't have that post. */
+export function commentPage(setId: Id, postId: number, before: number | null): CommentPage | null {
+  const db = getDb();
+  const post = db
+    .prepare(
+      `SELECT ch.username, p.msg_id, p.channel_tg_id FROM comment_posts cp
+       JOIN collection_posts p ON p.id = cp.post_id
+       LEFT JOIN collection_channels ch ON ch.collection_id = p.collection_id AND ch.tg_id = p.channel_tg_id
+       WHERE cp.set_id = ? AND cp.post_id = ?`,
+    )
+    .get(setId, postId) as Row | undefined;
+  if (!post) return null;
+  const url = postUrl((post.username as string | null) ?? null, post.channel_tg_id as string, Number(post.msg_id));
+  const link = (msgId: number) => `${url}?comment=${msgId}`;
+  const rows = db
+    .prepare(
+      `SELECT c.*, m.number FROM comments c LEFT JOIN commenters m ON m.id = c.commenter_id
+       WHERE c.set_id = ? AND c.post_id = ? AND c.msg_id < ? ORDER BY c.msg_id DESC LIMIT ?`,
+    )
+    .all(setId, postId, before ?? Number.MAX_SAFE_INTEGER, COMMENT_PAGE + 1) as Row[];
+  const page = rows.slice(0, COMMENT_PAGE);
+  const marks = (ids: number[]) => (ids.length === 0 ? 'NULL' : ids.map(() => '?').join(', '));
+  const answered = page.flatMap((r) => (r.reply_to === null ? [] : [Number(r.reply_to)]));
+  const whoOf = (r: Row): CommentWho =>
+    r.sender === 'commenter' ? { kind: 'commenter', number: Number(r.number) } : { kind: r.sender as 'channel' | 'admin' | 'bot' };
+  const there = new Map(
+    db
+      .prepare(
+        `SELECT c.msg_id, c.sender, m.number FROM comments c LEFT JOIN commenters m ON m.id = c.commenter_id
+         WHERE c.set_id = ? AND c.post_id = ? AND c.msg_id IN (${marks(answered)})`,
+      )
+      .all(setId, postId, ...answered)
+      .map((r) => [Number((r as Row).msg_id), whoOf(r as Row)]),
+  );
+  const ids = page.map((r) => Number(r.msg_id));
+  const replies = new Map(
+    db
+      .prepare(
+        `SELECT reply_to, count(*) AS n FROM comments WHERE set_id = ? AND post_id = ? AND reply_to IN (${marks(ids)}) GROUP BY reply_to`,
+      )
+      .all(setId, postId, ...ids)
+      .map((r) => [Number((r as Row).reply_to), Number((r as Row).n)]),
+  );
+  const comments = page.map((r): CommentView => {
+    const msgId = Number(r.msg_id);
+    const replyTo = r.reply_to === null ? null : Number(r.reply_to);
+    return {
+      msgId,
+      date: Number(r.date),
+      text: r.text as string,
+      reactions: Number(r.reactions),
+      who: whoOf(r),
+      replyTo: replyTo === null ? null : { msgId: replyTo, read: there.has(replyTo), who: there.get(replyTo) ?? null, url: link(replyTo) },
+      replies: replies.get(msgId) ?? 0,
+      place: Number(r.place),
+      url: link(msgId),
+    };
+  });
+  return { comments, next: rows.length > COMMENT_PAGE ? comments.at(-1)!.msgId : null };
+}

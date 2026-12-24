@@ -15,6 +15,7 @@ import { DigestRow } from '../collections/SelectionRow';
 import { PostList } from '../posts/PostList';
 import { WriteDigest } from '../digests/WriteDigest';
 import { Questions } from '../questions/QuestionList';
+import { CommentSetsCard } from '../comments/CommentSetsCard';
 import type { SelectionDetail } from '../../shared/collections';
 import { valueOf } from '../../shared/snapshotValue';
 import { jevWasOff } from '../../shared/verdicts';
@@ -95,6 +96,15 @@ export function SelectionView({
               </a>
               <p className="mt-1 text-[12.5px] text-muted">Every kept post is read; you get a table of quotes. It costs money.</p>
             </div>
+            <div>
+              <a
+                href={`#/selection/${s.id}/comments`}
+                className="inline-flex rounded-md border border-rule bg-card px-3.5 py-2 text-sm font-medium text-ink hover:bg-[#f3f0e9]"
+              >
+                Fetch comments
+              </a>
+              <p className="mt-1 text-[12.5px] text-muted">The newest comments under these posts, without names. It costs no money.</p>
+            </div>
           </div>
         ) : null}
       </header>
@@ -129,6 +139,7 @@ export function SelectionView({
         </Card>
       ) : null}
       <Questions of="selections" id={s.id} />
+      {s.status === 'finished' ? <CommentSetsCard selectionId={s.id} /> : null}
       <SelectionFacts snapshot={s.snapshot} />
       <Card>
         <CardHeader title="About this selection" />

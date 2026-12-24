@@ -27,6 +27,8 @@ import { SelectionPage } from './pages/Selection';
 import { NewSelectionPage } from './pages/NewSelection';
 import { AskQuestionPage } from './pages/AskQuestion';
 import { AnalysisPage } from './pages/Analysis';
+import { CommentFetchPage } from './pages/CommentFetch';
+import { CommentsPage } from './pages/Comments';
 import { ComparePage } from './pages/Compare';
 import { DigestPage } from './pages/Digest';
 import { LibraryPage } from './pages/Library';
@@ -46,6 +48,8 @@ export type Route =
   | { name: 'selection'; id: string }
   | { name: 'askQuestion'; id: string; from: string | null }
   | { name: 'analysis'; id: string; finding?: number }
+  | { name: 'commentFetch'; id: string }
+  | { name: 'comments'; id: string }
   | { name: 'newSelection'; id: string; askAgain: boolean; step?: 'looser' | 'stricter' }
   | { name: 'compare'; a: string; b: string }
   | { name: 'library' };
@@ -69,12 +73,15 @@ function parseHash(hash: string): Route {
       return id ? { name: 'collection', id } : { name: 'projects' };
     case 'selection':
       if (!id) return { name: 'projects' };
+      if (sub === 'comments') return { name: 'commentFetch', id };
       if (sub === 'ask') return { name: 'askQuestion', id, from: new URLSearchParams(hash.split('?')[1] ?? '').get('from') };
       return sub === 'new'
         ? { name: 'newSelection', id, askAgain: more === 'ask-again', step: more === 'looser' || more === 'stricter' ? more : undefined }
         : { name: 'selection', id };
     case 'analysis':
       return id ? { name: 'analysis', id, finding: sub ? Number(sub) : undefined } : { name: 'projects' };
+    case 'comments':
+      return id ? { name: 'comments', id } : { name: 'projects' };
     case 'compare':
       return id && path[2] ? { name: 'compare', a: id, b: path[2] } : { name: 'projects' };
     case 'digest':
@@ -132,7 +139,7 @@ const NAV: NavItem[] = [
     to: 'projects',
     label: 'Projects',
     icon: <FolderKanban className="h-4 w-4 shrink-0" />,
-    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'compare'].includes(r.name),
+    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'compare', 'commentFetch', 'comments'].includes(r.name),
   },
   { to: 'new', label: 'New project', icon: <Plus className="h-4 w-4 shrink-0" />, active: (r) => r.name === 'new' },
   {
@@ -495,6 +502,8 @@ export function App() {
               {route.name === 'newSelection' ? <NewSelectionPage key={`${route.id} ${route.askAgain} ${route.step}`} id={route.id} askAgain={route.askAgain} step={route.step} /> : null}
               {route.name === 'askQuestion' ? <AskQuestionPage key={`${route.id} ${route.from ?? ''}`} id={route.id} from={route.from} /> : null}
               {route.name === 'analysis' ? <AnalysisPage key={route.id} id={route.id} finding={route.finding} /> : null}
+              {route.name === 'commentFetch' ? <CommentFetchPage key={route.id} id={route.id} /> : null}
+              {route.name === 'comments' ? <CommentsPage key={route.id} id={route.id} /> : null}
               {route.name === 'compare' ? <ComparePage a={route.a} b={route.b} /> : null}
               {route.name === 'digest' ? <DigestPage id={route.id} /> : null}
               {route.name === 'library' ? <LibraryPage /> : null}

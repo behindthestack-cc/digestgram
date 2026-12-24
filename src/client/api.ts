@@ -21,7 +21,7 @@ import type {
 import type { Comparison } from '../shared/compare';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
 import type { MadeFrom } from '../shared/analyses';
-import type { DeletableKind, Deletion, DeletionList } from '../shared/deletion';
+import { DELETABLE_PATHS, type DeletableKind, type Deletion, type DeletionList } from '../shared/deletion';
 import type { AnalysisView, FindingView, QuestionSummary } from '../shared/questions';
 import type { ColumnSuggestion, QuestionBody, QuestionEstimate, QuestionFormData } from '../shared/questionForm';
 import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
@@ -52,7 +52,7 @@ export const paidCost = (err: unknown): number => (err instanceof ApiError ? (er
 export const loadFailure = (err: unknown): string =>
   err instanceof ApiError && err.status === 404 ? `${err.message} It may have been deleted.` : (err as Error).message;
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
     // Only declare JSON when there is a body: Fastify rejects an empty body that claims
@@ -170,10 +170,10 @@ export const api = {
 
   // names and deleting
   rename: (kind: DeletableKind, id: Id, name: string) =>
-    request<{ ok: boolean }>(`/api/${kind}s/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
-  deletion: (kind: DeletableKind, id: Id) => request<Deletion>(`/api/${kind}s/${id}/deletion`),
+    request<{ ok: boolean }>(`/api/${DELETABLE_PATHS[kind]}/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  deletion: (kind: DeletableKind, id: Id) => request<Deletion>(`/api/${DELETABLE_PATHS[kind]}/${id}/deletion`),
   deletePart: (kind: DeletableKind, id: Id, token: string) =>
-    request<{ deleted: DeletionList }>(`/api/${kind}s/${id}`, { method: 'DELETE', body: JSON.stringify({ token }) }),
+    request<{ deleted: DeletionList }>(`/api/${DELETABLE_PATHS[kind]}/${id}`, { method: 'DELETE', body: JSON.stringify({ token }) }),
 
   // analyses
   writeDigest: (selectionId: Id) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`),

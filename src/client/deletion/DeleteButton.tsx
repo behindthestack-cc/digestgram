@@ -5,7 +5,7 @@ import { Trash2 } from 'lucide-react';
 import { ApiError, api } from '../api';
 import { Button, Callout, Spinner } from '../ui';
 import { DeletionDialogBody } from './DeletionDialogBody';
-import type { DeletableKind, Deletion } from '../../shared/deletion';
+import { DELETABLE_WORDS, type DeletableKind, type Deletion } from '../../shared/deletion';
 import type { Id } from '../../shared/types';
 
 interface Props {
@@ -22,7 +22,7 @@ export function DeleteButton(props: Props) {
   return (
     <>
       <Button variant="ghost" size="sm" onClick={() => setOpen(true)} icon={<Trash2 className="h-4 w-4" />}>
-        {props.label ?? `Delete ${props.kind}`}
+        {props.label ?? `Delete ${DELETABLE_WORDS[props.kind]}`}
       </Button>
       {open ? <DeleteDialog {...props} onClose={() => setOpen(false)} /> : null}
     </>
@@ -68,12 +68,12 @@ function DeleteDialog({ kind, id, onDeleted, onClose }: Props & { onClose: () =>
     <dialog
       ref={ref}
       onClose={onClose}
-      aria-label={`Delete ${kind}`}
+      aria-label={`Delete ${DELETABLE_WORDS[kind]}`}
       className="m-auto max-h-[85vh] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-rule bg-card p-0 text-ink backdrop:bg-ink/40"
     >
       <div className="space-y-4 p-5 text-[13px] leading-relaxed">
         <h2 className="text-[15px] font-semibold break-words">
-          Delete this {kind}
+          Delete this {DELETABLE_WORDS[kind]}
           {deletion?.list.name ? (
             <>
               : <bdi>{deletion.list.name}</bdi>

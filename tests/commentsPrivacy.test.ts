@@ -1,0 +1,232 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CommentSets } from '../src/client/comments/CommentSetsCard.js';
+import { Comments } from '../src/client/comments/CommentList.js';
+import { MarkPosts } from '../src/client/comments/MarkPosts.js';
+import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
+import { CommentSetPage } from '../src/client/pages/Comments.js';
+import { CommentsRun } from '../src/client/runs/CommentsRun.js';
+import type { CommentPage } from '../src/shared/comments.js';
+import { commentsApp } from './helpers/commentsApp.js';
+import { ROLES } from './helpers/fake-comments-telegram.js';
+import { seedSelection } from './helpers/commentedSelection.js';
+import { answersOf, captureOutput, leaks, type Looked } from './helpers/privacyOracle.js';
+
+/** After a fetch, nobody's name, username or account number is anywhere (#119). */
+
+let t: Awaited<ReturnType<typeof commentsApp>>;
+let output: ReturnType<typeof captureOutput>;
+let looked: Looked;
+let unreached: string[];
+let database: string;
+
+beforeAll(async () => {
+  output = captureOutput();
+  t = await commentsApp();
+  database = path.join(t.tmp, 'db.sqlite');
+  const { selectionId } = await seedSelection(t.fake, [
+    {
+      username: 'harbour',
+      tgId: '100',
+      posts: [
+        { msgId: 1, comments: 400, thread: { size: 400 } },
+        { msgId: 2, comments: 120, thread: { size: 120, group: 'second', pageSize: () => 33 } },
+        { msgId: 3, comments: 5, thread: { size: 5, error: 'MSG_ID_INVALID' } },
+        { msgId: 4, comments: 5, thread: { size: 5, error: 'SOMETHING_NEW' } },
+        { msgId: 5, comments: 4, thread: { comments: [{}, { holds: 'service' }, { holds: 'empty' }, {}] } },
+      ],
+    },
+    { username: 'taken', tgId: '101', posts: [{ msgId: 1, comments: 3 }] },
+    { username: 'freed', tgId: '102', posts: [{ msgId: 1, comments: 2 }] },
+  ]);
+  // Two public names that no channel holds any more: one is a person's now, one nobody's.
+  t.fake.giveToPerson('taken');
+  t.fake.freeName('freed');
+  await t.fetchComments(selectionId, { perPost: 500 });
+  // And one that ends as failed, with an error whose words name somebody.
+  t.fake.failRequest(t.fake.requests().length + 3, 'CONNECTION');
+  await t.fetchComments(selectionId, { perPost: 500 });
+  // And one whose channel can't be found, for an error of the library while the channel is looked up.
+  t.fake.failRequest(t.fake.requests().length + 1, 'SOMETHING_ELSE');
+  const { setId } = await t.fetchComments(selectionId);
+  // And one that is deleted again.
+  const { body } = await t.json('GET', `/api/comments/${setId}/deletion`);
+  await t.json('DELETE', `/api/comments/${setId}`, { token: body.token });
+
+  const found = await answersOf(t.app, database);
+  unreached = found.unreached;
+  looked = { hidden: t.fake.hidden(), folder: t.tmp, database, answers: found.answers, output: output.text(), also: await drawnPages() };
+  looked.also!['answers to every method'] = t.said.join('\n');
+}, 120_000);
+afterAll(async () => {
+  output.stop();
+  await t.close();
+});
+
+/** The pages of the comments, drawn from what the API answered: what a browser would show. */
+async function drawnPages(): Promise<Record<string, string>> {
+  const db = await import('../src/server/db.js');
+  const get = async (url: string) => (await t.json('GET', url)).body;
+  const pages: Record<string, string> = {};
+  const [selection] = (await get('/api/runs')).runs.filter((r: { kind: string }) => r.kind === 'comments');
+  const selectionId = (await get(`/api/runs/${selection.id}`)).run.selectionId;
+  const { sets } = await get(`/api/selections/${selectionId}/comments`);
+  const draw = (name: string, element: React.ReactElement) => (pages[name] = renderToStaticMarkup(element));
+  draw('page of the sets', createElement(CommentSets, { sets }));
+  const { posts } = await get(`/api/selections/${selectionId}/comments/posts`);
+  draw('page of the marks', createElement(MarkPosts, { posts, marked: new Set<number>(), onChange: () => {} }));
+  for (const { id: runId } of (await get('/api/runs')).runs) {
+    const { run } = await get(`/api/runs/${runId}`);
+    draw(`page of ${runId}`, createElement(CommentsRun, { run, events: db.listEvents(runId), cancelling: false, onCancel: () => {} }));
+  }
+  for (const { id } of sets) {
+    const { set } = await get(`/api/comments/${id}`);
+    draw(`page of ${id}`, createElement(CommentSetPage, { set }));
+    for (const post of set.posts) {
+      for (let before: number | null = null, n = 0; n === 0 || before !== null; n++) {
+        const page: CommentPage = await get(`/api/comments/${id}/posts/${post.postId}${before === null ? '' : `?before=${before}`}`);
+        draw(`comments ${id} ${post.postId} ${n}`, createElement(Comments, { postId: post.postId, comments: page.comments }));
+        before = page.next;
+      }
+    }
+    draw(`deletion of ${id}`, createElement(DeletionDialogBody, { deletion: await get(`/api/comments/${id}/deletion`) }));
+  }
+  return pages;
+}
+
+describe('after a fetch of comments', () => {
+  it('has had something to hide, of every kind and place', () => {
+    expect(new Set(looked.hidden.flatMap((w) => [...w.roles]))).toEqual(new Set(ROLES));
+    expect(new Set(looked.hidden.map((w) => w.kind))).toEqual(new Set(['person', 'deleted', 'bot', 'channel', 'group']));
+  });
+
+  it('has looked into the answers of the comments, the runs and their events', () => {
+    const urls = [...looked.answers.keys()].join('\n');
+    expect(urls).toMatch(/\/api\/comments\/cms_\w+\n/);
+    expect(urls).toMatch(/\/api\/comments\/cms_\w+\/posts\/\d+\?before=/);
+    expect(urls).toMatch(/\/api\/runs\/run_\w+\/events/);
+    expect([...looked.answers].filter(([url]) => url.endsWith('/events')).some(([, body]) => body.includes('comments read'))).toBe(true);
+    expect(unreached.filter((route) => /comment|selections|runs|projects|collections/.test(route))).toEqual([]);
+  });
+
+  it('has drawn the pages, with comments on them', () => {
+    expect(Object.values(looked.also!).join('')).toContain('Commenter 1');
+    expect(Object.keys(looked.also!).some((name) => name.startsWith('deletion of'))).toBe(true);
+  });
+
+  it('holds no name, username or number of anybody, and no key or hash outside the database', () => {
+    expect(leaks(looked)).toEqual([]);
+  });
+});
+
+describe('the oracle for privacy', () => {
+  const who = () => looked.hidden.find((w) => w.kind === 'person' && w.roles.has('sender'))!;
+  const places = () => new Set(leaks(looked).map((l) => l.place));
+
+  it('refuses to say anything when there was nothing to hide or nothing to look into', () => {
+    expect(() => leaks({ ...looked, hidden: [] })).toThrow('nothing to hide');
+    expect(() => leaks({ ...looked, answers: new Map() })).toThrow('looked into');
+  });
+
+  it.each([
+    ['name', () => who().name],
+    ['username', () => who().username],
+    ['phone', () => who().phone],
+    ['number', () => who().id],
+    ['marked number', () => String(10n ** 12n + BigInt(who().id))],
+    ['hex number', () => BigInt(who().id).toString(16).toUpperCase()],
+  ])('finds a planted %s', (_what, value) => {
+    expect(leaks({ ...looked, also: { page: `<p>${value()}</p>` } }).map((l) => l.place)).toContain('page');
+  });
+
+  it('finds a number that the database stores as an integer, and a plain hash of one', async () => {
+    const { createHash } = await import('node:crypto');
+    const planted = (sql: string, ...values: (string | number | Buffer)[]) => {
+      const file = path.join(t.tmp, 'planted', 'planted.sqlite');
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.rmSync(file, { force: true });
+      const d = new DatabaseSync(file);
+      d.exec('CREATE TABLE x (v)');
+      d.prepare(sql).run(...values);
+      d.close();
+      const found = places();
+      fs.rmSync(path.dirname(file), { recursive: true });
+      return found;
+    };
+    for (const n of [Number(who().id), -(10 ** 12) - Number(who().id)]) {
+      expect(planted('INSERT INTO x VALUES (?)', n)).toContain('file planted.sqlite');
+    }
+    expect(planted('INSERT INTO x (rowid) VALUES (?)', Number(who().id))).toContain('file planted.sqlite');
+    expect(planted('INSERT INTO x VALUES (?)', createHash('sha256').update(who().username).digest('hex').slice(0, 16))).toContain('file planted.sqlite');
+    expect(planted('INSERT INTO x VALUES (?)', createHash('sha256').update(`user:${who().id}`).digest())).toContain('file planted.sqlite');
+  });
+
+  it('finds what is in the database, its -wal and a backup', () => {
+    const d = new DatabaseSync(database);
+    d.exec('CREATE TABLE planted (v TEXT)');
+    d.prepare('INSERT INTO planted VALUES (?)').run(who().name);
+    expect([...places()]).toEqual(expect.arrayContaining(['file db.sqlite-wal', 'table planted']));
+    d.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    expect(places()).toContain('file db.sqlite');
+    d.exec('DROP TABLE planted');
+    d.exec('VACUUM');
+    d.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    d.close();
+    const backup = path.join(t.tmp, 'db.v3-20260101T000000Z.backup.sqlite');
+    fs.writeFileSync(backup, who().username);
+    expect(places()).toContain(`file ${path.basename(backup)}`);
+    fs.rmSync(backup);
+    expect(leaks(looked)).toEqual([]);
+  });
+
+  it('finds what is in the session file', () => {
+    const session = path.join(t.tmp, 'telegram.session');
+    const before = fs.readFileSync(session);
+    fs.appendFileSync(session, who().name);
+    expect(places()).toContain('file telegram.session');
+    fs.writeFileSync(session, before);
+  });
+
+  it.each(['log', 'error', 'stdout', 'stderr'] as const)('finds what is written to %s', (where) => {
+    const caught = captureOutput();
+    if (where === 'stdout') process.stdout.write(`${who().name}\n`);
+    else if (where === 'stderr') process.stderr.write(`${who().name}\n`);
+    else console[where](new Error(who().name));
+    caught.stop();
+    expect(leaks({ ...looked, output: caught.text() }).map((l) => l.place)).toContain('console');
+  });
+
+  it('finds a name in what is no text: bytes, and an object that the console would shorten', () => {
+    const caught = captureOutput({ quiet: true });
+    const deep = { a: { b: { c: { d: [who().name] } } } };
+    for (const say of [() => process.stdout.write(Buffer.from(who().name)), () => console.log(Buffer.from(who().name)), () => console.warn(deep), () => console.error(new Error('x', { cause: new Error(who().name) }))]) {
+      const before = caught.text().length;
+      say();
+      expect(leaks({ ...looked, output: caught.text().slice(before) }).map((l) => l.place), String(say)).toContain('console');
+    }
+    caught.stop();
+  });
+
+  it('finds what a route answers and what the stream of the events sends', async () => {
+    const db = await import('../src/server/db.js');
+    const { run } = (await t.json('GET', `/api/runs/${(await t.json('GET', '/api/runs')).body.runs[0].id}`)).body;
+    db.appendEvent(run.id, { type: 'log', level: 'info', message: who().name });
+    const { answers } = await answersOf(t.app, database, /^\/api\/runs/);
+    const found = leaks({ ...looked, answers }).map((l) => l.place);
+    expect(found).toContain(`GET /api/runs/${run.id}/events`);
+  }, 60_000);
+
+  it('finds a key or a hash in an answer', () => {
+    const d = new DatabaseSync(database, { readOnly: true });
+    const { key } = d.prepare('SELECT key FROM collection_keys LIMIT 1').get() as { key: Uint8Array };
+    const { hash } = d.prepare('SELECT hash FROM commenters LIMIT 1').get() as { hash: Uint8Array };
+    d.close();
+    for (const value of [Buffer.from(key).toString('hex'), Buffer.from(hash).toString('hex').slice(0, 16), Buffer.from(hash).toString('base64'), JSON.stringify(Buffer.from(hash))]) {
+      expect(leaks({ ...looked, answers: new Map([['/x', value]]) }).map((l) => l.place)).toContain('GET /x');
+    }
+  });
+});

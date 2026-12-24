@@ -12,7 +12,7 @@ import { commitOrRollBack, withSoleUse } from '../upgrade.js';
  */
 export const PART_STATUSES = ['being_made', 'finished', 'incomplete'] as const satisfies PartState[];
 
-const TABLE_OF_PART = { collection: 'collections', selection: 'selections' } as const;
+const TABLE_OF_PART = { collection: 'collections', selection: 'selections', comment_set: 'comment_sets' } as const;
 type Part = keyof typeof TABLE_OF_PART;
 
 function partStatus(part: Part, id: Id): PartState | null {

@@ -1,0 +1,117 @@
+// The page of a comment set: what was asked for, how much was read, and the posts with their comments.
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { loadFailure } from '../api';
+import { navigate } from '../App';
+import { commentsApi } from '../comments/api';
+import { SetPost } from '../comments/SetPost';
+import { askedWords } from '../comments/words';
+import { DeleteButton } from '../deletion/DeleteButton';
+import { Button, Callout, Card, Spinner, formatDateTime, formatNumber } from '../ui';
+import { countWords } from '../../shared/words';
+import type { CommentSetView } from '../../shared/comments';
+
+/** How many posts are drawn at once; a set can have hundreds. */
+const SHOWN = 50;
+
+export function CommentsPage({ id }: { id: string }) {
+  const [set, setSet] = useState<CommentSetView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(() => {
+    commentsApi.set(id).then(
+      (r) => {
+        setSet(r.set);
+        setError(null);
+      },
+      (err) => setError(loadFailure(err)),
+    );
+  }, [id]);
+  useEffect(() => load(), [load]);
+  // A running fetch is watched.
+  useEffect(() => {
+    if (set?.status !== 'being_made') return;
+    const timer = setInterval(load, 2000);
+    return () => clearInterval(timer);
+  }, [set, load]);
+  if (error && !set) return <Callout tone="bad">{error}</Callout>;
+  if (!set) return <Spinner />;
+  return <CommentSetPage set={set} />;
+}
+
+export function CommentSetPage({ set }: { set: CommentSetView }) {
+  const [shown, setShown] = useState(SHOWN);
+  const running = set.status === 'being_made';
+  const listed = set.posts.filter((p) => p.state !== 'no_number');
+  const albums = set.posts.length - listed.length;
+  const leftOut = set.posts.filter((p) => p.state === 'left_out').length;
+  const cut = set.posts.filter((p) => p.why === 'total_limit').length;
+  return (
+    <div className="space-y-5">
+      <header>
+        <p className="text-[11.5px] font-semibold tracking-wider text-muted uppercase">
+          <a className="hover:text-accent" href={`#/project/${set.projectId}`}>
+            project
+          </a>{' '}
+          ·{' '}
+          <a className="hover:text-accent" href={`#/selection/${set.selectionId}`}>
+            selection
+          </a>{' '}
+          · comments
+        </p>
+        <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Comments, {formatDateTime(set.createdAt)}</h1>
+        <p className="mt-1 text-[13px] text-muted">{askedWords(set.settings)}</p>
+        <p className="mt-2 text-[14px] text-ink">
+          <strong>{formatNumber(set.comments)}</strong> of {set.existOpen ? 'at least ' : ''}
+          {countWords(set.exist, 'comment')} under {countWords(listed.length, 'post')} read. They show what the commenters under these posts wrote, not what
+          the public thinks.
+        </p>
+      </header>
+
+      {running ? (
+        <Callout title="Still being fetched">
+          The numbers grow as comments arrive.{' '}
+          {set.run ? (
+            <a className="text-accent underline" href={`#/run/${set.run.id}`}>
+              See the job or cancel it
+            </a>
+          ) : null}
+        </Callout>
+      ) : null}
+      {set.status === 'incomplete' ? (
+        <Callout tone="warn" title={set.run?.status === 'cancelled' ? 'This fetch was cancelled' : 'This fetch didn’t finish'}>
+          {set.run?.error ?? 'What was read is here.'} Fetching again makes a new set.
+        </Callout>
+      ) : null}
+      {leftOut + cut > 0 ? (
+        <Callout tone="warn" title="The limit for the whole fetch was reached">
+          {leftOut > 0 ? `${countWords(leftOut, 'post was', 'posts were')} left out. ` : ''}
+          {cut > 0 ? `${countWords(cut, 'post was', 'posts were')} read only partly. ` : ''}
+          To get more, fetch again with a higher limit.
+        </Callout>
+      ) : null}
+      {albums > 0 ? (
+        <p className="text-[13px] text-muted">
+          {countWords(albums, 'post')} {albums === 1 ? 'carries' : 'carry'} no number of comments, most likely as further parts of albums, and{' '}
+          {albums === 1 ? 'was' : 'were'} not asked for any.
+        </p>
+      ) : null}
+
+      <Card>
+        <div className="divide-y divide-rule">
+          {listed.slice(0, shown).map((p) => (
+            <SetPost key={p.postId} setId={set.id} post={p} running={running} />
+          ))}
+        </div>
+        {listed.length > shown ? (
+          <div className="border-t border-rule px-5 py-3">
+            <Button size="sm" onClick={() => setShown(shown + SHOWN)}>
+              Show more posts
+            </Button>
+          </div>
+        ) : null}
+      </Card>
+
+      {!running ? <DeleteButton kind="comment_set" id={set.id} onDeleted={() => navigate(`selection/${set.selectionId}`)} /> : null}
+    </div>
+  );
+}

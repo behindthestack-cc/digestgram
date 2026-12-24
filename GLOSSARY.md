@@ -135,8 +135,12 @@ _Avoid_: validation, brief check (that one reads the brief, not the posts)
 A public reply under a channel's post. Comments are fetched for the posts of a selection, never during the walk.
 _Avoid_: reply, post
 
+**Comment set**:
+The comments one fetch read under posts of one selection, with what was asked for and, for each post, how far it got. A new fetch makes a new set. A selection can have many.
+_Avoid_: comment batch, thread (that is the comments under one post)
+
 **Commenter**:
-The author of a comment, known only by a pseudonym that holds within one collection.
+An account that wrote a comment, a person or a channel writing under its own name, known only by a number that holds within one collection. A bot, the channel that posted and an anonymous admin are shown as what they are and are not commenters.
 _Avoid_: user (that is the person using Digestgram), author
 
 ### The interview

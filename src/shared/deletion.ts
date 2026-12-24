@@ -2,7 +2,12 @@
 
 import type { Id, RunSummary } from './types.js';
 
-export type DeletableKind = 'project' | 'collection' | 'selection';
+export type DeletableKind = 'project' | 'collection' | 'selection' | 'comment_set';
+
+/** Where the API has each kind: its list of what goes, and its deletion. */
+export const DELETABLE_PATHS: Record<DeletableKind, string> = { project: 'projects', collection: 'collections', selection: 'selections', comment_set: 'comments' };
+/** What each kind is called. */
+export const DELETABLE_WORDS: Record<DeletableKind, string> = { project: 'project', collection: 'collection', selection: 'selection', comment_set: 'comment set' };
 
 /**
  * Everything a deletion removes, and the runs that stay as a record. The dialog asks with exactly
@@ -19,6 +24,8 @@ export interface DeletionList {
   digests: { id: Id; title: string }[];
   /** The questions asked of the selections that go, with their findings; absent when there are none. */
   analyses?: { id: Id; question: string; findings: number }[];
+  /** The comment sets that go, with their comments; absent when there are none. */
+  commentSets?: { id: Id; createdAt: string; comments: number }[];
   /** How many selections of the same collection stay when a selection goes; 0 for a collection. */
   otherSelections: number;
   /** How many posts go; 0 for a selection, whose posts stay in its collection. */
@@ -38,6 +45,7 @@ const JOBS: Record<UsingJob['kind'], string> = {
   selection: 'A job that makes a selection',
   digest: 'A job that writes a digest',
   question: 'A question about its posts',
+  comments: 'A fetch of comments',
 };
 
 /** Why nothing is deleted while this job runs, and what to do. */
