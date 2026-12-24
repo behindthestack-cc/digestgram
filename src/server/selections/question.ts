@@ -1,7 +1,8 @@
 // What makes a question to Jev the same, so that a stored answer may be used again. The estimate and
 // the job both ask here. How posts are grouped into requests is no part of it.
 
-import { JEV_WORDING, sentText, topicState } from '../pipeline/jev.js';
+import { getConfig } from '../config.js';
+import { JEV_WORDING, sentText, topicState, type JevSettings } from '../pipeline/jev.js';
 import type { FilterBrief } from '../pipeline/brief.js';
 import type { SelectionSnapshot } from '../snapshot.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -62,3 +63,22 @@ export function recordedContext(snapshot: SelectionSnapshot | null): AskContext 
 
 /** The context of a question asked now. */
 export const askedNow = (context: Omit<AskContext, 'wording'>): AskContext => ({ ...context, wording: JEV_WORDING });
+
+/** The settings of requests like those of a selection: its own where its snapshot has them, the config's where not. */
+export function requestSettings(
+  snapshot: SelectionSnapshot | null,
+  { model, relevanceThreshold, minSignal }: Pick<JevSettings, 'model' | 'relevanceThreshold' | 'minSignal'>,
+): JevSettings {
+  const config = getConfig().jev;
+  const jev = snapshot?.jev;
+  return {
+    enabled: config.enabled,
+    model,
+    relevanceThreshold,
+    minSignal,
+    askKind: valueOf(jev?.askKind) ?? config.askKind,
+    maxCharsPerPost: valueOf(jev?.maxCharsPerPost) ?? config.maxCharsPerPost,
+    maxPostsPerRequest: valueOf(jev?.maxPostsPerRequest) ?? config.maxPostsPerRequest,
+    maxCharsPerRequest: valueOf(jev?.maxCharsPerRequest) ?? config.maxCharsPerRequest,
+  };
+}

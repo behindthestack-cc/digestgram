@@ -97,6 +97,7 @@ describe('the state of a compared selection', () => {
     expect(withSecond({ status: 'being_made' })).toContain('the moment you opened this page');
     expect(withSecond({ status: 'incomplete' })).toContain('The second selection is incomplete');
     expect(withSecond({ status: 'incomplete' })).toContain('or a request to Jev failed');
+    expect(withSecond({ status: 'incomplete' })).toContain('href="#/selection/sel_2/new/ask-again"');
     expect(withSecond({})).not.toMatch(/The (first|second) selection is/);
   });
 

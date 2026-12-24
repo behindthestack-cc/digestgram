@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import * as db from '../db.js';
 import { replay, subscribe } from '../events.js';
 import { cancelRun, startRun } from '../pipeline/run.js';
+import { WRITING_PHASES } from '../../shared/runPhases.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
@@ -63,6 +64,10 @@ export function registerRuns(app: FastifyInstance): void {
     const run = db.getRun(id);
     if (!run) return fail(reply, 'Run not found.', 404);
     if (run.status !== 'running') return fail(reply, 'This run is no longer running.');
+    // "Run now" goes on after a late cancel request, as it always has; a digest job says that it is too late.
+    if (run.kind === 'digest' && WRITING_PHASES.includes(run.phase)) {
+      return fail(reply, "The writer has started, so this digest can't be cancelled any more.");
+    }
     cancelRun(id);
     return reply.send({ ok: true });
   });

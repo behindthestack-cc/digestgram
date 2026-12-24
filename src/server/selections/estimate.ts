@@ -9,9 +9,10 @@ import { buildBatches, buildRequest, type JevInput, type JevSettings } from '../
 import type { FilterBrief } from '../pipeline/brief.js';
 import { openRouterKey } from '../secrets.js';
 import type { AskEstimate } from '../../shared/newSelection.js';
+import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';
 import type { Plan } from './plan.js';
-import { recordedContext } from './question.js';
+import { requestSettings } from './question.js';
 import type { Source } from './source.js';
 
 /** Dollars per million tokens. */
@@ -42,8 +43,9 @@ export async function jevPrice(model: string): Promise<Price | null> {
 }
 
 /**
- * Tokens per character by script, to weigh the text of a request before it is corrected by what this
- * app's requests actually cost. Cyrillic and Arabic scripts take more tokens than Latin.
+ * Tokens per character by script, to weigh the text of a request before it is corrected by what the
+ * collection's walk was charged. Worked out from what `jev-1.14` charged for walks in Russian and in
+ * Persian: a Cyrillic or Arabic letter takes about three times as many tokens as a Latin one.
  */
 export function roughTokens(text: string): number {
   let latin = 0;
@@ -57,7 +59,7 @@ export function roughTokens(text: string): number {
     else if ((c >= 0x600 && c < 0x780) || (c >= 0xfb50 && c < 0xff00)) arabic++;
     else other++;
   }
-  return latin * 0.27 + cyrillic * 0.45 + arabic * 0.6 + other * 0.7;
+  return latin * 0.275 + cyrillic * 0.87 + arabic * 0.84 + other * 0.7;
 }
 
 /** The text of the requests that would ask these posts, and their number. */
@@ -88,37 +90,26 @@ function sizeOf(collectionId: Id, plan: Plan): ReturnType<typeof requestsOf> {
 
 /**
  * How many tokens the walk of this collection was charged for each token that `roughTokens` counts
- * in its requests. 1 when the walk asked nothing that can be worked out again.
+ * in its requests; 1 when it asked nothing. What nobody recorded of an old walk's requests is taken
+ * from the config: that is good enough for an estimate, which decides nothing about an answer.
  */
 export function calibration(collectionId: Id): number {
   const cached = calibrations.get(collectionId);
   if (cached !== undefined) return cached;
-  let factor = 1;
   const walk = db.walkOfCollection(collectionId);
-  const snapshot = walk && db.selectionSnapshot(walk.selectionId);
-  const context = snapshot && recordedContext(snapshot);
-  if (walk && context && walk.inputTokens > 0) {
-    const config = getConfig().jev;
-    const jev = snapshot.jev;
-    const settings: JevSettings = {
-      enabled: true,
-      model: context.model,
-      relevanceThreshold: 0,
-      minSignal: 0,
-      askKind: context.askKind,
-      maxCharsPerPost: context.maxCharsPerPost,
-      maxPostsPerRequest: jev.maxPostsPerRequest.origin === 'recorded' ? jev.maxPostsPerRequest.recorded : config.maxPostsPerRequest,
-      maxCharsPerRequest: jev.maxCharsPerRequest.origin === 'recorded' ? jev.maxCharsPerRequest.recorded : config.maxCharsPerRequest,
-    };
-    const texts = textsOfCollection(collectionId);
-    const asked = db
-      .selectionPostRows(walk.selectionId)
-      .filter((r) => r.prefilter === 'keep' && r.jev && r.jev.reason !== 'jev_error')
-      .map((r) => ({ key: String(r.postId), ...texts.get(r.postId)! }));
-    const rough = requestsOf(asked, context.brief, settings).tokens;
-    if (rough > 0) factor = Math.min(3, Math.max(1 / 3, walk.inputTokens / rough));
-    calibrations.set(collectionId, factor);
-  }
+  if (!walk || walk.inputTokens === 0) return 1;
+  const snapshot = db.selectionSnapshot(walk.selectionId);
+  const { topicStatement, coverage, filterRules } = snapshot?.criteria ?? {};
+  const brief = { topicStatement: valueOf(topicStatement) ?? '', coverage: valueOf(coverage) ?? [], filterRules: valueOf(filterRules) ?? [] };
+  const texts = textsOfCollection(collectionId);
+  const asked = db
+    .selectionPostRows(walk.selectionId)
+    .filter((r) => r.prefilter === 'keep' && r.jev && r.jev.reason !== 'jev_error')
+    .map((r) => ({ key: String(r.postId), ...texts.get(r.postId)! }));
+  const rough = requestsOf(asked, brief, requestSettings(snapshot, { model: '', relevanceThreshold: 0, minSignal: 0 })).tokens;
+  const factor = rough > 0 ? Math.min(3, Math.max(1 / 3, walk.inputTokens / rough)) : 1;
+  // A walk that is still going is charged for more later.
+  if (db.collectionStatus(collectionId) !== 'being_made') calibrations.set(collectionId, factor);
   return factor;
 }
 

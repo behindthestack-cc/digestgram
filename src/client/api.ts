@@ -18,6 +18,7 @@ import type {
 } from '../shared/types';
 import type { Comparison } from '../shared/compare';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
+import type { MadeFrom } from '../shared/analyses';
 import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
 
@@ -151,6 +152,10 @@ export const api = {
     post<{ preview: SelectionPreview }>(`/api/selections/${from}/preview`, changes),
   makeSelection: (from: Id, changes: SelectionSettings & { name?: string; askAgain?: boolean }) =>
     post<StartedSelection>(`/api/selections/${from}/selections`, changes),
+
+  // analyses
+  writeDigest: (selectionId: Id) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`),
+  madeFrom: (digestId: Id) => request<{ madeFrom: MadeFrom | null }>(`/api/digests/${digestId}/made-from`),
 
   // runs
   startRun: (projectId: Id, lookbackHours?: number) =>

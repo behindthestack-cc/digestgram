@@ -1,6 +1,7 @@
 // Digests.
 
 import type { Digest, DigestDoc, DigestMeta, DigestSummary, Id } from '../../shared/types.js';
+import type { AnalysisSnapshot } from '../snapshot.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { analysisOfRun, createRunAnalysis } from './analyses.js';
 import { inTransaction } from './parts.js';
@@ -15,6 +16,8 @@ export function createDigest(d: {
   projectId: Id;
   runId: Id | null;
   analysisId?: Id;
+  /** What shaped it, for an analysis that only begins with this digest. */
+  snapshot?: AnalysisSnapshot;
   title: string;
   subtitle: string;
   summary: string;
@@ -29,7 +32,7 @@ export function createDigest(d: {
     if (status === 'failed' || status === 'cancelled') {
       throw new Error(`The run ${d.runId} is ${status} and can't get a digest.`);
     }
-    const analysisId = d.analysisId ?? (d.runId === null ? null : unfinishedAnalysisOfRun(d.runId));
+    const analysisId = d.analysisId ?? (d.runId === null ? null : unfinishedAnalysisOfRun(d.runId, d.snapshot));
     if (analysisId !== null) {
       const { changes } = getDb()
         .prepare("UPDATE analyses SET status = 'done' WHERE id = ? AND status = 'unfinished'")
@@ -59,11 +62,11 @@ export function createDigest(d: {
 }
 
 /** The analysis that a digest of this run finishes; none when the run does not exist. */
-function unfinishedAnalysisOfRun(runId: Id): Id | null {
+function unfinishedAnalysisOfRun(runId: Id, snapshot?: AnalysisSnapshot): Id | null {
   if (selectionOfRun(runId) === '') return null;
   const own = analysisOfRun(runId);
   const waiting = getDb().prepare("SELECT 1 FROM analyses WHERE id = ? AND status = 'unfinished'").get(own);
-  return waiting ? own : createRunAnalysis(runId);
+  return waiting ? own : createRunAnalysis(runId, snapshot);
 }
 
 function rowToDigestSummary(r: Row): DigestSummary {

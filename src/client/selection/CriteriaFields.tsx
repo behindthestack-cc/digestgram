@@ -36,13 +36,19 @@ export function CriteriaFields({
           />
           <p className="mt-1 text-[12.5px] text-muted">What a post must be about to be kept.</p>
         </div>
-        <TextList title="Coverage" noun="coverage topic" items={criteria.coverage} onChange={(coverage) => onChange({ ...criteria, coverage })} reorder />
-        <TextList
-          title="Filter rules"
-          noun="filter rule"
-          items={criteria.filterRules}
-          onChange={(filterRules) => onChange({ ...criteria, filterRules })}
-        />
+        <div>
+          <TextList title="Coverage" noun="coverage topic" items={criteria.coverage} onChange={(coverage) => onChange({ ...criteria, coverage })} reorder />
+          <p className="mt-1 text-[12.5px] text-muted">What belongs to the topic, most important first. It can be empty.</p>
+        </div>
+        <div>
+          <TextList
+            title="Filter rules"
+            noun="filter rule"
+            items={criteria.filterRules}
+            onChange={(filterRules) => onChange({ ...criteria, filterRules })}
+          />
+          <p className="mt-1 text-[12.5px] text-muted">Posts to leave out, such as “Drop posts that only greet”. It can be empty.</p>
+        </div>
         <BriefWarnings warnings={warnings} />
       </div>
     </Card>

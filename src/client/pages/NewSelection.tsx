@@ -10,7 +10,7 @@ import { latestOnly } from '../selection/latestOnly';
 import { Callout, Spinner } from '../ui';
 import type { SelectionDetail } from '../../shared/collections';
 import type { Movable, SelectionPreview } from '../../shared/newSelection';
-import type { SelectionSettings } from '../../shared/selectionSettings';
+import { sameQuestion, type SelectionSettings } from '../../shared/selectionSettings';
 
 /** How long after the last move the preview is asked for, in milliseconds. */
 const PAUSE = 250;
@@ -23,6 +23,8 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
   const [moved, setMoved] = useState<Movable>('relevanceThreshold');
   const [stale, setStale] = useState(false);
   const [askAgain, setAskAgain] = useState(startAskingAgain);
+  /** Whether the shown preview is one of asking again. */
+  const [previewedAgain, setPreviewedAgain] = useState(startAskingAgain);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,10 +35,12 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
         async (question: Partial<SelectionSettings> & { moved: Movable; askAgain?: boolean }) => ({
           answer: (await api.previewSelection(id, question)).preview,
           moved: question.moved,
+          askAgain: Boolean(question.askAgain),
         }),
-        ({ answer, moved: asked }) => {
+        ({ answer, moved: asked, askAgain: again }) => {
           setPreview(answer);
           setMoved(asked);
+          setPreviewedAgain(again);
           setSettings((current) => current ?? answer.settings);
           setStale(false);
           setError(null);
@@ -71,11 +75,11 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
     latest.ask({ ...next, moved: what, askAgain });
   };
 
-  const again = () => {
+  const previewNow = (again: boolean) => {
     if (!settings) return;
-    setAskAgain(true);
+    setAskAgain(again);
     setStale(true);
-    latest.ask({ ...settings, moved, askAgain: true });
+    latest.ask({ ...settings, moved, askAgain: again });
   };
 
   const make = async () => {
@@ -94,6 +98,9 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
 
   if (!from || !preview || !settings) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
 
+  // Until the preview is that of the question in the form, the cost it shows is another one's.
+  const costSeen = previewedAgain === askAgain && sameQuestion(preview.settings, settings);
+
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <header>
@@ -107,7 +114,6 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
           A copy of “<span dir="auto">{selectionName(from)}</span>” in {from.projectName || 'this project'} that you can change.
         </p>
       </header>
-      {error ? <Callout tone="bad">{error}</Callout> : null}
       <NewSelectionForm
         patternError={error?.startsWith('Advertising pattern') ? error : null}
         preview={preview}
@@ -117,10 +123,12 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
         fromName={selectionName(from)}
         busy={busy}
         stale={stale}
+        error={error}
         onChange={change}
         onName={setName}
         onMake={() => void make()}
-        onAskAgain={askAgain ? undefined : again}
+        onShowCost={costSeen ? undefined : () => previewNow(askAgain)}
+        onAskAgain={askAgain ? undefined : () => previewNow(true)}
       />
     </div>
   );

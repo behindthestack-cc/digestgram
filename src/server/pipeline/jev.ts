@@ -1,5 +1,5 @@
 import { getConfig, type AppConfig } from '../config.js';
-import { decide, zeroUsage, addUsage, type Usage } from '../llm.js';
+import { decide, zeroUsage, addUsage, LlmError, type Usage } from '../llm.js';
 import { clamp, mapPool, truncate } from '../util.js';
 import type { JevAnswer, JevJudgement, JevVerdict } from '../../shared/types.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';
@@ -198,9 +198,22 @@ export function parseAnswers(
 export interface ClassifyOptions {
   /** Called as each batch's answers come, with them and what they cost, so that a job can store them at once. */
   onBatch?: (info: { batch: number; total: number; posts: number; verdicts: Map<string, JevVerdict>; usage: Usage }) => void;
-  onBatchError?: (info: { batch: number; total: number; error: string; cause: unknown; verdicts: Map<string, JevVerdict> }) => void;
+  /** `error` says why in words of the app, never in those of the endpoint. */
+  onBatchError?: (info: { batch: number; total: number; error: string; verdicts: Map<string, JevVerdict> }) => void;
   /** Looked at before each batch; when true no further batch is asked, and its posts get no verdict. */
   stopped?: () => boolean;
+}
+
+/** Why a request failed, in words of the app: what the endpoint sends back may hold the key or posts. */
+function failureWords(err: unknown): string {
+  if (!(err instanceof LlmError)) return 'OpenRouter couldn’t be reached or took too long';
+  const { status } = err;
+  if (status === undefined) return 'no usable answer came from OpenRouter';
+  if (status === 401 || status === 403) return 'OpenRouter refused the key';
+  if (status === 402) return 'the OpenRouter account has no credit';
+  if (status === 429) return 'OpenRouter says there are too many requests';
+  if (status >= 500) return 'OpenRouter or the model had a problem';
+  return `OpenRouter refused the request (status ${status})`;
 }
 
 /**
@@ -243,7 +256,7 @@ export async function classifyWithJev(
         batch.map((post) => [post.key, { relevance: 0, signal: 0, kind: null, keep: false, reason: 'jev_error' }]),
       );
       for (const [key, verdict] of failed) verdicts.set(key, verdict);
-      opts.onBatchError?.({ batch: i + 1, total: batches.length, error: (err as Error).message, cause: err, verdicts: failed });
+      opts.onBatchError?.({ batch: i + 1, total: batches.length, error: failureWords(err), verdicts: failed });
       return;
     }
     for (const [key, verdict] of answered) verdicts.set(key, verdict);

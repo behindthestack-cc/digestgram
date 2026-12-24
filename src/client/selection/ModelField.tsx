@@ -4,13 +4,16 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Card, CardHeader, Field, Select } from '../ui';
 
-export function ModelSelect({ value, models, onChange }: { value: string; models: { id: string; name: string }[] | null; onChange: (model: string) => void }) {
-  const listed = models ?? [];
+/** The endpoint's list; `loading` until it is there, null when it can't be had. */
+type Models = { id: string; name: string }[] | 'loading' | null;
+
+export function ModelSelect({ value, models, onChange }: { value: string; models: Models; onChange: (model: string) => void }) {
+  const listed = models === 'loading' || models === null ? [] : models;
   return (
     <Field
       label="Model"
       hint={
-        models === null || models.length === 0
+        models !== 'loading' && listed.length === 0
           ? 'The list of models couldn’t be loaded, so only this one can be chosen.'
           : 'The model that answers about each post. Another one answers differently, so it asks again.'
       }
@@ -28,7 +31,7 @@ export function ModelSelect({ value, models, onChange }: { value: string; models
 }
 
 export function ModelField({ value, onChange }: { value: string; onChange: (model: string) => void }) {
-  const [models, setModels] = useState<{ id: string; name: string }[] | null>(null);
+  const [models, setModels] = useState<Models>('loading');
   useEffect(() => {
     api.models().then(
       (r) => setModels(r.decisions),
