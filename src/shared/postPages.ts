@@ -30,6 +30,8 @@ export interface PostFilter {
   /** Unix seconds, both inclusive. */
   from?: number;
   to?: number;
+  /** What was typed into the search field. */
+  q?: string;
 }
 
 /** What the posts of the collection are, at each stage. `read` is the sum of the other four. */
@@ -66,18 +68,27 @@ export const GROUP_COUNT_KEY: Record<CompareGroup, Exclude<keyof GroupCounts, 'r
   neither: 'neither',
 };
 
+/** What became of some posts: how many are at each stage or in each group, and for which reasons they were left out. */
+export interface PostOutcomes {
+  /** Only of a selection; else null. */
+  stages: StageCounts | null;
+  /** Only of two selections compared. */
+  groups?: GroupCounts;
+  reasons: { reason: string; count: number }[];
+}
+
 /**
  * How many posts each choice of a filter would give. Every count takes the whole filter except the
  * one for its own dimension, so that the other choices stay visible: `stages` ignores `stage`,
- * `reasons` ignores `reason`, `channels` ignores `channel`.
+ * `groups` ignores `group`, `reasons` ignores `reason`, `channels` ignores `channel`.
  */
-export interface PostCounts {
-  /** Null for a collection, which has no verdicts. */
-  stages: StageCounts | null;
-  /** Only of two selections compared; counted without `group`. */
-  groups?: GroupCounts;
-  reasons: { reason: string; count: number }[];
+export interface PostCounts extends PostOutcomes {
   channels: { tgId: string; title: string; count: number }[];
+  /**
+   * All posts that match the search, the channel and the dates, whatever stage, group and reason are
+   * chosen. Null without a search, and for a collection.
+   */
+  matching: PostOutcomes | null;
 }
 
 export interface PostVerdict {
