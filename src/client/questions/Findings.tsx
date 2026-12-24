@@ -6,7 +6,7 @@ import { Button, InfoTip, Input, Pill, cx, formatDay, formatNumber } from '../ui
 import { MAX_REASON_LENGTH, type Column, type FindingView } from '../../shared/questions';
 import type { UnifiedName } from '../../shared/answers';
 import { commentByWords } from '../../shared/analysisWords';
-import { FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote';
+import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote';
 
 /** Rows at a time: making them is what a filter or a sorting mostly takes. */
 const PAGE = 100;
@@ -69,7 +69,7 @@ export function Findings({
   const cell = cx('block align-top break-words [overflow-wrap:anywhere]', wide('lg:table-cell lg:max-w-56 lg:px-3 lg:py-3'));
   return (
     <div className="space-y-3">
-      {findings.some((f) => isTranslated(f) || isDated(f)) ? <p className="text-[12.5px] text-muted">{FINDINGS_TRANSLATION_NOTE}</p> : null}
+      {findings.some((f) => isTranslated(f) || isDated(f)) ? <p className="text-[12.5px] text-muted">{comments ? COMMENT_FINDINGS_TRANSLATION_NOTE : FINDINGS_TRANSLATION_NOTE}</p> : null}
       <div className="overflow-x-auto rounded-lg border border-rule bg-card">
         <table className={cx('block w-full text-[13px]', wide('lg:table'))}>
           <thead className={cx('hidden', wide('lg:table-header-group'))}>

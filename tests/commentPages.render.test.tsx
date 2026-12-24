@@ -125,6 +125,11 @@ describe('a finding of a comment in the table', () => {
     expect(table([finding(1)])).not.toContain('Post of Harbour News');
   });
 
+  it('says that a verified quote is what the post or the comment says', () => {
+    expect(table([ofComment(1, 11, { translation: 'too high' , quote: 'zu hoch' })])).toContain('a verified quote is what the post or comment says');
+    expect(table([finding(1, { quote: 'zu hoch' })])).toContain('a verified quote is what the post says');
+  });
+
   it('says that a comment was deleted', () => {
     const gone = ofComment(1, 11, { comment: { msgId: 11, by: null }, date: null });
     expect(table([gone])).toContain('A deleted comment under a post of Harbour News');

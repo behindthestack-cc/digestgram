@@ -198,7 +198,7 @@ export function FindingFilters({
               <Group label="Channel">
                 <Chips values={facets.channels} on={filter.channel} onClick={(value) => set({ channel: filter.channel === value ? null : value })} />
               </Group>
-              <Group label="Day of the post (UTC)">
+              <Group label={facets.kinds ? 'Day of the post or comment (UTC)' : 'Day of the post (UTC)'}>
                 <Input type="date" aria-label="From day" className="!w-40 !py-1" value={filter.from ?? ''} onChange={(e) => set({ from: e.target.value || null }, true)} />
                 <span className="text-[12.5px] text-muted">to</span>
                 <Input type="date" aria-label="To day" className="!w-40 !py-1" value={filter.to ?? ''} onChange={(e) => set({ to: e.target.value || null }, true)} />

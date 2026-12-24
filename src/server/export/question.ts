@@ -33,7 +33,7 @@ import {
 } from '../../shared/analysisWords.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { valueText } from '../../shared/snapshotWords.js';
-import { FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote.js';
+import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote.js';
 import { countWords } from '../../shared/words.js';
 import type { AnalysisState, AnalysisView, FindingView, UnverifiedReason } from '../../shared/questions.js';
 import { csv, CSV_RULE } from './csv.js';
@@ -254,7 +254,7 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
       p: `Made from what was stored with the analysis of ${at(a.createdAt)}, not by a model.`,
       quiet: true,
     },
-    { p: [HOW_IT_WORKS, ...(a.comments ? [HOW_COMMENTS_WERE_READ] : []), ...(a.answer?.model ? [HOW_IT_WAS_ANSWERED] : []), FINDINGS_TRANSLATION_NOTE].join(' ') },
+    { p: [HOW_IT_WORKS, ...(a.comments ? [HOW_COMMENTS_WERE_READ] : []), ...(a.answer?.model ? [HOW_IT_WAS_ANSWERED] : []), a.comments ? COMMENT_FINDINGS_TRANSLATION_NOTE : FINDINGS_TRANSLATION_NOTE].join(' ') },
     ...from,
     ...(a.comments ? [{ p: `${commentsSentence(a.comments)}${a.comments.deleted ? ` ${COMMENTS_DELETED}` : ''}` } satisfies Block] : []),
     {

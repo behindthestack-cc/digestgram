@@ -112,7 +112,8 @@ function CommentCounts({ columns, findings, names }: { columns: Column[]; findin
   );
 }
 
-const commentWords = ({ comments, posts }: CommentCount): string => `${countWords(comments, 'comment')} · ${countWords(posts, 'post')}`;
+const commentWords = ({ comments, posts }: CommentCount): string =>
+  comments === 0 ? countWords(0, 'comment') : `${countWords(comments, 'comment')} · ${countWords(posts, 'post')}`;
 
 const dayWords = (day: string): string => formatDay(Date.parse(`${day}T12:00:00Z`) / 1000);
 
