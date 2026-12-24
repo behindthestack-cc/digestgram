@@ -20,6 +20,7 @@ async function selection(posts: SeedChannel['posts'], more: SeedChannel[] = []) 
   const n = ++next;
   return seedSelection(t.fake, [{ username: `harbour${n}`, tgId: `${1000 + n}`, posts }, ...more]);
 }
+const eventsOf = async (runId: string): Promise<string[]> => (await import('../src/server/db.js')).listEvents(runId).map((e) => e.message);
 const postOf = (set: CommentSetView, postId: number): CommentPostView => set.posts.find((p) => p.postId === postId)!;
 
 async function allComments(setId: string, postId: number) {
@@ -51,12 +52,24 @@ describe('a fetch of the newest comments', () => {
     expect(comments.map((c) => c.place)).toEqual(Array.from({ length: size }, (_, i) => size - i));
   });
 
+  it('says how often it asked Telegram, the numbers of comments included', async () => {
+    const { selectionId } = await selection([
+      { msgId: 1, reactionsKnown: false, thread: { size: 250 } },
+      { msgId: 2, reactionsKnown: false, thread: { size: 3 } },
+    ]);
+    const before = t.fake.requests().length;
+    const { run } = await t.fetchComments(selectionId, { perPost: 250 });
+    const sent = t.fake.requests().length - before;
+    // One channel, two numbers, three blocks of the long thread and one of the short.
+    expect(sent).toBe(7);
+    expect(run.stats.comments).toMatchObject({ requests: 7, read: 253 });
+    expect((await eventsOf(run.id)).filter((m) => m.includes('Telegram'))).toEqual(['7 requests to Telegram']);
+  });
+
   it('says in its log what it read, and nothing about a cost it doesn’t have', async () => {
     const { selectionId } = await selection([{ msgId: 1, comments: 1, thread: { size: 1 } }]);
     const { run } = await t.fetchComments(selectionId);
-    const db = await import('../src/server/db.js');
-    const said = db.listEvents(run.id).map((e) => e.message);
-    expect(said).toEqual(['Fetching comments', 'Post 1 of 1: 1 comment read', 'Comments fetched: 1 comment, 1 post done']);
+    expect(await eventsOf(run.id)).toEqual(['Fetching comments', 'Post 1 of 1: 1 comment read', '2 requests to Telegram', 'Comments fetched: 1 comment, 1 post done']);
   });
 
   it('asks nothing for a post with 0 comments or none', async () => {
@@ -265,18 +278,30 @@ describe('a post whose comments are not read', () => {
     ]);
     const channel = `harbour${next}`;
     // Find the channel, one page of the first post, then the error.
-    t.fake.failRequest(t.fake.requests().length + 3, code);
+    const before = t.fake.requests().length;
+    t.fake.failRequest(before + 3, code);
     const { run, set } = await t.fetchComments(selectionId, { perPost: 250 });
     expect(run.status).toBe('failed');
     expect(run.error).toMatch(words);
     // The page of the job says the same as the page of the set.
-    expect(run.stats.comments).toEqual({ posts: 2, done: 0, read: 100, postsWithComments: 1 });
+    const sent = t.fake.requests().length - before;
+    expect(run.stats.comments).toEqual({ posts: 2, done: 0, read: 100, postsWithComments: 1, requests: sent });
+    expect((await eventsOf(run.id)).filter((m) => m === `${sent} requests to Telegram`)).toHaveLength(1);
     expect(set.status).toBe('incomplete');
     expect(postOf(set, postId(`${channel}/1`))).toMatchObject({ read: 100, state: 'partly', why: 'stopped' });
     expect(postOf(set, postId(`${channel}/2`)).state).toBe('not_reached');
     const events = await import('../src/server/db.js').then((db) => db.listEvents(run.id));
     const words_ = [run.error, ...events.map((e) => JSON.stringify(e))].join(' ');
     for (const who of t.fake.hidden()) for (const w of [who.name, who.username, who.id]) if (w) expect(words_).not.toContain(w);
+  });
+
+  it('still names its posts and requests when it ends while asking for numbers', async () => {
+    const { selectionId } = await selection([{ msgId: 1, reactionsKnown: false, thread: { size: 3 } }]);
+    // Find the channel, then the number.
+    t.fake.failRequest(t.fake.requests().length + 2, 'AUTH_KEY_UNREGISTERED');
+    const { run } = await t.fetchComments(selectionId);
+    expect(run.status).toBe('failed');
+    expect(run.stats.comments).toEqual({ posts: 1, done: 0, read: 0, postsWithComments: 0, requests: 2 });
   });
 
   it('goes on after a channel whose name nobody holds any more, or a person holds now', async () => {
@@ -309,10 +334,13 @@ describe('a post whose comments are not read', () => {
 
   it('waits out a short waiting time and reads on', async () => {
     const { selectionId } = await selection([{ msgId: 1, comments: 2, thread: { size: 2 } }]);
-    t.fake.failRequest(t.fake.requests().length + 2, 'FLOOD_WAIT_1');
+    const before = t.fake.requests().length;
+    t.fake.failRequest(before + 2, 'FLOOD_WAIT_1');
     const { run, set } = await t.fetchComments(selectionId);
     expect(run.status).toBe('done');
     expect(set.posts[0].read).toBe(2);
+    // Finding the channel, the block that had to wait, and the same block again.
+    expect([run.stats.comments.requests, t.fake.requests().length - before]).toEqual([3, 3]);
   });
 
   it('keeps what was read when the job is cancelled', async () => {
@@ -328,10 +356,13 @@ describe('a post whose comments are not read', () => {
       if (request.msgId === 1 && runId && ++pages === 2 && request.offsetId) cancel = t.json('POST', `/api/runs/${runId}/cancel`);
       await cancel;
     });
+    const before = t.fake.requests().length;
     const started = await t.json('POST', `/api/selections/${selectionId}/comments`, { perPost: 300 });
     runId = started.body.runId;
     const run = await t.ended(runId);
     expect(run.status).toBe('cancelled');
+    expect(run.stats.comments.requests).toBe(t.fake.requests().length - before);
+    expect(await eventsOf(runId)).toContain(`${run.stats.comments.requests} requests to Telegram`);
     const { body } = await t.json('GET', `/api/comments/${started.body.commentSetId}`);
     expect(body.set.status).toBe('incomplete');
     expect(postOf(body.set, postId(`${channel}/1`))).toMatchObject({ state: 'partly', why: 'stopped' });

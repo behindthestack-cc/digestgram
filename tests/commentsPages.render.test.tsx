@@ -8,6 +8,8 @@ import { readUntil } from '../src/client/comments/api.js';
 import { CommentSets, CommentSetsCard } from '../src/client/comments/CommentSetsCard.js';
 import { SelectionView } from '../src/client/pages/Selection.js';
 import type { PartState, SelectionDetail } from '../src/shared/collections.js';
+import { CommentsRun } from '../src/client/runs/CommentsRun.js';
+import type { RunSummary } from '../src/shared/types.js';
 import { Comments } from '../src/client/comments/CommentList.js';
 import { FetchTakes } from '../src/client/comments/FetchEstimate.js';
 import { estimateWords } from '../src/client/comments/words.js';
@@ -36,6 +38,16 @@ const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
 });
 
 const page = (over: Partial<CommentSetView> = {}) => text(renderToStaticMarkup(<CommentSetPage set={set(over)} />));
+
+describe('the page of a fetch', () => {
+  it('says once how often it asked Telegram, beside what was read', () => {
+    const run = { id: 'run_1', status: 'cancelled', phase: 'cancelled', createdAt: '2026-01-02T10:00:00Z', commentSetId: 'cms_1', error: null, deleted: [],
+      stats: { comments: { posts: 2, done: 1, read: 100, postsWithComments: 1, requests: 7 }, cost: { totalUsd: 0 } } } as unknown as RunSummary;
+    const shown = text(renderToStaticMarkup(<CommentsRun run={run} events={[]} cancelling={false} onCancel={() => {}} />));
+    expect(shown).toContain('Comments read 100 Requests to Telegram 7');
+    expect(shown.match(/Requests to Telegram/g)).toHaveLength(1);
+  });
+});
 
 describe('the page of a selection', () => {
   const selection = (status: PartState): SelectionDetail => ({ id: 'sel_1', status, stages: { read: 3, droppedByPrefilter: 0, withoutAnswer: 1, droppedByJev: 0, kept: 2 } }) as SelectionDetail;

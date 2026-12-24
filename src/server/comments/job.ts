@@ -8,12 +8,13 @@ import { getConfig } from '../config.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { status } from '../telegram.js';
+import { countingRequests } from '../telegramCount.js';
 import { appVersion } from '../version.js';
 import { STANCE_SURE_FROM } from '../../shared/commentNumbers.js';
 import { YES_FROM } from '../../shared/commentQuestions.js';
 import { countWords } from '../../shared/words.js';
 import type { CommentChoice, CommentSettings } from '../../shared/comments.js';
-import type { Id } from '../../shared/types.js';
+import type { Id, RunStats } from '../../shared/types.js';
 import { planned } from './choose.js';
 import { judgeInto, judgingBlocker } from './judge.js';
 import { mtprotoComments } from './mtproto.js';
@@ -57,7 +58,7 @@ export async function startCommentFetch(selectionId: Id, choice: CommentChoice):
   stats.appVersion = appVersion();
   stats.comments = { posts: posts.length, done: 0, read: 0, postsWithComments: 0 };
   const { runId, setId } = sets.createCommentsRun({ selectionId, stats, settings, posts, questions: choice.questions });
-  runJob(runId, (ledger) => fetchInto(ledger, setId, record.collectionId, kept, settings));
+  runJob(runId, (ledger) => fetchInto(ledger, setId, record.collectionId, kept, settings, posts.length));
   return { ok: true, runId, commentSetId: setId };
 }
 
@@ -68,11 +69,19 @@ type FoundChannel = ChannelHandle | 'private' | 'channel_gone' | 'error';
  * The fetch itself. Nothing that comes from Telegram's library goes into an event, an error or the
  * console: its words can name an account.
  */
-async function fetchInto(ledger: RunLedger, setId: Id, collectionId: Id, kept: sets.PostToRead[], settings: CommentSettings): Promise<void> {
+async function fetchInto(ledger: RunLedger, setId: Id, collectionId: Id, kept: sets.PostToRead[], settings: CommentSettings, posts: number): Promise<void> {
+  const progress = { posts, done: 0, read: 0, postsWithComments: 0, requests: 0 };
+  /** Said once, however the fetch ended, and before the run says that it did. */
+  const sayRequests = () => {
+    ledger.commentsFetched({ ...progress });
+    ledger.event('log', 'info', `${countWords(progress.requests, 'request')} to Telegram`);
+  };
   try {
     ledger.phase('comments');
-    await readPosts(ledger, setId, collectionId, kept, settings);
+    await countingRequests(progress, () => readPosts(ledger, setId, collectionId, kept, settings, progress));
+    sayRequests();
   } catch (err) {
+    sayRequests();
     if (err instanceof Cancelled) return ledger.cancelled();
     const why = err instanceof CommentsError ? FATAL[err.kind] : undefined;
     if (!why) console.error(`[comments] the fetch stopped on ${err instanceof Error ? err.constructor.name : typeof err}`);
@@ -85,7 +94,11 @@ async function fetchInto(ledger: RunLedger, setId: Id, collectionId: Id, kept: s
   await judgeInto(ledger, setId);
 }
 
-async function readPosts(ledger: RunLedger, setId: Id, collectionId: Id, kept: sets.PostToRead[], settings: CommentSettings): Promise<void> {
+async function readPosts(
+  ledger: RunLedger, setId: Id, collectionId: Id, kept: sets.PostToRead[], settings: CommentSettings,
+  /** Kept up to date as the posts are read, for the caller to say at the end. */
+  progress: NonNullable<RunStats['comments']>,
+): Promise<void> {
   const port = mtprotoComments(sets.hashOfCollection(collectionId));
   const channels = new Map<string, FoundChannel>();
   const byId = new Map(kept.map((p) => [p.postId, p]));
@@ -96,7 +109,7 @@ async function readPosts(ledger: RunLedger, setId: Id, collectionId: Id, kept: s
 
   const set = sets.commentSetView(setId)!;
   const toRead = set.posts.filter((p) => p.state === 'not_reached');
-  const progress = { posts: set.posts.length, done: set.posts.length - toRead.length, read: 0, postsWithComments: 0 };
+  Object.assign(progress, { posts: set.posts.length, done: set.posts.length - toRead.length });
   const withComments = new Set<number>();
   let remaining = settings.total;
   const report = () => {
