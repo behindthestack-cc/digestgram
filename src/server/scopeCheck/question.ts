@@ -2,6 +2,7 @@
 // The requests of a walk or a selection (pipeline/jev.ts) don't change.
 
 import { clamp, truncate } from '../util.js';
+import type { ReaderQuestion } from '../pipeline/secondReader.js';
 import { sentText, type JevInput, type JevSettings } from '../pipeline/jev.js';
 import { UNCLEAR, type Column } from '../../shared/questions.js';
 import { MAX_POST_QUESTION } from '../../shared/scopeCheck.js';
@@ -65,3 +66,11 @@ export function parseCheckAnswers(answers: Record<string, any>, keys: Map<string
     }),
   );
 }
+
+/** The same question and words for the stronger model, which reads the posts in full (#147). */
+export const readerQuestion = (postQuestion: string): ReaderQuestion => ({
+  criteria: { post_question: postQuestion },
+  question: 'Answer `post_question` for the post.',
+  yes: CRITERIA.true,
+  no: CRITERIA.false,
+});

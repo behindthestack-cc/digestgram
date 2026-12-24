@@ -84,6 +84,14 @@ jev:
   askKind: true
   requestTimeoutMs: 60000
 
+# The scope check, which measures whether a selection holds the posts a question is about.
+# Its stronger model reads in full the posts Jev is unsure about; a check costs at most 0.03 USD.
+scopeCheck:
+  secondReader: true
+  readerModel: deepseek/deepseek-v4.1-flash-1214
+  readerEffort: low
+  postsPerRequest: 10
+
 # The thresholds of a selection: which of the posts reach the digest. Lower ones keep more posts,
 # the relevant ones with more that aren't, without walking into more channels. Which value counts,
 # for each of the two:

@@ -39,6 +39,10 @@ const NEW_TABLES = `
     result_json TEXT,
     -- The search words of the check and what they found (#146); NULL before there are any.
     search_json TEXT,
+    -- The stronger model of the check (#147), '' when none reads, and what it was to read
+    -- (scopeCheck/reading.ts); NULL until the reading starts.
+    reader_model TEXT NOT NULL DEFAULT '',
+    reading_json TEXT,
     created_at TEXT NOT NULL
   );
   CREATE INDEX scope_checks_selection_idx ON scope_checks(selection_id, created_at);
@@ -54,6 +58,8 @@ const NEW_TABLES = `
     stratum TEXT NOT NULL CHECK (stratum IN ('selected', 'left_out', 'not_sampled')),
     place INTEGER,
     probability REAL,
+    -- What the stronger model says of the post (#147): 1 matching, 0 not; NULL when it didn't read it.
+    reader INTEGER CHECK (reader IN (0, 1)),
     failure TEXT,
     PRIMARY KEY (check_id, post_id)
   ) WITHOUT ROWID;

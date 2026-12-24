@@ -9,13 +9,13 @@
 // share. The draws have a fixed seed: the same check always gives the same numbers.
 
 import { MATCHES_FROM, type ScopeLimits, type ScopeResult } from '../../shared/scopeCheck.js';
-import { groupEstimate, shareRange, type GroupEstimate, type Range } from './estimate.js';
+import { groupEstimate, shareRange, withKnown, type GroupEstimate, type KnownPosts, type Range } from './estimate.js';
 
 /** Where the bands of Jev's probability begin. */
 export const BANDS = [0, 0.05, 0.15, 0.3, 0.5, 0.65, 0.8] as const;
 export const bandOf = (probability: number): number => BANDS.findLastIndex((from) => probability >= from);
 /** Posts from 0.15 to 0.80 are unclear: all of them are read when the budget allows. */
-const isUnclear = (h: number): boolean => BANDS[h]! >= 0.15 && BANDS[h]! < 0.8;
+export const isUnclear = (h: number): boolean => BANDS[h]! >= 0.15 && BANDS[h]! < 0.8;
 /** The share is as far off as each group is in itself, and the selected posts are the fewer: they weigh more. */
 const SELECTED_WEIGHT = 2;
 /** At least so many of each unclear band are read, as long as the budget holds. */
@@ -80,7 +80,8 @@ export interface StageGroup {
 export interface StageEstimate {
   state: 'measured' | 'not_measured';
   selected: GroupEstimate;
-  leftOut: GroupEstimate;
+  /** With `known` when the posts known to match were given (#146), and `missed` when they are more than the sample allowed for. */
+  leftOut: GroupEstimate & { missed?: boolean };
   share: Range | null;
   results: ScopeResult[];
 }
@@ -128,7 +129,7 @@ export function planReading(selected: StageGroup, leftOut: StageGroup, budget: n
   return plan;
 }
 
-function randoms(seed: number) {
+export function randoms(seed: number) {
   let s = seed;
   const uniform = (): number => {
     s = (s + 0x6d2b79f5) | 0;
@@ -244,18 +245,28 @@ function pointOf(group: StageGroup): number | null {
 const sorted = (values: number[]) => Float64Array.from(values).sort();
 const at = (values: Float64Array, p: number): number => values[Math.min(values.length - 1, Math.max(0, Math.round(p * (values.length - 1))))]!;
 
-export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits: ScopeLimits, draws = DRAWS): StageEstimate {
+export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits: ScopeLimits, draws = DRAWS, known?: KnownPosts): StageEstimate {
   const groups = [selected, leftOut];
   const measured = groups.every((g) => g.posts === 0 || g.bands.reduce((n, b) => n + b.answered, 0) * 2 >= g.asked);
   const nothingRead = groups.every((g) => g.bands.every((b) => b.read === 0));
   const { ranges, share, total } = nothingRead ? fromJev(selected, leftOut) : simulated(selected, leftOut, draws);
-  const [a, b] = groups.map((g, i): GroupEstimate => ({ point: pointOf(g), ...ranges[i]! }));
+  const [a, sampled] = groups.map((g, i): GroupEstimate => ({ point: pointOf(g), ...ranges[i]! }));
+  let b: StageEstimate['leftOut'] = sampled!;
+  let shown = share;
+  if (known) {
+    // What is known to match raises the lower end of the left-out posts (#146). The share only moves
+    // where the sample was shown to be wrong, or where Jev alone speaks: else a “yes” of the reader
+    // that the range allows to be wrong would be taken for certain again.
+    b = { ...b, ...withKnown(leftOut.posts, b, known) };
+    if (nothingRead) shown = shareRange(a!, b);
+    else if (b.missed && shown) shown = { low: Math.min(shown.low, a!.low / (a!.low + b.high || 1)), high: shown.high };
+  }
   return {
     state: measured ? 'measured' : 'not_measured',
     selected: a!,
-    leftOut: b!,
-    share: measured ? share : null,
-    results: measured ? resultsOf(share, total, limits) : [],
+    leftOut: b,
+    share: measured ? shown : null,
+    results: measured ? resultsOf(shown, { low: total.low, high: b.missed ? Math.max(total.high, a!.high + b.high) : total.high }, limits) : [],
   };
 }
 

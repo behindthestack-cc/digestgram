@@ -14,6 +14,8 @@ export interface MatchingPost {
   url: string | null;
   probability: number;
   text: string;
+  /** The stronger model confirmed it (#147): those stand first. */
+  confirmed?: boolean;
 }
 
 /** How much of a post is shown before the word and in all: a few lines. */
@@ -58,11 +60,11 @@ function cut(text: string, words: string[]): Pick<ScopeExample, 'parts' | 'cutBe
 
 export function examplesOf(posts: MatchingPost[], words: string[], most: number): ScopeExample[] {
   // By probability in tenths, so that posts that are about as good take turns between their channels.
-  const open = [...posts].sort((a, b) => b.probability - a.probability || a.postId - b.postId);
+  const open = [...posts].sort((a, b) => Number(b.confirmed ?? false) - Number(a.confirmed ?? false) || b.probability - a.probability || a.postId - b.postId);
   const taken = new Map<string, number>();
   const hashes: [number, number][] = [];
   const out: ScopeExample[] = [];
-  const tenth = (p: MatchingPost) => Math.floor(p.probability * 10);
+  const tenth = (p: MatchingPost) => Math.floor(p.probability * 10) + (p.confirmed ? 100 : 0);
   while (out.length < most && open.length > 0) {
     let best = 0;
     for (let i = 1; i < open.length && tenth(open[i]!) === tenth(open[0]!); i++) {
@@ -73,7 +75,7 @@ export function examplesOf(posts: MatchingPost[], words: string[], most: number)
     if (hashes.some((h) => hamming(h, hash) <= NEARLY)) continue;
     hashes.push(hash);
     taken.set(post!.channel, (taken.get(post!.channel) ?? 0) + 1);
-    const { text, ...rest } = post!;
+    const { text, confirmed: _, ...rest } = post!;
     out.push({ ...rest, ...cut(text, words) });
   }
   return out;

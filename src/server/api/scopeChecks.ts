@@ -7,25 +7,32 @@ import { jevPrice, priceOf } from '../selections/estimate.js';
 import { defaultReader } from '../questions/snapshotFor.js';
 import { costOfLarger, estimateScopeCheck, findCheck, startScopeCheck, type Refusal } from '../scopeCheck/job.js';
 import { countsOf, scopeView } from '../scopeCheck/view.js';
-import { largerSample } from '../scopeCheck/estimate.js';
+import { largerSample } from '../scopeCheck/larger.js';
+import { readerSettings, readingPosts } from '../scopeCheck/reading.js';
 import { parseCheck } from '../scopeCheck/request.js';
 import { isMatch, MATCHES_FROM, SCOPE_PAGE_SIZE, type ScopeCheckView, type ScopeGroup } from '../../shared/scopeCheck.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
 const price = () => jevPrice(getConfig().jev.model);
-/** Both prices a start needs: Jev's, and that of the model that suggests the search words. */
-const prices = () => Promise.all([price(), priceOf(defaultReader(), 'chat')]);
+/** The prices a start needs: Jev's, that of the model that suggests the search words and that of the stronger model. */
+const readerPrice = async () => {
+  const reader = readerSettings();
+  return reader ? priceOf(reader.model, 'chat') : null;
+};
+const prices = () => Promise.all([price(), priceOf(defaultReader(), 'chat'), readerPrice()]);
 const refused = (reply: FastifyReply, r: Refusal) => fail(reply, r.error, r.status);
 
 /** With the larger sample that would probably decide it, when it is done and undecided. */
 async function withLarger(view: Omit<ScopeCheckView, 'larger'>): Promise<ScopeCheckView> {
   if (view.status !== 'done' || view.measurement.results.length === 1) return { ...view, larger: null };
   const check = checkRecord(view.id)!;
-  const offer = largerSample(countsOf(check), check.limits);
+  const all = await prices();
+  const counts = countsOf(check);
+  const offer = largerSample(counts, check.limits, readingPosts(check, all[2]));
   // Nothing larger is there when every post was asked already.
   if (!offer || (offer.selected <= check.selectedSize && offer.leftOut <= check.leftOutSize)) return { ...view, larger: null };
-  return { ...view, larger: { ...offer, costUsd: costOfLarger(check, offer, ...(await prices())) } };
+  return { ...view, larger: { ...offer, costUsd: costOfLarger(check, offer, ...all) } };
 }
 
 export function registerScopeChecks(app: FastifyInstance): void {
@@ -65,12 +72,12 @@ export function registerScopeChecks(app: FastifyInstance): void {
     if (!checkRecord(id)) return fail(reply, 'This check isn’t kept any more.', 404);
     const q = req.query as { group?: string; match?: string; page?: string };
     const group = (['selected', 'left_out'] as ScopeGroup[]).find((g) => g === q.group);
-    const match = (['yes', 'no', 'none'] as const).find((m) => m === q.match);
+    const match = (['yes', 'no', 'none', 'differ'] as const).find((m) => m === q.match);
     const page = Math.max(1, Math.floor(Number(q.page ?? 1)) || 1);
     const found = askedPosts(id, { group, match }, MATCHES_FROM, SCOPE_PAGE_SIZE, (page - 1) * SCOPE_PAGE_SIZE);
     return reply.send({
       total: found.total,
-      posts: found.posts.map(({ stratum, failure: _, ...p }) => ({ ...p, group: stratum, matches: p.probability === null ? null : isMatch(p.probability) })),
+      posts: found.posts.map(({ stratum, failure: _, ...p }) => ({ ...p, group: stratum, matches: p.reader ?? (p.probability === null ? null : isMatch(p.probability)) })),
     });
   });
 }

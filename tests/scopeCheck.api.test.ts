@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { fakeReader, READER, type FakeReader } from './helpers/fakeReader.js';
 import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePostPage } from '../src/shared/scopeCheck.js';
 
 /**
@@ -26,6 +27,7 @@ let secrets: typeof import('../src/server/secrets.js');
 
 type Ask = { model: string; state: { post_question?: string; posts: { id: string; text: string }[] }; questions: Record<string, { type: string; criteria: unknown }> };
 let asks: Ask[] = [];
+let reader: FakeReader;
 /** A request whose posts hold this is refused by the endpoint. */
 let breaks: ((ask: Ask) => boolean) | null = null;
 let holds: Promise<void> | null = null;
@@ -63,9 +65,10 @@ beforeAll(async () => {
   secrets = await import('../src/server/secrets.js');
   secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockResolvedValue({
-    chat: ['test/reader', 'test/reconciler'].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.1, completionPrice: 0.4, description: '' })),
+    chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.1, completionPrice: 0.4, description: '' })),
     decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: 0.02, completionPrice: 0, description: '' }],
   });
+  reader = fakeReader(llm);
   const walking = vi.mocked(llm.decide).getMockImplementation()!;
   vi.mocked(llm.decide).mockImplementation(async (opts: any) => {
     if (!Object.keys(opts.questions).some((k) => k.startsWith('help_'))) return walking(opts);
@@ -80,6 +83,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  reader.reset();
   asks = [];
   breaks = null;
   holds = null;
@@ -128,7 +132,7 @@ describe('a scope check', () => {
   let selectionId: string;
   let projectId: string;
   beforeAll(async () => {
-    ({ selectionId, projectId } = await walked({ kept: 30, matching: 26, dropped: 40, missed: 2 }));
+    ({ selectionId, projectId } = await walked({ kept: 40, matching: 36, dropped: 40, missed: 2 }));
   });
 
   it('asks one yes-or-no question about every post of small groups and says that the question fits', async () => {
@@ -143,17 +147,19 @@ describe('a scope check', () => {
       costUsd: run.stats.cost.totalUsd,
       postQuestion: 'Would this post help to answer the question “Who speaks about the wall?”? The answer should also note: Who speaks.',
       ownQuestion: false,
-      asked: 70,
-      answered: 70,
+      asked: 80,
+      answered: 80,
       smaller: false,
       notSampled: { total: 0, nearDuplicates: 0, noText: 0, other: 0 },
       measurement: {
         state: 'measured',
         results: ['fits'],
-        selected: { posts: 30, asked: 30, answered: 30, matching: 26, point: 26, low: 26, high: 26 },
-        leftOut: { posts: 40, asked: 40, answered: 40, matching: 2, point: 2, low: 2, high: 2 },
-        share: { low: 26 / 28, high: 26 / 28, point: 26 / 28 },
+        // Every post was asked, and the reader read some of each band: the point is what matches.
+        selected: { posts: 40, asked: 40, answered: 40, matching: 36, point: 36 },
+        leftOut: { posts: 40, asked: 40, answered: 40, matching: 2, point: 2 },
+        share: { point: 36 / 38 },
       },
+      reading: { model: READER, note: null },
       larger: null,
     });
     for (const ask of asks) {
@@ -162,6 +168,12 @@ describe('a scope check', () => {
       expect(Object.keys(ask.questions)).toHaveLength(ask.state.posts.length);
       expect(Object.values(ask.questions)[0]!.type).toBe('noul');
     }
+    // The reader's range is around the point: it can be wrong itself.
+    const { selected, share } = check.measurement;
+    expect(selected.low).toBeLessThan(36);
+    expect(selected.high).toBeGreaterThanOrEqual(36);
+    expect(share!.low).toBeGreaterThanOrEqual(0.8);
+    expect(reader.asks.length).toBeGreaterThan(0);
     // It changes nothing and is no analysis.
     expect((await call<{ analyses: unknown[] }>('GET', `/api/selections/${selectionId}/analyses`)).body.analyses).toEqual([]);
   });
@@ -192,12 +204,12 @@ describe('a scope check', () => {
     const found = (await call<{ check: ScopeCheckView }>('POST', `/api/selections/${selectionId}/scope-checks/find`, QUESTION)).body.check;
     const page = async (query: string) => (await call<ScopePostPage>('GET', `/api/scope-checks/${found.id}/posts${query}`)).body;
     const all = await page('');
-    expect(all.total).toBe(70);
+    expect(all.total).toBe(80);
     expect(all.posts).toHaveLength(50);
     expect(all.posts[0]).toMatchObject({ probability: 0.9, matches: true, channel: 'Alpha', url: expect.stringContaining('t.me'), date: expect.any(Number), text: expect.stringContaining('[match]') });
     expect((await page('?group=left_out&match=yes')).total).toBe(2);
     expect((await page('?group=selected&match=no')).total).toBe(4);
-    expect((await page('?page=2')).posts).toHaveLength(20);
+    expect((await page('?page=2')).posts).toHaveLength(30);
   });
 
   it('keeps its run in the lists, with what it cost, and the selection is not one it made', async () => {
@@ -211,7 +223,7 @@ describe('a scope check', () => {
 
 describe('the four results and the one that isn’t sure', () => {
   it.each([
-    ['may miss some', { kept: 30, matching: 20, dropped: 30, missed: 10 }, ['may_miss']],
+    ['may miss some', { kept: 60, matching: 40, dropped: 60, missed: 20 }, ['may_miss']],
     ['made for something else', { kept: 30, matching: 5, dropped: 40, missed: 30 }, ['other']],
     ['too little in the collection', { kept: 30, matching: 3, dropped: 30, missed: 4 }, ['too_little']],
   ] as const)('says %s when every post was asked', async (_, mix, results) => {
@@ -220,16 +232,19 @@ describe('the four results and the one that isn’t sure', () => {
   });
 
   it('does not know when the range crosses a border, offers a larger sample and takes over the answers', async () => {
-    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 200, missed: 8 });
-    const small = await checked(selectionId, { selected: 40, leftOut: 30, seed: 7 });
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 200, missed: 20 });
+    const small = await checked(selectionId, { selected: 40, leftOut: 100, seed: 7 });
     expect(small.check.measurement.results.length).toBeGreaterThan(1);
     expect(small.check.larger).toMatchObject({ leftOut: expect.any(Number), costUsd: expect.any(Number) });
-    expect(small.check.larger!.leftOut).toBeGreaterThan(30);
+    expect(small.check.larger!.leftOut).toBeGreaterThan(100);
     asks = [];
     const larger = await checked(selectionId, { selected: 40, leftOut: 200 });
     expect(larger.check.seed).toBe(7);
-    expect(asks.flatMap((a) => a.state.posts)).toHaveLength(170);
-    expect(larger.run.stats.estimate).toMatchObject({ posts: 170, reused: 70 });
+    // Only the posts that the smaller one didn't have.
+    const further = larger.check.asked - small.check.asked;
+    expect(further).toBeGreaterThan(60);
+    expect(asks.flatMap((a) => a.state.posts)).toHaveLength(further);
+    expect(larger.run.stats.estimate).toMatchObject({ posts: further, reused: small.check.asked });
     expect(larger.check.measurement.results).toEqual(['may_miss']);
     // The finished smaller one didn't change.
     expect((await view(small.checkId)).measurement).toEqual(small.check.measurement);
@@ -409,7 +424,7 @@ describe('starting', () => {
   });
 
   it('works for a selection that left nothing out, and names what is not sampled', async () => {
-    const { selectionId } = await walked({ kept: 30, matching: 26, dropped: 0, missed: 0 });
+    const { selectionId } = await walked({ kept: 40, matching: 36, dropped: 0, missed: 0 });
     const { check } = await checked(selectionId);
     expect(check.measurement).toMatchObject({ results: ['fits'], leftOut: { posts: 0, asked: 0 } });
   });

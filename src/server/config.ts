@@ -105,6 +105,16 @@ const schema = z.object({
       requestTimeoutMs: num(60000),
     })
     .prefault({}),
+  /** The scope check; its second reader is the stronger model that reads the posts Jev is unsure about (#147). */
+  scopeCheck: z
+    .object({
+      secondReader: z.coerce.boolean().default(true),
+      /** Measured choice: docs/research/unclear-posts.md. */
+      readerModel: z.string().default('deepseek/deepseek-v4.1-flash-1214'),
+      readerEffort: z.enum(['none', 'minimal', 'low', 'medium', 'high']).nullable().default('low'),
+      postsPerRequest: z.coerce.number().int('scopeCheck.postsPerRequest is a whole number').min(1, 'scopeCheck.postsPerRequest is at least 1').default(10),
+    })
+    .prefault({}),
   /**
    * The thresholds of a selection, which decide what reaches a digest. What a left-out one takes is
    * said by `selectionThreshold`.

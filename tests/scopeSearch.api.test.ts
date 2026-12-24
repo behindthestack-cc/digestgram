@@ -1,3 +1,4 @@
+import { fakeReader, READER } from './helpers/fakeReader.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
@@ -63,14 +64,17 @@ function world(list: Post[]): World {
   return { channels: { alpha: channel(`${seed}`, 'alpha', 'Alpha') }, similar: { alpha: [] }, posts: { alpha: posts } };
 }
 
+let resetReader: () => void;
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
   app = (await import('../src/server/api.js')).buildApp();
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockImplementation(async () => ({
-    chat: ['test/reader', 'test/reconciler'].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: chatPrice, completionPrice: chatPrice * 4, description: '' })),
+    chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: chatPrice, completionPrice: chatPrice * 4, description: '' })),
     decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: jevPrice, completionPrice: 0, description: '' }],
   }));
+  const reader = fakeReader(llm);
+  resetReader = () => reader.reset();
   const walking = vi.mocked(llm.decide).getMockImplementation()!;
   vi.mocked(llm.decide).mockImplementation(async (opts: any) => {
     if (!Object.keys(opts.questions).some((k) => k.startsWith('help_'))) return walking(opts);
@@ -94,6 +98,7 @@ beforeAll(async () => {
 const suggesting = (...words: string[]) => (suggest = () => JSON.stringify({ words }));
 
 beforeEach(() => {
+  resetReader();
   asks = [];
   suggestions = [];
   suggesting('kestrel');
@@ -195,7 +200,7 @@ describe('the search of a scope check', () => {
     expect(sent().filter((t) => t.includes('Kestrel'))).toHaveLength(6);
     // The sample holds every left-out post here (the walk takes a few for near-duplicates).
     expect(check.asked).toBe(check.measurement.selected.posts + check.measurement.leftOut.posts);
-    expect(check.measurement.leftOut).toMatchObject({ matching: 6, known: 6, low: 6, high: 6 });
+    expect(check.measurement.leftOut).toMatchObject({ matching: 6, known: 6, low: 6, point: 6 });
     expect(check.search!.found).toBe(6);
     const page = (await call<ScopePostPage>('GET', `/api/scope-checks/${check.id}/posts?group=left_out&match=yes`)).body;
     expect(page.total).toBe(6);

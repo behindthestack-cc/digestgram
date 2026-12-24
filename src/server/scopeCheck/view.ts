@@ -1,44 +1,70 @@
 // What the pages and the API show of a check: from its stored answers while it runs, from the stored
 // result once it is done.
 
-import { checkPosts, checkRecord, REFUSED, type CheckRecord } from '../db/scopeChecks.js';
+import { checkPosts, checkRecord, REFUSED, type CheckRecord, type PostRow } from '../db/scopeChecks.js';
 import * as db from '../db.js';
-import { isMatch, type ScopeCheckView, type ScopeMeasurement } from '../../shared/scopeCheck.js';
+import type { ScopeCheckView, ScopeMeasurement, ScopeReading } from '../../shared/scopeCheck.js';
 import type { Id } from '../../shared/types.js';
-import { measure, type CheckCounts, type KnownPosts } from './estimate.js';
-import { examplesFor, knownPosts, searchView, storedSearch } from './search.js';
+import type { KnownPosts } from './estimate.js';
+import { examplesFor, knownPosts, matching, searchView, storedSearch } from './search.js';
+import { stageGroup, type StoredReading } from './reading.js';
+import { bandOf, estimateStages, type StageGroup } from './secondStage.js';
 
-/** The groups of a check as they are answered so far. */
-export function countsOf(check: CheckRecord): CheckCounts {
+/** The groups of a check as they are answered and read so far. */
+export function countsOf(check: CheckRecord): { selected: StageGroup; leftOut: StageGroup; known: KnownPosts } {
   const rows = checkPosts(check.id);
-  const of = (group: 'selected' | 'left_out', posts: number, asked: number) => {
-    const sample = rows.filter((r) => r.stratum === group && r.place !== null);
-    const answered = sample.filter((r) => r.probability !== null);
-    return { posts, asked, answered: answered.length, matching: answered.filter((r) => isMatch(r.probability!)).length, refused: sample.filter((r) => r.failure === REFUSED).length };
-  };
-  const known: KnownPosts = knownPosts(rows, storedSearch(check)?.found ?? []);
   return {
-    selected: of('selected', check.groups.selected, check.selectedSize),
-    leftOut: { ...of('left_out', check.groups.leftOut, check.leftOutSize), known },
+    selected: stageGroup(rows, 'selected', check.groups.selected, check.selectedSize),
+    leftOut: stageGroup(rows, 'left_out', check.groups.leftOut, check.leftOutSize),
+    known: knownPosts(rows, storedSearch(check)?.found ?? []),
   };
 }
 
-export function measurementOf(check: CheckRecord, counts?: CheckCounts): ScopeMeasurement {
+/** The sample of a group in numbers: a post matches as the reader says where it read it, else as Jev. */
+function sampleOf(rows: PostRow[], group: 'selected' | 'left_out') {
+  const sample = rows.filter((r) => r.stratum === group && r.place !== null);
+  const answered = sample.filter((r) => r.probability !== null);
+  return { answered: answered.length, matching: answered.filter(matching).length, refused: sample.filter((r) => r.failure === REFUSED).length };
+}
+
+export function measurementOf(check: CheckRecord, draws?: number): ScopeMeasurement {
   if (check.result) return JSON.parse(check.result) as ScopeMeasurement;
-  const c = counts ?? countsOf(check);
-  const m = measure(c, check.limits);
+  const c = countsOf(check);
+  const rows = checkPosts(check.id);
+  const m = estimateStages(c.selected, c.leftOut, check.limits, draws, c.known);
   const a = m.selected.point;
   const b = m.leftOut.point;
   const point = a !== null && b !== null && a + b > 0 ? a / (a + b) : null;
-  const { known, ...leftOut } = c.leftOut;
+  const read = [...c.selected.bands, ...c.leftOut.bands].reduce((n, band) => n + band.read, 0);
   return {
     state: m.state,
-    selected: { ...c.selected, ...m.selected },
-    leftOut: { ...leftOut, ...m.leftOut, known: known?.matching ?? 0 },
+    read,
+    selected: { posts: c.selected.posts, asked: c.selected.asked, ...sampleOf(rows, 'selected'), ...m.selected },
+    leftOut: { posts: c.leftOut.posts, asked: c.leftOut.asked, ...sampleOf(rows, 'left_out'), ...m.leftOut, known: c.known.matching },
     share: m.share && { ...m.share, point },
     results: m.results,
   };
 }
+
+/** What the stronger model did, from what was stored and the answers on the posts. */
+function readingOf(check: CheckRecord, rows: PostRow[]): ScopeReading | null {
+  if (!check.reading) return null;
+  const { planned, limited, costKnown, note } = JSON.parse(check.reading) as StoredReading;
+  const under = rows.filter((r) => r.place !== null && r.probability !== null && bandOf(r.probability) === 0);
+  return {
+    model: check.readerModel,
+    read: rows.filter((r) => r.reader !== null).length,
+    planned,
+    note,
+    limited,
+    costKnown,
+    underPosts: under.length,
+    underRead: under.filter((r) => r.reader !== null).length,
+  };
+}
+
+/** While a check runs its numbers aren't shown, so they are worked out roughly and quickly. */
+const ROUGH_DRAWS = 200;
 
 export function scopeView(id: Id): Omit<ScopeCheckView, 'larger'> | null {
   const check = checkRecord(id);
@@ -65,7 +91,8 @@ export function scopeView(id: Id): Omit<ScopeCheckView, 'larger'> | null {
     smaller: check.smaller,
     asked: rows.length,
     answered: rows.filter((r) => r.probability !== null).length,
-    measurement: measurementOf(check),
+    measurement: measurementOf(check, check.status === 'running' ? ROUGH_DRAWS : undefined),
+    reading: readingOf(check, rows),
     search: searchView(check, rows),
     examples: check.status === 'done' ? examplesFor(check) : [],
   };
