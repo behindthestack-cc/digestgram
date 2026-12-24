@@ -56,7 +56,7 @@ export function SelectionRow({
           {selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}
         </span>
       </a>
-      {offerNew && withoutAnswer > 0 && selection.status !== 'being_made' ? (
+      {withoutAnswer > 0 && selection.status !== 'being_made' ? (
         <span className="mr-3 mt-1 inline-block text-[12.5px]">
           <AskAgain selectionId={selection.id} />
         </span>

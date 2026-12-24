@@ -3,7 +3,7 @@
 import React from 'react';
 import { Callout, Card, CardHeader, Spinner, formatNumber } from '../ui';
 import type { AskEstimate } from '../../shared/newSelection';
-import { timeWords, usdWords } from './words';
+import { countWords, timeWords, usdWords } from './words';
 
 export function EstimateCard({ ask, stale }: { ask: AskEstimate; stale: boolean }) {
   return (
@@ -15,8 +15,8 @@ export function EstimateCard({ ask, stale }: { ask: AskEstimate; stale: boolean 
         ) : (
           <>
             <p className="text-[15px] text-ink">
-              Jev is asked about <span className="font-semibold tabular-nums">{formatNumber(ask.posts)}</span> posts in{' '}
-              {formatNumber(ask.requests)} requests, which takes {timeWords(ask.seconds)}.
+              Jev is asked about <span className="font-semibold tabular-nums">{countWords(ask.posts, 'post')}</span> in{' '}
+              {countWords(ask.requests, 'request')}, which takes {timeWords(ask.seconds)}.
             </p>
             <p className="text-ink">
               Expected cost: <span className="font-semibold">{usdWords(ask.costUsd)}</span>. The real cost is shown afterwards.

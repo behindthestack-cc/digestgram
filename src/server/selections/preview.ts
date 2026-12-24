@@ -2,9 +2,10 @@
 
 import * as db from '../db.js';
 import type { Movable, PreviewPost, SelectionPreview } from '../../shared/newSelection.js';
-import { differenceOfSettings, madeName, type SelectionSettings } from '../../shared/selectionSettings.js';
+import { differenceOfSettings, type SelectionSettings } from '../../shared/selectionSettings.js';
 import { estimateAsk, type Price } from './estimate.js';
 import { survivedBefore, type JudgedPost } from './judge.js';
+import { nameFor } from './job.js';
 import { planSelection } from './plan.js';
 import type { Source } from './source.js';
 
@@ -64,7 +65,7 @@ export function previewSelection(
     differences: differenceOfSettings(source.start.settings, settings, source.start.known).map((d) => d.words),
     added,
     removed,
-    madeName: madeName(source.start.settings, settings, source.start.known),
+    madeName: nameFor(source, settings, plan.asks),
     examples: { above: textsOf(source, sides.above), below: textsOf(source, sides.below) },
   };
 }

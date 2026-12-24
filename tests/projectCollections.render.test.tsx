@@ -73,3 +73,14 @@ describe('a selection made from another one', () => {
     expect(page).toContain('from an incomplete collection');
   });
 });
+
+describe('a selection with posts without an answer (#88)', () => {
+  it('offers to ask again where they are counted', () => {
+    const c = collection('col_d', 50);
+    c.selections[0]!.stages.withoutAnswer = 6;
+    const page = renderToStaticMarkup(<ProjectCollectionsView runs={[]} data={{ collections: [c], digestsWithoutSelection: [] }} />);
+    expect(page).toContain('6 without an answer');
+    expect(page).toContain('href="#/selection/sel_d/new/ask-again"');
+    expect(html).not.toContain('ask-again');
+  });
+});

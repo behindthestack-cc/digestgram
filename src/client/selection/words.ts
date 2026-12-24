@@ -7,7 +7,9 @@ export function usdWords(usd: number | null): string {
   return usd < 0.01 ? 'under 0.01 USD' : `${usd.toFixed(2)} USD`;
 }
 
+export const countWords = (n: number, one: string): string => `${n.toLocaleString()} ${n === 1 ? one : `${one}s`}`;
+
 export function timeWords(seconds: number): string {
-  if (seconds < 90) return `about ${Math.max(1, seconds)} seconds`;
-  return `about ${Math.round(seconds / 60)} minutes`;
+  if (seconds < 90) return `about ${countWords(Math.max(1, seconds), 'second')}`;
+  return `about ${countWords(Math.round(seconds / 60), 'minute')}`;
 }
