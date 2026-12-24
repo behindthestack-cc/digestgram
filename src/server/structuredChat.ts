@@ -14,7 +14,7 @@
 import type { z } from 'zod';
 import { chat, extractJson } from './llm.js';
 import type { ChatOptions, Citation } from './llm.js';
-import { moreRoom } from './outputLimit.js';
+import { moreRoom, tooLong, type CutOff } from './outputLimit.js';
 import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 
 export type ParseFailure =
@@ -72,13 +72,8 @@ export interface ChatJsonOptions {
 
 export type ChatJsonResult<T> =
   | ({ ok: true; data: T; model: string; usage: Usage; repaired: boolean } & WebSearchInfo)
+  // `cutOff`: the answer stayed cut off, with the limit of the last one.
   | (ParseFailure & { model: string; usage: Usage; cutOff?: CutOff } & WebSearchInfo);
-
-/** The last answer was cut off at this limit (null: the call had none), after asking with more room or not. */
-export interface CutOff {
-  maxTokens: number | null;
-  askedAgain: boolean;
-}
 
 /**
  * Present only when the call used `webSearch`. `searchCount` is summed over all attempts, like
@@ -100,14 +95,12 @@ export async function chatJson<S extends z.ZodType>(
   { normalize, repair }: ChatJsonOptions = {},
 ): Promise<ChatJsonResult<z.output<S>>> {
   const rounds = repair?.rounds ?? 0;
-  let user = opts.user;
-  let maxTokens = opts.maxTokens;
-  let askedAgain = false;
+  let request: ChatOptions = { ...opts, json: true };
+  let gaveMoreRoom = false;
   let repairs = 0;
   let usage = zeroUsage;
   let searches = 0;
   for (;;) {
-    const request = { ...opts, user, json: true, ...(maxTokens === undefined ? {} : { maxTokens }) };
     const res = await chat(request).catch((err: unknown) => {
       throw withPaidUsage(err, usage);
     });
@@ -119,17 +112,16 @@ export async function chatJson<S extends z.ZodType>(
     const parsed = parseJsonReply(res.text, schema, normalize);
     if (parsed.ok) return { ok: true, data: parsed.data, model: res.model, usage, repaired: repairs > 0, ...search };
     if (res.cutOff) {
-      const limit = res.cutOff.maxTokens;
-      const more = moreRoom(limit);
-      if (!askedAgain && more !== limit) {
-        askedAgain = true;
-        maxTokens = more;
-        continue;
+      const maxTokens = moreRoom(res.cutOff.maxTokens);
+      if (gaveMoreRoom || maxTokens === res.cutOff.maxTokens) {
+        return { ok: false, kind: 'unparseable', message: tooLong(res.cutOff), model: res.model, usage, cutOff: res.cutOff, ...search };
       }
-      return { ...parsed, model: res.model, usage, cutOff: { maxTokens: limit, askedAgain }, ...search };
+      gaveMoreRoom = true;
+      request = { ...request, maxTokens };
+      continue;
     }
     if (repairs >= rounds || !repair) return { ...parsed, model: res.model, usage, ...search };
     repairs++;
-    user = repair.prompt(parsed);
+    request = { ...request, user: repair.prompt(parsed) };
   }
 }

@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { getConfig } from './config.js';
-import { tooLong } from './outputLimit.js';
 import { telegramConnected } from './planner.js';
-import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
+import { repairFor, UnusableAnswer } from './structuredChat.js';
 import { paidUsage } from './usage.js';
 import { truncate } from './util.js';
+import { chatJsonWithWriterLimit } from './writerLimit.js';
 import * as tg from './telegram.js';
 import type { NewPost } from './db.js';
 import { Prefilter } from './pipeline/prefilter.js';
@@ -88,27 +88,17 @@ export async function writeSample(input: SampleRequest): Promise<SampleResponse>
     .concat(['', `Posts (${posts.length}):`, JSON.stringify(posts, null, 1)])
     .join('\n');
 
-  const res = await chatJson(
+  const res = await chatJsonWithWriterLimit(
     {
       model: cfg.llm.writerModel,
       system: sampleSystemPrompt(language),
       user,
       temperature: cfg.llm.temperature,
-      maxTokens: cfg.llm.writerMaxTokens,
-      timeoutMs: cfg.llm.writerTimeoutMs,
       reasoningEffort: input.reasoningEffort,
     },
     SampleSchema,
-    { repair: repairFor(user) },
+    { who: "The writer's", repair: repairFor(user) },
   );
-  if (!res.ok && res.cutOff) {
-    const { maxTokens: limit, askedAgain } = res.cutOff;
-    const setting = cfg.llm.writerMaxTokens;
-    throw new UnusableAnswer(
-      tooLong({ who: "The writer's", limit, setting, askedAgain, costUsd: res.usage.costUsd }),
-      res.usage,
-    );
-  }
   if (!res.ok) throw new UnusableAnswer('The writer model did not return a sample paragraph.', res.usage);
   let paragraph = res.data.paragraph;
   let costUsd = res.usage.costUsd;

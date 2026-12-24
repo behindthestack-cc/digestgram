@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { getConfig } from '../config.js';
-import { tooLong } from '../outputLimit.js';
 import { type Usage } from '../llm.js';
-import { chatJson, UnusableAnswer } from '../structuredChat.js';
+import { UnusableAnswer } from '../structuredChat.js';
+import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import { instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
 import type { DigestDoc, ReasoningEffort } from '../../shared/types.js';
 
@@ -84,26 +84,17 @@ export async function proofreadDigest(
   opts: { language: LanguageCode | string; reasoningEffort?: ReasoningEffort | null },
 ): Promise<ProofreadOutcome> {
   const cfg = getConfig();
-  const res = await chatJson(
+  const res = await chatJsonWithWriterLimit(
     {
       model: cfg.llm.proofreadModel || cfg.llm.filterModel,
       system: proofreadSystemPrompt(opts.language),
       user: JSON.stringify(doc),
       temperature: 0,
-      maxTokens: cfg.llm.writerMaxTokens,
-      timeoutMs: cfg.llm.writerTimeoutMs,
       reasoningEffort: opts.reasoningEffort,
     },
     z.object({}).passthrough(),
+    { who: "The proofreading model's" },
   );
-  if (!res.ok && res.cutOff) {
-    const { maxTokens: limit, askedAgain } = res.cutOff;
-    const setting = cfg.llm.writerMaxTokens;
-    throw new UnusableAnswer(
-      tooLong({ who: "The proofreading model's", limit, setting, askedAgain, costUsd: res.usage.costUsd }),
-      res.usage,
-    );
-  }
   if (!res.ok) {
     throw new UnusableAnswer(
       `The proofreading model did not return a JSON document (${res.kind === 'unparseable' ? res.message : 'not an object'}).`,

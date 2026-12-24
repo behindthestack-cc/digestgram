@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noWaiting } from './helpers/noWaiting.js';
 
 // A throwaway config so the test never reads the user's keys or data.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-llm-'));
@@ -188,6 +189,29 @@ describe('chat', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await chat({ model: 'm', user: 'hi', maxTokens: 40000 });
     expect(bodies[1].max_tokens).toBe(40000);
+  });
+
+  it('says on the error of three empty answers whether the last one was cut off, and at which limit', async () => {
+    noWaiting();
+    const empty = (finish: string) => ({ choices: [{ finish_reason: finish, message: { content: '' } }], usage: { completion_tokens: 8000 } });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockFetch([{ body: empty('length') }]);
+    expect(await chat({ model: 'm', user: 'hi', maxTokens: 8000 }).catch((e: unknown) => e)).toMatchObject({ cutOff: { maxTokens: 32000 } });
+    mockFetch([{ body: empty('stop') }]);
+    expect((await chat({ model: 'm', user: 'hi', maxTokens: 8000 }).catch((e: unknown) => e) as { cutOff?: unknown }).cutOff).toBeUndefined();
+  });
+
+  it('reads an answer behind the white space that OpenRouter sends while the model works', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(`${'\n         \n'.repeat(50)}${JSON.stringify(goodAnswer)}`, { status: 200 })));
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    expect((await chat({ model: 'm', user: 'hi' })).text).toBe('{"title":"ok"}');
+  });
+
+  it('claims no tokens of thinking when the endpoint sends null for them', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    mockFetch([{ body: half('length', { completion_tokens_details: { reasoning_tokens: null } }) }]);
+    await chat({ model: 'm', user: 'hi', maxTokens: 8000 });
+    expect(String(info.mock.calls[0]![0])).not.toContain('thinking');
   });
 
   it('logs the tokens of thinking when they are reported, and a cut, but no text of the answer', async () => {

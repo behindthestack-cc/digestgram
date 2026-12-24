@@ -281,7 +281,18 @@ describe('chatJson and an answer cut off at the output limit (#99)', () => {
     queue.push(cut('{"n":'), cut('{"n":', 32000));
     const r = await chatJson(base, schema, repair);
     expect(calls).toHaveLength(2);
-    expect(r).toMatchObject({ ok: false, cutOff: { maxTokens: 32000, askedAgain: true }, usage: { costUsd: 1 } });
+    expect(r).toMatchObject({ ok: false, cutOff: { maxTokens: 32000 }, usage: { costUsd: 1 } });
+  });
+
+  it('gives the length as the reason, not the broken form, whichever way the end is missing', async () => {
+    for (const text of ['{"n":', '{}']) {
+      queue.push(cut(text), cut(text, 32000));
+      expect(await chatJson(base, schema, repair)).toMatchObject({
+        ok: false,
+        kind: 'unparseable',
+        message: 'The answer was longer than the limit of 32,000 tokens (thinking included).',
+      });
+    }
   });
 
   it('still has its repair round after a cut, with the greater limit', async () => {
@@ -323,7 +334,7 @@ describe('chatJson and an answer cut off at the output limit (#99)', () => {
     queue.push(cut('{', limit));
     const r = await chatJson({ ...base, maxTokens: limit }, schema, repair);
     expect(calls).toHaveLength(1);
-    expect(r).toMatchObject({ ok: false, cutOff: { maxTokens: limit, askedAgain: false } });
+    expect(r).toMatchObject({ ok: false, cutOff: { maxTokens: limit } });
   });
 
   it('doubles the limit the gateway had reached, not the one it was called with', async () => {

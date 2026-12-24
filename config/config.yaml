@@ -115,6 +115,7 @@ llm:
   writerMaxTokens: 16000
   # The writer can generate for minutes on a large corpus — do not abort it at the
   # general request timeout, or the retry pays for the same digest twice.
+  # Raise it together with writerMaxTokens: 16,000 tokens took about four minutes in a real run.
   writerTimeoutMs: 900000
   # Reasoning models (minimax/minimax-m4 is one) spend the entire max_tokens budget on
   # reasoning and return an empty answer unless the effort is capped. "low" keeps the

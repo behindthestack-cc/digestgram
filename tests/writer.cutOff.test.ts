@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noWaiting } from './helpers/noWaiting.js';
 import { fixedChannels, fixedWindow, writerPosts } from './helpers/realProjectsOracle.js';
 
 /** A writer's answer that reaches the output limit (#99), with the real gateway and a fake OpenRouter. */
@@ -58,6 +59,7 @@ const failure = () => writeDigest(input as never).then(() => { throw new Error('
 
 beforeEach(() => {
   loadConfig();
+  noWaiting();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'info').mockImplementation(() => {});
 });
@@ -108,12 +110,33 @@ describe('a digest whose answer is cut off', () => {
     expect(written.usage.costUsd).toBeCloseTo(0.24, 10);
   });
 
-  it('when the answer is empty and cut off, grows the limit as before, and fails after three', async () => {
+  it('when the answer is empty and cut off, grows the limit as before, and says the same after three', async () => {
     answers(reply('', 'length', 16000));
     const err = await failure();
     expect(limits()).toEqual([16000, 32000, 32000]);
-    expect(err.message).toContain('empty response');
+    expect(err.message).toContain("The writer's answer was longer than the limit of 32,000 tokens");
+    expect(err.message).toContain('cost $0.24');
     expect(err.usage.costUsd).toBeCloseTo(0.24, 10);
+  });
+
+  it('counts every call when a cut answer is followed by empty ones', async () => {
+    answers(reply(half, 'length', 16000), reply('', 'length', 32000));
+    const err = await failure();
+    expect(limits()).toEqual([16000, 32000, 32000, 32000]);
+    expect(err.message).toContain('cost $0.32');
+    expect(err.usage.costUsd).toBeCloseTo(0.32, 10);
+  });
+
+  it('says that it asked again when an empty answer had taken the limit higher already', async () => {
+    answers(reply('', 'length', 16000), reply(half, 'length', 32000));
+    const err = await failure();
+    expect(limits()).toEqual([16000, 32000]);
+    expect(err.message).toContain('even after asking again with more room');
+  });
+
+  it('keeps the message about an empty answer that was not cut off', async () => {
+    answers(reply('', 'stop', 0));
+    expect((await failure()).message).toContain('empty response');
   });
 });
 
@@ -137,5 +160,19 @@ describe('the other calls with the writer’s limit', () => {
       /proofreading model's answer was longer than the limit of 32,000 tokens.*llm\.writerMaxTokens/s,
     );
     expect(limits()).toEqual([16000, 32000]);
+  });
+});
+
+describe('a call without a limit of its own', () => {
+  it('says in the filter batch’s warning that the answer was too long', async () => {
+    const { filterWithLlm } = await import('../src/server/pipeline/llmFilter.js');
+    answers(reply('{"items":[', 'length', 9000));
+    const errors: string[] = [];
+    const posts = [{ key: 'a:1', channel: 'Alpha', text: 'A post about markets.', views: 1 }];
+    await filterWithLlm(posts as never, { topicStatement: 'Markets', coverage: [], filterRules: [] } as never, {
+      onBatchError: ({ error }) => errors.push(error),
+    });
+    expect(limits()).toEqual([undefined, 32000]);
+    expect(errors).toEqual(['The answer was longer than the limit of 32,000 tokens (thinking included).']);
   });
 });

@@ -1,8 +1,14 @@
-// The room a model's answer gets: how far it grows when an answer didn't fit. Its own module,
-// because the tests replace the gateway module (llm.ts).
+// The room a model's answer gets: how far it grows when an answer didn't fit, and what to say when
+// that wasn't enough. Its own module, because the tests replace the gateway module (llm.ts).
+import { formatUsd } from './util.js';
 
 /** The most output tokens an answer is ever given by asking again. */
 export const MOST_OUTPUT_TOKENS = 32_000;
+
+/** An answer was cut off at this many output tokens; null when the request had no limit of its own. */
+export interface CutOff {
+  maxTokens: number | null;
+}
 
 /**
  * The limit to ask with after an answer didn't fit into `limit`: twice as much, up to
@@ -16,21 +22,25 @@ export function moreRoom(limit: number | null): number {
 
 const tokens = (n: number): string => n.toLocaleString('en-US');
 
+const longerThan = ({ maxTokens }: CutOff): string =>
+  `answer was longer than ${maxTokens === null ? "the model's limit" : `the limit of ${tokens(maxTokens)} tokens`} (thinking included)`;
+
+/** Why any call failed whose answer stayed cut off. */
+export const tooLong = (cutOff: CutOff): string => `The ${longerThan(cutOff)}.`;
+
 /**
- * What to tell the user when the answer of a call with `llm.writerMaxTokens` stayed cut off at
- * `limit`: what happened, what was paid and what to raise. `setting` is the config's value,
- * `askedAgain` whether more room was already tried.
+ * The same for a call with the limit `llm.writerMaxTokens`, which the user can raise: what
+ * happened, what was paid and what to do. `setting` is the config's value.
  */
-export function tooLong(args: { who: string; limit: number | null; setting: number; askedAgain: boolean; costUsd: number }): string {
-  const { who, limit, setting, askedAgain, costUsd } = args;
-  const at = limit ?? setting;
-  const room = askedAgain
-    ? 'even after asking again with more room'
-    : `and Digestgram asks for no more than ${tokens(MOST_OUTPUT_TOKENS)} on its own`;
-  const cost = costUsd >= 0.01 ? costUsd.toFixed(2) : costUsd.toFixed(4);
+export function tooLongForSetting({ who, cutOff, setting, costUsd }: { who: string; cutOff: CutOff; setting: number; costUsd: number }): string {
+  const limit = cutOff.maxTokens ?? setting;
+  const room =
+    limit > setting
+      ? 'even after asking again with more room'
+      : `and Digestgram asks for no more than ${tokens(MOST_OUTPUT_TOKENS)} on its own`;
   return (
-    `${who} answer was longer than the limit of ${tokens(at)} tokens (thinking included), ${room}. ` +
-    `Its calls cost $${cost}. Raise llm.writerMaxTokens in config.yaml above ${tokens(at)} (it is ${tokens(setting)} now; ` +
+    `${who} ${longerThan(cutOff)}, ${room}. ` +
+    `Its calls cost ${formatUsd(costUsd)}. Raise llm.writerMaxTokens in config.yaml above ${tokens(limit)} (it is ${tokens(setting)} now; ` +
     'the app shows it under Settings → Tuning) and restart Digestgram, or choose a lower model effort, ' +
     'so that less of the room goes into thinking.'
   );
