@@ -15,6 +15,9 @@ const STRUCK = 'line-through decoration-muted/60';
 /** A quote that is already in the language of the translations comes back as it was. */
 const isTranslated = (f: FindingView): boolean => f.translation !== f.quote && f.translation !== f.readerQuote;
 
+/** A value that begins with a day may be one that the model converted. */
+const isDated = (f: FindingView): boolean => f.values.some(({ value }) => /^\d{4}-\d{2}-\d{2}/.test(value));
+
 export function Findings({
   columns,
   shownColumns,
@@ -61,7 +64,7 @@ export function Findings({
   const cell = cx('block align-top break-words [overflow-wrap:anywhere]', wide('lg:table-cell lg:max-w-56 lg:px-3 lg:py-3'));
   return (
     <div className="space-y-3">
-      {findings.some(isTranslated) ? <p className="text-[12.5px] text-muted">{TRANSLATION_NOTE}</p> : null}
+      {findings.some((f) => isTranslated(f) || isDated(f)) ? <p className="text-[12.5px] text-muted">{TRANSLATION_NOTE}</p> : null}
       <div className="overflow-x-auto rounded-lg border border-rule bg-card">
         <table className={cx('block w-full text-[13px]', wide('lg:table'))}>
           <thead className={cx('hidden', wide('lg:table-header-group'))}>

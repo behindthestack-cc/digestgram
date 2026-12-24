@@ -28,8 +28,7 @@ export const FIXED = [
   '- "quote": the words of the post that say it, copied word for word, in one piece, in the language of the post. No ellipsis, no changed spelling. The quote alone must show what the row says: a line with only a name or a title isn’t enough.',
   '- "translation": the quote in the answer language. Keep every negation, also one at the very end of a long sentence.',
   '- "values": one value for each column, keyed by the column’s name. For a column with a list of values, use one of them exactly as it stands in the list, never translated; "unclear" when the post doesn’t say.',
-  'Write every free text value in the answer language, whatever the language of the post, unless its column asks for the post’s own words.',
-  'In these values, write a name in its usual spelling in the answer language. If the post writes it in another alphabet, add the post’s spelling in brackets, such as “Moscow (Москва)” in an English answer.',
+  'Write every free text value in the answer language, whatever the language of the post, unless its column asks for the post’s own words. A name that the post writes in another alphabet always gets both spellings: the usual one in the answer language, then the post’s own in brackets, such as “Moscow (Москва)” in an English answer.',
   'One row per statement: a post can give none, one or several. No finding at all is a right answer.',
   'Answer with JSON only: {"findings":[{"post":1,"quote":"…","translation":"…","values":{"column name":"…"}}]}',
 ].join('\n');

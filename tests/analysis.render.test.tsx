@@ -362,12 +362,17 @@ describe('a question with parts that weren’t read', () => {
 });
 
 describe('the translations', () => {
-  const note = 'Translations are made by the model and can be wrong; a verified quote is what the post says.';
+  const note = 'Translations and converted dates are made by the model and can be wrong; a verified quote is what the post says.';
 
   it('are said once, above the table, to be the model’s', () => {
     const page = html(analysis(), [finding(), finding({ id: 2, number: 2 })]);
     expect(count(page, note)).toBe(1);
     expect(page.indexOf(note)).toBeLessThan(page.indexOf('<table'));
+  });
+
+  it('are spoken of, with converted dates, where a value begins with a day', () => {
+    const dated = finding({ translation: finding().quote, values: [{ value: '2031-03-04 (دیروز)' }] });
+    expect(count(html(analysis(), [dated]), note)).toBe(1);
   });
 
   it('are not spoken of where there is none', () => {

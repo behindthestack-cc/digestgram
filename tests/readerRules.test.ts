@@ -43,19 +43,15 @@ function asked(columns: Column[]): { system: string; user: string } {
 describe('every reader, whatever the question and the instructions, is told', () => {
   const { system } = asked([{ name: 'A', description: 'a', type: 'text', values: [] }]);
 
-  it('to write free text values in the answer language', () => {
+  it('to write free text values in the answer language, and a name from another alphabet in both spellings', () => {
     expect(system).toContain('Only my own instructions.');
-    expect(system).toContain('Write every free text value in the answer language, whatever the language of the post, unless its column asks for the post’s own words.');
+    expect(system).toContain(
+      'Write every free text value in the answer language, whatever the language of the post, unless its column asks for the post’s own words. A name that the post writes in another alphabet always gets both spellings: the usual one in the answer language, then the post’s own in brackets, such as “Moscow (Москва)” in an English answer.',
+    );
   });
 
   it('to write a value of a list as it stands in the list', () => {
     expect(system).toContain('use one of them exactly as it stands in the list, never translated');
-  });
-
-  it('how to write a name from another alphabet', () => {
-    expect(system).toContain(
-      'In these values, write a name in its usual spelling in the answer language. If the post writes it in another alphabet, add the post’s spelling in brackets, such as “Moscow (Москва)” in an English answer.',
-    );
   });
 
   it('that the quote alone must show what the row says', () => {
@@ -107,9 +103,11 @@ describe('“Timeline of events”, also with other instructions, tells the read
 
   it('how to write “when”', () => {
     expect(columns.when).toContain('Write the day first, as YYYY-MM-DD, then the post’s own words in brackets.');
-    expect(columns.when).toContain('Convert days of the Iranian calendar.');
-    expect(columns.when).toContain('from the post’s “date” (UTC); a day without a year is the one nearest to it');
-    expect(columns.when).toContain('A time without an exact day (“last week”, “at 14:30”) or of another calendar stays in the post’s own words');
+    expect(columns.when).toContain('Convert Iranian dates.');
+    expect(columns.when).toContain('Count from the post’s “date”; a day without a year is the last such day before the post for what has happened, and the next one for what is still to come.');
+    expect(columns.when).toContain(
+      'For a time without an exact day (“last week”) or of another calendar, write it in the answer language, then the post’s own words in brackets, then “(post of YYYY-MM-DD)”.',
+    );
   });
 
   it('with room for a few more words in a copy', () => {
