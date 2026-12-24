@@ -19,8 +19,6 @@ export interface Supplied {
 
 const lines = (...all: string[]): string => all.join('\n');
 
-const LIST_VALUES = 'Write a value from a list exactly as it stands in the list, never translated.';
-
 const positions: Supplied = {
   id: 'positions',
   name: 'Who holds which position',
@@ -31,12 +29,17 @@ const positions: Supplied = {
     columns: [
       {
         name: 'who',
-        description: 'The person, group or organisation whose position it is, as the post names them, not the one who tells of it. The channel, when the post gives its own view.',
+        description: 'The person, group or organisation whose position it is, not the one who tells of it. The channel, when the post gives its own view.',
         type: 'text',
         values: [],
       },
-      { name: 'position', description:
-          'What “who” holds, wants or opposes, in a few words, as far as this post says it. An act, such as an attack, is no position; what its author wants by it is one, if the post says it.', type: 'text', values: [] },
+      {
+        name: 'position',
+        description:
+          'What “who” holds, wants or opposes, in a few words, as far as this post says it. An act alone, such as an attack, gives no finding; if the post says what “who” wants by it, that is the position.',
+        type: 'text',
+        values: [],
+      },
       { name: 'towards what', description: 'The plan, person, event or question the position is about.', type: 'text', values: [] },
       {
         name: 'how firmly',
@@ -47,7 +50,7 @@ const positions: Supplied = {
       {
         name: 'who says it',
         description:
-          '“says it”: the holder speaks, in a post of their own or in a sentence quoted from them, also as a headline “Name: sentence”. “reported by others”: somebody else tells the position in their own words, as a channel does when it paraphrases. “claimed by an opponent”: the one who tells it is against the holder, also when they quote them.',
+          '“says it”: the holder speaks, in a post of their own or in a sentence quoted from them; a headline “Name: sentence” quotes the one it names. “reported by others”: somebody else, such as the channel, tells the position in their own words. “claimed by an opponent”: the post shows that the one who tells it is against the holder, even when they quote the holder.',
         type: 'list',
         values: ['says it', 'reported by others', 'claimed by an opponent'],
       },
@@ -56,9 +59,7 @@ const positions: Supplied = {
       reader: lines(
         DEFAULT_INSTRUCTIONS,
         'For every position, look at who tells of it. Where one person passes on what another wants, the position is the other’s, and the one who passes it on is the one who tells of it.',
-        'If the post doesn’t show whether the one who tells of it is against the holder, it is “reported by others”.',
         'Irony and mockery are not positions as they literally read: note what is plainly meant, or nothing.',
-        LIST_VALUES,
       ),
       reconciler: lines(
         RECONCILER_INSTRUCTIONS,
@@ -76,16 +77,26 @@ const timeline: Supplied = {
   values: {
     question: 'What happened, when and where, and who says so?',
     columns: [
-      { name: 'what happened', description:
-          'The event in one short sentence, only as far as the post says it happened or will. An opinion, analysis, demand or forecast is no event; an announced or called-off event is one.', type: 'text', values: [] },
       {
-        name: 'when',
+        name: 'what happened',
         description:
-          'When the event happened or is to happen according to the post, never just the day the post was written; empty when the post says no time. Write the day first, as YYYY-MM-DD, then the post’s words in brackets. Count “today” or “on Monday” from the post’s “date” (UTC). A day without a year is the one nearest to the post’s “date”. Convert days of the Iranian calendar. What gives no exact day (“last week”, “at 14:30”) or is of a third calendar stays in the post’s words, then “(post of YYYY-MM-DD)”.',
+          'The event in one short sentence, only as far as the post says it happened or will. An opinion, analysis, demand or forecast is no event and gives no finding; an event that is announced or called off does.',
         type: 'text',
         values: [],
       },
-      { name: 'where', description: 'The place where the event happened or is to happen, as the post names it: never a source, a page or a newspaper. Empty when it names no place.', type: 'text', values: [] },
+      {
+        name: 'when',
+        description:
+          'When the event happened or is to happen, never just the day of the post; empty when the post says no time. Write the day first, as YYYY-MM-DD, then the post’s own words in brackets. Convert days of the Iranian calendar. Count “yesterday” or “on Monday” from the post’s “date” (UTC); a day without a year is the one nearest to it. A time without an exact day (“last week”, “at 14:30”) or of another calendar stays in the post’s own words, then “(post of YYYY-MM-DD)”.',
+        type: 'text',
+        values: [],
+      },
+      {
+        name: 'where',
+        description: 'The place where the event happened or is to happen, never a source, a page or a newspaper; empty when the post names no place.',
+        type: 'text',
+        values: [],
+      },
       {
         name: 'who says so',
         description: 'Whose account it is: a person, authority or witness the post names, or the channel itself when it names none.',

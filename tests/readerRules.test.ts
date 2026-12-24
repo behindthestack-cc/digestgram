@@ -4,7 +4,7 @@ import { READER_TEMPERATURE, READER_WORDING } from '../src/server/questions/prom
 import { SUPPLIED } from '../src/server/questions/supplied.js';
 import { requestsFor } from '../src/server/questions/task.js';
 import { recorded, type QuestionSnapshot } from '../src/server/snapshot.js';
-import type { Column } from '../src/shared/questions.js';
+import { MAX_COLUMN_DESCRIPTION, type Column } from '../src/shared/questions.js';
 
 /**
  * The rules that the first real run of the supplied prompts asked for (#131). They are in what code
@@ -45,12 +45,16 @@ describe('every reader, whatever the question and the instructions, is told', ()
 
   it('to write free text values in the answer language', () => {
     expect(system).toContain('Only my own instructions.');
-    expect(system).toContain('Write every free text value in the answer language, whatever the language of the post.');
+    expect(system).toContain('Write every free text value in the answer language, whatever the language of the post, unless its column asks for the post’s own words.');
+  });
+
+  it('to write a value of a list as it stands in the list', () => {
+    expect(system).toContain('use one of them exactly as it stands in the list, never translated');
   });
 
   it('how to write a name from another alphabet', () => {
     expect(system).toContain(
-      'Write a name as usual in the answer language. If the post writes it in another alphabet, add the post’s spelling in brackets, such as “Moscow (Москва)” in an English answer.',
+      'In these values, write a name in its usual spelling in the answer language. If the post writes it in another alphabet, add the post’s spelling in brackets, such as “Moscow (Москва)” in an English answer.',
     );
   });
 
@@ -75,13 +79,18 @@ describe('“Who holds which position”, also with other instructions, tells th
   const columns = columnsAsked('positions');
 
   it('that “Name: sentence” and a quoted sentence are “says it”, a paraphrase is not', () => {
-    expect(columns['who says it']).toContain('quoted from them, also as a headline “Name: sentence”');
-    expect(columns['who says it']).toContain('as a channel does when it paraphrases');
-    expect(columns['who says it']).toContain('the one who tells it is against the holder, also when they quote them');
+    expect(columns['who says it']).toContain('quoted from them; a headline “Name: sentence” quotes the one it names');
+    expect(columns['who says it']).toContain('somebody else, such as the channel, tells the position in their own words');
+  });
+
+  it('that only an opponent the post shows makes a claim, and nothing else against “Name: sentence”', () => {
+    expect(columns['who says it']).toContain('the post shows that the one who tells it is against the holder, even when they quote the holder');
+    // Most posts don’t show it. A rule that takes those as “reported by others” would take quoted headlines so too.
+    expect(SUPPLIED[0]!.values.instructions!.reader).not.toContain('reported by others');
   });
 
   it('that an act is no position', () => {
-    expect(columns.position).toContain('An act, such as an attack, is no position; what its author wants by it is one, if the post says it.');
+    expect(columns.position).toContain('An act alone, such as an attack, gives no finding; if the post says what “who” wants by it, that is the position.');
   });
 });
 
@@ -89,7 +98,7 @@ describe('“Timeline of events”, also with other instructions, tells the read
   const columns = columnsAsked('timeline');
 
   it('that an opinion, analysis, demand or forecast is no event, an announced event is', () => {
-    expect(columns['what happened']).toContain('An opinion, analysis, demand or forecast is no event; an announced or called-off event is one.');
+    expect(columns['what happened']).toContain('An opinion, analysis, demand or forecast is no event and gives no finding; an event that is announced or called off does.');
   });
 
   it('that “where” is the place of the event', () => {
@@ -97,8 +106,15 @@ describe('“Timeline of events”, also with other instructions, tells the read
   });
 
   it('how to write “when”', () => {
-    expect(columns.when).toContain('Write the day first, as YYYY-MM-DD, then the post’s words in brackets.');
+    expect(columns.when).toContain('Write the day first, as YYYY-MM-DD, then the post’s own words in brackets.');
     expect(columns.when).toContain('Convert days of the Iranian calendar.');
-    expect(columns.when).toContain('A day without a year is the one nearest to the post’s “date”');
+    expect(columns.when).toContain('from the post’s “date” (UTC); a day without a year is the one nearest to it');
+    expect(columns.when).toContain('A time without an exact day (“last week”, “at 14:30”) or of another calendar stays in the post’s own words');
+  });
+
+  it('with room for a few more words in a copy', () => {
+    for (const { values } of SUPPLIED) {
+      for (const { description } of values.columns) expect(description.length).toBeLessThanOrEqual(MAX_COLUMN_DESCRIPTION - 30);
+    }
   });
 });

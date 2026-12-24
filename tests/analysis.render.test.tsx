@@ -362,7 +362,7 @@ describe('a question with parts that weren’t read', () => {
 });
 
 describe('the translations', () => {
-  const note = 'Translations are made by the model and can be wrong; the quote is what the post says.';
+  const note = 'Translations are made by the model and can be wrong; a verified quote is what the post says.';
 
   it('are said once, above the table, to be the model’s', () => {
     const page = html(analysis(), [finding(), finding({ id: 2, number: 2 })]);

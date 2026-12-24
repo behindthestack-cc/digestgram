@@ -12,6 +12,9 @@ const PAGE = 100;
 const LABEL = 'block text-[11px] font-semibold tracking-wide text-muted uppercase';
 const STRUCK = 'line-through decoration-muted/60';
 
+/** A quote that is already in the language of the translations comes back as it was. */
+const isTranslated = (f: FindingView): boolean => f.translation !== f.quote && f.translation !== f.readerQuote;
+
 export function Findings({
   columns,
   shownColumns,
@@ -53,9 +56,7 @@ export function Findings({
   const cell = cx('block align-top break-words [overflow-wrap:anywhere]', wide('lg:table-cell lg:max-w-56 lg:px-3 lg:py-3'));
   return (
     <div className="space-y-3">
-      {findings.some((f) => f.translation !== f.quote && f.translation !== f.readerQuote) ? (
-        <p className="text-[12.5px] text-muted">{TRANSLATION_NOTE}</p>
-      ) : null}
+      {findings.some(isTranslated) ? <p className="text-[12.5px] text-muted">{TRANSLATION_NOTE}</p> : null}
       <div className="overflow-x-auto rounded-lg border border-rule bg-card">
         <table className={cx('block w-full text-[13px]', wide('lg:table'))}>
           <thead className={cx('hidden', wide('lg:table-header-group'))}>
@@ -104,15 +105,14 @@ export function Findings({
                     {f.quote}
                   </blockquote>
                   {f.readerQuote === null ? null : <ReaderVersion wrote={f.readerQuote} verified={f.verified} />}
-                  {/* A quote that is already in the language of the translations comes back as it was. */}
-                  {f.translation === f.quote || f.translation === f.readerQuote ? null : (
+                  {isTranslated(f) ? (
                     <>
                       <span className={`${LABEL} mt-2`}>Translation</span>
                       <p dir="auto" className={cx('break-words [overflow-wrap:anywhere]', f.excluded ? STRUCK : 'text-ink/80')}>
                         {f.translation}
                       </p>
                     </>
-                  )}
+                  ) : null}
                 </td>
                 {order.map((i) => (
                   <td key={i} className={cell}>
