@@ -215,10 +215,8 @@ function Unread({
           <p>Neither the answer nor the table has anything from them.</p>
           {a.readerGone ? (
             <p className="break-words [overflow-wrap:anywhere]">
-              <a className="underline" href={`#/selection/${a.selectionId}/ask?from=${a.id}`}>
-                Ask the question anew
-              </a>{' '}
-              with another reader model than <span className="font-mono">{a.reader}</span>; the form is filled in.
+              To use another reader model than <span className="font-mono">{a.reader}</span>, choose “Ask again with changes” above: the form is
+              filled in, and the model is under “More”.
             </p>
           ) : null}
           {missing.some((p) => p.halves) ? <p>A part whose answer didn’t fit is read in halves.</p> : null}
