@@ -8,6 +8,10 @@ manual steps.
 
 ## [Unreleased]
 
+### Fixed
+
+- A column of whole arguments is no longer taken for a column of names, whose spellings are put together, so an answer doesn't show a sentence as a single word. This changes questions without comments too.
+
 ## [0.6.0] - 2026-12-24
 
 Spec: [#67](https://github.com/behindthestack-cc/digestgram/issues/67), ask any question of the posts.
