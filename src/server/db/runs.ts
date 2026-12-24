@@ -1,0 +1,168 @@
+// Runs.
+
+import type { Id, RunPhase, RunStats, RunSummary } from '../../shared/types.js';
+import type { CollectionSnapshot, SelectionSnapshot } from '../snapshot.js';
+import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
+import { allJudged, close, inTransaction, type PartStatus } from './parts.js';
+import { createSelection } from './selections.js';
+
+/**
+ * The run's walk is done: its collection is finished, and so is its selection when all posts were
+ * judged. A walk that ends in another way is not reported here; ending the run closes what is left.
+ */
+export function finishWalk(runId: Id): void {
+  inTransaction(() => {
+    const selectionId = selectionOfRun(runId);
+    close('selection', selectionId, allJudged(selectionId) ? 'finished' : 'incomplete');
+    close('collection', collectionOfRun(runId), 'finished');
+  });
+}
+
+/** What shapes the collection and the selection of a new run. */
+export interface RunSnapshots {
+  collection: CollectionSnapshot;
+  selection: SelectionSnapshot;
+}
+
+/** A new run, with the collection its walk will write into and the selection of it that holds its verdicts. */
+export function createRun(projectId: Id, stats: RunStats, snapshots?: RunSnapshots): Id {
+  const id = newId('run');
+  const collectionId = newId('col');
+  const ts = nowIso();
+  inTransaction(() => {
+    getDb()
+      .prepare('INSERT INTO collections (id, project_id, status, snapshot, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(collectionId, projectId, 'being_made' satisfies PartStatus, snapshots ? JSON.stringify(snapshots.collection) : null, ts);
+    const selectionId = createSelection(collectionId, snapshots?.selection);
+    getDb()
+      .prepare(
+        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id)
+         VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?)`,
+      )
+      .run(id, projectId, JSON.stringify(stats), ts, ts, collectionId, selectionId);
+  });
+  return id;
+}
+
+/** The collection a run wrote into. A run that does not exist has none: '', which holds nothing. */
+export function collectionOfRun(runId: Id): Id {
+  const row = getDb().prepare('SELECT collection_id FROM runs WHERE id = ?').get(runId) as Row | undefined;
+  return (row?.collection_id as string | undefined) ?? '';
+}
+
+/** The selection that holds a run's verdicts. A run that does not exist has none: '', which holds nothing. */
+export function selectionOfRun(runId: Id): Id {
+  const row = getDb().prepare('SELECT selection_id FROM runs WHERE id = ?').get(runId) as Row | undefined;
+  return (row?.selection_id as string | undefined) ?? '';
+}
+
+/** The runs that are stored as running, oldest first. */
+export function runningRunIds(): Id[] {
+  const rows = getDb().prepare("SELECT id FROM runs WHERE status = 'running' ORDER BY created_at, id").all() as Row[];
+  return rows.map((r) => r.id as string);
+}
+
+export function updateRun(
+  id: Id,
+  patch: { status?: RunSummary['status']; phase?: RunPhase; stats?: RunStats; error?: string | null; digestId?: Id | null },
+): void {
+  const sets: string[] = ['updated_at = ?'];
+  const params: (string | null)[] = [nowIso()];
+  if (patch.status) {
+    sets.push('status = ?');
+    params.push(patch.status);
+  }
+  if (patch.phase) {
+    sets.push('phase = ?');
+    params.push(patch.phase);
+  }
+  if (patch.stats) {
+    sets.push('stats_json = ?');
+    params.push(JSON.stringify(patch.stats));
+  }
+  if (patch.error !== undefined) {
+    sets.push('error = ?');
+    params.push(patch.error);
+  }
+  if (patch.digestId !== undefined) {
+    sets.push('digest_id = ?');
+    params.push(patch.digestId);
+  }
+  params.push(id);
+  inTransaction(() => {
+    getDb().prepare(`UPDATE runs SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+    // A run that has ended writes no more: what it was still making stays as far as it got.
+    if (patch.status && patch.status !== 'running') {
+      close('collection', collectionOfRun(id), 'incomplete');
+      close('selection', selectionOfRun(id), 'incomplete');
+    }
+  });
+}
+
+function rowToRunSummary(row: Row): RunSummary {
+  return {
+    id: row.id as string,
+    projectId: row.project_id as string,
+    projectName: (row.project_name as string) ?? '',
+    status: row.status as RunSummary['status'],
+    phase: row.phase as RunPhase,
+    stats: json<RunStats>(row.stats_json, emptyStats()),
+    error: (row.error as string) ?? null,
+    digestId: (row.digest_id as string) ?? null,
+    createdAt: row.created_at as string,
+  };
+}
+
+export function getRun(id: Id): RunSummary | null {
+  const row = getDb()
+    .prepare('SELECT r.*, p.name AS project_name FROM runs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.id = ?')
+    .get(id) as Row | undefined;
+  return row ? rowToRunSummary(row) : null;
+}
+
+export function listRuns(projectId?: Id): RunSummary[] {
+  const rows = (
+    projectId
+      ? getDb()
+          .prepare(
+            'SELECT r.*, p.name AS project_name FROM runs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.project_id = ? ORDER BY r.created_at DESC',
+          )
+          .all(projectId)
+      : getDb()
+          .prepare('SELECT r.*, p.name AS project_name FROM runs r LEFT JOIN projects p ON p.id = r.project_id ORDER BY r.created_at DESC LIMIT 100')
+          .all()
+  ) as Row[];
+  return rows.map(rowToRunSummary);
+}
+
+export function emptyStats(): RunStats {
+  return {
+    funnel: {
+      channelsDiscovered: 0,
+      channelsFetched: 0,
+      channelsExpanded: 0,
+      channelsGatedOut: 0,
+      postsFetched: 0,
+      postsAfterPrefilter: 0,
+      postsAfterJev: 0,
+      postsAfterLlm: 0,
+      postsInDigest: 0,
+    },
+    cost: {
+      jevCalls: 0,
+      jevInputTokens: 0,
+      jevCostUsd: 0,
+      chatCalls: 0,
+      chatInputTokens: 0,
+      chatOutputTokens: 0,
+      chatCostUsd: 0,
+      totalUsd: 0,
+    },
+    depthReached: 0,
+    startedAt: nowIso(),
+    finishedAt: null,
+    durationMs: null,
+    llmFilterUsed: false,
+    models: { planner: '', filter: '', writer: '', jev: '' },
+  };
+}
