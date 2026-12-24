@@ -4,6 +4,7 @@ import { type Usage } from '../llm.js';
 import { UnusableAnswer, type ParseFailure } from '../structuredChat.js';
 import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import { detectLanguage, instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
+import { checkQuotes, type QuoteCounts, type WriterQuote } from './quotes.js';
 import { rankedCoverageLine, topicForProject, type BriefFields } from './brief.js';
 import { fullEntry, gistEntry, type WriterGist, type WriterPost } from './writerEntries.js';
 import type { DigestBlock, DigestDoc, DigestSection, Project } from '../../shared/types.js';
@@ -72,6 +73,8 @@ export interface WriterOutcome {
   usage: Usage;
   model: string;
   repaired: boolean;
+  /** What became of the quotes; unset where they weren't checked (another prompt than today's). */
+  quotes?: QuoteCounts;
   /** How often the answer named an id that no post has; unset when it never did. */
   unknownIds?: number;
 }
@@ -80,7 +83,7 @@ const BlockSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('paragraph'), text: z.string().min(1) }),
   z.object({ type: z.literal('bullets'), items: z.array(z.string().min(1)).min(1) }),
   z.object({ type: z.literal('numbered'), items: z.array(z.string().min(1)).min(1) }),
-  z.object({ type: z.literal('quote'), text: z.string().min(1), postId: z.string().optional() }),
+  z.object({ type: z.literal('quote'), text: z.string().min(1), translation: z.string().optional(), postId: z.string().optional() }),
   z.object({ type: z.literal('callout'), title: z.string(), text: z.string().min(1) }),
 ]);
 
@@ -146,8 +149,9 @@ export function normalizeDoc(raw: unknown): unknown {
           return items.length > 0 ? { type, items } : null;
         }
         if (type === 'quote') {
-          const text = asString(blk.text ?? blk.quote ?? blk.content);
-          return text ? { type, text, postId } : null;
+          const text = asString(blk.original ?? blk.text ?? blk.quote ?? blk.content);
+          const translation = asString(blk.translation) || undefined;
+          return text ? ({ type, text, translation, postId } as WriterQuote) : null;
         }
         if (type === 'callout') {
           const text = asString(blk.text ?? blk.body ?? blk.content);
@@ -211,7 +215,7 @@ export function writerRules(language: LanguageCode | string, forDigest = true): 
     ...(forDigest
       ? [
           '- Cover the 5-7 most important stories rather than cramming everything in. Choose them by the importance of their posts and the number of channels carrying them.',
-          '- Quote only with the `quote` block and set `postId` to the id of the post you quote.',
+          '- Quote only with the `quote` block and set `postId` to the id of the post you quote. Its `original` is copied exactly from that post, in the post’s language.',
         ]
       : []),
     `- ${instructionSentenceFor(language)}`,
@@ -257,7 +261,7 @@ export function systemPrompt(language: LanguageCode | string): string {
     '        { "type": "paragraph", "text": "..." },',
     '        { "type": "bullets", "items": ["...", "..."] },',
     '        { "type": "numbered", "items": ["...", "..."] },',
-    '        { "type": "quote", "text": "verbatim excerpt", "postId": "q3" },',
+    '        { "type": "quote", "original": "copied exactly from the post", "translation": "the same in the digest\'s language", "postId": "q3" },',
     '        { "type": "callout", "title": "short label", "text": "..." }',
     '    ] }',
     '  ],',
@@ -308,8 +312,11 @@ export function userPrompt(input: WriterInput, ids: Map<string, string>): string
 const GIST_RULE =
   'The posts come in two lists. The first holds posts in full, with their text. The second, “further posts”, holds only a one-line gist of each, made by another model: a further post supports only what its gist says, and you never quote it in a `quote` block.';
 
-/** Replace the model's short ids (q0, q1, …) with the real post keys. */
-function translateIds(doc: DigestDoc, ids: Map<string, string>, gistOnly: Set<string>): { doc: DigestDoc; unknownIds?: number } {
+/**
+ * Replace the model's short ids (q0, q1, …) with the real post keys. With `asWritten`, for another
+ * prompt than today's, the quotes come out as release 0.5.0 took them; else they go to the check.
+ */
+function translateIds(doc: DigestDoc, ids: Map<string, string>, gistOnly: Set<string>, asWritten: boolean): { doc: DigestDoc; unknownIds?: number } {
   const byShortId = new Map([...ids].map(([key, short]) => [short, key]));
   let unknownIds = 0;
   const real = (id: string | undefined): string | undefined => {
@@ -326,10 +333,12 @@ function translateIds(doc: DigestDoc, ids: Map<string, string>, gistOnly: Set<st
         blocks: s.blocks.flatMap((b): DigestBlock[] => {
           if (b.type !== 'quote') return [b];
           const postId = real(b.postId);
+          if (!asWritten) return [{ ...b, postId }];
           // The words of a post given as a gist were never given, so a quote of it is invented; and
           // among gists, a quote that names no post may be the words of one.
           const words = gistOnly.size === 0 || (postId !== undefined && !gistOnly.has(postId));
-          return words ? [{ ...b, postId }] : [];
+          const { translation: _, ...old } = b as WriterQuote;
+          return words ? [{ ...old, postId }] : [];
         }),
       }))
       .filter((s) => s.blocks.length > 0),
@@ -375,7 +384,16 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
     throw new UnusableAnswer(`The writer model did not return a valid digest document (${failureReason(res)}).`, res.usage);
   }
   const gistOnly = new Set((input.gists ?? []).map((g) => g.key));
-  return { ...translateIds(res.data as DigestDoc, ids, gistOnly), usage: res.usage, model: res.model, repaired: res.repaired };
+  const asWritten = options.prompts !== undefined;
+  const translated = translateIds(res.data as DigestDoc, ids, gistOnly, asWritten);
+  const checked = asWritten ? null : await checkQuotes(translated.doc, { posts: input.posts, gistOnly, language });
+  return {
+    ...translated,
+    ...(checked ? { doc: checked.doc, quotes: checked.counts } : {}),
+    usage: res.usage,
+    model: res.model,
+    repaired: res.repaired,
+  };
 }
 
 function failureReason(failure: ParseFailure): string {
