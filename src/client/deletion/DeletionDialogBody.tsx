@@ -29,8 +29,9 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
       {list.kind === 'project' ? (
         <>
           <p>
-            This deletes the project with its {countWords(list.collections ?? 0, 'collection')}, their {countWords(list.posts, 'post')} and
-            {selections.length > 0 ? ' every selection:' : ' no selection.'}
+            {list.collections
+              ? `This deletes the project with its ${countWords(list.collections, 'collection')}, ${countWords(list.posts, 'post')} and ${selections.length > 0 ? 'every selection:' : 'no selection.'}`
+              : 'This deletes the project. It has no collection.'}
           </p>
           <Items items={selections} />
         </>
@@ -68,7 +69,8 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
       )}
       {list.kind === 'project' ? (
         <p className="text-muted">
-          Its {countWords(runs, 'run')}, with their numbers and logs, {runs === 1 ? 'is' : 'are'} deleted too. This can't be undone.
+          {runs > 0 ? `Its ${countWords(runs, 'run')} ${runs === 1 ? 'is' : 'are'} deleted too, with numbers and log. ` : null}
+          This can't be undone.
         </p>
       ) : (
         <p className="text-muted">

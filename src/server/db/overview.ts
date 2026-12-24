@@ -83,12 +83,12 @@ function jevCostOf(run: Row | undefined, selectionId: Id): number | null {
 
 function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
   const id = row.id as string;
-  const run = getDb().prepare(`SELECT id, kind, stats_json, selection_id FROM runs WHERE ${madeBy('?')}`).get(id, id) as Row | undefined;
+  const run = getDb().prepare(`SELECT id, kind, status, stats_json, collection_id, selection_id FROM runs WHERE ${madeBy('?')}`).get(id, id) as Row | undefined;
   return {
     id,
     name: (row.name as string | null) ?? null,
     status: state(row.status),
-    brokeOff: state(row.status) === 'incomplete' && brokeOff(id, run?.kind === 'walk'),
+    brokeOff: state(row.status) === 'incomplete' && brokeOff(id, run),
     ...(json<Partial<RunStats>>(run?.stats_json, {}).walkTopic?.selectionId === id ? { ofWalkTopic: true as const } : {}),
     createdAt: row.created_at as string,
     runId: (run?.id as string) ?? null,

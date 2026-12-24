@@ -333,6 +333,24 @@ describe('failures', () => {
     noLeaks(made.runId);
   });
 
+  it('never looks finished when every request fails for the few posts that are asked again (#93)', async () => {
+    failWhen = (_, i) => (i === 1 ? failure() : null);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const made = await make(C('four left'));
+    failWhen = () => failure();
+    const again = await make({ askAgain: true }, made.selectionId);
+    log.mockRestore();
+    expect(again.run.status).toBe('failed');
+    expect(answered(again.selectionId)).toHaveLength(total() - 4);
+    expect(await brokeOff(again.selectionId)).toBe(true);
+  });
+
+  it('calls a selection broken off when a stored answer can’t be read (#93)', async () => {
+    const id = planted(() => {}, (_, i) => i === 0);
+    db.getDb().prepare("UPDATE selection_posts SET jev_json = '{' WHERE selection_id = ? AND prefilter = 'keep' AND jev_json IS NULL").run(id);
+    expect(await brokeOff(id)).toBe(true);
+  });
+
   it('keeps the answers that came when it is cancelled halfway, and reuses them', async () => {
     const run: { id?: string } = {};
     failWhen = (_, i) => {

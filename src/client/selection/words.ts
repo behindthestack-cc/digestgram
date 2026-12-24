@@ -26,7 +26,7 @@ export function rulesSummary(r: PrefilterSettings): string {
     `at least ${r.minTextLength} letters`,
     r.dropLinkOnly ? 'link-only posts dropped' : 'link-only posts kept',
     r.dropForwards ? 'forwards dropped' : 'forwards kept',
-    r.minViews > 0 ? `at least ${r.minViews} views` : 'any number of views',
+    r.minViews > 0 ? `at least ${countWords(r.minViews, 'view')}` : 'any number of views',
     r.dropAdPatterns ? `adverts dropped (${countWords(r.adPatterns.filter((p) => p.trim()).length, 'pattern')})` : 'adverts kept',
     `near-duplicates from ${r.nearDuplicateThreshold}`,
     r.languages.length > 0 ? `only ${r.languages.join(', ')}` : 'all languages',

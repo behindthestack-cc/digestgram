@@ -170,4 +170,12 @@ describe('the dialog for a project (#93)', () => {
     for (const text of ['2 collections', '5,496 posts', 'Crabs only', 'A week of crabs', '1 run', 'can&#x27;t be undone']) expect(html).toContain(text);
     expect(html).not.toContain('stays');
   });
+
+  it('names no empty collections, posts and runs for a project that has none', () => {
+    const list = { kind: 'project' as const, id: 'prj_1', name: 'Rock pools', collections: 0, posts: 0, otherSelections: 0, selections: [], digests: [], runs: [] };
+    const empty = body({ token: 't', inUse: null, list });
+    expect(empty).toContain('It has no collection');
+    expect(empty).toContain('can&#x27;t be undone');
+    expect(empty).not.toMatch(/\b0 /);
+  });
 });

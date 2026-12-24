@@ -18,13 +18,13 @@ export function collectionOfSelection(id: Id): Id | null {
 
 function side(id: Id): ComparedSelection {
   const row = getDb().prepare('SELECT name, status, created_at FROM selections WHERE id = ?').get(id) as Row;
-  const run = getDb().prepare(`SELECT id, kind FROM runs WHERE ${madeBy('?')}`).get(id, id) as Row | undefined;
+  const run = getDb().prepare(`SELECT id, kind, status, collection_id, selection_id FROM runs WHERE ${madeBy('?')}`).get(id, id) as Row | undefined;
   const status = (row.status as PartState | null) ?? 'incomplete';
   return {
     id,
     name: (row.name as string | null) ?? null,
     status,
-    brokeOff: status === 'incomplete' && brokeOff(id, run?.kind === 'walk'),
+    brokeOff: status === 'incomplete' && brokeOff(id, run),
     stages: stageCounts(id),
     createdAt: row.created_at as string,
     runId: (run?.id as string) ?? null,

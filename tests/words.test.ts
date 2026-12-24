@@ -10,6 +10,8 @@ describe('a count', () => {
     expect(countWords(1, 'post')).toBe('1 post');
     expect(countWords(0, 'post')).toBe('0 posts');
     expect(countWords(5496, 'post')).toBe('5,496 posts');
+    // A digest from before a number was stored.
+    expect(countWords(undefined, 'post')).toBe('— posts');
     expect(countWords(1, 'post has', 'posts have')).toBe('1 post has');
   });
 });

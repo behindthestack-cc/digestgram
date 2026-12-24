@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
 import { Warnings } from '../warnings/Warnings';
-import { QuietGap, quietGap, selectionWarnings } from '../warnings/ofSelection';
+import { QuietGap, selectionWarnings } from '../warnings/ofSelection';
 import type { SelectionDetail } from '../../shared/collections';
 
 /** The selection of an ended run; null while there is none, or it can't be had. */
@@ -31,8 +31,8 @@ export function useMadeSelection(selectionId: string | null, running: boolean): 
 export function AfterRun({ selection: s }: { selection: SelectionDetail }) {
   return (
     <>
-      <Warnings warnings={selectionWarnings(s, s.collection.status)} selectionId={s.id} projectId={s.projectId} />
-      {quietGap(s) ? <QuietGap selectionId={s.id} /> : null}
+      <Warnings key={s.id} warnings={selectionWarnings(s, s.collection.status)} selectionId={s.id} projectId={s.projectId} />
+      <QuietGap selection={s} />
     </>
   );
 }

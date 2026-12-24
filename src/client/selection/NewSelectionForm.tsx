@@ -33,6 +33,7 @@ function previewWarnings(p: SelectionPreview, toAsk: number): Warning[] {
     brokeOff: false,
     collectionIncomplete: p.collectionStatus === 'incomplete',
     jevOff: p.jevOff,
+    relevanceThreshold: p.settings.relevanceThreshold,
   });
 }
 

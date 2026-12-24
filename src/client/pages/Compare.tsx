@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Callout, Card, Pill, Spinner } from '../ui';
 import { PART_STATE_WORDS, selectionName } from '../names';
-import { SelectionBadge, quietGap, type Judged } from '../warnings/ofSelection';
+import { quietGap } from '../warnings/ofSelection';
 import { valueOf } from '../../shared/snapshotValue';
 import { GroupsCard } from '../compare/GroupsCard';
 import { AskAgain } from '../selection/AskAgain';
@@ -13,6 +13,7 @@ import { SIDES, comparedName } from '../compare/words';
 import { PostList } from '../posts/PostList';
 import { COMPARE_GROUPS, GROUP_COUNT_KEY, type CompareGroup } from '../../shared/postPages';
 import { jevWasOff } from '../../shared/verdicts';
+import { countWords } from '../../shared/words';
 import type { ComparedSelection, Comparison } from '../../shared/compare';
 
 export function ComparePage({ a, b }: { a: string; b: string }) {
@@ -39,8 +40,8 @@ export function ComparePage({ a, b }: { a: string; b: string }) {
   return <CompareView key={`${comparison.first.id}/${comparison.second.id}`} comparison={comparison} />;
 }
 
-/** The side with stages, when all that is missing is a few answers. */
-const quiet = (s: ComparedSelection): Judged | null => (s.stages && quietGap({ ...s, stages: s.stages }) ? { ...s, stages: s.stages } : null);
+/** How many posts have no answer, when that is all that is missing; 0 otherwise. */
+const quiet = (s: ComparedSelection): number => (s.stages && quietGap({ ...s, stages: s.stages }) ? s.stages.withoutAnswer : 0);
 
 export function CompareView({ comparison: c }: { comparison: Comparison }) {
   // The cards at the top say which is which, with its date; below them the short name is enough.
@@ -86,7 +87,7 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
             <div key={side} className="min-w-0 rounded-md border border-rule px-3 py-2">
               <div className="flex flex-wrap items-center gap-2">
                 <Pill>{side}</Pill>
-                {quiet(selection) ? <SelectionBadge selection={quiet(selection)!} /> : null}
+                {quiet(selection) ? <Pill>{countWords(quiet(selection), 'without an answer', 'without an answer')}</Pill> : null}
               </div>
               <a className="mt-1 block text-[13.5px] font-medium break-words text-ink hover:text-accent" dir="auto" href={`#/selection/${selection.id}`}>
                 {comparedName(selection)}
@@ -116,10 +117,11 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
           {selection.status !== 'finished' && !quiet(selection) ? (
             <Callout tone="warn" title={`The ${side} selection is ${PART_STATE_WORDS[selection.status]}`}>
               {selection.status === 'being_made'
-                ? 'the filtering is still running, and the numbers are those of the moment you opened this page.'
-                : 'not every post was judged, because the filtering ended early or a request to Jev failed.'}{' '}
-              Posts it didn’t judge are without an answer, not dropped.
-              {selection.status === 'incomplete' ? (
+                ? 'the filtering is still running, and the numbers are those of the moment you opened this page. Posts it didn’t judge are without an answer, not dropped.'
+                : selection.stages?.withoutAnswer === 0
+                  ? 'the walk or the filtering ended early, but every post read was judged.'
+                  : 'not every post was judged, because the filtering ended early or a request to Jev failed. Posts it didn’t judge are without an answer, not dropped.'}
+              {selection.status === 'incomplete' && selection.stages?.withoutAnswer !== 0 ? (
                 <>
                   {' '}
                   <AskAgain selectionId={selection.id} /> makes a new selection with answers for them.

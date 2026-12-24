@@ -26,11 +26,6 @@ export function WriteDigest({ selection: s, primary = true }: { selection: Selec
 
   return (
     <div className="space-y-2">
-      {s.stages.kept === 0 ? (
-        <Callout tone="warn" title="This selection kept no post">
-          Writing would end with “No posts survived filtering” and no digest. Lower the thresholds with “New selection” first.
-        </Callout>
-      ) : null}
       {unknownCriteria ? (
         <Callout tone="warn">
           What this selection asked for isn't fully known, so the digest's topic and coverage come from the project as it is now.
@@ -41,7 +36,7 @@ export function WriteDigest({ selection: s, primary = true }: { selection: Selec
       </Button>
       <p className="text-[12.5px] text-muted">
         {s.stages.kept === 0
-          ? 'There is no post to write from, so no model is asked and it costs nothing.'
+          ? 'It kept no post to write from: writing ends with “No posts survived filtering” and no digest, no model is asked, and it costs nothing.'
           : `Writes from the kept posts (${formatNumber(s.stages.kept)}), the strongest first. It costs money; nothing is read from Telegram.`}
       </p>
       {error ? <Callout tone="bad">{error}</Callout> : null}

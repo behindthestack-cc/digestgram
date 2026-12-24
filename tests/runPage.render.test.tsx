@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { PhaseStrip } from '../src/client/runs/PhaseStrip.js';
 import { RunPosts } from '../src/client/runs/RunPosts.js';
+import { RunLog } from '../src/client/runs/RunLog.js';
 import { AfterRun } from '../src/client/runs/AfterRun.js';
 import type { PostRecord, RunEvent } from '../src/shared/types.js';
 import type { SelectionDetail } from '../src/shared/collections.js';
@@ -41,6 +42,19 @@ describe('the posts of a run', () => {
     expect(render(201)).toContain('The first 200 of 201 posts');
     expect(render(201)).toContain('href="#/selection/sel_1"');
     expect(render(200)).not.toContain('first 200');
+  });
+
+  it('say once, above the list, that an old collection has no comments and reactions', () => {
+    const html = render(3);
+    expect(html).toContain('read before comments and reactions were stored');
+    expect(html).not.toContain('comments and reactions unknown');
+  });
+});
+
+describe('the time of an event', () => {
+  it('is written the same way whatever the machine’s locale', () => {
+    const event = { id: 1, ts: new Date(2026, 11, 7, 15, 4, 5).toISOString(), type: 'log', level: 'info', message: 'Reading' } as unknown as RunEvent;
+    expect(renderToStaticMarkup(<RunLog events={[event]} />)).toContain('3:04:05 PM');
   });
 });
 
