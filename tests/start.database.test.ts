@@ -82,6 +82,13 @@ async function start(app: Install, preload?: string, script = 'src/server/main.t
 const checksum = (file: string) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const backups = (app: Install) => fs.readdirSync(path.dirname(app.file)).filter((name) => name.includes('.backup'));
 
+/** Change the database and close it again: a connection left open would be closed at any later moment. */
+function alter(file: string, sql: string): void {
+  const d = new DatabaseSync(file);
+  d.exec(sql);
+  d.close();
+}
+
 /** Read from a copy, so that looking does not move the write-ahead log into the file. */
 function read<T>(file: string, query: (d: DatabaseSync) => T): T {
   const copy = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-look-')), 'copy.sqlite');
@@ -201,7 +208,7 @@ describe('the start of the server', () => {
 
   it('refuses a newer database', async () => {
     const app = withV0Database();
-    new DatabaseSync(app.file).exec('PRAGMA user_version = 99');
+    alter(app.file, 'PRAGMA user_version = 99');
     leaveChangeInWal(app.file);
     const before = checksum(app.file);
 
@@ -245,7 +252,7 @@ describe('the start of the server', () => {
   ])('leaves the file as it was when the conversion fails halfway, %s', async (_name, wal) => {
     const app = withV0Database();
     if (wal) leaveChangeInWal(app.file);
-    else new DatabaseSync(app.file).exec('PRAGMA journal_mode = DELETE');
+    else alter(app.file, 'PRAGMA journal_mode = DELETE');
     const before = checksum(app.file);
     const original = contents(app.file);
 
@@ -280,7 +287,7 @@ describe('a script that opens the database read-only', () => {
     [99, /newer than this Digestgram understands/],
   ])('refuses version %i in one line and writes nothing', async (stored, message) => {
     const app = withV0Database();
-    new DatabaseSync(app.file).exec(`PRAGMA user_version = ${stored}`);
+    alter(app.file, `PRAGMA user_version = ${stored}`);
     leaveChangeInWal(app.file);
     const before = checksum(app.file);
 
