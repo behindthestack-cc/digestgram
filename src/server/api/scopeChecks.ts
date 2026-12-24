@@ -3,7 +3,8 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { getConfig } from '../config.js';
 import { askedPosts, checkRecord } from '../db/scopeChecks.js';
-import { jevPrice } from '../selections/estimate.js';
+import { jevPrice, priceOf } from '../selections/estimate.js';
+import { defaultReader } from '../questions/snapshotFor.js';
 import { costOfLarger, estimateScopeCheck, findCheck, startScopeCheck, type Refusal } from '../scopeCheck/job.js';
 import { countsOf, scopeView } from '../scopeCheck/view.js';
 import { largerSample } from '../scopeCheck/estimate.js';
@@ -13,6 +14,8 @@ import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
 const price = () => jevPrice(getConfig().jev.model);
+/** Both prices a start needs: Jev's, and that of the model that suggests the search words. */
+const prices = () => Promise.all([price(), priceOf(defaultReader(), 'chat')]);
 const refused = (reply: FastifyReply, r: Refusal) => fail(reply, r.error, r.status);
 
 /** With the larger sample that would probably decide it, when it is done and undecided. */
@@ -22,14 +25,14 @@ async function withLarger(view: Omit<ScopeCheckView, 'larger'>): Promise<ScopeCh
   const offer = largerSample(countsOf(check), check.limits);
   // Nothing larger is there when every post was asked already.
   if (!offer || (offer.selected <= check.selectedSize && offer.leftOut <= check.leftOutSize)) return { ...view, larger: null };
-  return { ...view, larger: { ...offer, costUsd: costOfLarger(check, offer, await price()) } };
+  return { ...view, larger: { ...offer, costUsd: costOfLarger(check, offer, ...(await prices())) } };
 }
 
 export function registerScopeChecks(app: FastifyInstance): void {
   app.post('/api/selections/:id/scope-checks', async (req, reply) => {
     const parsed = parseCheck(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
-    const started = startScopeCheck((req.params as { id: Id }).id, parsed.request, await price());
+    const started = startScopeCheck((req.params as { id: Id }).id, parsed.request, ...(await prices()));
     if (!started.ok) return refused(reply, started);
     return reply.code(started.existing ? 200 : 202).send({ runId: started.runId, checkId: started.checkId });
   });
@@ -37,7 +40,7 @@ export function registerScopeChecks(app: FastifyInstance): void {
   app.post('/api/selections/:id/scope-checks/estimate', async (req, reply) => {
     const parsed = parseCheck(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
-    const made = estimateScopeCheck((req.params as { id: Id }).id, parsed.request, await price());
+    const made = estimateScopeCheck((req.params as { id: Id }).id, parsed.request, ...(await prices()));
     if (!made.ok) return refused(reply, made);
     return reply.send({ estimate: made.estimate });
   });

@@ -69,6 +69,8 @@ export interface CheckRecord {
   groups: GroupCountsStored;
   /** The stored result, with the numbers it rests on; null until it is done. */
   result: string | null;
+  /** The search words and what they found, as scopeCheck/search.ts stores them. */
+  search: string | null;
   createdAt: string;
 }
 
@@ -90,6 +92,7 @@ const record = (r: Row): CheckRecord => ({
   limits: json<ScopeLimits>(r.limits_json, null as never),
   groups: json<GroupCountsStored>(r.groups_json, null as never),
   result: (r.result_json as string | null) ?? null,
+  search: (r.search_json as string | null) ?? null,
   createdAt: r.created_at as string,
 });
 
@@ -134,8 +137,8 @@ export function createCheckRun(job: {
   collectionId: Id;
   selectionId: Id;
   stats: RunStats;
-  check: Omit<CheckRecord, 'id' | 'runId' | 'selectionId' | 'status' | 'result' | 'createdAt'> & { pairKey: string };
-  posts: Omit<PostRow, 'failure'>[];
+  check: Omit<CheckRecord, 'id' | 'runId' | 'selectionId' | 'status' | 'result' | 'search' | 'createdAt'> & { pairKey: string };
+  posts: (Omit<PostRow, 'failure'> & { failure?: string | null })[];
 }): { runId: Id; checkId: Id } {
   const runId = newId('run');
   const checkId = newId('chk');
@@ -157,10 +160,23 @@ export function createCheckRun(job: {
       check.pairKey, check.seed, check.selectedSize, check.leftOutSize, check.smaller ? 1 : 0, check.model, check.wording,
       JSON.stringify(check.limits), JSON.stringify(check.groups), ts,
     );
-    const insert = d.prepare('INSERT INTO scope_check_posts (check_id, post_id, stratum, place, probability) VALUES (?, ?, ?, ?, ?)');
-    for (const p of job.posts) insert.run(checkId, p.postId, p.stratum, p.place, p.probability);
+    const insert = d.prepare('INSERT INTO scope_check_posts (check_id, post_id, stratum, place, probability, failure) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const p of job.posts) insert.run(checkId, p.postId, p.stratum, p.place, p.probability, p.failure ?? null);
   });
   return { runId, checkId };
+}
+
+/** The left-out posts a check asks beyond its sample: those the search found (#146). */
+export function addMatchPosts(checkId: Id, posts: { postId: number; probability: number | null }[]): void {
+  inTransaction(() => {
+    if (checkRecord(checkId)?.status !== 'running') return;
+    const insert = getDb().prepare("INSERT OR IGNORE INTO scope_check_posts (check_id, post_id, stratum, place, probability) VALUES (?, ?, 'left_out', NULL, ?)");
+    for (const p of posts) insert.run(checkId, p.postId, p.probability);
+  });
+}
+
+export function saveSearch(checkId: Id, search: unknown): void {
+  getDb().prepare("UPDATE scope_checks SET search_json = ? WHERE id = ? AND status = 'running'").run(JSON.stringify(search), checkId);
 }
 
 /** Stores what one request said, only while the check runs: a finished check doesn't change. */

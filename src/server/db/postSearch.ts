@@ -66,3 +66,9 @@ export function foundPosts(collectionId: Id, query: SearchQuery): number[] {
   const { ids, texts } = normalisedTexts(collectionId);
   return ids.filter((_, i) => matches(texts[i]!, query));
 }
+
+/** For each term, the row numbers of the posts that hold it (#146: the words of a scope check). */
+export function foundByEach(collectionId: Id, terms: string[]): number[][] {
+  const { ids, texts } = normalisedTexts(collectionId);
+  return terms.map((term) => ids.filter((_, i) => matches(texts[i]!, { terms: [term] })));
+}

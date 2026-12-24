@@ -5,7 +5,7 @@
 import { createHash, randomInt } from 'node:crypto';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
-import { answersOfPair, checkPosts, checkRecord, checksOf, createCheckRun, postsOfSelection, REFUSED, saveAnswers, saveResult, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
+import { addMatchPosts, answersOfPair, checkPosts, checkRecord, checksOf, createCheckRun, postsOfSelection, REFUSED, saveAnswers, saveResult, saveSearch, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
 import { decide } from '../llm.js';
 import { buildBatches, failureWords, jevSettings, sentText, type JevInput, type JevSettings } from '../pipeline/jev.js';
 import { runJob } from '../pipeline/runJob.js';
@@ -20,10 +20,11 @@ import { MAX_DRAW } from '../../shared/trials.js';
 import { countWords } from '../../shared/words.js';
 import type { Id } from '../../shared/types.js';
 import { drawOrder, drawKey, type SampledGroup } from './draw.js';
+import { newMatches, planSearch, runSearch, sameWords, searchCosts, storedSearch, type SearchPlan } from './search.js';
 import { groupsOf, type Groups } from './groups.js';
 import { buildCheckRequest, makePostQuestion, parseCheckAnswers, SCOPE_WORDING } from './question.js';
 import type { CheckRequest } from './request.js';
-import { sampleSizes } from './sizes.js';
+import { JEV_LIMIT_USD, sampleSizes } from './sizes.js';
 import { countsOf, measurementOf } from './view.js';
 
 export const NO_KEY = 'No OpenRouter key is set, so Jev can’t be asked. Add one in Setup.';
@@ -100,28 +101,55 @@ interface Planned {
   limited: boolean;
   known: Map<number, number>;
   requests: ReturnType<typeof costFunction>;
+  search: SearchPlan;
+  /** The finished check of the pair whose answers a change of the words takes over; null otherwise. */
+  base: CheckRecord | null;
+  /** What the suggestion and the matches will cost at most; null without Jev's price. */
+  searchUsd: number | null;
 }
 
 /** Everything a start and an estimate share. `seed` is that of the request or of the last check of the pair. */
-function plan(selectionId: Id, request: CheckRequest, price: Price | null): Planned {
+function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatPrice: Price | null): Planned {
   const selection = db.selectionRecord(selectionId)!;
   const cfg = jevSettings(getConfig());
   const madeQuestion = makePostQuestion(request.question, request.columns);
   const postQuestion = request.postQuestion ?? madeQuestion;
   const key = pairKey(postQuestion, cfg.model);
   const groups = groupsOf(postsOfSelection(selectionId));
-  const seed = request.seed ?? checksOf(selectionId, key)[0]?.seed ?? randomInt(1, MAX_DRAW);
+  const earlier = checksOf(selectionId, key);
+  const seed = request.seed ?? earlier[0]?.seed ?? randomInt(1, MAX_DRAW);
   const ordered = { selected: drawOrder(groups.selected, seed, 'selected'), left_out: drawOrder(groups.leftOut, seed, 'left_out') };
   const known = answersOfPair(selectionId, key);
   const requests = costFunction(selection.collectionId, ordered, postQuestion, cfg, price, known);
-  const auto = sampleSizes(groups.selected.length, groups.leftOut.length, requests.cost);
+  const search = planSearch(earlier, request, postQuestion, groups, seed, chatPrice);
+  // Other words for a measured check: its sample stays, so that only new matches are asked.
+  const base = search.changed ? (earlier.find((c) => c.status === 'done' && measurementOf(c).state === 'measured') ?? null) : null;
+  const auto = sampleSizes(groups.selected.length, groups.leftOut.length, requests.cost, JEV_LIMIT_USD - search.suggestionUsd);
   const limited = request.selected === undefined && request.leftOut === undefined;
   const sizes = {
-    selected: Math.min(groups.selected.length, request.selected ?? auto.selected),
-    leftOut: Math.min(groups.leftOut.length, request.leftOut ?? auto.leftOut),
-    smaller: limited && auto.smaller,
+    selected: Math.min(groups.selected.length, request.selected ?? base?.selectedSize ?? auto.selected),
+    leftOut: Math.min(groups.leftOut.length, request.leftOut ?? base?.leftOutSize ?? auto.leftOut),
+    smaller: limited && (base?.smaller ?? auto.smaller),
   };
-  return { collectionId: selection.collectionId, projectId: selection.projectId, columns: request.columns, madeQuestion, postQuestion, key, cfg, groups, seed, ordered, sizes, limited, known, requests };
+  const sampled = new Set(ordered.left_out.slice(0, sizes.leftOut).map((p) => p.postId));
+  const fresh = costFunction(selection.collectionId, ordered, postQuestion, cfg, price, new Map());
+  const costs = searchCosts({
+    collectionId: selection.collectionId,
+    groups,
+    search,
+    seed,
+    taken: new Set([...sampled, ...known.keys()]),
+    unsampled: groups.leftOut.length - sizes.leftOut,
+    perPost: (n) => fresh.cost(0, n),
+    sampleUsd: requests.cost(sizes.selected, sizes.leftOut),
+    limited,
+  });
+  return {
+    collectionId: selection.collectionId, projectId: selection.projectId, columns: request.columns, madeQuestion, postQuestion, key, cfg, groups, seed, ordered, sizes, limited, known, requests,
+    search: { ...search, places: costs.places },
+    base,
+    searchUsd: costs.usd,
+  };
 }
 
 /** A check that is there and answers the request: a running one, or a finished one that is large enough. */
@@ -132,6 +160,7 @@ function there(selectionId: Id, key: string, request: CheckRequest): CheckRecord
   return (
     checks.find(
       (c) =>
+        sameWords(c, request) &&
         c.status === 'done' &&
         measurementOf(c).state === 'measured' &&
         (request.seed === undefined || request.seed === c.seed) &&
@@ -143,23 +172,28 @@ function there(selectionId: Id, key: string, request: CheckRequest): CheckRecord
 
 export type StartResult = { ok: true; runId: Id; checkId: Id; existing: boolean } | Refusal;
 
-export function startScopeCheck(selectionId: Id, request: CheckRequest, price: Price | null): StartResult {
+export function startScopeCheck(selectionId: Id, request: CheckRequest, price: Price | null, chatPrice: Price | null): StartResult {
   const bad = unfit(selectionId);
   if (bad) return bad;
   const cfg = jevSettings(getConfig());
   const postQuestion = request.postQuestion ?? makePostQuestion(request.question, request.columns);
   const found = there(selectionId, pairKey(postQuestion, cfg.model), request);
+  // A running one holds the pair until it is done: other words can't be searched beside it.
+  if (found?.status === 'running' && !sameWords(found, request)) return refuse('This question is being checked. Search other words when it is done.', 409);
   if (found) return { ok: true, runId: found.runId, checkId: found.id, existing: true };
   const blocked = blocker(cfg);
   if (blocked) return refuse(blocked);
 
-  const p = plan(selectionId, request, price);
+  const p = plan(selectionId, request, price, chatPrice);
+  const lost = new Map((p.base ? checkPosts(p.base.id) : []).map((r) => [r.postId, r.failure]));
   const posts = (['selected', 'left_out'] as const).flatMap((group) =>
     p.ordered[group].slice(0, group === 'selected' ? p.sizes.selected : p.sizes.leftOut).map((post, place) => ({
       postId: post.postId,
       stratum: group as ScopeGroup,
       place,
       probability: p.known.get(post.postId) ?? null,
+      // What got no answer before isn't asked again only because the words changed.
+      failure: p.known.has(post.postId) ? null : (lost.get(post.postId) ?? null),
     })),
   );
   const asked = p.requests.requests(p.sizes.selected, p.sizes.leftOut);
@@ -167,7 +201,8 @@ export function startScopeCheck(selectionId: Id, request: CheckRequest, price: P
   stats.appVersion = appVersion();
   stats.models = { planner: '', filter: '', writer: '', jev: cfg.model };
   stats.funnel.postsFetched = p.groups.selected.length + p.groups.leftOut.length + p.groups.notSampled.total;
-  stats.estimate = { posts: asked.posts, requests: asked.count, reused: posts.length - asked.posts, costUsd: p.requests.cost(p.sizes.selected, p.sizes.leftOut) };
+  const sampleUsd = p.requests.cost(p.sizes.selected, p.sizes.leftOut);
+  stats.estimate = { posts: asked.posts, requests: asked.count, reused: posts.length - asked.posts, costUsd: sampleUsd === null ? null : sampleUsd + (p.searchUsd ?? 0) };
   const { runId, checkId } = createCheckRun({
     projectId: p.projectId,
     collectionId: p.collectionId,
@@ -194,11 +229,12 @@ export function startScopeCheck(selectionId: Id, request: CheckRequest, price: P
   return { ok: true, runId, checkId, existing: false };
 }
 
-export function estimateScopeCheck(selectionId: Id, request: CheckRequest, price: Price | null): { ok: true; estimate: ScopeEstimate } | Refusal {
+export function estimateScopeCheck(selectionId: Id, request: CheckRequest, price: Price | null, chatPrice: Price | null): { ok: true; estimate: ScopeEstimate } | Refusal {
   const bad = unfit(selectionId);
   if (bad) return bad;
-  const p = plan(selectionId, request, price);
+  const p = plan(selectionId, request, price, chatPrice);
   const asked = p.requests.requests(p.sizes.selected, p.sizes.leftOut);
+  const sampleUsd = asked.count === 0 ? 0 : p.requests.cost(p.sizes.selected, p.sizes.leftOut);
   return {
     ok: true,
     estimate: {
@@ -208,7 +244,7 @@ export function estimateScopeCheck(selectionId: Id, request: CheckRequest, price
       posts: p.sizes.selected + p.sizes.leftOut,
       reused: p.sizes.selected + p.sizes.leftOut - asked.posts,
       requests: asked.count,
-      costUsd: asked.count === 0 ? 0 : p.requests.cost(p.sizes.selected, p.sizes.leftOut),
+      costUsd: sampleUsd === null ? null : sampleUsd + (p.searchUsd ?? 0),
       smaller: p.sizes.smaller,
       blocked: blocker(p.cfg),
     },
@@ -216,9 +252,10 @@ export function estimateScopeCheck(selectionId: Id, request: CheckRequest, price
 }
 
 /** The dollars the posts of a larger sample that aren't answered yet would cost. */
-export function costOfLarger(check: CheckRecord, size: { selected: number; leftOut: number }, price: Price | null): number | null {
-  const p = plan(check.selectionId, { question: check.question, columns: check.columns, postQuestion: check.postQuestion, seed: check.seed, ...size }, price);
-  return p.requests.cost(p.sizes.selected, p.sizes.leftOut);
+export function costOfLarger(check: CheckRecord, size: { selected: number; leftOut: number }, price: Price | null, chatPrice: Price | null): number | null {
+  const p = plan(check.selectionId, { question: check.question, columns: check.columns, postQuestion: check.postQuestion, seed: check.seed, ...size }, price, chatPrice);
+  const sampleUsd = p.requests.cost(p.sizes.selected, p.sizes.leftOut);
+  return sampleUsd === null ? null : sampleUsd + (p.searchUsd ?? 0);
 }
 
 /** The check to show of these, the newest first: the running one, else the newest with a result, else the newest. */
@@ -236,20 +273,31 @@ export function findCheck(selectionId: Id, request: CheckRequest): { ok: true; c
 
 async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
   ledger.phase('jev');
+  // The words first: what they cost counts towards the limit, and their matches are asked with the sample.
+  const search = await runSearch(ledger, checkId, p.collectionId, p.search, p.groups, p.seed);
+  if (ledger.cancelRequested()) return ledger.cancelled();
+  const sampled = new Set(checkPosts(checkId).map((r) => r.postId));
+  const matches = newMatches(search.found, p.seed, p.groups, new Set([...sampled, ...p.known.keys()]), p.search.places);
+  // Every answer the pair has about a left-out post goes with the check: what is known to match stays known.
+  const earlier = p.groups.leftOut.filter((post) => !sampled.has(post.postId) && p.known.has(post.postId));
+  addMatchPosts(checkId, [
+    ...earlier.map((post) => ({ postId: post.postId, probability: p.known.get(post.postId)! })),
+    ...matches.map((postId) => ({ postId, probability: null })),
+  ]);
   const byPost = new Map([...p.groups.selected, ...p.groups.leftOut].map((post) => [post.postId, post]));
   // In the order of the draw, so that a request that fails takes away a random part.
   const open = checkPosts(checkId)
-    .filter((row) => row.probability === null)
-    .map((row) => ({ post: byPost.get(row.postId)!, key: drawKey(p.seed, row.stratum as SampledGroup, byPost.get(row.postId)!) }))
-    .sort((a, b) => (a.key < b.key ? -1 : 1))
-    .map(({ post }) => input(post));
-  const batches = buildBatches(open, p.cfg);
+    .filter((row) => row.probability === null && row.failure === null)
+    .map((row) => ({ post: byPost.get(row.postId)!, match: row.place === null, key: drawKey(p.seed, row.stratum as SampledGroup, byPost.get(row.postId)!) }))
+    .sort((a, b) => (a.key < b.key ? -1 : 1));
+  // The matches in requests of their own, after the sample: at the limit they give way first.
+  const batches = [false, true].flatMap((match) => buildBatches(open.filter((o) => o.match === match).map((o) => input(o.post)), p.cfg));
   ledger.event('log', 'info', `Asking Jev about ${countWords(open.length, 'post')} in ${countWords(batches.length, 'request')}.`);
   let calls = 0;
   let failures = 0;
   let why = '';
   let underWay = 0;
-  let spentUsd = 0;
+  let spentUsd = search.costUsd;
   let dearestUsd = 0;
   let limitReached = false;
   await mapPool(batches, Math.max(1, getConfig().llm.maxConcurrency), async (batch, i) => {

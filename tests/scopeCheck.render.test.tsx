@@ -15,7 +15,7 @@ function view(results: ScopeResult[], extra: Partial<ScopeCheckView> = {}, m: Pa
     id: 'chk_1', runId: 'run_1', selectionId: 'sel_1', status: 'done', error: null, question: 'Who speaks about the wall?', columns: [],
     postQuestion: 'Would this post help to answer the question “Who speaks about the wall?”?', ownQuestion: false, seed: 7, model: 'jev-x', wording: 1,
     limits: { fitsShare: 0.8, mayMissShare: 0.5, tooLittle: 20 }, costUsd: 0.012, createdAt: '2026-12-24T10:00:00Z',
-    notSampled: { total: 12, nearDuplicates: 8, noText: 1, other: 3 }, smaller: false, asked: 1200, answered: 1200, larger: null,
+    notSampled: { total: 12, nearDuplicates: 8, noText: 1, other: 3 }, smaller: false, asked: 1200, answered: 1200, larger: null, search: null, examples: [],
     measurement: { state: 'measured', selected: group(360, 300, 180, 200, 230), leftOut: group(5000, 1200, 50, 160, 260), share: { low: 0.44, high: 0.59, point: 0.5 }, results, ...m },
     ...extra,
   };
