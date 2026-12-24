@@ -67,3 +67,12 @@ export function splitParts(posts: ReaderPost[], { partChars, partPosts }: PartLi
   if (part.length > 0) parts.push(part);
   return parts;
 }
+
+/** Where to halve the posts `from` to `to` of a part: after the post with which the first half holds half of the characters. */
+export function halfway(part: ReaderPost[], { from, to }: { from: number; to: number }): number {
+  const lengths = part.slice(from, to).map(sentLength);
+  const half = lengths.reduce((a, b) => a + b, 0) / 2;
+  let sum = 0;
+  const at = lengths.findIndex((length) => (sum += length) >= half);
+  return from + Math.min(at + 1, lengths.length - 1);
+}

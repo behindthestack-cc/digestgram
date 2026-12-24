@@ -6,7 +6,7 @@ import { PenLine } from 'lucide-react';
 import { Button, Callout, Card, CardHeader, Pill, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
 import type { WrittenAnswer } from '../../shared/answers';
-import { answerGroups, channelsOf, emptyAnswerSentence, GROUPS_HINT, MARKED_EXPLANATION, markOf, missingAnswerReason } from '../../shared/analysisWords';
+import { answerGroups, channelsOf, emptyAnswerSentence, GROUPS_HINT, MARKED_EXPLANATION, markOf, missingAnswerReason, restsOnSentence } from '../../shared/analysisWords';
 import type { AnalysisView } from '../../shared/questions';
 import type { RunSummary } from '../../shared/types';
 
@@ -45,10 +45,12 @@ export function AnswerCard({ analysis: a, idPrefix = '' }: { analysis: AnalysisV
   }
   const groups = answerGroups(answer);
   const marked = answer.sections.some((section) => section.statements.some((s) => markOf(s)));
+  const restsOn = restsOnSentence(answer);
   return (
     <Card>
       <CardHeader title="Answer" subtitle="Written from the verified findings. The numbers in brackets lead to them." />
       <div className="space-y-4 p-5 text-[14px] leading-relaxed break-words text-ink [overflow-wrap:anywhere]">
+        {restsOn ? <p className="text-[13px] text-muted">{restsOn}</p> : null}
         {answer.sections.map((section, i) => (
           <section key={i} className="space-y-2">
             {section.title ? (
@@ -74,6 +76,16 @@ export function AnswerCard({ analysis: a, idPrefix = '' }: { analysis: AnalysisV
               {groups.map((g, i) => (
                 <li key={i} id={`${idPrefix}group-${answer.groups.indexOf(g)}`}>
                   <p dir="auto">{g.text}</p>
+                  {g.values?.length ? (
+                    <p className="text-[13px] text-muted">
+                      {g.values.map((v, k) => (
+                        <React.Fragment key={v.column}>
+                          {k > 0 ? ' · ' : ''}
+                          {v.column}: <bdi>{v.values.join(', ')}</bdi>
+                        </React.Fragment>
+                      ))}
+                    </p>
+                  ) : null}
                   <div className="text-[12.5px] text-muted">
                     {channelsOf(g)}
                     {g.forwards > 0 ? ` · ${countWords(g.forwards, 'forwarded post')}` : ''} · <References analysisId={a.id} findings={g.findings} />

@@ -2,7 +2,7 @@
 
 import { ANSWER_FAILED, type FindingGroup, type Statement, type WrittenAnswer } from './answers.js';
 import type { AnalysisView } from './questions.js';
-import { formatNumber, formatUsd } from './format.js';
+import { formatNumber, usdRange } from './format.js';
 import { countWords } from './words.js';
 import type { ResultKind } from './madeFrom.js';
 
@@ -61,14 +61,24 @@ export function promptDetails(prompt: NonNullable<AnalysisView['prompt']>, dateT
   return `${version}${prompt.changed ? ' · changed before asking' : ''}`;
 }
 
+/**
+ * How much of what it was written from the answer names; null where it names all, or where that isn't
+ * stored. The answer is short on purpose and chooses (#130).
+ */
+export function restsOnSentence(answer: WrittenAnswer): string | null {
+  if (answer.model === null || answer.from === undefined) return null;
+  const named = new Set(answer.sections.flatMap((section) => section.statements.flatMap((s) => s.findings))).size;
+  return named < answer.from ? `This answer rests on ${formatNumber(named)} of ${countWords(answer.from, 'finding')}; the table has them all.` : null;
+}
+
 /** What was estimated before the start, beside the real cost. */
 export function estimatedWords({ estimate }: AnalysisView): string {
   if (!estimate) return '';
-  return estimate.costUsd === null ? ' (no estimate: the price wasn’t known)' : ` (estimated ${formatUsd(estimate.costUsd)})`;
+  return estimate.costUsd === null ? ' (no estimate: the price wasn’t known)' : ` (estimated ${usdRange(estimate.costUsd, estimate.costHighUsd)})`;
 }
 
 export const excludedSinceSentence = (n: number): string =>
-  `${n === 1 ? '1 finding was' : `${formatNumber(n)} findings were`} excluded since this answer was written, so it still rests on ${n === 1 ? 'it' : 'them'}.`;
+  `${n === 1 ? '1 finding was' : `${formatNumber(n)} findings were`} excluded since this answer was written; the answer was written with ${n === 1 ? 'it' : 'them'}.`;
 
 export const unverifiedSentence = (n: number): string =>
   `${n === 1 ? '1 finding is' : `${formatNumber(n)} findings are`} marked “unverified”: the reader didn’t quote the post’s words, or named a post it wasn’t given. Don’t rely on a marked finding.`;

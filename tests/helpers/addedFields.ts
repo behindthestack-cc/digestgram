@@ -35,6 +35,9 @@ export const ADDED_FIELDS: AddedField[] = [
   { answers: '/api/settings', at: 'readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
   { answers: '/api/settings', at: 'source.readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
   { answers: '/api/settings', at: 'yaml.readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
+  { answers: '/api/settings', at: 'reconcilerReasoningEffort', why: 'the reconciler has an effort of its own (#130)' },
+  { answers: '/api/settings', at: 'source.reconcilerReasoningEffort', why: 'the reconciler has an effort of its own (#130)' },
+  { answers: '/api/settings', at: 'yaml.reconcilerReasoningEffort', why: 'the reconciler has an effort of its own (#130)' },
 ];
 
 /** Since tests/recorded/api-0.5.0/, made with the code of v0.5.0. */
@@ -42,6 +45,9 @@ export const ADDED_FIELDS_050: AddedField[] = [
   { answers: '/api/settings', at: 'readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
   { answers: '/api/settings', at: 'source.readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
   { answers: '/api/settings', at: 'yaml.readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
+  { answers: '/api/settings', at: 'reconcilerReasoningEffort', why: 'the reconciler has an effort of its own (#130)' },
+  { answers: '/api/settings', at: 'source.reconcilerReasoningEffort', why: 'the reconciler has an effort of its own (#130)' },
+  { answers: '/api/settings', at: 'yaml.reconcilerReasoningEffort', why: 'the reconciler has an effort of its own (#130)' },
 ];
 
 /** Whether an answer, by the url it is recorded under ('GET /api/runs/run_1?x=1'), is one of the entry's. */

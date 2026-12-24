@@ -1,10 +1,10 @@
 // What asking a question will cost and how long it takes, from the requests that would be sent: the
 // same parts (readers/split.ts), the same requests (readers/read.ts, reconciler/requests.ts) and the prices
 // of the chosen models. What the readers will find isn't known before: made-up findings stand for it, and
-// what the models write rests on the constants below.
+// what the models write rests on the constants below, a low and a high one of each.
 
 import { getConfig } from '../config.js';
-import { readerRequest } from '../readers/read.js';
+import { MOST_HALVINGS, readerRequest } from '../readers/read.js';
 import type { ReaderPost } from '../readers/split.js';
 import { amongAsked } from './posts.js';
 import type { Stage } from '../reconciler/prompt.js';
@@ -21,6 +21,7 @@ import { asking, must, questionParts, questionTask, reconcilerSettings } from '.
 import { defaultReader, defaultReconciler, POSTS_OWN } from './snapshotFor.js';
 import { drawPosts } from './draw.js';
 import { keptOf } from './estimateKept.js';
+import { measuredByTrial, type Measured } from './fromTrial.js';
 
 // The constants marked "measured" come from real readers (minimax-m3.1-flash, #104): one question to 1,015
 // posts in Persian with effort medium, and another six times to 67 posts in Russian, with low and medium.
@@ -29,8 +30,34 @@ import { keptOf } from './estimateKept.js';
 const CHAT_TOKENS: TokensPerLetter = { latin: 0.3, cyrillic: 0.37, arabic: 0.62, other: 0.7 };
 export const chatTokens = (text: string): number => tokensBy(CHAT_TOKENS, text);
 
-/** Findings for each post read. Measured: 0.7 for the 1,015 posts, 1.0 to 1.5 for the 67 with effort low. */
-export const FINDINGS_PER_POST = 0.8;
+// Nobody knows before how much the models will find and think, so the cost is a range: a low end and a
+// high one. Both ends were fitted to the four real runs of #104 and #125/#127, whose dense posts had 0.7,
+// 2.2, 2.4 and 3.4 findings each.
+
+export const FINDINGS_PER_POST = { low: 0.7, high: 3.5 };
+
+/** After a trial of the same question, its own findings and tokens a post, this much less and more. */
+const AROUND_TRIAL = { low: 0.75, high: 1.35 };
+
+export type End = keyof typeof FINDINGS_PER_POST;
+
+const quick = (effort: ReturnType<typeof questionTask>['reasoningEffort']): boolean => effort === 'low' || effort === 'minimal';
+
+/**
+ * A reader's thinking as a share of what it was given. Measured with low on parts of 12,000 letters:
+ * 0.6 on average, hardly any for some. The other efforts think more.
+ */
+const thinkingShare = (effort: ReturnType<typeof questionTask>['reasoningEffort']): { low: number; high: number } =>
+  quick(effort) ? { low: 0.2, high: 0.65 } : { low: 0.3, high: 0.9 };
+
+// A reader whose expected answer is longer than its room is cut off: it is paid in full, and its
+// halves are asked, as often as readers/read.ts does it.
+
+/**
+ * What the readers of a digest and the filter model of its comparison are taken to think about one post.
+ * Measured with low: 168 for 67 dense posts; with medium: 96 for 1,015, 417 for the 67.
+ */
+export const thinkingPerPost = (effort: ReturnType<typeof questionTask>['reasoningEffort']): number => (quick(effort) ? 60 : 90);
 
 /** The most letters of a quote; a shorter post is quoted whole. Measured: 112 to 171 on average. */
 const QUOTE_CHARS = 150;
@@ -38,24 +65,18 @@ const QUOTE_CHARS = 150;
 const VALUE_CHARS = 30;
 
 /**
- * What a reader writes for each post besides its findings: its thinking, and answers that were cut off
- * and asked for again. Measured with low: 168 for the dense 67 posts; with medium: 96 for the 1,015, 417
- * for the 67. So low is about 40 % of medium, and the larger selection weighs more. The others are not measured.
+ * What the reconciler writes: for the answer 1,500 tokens, about 900 words, and the number of each
+ * finding; where it groups, the numbers again. Its thinking is measured for minimax-m4 with low: the
+ * request that writes the answer wrote 1,900 to 12,100 tokens, mostly thinking. Grouping and merging
+ * requests think little. The other efforts are assumed.
  */
-export const thinkingPerPost = (effort: ReturnType<typeof questionTask>['reasoningEffort']): number =>
-  effort === 'low' || effort === 'minimal' ? 60 : 90;
-
-/**
- * What the reconciler writes, not measured with a model yet. For each request 700 tokens of thinking (assumed
- * by #106's review); for the answer 1,500, about 900 words, and the number of each finding. Where one
- * request does everything, a share of a group's sentence for each finding too. The requests that only
- * group count with their thinking alone: what they write makes the later ones shorter by about as much
- * (that review reckoned 0.12 to 0.14 USD for 635 findings, whether most or none can be grouped).
- */
-const THINKING_PER_REQUEST = 700;
+const reconcilerThinking = (stage: Stage, effort: ReturnType<typeof questionTask>['reasoningEffort']): { low: number; high: number } => {
+  if (stage === 'write' || stage === 'answer') return quick(effort) ? { low: 1000, high: 10_000 } : { low: 2000, high: 14_000 };
+  return quick(effort) ? { low: 500, high: 2000 } : { low: 1500, high: 8000 };
+};
 const ANSWER_TOKENS = 1500;
 const ANSWER_TOKENS_PER_FINDING = 3;
-const GROUPING_TOKENS_PER_FINDING = 10;
+const GROUPING_TOKENS_PER_FINDING = 6;
 
 /** Seconds before a model starts to write, and its tokens a second. The reader's are measured, the reconciler's as #106's review assumed them. */
 const READER = { wait: 1, speed: 290 };
@@ -66,25 +87,40 @@ interface Sizes {
   outputTokens: number;
 }
 
-/** The readers' requests, and what they would write: their thinking and the assumed findings. */
-function readerSizes(snapshot: QuestionSnapshot, parts: ReaderPost[][]): Sizes[] {
+/** One reader's request, and at the high end those that follow where it is cut off. */
+function halvedSizes(inputTokens: number, shared: number, outputTokens: number, limit: number, posts: number, halvings: number): Sizes[] {
+  if (outputTokens <= limit || posts < 2 || halvings === 0) return [{ inputTokens, outputTokens: Math.min(limit, outputTokens) }];
+  const half = () => halvedSizes(shared + (inputTokens - shared) / 2, shared, outputTokens / 2, limit, posts / 2, halvings - 1);
+  return [{ inputTokens, outputTokens: limit }, ...half(), ...half()];
+}
+
+/** The readers' requests at one end of the range, and what they would write: their thinking and the findings. */
+function readerSizes(snapshot: QuestionSnapshot, parts: ReaderPost[][], end: End, measured: Measured | null): Sizes[] {
   const task = questionTask(snapshot);
   const { columns } = asking(snapshot);
   const assumed = assumedFinding(snapshot);
-  const thinking = thinkingPerPost(task.reasoningEffort);
-  return parts.map((part) => {
+  const share = thinkingShare(task.reasoningEffort)[end];
+  return parts.flatMap((part) => {
     const request = readerRequest(task, part);
-    const findings = part.reduce((n, post, i) => {
-      const { quote, translation, values } = assumed(post, i);
-      const named = Object.fromEntries(columns.map((c, at) => [c.name, values[at]!.value]));
-      return n + chatTokens(JSON.stringify({ post: i + 1, quote, translation, values: named }));
-    }, 0);
-    return {
-      inputTokens: chatTokens(request.system ?? '') + chatTokens(request.user),
-      outputTokens: Math.min(request.maxTokens ?? Infinity, part.length * thinking + FINDINGS_PER_POST * findings),
-    };
+    const system = chatTokens(request.system ?? '');
+    const inputTokens = system + chatTokens(request.user);
+    const written = () =>
+      part.reduce((n, post, i) => {
+        const { quote, translation, values } = assumed(post, i);
+        const named = Object.fromEntries(columns.map((c, at) => [c.name, values[at]!.value]));
+        return n + chatTokens(JSON.stringify({ post: i + 1, quote, translation, values: named }));
+      }, 0);
+    const outputTokens = measured
+      ? part.length * measured.outputTokensPerPost * AROUND_TRIAL[end]
+      : share * inputTokens + FINDINGS_PER_POST[end] * written();
+    const limit = request.maxTokens ?? Infinity;
+    return end === 'high' ? halvedSizes(inputTokens, system, outputTokens, limit, part.length, MOST_HALVINGS) : [{ inputTokens, outputTokens: Math.min(limit, outputTokens) }];
   });
 }
+
+/** Findings a post at one end: the range that all questions have, or that around the trial's. */
+const perPost = (end: End, measured: Measured | null): number =>
+  measured ? measured.findingsPerPost * AROUND_TRIAL[end] : FINDINGS_PER_POST[end];
 
 const costOf = (all: Sizes[], price: Price): number =>
   all.reduce((sum, s) => sum + s.inputTokens * price.prompt + s.outputTokens * price.completion, 0) / 1_000_000;
@@ -116,39 +152,55 @@ function assumedFinding(snapshot: QuestionSnapshot): (post: ReaderPost, place: n
   };
 }
 
-const assumedCount = (posts: number): number => (posts === 0 ? 0 : Math.max(1, Math.round(posts * FINDINGS_PER_POST)));
+const assumedCount = (posts: number, each: number): number => (posts === 0 ? 0 : Math.max(1, Math.round(posts * each)));
 
 /** The findings the answer would be written from, spread evenly over the posts. */
-function assumedEvidence(snapshot: QuestionSnapshot, posts: ReaderPost[]): Evidence[] {
-  const count = assumedCount(posts.length);
+function assumedEvidence(snapshot: QuestionSnapshot, posts: ReaderPost[], each: number): Evidence[] {
+  const count = assumedCount(posts.length, each);
   const assumed = assumedFinding(snapshot);
   return Array.from({ length: count }, (_, i) => ({ number: i + 1, ...assumed(posts[Math.floor((i * posts.length) / count)]!, i) }));
 }
 
 /** The reconciler's requests for the assumed findings, if no two of them say the same. */
-export function answerRequests(snapshot: QuestionSnapshot, posts: ReaderPost[]): Request[] {
-  const findings = assumedEvidence(snapshot, posts);
+export function answerRequests(snapshot: QuestionSnapshot, posts: ReaderPost[], each: number = FINDINGS_PER_POST.low): Request[] {
+  const findings = assumedEvidence(snapshot, posts, each);
   return findings.length === 0 ? [] : requestsAtMost({ asking: asking(snapshot), findings, read: posts.length, settings: reconcilerSettings(snapshot) });
 }
 
-function answerSize({ stage, system, user }: Request, findings: number, limit: number): Sizes {
+/** `grouped` is how many findings one request that groups has at most. */
+function answerSize({ stage, system, user }: Request, findings: number, grouped: number, snapshot: QuestionSnapshot, end: End): Sizes {
+  // At the high end every finding is grouped by itself, and its number written wherever it goes.
+  const each = end === 'high' ? GROUPING_TOKENS_PER_FINDING : 0;
   const written = {
-    answer: ANSWER_TOKENS + (ANSWER_TOKENS_PER_FINDING + GROUPING_TOKENS_PER_FINDING) * findings,
+    answer: ANSWER_TOKENS + (ANSWER_TOKENS_PER_FINDING + each) * findings,
     write: ANSWER_TOKENS + ANSWER_TOKENS_PER_FINDING * findings,
-    group: 0,
+    group: each * grouped,
     names: 0,
     merge: 0,
   };
-  return { inputTokens: chatTokens(system) + chatTokens(user), outputTokens: Math.min(limit, THINKING_PER_REQUEST + written[stage]) };
+  const thinking = reconcilerThinking(stage, valueOf(snapshot.reconciler.reasoningEffort) ?? null)[end];
+  const limit = must(valueOf(snapshot.reconciler.maxTokens));
+  return { inputTokens: chatTokens(system) + chatTokens(user), outputTokens: Math.min(limit, thinking + written[stage]) };
+}
+
+export interface Range {
+  low: number | null;
+  high: number | null;
+}
+
+/** What each of these requests would be given and write. */
+function answerSizesOf(requests: Request[], findings: number, snapshot: QuestionSnapshot, end: End): Answered[] {
+  const grouped = findings / Math.max(1, requests.filter((r) => r.stage === 'group').length);
+  return requests.map((r) => ({ stage: r.stage, size: answerSize(r, findings, grouped, snapshot, end) }));
 }
 
 /** What asking the reconciler about these findings costs; nothing without a finding, unknown without a price. */
-export function answerCost(snapshot: QuestionSnapshot, findings: Evidence[], read: number, price: Price | null): number | null {
-  if (findings.length === 0) return 0;
-  if (!price) return null;
-  const limit = must(valueOf(snapshot.reconciler.maxTokens));
+export function answerCost(snapshot: QuestionSnapshot, findings: Evidence[], read: number, price: Price | null): Range {
+  if (findings.length === 0) return { low: 0, high: 0 };
+  if (!price) return { low: null, high: null };
   const requests = requestsAtMost({ asking: asking(snapshot), findings, read, settings: reconcilerSettings(snapshot) });
-  return costOf(requests.map((r) => answerSize(r, findings.length, limit)), price);
+  const at = (end: End) => costOf(answerSizesOf(requests, findings.length, snapshot, end).map((a) => a.size), price);
+  return { low: at('low'), high: at('high') };
 }
 
 export interface Prices {
@@ -176,18 +228,25 @@ export interface Answered {
 }
 
 /** What the reconciler would get and write. */
-function answerSizes(snapshot: QuestionSnapshot, posts: ReaderPost[]): Answered[] {
-  const findings = assumedCount(posts.length);
-  const limit = must(valueOf(snapshot.reconciler.maxTokens));
-  return answerRequests(snapshot, posts).map((r) => ({ stage: r.stage, size: answerSize(r, findings, limit) }));
+function answerSizesAt(snapshot: QuestionSnapshot, posts: ReaderPost[], end: End, measured: Measured | null): Answered[] {
+  const each = perPost(end, measured);
+  const findings = assumedCount(posts.length, each);
+  return answerSizesOf(answerRequests(snapshot, posts, each), findings, snapshot, end);
 }
+
+export type AnswerSizes = Record<End, Answered[]>;
+
+const answerSizes = (snapshot: QuestionSnapshot, posts: ReaderPost[], measured: Measured | null): AnswerSizes => ({
+  low: answerSizesAt(snapshot, posts, 'low', measured),
+  high: answerSizesAt(snapshot, posts, 'high', measured),
+});
 
 /**
  * The same, kept from one pause in typing to the next: made without the typed question and the
  * columns' descriptions, whose letters are added to each request after. A question in its own
  * language is filled in by its first letters, which stay while it is being written.
  */
-export function keptAnswerSizes(selectionId: Id, snapshot: QuestionSnapshot): Answered[] {
+export function keptAnswerSizes(selectionId: Id, snapshot: QuestionSnapshot, measured: Measured | null = null): AnswerSizes {
   const { question, columns, language } = asking(snapshot);
   const endonym = Object.values(LANGUAGES).some((l) => l.label === language);
   const sample = endonym ? '' : question.trim().slice(0, 30);
@@ -197,53 +256,71 @@ export function keptAnswerSizes(selectionId: Id, snapshot: QuestionSnapshot): An
     columns: recorded(columns.map((c) => ({ ...c, description: '' }))),
   };
   const { posts, answers } = keptOf(selectionId);
-  const made = answers.get(JSON.stringify(blank), () => answerSizes(blank, amongAsked(blank, posts)));
+  const made = answers.get(JSON.stringify([blank, measured?.findingsPerPost]), () => answerSizes(blank, amongAsked(blank, posts), measured));
   const typed = chatTokens(question) - chatTokens(sample) + columns.reduce((n, c) => n + chatTokens(c.description), 0);
-  return made.map(({ stage, size }) => ({ stage, size: { ...size, inputTokens: size.inputTokens + typed } }));
+  const whole = (all: Answered[]) => all.map(({ stage, size }) => ({ stage, size: { ...size, inputTokens: size.inputTokens + typed } }));
+  return { low: whole(made.low), high: whole(made.high) };
 }
 
 /**
  * The estimate for these posts, readers and answer together. `parts` are the readers' requests, which
  * are fewer where only missing parts are read (#109); the answer is always written from all posts.
+ * `measured` is what a trial of this question found.
  */
 export function estimateOf(
   snapshot: QuestionSnapshot,
   posts: ReaderPost[],
   prices: Prices,
-  { parts = questionParts(snapshot, posts), answer = answerSizes(snapshot, posts) }: { parts?: ReaderPost[][]; answer?: Answered[] } = {},
+  {
+    parts = questionParts(snapshot, posts),
+    measured = null,
+    answer = answerSizes(snapshot, posts, measured),
+  }: { parts?: ReaderPost[][]; answer?: AnswerSizes; measured?: Measured | null } = {},
 ): QuestionEstimate {
-  const readers = readerSizes(snapshot, parts);
-  const findings = assumedCount(posts.length);
+  const readers = { low: readerSizes(snapshot, parts, 'low', measured), high: readerSizes(snapshot, parts, 'high', measured) };
   const unpriced = [
     ...(prices.reader ? [] : [must(valueOf(snapshot.models.reader))]),
     ...(prices.reconciler ? [] : [must(valueOf(snapshot.models.reconciler))]),
   ];
-  const cost =
-    prices.reader && prices.reconciler ? costOf(readers, prices.reader) + costOf(answer.map((a) => a.size), prices.reconciler) : null;
+  const cost = (end: End) =>
+    parts.length === 0
+      ? 0
+      : prices.reader && prices.reconciler
+        ? costOf(readers[end], prices.reader) + costOf(answer[end].map((a) => a.size), prices.reconciler)
+        : null;
   const atOnce = Math.max(1, getConfig().llm.maxConcurrency);
   // Each of these steps waits for the one before.
   const steps: Stage[][] = [['group', 'names'], ['merge'], ['answer', 'write']];
-  const writing = steps.map((stages) => secondsOf(answer.filter((a) => stages.includes(a.stage)).map((a) => a.size), RECONCILER, atOnce));
+  const seconds = (end: End) =>
+    secondsOf(readers[end], READER, atOnce) +
+    steps.reduce((n, stages) => n + secondsOf(answer[end].filter((a) => stages.includes(a.stage)).map((a) => a.size), RECONCILER, atOnce), 0);
   return {
     posts: posts.length,
     parts: parts.length,
-    costUsd: parts.length === 0 ? 0 : cost,
+    costUsd: cost('low'),
+    costHighUsd: cost('high'),
     unpriced: parts.length === 0 ? [] : [...new Set(unpriced)],
-    assumedFindings: findings,
-    seconds: Math.ceil(secondsOf(readers, READER, atOnce) + writing.reduce((n, s) => n + s, 0)),
+    assumedFindings: assumedCount(posts.length, perPost('low', measured)),
+    assumedFindingsHigh: assumedCount(posts.length, perPost('high', measured)),
+    fromTrial: measured !== null,
+    // One time, not a range: the middle of the two by their ratio, for they are several times apart.
+    seconds: Math.ceil(Math.sqrt(seconds('low') * seconds('high'))),
   };
 }
 
 /** What a trial of these drawn posts costs: its readers alone, with no written answer. */
-export function trialEstimateOf(snapshot: QuestionSnapshot, drawn: ReaderPost[], price: Price | null): { posts: number; costUsd: number | null } {
-  if (drawn.length === 0) return { posts: 0, costUsd: 0 };
-  return { posts: drawn.length, costUsd: price ? costOf(readerSizes(snapshot, questionParts(snapshot, drawn)), price) : null };
+export function trialEstimateOf(snapshot: QuestionSnapshot, drawn: ReaderPost[], price: Price | null): { posts: number; costUsd: number | null; costHighUsd: number | null } {
+  if (drawn.length === 0) return { posts: 0, costUsd: 0, costHighUsd: 0 };
+  const parts = questionParts(snapshot, drawn);
+  const cost = (end: End) => (price ? costOf(readerSizes(snapshot, parts, end, null), price) : null);
+  return { posts: drawn.length, costUsd: cost('low'), costHighUsd: cost('high') };
 }
 
 export function estimateQuestion(selectionId: Id, snapshot: QuestionSnapshot, prices: Prices, draw: number): QuestionEstimate {
   const posts = amongAsked(snapshot, keptOf(selectionId).posts);
+  const measured = measuredByTrial(selectionId, snapshot);
   return {
-    ...estimateOf(snapshot, posts, prices, { answer: keptAnswerSizes(selectionId, snapshot) }),
+    ...estimateOf(snapshot, posts, prices, { measured, answer: keptAnswerSizes(selectionId, snapshot, measured) }),
     trial: trialEstimateOf(snapshot, drawPosts(posts, draw), prices.reader),
   };
 }

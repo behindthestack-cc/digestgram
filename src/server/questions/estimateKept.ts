@@ -8,14 +8,14 @@ import { readerPosts, type ReaderPost } from '../readers/split.js';
 import { Kept } from '../selections/kept.js';
 import type { Id } from '../../shared/types.js';
 import { mostWrittenIn } from './postsLanguage.js';
-import type { Answered } from './estimate.js';
+import type { AnswerSizes } from './estimate.js';
 
 interface KeptSelection {
   posts: ReaderPost[];
   /** The language most of them are written in, once it was asked for. */
   language?: string | null;
   /** By the snapshot they were made for; the last one is enough. */
-  answers: Kept<Answered[]>;
+  answers: Kept<AnswerSizes>;
 }
 
 /** Two, for a person who goes back and forth between two selections; more would only hold memory. */

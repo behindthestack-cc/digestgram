@@ -16,7 +16,7 @@ fs.writeFileSync(
   patchedConfig([
     ["readerModel: ''", 'readerModel: test/reader'],
     ["reconcilerModel: ''", 'reconcilerModel: test/reconciler'],
-    ['partChars: 40000', 'partChars: 900'],
+    ['partChars: 12000', 'partChars: 900'],
     ['maxConcurrency: 4', 'maxConcurrency: 2'],
   ]),
 );
@@ -302,22 +302,18 @@ describe('reading the missing parts', () => {
     eachPostOnce();
   });
 
-  it('reads a part whose answer didn’t fit in halves, until it fits, and reads no post twice', async () => {
+  it('halves a part whose answer didn’t fit within the run, until it fits, and reads no post twice', async () => {
     const whole = await untroubled();
-    // Beta's answers fit only for one or two posts, so a part of more is halved once or twice.
-    const tight = (req: Asked, maxTokens: number) => (isBeta(req) && req.posts.length > 1 ? cutOff(maxTokens) : goodReader(req));
-    reader = tight;
+    // Beta's answers fit only for one post, so a part of more is halved until it is alone.
+    reader = (req, maxTokens) => (isBeta(req) && req.posts.length > 1 ? cutOff(maxTokens) : goodReader(req));
     read = [];
-    const { analysisId } = await ask();
-    const largest = Math.max(...(await analysisOf(analysisId)).parts.filter((p) => p.state !== 'read').map((p) => p.posts));
-    expect(largest).toBeGreaterThan(2);
     readerCalls = [];
-    for (let press = 0; press < 8 && (await analysisOf(analysisId)).status !== 'finished'; press++) await completed(analysisId);
-    expect(Math.max(...readerCalls.map((r) => r.posts.length))).toBeLessThan(largest);
+    const { analysisId } = await ask();
+    const analysis = await analysisOf(analysisId);
+    expect(analysis.status).toBe('finished');
+    expect(analysis.parts.every((p) => p.state === 'read' && p.error === null)).toBe(true);
     eachPostOnce();
     expect(await table(analysisId)).toEqual(whole);
-    const analysis = await analysisOf(analysisId);
-    expect(analysis.parts.every((p) => p.state === 'read')).toBe(true);
 
     const { rebuildRequests } = await import('../src/server/questions/rebuild.js');
     const rebuilt = rebuildRequests(analysisId).flatMap((r) => (JSON.parse(r.user).posts as Asked[]).map((p) => p.text));
@@ -344,9 +340,9 @@ describe('reading the missing parts', () => {
     reader = (req, maxTokens) => (isBeta(req) ? cutOff(maxTokens) : goodReader(req));
     const { analysisId } = await ask();
     const cut = (await analysisOf(analysisId)).parts.find((p) => p.state === 'failed')!;
-    expect(cut).toMatchObject({ halves: true });
+    expect(cut.unread!.length).toBeGreaterThan(2);
     // Each part has a limit of its own, but the page says the reason once.
-    expect(new Set((await analysisOf(analysisId)).parts.filter((p) => p.halves).map((p) => p.error)).size).toBe(1);
+    expect(new Set((await analysisOf(analysisId)).parts.filter((p) => p.halves || p.single).map((p) => p.error)).size).toBe(1);
     const config = (await import('../src/server/config.js')).getConfig();
     config.llm.maxConcurrency = 1;
     let first: string | undefined;
@@ -357,7 +353,8 @@ describe('reading the missing parts', () => {
     await completed(analysisId);
     config.llm.maxConcurrency = 2;
     const part = (await analysisOf(analysisId)).parts.find((p) => p.number === cut.number)!;
-    expect(part.unread!.map((u) => u.error)).toEqual([expect.stringContaining('too long'), expect.stringContaining('couldn’t be read')]);
+    const why = (error: string | null) => (error?.includes('too long') ? 'long' : error?.includes('couldn’t be read') ? 'unreadable' : error);
+    expect(new Set(part.unread!.map((u) => why(u.error)))).toEqual(new Set(['long', 'unreadable']));
     expect(part.unread!.reduce((n, u) => n + u.posts, 0)).toBe(part.posts);
   });
 
@@ -407,6 +404,7 @@ describe('reading the missing parts', () => {
     const ROUNDS = 5;
     for (let round = 0; round < 12; round++) {
       let hangs = false;
+      let writingOnly = false;
       let runId = '';
       reconcilerCalls = [];
       const readBefore = read.length;
@@ -433,7 +431,13 @@ describe('reading the missing parts', () => {
       // One at a time when the server stops: then nothing else is on its way that could still end.
       config.llm.maxConcurrency = round < ROUNDS ? 1 : 2;
       if (round === 0) ({ runId, analysisId } = await start());
-      else runId = (await complete(analysisId)).body.runId;
+      else {
+        writingOnly = false;
+        const again = await complete(analysisId);
+        // A job that was cancelled while it read the last halves leaves nothing but the answer to write.
+        writingOnly = again.status !== 202;
+        runId = again.status === 202 ? again.body.runId : (await call<{ runId: string }>('POST', `/api/analyses/${analysisId}/answer`, {})).body.runId;
+      }
       jobs.push({ runId });
       await vi.waitFor(() => {
         if (hangs) failInterruptedRuns(); // what the next start does
@@ -449,7 +453,7 @@ describe('reading the missing parts', () => {
       // An answer that stands names the findings of the table as it is.
       if (analysis.answer) expect(analysis.answer.sections[0]!.statements[0]!.findings).toEqual(now.filter((f) => f.verified).map((f) => f.number));
       expect(reconcilerCalls).toHaveLength(run.status === 'done' ? 1 : 0);
-      if (run.status === 'done') expect(read.length).toBeGreaterThan(readBefore);
+      if (run.status === 'done' && !writingOnly) expect(read.length).toBeGreaterThan(readBefore);
       expect(analysis.costUsd).toBeCloseTo(paid * usage.costUsd, 6);
       expect(analysis.costUsd).toBeCloseTo(jobs.reduce((n, j) => n + db.getRun(j.runId)!.stats.cost.totalUsd, 0), 6);
       if (analysis.status === 'finished') break;
@@ -493,5 +497,66 @@ describe('reading the missing parts', () => {
     expect(res.body.costUsd).toBeGreaterThan(0);
     list.mockRejectedValue(new Error('no list'));
     expect((await call<{ costUsd: number | null }>('GET', `/api/analyses/${analysisId}/missing-parts`)).body.costUsd).toBeNull();
+  });
+
+  /**
+   * An analysis as it was stored before #130: a cut part is one piece over all its posts, and the
+   * reconciler's effort and wording are those of then. The part size asked for since is another one.
+   */
+  async function storedBefore130(analysisId: string) {
+    const d = db.getDb();
+    d.prepare(
+      "UPDATE analyses SET snapshot = json_set(snapshot, '$.reconciler.reasoningEffort.recorded', 'medium', '$.reconciler.wording.recorded', 1) WHERE id = ?",
+    ).run(analysisId);
+    d.prepare(
+      "UPDATE analysis_parts SET pieces = json_array(json_object('from', 0, 'to', posts, 'state', 'cut', 'error', 'too long')) WHERE analysis_id = ? AND state != 'read'",
+    ).run(analysisId);
+  }
+  const asked = () => vi.mocked(llm.chat).mock.calls.map(([o]) => ({ model: o.model, room: o.maxTokens, effort: o.reasoningEffort, req: bodyOf(o.user) }));
+
+  it('reads a part stored before #130 within its stored bounds, with all the room, halved when cut off', async () => {
+    reader = failBeta;
+    const { analysisId } = await ask();
+    const failed = (await analysisOf(analysisId)).parts.filter((p) => p.state !== 'read');
+    await storedBefore130(analysisId);
+    const { getConfig } = await import('../src/server/config.js');
+    const was = getConfig().analysis.partChars;
+    getConfig().analysis.partChars = 100;
+    try {
+      // Whatever holds more than one post doesn't fit.
+      reader = (req, maxTokens) => (req.posts.length > 1 ? cutOff(maxTokens) : goodReader(req));
+      read = [];
+      vi.mocked(llm.chat).mockClear();
+      const run = await completed(analysisId);
+      expect(run.status, run.error ?? '').toBe('done');
+
+      const readers = asked().filter((c) => c.model === 'test/reader');
+      expect(new Set(readers.map((c) => c.room))).toEqual(new Set([16_000]));
+      // The first requests are halves of the stored parts, not the whole stored part again.
+      const largest = Math.max(...failed.map((p) => p.posts));
+      expect(Math.max(...readers.map((c) => c.req.posts.length))).toBe(Math.ceil(largest / 2));
+      // Each missing post is read once, and no post of a part that was read before.
+      expect(read).toHaveLength(failed.reduce((n, p) => n + p.posts, 0));
+      expect(new Set(read).size).toBe(read.length);
+      expect(await analysisOf(analysisId)).toMatchObject({ status: 'finished' });
+      // A stored analysis keeps the reconciler's effort it was made with.
+      expect(asked().filter((c) => c.model === 'test/reconciler').map((c) => c.effort)).toEqual(['medium']);
+    } finally {
+      getConfig().analysis.partChars = was;
+    }
+  });
+
+  it('writes the missing answer of an analysis stored before #130 with the settings of now', async () => {
+    reader = failBeta;
+    reconciler = () => 'broken';
+    const { analysisId } = await ask();
+    expect((await analysisOf(analysisId)).answer).toBeNull();
+    await storedBefore130(analysisId);
+    reconciler = goodReconciler;
+    vi.mocked(llm.chat).mockClear();
+    const res = await call<{ runId: string }>('POST', `/api/analyses/${analysisId}/answer`);
+    expect(res.status).toBe(202);
+    expect((await waitForRun(db, res.body.runId)).status).toBe('done');
+    expect(asked().map((c) => [c.model, c.effort])).toEqual([['test/reconciler', 'low']]);
   });
 });

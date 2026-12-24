@@ -212,6 +212,8 @@ export async function newDigest(ctx: SelectionContext, hooks: Hooks = UNHEARD): 
     cancelled: () => false,
     charge: (usage) => charge('readers', usage),
     sentAgain: (number, why) => trouble(`part ${number} of ${parts.length} was asked once more: ${why}`),
+    cutOff: (number, _span, _came, halved) =>
+      trouble(`part ${number} of ${parts.length} was cut off and ${halved ? 'halved' : 'asked once more with more room, or given up'}`),
     done(result, part) {
       if (result.error) trouble(`part ${result.number} of ${parts.length} failed: ${result.error}`);
       const rows = new Map(result.rows.map((r) => [r.postId, r]));

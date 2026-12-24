@@ -4,7 +4,7 @@
 import * as db from '../db.js';
 import { analysisSnapshotJson, analysisView, createReadRun, storedParts, type Piece } from '../db/questions.js';
 import { runJob } from '../pipeline/runJob.js';
-import { sentLength, type ReaderPost } from '../readers/split.js';
+import { halfway, type ReaderPost } from '../readers/split.js';
 import { postsAsked } from './posts.js';
 import { openRouterKey } from '../secrets.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
@@ -24,21 +24,12 @@ const FINISHED = 'This analysis is finished and never changes. For another answe
 const OTHER_PARTS =
   'The posts of this selection no longer split into the parts that were stored for this question, so the missing ones can’t be read. Ask the question again.';
 
-/** Where to halve: after the post with which the first half holds half of the characters. */
-function middle(part: ReaderPost[], { from, to }: Piece): number {
-  const lengths = part.slice(from, to).map(sentLength);
-  const half = lengths.reduce((a, b) => a + b, 0) / 2;
-  let sum = 0;
-  const at = lengths.findIndex((length) => (sum += length) >= half);
-  return from + Math.min(at + 1, lengths.length - 1);
-}
-
 /** The pieces of a part as they are asked now: one whose answer didn't fit is halved, unless it is a single post. */
 const piecesNow = (part: ReaderPost[], pieces: Piece[]): Piece[] =>
   pieces.flatMap((p): Piece[] => {
     if (p.state === 'read') return [p];
     if (p.state !== 'cut' || p.to - p.from < 2) return [{ from: p.from, to: p.to, state: 'todo' }];
-    const at = middle(part, p);
+    const at = halfway(part, p);
     return [
       { from: p.from, to: at, state: 'todo' },
       { from: at, to: p.to, state: 'todo' },
@@ -99,11 +90,14 @@ export function startReadJob(analysisId: Id): StartReadResult {
 }
 
 /** What reading the missing parts and writing the answer anew costs, by the estimate of a question; null when unknown. */
-export async function readingCost(analysisId: Id): Promise<{ ok: true; costUsd: number | null } | { ok: false; error: string; status: number }> {
+export async function readingCost(
+  analysisId: Id,
+): Promise<{ ok: true; costUsd: number | null; costHighUsd: number | null } | { ok: false; error: string; status: number }> {
   const got = missing(analysisId);
   if (!got.ok) return got;
   const { snapshot } = got.missing;
   const prices = await pricesOf({ reader: valueOf(snapshot.models.reader), reconciler: valueOf(snapshot.models.reconciler) });
   const asked = workOf(got.missing).map((w) => w.all.slice(w.from, w.to));
-  return { ok: true, costUsd: estimateOf(snapshot, postsAsked(snapshot, got.view.selectionId), prices, { parts: asked }).costUsd };
+  const { costUsd, costHighUsd } = estimateOf(snapshot, postsAsked(snapshot, got.view.selectionId), prices, { parts: asked });
+  return { ok: true, costUsd, costHighUsd };
 }

@@ -139,7 +139,7 @@ export function QuestionForm({
   };
   const posts = shown.estimate?.trial?.posts ?? TRIAL_POSTS;
   const selected = shown.estimate?.posts;
-  const trialCost = costLabel({ ...shown, estimate: shown.estimate?.trial ? { ...shown.estimate, costUsd: shown.estimate.trial.costUsd } : null });
+  const trialCost = costLabel({ ...shown, estimate: shown.estimate?.trial ? { ...shown.estimate, costUsd: shown.estimate.trial.costUsd, costHighUsd: shown.estimate.trial.costHighUsd } : null });
 
   const ask = async () => {
     if (started.current) return; // A second click before the button is disabled.

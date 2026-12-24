@@ -37,7 +37,7 @@ it('what the reconciler is asked has the number it had when it was last changed'
     const answer = user.values
       ? { names: [] }
       : !user.findings && !user.posts
-        ? { groups: [{ text: 'm', groups: user.groups.map((g: { group: number }) => g.group) }] }
+        ? { groups: [user.groups.map((g: { group: number }) => g.group)] }
         : { sections: [{ title: '', statements: [{ text: 'a', findings: [] }] }], groups: [] };
     return { model: opts.model, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 }, text: JSON.stringify(answer) };
   });
@@ -59,5 +59,5 @@ it('what the reconciler is asked has the number it had when it was last changed'
   expect(
     { number: RECONCILER_WORDING, checksum },
     'What the reconciler is asked has changed. Raise RECONCILER_WORDING in src/server/reconciler/prompt.ts, then put the new number and the checksum from this failure into this test.',
-  ).toEqual({ number: 1, checksum: '76b37aa861c91117424eddbd9cd756cfdfbbaa8e08f53f0d6f71d253f03489b0' });
+  ).toEqual({ number: 2, checksum: 'a43936edb5447a79cf1d88d573d43db4ea4abdb4ad1fde9f2ec6713194c5e42f' });
 });
