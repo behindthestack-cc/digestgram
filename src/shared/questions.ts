@@ -10,6 +10,8 @@ export const MAX_COLUMN_NAME = 60;
 export const MAX_COLUMN_DESCRIPTION = 500;
 export const MAX_COLUMN_VALUES = 30;
 export const MAX_VALUE_LENGTH = 100;
+/** The reason why a finding was excluded. */
+export const MAX_REASON_LENGTH = 500;
 
 /** The value every fixed list has: what the readers say when a post doesn't tell. */
 export const UNCLEAR = 'unclear';
@@ -52,6 +54,27 @@ export interface QuestionSummary {
   /** How many findings show the post's words for a quote with a slip in it. */
   corrected: number;
   postsWithFindings: number;
+  /** The analysis whose findings it took over to write its answer again; null for one that read posts itself. */
+  origin: AnalysisOrigin | null;
+}
+
+export interface AnalysisOrigin {
+  id: Id;
+  /** Null once it was deleted. */
+  createdAt: string | null;
+  deleted: boolean;
+}
+
+/** A finding's post as it was stored, to show the quote in it. */
+export interface FindingPost {
+  channel: string;
+  /** Unix seconds. */
+  date: number;
+  /** When the walk that read it ran. */
+  capturedAt: string;
+  views: number;
+  url: string;
+  text: string;
 }
 
 export interface AnalysisView extends QuestionSummary {
@@ -68,6 +91,9 @@ export interface AnalysisView extends QuestionSummary {
   reconciler: string;
   /** Null while it isn't written, and when writing it didn't end well. */
   answer: WrittenAnswer | null;
+  /** How many findings are excluded, and how many of those were since the answer was written. */
+  excluded: number;
+  excludedSince: number;
   /** What all its jobs cost. */
   costUsd: number;
   /** How the job that read the posts ended, for why parts weren't read. */
@@ -82,6 +108,8 @@ export interface FindingView {
   part: number;
   /** Left out by hand (#108). */
   excluded: boolean;
+  /** Why it was excluded, where the user said. */
+  excludedReason: string | null;
   channelId: string | null;
   /** Null when the reader named a post that wasn't in its part: then there is no channel, date or link. */
   postId: number | null;

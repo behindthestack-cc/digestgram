@@ -155,7 +155,7 @@ async function read(ledger: RunLedger, analysisId: Id, snapshot: QuestionSnapsho
  * Writes the answer from what was read and ends the run. With every post read, that finishes the
  * analysis. With no finding to write from, no model is asked.
  */
-async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
+export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
   const view = analysisView(analysisId);
   if (!view) throw new Error('The selection was deleted while its answer was written.');
@@ -195,6 +195,20 @@ async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
   ledger.done(null);
 }
 
+/** The snapshot and the run's numbers for asking the reconciler about an analysis, with its settings of now. */
+export function toWriteWith(analysisId: Id, project: Project): { snapshot: QuestionSnapshot; stats: RunStats } {
+  const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
+  const now = reconcilerNow(project);
+  const stats = db.emptyStats();
+  stats.appVersion = appVersion();
+  stats.models = { planner: '', filter: '', writer: '', jev: '', reconciler: valueOf(now.model) };
+  stats.writingOnly = true;
+  return {
+    snapshot: { ...snapshot, models: { ...snapshot.models, reconciler: now.model }, reconciler: { instructions: snapshot.reconciler.instructions, ...now.settings } },
+    stats,
+  };
+}
+
 export type StartAnswerResult = { ok: true; runId: Id } | { ok: false; error: string; status: number };
 
 /** Asks the reconciler alone for an analysis whose answer is missing. The readers aren't asked again. */
@@ -209,17 +223,7 @@ export function startAnswerJob(analysisId: Id): StartAnswerResult {
   if (!project) return refuse('Project not found.', 404);
   if (evidenceOf(analysisId).length > 0 && !openRouterKey()) return refuse(NO_KEY);
 
-  const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
-  const now = reconcilerNow(project);
-  const changed: QuestionSnapshot = {
-    ...snapshot,
-    models: { ...snapshot.models, reconciler: now.model },
-    reconciler: { instructions: snapshot.reconciler.instructions, ...now.settings },
-  };
-  const stats = db.emptyStats();
-  stats.appVersion = appVersion();
-  stats.models = { planner: '', filter: '', writer: '', jev: '', reconciler: valueOf(now.model) };
-  stats.writingOnly = true;
+  const { snapshot: changed, stats } = toWriteWith(analysisId, project);
   const runId = createAnswerRun(analysisId, stats, changed);
   if (!runId) return refuse('This question is being worked on right now.', 409);
   runJob(runId, (ledger) => write(ledger, analysisId));

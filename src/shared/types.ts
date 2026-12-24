@@ -341,7 +341,7 @@ export interface RunStats {
   walkTopic?: WalkTopicStats;
 }
 
-export type RunResult = 'collection' | 'selection' | 'walk_selection' | 'digest';
+export type RunResult = 'collection' | 'selection' | 'walk_selection' | 'digest' | 'analysis';
 
 export interface RunSummary {
   id: Id;

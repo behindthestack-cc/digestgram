@@ -1,0 +1,274 @@
+// Which findings a filter means, and in which order they are. One module without a database or a
+// browser: the page shows with it, and what makes a selection or an export from a filter (#113,
+// #115) asks it on the server, so that the two can't differ.
+
+import type { UnifiedName } from './answers.js';
+import { dayOf } from './findingCounts.js';
+import { normalise } from './normalise.js';
+import { UNCLEAR, type Column, type FindingView } from './questions.js';
+import { matches, readQuery } from './searchQuery.js';
+
+export interface FindingFilter {
+  /** A search in quote and translation, with the rules of the posts' search. */
+  q: string;
+  /** A channel's id; null means all. */
+  channel: string | null;
+  /** Days in UTC, `YYYY-MM-DD`, both included. */
+  from: string | null;
+  to: string | null;
+  verified: boolean | null;
+  excluded: boolean | null;
+  /** By the number of the column: the value it has (for a free column, the unified name or the value). */
+  values: Record<number, string>;
+  /** By the number of the column: a search in its value, for a free text column. */
+  texts: Record<number, string>;
+}
+
+export const NO_FILTER: FindingFilter = { q: '', channel: null, from: null, to: null, verified: null, excluded: null, values: {}, texts: {} };
+
+export type SortKey = 'number' | 'date' | 'channel' | 'quote' | 'translation' | 'verified' | 'excluded' | `c${number}`;
+
+export interface FindingSort {
+  key: SortKey;
+  desc: boolean;
+}
+
+export const NO_SORT: FindingSort = { key: 'number', desc: false };
+
+export const isFiltered = (f: FindingFilter): boolean =>
+  f.q.trim() !== '' ||
+  f.channel !== null ||
+  f.from !== null ||
+  f.to !== null ||
+  f.verified !== null ||
+  f.excluded !== null ||
+  Object.keys(f.values).length > 0 ||
+  Object.values(f.texts).some((t) => t.trim() !== '');
+
+/** Normalising thousands of quotes takes a moment, and a search is typed a letter at a time. */
+const searched = new WeakMap<FindingView, string>();
+function searchText(f: FindingView): string {
+  let text = searched.get(f);
+  if (text === undefined) {
+    text = `${normalise(f.quote)}\n${normalise(f.translation)}`;
+    searched.set(f, text);
+  }
+  return text;
+}
+
+type ShownAs = (column: number, value: string) => string;
+
+function shownAsOf(columns: Column[], names: UnifiedName[]): ShownAs {
+  const maps = columns.map((c) => new Map(c.type === 'text' ? names.filter((n) => n.column === c.name).map((n) => [n.value, n.shownAs]) : []));
+  return (column, value) => maps[column]?.get(value) ?? value;
+}
+
+/** The parts of a filter; a finding passes if it passes all of them. */
+type Test = { dimension: string; passes: (f: FindingView) => boolean };
+
+function testsOf(filter: FindingFilter, shownAs: ShownAs): Test[] {
+  const tests: Test[] = [];
+  const add = (dimension: string, passes: Test['passes']) => tests.push({ dimension, passes });
+  const query = readQuery(filter.q);
+  if (query.terms.length > 0) add('q', (f) => matches(searchText(f), query));
+  if (filter.channel !== null) add('channel', (f) => f.channelId === filter.channel);
+  if (filter.from !== null) add('from', (f) => f.date !== null && dayOf(f.date) >= filter.from!);
+  if (filter.to !== null) add('to', (f) => f.date !== null && dayOf(f.date) <= filter.to!);
+  if (filter.verified !== null) add('verified', (f) => f.verified === filter.verified);
+  if (filter.excluded !== null) add('excluded', (f) => f.excluded === filter.excluded);
+  for (const [key, value] of Object.entries(filter.values)) {
+    const i = Number(key);
+    add(`c${i}`, (f) => shownAs(i, f.values[i]?.value ?? '') === value);
+  }
+  for (const [key, text] of Object.entries(filter.texts)) {
+    const i = Number(key);
+    const terms = readQuery(text);
+    if (terms.terms.length === 0) continue;
+    const known = new Map<string, boolean>();
+    add(`t${i}`, (f) => {
+      const value = f.values[i]?.value ?? '';
+      let found = known.get(value);
+      if (found === undefined) {
+        // A name that was put together is found under either spelling.
+        const shown = shownAs(i, value);
+        found = matches(normalise(shown === value ? value : `${value}\n${shown}`), terms);
+        known.set(value, found);
+      }
+      return found;
+    });
+  }
+  return tests;
+}
+
+export function filterFindings(findings: FindingView[], filter: FindingFilter, columns: Column[], names: UnifiedName[] = []): FindingView[] {
+  const tests = testsOf(filter, shownAsOf(columns, names));
+  return tests.length === 0 ? findings : findings.filter((f) => tests.every((t) => t.passes(f)));
+}
+
+export interface ValueCount {
+  value: string;
+  count: number;
+}
+
+export interface Facets {
+  /** By column: every value of a fixed list; the names of a free column that the answer unified; else null. */
+  columns: (ValueCount[] | null)[];
+  channels: (ValueCount & { label: string })[];
+  verified: { yes: number; no: number };
+  excluded: { yes: number; no: number };
+}
+
+/** How often each value occurs under the other filters: one pass, however many filters there are. */
+export function facetsOf(findings: FindingView[], filter: FindingFilter, columns: Column[], names: UnifiedName[] = []): Facets {
+  const shownAs = shownAsOf(columns, names);
+  const tests = testsOf(filter, shownAs);
+  const unified = columns.map((c) => c.type === 'text' && names.some((n) => n.column === c.name));
+  const perColumn = columns.map((c) => new Map<string, number>(c.type === 'list' ? c.values.map((v) => [v, 0]) : []));
+  const channels = new Map<string, { label: string; count: number }>();
+  const verified = { yes: 0, no: 0 };
+  const excluded = { yes: 0, no: 0 };
+  const count = (map: Map<string, number>, value: string) => map.set(value, (map.get(value) ?? 0) + 1);
+
+  for (const f of findings) {
+    // Passing all: it counts everywhere. Failing one dimension only: it counts for that one.
+    let failed: string | null = null;
+    let failures = 0;
+    for (const t of tests) {
+      if (t.passes(f)) continue;
+      failed = t.dimension;
+      if (++failures > 1) break;
+    }
+    if (failures > 1) continue;
+    const counts = (dimension: string) => failed === null || failed === dimension;
+    if (counts('channel') && f.channelId !== null) {
+      const known = channels.get(f.channelId);
+      if (known) known.count++;
+      else channels.set(f.channelId, { label: f.channel ?? f.channelId, count: 1 });
+    }
+    if (counts('verified')) verified[f.verified ? 'yes' : 'no']++;
+    if (counts('excluded')) excluded[f.excluded ? 'yes' : 'no']++;
+    for (let i = 0; i < columns.length; i++) {
+      if ((columns[i]!.type === 'list' || unified[i]) && counts(`c${i}`)) {
+        const value = shownAs(i, f.values[i]?.value ?? '');
+        // A free column's empty cells are no name.
+        if (value !== '') count(perColumn[i]!, value);
+      }
+    }
+  }
+
+  const collator = new Intl.Collator('en', { numeric: true });
+  const byCount = (a: ValueCount, b: ValueCount) => b.count - a.count || collator.compare(a.value, b.value);
+  return {
+    columns: columns.map((c, i) => {
+      if (c.type !== 'list' && !unified[i]) return null;
+      const counts = [...perColumn[i]!].map(([value, n]) => ({ value, count: n }));
+      // A list in the order it was given; names by how often they are there.
+      return c.type === 'list' ? counts : counts.sort(byCount);
+    }),
+    channels: [...channels].map(([value, c]) => ({ value, ...c })).sort(byCount),
+    verified,
+    excluded,
+  };
+}
+
+/** The rules of the language that the values are mostly in; other scripts keep their usual order. */
+function collatorFor(values: string[]): Intl.Collator {
+  const sample = values.slice(0, 500).join('');
+  const locale = /[پچژگ]/.test(sample)
+    ? 'fa'
+    : /\p{Script=Arabic}/u.test(sample)
+      ? 'ar'
+      : /[єіїґ]/i.test(sample)
+        ? 'uk'
+        : /\p{Script=Cyrillic}/u.test(sample)
+          ? 'ru'
+          : 'en';
+  return new Intl.Collator(locale, { numeric: true });
+}
+
+/** A finding's sort value; null where there is none, which goes last. */
+function sortValue(f: FindingView, key: SortKey): string | number | null {
+  switch (key) {
+    case 'number':
+      return f.number;
+    case 'date':
+      return f.date;
+    case 'channel':
+      return f.channel;
+    case 'quote':
+      return f.quote || null;
+    case 'translation':
+      return f.translation || null;
+    case 'verified':
+      return f.verified ? 0 : 1;
+    case 'excluded':
+      return f.excluded ? 1 : 0;
+    default: {
+      const value = f.values[Number(key.slice(1))]?.value;
+      return value && value !== UNCLEAR ? value : null;
+    }
+  }
+}
+
+/** A new list in the asked order: total, because the number decides between equals. */
+export function sortFindings(findings: FindingView[], sort: FindingSort): FindingView[] {
+  const sign = sort.desc ? -1 : 1;
+  const keyed = findings.map((f) => ({ f, v: sortValue(f, sort.key) }));
+  const texts = keyed.flatMap((k) => (typeof k.v === 'string' ? [k.v] : []));
+  const collator = texts.length > 0 ? collatorFor(texts) : null;
+  keyed.sort((a, b) => {
+    if (a.v === null || b.v === null) {
+      return a.v === b.v ? a.f.number - b.f.number : a.v === null ? 1 : -1;
+    }
+    const compared = typeof a.v === 'number' ? a.v - (b.v as number) : collator!.compare(a.v, b.v as string);
+    return compared !== 0 ? sign * compared : (sort.key === 'number' ? sign : 1) * (a.f.number - b.f.number);
+  });
+  return keyed.map((k) => k.f);
+}
+
+// ---------------------------------------------------------------- the address
+
+const YES_NO = { yes: true, no: false } as const;
+const SORT_KEYS = /^(number|date|channel|quote|translation|verified|excluded|c\d{1,2})$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The parameters of a filter and a sorting; `prefix` keeps two tables of one address apart. */
+export function filterToParams(filter: FindingFilter, sort: FindingSort, prefix = ''): URLSearchParams {
+  const params = new URLSearchParams();
+  const add = (name: string, value: string) => params.set(prefix + name, value);
+  if (filter.q.trim() !== '') add('q', filter.q);
+  if (filter.channel !== null) add('ch', filter.channel);
+  if (filter.from !== null) add('from', filter.from);
+  if (filter.to !== null) add('to', filter.to);
+  if (filter.verified !== null) add('v', filter.verified ? 'yes' : 'no');
+  if (filter.excluded !== null) add('x', filter.excluded ? 'yes' : 'no');
+  for (const [i, value] of Object.entries(filter.values)) add(`c${i}`, value);
+  for (const [i, text] of Object.entries(filter.texts)) if (text.trim() !== '') add(`t${i}`, text);
+  if (sort.key !== NO_SORT.key) add('sort', sort.key);
+  if (sort.desc) add('dir', 'desc');
+  return params;
+}
+
+export function paramsToFilter(params: URLSearchParams, prefix = ''): { filter: FindingFilter; sort: FindingSort } {
+  const get = (name: string) => params.get(prefix + name);
+  const yesNo = (name: string): boolean | null => {
+    const value = get(name);
+    return value === 'yes' || value === 'no' ? YES_NO[value] : null;
+  };
+  const day = (name: string) => {
+    const value = get(name);
+    return value !== null && DAY.test(value) ? value : null;
+  };
+  const values: Record<number, string> = {};
+  const texts: Record<number, string> = {};
+  for (const [name, value] of params) {
+    if (!name.startsWith(prefix)) continue;
+    const column = /^([ct])(\d{1,2})$/.exec(name.slice(prefix.length));
+    if (column) (column[1] === 'c' ? values : texts)[Number(column[2])] = value;
+  }
+  const key = get('sort');
+  return {
+    filter: { q: get('q') ?? '', channel: get('ch'), from: day('from'), to: day('to'), verified: yesNo('v'), excluded: yesNo('x'), values, texts },
+    sort: { key: key !== null && SORT_KEYS.test(key) ? (key as SortKey) : NO_SORT.key, desc: get('dir') === 'desc' },
+  };
+}

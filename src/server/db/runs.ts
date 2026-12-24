@@ -229,6 +229,8 @@ function deletedOf(row: Row, { walkTopic }: RunStats): RunResult[] {
     // Until the criteria are asked, the walk's selection is the one the run points at.
     ...(walkTopic?.asked && !row.walk_selection_there ? (['walk_selection'] as const) : []),
     ...(row.digest_id && !row.digest_there ? (['digest'] as const) : []),
+    // A question's analysis deleted on its own: with its selection, the selection says it already.
+    ...(row.kind === 'question' && row.selection_id && !row.analysis_id ? (['analysis'] as const) : []),
   ];
 }
 
