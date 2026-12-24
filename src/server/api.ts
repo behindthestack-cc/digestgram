@@ -8,11 +8,11 @@ import { listModels, verifyKey } from './llm.js';
 import { InterviewRequestError, runInterviewRound, EditedSummarySchema } from './interview.js';
 import { lookupBubble, suggestSeeds } from './planner.js';
 import { writeSample } from './sample.js';
-import { UnusableAnswer } from './structuredChat.js';
 import { cancelRun, startRun } from './pipeline/run.js';
 import { createProjectFrom, interviewAnswerSchema, patchProject, seedSchema } from './projects.js';
 import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } from './secrets.js';
 import * as tg from './telegram.js';
+import { paidUsage } from './usage.js';
 import { errorMessage } from './util.js';
 import { appVersion } from './version.js';
 import { QUESTION_TARGETS, type Id, type SetupStatus } from '../shared/types.js';
@@ -29,8 +29,9 @@ const candidateSchema = z.object({
 
 function fail(reply: FastifyReply, err: unknown, status = 400) {
   const message = errorMessage(err);
-  // A model that answered unusably was still paid for: the wizard adds its cost to the planner spend.
-  return reply.code(status).send({ error: message, ...(err instanceof UnusableAnswer ? { costUsd: err.usage.costUsd } : {}) });
+  // A model that answered, but not usably, was still paid for: the wizard adds its cost to the planner spend.
+  const paid = paidUsage(err);
+  return reply.code(status).send({ error: message, ...(paid ? { costUsd: paid.costUsd } : {}) });
 }
 
 async function status(): Promise<SetupStatus> {

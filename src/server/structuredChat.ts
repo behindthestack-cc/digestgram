@@ -4,19 +4,12 @@
 // module with only `chat` and `extractJson`. An operation defined inside llm.ts would call the
 // gateway's own unmocked `chat` and would be missing from the second mock. Living here, it
 // imports `chat` from './llm.js' and every mock reaches it. The settings tests' mock offers only
-// `chat` and `extractJson`, so the module uses nothing else from the gateway at runtime (that is
-// why usage is summed here).
+// `chat` and `extractJson`, so the module uses nothing else from the gateway at runtime (usage
+// arithmetic comes from usage.ts).
 import type { z } from 'zod';
 import { chat, extractJson } from './llm.js';
-import type { ChatOptions, Citation, Usage } from './llm.js';
-
-function addUsage(a: Usage, b: Usage): Usage {
-  return {
-    inputTokens: a.inputTokens + b.inputTokens,
-    outputTokens: a.outputTokens + b.outputTokens,
-    costUsd: a.costUsd + b.costUsd,
-  };
-}
+import type { ChatOptions, Citation } from './llm.js';
+import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 
 export type ParseFailure =
   | { ok: false; kind: 'unparseable'; message: string }
@@ -44,7 +37,8 @@ export function parseJsonReply<S extends z.ZodType>(
 
 /**
  * The model answered, but not usably: the calls were paid for, so their usage travels with the
- * error. (A model that cannot be reached throws whatever `chat` throws instead.)
+ * error. (A model that cannot be reached throws whatever `chat` throws instead; read the cost of
+ * either with `paidUsage`.)
  */
 export class UnusableAnswer extends Error {
   constructor(
@@ -85,7 +79,8 @@ export interface WebSearchInfo {
 
 /**
  * Chat with a JSON response format and parse the answer. Parse failures are returned as values;
- * anything `chat` throws propagates unchanged at any attempt.
+ * anything `chat` throws propagates as the same error at any attempt, carrying the usage of the
+ * answers paid for before it.
  */
 export async function chatJson<S extends z.ZodType>(
   opts: Omit<ChatOptions, 'json'>,
@@ -94,10 +89,12 @@ export async function chatJson<S extends z.ZodType>(
 ): Promise<ChatJsonResult<z.output<S>>> {
   const rounds = repair?.rounds ?? 0;
   let user = opts.user;
-  let usage: Usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+  let usage = zeroUsage;
   let searches = 0;
   for (let attempt = 0; ; attempt++) {
-    const res = await chat({ ...opts, user, json: true });
+    const res = await chat({ ...opts, user, json: true }).catch((err: unknown) => {
+      throw withPaidUsage(err, usage);
+    });
     usage = addUsage(usage, res.usage);
     searches += res.searchCount ?? 0;
     const search: WebSearchInfo = opts.webSearch

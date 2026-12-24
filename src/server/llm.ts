@@ -1,6 +1,7 @@
 import { effectiveEffort, globalEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { openRouterKey } from './secrets.js';
+import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 import type { LookupSource } from '../shared/planner.js';
 import type { ReasoningEffort } from '../shared/types.js';
 
@@ -14,23 +15,7 @@ export class LlmError extends Error {
   }
 }
 
-export interface Usage {
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-}
-
-const ZERO: Usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
-
-export function addUsage(a: Usage, b: Usage): Usage {
-  return {
-    inputTokens: a.inputTokens + b.inputTokens,
-    outputTokens: a.outputTokens + b.outputTokens,
-    costUsd: a.costUsd + b.costUsd,
-  };
-}
-
-export { ZERO as zeroUsage };
+export { addUsage, zeroUsage, type Usage };
 
 function requireKey(): string {
   const key = openRouterKey();
@@ -111,11 +96,12 @@ export type Citation = LookupSource;
 
 export interface ChatResult {
   text: string;
+  /** Summed over all attempts: an empty answer that was retried was paid for too. */
   usage: Usage;
   model: string;
   /** Only with `webSearch`: the answer's url citations. */
   citations?: Citation[];
-  /** Only with `webSearch`: `usage.server_tool_use_details.web_search_requests`. */
+  /** Only with `webSearch`: `usage.server_tool_use_details.web_search_requests`, summed like `usage`. */
   searchCount?: number;
 }
 
@@ -134,6 +120,7 @@ function urlCitations(message: any): Citation[] {
   return out;
 }
 
+/** Asks up to three times while the answer is empty. An error it throws carries what the attempts cost (`paidUsage`). */
 export async function chat(opts: ChatOptions): Promise<ChatResult> {
   const cfg = getConfig();
   const messages: { role: string; content: string }[] = [];
@@ -162,14 +149,24 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
   const url = `${cfg.llm.baseUrl.replace(/\/$/, '')}/chat/completions`;
 
   let diagnostic = 'no choices in the response';
+  let spent = zeroUsage;
+  let searches = 0;
   for (let attempt = 1; attempt <= 3; attempt++) {
     const started = Date.now();
-    const res = await postJson(url, body, opts.timeoutMs ?? cfg.llm.requestTimeoutMs);
+    const res = await postJson(url, body, opts.timeoutMs ?? cfg.llm.requestTimeoutMs).catch((err: unknown) => {
+      throw withPaidUsage(err, spent);
+    });
     const elapsed = Date.now() - started;
     const choice = res?.choices?.[0];
     const message = choice?.message ?? {};
     const text = typeof message.content === 'string' ? message.content : '';
     const usage = res?.usage ?? {};
+    spent = addUsage(spent, {
+      inputTokens: Number(usage.prompt_tokens ?? 0),
+      outputTokens: Number(usage.completion_tokens ?? 0),
+      costUsd: Number(usage.cost ?? 0),
+    });
+    searches += Number(usage.server_tool_use_details?.web_search_requests ?? 0);
     if (text.trim()) {
       console.info(
         `[llm] ${opts.model}: ${Number(usage.prompt_tokens ?? 0)} in / ${Number(usage.completion_tokens ?? 0)} out ` +
@@ -179,17 +176,8 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
       return {
         text,
         model: res?.model ?? opts.model,
-        usage: {
-          inputTokens: Number(usage.prompt_tokens ?? 0),
-          outputTokens: Number(usage.completion_tokens ?? 0),
-          costUsd: Number(usage.cost ?? 0),
-        },
-        ...(opts.webSearch
-          ? {
-              citations: urlCitations(message),
-              searchCount: Number(usage.server_tool_use_details?.web_search_requests ?? 0),
-            }
-          : {}),
+        usage: spent,
+        ...(opts.webSearch ? { citations: urlCitations(message), searchCount: searches } : {}),
       };
     }
 
@@ -225,7 +213,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     }
     await sleep(1500 * attempt);
   }
-  throw new LlmError(`Model ${opts.model} returned an empty response (${diagnostic}).`);
+  throw withPaidUsage(new LlmError(`Model ${opts.model} returned an empty response (${diagnostic}).`), spent);
 }
 
 // ------------------------------------------------------------------ decisions (Jev)

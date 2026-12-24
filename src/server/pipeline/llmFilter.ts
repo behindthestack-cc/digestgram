@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { getConfig } from '../config.js';
-import { addUsage, zeroUsage, type Usage } from '../llm.js';
+import { addUsage, paidUsage, zeroUsage, type Usage } from '../usage.js';
 import { chatJson, parseJsonReply, type ParseResult } from '../structuredChat.js';
 import { chunk, mapPool, truncate } from '../util.js';
 import type { LlmVerdict } from '../../shared/types.js';
@@ -172,6 +172,11 @@ export async function filterWithLlm(
       opts.onBatch?.({ batch: i + 1, total: batches.length, kept });
     } catch (err) {
       failures++;
+      const paid = paidUsage(err);
+      if (paid) {
+        calls++;
+        usage = addUsage(usage, paid);
+      }
       // Fail open on a whole failed batch: Jev already vetted these posts.
       for (const post of batch) {
         verdicts.set(post.key, {

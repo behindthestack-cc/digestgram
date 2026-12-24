@@ -9,7 +9,7 @@ import { NO_SURVIVORS_MESSAGE, corpusSettings, postKey, selectDigestCorpus } fro
 import { filterWithLlm } from './llmFilter.js';
 import { buildWriterInput, resolveLanguage, writeDigest } from './writer.js';
 import { proofreadDigest } from './proofread.js';
-import { UnusableAnswer } from '../structuredChat.js';
+import { paidUsage } from '../usage.js';
 import { cancelRun, createRun, openRunLedger } from './runLedger.js';
 import { renderDigestHtml, type SourceInfo } from './renderer.js';
 import { lookbackHoursSchema } from '../projects.js';
@@ -57,6 +57,11 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
   const settings = project.settings;
   const ledger = openRunLedger(runId);
   const stats = ledger.stats;
+  /** A failed call whose model answered was still paid for. */
+  const chargeFailedCall = (err: unknown) => {
+    const paid = paidUsage(err);
+    if (paid) ledger.chargeChat(1, paid);
+  };
 
   const brief = topicForProject(project);
 
@@ -134,7 +139,10 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
       channels,
       posts: writerPosts,
     });
-    const written = await writeDigest(writerInput);
+    const written = await writeDigest(writerInput).catch((err: unknown) => {
+      chargeFailedCall(err);
+      throw err;
+    });
     ledger.chargeChat(1, written.usage);
     ledger.writerSelection(writerPosts.length);
     ledger.event('llm', 'success', `Digest written by ${written.model}${written.repaired ? ' (after one repair round)' : ''}`, {
@@ -160,8 +168,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
           costUsd: proofread.usage.costUsd,
         });
       } catch (err) {
-        // An answer that was not a document was still paid for.
-        if (err instanceof UnusableAnswer) ledger.chargeChat(1, err.usage);
+        chargeFailedCall(err);
         ledger.event('llm', 'warn', `Proofreading failed, the digest keeps the writer's wording: ${errorMessage(err)}`);
       }
       ledger.checkpoint();

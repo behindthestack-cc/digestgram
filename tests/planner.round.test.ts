@@ -488,6 +488,21 @@ describe('POST /api/planner/round', () => {
     expect(bad.json().costUsd).toBeCloseTo(0.06, 6);
   });
 
+  it('a round whose attempts all came back empty carries their cost in its 502 (#63)', async () => {
+    chatMock.mockRejectedValueOnce(Object.assign(new Error('empty response'), { usage: { inputTokens: 10, outputTokens: 5, costUsd: 0.24 } }));
+    const bad = await next();
+    expect(bad.statusCode).toBe(502);
+    expect(bad.json().costUsd).toBeCloseTo(0.24, 6);
+  });
+
+  it('a summary that falls back still reports what its failed attempts cost (#63)', async () => {
+    const rounds = [answered(1, [q('lang', 'settings.language', { recommended: 'ru' })])];
+    chatMock.mockRejectedValueOnce(Object.assign(new Error('empty response'), { usage: { inputTokens: 10, outputTokens: 5, costUsd: 0.24 } }));
+    const body = (await post({ description, lookup, rounds, action: 'good_enough' })).json();
+    expect(body).toMatchObject({ done: true, builtWithoutPlanner: true });
+    expect(body.costUsd).toBeCloseTo(0.24, 6);
+  });
+
   it('drops a recommendation that matches none of the question options (c4)', async () => {
     chatMock.mockResolvedValueOnce(
       reply(

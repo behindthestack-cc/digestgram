@@ -206,6 +206,16 @@ describe('POST /api/planner/sample', () => {
     expect(chatMock).toHaveBeenCalledTimes(2);
   });
 
+  it('counts attempts that came back empty, from the proofreader and from the writer (#63)', async () => {
+    const paid = (costUsd: number) => Object.assign(new Error('empty response'), { usage: { inputTokens: 1, outputTokens: 1, costUsd } });
+    chatMock.mockResolvedValueOnce(writerReply('Budget rose today.', 0.02)).mockRejectedValueOnce(paid(0.005));
+    expect((await post()).json().costUsd).toBeCloseTo(0.025, 6);
+    chatMock.mockRejectedValueOnce(paid(0.24));
+    const res = await post();
+    expect(res.statusCode).toBe(502);
+    expect(res.json().costUsd).toBeCloseTo(0.24, 6);
+  });
+
   it('is skipped with a note when Telegram is not connected', async () => {
     tgState.authorized = false;
     const res = await post();

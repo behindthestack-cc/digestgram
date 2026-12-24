@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import type { Usage } from '../../src/server/llm.js';
+import { paidUsage, type Usage } from '../../src/server/usage.js';
 import type { DigestDoc } from '../../src/shared/types.js';
 import { briefFilterRules } from '../../src/shared/brief.js';
 import type { ProjectBrief } from '../../src/shared/types.js';
@@ -89,9 +89,6 @@ export interface AbPorts {
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-/** The cost an `UnusableAnswer` (or any error carrying a usage) already paid; zero for other errors. */
-const paidUsage = (err: unknown): number => (err as { usage?: Usage }).usage?.costUsd ?? 0;
-
 export async function runWriterAb(ports: AbPorts): Promise<AbResult> {
   const measure = (doc: DigestDoc): Measured => ({
     doc,
@@ -109,7 +106,7 @@ export async function runWriterAb(ports: AbPorts): Promise<AbResult> {
       } catch (err) {
         variant.error = message(err);
         // A call that failed after its repair round was still paid for: its usage travels on the error.
-        variant.costUsd += paidUsage(err);
+        variant.costUsd += paidUsage(err)?.costUsd ?? 0;
         continue;
       }
       variant.costUsd += written.usage.costUsd;
@@ -120,7 +117,7 @@ export async function runWriterAb(ports: AbPorts): Promise<AbResult> {
         variant.after = measure(proofread.doc);
       } catch (err) {
         variant.proofreadError = message(err);
-        variant.costUsd += paidUsage(err);
+        variant.costUsd += paidUsage(err)?.costUsd ?? 0;
       }
     }
   }

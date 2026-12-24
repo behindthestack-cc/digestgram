@@ -115,4 +115,45 @@ describe('chat', () => {
     );
     warn.mockRestore();
   });
+
+  // ---------------------------------------------------------------- the cost of failed attempts (#63)
+  const emptyAndPaid = { ...emptyBecauseOfReasoning, usage: { ...emptyBecauseOfReasoning.usage, cost: 0.08 } };
+
+  it('reports the usage of an empty first attempt together with the good one', async () => {
+    mockFetch([{ body: emptyAndPaid }, { body: goodAnswer }]);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const res = await chat({ model: 'm', user: 'hi' });
+    expect(res.usage.inputTokens).toBe(200);
+    expect(res.usage.outputTokens).toBe(8040);
+    expect(res.usage.costUsd).toBeCloseTo(0.081, 10);
+  });
+
+  it('counts the web searches of an empty attempt too', async () => {
+    const searched = (body: typeof emptyAndPaid | typeof goodAnswer, n: number) => ({ ...body, usage: { ...body.usage, server_tool_use_details: { web_search_requests: n } } });
+    mockFetch([{ body: searched(emptyAndPaid, 2) }, { body: searched(goodAnswer, 3) }]);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await chat({ model: 'm', user: 'hi', webSearch: true })).searchCount).toBe(5);
+  });
+
+  it('carries the usage of all three attempts on the error when every answer is empty', async () => {
+    mockFetch([{ body: emptyAndPaid }]);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const err = await chat({ model: 'm', user: 'hi' }).catch((e: unknown) => e);
+    expect((err as Error).message).toMatch(/empty response/);
+    expect(err).toMatchObject({ usage: { inputTokens: 300, outputTokens: 24000 } });
+    expect((err as { usage: { costUsd: number } }).usage.costUsd).toBeCloseTo(0.24, 10);
+  });
+
+  it('carries the usage of an empty attempt when the retry is refused', async () => {
+    mockFetch([{ body: emptyAndPaid }, { status: 400, body: { error: { message: 'refused' } } }]);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const err = await chat({ model: 'm', user: 'hi' }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ message: 'OpenRouter 400: refused', status: 400, usage: { inputTokens: 100, outputTokens: 8000, costUsd: 0.08 } });
+  });
+
+  it('carries no usage on the error when nothing was answered', async () => {
+    mockFetch([{ status: 400, body: { error: { message: 'refused' } } }]);
+    const err = await chat({ model: 'm', user: 'hi' }).catch((e: unknown) => e);
+    expect((err as { usage?: unknown }).usage).toBeUndefined();
+  });
 });

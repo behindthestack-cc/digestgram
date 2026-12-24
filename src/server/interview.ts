@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { plannerEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
+import { paidUsage } from './usage.js';
 import { detectLanguage, isLanguageCode, LANGUAGE_CODES, LANGUAGES, matchLanguageName, type LanguageCode } from '../shared/languages.js';
 import {
   INTERVIEW_MAX_ROUNDS,
@@ -368,6 +369,7 @@ async function summarize(req: RoundRequest, rounds: RoundRecord[], { correction,
       builtWithoutPlanner: false,
     };
   } catch (err) {
+    costUsd += paidUsage(err)?.costUsd ?? 0;
     console.warn('[planner] summary fell back:', (err as Error).message);
     return fallback();
   }

@@ -170,6 +170,16 @@ describe('POST /api/planner/lookup', () => {
     expect(body.sources).toEqual([]);
     expect(body.warnings.join(' ')).toMatch(/Web search failed/);
   });
+
+  it('counts the cost of calls that failed after paid attempts (#63)', async () => {
+    const paid = (costUsd: number) => Object.assign(new Error('empty response'), { usage: { inputTokens: 10, outputTokens: 5, costUsd } });
+    chatMock.mockRejectedValueOnce(paid(0.2)).mockResolvedValueOnce(reply(good));
+    expect((await post({ description })).json().costUsd).toBeCloseTo(0.23, 6);
+    chatMock.mockRejectedValueOnce(paid(0.2)).mockRejectedValueOnce(paid(0.1));
+    const down = (await post({ description })).json();
+    expect(down.costUsd).toBeCloseTo(0.3, 6);
+    expect(down.warnings.join(' ')).toMatch(/could not be reached/);
+  });
 });
 
 describe('POST /api/planner/seeds with lookup channels', () => {

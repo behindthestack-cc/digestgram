@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { getConfig } from './config.js';
 import { telegramConnected } from './planner.js';
 import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
+import { paidUsage } from './usage.js';
 import { truncate } from './util.js';
 import * as tg from './telegram.js';
 import type { NewPost } from './db.js';
@@ -119,7 +120,7 @@ export async function writeSample(input: SampleRequest): Promise<SampleResponse>
       if (block?.type === 'paragraph') paragraph = block.text;
     } catch (err) {
       // Proofreading never fails the sample: the original paragraph stays, and a paid call still counts.
-      if (err instanceof UnusableAnswer) costUsd += err.usage.costUsd;
+      costUsd += paidUsage(err)?.costUsd ?? 0;
       console.warn('[planner] sample proofreading failed:', (err as Error).message);
     }
   }

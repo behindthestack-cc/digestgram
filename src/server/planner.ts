@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { plannerEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
+import { paidUsage } from './usage.js';
 import { truncate } from './util.js';
 import * as tg from './telegram.js';
 import type { ChannelCandidate } from '../shared/types.js';
@@ -78,7 +79,10 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
       },
       LookupSchema,
       { repair: repairFor(userPrompt) },
-    );
+    ).catch((err: unknown) => {
+      costUsd += paidUsage(err)?.costUsd ?? 0;
+      throw err;
+    });
     costUsd += res.usage.costUsd;
     searchCount += res.searchCount ?? 0;
     model = res.model;

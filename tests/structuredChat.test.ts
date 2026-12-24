@@ -246,4 +246,18 @@ describe('chatJson', () => {
     ).rejects.toBe(boom);
     expect(calls).toHaveLength(2);
   });
+
+  it('adds the paid first answer to an error from chat on the second attempt (#63)', async () => {
+    const boom = Object.assign(new Error('three empty answers'), { usage: { inputTokens: 100, outputTokens: 50, costUsd: 2 } });
+    queue.push(answer('garbage'), boom);
+    const err = await chatJson(base, schema, { repair: { rounds: 1, prompt: () => 'retry' } }).catch((e: unknown) => e);
+    expect(err).toBe(boom);
+    expect(err).toMatchObject({ usage: { inputTokens: 110, outputTokens: 55, costUsd: 2.5 } });
+  });
+
+  it('leaves an error on the first attempt without a usage (#63)', async () => {
+    queue.push(new Error('unreachable'));
+    const err = await chatJson(base, schema, {}).catch((e: unknown) => e);
+    expect((err as { usage?: unknown }).usage).toBeUndefined();
+  });
 });
