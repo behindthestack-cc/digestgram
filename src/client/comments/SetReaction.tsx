@@ -1,13 +1,13 @@
 // The reaction of a whole set, with its channels and examples folded away (#123).
 
 import React from 'react';
-import { ChevronRight } from 'lucide-react';
 import { Card, formatNumber } from '../ui';
 import { addTallies, channelsOf } from '../../shared/commentFind';
 import { addReactions } from '../../shared/commentNumbers';
 import { countWords } from '../../shared/words';
 import type { CommentSetView } from '../../shared/comments';
 import { Examples } from './Examples';
+import { Fold } from './Fold';
 import { ReactionLine } from './ReactionLine';
 import { accountsWords } from './words';
 
@@ -22,7 +22,7 @@ export function SetReaction({ set }: { set: CommentSetView }) {
       <div className="space-y-2.5 px-4 py-3 sm:px-5">
         {judged ? (
           <div>
-            <p className="text-[12.5px] text-muted">How the commenters under these posts answered them</p>
+            <p className="text-[12.5px] text-muted">How the commenters under these posts answered them, all posts together</p>
             <ReactionLine
               reaction={whole}
               posts={set.posts.filter((p) => p.reaction.judged > 0).length}
@@ -34,11 +34,7 @@ export function SetReaction({ set }: { set: CommentSetView }) {
         {set.fewAccounts ? <p className="text-[12.5px] text-muted">{accountsWords(set.fewAccounts)}.</p> : null}
         {judged ? <Examples setId={set.id} /> : null}
         {judged && channels.length > 1 ? (
-          <details className="group">
-            <summary className="flex cursor-pointer list-none items-center gap-1 text-[13px] font-medium text-accent">
-              <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" />
-              Compare the {formatNumber(channels.length)} channels
-            </summary>
+          <Fold title={`Compare the ${formatNumber(channels.length)} channels`}>
             <p className="mt-2 text-[12.5px] text-muted">
               The comments of each channel put together, so a post with many comments weighs more than a post with few.
             </p>
@@ -53,7 +49,7 @@ export function SetReaction({ set }: { set: CommentSetView }) {
                 </li>
               ))}
             </ul>
-          </details>
+          </Fold>
         ) : null}
       </div>
     </Card>

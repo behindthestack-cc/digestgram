@@ -259,6 +259,9 @@ describe('the rule of the examples', () => {
       { sender: 'bot', who: 1, text: '[support] [c=1] a bot', replyTo: null },
       by(6, '[oppose] [h=0.95] [c=0.9] e'),
       by(7, '[hateful] [h=0.7] f', 3),
+      by(8, '[mixed] [c=0.9] same words', 2),
+      by(9, '[mixed] [c=0.9]  Same words'),
+      by(10, '[mixed] [c=0.8] other words'),
     ];
     const { selectionId: id } = await seedSelection(t.fake, [{ username: 'quayside', tgId: '102', posts: [{ msgId: 1, comments: comments.length, thread: { size: comments.length, comments } }] }], 'Quay');
     const { setId } = await t.fetchComments(id);
@@ -267,7 +270,8 @@ describe('the rule of the examples', () => {
     expect(texts('support')).toEqual(['the same account again', 'd', 'c']);
     expect(texts('oppose')).toEqual(['e']);
     expect(texts('hostile')).toEqual(['f']);
-    expect(texts('mixed')).toEqual([]);
+    // Never the same words twice, whoever wrote them.
+    expect(texts('mixed')).toEqual(['same words', 'other words']);
   });
 
   it('answers 404 for a set or a post that isn’t there', async () => {
@@ -293,7 +297,8 @@ describe('a commenter’s number', () => {
 
   it('as a parameter of any route changes nothing', { timeout: 60_000 }, async () => {
     const { routesOf } = await import('../src/server/api.js');
-    const routes = [...new Set(routesOf.get(t.app)!.filter((r) => r.method === 'GET' && /comments|selections/.test(r.url)).map((r) => r.url))];
+    // Every route that reads; a run's events are a stream without an end, and hold no comments.
+    const routes = [...new Set(routesOf.get(t.app)!.filter((r) => r.method === 'GET' && !r.url.endsWith('/events')).map((r) => r.url))];
     const d = new DatabaseSync(path.join(t.tmp, 'db.sqlite'), { readOnly: true });
     const ids = (table: string) => d.prepare(`SELECT id FROM ${table}`).all().map((r) => String(r.id));
     const { number } = d.prepare('SELECT number FROM commenters ORDER BY id LIMIT 1').get() as { number: number };
@@ -302,8 +307,8 @@ describe('a commenter’s number', () => {
       for (const url of urlsOf(route, ids)) {
         const plain = await t.app.inject({ method: 'GET', url });
         if (plain.statusCode !== 200) continue;
-        // The list of posts has a search in the posts' text, which is no parameter about comments.
-        for (const name of NAMES.filter((n) => !(n === 'q' && url.includes('/posts') && url.startsWith('/api/selections/')))) {
+        // The lists of posts have a search in the posts' text, which is no parameter about comments.
+        for (const name of NAMES.filter((n) => !(n === 'q' && url.endsWith('/posts') && !url.includes('/comments')))) {
           for (const value of [String(number), `Commenter ${number}`]) {
             const asked = await t.app.inject({ method: 'GET', url: `${url}${url.includes('?') ? '&' : '?'}${name}=${encodeURIComponent(value)}` });
             // Refused, or as if it hadn't been said.

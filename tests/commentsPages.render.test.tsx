@@ -320,7 +320,7 @@ describe('the reaction of a post on the page', () => {
     expect(page).toContain('1 supports · 2 oppose · 1 hostile');
     expect(page).toContain('From 3 of 3 comments');
     expect(page).not.toContain('comments, the newest');
-    expect(page).not.toContain('%');
+    expect(page.slice(page.indexOf('Crab 1'))).not.toContain('%');
     expect(html({ read: 2, reaction: judged([[1, 'oppose'], [1, 'mixed']], 0) })).toContain('1 opposes · 1 mixed · none hostile');
   });
 

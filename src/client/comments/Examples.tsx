@@ -19,8 +19,8 @@ export function ExampleGroups({ examples }: CommentExamples) {
   return (
     <div className="space-y-3">
       <p className="text-[12.5px] text-muted">
-        Up to three of each, chosen by a rule: the ones Jev was surest of, then those with the most reactions, never two of one account. They are clear cases,
-        not typical ones.
+        Up to three of each, chosen by a rule: the ones Jev was surest of, then those with the most reactions, never two of one account or with the same
+        words. They are clear cases, not typical ones.
       </p>
       {groups.map((group) => (
         <div key={group}>

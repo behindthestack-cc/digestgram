@@ -28,7 +28,14 @@ export function ReactionLine({
     : '';
   return (
     <>
-      <p className="text-[14px] font-semibold text-ink">{parts.map(partWords).join(' · ')}</p>
+      <p className="text-[14px] font-semibold text-ink">
+        {parts.map((part, i) => (
+          <React.Fragment key={part.key}>
+            {i > 0 ? ' · ' : null}
+            <span className={part.key === 'unsure' ? 'font-normal text-muted' : undefined}>{partWords(part)}</span>
+          </React.Fragment>
+        ))}
+      </p>
       <p className="text-[12.5px] text-muted">
         From {countWords(r.judged, 'judged comment')} under {countWords(posts, 'post')}
         {counts}

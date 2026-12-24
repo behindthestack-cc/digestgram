@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fewAccounts } from '../src/shared/commentAccounts.js';
-import { channelsOf, findFromParams, findPosts, findToParams, NO_FIND, type Find } from '../src/shared/commentFind.js';
-import { reactionOf, type CountedComment, type OwnTally, type Reaction, type Stance } from '../src/shared/commentNumbers.js';
+import { channelsOf, findFromParams, findIn, findPosts, findToParams, NO_FIND, type Find } from '../src/shared/commentFind.js';
+import { reactionOf, reactionParts, type CountedComment, type OwnTally, type Reaction, type Stance } from '../src/shared/commentNumbers.js';
 
 /** Which posts of a set a filter and a sorting mean (#123). The oracle counts them slowly and plainly. */
 
@@ -47,17 +47,18 @@ const find = (posts: ReturnType<typeof post>[], f: Partial<Find>) => {
 
 describe('the ready filters that compare counts', () => {
   const posts = [
-    post(1, { oppose: 3, support: 2, unrelated: 15 }), // 20 judged, 5 take a side
-    post(2, { oppose: 3, support: 1, unrelated: 16 }), // only 4 take a side
+    post(1, { oppose: 3, support: 2, unrelated: 15 }), // 20 judged, 5 for or against
+    post(2, { oppose: 3, support: 1, unrelated: 16 }), // only 4
     post(3, { oppose: 3, support: 2, unrelated: 14 }), // 19 judged
     post(4, { oppose: 3, support: 3, unrelated: 14 }), // as many for as against: a "no", not left out
-    post(5, { support: 4, mixed: 1, unsure: 15 }), // most sided ones unsure; mixed takes a side
+    post(5, { support: 1, oppose: 3, mixed: 5, unsure: 15 }), // mixed ones are neither for nor against
+    post(6, { support: 4, oppose: 1, unsure: 15 }),
   ];
-  it('"more against than for" from 20 judged and 5 that take a side', () => {
-    expect(find(posts, { ready: 'against' })).toEqual({ found: [1], left: [[2, 'sides'], [3, 'judged']] });
+  it('"more against than for" from 20 judged and 5 for or against', () => {
+    expect(find(posts, { ready: 'against' })).toEqual({ found: [1], left: [[2, 'sides'], [3, 'judged'], [5, 'sides']] });
   });
   it('"more for than against" the other way round', () => {
-    expect(find(posts, { ready: 'for' })).toEqual({ found: [5], left: [[2, 'sides'], [3, 'judged']] });
+    expect(find(posts, { ready: 'for' })).toEqual({ found: [6], left: [[2, 'sides'], [3, 'judged'], [5, 'sides']] });
   });
   it('"more for, but with hostile comments" needs 3 hostile ones', () => {
     const list = [post(1, { support: 10, unrelated: 10, hostile: 3 }), post(2, { support: 10, unrelated: 10, hostile: 2 })];
@@ -96,6 +97,19 @@ describe('a share and a number of comments', () => {
     expect(find(posts, { sort: 'oppose' })).toEqual({ found: [1, 2, 4], left: [[3, 'judged']] });
     expect(find(posts, { sort: 'oppose', asc: true }).found).toEqual([4, 2, 1]);
     expect(find(posts, { sort: 'comments' })).toEqual({ found: [4, 1, 2, 3], left: [] });
+    expect(find(posts, { asc: true })).toEqual({ found: [3, 1, 2, 4], left: [] });
+  });
+  it('a post that fails one condition is a "no", also where another can’t be said', () => {
+    const own = post(5, { support: 12, oppose: 8 });
+    expect(find([own], { ready: 'against', sort: 'q:cq_a:yes' })).toEqual({ found: [], left: [] });
+    expect(find([own], { ready: 'for', sort: 'q:cq_a:yes' })).toEqual({ found: [], left: [[5, 'answers']] });
+  });
+  it('sorts by the share as it is shown', () => {
+    // 47 of 140 are 33.57 % and 7 of 21 are 33.33 %, but so that the parts add up to 100 they are shown as 33 and 34.
+    const list = [post(1, { support: 47, oppose: 47, unrelated: 46 }), post(2, { oppose: 7, mixed: 7, unrelated: 7 })];
+    const shown = (p: (typeof list)[number]) => reactionParts(p.reaction).find((part) => part.key === 'oppose')!.percent;
+    const { found } = findPosts(list, { ...NO_FIND, sort: 'oppose' });
+    expect(found.map(shown)).toEqual(found.map(shown).sort((a, b) => b! - a!));
   });
 });
 
@@ -114,7 +128,7 @@ describe('against a plain count, in sets where most sided comments are unsure', 
   );
   const plain = (p: (typeof posts)[number]) => {
     const r = p.reaction;
-    return { judged: r.support + r.oppose + r.mixed + r.unrelated + r.unsure, sided: r.support + r.oppose + r.mixed, r };
+    return { judged: r.support + r.oppose + r.mixed + r.unrelated + r.unsure, sided: r.support + r.oppose, r };
   };
 
   it('the ready filters', () => {
@@ -125,7 +139,8 @@ describe('against a plain count, in sets where most sided comments are unsure', 
     ] as const) {
       const applies = posts.filter((p) => plain(p).judged >= 20 && plain(p).sided >= 5);
       const got = findPosts(posts, { ...NO_FIND, ready });
-      expect(ids(got.found), ready).toEqual(ids(applies.filter((p) => is(p.reaction))));
+      const expected = applies.filter((p) => is(p.reaction)).sort((a, b) => b.total - a.total || a.postId - b.postId);
+      expect(ids(got.found), ready).toEqual(ids(expected));
       expect(got.left.length).toBe(posts.length - applies.length);
       expect(got.found.length).toBeGreaterThan(0);
     }
@@ -182,6 +197,12 @@ describe('the address', () => {
     };
     expect(findFromParams(findToParams(all))).toEqual(all);
     expect(findToParams(NO_FIND).toString()).toBe('');
+  });
+  it('asks nothing by a question or a value that the set doesn’t have', () => {
+    const questions = [{ id: 'cq_a', kind: 'yesno' as const, words: 'Calls to act?', options: [], values: [{ key: 'yes', words: 'yes' }] }];
+    const of = (value: string) => findIn(findFromParams(new URLSearchParams(`share=q:${value}:10&sort=q:${value}&dir=asc`)), questions);
+    expect(of('cq_a:yes')).toMatchObject({ share: { of: 'q:cq_a:yes', from: 10 }, sort: 'q:cq_a:yes' });
+    for (const other of ['cq_b:yes', 'cq_a:o1', '__proto__:yes']) expect(of(other), other).toEqual({ ...NO_FIND, asc: true });
   });
   it('takes nothing that isn’t one of its own words', () => {
     const odd = new URLSearchParams('show=all&sort=commenter&share=commenter:5&least=x&post=-1&commenter=3&who=3&number=3&q=Commenter+3');

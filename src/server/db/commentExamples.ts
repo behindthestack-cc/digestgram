@@ -15,8 +15,8 @@ const PER_GROUP = 3;
 /**
  * Up to three comments of each stance and of the hostile ones, of one post or of the whole set: the
  * ones Jev was surest of, then those with the most reactions. Only commenters' comments, never two of
- * one account, and nothing about who wrote one: across the posts of a set even the number would list
- * what one account wrote. null when the set or the post isn't there.
+ * one account or of the same words, and nothing about who wrote one: across the posts of a set even
+ * the number would list what one account wrote. null when the set or the post isn't there.
  */
 export function commentExamples(setId: Id, postId: number | null): CommentExamples | null {
   const db = getDb();
@@ -51,7 +51,7 @@ export function commentExamples(setId: Id, postId: number | null): CommentExampl
     }
   }
 
-  const taken = new Set<number>();
+  const taken = new Set<number | string>();
   const examples = {} as CommentExamples['examples'];
   for (const group of EXAMPLE_GROUPS) {
     candidates[group].sort(
@@ -60,8 +60,9 @@ export function commentExamples(setId: Id, postId: number | null): CommentExampl
     const chosen: CommentExample[] = [];
     for (const { postId: id, comment, url } of candidates[group]) {
       if (chosen.length === PER_GROUP) break;
-      if (taken.has(comment.commenterId!)) continue;
-      taken.add(comment.commenterId!);
+      const words = comment.words.trim().replace(/\s+/g, ' ').toLowerCase();
+      if (taken.has(comment.commenterId!) || taken.has(words)) continue;
+      taken.add(comment.commenterId!).add(words);
       chosen.push({ postId: id, date: comment.date, text: comment.words, url });
     }
     examples[group] = chosen;

@@ -81,7 +81,7 @@ export function leftWords(left: { why: LeftWhy }[]): string {
   const count = (why: LeftWhy) => left.filter((l) => l.why === why).length;
   return [
     count('judged') ? `${formatNumber(count('judged'))} with under ${MIN_FOR_SHARE} judged comments` : '',
-    count('sides') ? `${formatNumber(count('sides'))} with fewer than ${MIN_SIDES} that take a side` : '',
+    count('sides') ? `${formatNumber(count('sides'))} with fewer than ${MIN_SIDES} comments for or against` : '',
     count('answers') ? `${formatNumber(count('answers'))} with under ${MIN_FOR_SHARE} answers to your question` : '',
   ]
     .filter(Boolean)

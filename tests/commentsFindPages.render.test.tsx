@@ -63,13 +63,16 @@ describe('finding posts', () => {
   it('shows the posts a ready filter means, and how many are left out and why', () => {
     const against = page({ ready: 'against' });
     expect(titles(against)).toEqual(['Crab 1']);
-    expect(against).toContain('from 20 judged comments and at least 5 that take a side');
-    expect(against).toContain('2 posts are left out: 1 with under 20 judged comments, 1 with fewer than 5 that take a side.');
-    expect(titles(page({ ready: 'against', showLeft: true }))).toEqual(['Crab 1', 'Crab 2', 'Crab 3']);
+    expect(against).toContain('needs 20 judged comments and at least 5 for or against; mixed ones are neither.');
+    expect(against).toContain('2 posts are left out: 1 with under 20 judged comments, 1 with fewer than 5 comments for or against.');
+    expect(against).toContain('1 of 3 posts.');
+    const withLeft = page({ ready: 'against', showLeft: true });
+    expect(titles(withLeft)).toEqual(['Crab 1', 'Crab 2', 'Crab 3']);
+    expect(withLeft).toMatch(/Crab 1.*Left out: too few comments to say.*Crab 2/);
   });
 
   it('says the limit of a share, and reads a filter like a sentence', () => {
-    expect(page({ ready: 'hostile', hostile: 35 })).toContain('at least 35 % of their comments hostile');
+    expect(page({ ready: 'hostile', hostile: 35 })).toContain('at least 35% of their judged comments hostile');
     const own = renderToStaticMarkup(<CommentSetPage set={set()} find={{ ...NO_FIND, share: { of: 'oppose', from: 40 } }} />);
     expect(own).toContain('value="40"');
     expect(own).toContain('<option value="oppose" selected="">oppose</option>');
@@ -83,6 +86,16 @@ describe('finding posts', () => {
     const one = page({ post: 2 });
     expect(titles(one)).toEqual(['Crab 2']);
     expect(one).toContain('Show all posts');
+    expect(page({ post: 99 })).toContain('The post of this link isn’t in this set.');
+  });
+
+  it('says how many of the posts are shown while there are more', () => {
+    const many = Array.from({ length: 60 }, (_, i) => post(i + 1, said(2, 'support')));
+    expect(page({}, { posts: many })).toContain('50 of 60 shown');
+  });
+
+  it('asks nothing by a question that the set doesn’t have', () => {
+    expect(titles(page({ share: { of: 'q:cq_other:yes', from: 10 } }))).toEqual(['Crab 1', 'Crab 2', 'Crab 3']);
   });
 
   it('offers no filter by reaction where nothing is judged', () => {

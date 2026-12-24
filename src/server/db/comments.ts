@@ -282,7 +282,7 @@ function stateOf(r: Row, status: CommentSetStatus, read: number): Pick<CommentPo
   return { state, why: null };
 }
 
-export const excerpt = (text: string) => (text.length > 160 ? `${text.slice(0, 159)}…` : text);
+const excerpt = (text: string) => (text.length > 160 ? `${text.slice(0, 159)}…` : text);
 
 /** A set for its page. `languages`: those of the measurement (#124) that its judged comments are in. */
 export function commentSetView(setId: Id): (Omit<CommentSetView, 'reliability'> & { languages: string[] }) | null {
@@ -336,7 +336,7 @@ export function commentSetView(setId: Id): (Omit<CommentSetView, 'reliability'> 
       waiting: waitingAmong(chosen, hasText(r.text as string), questions),
     };
   });
-  const judgedTexts = [...judged.values()].flatMap((t) => t.chosen).filter((c) => c.stance || typeof c.hostile === 'number').map((c) => c.words);
+  const judgedTexts = [...judged.values()].flatMap((p) => p.chosen).filter((c) => c.stance || typeof c.hostile === 'number').map((c) => c.words);
   return {
     ...summary,
     selectionId: set.selection_id as string,
