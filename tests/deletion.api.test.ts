@@ -297,3 +297,33 @@ describe('what a running job uses', () => {
     expect(everything()).toEqual(before);
   });
 });
+
+describe('deleting a project (#93)', () => {
+  it('lists what goes with it, refuses a list that is out of date, and then deletes what it listed', async () => {
+    const project = makeProject('doomed');
+    const run = await walk(project.id);
+    const first = (await call<Deletion>('GET', `/api/projects/${project.id}/deletion`)).body;
+    expect(first.inUse).toBeNull();
+    expect(first.list).toMatchObject({ kind: 'project', name: 'doomed', collections: 1 });
+    expect(first.list.selections.map((s) => s.id)).toEqual([run.selectionId]);
+    expect(first.list.digests.map((d) => d.id)).toEqual([run.digestId]);
+    expect(first.list.runs.map((r) => r.id)).toEqual([run.id]);
+    expect(first.list.posts).toBeGreaterThan(0);
+
+    await newSelection(run.selectionId!);
+    const stale = await call<Deletion & { error: string }>('DELETE', `/api/projects/${project.id}`, { token: first.token });
+    expect(stale.status).toBe(409);
+    expect(stale.body.list.selections).toHaveLength(2);
+    expect(db.getProject(project.id)).not.toBeNull();
+
+    const done = await call<{ ok: boolean }>('DELETE', `/api/projects/${project.id}`, { token: stale.body.token });
+    expect(done.status).toBe(200);
+    expect(db.getProject(project.id)).toBeNull();
+  });
+
+  it('still takes a request without a list, as before', async () => {
+    const project = makeProject('plain');
+    expect((await call('DELETE', `/api/projects/${project.id}`)).status).toBe(200);
+    expect((await call('GET', `/api/projects/${project.id}/deletion`)).status).toBe(404);
+  });
+});

@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Trash2, ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { api } from '../api';
 import type { Project, ProjectBrief } from '../../shared/types';
 import { navigate, useApp } from '../App';
-import { deleteProject } from '../deletion/deleteProject';
+import { DeleteButton } from '../deletion/DeleteButton';
 import { RunNow } from '../RunNow';
 import { BriefEditor } from '../BriefEditor';
 import {
@@ -31,8 +31,6 @@ export function ProjectPage({ id }: { id: string }) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [collections, setCollections] = useState<ProjectCollections | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** Why the project that was to be deleted is still there. */
-  const [kept, setKept] = useState<React.ReactNode>(null);
   const [starting, setStarting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingBrief, setSavingBrief] = useState(false);
@@ -95,11 +93,6 @@ export function ProjectPage({ id }: { id: string }) {
     }
   };
 
-  const remove = async () => {
-    if (!project) return;
-    await deleteProject(project, () => navigate('projects'), setKept);
-  };
-
   if (error && !project) return <Callout tone="bad">{error}</Callout>;
   if (!project) return <Spinner />;
 
@@ -120,9 +113,7 @@ export function ProjectPage({ id }: { id: string }) {
           <h1 className="text-[22px] font-semibold tracking-tight text-ink">{project.name}</h1>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button variant="ghost" onClick={remove} icon={<Trash2 className="h-4 w-4" />}>
-            Delete
-          </Button>
+          <DeleteButton kind="project" id={project.id} label="Delete" onDeleted={() => navigate('projects')} />
           <RunNow
             key={project.settings.lookbackHours}
             lookbackHours={project.settings.lookbackHours}
@@ -134,7 +125,6 @@ export function ProjectPage({ id }: { id: string }) {
         </div>
       </header>
 
-      {kept}
       {error ? <Callout tone="bad">{error}</Callout> : null}
       {status && !status.ready ? (
         <Callout tone="warn" title="Setup is incomplete">

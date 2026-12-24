@@ -149,3 +149,25 @@ describe('the name of a collection', () => {
     expect(collectionName({ name: null, createdAt: at, window })).toContain('window 1 day');
   });
 });
+
+describe('the dialog for a project (#93)', () => {
+  const html = renderToStaticMarkup(
+    <DeletionDialogBody
+      deletion={{
+        token: 't',
+        inUse: null,
+        list: {
+          kind: 'project', id: 'prj_1', name: 'Rock pools', collections: 2, posts: 5_496, otherSelections: 0,
+          selections: [{ id: 'sel_1', name: 'Crabs only', runId: null, createdAt: '2026-03-01T10:00:00.000Z' }],
+          digests: [{ id: 'dig_1', title: 'A week of crabs' }],
+          runs: [{ id: 'run_1', kind: 'walk', createdAt: '2026-03-01T10:00:00.000Z' }],
+        },
+      }}
+    />,
+  );
+
+  it('says that collections, selections, digests and runs all go', () => {
+    for (const text of ['2 collections', '5,496 posts', 'Crabs only', 'A week of crabs', '1 run', 'can&#x27;t be undone']) expect(html).toContain(text);
+    expect(html).not.toContain('stays');
+  });
+});

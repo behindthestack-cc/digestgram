@@ -137,7 +137,6 @@ export const api = {
   project: (id: Id) => request<{ project: Project; runs: RunSummary[]; digests: DigestSummary[] }>(`/api/projects/${id}`),
   updateProject: (id: Id, patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>>) =>
     request<{ project: Project }>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  deleteProject: (id: Id) => request<{ ok: boolean }>(`/api/projects/${id}`, { method: 'DELETE' }),
 
   // collections and selections
   projectCollections: (id: Id) => request<ProjectCollections>(`/api/projects/${id}/collections`),
