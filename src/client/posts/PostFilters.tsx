@@ -1,0 +1,111 @@
+// The filters of a list of posts. Each choice shows how many posts it would give.
+
+import React from 'react';
+import { Button, Field, Input, Select, formatNumber } from '../ui';
+import { reasonWords } from '../../shared/reasons';
+import { POST_STAGES, STAGE_COUNT_KEY, type PostCounts, type PostFilter, type PostStage } from '../../shared/postPages';
+
+export const STAGE_WORDS: Record<PostStage, string> = {
+  dropped_prefilter: 'Dropped by the prefilter',
+  no_answer: 'Without an answer',
+  dropped_jev: 'Dropped by Jev',
+  kept: 'Kept',
+};
+
+/**
+ * A day of the date inputs as the first or last second of it, in the reader's time. While a year is
+ * typed the input gives years such as 0020; the server takes no time before 1970.
+ */
+const toSeconds = (day: string, end: boolean): number | undefined => {
+  const ms = new Date(`${day}T${end ? '23:59:59' : '00:00:00'}`).getTime();
+  return Number.isNaN(ms) ? undefined : Math.max(0, Math.floor(ms / 1000));
+};
+
+/** Keeps the browser from taking a year of more than four digits. */
+const LAST_DAY = '9999-12-31';
+
+/** A title between marks that keep its direction from reordering what stands beside it; an option takes no markup. */
+const isolated = (title: string): string => `\u2068${title}\u2069`;
+
+export interface FilterState extends PostFilter {
+  fromDay?: string;
+  toDay?: string;
+}
+
+export const filterOfDays = (f: FilterState): PostFilter => ({
+  stage: f.stage,
+  reason: f.reason,
+  channel: f.channel,
+  from: f.fromDay ? toSeconds(f.fromDay, false) : undefined,
+  to: f.toDay ? toSeconds(f.toDay, true) : undefined,
+});
+
+export function PostFilters({
+  filter,
+  counts,
+  onChange,
+}: {
+  filter: FilterState;
+  counts: PostCounts | null;
+  onChange: (next: FilterState) => void;
+}) {
+  const set = (patch: FilterState) => onChange({ ...filter, ...patch });
+  const stages = counts?.stages;
+  return (
+    <div className="grid grid-cols-1 gap-3 border-b border-rule px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
+      {stages ? (
+        <>
+          <Field label="Stage">
+            <Select value={filter.stage ?? ''} onChange={(e) => set({ stage: (e.target.value || undefined) as PostStage | undefined })}>
+              <option value="">all posts ({formatNumber(stages.read)})</option>
+              {POST_STAGES.map((s) => (
+                <option key={s} value={s}>
+                  {STAGE_WORDS[s]} ({formatNumber(stages[STAGE_COUNT_KEY[s]])})
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Reason">
+            <Select value={filter.reason ?? ''} onChange={(e) => set({ reason: e.target.value || undefined })}>
+              <option value="">any reason</option>
+              {counts!.reasons.map((r) => (
+                <option key={r.reason} value={r.reason}>
+                  {reasonWords(r.reason)} ({formatNumber(r.count)})
+                </option>
+              ))}
+              {filter.reason && !counts!.reasons.some((r) => r.reason === filter.reason) ? (
+                <option value={filter.reason}>{reasonWords(filter.reason)} (0)</option>
+              ) : null}
+            </Select>
+          </Field>
+        </>
+      ) : null}
+      <Field label="Channel">
+        <Select value={filter.channel ?? ''} onChange={(e) => set({ channel: e.target.value || undefined })}>
+          <option value="">all channels</option>
+          {(counts?.channels ?? []).map((c) => (
+            <option key={c.tgId} value={c.tgId}>
+              {isolated(c.title)} ({formatNumber(c.count)})
+            </option>
+          ))}
+          {filter.channel && !counts?.channels.some((c) => c.tgId === filter.channel) ? (
+            <option value={filter.channel}>this channel (0)</option>
+          ) : null}
+        </Select>
+      </Field>
+      <Field label="From day">
+        <Input type="date" max={LAST_DAY} value={filter.fromDay ?? ''} onChange={(e) => set({ fromDay: e.target.value || undefined })} />
+      </Field>
+      <Field label="To day">
+        <Input type="date" max={LAST_DAY} value={filter.toDay ?? ''} onChange={(e) => set({ toDay: e.target.value || undefined })} />
+      </Field>
+      {Object.values(filter).some(Boolean) ? (
+        <div className="flex items-end">
+          <Button size="sm" variant="ghost" onClick={() => onChange({})}>
+            Clear filters
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,77 @@
+// What the pages of projects, collections and selections ask for.
+
+import type { CollectionSnapshot, SelectionSnapshot } from '../server/snapshot.js';
+import type { ChannelRecord, Id } from './types.js';
+import type { StageCounts } from './postPages.js';
+
+/** `being_made` while it is written; `incomplete` when the making ended before everything was in it. */
+export type PartState = 'being_made' | 'finished' | 'incomplete';
+
+export interface DigestRef {
+  id: Id;
+  title: string;
+  createdAt: string;
+  posts: number | null;
+  /** The chat cost of its run; null when nothing says what this digest cost on its own. */
+  costUsd: number | null;
+  /** The whole run's cost as the digest stored it; shown when `costUsd` is unknown. */
+  runCostUsd: number | null;
+}
+
+export interface SelectionSummary {
+  id: Id;
+  status: PartState;
+  createdAt: string;
+  /** The run that made it; null when none did. */
+  runId: Id | null;
+  stages: StageCounts;
+  /** Jev's cost of the run that made it; null when unknown. */
+  costUsd: number | null;
+  digests: DigestRef[];
+}
+
+export interface CollectionSummary {
+  id: Id;
+  status: PartState;
+  createdAt: string;
+  runId: Id | null;
+  /** Posts read. */
+  posts: number;
+  /** Channels the walk reached, with those it ended before reading. */
+  channelCount: number;
+  /** When its window began, and how long it was. */
+  window: CollectionSnapshot['window'] | null;
+  selections: SelectionSummary[];
+}
+
+export interface ProjectCollections {
+  collections: CollectionSummary[];
+  /** Digests of this project that are of no selection of it, mostly from old data. */
+  digestsWithoutSelection: DigestRef[];
+}
+
+export interface CollectionCounts {
+  read: number;
+  /** Posts Telegram had no text for; a text tool can't see what is in them. */
+  withoutText: number;
+  /** The selection the next two are of: the one the walk made. Null when the collection has none. */
+  selectionId: Id | null;
+  droppedByPrefilter: number | null;
+  /** Posts Jev answered about; 0 when Jev was off. */
+  judged: number | null;
+}
+
+export interface CollectionDetail extends CollectionSummary {
+  projectId: Id;
+  projectName: string;
+  snapshot: CollectionSnapshot | null;
+  counts: CollectionCounts;
+  channels: ChannelRecord[];
+}
+
+export interface SelectionDetail extends SelectionSummary {
+  projectId: Id;
+  projectName: string;
+  collection: { id: Id; status: PartState; createdAt: string; window: CollectionSnapshot['window'] | null };
+  snapshot: SelectionSnapshot | null;
+}

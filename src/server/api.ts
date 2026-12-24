@@ -1,10 +1,12 @@
 // The API's front: the app, its body parser and error handler. The routes are in ./api/.
 
 import Fastify, { type FastifyInstance } from 'fastify';
+import { registerCollections } from './api/collections.js';
 import { registerDigests } from './api/digests.js';
 import { registerPlanner } from './api/planner.js';
 import { registerProjects } from './api/projects.js';
 import { registerRuns } from './api/runs.js';
+import { registerSelections } from './api/selections.js';
 import { registerSecretsMask, registerSetup } from './api/setup.js';
 import { errorMessage } from './util.js';
 
@@ -30,6 +32,8 @@ export function buildApp(): FastifyInstance {
   registerProjects(app);
   registerRuns(app);
   registerDigests(app);
+  registerCollections(app);
+  registerSelections(app);
   registerSecretsMask(app);
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {

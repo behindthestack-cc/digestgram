@@ -1,0 +1,99 @@
+// The page of a collection: what a walk read.
+
+import React, { useEffect, useState } from 'react';
+import { api } from '../api';
+import { Callout, Card, CardHeader, Pill, Spinner, Stat, formatNumber } from '../ui';
+import { PART_STATE_WORDS, collectionName } from '../names';
+import { CollectionFacts } from '../collections/CollectionFacts';
+import { ChannelList } from '../collections/ChannelList';
+import { SelectionRow } from '../collections/SelectionRow';
+import { PostList } from '../posts/PostList';
+import type { CollectionDetail } from '../../shared/collections';
+
+export function CollectionPage({ id }: { id: string }) {
+  const [collection, setCollection] = useState<CollectionDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setCollection(null);
+    setError(null);
+    api
+      .collection(id)
+      .then((r) => setCollection(r.collection))
+      .catch((err) => setError((err as Error).message));
+  }, [id]);
+  if (error) return <Callout tone="bad">{error}</Callout>;
+  if (!collection) return <Spinner />;
+  return <CollectionView key={collection.id} collection={collection} />;
+}
+
+const orUnknown = (n: number | null) => (n === null ? 'unknown' : formatNumber(n));
+
+export function CollectionView({ collection: c }: { collection: CollectionDetail }) {
+  const withoutAnswer = c.selections.find((s) => s.id === c.counts.selectionId)?.stages.withoutAnswer ?? 0;
+  return (
+    <div className="space-y-5">
+      <header>
+        <p className="text-[11.5px] font-semibold tracking-wider text-muted uppercase">
+          <a className="hover:text-accent" href={`#/project/${c.projectId}`}>
+            {c.projectName || 'project'}
+          </a>{' '}
+          · collection
+        </p>
+        <h1 className="mt-0.5 flex flex-wrap items-center gap-2.5 text-[22px] font-semibold tracking-tight text-ink">
+          {collectionName(c)}
+          <Pill tone={c.status === 'finished' ? 'ok' : 'warn'}>{PART_STATE_WORDS[c.status]}</Pill>
+        </h1>
+        <p className="mt-1 max-w-2xl text-[13px] text-muted">
+          A collection is what one walk read: its channels and every post there, whether it was kept or not. It never changes.
+          Selections are filterings of it.
+          {c.runId ? (
+            <>
+              {' '}
+              <a className="text-accent underline" href={`#/run/${c.runId}`}>
+                See the run that made it
+              </a>
+              .
+            </>
+          ) : null}
+        </p>
+      </header>
+
+      {c.status === 'incomplete' ? (
+        <Callout tone="warn" title="This collection is incomplete">
+          The walk ended before it was done (cancelled, failed or interrupted). It holds what was read until then.
+        </Callout>
+      ) : c.status === 'being_made' ? (
+        <Callout tone="accent" title="The walk is still going">The numbers are those of the moment you opened this page; open it again for newer ones.</Callout>
+      ) : null}
+
+      <Card>
+        <div className="grid grid-cols-2 gap-5 p-5 lg:grid-cols-4">
+          <Stat label="Posts read" value={formatNumber(c.counts.read)} hint={`${formatNumber(c.channelCount)} channels reached`} />
+          <Stat label="Without text" value={formatNumber(c.counts.withoutText)} hint="Posts without text (only a picture, video or file). No text tool can see what is in them. They are among the prefilter's drops." />
+          <Stat label="Dropped by prefilter" value={orUnknown(c.counts.droppedByPrefilter)} hint="By fixed rules: too short, adverts, repeats. In the walk's selection." />
+          <Stat label="Judged by Jev" value={orUnknown(c.counts.judged)} hint={`Posts the classifier answered about, in the walk's selection.${withoutAnswer > 0 ? ` ${formatNumber(withoutAnswer)} more got no answer.` : ''}`} />
+        </div>
+        {c.counts.selectionId === null ? (
+          <p className="border-t border-rule px-5 py-3 text-[12.5px] text-muted">There is no selection of this collection.</p>
+        ) : null}
+      </Card>
+
+      <Card>
+        <CardHeader title="Selections" subtitle="Each selection filters these posts by its criteria and keeps its own verdicts." />
+        {c.selections.length === 0 ? (
+          <p className="px-5 py-6 text-[13px] text-muted">There is no selection of this collection.</p>
+        ) : (
+          <div className="divide-y divide-rule">
+            {c.selections.map((s) => (
+              <SelectionRow key={s.id} selection={s} />
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <CollectionFacts snapshot={c.snapshot} />
+      <ChannelList channels={c.channels} />
+      <PostList scope={{ collectionId: c.id }} title="All posts" subtitle="Every post that was read, without the verdicts of any selection." />
+    </div>
+  );
+}
