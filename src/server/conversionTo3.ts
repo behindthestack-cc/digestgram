@@ -57,6 +57,9 @@ const NEW_TABLES = `
     number INTEGER NOT NULL DEFAULT 0,
     -- Left out of what is written from now on (#108). It keeps its number.
     excluded INTEGER NOT NULL DEFAULT 0 CHECK (excluded IN (0, 1)),
+    -- When it was excluded, and why if the user said.
+    excluded_at TEXT,
+    excluded_reason TEXT,
     CHECK (verified = 0 OR post_id IS NOT NULL AND quote_start IS NOT NULL AND quote_end IS NOT NULL)
   );
   CREATE INDEX findings_analysis_idx ON findings(analysis_id, part, position);
@@ -95,6 +98,9 @@ const NEW_TABLES = `
 
   -- A question's written answer with who wrote it, when and at what cost, as JSON.
   ALTER TABLE analyses ADD COLUMN answer TEXT;
+  -- The analysis whose findings this one took over to write its answer again. Not a reference: the
+  -- origin can be deleted, and this one stays and says so.
+  ALTER TABLE analyses ADD COLUMN origin_id TEXT;
 `;
 
 /** `runs` again, with the same columns and rows and a CHECK of today's kinds. */
