@@ -42,7 +42,7 @@ export interface Replay {
 /** The filter port that answers from the verdicts stored for the run, keep or drop. */
 export function replayFilterPort(runId: string): FilterPort {
   return async (inputs) => {
-    const stored = new Map(db.listPosts(runId, { limit: 5000 }).map((p) => [postKey(p), p.llm]));
+    const stored = new Map(db.listPosts(runId).map((p) => [postKey(p), p.llm]));
     const verdicts = new Map();
     for (const input of inputs) {
       const verdict = stored.get(input.key);
@@ -57,7 +57,7 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
   if (!run) throw new Error(`Run ${runId} not found.`);
   const project = db.getProject(run.projectId);
   if (!project) throw new Error(`The project of run ${runId} no longer exists.`);
-  const survivors = db.listPosts(runId, { stage: 'jev', limit: 5000 });
+  const survivors = db.listPosts(runId, { stage: 'jev' });
   if (survivors.length === 0) throw new Error(NO_SURVIVORS_MESSAGE);
 
   const cfg = getConfig();

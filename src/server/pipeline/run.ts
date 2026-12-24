@@ -89,7 +89,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
     }
 
     // ---------------------------------------------------------- corpus
-    const survivors: PostRecord[] = db.listPosts(runId, { stage: 'jev', limit: 5000 });
+    const survivors: PostRecord[] = db.listPosts(runId, { stage: 'jev' });
     if (survivors.length === 0) {
       throw new Error(NO_SURVIVORS_MESSAGE);
     }
@@ -171,7 +171,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
 
     // ---------------------------------------------------------- render + store
     ledger.phase('render');
-    const allPosts = db.listPosts(runId, { limit: 6000 });
+    const allPosts = db.listPosts(runId);
     const sources = new Map<string, SourceInfo>();
     for (const post of allPosts) {
       sources.set(postKey(post), {

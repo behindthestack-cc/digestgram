@@ -324,6 +324,7 @@ function rowToPost(r: Row): PostRecord {
   };
 }
 
+/** A run's posts, newest first: all of them unless `limit` is given. A limit drops the oldest posts silently. */
 export function listPosts(
   runId: Id,
   opts: { stage?: 'all' | 'prefilter' | 'jev' | 'llm'; channelTgId?: string; limit?: number } = {},
@@ -337,15 +338,14 @@ export function listPosts(
     where.push('p.channel_tg_id = ?');
     params.push(opts.channelTgId);
   }
-  const limit = opts.limit ?? 500;
-  params.push(limit);
+  if (opts.limit !== undefined) params.push(opts.limit);
   const rows = getDb()
     .prepare(
       `SELECT p.rowid AS rowid, p.*, c.title AS channel_title, c.username AS channel_username
        FROM run_posts p LEFT JOIN run_channels c ON c.run_id = p.run_id AND c.tg_id = p.channel_tg_id
        WHERE ${where.join(' AND ')}
        ORDER BY p.date DESC
-       LIMIT ?`,
+       ${opts.limit === undefined ? '' : 'LIMIT ?'}`,
     )
     .all(...params) as Row[];
   return rows.map(rowToPost);
