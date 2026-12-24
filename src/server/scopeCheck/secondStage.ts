@@ -36,6 +36,20 @@ const PRIOR = MEASURED.map(([yes, all]) => (yes + 0.5) / (all + 1));
  * and misses 8 to 41%. So what it would count may be this many times too high or too low.
  */
 const READER_OFF = [0.6, 1.35] as const;
+/**
+ * The reader's wrong "yes" by band of Jev's probability, against the strong model: [posts it called
+ * matching that aren't relevant, posts that aren't relevant]. From the stored measurement of the
+ * reader, 10 posts per request, on Persian and Russian posts (docs/research/unclear-posts.md). #151
+ * measures it on real posts; its numbers replace these, here and nowhere else.
+ *
+ * This mistake doesn't cancel in the share, for the posts that don't match are nearly all left out. So
+ * each simulated collection takes a part of it (from none to all, the same for both groups and every
+ * band) out of what was confirmed, with rates drawn as unsure as so few posts leave them. It is taken
+ * out of a group as a whole, so that what one band happens to leave over is weighed against what
+ * another takes away. That only allows for fewer matching posts: the end of a range with more of them
+ * stays as it is. How often the reader misses is in READER_OFF.
+ */
+export const READER_FALSE_YES: (readonly [number, number])[] = [[0, 47], [1, 54], [4, 42], [5, 49], [7, 37], [7, 25], [10, 16]];
 /** What Jev alone is allowed to be off by, see jevAlone. */
 const JEV_FALSE = 0.25;
 const JEV_FINDS = 0.5;
@@ -165,10 +179,11 @@ function randoms(seed: number) {
 type Random = ReturnType<typeof randoms>;
 
 /**
- * One collection that could have given what was seen: the matching posts of a group, as counted and
- * with the reader's own mistake, and how many more there are when the refused ones all match.
+ * One collection that could have given what was seen: the matching posts of a group as the reader
+ * counts them, `fewer` with its wrong "yes" at the rates `falsely` taken out, and how many more there
+ * are when the refused ones all match.
  */
-function simulate(group: StageGroup, off: number, random: Random): { count: number; least: number; refused: number } {
+function simulate(group: StageGroup, off: number, falsely: number[], random: Random): { count: number; least: number; fewer: number; refused: number } {
   const answered = group.bands.reduce((n, b) => n + b.answered, 0);
   const unseen = Math.max(0, group.posts - answered - group.refused);
   // How the unsampled posts stand in the bands; the last one is for those Jev would refuse.
@@ -183,17 +198,23 @@ function simulate(group: StageGroup, off: number, random: Random): { count: numb
     return taken;
   });
   let count = 0;
+  let fewer = 0;
   group.bands.forEach((band, h) => {
     // Under 0.05 nothing was ever relevant: a draw there is a look, and counts only when it found one.
     if (h === 0 && band.confirmed === 0) return;
     const open = band.answered - band.read + rest[h]!;
     // A band that nobody read may be anything; under 0.15 the measurement says that it holds little.
     const [a, b] = h < 2 || (h === 6 && band.read > 0) ? [PRIOR_POSTS[h]! * PRIOR[h]!, PRIOR_POSTS[h]! * (1 - PRIOR[h]!)] : band.read > 0 ? [0.5, 0.5] : [1, 1];
-    count += off * (band.confirmed + random.binomial(open, random.beta(band.confirmed + a, band.read - band.confirmed + b)));
+    const matching = band.confirmed + random.binomial(open, random.beta(band.confirmed + a, band.read - band.confirmed + b));
+    count += off * matching;
+    const all = band.answered + rest[h]!;
+    // A band nobody read holds no mistake of the reader.
+    const wrong = band.read > 0 ? falsely[h]! : 0;
+    fewer += off * ((matching - wrong * (band.answered + rest[h]!)) / (1 - wrong));
   });
   // Where the reader confirmed nothing in the whole group, there may be nothing.
-  const least = group.bands.some((b) => b.confirmed > 0) ? count : 0;
-  return { count, least, refused: group.refused + rest.at(-1)! };
+  const found = group.bands.some((b) => b.confirmed > 0);
+  return { count, least: found ? count : 0, fewer: found ? Math.max(0, fewer) : 0, refused: group.refused + rest.at(-1)! };
 }
 
 /**
@@ -257,22 +278,27 @@ function simulated(selected: StageGroup, leftOut: StageGroup, draws: number): Ra
   const totals = { low: [] as number[], high: [] as number[] };
   for (let d = 0; d < draws; d++) {
     const off = READER_OFF[0] + random.uniform() * (READER_OFF[1] - READER_OFF[0]);
+    const part = random.uniform();
+    const falsely = READER_FALSE_YES.map(([wrong, of]) => Math.min(0.95, part * random.beta(wrong + 0.5, of - wrong + 0.5)));
     const drawn = [selected, leftOut].map((group, i) => {
       // A group that was read not at all has no mistake of the reader in it.
-      const one = simulate(group, group.bands.some((b) => b.read > 0) ? off : 1, random);
-      const range = { low: Math.round(Math.min(group.posts, one.least)), high: Math.round(Math.min(group.posts, one.count + one.refused)) };
+      const one = simulate(group, group.bands.some((b) => b.read > 0) ? off : 1, falsely, random);
+      const counted = Math.round(Math.min(group.posts, one.least));
+      const range = { low: Math.round(Math.min(group.posts, one.fewer)), high: Math.round(Math.min(group.posts, one.count + one.refused)) };
       counts[i]!.low.push(range.low);
       counts[i]!.high.push(range.high);
-      return { ...one, range };
+      return { ...one, range, counted };
     });
     const [a, b] = drawn as [(typeof drawn)[number], (typeof drawn)[number]];
-    totals.low.push(a.range.low + b.range.low);
+    // Whether the collection has too little is asked of what the reader counted: that its wrong “yes” is
+    // allowed for is for the share, and mustn't turn a selection that fits into a doubt about both.
+    totals.low.push(a.counted + b.counted);
     totals.high.push(a.range.high + b.range.high);
     // The share from the counts before they are cut to the group's size, so that a mistake of the
     // reader, which is the same for both groups, cancels in it.
     if (a.count + a.refused + b.count + b.refused >= 0.5) {
       shares.low.push(a.least + b.count + b.refused > 0 ? a.least / (a.least + b.count + b.refused) : 1);
-      shares.high.push(a.count + a.refused + b.least > 0 ? (a.count + a.refused) / (a.count + a.refused + b.least) : 0);
+      shares.high.push(a.count + a.refused + b.fewer > 0 ? (a.count + a.refused) / (a.count + a.refused + b.fewer) : 0);
     }
   }
   const range = (of: { low: number[]; high: number[] }): Range => ({ low: at(sorted(of.low), TAIL), high: at(sorted(of.high), 1 - TAIL) });

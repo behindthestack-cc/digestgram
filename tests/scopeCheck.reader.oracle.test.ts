@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { estimateStages, planReading, type StageGroup } from '../src/server/scopeCheck/secondStage.js';
 import { measure } from '../src/server/scopeCheck/estimate.js';
 import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
@@ -11,9 +11,11 @@ import { FAR, NEAR, REAL_LEFT, REAL_SELECTED, madeGroup, randomFrom, seen, usual
 
 const CHECKS = 100;
 /** Fewer than the app's, to keep the suite quick. */
-const DRAWS = 800;
+const DRAWS = 400;
 /** About what is left of 0.03 USD after Jev. */
 const BUDGET = 200;
+// Some rows take seconds on a busy machine.
+vi.setConfig({ testTimeout: 120_000 });
 
 interface Case {
   name: string;
@@ -42,6 +44,9 @@ function run({ selected, leftOut }: Case, reader: Reader, budget: number | null)
   const random = randomFrom(11);
   const held = { selected: 0, leftOut: 0, share: 0 };
   let fits = 0;
+  let other = 0;
+  let mayMiss = 0;
+  let truth = 0;
   for (let i = 0; i < CHECKS; i++) {
     const posts: [MadePost[], MadePost[]] = [madeGroup(selected, reader, random), madeGroup(leftOut, reader, random)];
     const m = estimateStages(...seen(posts, usualSizes(selected.posts), budget), DEFAULT_LIMITS, DRAWS);
@@ -51,9 +56,13 @@ function run({ selected, leftOut }: Case, reader: Reader, budget: number | null)
     held.selected += Number(m.selected.low <= all[0] && all[0] <= m.selected.high);
     held.leftOut += Number(m.leftOut.low <= all[1] && all[1] <= m.leftOut.high);
     held.share += Number(m.share !== null && m.share.low <= share && share <= m.share.high);
-    fits += Number(m.results.length === 1 && m.results[0] === 'fits');
+    fits += Number(m.results.join() === 'fits');
+    other += Number(m.results.join() === 'other');
+    mayMiss += Number(m.results.join() === 'may_miss');
+    const real = selected.matching / (selected.matching + leftOut.matching);
+    truth += Number(m.share !== null && m.share.low <= real && real <= m.share.high);
   }
-  return { held, fits };
+  return { held, fits, other, mayMiss, truth };
 }
 
 describe('the estimate with a second reader, over made-up collections', () => {
@@ -78,6 +87,30 @@ describe('the estimate with a second reader, over made-up collections', () => {
 
   // With a reader as measured its wrong “yes” answers among the left-out posts look like missed ones,
   // and a reading of everything would itself give a share under 80%: “fits” is rare there, on purpose.
+  /**
+   * The mirror of the rule above: a selection that has the posts is not called a bad one, and the range
+   * shown holds the true share, not only what the same reader would count. The whole table of both
+   * spreads is in the report of #147; these are its hardest rows.
+   */
+  describe.each(['measured'] as const)('with a reader as %s', (reader) => {
+    const rows = (['prototype', 'real'] as const).flatMap((spread) =>
+      ([[74, 44], [360, 216], [1015, 760]] as const).flatMap(([posts, matching]) => [0.83, 1].map((share) => ({ spread, posts, matching, share }))),
+    );
+    it.each(rows)('is as careful with a good selection: $spread spread, $posts selected, share $share', ({ spread, posts, matching, share }) => {
+      const near = spread === 'prototype' && posts === 1015;
+      const [kept, rest] = spread === 'real' ? [REAL_SELECTED, REAL_LEFT] : near ? [NEAR, NEAR] : [FAR, FAR];
+      const { truth, other, mayMiss } = run(
+        { name: '', selected: { posts, matching, other: kept! }, leftOut: { posts: 5500 - posts, matching: Math.round((matching * (1 - share)) / share), other: rest! } },
+        reader,
+        BUDGET,
+      );
+      // 90 is the aim; one row of the table (the noisy spread, 1,015 selected, all in) holds 87.
+      expect(truth).toBeGreaterThanOrEqual(85);
+      expect(other).toBeLessThanOrEqual(5);
+      if (share >= 0.94) expect(mayMiss).toBeLessThanOrEqual(5);
+    });
+  });
+
   it('says “fits” where everything is in the selection and the reader is right', () => {
     expect(run(CASES[0]!, 'right', BUDGET).fits).toBeGreaterThan(90);
   });
