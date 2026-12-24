@@ -10,8 +10,8 @@ import { parseQuestion } from '../src/server/questions/request.js';
  */
 
 const WORDINGS: Record<string, { wording: number; checksum: string }> = {
-  positions: { wording: 1, checksum: '4f65907695d91fd1f64b8574644b7cf6419a3f1559790a8667af31432aad14b9' },
-  timeline: { wording: 1, checksum: '55e94ea5a384f6ef4caed28ad41256028185dc629e94ece58d1e94e9636af20c' },
+  positions: { wording: 2, checksum: 'bd66354a67ba4471241a55f7f56f6dced4d0f0794c06b7507081647a125c3094' },
+  timeline: { wording: 2, checksum: '6614fc7950b7d57bdd01745d1c73f9731bbe4287983ff70cc9818b0255139f20' },
 };
 
 describe('the supplied prompts', () => {
