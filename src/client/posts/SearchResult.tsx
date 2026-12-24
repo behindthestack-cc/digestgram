@@ -11,7 +11,8 @@ export function matchingPosts({ total, counts: { matching } }: { total: number; 
   return (matching?.stages ?? matching?.groups)?.read ?? total;
 }
 
-function outcomeWords({ stages, groups }: PostOutcomes): string {
+function outcomeWords({ stages, groups }: PostOutcomes, chosen: boolean): string {
+  if (stages && chosen) return `${formatNumber(stages.kept)} chosen from findings · ${formatNumber(stages.droppedByJev)} not among them`;
   const parts: [number, string][] = stages
     ? [
         [stages.kept, 'kept'],
@@ -30,20 +31,20 @@ function outcomeWords({ stages, groups }: PostOutcomes): string {
   return parts.map(([n, words]) => `${formatNumber(n)} ${words}`).join(' · ');
 }
 
-/** `total` is of the list below, `counts.matching` of all matching posts. */
-export function SearchResult({ total, counts }: { total: number; counts: FilterCounts }) {
+/** `total` is of the list below, `counts.matching` of all matching posts, `chosen` of a selection chosen from findings (#113). */
+export function SearchResult({ total, counts, chosen = false }: { total: number; counts: FilterCounts; chosen?: boolean }) {
   const { matching } = counts;
   const found = matchingPosts({ total, counts });
   // Of two selections, a reason can be of either, so the reasons don't add up to the posts left out.
-  const reasons = matching?.stages ? matching.reasons.filter((r) => !isWithoutAnswer(r.reason)) : [];
+  const reasons = matching?.stages && !chosen ? matching.reasons.filter((r) => !isWithoutAnswer(r.reason)) : [];
   return (
     <div className="border-b border-rule bg-[#faf8f4] px-5 py-3 text-[12.5px] leading-relaxed text-muted" role="status">
       <p>
         <span className="font-medium text-ink">
           {formatNumber(found)} {found === 1 ? 'post matches' : 'posts match'}
         </span>
-        {matching ? `: ${outcomeWords(matching)}` : ''}
-        {total !== found ? `. The filters for ${matching?.groups ? 'group' : 'stage'} and reason show ${formatNumber(total)} of them.` : ''}
+        {matching ? `: ${outcomeWords(matching, chosen)}` : ''}
+        {total !== found ? `. The ${chosen ? 'filter for stage shows' : `filters for ${matching?.groups ? 'group' : 'stage'} and reason show`} ${formatNumber(total)} of them.` : ''}
       </p>
       {reasons.length > 0 ? (
         <p className="break-words">

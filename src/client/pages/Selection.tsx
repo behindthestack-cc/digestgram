@@ -16,7 +16,8 @@ import { PostList } from '../posts/PostList';
 import { WriteDigest } from '../digests/WriteDigest';
 import { Questions } from '../questions/QuestionList';
 import type { SelectionDetail } from '../../shared/collections';
-import { valueOf } from '../../shared/snapshotValue';
+import { sourceSelectionId } from '../../shared/madeFrom';
+import { FromFindingsCard } from '../collections/FromFindingsCard';
 import { jevWasOff } from '../../shared/verdicts';
 import { SnapshotValue } from '../SnapshotValue';
 import { fieldWords } from '../snapshotFields';
@@ -49,7 +50,8 @@ export function SelectionView({
   selection: SelectionDetail;
   onRename?: (name: string) => Promise<void>;
 }) {
-  const madeFrom = valueOf(s.snapshot?.startedFrom);
+  const madeFrom = sourceSelectionId(s.snapshot);
+  const found = s.fromFindings;
   const made = s.status !== 'being_made';
   // Without a kept post there would be no digest.
   const newFirst = s.digests.length > 0 || s.stages.kept === 0;
@@ -72,19 +74,32 @@ export function SelectionView({
         </div>
         {made ? (
           <div className="mt-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <div>
-              <a
-                href={`#/selection/${s.id}/new`}
-                className={
-                  newFirst
-                    ? 'inline-flex rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white hover:bg-[#9d3923]'
-                    : 'inline-flex rounded-md border border-rule bg-card px-3.5 py-2 text-sm font-medium text-ink hover:bg-[#f3f0e9]'
-                }
-              >
-                New selection
-              </a>
-              <p className="mt-1 text-[12.5px] text-muted">Other thresholds are free; other criteria show their cost first.</p>
-            </div>
+            {found ? (
+              <p className="text-[12.5px] text-muted">
+                These posts were chosen from findings, so there are no thresholds or criteria to change.{' '}
+                {s.madeFromDeleted ? (
+                  'The selection the findings came from was deleted.'
+                ) : (
+                  <a className="text-accent underline" href={`#/selection/${found.selectionId}/new`}>
+                    New selection from the one the findings came from
+                  </a>
+                )}
+              </p>
+            ) : (
+              <div>
+                <a
+                  href={`#/selection/${s.id}/new`}
+                  className={
+                    newFirst
+                      ? 'inline-flex rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white hover:bg-[#9d3923]'
+                      : 'inline-flex rounded-md border border-rule bg-card px-3.5 py-2 text-sm font-medium text-ink hover:bg-[#f3f0e9]'
+                  }
+                >
+                  New selection
+                </a>
+                <p className="mt-1 text-[12.5px] text-muted">Other thresholds are free; other criteria show their cost first.</p>
+              </div>
+            )}
             <WriteDigest selection={s} primary={!newFirst} />
             <div>
               <a
@@ -112,11 +127,16 @@ export function SelectionView({
         </Callout>
       ) : null}
 
-      <StageCountsCard stages={s.stages} />
+      <StageCountsCard stages={s.stages} chosen={Boolean(found)} />
       <PostList
         scope={{ selectionId: s.id }}
         title="Posts and verdicts"
-        subtitle="A filter can miss relevant posts: read what was dropped to see whether this one does. The two numbers after “jev” are relevance and signal (how much substance a post has), each from 0 to 1."
+        chosen={Boolean(found)}
+        subtitle={
+          found
+            ? 'Every post of the collection: whether it was among the chosen findings.'
+            : 'A filter can miss relevant posts: read what was dropped to see whether this one does. The two numbers after “jev” are relevance and signal (how much substance a post has), each from 0 to 1.'
+        }
       />
       {s.digests.length > 0 ? (
         <Card>
@@ -129,12 +149,12 @@ export function SelectionView({
         </Card>
       ) : null}
       <Questions of="selections" id={s.id} />
-      <SelectionFacts snapshot={s.snapshot} />
+      {found ? <FromFindingsCard from={found} /> : <SelectionFacts snapshot={s.snapshot} />}
       <Card>
         <CardHeader title="About this selection" />
         <div className="space-y-3 px-5 py-4">
           <p className="text-[13px] text-muted">
-            A selection is one filtering of a collection: the posts that met its criteria. It filters{' '}
+            {found ? 'It holds posts of' : 'A selection is one filtering of a collection: the posts that met its criteria. It filters'}{' '}
             <a className="text-accent underline" href={`#/collection/${s.collection.id}`}>
               {s.collection.name ? (
                 <>
@@ -145,7 +165,18 @@ export function SelectionView({
               )}
             </a>
             .
-            {s.madeFromDeleted ? (
+            {found ? (
+              // What was deleted is said at the top.
+              s.madeFromDeleted ? null : (
+                <>
+                  {' '}
+                  <a className="text-accent underline" href={`#/compare/${found.selectionId}/${s.id}`}>
+                    Compare it with the selection the findings came from
+                  </a>
+                  .
+                </>
+              )
+            ) : s.madeFromDeleted ? (
               <> It was made from a selection that was deleted.</>
             ) : madeFrom ? (
               <>
@@ -170,7 +201,7 @@ export function SelectionView({
                 .
               </>
             ) : null}{' '}
-            {s.costUsd === null ? 'Its cost is unknown.' : `Jev cost ${formatUsd(s.costUsd)}.`}
+            {found ? 'No model was asked; it cost nothing.' : s.costUsd === null ? 'Its cost is unknown.' : `Jev cost ${formatUsd(s.costUsd)}.`}
           </p>
           {s.changed?.length ? <Changed fields={s.changed} /> : null}
           <DeleteButton kind="selection" id={s.id} onDeleted={() => navigate(`collection/${s.collection.id}`)} />

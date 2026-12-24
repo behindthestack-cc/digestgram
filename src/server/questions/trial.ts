@@ -23,10 +23,10 @@ import { questionParts, questionTask } from './task.js';
 export type StartTrialResult = { ok: true; runId: Id; trialId: Id } | { ok: false; error: string };
 
 export function startTrialJob(selectionId: Id, request: QuestionRequest & { draw: number }, prices: Prices): StartTrialResult {
-  const from = askable(selectionId);
+  const from = askable(selectionId, request.only);
   if (!from.ok) return from;
-  const { selection, project, posts } = from;
-  const snapshot = snapshotFor(request, project, selectionId);
+  const { selection, project, posts, only } = from;
+  const snapshot = snapshotFor(request, project, selectionId, null, only);
   const reader = valueOf(snapshot.models.reader)!;
   const drawn = drawPosts(posts, request.draw);
   const parts = questionParts(snapshot, drawn);

@@ -5,7 +5,7 @@ import { firstRequests, lastRequest, type Material, type Request } from '../reco
 import { listPosts } from '../db/posts.js';
 import { parseQuestionSnapshot } from '../snapshot.js';
 import type { Id } from '../../shared/types.js';
-import { readerPosts } from '../readers/split.js';
+import { postsAsked } from './posts.js';
 import { readerRequest } from '../readers/read.js';
 import { asking, questionParts, questionTask, reconcilerSettings } from './task.js';
 
@@ -13,7 +13,7 @@ import { asking, questionParts, questionTask, reconcilerSettings } from './task.
 export function rebuildRequests(analysisId: Id): ReturnType<typeof readerRequest>[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
   const task = questionTask(snapshot);
-  const parts = questionParts(snapshot, readerPosts(listPosts(selectionOfAnalysis(analysisId), { stage: 'jev' })));
+  const parts = questionParts(snapshot, postsAsked(snapshot, selectionOfAnalysis(analysisId)));
   return storedParts(analysisId).flatMap((stored, i) => stored.pieces.map((p) => readerRequest(task, parts[i]!.slice(p.from, p.to))));
 }
 

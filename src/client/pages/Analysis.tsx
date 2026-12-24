@@ -5,6 +5,7 @@ import { api, loadFailure } from '../api';
 import { Callout, Spinner } from '../ui';
 import { AnalysisBody } from '../questions/AnalysisBody';
 import { useFindingView } from '../questions/useFindingView';
+import type { ChoiceRequest } from '../../shared/findingChoice';
 import { navigate } from '../App';
 import { withEvent } from '../runs/runEvents';
 import type { AnalysisView, FindingView } from '../../shared/questions';
@@ -12,6 +13,7 @@ import type { RunEvent, RunSummary } from '../../shared/types';
 
 export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id: string; finding?: number; prefix?: string; stacked?: boolean }) {
   const view = useFindingView(prefix);
+  const [choosing, setChoosing] = useState(false);
   const [rewriting, setRewriting] = useState(false);
   const [rewriteCost, setRewriteCost] = useState<number | null>();
   const [shown, setShown] = useState<{ analysis: AnalysisView; findings: FindingView[]; run: RunSummary | null } | null>(null);
@@ -158,6 +160,17 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
     setRewriting(false);
   };
 
+  const choose = async (request: ChoiceRequest) => {
+    setChoosing(true);
+    try {
+      const { selectionId } = await api.selectionFromFindings(id, request);
+      navigate(`selection/${selectionId}`);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    setChoosing(false);
+  };
+
   const readMissing = async () => {
     setReadingMissing(true);
     setCancelling(false);
@@ -187,6 +200,8 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
         focus={finding}
         view={view}
         stacked={stacked}
+        choosing={choosing}
+        onChoose={(request) => void choose(request)}
         onExclude={(numbers, reason) => exclude(true, numbers, reason)}
         onInclude={(numbers) => exclude(false, numbers)}
         rewriting={rewriting}

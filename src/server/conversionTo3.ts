@@ -99,8 +99,8 @@ const NEW_TABLES = `
   -- A question's written answer with who wrote it, when and at what cost, as JSON.
   ALTER TABLE analyses ADD COLUMN answer TEXT;
   -- The analysis whose findings this one took over to write its answer again. Not a reference: the
-  -- origin can be deleted, and this one stays and says so.
-  ALTER TABLE analyses ADD COLUMN origin_id TEXT;
+  -- analysis it was made from can be deleted, and this one stays and says so.
+  ALTER TABLE analyses ADD COLUMN made_from_id TEXT;
 `;
 
 /** `runs` again, with the same columns and rows and a CHECK of today's kinds. */
