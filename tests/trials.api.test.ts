@@ -32,6 +32,8 @@ let tooLong = false;
 let during: (() => Promise<void>) | null = null;
 /** Adds a finding that names a post the reader wasn't given. */
 let strayPost = false;
+/** Quotes with one letter wrong. */
+let slip = false;
 
 const WORDS = 'harbour wall winter fisherman pier storm repair council boat tide ferry market bridge quay dredger lamp rope net crane'.split(' ');
 /** Words that differ from post to post, so that none counts as a repost of another. */
@@ -72,7 +74,7 @@ beforeAll(async () => {
     const req = JSON.parse(opts.user) as { posts: { post: number; text: string }[] };
     const findings = req.posts
       .filter((p) => !silentNumber(p.text))
-      .map((p) => ({ post: p.post, quote: p.text.slice(0, 40), translation: 'the wall', values: {} }));
+      .map((p) => ({ post: p.post, quote: slip ? p.text.replace('Statement', 'Statemant') : p.text.slice(0, 40), translation: 'the wall', values: {} }));
     if (strayPost) findings.push({ post: 999, quote: 'Nobody wrote this.', translation: 'x', values: {} });
     return { model: opts.model, usage, text: JSON.stringify({ findings }) };
   });
@@ -84,6 +86,7 @@ beforeEach(() => {
   tooLong = false;
   during = null;
   strayPost = false;
+  slip = false;
 });
 
 const call = async <T>(method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) => {
@@ -190,15 +193,25 @@ describe('a trial', () => {
     expect(ofTrial.filter((r) => !ofFull.has(r))).toEqual([]);
   });
 
-  it('asks exactly what a full run asks when it reads the whole selection', async () => {
+  it('asks and shows exactly what a full run does when it reads the whole selection', async () => {
     const small = await walked('small');
+    strayPost = true;
+    slip = true;
     const { trial } = await tryIt(small.selectionId);
     expect(trial).toMatchObject({ selectionPosts: 12, posts: 12 });
     const ofTrial = calls.map(shape);
     calls = [];
-    const full = await call<{ runId: string }>('POST', `/api/selections/${small.selectionId}/analyses`, { question: 'Who speaks about the wall?', columns: [] });
+    const full = await call<{ runId: string; analysisId: string }>('POST', `/api/selections/${small.selectionId}/analyses`, {
+      question: 'Who speaks about the wall?',
+      columns: [],
+    });
     await waitForRun(db, full.body.runId);
     expect(calls.filter((c) => c.model === 'test/reader').map(shape)).toEqual(ofTrial);
+
+    // And shows what a full run shows: corrected quotes and posts that weren't given included.
+    const { findings } = (await call<{ findings: TrialView['findings'] }>('GET', `/api/analyses/${full.body.analysisId}/findings`)).body;
+    expect(findings.some((f) => f.readerQuote !== null)).toBe(true);
+    expect(trial.findings.map((f) => ({ ...f, id: 0 }))).toEqual(findings.map((f) => ({ ...f, id: 0 })));
   });
 
   it('is in no list of analyses, but its run and cost are the project’s', async () => {

@@ -40,6 +40,7 @@ const trial = (patch: Partial<TrialView> = {}): TrialView => ({
       channelId: '1',
       postId: 3,
       quote: 'دیوار بندر',
+      readerQuote: null,
       quoteStart: 0,
       quoteEnd: 10,
       translation: 'the harbour wall',

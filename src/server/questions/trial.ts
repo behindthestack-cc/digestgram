@@ -79,6 +79,7 @@ export function trialView(id: Id): TrialView | null {
       channelId: post?.channelId ?? null,
       postId: post?.postId ?? null,
       quote: r.quote,
+      readerQuote: r.readerQuote,
       quoteStart: r.quoteStart,
       quoteEnd: r.quoteEnd,
       translation: r.translation,

@@ -66,8 +66,9 @@ export function Findings({
                   <blockquote dir="auto" className="break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
                     {f.quote}
                   </blockquote>
+                  {f.readerQuote === null ? null : <Corrected wrote={f.readerQuote} />}
                   {/* A quote that is already in the language of the translations comes back as it was. */}
-                  {f.translation === f.quote ? null : (
+                  {f.translation === f.quote || f.translation === f.readerQuote ? null : (
                     <>
                       <span className={`${LABEL} mt-2`}>Translation</span>
                       <p dir="auto" className="break-words text-ink/80 [overflow-wrap:anywhere]">
@@ -122,5 +123,18 @@ export function Findings({
         <Button onClick={() => setShown(shown + PAGE)}>Show more ({formatNumber(findings.length - shown)} left)</Button>
       ) : null}
     </div>
+  );
+}
+
+/** The mark on a quote that shows the post's words for a quote with a slip in it (#117). */
+function Corrected({ wrote }: { wrote: string }) {
+  return (
+    <details className="mt-1 text-[12px] text-muted">
+      <summary className="cursor-pointer underline decoration-dotted underline-offset-2 hover:text-accent">wording corrected</summary>
+      <p className="mt-1">These are the post’s own words. The reader had written this, and the translation and the columns follow it:</p>
+      <p dir="auto" className="mt-1 break-words [overflow-wrap:anywhere]">
+        {wrote}
+      </p>
+    </details>
   );
 }

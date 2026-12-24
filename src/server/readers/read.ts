@@ -19,8 +19,10 @@ export interface ReaderTask<Row> {
   user(part: ReaderPost[]): string;
   maxTokens(part: ReaderPost[]): number;
   /** The rows of an answer about this part, or why its form can't be read. */
-  check(answer: unknown, part: ReaderPost[]): { ok: true; rows: Row[] } | { ok: false; reason: string };
+  check(answer: unknown, part: ReaderPost[]): Checked<Row> | Promise<Checked<Row>>;
 }
+
+type Checked<Row> = { ok: true; rows: Row[] } | { ok: false; reason: string };
 
 export interface PartResult<Row> {
   /** The part's place among all parts, from 1. */
@@ -63,8 +65,8 @@ const refusesRequest = (status: unknown): boolean => [400, 403, 404, 413].includ
 
 async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: number, hooks: ReadHooks<Row>) {
   const request = readerRequest(task, part);
-  const schema = z.unknown().transform((answer, ctx) => {
-    const checked = task.check(answer, part);
+  const schema = z.unknown().transform(async (answer, ctx) => {
+    const checked = await task.check(answer, part);
     if (checked.ok) return checked.rows;
     ctx.addIssue({ code: 'custom', message: checked.reason });
     return z.NEVER;

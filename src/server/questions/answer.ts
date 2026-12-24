@@ -4,7 +4,8 @@
 // An answer in a form that can't be read is a wrong answer as a whole. A wrong post or a value outside
 // a list is not: that finding is kept and marked.
 
-import { quoteFinder } from '../readers/quote.js';
+import { passageFinder } from '../readers/closest.js';
+import { inTurns } from '../readers/turns.js';
 import { UNCLEAR, type Column, type FieldValue, type UnverifiedReason } from '../../shared/questions.js';
 
 export interface FindingRow {
@@ -12,6 +13,8 @@ export interface FindingRow {
   postId: number | null;
   /** The stored wording of a verified quote; otherwise what the model said. */
   quote: string;
+  /** What the model wrote, where the stored passage is close to it and not word for word the same. */
+  readerQuote: string | null;
   quoteStart: number | null;
   quoteEnd: number | null;
   translation: string;
@@ -64,20 +67,27 @@ function placeOf(post: unknown, posts: number): number {
   return typeof number === 'number' && Number.isInteger(number) && number >= 1 && number <= posts ? number - 1 : -1;
 }
 
-/** `finders` holds the search of quotes in each post, in the order of the posts. */
-function rowOf(item: unknown, { columns, posts }: Asked, finders: ReturnType<typeof quoteFinder>[]): { place: number; row: Omit<FindingRow, 'position'> } {
+interface PlacedRow {
+  /** The place of its post in the part. */
+  place: number;
+  row: Omit<FindingRow, 'position'>;
+}
+
+/** `finderOf` gives the search of quotes in the post at a place. */
+function* rowOf(item: unknown, { columns, posts }: Asked, finderOf: (place: number) => ReturnType<typeof passageFinder>): Generator<void, PlacedRow> {
   if (!isObject(item)) throw new BadForm('a finding is not an object');
   const { quote, translation } = item;
   if (typeof quote !== 'string') throw new BadForm('a finding has no quote');
   if (typeof translation !== 'string') throw new BadForm('a finding has no translation');
   const place = placeOf(item.post, posts.length);
   const post = place < 0 ? null : posts[place]!;
-  const found = post && finders[place]!(quote);
+  const found = post && (yield* finderOf(place)(quote));
   return {
     place: place < 0 ? posts.length : place,
     row: {
       postId: post?.postId ?? null,
       quote: found?.quote ?? quote,
+      readerQuote: found?.readerQuote ?? null,
       quoteStart: found?.start ?? null,
       quoteEnd: found?.end ?? null,
       translation,
@@ -88,25 +98,36 @@ function rowOf(item: unknown, { columns, posts }: Asked, finders: ReturnType<typ
   };
 }
 
-export function checkAnswer(answer: unknown, asked: Asked): CheckedAnswer {
+function* check(answer: unknown, asked: Asked): Generator<void, CheckedAnswer> {
   if (!isObject(answer) || !Array.isArray(answer.findings)) {
     return { ok: false, reason: 'the answer has no list “findings”' };
   }
   try {
-    const finders = asked.posts.map(({ text }) => quoteFinder(text));
-    const rows = answer.findings.map((item) => rowOf(item, asked, finders));
+    const finders = new Map<number, ReturnType<typeof passageFinder>>();
+    const finderOf = (place: number) => {
+      const finder = finders.get(place) ?? passageFinder(asked.posts[place]!.text);
+      finders.set(place, finder);
+      return finder;
+    };
+    const rows: PlacedRow[] = [];
+    for (const item of answer.findings) {
+      rows.push(yield* rowOf(item, asked, finderOf));
+      yield;
+    }
     // Sorting keeps the order of the answer among the findings of one post.
     rows.sort((a, b) => a.place - b.place);
-    const seen = new Set<string>();
-    const unique = rows.filter(({ row }) => {
-      const key = JSON.stringify(row);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-    return { ok: true, rows: unique.map(({ row }, position) => ({ ...row, position })) };
+    // The same finding twice is one, also when one of the two had a slip in its quote: then the other stays.
+    const unique = new Map<string, PlacedRow['row']>();
+    for (const { row } of rows) {
+      const key = JSON.stringify({ ...row, readerQuote: undefined });
+      if (!unique.has(key) || row.readerQuote === null) unique.set(key, row);
+    }
+    return { ok: true, rows: [...unique.values()].map((row, position) => ({ ...row, position })) };
   } catch (err) {
     if (!(err instanceof BadForm)) throw err;
     return { ok: false, reason: err.message };
   }
 }
+
+/** Thousands of quotes in long posts take seconds, so the server answers others in between. */
+export const checkAnswer = (answer: unknown, asked: Asked): Promise<CheckedAnswer> => inTurns(check(answer, asked));
