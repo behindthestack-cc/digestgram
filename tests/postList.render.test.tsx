@@ -36,7 +36,7 @@ describe('the filters of a list', () => {
 
   it('keep the direction of a channel title away from its count', () => {
     const html = renderToStaticMarkup(
-      <PostFilters filter={{}} counts={{ stages: null, reasons: [], channels: [{ tgId: '-1', title: 'يوميات', count: 12 }] }} onChange={() => undefined} />,
+      <PostFilters filter={{}} counts={{ stages: null, reasons: [], channels: [{ tgId: '-1', title: 'يوميات', count: 12 }], matching: null }} onChange={() => undefined} />,
     );
     expect(html).toContain('⁨يوميات⁩ (12)');
   });

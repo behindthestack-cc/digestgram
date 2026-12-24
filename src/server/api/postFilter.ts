@@ -37,6 +37,8 @@ export function parsePostQuery(query: Query, list: 'selection' | 'compare' | 'co
     if (!/^[a-z0-9_]{1,40}$/.test(reason)) return bad('A reason is a code such as "too_short".');
     filter.reason = reason;
   }
+  const q = given('q');
+  if (q) filter.q = q;
   const channel = given('channel');
   if (channel) filter.channel = channel;
   for (const name of ['from', 'to'] as const) {
