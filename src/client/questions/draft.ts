@@ -21,6 +21,8 @@ export interface FormState {
   models: ByRole;
   /** As typed. */
   partChars: string;
+  /** Read only the posts the result cites (#113); only after a result. */
+  cited?: boolean;
   /** The number the posts of the next trial are drawn with, as typed (#110). */
   draw: string;
   /** The last trial, with what it was asked (`trialKey`), so that a later change is seen. */
@@ -41,7 +43,7 @@ export function drawProblem(typed: string): string | null {
 
 /** What a result belongs to: the question, the columns and the readers' instructions. */
 export function trialKey(state: FormState): string {
-  return JSON.stringify([state.question.trim(), state.columns.map(columnOf), state.instructions.reader.trim()]);
+  return JSON.stringify([state.question.trim(), state.columns.map(columnOf), state.instructions.reader.trim(), ...(state.cited ? ['cited'] : [])]);
 }
 
 export const draftsOf = (columns: Column[]): ColumnDraft[] =>
@@ -50,9 +52,11 @@ export const draftsOf = (columns: Column[]): ColumnDraft[] =>
   );
 
 /** The form as it starts: from the analysis it was opened from, or empty with the defaults. */
-export function startingState({ defaults, from }: QuestionFormData): FormState {
+export function startingState({ defaults, from, after }: QuestionFormData, question = ''): FormState {
   return {
-    question: from?.question ?? '',
+    question: question || (from?.question ?? ''),
+    // Asked again from an analysis of cited posts, the same posts are read unless the user says otherwise.
+    ...(after?.only.kind === 'repeat' ? { cited: true } : {}),
     columns: draftsOf(from?.columns ?? []),
     language: from?.language ?? '',
     instructions: { ...(from?.instructions ?? defaults.instructions) },
@@ -81,7 +85,12 @@ export function stateOf(values: PromptValues, { defaults }: QuestionFormData, ba
 }
 
 /** The form after `next` was chosen. A trial stays, so that the page says it belongs to an earlier question. */
-export const filledWith = (state: FormState, next: FormState): FormState => ({ ...next, draw: state.draw, trial: state.trial });
+export const filledWith = (state: FormState, next: FormState): FormState => ({
+  ...next,
+  ...(state.cited === undefined ? {} : { cited: state.cited }),
+  draw: state.draw,
+  trial: state.trial,
+});
 
 /** The form without its prompt when that was deleted: what is in it becomes a question of the user's own. */
 export function withoutMissingPrompt(state: FormState, prompts: PromptEntry[]): FormState {
@@ -91,7 +100,8 @@ export function withoutMissingPrompt(state: FormState, prompts: PromptEntry[]): 
 
 /** Whether two states would ask the same; where the form was filled from doesn't count. */
 export function sameAsked(a: FormState, b: FormState, data: QuestionFormData): boolean {
-  const asked = (s: FormState) => JSON.stringify({ ...bodyOf(s, data), basedOn: undefined });
+  // Which posts are read is chosen beside the prompt, not part of it.
+  const asked = (s: FormState) => JSON.stringify({ ...bodyOf(s, data), basedOn: undefined, only: undefined });
   return asked(a) === asked(b);
 }
 
@@ -120,12 +130,13 @@ export function changedUnderMore(state: FormState, { defaults }: QuestionFormDat
 }
 
 /** What is sent: only what differs from the defaults, besides the question and the columns. */
-export function bodyOf(state: FormState, { defaults }: QuestionFormData): QuestionBody {
+export function bodyOf(state: FormState, { defaults, after }: QuestionFormData): QuestionBody {
   const instructions = differing(state.instructions, defaults.instructions);
   const models = differing(state.models, defaults.models);
   return {
     question: state.question,
     columns: state.columns.map(columnOf),
+    ...(after && after.posts > 0 && state.cited ? { only: after.only } : {}),
     ...(state.language ? { language: state.language } : {}),
     ...(instructions.length > 0 ? { instructions: only(state.instructions, instructions) } : {}),
     ...(models.length > 0 ? { models: only(state.models, models) } : {}),
@@ -146,11 +157,16 @@ export function estimateBodyOf(state: FormState, data: QuestionFormData): Questi
 const keysOf = (selectionId: string) => `question-draft:${selectionId}:`;
 const keyOf = (selectionId: string, from: string | null) => `${keysOf(selectionId)}${from ?? ''}`;
 
+/** What a draft of a form opened after a result is kept under (#113), in the place of `from`. */
+export const draftStart = (from: string | null, after: { kind: string; id: string } | undefined, question: string): string | null =>
+  after ? `${from ?? ''}|${after.kind}:${after.id}|${question}` : from;
+
 /** Of the values under “More” only those that differ, so that a default changed meanwhile is taken over. */
 type Draft = Pick<FormState, 'question' | 'columns' | 'language'> & {
   instructions: Partial<ByRole>;
   models: Partial<ByRole>;
   partChars?: string;
+  cited?: boolean;
   basedOn?: BasedOn;
   draw?: string;
   trial?: FormState['trial'];
@@ -187,6 +203,7 @@ export function loadDraft(selectionId: string, from: string | null, { defaults }
       instructions: { ...defaults.instructions, ...stored.instructions },
       models: { ...defaults.models, ...stored.models },
       partChars: stored.partChars ?? String(defaults.partChars),
+      ...(typeof stored.cited === 'boolean' ? { cited: stored.cited } : {}),
       ...(isBasedOn(stored.basedOn) ? { basedOn: stored.basedOn } : {}),
       draw: stored.draw ?? firstDraw(),
       trial: stored.trial ?? null,
@@ -204,6 +221,7 @@ export function saveDraft(selectionId: string, from: string | null, state: FormS
     instructions: only(state.instructions, differing(state.instructions, defaults.instructions)),
     models: only(state.models, differing(state.models, defaults.models)),
     ...(state.partChars.trim() === String(defaults.partChars) ? {} : { partChars: state.partChars }),
+    ...(state.cited === undefined ? {} : { cited: state.cited }),
     ...(state.basedOn ? { basedOn: state.basedOn } : {}),
     draw: state.draw,
     trial: state.trial,
@@ -233,8 +251,10 @@ export function formOfTrial(selectionId: string, runId: string): string | null {
       if (!key.startsWith(start)) continue;
       const draft: unknown = JSON.parse(store.getItem(key)!);
       if (!isDraft(draft) || draft.trial?.runId !== runId) continue;
-      const from = key.slice(start.length);
-      return `#/selection/${selectionId}/ask${from ? `?from=${encodeURIComponent(from)}` : ''}`;
+      // A form opened after a result (#113) is kept under its analysis, its result and its question.
+      const [from = '', after, ...question] = key.slice(start.length).split('|');
+      const query = new URLSearchParams({ ...(from ? { from } : {}), ...(after ? { after, q: question.join('|') } : {}) }).toString();
+      return `#/selection/${selectionId}/ask${query ? `?${query}` : ''}`;
     }
   } catch {
     /* no draft then */

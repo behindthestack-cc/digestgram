@@ -19,7 +19,13 @@ export const REASON_WORDS: Record<string, string> = {
   jev_advert: 'Advert',
   jev_error: 'The request to Jev failed',
   jev_refusal: 'Jev refused to judge it',
+  // a selection chosen from findings
+  from_findings: 'Chosen from findings',
+  not_in_findings: 'Not among the chosen findings',
 };
+
+/** The verdicts of a selection that was chosen from findings: no model judged anything. */
+export const isChosenReason = (reason: string | null | undefined): boolean => reason === 'from_findings' || reason === 'not_in_findings';
 
 /** A reason as a reader sees it. One that isn't listed is shown as it was stored. */
 export const reasonWords = (reason: string): string => REASON_WORDS[reason] ?? reason;

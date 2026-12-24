@@ -8,7 +8,10 @@ import type { Digest } from '../../shared/types';
 import type { MadeFrom } from '../../shared/analyses';
 import { UnreadNote } from '../runs/UnreadNote';
 import { MadeFromCard } from '../digests/MadeFromCard';
+import { digestDeletionWords } from '../digests/deletionWords';
 import { selectionName } from '../names';
+import { MadeFromItList } from '../madeFrom/MadeFromIt';
+import { QuestionBox } from '../questions/QuestionBox';
 
 export function DigestPage({ id }: { id: string }) {
   const [digest, setDigest] = useState<Digest | null>(null);
@@ -71,7 +74,7 @@ export function DigestPage({ id }: { id: string }) {
   };
 
   const remove = async () => {
-    if (!window.confirm('Delete this digest?')) return;
+    if (!window.confirm(digestDeletionWords('Delete this digest?', madeFrom?.madeFromIt))) return;
     await api.deleteDigest(digest.id);
     navigate('library');
   };
@@ -198,6 +201,13 @@ export function DigestPage({ id }: { id: string }) {
           </Card>
         </aside>
       </div>
+
+      {madeFrom ? (
+        <>
+          <MadeFromItList items={madeFrom.madeFromIt} />
+          <QuestionBox selectionId={madeFrom.selection.id} after={{ kind: 'digest', id: digest.id }} />
+        </>
+      ) : null}
     </div>
   );
 }

@@ -19,6 +19,8 @@ export function Findings({
   focus,
   stacked = false,
   idPrefix = '',
+  marked,
+  onMark,
   onOpen,
   onExclude,
   onInclude,
@@ -34,6 +36,9 @@ export function Findings({
   /** Cards also on a wide screen. */
   stacked?: boolean;
   idPrefix?: string;
+  /** The findings marked for a new selection (#113); no marks without `onMark`. */
+  marked?: ReadonlySet<number>;
+  onMark?: (id: number, on: boolean) => void;
   /** Without it a post can't be opened here, as in a trial. */
   onOpen?: (number: number) => void;
   /** Without these two the marks are shown and can't be changed. */
@@ -87,6 +92,15 @@ export function Findings({
                 )}
               >
                 <td className={cx('block align-top', wide('lg:table-cell lg:max-w-md lg:min-w-72 lg:px-3 lg:py-3'))}>
+                  {onMark && f.postId !== null ? (
+                    <input
+                      type="checkbox"
+                      className="me-2 cursor-pointer align-middle"
+                      aria-label={`Mark finding ${f.number}`}
+                      checked={marked?.has(f.id) ?? false}
+                      onChange={(e) => onMark(f.id, e.target.checked)}
+                    />
+                  ) : null}
                   <span dir="auto" className="me-2 text-[11.5px] font-semibold text-muted tabular-nums">
                     #{f.number}
                   </span>

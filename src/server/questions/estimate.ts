@@ -6,6 +6,7 @@
 import { getConfig } from '../config.js';
 import { readerRequest } from '../readers/read.js';
 import type { ReaderPost } from '../readers/split.js';
+import { amongAsked } from './posts.js';
 import type { Stage } from '../reconciler/prompt.js';
 import { requestsAtMost, type Evidence, type Request } from '../reconciler/requests.js';
 import { priceOf, tokensBy, type Price, type TokensPerLetter } from '../selections/estimate.js';
@@ -196,7 +197,7 @@ export function keptAnswerSizes(selectionId: Id, snapshot: QuestionSnapshot): An
     columns: recorded(columns.map((c) => ({ ...c, description: '' }))),
   };
   const { posts, answers } = keptOf(selectionId);
-  const made = answers.get(JSON.stringify(blank), () => answerSizes(blank, posts));
+  const made = answers.get(JSON.stringify(blank), () => answerSizes(blank, amongAsked(blank, posts)));
   const typed = chatTokens(question) - chatTokens(sample) + columns.reduce((n, c) => n + chatTokens(c.description), 0);
   return made.map(({ stage, size }) => ({ stage, size: { ...size, inputTokens: size.inputTokens + typed } }));
 }
@@ -240,7 +241,7 @@ export function trialEstimateOf(snapshot: QuestionSnapshot, drawn: ReaderPost[],
 }
 
 export function estimateQuestion(selectionId: Id, snapshot: QuestionSnapshot, prices: Prices, draw: number): QuestionEstimate {
-  const { posts } = keptOf(selectionId);
+  const posts = amongAsked(snapshot, keptOf(selectionId).posts);
   return {
     ...estimateOf(snapshot, posts, prices, { answer: keptAnswerSizes(selectionId, snapshot) }),
     trial: trialEstimateOf(snapshot, drawPosts(posts, draw), prices.reader),

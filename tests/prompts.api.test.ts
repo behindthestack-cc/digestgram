@@ -33,6 +33,8 @@ interface Sent {
 let readerCalls: { user: Sent; system: string; model: string }[] = [];
 let reconcilerCalls: { user: Sent; system: string }[] = [];
 let values: (column: string) => string = () => '';
+/** Whether the reconciler's one statement names every finding it was given. */
+let namesAll = false;
 
 const usage = { inputTokens: 100, outputTokens: 30, costUsd: 0.001 };
 const words = (seed: number) => Array.from({ length: 20 }, (_, i) => createHash('sha256').update(`${seed}.${i}`).digest('hex').slice(0, 6)).join(' ');
@@ -57,7 +59,7 @@ beforeAll(async () => {
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
     if (opts.model === 'test/reconciler') {
       reconcilerCalls.push({ user: JSON.parse(opts.user), system: opts.system! });
-      return { model: opts.model, usage, text: JSON.stringify({ sections: [{ title: '', statements: [{ text: 'A.', findings: [] }] }] }) };
+      return { model: opts.model, usage, text: JSON.stringify({ sections: [{ title: '', statements: [{ text: 'A.', findings: namesAll ? (JSON.parse(opts.user).findings ?? []).map((f: { finding: number }) => f.finding) : [] }] }] }) };
     }
     if (opts.model !== 'test/reader') return fallback(opts);
     const user = JSON.parse(opts.user) as Sent;
@@ -76,6 +78,7 @@ beforeEach(() => {
   readerCalls = [];
   reconcilerCalls = [];
   values = () => 'x';
+  namesAll = false;
 });
 
 const call = async <T = Record<string, unknown>>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) => {
@@ -277,6 +280,21 @@ describe('the supplied prompts and the languages', () => {
     const id = await ask(selectionId, body);
     expect(readerCalls.map((c) => [c.user, c.system])).toEqual(tried);
     expect((await analysisOf(id)).prompt).toMatchObject({ id: positions.id, name: positions.name });
+  });
+
+  it('are in the language of the cited posts, where a follow-up reads only those (#113)', async () => {
+    const { selectionId } = await walked('auto', ['arabic', 'russian']);
+    namesAll = true;
+    const russian = await ask(selectionId, { ...positions.values, partChars: 1 });
+    const findings = await findingsOf(russian);
+    const arabic = findings.find((f) => f.channel === 'Arabic')!;
+    // Only the answer's one finding is cited: the Arabic one.
+    const others = findings.filter((f) => f.number !== arabic.number).map((f) => f.number);
+    await call('POST', `/api/analyses/${russian}/findings/exclude`, { numbers: others });
+    readerCalls = [];
+    const id = await ask(selectionId, { ...positions.values, only: { kind: 'analysis', id: russian } });
+    expect(readerCalls).toHaveLength(1);
+    expect((await analysisOf(id)).language).toBe('Arabic, the language most of the posts are written in');
   });
 
   it('ask for the values of a list literally, and mark one that was translated', async () => {

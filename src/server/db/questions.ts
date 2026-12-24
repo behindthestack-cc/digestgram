@@ -4,7 +4,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
-import { parseQuestionSnapshot } from '../snapshot.js';
+import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
+import { madeFromResult, resultExists } from './madeFrom.js';
+import type { MadeFromIt, OnlyView } from '../../shared/madeFrom.js';
 import type { PartResult } from '../readers/read.js';
 import type { FindingRow } from '../questions/answer.js';
 import type { AnalysisView, FindingView, QuestionSummary } from '../../shared/questions.js';
@@ -236,7 +238,7 @@ const QUESTIONS = `
     (SELECT count(*) FROM findings WHERE analysis_id = a.id AND verified = 0) AS unverified,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id AND reader_quote IS NOT NULL AND verified = 1) AS corrected,
     (SELECT count(DISTINCT post_id) FROM findings WHERE analysis_id = a.id) AS posts_with_findings,
-    a.origin_id, (SELECT o.created_at FROM analyses o WHERE o.id = a.origin_id) AS origin_created_at
+    a.made_from_id, (SELECT o.created_at FROM analyses o WHERE o.id = a.made_from_id) AS made_from_created_at
   FROM analyses a
   JOIN selections s ON s.id = a.selection_id
   JOIN collections c ON c.id = s.collection_id
@@ -259,10 +261,19 @@ function summaryOf(row: Row): QuestionSummary {
     unverified: Number(row.unverified),
     corrected: Number(row.corrected),
     postsWithFindings: Number(row.posts_with_findings),
-    origin: row.origin_id
-      ? { id: row.origin_id as string, createdAt: (row.origin_created_at as string | null) ?? null, deleted: row.origin_created_at === null }
+    madeFrom: row.made_from_id
+      ? { id: row.made_from_id as string, createdAt: (row.made_from_created_at as string | null) ?? null, deleted: row.made_from_created_at === null }
       : null,
+    ...onlyOf(snapshot),
+    ...listed(madeFromResult('analysis', row.id as string)),
   };
+}
+
+const listed = (madeFromIt: MadeFromIt[]) => (madeFromIt.length > 0 ? { madeFromIt } : {});
+
+function onlyOf({ only }: QuestionSnapshot): { only?: OnlyView } {
+  if (!only) return {};
+  return { only: { ...only.madeFrom, posts: only.posts.length, deleted: !resultExists(only.madeFrom.kind, only.madeFrom.id) } };
 }
 
 /** The questions of a selection or of a project, the newest first. */
