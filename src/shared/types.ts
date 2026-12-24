@@ -1,6 +1,7 @@
 // Shared domain types (server + client). No runtime imports here.
 
 import type { CommentCount, Reactions } from './postCounts.js';
+import type { WalkTopic } from './walkTopic.js';
 
 export type Id = string;
 
@@ -216,6 +217,8 @@ export interface Seed {
 }
 
 export interface Project {
+  /** Where the walk goes, when that is broader than the brief's criteria. Absent when the criteria are used for both. */
+  walkTopic?: WalkTopic;
   id: Id;
   name: string;
   brief: ProjectBrief;
