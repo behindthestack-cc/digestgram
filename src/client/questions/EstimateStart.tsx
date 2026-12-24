@@ -18,10 +18,14 @@ export interface EstimateShown {
   failed: string | null;
 }
 
-/** An expected cost as a button says it: a range, or “about” where both ends read the same. */
+/** An expected cost as a button says it. */
 export function costWords(low: number | null, high: number | null = low): string {
   if (low === null || high === null) return 'price unknown';
-  if (high === 0) return 'no cost';
+  return high === 0 ? 'no cost' : expectedUsd(low, high);
+}
+
+/** A range, or “about” where both ends read the same. */
+export function expectedUsd(low: number, high: number): string {
   const words = usdRange(low, high);
   return words.startsWith('under') || words.includes(' to ') ? words : `about ${words}`;
 }

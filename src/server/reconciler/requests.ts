@@ -161,16 +161,41 @@ function daysOf(group: Grouped, byNumber: ReadonlyMap<number, Evidence>): string
 
 const byNumberOf = ({ findings }: Material) => new Map(findings.map((f) => [f.number, f]));
 
+/** What a finding says in the columns with a fixed list. Findings that differ in it are never in one group. */
+export const sideOf = (columns: Column[], { values }: Evidence): string =>
+  JSON.stringify(columns.flatMap((c, i) => (c.type === 'list' ? [values[i]?.value ?? ''] : [])));
+
+/**
+ * The groups in an order that keeps near each other what may say the same, from whatever channels: the
+ * same values of the fixed columns, then the days. Where the groups take several requests, only those
+ * of one request are compared.
+ */
+function likelyTogether(groups: Grouped[], byNumber: ReadonlyMap<number, Evidence>, columns: Column[]): Grouped[] {
+  const placed = groups.map((group) => {
+    const findings = group.findings.map((n) => byNumber.get(n)!);
+    return { group, side: sideOf(columns, findings[0]!), since: Math.min(...findings.map((f) => f.date)) };
+  });
+  return placed.sort((a, b) => (a.side < b.side ? -1 : a.side > b.side ? 1 : a.since - b.since)).map((p) => p.group);
+}
+
 export function mergeRequests(from: Material, groups: Grouped[]): Run<Grouped>[] {
   const byNumber = byNumberOf(from);
+  const { columns } = from.asking;
   // With its values, for a quote often doesn't say who speaks or when.
   const entry = (g: Grouped, i: number) => ({
     group: i + 1,
     text: g.text,
     days: daysOf(g, byNumber),
-    values: valuesOf(g, byNumber, from.asking.columns, new Map()),
+    values: valuesOf(g, byNumber, columns, new Map()),
   });
-  return runsOf(from, 'merge', groups, (g) => JSON.stringify(entry(g, 99_999)).length + 1, (run) => mergeUser(from.asking, run.map(entry)), WIDE * from.settings.inputChars);
+  return runsOf(
+    from,
+    'merge',
+    likelyTogether(groups, byNumber, columns),
+    (g) => JSON.stringify(entry(g, 99_999)).length + 1,
+    (run) => mergeUser(from.asking, run.map(entry)),
+    WIDE * from.settings.inputChars,
+  );
 }
 
 /** Never half of a character that takes two places. */

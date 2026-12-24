@@ -156,8 +156,5 @@ describe('a question about 160 dense posts', () => {
     expect(findings.length).toBeGreaterThanOrEqual(320);
     expect(grouped.length).toBeGreaterThanOrEqual(findings.length);
     expect(run.stats.cost.totalUsd).toBeCloseTo(paid, 8);
-
-    // What was paid was named before it started.
-    console.info(`dense posts: ${findings.length} findings, ${JSON.stringify(brokenOff)}, paid ${paid.toFixed(3)}`);
   });
 });

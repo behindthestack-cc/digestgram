@@ -141,7 +141,7 @@ llm:
   # its thinking took all the room of a request.
   reconcilerReasoningEffort: low
   # The planner's lookup, interview rounds and summary shape every later stage, so they think harder.
-  # All three can be changed at runtime under Settings in the app (stored in SQLite, and
+  # All four can be changed at runtime under Settings in the app (stored in SQLite, and
   # overriding the values here without rewriting this file).
   plannerReasoningEffort: high
   # A cheap pass after the writer that fixes only spelling, grammar and glued words

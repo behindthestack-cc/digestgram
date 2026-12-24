@@ -42,14 +42,12 @@ export interface Reading {
   newlyRead: number;
 }
 
-/** Where what was read goes. A question keeps every piece, so that a stopped server loses little; a trial keeps whole parts. */
+/** Where what was read goes: every piece as it ends, so that a cancel or a stopped server loses little. */
 export interface Store {
   /** A piece is asked as two halves from `at`, a place in the whole part, on. */
   halved?(piece: Work, at: number): void;
   /** What one request said of a piece, with the rows' places within the whole part. */
-  piece?(result: PartResult<FindingRow>, piece: Work): void;
-  /** What a part or piece that was given came to, halves and all. */
-  whole?(result: PartResult<FindingRow>, piece: Work): void;
+  piece(result: PartResult<FindingRow>, piece: Work): void;
 }
 
 /**
@@ -95,7 +93,7 @@ export async function readInto(ledger: RunLedger, task: ReaderTask<FindingRow>, 
       const error = result.cutOff ? TOO_LONG : result.error;
       // The piece, its findings and its cost are stored together, so a stopped server loses at most what was on its way.
       inTransaction(() => {
-        store.piece?.({ ...result, error, number: w.part, rows }, w);
+        store.piece({ ...result, error, number: w.part, rows }, w);
         const failed = result.state === 'failed' && !failedParts.has(result.number);
         if (failed) failedParts.add(result.number);
         ledger.partRead(result.state === 'read' ? posts.length : 0, failed ? 1 : 0, result.rows.length);
@@ -107,10 +105,6 @@ export async function readInto(ledger: RunLedger, task: ReaderTask<FindingRow>, 
       } else if (result.state === 'failed') {
         ledger.event('llm', 'warn', `${name(w)} failed: ${result.error}`);
       }
-    },
-    done(result) {
-      const w = work[result.number - 1]!;
-      store.whole?.({ ...result, error: result.cutOff ? TOO_LONG : result.error, number: w.part }, w);
     },
   });
   return { stopped, newlyRead };

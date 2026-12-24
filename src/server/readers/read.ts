@@ -1,6 +1,7 @@
 // Reading a selection in parts: one reader's request per part, each with its own output limit. A part
-// whose answer doesn't fit is halved and each half is asked, not the whole again with more room. What to ask and how to check an answer is the caller's (`ReaderTask`),
-// so that a question, a digest and a trial read alike (#104). It knows no run, page or database.
+// whose answer doesn't fit is halved and each half is asked, not the whole again with more room. What to
+// ask and how to check an answer is the caller's (`ReaderTask`), so that a question, a digest and a
+// trial read alike (#104). It knows no run, page or database.
 
 import { z } from 'zod';
 import { GivenUp, type ChatOptions, type LlmError, type Patience } from '../llm.js';
@@ -40,8 +41,9 @@ export interface PartResult<Row> {
 /**
  * How often a part is halved in one go: 1, 2, 4 and 8 pieces, so at most 15 requests with the
  * usual room, whatever the part's posts are. A post that is alone by then and still doesn't fit is
- * asked once more with double the room. So a part costs at most 15 requests of the usual room and 8
- * of the double, and one post costs one of each. A part that still doesn't fit fails, and what is
+ * asked once more with double the room. So answers that are cut off cost a part at most 15 requests
+ * of the usual room and 8 of the double, and one post one of each. Each request can have a repair
+ * round and be sent again once on top, as any reader's. A part that still doesn't fit fails, and what is
  * left can be read later, when it is halved further (questions/missing.ts).
  */
 export const MOST_HALVINGS = 3;

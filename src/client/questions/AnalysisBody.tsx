@@ -19,7 +19,7 @@ import type { FindingViewState } from './useFindingView';
 import { AnswerCard, MissingAnswer } from './Answer';
 import { Counts } from './Counts';
 import { RunLog } from '../runs/RunLog';
-import { costWords } from './EstimateStart';
+import { costWords, expectedUsd } from './EstimateStart';
 import { countWords } from '../../shared/words';
 import {
   countSentence,
@@ -33,7 +33,6 @@ import {
   unreadOf,
   unverifiedSentence,
 } from '../../shared/analysisWords';
-import { usdRange } from '../../shared/format';
 import type { CostRange } from '../../shared/questionForm';
 import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { AnalysisView, FindingView } from '../../shared/questions';
@@ -399,8 +398,7 @@ function Table({
 /** What writing the answer again costs, as a part of a sentence. */
 function answerCostWords(cost: CostRange | null): string {
   if (!cost || cost.costUsd === null || cost.costHighUsd === null) return 'the price isn’t known';
-  const words = usdRange(cost.costUsd, cost.costHighUsd);
-  return `the answer costs ${words.startsWith('under') || words.includes(' to ') ? words : `about ${words}`}`;
+  return `the answer costs ${expectedUsd(cost.costUsd, cost.costHighUsd)}`;
 }
 
 /** Which posts weren't read, why, and how to have them read. While it runs, only the parts that failed: the others are still to come. */

@@ -185,7 +185,7 @@ describe('a result names its prompt and wording', () => {
   it('says the supplied prompt and its wording, and whether the form was changed', async () => {
     const { selectionId, projectId } = await walked();
     const asIs = await ask(selectionId, { ...positions.values, basedOn: { prompt: positions.id } });
-    expect((await analysisOf(asIs)).prompt).toEqual({ id: positions.id, name: positions.name, wording: 1, changedAt: null, changed: false });
+    expect((await analysisOf(asIs)).prompt).toEqual({ id: positions.id, name: positions.name, wording: positions.wording, changedAt: null, changed: false });
     const changed = await ask(selectionId, { ...positions.values, question: 'Who wants the wall?', basedOn: { prompt: positions.id } });
     expect((await analysisOf(changed)).prompt).toMatchObject({ id: positions.id, changed: true });
     const none = await ask(selectionId, MINE);
@@ -223,7 +223,7 @@ describe('a result names its prompt and wording', () => {
     const made = await saved({ name: 'From a result', fromAnalysis: id });
     expect(made.values).toEqual({ question: MINE.question, columns: expect.any(Array), partChars: 900 });
     const fromSupplied = await ask(selectionId, { ...positions.values, basedOn: { prompt: positions.id } });
-    expect((await saved({ name: 'From a supplied result', fromAnalysis: fromSupplied })).copiedFrom).toMatchObject({ id: positions.id, wording: 1 });
+    expect((await saved({ name: 'From a supplied result', fromAnalysis: fromSupplied })).copiedFrom).toMatchObject({ id: positions.id, wording: positions.wording });
   });
 });
 
