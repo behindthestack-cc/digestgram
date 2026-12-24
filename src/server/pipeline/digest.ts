@@ -18,7 +18,8 @@ import {
   selectWriterPosts,
 } from './digestCorpus.js';
 import { DIGEST_INSTRUCTIONS, DIGEST_PART_POSTS, digestParts, digestReaderTask, verdictOf } from './digestTask.js';
-import { readParts } from '../readers/read.js';
+import { readersAtOnce } from '../readers/limits.js';
+import { readParts, TOO_MANY_REQUESTS } from '../readers/read.js';
 import { readerPosts } from '../readers/split.js';
 import { countWords } from '../../shared/words.js';
 import { WRITER_MAX_CHANNELS, buildWriterInput, resolveLanguage, sectionIdsOrDefault, writeDigest } from './writer.js';
@@ -345,7 +346,8 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled }: Rea
   ledger.event('llm', 'info', `Reading ${countWords(survivors.length, 'post', 'posts')} in ${countWords(parts.length, 'part', 'parts')} with ${task.model}`);
   ledger.checkpoint();
 
-  const { stopped } = await readParts(parts, task, Math.max(1, shape.cfg.llm.maxConcurrency), {
+  const { stopped } = await readParts(parts, task, readersAtOnce(shape.cfg.llm.maxConcurrency), {
+    waiting: () => ledger.event('llm', 'warn', TOO_MANY_REQUESTS),
     cancelled: () => cancelled?.() ?? false,
     charge: (usage) => ledger.chargeChat(1, usage),
     sentAgain: (number, why) => ledger.event('llm', 'warn', `Part ${number} of ${parts.length} is asked once more: ${why}`),

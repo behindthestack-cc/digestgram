@@ -107,7 +107,7 @@ describe('replayWriterInput', () => {
   async function writerCallOf(input: Parameters<typeof writeDigest>[0]) {
     chatMock.mockClear();
     await writeDigest(input);
-    const [opts] = chatMock.mock.calls[0] as [Record<string, any>];
+    const [opts] = chatMock.mock.calls[0] as unknown as [Record<string, any>];
     const { model, system, user, ...options } = opts;
     return JSON.parse(
       JSON.stringify(normalise({ model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], options })),

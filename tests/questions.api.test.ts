@@ -409,7 +409,8 @@ describe('a reader that answers badly', () => {
     const analysis = await analysisOf(analysisId);
     expect(analysis.parts.filter((p) => p.state === 'not_reached').length).toBeGreaterThan(0);
     expect(analysis.parts.every((p) => p.error)).toBe(true);
-    expect(readerCalls.length).toBeLessThanOrEqual(3);
+    // Only those that were on their way together: twice llm.maxConcurrency, which is 3 here.
+    expect(readerCalls.length).toBeLessThanOrEqual(6);
   });
 });
 

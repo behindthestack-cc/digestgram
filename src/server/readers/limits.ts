@@ -10,3 +10,10 @@ export const PART_POSTS = 100;
  * single post is asked once more with double.
  */
 export const READER_MAX_TOKENS = 16_000;
+
+/**
+ * How many readers' requests are on their way at once: twice llm.maxConcurrency, for the reading is
+ * what takes the time and the reader's endpoint takes it. 1 stays 1: whoever sets it wants one request
+ * at a time.
+ */
+export const readersAtOnce = (maxConcurrency: number): number => (maxConcurrency > 1 ? 2 * maxConcurrency : 1);
