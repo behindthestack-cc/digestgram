@@ -5,7 +5,9 @@ import { BookOpen } from 'lucide-react';
 import { Pill, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { AskAgain } from '../selection/AskAgain';
 import { PART_STATE_WORDS, selectionName } from '../names';
+import { quietGap } from '../warnings/ofSelection';
 import type { DigestRef, SelectionSummary } from '../../shared/collections';
+import { countWords } from '../../shared/words';
 
 export function digestCost(d: DigestRef): string {
   if (d.costUsd !== null) return `writing cost ${formatUsd(d.costUsd)}`;
@@ -22,7 +24,7 @@ export function DigestRow({ digest }: { digest: DigestRef }) {
         </span>
         <span className="block text-[12px] text-muted">
           Digest of {formatDateTime(digest.createdAt)}
-          {digest.posts !== null ? ` · ${formatNumber(digest.posts)} posts` : ''} · {digestCost(digest)}
+          {digest.posts !== null ? ` · ${countWords(digest.posts, 'post')}` : ''} · {digestCost(digest)}
         </span>
       </span>
     </a>
@@ -40,6 +42,9 @@ export function SelectionRow({
   offerNew?: boolean;
 }) {
   const { kept, read, withoutAnswer } = selection.stages;
+  // With every post judged, all that is incomplete is the collection.
+  const onlyCollection = incompleteCollection && selection.status === 'incomplete' && withoutAnswer === 0;
+  const saysState = selection.status !== 'finished' && !quietGap(selection) && !onlyCollection;
   return (
     <div className="px-5 py-3">
       <a href={`#/selection/${selection.id}`} className="block hover:text-accent">
@@ -48,10 +53,10 @@ export function SelectionRow({
             {selectionName(selection)}
           </span>
           {incompleteCollection ? <Pill tone="warn">from an incomplete collection</Pill> : null}
-          {selection.status !== 'finished' ? <Pill tone="warn">{PART_STATE_WORDS[selection.status]}</Pill> : null}
+          {saysState ? <Pill tone="warn">{PART_STATE_WORDS[selection.status]}</Pill> : null}
         </span>
         <span className="block text-[12.5px] text-muted">
-          kept {formatNumber(kept)} of {formatNumber(read)} posts
+          kept {formatNumber(kept)} of {countWords(read, 'post')}
           {withoutAnswer > 0 ? ` · ${formatNumber(withoutAnswer)} without an answer${selection.status === 'being_made' ? ' so far' : ''}` : ''} ·{' '}
           {selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}
         </span>

@@ -131,15 +131,15 @@ describe('the page of a selection', () => {
       />,
     );
 
-  it('warns about posts without an answer once it is made', () => {
-    expect(page({})).toContain('4 post(s) have no answer');
+  it('counts the posts without an answer once it is made', () => {
+    expect(page({ status: 'incomplete', brokeOff: false })).toContain('4 posts have no answer.');
     expect(page({})).not.toContain('being made');
   });
 
   it('says while it is being made that such posts may still be waiting', () => {
     const html = page({ status: 'being_made' });
     expect(html).toContain('This selection is still being made');
-    expect(html).not.toContain('have no answer');
+    expect(html).not.toContain('no answer.');
   });
 
   it('says when Jev was off, since nothing was judged then', () => {
@@ -149,5 +149,15 @@ describe('the page of a selection', () => {
     const old = snapshot(true);
     old.jev.enabled = reconstructed(false, 'its verdicts');
     expect(page({ snapshot: old })).toContain('Jev was off');
+  });
+});
+
+describe('the order of a collection’s page (#93)', () => {
+  const html = render({ ...complete, status: 'incomplete' });
+
+  it('is title, notice, counts, selections, posts, then channels and what the walk asked for', () => {
+    const at = ['incomplete', 'This collection is incomplete', 'Posts read', '>Selections<', 'All posts', 'Channels by depth', 'What the walk asked for', 'Delete collection'].map((t) => html.indexOf(t));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
   });
 });

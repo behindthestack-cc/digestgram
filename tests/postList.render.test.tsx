@@ -24,6 +24,14 @@ describe('the text of a post', () => {
   });
 });
 
+describe('the views of a post', () => {
+  it('are one view, or many (#93)', () => {
+    const views = (n: number) => renderToStaticMarkup(<PostRow post={{ ...post('Crab'), views: n }} />);
+    expect(views(1)).toContain('>1 view<');
+    expect(views(1200)).toContain('>1,200 views<');
+  });
+});
+
 describe('the filters of a list', () => {
   it('ask for whole days, first to last second', () => {
     const { from, to } = filterOfDays({ fromDay: '2026-03-01', toDay: '2026-03-01' });

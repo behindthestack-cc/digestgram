@@ -13,6 +13,7 @@ import { SelectionRow } from '../collections/SelectionRow';
 import { PostList } from '../posts/PostList';
 import { CompareChooser } from '../compare/CompareChooser';
 import type { CollectionDetail } from '../../shared/collections';
+import { countWords } from '../../shared/words';
 
 export function CollectionPage({ id }: { id: string }) {
   const [collection, setCollection] = useState<CollectionDetail | null>(null);
@@ -58,22 +59,6 @@ export function CollectionView({
           <Pill tone={c.status === 'finished' ? 'ok' : 'warn'}>{PART_STATE_WORDS[c.status]}</Pill>
         </div>
         {c.name ? <p className="mt-0.5 text-[12.5px] text-muted">Read {madeCollectionName(c)}</p> : null}
-        <p className="mt-1 max-w-2xl text-[13px] text-muted">
-          A collection is what one walk read: its channels and every post there, whether it was kept or not. It never changes.
-          Selections are filterings of it.
-          {c.runId ? (
-            <>
-              {' '}
-              <a className="text-accent underline" href={`#/run/${c.runId}`}>
-                See the run that made it
-              </a>
-              .
-            </>
-          ) : null}
-        </p>
-        <div className="mt-2">
-          <DeleteButton kind="collection" id={c.id} onDeleted={() => navigate(`project/${c.projectId}`)} />
-        </div>
       </header>
 
       {c.status === 'incomplete' ? (
@@ -85,8 +70,8 @@ export function CollectionView({
       ) : null}
 
       <Card>
-        <div className="grid grid-cols-2 gap-5 p-5 lg:grid-cols-4">
-          <Stat label="Posts read" value={formatNumber(c.counts.read)} hint={`${formatNumber(c.channelCount)} channels reached`} />
+        <div className="grid grid-cols-2 gap-x-5 gap-y-3 px-5 py-4 lg:grid-cols-4">
+          <Stat label="Posts read" value={formatNumber(c.counts.read)} hint={`${countWords(c.channelCount, 'channel')} reached`} />
           <Stat label="Without text" value={formatNumber(c.counts.withoutText)} hint="Posts without text (only a picture, video or file). No text tool can see what is in them. They are among the prefilter's drops." />
           <Stat label="Dropped by prefilter" value={orUnknown(c.counts.droppedByPrefilter)} hint="By fixed rules: too short, adverts, repeats. In the walk's selection." />
           <Stat label="Judged by Jev" value={orUnknown(c.counts.judged)} hint={`Posts the classifier answered about, in the walk's selection.${withoutAnswer > 0 ? ` ${formatNumber(withoutAnswer)} more got no answer.` : ''}`} />
@@ -117,9 +102,28 @@ export function CollectionView({
         <CompareChooser selections={c.selections} />
       </Card>
 
-      <CollectionFacts snapshot={c.snapshot} />
-      <ChannelList channels={c.channels} />
       <PostList scope={{ collectionId: c.id }} title="All posts" subtitle="Every post that was read, without the verdicts of any selection." />
+      <ChannelList channels={c.channels} />
+      <CollectionFacts snapshot={c.snapshot} />
+      <Card>
+        <CardHeader title="About this collection" />
+        <div className="space-y-3 px-5 py-4">
+          <p className="text-[13px] text-muted">
+            A collection is what one walk read: its channels and every post there, whether it was kept or not. It never changes.
+            Selections are filterings of it.
+            {c.runId ? (
+              <>
+                {' '}
+                <a className="text-accent underline" href={`#/run/${c.runId}`}>
+                  See the run that made it
+                </a>
+                .
+              </>
+            ) : null}
+          </p>
+          <DeleteButton kind="collection" id={c.id} onDeleted={() => navigate(`project/${c.projectId}`)} />
+        </div>
+      </Card>
     </div>
   );
 }

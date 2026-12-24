@@ -1,10 +1,11 @@
 // What other rules let in and drop, rule by rule, with examples.
 
 import React from 'react';
-import { Card, CardHeader, Spinner, formatNumber } from '../ui';
+import { Card, CardHeader, Spinner, formatDay, formatNumber } from '../ui';
 import { reasonWords } from '../../shared/reasons';
 import type { RuleEffect, RuleEffects } from '../../shared/newSelection';
 import { countWords } from './words';
+import { Excerpt } from '../posts/Excerpt';
 
 export function RuleEffectsCard({ effects, stale }: { effects: RuleEffects; stale: boolean }) {
   const total = (list: RuleEffect[]) => list.reduce((n, e) => n + e.count, 0);
@@ -55,11 +56,9 @@ function Side({ title, effects, was }: { title: string; effects: RuleEffect[]; w
                       <a className="hover:text-accent" href={post.url} target="_blank" rel="noreferrer">
                         open ↗
                       </a>
-                      <span>{new Date(post.date * 1000).toLocaleDateString()}</span>
+                      <span>{formatDay(post.date)}</span>
                     </div>
-                    <p dir="auto" className="mt-1 line-clamp-4 text-[13.5px] break-words whitespace-pre-line text-ink/90">
-                      {post.text || '(no text)'}
-                    </p>
+                    <Excerpt text={post.text} />
                   </article>
                 ))}
               </div>

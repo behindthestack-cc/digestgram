@@ -3,6 +3,7 @@
 import type { CollectionSnapshot, SelectionSnapshot } from '../server/snapshot.js';
 import type { ChannelRecord, Id } from './types.js';
 import type { StageCounts } from './postPages.js';
+import type { FieldComparison } from './snapshotCompare.js';
 
 /** `being_made` while it is written; `incomplete` when the making ended before everything was in it. */
 export type PartState = 'being_made' | 'finished' | 'incomplete';
@@ -23,6 +24,10 @@ export interface SelectionSummary {
   /** Given or made from what was changed; null for the one a walk made. */
   name: string | null;
   status: PartState;
+  /** Of an incomplete one: the filtering didn't run to its end, rather than a request having failed. */
+  brokeOff?: boolean;
+  /** It holds the answers to a walk topic of its own, which is broader than the criteria on purpose. */
+  ofWalkTopic?: true;
   createdAt: string;
   /** The run that made it; null when none did. */
   runId: Id | null;
@@ -80,4 +85,6 @@ export interface SelectionDetail extends SelectionSummary {
   snapshot: SelectionSnapshot | null;
   /** The snapshot names the selection this one was made from, and that one was deleted. */
   madeFromDeleted: boolean;
+  /** What it asked otherwise than the selection it was made from; none when that one isn't there. */
+  changed?: FieldComparison[];
 }

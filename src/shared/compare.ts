@@ -2,7 +2,7 @@
 
 import type { SelectionSnapshot } from '../server/snapshot.js';
 import type { PartState } from './collections.js';
-import type { GroupCounts } from './postPages.js';
+import type { GroupCounts, StageCounts } from './postPages.js';
 import type { FieldComparison } from './snapshotCompare.js';
 import type { Id } from './types.js';
 
@@ -11,6 +11,9 @@ export interface ComparedSelection {
   /** Given or made from what was changed; null for the one a walk made. */
   name: string | null;
   status: PartState;
+  /** As in `SelectionSummary`. */
+  brokeOff?: boolean;
+  stages?: StageCounts;
   createdAt: string;
   /** The run that made it; null when none did. */
   runId: Id | null;

@@ -214,6 +214,8 @@ const NUMBER_WORDS = { relevanceThreshold: 'Relevance', minSignal: 'Signal' } as
 export interface SettingDifference {
   key: SettingKey;
   words: string;
+  /** The same as a part of a selection's name: short, and without what it was. */
+  short: string;
 }
 
 const CRITERIA_WORDS = { topicStatement: 'Topic', coverage: 'Coverage', filterRules: 'Filter rules' } as const;
@@ -223,24 +225,64 @@ export function differenceOfSettings(from: SelectionSettings, to: SelectionSetti
   const changed = changedKeys(from, to);
   for (const part of ['topicStatement', 'coverage', 'filterRules'] as const) {
     if (!changed.has(CRITERIA_KEYS[part])) continue;
-    differences.push({ key: 'criteria', words: `${CRITERIA_WORDS[part]} changed` });
+    const short = part === 'topicStatement' ? topicName(from.criteria.topicStatement, to.criteria.topicStatement) : `Other ${CRITERIA_WORDS[part].toLowerCase()}`;
+    differences.push({ key: 'criteria', words: `${CRITERIA_WORDS[part]} changed`, short });
   }
   if (from.model !== to.model) {
     const was = known.model ? ` (was ${from.model})` : '';
-    differences.push({ key: 'model', words: `Model ${to.model}${was}` });
+    differences.push({ key: 'model', words: `Model ${to.model}${was}`, short: `Model ${to.model.split('/').at(-1)}` });
   }
   for (const key of ['relevanceThreshold', 'minSignal'] as const) {
     if (sameSetting(key, from, to)) continue;
     const was = known[key] ? ` (was ${thresholdWords(from[key])})` : '';
-    differences.push({ key, words: `${NUMBER_WORDS[key]} from ${thresholdWords(to[key])}${was}` });
+    const short = `${NUMBER_WORDS[key]} from ${thresholdWords(to[key])}`;
+    differences.push({ key, words: `${short}${was}`, short });
   }
   for (const kind of SWITCHABLE_KINDS) {
     const dropped = to.dropKinds.includes(kind);
     if (dropped === from.dropKinds.includes(kind)) continue;
     const was = known.dropKinds ? ` (were ${dropped ? 'kept' : 'dropped'})` : '';
-    differences.push({ key: 'dropKinds', words: `${KIND_WORDS[kind]} ${dropped ? 'dropped' : 'kept'}${was}` });
+    const short = `${KIND_WORDS[kind]} ${dropped ? 'dropped' : 'kept'}`;
+    differences.push({ key: 'dropKinds', words: `${short}${was}`, short });
   }
   return [...differences, ...differenceOfRules(from.prefilter, to.prefilter, known.rules ?? {})];
+}
+
+/** How much of a new topic a name holds, about. */
+const TOPIC_IN_NAME = 50;
+
+/** The start of a topic, cut at a word. */
+function startOf(topic: string): string {
+  const whole = topic.replace(/\s+/g, ' ').trim();
+  if (whole.length <= TOPIC_IN_NAME) return whole;
+  const cut = whole.slice(0, TOPIC_IN_NAME + 1);
+  const at = cut.lastIndexOf(' ');
+  return `${(at > 0 ? cut.slice(0, at) : whole.slice(0, TOPIC_IN_NAME)).replace(/[\s,;:.]+$/, '')}…`;
+}
+
+/** What a new topic is called: its start, or, where the old one starts the same, the part from the first other word on. */
+function topicName(old: string, topic: string): string {
+  const start = startOf(topic);
+  if (start !== startOf(old) || !start.endsWith('…')) return start;
+  const [before, now] = [old, topic].map((t) => t.trim().split(/\s+/)) as [string[], string[]];
+  const at = now.findIndex((word, i) => word !== before[i]);
+  if (at >= 0) return `…${startOf(now.slice(at).join(' '))}`;
+  // Only the end of the old one was cut off.
+  return `…${now.join(' ').slice(-TOPIC_IN_NAME).replace(/^\S*\s/, '')}`;
+}
+
+/** What a changed rule of the prefilter now does, in a few words. */
+function ruleName(key: RuleKey, r: PrefilterSettings): string {
+  return {
+    minTextLength: `${r.minTextLength} characters`,
+    dropLinkOnly: `link-only posts ${r.dropLinkOnly ? 'dropped' : 'kept'}`,
+    dropForwards: `forwards ${r.dropForwards ? 'dropped' : 'kept'}`,
+    minViews: `${r.minViews} views`,
+    dropAdPatterns: `adverts ${r.dropAdPatterns ? 'dropped' : 'kept'}`,
+    adPatterns: 'other advert patterns',
+    nearDuplicateThreshold: `duplicates from ${r.nearDuplicateThreshold}`,
+    languages: r.languages.join(', ') || 'all languages',
+  }[key];
 }
 
 const RULE_WORDS: Record<RuleKey, string> = {
@@ -267,11 +309,14 @@ function differenceOfRules(
       return String(rules[key]);
     };
     const was = known[key] && key !== 'adPatterns' ? ` (was ${words(from)})` : '';
-    return { key: 'prefilter' as const, words: `${RULE_WORDS[key]} ${words(to)}${was}` };
+    return { key: 'prefilter' as const, words: `${RULE_WORDS[key]} ${words(to)}${was}`, short: `Prefilter: ${ruleName(key, to)}` };
   });
 }
 
 /** The name of a selection that was given none, from what was changed. */
 export function madeName(from: SelectionSettings, to: SelectionSettings, known: KnownSettings): string {
-  return differenceOfSettings(from, to, known).map((d) => d.words).join(', ') || 'Same settings as before';
+  const parts = differenceOfSettings(from, to, known).map((d) => d.short);
+  if (parts.length === 0) return 'Same settings as before';
+  const rest = parts.length - 2;
+  return parts.slice(0, 2).join(', ') + (rest > 0 ? ` and ${rest} more` : '');
 }

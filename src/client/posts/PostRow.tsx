@@ -1,7 +1,8 @@
 // One post in a list. The pills say what was decided about it; its text is untrusted and may be in any script.
 
 import React, { useMemo, useState } from 'react';
-import { Pill, formatNumber } from '../ui';
+import { Pill, formatDateTime } from '../ui';
+import { countWords } from '../../shared/words';
 import { markedRanges, type SearchQuery } from '../../shared/searchQuery';
 import { MarkedText, excerptStart } from './MarkedText';
 import { PostCounts } from '../PostCounts';
@@ -22,12 +23,15 @@ export function PostRow({
   post,
   pills,
   query,
+  withoutCounts = false,
   children,
 }: {
   post: PostRowPost;
   pills?: React.ReactNode;
   /** The search that found the post, to mark in its text. */
   query?: SearchQuery;
+  /** Leave out comments and reactions, where the list says once that there are none. */
+  withoutCounts?: boolean;
   children?: React.ReactNode;
 }) {
   const [whole, setWhole] = useState(false);
@@ -42,9 +46,9 @@ export function PostRow({
         <a className="hover:text-accent" href={post.url} target="_blank" rel="noreferrer">
           open ↗
         </a>
-        <span>{new Date(post.date * 1000).toLocaleString()}</span>
-        {post.views ? <span>{formatNumber(post.views)} views</span> : null}
-        <PostCounts comments={post.comments} reactions={post.reactions} />
+        <span>{formatDateTime(new Date(post.date * 1000).toISOString())}</span>
+        {post.views ? <span>{countWords(post.views, 'view')}</span> : null}
+        {withoutCounts ? null : <PostCounts comments={post.comments} reactions={post.reactions} />}
         {post.isForward ? <Pill>forward</Pill> : null}
         {pills}
       </div>

@@ -23,46 +23,66 @@ function forgetCollection(id: Id): void {
 
 const marks = (ids: unknown[]) => (ids.length === 0 ? 'NULL' : ids.map(() => '?').join(', '));
 
-/** What goes with a collection or a selection; null when there is none. */
+const TABLES: Record<DeletableKind, string> = { project: 'projects', collection: 'collections', selection: 'selections' };
+/** Which selections go. */
+const SELECTIONS: Record<DeletableKind, string> = {
+  project: 's.collection_id IN (SELECT id FROM collections WHERE project_id = ?)',
+  collection: 's.collection_id = ?',
+  selection: 's.id = ?',
+};
+
+/** What goes with a project, a collection or a selection; null when there is none. */
 function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
   const d = getDb();
-  const own = d.prepare(`SELECT name FROM ${kind === 'collection' ? 'collections' : 'selections'} WHERE id = ?`).get(id) as Row | undefined;
+  const own = d.prepare(`SELECT name FROM ${TABLES[kind]} WHERE id = ?`).get(id) as Row | undefined;
   if (!own) return null;
+  const count = (sql: string, ...params: string[]) => Number((d.prepare(sql).get(...params) as Row).n);
   const selections = (
     d
       .prepare(
         `SELECT s.id, s.name, s.created_at,
            (SELECT r.id FROM runs r WHERE ${madeBy('s.id')}) AS run_id
-         FROM selections s WHERE s.${kind === 'collection' ? 'collection_id' : 'id'} = ? ORDER BY s.created_at, s.id`,
+         FROM selections s WHERE ${SELECTIONS[kind]} ORDER BY s.created_at, s.id`,
       )
       .all(id) as Row[]
   ).map((s) => ({ id: s.id as string, name: (s.name as string | null) ?? null, runId: (s.run_id as string | null) ?? null, createdAt: s.created_at as string }));
   const ids = selections.map((s) => s.id);
+  // A project's digests go all, also those that are of no selection of it.
   const digests = d
     .prepare(
-      `SELECT g.id, g.title FROM digests g JOIN analyses a ON a.id = g.analysis_id
-       WHERE a.selection_id IN (${marks(ids)}) ORDER BY g.created_at, g.id`,
+      kind === 'project'
+        ? 'SELECT g.id, g.title FROM digests g WHERE g.project_id = ? ORDER BY g.created_at, g.id'
+        : `SELECT g.id, g.title FROM digests g JOIN analyses a ON a.id = g.analysis_id
+           WHERE a.selection_id IN (${marks(ids)}) ORDER BY g.created_at, g.id`,
     )
-    .all(...ids) as { id: string; title: string }[];
+    .all(...(kind === 'project' ? [id] : ids)) as { id: string; title: string }[];
+  const ofRun =
+    kind === 'project'
+      ? { where: 'r.project_id = ?', params: [id] }
+      : {
+          where: `${kind === 'collection' ? 'r.collection_id = ? OR ' : ''}r.selection_id IN (${marks(ids)})
+            OR r.analysis_id IN (SELECT a.id FROM analyses a WHERE a.selection_id IN (${marks(ids)}))
+            OR ${WALK_SELECTION} IN (${marks(ids)})`,
+          params: [...(kind === 'collection' ? [id] : []), ...ids, ...ids, ...ids],
+        };
   const runs = d
-    .prepare(
-      `SELECT r.id, r.kind, r.created_at FROM runs r
-       WHERE ${kind === 'collection' ? 'r.collection_id = ? OR ' : ''}r.selection_id IN (${marks(ids)})
-         OR r.analysis_id IN (SELECT a.id FROM analyses a WHERE a.selection_id IN (${marks(ids)}))
-         OR ${WALK_SELECTION} IN (${marks(ids)})
-       ORDER BY r.created_at, r.id`,
-    )
-    .all(...(kind === 'collection' ? [id] : []), ...ids, ...ids, ...ids) as { id: string; kind: DeletionList['runs'][number]['kind']; created_at: string }[];
+    .prepare(`SELECT r.id, r.kind, r.created_at FROM runs r WHERE ${ofRun.where} ORDER BY r.created_at, r.id`)
+    .all(...ofRun.params) as { id: string; kind: DeletionList['runs'][number]['kind']; created_at: string }[];
   const otherSelections =
-    kind === 'collection'
-      ? 0
-      : Number((d.prepare('SELECT count(*) AS n FROM selections WHERE id <> ? AND collection_id = (SELECT collection_id FROM selections WHERE id = ?)').get(id, id) as Row).n);
+    kind === 'selection'
+      ? count('SELECT count(*) AS n FROM selections WHERE id <> ? AND collection_id = (SELECT collection_id FROM selections WHERE id = ?)', id, id)
+      : 0;
   const posts =
-    kind === 'collection' ? Number((d.prepare('SELECT count(*) AS n FROM collection_posts WHERE collection_id = ?').get(id) as Row).n) : 0;
+    kind === 'collection'
+      ? count('SELECT count(*) AS n FROM collection_posts WHERE collection_id = ?', id)
+      : kind === 'project'
+        ? count('SELECT count(*) AS n FROM collection_posts WHERE collection_id IN (SELECT id FROM collections WHERE project_id = ?)', id)
+        : 0;
   return {
     kind,
     id,
     name: (own.name as string | null) ?? null,
+    ...(kind === 'project' ? { collections: count('SELECT count(*) AS n FROM collections WHERE project_id = ?', id) } : {}),
     selections,
     digests: digests.map((g) => ({ id: g.id, title: g.title })),
     otherSelections,
@@ -130,10 +150,12 @@ export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteRe
     if (!now) return { ok: false, reason: 'gone' };
     if (now.inUse) return { ok: false, reason: 'in_use', ...now };
     if (now.token !== token) return { ok: false, reason: 'changed', ...now };
-    removeListed(now.list);
+    if (kind === 'project') deleteProject(id);
+    else removeListed(now.list);
     return { ok: true, deleted: now.list };
   });
-  if (result.ok) {
+  // A project's deletion has forgotten what it held itself.
+  if (result.ok && kind !== 'project') {
     forgetSelectionCounts(result.deleted.selections.map((s) => s.id));
     if (kind === 'collection') forgetCollection(id);
   }

@@ -9,9 +9,14 @@ import { PART_STATE_WORDS, collectionName } from '../names';
 import { DigestRow, SelectionRow } from './SelectionRow';
 import type { ProjectCollections } from '../../shared/collections';
 import type { RunSummary } from '../../shared/types';
+import { countWords } from '../../shared/words';
 
 /** How many collections are shown before the rest is asked for. */
 const FIRST = 10;
+
+/** A walk that read nothing has nothing to show here; its run stays in the list of runs. */
+export const shownCollections = (data: ProjectCollections) =>
+  data.collections.filter((c) => c.posts > 0 || c.selections.some((s) => s.digests.length > 0));
 
 export function ProjectCollectionsView({
   runs,
@@ -24,8 +29,7 @@ export function ProjectCollectionsView({
 }) {
   const [all, setAll] = React.useState(false);
   const going = runs.filter((r) => r.status === 'running');
-  // A walk that read nothing has nothing to show here; its run stays in the list of runs.
-  const shown = data.collections.filter((c) => c.posts > 0 || c.selections.some((s) => s.digests.length > 0));
+  const shown = shownCollections(data);
   const empty = data.collections.filter((c) => c.status !== 'being_made' && !shown.includes(c)).length;
   const orphans = data.digestsWithoutSelection;
   return (
@@ -72,7 +76,7 @@ export function ProjectCollectionsView({
                       {c.status !== 'finished' ? <Pill tone="warn">{PART_STATE_WORDS[c.status]}</Pill> : null}
                     </span>
                     <span className="block text-[12.5px] text-muted">
-                      {formatNumber(c.posts)} posts · {formatNumber(c.channelCount)} channels reached
+                      {countWords(c.posts, 'post')} · {countWords(c.channelCount, 'channel')} reached
                     </span>
                   </span>
                   <ArrowRight className="h-4 w-4 shrink-0 text-muted" />
@@ -93,7 +97,7 @@ export function ProjectCollectionsView({
         ) : null}
         {empty > 0 ? (
           <p className="border-t border-rule px-5 py-3 text-[12.5px] text-muted">
-            {formatNumber(empty)} walk(s) read no post, for example because they failed early. They are under "All runs".
+            {countWords(empty, 'walk')} read no post, for example because {empty === 1 ? 'it' : 'they'} failed early. {empty === 1 ? 'It is' : 'They are'} under "All runs".
           </p>
         ) : null}
       </Card>
@@ -139,18 +143,18 @@ function RunRow({ run: r }: { run: RunSummary }) {
           {r.kind === 'digest' ? (
             <>
               Digest from a selection
-              {r.status === 'done' ? `: ${formatNumber(r.stats.funnel.postsInDigest)} posts` : ''}
+              {r.status === 'done' ? `: ${countWords(r.stats.funnel.postsInDigest, 'post')}` : ''}
             </>
           ) : r.kind === 'selection' ? (
             <>
               New selection
               {r.status === 'done'
-                ? `: ${formatNumber(r.stats.funnel.postsAfterJev)} of ${formatNumber(r.stats.funnel.postsFetched)} posts kept`
+                ? `: ${formatNumber(r.stats.funnel.postsAfterJev)} of ${countWords(r.stats.funnel.postsFetched, 'post')} kept`
                 : ''}
             </>
           ) : (
             <>
-              {formatNumber(r.stats.funnel.channelsFetched)} channels · {formatNumber(r.stats.funnel.postsFetched)} posts read →{' '}
+              {countWords(r.stats.funnel.channelsFetched, 'channel')} · {countWords(r.stats.funnel.postsFetched, 'post')} read →{' '}
               {formatNumber(r.stats.funnel.postsInDigest)} in digest
             </>
           )}{' '}

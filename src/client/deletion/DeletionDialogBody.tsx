@@ -26,7 +26,16 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
   const runs = list.runs.length;
   return (
     <div className="space-y-3">
-      {list.kind === 'collection' ? (
+      {list.kind === 'project' ? (
+        <>
+          <p>
+            {list.collections
+              ? `This deletes the project with its ${countWords(list.collections, 'collection')}, ${countWords(list.posts, 'post')} and ${selections.length > 0 ? 'every selection:' : 'no selection.'}`
+              : 'This deletes the project. It has no collection.'}
+          </p>
+          <Items items={selections} />
+        </>
+      ) : list.kind === 'collection' ? (
         <>
           <p>
             This deletes the collection with its {countWords(list.posts, 'post')} and its channels
@@ -58,10 +67,17 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
       ) : (
         <p>There is no digest of it.</p>
       )}
-      <p className="text-muted">
-        {runs === 1 ? '1 run stays' : `${formatNumber(runs)} runs stay`} in the list of runs, with numbers and log, and{' '}
-        {runs === 1 ? 'says' : 'say'} that the result was deleted. This can't be undone.
-      </p>
+      {list.kind === 'project' ? (
+        <p className="text-muted">
+          {runs > 0 ? `Its ${countWords(runs, 'run')} ${runs === 1 ? 'is' : 'are'} deleted too, with numbers and log. ` : null}
+          This can't be undone.
+        </p>
+      ) : (
+        <p className="text-muted">
+          {runs === 1 ? '1 run stays' : `${formatNumber(runs)} runs stay`} in the list of runs, with numbers and log, and{' '}
+          {runs === 1 ? 'says' : 'say'} that the result was deleted. This can't be undone.
+        </p>
+      )}
     </div>
   );
 }

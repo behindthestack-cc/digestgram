@@ -1,18 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { FolderKanban, Plus, Trash2, ArrowRight, AlertTriangle } from 'lucide-react';
+import { FolderKanban, Plus, ArrowRight, AlertTriangle } from 'lucide-react';
 import { api } from '../api';
 import type { ProjectSummary } from '../../shared/types';
 import { navigate, useApp } from '../App';
-import { deleteProject } from '../deletion/deleteProject';
+import { DeleteButton } from '../deletion/DeleteButton';
 import { Button, Callout, Card, EmptyState, Pill, Spinner, formatRelative } from '../ui';
+import { countWords } from '../../shared/words';
 
 export function ProjectsPage() {
   const { status } = useApp();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** Why a project that was to be deleted is still there. */
-  const [kept, setKept] = useState<{ id: string; notice: React.ReactNode } | null>(null);
-
   useEffect(() => {
     api
       .projects()
@@ -20,10 +18,7 @@ export function ProjectsPage() {
       .catch((err) => setError((err as Error).message));
   }, []);
 
-  const remove = async (project: ProjectSummary) => {
-    const gone = () => setProjects((prev) => (prev ?? []).filter((p) => p.id !== project.id));
-    await deleteProject(project, gone, (notice) => setKept({ id: project.id, notice }));
-  };
+  const gone = (id: string) => setProjects((prev) => (prev ?? []).filter((p) => p.id !== id));
 
   return (
     <div className="space-y-6">
@@ -78,10 +73,10 @@ export function ProjectsPage() {
                     {p.brief.topicStatement || p.brief.description || 'No description'}
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <Pill>{p.seeds.length} seeds</Pill>
+                    <Pill>{countWords(p.seeds.length, 'seed')}</Pill>
                     <Pill>depth {p.settings.depth}</Pill>
                     <Pill>{p.settings.lookbackHours}h window</Pill>
-                    <Pill tone={p.digestCount ? 'ok' : 'neutral'}>{p.digestCount ?? 0} digests</Pill>
+                    <Pill tone={p.digestCount ? 'ok' : 'neutral'}>{countWords(p.digestCount ?? 0, 'digest')}</Pill>
                     <span className="text-[12px] text-muted">created {formatRelative(p.createdAt)}</span>
                   </div>
                   <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -97,15 +92,12 @@ export function ProjectsPage() {
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <Button size="sm" variant="ghost" onClick={() => remove(p)} icon={<Trash2 className="h-3.5 w-3.5" />}>
-                    Delete
-                  </Button>
+                  <DeleteButton kind="project" id={p.id} label="Delete" onDeleted={() => gone(p.id)} />
                   <Button size="sm" onClick={() => navigate(`project/${p.id}`)} icon={<ArrowRight className="h-3.5 w-3.5" />}>
                     Open
                   </Button>
                 </div>
               </div>
-              {kept?.id === p.id && kept.notice ? <div className="px-5 pb-5">{kept.notice}</div> : null}
             </Card>
           ))}
         </div>

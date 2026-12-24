@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button, Callout, Card, CardHeader, Spinner, cx, formatNumber } from '../ui';
-import { COUNTS_NOTE } from '../PostCounts';
+import { CountsNote, countsMissing } from '../PostCounts';
 import { DEFAULT_PAGE_SIZE, type PostPage, type PostScope } from '../../shared/postPages';
 import { PostRow } from './PostRow';
 import { VerdictPills } from './VerdictPills';
@@ -43,6 +43,7 @@ export function PostList({
   const upToDate = loaded?.key === key;
   const query = useMemo(() => readQuery(loaded?.q ?? ''), [loaded]);
   const searching = query.terms.length > 0;
+  const withoutCounts = countsMissing(page?.posts ?? []);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,10 +109,16 @@ export function PostList({
         </p>
       ) : (
         <div className={cx('divide-y divide-rule', !upToDate && 'opacity-60')}>
-          <p className="px-5 py-2 text-[12px] leading-snug text-muted">{COUNTS_NOTE}</p>
+          <CountsNote posts={page.posts} />
           {page.posts.map((p) => (
-            <PostRow key={`${p.channelTgId}:${p.msgId}`} post={p} pills={p.verdict ? <VerdictPills verdict={p.verdict} /> : null} query={query}>
-              {p.compared && names ? <ComparedVerdicts compared={p.compared} names={names} /> : null}
+            <PostRow
+              key={`${p.channelTgId}:${p.msgId}`}
+              post={p}
+              pills={p.verdict ? <VerdictPills verdict={p.verdict} /> : null}
+              query={query}
+              withoutCounts={withoutCounts}
+            >
+              {p.compared && names ? <ComparedVerdicts compared={p.compared} /> : null}
             </PostRow>
           ))}
         </div>

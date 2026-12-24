@@ -92,7 +92,7 @@ export interface SelectionPreview {
    * nobody knows it. `reconstructed` when a part of it was worked out later and not recorded.
    */
   walkTopic: (WalkTopic & { reconstructed?: true }) | null;
-  posts: { total: number; kept: number; withoutAnswer: number };
+  posts: { total: number; kept: number; withoutAnswer: number; droppedByPrefilter?: number };
   channels: { total: number; kept: number; perChannel: ChannelPreview[] };
   /** The selection that is started from. */
   before: { posts: number; channels: number };

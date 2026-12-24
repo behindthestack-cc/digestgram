@@ -59,7 +59,7 @@ describe('the form for a new selection', () => {
 
   it('shows the thresholds as a slider with a number field, and the kinds as switches', () => {
     expect(html.match(/type="range"/g)).toHaveLength(2);
-    expect(html.match(/type="number"/g)).toHaveLength(2);
+    expect(html.match(/inputMode="decimal"/g)).toHaveLength(2);
     expect(html.match(/role="switch"/g)).toHaveLength(2);
     expect(html).toContain('up to half');
   });
@@ -70,6 +70,13 @@ describe('the form for a new selection', () => {
     }
     expect(html).toContain('placeholder="Relevance from 0.40 (was 0.55)"');
     expect(html).not.toContain('disabled=""');
+  });
+
+  it('says once that posts have no answer, in the warning when they are many (#93)', () => {
+    const many = form({ ...preview, posts: { total: 120, kept: 42, withoutAnswer: 30 } }, { onAskAgain: () => {} });
+    expect(many).toContain('Many posts without an answer');
+    expect(many).not.toContain('30 posts have no answer from Jev');
+    expect(many.match(/>Ask again</g)).toHaveLength(1);
   });
 
   it('says that old values are not known, and marks reconstructed ones', () => {
@@ -197,8 +204,10 @@ describe('the page of a job that makes a selection', () => {
   });
 
   it('counts the posts without an answer apart from the kept ones, and offers to ask again', () => {
-    const html = renderToStaticMarkup(<SelectionRun run={run('done')} events={[]} onCancel={() => {}} cancelling={false} madeFrom={null} withoutAnswer={1} />);
-    expect(html).toContain('1 post is without an answer');
+    const made = { id: 'sel_2', projectId: 'prj_1', status: 'incomplete', brokeOff: false, snapshot: null, collection: { status: 'finished' },
+      stages: { read: 120, droppedByPrefilter: 30, withoutAnswer: 1, droppedByJev: 47, kept: 42 } } as unknown as SelectionDetail;
+    const html = renderToStaticMarkup(<SelectionRun run={run('done')} events={[]} onCancel={() => {}} cancelling={false} madeFrom={null} selection={made} />);
+    expect(html.replace(/<[^>]+>/g, '')).toContain('1 post has no answer. It is not a drop. Ask again');
     expect(html).toContain('href="#/selection/sel_2/new/ask-again"');
     expect(render('done')).not.toContain('ask-again');
   });
@@ -232,7 +241,7 @@ describe('the form when Jev would be asked (#88)', () => {
 
   it('edits the criteria and the model, and shows the cost and the time instead of counts', () => {
     const html = form(asking);
-    for (const text of ['Rock pool news', 'project’s brief is not changed', 'typesafe/jev-1.16', '80', '3 requests', 'under 0.01 USD', 'Topic changed', 'refused 2', 'Ask Jev and make this selection']) {
+    for (const text of ['Rock pool news', 'project’s brief is not changed', 'typesafe/jev-1.16', '80', '3 requests', 'under $0.01', 'Topic changed', 'refused 2', 'Ask Jev and make this selection']) {
       expect(html).toContain(text);
     }
     expect(html).not.toContain('What it would keep');
@@ -243,7 +252,7 @@ describe('the form when Jev would be asked (#88)', () => {
     const html = form({ ...asking, ask: { ...ask, costUsd: null, blocked: 'No OpenRouter key is set.' } });
     expect(html).toContain('the price isn’t known');
     expect(html).toContain('No OpenRouter key is set.');
-    expect(html).not.toContain('0.00 USD');
+    expect(html).not.toContain('$0.00');
   });
 
   it('says that nothing is asked when the answers are there, and shows the counts', () => {
@@ -270,5 +279,41 @@ describe('the form when Jev would be asked (#88)', () => {
     expect(select('loading')).not.toContain('couldn’t be loaded');
     expect(select(null)).toContain('couldn’t be loaded');
     expect(select([])).toContain('couldn’t be loaded');
+  });
+});
+
+describe('the warnings in the preview (#93)', () => {
+  const few = { ...preview, posts: { total: 8_239, kept: 4, withoutAnswer: 0, droppedByPrefilter: 2_743 } };
+
+  it('says what is unusual and offers to move the threshold, without disabling anything', () => {
+    const html = form(few);
+    expect(html).toContain('Almost nothing is kept');
+    expect(html).toContain('Lower the threshold');
+    expect(html).not.toContain('disabled=""');
+  });
+
+  it('are not said while Jev still has to be asked, since there is nothing to count', () => {
+    expect(form({ ...few, ask: { posts: 80, requests: 3, reused: 0, refusedBefore: 0, costUsd: 0.004, seconds: 9, why: null, blocked: null } })).not.toContain('Almost nothing');
+  });
+});
+
+describe('the form’s fields and examples (#93)', () => {
+  const long = Array.from({ length: 12 }, (_, i) => `Line ${i} about crabs`).join('\n');
+
+  it('offers the whole text of a long example near the line', () => {
+    const html = form({ ...preview, examples: { above: [example(long, 0.41, true)], below: [] } });
+    expect(html).toContain('show the whole text');
+  });
+
+  it('writes numbers as the texts do, whatever the machine’s locale', () => {
+    const html = form(preview);
+    expect(html).not.toContain('type="number" min="0" max="1"');
+    expect(html).toContain('value="0.40"');
+  });
+
+  it('folds the model at the end of what to look for, with its name in sight', () => {
+    const html = form(preview);
+    expect(html.indexOf('What to look for')).toBeLessThan(html.indexOf('Model: typesafe/jev-1.16'));
+    expect(html.indexOf('Model: typesafe/jev-1.16')).toBeLessThan(html.indexOf('What a post needs to be kept'));
   });
 });

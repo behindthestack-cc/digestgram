@@ -229,7 +229,7 @@ describe('a run with a walk topic of its own', () => {
 
   it('keeps both answers as selections, and points the run at the one made with the criteria', async () => {
     const { collectionId, selectionId, run: done } = await run(WALK);
-    const collection = await get<{ collection: { selections: { id: string; name: string | null; status: string; runId: string; costUsd: number; stages: { kept: number } }[]; snapshot: { walkTopic: Record<string, { recorded: unknown }> } } }>(`/api/collections/${collectionId}`);
+    const collection = await get<{ collection: { selections: { id: string; name: string | null; status: string; runId: string; costUsd: number; ofWalkTopic?: true; stages: { kept: number } }[]; snapshot: { walkTopic: Record<string, { recorded: unknown }> } } }>(`/api/collections/${collectionId}`);
     const [walk, criteria] = collection.collection.selections;
     expect(collection.collection.selections).toHaveLength(2);
     expect(criteria!.id).toBe(selectionId);
@@ -239,6 +239,7 @@ describe('a run with a walk topic of its own', () => {
     expect([walk!.runId, criteria!.runId]).toEqual([done.id, done.id]);
     // Harbour posts for the walk, tariff posts for the criteria.
     expect([walk!.stages.kept, criteria!.stages.kept]).toEqual([8, 5]);
+    expect(collection.collection.selections.map((s) => s.ofWalkTopic)).toEqual([true, undefined]);
 
     const snapshots = await Promise.all(
       [walk!, criteria!].map(async (s) => (await get<{ selection: { snapshot: SelectionSnapshot } }>(`/api/selections/${s.id}`)).selection.snapshot),

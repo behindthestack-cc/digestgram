@@ -1,8 +1,8 @@
-// Deleting a collection or a selection: what goes with it, and what keeps it from being deleted.
+// Deleting a project, a collection or a selection: what goes with it, and what keeps it from being deleted.
 
 import type { Id, RunSummary } from './types.js';
 
-export type DeletableKind = 'collection' | 'selection';
+export type DeletableKind = 'project' | 'collection' | 'selection';
 
 /**
  * Everything a deletion removes, and the runs that stay as a record. The dialog asks with exactly
@@ -12,13 +12,16 @@ export interface DeletionList {
   kind: DeletableKind;
   id: Id;
   name: string | null;
-  /** The selections that go: a collection's all, or the one that is deleted. */
+  /** How many collections go with a project. */
+  collections?: number;
+  /** The selections that go: a project's or a collection's all, or the one that is deleted. */
   selections: { id: Id; name: string | null; runId: Id | null; createdAt: string }[];
   digests: { id: Id; title: string }[];
   /** How many selections of the same collection stay when a selection goes; 0 for a collection. */
   otherSelections: number;
   /** How many posts go; 0 for a selection, whose posts stay in its collection. */
   posts: number;
+  /** The runs of it. They stay as a record, except those of a project, which go with it. */
   runs: { id: Id; kind: RunSummary['kind']; createdAt: string }[];
 }
 

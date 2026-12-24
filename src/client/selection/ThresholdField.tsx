@@ -46,14 +46,14 @@ export function ThresholdField({
         <div className="w-24 shrink-0">
           <Input
             id={id}
-            type="number"
-            min={0}
-            max={1}
-            step="any"
+            // Not type="number": the browser would write 0,30 where the texts say 0.30.
+            type="text"
+            inputMode="decimal"
             value={typed}
             onChange={(e) => {
-              setTyped(e.target.value);
-              if (usable(e.target.value)) onChange(Number(e.target.value));
+              const text = e.target.value.replace(',', '.');
+              setTyped(text);
+              if (usable(text)) onChange(Number(text));
             }}
             onBlur={() => setTyped(thresholdWords(value))}
             className={cx('tabular-nums', !usable(typed) && 'border-bad')}

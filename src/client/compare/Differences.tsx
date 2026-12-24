@@ -7,10 +7,11 @@ import { fieldWords } from '../snapshotFields';
 import { SIDES } from './words';
 import type { FieldComparison } from '../../shared/snapshotCompare';
 
-export function Differences({ fields, names }: { fields: FieldComparison[]; names: [string, string] }) {
+export function Differences({ fields, related }: { fields: FieldComparison[]; related: boolean }) {
   const of = (status: FieldComparison['status']) => fields.filter((f) => f.status === status);
   const different = of('different');
-  const unknowns = of('unknown');
+  // What neither side knows: between a selection and the one made from it, it is the same by origin.
+  const unknowns = of('unknown').filter((f) => !(related && SIDES.every((side) => f[side].origin === 'unknown')));
   const same = of('same');
   return (
     <Card>
@@ -26,21 +27,10 @@ export function Differences({ fields, names }: { fields: FieldComparison[]; name
       ) : null}
       <div className="divide-y divide-rule">
         {different.map((f) => (
-          <FieldRow key={f.key} field={f} names={names} />
+          <FieldRow key={f.key} field={f} />
         ))}
       </div>
-      {unknowns.length > 0 ? (
-        <div className="border-t border-rule">
-          <p className="px-5 pt-4 text-[12.5px] text-muted">
-            Unknown, so nobody can say whether these differ. Selections from older versions didn’t keep every value.
-          </p>
-          <div className="divide-y divide-rule">
-            {unknowns.map((f) => (
-              <FieldRow key={f.key} field={f} names={names} />
-            ))}
-          </div>
-        </div>
-      ) : null}
+      {unknowns.length > 0 ? <NotKnown fields={unknowns} /> : null}
       {same.length > 0 ? (
         <details className="border-t border-rule px-5 py-3">
           <summary className="cursor-pointer text-[13px] font-medium text-accent">The same in both ({same.length})</summary>
@@ -72,28 +62,59 @@ export function Differences({ fields, names }: { fields: FieldComparison[]; name
   );
 }
 
-function FieldRow({ field, names }: { field: FieldComparison; names: [string, string] }) {
+function FieldRow({ field }: { field: FieldComparison }) {
   const { label, help, format } = fieldWords(field.key);
   return (
     <div className="px-5 py-3">
       <p className="text-[13.5px] font-semibold text-ink">{label}</p>
       {help ? <p className="text-[12px] leading-snug text-muted">{help}</p> : null}
       <dl className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {SIDES.map((side, i) => (
+        {SIDES.map((side) => (
           <div key={side} className="min-w-0 rounded-md border border-rule px-3 py-2">
-            <dt className="text-[12px] leading-snug break-words text-muted">
-              {names[i]} ({side})
-            </dt>
+            <dt className="text-[12px] leading-snug text-muted">{side === 'first' ? 'First' : 'Second'}</dt>
             <dd className="mt-0.5 text-[13.5px] break-words text-ink">
-              {field[side].origin === 'unknown' ? (
-                <span className="text-muted italic">unknown for the {side}</span>
-              ) : (
-                <SnapshotValue value={field[side]} format={format} />
-              )}
+              <SnapshotValue value={field[side]} format={format} />
             </dd>
           </div>
         ))}
       </dl>
     </div>
+  );
+}
+
+/** What one side, or neither, has a value for, in a line each. */
+function NotKnown({ fields }: { fields: FieldComparison[] }) {
+  const lines = [
+    ...SIDES.map((side) => {
+      const other = side === 'first' ? 'second' : 'first';
+      return { side, other, of: fields.filter((f) => f[side].origin === 'unknown' && f[other].origin !== 'unknown') };
+    }),
+    { side: 'either', other: null, of: fields.filter((f) => SIDES.every((s) => f[s].origin === 'unknown')) },
+  ].filter((l) => l.of.length > 0);
+  return (
+    <details className="border-t border-rule px-5 py-3">
+      <summary className="cursor-pointer text-[13px] font-medium text-accent">What isn’t known ({fields.length})</summary>
+      <p className="mt-2 text-[12.5px] text-muted">Selections from older versions didn’t keep every value, so nobody can say whether these differ.</p>
+      {lines.map(({ side, other, of }) => (
+        <p key={side} className="mt-1.5 text-[13px] break-words text-ink">
+          Not known for {side === 'either' ? 'either' : `the ${side}`}:{' '}
+          {of.map((f, i) => {
+            const { label, format } = fieldWords(f.key);
+            return (
+              <React.Fragment key={f.key}>
+                {i > 0 ? ', ' : ''}
+                {label.toLowerCase()}
+                {other ? (
+                  <>
+                    {' '}
+                    ({other}: <SnapshotValue value={f[other as 'first' | 'second']} format={format} />)
+                  </>
+                ) : null}
+              </React.Fragment>
+            );
+          })}
+        </p>
+      ))}
+    </details>
   );
 }

@@ -17,7 +17,7 @@ export function RunLog({ events }: { events: RunEvent[] }) {
         ) : (
           events.map((ev) => (
             <div key={ev.id} className="flex gap-3 py-0.5">
-              <span className="shrink-0 text-muted">{new Date(ev.ts).toLocaleTimeString()}</span>
+              <span className="shrink-0 text-muted">{new Date(ev.ts).toLocaleTimeString('en-US')}</span>
               <span
                 className={cx(
                   'shrink-0 uppercase',

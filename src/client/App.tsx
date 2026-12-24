@@ -42,7 +42,7 @@ export type Route =
   | { name: 'digest'; id: string }
   | { name: 'collection'; id: string }
   | { name: 'selection'; id: string }
-  | { name: 'newSelection'; id: string; askAgain: boolean }
+  | { name: 'newSelection'; id: string; askAgain: boolean; step?: 'looser' | 'stricter' }
   | { name: 'compare'; a: string; b: string }
   | { name: 'library' };
 
@@ -65,7 +65,9 @@ function parseHash(hash: string): Route {
       return id ? { name: 'collection', id } : { name: 'projects' };
     case 'selection':
       if (!id) return { name: 'projects' };
-      return sub === 'new' ? { name: 'newSelection', id, askAgain: more === 'ask-again' } : { name: 'selection', id };
+      return sub === 'new'
+        ? { name: 'newSelection', id, askAgain: more === 'ask-again', step: more === 'looser' || more === 'stricter' ? more : undefined }
+        : { name: 'selection', id };
     case 'compare':
       return id && path[2] ? { name: 'compare', a: id, b: path[2] } : { name: 'projects' };
     case 'digest':
@@ -483,7 +485,7 @@ export function App() {
               {route.name === 'run' ? <RunPage id={route.id} /> : null}
               {route.name === 'collection' ? <CollectionPage id={route.id} /> : null}
               {route.name === 'selection' ? <SelectionPage id={route.id} /> : null}
-              {route.name === 'newSelection' ? <NewSelectionPage key={`${route.id} ${route.askAgain}`} id={route.id} askAgain={route.askAgain} /> : null}
+              {route.name === 'newSelection' ? <NewSelectionPage key={`${route.id} ${route.askAgain} ${route.step}`} id={route.id} askAgain={route.askAgain} step={route.step} /> : null}
               {route.name === 'compare' ? <ComparePage a={route.a} b={route.b} /> : null}
               {route.name === 'digest' ? <DigestPage id={route.id} /> : null}
               {route.name === 'library' ? <LibraryPage /> : null}

@@ -32,7 +32,7 @@ describe('Brief editor', () => {
     expect(html).toMatch(/<textarea[^>]*>Monetary policy news\.<\/textarea>/);
     expect(html).toMatch(/<textarea[^>]*>Mostly official bank channels\.<\/textarea>/);
     for (const v of ['Rate decisions', 'Inflation', 'Decisions', 'Markets', 'Outlook', 'Drop posts that sell courses']) {
-      expect(html).toContain(`value="${v}"`);
+      expect(html).toContain(`>${v}</textarea>`);
     }
     for (const k of ['rates', 'inflation']) expect(html).toContain(`>${k}<`);
     for (const label of ['Topic statement', 'Source note', 'Coverage', 'Sections', 'Filter rules', 'Keywords']) {
@@ -51,8 +51,8 @@ describe('Brief editor', () => {
 
   it('shows an old brief\'s exclusions as filter rules', () => {
     const html = render(OLD_BRIEF);
-    expect(html).toContain('value="crypto"');
-    expect(html).toContain('value="memes"');
+    expect(html).toContain('>crypto</textarea>');
+    expect(html).toContain('>memes</textarea>');
     expect(html).not.toMatch(/exclusion/i);
   });
 

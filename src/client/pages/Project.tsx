@@ -1,16 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Trash2, ArrowLeft, Pencil } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { api } from '../api';
 import type { Project, ProjectBrief } from '../../shared/types';
 import { navigate, useApp } from '../App';
-import { deleteProject } from '../deletion/deleteProject';
+import { DeleteButton } from '../deletion/DeleteButton';
 import { RunNow } from '../RunNow';
 import { ProjectWalkTopic } from '../walkTopic/ProjectWalkTopic';
 import { WalkTopicCostNote } from '../walkTopic/WalkTopicCostNote';
 import { useWalkTopicCost } from '../walkTopic/useWalkTopicCost';
 import type { WalkTopic } from '../../shared/walkTopic';
 import { BriefEditor } from '../BriefEditor';
-import { BriefView } from '../BriefView';
 import {
   Button,
   Callout,
@@ -28,7 +27,7 @@ import { DigestLanguageField } from '../SettingsStepFields';
 import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy';
 import type { ReasoningEffort, RunSummary } from '../../shared/types';
 import type { ProjectCollections } from '../../shared/collections';
-import { ProjectCollectionsView } from '../collections/ProjectCollections';
+import { ProjectBody } from '../project/ProjectBody';
 
 export function ProjectPage({ id }: { id: string }) {
   const { status } = useApp();
@@ -36,8 +35,6 @@ export function ProjectPage({ id }: { id: string }) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [collections, setCollections] = useState<ProjectCollections | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** Why the project that was to be deleted is still there. */
-  const [kept, setKept] = useState<React.ReactNode>(null);
   const [starting, setStarting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingBrief, setSavingBrief] = useState(false);
@@ -116,11 +113,6 @@ export function ProjectPage({ id }: { id: string }) {
     }
   };
 
-  const remove = async () => {
-    if (!project) return;
-    await deleteProject(project, () => navigate('projects'), setKept);
-  };
-
   if (error && !project) return <Callout tone="bad">{error}</Callout>;
   if (!project) return <Spinner />;
 
@@ -141,9 +133,7 @@ export function ProjectPage({ id }: { id: string }) {
           <h1 className="text-[22px] font-semibold tracking-tight text-ink">{project.name}</h1>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button variant="ghost" onClick={remove} icon={<Trash2 className="h-4 w-4" />}>
-            Delete
-          </Button>
+          <DeleteButton kind="project" id={project.id} label="Delete" onDeleted={() => navigate('projects')} />
           <RunNow
             key={project.settings.lookbackHours}
             lookbackHours={project.settings.lookbackHours}
@@ -155,7 +145,6 @@ export function ProjectPage({ id }: { id: string }) {
         </div>
       </header>
 
-      {kept}
       {error ? <Callout tone="bad">{error}</Callout> : null}
       {status && !status.ready ? (
         <Callout tone="warn" title="Setup is incomplete">
@@ -167,34 +156,28 @@ export function ProjectPage({ id }: { id: string }) {
       ) : null}
       {walkCost.cost ? <WalkTopicCostNote cost={walkCost.cost} /> : null}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader
-            title="Brief"
-            subtitle="What the classifier and the writer are held to."
-            action={
-              editingBrief ? null : (
-                <Button size="sm" variant="ghost" onClick={() => setEditingBrief(true)} icon={<Pencil className="h-3.5 w-3.5" />}>
-                  Edit brief
-                </Button>
-              )
-            }
+      <ProjectBody
+        brief={project.brief}
+        data={collections}
+        runs={runs}
+        editing={editingBrief}
+        briefEditor={
+          <BriefEditor brief={project.brief} language={project.settings.language} saving={savingBrief} onSave={(b) => void saveBrief(b)} onCancel={() => setEditingBrief(false)} />
+        }
+        onEdit={() => setEditingBrief(true)}
+        onRefresh={() => void load()}
+        walkTopic={
+          <ProjectWalkTopic
+            key={JSON.stringify(project.walkTopic ?? null)}
+            saved={project.walkTopic}
+            same={Boolean(project.walkTopic) && walkCost.loaded && !walkCost.cost}
+            jevOff={status?.config.jev.enabled === false}
+            saving={saving}
+            onSave={(topic) => void saveWalkTopic(topic)}
           />
-          {editingBrief ? (
-            <div className="p-5">
-              <BriefEditor brief={project.brief} language={project.settings.language} saving={savingBrief} onSave={(b) => void saveBrief(b)} onCancel={() => setEditingBrief(false)} />
-            </div>
-          ) : (
-            <div className="space-y-4 p-5">
-              <BriefView brief={project.brief} />
-              <ProjectWalkTopic
-                key={JSON.stringify(project.walkTopic ?? null)}
-                saved={project.walkTopic}
-                same={Boolean(project.walkTopic) && walkCost.loaded && !walkCost.cost}
-                jevOff={status?.config.jev.enabled === false}
-                saving={saving}
-                onSave={(topic) => void saveWalkTopic(topic)}
-              />
+        }
+        hasWalkTopic={Boolean(project.walkTopic)}
+        seeds={
               <div>
                 <SectionTitle>Seed channels ({project.seeds.length})</SectionTitle>
                 <div className="flex flex-wrap gap-1.5">
@@ -212,10 +195,8 @@ export function ProjectPage({ id }: { id: string }) {
                   ))}
                 </div>
               </div>
-            </div>
-          )}
-        </Card>
-
+        }
+        settings={
         <Card>
           <CardHeader title="Walk settings" subtitle={saving ? 'Saving…' : 'Applies to the next run.'} />
           <div className="space-y-4 p-5">
@@ -292,9 +273,8 @@ export function ProjectPage({ id }: { id: string }) {
             </Field>
           </div>
         </Card>
-      </div>
-
-      {collections ? <ProjectCollectionsView runs={runs} data={collections} onRefresh={() => void load()} /> : <Spinner />}
+        }
+      />
     </div>
   );
 }

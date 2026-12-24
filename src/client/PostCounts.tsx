@@ -1,10 +1,26 @@
 import { MessageCircle } from 'lucide-react';
-import type { CommentCount, Reaction, Reactions } from '../shared/postCounts';
+import type { CommentCount, PostCounts as Counts, Reaction, Reactions } from '../shared/postCounts';
 import { formatNumber } from './ui';
+import { countWords } from '../shared/words';
 
 /** Said once where posts are listed, next to their numbers. */
 export const COUNTS_NOTE =
   "Comments and reactions are the numbers when the post was read, not today's. Comments off: the channel has no comments at all. Unknown: the post was read before they were stored, or Telegram gave no number.";
+
+/** Said instead for posts of which none has these numbers. */
+const COUNTS_MISSING = 'This collection was read before comments and reactions were stored.';
+
+/**
+ * Whether nobody stored the numbers of any of these posts. One walk reads a whole collection, and
+ * since they are stored a post has its reactions, if only that there are none; so this is never
+ * true of a newer collection, not even where Telegram gave no number of comments.
+ */
+export const countsMissing = (posts: Counts[]): boolean => posts.length > 0 && posts.every((p) => p.comments === 'unknown' && p.reactions === 'unknown');
+
+/** The one line above a list of posts about their comments and reactions. */
+export function CountsNote({ posts }: { posts: Counts[] }) {
+  return <p className="px-5 py-2 text-[12px] leading-snug text-muted">{countsMissing(posts) ? COUNTS_MISSING : COUNTS_NOTE}</p>;
+}
 
 /** How many different reactions are written out before the rest are summed. */
 const MOST_REACTIONS = 8;
@@ -26,7 +42,7 @@ export function PostCounts({ comments, reactions }: { comments: CommentCount; re
 function commentsText(comments: CommentCount): string {
   if (comments === 'none') return 'comments off';
   if (comments === 'unknown') return 'comments unknown';
-  return `${formatNumber(comments)} ${comments === 1 ? 'comment' : 'comments'}`;
+  return countWords(comments, 'comment');
 }
 
 function ReactionList({ reactions }: { reactions: Reactions }) {

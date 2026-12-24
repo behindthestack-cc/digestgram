@@ -85,7 +85,8 @@ describe('a selection whose source was deleted', () => {
     await remove('selections', walk.selectionId!);
 
     const after = await selection(made.selectionId);
-    expect(after).toEqual({ ...before, madeFromDeleted: true });
+    // Only what it was made from is gone, and with it the list of what it asked otherwise.
+    expect(after).toEqual({ ...before, madeFromDeleted: true, changed: [] });
   });
 });
 

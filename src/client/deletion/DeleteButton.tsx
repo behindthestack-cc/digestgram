@@ -1,4 +1,4 @@
-// The button that deletes a collection or a selection, and the dialog that asks first.
+// The button that deletes a project, a collection or a selection, and the dialog that asks first.
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
@@ -13,6 +13,8 @@ interface Props {
   id: Id;
   /** Called once it is gone. */
   onDeleted: () => void;
+  /** What the button says, where "Delete <kind>" is more than the place needs. */
+  label?: string;
 }
 
 export function DeleteButton(props: Props) {
@@ -20,7 +22,7 @@ export function DeleteButton(props: Props) {
   return (
     <>
       <Button variant="ghost" size="sm" onClick={() => setOpen(true)} icon={<Trash2 className="h-4 w-4" />}>
-        Delete {props.kind}
+        {props.label ?? `Delete ${props.kind}`}
       </Button>
       {open ? <DeleteDialog {...props} onClose={() => setOpen(false)} /> : null}
     </>

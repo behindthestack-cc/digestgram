@@ -1,41 +1,22 @@
 // The page of a run that made a selection. It walked nowhere, so it has none of a walk's numbers.
 
-import React, { useEffect, useState } from 'react';
-import { api } from '../api';
-import { Callout, Stat, formatNumber, formatUsd } from '../ui';
+import React from 'react';
+import { Stat, formatNumber, formatUsd } from '../ui';
 import { JobPage, type JobProps } from './JobPage';
-import { AskAgain } from '../selection/AskAgain';
+import { AfterRun, useMadeSelection } from './AfterRun';
 import { countWords, expectedCost, usdWords } from '../selection/words';
 import { valueOf } from '../../shared/snapshotValue';
 import type { RunSummary } from '../../shared/types';
+import type { SelectionDetail } from '../../shared/collections';
 
 export function SelectionRunPage(props: JobProps) {
-  const { selectionId, status } = props.run;
-  const [madeFrom, setMadeFrom] = useState<string | null>(null);
-  const [withoutAnswer, setWithoutAnswer] = useState(0);
-  useEffect(() => {
-    // While it runs, a post without an answer may just be waiting for its turn.
-    if (!selectionId || status === 'running') return;
-    let left = false;
-    api.selection(selectionId).then(
-      (r) => {
-        if (left) return;
-        if (!r.selection.madeFromDeleted) setMadeFrom(valueOf(r.selection.snapshot?.startedFrom) ?? null);
-        setWithoutAnswer(r.selection.stages.withoutAnswer);
-      },
-      () => {
-        /* without it only the links to Compare and to asking again are missing */
-      },
-    );
-    return () => {
-      left = true;
-    };
-  }, [selectionId, status]);
-  return <SelectionRun {...props} madeFrom={madeFrom} withoutAnswer={withoutAnswer} />;
+  const selection = useMadeSelection(props.run.selectionId, props.run.status === 'running');
+  const madeFrom = selection && !selection.madeFromDeleted ? (valueOf(selection.snapshot?.startedFrom) ?? null) : null;
+  return <SelectionRun {...props} madeFrom={madeFrom} selection={selection} />;
 }
 
-/** `madeFrom`: the selection that the new one was started from. `withoutAnswer`: how many posts Jev gave no answer for, once it has ended. */
-export function SelectionRun({ madeFrom, withoutAnswer = 0, ...props }: JobProps & { madeFrom: string | null; withoutAnswer?: number }) {
+/** `madeFrom`: the selection that the new one was started from. `selection`: what was made, once it has ended. */
+export function SelectionRun({ madeFrom, selection, ...props }: JobProps & { madeFrom: string | null; selection?: SelectionDetail | null }) {
   const { run } = props;
   const f = run.stats.funnel;
   const done = run.status === 'done';
@@ -48,14 +29,7 @@ export function SelectionRun({ madeFrom, withoutAnswer = 0, ...props }: JobProps
         estimate ? ', and asks Jev about the posts that have none for this question' : ''
       }.`}
       resultIsSelection
-      notice={
-        run.selectionId && withoutAnswer > 0 ? (
-          <Callout tone="warn">
-            {countWords(withoutAnswer, 'post is', 'posts are')} without an answer from Jev. They are not drops.{' '}
-            <AskAgain selectionId={run.selectionId} /> to get answers for them.
-          </Callout>
-        ) : null
-      }
+      notice={selection ? <AfterRun selection={selection} /> : null}
       stats={
         <>
           {done ? (

@@ -27,7 +27,7 @@ export function previewSelection(
   const { posts } = plan;
   const titles = new Map(db.listChannels(source.collectionId).map((c) => [c.tgId, c.title]));
   const channels = new Map<string, { kept: number; before: number }>();
-  const counts = { total: posts.length, kept: 0, withoutAnswer: 0 };
+  const counts = { total: posts.length, kept: 0, withoutAnswer: 0, droppedByPrefilter: 0 };
   // With other rules the posts still to be asked are named apart: they are neither kept nor without an answer.
   const toAsk = new Set(plan.rules ? plan.toAsk.map((p) => p.postId) : []);
   let before = 0;
@@ -48,6 +48,7 @@ export function previewSelection(
       if (!post.kept) removed++;
     }
     if (post.withoutAnswer && !toAsk.has(post.postId)) counts.withoutAnswer++;
+    if (post.prefilter === 'drop') counts.droppedByPrefilter++;
   }
   const perChannel = [...channels]
     .map(([tgId, n]) => ({ tgId, title: titles.get(tgId) ?? tgId, ...n }))

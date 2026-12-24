@@ -236,7 +236,9 @@ describe('the name and the snapshot of a new selection', () => {
 
   it('is made from what was changed, or is the one given', async () => {
     const made = await make({ relevanceThreshold: 0.4 });
-    expect(nameOf(made.selectionId)).toBe('Relevance from 0.40 (was 0.55)');
+    expect(nameOf(made.selectionId)).toBe('Relevance from 0.40');
+    const detail = (await call<{ selection: SelectionDetail }>('GET', `/api/selections/${made.selectionId}`)).body.selection;
+    expect(detail.changed?.map((f) => f.key)).toEqual(['thresholds.relevanceThreshold']);
     expect(db.selectionSnapshot(made.selectionId)!.thresholds).toEqual({
       relevanceThreshold: { origin: 'recorded', recorded: 0.4 },
       minSignal: { origin: 'recorded', recorded: 0.35 },
@@ -374,7 +376,7 @@ describe('a selection with posts that Jev never answered about', () => {
     const made = await make(all, selectionId);
 
     const { selection } = (await call<{ selection: SelectionDetail }>('GET', `/api/selections/${made.selectionId}`)).body;
-    expect(forecast.posts).toEqual({ total: rows.length, kept: selection.stages.kept, withoutAnswer: selection.stages.withoutAnswer });
+    expect(forecast.posts).toEqual({ total: rows.length, kept: selection.stages.kept, withoutAnswer: selection.stages.withoutAnswer, droppedByPrefilter: selection.stages.droppedByPrefilter });
     expect(selection.stages.withoutAnswer).toBeGreaterThanOrEqual(13);
     expect(selection.status).toBe('incomplete');
   });

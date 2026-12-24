@@ -45,7 +45,7 @@ describe('what Run now adds', () => {
     const out = html(<WalkTopicCostNote cost={{ ...base, basis: 'last_run', runAt: '2026-12-01T10:00:00.000Z' }} />);
     expect(out).toContain('asks Jev twice');
     expect(out).toContain('1,234 posts');
-    expect(out).toContain('0.04 USD');
+    expect(out).toContain('$0.04');
     expect(out).toContain('last run');
     expect(out).toContain('reads other posts');
   });
@@ -140,7 +140,7 @@ describe('the funnel of a run with a walk topic of its own', () => {
     expect(out).toContain('digest is written from the second');
     expect(out).toContain('channels');
     expect(out).toContain('not a part of');
-    expect(out).toContain('under 0.01 USD');
+    expect(out).toContain('under $0.01');
   });
 
   it('links to no selection that was deleted, and offers nothing about it', () => {

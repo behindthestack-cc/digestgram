@@ -334,7 +334,7 @@ describe('a collection for which Jev was switched off', () => {
       const p = await preview(rules({ minViews: 200 }), off);
       expect(p.ask).toBeNull();
       expect(p.differences).toEqual(['Fewest views 200 (was 0)']);
-      expect(p.madeName).toBe('Fewest views 200 (was 0)');
+      expect(p.madeName).toBe('Prefilter: 200 views');
       const tighter = await make(rules({ minViews: 200 }), off);
       expect(tighter.asked).toEqual([]);
       expect(db.listPosts(tighter.id).filter((x) => x.jev?.keep)).toHaveLength(p.posts.kept);
