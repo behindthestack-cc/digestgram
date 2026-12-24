@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
+import { brokenPatterns } from '../../shared/adPatterns';
 import { navigate } from '../App';
 import { selectionName } from '../names';
 import { NewSelectionForm } from '../selection/NewSelectionForm';
@@ -64,6 +65,8 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
 
   const change = (next: SelectionSettings, what: Movable) => {
     setSettings(next);
+    // A broken pattern is named under its field; the preview keeps what it showed.
+    if (brokenPatterns(next.prefilter.adPatterns).length > 0) return;
     setStale(true);
     latest.ask({ ...next, moved: what, askAgain });
   };
@@ -106,6 +109,7 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
       </header>
       {error ? <Callout tone="bad">{error}</Callout> : null}
       <NewSelectionForm
+        patternError={error?.startsWith('Advertising pattern') ? error : null}
         preview={preview}
         settings={settings}
         moved={moved}

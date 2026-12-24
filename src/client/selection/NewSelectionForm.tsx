@@ -1,7 +1,10 @@
 // The form for a new selection: the values to change, beside what they would keep.
 
 import React from 'react';
-import { Button, Callout, Card, CardHeader, Field, Input, cx, formatNumber } from '../ui';
+import { Button, Callout, Card, CardHeader, Field, Input, formatNumber } from '../ui';
+import { RuleEffectsCard } from './RuleEffects';
+import { RuleFields } from './RuleFields';
+import { Switch } from './Switch';
 import { usdWords } from './words';
 import { CriteriaFields } from './CriteriaFields';
 import { EstimateCard } from './EstimateCard';
@@ -24,6 +27,7 @@ export function NewSelectionForm({
   fromName,
   busy,
   stale = false,
+  patternError = null,
   onChange,
   onName,
   onMake,
@@ -39,6 +43,8 @@ export function NewSelectionForm({
   busy: boolean;
   /** The preview is older than the settings. */
   stale?: boolean;
+  /** Why the server can't use an advert pattern. */
+  patternError?: string | null;
   onChange: (settings: SelectionSettings, moved: Movable) => void;
   onName: (name: string) => void;
   onMake: () => void;
@@ -107,7 +113,7 @@ export function NewSelectionForm({
             </p>
             <div className="space-y-3 border-t border-rule pt-4">
               {SWITCHABLE_KINDS.map((kind) => (
-                <KindSwitch
+                <Switch
                   key={kind}
                   {...SWITCH_WORDS[kind]}
                   note={note('dropKinds')}
@@ -130,8 +136,17 @@ export function NewSelectionForm({
         </Card>
       )}
 
+      <RuleFields
+        rules={settings.prefilter}
+        origins={preview.ruleOrigins}
+        notes={preview.ruleNotes}
+        error={patternError}
+        onChange={(prefilter) => onChange({ ...settings, prefilter }, moved)}
+      />
+      {preview.rules ? <RuleEffectsCard effects={preview.rules} stale={stale} /> : null}
+
       {preview.ask ? <EstimateCard ask={preview.ask} stale={stale} /> : null}
-      {toAsk > 0 ? null : <PreviewCounts preview={preview} fromName={fromName} stale={stale} onAskAgain={onAskAgain} />}
+      {toAsk > 0 && !preview.rules ? null : <PreviewCounts preview={preview} fromName={fromName} stale={stale} onAskAgain={onAskAgain} />}
 
       <Card>
         <div className="space-y-3 p-5">
@@ -155,32 +170,5 @@ export function NewSelectionForm({
       {(preview.jevOff && !preview.ask) || toAsk > 0 ? null : <NearTheLine preview={preview} moved={moved} />}
       {toAsk > 0 ? null : <PreviewLine preview={preview} />}
     </div>
-  );
-}
-
-function KindSwitch({
-  label,
-  help,
-  note,
-  on,
-  onChange,
-}: {
-  label: string;
-  help: string;
-  note: string | null;
-  on: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="flex w-full cursor-pointer items-start gap-3 text-left">
-      <span aria-hidden className={cx('mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full p-0.5', on ? 'justify-end bg-accent' : 'bg-[#cfcabd]')}>
-        <span className="h-4 w-4 rounded-full bg-white" />
-      </span>
-      <span className="min-w-0">
-        <span className="text-[13.5px] font-medium text-ink">{label}</span>
-        {note ? <span className="ml-2 text-[12px] text-warn">{note}</span> : null}
-        <span className="block text-[12.5px] leading-snug text-muted">{help}</span>
-      </span>
-    </button>
   );
 }

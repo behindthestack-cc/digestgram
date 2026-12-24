@@ -4,9 +4,12 @@
 
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
+import { textsOfCollection } from './kept.js';
 import { applyThresholds, type JevInput, type JevSettings } from '../pipeline/jev.js';
 import type { FilterBrief } from '../pipeline/brief.js';
-import { sameQuestion, type SelectionSettings } from '../../shared/selectionSettings.js';
+import { sameQuestion, sameSetting, type SelectionSettings } from '../../shared/selectionSettings.js';
+import { appliedRules, prefilterStored } from './prefiltering.js';
+import type { PrefilterRules } from '../pipeline/prefilter.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';
@@ -21,6 +24,10 @@ export interface PostToAsk extends JevInput {
 export interface Plan {
   /** Every post with the verdict it gets as far as it is known; a post still to be asked has none. */
   posts: JudgedPost[];
+  /** The posts as the source has them, in the same order. */
+  before: db.SelectionPostRow[];
+  /** The rules the prefilter was run with again; null when the source's verdicts stand. */
+  rules: PrefilterRules | null;
   /** Whether Jev's answers are those to the new question: false for a change of thresholds only. */
   asks: boolean;
   toAsk: PostToAsk[];
@@ -58,36 +65,54 @@ export function planSelection(source: Source, settings: SelectionSettings, askAg
   const rows = db.selectionPostRows(source.selectionId);
   const jev = requestSettings(source, settings);
   const brief = settings.criteria;
-  const asks = !sameQuestion(source.start.settings, settings) || (askAgain && rows.some(unanswered));
+  const questionChanged = !sameQuestion(source.start.settings, settings);
+  const rulesChanged = !sameSetting('prefilter', source.start.settings, settings);
+  const asks = questionChanged || rulesChanged || (askAgain && rows.some(unanswered));
   if (!asks) {
-    return { posts: judge(source, rows, settings), asks, toAsk: [], reused: 0, refusedBefore: 0, brief, jev, why: null };
+    return { posts: judge(source, rows, settings), before: rows, rules: null, asks, toAsk: [], reused: 0, refusedBefore: 0, brief, jev, why: null };
   }
+  const rules = rulesChanged ? appliedRules(source.snapshot, settings.prefilter).rules : null;
+  const verdicts = rules && prefilterStored(source.collectionId, rules);
+  /** With Jev off, then and now, every post that passes is kept unasked. */
+  const off = source.jevOff && !jev.enabled;
+  /** The source asked the same, so a post it got no answer for isn't asked again unless the user says so. */
+  const askedSame = !questionChanged && !askAgain && recordedContext(source.snapshot) !== null;
 
   const context = askedNow({ brief, model: jev.model, askKind: jev.askKind, maxCharsPerPost: jev.maxCharsPerPost });
-  const texts = db.postTexts(source.collectionId);
+  const texts = textsOfCollection(source.collectionId);
   const answers = storedAnswers(source, context, texts);
   const toAsk: PostToAsk[] = [];
   let reused = 0;
   let refusedBefore = 0;
   const posts = rows.map((row): JudgedPost => {
+    const now = verdicts?.get(row.postId);
+    const prefilter = now ? (now.keep ? 'keep' : 'drop') : row.prefilter;
+    const prefilterReason = now ? now.reason : row.prefilterReason;
     let verdict: JevVerdict | null = null;
-    if (row.prefilter === 'keep') {
+    if (prefilter === 'keep') {
       const answer = answers.get(row.postId);
-      if (answer) {
+      if (off) {
+        verdict = { relevance: 1, signal: 1, kind: null, keep: true, reason: null };
+      } else if (answer) {
         reused++;
         verdict = { ...answer, ...applyThresholds(answer, settings) };
+      } else if (askedSame && row.prefilter === 'keep' && row.jev && isWithoutAnswer(row.jev.reason)) {
+        verdict = row.jev;
       } else {
         const post = texts.get(row.postId)!;
         toAsk.push({ key: String(row.postId), postId: row.postId, channel: post.channel, text: post.text });
         if (row.jev?.reason === 'jev_refusal') refusedBefore++;
       }
     }
-    const kept = row.prefilter !== 'drop' && verdict?.keep === true;
-    return { ...row, verdict, kept, withoutAnswer: row.prefilter !== 'drop' && !verdict };
+    const kept = prefilter !== 'drop' && verdict?.keep === true;
+    const withoutAnswer = prefilter !== 'drop' && (!verdict || isWithoutAnswer(verdict.reason));
+    return { ...row, prefilter, prefilterReason, verdict, kept, withoutAnswer };
   });
   const unrecorded = recordedContext(source.snapshot) === null && !source.jevOff && toAsk.length > 0;
   return {
     posts,
+    before: rows,
+    rules,
     asks,
     toAsk,
     reused,

@@ -1,4 +1,5 @@
 import { getConfig, type AppConfig } from '../config.js';
+import { compileAdPattern } from '../../shared/adPatterns.js';
 import type { NewPost } from '../db.js';
 
 export interface PrefilterVerdict {
@@ -19,24 +20,6 @@ export function normalizeText(text: string): string {
 
 function hasUrl(text: string): boolean {
   return /https?:\/\/\S+/i.test(text);
-}
-
-/**
- * JavaScript's \b only knows ASCII word characters, so \b(розыгрыш) never matches.
- * Replace it with a Unicode-aware boundary assertion.
- */
-const UNICODE_BOUNDARY =
-  '(?:(?<![\\p{L}\\p{N}_])(?=[\\p{L}\\p{N}_])|(?<=[\\p{L}\\p{N}_])(?![\\p{L}\\p{N}_]))';
-
-function compileAdPattern(pattern: string): RegExp {
-  // Patterns may carry an inline (?i) flag, which JavaScript does not support.
-  const source = pattern.replace(/^\(\?i\)/, '').replace(/\\b/g, UNICODE_BOUNDARY);
-  try {
-    return new RegExp(source, 'iu');
-  } catch {
-    // Fall back to the pattern as written if it is not valid under the unicode flag.
-    return new RegExp(pattern.replace(/^\(\?i\)/, ''), 'i');
-  }
 }
 
 const LANGUAGE_SCRIPTS: Record<string, 'cyrillic' | 'latin'> = {
@@ -120,22 +103,84 @@ export function simhash(text: string, shingleRules = PREFILTER_CODE_RULES.shingl
   const size = shingleRules.find((rule) => words.length >= rule.minWords)?.size ?? 1;
   const shingles: string[] = [];
   for (let i = 0; i + size <= words.length; i++) shingles.push(words.slice(i, i + size).join(' '));
-  const acc = new Float64Array(64);
+  const acc = new Int32Array(64);
   for (const shingle of shingles) {
     const h1 = fnv1a32(shingle, 0x811c9dc5);
     const h2 = fnv1a32(shingle, 0x9e3779b9);
+    // Adds 1 for a set bit and -1 for an unset one, without a branch: most of a first preview is spent here.
     for (let bit = 0; bit < 32; bit++) {
-      acc[bit] += (h1 >>> bit) & 1 ? 1 : -1;
-      acc[bit + 32] += (h2 >>> bit) & 1 ? 1 : -1;
+      acc[bit]! += (((h1 >>> bit) & 1) << 1) - 1;
+      acc[bit + 32]! += (((h2 >>> bit) & 1) << 1) - 1;
     }
   }
   let lo = 0;
   let hi = 0;
   for (let bit = 0; bit < 32; bit++) {
-    if (acc[bit] > 0) lo |= 1 << bit;
-    if (acc[bit + 32] > 0) hi |= 1 << bit;
+    if (acc[bit]! > 0) lo |= 1 << bit;
+    if (acc[bit + 32]! > 0) hi |= 1 << bit;
   }
   return [lo >>> 0, hi >>> 0];
+}
+
+/** What the prefilter works out about a post's text and nothing but it, kept by whoever replays it. */
+export interface PostFacts {
+  letters?: { count: number; linked: boolean };
+  normalized?: string;
+  hash?: [number, number];
+}
+
+export interface PrefilterCache {
+  factsOf(post: NewPost): PostFacts;
+  /** Whether the pattern matches the post's text, for a pattern that was tested beforehand. */
+  matches?(pattern: string, post: NewPost): boolean | undefined;
+}
+
+const FRESH: PrefilterCache = { factsOf: () => ({}) };
+
+/** The hashes of the posts that were kept, side by side, so that comparing with all of them is cheap. */
+class Seen {
+  private exact = new Set<string>();
+  private lo = new Int32Array(1024);
+  private hi = new Int32Array(1024);
+  private size = 0;
+
+  has(normalized: string): boolean {
+    return this.exact.has(normalized);
+  }
+
+  near(hash: [number, number], maxDistance: number): boolean {
+    const [a, b] = hash;
+    const { lo, hi, size } = this;
+    // The counting of bits is written out here: this is where a preview of thousands of posts spends its time.
+    for (let i = 0; i < size; i++) {
+      let v = a ^ lo[i]!;
+      v -= (v >>> 1) & 0x55555555;
+      v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
+      const low = Math.imul((v + (v >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24;
+      if (low > maxDistance) continue;
+      let w = b ^ hi[i]!;
+      w -= (w >>> 1) & 0x55555555;
+      w = (w & 0x33333333) + ((w >>> 2) & 0x33333333);
+      if (low + (Math.imul((w + (w >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24) <= maxDistance) return true;
+    }
+    return false;
+  }
+
+  add(normalized: string, [lo, hi]: [number, number]): void {
+    if (this.size === this.lo.length) {
+      const grow = (old: Int32Array) => {
+        const next = new Int32Array(old.length * 2);
+        next.set(old);
+        return next;
+      };
+      this.lo = grow(this.lo);
+      this.hi = grow(this.hi);
+    }
+    this.lo[this.size] = lo;
+    this.hi[this.size] = hi;
+    this.size++;
+    this.exact.add(normalized);
+  }
 }
 
 function popcount32(x: number): number {
@@ -155,17 +200,20 @@ export function hamming(a: [number, number], b: [number, number]): number {
  * and near-duplicates across the whole bubble.
  */
 export class Prefilter {
-  private adRegexes: RegExp[];
-  private seen = new Map<string, [number, number]>();
+  private adRegexes: { pattern: string; re: RegExp }[];
+  private seen = new Seen();
   private maxDistance: number;
 
-  constructor(private rules: PrefilterRules = prefilterRules(getConfig())) {
+  constructor(
+    private rules: PrefilterRules = prefilterRules(getConfig()),
+    private cache: PrefilterCache = FRESH,
+  ) {
     const cfg = rules;
     this.adRegexes = [];
     if (cfg.dropAdPatterns) {
       for (const pattern of cfg.adPatterns) {
         try {
-          this.adRegexes.push(compileAdPattern(pattern));
+          this.adRegexes.push({ pattern, re: compileAdPattern(pattern) });
         } catch (err) {
           console.warn(`[prefilter] ignoring invalid ad pattern "${pattern}":`, (err as Error).message);
         }
@@ -176,7 +224,7 @@ export class Prefilter {
 
   /** Forget everything learned about duplicates (one instance per run). */
   reset(): void {
-    this.seen.clear();
+    this.seen = new Seen();
   }
 
   /** Per-post checks that need no cross-post state. */
@@ -185,16 +233,15 @@ export class Prefilter {
     const text = post.text ?? '';
     if (text.trim() === '') return { keep: false, reason: 'no_text' };
 
-    const letters = text
-      .replace(URL_RE, ' ')
-      .replace(/[^\p{L}\p{N}]/gu, '');
-    const linked = hasUrl(text);
+    const facts = this.cache.factsOf(post);
+    facts.letters ??= { count: text.replace(URL_RE, ' ').replace(/[^\p{L}\p{N}]/gu, '').length, linked: hasUrl(text) };
+    const { count, linked } = facts.letters;
 
-    if (letters.length === 0) {
+    if (count === 0) {
       return { keep: false, reason: linked ? 'link_only' : 'emoji_or_punctuation_only' };
     }
-    if (cfg.dropLinkOnly && linked && letters.length < cfg.linkOnlyMinLetters) return { keep: false, reason: 'link_only' };
-    if (letters.length < cfg.minTextLength) return { keep: false, reason: 'too_short' };
+    if (cfg.dropLinkOnly && linked && count < cfg.linkOnlyMinLetters) return { keep: false, reason: 'link_only' };
+    if (count < cfg.minTextLength) return { keep: false, reason: 'too_short' };
 
     if (cfg.languages.length > 0) {
       const script = detectScript(text, cfg);
@@ -206,23 +253,21 @@ export class Prefilter {
     if (cfg.minViews > 0 && post.views > 0 && post.views < cfg.minViews) {
       return { keep: false, reason: 'low_views' };
     }
-    for (const re of this.adRegexes) {
-      if (re.test(text)) return { keep: false, reason: 'ad_pattern' };
+    for (const { pattern, re } of this.adRegexes) {
+      if (this.cache.matches?.(pattern, post) ?? re.test(text)) return { keep: false, reason: 'ad_pattern' };
     }
     return { keep: true, reason: null };
   }
 
   /** Stateful duplicate detection; call only for posts that passed staticCheck. */
   private duplicateCheck(post: NewPost): PrefilterVerdict {
-    const normalized = normalizeText(post.text);
+    const facts = this.cache.factsOf(post);
+    const normalized = (facts.normalized ??= normalizeText(post.text));
     if (!normalized) return { keep: false, reason: 'no_text' };
-    const exact = normalized;
-    if (this.seen.has(exact)) return { keep: false, reason: 'duplicate' };
-    const hash = simhash(normalized, this.rules.shingles);
-    for (const [lo, hi] of this.seen.values()) {
-      if (hamming(hash, [lo, hi]) <= this.maxDistance) return { keep: false, reason: 'near_duplicate' };
-    }
-    this.seen.set(exact, hash);
+    if (this.seen.has(normalized)) return { keep: false, reason: 'duplicate' };
+    const hash = (facts.hash ??= simhash(normalized, this.rules.shingles));
+    if (this.seen.near(hash, this.maxDistance)) return { keep: false, reason: 'near_duplicate' };
+    this.seen.add(normalized, hash);
     return { keep: true, reason: null };
   }
 
@@ -230,7 +275,7 @@ export class Prefilter {
    * Filter a batch of posts from one channel. Originals are preferred over forwards and
    * popular posts over obscure ones, so the survivor of a duplicate pair is the better source.
    */
-  apply(posts: NewPost[]): { verdict: PrefilterVerdict; post: NewPost }[] {
+  apply<T extends NewPost>(posts: T[]): { verdict: PrefilterVerdict; post: T }[] {
     const ordered = [...posts].sort((a, b) => {
       if (a.isForward !== b.isForward) return a.isForward ? 1 : -1;
       if (b.views !== a.views) return b.views - a.views;

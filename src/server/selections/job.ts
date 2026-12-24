@@ -10,7 +10,9 @@ import { recorded, unknown, type SelectionSnapshot, type Value } from '../snapsh
 import { errorMessage } from '../util.js';
 import { appVersion } from '../version.js';
 import type { StartedSelection } from '../../shared/newSelection.js';
-import { sameSetting, type SelectionSettings, type SettingKey } from '../../shared/selectionSettings.js';
+import { sameRule, sameSetting, type SelectionSettings, type SettingKey } from '../../shared/selectionSettings.js';
+import { RULE_KEYS } from '../../shared/prefilterSettings.js';
+import type { PrefilterRules } from '../pipeline/prefilter.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 import { estimateAsk, blocker, type Price } from './estimate.js';
 import { isChanged, nameFor, type JudgedPost } from './judge.js';
@@ -58,6 +60,24 @@ const UNKNOWN_PREFILTER: SelectionSnapshot['prefilter'] = {
   languageScripts: unknown,
 };
 
+/**
+ * The rules that were applied to every post. A value that the source only reconstructed and that
+ * wasn't touched keeps where it came from.
+ */
+function appliedSnapshot(source: Source, settings: SelectionSettings, rules: PrefilterRules): SelectionSnapshot['prefilter'] {
+  const stored = source.snapshot?.prefilter;
+  return Object.fromEntries(
+    (Object.keys(UNKNOWN_PREFILTER) as (keyof SelectionSnapshot['prefilter'])[]).map((key) => {
+      const was = stored?.[key] as Value<unknown> | undefined;
+      const rule = RULE_KEYS.find((k) => k === key);
+      const untouched = rule
+        ? sameRule(rule, source.start.settings.prefilter, settings.prefilter)
+        : JSON.stringify(was?.origin === 'reconstructed' ? was.reconstructed : null) === JSON.stringify(rules[key]);
+      return [key, was?.origin === 'reconstructed' && untouched ? was : recorded(rules[key])];
+    }),
+  ) as SelectionSnapshot['prefilter'];
+}
+
 /** Every value of the question is recorded, because it is what is sent now; the posts it came from are those of the source. */
 function askedSnapshot(source: Source, settings: SelectionSettings, plan: Plan): SelectionSnapshot {
   const { jev } = plan;
@@ -72,9 +92,9 @@ function askedSnapshot(source: Source, settings: SelectionSettings, plan: Plan):
     dropKinds: recorded([...settings.dropKinds]),
     wording: recorded(JEV_WORDING),
     startedFrom: recorded(source.selectionId),
-    prefilter: source.snapshot?.prefilter ?? UNKNOWN_PREFILTER,
+    prefilter: plan.rules ? appliedSnapshot(source, settings, plan.rules) : (source.snapshot?.prefilter ?? UNKNOWN_PREFILTER),
     jev: {
-      enabled: recorded(true),
+      enabled: recorded(jev.enabled),
       model: recorded(jev.model),
       maxCharsPerPost: recorded(jev.maxCharsPerPost),
       maxPostsPerRequest: recorded(jev.maxPostsPerRequest),

@@ -88,4 +88,26 @@ describe('the preview of 8,000 posts', () => {
     // Judged by the processor time the answer takes: the wall time also measures what else runs on the machine.
     expect(median(cpu)).toBeLessThan(150);
   }, 60_000);
+
+  it('answers a moved threshold in under 150 ms once other rules were applied', async () => {
+    const id = selection();
+    const app = buildApp();
+    await app.ready();
+    const prefilter = { minTextLength: 10 };
+    const ask = (payload: object) => app.inject({ method: 'POST', url: `/api/selections/${id}/preview`, payload });
+    const first = process.cpuUsage();
+    expect((await ask({ prefilter })).statusCode).toBe(200);
+    const cold = process.cpuUsage(first);
+    const cpu: number[] = [];
+    for (let i = 0; i < 15; i++) {
+      const before = process.cpuUsage();
+      expect((await ask({ prefilter, relevanceThreshold: 0.3 + i / 100 })).statusCode).toBe(200);
+      const used = process.cpuUsage(before);
+      cpu.push((used.user + used.system) / 1000);
+    }
+    await app.close();
+    const median = [...cpu].sort((a, b) => a - b)[Math.floor(cpu.length / 2)]!;
+    console.log(`other rules: first preview CPU ${((cold.user + cold.system) / 1000).toFixed(0)} ms, then median ${median.toFixed(0)} ms`);
+    expect(median).toBeLessThan(150);
+  }, 120_000);
 });

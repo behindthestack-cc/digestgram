@@ -8,6 +8,7 @@ import type { Id } from '../../shared/types.js';
 import { settingsOfSnapshot, type SnapshotSettings } from '../../shared/selectionSettings.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { jevWasOff } from '../../shared/verdicts.js';
+import { RULE_KEYS, type PrefilterSettings } from '../../shared/prefilterSettings.js';
 
 export interface Source {
   selectionId: Id;
@@ -31,6 +32,7 @@ function defaultsFor(projectId: Id) {
   return {
     ...config.selection,
     model: config.jev.model,
+    prefilter: Object.fromEntries(RULE_KEYS.map((k) => [k, config.prefilter[k]])) as unknown as PrefilterSettings,
     ...(brief ? { criteria: { topicStatement: brief.topicStatement, coverage: brief.coverage, filterRules: brief.filterRules } } : {}),
   };
 }

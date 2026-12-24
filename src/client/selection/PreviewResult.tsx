@@ -26,6 +26,11 @@ export function PreviewCounts({
           <span className="text-[22px] font-semibold tabular-nums">{formatNumber(p.posts.kept)}</span> of{' '}
           {count(p.posts.total, 'post')}, from {formatNumber(p.channels.kept)} of {count(p.channels.total, 'channel')}
         </p>
+        {p.rules && p.rules.wouldAsk > 0 ? (
+          <p className="text-[13px] text-muted">
+            {count(p.rules.wouldAsk, 'more post')} would be asked, so the number kept can grow.
+          </p>
+        ) : null}
         <p className="text-[13px] break-words text-muted">
           Compared with “<span dir="auto">{fromName}</span>” ({count(p.before.posts, 'post')}):{' '}
           {p.added === 0 && p.removed === 0

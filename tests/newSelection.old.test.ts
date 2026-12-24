@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { convertFrozenDb } from './helpers/frozenDb.js';
 
 /** A new selection from a converted run of 0.3.x, whose thresholds are reconstructed or unknown (#85). */
@@ -19,6 +19,10 @@ const { readSource } = await import('../src/server/selections/source.js');
 const { previewSelection } = await import('../src/server/selections/preview.js');
 const { startSelectionJob } = await import('../src/server/selections/job.js');
 const { getConfig } = await import('../src/server/config.js');
+const llm = await import('../src/server/llm.js');
+const { setSecret } = await import('../src/server/secrets.js');
+vi.spyOn(llm, 'decide').mockImplementation(async () => ({ answers: {}, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 } }) as never);
+setSecret('llm.apiKey', 'sk-invented');
 
 afterAll(() => {
   db.getDb().close();
@@ -90,5 +94,26 @@ describe('a selection whose thresholds nobody knows', () => {
       minSignal: { origin: 'recorded', recorded: source.start.settings.minSignal },
     });
     expect(db.getDb().prepare('SELECT name FROM selections WHERE id = ?').get(id)!.name).toBe('Relevance from 0.90');
+  });
+});
+
+describe('the rules of a selection that didn’t record them (#91)', () => {
+  it('shows the config’s, says so, and copies the stored verdicts while nothing is changed', () => {
+    const source = unknownOne();
+    const preview = previewSelection(source, source.start.settings, 'relevanceThreshold');
+    expect(preview.ruleOrigins.minTextLength).toBe('unknown');
+    expect(preview.settings.prefilter.minTextLength).toBe(getConfig().prefilter.minTextLength);
+    expect(preview.rules).toBeNull();
+    expect(preview.ask).toBeNull();
+  });
+
+  it('asks about every post that passes once a rule is changed, says why, and records what was applied', async () => {
+    const source = unknownOne();
+    const prefilter = { ...source.start.settings.prefilter, minTextLength: 0 };
+    const preview = previewSelection(source, { ...source.start.settings, prefilter }, 'relevanceThreshold');
+    expect(preview.ask!.posts).toBeGreaterThan(0);
+    expect(preview.ask!.why).toContain('didn’t record');
+    const id = await make(source.selectionId, { ...source.start.settings, prefilter });
+    expect(db.selectionSnapshot(id)!.prefilter.minTextLength).toEqual({ origin: 'recorded', recorded: 0 });
   });
 });
