@@ -116,6 +116,17 @@ export function buildRequest(batch: JevInput[], brief: FilterBrief): JevRequest 
   return { state, questions, index, ids };
 }
 
+/** Keep or drop a post on Jev's scores, with the first test it fails as the reason. */
+export function applyThresholds(
+  scores: Pick<JevVerdict, 'relevance' | 'signal' | 'kind'>,
+  limits: { relevanceThreshold: number; minSignal: number },
+): Pick<JevVerdict, 'keep' | 'reason'> {
+  if (scores.relevance < limits.relevanceThreshold) return { keep: false, reason: 'jev_off_topic' };
+  if (scores.signal < limits.minSignal) return { keep: false, reason: 'jev_low_signal' };
+  if (scores.kind && DROP_KINDS.has(scores.kind)) return { keep: false, reason: `jev_${scores.kind}` };
+  return { keep: true, reason: null };
+}
+
 /** Turn Jev's typed answers into keep/drop verdicts with reasons. */
 export function parseAnswers(answers: Record<string, any>, req: JevRequest): Map<string, JevVerdict> {
   const cfg = getConfig().jev;
@@ -135,14 +146,7 @@ export function parseAnswers(answers: Record<string, any>, req: JevRequest): Map
     const signal = typeof sig?.score === 'number' ? clamp(sig.score / maxScore, 0, 1) : 0;
     const kind = typeof kindAns?.choice === 'string' ? kindAns.choice : null;
 
-    let keep = relevance >= cfg.relevanceThreshold && signal >= cfg.minSignal;
-    let reason: string | null = null;
-    if (!keep) {
-      reason = relevance < cfg.relevanceThreshold ? 'jev_off_topic' : 'jev_low_signal';
-    } else if (kind && DROP_KINDS.has(kind)) {
-      keep = false;
-      reason = `jev_${kind}`;
-    }
+    const { keep, reason } = applyThresholds({ relevance, signal, kind }, cfg);
     out.set(key, { relevance, signal, kind, keep, reason });
   }
   return out;
