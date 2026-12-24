@@ -1,0 +1,33 @@
+// What the thing that follows a run's selection has cost in the project's earlier runs. It is the only
+// ground for saying beforehand what it may cost: without such a run nothing is said.
+
+import { DIGEST, NOTHING } from './thenRun.js';
+import type { RunSummary } from './types.js';
+
+export interface FollowCost {
+  min: number;
+  max: number;
+  /** How many earlier runs the range comes from. */
+  runs: number;
+}
+
+/** The newest few: older ones were written with other models and settings. */
+const LAST = 5;
+
+/** `runs` are a project's, newest first; `choice` is `digest`, `nothing` or a prompt's id. */
+export function followCost(runs: RunSummary[], choice: string): FollowCost | null {
+  if (choice === NOTHING) return null;
+  const paid = runs
+    .filter((r) => r.status === 'done')
+    .map((r) => {
+      if (choice !== DIGEST) return r.kind === 'question' && r.stats.promptId === choice ? r.stats.cost.totalUsd : 0;
+      // Before the readers most posts were left unread: such a digest says nothing of what one costs now.
+      if (!r.stats.reading) return 0;
+      // A walk's chat cost is what its digest cost; its Jev cost is the selection's.
+      if (r.kind === 'walk') return r.stats.thenRun ? 0 : r.stats.cost.chatCostUsd;
+      return r.kind === 'digest' ? r.stats.cost.totalUsd : 0;
+    })
+    .filter((cost) => cost > 0)
+    .slice(0, LAST);
+  return paid.length === 0 ? null : { min: Math.min(...paid), max: Math.max(...paid), runs: paid.length };
+}

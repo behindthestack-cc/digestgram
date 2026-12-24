@@ -5,7 +5,7 @@ import { RunNow } from '../src/client/RunNow.js';
 const noop = () => {};
 
 function render(props: Partial<Parameters<typeof RunNow>[0]> = {}) {
-  return renderToStaticMarkup(<RunNow lookbackHours={168} onStart={noop} {...props} />);
+  return renderToStaticMarkup(<RunNow lookbackHours={168} onStart={noop} prompts={[]} {...props} />);
 }
 
 describe('Run now window select', () => {
