@@ -403,11 +403,12 @@ export function NewProjectPage() {
               onChange={setSummary}
               onCorrect={lookup ? (text) => void correct(text) : undefined}
               onConfirm={() => setStep(2)}
-            />
+            >
+              {walk.offer ? <WalkTopicOffer offer={walk.offer} onUse={walk.use} onRefuse={walk.refuse} /> : null}
+              <WalkTopicFields value={walk.walkTopic} onChange={walk.setWalkTopic} />
+            </InterviewSummaryEditor>
           ) : null}
           {roundError && summary ? <Callout tone="bad">{roundError}</Callout> : null}
-          {summary && walk.offer ? <WalkTopicOffer offer={walk.offer} onUse={walk.use} onRefuse={walk.refuse} /> : null}
-          {summary ? <WalkTopicFields value={walk.walkTopic} onChange={walk.setWalkTopic} /> : null}
 
           <div className="flex gap-2">
             <Button onClick={() => setStep(0)} icon={<ArrowLeft className="h-4 w-4" />}>
