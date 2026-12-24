@@ -1,8 +1,8 @@
 // The posts of a collection or a selection: filters, one page at a time from the server, and the pager.
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { Button, Callout, Card, CardHeader, Pill, Spinner, formatNumber } from '../ui';
+import { Button, Callout, Card, CardHeader, Pill, Spinner, cx, formatNumber } from '../ui';
 import { reasonWords } from '../../shared/reasons';
 import { isWithoutAnswer } from '../../shared/verdicts';
 import { JevPill } from '../JevPill';
@@ -32,10 +32,14 @@ export function PostList({ scope, title, subtitle }: { scope: PostScope; title: 
   const [filter, setFilter] = useState<FilterState>({});
   // The cursor of each page that was opened, so that "previous" needs no other question.
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
-  const [page, setPage] = useState<PostPage | null>(null);
+  /** The page on the screen, which stays there while the next one is asked for. */
+  const [loaded, setLoaded] = useState<{ page: PostPage; key: string; start: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const top = useRef<HTMLDivElement>(null);
   const after = cursors[cursors.length - 1];
-  const key = JSON.stringify([scope, filter]);
+  const key = JSON.stringify([scope, filter, after]);
+  const page = loaded?.page ?? null;
+  const upToDate = loaded?.key === key;
 
   useEffect(() => {
     let cancelled = false;
@@ -43,7 +47,7 @@ export function PostList({ scope, title, subtitle }: { scope: PostScope; title: 
     api
       .postPage(scope, filterOfDays(filter), after)
       .then((r) => {
-        if (!cancelled) setPage(r);
+        if (!cancelled) setLoaded({ page: r, key, start: (cursors.length - 1) * DEFAULT_PAGE_SIZE });
       })
       .catch((err) => {
         if (!cancelled) setError((err as Error).message);
@@ -51,19 +55,25 @@ export function PostList({ scope, title, subtitle }: { scope: PostScope; title: 
     return () => {
       cancelled = true;
     };
-    // The key stands for the scope and the filter.
-  }, [key, after]);
+    // The key stands for the scope, the filter and the cursor.
+  }, [key]);
 
   const change = (next: FilterState) => {
     setFilter(next);
     setCursors([undefined]);
   };
 
-  const start = (cursors.length - 1) * DEFAULT_PAGE_SIZE;
+  /** To another page, whose first post is at the top of the list and not where the pager is. */
+  const turn = (next: (string | undefined)[]) => {
+    setCursors(next);
+    top.current?.scrollIntoView();
+  };
+
   return (
     <Card>
       <CardHeader title={title} subtitle={subtitle} />
       <PostFilters filter={filter} counts={page?.counts ?? null} onChange={change} />
+      <div ref={top} className="scroll-mt-16" />
       {error ? (
         <div className="p-5">
           <Callout tone="bad">{error}</Callout>
@@ -75,23 +85,23 @@ export function PostList({ scope, title, subtitle }: { scope: PostScope; title: 
       ) : page.posts.length === 0 ? (
         <p className="px-5 py-8 text-center text-[13px] text-muted">No posts match these filters.</p>
       ) : (
-        <div className="divide-y divide-rule">
+        <div className={cx('divide-y divide-rule', !upToDate && 'opacity-60')}>
           <p className="px-5 py-2 text-[12px] leading-snug text-muted">{COUNTS_NOTE}</p>
           {page.posts.map((p) => (
             <PostRow key={`${p.channelTgId}:${p.msgId}`} post={p} pills={p.verdict ? <VerdictPills verdict={p.verdict} /> : null} />
           ))}
         </div>
       )}
-      {page && page.total > 0 ? (
+      {loaded && loaded.page.total > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule px-5 py-3 text-[12.5px] text-muted">
           <span>
-            Posts {formatNumber(start + 1)}–{formatNumber(start + page.posts.length)} of {formatNumber(page.total)}, newest first
+            Posts {formatNumber(loaded.start + 1)}–{formatNumber(loaded.start + loaded.page.posts.length)} of {formatNumber(loaded.page.total)}, newest first
           </span>
           <span className="flex gap-2">
-            <Button size="sm" disabled={cursors.length === 1} onClick={() => setCursors(cursors.slice(0, -1))}>
+            <Button size="sm" disabled={cursors.length === 1} onClick={() => turn(cursors.slice(0, -1))}>
               Previous
             </Button>
-            <Button size="sm" disabled={!page.next} onClick={() => page.next && setCursors([...cursors, page.next])}>
+            <Button size="sm" disabled={!upToDate || !loaded.page.next} onClick={() => loaded.page.next && turn([...cursors, loaded.page.next])}>
               Next
             </Button>
           </span>

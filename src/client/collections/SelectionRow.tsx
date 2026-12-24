@@ -51,7 +51,7 @@ export function SelectionRow({
         </span>
         <span className="block text-[12.5px] text-muted">
           kept {formatNumber(kept)} of {formatNumber(read)} posts
-          {withoutAnswer > 0 ? ` · ${formatNumber(withoutAnswer)} without an answer` : ''} ·{' '}
+          {withoutAnswer > 0 ? ` · ${formatNumber(withoutAnswer)} without an answer${selection.status === 'being_made' ? ' so far' : ''}` : ''} ·{' '}
           {selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}
         </span>
       </a>

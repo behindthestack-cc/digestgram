@@ -22,7 +22,7 @@ export function PostRow({ post, pills, children }: { post: PostRowPost; pills?: 
   return (
     <article className="px-5 py-4">
       <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
-        <span className="font-medium break-words text-ink" dir="auto">
+        <span className="max-w-full min-w-0 font-medium break-words text-ink" dir="auto">
           {post.channelTitle}
         </span>
         <a className="hover:text-accent" href={post.url} target="_blank" rel="noreferrer">
@@ -39,7 +39,7 @@ export function PostRow({ post, pills, children }: { post: PostRowPost; pills?: 
       ) : (
         <p
           dir="auto"
-          className={`mt-2 text-[13.5px] break-words whitespace-pre-line text-ink/90 ${whole ? '' : 'line-clamp-4'}`}
+          className={`mt-2 text-[13.5px] break-words whitespace-pre-line text-ink/90 ${long && !whole ? 'line-clamp-4' : ''}`}
         >
           {post.text}
         </p>

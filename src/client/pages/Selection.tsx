@@ -9,6 +9,7 @@ import { SelectionFacts } from '../collections/SelectionFacts';
 import { DigestRow } from '../collections/SelectionRow';
 import { PostList } from '../posts/PostList';
 import type { SelectionDetail } from '../../shared/collections';
+import { jevWasOff } from '../../shared/verdicts';
 
 export function SelectionPage({ id }: { id: string }) {
   const [selection, setSelection] = useState<SelectionDetail | null>(null);
@@ -86,7 +87,16 @@ export function SelectionView({ selection: s }: { selection: SelectionDetail }) 
 
       {s.status === 'incomplete' ? (
         <Callout tone="warn" title="This selection is incomplete">
-          The filtering ended before every post was judged. Posts that weren't judged are counted as without an answer, not as dropped.
+          Not every post was judged: the filtering ended early, or a request to Jev failed. Those posts are counted as without an answer, not as dropped.
+        </Callout>
+      ) : s.status === 'being_made' ? (
+        <Callout tone="accent" title="This selection is still being made">
+          The numbers are those of the moment you opened this page. A post that waits for its turn counts as without an answer until it is judged.
+        </Callout>
+      ) : null}
+      {jevWasOff(s.snapshot) ? (
+        <Callout tone="warn" title="Jev was off">
+          Every post that passed the prefilter was kept without being judged, so its scores of 1.00 say nothing.
         </Callout>
       ) : null}
       {s.collection.status === 'incomplete' ? (
@@ -95,7 +105,7 @@ export function SelectionView({ selection: s }: { selection: SelectionDetail }) 
         </Callout>
       ) : null}
 
-      <StageCountsCard stages={s.stages} />
+      <StageCountsCard stages={s.stages} beingMade={s.status === 'being_made'} />
       {s.digests.length > 0 ? (
         <Card>
           <CardHeader title={`Digests (${formatNumber(s.digests.length)})`} subtitle="Documents written from this selection." />
@@ -110,7 +120,7 @@ export function SelectionView({ selection: s }: { selection: SelectionDetail }) 
       <PostList
         scope={{ selectionId: s.id }}
         title="Posts and verdicts"
-        subtitle="A filter can miss relevant posts: read what was dropped to see whether this one does. The two numbers after “jev” are relevance and substance, each from 0 to 1."
+        subtitle="A filter can miss relevant posts: read what was dropped to see whether this one does. The two numbers after “jev” are relevance and signal (how much substance a post has), each from 0 to 1."
       />
     </div>
   );

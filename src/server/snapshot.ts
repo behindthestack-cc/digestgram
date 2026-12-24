@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * The snapshot of a collection and of a selection: what shaped it, kept so that it stays
  * explainable when the project and the config file change. One JSON document each, written
- * once and never changed. Nothing shows them yet.
+ * once and never changed. The pages of a collection and a selection show them.
  *
  * Every value says where it came from. The three kinds keep their value under different names,
  * so a reader has to look at `origin` before it can read anything, and cannot take a

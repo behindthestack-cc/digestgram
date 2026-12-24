@@ -25,7 +25,7 @@ export function ProjectCollectionsView({
   const going = runs.filter((r) => r.status === 'running');
   // A walk that read nothing has nothing to show here; its run stays in the list of runs.
   const shown = data.collections.filter((c) => c.posts > 0 || c.selections.some((s) => s.digests.length > 0));
-  const empty = data.collections.length - shown.length;
+  const empty = data.collections.filter((c) => c.status !== 'being_made' && !shown.includes(c)).length;
   const orphans = data.digestsWithoutSelection;
   return (
     <>
@@ -65,7 +65,7 @@ export function ProjectCollectionsView({
                       {c.status !== 'finished' ? <Pill tone="warn">{PART_STATE_WORDS[c.status]}</Pill> : null}
                     </span>
                     <span className="block text-[12.5px] text-muted">
-                      {formatNumber(c.posts)} posts from {formatNumber(c.channelCount)} channels
+                      {formatNumber(c.posts)} posts · {formatNumber(c.channelCount)} channels reached
                     </span>
                   </span>
                   <ArrowRight className="h-4 w-4 shrink-0 text-muted" />
@@ -93,7 +93,7 @@ export function ProjectCollectionsView({
 
       {orphans.length > 0 ? (
         <Card>
-          <CardHeader title="Digests with an unknown selection" subtitle="Made before selections were kept: which selection they came from isn't known." />
+          <CardHeader title="Digests with an unknown selection" subtitle="From old data: which selection they came from isn't known." />
           <div className="px-5 py-3">
             {orphans.map((d) => (
               <DigestRow key={d.id} digest={d} />
