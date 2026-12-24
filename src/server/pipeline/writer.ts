@@ -6,6 +6,8 @@ import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import { detectLanguage, instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
 import { checkQuotes, type QuoteCounts, type WriterQuote } from './quotes.js';
 import { rankedCoverageLine, topicForProject, type BriefFields } from './brief.js';
+import { INTRO, NOT_TWICE, ONE_FACT, PLAIN_WORDS, STATE_FACTS, lengthRule, ownInstructions, storiesRule } from './digestPrompt.js';
+import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import { fullEntry, gistEntry, type WriterGist, type WriterPost } from './writerEntries.js';
 import type { DigestBlock, DigestDoc, DigestSection, Project } from '../../shared/types.js';
 
@@ -35,6 +37,11 @@ export interface WriterInput {
   gists?: WriterGist[];
   /** The config's value, when a caller has it from a snapshot and not from the config file as it is. */
   sectionIds?: string[];
+  length?: DigestLength;
+  /** The project's own instructions; absent for the app's. */
+  instructions?: string;
+  /** The tokens of the answer, where the length asks for more than `llm.writerMaxTokens`. */
+  maxTokens?: number;
 }
 
 /** The one place a writer input is built, so a run and a replay give the writer the same input. */
@@ -204,28 +211,23 @@ export function resolveLanguage(input: Pick<WriterInput, 'language'> & { posts: 
 
 /**
  * The writer's hard rules, shared by the digest and the sample paragraph. The rules about
- * the digest's shape (coverage of 5-7 stories, quotes, length budget, repeated facts) are left out of the sample.
+ * the digest's shape (coverage of stories, quotes, length budget, repeated facts) are left out of the sample.
+ * With `own`, a project's instructions say the style, and the rules of style are left out (#112).
  */
-export function writerRules(language: LanguageCode | string, forDigest = true): string[] {
+export function writerRules(language: LanguageCode | string, forDigest = true, length: DigestLength = DEFAULT_LENGTH, own = false): string[] {
+  const style = (...lines: string[]) => (own ? [] : lines);
   return [
     '- Use only the supplied posts. Never invent facts, numbers, names or quotes. If sources disagree, say so.',
-    "- State facts directly. Name a source in the text only for an allegation, a contested claim or one outlet's exclusive, at most once per paragraph, and never chained (no \"X, citing Y, said Z reported\").",
-    '- One fact per sentence, under ~25 words, at most two numbers per sentence.',
-    '- Use plain words. No stock phrases or filler openers (such as the dominant event of the week, gained relevance, to put this in context).',
+    ...style(STATE_FACTS, ONE_FACT, PLAIN_WORDS),
     '- Never reuse the wording of the brief (what the reader wants, coverage or source note); say it in your own words. The digest must never adopt the stance of the sources: report what a channel claims as its claim, not as fact.',
     ...(forDigest
       ? [
-          '- Cover the 5-7 most important stories rather than cramming everything in. Choose them by the importance of their posts and the number of channels carrying them.',
+          storiesRule(length),
           '- Quote only with the `quote` block and set `postId` to the id of the post you quote. Its `original` is copied exactly from that post, in the post’s language.',
         ]
       : []),
     `- ${instructionSentenceFor(language)}`,
-    ...(forDigest
-      ? [
-          '- Stay within a length budget: the whole digest is at most ~900 words. At most 5 blocks per section, paragraphs of 2-4 sentences, one line per bullet or numbered item, at most 5 entries in `notable`.',
-          '- Do not repeat the same fact in more than one section; a fact belongs where it matters most.',
-        ]
-      : []),
+    ...(forDigest ? [lengthRule(length), ...style(NOT_TWICE)] : []),
   ];
 }
 
@@ -241,12 +243,24 @@ export function sampleSystemPrompt(language: LanguageCode | string): string {
   ].join('\n');
 }
 
-export function systemPrompt(language: LanguageCode | string): string {
+/** What a digest asks of the writer apart from the posts: its length and the project's own instructions. */
+export interface WriterShape {
+  length?: DigestLength;
+  /** Null or absent for the app's own text. */
+  instructions?: string | null;
+}
+
+export function systemPrompt(language: LanguageCode | string, { length = DEFAULT_LENGTH, instructions }: WriterShape = {}): string {
+  const own = ownInstructions(instructions);
   return [
-    'You are the editor-in-chief of a digest about one specific Telegram "bubble" — a cluster of channels that talk to each other and share an audience.',
-    'You receive the posts that survived strict filtering, each with an id. Write a digest that reads like a well-edited briefing: clear, plain and factual, no hype, no filler.',
-    'Hard rules:',
-    ...writerRules(language),
+    ...(own === null
+      ? [...INTRO, 'Hard rules:']
+      : [
+          'You write a digest of a Telegram "bubble", a cluster of channels, from the posts you receive, each with an id.',
+          ...(own ? [own] : []),
+          'Hard rules, which stand whatever is written above:',
+        ]),
+    ...writerRules(language, true, length, own !== null),
     'When the request names section ids instead of headings, each id means:',
     '- what_happened: the main events of the window, stated as facts',
     '- signals: early signs of what comes next: plans, announcements, shifts in position',
@@ -362,7 +376,7 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
   const ids = new Map<string, string>();
   [...input.posts, ...(input.gists ?? [])].forEach((p, i) => ids.set(p.key, `q${i}`));
 
-  const system = options.prompts?.system ?? systemPrompt(language);
+  const system = options.prompts?.system ?? systemPrompt(language, input);
   const user = options.prompts?.user ?? userPrompt(input, ids);
 
   const res = await chatJsonWithWriterLimit(
@@ -375,6 +389,7 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
     },
     DocSchema,
     {
+      maxTokens: input.maxTokens,
       who: "The writer's",
       after: 'No digest was written, but the posts and the selection are kept: open the selection and choose “Write digest”; nothing is walked again.',
       normalize: normalizeDoc,
