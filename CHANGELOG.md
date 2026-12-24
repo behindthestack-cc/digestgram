@@ -20,6 +20,7 @@ Spec: [#67](https://github.com/behindthestack-cc/digestgram/issues/67), ask any 
 - **"Run now" goes on as before** for existing projects (walk, select, write the digest). A new project starts with "then run: Nothing".
 - **New selections have lower thresholds**, relevance 0.30 and signal 0.15 for `typesafe/jev-1.16`, so they keep more posts. Walk thresholds you changed still count, and the selections you have keep their values.
 - **Quotes of digests are checked** by code from this version on. Digests written before aren't.
+- **A long digest needs no change to your file.** `llm.writerMaxTokens` in an existing `config.yaml` still decides the room of short and medium digests; a long one gets 48,000 tokens or that number where it is more, never more than the model can write. Its cost is shown before the start.
 - **Nothing has to be edited.** Your `config.yaml`, `.env`, Telegram session and stored digests work as they are.
 
 ### Added
@@ -41,6 +42,7 @@ Spec: [#67](https://github.com/behindthestack-cc/digestgram/issues/67), ask any 
 - A digest shows only words its post holds; a translation says it is one and has the original a click away, and it opens in print.
 - A Persian, Arabic or Hebrew digest is laid out from the right.
 - The readers of posts run twice `llm.maxConcurrency` at once (8 by default), and wait out an endpoint that refuses requests for being too many.
+- A field's “i” no longer takes its name away from the field for a screen reader, and clicking the name goes to the field.
 - New digests say "1 channel" and "1 post", not "1 channels".
 
 ### Fixed

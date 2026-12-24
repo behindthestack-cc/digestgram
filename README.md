@@ -267,7 +267,7 @@ Notable knobs:
 The four efforts can be changed at runtime on the **Settings** page. The app stores the change in
 SQLite and it wins over `config/config.yaml`, so the file (comments included) is never rewritten;
 **Back to config.yaml** drops the override again.
-- `llm.writerMaxTokens` / `llm.writerTimeoutMs` — output budget and timeout for the writer. A long digest gets 48,000 tokens and the time to write them, or these settings where they are more
+- `llm.writerMaxTokens` / `llm.writerTimeoutMs` — output budget and timeout for the writer. These settings decide the room of short and medium digests. A long one gets 48,000 tokens and the time to write them, or these settings where they are more, never more than the model can write
 - `telegram.maxRequestsPerSecond`, `floodWaitMaxSeconds`, `maxJoinsPerRun` — politeness
 
 ### Reasoning models
