@@ -11,9 +11,9 @@
 //   reading 92, 207 and 1,840 requests ($1.20, $2.70, $24); the answer, with 4 rounds of comparing,
 //   122, 248 and 1,452 requests (about $7, $15 and $83).
 // - On top of these, the check of the groups (reconciler/requests.ts): one request for every 40 groups of
-//   several findings or 100 of their findings, each asked twice at the most: at the most 8, 14 and 90
-//   requests (about $0.40, $0.70 and $4.50). A check that never gives a usable answer: at most 6 of these
-//   are begun (about $0.30), at every size.
+//   several findings or 100 of their findings, each asked twice at the most and given 8,000 tokens to
+//   write: at the most 8, 14 and 90 requests (about $0.20, $0.35 and $2.25). A check that never gives a
+//   usable answer: at most 6 of these are begun (about $0.15), at every size.
 // A request that got no answer in time may be sent once more (readers only), at a cost nobody knows.
 
 import { getConfig } from '../config.js';
@@ -30,6 +30,7 @@ import {
   savePart,
 } from '../db/questions.js';
 import { inTransaction } from '../db/parts.js';
+import { mostOutputOf } from '../pipeline/digestLimits.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
@@ -155,7 +156,7 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
       asking(snapshot),
       findings,
       { read: view.postsRead },
-      { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency) },
+      { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency), mostOutput: await mostOutputOf(settings.model) },
       {
         cancelled: () => ledger.cancelRequested(),
         skipped: (stage, why) => ledger.event('llm', 'warn', `A request of the reconciler about ${BEGUN[stage]}s got no usable answer, and ${stage === 'check' ? 'their findings stand alone' : 'what it was about goes on as it is'}: ${why}`),

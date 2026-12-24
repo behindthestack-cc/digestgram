@@ -14,7 +14,7 @@ import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import type { Answer, AnswerSection, UnifiedName } from '../../shared/answers.js';
 import { checkNames, checkSchema, checkSections, groupSchema, mergeSchema, namesSchema, partition, writeSchema, type Grouped } from './check.js';
 import { CHECK_TEMPERATURE, saidIn, type Asking, type Stage } from './prompt.js';
-import { alone, checkRequests, firstRequests, lastRequest, mergeRequests, sharedValues, sideOf, type Evidence, type FirstRuns, type Material, type Request, type Run } from './requests.js';
+import { alone, CHECK_MAX_TOKENS, checkRequests, firstRequests, lastRequest, mergeRequests, sharedValues, sideOf, type Evidence, type FirstRuns, type Material, type Request, type Run } from './requests.js';
 import { sourcesOf } from './sources.js';
 
 export type { Evidence };
@@ -25,6 +25,8 @@ export type ReconcilerSettings = Material['settings'] & {
   reasoningEffort: ChatOptions['reasoningEffort'];
   /** How many requests are on their way at once. */
   concurrency: number;
+  /** The most tokens the model writes, where that is known. */
+  mostOutput?: number;
 };
 
 export interface ReconcileHooks {
@@ -159,7 +161,8 @@ export async function reconcile(
    * the writing.
    */
   const sendOnce = async <S extends z.ZodType>({ stage, system, user }: Request, schema: S): Promise<Got<z.output<S>>> => {
-    const { writerMaxTokens: maxTokens, writerTimeoutMs: timeoutMs } = getConfig().llm;
+    const { writerMaxTokens, writerTimeoutMs: timeoutMs } = getConfig().llm;
+    const maxTokens = stage === 'check' ? Math.min(CHECK_MAX_TOKENS, writerMaxTokens, settings.mostOutput ?? Infinity) : writerMaxTokens;
     let res: Awaited<ReturnType<typeof chatJson<S>>>;
     try {
       res = await chatJson(

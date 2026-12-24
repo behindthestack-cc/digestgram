@@ -9,7 +9,7 @@ import { MOST_HALVINGS, readerRequest } from '../readers/read.js';
 import type { ReaderPost } from '../readers/split.js';
 import { amongAsked } from './posts.js';
 import { saidIn, type Stage } from '../reconciler/prompt.js';
-import { checkRequests, MOST_CHECKED_SETS, requestsAtMost, type Evidence, type Material, type Request } from '../reconciler/requests.js';
+import { CHECK_MAX_TOKENS, checkRequests, MOST_CHECKED_SETS, requestsAtMost, type Evidence, type Material, type Request } from '../reconciler/requests.js';
 import { priceOf, tokensBy, type Price, type TokensPerLetter } from '../selections/estimate.js';
 import { LANGUAGES } from '../../shared/languages.js';
 import { UNCLEAR } from '../../shared/questions.js';
@@ -199,7 +199,8 @@ function answerSize({ stage, system, user }: Request, findings: number, grouped:
     merge: 0,
   };
   const thinking = reconcilerThinking(stage, valueOf(snapshot.reconciler.reasoningEffort) ?? null)[end];
-  const limit = must(valueOf(snapshot.reconciler.maxTokens));
+  const set = must(valueOf(snapshot.reconciler.maxTokens));
+  const limit = stage === 'check' ? Math.min(set, CHECK_MAX_TOKENS) : set;
   return { inputTokens: chatTokens(system) + chatTokens(user), outputTokens: Math.min(limit, thinking + written[stage]) };
 }
 

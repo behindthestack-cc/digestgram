@@ -250,6 +250,12 @@ export function mergeRequests(from: Material, groups: Grouped[]): Run<Grouped>[]
   );
 }
 
+/**
+ * The most tokens a check is given to write, thinking included (seen: up to 3,300). Less where the
+ * setting or the model allows less.
+ */
+export const CHECK_MAX_TOKENS = 8_000;
+
 /** The most sets that one request checks. */
 export const MOST_CHECKED_SETS = 40;
 

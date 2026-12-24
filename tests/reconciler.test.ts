@@ -907,6 +907,25 @@ describe('every group of several findings is checked', () => {
     expect(last.groups.flatMap((g: Asked) => g.findings)).toHaveLength(120);
   });
 
+  it.each([
+    [16_000, undefined, 8_000],
+    [4_000, undefined, 4_000],
+    [16_000, 5_000, 5_000],
+    [64_000, 100_000, 8_000],
+  ])('has a limit of its own for the answer: with %i set and a model that writes %s, %i tokens', async (setting, mostOutput, room) => {
+    const { getConfig } = await import('../src/server/config.js');
+    const cfg = getConfig().llm;
+    const was = cfg.writerMaxTokens;
+    cfg.writerMaxTokens = setting;
+    try {
+      await answered(five(), { mostOutput });
+      expect(asked.filter((c) => stageOf(c.user) === 'check').map((c) => c.maxTokens)).toEqual([room]);
+      expect(asked.find((c) => stageOf(c.user) === 'group')!.maxTokens).toBe(setting);
+    } finally {
+      cfg.writerMaxTokens = was;
+    }
+  });
+
   it('takes at most 40 sets in a request, and cuts a set that is too large into pieces with the measure in each, losing none', async () => {
     const many = Array.from({ length: 200 }, (_, i) => finding(i + 1));
     answers = () => written([{ text: 'A.', findings: [1] }], { groups: Array.from({ length: 50 }, (_, i) => [2 * i + 1, 2 * i + 2]) });
