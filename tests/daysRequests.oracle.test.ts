@@ -63,7 +63,7 @@ beforeAll(async () => {
   const fallback = vi.mocked(pipeline.llm.chat).getMockImplementation()!;
   vi.mocked(pipeline.llm.chat).mockImplementation(async (opts) => {
     if (opts.model !== 'test/reader' && opts.model !== 'test/reconciler') return fallback(opts);
-    requests.push({ model: opts.model, system: opts.system, user: opts.user });
+    requests.push({ model: opts.model, system: opts.system!, user: opts.user });
     const req = JSON.parse(opts.user);
     const answer =
       opts.model === 'test/reader'

@@ -1,5 +1,6 @@
 // A question asked of a selection, its columns and its findings: what the server and the pages share.
 
+import type { DayMark } from './dayMark.js';
 import type { WrittenAnswer } from './answers.js';
 import type { PromptRef } from './prompts.js';
 import type { PartView } from './reading.js';
@@ -142,4 +143,6 @@ export interface FindingView {
   channel: string | null;
   date: number | null;
   url: string | null;
+  /** The days that don't fit the post (#150); absent where code marked none. */
+  dayMarks?: DayMark[];
 }

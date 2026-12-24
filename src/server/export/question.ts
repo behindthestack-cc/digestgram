@@ -27,6 +27,7 @@ import {
   UNREAD_CONSEQUENCE,
   unverifiedSentence,
 } from '../../shared/analysisWords.js';
+import { ANSWER_BEFORE_DAYS, holdsDays, isDayMarked, MARK_NAME } from '../../shared/dayMark.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { valueText } from '../../shared/snapshotWords.js';
 import { FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote.js';
@@ -57,8 +58,10 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
       const said = f.values[i] && of(name, f.values[i]);
       return said ? [`${name}: ${said}`] : [];
     }).join('\n');
+  // Only where a column holds full days.
+  const days = holdsDays(findings);
   return csv([
-    header,
+    days ? [...header, MARK_NAME] : header,
     ...findings.map((f) => [
       String(f.number),
       f.quote,
@@ -76,6 +79,7 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
       beside(f, (_, v) => v.said),
       // Spellings that the answer takes for the same.
       beside(f, (column, v) => names.find((n) => n.column === column && n.value === v.value)?.shownAs),
+      ...(days ? [(f.dayMarks ?? []).map((m) => `${a.columns[m.column]!.name}: ${m.long}`).join('\n')] : []),
     ]),
   ]);
 }
@@ -98,6 +102,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
   }
   if (a.excludedSince > 0) blocks.push({ p: excludedSinceSentence(a.excludedSince) });
   if (a.takenBackSince) blocks.push({ p: takenBackSentence(a.takenBackSince) });
+  if (!answer.daysChecked && findings.some((f) => f.verified && isDayMarked(f))) blocks.push({ p: ANSWER_BEFORE_DAYS });
   if (answer.model === null) return [...blocks, { p: emptyAnswerSentence(a) }];
   const named = new Set<number>();
   const statement = (text: string, numbers: number[], mark: string | null): Text => {
@@ -132,6 +137,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
     for (const f of cited) {
       blocks.push({ h: 3, text: `Finding ${f.number}`, id: `finding-${f.number}` }, { quote: f.quote });
       if (f.translation && f.translation !== f.quote && f.translation !== f.readerQuote) blocks.push({ p: ['Translation: ', f.translation] });
+      for (const m of f.dayMarks ?? []) blocks.push({ p: `${a.columns[m.column]!.name}: ${m.long}` });
       blocks.push({
         p: [
           ...(f.excluded ? ['excluded · '] : []),
@@ -208,6 +214,7 @@ function findingBlocks(a: AnalysisView, findings: FindingView[]): Block[] {
         ['Unverified', unverified.length > 0 ? unverified : '0'],
         ['Wording corrected (the post’s words are shown for what the reader wrote)', marked(findings.filter((f) => f.verified && f.readerQuote !== null))],
         ['Excluded by hand', marked(excluded)],
+        ...(holdsDays(findings) ? ([['Marked: a day doesn’t fit the post', marked(findings.filter(isDayMarked))]] as [string, string][]) : []),
         ...excluded.flatMap((f): [string, string][] => (f.excludedReason ? [[`Why #${f.number} was excluded`, f.excludedReason]] : [])),
       ],
     },
