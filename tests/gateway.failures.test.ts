@@ -18,8 +18,9 @@ fs.writeFileSync(
     .replace('apiKey: "${OPENROUTER_API_KEY}"', 'apiKey: "sk-or-test"'),
 );
 
-const { chat, decide, extractJson, listModels, LlmError } = await import('../src/server/llm.js');
+const { chat, decide, extractJson, listModels, LlmError, verifyKey } = await import('../src/server/llm.js');
 const { chatJsonWithWriterLimit } = await import('../src/server/writerLimit.js');
+const { classifyWithJev } = await import('../src/server/pipeline/jev.js');
 const { parseJsonReply, repairFor } = await import('../src/server/structuredChat.js');
 const { loadConfig, getConfig } = await import('../src/server/config.js');
 const { z } = await import('zod');
@@ -80,10 +81,11 @@ const ask = () => chat({ model: 'some/model', user: 'hi' });
 describe('a refused request', () => {
   const cases: [string, number, RegExp][] = [
     ['401 Unauthorized', 401, /refused the key, status 401: check it on the Setup page/],
-    ['403 Forbidden', 403, /refused the key, status 403/],
+    ['403 Forbidden', 403, /refused the key or the text, status 403: check the key’s spending limit/],
     ['402 Payment Required', 402, /account has no credit, status 402: add credit/],
     ['404 Not Found', 404, /found no model “some\/model”, status 404: check/],
     ['400 Bad Request', 400, /refused the request, status 400: check the model’s name.*fewer posts/],
+    ['408 Request Timeout', 408, /model took too long, status 408: try again/],
     ['429 Too Many Requests', 429, /too many requests, status 429: wait/],
     ['502 Bad Gateway', 502, /had a problem, status 502: try again later/],
   ];
@@ -117,7 +119,7 @@ describe('a request without an answer', () => {
     await nobody();
     const err = await failure(ask());
     expect(err.noAnswer).toBe('not_connected');
-    expect(err.message).toMatch(/couldn’t be reached.*4 tries \(ECONNREFUSED\).*llm\.baseUrl/);
+    expect(err.message).toMatch(/couldn’t be reached.*4 tries, error ECONNREFUSED; .*llm\.baseUrl/);
     expect(logged.filter((l) => l.includes('sending the request again'))).toHaveLength(3);
   });
 
@@ -131,7 +133,7 @@ describe('a request without an answer', () => {
     const err = await failure(ask());
     expect(s.count()).toBe(1);
     expect(err.noAnswer).toBe('connection_lost');
-    expect(err.message).toMatch(/connection to OpenRouter broke.*wasn’t sent again.*cost isn’t known/);
+    expect(err.message).toMatch(/connection broke before the answer was complete; what this request cost isn’t known$/);
   });
 
   it('is not repeated after its time limit, which is named with its setting', async () => {
@@ -141,15 +143,15 @@ describe('a request without an answer', () => {
     expect(s.count()).toBe(1);
     expect(err.noAnswer).toBe('timed_out');
     expect(err.message).toBe(
-      'No answer came from OpenRouter within 0.3 seconds, the time limit of this request; it wasn’t sent again, ' +
-        'and its cost isn’t known; to give it more time, raise llm.requestTimeoutMs in config.yaml and restart Digestgram',
+      'OpenRouter gave no answer within 0.3 seconds, the time limit of this request; what it cost isn’t known; ' +
+        'to give it more time, raise llm.requestTimeoutMs in config.yaml and restart Digestgram',
     );
   });
 
   it('names no setting for a limit that is fixed in the code', async () => {
     await server(() => {});
     const err = await failure(chat({ model: 'm', user: 'hi', timeoutMs: 300 }));
-    expect(err.message).toMatch(/within 0\.3 seconds.*cost isn’t known$/);
+    expect(err.message).toMatch(/within 0\.3 seconds.*what it cost isn’t known$/);
   });
 
   it('names llm.writerTimeoutMs for a call with the writer’s limits', async () => {
@@ -165,6 +167,50 @@ describe('a request without an answer', () => {
     const err = await failure(decide({ model: 'j', state: {}, questions: {} }));
     expect(s.count()).toBe(1);
     expect(err.message).toContain('jev.requestTimeoutMs');
+  });
+
+  // Tried with a real silent server and shortened limits on Node 26: these are the errors that came.
+  it.each([
+    ['before the headers', async () => Promise.reject(new TypeError('fetch failed', { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } }))],
+    [
+      'within the body',
+      async () => new Response(new ReadableStream({ start: (c) => c.error(new TypeError('terminated', { cause: { code: 'UND_ERR_BODY_TIMEOUT' } })) })),
+    ],
+  ])('says that Node’s own limit ended it %s, and names no setting', async (_name, silent) => {
+    noWaiting();
+    const fetchMock = vi.fn(silent);
+    vi.stubGlobal('fetch', fetchMock);
+    const err = await failure(chatJsonWithWriterLimit({ model: 'm', user: 'hi' }, z.object({}), { who: "The writer's" }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(err.noAnswer).toBe('went_silent');
+    expect(err.message).toMatch(/sent nothing for 5 minutes.*Node\.js.*no setting.*cost isn’t known/);
+    expect(err.message).not.toContain('writerTimeoutMs');
+  });
+
+  it.each([
+    ['an address without https://', () => (getConfig().llm.baseUrl = 'openrouter.ai/api/v1')],
+    ['an address of another kind', () => (getConfig().llm.baseUrl = 'localhost:1234/v1')],
+    ['an address with a password', () => (getConfig().llm.baseUrl = 'http://me:secret@127.0.0.1:9/v1')],
+    ['a key with a typographic quote', () => (getConfig().llm.apiKey = 'sk-or-“test')],
+    ['a key with a line break', () => (getConfig().llm.apiKey = 'sk-or\ntest')],
+  ])('was never sent with %s, and nobody says it may have cost something', async (_name, breakIt) => {
+    breakIt();
+    for (const call of [ask, () => listModels(true)]) {
+      const err = await failure(call());
+      expect(err.noAnswer).toBe('not_connected');
+      expect(err.message).toBe('OpenRouter wasn’t asked, because the request can’t be made: check the key on the Setup page and llm.baseUrl in config.yaml');
+    }
+    expect(logged).toEqual([]);
+  });
+
+  it('is said inside a sentence for a batch of Jev, once per batch', async () => {
+    await server(() => {});
+    getConfig().jev.requestTimeoutMs = 300;
+    const errors: string[] = [];
+    const brief = { topicStatement: 'Gardens', coverage: [], filterRules: [] } as unknown as Parameters<typeof classifyWithJev>[1];
+    const outcome = await classifyWithJev([{ key: 'a', channel: 'c', text: 'tulips' }], brief, { onBatchError: ({ error }) => errors.push(error) });
+    expect(outcome.failures).toBe(1);
+    expect(errors).toEqual([expect.stringMatching(/^OpenRouter gave no answer within 0\.3 seconds.*jev\.requestTimeoutMs/)]);
   });
 
   it('carries what earlier answers of the same call cost', async () => {
@@ -189,6 +235,20 @@ describe('an error inside an answer with status 200', () => {
     const err = await failure(ask());
     expect(err.message).toContain('provider error');
     expect([err.message, ...logged].join('\n')).not.toContain('SECRET');
+  });
+});
+
+describe('the check of a key', () => {
+  it.each([
+    ['refuses it', json('401 Unauthorized', { error: { message: ECHO } })],
+    ['answers with an error', json('200 OK', { error: { message: ECHO, code: ECHO } })],
+    ['answers with something else', http('200 OK', `<html>${ECHO}</html>`)],
+  ])('tells nothing of the endpoint’s text when it %s', async (_name, answer) => {
+    noWaiting();
+    await server(answer);
+    const checked = await verifyKey();
+    expect(checked).toMatchObject({ chat: { ok: false }, decisions: { ok: false } });
+    expect([JSON.stringify(checked), ...logged].join('\n')).not.toMatch(/SECRET|sk-or-test/);
   });
 });
 
