@@ -3,6 +3,7 @@
 import type { Id, RunPhase, RunStats, RunSummary } from '../../shared/types.js';
 import type { CollectionSnapshot, SelectionSnapshot } from '../snapshot.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
+import { noteReadEnded } from './collections.js';
 import { allJudged, close, inTransaction, type PartStatus } from './parts.js';
 import { createSelection } from './selections.js';
 
@@ -12,6 +13,7 @@ import { createSelection } from './selections.js';
  */
 export function finishWalk(runId: Id): void {
   inTransaction(() => {
+    noteReadEnded(collectionOfRun(runId));
     const selectionId = selectionOfRun(runId);
     close('selection', selectionId, allJudged(selectionId) ? 'finished' : 'incomplete');
     close('collection', collectionOfRun(runId), 'finished');
@@ -67,6 +69,19 @@ export function createSelectionRun(job: {
       .run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, selectionId);
     return { runId, selectionId };
   });
+}
+
+/** A new run that writes a digest from a selection which is there already. */
+export function createDigestRun(job: { projectId: Id; collectionId: Id; selectionId: Id; stats: RunStats }): Id {
+  const runId = newId('run');
+  const ts = nowIso();
+  getDb()
+    .prepare(
+      `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind)
+       VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'digest')`,
+    )
+    .run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, job.selectionId);
+  return runId;
 }
 
 /** The collection a run wrote into. A run that does not exist has none: '', which holds nothing. */
@@ -210,4 +225,12 @@ export function emptyStats(): RunStats {
     llmFilterUsed: false,
     models: { planner: '', filter: '', writer: '', jev: '' },
   };
+}
+
+/** When the run that read a collection ended; null when it has no time. */
+export function walkFinishedAt(collectionId: Id): string | null {
+  const row = getDb()
+    .prepare("SELECT stats_json FROM runs WHERE collection_id = ? AND kind = 'walk'")
+    .get(collectionId) as Row | undefined;
+  return json<{ finishedAt?: string | null }>(row?.stats_json, {}).finishedAt ?? null;
 }

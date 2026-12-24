@@ -6,7 +6,7 @@ export { getDb, newId, nowIso };
 export { openDbForScript, openReadOnlyDb } from './sqlite.js';
 export { DatabaseRefusal } from './upgrade.js';
 export { createProject, deleteProject, getProject, listProjects } from './projects.js';
-export { analysisOfRun, createAnalysis, createRunAnalysis, type AnalysisKind, type AnalysisStatus } from './db/analyses.js';
+export { analysisOfRun, analysisSnapshot, createAnalysis, createRunAnalysis, madeFromOfDigest, type AnalysisKind, type AnalysisStatus } from './db/analyses.js';
 export {
   addEdge,
   collectionSnapshot,
@@ -14,15 +14,18 @@ export {
   insertPosts,
   listChannels,
   listEdges,
+  noteReadEnded,
+  readEndedOf,
   upsertChannel,
   type NewPost,
 } from './db/collections.js';
 export { createDigest, deleteDigest, getDigest, listDigests } from './db/digests.js';
-export { appendEvent, listEvents } from './db/events.js';
+export { appendEvent, lastWalkEventAt, listEvents } from './db/events.js';
 export { collectionStatus, PART_STATUSES, selectionStatus, withDatabaseToItself, type PartStatus } from './db/parts.js';
 export { listPosts } from './db/posts.js';
 export {
   collectionOfRun,
+  createDigestRun,
   createRun,
   createSelectionRun,
   emptyStats,
@@ -33,6 +36,7 @@ export {
   runningRunIds,
   selectionOfRun,
   updateRun,
+  walkFinishedAt,
   type RunSnapshots,
 } from './db/runs.js';
 export {

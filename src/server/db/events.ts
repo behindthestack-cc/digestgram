@@ -11,6 +11,17 @@ export function appendEvent(runId: Id, ev: Omit<RunEvent, 'id' | 'ts'>): RunEven
   return { id: Number(res.lastInsertRowid), ts, ...ev };
 }
 
+/** When the walk that read a collection last said something, in milliseconds, apart from this message; null when it never did. */
+export function lastWalkEventAt(collectionId: Id, exceptMessage: string): number | null {
+  const row = getDb()
+    .prepare(
+      `SELECT max(e.ts) AS ts FROM run_events e JOIN runs r ON r.id = e.run_id
+       WHERE r.collection_id = ? AND r.kind = 'walk' AND e.message <> ?`,
+    )
+    .get(collectionId, exceptMessage) as Row;
+  return (row.ts as number | null) ?? null;
+}
+
 export function listEvents(runId: Id, afterId = 0): RunEvent[] {
   const rows = getDb()
     .prepare('SELECT * FROM run_events WHERE run_id = ? AND id > ? ORDER BY id ASC LIMIT 2000')

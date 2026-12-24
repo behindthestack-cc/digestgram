@@ -4,7 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
+import { convertedResults } from '../src/server/convertedResults.js';
 import { openUpToDate } from '../src/server/upgrade.js';
+import { parseAnalysisSnapshot } from '../src/server/snapshot.js';
+import type { DigestMeta } from '../src/shared/types.js';
 import { buildFrozenDb, checksum, FROZEN_040_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
 import { nodeArgs, stopProcess } from './helpers/serverProcess.js';
 
@@ -145,5 +148,121 @@ describe('the conversion to version 2', { timeout: 60_000 }, () => {
     expect(result.err).toMatch(/collection_posts\.comments holds a value.*The database was not changed/);
     expect(checksum(app.file)).toBe(before);
     expect(fs.readdirSync(path.dirname(app.file)).filter((name) => name.includes('.backup'))).toEqual([]);
+  });
+});
+
+describe('what the conversion to version 2 works out for stored runs (#89)', { timeout: 60_000 }, () => {
+  /** The database of 0.4.0, changed by `sql` and then converted. */
+  const convertedFrom040 = (name: string, sql = '') => {
+    const { file } = install(`results-${name}`, FROZEN_040_SQL);
+    const old = new DatabaseSync(file);
+    old.exec(sql);
+    old.close();
+    return openUpToDate(file);
+  };
+  const snapshotsOf = (d: DatabaseSync, status: string) =>
+    d.prepare('SELECT snapshot FROM analyses WHERE status = ?').all(status).map((r) => parseAnalysisSnapshot(String(r.snapshot)));
+
+  it('says of an analysis without a digest which model of Jev judged only as surely as its selection does', () => {
+    const jevOf = (name: string, enabled: string) => {
+      const d = convertedFrom040(
+        name,
+        `UPDATE selections SET snapshot = json_set(snapshot, '$.jev.enabled', json('${enabled}'))
+         WHERE id IN (SELECT selection_id FROM analyses WHERE status = 'digest_deleted')`,
+      );
+      try {
+        return snapshotsOf(d, 'digest_deleted').map((s) => s.models.jev);
+      } finally {
+        d.close();
+      }
+    };
+    expect(jevOf('jev-on', '{"origin":"recorded","recorded":true}')).toEqual([{ origin: 'recorded', recorded: 'invented/jev' }]);
+    expect(jevOf('jev-off', '{"origin":"reconstructed","reconstructed":false,"from":"its verdicts"}')).toEqual([
+      { origin: 'reconstructed', reconstructed: null, from: 'its verdicts' },
+    ]);
+    expect(jevOf('jev-unknown', '{"origin":"unknown"}')).toEqual([{ origin: 'unknown' }]);
+  });
+
+  it('gets past rows that no release wrote, and says unknown of what they hold', () => {
+    const d = convertedFrom040(
+      'odd',
+      `UPDATE digests SET meta_json = json_set(meta_json, '$.models', json('{"writer":null,"filter":7,"jev":null}'), '$.windowTo', 5);
+       UPDATE runs SET stats_json = '[]';
+       DELETE FROM run_events;`,
+    );
+    try {
+      for (const s of snapshotsOf(d, 'done')) {
+        expect([s.models.writer.origin, s.models.filter.origin, s.window.untilUnix.origin]).toEqual(['unknown', 'unknown', 'unknown']);
+        expect(s.models.jev).toEqual({ origin: 'recorded', recorded: null });
+      }
+      expect(d.prepare('SELECT count(*) AS n FROM collections WHERE read_ended IS NOT NULL').get()!.n).toBe(0);
+    } finally {
+      d.close();
+    }
+  });
+
+  it('is refused when an analysis has a snapshot that the app could not read', () => {
+    const d = convertedFrom040('unreadable');
+    try {
+      expect(convertedResults.compare(d)).toEqual([]);
+      d.exec("UPDATE analyses SET snapshot = json_remove(snapshot, '$.limits') WHERE status = 'digest_deleted'");
+      d.exec(`UPDATE collections SET read_ended = '{"origin":"reconstructed","from":"x"}' WHERE id = (SELECT min(id) FROM collections)`);
+      expect(convertedResults.compare(d)).toEqual([
+        '1 analyses have no readable snapshot',
+        "1 collections hold an end of reading that isn't a reconstructed time",
+      ]);
+    } finally {
+      d.close();
+    }
+  });
+
+  it('says when the reading of a collection ended, as reconstructed, or nothing', () => {
+    const d = convertedFrom040('read-ended');
+    try {
+      const rows = d
+        .prepare('SELECT c.read_ended, r.id AS run_id FROM collections c JOIN runs r ON r.collection_id = c.id')
+        .all();
+      const values = rows.map((r) => (r.read_ended === null ? null : (JSON.parse(String(r.read_ended)) as Record<string, string>)));
+      expect(values.filter(Boolean).length).toBeGreaterThan(0);
+      for (const value of values.filter(Boolean)) {
+        expect(value).toMatchObject({ origin: 'reconstructed', from: expect.any(String), reconstructed: expect.any(String) });
+      }
+      // A run that was stopped with the server says nothing of when it read last.
+      const stopped = d
+        .prepare("SELECT c.read_ended FROM collections c JOIN runs r ON r.collection_id = c.id WHERE r.error = 'The server stopped during this run.'")
+        .all();
+      for (const row of stopped) expect(row.read_ended).toBeNull();
+    } finally {
+      d.close();
+    }
+  });
+
+  it('gives every stored analysis a snapshot of what its digest holds, and keeps the digests byte for byte', () => {
+    const app = install('analyses', FROZEN_040_SQL);
+    const digests = (file: string) =>
+      look(file, (d) => d.prepare('SELECT id, html, doc_json, meta_json, analysis_id FROM digests ORDER BY id').all());
+    const before = digests(app.file);
+
+    const d = openUpToDate(app.file);
+    try {
+      const rows = d
+        .prepare('SELECT a.snapshot, g.meta_json FROM analyses a LEFT JOIN digests g ON g.analysis_id = a.id')
+        .all();
+      expect(rows.length).toBeGreaterThan(2);
+      for (const row of rows) {
+        const snapshot = parseAnalysisSnapshot(String(row.snapshot));
+        expect(snapshot.limits.writerPostChars).toEqual({ origin: 'unknown' });
+        expect(snapshot.proofreading).toEqual({ origin: 'unknown' });
+        if (row.meta_json !== null) {
+          const meta = JSON.parse(String(row.meta_json)) as DigestMeta;
+          expect(snapshot.topicStatement).toEqual({ origin: 'recorded', recorded: meta.topicStatement });
+          expect(snapshot.models.writer).toEqual({ origin: 'recorded', recorded: meta.models.writer });
+          expect(snapshot.window.untilUnix.origin).toBe('recorded');
+        }
+      }
+    } finally {
+      d.close();
+    }
+    expect(digests(app.file)).toEqual(before);
   });
 });

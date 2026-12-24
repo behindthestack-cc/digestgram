@@ -66,7 +66,7 @@ function digestsOf(where: string, id: Id): StoredDigest[] {
 
 function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
   const id = row.id as string;
-  const run = getDb().prepare('SELECT id, stats_json FROM runs WHERE selection_id = ?').get(id) as Row | undefined;
+  const run = getDb().prepare("SELECT id, stats_json FROM runs WHERE selection_id = ? AND kind != 'digest'").get(id) as Row | undefined;
   return {
     id,
     name: (row.name as string | null) ?? null,
