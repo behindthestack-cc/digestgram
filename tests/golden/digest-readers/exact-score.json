@@ -19,6 +19,7 @@
       "options": {
         "temperature": 0.1,
         "maxTokens": 4360,
+        "reasoningEffort": "low",
         "json": true
       }
     },

@@ -158,6 +158,20 @@ describe('the readers of a digest', () => {
     expect(done.stats.cost.chatCostUsd).toBeCloseTo(0.0015);
   });
 
+  it('are asked with their own effort, which the writer’s doesn’t move', async () => {
+    const { writeGlobalSettings } = await import('../src/server/appSettings.js');
+    writeGlobalSettings({ reasoningEffort: 'high', readerReasoningEffort: 'minimal' });
+    try {
+      const done = await run(corpus([{}, {}]));
+      expect(readerRequests().map((o) => o.reasoningEffort)).toEqual(['minimal']);
+      expect(writerRequests()[0]!.reasoningEffort).not.toBe('minimal');
+      const snapshot = db.analysisSnapshot(done.analysisId!);
+      expect(snapshot).toMatchObject({ reasoningEffort: { recorded: 'high' }, readerReasoningEffort: { recorded: 'minimal' } });
+    } finally {
+      writeGlobalSettings({ reasoningEffort: null, readerReasoningEffort: null });
+    }
+  });
+
   it('are the same readers in a digest written from the selection, which can be cancelled while they read', async () => {
     const done = await run(corpus([{}, {}]));
     const [theirs] = readerRequests();

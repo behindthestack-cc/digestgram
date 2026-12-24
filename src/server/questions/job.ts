@@ -1,6 +1,6 @@
 // Asking a question of a selection: a job, and so a run. It walks nowhere and needs no Telegram.
 
-import { effectiveEffort } from '../appSettings.js';
+import { readerEffort } from '../appSettings.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { createQuestionRun, finishQuestion, savePart, analysisView } from '../db/questions.js';
@@ -55,7 +55,7 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest): Sta
     instructions: recorded(DEFAULT_INSTRUCTIONS),
     columns: recorded(request.columns),
     language: recorded(languageName(language)),
-    reasoningEffort: recorded(effectiveEffort(project.settings.reasoningEffort)),
+    reasoningEffort: recorded(readerEffort()),
     temperature: recorded(READER_TEMPERATURE),
     models: { reader: recorded(reader) },
     limits: { partChars: recorded(cfg.analysis.partChars), partPosts: recorded(PART_POSTS) },

@@ -131,6 +131,7 @@ describe('what a digest’s page says it was made from', () => {
     const s = {
       ...snapshot([]),
       version: 3,
+      readerReasoningEffort: known('low'),
       models: { writer: known('a/writer'), reader: known('a/reader'), proofread: known('a/filter'), jev: known(null) },
       limits: { ...Object.fromEntries(limits.map((key) => [key, unknown])), fullShare: known(0.75), writerMaxInputChars: known(60_000) },
     } as unknown as AnalysisSnapshot;
@@ -139,7 +140,7 @@ describe('what a digest’s page says it was made from', () => {
     expect(html.replaceAll('\u200b', '')).toContain('a/reader');
     expect(html).toContain('75%');
     expect(html).not.toMatch(/filter model|Filter temperature/i);
-    const groups = [limits, Object.keys((s as { models: object }).models), Object.keys(s.window), ['effort', 'proofreading', 'wording']];
+    const groups = [limits, Object.keys((s as { models: object }).models), Object.keys(s.window), ['effort', 'readerEffort', 'proofreading', 'wording']];
     expect(digestSettings(s)).toHaveLength(groups.flat().length);
   });
 

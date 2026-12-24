@@ -1,4 +1,4 @@
-import { effectiveEffort, globalEffort } from '../appSettings.js';
+import { effectiveEffort, readerEffort, globalEffort } from '../appSettings.js';
 import type { AppConfig } from '../config.js';
 import * as db from '../db.js';
 import { recorded, reconstructed, type DigestSnapshot, type Value } from '../snapshot.js';
@@ -109,6 +109,7 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev }: S
     sourceNote: recorded(brief.sourceNote),
     language: recorded(language),
     reasoningEffort: recorded(reasoningEffort),
+    readerReasoningEffort: recorded(readerEffort()),
     window: { sinceUnix: start, untilUnix: windowEnd.value },
     instructions: recorded(DIGEST_INSTRUCTIONS),
     models: {
@@ -331,7 +332,7 @@ function unreadNote(unread: number, parts: number, failures: string[], leftOut: 
  * key or the credit is refused.
  */
 async function readSelection({ runId, shape, survivors, ledger, cancelled }: ReadSelection): Promise<PostRecord[] | null> {
-  const task = digestReaderTask(shape.snapshot, shape.effortForCall());
+  const task = digestReaderTask(shape.snapshot);
   const parts = digestParts(shape.snapshot, readerPosts(survivors));
   const byId = new Map(survivors.map((p) => [p.id!, p]));
   const verdicts = new Map<number, LlmVerdict>();

@@ -175,6 +175,18 @@ describe('asking a question of a selection', () => {
     }
   });
 
+  it('asks every reader with the readers’ effort, whatever the project’s is', async () => {
+    const selectionId = await walked();
+    const { projectId } = db.listRuns().find((r) => r.selectionId === selectionId)!;
+    const changed = await call('PATCH', `/api/projects/${projectId}`, { settings: { ...db.getProject(projectId)!.settings, reasoningEffort: 'high' } });
+    expect(changed.status).toBe(200);
+    readerCalls = [];
+    const { analysisId } = await ask(selectionId);
+    expect(new Set(readerCalls.map((c) => c.reasoningEffort))).toEqual(new Set(['low']));
+    const stored = db.getDb().prepare('SELECT snapshot FROM analyses WHERE id = ?').get(analysisId) as { snapshot: string };
+    expect(JSON.parse(stored.snapshot)).toMatchObject({ reasoningEffort: { recorded: 'low' } });
+  });
+
   it('lets nothing write a second time to a part that was read', async () => {
     const { analysisId } = await ask(await walked());
     const { savePart } = await import('../src/server/db/questions.js');

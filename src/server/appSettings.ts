@@ -13,6 +13,7 @@ export const EFFORT_CHOICES: readonly EffortChoice[] = ['minimal', 'low', 'mediu
 const KEYS = {
   reasoningEffort: 'config:llm.reasoningEffort',
   plannerReasoningEffort: 'config:llm.plannerReasoningEffort',
+  readerReasoningEffort: 'config:llm.readerReasoningEffort',
 } as const;
 
 type Field = keyof typeof KEYS;
@@ -31,8 +32,8 @@ const fromYaml = (effort: ReasoningEffort | null): EffortChoice => effort ?? 'no
 const toEffort = (choice: EffortChoice): ReasoningEffort | null => (choice === 'none' ? null : choice);
 
 /**
- * Effort for every chat call that does not carry its own: the cheap filter, the writer and
- * the seed ranking. A project's own setting overrides it.
+ * Effort for every chat call that does not carry its own: the writer, the proofreader and the
+ * seed ranking. A project's own setting overrides it. The readers have their own.
  */
 export function globalEffort(): ReasoningEffort | null {
   const cfg = getConfig();
@@ -49,7 +50,7 @@ export function effectiveEffort(explicit: ReasoningEffort | null | undefined): R
 
 /**
  * Effort for the planner's lookup, interview rounds and summary. They shape everything downstream
- * (the brief is what Jev, the filter model and the writer are held to), so they think
+ * (the brief is what Jev, the readers and the writer are held to), so they think
  * harder than the rest by default.
  */
 export function plannerEffort(): ReasoningEffort | null {
@@ -57,19 +58,37 @@ export function plannerEffort(): ReasoningEffort | null {
   return toEffort(override('plannerReasoningEffort') ?? fromYaml(cfg.llm.plannerReasoningEffort));
 }
 
+/**
+ * Effort of every reader, of a question and of a digest. Their own, because they read much and
+ * extract: on real posts low and medium found the same, and medium's thinking ran a big part into
+ * its output limit.
+ */
+export function readerEffort(): ReasoningEffort | null {
+  const cfg = getConfig();
+  return toEffort(override('readerReasoningEffort') ?? fromYaml(cfg.llm.readerReasoningEffort));
+}
+
 export function readGlobalSettings(): GlobalSettings {
   const cfg = getConfig();
   const yaml = {
     reasoningEffort: fromYaml(cfg.llm.reasoningEffort),
     plannerReasoningEffort: fromYaml(cfg.llm.plannerReasoningEffort),
+    readerReasoningEffort: fromYaml(cfg.llm.readerReasoningEffort),
   };
-  const over = { reasoningEffort: override('reasoningEffort'), plannerReasoningEffort: override('plannerReasoningEffort') };
+  const over = {
+    reasoningEffort: override('reasoningEffort'),
+    plannerReasoningEffort: override('plannerReasoningEffort'),
+    readerReasoningEffort: override('readerReasoningEffort'),
+  };
+  const source = (field: Field) => (over[field] === null ? 'yaml' : 'app');
   return {
     reasoningEffort: over.reasoningEffort ?? yaml.reasoningEffort,
     plannerReasoningEffort: over.plannerReasoningEffort ?? yaml.plannerReasoningEffort,
+    readerReasoningEffort: over.readerReasoningEffort ?? yaml.readerReasoningEffort,
     source: {
-      reasoningEffort: over.reasoningEffort === null ? 'yaml' : 'app',
-      plannerReasoningEffort: over.plannerReasoningEffort === null ? 'yaml' : 'app',
+      reasoningEffort: source('reasoningEffort'),
+      plannerReasoningEffort: source('plannerReasoningEffort'),
+      readerReasoningEffort: source('readerReasoningEffort'),
     },
     yaml,
   };
@@ -79,6 +98,7 @@ export function readGlobalSettings(): GlobalSettings {
 export function writeGlobalSettings(patch: {
   reasoningEffort?: EffortChoice | null;
   plannerReasoningEffort?: EffortChoice | null;
+  readerReasoningEffort?: EffortChoice | null;
 }): GlobalSettings {
   for (const field of Object.keys(KEYS) as Field[]) {
     const value = patch[field];

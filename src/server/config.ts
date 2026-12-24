@@ -139,6 +139,8 @@ const schema = z.object({
        * they think harder than the rest by default.
        */
       plannerReasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).nullable().default('high'),
+      /** Effort of every reader, of a question and of a digest; see appSettings.ts for why it is its own. */
+      readerReasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).nullable().default('low'),
       /** Run the cheap proofreading pass over the digest after the writer. */
       proofread: z.coerce.boolean().default(true),
       /** Model of the proofreading pass; empty means the filter model. */
@@ -267,6 +269,7 @@ export function publicConfig(cfg: AppConfig = getConfig()): PublicConfig {
       temperature: cfg.llm.temperature,
       reasoningEffort: cfg.llm.reasoningEffort,
       plannerReasoningEffort: cfg.llm.plannerReasoningEffort,
+      readerReasoningEffort: cfg.llm.readerReasoningEffort,
     },
     digest: {
       language: cfg.digest.language,

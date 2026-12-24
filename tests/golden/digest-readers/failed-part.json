@@ -19,6 +19,7 @@
       "options": {
         "temperature": 0.1,
         "maxTokens": 4240,
+        "reasoningEffort": "low",
         "json": true
       }
     },
@@ -37,6 +38,7 @@
       "options": {
         "temperature": 0.1,
         "maxTokens": 4240,
+        "reasoningEffort": "low",
         "json": true
       }
     },
@@ -55,6 +57,7 @@
       "options": {
         "temperature": 0.1,
         "maxTokens": 4240,
+        "reasoningEffort": "low",
         "json": true
       }
     },
@@ -73,6 +76,7 @@
       "options": {
         "temperature": 0.1,
         "maxTokens": 4240,
+        "reasoningEffort": "low",
         "json": true
       }
     },

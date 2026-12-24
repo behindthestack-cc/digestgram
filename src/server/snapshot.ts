@@ -197,7 +197,7 @@ export const analysisV3 = z.strictObject({
   instructions: text,
   columns: value(z.array(column)),
   language: text,
-  /** The effort sent with every model call; null sends none. */
+  /** The readers' effort, sent with every call; null sends none. */
   reasoningEffort: value(z.enum(['minimal', 'low', 'medium', 'high']).nullable()),
   temperature: number,
   models: z.strictObject({ reader: text }),
@@ -219,6 +219,8 @@ export const digestV3 = z.strictObject({
   kind: z.literal('digest'),
   /** The editable part of the readers' instructions. */
   instructions: text,
+  /** The readers' effort; `reasoningEffort` is the writer's and the proofreader's. */
+  readerReasoningEffort: value(z.enum(['minimal', 'low', 'medium', 'high']).nullable()),
   models: z.strictObject({
     writer: text,
     reader: text,

@@ -104,11 +104,11 @@ const must = <T>(value: T | undefined): T => {
 };
 
 /** The task of the readers of a digest, made from its snapshot alone. */
-export function digestReaderTask(snapshot: DigestSnapshot, reasoningEffort: ChatOptions['reasoningEffort']): ReaderTask<DigestRow> {
+export function digestReaderTask(snapshot: DigestSnapshot): ReaderTask<DigestRow> {
   return digestTask({
     model: must(valueOf(snapshot.models.reader)),
     temperature: must(valueOf(snapshot.limits.readerTemperature)),
-    reasoningEffort,
+    reasoningEffort: must(valueOf(snapshot.readerReasoningEffort)),
     instructions: must(valueOf(snapshot.instructions)),
     topicStatement: must(valueOf(snapshot.topicStatement)),
     coverage: must(valueOf(snapshot.coverage)),

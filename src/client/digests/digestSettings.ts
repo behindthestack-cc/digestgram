@@ -35,9 +35,10 @@ function filterRows({ models, limits }: AnalysisSnapshotV2): DigestSetting[] {
 }
 
 /** The settings of the readers, who read every post, and of what the writer got of it. */
-function readerRows({ models, limits }: DigestSnapshot): DigestSetting[] {
+function readerRows({ models, limits, readerReasoningEffort }: DigestSnapshot): DigestSetting[] {
   return [
     { label: 'Reader model', help: 'Reads every kept post before the writer does.', value: models.reader, format: breakableId },
+    { label: 'Reader effort', help: 'How hard the readers were asked to think.', value: readerReasoningEffort, format: (v) => v ?? 'not set' },
     { label: 'Characters per request to a reader', value: limits.partChars, format: formatNumber },
     { label: 'Most posts per request to a reader', value: limits.partPosts },
     { label: 'Reader temperature', value: limits.readerTemperature },

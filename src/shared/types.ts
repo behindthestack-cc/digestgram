@@ -74,6 +74,8 @@ export interface PublicConfig {
     reasoningEffort: ReasoningEffort | null;
     /** Effort for the planner's lookup, interview rounds and summary (null = send nothing). */
     plannerReasoningEffort: ReasoningEffort | null;
+    /** Effort of every reader, of a question and of a digest (null = send nothing). */
+    readerReasoningEffort: ReasoningEffort | null;
   };
   digest: {
     language: string;
@@ -247,10 +249,12 @@ export interface GlobalSettings {
   reasoningEffort: EffortChoice;
   /** Effective effort for the planner's lookup, interview rounds and summary. */
   plannerReasoningEffort: EffortChoice;
+  /** Effective effort of every reader, of a question and of a digest. */
+  readerReasoningEffort: EffortChoice;
   /** Whether each value comes from the app (stored in SQLite) or from config/config.yaml. */
-  source: { reasoningEffort: 'app' | 'yaml'; plannerReasoningEffort: 'app' | 'yaml' };
+  source: { reasoningEffort: 'app' | 'yaml'; plannerReasoningEffort: 'app' | 'yaml'; readerReasoningEffort: 'app' | 'yaml' };
   /** What config/config.yaml says, so the UI can offer "back to the file". */
-  yaml: { reasoningEffort: EffortChoice; plannerReasoningEffort: EffortChoice };
+  yaml: { reasoningEffort: EffortChoice; plannerReasoningEffort: EffortChoice; readerReasoningEffort: EffortChoice };
 }
 
 export interface ProjectSettings {

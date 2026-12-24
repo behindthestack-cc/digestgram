@@ -122,8 +122,12 @@ llm:
   # reasoning and return an empty answer unless the effort is capped. "low" keeps the
   # reasoning short and leaves the budget for the digest itself. null = send nothing.
   reasoningEffort: low
+  # The readers, of a question and of a digest, go through many posts and extract from them. On real
+  # posts "low" and "medium" found the same; "low" cost about half and was quicker, and with
+  # "medium" the thinking about a big part ran into the output limit.
+  readerReasoningEffort: low
   # The planner's lookup, interview rounds and summary shape every later stage, so they think harder.
-  # Both can be changed at runtime under Settings in the app (stored in SQLite, and
+  # All three can be changed at runtime under Settings in the app (stored in SQLite, and
   # overriding the values here without rewriting this file).
   plannerReasoningEffort: high
   # A cheap pass after the writer that fixes only spelling, grammar and glued words

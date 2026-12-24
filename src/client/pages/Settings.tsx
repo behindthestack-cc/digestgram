@@ -6,7 +6,7 @@ import { Button, Callout, Card, CardHeader, Field, SectionTitle, Select, Spinner
 import { GLOBAL_EFFORT_OPTIONS, GLOBAL_INFO } from '../settingsCopy';
 import type { EffortChoice, GlobalSettings } from '../../shared/types';
 
-type Field_ = 'reasoningEffort' | 'plannerReasoningEffort';
+type Field_ = 'reasoningEffort' | 'plannerReasoningEffort' | 'readerReasoningEffort';
 
 export function SettingsPage() {
   const { status, refresh } = useApp();
@@ -22,7 +22,7 @@ export function SettingsPage() {
   }, []);
 
   const save = useCallback(
-    async (patch: { reasoningEffort?: EffortChoice | null; plannerReasoningEffort?: EffortChoice | null }, field: Field_ | 'reset') => {
+    async (patch: Partial<Record<Field_, EffortChoice | null>>, field: Field_ | 'reset') => {
       setBusy(field);
       setError(null);
       try {
@@ -41,7 +41,7 @@ export function SettingsPage() {
   if (error && !settings) return <Callout tone="bad">{error}</Callout>;
   if (!settings) return <Spinner />;
 
-  const fromApp = settings.source.reasoningEffort === 'app' || settings.source.plannerReasoningEffort === 'app';
+  const fromApp = Object.values(settings.source).includes('app');
 
   const hint = (field: Field_) =>
     settings.source[field] === 'app'
@@ -72,13 +72,13 @@ export function SettingsPage() {
               icon={<RotateCcw className="h-3.5 w-3.5" />}
               disabled={!fromApp || busy !== null}
               loading={busy === 'reset'}
-              onClick={() => void save({ reasoningEffort: null, plannerReasoningEffort: null }, 'reset')}
+              onClick={() => void save({ reasoningEffort: null, plannerReasoningEffort: null, readerReasoningEffort: null }, 'reset')}
             >
               Back to config.yaml
             </Button>
           }
         />
-        <div className="grid gap-5 p-5 sm:grid-cols-2">
+        <div className="grid gap-5 p-5 sm:grid-cols-3">
           <Field label="Default effort" info={GLOBAL_INFO.reasoningEffort} hint={hint('reasoningEffort')}>
             <Select
               value={settings.reasoningEffort}
@@ -105,10 +105,23 @@ export function SettingsPage() {
               ))}
             </Select>
           </Field>
+          <Field label="Reader effort" info={GLOBAL_INFO.readerReasoningEffort} hint={hint('readerReasoningEffort')}>
+            <Select
+              value={settings.readerReasoningEffort}
+              disabled={busy !== null}
+              onChange={(e) => void save({ readerReasoningEffort: e.target.value as EffortChoice }, 'readerReasoningEffort')}
+            >
+              {GLOBAL_EFFORT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label} — {o.note}
+                </option>
+              ))}
+            </Select>
+          </Field>
         </div>
         <p className="border-t border-rule px-5 py-3 text-[12.5px] leading-relaxed text-muted">
           A project can still pick its own effort under <strong>Walk settings → Model effort</strong>; it overrides the
-          default effort of the filter, the writer and the readers of your questions.
+          default effort of the writer and the proofreader. The readers have the effort set here.
         </p>
       </Card>
 
