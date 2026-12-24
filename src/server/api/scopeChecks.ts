@@ -17,8 +17,7 @@ const refused = (reply: FastifyReply, r: Refusal) => fail(reply, r.error, r.stat
 
 /** With the larger sample that would probably decide it, when it is done and undecided. */
 async function withLarger(view: Omit<ScopeCheckView, 'larger'>): Promise<ScopeCheckView> {
-  const m = view.measurement;
-  if (view.status !== 'done' || (m.state === 'measured' && m.results.length === 1)) return { ...view, larger: null };
+  if (view.status !== 'done' || view.measurement.results.length === 1) return { ...view, larger: null };
   const check = checkRecord(view.id)!;
   const offer = largerSample(countsOf(check), check.limits);
   // Nothing larger is there when every post was asked already.

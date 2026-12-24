@@ -26,7 +26,7 @@ export const MAX_SAMPLE = 100_000;
 /** The longest question for the posts that can be sent. */
 export const MAX_POST_QUESTION = 12_000;
 /** What a check costs at most unless the user asks for a larger one. */
-export const CHECK_LIMIT_WORDS = '0.03 USD';
+export const CHECK_LIMIT_USD = 0.03;
 
 export type ScopeStatus = 'running' | 'done' | 'failed' | 'cancelled';
 /** Which part of the selection's collection a post is in. */
@@ -46,6 +46,8 @@ export interface GroupView {
   asked: number;
   answered: number;
   matching: number;
+  /** Those of the sample that Jev refused; the range allows that all of them match, or none. */
+  refused: number;
   /** N·x/n and the range; `point` null when nothing was answered. */
   point: number | null;
   low: number;

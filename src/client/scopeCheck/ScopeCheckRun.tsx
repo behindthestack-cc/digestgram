@@ -16,7 +16,7 @@ export function ScopeCheckRun(props: JobProps) {
       about="It asks Jev about a sample of the posts of a selection and changes nothing."
       step="Jev reads the sample."
       result={
-        checkId ? (
+        checkId && run.selectionId ? (
           <Button variant="primary" onClick={() => (window.location.hash = `#/scope-check/${checkId}`)} icon={<ArrowRight className="h-4 w-4" />}>
             The result of the check
           </Button>

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { MAX_POST_QUESTION } from '../src/shared/scopeCheck.js';
 import { buildCheckRequest, makePostQuestion, SCOPE_WORDING } from '../src/server/scopeCheck/question.js';
 
 /**
@@ -29,5 +30,14 @@ describe('the question for the posts', () => {
       { name: 'Empty', description: '', type: 'text', values: [] },
     ]);
     expect(made).toBe('Would this post help to answer the question “Who speaks?”? The answer should also note: Who says it; one of: for, against.');
+  });
+
+  it('stays short enough to be asked, whatever the columns hold', () => {
+    const columns = Array.from({ length: 12 }, (_, i) => ({
+      name: `Column ${i}`, description: 'چه کسی '.repeat(100), type: 'list' as const, values: Array.from({ length: 30 }, (_, k) => `${k} ${'v'.repeat(90)}`),
+    }));
+    const made = makePostQuestion('q'.repeat(2000), columns);
+    expect(made.length).toBeLessThanOrEqual(MAX_POST_QUESTION);
+    expect(made).toContain('q'.repeat(2000));
   });
 });

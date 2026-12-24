@@ -54,12 +54,14 @@ describe('the estimate over made-up groups', () => {
   it('still holds the truth after the larger sample that is offered was taken', () => {
     const selected = drawsOf(400, 'selected');
     const leftOut = drawsOf(3000, 'left_out');
-    for (const [M1, M2] of [[100, 25], [100, 100], [30, 15], [200, 5]] as const) {
+    let offered = 0;
+    let decided = 0;
+    for (const [M1, M2] of [[100, 25], [100, 100], [30, 15], [200, 5], [120, 20], [200, 80], [150, 105]] as const) {
       let second = 0;
       const held = selected.filter((order, i) => {
         const counts = (n1: number, n2: number) => ({
-          selected: { posts: 400, asked: n1, answered: n1, matching: matchingIn(order, M1, n1) },
-          leftOut: { posts: 3000, asked: n2, answered: n2, matching: matchingIn(leftOut[i]!, M2, n2) },
+          selected: { posts: 400, asked: n1, answered: n1, matching: matchingIn(order, M1, n1), refused: 0 },
+          leftOut: { posts: 3000, asked: n2, answered: n2, matching: matchingIn(leftOut[i]!, M2, n2), refused: 0 },
         });
         let now = counts(100, 300);
         const offer = largerSample(now, DEFAULT_LIMITS);
@@ -69,6 +71,11 @@ describe('the estimate over made-up groups', () => {
         }
         const m = measure(now, DEFAULT_LIMITS);
         const share = M1 / (M1 + M2);
+        // A truth exactly on a border can't be promised to be told.
+        if (offer && share !== DEFAULT_LIMITS.fitsShare && share !== DEFAULT_LIMITS.mayMissShare) {
+          offered++;
+          if (m.results.length === 1) decided++;
+        }
         return (
           m.selected.low <= M1 && M1 <= m.selected.high && m.leftOut.low <= M2 && M2 <= m.leftOut.high && m.share!.low <= share && share <= m.share!.high
         );
@@ -76,6 +83,8 @@ describe('the estimate over made-up groups', () => {
       expect(second, `M1=${M1} M2=${M2} was never unsure`).toBeGreaterThan(0);
       expect(held / DRAWS, `M1=${M1} M2=${M2}`).toBeGreaterThanOrEqual(AT_LEAST);
     }
+    // The page says that it would probably decide.
+    expect(decided / offered).toBeGreaterThan(0.8);
   }, 60_000);
 });
 

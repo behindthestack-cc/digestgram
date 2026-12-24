@@ -1,9 +1,10 @@
 // What a scope check asks Jev: one yes-or-no question for each post, and nothing else in the request.
 // The requests of a walk or a selection (pipeline/jev.ts) don't change.
 
-import { clamp } from '../util.js';
+import { clamp, truncate } from '../util.js';
 import { sentText, type JevInput, type JevSettings } from '../pipeline/jev.js';
 import { UNCLEAR, type Column } from '../../shared/questions.js';
+import { MAX_POST_QUESTION } from '../../shared/scopeCheck.js';
 
 /**
  * The number of the wording of a check's request. Raise it with every change of the wording
@@ -13,7 +14,8 @@ export const SCOPE_WORDING = 1;
 
 /**
  * The question for the posts, made by code from the analysis's question and what its columns ask for:
- * their descriptions and values, not their names, so that renaming a column changes nothing.
+ * their descriptions and values, not their names, so that renaming a column changes nothing. Every
+ * request holds it, so what very long columns ask for is cut.
  */
 export function makePostQuestion(question: string, columns: Column[]): string {
   const extras = columns
@@ -26,7 +28,7 @@ export function makePostQuestion(question: string, columns: Column[]): string {
     })
     .filter(Boolean);
   const asked = `Would this post help to answer the question “${question.trim()}”?`;
-  return extras.length > 0 ? `${asked} The answer should also note: ${extras.join('; ')}.` : asked;
+  return extras.length > 0 ? truncate(`${asked} The answer should also note: ${extras.join('; ')}.`, MAX_POST_QUESTION) : asked;
 }
 
 const CRITERIA = {

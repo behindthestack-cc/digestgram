@@ -106,6 +106,9 @@ export function checksOf(selectionId: Id, pairKey?: string): CheckRecord[] {
   return rows.map(record);
 }
 
+/** Why a post has no answer when Jev refused it; the others are lost with their request. */
+export const REFUSED = 'jev_refusal';
+
 export interface PostRow {
   postId: number;
   stratum: ScopeGroup;

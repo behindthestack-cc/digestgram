@@ -8,7 +8,7 @@ import type { ScopeCheckView, ScopeMeasurement, ScopeResult } from '../src/share
 
 /** The pages of a scope check (#145). */
 
-const group = (posts: number, asked: number, matching: number, low: number, high: number) => ({ posts, asked, answered: asked, matching, point: (posts * matching) / asked, low, high });
+const group = (posts: number, asked: number, matching: number, low: number, high: number) => ({ posts, asked, answered: asked, matching, refused: 0, point: (posts * matching) / asked, low, high });
 
 function view(results: ScopeResult[], extra: Partial<ScopeCheckView> = {}, m: Partial<ScopeMeasurement> = {}): ScopeCheckView {
   return {
@@ -46,7 +46,20 @@ describe('the card on the form', () => {
   it('says one line while it runs, a note when it failed, and when the question changed', () => {
     expect(card(view(['fits'], { status: 'running', answered: 40 }))).toContain('40 of 1,200 posts answered');
     expect(card(view([], { status: 'failed', error: 'Jev couldn’t be asked.' }))).toContain('The check failed: Jev couldn’t be asked.');
-    expect(card(view(['fits']), false)).toContain('This result belongs to an earlier question.');
+    expect(card(view(['fits']), false)).toContain('The last check was of an earlier question.');
+    expect(card(view(['fits']), false)).not.toContain('fits');
+    expect(card(view([], { status: 'running' }), false)).toContain('Checking your earlier question');
+  });
+
+  it('says so when each post was asked a sentence of the user’s own', () => {
+    const own = 'Is this post about the sea?';
+    expect(card(view(['fits'], { ownQuestion: true, postQuestion: own }))).toContain(`a sentence you wrote: <bdi>${own}</bdi>`);
+    expect(card(view(['fits']))).not.toContain('a sentence you wrote');
+  });
+
+  it('promises a larger sample only where one is offered', () => {
+    expect(card(view(['fits', 'may_miss'], { larger: { selected: 360, leftOut: 3000, all: false, costUsd: 0.06 } }))).toContain('and a larger sample');
+    expect(card(view([], {}, { state: 'not_measured', share: null }))).not.toContain('larger sample');
   });
 });
 
@@ -58,12 +71,16 @@ describe('the button', () => {
 });
 
 describe('the details page', () => {
+  it('gives no estimate for a check that was not measured', () => {
+    expect(details(view([], {}, { state: 'not_measured', share: null }))).not.toContain('Posts that matter');
+  });
+
   it('shows both groups, what was not sampled, the range once, the question and the larger sample with its cost', () => {
     const html = details(view(['may_miss', 'other'], { larger: { selected: 360, leftOut: 3000, all: false, costUsd: 0.06 } }));
-    for (const words of ['Selected posts', 'Left-out posts', '8 near-duplicates', '1 post without text', 'at least 9 of 10 checks', 'Ask 360 selected and 3,000 left-out posts', 'Seed 7']) {
+    for (const words of ['Selected posts', 'Left-out posts', '8 near-duplicates', '1 post without text', 'about 9 of 10 checks', 'Ask 360 selected and 3,000 left-out posts', 'Seed 7']) {
       expect(html).toContain(words);
     }
-    expect(html.match(/at least 9 of 10 checks/g)).toHaveLength(1);
+    expect(html.match(/about 9 of 10 checks/g)).toHaveLength(1);
     expect(html).not.toMatch(/hypergeometric|confidence interval/i);
   });
 

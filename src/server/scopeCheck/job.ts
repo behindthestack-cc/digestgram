@@ -5,7 +5,7 @@
 import { createHash, randomInt } from 'node:crypto';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
-import { answersOfPair, checkPosts, checkRecord, checksOf, createCheckRun, postsOfSelection, saveAnswers, saveResult, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
+import { answersOfPair, checkPosts, checkRecord, checksOf, createCheckRun, postsOfSelection, REFUSED, saveAnswers, saveResult, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
 import { decide } from '../llm.js';
 import { buildBatches, failureWords, jevSettings, sentText, type JevInput, type JevSettings } from '../pipeline/jev.js';
 import { runJob } from '../pipeline/runJob.js';
@@ -15,7 +15,7 @@ import { costOfRequests, roughTokens, type Price } from '../selections/estimate.
 import { appVersion } from '../version.js';
 import { mapPool } from '../util.js';
 import { fromFindingsOf } from '../../shared/madeFrom.js';
-import { DEFAULT_LIMITS, type ScopeEstimate, type ScopeGroup } from '../../shared/scopeCheck.js';
+import { CHECK_LIMIT_USD, DEFAULT_LIMITS, type ScopeEstimate, type ScopeGroup } from '../../shared/scopeCheck.js';
 import { MAX_DRAW } from '../../shared/trials.js';
 import { countWords } from '../../shared/words.js';
 import type { Id } from '../../shared/types.js';
@@ -96,6 +96,8 @@ interface Planned {
   seed: number;
   ordered: Record<SampledGroup, GroupablePost[]>;
   sizes: { selected: number; leftOut: number; smaller: boolean };
+  /** The app chose the sizes, so the check may not cost more than its limit; false when the user asked for a size. */
+  limited: boolean;
   known: Map<number, number>;
   requests: ReturnType<typeof costFunction>;
 }
@@ -113,12 +115,13 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null): Plan
   const known = answersOfPair(selectionId, key);
   const requests = costFunction(selection.collectionId, ordered, postQuestion, cfg, price, known);
   const auto = sampleSizes(groups.selected.length, groups.leftOut.length, requests.cost);
+  const limited = request.selected === undefined && request.leftOut === undefined;
   const sizes = {
     selected: Math.min(groups.selected.length, request.selected ?? auto.selected),
     leftOut: Math.min(groups.leftOut.length, request.leftOut ?? auto.leftOut),
-    smaller: request.selected === undefined && request.leftOut === undefined && auto.smaller,
+    smaller: limited && auto.smaller,
   };
-  return { collectionId: selection.collectionId, projectId: selection.projectId, columns: request.columns, madeQuestion, postQuestion, key, cfg, groups, seed, ordered, sizes, known, requests };
+  return { collectionId: selection.collectionId, projectId: selection.projectId, columns: request.columns, madeQuestion, postQuestion, key, cfg, groups, seed, ordered, sizes, limited, known, requests };
 }
 
 /** A check that is there and answers the request: a running one, or a finished one that is large enough. */
@@ -218,13 +221,17 @@ export function costOfLarger(check: CheckRecord, size: { selected: number; leftO
   return p.requests.cost(p.sizes.selected, p.sizes.leftOut);
 }
 
-/** The finding of a selection's check for a question: the newest that asked this, or the newest of all. */
+/** The check to show of these, the newest first: the running one, else the newest with a result, else the newest. */
+const toShow = (checks: CheckRecord[]): CheckRecord | null =>
+  checks.find((c) => c.status === 'running') ?? checks.find((c) => c.status === 'done' && measurementOf(c).state === 'measured') ?? checks[0] ?? null;
+
+/** The check of a selection to show beside a question: one that asked this, or one of an earlier question. */
 export function findCheck(selectionId: Id, request: CheckRequest): { ok: true; check: CheckRecord | null; matches: boolean } | Refusal {
   if (!db.selectionRecord(selectionId)) return refuse('Selection not found.', 404);
   const made = makePostQuestion(request.question, request.columns);
   const all = checksOf(selectionId);
-  const own = all.find((c) => (request.postQuestion ? c.postQuestion === request.postQuestion : c.postQuestion === made || c.madeQuestion === made));
-  return { ok: true, check: own ?? all[0] ?? null, matches: own !== undefined };
+  const own = all.filter((c) => (request.postQuestion ? c.postQuestion === request.postQuestion : c.postQuestion === made || c.madeQuestion === made));
+  return { ok: true, check: toShow(own) ?? toShow(all), matches: own.length > 0 };
 }
 
 async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
@@ -241,10 +248,18 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
   let calls = 0;
   let failures = 0;
   let why = '';
+  let underWay = 0;
+  let spentUsd = 0;
+  let dearestUsd = 0;
+  let limitReached = false;
   await mapPool(batches, Math.max(1, getConfig().llm.maxConcurrency), async (batch, i) => {
     if (ledger.cancelRequested()) return;
+    // The sizes keep to the limit by the listed price; what is charged may be more.
+    limitReached ||= p.limited && spentUsd + (underWay + 1) * dearestUsd > CHECK_LIMIT_USD;
+    if (limitReached) return;
     const req = buildCheckRequest(batch, p.postQuestion, p.cfg);
     let res: Awaited<ReturnType<typeof decide>>;
+    underWay++;
     try {
       res = await decide({ model: p.cfg.model, state: req.state, questions: req.questions });
     } catch (err) {
@@ -254,21 +269,28 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
       ledger.event('jev', 'warn', `Jev batch ${i + 1}/${batches.length} failed: ${why}.`);
       ledger.checkpoint();
       return;
+    } finally {
+      underWay--;
     }
     calls++;
+    spentUsd += res.usage.costUsd;
+    dearestUsd = Math.max(dearestUsd, res.usage.costUsd);
     ledger.chargeJev(1, res.usage);
     saveAnswers(
       checkId,
       [...parseCheckAnswers(res.answers, req.keys)].map(([key, probability]) => ({
         postId: Number(key),
         probability,
-        failure: probability === null ? 'jev_refusal' : null,
+        failure: probability === null ? REFUSED : null,
       })),
     );
     ledger.event('jev', 'info', `Jev batch ${i + 1}/${batches.length}: ${batch.length} posts answered`);
     ledger.checkpoint();
   });
   if (ledger.cancelRequested()) return ledger.cancelled();
+  if (limitReached) {
+    ledger.event('jev', 'warn', `The check stopped asking before it cost more than ${CHECK_LIMIT_USD} USD. The other posts are without an answer.`);
+  }
   if (calls === 0 && failures > 0) {
     return ledger.fail(`Jev couldn’t be asked: every request failed, because ${why}. Check the key and the credit in Setup.`);
   }

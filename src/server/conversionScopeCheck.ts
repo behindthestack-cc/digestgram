@@ -58,7 +58,7 @@ const NEW_TABLES = `
   CREATE INDEX scope_check_posts_post_idx ON scope_check_posts(post_id);
 `;
 
-/** \`runs\` again with the same rows and a CHECK that also lets a run be a scope check. SQLite can't change a CHECK. */
+/** `runs` again with the same rows and a CHECK that also lets a run be a scope check. SQLite can't change a CHECK. */
 function remakeRuns(d: DatabaseSync): void {
   const of = (type: string) =>
     d.prepare("SELECT sql FROM sqlite_schema WHERE tbl_name = 'runs' AND type = ? AND sql IS NOT NULL").all(type).map((r) => r.sql as string);

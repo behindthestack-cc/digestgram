@@ -24,7 +24,7 @@ export function ScopeCheckCard({
     return (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p role="status" className="text-[13px] text-ink">
-          Checking the question: {formatNumber(check.answered)} of {countWords(check.asked, 'post')} answered so far.
+          {matches ? 'Checking the question' : 'Checking your earlier question'}: {formatNumber(check.answered)} of {countWords(check.asked, 'post')} answered so far.
         </p>
         <Button type="button" variant="danger" size="sm" loading={cancelling} onClick={onCancel} icon={<Ban className="h-3.5 w-3.5" />}>
           Cancel
@@ -32,14 +32,26 @@ export function ScopeCheckCard({
       </div>
     );
   }
+  if (!matches) {
+    // Its sentence isn't repeated: “The question fits” would be read as said of the question above.
+    return (
+      <Callout tone="warn">
+        <p data-scope-card>
+          The last check was of an earlier question.{' '}
+          <a className="text-accent underline" href={`#/scope-check/${check.id}`}>
+            Its result
+          </a>
+        </p>
+      </Callout>
+    );
+  }
   const m = check.measurement;
   const numbers = check.status === 'done' ? numbersSentence(m) : null;
   const wide = check.status === 'done' ? wideSentence(m) : null;
-  const tone = !matches || check.status !== 'done' ? 'warn' : m.results.length === 1 && m.results[0] === 'fits' ? 'ok' : 'warn';
+  const fits = check.status === 'done' && m.results.length === 1 && m.results[0] === 'fits';
   return (
-    <Callout tone={tone}>
+    <Callout tone={fits ? 'ok' : 'warn'}>
       <div className="space-y-1 break-words" data-scope-card>
-        {!matches ? <p className="font-semibold">This result belongs to an earlier question.</p> : null}
         {check.status === 'done' ? (
           <p className="font-medium text-ink">{resultSentence(m)}</p>
         ) : (
@@ -47,9 +59,14 @@ export function ScopeCheckCard({
         )}
         {numbers ? <p>{numbers}</p> : null}
         {wide ? <p>{wide}</p> : null}
+        {check.ownQuestion ? (
+          <p className="line-clamp-3">
+            Each post was asked a sentence you wrote: <bdi>{check.postQuestion}</bdi>
+          </p>
+        ) : null}
         <p>
           <a className="text-accent underline" href={`#/scope-check/${check.id}`}>
-            Details of the check{check.status === 'done' && m.results.length !== 1 ? ', and a larger sample' : ''}
+            Details of the check{check.larger ? ', and a larger sample' : ''}
           </a>
         </p>
       </div>

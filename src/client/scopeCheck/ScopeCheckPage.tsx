@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, formatDay, formatDateTime, formatNumber, formatUsd, GrowingTextarea, Select, Spinner } from '../ui';
 import { countWords } from '../../shared/words';
-import { notSampledWords, numbersSentence, RANGE_MEANS, resultSentence, SMALLER_WORDS, wideSentence } from '../../shared/scopeCheckWords';
+import { notSampledWords, numbersSentence, rangeMeans, resultSentence, SMALLER_WORDS, wideSentence } from '../../shared/scopeCheckWords';
 import { MATCHES_FROM, SCOPE_PAGE_SIZE, type GroupView, type ScopeAskedPost, type ScopeCheckView, type ScopeGroup, type ScopePostPage } from '../../shared/scopeCheck';
 import { scopeApi } from './api';
 import { costWords } from './words';
@@ -20,7 +20,8 @@ function Group({ name, group, seen }: { name: string; group: GroupView; seen: bo
       <h3 className="text-[13px] font-medium text-ink">{name}</h3>
       <p className="text-[12.5px] text-muted">
         {countWords(group.posts, 'post')}; {group.asked === group.posts ? 'all were asked' : `${formatNumber(group.asked)} of them were asked`}
-        {group.answered < group.asked ? `, ${formatNumber(group.answered)} got an answer` : ''}.
+        {group.answered < group.asked ? `, ${formatNumber(group.answered)} got an answer` : ''}
+        {group.refused > 0 ? `, ${formatNumber(group.refused)} Jev refused` : ''}.
       </p>
       {seen && group.posts > 0 ? (
         <p className="mt-1 text-[13.5px] text-ink">
@@ -165,6 +166,7 @@ export function ScopeCheckDetails({
   const done = check.status === 'done';
   const numbers = done ? numbersSentence(m) : null;
   const wide = done ? wideSentence(m) : null;
+  const range = done ? rangeMeans(m) : null;
   const larger = check.larger;
   return (
     <div className="space-y-5">
@@ -204,7 +206,7 @@ export function ScopeCheckDetails({
           )}
           {numbers ? <p className="text-[13.5px] text-ink">{numbers}</p> : null}
           {wide ? <p className="text-[13px] text-muted">{wide}</p> : null}
-          {done ? <p className="text-[12.5px] text-muted">{RANGE_MEANS}</p> : null}
+          {range ? <p className="text-[12.5px] text-muted">{range}</p> : null}
           {larger ? (
             <div className="space-y-1">
               <p className="text-[13px] text-ink">
@@ -234,8 +236,8 @@ export function ScopeCheckDetails({
         <CardHeader title="What was asked" />
         <div className="space-y-4 p-5">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Group name="Selected posts" group={m.selected} seen={done} />
-            <Group name="Left-out posts" group={m.leftOut} seen={done} />
+            <Group name="Selected posts" group={m.selected} seen={done && m.state === 'measured'} />
+            <Group name="Left-out posts" group={m.leftOut} seen={done && m.state === 'measured'} />
           </div>
           <p className="text-[12.5px] text-muted">{notSampledWords(check)}</p>
           {check.smaller ? <p className="text-[12.5px] text-muted">{SMALLER_WORDS}</p> : null}

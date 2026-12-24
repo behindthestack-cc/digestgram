@@ -8,7 +8,8 @@
 
 import type { ScopeLimits, ScopeResult } from '../../shared/scopeCheck.js';
 
-const TAIL = 0.05;
+/** 5%, and a hair more: a tail of exactly 5% is out, also when rounding puts it just above. */
+const TAIL = 0.05 * (1 + 1e-7);
 
 export interface Range {
   low: number;
@@ -20,12 +21,13 @@ export interface GroupEstimate extends Range {
   point: number | null;
 }
 
-/** A group as a check saw it: its posts, the sample asked, the answers and the matching ones. */
+/** A group as a check saw it: its posts, the sample asked, the answers, the matching ones and those Jev refused. */
 export interface GroupCounts {
   posts: number;
   asked: number;
   answered: number;
   matching: number;
+  refused: number;
 }
 
 export interface CheckCounts {
@@ -75,15 +77,20 @@ function first(from: number, to: number, holds: (M: number) => boolean): number 
   return low;
 }
 
-/** `n` is the number answered, never the number asked. */
-export function groupEstimate(N: number, n: number, x: number): GroupEstimate {
-  const point = N === 0 ? 0 : n === 0 ? null : (N * x) / n;
-  if (n === 0) return { point, low: 0, high: N };
-  const least = x;
+const lowest = (N: number, n: number, x: number): number => first(x, N - (n - x), (M) => atLeast(N, M, n, x) > TAIL);
+const highest = (N: number, n: number, x: number): number => {
   const most = N - (n - x);
-  const low = first(least, most, (M) => atLeast(N, M, n, x) > TAIL);
-  const high = first(low, most + 1, (M) => M > most || atMost(N, M, n, x) <= TAIL) - 1;
-  return { point, low, high };
+  return first(x, most + 1, (M) => M > most || atMost(N, M, n, x) <= TAIL) - 1;
+};
+
+/**
+ * `n` is the number answered, never the number asked. A request that fails takes away a random part,
+ * so its posts are left out. A refusal is about the post itself: the refused ones may all match or
+ * none of them, and the range holds both.
+ */
+export function groupEstimate(N: number, n: number, x: number, refused = 0): GroupEstimate {
+  const point = N === 0 ? 0 : n === 0 ? null : (N * x) / n;
+  return { point, low: lowest(N, n + refused, x), high: highest(N, n + refused, x + refused) };
 }
 
 /** The share of the matching posts that the selection has, from the corners; null when nothing matches. */
@@ -124,7 +131,7 @@ export interface Measurement {
 }
 
 export function measure({ selected, leftOut }: CheckCounts, limits: ScopeLimits): Measurement {
-  const of = (g: GroupCounts) => groupEstimate(g.posts, g.answered, g.matching);
+  const of = (g: GroupCounts) => groupEstimate(g.posts, g.answered, g.matching, g.refused);
   const a = of(selected);
   const b = of(leftOut);
   const measured = [selected, leftOut].every((g) => g.posts === 0 || g.answered * 2 >= g.asked);
@@ -142,24 +149,37 @@ export interface SampleSizes {
   leftOut: number;
 }
 
+/** How far the further answers may lie from what the first ones suggest, in standard deviations: five cases that are as likely as each other. */
+const CASES = [-1.28, -0.52, 0, 0.52, 1.28];
+/** In so many of the cases a sample has to decide before it is offered as one that probably does. */
+const PROBABLY = 2 / 3;
+/** From this part of the left-out posts on all of them are offered: the few more cost little, and then the numbers are exact. */
+const NEARLY_ALL = 0.8;
+
+/** The ranges a group may have once `size` of its posts are asked. */
+function foreseen(g: GroupCounts, size: number): Range[] {
+  const more = size - g.answered;
+  if (more <= 0 || g.answered === 0) return [groupEstimate(g.posts, g.answered, g.matching, g.refused)];
+  // Half a post more on each side, so that “none” and “all” so far don't count as certain.
+  const share = (g.matching + 0.5) / (g.answered + 1);
+  const deviation = Math.sqrt((more * share * (1 - share) * size) / g.answered);
+  const counts = CASES.map((c) => Math.round((more * g.matching) / g.answered + c * deviation)).map((x) => g.matching + Math.min(more, Math.max(0, x)));
+  return counts.map((x) => groupEstimate(g.posts, size, x));
+}
+
 /** A larger sample that would probably decide an undecided check; `all` when only asking every left-out post would. */
 export function largerSample(counts: CheckCounts, limits: ScopeLimits): (SampleSizes & { all: boolean }) | null {
   const now = measure(counts, limits);
-  if (now.state === 'measured' && now.results.length === 1) return null;
+  if (now.state === 'not_measured' || now.results.length === 1) return null;
   const { selected, leftOut } = counts;
-  /** As if the larger sample held the same share of matching posts. */
-  const grown = (g: GroupCounts, size: number): GroupCounts => {
-    const share = g.answered === 0 ? 0 : g.matching / g.answered;
-    return { posts: g.posts, asked: size, answered: size, matching: Math.round(share * size) };
-  };
   let size = Math.max(leftOut.asked, 1);
   for (;;) {
-    size = Math.min(leftOut.posts, Math.ceil(size * 1.3));
-    const other = Math.min(selected.posts, Math.max(selected.asked, Math.ceil(size / 3)));
-    const all = size === leftOut.posts;
+    size = Math.ceil(size * 1.3);
     // With every left-out post asked, the selection is asked whole as well.
-    const own = all ? selected.posts : other;
-    const then = measure({ selected: grown(selected, own), leftOut: grown(leftOut, size) }, limits);
-    if (then.results.length === 1 || all) return { selected: own, leftOut: size, all };
+    if (size >= NEARLY_ALL * leftOut.posts) return { selected: selected.posts, leftOut: leftOut.posts, all: true };
+    const own = Math.min(selected.posts, Math.max(selected.asked, Math.ceil(size / 3)));
+    const others = foreseen(leftOut, size);
+    const results = foreseen(selected, own).flatMap((a) => others.map((b) => possibleResults(a, b, limits)));
+    if (results.filter((r) => r.length === 1).length >= PROBABLY * results.length) return { selected: own, leftOut: size, all: false };
   }
 }

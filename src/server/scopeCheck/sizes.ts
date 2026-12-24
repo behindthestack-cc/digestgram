@@ -2,10 +2,9 @@
 // the cost: a size is fixed before the start, because asking until the result looks clear would make
 // the range wrong.
 
-import { DEFAULT_SIZES } from '../../shared/scopeCheck.js';
+import { CHECK_LIMIT_USD, DEFAULT_SIZES } from '../../shared/scopeCheck.js';
 
-/** A check costs at most this, and a third of it is kept for the second reader (#147). */
-export const CHECK_LIMIT_USD = 0.03;
+/** What Jev may cost of a check's limit: a third is kept for the second reader (#147). */
 export const JEV_LIMIT_USD = (CHECK_LIMIT_USD * 2) / 3;
 
 /** The selected posts are the last to fall below this. */

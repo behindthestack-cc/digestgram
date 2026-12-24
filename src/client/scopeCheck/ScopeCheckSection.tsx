@@ -15,8 +15,12 @@ import { costWords } from './words';
 const PAUSE = 500;
 const POLL_MS = 1000;
 
+/** What a check depends on: a column's name isn't sent. */
+const askedBy = ({ question, columns }: CheckBody): string => JSON.stringify([question.trim(), columns.map((c) => [c.type, c.description, c.values])]);
+
 interface Found {
-  key: string;
+  /** `askedBy` of the form that it was looked up for. */
+  asked: string;
   check: ScopeCheckView | null;
   matches: boolean;
   estimate: ScopeEstimate | null;
@@ -46,7 +50,7 @@ export function ScopeCheckSection({ selectionId, question, columns }: { selectio
     async (asked: string) => {
       const sent = JSON.parse(asked) as CheckBody;
       const [a, b] = await Promise.all([scopeApi.find(selectionId, sent), scopeApi.estimate(selectionId, sent).catch(() => null)]);
-      return { key: asked, check: a.check, matches: a.matches, estimate: b?.estimate ?? null };
+      return { asked: askedBy(sent), check: a.check, matches: a.matches, estimate: b?.estimate ?? null };
     },
     (answer) => setFound(answer),
     () => setFound(null),
@@ -71,7 +75,8 @@ export function ScopeCheckSection({ selectionId, question, columns }: { selectio
   }, [running, check?.id]);
 
   if (!written) return null;
-  const current = found?.key === key;
+  // While a change is looked up, the result on the page is that of an earlier question.
+  const current = found?.asked === askedBy(body);
   const matches = current && found.matches;
   const start = async () => {
     setBusy(true);
@@ -94,10 +99,10 @@ export function ScopeCheckSection({ selectionId, question, columns }: { selectio
     });
   };
   // A finished check for this question needs no button; a failed or cancelled one is tried again.
-  const offer = !running && !(matches && check?.status === 'done' && check.measurement.state === 'measured');
+  const offer = !(matches && (running || (check?.status === 'done' && check.measurement.state === 'measured')));
   return (
     <div className="space-y-2" data-scope-check>
-      {check ? <ScopeCheckCard check={check} matches={!current || found.matches} cancelling={cancelling} onCancel={cancel} /> : null}
+      {check ? <ScopeCheckCard check={check} matches={matches} cancelling={cancelling} onCancel={cancel} /> : null}
       {offer && found ? <StartButton estimate={current ? found.estimate : null} again={check !== null} busy={busy} onStart={() => void start()} /> : null}
       {error ? <Callout tone="bad">{error}</Callout> : null}
     </div>

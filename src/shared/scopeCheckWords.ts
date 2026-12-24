@@ -2,7 +2,7 @@
 
 import { formatNumber } from './format.js';
 import { countWords } from './words.js';
-import type { GroupView, ScopeCheckView, ScopeMeasurement, ScopeResult } from './scopeCheck.js';
+import { CHECK_LIMIT_USD, type GroupView, type ScopeCheckView, type ScopeMeasurement, type ScopeResult } from './scopeCheck.js';
 
 const HEADLINES: Record<ScopeResult, string> = {
   fits: 'The question fits this selection.',
@@ -32,26 +32,34 @@ export function resultSentence(m: ScopeMeasurement): string {
   if (m.state === 'not_measured') return 'Not measured: too few of the asked posts got an answer from Jev.';
   if (m.results.length === 1) return HEADLINES[m.results[0]!];
   const options = `So either ${listed(m.results.map((r) => POSSIBLE[r]))}.`;
-  if (m.selected.matching === 0 && m.leftOut.matching === 0) {
-    const left = m.leftOut.posts > 0 ? ` There can still be up to ${formatNumber(m.leftOut.high)} of them among the left-out posts.` : '';
-    return `Jev found no post that matters: ${found(m.selected, 'selected')} and ${found(m.leftOut, 'left-out')}.${left} So either the collection has too little on this, or the selection misses them.`;
+  if (nothingFound(m)) {
+    const groups = [
+      { group: m.selected, what: 'selected' },
+      { group: m.leftOut, what: 'left-out' },
+    ].filter(({ group }) => group.posts > 0);
+    const keptNone = !m.results.includes('fits') && !m.results.includes('may_miss');
+    const still = groups.filter(({ group }) => group.high > 0).map(({ group, what }) => `up to ${formatNumber(group.high)} among the ${what} posts`);
+    return `Jev found no post that matters: ${groups.map(({ group, what }) => found(group, what)).join(' and ')}. There can still be ${still.join(' and ')}. ${keptNone ? 'So either the collection has too little on this, or the selection misses them.' : options}`;
   }
   if (!m.share) return options;
   const from = percentFrom(m.share.low);
   const to = percentTo(m.share.high);
-  return `Between ${from}% and ${to}% of the posts that matter are in the selection. ${options}`;
+  const part = from < to ? `Between ${from}% and ${to}%` : from === 100 ? 'All' : from === 0 ? 'None' : `${from}%`;
+  return `${part} of the posts that matter are in the selection. ${options}`;
 }
+
+const nothingFound = (m: ScopeMeasurement): boolean => m.results.length > 1 && m.selected.matching === 0 && m.leftOut.matching === 0;
 
 const exact = (g: GroupView): boolean => g.low === g.high;
 /** “about 220”, or the number alone where every post was asked. */
 const about = (g: GroupView): string => (exact(g) ? formatNumber(g.low) : `about ${formatNumber(Math.round(g.point ?? 0))}`);
 /** “ (between 150 and 310)”; nothing where the number is exact. */
 const between = (g: GroupView): string => (exact(g) ? '' : ` (between ${formatNumber(g.low)} and ${formatNumber(g.high)})`);
-const amount = (g: GroupView): string => `${about(g)}${between(g)}`;
+const amount = (g: GroupView): string => (g.matching === 0 && !exact(g) ? `at most ${formatNumber(g.high)}` : `${about(g)}${between(g)}`);
 
-/** One sentence of numbers. */
+/** One sentence of numbers; null where there are none or the result's sentence says them. */
 export function numbersSentence(m: ScopeMeasurement): string | null {
-  if (m.state === 'not_measured') return null;
+  if (m.state === 'not_measured' || nothingFound(m)) return null;
   const { selected, leftOut } = m;
   const kept = `the selection has ${amount(selected)}`;
   const those = selected.low === 1 && selected.high === 1 ? 'post that matters' : 'posts that matter';
@@ -66,14 +74,25 @@ export function numbersSentence(m: ScopeMeasurement): string | null {
 
 /** Why the range is wide, for a selection with few posts that matter; null when it isn't the reason. */
 export function wideSentence(m: ScopeMeasurement): string | null {
-  if (m.state !== 'measured' || m.results.length < 2 || !m.share || m.selected.high >= 100) return null;
+  if (m.state !== 'measured' || m.results.length < 2 || nothingFound(m) || !m.share || m.selected.high >= 100) return null;
   return `The range is wide because the selection has few posts that matter (${amount(m.selected)}): a few more found outside it change the share a lot.`;
 }
 
-export const RANGE_MEANS =
-  'Only a random sample was asked, so each number has a range: the true number lies inside it in at least 9 of 10 checks.';
+/** What the ranges mean; null where every number is exact. */
+export function rangeMeans(m: ScopeMeasurement): string | null {
+  if (m.state === 'not_measured') return null;
+  const groups = [m.selected, m.leftOut];
+  const refused = m.selected.refused + m.leftOut.refused;
+  const words = [
+    groups.some((g) => g.answered + g.refused < g.posts)
+      ? 'A number with a range is worked out from a random sample: the true number lies inside the range in about 9 of 10 checks.'
+      : '',
+    refused > 0 ? `Jev refused ${countWords(refused, 'post')}. All of them may matter or none, and the ranges hold both.` : '',
+  ].filter(Boolean);
+  return words.length > 0 ? words.join(' ') : null;
+}
 
-export const SMALLER_WORDS = 'The samples are smaller than usual, to keep the check under 0.03 USD.';
+export const SMALLER_WORDS = `The samples are smaller than usual, to keep the check under ${CHECK_LIMIT_USD} USD.`;
 
 export const notSampledWords = ({ notSampled }: Pick<ScopeCheckView, 'notSampled'>): string => {
   const parts = [

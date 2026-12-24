@@ -1,7 +1,7 @@
 // What the pages and the API show of a check: from its stored answers while it runs, from the stored
 // result once it is done.
 
-import { checkPosts, checkRecord, type CheckRecord } from '../db/scopeChecks.js';
+import { checkPosts, checkRecord, REFUSED, type CheckRecord } from '../db/scopeChecks.js';
 import * as db from '../db.js';
 import { isMatch, type ScopeCheckView, type ScopeMeasurement } from '../../shared/scopeCheck.js';
 import type { Id } from '../../shared/types.js';
@@ -13,7 +13,7 @@ export function countsOf(check: CheckRecord): CheckCounts {
   const of = (group: 'selected' | 'left_out', posts: number, asked: number) => {
     const sample = rows.filter((r) => r.stratum === group && r.place !== null);
     const answered = sample.filter((r) => r.probability !== null);
-    return { posts, asked, answered: answered.length, matching: answered.filter((r) => isMatch(r.probability!)).length };
+    return { posts, asked, answered: answered.length, matching: answered.filter((r) => isMatch(r.probability!)).length, refused: sample.filter((r) => r.failure === REFUSED).length };
   };
   return {
     selected: of('selected', check.groups.selected, check.selectedSize),

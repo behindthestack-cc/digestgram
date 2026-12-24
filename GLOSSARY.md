@@ -78,14 +78,14 @@ _Avoid_: query, report
 
 **Scope check**:
 A measurement of whether a question fits a selection, made before the analysis: random samples of the selected and the left-out posts are asked the question for the posts, and code estimates how many matching posts each group has, with a range. It changes nothing and holds nothing up.
-_Avoid_: coverage check (coverage is the brief's list of topics)
+_Avoid_: coverage check (coverage is the brief's list of topics), validation, brief check (that one reads the brief, not the posts)
 
 **Question for the posts**:
 The one yes-or-no sentence a scope check asks about each post, made from the analysis's question and what its columns ask for. The user can change it.
 _Avoid_: selection criteria (those filter a selection)
 
 **Left out**:
-Said of a post that passed the prefilter and that the selection didn't keep, also one that Jev gave no answer for. Posts the prefilter dropped, near-duplicates and posts without text are not sampled instead.
+Said of a post that passed the prefilter and that the selection didn't keep, also one that Jev gave no answer for. Posts that the prefilter dropped, near-duplicates and posts without text are neither: they are **not sampled**.
 _Avoid_: rejected, dropped (that is the prefilter's)
 
 **Matching**:
@@ -183,10 +183,6 @@ _Avoid_: orchestrator (it does not split the work or start readers), writer (tha
 **Group**:
 Findings that say the same, put together by the reconciler and checked by a request of their own before they are counted. It shows only the values all its findings share. A finding the check doesn't confirm stands alone.
 _Avoid_: cluster, topic (that is the brief's)
-
-**Scope check**:
-The measurement before an analysis of how much its question misses: a search and a sample of the posts the selection left out. It suggests a wider selection or a new walk and never changes anything itself.
-_Avoid_: validation, brief check (that one reads the brief, not the posts)
 
 **Comment**:
 A public reply under a channel's post. Comments are fetched for the posts of a selection, never during the walk.

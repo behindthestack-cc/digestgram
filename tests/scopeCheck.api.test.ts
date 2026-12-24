@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
-import type { ScopeCheckView, ScopeEstimate, ScopePostPage } from '../src/shared/scopeCheck.js';
+import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePostPage } from '../src/shared/scopeCheck.js';
 
 /**
  * The scope check (#145). The main seam is the HTTP API with a fake model gateway: a made-up
@@ -29,6 +29,8 @@ let asks: Ask[] = [];
 /** A request whose posts hold this is refused by the endpoint. */
 let breaks: ((ask: Ask) => boolean) | null = null;
 let holds: Promise<void> | null = null;
+/** What one request is charged. */
+let charge = 0.0001;
 
 const WORDS = 'harbour wall winter fisherman pier storm repair council boat tide ferry market bridge quay dredger lamp rope net crane'.split(' ');
 const words = (n: number) => Array.from({ length: 25 }, (_, i) => WORDS[createHash('sha256').update(`${n}.${i}`).digest()[0]! % WORDS.length]).join(' ');
@@ -73,7 +75,7 @@ beforeAll(async () => {
     const answers = Object.fromEntries(
       (opts as Ask).state.posts.map((p) => [`help_${p.id}`, p.text.includes('[refused]') ? { type: 'refusal' } : { type: 'noul', noul: p.text.includes('[match]') ? 0.9 : 0.1 }]),
     );
-    return { answers, model: 'typesafe/jev-1.14', usage: { inputTokens: 400, outputTokens: 10, costUsd: 0.0001 } };
+    return { answers, model: 'typesafe/jev-1.14', usage: { inputTokens: 400, outputTokens: 10, costUsd: charge } };
   });
 });
 
@@ -81,6 +83,7 @@ beforeEach(() => {
   asks = [];
   breaks = null;
   holds = null;
+  charge = 0.0001;
 });
 
 const call = async <T>(method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) => {
@@ -236,6 +239,20 @@ describe('the four results and the one that isn’t sure', () => {
     expect(asks).toEqual([]);
   });
 
+  it('still shows the finished check after its larger sample was cancelled', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 200, missed: 8 });
+    const small = await checked(selectionId, { selected: 40, leftOut: 30, seed: 7 });
+    let free = () => {};
+    holds = new Promise<void>((resolve) => (free = resolve));
+    const larger = await start(selectionId, { selected: 40, leftOut: 200 });
+    const find = async () => (await call<{ check: ScopeCheckView; matches: boolean }>('POST', `/api/selections/${selectionId}/scope-checks/find`, QUESTION)).body;
+    expect((await find()).check.id).toBe(larger.body.checkId);
+    await call('POST', `/api/runs/${larger.body.runId}/cancel`);
+    free();
+    await waitForRun(db, larger.body.runId);
+    expect(await find()).toMatchObject({ matches: true, check: { id: small.checkId, status: 'done' } });
+  });
+
   it('draws the same posts again for a seed', async () => {
     const { selectionId } = await walked({ kept: 30, matching: 10, dropped: 100, missed: 5 });
     await checked(selectionId, { selected: 5, leftOut: 20, seed: 11 });
@@ -295,6 +312,16 @@ describe('when requests fail', () => {
     }));
     const { check } = await checked(selectionId);
     expect(check.asked - check.answered).toBe(1);
+    expect(check.measurement.selected.refused + check.measurement.leftOut.refused).toBe(1);
+  });
+
+  it('offers to ask the rest again, not a larger sample, when it was not measured', async () => {
+    const { selectionId } = await walked({ kept: 30, matching: 20, dropped: 150, missed: 10 });
+    let requests = 0;
+    breaks = () => ++requests > 1;
+    const { check } = await checked(selectionId, { selected: 30, leftOut: 60, seed: 3 });
+    expect(check.measurement.state).toBe('not_measured');
+    expect(check.larger).toBeNull();
   });
 });
 
@@ -342,6 +369,20 @@ describe('starting', () => {
     expect(res.body.estimate).toMatchObject({ selected: 10, leftOut: 20, posts: 30, reused: 0, blocked: null, smaller: false });
     expect(res.body.estimate.costUsd).toBeGreaterThan(0);
     expect(asks).toEqual([]);
+  });
+
+  it('stops asking before it costs more than the limit, when Jev is dearer than its price said', async () => {
+    const { selectionId } = await walked({ kept: 100, matching: 50, dropped: 500, missed: 5 });
+    charge = 0.004;
+    const { run, check } = await checked(selectionId);
+    expect(run.stats.cost.totalUsd).toBeLessThanOrEqual(CHECK_LIMIT_USD);
+    expect(check.answered).toBeGreaterThan(0);
+    expect(check.answered).toBeLessThan(check.asked);
+    expect(db.listEvents(run.id).some((e) => e.message.includes('0.03 USD'))).toBe(true);
+    // A size the user asked for was shown with its cost and is asked whole.
+    const { run: larger, check: whole } = await checked(selectionId, { selected: 100, leftOut: 500, postQuestion: 'Would this post help to answer it?' });
+    expect(whole.answered).toBe(whole.asked);
+    expect(larger.stats.cost.totalUsd).toBeGreaterThan(CHECK_LIMIT_USD);
   });
 
   it('refuses with a sentence', async () => {

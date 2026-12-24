@@ -4,7 +4,7 @@ import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
 
 /** The estimate of a scope check (#145): pure numbers, no database and no model. */
 
-const group = (posts: number, answered: number, matching: number): GroupCounts => ({ posts, asked: answered, answered, matching });
+const group = (posts: number, answered: number, matching: number): GroupCounts => ({ posts, asked: answered, answered, matching, refused: 0 });
 
 describe('the range of one group', () => {
   it('is a point when every post was answered', () => {
@@ -24,6 +24,34 @@ describe('the range of one group', () => {
   it('knows that the group is finite', () => {
     // Of 2 posts one was asked and matched: the other may match or not.
     expect(groupEstimate(2, 1, 1)).toEqual({ point: 2, low: 1, high: 2 });
+  });
+
+  /** The rule itself in whole numbers, without rounding: a tail of exactly 5% is out. */
+  it('is exactly what the rule keeps, for every small group', () => {
+    const rows: bigint[][] = [[1n]];
+    for (let i = 1; i <= 26; i++) rows.push(Array.from({ length: i + 1 }, (_, j) => (rows[i - 1]![j - 1] ?? 0n) + (rows[i - 1]![j] ?? 0n)));
+    const choose = (n: number, k: number) => rows[n]![k] ?? 0n;
+    const kept = (N: number, n: number, x: number, M: number) => {
+      const ways = (from: number, to: number) => {
+        let sum = 0n;
+        for (let k = from; k <= to; k++) sum += choose(M, k) * choose(N - M, n - k);
+        return sum;
+      };
+      return ways(0, x) * 20n > choose(N, n) && ways(x, n) * 20n > choose(N, n);
+    };
+    for (let N = 1; N <= 26; N++)
+      for (let n = 1; n <= N; n++)
+        for (let x = 0; x <= n; x++) {
+          const all = Array.from({ length: N + 1 }, (_, M) => M).filter((M) => kept(N, n, x, M));
+          expect(groupEstimate(N, n, x), `${x} of ${n} of ${N}`).toMatchObject({ low: all[0], high: all.at(-1) });
+        }
+  });
+
+  it('allows that the posts Jev refused all match, or none: a refusal is no accident', () => {
+    expect(groupEstimate(100, 95, 0, 5)).toMatchObject({ point: 0, low: 0, high: 5 });
+    expect(groupEstimate(100, 90, 40, 10)).toMatchObject({ low: 40, high: 50 });
+    // None refused: the range is the plain one.
+    expect(groupEstimate(5500, 1200, 3, 0)).toEqual(groupEstimate(5500, 1200, 3));
   });
 
   it('is everything when nothing was answered', () => {
@@ -81,16 +109,23 @@ describe('the results that the ranges allow', () => {
 
 describe('a whole check', () => {
   it('is not measured when fewer than half of a sample got an answer', () => {
-    const m = measure({ selected: { posts: 500, asked: 100, answered: 100, matching: 50 }, leftOut: { posts: 5000, asked: 300, answered: 149, matching: 1 } }, DEFAULT_LIMITS);
+    const m = measure({ selected: { posts: 500, asked: 100, answered: 100, matching: 50, refused: 0 }, leftOut: { posts: 5000, asked: 300, answered: 149, matching: 1, refused: 0 } }, DEFAULT_LIMITS);
     expect(m.state).toBe('not_measured');
     expect(m.results).toEqual([]);
   });
 
   it('measures with what was answered, with a wider range', () => {
     const all = measure({ selected: group(500, 100, 50), leftOut: group(5000, 300, 0) }, DEFAULT_LIMITS);
-    const some = measure({ selected: group(500, 100, 50), leftOut: { posts: 5000, asked: 300, answered: 150, matching: 0 } }, DEFAULT_LIMITS);
+    const some = measure({ selected: group(500, 100, 50), leftOut: { posts: 5000, asked: 300, answered: 150, matching: 0, refused: 0 } }, DEFAULT_LIMITS);
     expect(some.state).toBe('measured');
     expect(some.leftOut.high).toBeGreaterThan(all.leftOut.high);
+  });
+
+  it('does not say that the question fits when Jev refused as many posts as would change that', () => {
+    const selected = group(30, 30, 30);
+    const of = (refused: number) => measure({ selected, leftOut: { posts: 40, asked: 40, answered: 40 - refused, matching: 2, refused } }, DEFAULT_LIMITS).results;
+    expect(of(0)).toEqual(['fits']);
+    expect(of(8)).toEqual(['fits', 'may_miss']);
   });
 
   it('measures a selection with no left-out posts', () => {
@@ -114,8 +149,8 @@ describe('the larger sample that is offered', () => {
   });
 
   it('says when only asking all left-out posts would decide', () => {
-    // 80 matching posts selected and about 20 left out is exactly the border.
-    const offer = largerSample({ selected: group(80, 80, 80), leftOut: group(8000, 400, 1) }, DEFAULT_LIMITS)!;
-    expect(offer).toEqual({ selected: 80, leftOut: 8000, all: true });
+    // 800 matching posts selected and about 200 left out is exactly the border, and half were asked already.
+    const offer = largerSample({ selected: group(800, 800, 800), leftOut: group(8000, 4000, 100) }, DEFAULT_LIMITS)!;
+    expect(offer).toEqual({ selected: 800, leftOut: 8000, all: true });
   });
 });
