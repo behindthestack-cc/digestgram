@@ -143,7 +143,8 @@ describe('after a fetch of comments', () => {
   });
 });
 
-describe('the oracle for privacy', () => {
+// Its checks search everything, some several times: longer than a test's usual limit on a busy machine.
+describe('the oracle for privacy', { timeout: 60_000 }, () => {
   const who = () => looked.hidden.find((w) => w.kind === 'person' && w.roles.has('sender'))!;
   const places = () => new Set(leaks(looked).map((l) => l.place));
 
@@ -163,8 +164,7 @@ describe('the oracle for privacy', () => {
     expect(leaks({ ...looked, also: { page: `<p>${value()}</p>` } }).map((l) => l.place)).toContain('page');
   });
 
-  // These two search everything several times, which takes longer than a test's usual limit on a busy machine.
-  it('finds a number that the database stores as an integer, and a plain hash of one', { timeout: 60_000 }, async () => {
+  it('finds a number that the database stores as an integer, and a plain hash of one', async () => {
     const { createHash } = await import('node:crypto');
     const planted = (sql: string, ...values: (string | number | Buffer)[]) => {
       const file = path.join(t.tmp, 'planted', 'planted.sqlite');
@@ -221,7 +221,7 @@ describe('the oracle for privacy', () => {
     expect(leaks({ ...looked, output: caught.text() }).map((l) => l.place)).toContain('console');
   });
 
-  it('finds a name in what is no text: bytes, and an object that the console would shorten', { timeout: 60_000 }, () => {
+  it('finds a name in what is no text: bytes, and an object that the console would shorten', () => {
     const caught = captureOutput({ quiet: true });
     const deep = { a: { b: { c: { d: [who().name] } } } };
     for (const say of [() => process.stdout.write(Buffer.from(who().name)), () => console.log(Buffer.from(who().name)), () => console.warn(deep), () => console.error(new Error('x', { cause: new Error(who().name) }))]) {
