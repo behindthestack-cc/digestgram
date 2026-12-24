@@ -291,6 +291,8 @@ export interface ChatOptions {
    * with more room or less effort.
    */
   oneTry?: boolean;
+  /** The most tokens the model writes, where that is known: asking again with more room stops there. */
+  modelMaxOutput?: number;
 }
 
 /** A `url_citation` annotation of a web-searched answer. */
@@ -438,11 +440,11 @@ export async function chat(opts: ChatOptions, patience?: Patience): Promise<Chat
         body.reasoning = { effort };
         console.warn('[llm] the whole budget went into reasoning; retrying with reasoning.effort=low');
       } else if (maxTokens !== null) {
-        body.max_tokens = moreRoom(maxTokens);
+        body.max_tokens = moreRoom(maxTokens, opts.modelMaxOutput);
         console.warn(`[llm] still cut off; retrying with max_tokens=${body.max_tokens}`);
       }
     } else if (cutOff && maxTokens !== null) {
-      body.max_tokens = moreRoom(maxTokens);
+      body.max_tokens = moreRoom(maxTokens, opts.modelMaxOutput);
       console.warn(`[llm] the answer was cut off; retrying with max_tokens=${body.max_tokens}`);
     }
     await sleep(1500 * attempt);
@@ -557,6 +559,8 @@ export interface ModelInfo {
   id: string;
   name: string;
   contextLength: number;
+  /** The most tokens of one answer, where the list says it. */
+  maxOutput?: number | null;
   promptPrice: number | null;
   completionPrice: number | null;
   description: string;
@@ -583,6 +587,7 @@ export async function listModels(force = false): Promise<{ chat: ModelInfo[]; de
       id: m.id as string,
       name: (m.name as string) ?? (m.id as string),
       contextLength: Number(m.context_length ?? 0),
+      maxOutput: Number(m.top_provider?.max_completion_tokens) || null,
       promptPrice: m.pricing?.prompt != null ? Number(m.pricing.prompt) * 1_000_000 : null,
       completionPrice: m.pricing?.completion != null ? Number(m.pricing.completion) * 1_000_000 : null,
       description: String(m.description ?? '').slice(0, 240),

@@ -6,6 +6,9 @@ import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import { detectLanguage, instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
 import { checkQuotes, type QuoteCounts, type WriterQuote } from './quotes.js';
 import { rankedCoverageLine, topicForProject, type BriefFields } from './brief.js';
+import { EXPLAINED, GROUP_SECTIONS, INTRO, KEEP_MEANING, NOT_TWICE, ONE_FACT, PLAIN_WORDS, STATE_FACTS, lengthRule, ownInstructions, storiesRule } from './digestPrompt.js';
+import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
+import { leaveOutUnexplained } from './worthReading.js';
 import { fullEntry, gistEntry, type WriterGist, type WriterPost } from './writerEntries.js';
 import type { DigestBlock, DigestDoc, DigestSection, Project } from '../../shared/types.js';
 
@@ -35,6 +38,13 @@ export interface WriterInput {
   gists?: WriterGist[];
   /** The config's value, when a caller has it from a snapshot and not from the config file as it is. */
   sectionIds?: string[];
+  length?: DigestLength;
+  /** The project's own instructions; absent for the app's. */
+  instructions?: string;
+  /** The tokens of the answer, where the length has a room of its own. */
+  maxTokens?: number;
+  /** The most tokens the model writes, where that is known. */
+  modelMaxOutput?: number;
 }
 
 /** The one place a writer input is built, so a run and a replay give the writer the same input. */
@@ -49,6 +59,11 @@ export function buildWriterInput(args: {
   gists?: WriterGist[];
   /** The brief fields to write with, when they aren't the project's own: a selection has its own criteria. */
   fields?: BriefFields;
+  length?: DigestLength;
+  /** Null for the app's. */
+  instructions?: string | null;
+  maxTokens?: number;
+  modelMaxOutput?: number;
 }): WriterInput {
   const { project, ...rest } = args;
   const fields = args.fields ?? topicForProject(project);
@@ -65,6 +80,10 @@ export function buildWriterInput(args: {
     channels: rest.channels,
     posts: rest.posts,
     ...(rest.gists?.length ? { gists: rest.gists } : {}),
+    ...(rest.length ? { length: rest.length } : {}),
+    ...(rest.instructions == null ? {} : { instructions: rest.instructions }),
+    ...(rest.maxTokens ? { maxTokens: rest.maxTokens } : {}),
+    ...(rest.modelMaxOutput ? { modelMaxOutput: rest.modelMaxOutput } : {}),
   };
 }
 
@@ -75,6 +94,8 @@ export interface WriterOutcome {
   repaired: boolean;
   /** What became of the quotes; unset where they weren't checked (another prompt than today's). */
   quotes?: QuoteCounts;
+  /** The posts worth reading that came without a sentence and are left out: where each stood. */
+  leftOut?: string[];
   /** How often the answer named an id that no post has; unset when it never did. */
   unknownIds?: number;
 }
@@ -184,7 +205,7 @@ export function normalizeDoc(raw: unknown): unknown {
           why: asString(item.why ?? item.reason ?? item.note),
         };
       })
-      .filter((n) => n.postId !== '' && n.why !== ''),
+      .filter((n) => n.postId !== ''),
   };
 }
 
@@ -204,28 +225,26 @@ export function resolveLanguage(input: Pick<WriterInput, 'language'> & { posts: 
 
 /**
  * The writer's hard rules, shared by the digest and the sample paragraph. The rules about
- * the digest's shape (coverage of 5-7 stories, quotes, length budget, repeated facts) are left out of the sample.
+ * the digest's shape (coverage of stories, quotes, length budget, repeated facts) are left out of the sample.
+ * With `own`, a project's instructions say the style, and the rules of style are left out (#112).
  */
-export function writerRules(language: LanguageCode | string, forDigest = true): string[] {
+export function writerRules(language: LanguageCode | string, forDigest = true, length: DigestLength = DEFAULT_LENGTH, own = false): string[] {
+  const style = (...lines: string[]) => (own ? [] : lines);
   return [
     '- Use only the supplied posts. Never invent facts, numbers, names or quotes. If sources disagree, say so.',
-    "- State facts directly. Name a source in the text only for an allegation, a contested claim or one outlet's exclusive, at most once per paragraph, and never chained (no \"X, citing Y, said Z reported\").",
-    '- One fact per sentence, under ~25 words, at most two numbers per sentence.',
-    '- Use plain words. No stock phrases or filler openers (such as the dominant event of the week, gained relevance, to put this in context).',
+    ...style(STATE_FACTS, ONE_FACT, PLAIN_WORDS),
     '- Never reuse the wording of the brief (what the reader wants, coverage or source note); say it in your own words. The digest must never adopt the stance of the sources: report what a channel claims as its claim, not as fact.',
     ...(forDigest
       ? [
-          '- Cover the 5-7 most important stories rather than cramming everything in. Choose them by the importance of their posts and the number of channels carrying them.',
+          storiesRule(length),
           '- Quote only with the `quote` block and set `postId` to the id of the post you quote. Its `original` is copied exactly from that post, in the post’s language.',
+          KEEP_MEANING,
+          GROUP_SECTIONS,
+          EXPLAINED,
         ]
       : []),
     `- ${instructionSentenceFor(language)}`,
-    ...(forDigest
-      ? [
-          '- Stay within a length budget: the whole digest is at most ~900 words. At most 5 blocks per section, paragraphs of 2-4 sentences, one line per bullet or numbered item, at most 5 entries in `notable`.',
-          '- Do not repeat the same fact in more than one section; a fact belongs where it matters most.',
-        ]
-      : []),
+    ...(forDigest ? [lengthRule(length), ...style(NOT_TWICE)] : []),
   ];
 }
 
@@ -241,13 +260,38 @@ export function sampleSystemPrompt(language: LanguageCode | string): string {
   ].join('\n');
 }
 
-export function systemPrompt(language: LanguageCode | string): string {
+/** What a digest asks of the writer apart from the posts: its length and the project's own instructions. */
+export interface WriterShape {
+  length?: DigestLength;
+  /** Null or absent for the app's own text. */
+  instructions?: string | null;
+}
+
+const SECTION_IDS_LINE = 'When the request names section ids instead of headings, each id means:';
+
+/** The parts of the system prompt that no instructions replace, as the pages show them beside the editable ones. */
+export function writerFixed(language: LanguageCode | string): { citing: string; form: string } {
+  const rules = writerRules(language, true, DEFAULT_LENGTH, true);
+  const lines = systemPrompt(language).split('\n');
+  return {
+    // The rule of the length is shown where the length is chosen.
+    citing: rules.filter((r) => r !== lengthRule(DEFAULT_LENGTH) && r !== storiesRule(DEFAULT_LENGTH)).join('\n'),
+    form: lines.slice(lines.indexOf(SECTION_IDS_LINE)).join('\n'),
+  };
+}
+
+export function systemPrompt(language: LanguageCode | string, { length = DEFAULT_LENGTH, instructions }: WriterShape = {}): string {
+  const own = ownInstructions(instructions);
   return [
-    'You are the editor-in-chief of a digest about one specific Telegram "bubble" — a cluster of channels that talk to each other and share an audience.',
-    'You receive the posts that survived strict filtering, each with an id. Write a digest that reads like a well-edited briefing: clear, plain and factual, no hype, no filler.',
-    'Hard rules:',
-    ...writerRules(language),
-    'When the request names section ids instead of headings, each id means:',
+    ...(own === null
+      ? [...INTRO, 'Hard rules:']
+      : [
+          'You write a digest of a Telegram "bubble", a cluster of channels, from the posts you receive, each with an id.',
+          ...(own ? [own] : []),
+          'Hard rules, which stand whatever is written above:',
+        ]),
+    ...writerRules(language, true, length, own !== null),
+    SECTION_IDS_LINE,
     '- what_happened: the main events of the window, stated as facts',
     '- signals: early signs of what comes next: plans, announcements, shifts in position',
     '- notable_posts: single posts worth reading in full',
@@ -362,7 +406,7 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
   const ids = new Map<string, string>();
   [...input.posts, ...(input.gists ?? [])].forEach((p, i) => ids.set(p.key, `q${i}`));
 
-  const system = options.prompts?.system ?? systemPrompt(language);
+  const system = options.prompts?.system ?? systemPrompt(language, input);
   const user = options.prompts?.user ?? userPrompt(input, ids);
 
   const res = await chatJsonWithWriterLimit(
@@ -372,9 +416,11 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
       user,
       temperature: cfg.llm.temperature,
       reasoningEffort: input.reasoningEffort,
+      ...(input.modelMaxOutput ? { modelMaxOutput: input.modelMaxOutput } : {}),
     },
     DocSchema,
     {
+      maxTokens: input.maxTokens,
       who: "The writer's",
       after: 'No digest was written, but the posts and the selection are kept: open the selection and choose “Write digest”; nothing is walked again.',
       normalize: normalizeDoc,
@@ -387,9 +433,14 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
   const gistOnly = new Set((input.gists ?? []).map((g) => g.key));
   const asWritten = options.prompts !== undefined;
   const translated = translateIds(res.data as DigestDoc, ids, gistOnly, asWritten);
-  const checked = asWritten ? null : await checkQuotes(translated.doc, { posts: input.posts, gistOnly, language });
+  // Before the check of the quotes, which may take one out and so change which text stands beside which.
+  const explained = asWritten ? null : leaveOutUnexplained(translated.doc);
+  const checked = explained && (await checkQuotes(explained.doc, { posts: input.posts, gistOnly, language }));
   return {
     ...translated,
+    // The old prompt comes out as release 0.5.0 took it, which dropped an entry with no words at all.
+    ...(asWritten ? { doc: { ...translated.doc, notable: translated.doc.notable.filter((n) => n.why !== '') } } : {}),
+    ...(explained?.leftOut.length ? { leftOut: explained.leftOut } : {}),
     ...(checked ? { doc: checked.doc, quotes: checked.counts } : {}),
     usage: res.usage,
     model: res.model,

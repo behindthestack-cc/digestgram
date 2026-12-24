@@ -252,6 +252,11 @@ export const digestV3 = z.strictObject({
   kind: z.literal('digest'),
   /** The editable part of the readers' instructions. */
   instructions: text,
+  /** How long it was asked to be, and the writer's editable instructions as they were used (#112). */
+  length: value(z.enum(['short', 'medium', 'long'])).optional(),
+  writerInstructions: text.optional(),
+  /** Whether those instructions were the project's own and not the app's. */
+  ownInstructions: flag.optional(),
   /**
    * Every quote of the digest was checked against its post (#118). Absent means that none was, as in
    * every digest before 0.6.0.

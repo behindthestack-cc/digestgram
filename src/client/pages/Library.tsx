@@ -6,6 +6,7 @@ import { Button, Card, EmptyState, Pill, Spinner, formatDateTime, formatUsd } fr
 import type { DigestSummary } from '../../shared/types';
 import { countWords } from '../../shared/words';
 import { digestDeletionWords } from '../digests/deletionWords';
+import { lengthLabel } from '../../shared/digestLength';
 
 export function LibraryPage() {
   const [digests, setDigests] = useState<DigestSummary[] | null>(null);
@@ -59,6 +60,7 @@ export function LibraryPage() {
                   <p className="mt-1.5 line-clamp-2 text-[13.5px] text-muted">{d.summary}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <Pill>{formatDateTime(d.createdAt)}</Pill>
+                    {d.length ? <Pill>{lengthLabel(d.length)}</Pill> : null}
                     <Pill>{countWords(d.meta.channelsCount, 'channel')}</Pill>
                     <Pill>{countWords(d.meta.postsInDigest, 'post')}</Pill>
                     <Pill>depth {d.meta.depth}</Pill>

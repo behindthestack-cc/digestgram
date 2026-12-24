@@ -1,5 +1,6 @@
 // Shared domain types (server + client). No runtime imports here.
 
+import type { DigestLength } from './digestLength.js';
 import type { CommentCount, Reactions } from './postCounts.js';
 import type { ThresholdOrigin } from './selectionThresholds.js';
 import type { RunThen } from './thenRun.js';
@@ -277,6 +278,10 @@ export interface ProjectSettings {
   reasoningEffort?: ReasoningEffort;
   /** What “Run now” runs on the selection, as last chosen: `nothing`, `digest` or a prompt's id. Absent is the digest. */
   thenRun?: string;
+  /** The length of the last digest, as chosen (#112). Absent is medium. */
+  digestLength?: DigestLength;
+  /** The project's own instructions for the digest. Absent is the app's, which may be improved. */
+  digestInstructions?: string;
 }
 
 // ---------------------------------------------------------------- runs
@@ -357,6 +362,8 @@ export interface RunStats {
   writingOnly?: boolean;
   /** What “Run now” runs on the selection; absent for the digest (#114). */
   thenRun?: RunThen;
+  /** The length of the digest this run wrote, when it isn't medium (#112). */
+  digestLength?: DigestLength;
   /** The prompt that a question's run asked as it is, without changes (#114). */
   promptId?: string;
   /** Only for a walk with a walk topic of its own; see the type. */
@@ -454,6 +461,8 @@ export interface DigestMeta {
   models: { writer: string; filter: string | null; reader?: string; jev: string | null };
   /** Why posts weren't read by a reader, when some weren't; absent otherwise. */
   note?: string;
+  /** Only of a short or a long digest, whose document says so; a medium one's is as before (#112). */
+  length?: DigestLength;
   costUsd: number;
   generatedAt: string;
   depth: number;
@@ -471,6 +480,8 @@ export interface DigestSummary {
   summary: string;
   meta: DigestMeta;
   createdAt: string;
+  /** How long it was asked to be; absent in a digest from before the lengths (#112). */
+  length?: DigestLength;
 }
 
 export interface Digest extends DigestSummary {

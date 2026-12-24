@@ -86,7 +86,7 @@ function digestBlocks(digest: Digest, sources: Map<string, SourceInfo>, posts: S
   const blocks: Block[] = [
     { h: 1, text: doc.title },
     ...(doc.subtitle ? [{ p: text(doc.subtitle) } satisfies Block] : []),
-    { p: `${meta.windowFrom} → ${meta.windowTo} · ${meta.channelsCount} channels · ${meta.postsInDigest} posts in digest · depth ${meta.depth}`, quiet: true },
+    { p: `${meta.windowFrom} → ${meta.windowTo} · ${meta.channelsCount} channels · ${meta.postsInDigest} posts in digest · depth ${meta.depth}${meta.length ? ` · ${meta.length} digest` : ''}`, quiet: true },
     ...unreadBlocks(digest),
     { p: text(doc.summary) },
     ...(doc.themes.length ? [{ list: doc.themes.map(text) } satisfies Block] : []),
