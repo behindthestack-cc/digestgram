@@ -306,10 +306,15 @@ describe('what one set of 74 comments under 3 posts really cost', () => {
 
 it('counts what the writer is told of the comments’ sides and of who says what', async () => {
   const { answerRequests } = await import('../src/server/questions/estimate.js');
-  const { snapshot, posts } = await readersOf(await commented([[50, 50, 50], [50, 50]]));
+  const { snapshot, posts } = await readersOf(await commented([Array<number>(10).fill(50), [50, 50]]));
   const told = JSON.parse(answerRequests(snapshot, posts).at(-1)!.user);
-  expect(told.commentSides).toMatchObject({ read: 5, noSide: 5 });
-  expect(told.groups.at(-1)).toMatchObject({ sides: { noSide: 1 }, saidBy: [{ underPost: expect.any(Number), numbers: [expect.any(Number)] }] });
+  expect(told.commentSides).toMatchObject({ read: 12, noSide: 12 });
+  const ofComments = told.groups.filter((g: { comments?: number }) => g.comments);
+  for (const g of ofComments) expect(g).toMatchObject({ sides: { noSide: 1 } });
+  // Only commenters who stand in several groups are listed, so the estimate takes them to do so.
+  const listed = ofComments.filter((g: { saidBy?: object }) => g.saidBy);
+  expect(listed.length).toBeGreaterThanOrEqual(ofComments.length - 1);
+  expect(listed[0].saidBy).toEqual([{ underPost: 1, numbers: [1] }]);
 });
 
 describe('a trial of a question with comments', () => {

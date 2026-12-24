@@ -183,7 +183,8 @@ const filled = (letters: string, length: number): string => letters.repeat(Math.
 
 /**
  * A made-up finding of a post: its own words, and a translation and values in letters of the answer's
- * language. Two findings share a value: the 635 of the real question had 342 names.
+ * language. Two findings share a value: the 635 of the real question had 342 names. All
+ * comments under a post are by one commenter, because the writer is told only of those in several groups.
  */
 function assumedFinding(snapshot: QuestionSnapshot): (post: ReaderPost, place: number, comment?: EntryComment) => Omit<Evidence, 'number'> {
   const { columns, language, question } = asking(snapshot);
@@ -193,7 +194,7 @@ function assumedFinding(snapshot: QuestionSnapshot): (post: ReaderPost, place: n
     const letters = language.endsWith(POSTS_OWN) ? said.trim() || 'a' : usual;
     const quote = said.slice(0, QUOTE_CHARS);
     return {
-      ...(comment ? { comment: { msgId: comment.msgId, by: 'commenter' as const, commenter: place, voice: place, side: comment.side } } : {}),
+      ...(comment ? { comment: { msgId: comment.msgId, by: 'commenter' as const, commenter: 1, voice: 1, side: comment.side } } : {}),
       postId: post.postId,
       channelId: post.channelTgId,
       channel: post.channel,
