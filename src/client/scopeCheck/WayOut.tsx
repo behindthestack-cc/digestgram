@@ -1,0 +1,56 @@
+// The one way out beside a result of a scope check (#149). It only links to the form that is there
+// already: nothing is asked, made or saved here, and the address carries no more than the check's id.
+
+import React, { useEffect, useState } from 'react';
+import { scopeApi } from './api';
+import { cx } from '../ui';
+import type { Way, WayOut as Out } from '../../shared/wayOut';
+
+const LABELS: Record<Way, string> = {
+  thresholds: 'Lower the thresholds',
+  wider: 'Make a wider selection',
+  narrower: 'Make a narrower selection',
+  collection: 'Collect new posts',
+};
+
+const hrefOf = (way: Way, selectionId: string, checkId: string): string =>
+  way === 'collection' ? `#/new?check=${checkId}` : `#/selection/${selectionId}/new?check=${checkId}`;
+
+export function WayOutView({ checkId, wayOut }: { checkId: string; wayOut: Out }) {
+  const { way, quiet, sentence, selectionId } = wayOut;
+  if (!way) return null;
+  return (
+    <div className="space-y-1" data-way-out>
+      {sentence ? <p>{sentence}</p> : null}
+      <p>
+        <a
+          className={cx(
+            quiet
+              ? 'text-accent underline'
+              : 'inline-block max-w-full rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white hover:bg-[#9d3923]',
+          )}
+          href={hrefOf(way, selectionId, checkId)}
+        >
+          {quiet ? `Or: ${LABELS[way].charAt(0).toLowerCase()}${LABELS[way].slice(1)} now` : LABELS[way]}
+        </a>
+      </p>
+    </div>
+  );
+}
+
+export function WayOut({ checkId }: { checkId: string }) {
+  const [wayOut, setWayOut] = useState<Out | null>(null);
+  useEffect(() => {
+    let over = false;
+    setWayOut(null);
+    // A way out that can't be worked out leaves the result as it is.
+    scopeApi.wayOut(checkId).then(
+      (r) => !over && setWayOut(r.wayOut),
+      () => {},
+    );
+    return () => {
+      over = true;
+    };
+  }, [checkId]);
+  return wayOut ? <WayOutView checkId={checkId} wayOut={wayOut} /> : null;
+}

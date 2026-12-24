@@ -192,6 +192,18 @@ const isDraft = (d: unknown): d is Draft => {
 };
 
 /** Storage can be refused or full: the form works without it. */
+/** The language and models that the question form of a selection holds, where the user changed them (#149). */
+export function askedDraft(selectionId: string): { language?: string; models?: Partial<ByRole> } {
+  try {
+    const stored: unknown = JSON.parse(window.sessionStorage.getItem(keyOf(selectionId, null)) ?? 'null');
+    if (!isDraft(stored)) return {};
+    const models = Object.keys(stored.models).length > 0 ? stored.models : undefined;
+    return { ...(stored.language ? { language: stored.language } : {}), ...(models ? { models } : {}) };
+  } catch {
+    return {};
+  }
+}
+
 export function loadDraft(selectionId: string, from: string | null, { defaults }: QuestionFormData): FormState | null {
   try {
     const stored: unknown = JSON.parse(window.sessionStorage.getItem(keyOf(selectionId, from)) ?? 'null');

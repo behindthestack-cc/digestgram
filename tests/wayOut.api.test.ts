@@ -324,3 +324,31 @@ describe('a way out of a check that is gone', () => {
     expect((await call('GET', '/api/scope-checks/chk_nothing/prefill')).status).toBe(404);
   });
 });
+
+describe('a selection that doesn’t say what it was made with', () => {
+  // As the selections made before the thresholds were recorded: made with 0.55 and 0.35, while the form takes the
+  // config's, which may be lower than what the posts were judged with.
+  it('gets thresholds worked out from its stored verdicts, and they are applied', async () => {
+    const { selectionId } = await walked([...many(10, { match: true }), ...many(30), ...many(30, { rel: 0.32, match: true }), ...many(10, LEFT)]);
+    sqlite.getDb().prepare('UPDATE selections SET snapshot = NULL WHERE id = ?').run(selectionId);
+    const config = (await import('../src/server/config.js')).getConfig();
+    const said = config.selection;
+    config.selection = { relevanceThreshold: 0.3, minSignal: 0.15 };
+    try {
+      const { checkId } = await checked(selectionId);
+      sqlite.getDb().prepare("UPDATE scope_checks SET about = 'criteria' WHERE id = ?").run(checkId);
+      const filled = await prefill(checkId);
+      expect(filled).toMatchObject({ way: 'thresholds', apply: true, settings: { relevanceThreshold: 0.3, minSignal: 0.75 } });
+      const { preview } = await got<{ preview: { posts: { kept: number }; added: number; removed: number } }>('POST', `/api/selections/${selectionId}/preview`, {
+        ...filled.settings,
+        apply: filled.apply,
+      });
+      // As many come in as the form says (a near-duplicate of the invented world aside, the page and the preview agree).
+      const [, letIn] = /let in (\d+) of the/.exec(filled.note!)!;
+      expect(Number(letIn)).toBeGreaterThanOrEqual(28);
+      expect(preview).toMatchObject({ added: Number(letIn), removed: 0 });
+    } finally {
+      config.selection = said;
+    }
+  });
+});

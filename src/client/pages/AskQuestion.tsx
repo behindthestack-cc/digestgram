@@ -11,14 +11,14 @@ import { countWords } from '../../shared/words';
 import type { SelectionDetail } from '../../shared/collections';
 import type { QuestionFormData } from '../../shared/questionForm';
 
-export function AskQuestionPage({ id, from, after = null, question = '' }: { id: string; from: string | null; after?: string | null; question?: string }) {
+export function AskQuestionPage({ id, from, after = null, question = '', made = false }: { id: string; from: string | null; after?: string | null; question?: string; /** Fill the form with what the selection was made for (#149). */ made?: boolean }) {
   const [loaded, setLoaded] = useState<{ selection: SelectionDetail; form: QuestionFormData } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    Promise.all([api.selection(id), api.questionForm(id, from, after)])
+    Promise.all([api.selection(id), api.questionForm(id, from, after, made)])
       .then(([{ selection }, { form }]) => setLoaded({ selection, form }))
       .catch((err) => setError(loadFailure(err)));
-  }, [id, from, after]);
+  }, [id, from, after, made]);
   if (error) return <Callout tone="bad">{error}</Callout>;
   if (!loaded) return <Spinner />;
   const s = loaded.selection;
@@ -57,7 +57,7 @@ export function AskQuestionPage({ id, from, after = null, question = '' }: { id:
         <QuestionForm
           selectionId={s.id}
           data={loaded.form}
-          fromId={from}
+          fromId={from ?? (made ? 'made' : null)}
           question={question}
           onAsk={async (question) => navigate(`analysis/${(await api.askQuestion(s.id, question)).analysisId}`)}
         />

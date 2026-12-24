@@ -9,6 +9,7 @@ import { numbersSentence, rareSentence, resultSentence, wideSentence } from '../
 import type { ScopeCheckView } from '../../shared/scopeCheck';
 import { CARD_EXAMPLES } from '../../shared/scopeSearch';
 import { Examples } from './Examples';
+import { WayOut } from './WayOut';
 
 export function ScopeCheckCard({
   check,
@@ -75,6 +76,7 @@ export function ScopeCheckCard({
             Each post was asked a sentence you wrote: <bdi>{check.postQuestion}</bdi>
           </p>
         ) : null}
+        {check.status === 'done' ? <WayOut checkId={check.id} /> : null}
         <p>
           <a className="text-accent underline" href={`#/scope-check/${check.id}`}>
             Details of the check{check.larger ? ', and a larger sample' : ''}

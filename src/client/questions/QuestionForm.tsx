@@ -299,7 +299,12 @@ export function QuestionForm({
           ))}
         </Select>
       </Field>
-      <ScopeCheckSection selectionId={selectionId} question={state.question} columns={estimateBody.columns} />
+      <ScopeCheckSection
+        selectionId={selectionId}
+        question={state.question}
+        columns={estimateBody.columns}
+        postQuestion={data.from?.postQuestion && data.from.question === state.question ? data.from.postQuestion : undefined}
+      />
       {selected === 0 ? null : (
         <TrialSection
           trialId={state.trial?.id ?? null}

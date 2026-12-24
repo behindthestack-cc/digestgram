@@ -86,7 +86,7 @@ export async function wayOutOf(checkId: Id): Promise<WayOut | null> {
 /** The lowest relevance and signal of a kept post: what stands in for thresholds nobody knows, never below the true ones. */
 function lowestKept(verdicts: JevVerdict[], key: 'relevance' | 'signal', otherwise: number): number {
   const values = verdicts.filter((v) => v.keep).map((v) => v[key]);
-  return values.length === 0 ? otherwise : Math.min(otherwise > 0 ? 1 : 0, Math.floor(values.reduce((a, b) => Math.min(a, b)) * 20 + 1e-9) / 20);
+  return values.length === 0 ? otherwise : Math.floor(values.reduce((a, b) => Math.min(a, b)) * 20) / 20;
 }
 
 function thresholdsFor(check: CheckRecord, source: Source): { settings: SelectionSettings; suggested: Suggested; apply: boolean; note: string } {

@@ -37,8 +37,19 @@ export function StartButton({ estimate, again, busy, onStart }: { estimate: Scop
   );
 }
 
-export function ScopeCheckSection({ selectionId, question, columns }: { selectionId: string; question: string; columns: Column[] }) {
-  const body: CheckBody = { question, columns };
+export function ScopeCheckSection({
+  selectionId,
+  question,
+  columns,
+  postQuestion,
+}: {
+  selectionId: string;
+  question: string;
+  columns: Column[];
+  /** A sentence the user wrote for an earlier check of this question (#149). */
+  postQuestion?: string;
+}) {
+  const body: CheckBody = { question, columns, ...(postQuestion ? { postQuestion } : {}) };
   const key = JSON.stringify(body);
   const [found, setFound] = useState<Found | null>(null);
   const [busy, setBusy] = useState(false);
