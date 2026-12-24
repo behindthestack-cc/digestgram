@@ -110,9 +110,9 @@ export type StartResult = ({ ok: true } & StartedSelection) | { ok: false; error
 export function startSelectionJob(
   sourceId: Id,
   settings: SelectionSettings,
-  options: { name?: string; askAgain?: boolean; price?: Price | null; /** How many posts the user was told would be asked. */ shownPosts?: number } = {},
+  options: { name?: string; askAgain?: boolean; price?: Price | null; /** How many posts the user was told would be asked. */ shownPosts?: number; source?: Source } = {},
 ): StartResult {
-  const source = readSource(sourceId);
+  const source = options.source?.selectionId === sourceId ? options.source : readSource(sourceId);
   if (!source) return { ok: false, error: 'Selection not found.' };
   if (source.status === 'being_made') return { ok: false, error: 'This selection is still being made. Try again when it is done.' };
   const plan = planSelection(source, settings, options.askAgain);

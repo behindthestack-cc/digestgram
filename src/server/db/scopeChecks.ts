@@ -6,6 +6,7 @@ import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
 import type { NotSampled, ScopeGroup, ScopeLimits, ScopeStatus } from '../../shared/scopeCheck.js';
 import type { Column } from '../../shared/questions.js';
+import type { CheckAbout } from '../../shared/wayOut.js';
 import type { Id, JevVerdict, RunStats } from '../../shared/types.js';
 
 /** A post of a selection's collection as a check sorts it into its groups. */
@@ -71,6 +72,7 @@ export interface CheckRecord {
   result: string | null;
   /** The search words and what they found, as scopeCheck/search.ts stores them. */
   search: string | null;
+  about: CheckAbout;
   createdAt: string;
 }
 
@@ -93,6 +95,7 @@ const record = (r: Row): CheckRecord => ({
   groups: json<GroupCountsStored>(r.groups_json, null as never),
   result: (r.result_json as string | null) ?? null,
   search: (r.search_json as string | null) ?? null,
+  about: r.about as CheckAbout,
   createdAt: r.created_at as string,
 });
 
@@ -137,7 +140,7 @@ export function createCheckRun(job: {
   collectionId: Id;
   selectionId: Id;
   stats: RunStats;
-  check: Omit<CheckRecord, 'id' | 'runId' | 'selectionId' | 'status' | 'result' | 'search' | 'createdAt'> & { pairKey: string };
+  check: Omit<CheckRecord, 'id' | 'runId' | 'selectionId' | 'status' | 'result' | 'search' | 'about' | 'createdAt'> & { pairKey: string };
   posts: PostRow[];
 }): { runId: Id; checkId: Id } {
   const runId = newId('run');

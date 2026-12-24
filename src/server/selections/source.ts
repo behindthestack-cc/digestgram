@@ -21,6 +21,8 @@ export interface Source {
   start: SnapshotSettings;
   /** Jev was switched off when the posts were selected, so they have no scores to judge. */
   jevOff: boolean;
+  /** The values of the form are applied even where they equal `start` (#149). */
+  apply?: boolean;
   /** The snapshot's model, when it says one. */
   model: string | undefined;
 }

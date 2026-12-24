@@ -25,7 +25,7 @@ const survives = (prefilter: string | null, verdict: JevVerdict | null) => prefi
  * for, nothing changes.
  */
 export const isChanged = (source: Source, settings: SelectionSettings): boolean =>
-  !source.jevOff && !sameSettings(source.start.settings, settings);
+  !source.jevOff && (source.apply === true || !sameSettings(source.start.settings, settings));
 
 /** The settings that count. Without Jev, then and now, only the prefilter's rules do. */
 export const settingsThatCount = (source: Source, settings: SelectionSettings, asks: boolean): SelectionSettings =>
