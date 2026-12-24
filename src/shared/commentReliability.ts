@@ -19,6 +19,8 @@ export interface CommentMeasurement {
   judgeModel: string;
   comments: number;
   posts: number;
+  /** Whether the two differed between support and oppose more often than between any other two stances. */
+  sidesMixedUpMost: boolean;
   languages: Record<string, { comments: number; posts: number; channels: number; stance: Agreement; hostile: Agreement }>;
 }
 
@@ -53,7 +55,11 @@ export function reliabilitySentence(languages: string[], measurement: Measuremen
   const m = measurement.measured && measurement.wording === asked.wording && measurement.jevModel === asked.jevModel ? measurement : null;
   if (!m || languages.some((l) => !m.languages[l])) return `How well Jev judges comments in ${names} has not been measured.`;
   const tried = listed(Object.keys(m.languages).sort().map((l) => NAMES[l] ?? l));
-  const sentence = `How well Jev judges comments in ${names} was only tried on a small sample: ${m.comments} comments of ${numberWord(m.posts)} posts in ${tried}.`;
+  const channels = Object.values(m.languages).reduce((n, l) => n + l.channels, 0);
+  const sentence =
+    `How well Jev judges comments in ${names} was only tried on a small sample: ` +
+    `${m.comments} comments of ${numberWord(m.posts)} posts from ${numberWord(channels)} channels in ${tried}.` +
+    (m.sidesMixedUpMost ? ' Support and oppose were mixed up most often, so which side a comment takes is the weak point.' : '');
 
   const lowIn = (question: 'stance' | 'hostile') => languages.filter((l) => low(m.languages[l]![question])).map((l) => NAMES[l]!);
   const stance = lowIn('stance');

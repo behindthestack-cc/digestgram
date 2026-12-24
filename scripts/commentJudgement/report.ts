@@ -78,6 +78,18 @@ const KINDS: [string, (c: Comment) => boolean][] = [
 const languages = (stored: Stored) => [...new Set(stored.posts.map((p) => p.lang))].sort();
 const answered = (stored: Stored) => stored.comments.filter((c) => pairOf(stored, c, 'hostile') || pairOf(stored, c, 'stance'));
 
+/** Whether support and oppose are what the two mixed up more often than any other two stances. */
+function sidesMixedUpMost(pairs: Pair[]): boolean {
+  const times = new Map<string, number>();
+  for (const [a, b] of pairs) {
+    if (a === b) continue;
+    const two = [a, b].sort().join(' ');
+    times.set(two, (times.get(two) ?? 0) + 1);
+  }
+  const sides = times.get('oppose support') ?? 0;
+  return sides > 0 && [...times].every(([two, n]) => two === 'oppose support' || n < sides);
+}
+
 export function summaryOf(stored: Stored): CommentMeasurement {
   const both = answered(stored);
   return {
@@ -87,6 +99,7 @@ export function summaryOf(stored: Stored): CommentMeasurement {
     judgeModel: stored.judgeModel,
     comments: both.length,
     posts: new Set(both.map((c) => c.post)).size,
+    sidesMixedUpMost: sidesMixedUpMost(pairsOf(stored, both, 'stance')),
     languages: Object.fromEntries(
       languages(stored).flatMap((lang) => {
         const mine = both.filter((c) => c.lang === lang);
