@@ -27,7 +27,7 @@ A heading the digest is organised under. The brief lists three to five of them, 
 _Avoid_: block (a section holds blocks), chapter
 
 **Filter rule**:
-A condition under which Jev and the filter model drop a post, phrased as "Drop posts that …". The writer never sees it.
+A condition under which Jev drops a post and a digest’s readers rate it least important, phrased as "Drop posts that …". The writer never sees it.
 _Avoid_: exclusion (the earlier name for the same idea, not phrased so a filter can act on it)
 
 **Source note**:
@@ -118,7 +118,7 @@ _Avoid_: false finding (the claim may still be right)
 
 **Reader**:
 The cheap model that reads one part of a selection and extracts findings from it. An analysis uses as many readers as the selection's length needs.
-_Avoid_: agent, filter model (that one keeps or drops posts)
+_Avoid_: agent
 
 **Reconciler**:
 The strong model that merges the readers' findings and writes the analysis's answer from them.
@@ -223,11 +223,11 @@ Said of a post Jev was asked about and gave no verdict on, because the request f
 _Avoid_: dropped, off topic, failed post
 
 **Filter model**:
-The cheap chat-model pass over the surviving posts that gives each one a filter verdict; it may be skipped.
+The cheap chat-model pass that stood between Jev and the writer up to release 0.5.0; readers have its place. `llm.filterModel` still names the model of the proofreading pass and, when no reader model is set, of the readers.
 _Avoid_: LLM filter (Jev is an LLM too), cheap filter
 
 **Filter verdict**:
-The filter model's keep or drop, one-line gist and importance for one surviving post. It belongs to the digest it was made for.
+The one-line gist, topic and importance that a digest's reader (before 0.6.0, the filter model, which could also drop) gave one surviving post. It belongs to the digest it was made for.
 _Avoid_: LLM verdict
 
 ### The expansion gate
@@ -263,15 +263,15 @@ _Avoid_: gated out, held back
 ### The writer's input
 
 **Digest corpus**:
-The ranked posts the writer may read: the surviving posts the filter model kept, or all surviving posts when the filter model was skipped or kept nothing.
+The surviving posts of the selection a digest is written from. Readers read every one of them.
 _Avoid_: corpus (alone, it is ambiguous with the surviving posts), posts after filter
 
 **Writer selection**:
-The head of the digest corpus that fits the writer's item cap and input budget: the posts the writer actually reads.
+What the writer gets of the digest corpus within its input budget: the most important posts in full and further ones as gists, taken channel by channel inside one importance.
 _Avoid_: posts in digest (the writer may not cite all of them)
 
 **Replay**:
-Rebuilding the writer selection of a stored run's digest from its selection and the filter verdicts kept with it, without walking or calling the filter model again.
+Rebuilding the writer selection of a stored run's digest from its selection and the verdicts kept with it, without walking or asking a reader again.
 _Avoid_: rerun, re-crawl
 
 **Repair round**:
@@ -303,7 +303,7 @@ A run's counts of channels and posts at each stage, as they stood for that run's
 _Avoid_: stats (a run's stats also hold its run cost and timings), pipeline counts
 
 **Run cost**:
-What a run spent on models, charged either to Jev or to chat (the filter model, the writer and the proofreading pass), with the two added up as its total.
+What a run spent on models, charged either to Jev or to chat (the readers, the writer and the proofreading pass), with the two added up as its total.
 _Avoid_: LLM cost (Jev is an LLM too), spend
 
 **Cancel request**:
