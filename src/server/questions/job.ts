@@ -37,6 +37,9 @@ const fail = (error: string): StartQuestionResult => ({ ok: false, error });
 
 export const NO_KEY = 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.';
 
+/** Why a part wasn't read whose answer was cut off. The run's log also has the limit, which differs from part to part. */
+const TOO_LONG = 'The reader’s answer was too long and broke off, also with more room.';
+
 /** Why a selection without a surviving post can't be asked. */
 function nothingToRead(selectionId: Id): string {
   const unanswered = db.listPosts(selectionId).filter((p) => p.jev?.reason === 'jev_error' || p.jev?.reason === 'jev_refusal').length;
@@ -91,10 +94,13 @@ export interface Work {
 
 const wholeParts = (parts: ReaderPost[][]): Work[] => parts.map((all, i) => ({ part: i + 1, from: 0, to: all.length, all }));
 
-/** A finding's place in its whole part: by post, then by its place in the answer. */
-const placed = (rows: FindingRow[], all: ReaderPost[]): FindingRow[] =>
+/**
+ * A finding's place in its whole part: by post, then by its place in the answer. Those that name no
+ * post of the request come after all others, in the order of the pieces.
+ */
+const placed = (rows: FindingRow[], { all, from }: Work): FindingRow[] =>
   rows.map((r) => {
-    const at = r.postId === null ? all.length : all.findIndex((p) => p.postId === r.postId);
+    const at = r.postId === null ? all.length + from : all.findIndex((p) => p.postId === r.postId);
     return { ...r, position: at * 100_000 + r.position };
   });
 
@@ -125,7 +131,8 @@ export async function read(ledger: RunLedger, analysisId: Id, snapshot: Question
       const w = work[i]!;
       // The piece, its findings and its cost are stored together, so a stopped server loses at most what was on its way.
       inTransaction(() => {
-        savePart(analysisId, { ...result, number: w.part, rows: placed(result.rows, w.all) }, w);
+        const error = result.cutOff ? TOO_LONG : result.error;
+        savePart(analysisId, { ...result, error, number: w.part, rows: placed(result.rows, w) }, w);
         ledger.partRead(result.state === 'read' ? piece.length : 0, result.state === 'failed' ? 1 : 0, result.rows.length);
         ledger.checkpoint();
       });

@@ -124,6 +124,16 @@ const table = async (id: string) =>
   (await findingsOf(id)).map(({ number, part, postId, quote, translation, verified, values }) => ({ number, part, postId, quote, translation, verified, values }));
 const survivors = () => db.listPosts(selectionId, { stage: 'jev' }).map((p) => p.text);
 
+/** Each round fails in its own way, by a number made from the seed, the round and the first post asked about. */
+const FAILURES = ['broken', 'cut', 'time', 'refused', 'server', 'key', 'cancel', 'stop'] as const;
+const pick = (...of: (string | number)[]) => parseInt(createHash('sha256').update(of.join('|')).digest('hex').slice(0, 8), 16);
+/** Beside its good findings, one for some posts that names a post nobody gave the reader. */
+const reachingReader = (req: Asked) => {
+  const { findings } = goodReader(req);
+  const reaching = req.posts.filter((p: Asked) => p.text.length % 4 === 0);
+  return { findings: [...findings, ...reaching.map((p: Asked) => ({ post: 900, quote: p.text.slice(0, 25), translation: 'tr', values: {} }))] };
+};
+
 const isBeta = (req: Asked) => req.posts[0].channel === 'Beta';
 const failBeta = (req: Asked) => (isBeta(req) ? 'broken' : goodReader(req));
 
@@ -313,15 +323,153 @@ describe('reading the missing parts', () => {
     expect([...rebuilt].sort()).toEqual([...survivors()].sort());
   });
 
-  it('says when the reader model is gone', async () => {
+  it('stores the findings that name no post given in one order, whichever half is read first', async () => {
+    reader = reachingReader;
+    const whole = await untroubled();
+    reader = (req, maxTokens) => (isBeta(req) ? cutOff(maxTokens) : reachingReader(req));
+    const { analysisId } = await ask();
+    // The first half is slower than the second.
+    let asked = 0;
+    reader = async (req) => {
+      if (asked++ % 2 === 0) await new Promise((go) => setTimeout(go, 30));
+      return reachingReader(req);
+    };
+    expect((await completed(analysisId)).status).toBe('done');
+    expect((await table(analysisId)).filter((f) => f.postId === null).length).toBeGreaterThan(1);
+    expect(await table(analysisId)).toEqual(whole);
+  });
+
+  it('says of each half why it wasn’t read', async () => {
+    reader = (req, maxTokens) => (isBeta(req) ? cutOff(maxTokens) : goodReader(req));
+    const { analysisId } = await ask();
+    const cut = (await analysisOf(analysisId)).parts.find((p) => p.state === 'failed')!;
+    expect(cut).toMatchObject({ halves: true });
+    // Each part has a limit of its own, but the page says the reason once.
+    expect(new Set((await analysisOf(analysisId)).parts.filter((p) => p.halves).map((p) => p.error)).size).toBe(1);
+    const config = (await import('../src/server/config.js')).getConfig();
+    config.llm.maxConcurrency = 1;
+    let first: string | undefined;
+    reader = (req, maxTokens) => {
+      first ??= req.posts[0].text;
+      return req.posts[0].text === first ? cutOff(maxTokens) : 'broken';
+    };
+    await completed(analysisId);
+    config.llm.maxConcurrency = 2;
+    const part = (await analysisOf(analysisId)).parts.find((p) => p.number === cut.number)!;
+    expect(part.unread!.map((u) => u.error)).toEqual([expect.stringContaining('too long'), expect.stringContaining('couldn’t be read')]);
+    expect(part.unread!.reduce((n, u) => n + u.posts, 0)).toBe(part.posts);
+  });
+
+  it('says that one post alone didn’t fit, and asks for it no more often than any part', async () => {
+    const long = world.posts.beta![0]!.text;
+    const only = (req: Asked) => req.posts.some((p: Asked) => p.text === long);
+    reader = (req, maxTokens) => (only(req) ? cutOff(maxTokens) : goodReader(req));
+    const { analysisId } = await ask();
+    for (let press = 0; press < 8 && !(await analysisOf(analysisId)).parts.some((p) => p.single); press++) await completed(analysisId);
+    const analysis = await analysisOf(analysisId);
+    expect(analysis.posts - analysis.postsRead).toBe(1);
+    expect(analysis.parts.find((p) => p.state !== 'read')).toMatchObject({ single: true });
+    readerCalls = [];
+    reconcilerCalls = [];
+    expect((await completed(analysisId)).status).toBe('failed');
+    expect(readerCalls).toHaveLength(2);
+    expect(reconcilerCalls).toEqual([]);
+  });
+
+  it('isn’t started while the answer is being written', async () => {
+    reader = failBeta;
+    reconciler = () => 'broken';
+    const { analysisId } = await ask();
+    let release = () => {};
+    const held = new Promise<void>((go) => (release = go));
+    reconciler = async (req) => {
+      await held;
+      return goodReconciler(req);
+    };
+    const writing = await call<{ runId: string }>('POST', `/api/analyses/${analysisId}/answer`, {});
+    expect(writing.status).toBe(202);
+    expect((await complete(analysisId)).status).toBe(409);
+    release();
+    expect((await waitForRun(db, writing.body.runId)).status).toBe('done');
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])('ends as if nothing had failed, whatever fails in however many rounds (%i)', async (seed) => {
+    const config = (await import('../src/server/config.js')).getConfig();
+    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    reader = reachingReader;
+    const whole = await untroubled();
+    read = [];
+
+    const jobs: { runId: string }[] = [];
+    let analysisId = '';
+    let paid = 0;
+    const ROUNDS = 5;
+    for (let round = 0; round < 12; round++) {
+      let hangs = false;
+      let runId = '';
+      reconcilerCalls = [];
+      const readBefore = read.length;
+      reconciler = (req) => {
+        paid++;
+        return goodReconciler(req);
+      };
+      reader = async (req, maxTokens) => {
+        const n = pick(seed, round, req.posts[0].text);
+        const kind = round < ROUNDS && n % 10 < 6 ? FAILURES[(n >> 4) % FAILURES.length] : 'none';
+        if (hangs || kind === 'stop') {
+          hangs = true;
+          return new Promise(() => {});
+        }
+        if (kind === 'time') throw new llm.LlmError('No answer in time', undefined, undefined, 'timed_out');
+        if (kind === 'refused') throw new llm.LlmError('Refused', 404);
+        if (kind === 'server') throw new llm.LlmError('A problem', 502);
+        if (kind === 'key') throw new llm.LlmError('Refused the key', 401);
+        if (kind === 'cancel') await call('POST', `/api/runs/${runId}/cancel`);
+        paid++;
+        if (kind === 'broken') return 'broken';
+        return kind === 'cut' ? cutOff(maxTokens) : reachingReader(req);
+      };
+      // One at a time when the server stops: then nothing else is on its way that could still end.
+      config.llm.maxConcurrency = round < ROUNDS ? 1 : 2;
+      if (round === 0) ({ runId, analysisId } = await start());
+      else runId = (await complete(analysisId)).body.runId;
+      jobs.push({ runId });
+      await vi.waitFor(() => {
+        if (hangs) failInterruptedRuns(); // what the next start does
+        expect(db.getRun(runId)!.status).not.toBe('running');
+      });
+
+      const run = db.getRun(runId)!;
+      const analysis = await analysisOf(analysisId);
+      const now = await table(analysisId);
+      expect(analysis.postsRead).toBe(read.length);
+      expect(new Set(read).size).toBe(read.length);
+      expect(now.map((f) => f.number)).toEqual(now.map((_, i) => i + 1));
+      // An answer that stands names the findings of the table as it is.
+      if (analysis.answer) expect(analysis.answer.sections[0]!.statements[0]!.findings).toEqual(now.filter((f) => f.verified).map((f) => f.number));
+      expect(reconcilerCalls).toHaveLength(run.status === 'done' ? 1 : 0);
+      if (run.status === 'done') expect(read.length).toBeGreaterThan(readBefore);
+      expect(analysis.costUsd).toBeCloseTo(paid * usage.costUsd, 6);
+      expect(analysis.costUsd).toBeCloseTo(jobs.reduce((n, j) => n + db.getRun(j.runId)!.stats.cost.totalUsd, 0), 6);
+      if (analysis.status === 'finished') break;
+    }
+    config.llm.maxConcurrency = 2;
+    const analysis = await analysisOf(analysisId);
+    expect(analysis.status).toBe('finished');
+    expect(analysis.parts.every((p) => p.state === 'read' && p.error === null)).toBe(true);
+    eachPostOnce();
+    expect(await table(analysisId)).toEqual(whole);
+  }, 30_000);
+
+  it.each([404, 400])('says when the reader model is gone or refuses, status %i', async (status) => {
     reader = () => {
-      throw Object.assign(new Error('OpenRouter found no model “test/reader”, status 404'), { status: 404 });
+      throw Object.assign(new Error(`OpenRouter refused, status ${status}`), { status });
     };
     const { analysisId } = await ask();
-    expect(await analysisOf(analysisId)).toMatchObject({ readerGone: true });
+    expect(await analysisOf(analysisId)).toMatchObject({ readerRefused: true });
     reader = goodReader;
     expect((await completed(analysisId)).status).toBe('done');
-    expect((await analysisOf(analysisId)).readerGone).toBe(false);
+    expect((await analysisOf(analysisId)).readerRefused).toBe(false);
   });
 
   it('asks nothing when the posts no longer split into the stored parts', async () => {

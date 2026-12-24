@@ -7,6 +7,7 @@ import { Findings } from './Findings';
 import { AnswerCard, MissingAnswer } from './Answer';
 import { Counts } from './Counts';
 import { RunLog } from '../runs/RunLog';
+import { costWords } from './EstimateStart';
 import { countWords } from '../../shared/words';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { RunEvent, RunSummary } from '../../shared/types';
@@ -172,8 +173,6 @@ function countSentence(a: AnalysisView): string {
   return read ? `${all} ${found}`.trim() : found;
 }
 
-const about = (usd: number): string => (usd < 0.01 ? formatUsd(usd) : `about ${formatUsd(usd)}`);
-
 /** Which posts weren't read, why, and how to have them read. While it runs, only the parts that failed: the others are still to come. */
 function Unread({
   analysis: a,
@@ -192,9 +191,10 @@ function Unread({
   const notReached =
     a.reading?.error ?? (a.reading?.status === 'cancelled' ? 'The question was cancelled before their turn came.' : 'Their turn didn’t come.');
   const posts = new Map<string, number>();
-  for (const part of missing) {
-    const why = part.error ?? notReached;
-    posts.set(why, (posts.get(why) ?? 0) + part.posts - (part.read ?? 0));
+  for (const piece of missing.flatMap((p) => p.unread ?? [p])) {
+    if (running && piece.error === null) continue;
+    const why = piece.error ?? notReached;
+    posts.set(why, (posts.get(why) ?? 0) + piece.posts);
   }
   const total = [...posts.values()].reduce((n, p) => n + p, 0);
   return (
@@ -213,19 +213,24 @@ function Unread({
       {running ? null : (
         <div className="mt-2 space-y-2">
           <p>Neither the answer nor the table has anything from them.</p>
-          {a.readerGone ? (
+          {a.readerRefused ? (
             <p className="break-words [overflow-wrap:anywhere]">
               To use another reader model than <span className="font-mono">{a.reader}</span>, choose “Ask again with changes” above: the form is
               filled in, and the model is under “More”.
             </p>
           ) : null}
-          {missing.some((p) => p.halves) ? <p>A part whose answer didn’t fit is read in halves.</p> : null}
-          <Button variant={a.readerGone ? 'secondary' : 'primary'} size="sm" onClick={onRead} loading={busy} icon={<BookOpen className="h-3.5 w-3.5" />}>
-            Read the missing parts
+          {missing.some((p) => p.halves) ? <p>Posts whose answer was too long are read in halves.</p> : null}
+          {missing.some((p) => p.single) ? (
+            <p>
+              The answer about a single post was too long as well, and it may be again. Another reader model may manage it: choose “Ask again with
+              changes” above.
+            </p>
+          ) : null}
+          <Button variant={a.readerRefused ? 'secondary' : 'primary'} size="sm" onClick={onRead} loading={busy} icon={<BookOpen className="h-3.5 w-3.5" />}>
+            Read the missing parts{cost === undefined ? '' : ` · ${costWords(cost)}`}
           </Button>
           <p className="text-[12.5px]">
             Only these posts are asked about, then the answer is written{a.answer ? ' again' : ''} from all findings, whose numbers can change.
-            {cost === undefined ? '' : cost === null ? ' What it costs isn’t known: a model has no price.' : ` Both together cost ${about(cost)}.`}
           </p>
         </div>
       )}

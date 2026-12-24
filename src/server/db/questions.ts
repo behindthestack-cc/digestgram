@@ -11,7 +11,7 @@ import type { AnalysisView, FindingView, QuestionSummary } from '../../shared/qu
 import type { WrittenAnswer } from '../../shared/answers.js';
 import type { Evidence } from '../reconciler/reconcile.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import type { ReadingState } from '../../shared/reading.js';
+import type { PartView, ReadingState } from '../../shared/reading.js';
 import type { Id, RunStats } from '../../shared/types.js';
 
 /** A new run that asks a question of a selection, with its analysis and every part not yet reached. */
@@ -52,6 +52,8 @@ export interface Piece {
   to: number;
   /** `cut`: its answer didn't fit, so it is halved before it is asked again. */
   state: 'todo' | 'read' | 'cut';
+  /** Why it wasn't read. */
+  error?: string;
 }
 
 /** A part as it is stored, with the pieces it is asked in. */
@@ -83,13 +85,13 @@ export function storedParts(analysisId: Id): StoredPart[] {
  */
 export function savePart(
   analysisId: Id,
-  { number, state, error, rows, cutOff, noModel }: PartResult<FindingRow>,
+  { number, state, error, rows, cutOff, refused }: PartResult<FindingRow>,
   /** The whole part when left out. */
   piece?: { from: number; to: number },
 ): void {
   inTransaction(() => {
     const d = getDb();
-    const stored = d.prepare('SELECT posts, state, pieces FROM analysis_parts WHERE analysis_id = ? AND number = ?').get(analysisId, number) as
+    const stored = d.prepare('SELECT posts, state, error, cause, pieces FROM analysis_parts WHERE analysis_id = ? AND number = ?').get(analysisId, number) as
       | Row
       | undefined;
     const pieces = stored ? piecesOf(stored.pieces, Number(stored.posts)) : [];
@@ -99,20 +101,20 @@ export function savePart(
       throw new Error(`Part ${number} of the analysis ${analysisId} was read already or doesn't exist.`);
     }
     if (state === 'read') found.state = 'read';
-    else if (cutOff) found.state = 'cut';
+    else {
+      if (cutOff) found.state = 'cut';
+      if (error) found.error = error;
+    }
     const readPosts = pieces.reduce((n, p) => n + (p.state === 'read' ? p.to - p.from : 0), 0);
-    const whole = pieces.every((p) => p.state === 'read');
     // What failed isn't hidden by another piece that was read or wasn't reached.
-    const told = state === 'failed' || (state === 'not_reached' && stored.state !== 'failed');
-    d.prepare(
-      `UPDATE analysis_parts SET state = CASE WHEN ? THEN 'read' WHEN ? THEN ? ELSE state END,
-         error = CASE WHEN ? THEN NULL WHEN ? THEN ? ELSE error END,
-         cause = CASE WHEN ? THEN NULL WHEN ? THEN ? ELSE cause END,
-         read_posts = ?, pieces = ? WHERE analysis_id = ? AND number = ?`,
-    ).run(
-      ...[Number(whole), Number(told), state],
-      ...[Number(whole), Number(told), error],
-      ...[Number(whole), Number(told), noModel ? 'no_model' : null],
+    let part = { state: stored.state as ReadingState, error: stored.error as string | null, cause: stored.cause as string | null };
+    if (pieces.every((p) => p.state === 'read')) part = { state: 'read', error: null, cause: null };
+    else if (state === 'failed') part = { state, error, cause: refused ? 'refused' : part.cause };
+    else if (state === 'not_reached' && part.state !== 'failed') part = { ...part, error };
+    d.prepare('UPDATE analysis_parts SET state = ?, error = ?, cause = ?, read_posts = ?, pieces = ? WHERE analysis_id = ? AND number = ?').run(
+      part.state,
+      part.error,
+      part.cause,
       readPosts,
       JSON.stringify(pieces),
       analysisId,
@@ -261,12 +263,28 @@ export function questionsOf(of: { selectionId: Id } | { projectId: Id }): Questi
   return (getDb().prepare(`${QUESTIONS} AND ${column} = ? ORDER BY a.created_at DESC, a.rowid DESC`).all(id) as Row[]).map(summaryOf);
 }
 
+function partView(row: Row): PartView {
+  const posts = Number(row.posts);
+  const part = { number: Number(row.number), posts, state: row.state as ReadingState, error: row.error as string | null };
+  if (part.state === 'read') return part;
+  const pieces = piecesOf(row.pieces, posts);
+  const cut = pieces.filter((p) => p.state === 'cut').map((p) => p.to - p.from);
+  return {
+    ...part,
+    ...(pieces.length > 1
+      ? { unread: pieces.filter((p) => p.state !== 'read').map((p) => ({ posts: p.to - p.from, error: p.error ?? null })) }
+      : {}),
+    ...(cut.some((n) => n > 1) ? { halves: true } : {}),
+    ...(cut.includes(1) ? { single: true } : {}),
+  };
+}
+
 export function analysisView(analysisId: Id): AnalysisView | null {
   const row = getDb().prepare(`${QUESTIONS} AND a.id = ?`).get(analysisId) as Row | undefined;
   if (!row) return null;
   const snapshot = parseQuestionSnapshot(row.snapshot as string);
   const parts = getDb()
-    .prepare('SELECT number, posts, read_posts, state, error, cause, pieces FROM analysis_parts WHERE analysis_id = ? ORDER BY number')
+    .prepare('SELECT number, posts, state, error, cause, pieces FROM analysis_parts WHERE analysis_id = ? ORDER BY number')
     .all(analysisId) as Row[];
   const { answer, cost } = getDb()
     .prepare(
@@ -293,15 +311,8 @@ export function analysisView(analysisId: Id): AnalysisView | null {
     columns: valueOf(snapshot.columns) ?? [],
     language: valueOf(snapshot.language) ?? '',
     reader: valueOf(snapshot.models.reader) ?? '',
-    parts: parts.map((p) => ({
-      number: Number(p.number),
-      posts: Number(p.posts),
-      state: p.state as ReadingState,
-      error: p.error as string | null,
-      ...(p.state !== 'read' && Number(p.read_posts) > 0 ? { read: Number(p.read_posts) } : {}),
-      ...(p.state !== 'read' && piecesOf(p.pieces, Number(p.posts)).some((c) => c.state === 'cut' && c.to - c.from > 1) ? { halves: true } : {}),
-    })),
-    readerGone: parts.some((p) => p.cause === 'no_model'),
+    parts: parts.map(partView),
+    readerRefused: parts.some((p) => p.cause === 'refused'),
     reconciler: valueOf(snapshot.models.reconciler) ?? '',
     answer: json<WrittenAnswer | null>(answer, null),
     costUsd: Number(cost),

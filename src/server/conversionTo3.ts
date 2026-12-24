@@ -26,11 +26,12 @@ const NEW_TABLES = `
     error TEXT,
     -- How many of its posts were read. All of them, or those of the pieces that were.
     read_posts INTEGER NOT NULL DEFAULT 0,
-    -- Which posts of the part (from, to) are asked about together, and whether they were read (#109):
-    -- null while the part is asked as a whole and wasn't cut off.
+    -- Which posts of the part (from, to) are asked about together, whether they were read, and why not
+    -- (#109). Null until a request about it has ended: then it is asked as a whole.
     pieces TEXT,
-    -- What the page needs to know about why it failed: 'no_model' when the reader model wasn't found.
-    cause TEXT CHECK (cause IN ('no_model')),
+    -- What the page needs to know about why it failed: 'refused' when the reader model is gone or won't
+    -- take the request.
+    cause TEXT CHECK (cause IN ('refused')),
     PRIMARY KEY (analysis_id, number)
   ) WITHOUT ROWID;
 

@@ -9,6 +9,7 @@ import { openRouterKey } from '../secrets.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
+import type { AnalysisView } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
 import { estimateOf, pricesOf } from './estimate.js';
 import { NO_KEY, read, type Work } from './job.js';
@@ -32,10 +33,11 @@ function middle(part: ReaderPost[], { from, to }: Piece): number {
   return from + Math.min(at + 1, lengths.length - 1);
 }
 
-/** The pieces to ask now: one whose answer didn't fit is halved, unless it is a single post. */
-const halved = (part: ReaderPost[], pieces: Piece[]): Piece[] =>
+/** The pieces of a part as they are asked now: one whose answer didn't fit is halved, unless it is a single post. */
+const piecesNow = (part: ReaderPost[], pieces: Piece[]): Piece[] =>
   pieces.flatMap((p): Piece[] => {
-    if (p.state !== 'cut' || p.to - p.from < 2) return [p];
+    if (p.state === 'read') return [p];
+    if (p.state !== 'cut' || p.to - p.from < 2) return [{ from: p.from, to: p.to, state: 'todo' }];
     const at = middle(part, p);
     return [
       { from: p.from, to: at, state: 'todo' },
@@ -56,7 +58,7 @@ function missingOf(analysisId: Id, selectionId: Id): Missing | null {
   if (split.length !== stored.length || stored.some((p, i) => p.posts !== split[i]!.length)) return null;
   return {
     snapshot,
-    parts: stored.flatMap((p, i) => (p.state === 'read' ? [] : [{ number: p.number, all: split[i]!, pieces: halved(split[i]!, p.pieces) }])),
+    parts: stored.flatMap((p, i) => (p.state === 'read' ? [] : [{ number: p.number, all: split[i]!, pieces: piecesNow(split[i]!, p.pieces) }])),
   };
 }
 
@@ -64,7 +66,7 @@ const workOf = ({ parts }: Missing): Work[] =>
   parts.flatMap(({ number, all, pieces }) => pieces.filter((p) => p.state !== 'read').map(({ from, to }) => ({ part: number, from, to, all })));
 
 /** Why nothing can be read for this analysis now, or what would be. */
-function missing(analysisId: Id): { ok: true; missing: Missing; view: NonNullable<ReturnType<typeof analysisView>> } | { ok: false; error: string; status: number } {
+function missing(analysisId: Id): { ok: true; missing: Missing; view: AnalysisView } | { ok: false; error: string; status: number } {
   const refuse = (error: string, status = 400) => ({ ok: false as const, error, status });
   const view = analysisView(analysisId);
   if (!view) return refuse('Analysis not found.', 404);

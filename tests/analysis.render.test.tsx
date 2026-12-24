@@ -285,7 +285,7 @@ describe('a question with parts that weren’t read', () => {
       postsRead: 15,
       parts: [
         { number: 1, posts: 10, state: 'read', error: null },
-        { number: 2, posts: 20, state: 'failed', read: 5, halves: true, error: 'No answer came from OpenRouter.' },
+        { number: 2, posts: 20, state: 'failed', unread: [{ posts: 15, error: 'No answer came from OpenRouter.' }], halves: true, error: 'No answer came from OpenRouter.' },
         { number: 3, posts: 10, state: 'not_reached', error: null },
       ],
       ...patch,
@@ -295,15 +295,37 @@ describe('a question with parts that weren’t read', () => {
     const page = renderToStaticMarkup(<AnalysisBody analysis={missing()} findings={[]} readingCost={0.04} />);
     expect(page).toContain('25 of 40 posts weren’t read, in 2 parts');
     expect(page).toContain('Read the missing parts');
-    expect(page).toContain('is read in halves');
-    expect(page).toContain('cost about $0.04');
+    expect(page).toContain('are read in halves');
+    expect(page).toContain('Read the missing parts · about $0.04');
     expect(page.indexOf('weren’t read')).toBeLessThan(page.indexOf('Read by the model'));
   });
 
   it('offers to ask anew when the reader model is gone', () => {
-    const page = html(missing({ readerGone: true }), []);
+    const page = html(missing({ readerRefused: true }), []);
     expect(page).toContain('href="#/selection/sel_1/ask?from=ana_1"');
     expect(page).toContain('choose “Ask again with changes” above');
+  });
+
+  it('counts each half with its own reason, and while the other half is being read only the one that failed', () => {
+    const halves = (error: string | null) =>
+      missing({
+        postsRead: 30,
+        parts: [
+          { number: 1, posts: 30, state: 'read', error: null },
+          { number: 2, posts: 10, state: 'failed', unread: [{ posts: 4, error: 'The first reason.' }, { posts: 6, error }], error: 'The first reason.' },
+        ],
+      });
+    const page = html(halves('The second reason.'), []);
+    expect(page).toContain('10 of 40 posts weren’t read, in 1 part');
+    expect(page).toContain('4 posts: The first reason.');
+    expect(page).toContain('6 posts: The second reason.');
+    expect(html({ ...halves(null), status: 'running' }, [])).toContain('4 of 40 posts weren’t read');
+  });
+
+  it('says that the answer about a post alone may be too long again', () => {
+    const page = html(missing({ parts: [{ number: 1, posts: 1, state: 'failed', single: true, error: 'The answer was too long.' }] }), []);
+    expect(page).toContain('The answer about a single post was too long as well');
+    expect(page).toContain('Read the missing parts');
   });
 
   it('offers nothing while the parts are being read', () => {
