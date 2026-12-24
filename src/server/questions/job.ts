@@ -28,13 +28,13 @@ import { estimateOf, keptAnswerSizes, type Prices } from './estimate.js';
 import type { QuestionRequest } from './request.js';
 import { reconcilerNow, snapshotFor } from './snapshotFor.js';
 import { asking, questionParts, questionTask, reconcilerSettings } from './task.js';
-import { endedEarly, readInto } from './reading.js';
+import { endedEarly, readInto, wholeParts, type Work } from './reading.js';
 
 export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string };
 
 const fail = (error: string) => ({ ok: false as const, error });
 
-const NO_KEY = 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.';
+export const NO_KEY = 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.';
 
 /** Why a selection without a surviving post can't be asked. */
 function nothingToRead(selectionId: Id): string {
@@ -72,7 +72,7 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   stats.appVersion = appVersion();
   stats.models = { planner: '', filter: '', writer: '', jev: '', reader, reconciler: valueOf(snapshot.models.reconciler) };
   stats.funnel.postsAfterJev = posts.length;
-  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd: estimateOf(snapshot, posts, prices, keptAnswerSizes(selectionId, snapshot)).costUsd };
+  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd: estimateOf(snapshot, posts, prices, { answer: keptAnswerSizes(selectionId, snapshot) }).costUsd };
   stats.reading = { posts: posts.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
   const { runId, analysisId } = createQuestionRun({
     projectId: project.id,
@@ -82,16 +82,21 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
     snapshot,
     parts: parts.map((p) => p.length),
   });
-  runJob(runId, (ledger) => read(ledger, analysisId, snapshot, parts));
+  runJob(runId, (ledger) => read(ledger, analysisId, snapshot, wholeParts(parts)));
   return { ok: true, runId, analysisId };
 }
 
-async function read(ledger: RunLedger, analysisId: Id, snapshot: QuestionSnapshot, parts: ReaderPost[][]): Promise<void> {
-  const { stopped } = await readInto(ledger, questionTask(snapshot), parts, (result) => savePart(analysisId, result));
+/**
+ * Reads the given parts or pieces and writes the answer: the job of a new question, and of reading what
+ * is missing of one. Where nothing was newly read, an answer that is there stays as it is.
+ */
+export async function read(ledger: RunLedger, analysisId: Id, snapshot: QuestionSnapshot, work: Work[]): Promise<void> {
+  const of = analysisView(analysisId)!.parts.length;
+  const reading = await readInto(ledger, questionTask(snapshot), work, of, (result, piece) => savePart(analysisId, result, piece));
   const view = analysisView(analysisId);
   if (!view) throw new Error('The selection was deleted while it was read.');
   // After a cancel, a refused key or when nothing was read, the reconciler isn't asked.
-  if (endedEarly(ledger, stopped, view.postsRead, view.parts)) return;
+  if (endedEarly(ledger, reading, view.postsRead, view.parts)) return;
   await write(ledger, analysisId);
 }
 

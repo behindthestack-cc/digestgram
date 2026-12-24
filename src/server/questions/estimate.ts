@@ -190,9 +190,16 @@ export function keptAnswerSizes(selectionId: Id, snapshot: QuestionSnapshot): An
   return made.map(({ stage, size }) => ({ stage, size: { ...size, inputTokens: size.inputTokens + typed } }));
 }
 
-/** The estimate for these posts, readers and answer together. */
-export function estimateOf(snapshot: QuestionSnapshot, posts: ReaderPost[], prices: Prices, answer = answerSizes(snapshot, posts)): QuestionEstimate {
-  const parts = questionParts(snapshot, posts);
+/**
+ * The estimate for these posts, readers and answer together. `parts` are the readers' requests, which
+ * are fewer where only missing parts are read (#109); the answer is always written from all posts.
+ */
+export function estimateOf(
+  snapshot: QuestionSnapshot,
+  posts: ReaderPost[],
+  prices: Prices,
+  { parts = questionParts(snapshot, posts), answer = answerSizes(snapshot, posts) }: { parts?: ReaderPost[][]; answer?: Answered[] } = {},
+): QuestionEstimate {
   const readers = readerSizes(snapshot, parts);
   const findings = assumedCount(posts.length);
   const unpriced = [
@@ -223,5 +230,5 @@ export function trialEstimateOf(snapshot: QuestionSnapshot, drawn: ReaderPost[],
 
 export function estimateQuestion(selectionId: Id, snapshot: QuestionSnapshot, prices: Prices, draw: number): QuestionEstimate {
   const posts = keptPosts(selectionId);
-  return { ...estimateOf(snapshot, posts, prices, keptAnswerSizes(selectionId, snapshot)), trial: trialEstimateOf(snapshot, drawPosts(posts, draw), prices.reader) };
+  return { ...estimateOf(snapshot, posts, prices, { answer: keptAnswerSizes(selectionId, snapshot) }), trial: trialEstimateOf(snapshot, drawPosts(posts, draw), prices.reader) };
 }

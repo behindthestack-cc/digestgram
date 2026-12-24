@@ -17,13 +17,18 @@ export interface EstimateShown {
   failed: string | null;
 }
 
+/** An expected cost as a button says it. */
+export function costWords(usd: number | null): string {
+  if (usd === null) return 'price unknown';
+  if (usd === 0) return 'no cost';
+  const words = usdWords(usd);
+  return words.startsWith('under') ? words : `about ${words}`;
+}
+
 export function costLabel({ estimate, current, failed }: EstimateShown): string {
   if (failed) return 'cost unknown';
   if (!estimate || !current) return 'working out the cost…';
-  if (estimate.costUsd === null) return 'price unknown';
-  if (estimate.costUsd === 0) return 'no cost';
-  const words = usdWords(estimate.costUsd);
-  return words.startsWith('under') ? words : `about ${words}`;
+  return costWords(estimate.costUsd);
 }
 
 function sizeWords({ posts, parts, seconds }: QuestionEstimate): string {

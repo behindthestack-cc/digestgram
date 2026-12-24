@@ -15,7 +15,7 @@ import type { Id } from '../../shared/types.js';
 import { drawPosts, otherDraw } from './draw.js';
 import { trialEstimateOf, type Prices } from './estimate.js';
 import { askable } from './job.js';
-import { endedEarly, readInto } from './reading.js';
+import { endedEarly, readInto, wholeParts } from './reading.js';
 import type { QuestionRequest } from './request.js';
 import { snapshotFor } from './snapshotFor.js';
 import { questionParts, questionTask } from './task.js';
@@ -52,10 +52,10 @@ export function startTrialJob(selectionId: Id, request: QuestionRequest & { draw
 }
 
 async function read(ledger: RunLedger, trialId: Id, snapshot: QuestionSnapshot, parts: ReaderPost[][]): Promise<void> {
-  const { stopped } = await readInto(ledger, questionTask(snapshot), parts, (result) => saveTrialPart(trialId, result));
+  const reading = await readInto(ledger, questionTask(snapshot), wholeParts(parts), parts.length, (result) => saveTrialPart(trialId, result));
   const trial = trialRecord(trialId);
   if (!trial) throw new Error('The selection was deleted while it was read.');
-  if (!endedEarly(ledger, stopped, readPosts(trial.parts).length, trial.parts)) ledger.done(null);
+  if (!endedEarly(ledger, reading, readPosts(trial.parts).length, trial.parts)) ledger.done(null);
 }
 
 const readPosts = (parts: TrialPart[]): number[] => parts.filter((p) => p.state === 'read').flatMap((p) => p.posts);
