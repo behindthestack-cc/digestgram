@@ -24,6 +24,23 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
   if (inUse) return <InUse job={inUse} />;
   const selections = list.selections.map((s) => ({ key: s.id, name: selectionName(s), note: formatDateTime(s.createdAt) }));
   const runs = list.runs.length;
+  if (list.kind === 'analysis') {
+    const written = list.writtenFromIt ?? 0;
+    return (
+      <div className="space-y-3">
+        <p>This deletes the question with its answer and {countWords(list.analyses?.[0]?.findings ?? 0, 'finding')}. The posts and the selection stay.</p>
+        {written > 0 ? (
+          <p>
+            {written === 1 ? '1 analysis was written from its findings. It stays' : `${formatNumber(written)} analyses were written from its findings. They stay`}, and{' '}
+            {written === 1 ? 'says' : 'say'} that this one was deleted.
+          </p>
+        ) : null}
+        <p className="text-muted">
+          {runs === 1 ? '1 run stays' : `${formatNumber(runs)} runs stay`} in the list of runs, with numbers and log. This can't be undone.
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="space-y-3">
       {list.kind === 'project' ? (

@@ -47,7 +47,7 @@ const channelsOf = (g: FindingGroup): string => {
   return `${channels}, ${g.copying === g.channels ? 'all' : `${formatNumber(g.copying)} of them`} copying one another`;
 };
 
-export function AnswerCard({ analysis: a }: { analysis: AnalysisView }) {
+export function AnswerCard({ analysis: a, idPrefix = '' }: { analysis: AnalysisView; idPrefix?: string }) {
   const answer: WrittenAnswer = a.answer!;
   if (answer.model === null) {
     return (
@@ -71,7 +71,7 @@ export function AnswerCard({ analysis: a }: { analysis: AnalysisView }) {
               </h3>
             ) : null}
             {section.statements.map((s, j) => (
-              <div key={j} dir="auto">
+              <div key={j} dir="auto" id={`${idPrefix}statement-${i}-${j}`}>
                 {s.text} <References analysisId={a.id} findings={s.findings} />
                 {markOf(s) ? <Pill tone="warn">{markOf(s)}</Pill> : null}
               </div>
@@ -88,7 +88,7 @@ export function AnswerCard({ analysis: a }: { analysis: AnalysisView }) {
             <h3 className="font-semibold">Findings that say the same</h3>
             <ul className="mt-2 space-y-3">
               {groups.map((g, i) => (
-                <li key={i}>
+                <li key={i} id={`${idPrefix}group-${answer.groups.indexOf(g)}`}>
                   <p dir="auto">{g.text}</p>
                   <div className="text-[12.5px] text-muted">
                     {channelsOf(g)}

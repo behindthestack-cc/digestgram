@@ -4,11 +4,15 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Callout, Spinner } from '../ui';
 import { AnalysisBody } from '../questions/AnalysisBody';
+import { useFindingView } from '../questions/useFindingView';
+import { navigate } from '../App';
 import { withEvent } from '../runs/runEvents';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { RunEvent, RunSummary } from '../../shared/types';
 
-export function AnalysisPage({ id, finding }: { id: string; finding?: number }) {
+export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id: string; finding?: number; prefix?: string; stacked?: boolean }) {
+  const view = useFindingView(prefix);
+  const [rewriting, setRewriting] = useState(false);
   const [shown, setShown] = useState<{ analysis: AnalysisView; findings: FindingView[]; run: RunSummary | null } | null>(null);
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +96,33 @@ export function AnalysisPage({ id, finding }: { id: string; finding?: number }) 
     setAsking(false);
   };
 
+  const exclude = async (excluded: boolean, numbers: number[], reason?: string) => {
+    try {
+      const { changed } = await api.setExcluded(id, excluded, numbers, reason);
+      const touched = new Set(numbers);
+      // Findings are fetched again only when there are more, so the change is put into those that are here.
+      known.current = known.current.map((f) =>
+        touched.has(f.number) ? { ...f, excluded, excludedReason: excluded ? (reason?.trim() || f.excludedReason) : null } : f,
+      );
+      await load();
+      return changed;
+    } catch (err) {
+      setError((err as Error).message);
+      return [];
+    }
+  };
+
+  const rewrite = async () => {
+    setRewriting(true);
+    try {
+      const { analysisId } = await api.writeAgain(id);
+      navigate(`analysis/${analysisId}`);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    setRewriting(false);
+  };
+
   return (
     <>
       {error ? <Callout tone="bad">{error}</Callout> : null}
@@ -103,6 +134,13 @@ export function AnalysisPage({ id, finding }: { id: string; finding?: number }) 
         writing={asking}
         onWrite={() => void write()}
         focus={finding}
+        view={view}
+        stacked={stacked}
+        onExclude={(numbers, reason) => exclude(true, numbers, reason)}
+        onInclude={(numbers) => exclude(false, numbers)}
+        rewriting={rewriting}
+        onRewrite={() => void rewrite()}
+        onDeleted={() => navigate(`selection/${shown.analysis.selectionId}`)}
       />
     </>
   );

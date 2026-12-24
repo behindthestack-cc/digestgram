@@ -22,7 +22,7 @@ export function DeleteButton(props: Props) {
   return (
     <>
       <Button variant="ghost" size="sm" onClick={() => setOpen(true)} icon={<Trash2 className="h-4 w-4" />}>
-        {props.label ?? `Delete ${props.kind}`}
+        {props.label ?? `Delete ${props.kind === 'analysis' ? 'question' : props.kind}`}
       </Button>
       {open ? <DeleteDialog {...props} onClose={() => setOpen(false)} /> : null}
     </>
@@ -31,6 +31,8 @@ export function DeleteButton(props: Props) {
 
 function DeleteDialog({ kind, id, onDeleted, onClose }: Props & { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // As the lists name it.
+  const word = kind === 'analysis' ? 'question' : kind;
   const [deletion, setDeletion] = useState<Deletion | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -68,12 +70,12 @@ function DeleteDialog({ kind, id, onDeleted, onClose }: Props & { onClose: () =>
     <dialog
       ref={ref}
       onClose={onClose}
-      aria-label={`Delete ${kind}`}
+      aria-label={`Delete ${word}`}
       className="m-auto max-h-[85vh] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-rule bg-card p-0 text-ink backdrop:bg-ink/40"
     >
       <div className="space-y-4 p-5 text-[13px] leading-relaxed">
         <h2 className="text-[15px] font-semibold break-words">
-          Delete this {kind}
+          Delete this {word}
           {deletion?.list.name ? (
             <>
               : <bdi>{deletion.list.name}</bdi>
