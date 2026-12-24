@@ -21,6 +21,13 @@
 }
 
 @layer base {
+  /* What a search found. No padding: it would break the joined letters of Arabic script. */
+  mark {
+    background: var(--color-warn-soft);
+    color: inherit;
+    box-shadow: 0 1px 0 var(--color-warn);
+  }
+
   html {
     -webkit-font-smoothing: antialiased;
   }

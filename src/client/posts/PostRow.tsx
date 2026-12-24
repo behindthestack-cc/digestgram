@@ -1,7 +1,9 @@
 // One post in a list. The pills say what was decided about it; its text is untrusted and may be in any script.
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pill, formatNumber } from '../ui';
+import { markedRanges, type SearchQuery } from '../../shared/searchQuery';
+import { MarkedText, excerptStart } from './MarkedText';
 import { PostCounts } from '../PostCounts';
 import type { CommentCount, Reactions } from '../../shared/postCounts';
 
@@ -16,9 +18,21 @@ export interface PostRowPost {
   reactions: Reactions;
 }
 
-export function PostRow({ post, pills, children }: { post: PostRowPost; pills?: React.ReactNode; children?: React.ReactNode }) {
+export function PostRow({
+  post,
+  pills,
+  query,
+  children,
+}: {
+  post: PostRowPost;
+  pills?: React.ReactNode;
+  /** The search that found the post, to mark in its text. */
+  query?: SearchQuery;
+  children?: React.ReactNode;
+}) {
   const [whole, setWhole] = useState(false);
   const long = post.text.length > 300 || post.text.split('\n').length > 4;
+  const ranges = useMemo(() => (query ? markedRanges(post.text, query) : []), [post.text, query]);
   return (
     <article className="px-5 py-4">
       <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
@@ -41,7 +55,7 @@ export function PostRow({ post, pills, children }: { post: PostRowPost; pills?: 
           dir="auto"
           className={`mt-2 text-[13.5px] break-words whitespace-pre-line text-ink/90 ${long && !whole ? 'line-clamp-4' : ''}`}
         >
-          {post.text}
+          <MarkedText text={post.text} ranges={ranges} start={long && !whole ? excerptStart(post.text, ranges) : 0} />
         </p>
       )}
       {long ? (
