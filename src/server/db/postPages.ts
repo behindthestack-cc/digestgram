@@ -71,9 +71,13 @@ function conditions(source: Source, filter: PostFilter): { where: string; params
   return { where: where.join(' AND '), params };
 }
 
-/** How many posts there are of each channel, stage and reason, within the filter's dates. */
+/**
+ * How many posts there are of each channel, stage and reason, within every part of the filter that
+ * is not one of these three: the dates, and whatever is added.
+ */
 function tally(source: Source, filter: PostFilter): { channel: string; stage: PostStage | null; reason: string | null; n: number }[] {
-  const { where, params } = conditions(source, { from: filter.from, to: filter.to });
+  const { stage: _stage, reason: _reason, channel: _channel, ...rest } = filter;
+  const { where, params } = conditions(source, rest);
   return getDb()
     .prepare(
       `SELECT p.channel_tg_id AS channel, ${source.stage} AS stage, ${source.reason} AS reason, count(*) AS n
