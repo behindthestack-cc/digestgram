@@ -9,6 +9,7 @@ import {
   type PagePost,
   type PostCounts,
   type PostFilter,
+  type PostOutcomes,
   type PostPage,
   type PostScope,
   type PostStage,
@@ -92,11 +93,18 @@ function conditions(source: Source, filter: PostFilter, found?: string): { where
   return { where: where.join(' AND '), params };
 }
 
+interface TallyRow {
+  channel: string;
+  stage: PostStage | null;
+  reason: string | null;
+  n: number;
+}
+
 /**
  * How many posts there are of each channel, stage and reason, within every part of the filter that
  * is not one of these three: the dates, and whatever is added.
  */
-function tally(source: Source, filter: PostFilter, found: string | undefined): { channel: string; stage: PostStage | null; reason: string | null; n: number }[] {
+function tally(source: Source, filter: PostFilter, found: string | undefined): TallyRow[] {
   const { stage: _stage, reason: _reason, channel: _channel, ...rest } = filter;
   const { where, params } = conditions(source, rest, found);
   return getDb()
@@ -104,7 +112,20 @@ function tally(source: Source, filter: PostFilter, found: string | undefined): {
       `SELECT p.channel_tg_id AS channel, ${source.stage} AS stage, ${source.reason} AS reason, count(*) AS n
        FROM ${source.from} WHERE ${where} GROUP BY 1, 2, 3`,
     )
-    .all(...params) as unknown as { channel: string; stage: PostStage | null; reason: string | null; n: number }[];
+    .all(...params) as unknown as TallyRow[];
+}
+
+function outcomes(rows: TallyRow[]): PostOutcomes {
+  const stages = emptyStageCounts();
+  const reasons = new Map<string, number>();
+  for (const { stage, reason, n } of rows) {
+    if (stage) addToStage(stages, stage, n);
+    if (reason) reasons.set(reason, (reasons.get(reason) ?? 0) + n);
+  }
+  return {
+    stages,
+    reasons: [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)),
+  };
 }
 
 export function emptyStageCounts(): StageCounts {
@@ -150,36 +171,28 @@ function channelTitles(scope: PostScope): Map<string, { title: string; username:
   return new Map(rows.map((r) => [r.tg_id as string, { title: r.title as string, username: (r.username as string) ?? null }]));
 }
 
-export function postCounts(
-  scope: PostScope,
-  filter: PostFilter,
-  found = search(scope, filter),
-): { counts: PostCounts; total: number } {
+function postCounts(scope: PostScope, filter: PostFilter, found: string | undefined): { counts: PostCounts; total: number } {
   const rows = tally(sourceOf(scope), filter, found);
   const titles = channelTitles(scope);
-  const matches = (row: (typeof rows)[number], ignored?: 'stage' | 'reason' | 'channel') =>
-    (ignored === 'stage' || !filter.stage || row.stage === filter.stage) &&
-    (ignored === 'reason' || !filter.reason || row.reason === filter.reason) &&
-    (ignored === 'channel' || !filter.channel || row.channel === filter.channel);
+  /** The rows that the filter allows, but for the parts of it that are ignored. */
+  const allowed = (...ignored: ('stage' | 'reason' | 'channel')[]) =>
+    rows
+      .filter((row) => ignored.includes('stage') || !filter.stage || row.stage === filter.stage)
+      .filter((row) => ignored.includes('reason') || !filter.reason || row.reason === filter.reason)
+      .filter((row) => ignored.includes('channel') || !filter.channel || row.channel === filter.channel);
 
-  const stages = 'selectionId' in scope ? emptyStageCounts() : null;
-  const reasons = new Map<string, number>();
+  const ofSelection = 'selectionId' in scope;
   const channels = new Map<string, number>();
-  let total = 0;
-  for (const row of rows) {
-    if (stages && row.stage && matches(row, 'stage')) addToStage(stages, row.stage, row.n);
-    if (row.reason && matches(row, 'reason')) reasons.set(row.reason, (reasons.get(row.reason) ?? 0) + row.n);
-    if (matches(row, 'channel')) channels.set(row.channel, (channels.get(row.channel) ?? 0) + row.n);
-    if (matches(row)) total += row.n;
-  }
+  for (const row of allowed('channel')) channels.set(row.channel, (channels.get(row.channel) ?? 0) + row.n);
   return {
-    total,
+    total: allowed().reduce((sum, row) => sum + row.n, 0),
     counts: {
-      stages,
-      reasons: [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)),
+      stages: ofSelection ? outcomes(allowed('stage')).stages : null,
+      reasons: outcomes(allowed('reason')).reasons,
       channels: [...channels]
         .map(([tgId, count]) => ({ tgId, title: titles.get(tgId)?.title ?? tgId, count }))
         .sort((a, b) => b.count - a.count || a.tgId.localeCompare(b.tgId)),
+      matching: ofSelection && found !== undefined ? outcomes(allowed('stage', 'reason')) : null,
     },
   };
 }

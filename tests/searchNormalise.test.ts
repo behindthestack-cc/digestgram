@@ -21,6 +21,10 @@ describe('Latin, Spanish and Turkish', () => {
     same('ＡＢＣ１２３', 'abc123');
   });
 
+  it('counts ß and the SS that capitals make of it as the same', () => {
+    same('straße', 'STRASSE', 'STRAẞE', 'strasse');
+  });
+
   it('counts İ, I, ı and i as the same', () => {
     same('İstanbul', 'Istanbul', 'ıstanbul', 'istanbul', 'İstanbul');
     same('KIRMIZI', 'kırmızı', 'kirmizi');

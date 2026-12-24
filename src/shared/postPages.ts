@@ -41,6 +41,12 @@ export const STAGE_COUNT_KEY: Record<PostStage, Exclude<keyof StageCounts, 'read
   kept: 'kept',
 };
 
+/** What a selection did with some posts: how many it left at each stage, and for which reason. */
+export interface PostOutcomes {
+  stages: StageCounts;
+  reasons: { reason: string; count: number }[];
+}
+
 /**
  * How many posts each choice of a filter would give. Every count takes the whole filter except the
  * one for its own dimension, so that the other choices stay visible: `stages` ignores `stage`,
@@ -51,6 +57,11 @@ export interface PostCounts {
   stages: StageCounts | null;
   reasons: { reason: string; count: number }[];
   channels: { tgId: string; title: string; count: number }[];
+  /**
+   * All posts that match the search, the channel and the dates, whatever stage and reason are chosen.
+   * Null without a search, and for a collection.
+   */
+  matching: PostOutcomes | null;
 }
 
 export interface PagePost {

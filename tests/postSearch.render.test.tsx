@@ -62,15 +62,15 @@ describe('where the shown part of a long post starts', () => {
 });
 
 describe('what the result says', () => {
-  const counts = {
+  const matching = {
     stages: { read: 9, droppedByPrefilter: 2, withoutAnswer: 1, droppedByJev: 4, kept: 2 },
     reasons: [
       { reason: 'jev_off_topic', count: 4 },
       { reason: 'too_short', count: 2 },
       { reason: 'jev_error', count: 1 },
     ],
-    channels: [],
   };
+  const counts = { stages: null, reasons: [], channels: [], matching };
 
   it('counts the matching posts that were kept, dropped by reason, and without an answer', () => {
     const html = renderToStaticMarkup(<SearchResult total={9} counts={counts} />);
@@ -83,8 +83,15 @@ describe('what the result says', () => {
     expect(html).not.toContain('request to Jev failed');
   });
 
+  it('says how many of them the chosen stage and reason leave in the list', () => {
+    const html = renderToStaticMarkup(<SearchResult total={2} counts={counts} />);
+    expect(html).toContain('9 posts match');
+    expect(html).toContain('The filters for stage and reason show 2 of them.');
+    expect(html).toContain('Off topic 4 · Too short 2');
+  });
+
   it('says for a collection only how many match', () => {
-    const html = renderToStaticMarkup(<SearchResult total={1} counts={{ ...counts, stages: null, reasons: [] }} />);
+    const html = renderToStaticMarkup(<SearchResult total={1} counts={{ ...counts, matching: null }} />);
     expect(html).toContain('1 post matches');
     expect(html).not.toContain('kept');
   });

@@ -89,6 +89,27 @@ describe('a search in a selection', () => {
     expect(found(await get(`${url}&limit=3&after=${first.next}`))).toEqual([4]);
   });
 
+  it('says what the selection did with all matching posts, whatever stage or reason is chosen', async () => {
+    const { selectionId } = walk(POSTS);
+    const url = `/api/selections/${selectionId}/posts?${q('елка')}`;
+    const all = {
+      stages: { read: 4, droppedByPrefilter: 1, withoutAnswer: 1, droppedByJev: 1, kept: 1 },
+      reasons: [
+        { reason: 'jev_error', count: 1 },
+        { reason: 'jev_off_topic', count: 1 },
+        { reason: 'too_short', count: 1 },
+      ],
+    };
+    for (const choice of ['', '&stage=kept', '&stage=dropped_jev', '&reason=too_short', '&stage=kept&reason=too_short']) {
+      expect((await get(url + choice)).counts.matching, choice).toEqual(all);
+    }
+    expect((await get(`${url}&stage=kept&channel=2`)).counts.matching).toEqual({
+      stages: { read: 1, droppedByPrefilter: 0, withoutAnswer: 0, droppedByJev: 1, kept: 0 },
+      reasons: [{ reason: 'jev_off_topic', count: 1 }],
+    });
+    expect((await get(`/api/selections/${selectionId}/posts`)).counts.matching).toBeNull();
+  });
+
   it('is no search when nothing but spaces or marks was typed', async () => {
     const { selectionId } = walk(POSTS);
     for (const nothing of ['', '  ', '«»', '‏']) {
@@ -113,6 +134,7 @@ describe('a search in a collection', () => {
     expect(found(res)).toEqual([1]);
     expect(res.total).toBe(1);
     expect(res.counts.stages).toBeNull();
+    expect(res.counts.matching).toBeNull();
   });
 
   it('sees posts that the walk read after an earlier search', async () => {

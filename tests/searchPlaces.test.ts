@@ -21,6 +21,7 @@ describe('normaliseWithPlaces', () => {
     expect(found('Say: CANCIÓN!', 'cancion')).toBe('CANCIÓN');
     expect(found('a مُحَمَّد b', 'محمد')).toBe('مُحَمَّد');
     expect(found('x می‌روم y', 'میروم')).toBe('می‌روم');
+    expect(found('die Straße hier', 'STRASSE')).toBe('Straße');
     expect(found('one \n\n two', 'one two')).toBe('one \n\n two');
     expect(found('мой!', 'мой')).toBe('мой');
   });

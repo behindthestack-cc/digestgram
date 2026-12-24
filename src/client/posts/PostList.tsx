@@ -65,6 +65,18 @@ export function PostList({ scope, title, subtitle }: { scope: PostScope; title: 
     // The key stands for the scope, the filter and the cursor.
   }, [key]);
 
+  // Another search in the address while the page is open, such as from a pasted link.
+  useEffect(() => {
+    const follow = () => {
+      const q = searchInAddress(window.location.hash) || undefined;
+      if (q === filter.q) return;
+      setFilter((f) => ({ ...f, q }));
+      setCursors([undefined]);
+    };
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, [filter.q]);
+
   const change = (next: FilterState) => {
     setFilter(next);
     // Into the address without a new entry in the history, so that "back" leaves the page.

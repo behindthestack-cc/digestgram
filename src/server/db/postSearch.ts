@@ -3,8 +3,8 @@
 //
 // Normalising thousands of posts takes a moment, and a search is typed a letter at a time, so the
 // normalised texts of the collection searched last are kept in memory: about two bytes a character,
-// some 13 MB for 8,000 posts of 800 characters. They are dropped when another collection is searched
-// or after ten minutes without a search. A collection that a walk is still writing isn't kept.
+// some 13 MB for 8,000 posts of 800 characters. They are dropped when another collection is opened
+// or searched, or after ten minutes unused. A collection that a walk is still writing isn't kept.
 
 import { normalise } from '../../shared/normalise.js';
 import { matches, type SearchQuery } from '../../shared/searchQuery.js';

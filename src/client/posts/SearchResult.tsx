@@ -6,23 +6,22 @@ import { reasonWords } from '../../shared/reasons';
 import { isWithoutAnswer } from '../../shared/verdicts';
 import type { PostCounts } from '../../shared/postPages';
 
-/** `counts` are of the matching posts: the server counts them within the search. */
+/** `total` is of the list below, `counts.matching` of all matching posts. */
 export function SearchResult({ total, counts }: { total: number; counts: PostCounts }) {
-  const { stages } = counts;
-  // The stages are counted without the stage filter, so that the other stages stay visible.
-  const matching = stages ? stages.read : total;
-  const dropped = stages ? stages.droppedByPrefilter + stages.droppedByJev : 0;
-  const reasons = counts.reasons.filter((r) => !isWithoutAnswer(r.reason));
+  const { matching } = counts;
+  const found = matching ? matching.stages.read : total;
+  const dropped = matching ? matching.stages.droppedByPrefilter + matching.stages.droppedByJev : 0;
+  const reasons = matching ? matching.reasons.filter((r) => !isWithoutAnswer(r.reason)) : [];
   return (
     <div className="border-b border-rule bg-[#faf8f4] px-5 py-3 text-[12.5px] leading-relaxed text-muted" role="status">
       <p>
         <span className="font-medium text-ink">
-          {formatNumber(matching)} {matching === 1 ? 'post matches' : 'posts match'}
+          {formatNumber(found)} {found === 1 ? 'post matches' : 'posts match'}
         </span>
-        {stages
-          ? `: ${formatNumber(stages.kept)} kept · ${formatNumber(dropped)} dropped · ${formatNumber(stages.withoutAnswer)} without an answer`
+        {matching
+          ? `: ${formatNumber(matching.stages.kept)} kept · ${formatNumber(dropped)} dropped · ${formatNumber(matching.stages.withoutAnswer)} without an answer`
           : ''}
-        {stages && total !== matching ? `. The stage filter shows ${formatNumber(total)} of them.` : ''}
+        {total !== found ? `. The filters for stage and reason show ${formatNumber(total)} of them.` : ''}
       </p>
       {reasons.length > 0 ? (
         <p className="break-words">

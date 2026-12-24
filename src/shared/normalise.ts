@@ -18,7 +18,7 @@ const INVISIBLE = /\p{Default_Ignorable_Code_Point}/u;
 /** The scripts whose combining signs are accents or vowel signs a search does without. */
 const SIGNS_DONT_COUNT = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Hebrew}]/u;
 /** A sign with nothing to stand on. */
-const LOOSE_SIGN = /[̀-֑ͯ-ׇؐ-ًؚ-ٰٟۖ-ۭ࣓-ࣿ]/u;
+const LOOSE_SIGN = /[̀-֑ͯ-ׇؐ-ًؚ-ٰٟۖ-ۭ࣓-ࣿ]/;
 const APOSTROPHE = /^[`´ʹʻʼ‘’′＇]/u;
 const EMOJI_BEFORE_JOINER = /^[\p{Extended_Pictographic}\p{Emoji_Modifier}]/u;
 const EMOJI_AFTER_JOINER = /^\p{Extended_Pictographic}/u;
@@ -35,6 +35,7 @@ function joinsEmoji(before: string, original: string, at: number): boolean {
 const LETTERS: Record<string, string> = {
   ı: 'i',
   ς: 'σ',
+  ß: 'ss', // its capitals are SS
   'ي': 'ی', // Arabic yeh, as the Persian one
   'ى': 'ی', // alef maksura
   'ك': 'ک', // Arabic kaf, as the Persian one

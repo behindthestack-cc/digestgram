@@ -1,17 +1,26 @@
 // The search field of a list of posts. It searches when the typing pauses.
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Field, Input } from '../ui';
 
 const PAUSE_MS = 300;
 
 export function SearchBox({ value, onSearch }: { value: string; onSearch: (q: string) => void }) {
   const [text, setText] = useState(value);
-  // Cleared or set from outside.
-  useEffect(() => setText(value), [value]);
+  // What this field searched for last. When it comes back as `value`, more may have been typed since.
+  const sent = useRef(value);
+  useEffect(() => {
+    if (value === sent.current) return;
+    // Cleared or set from outside.
+    sent.current = value;
+    setText(value);
+  }, [value]);
   useEffect(() => {
     if (text === value) return;
-    const pause = setTimeout(() => onSearch(text), PAUSE_MS);
+    const pause = setTimeout(() => {
+      sent.current = text;
+      onSearch(text);
+    }, PAUSE_MS);
     return () => clearTimeout(pause);
   }, [text, value, onSearch]);
   return (
