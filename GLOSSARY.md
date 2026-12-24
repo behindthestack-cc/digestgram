@@ -73,7 +73,7 @@ What shaped a collection or a selection, kept with it from the moment it is made
 _Avoid_: project settings (those can change afterwards), backup
 
 **Analysis**:
-One prompt run on one selection, with its result. A selection can have many analyses.
+One prompt run on one selection, with its result. A selection can have many analyses. One that isn't the digest is a **question** on the pages.
 _Avoid_: query, report
 
 **Digest**:
@@ -97,35 +97,51 @@ Repeating a collection's walk with the same settings as a new collection, then r
 _Avoid_: update (the old collection stays as it was), rerun
 
 **Saved prompt**:
-A question with its columns and its settings, kept for reuse in any project. The digest is one of the prompts supplied with the app.
+A question with its columns and its settings, kept for reuse in any project. A user's own is saved; the digest is one of the prompts supplied with the app.
 _Avoid_: template, preset
 
 **Supplied prompt**:
-A prompt that comes with the app and is improved with it. Its **wording** has a number, and a result names both. The user changes a copy.
+A prompt that comes with the app and is improved with it. The user changes a copy.
 _Avoid_: built-in template, default prompt
+
+**Wording**:
+The text of a supplied prompt as one version of the app has it. It has a number, and a result names the prompt and that number. (A finding's "wording corrected" is about its quote, see Corrected quote.)
+_Avoid_: revision, version (that is the app's or the database's)
 
 **Column**:
 One piece of information a prompt asks for in every finding, such as the group or its position.
 _Avoid_: field (that is a part of the brief)
 
 **Trial**:
-An analysis run on a few posts of a selection, to judge a prompt before paying for the full run.
+A question tried on a few posts of a selection, to judge it before paying for the full run. It is not an analysis: it has no written answer, isn't listed with the results and can't be cited.
 _Avoid_: sample paragraph (that one judges the brief), preview
 
 **Method note**:
-The part of an export that says how a result was made: seeds, dates, criteria, models, the posts left at each stage and what the scope check found.
+The part of an export that says how a result was made: seeds, dates, criteria, models, the posts left at each stage, and what was unverified, excluded or not read.
 _Avoid_: colophon, metadata
 
 **Finding**:
 One row of an analysis's result table, tied to the post it came from. The analysis's written answer is based on its findings.
 _Avoid_: result (that is the whole analysis), fact
 
+**Excluded finding**:
+A finding that the user took out by hand. The mark is kept beside the finding with its time and reason and can be taken back; from then on the finding isn't counted and isn't sent to the reconciler. An answer already written stays as it was.
+_Avoid_: deleted, hidden, rejected
+
+**Verified finding**:
+A finding whose quote the code found in its post: word for word, or (a **corrected quote**) differing in form alone. Only verified, not excluded findings reach the written answer.
+_Avoid_: true finding, confirmed (the code checks the words, not the claim)
+
+**Part**:
+One piece of a selection that one request to a reader reads: whole posts, up to a number of characters. Failed or unread parts can be read again.
+_Avoid_: batch, chunk
+
 **Cited posts**:
 The posts a result rests on: those a digest links to or quotes, or those of the verified findings an answer names. A follow-up question can be asked of only these.
 _Avoid_: sources, kept posts (those are all posts of a selection)
 
 **Unverified finding**:
-A finding whose quote can't be taken for what its post says: it isn't there, or the post says nearly the same in words that could mean something else, or its post wasn't given to the reader. It isn't counted and doesn't reach the written answer.
+A finding whose quote can't be taken for what its post says: it isn't there, or the post says nearly the same in words that could mean something else (then the post's words are shown), or its post wasn't given to the reader. It isn't counted and doesn't reach the written answer.
 _Avoid_: false finding (the claim may still be right)
 
 **Corrected quote**:

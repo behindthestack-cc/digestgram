@@ -1,0 +1,16 @@
+# Every post is read in parts, quotes are checked by code, and columns are data
+
+A question is only answered well if "nobody said this" means that every post of the selection was read. One strong model can't read a selection of a thousand posts in one request, and cutting the posts short or taking the first few hundred gives a result that looks complete and isn't. So plain code splits the selection into **parts** by length, never cutting a post, and a cheap **reader** reads each part and notes findings. One strong **reconciler** gets only the findings, with counts made by code, groups them and writes the answer. Splitting by a model was rejected: it costs money and can't be checked. The digest uses the same readers. When a part fails, the result says so before anything else and only that part is read again.
+
+A quote that a model writes is not evidence until the post says it. So **code looks for every quote in the stored text of its post**, and no field of a model's answer can say that a finding is verified. A finding is verified when the quote is the post's wording, where white space, invisible characters and the kind of quotation mark don't count, or when it differs in **form** alone, at exactly one place, and the post's own words are then shown with what the reader wrote kept beside them. Form is case, punctuation that says nothing of its own, optional marks such as Arabic vowel marks, a letter written another way (ی and ي), digits of another script and an emoji left out. It is never a number, a word, a "not", or a space added or dropped, and a quote begins and ends at whole words. A passage that is nearly the same (90 %) is shown too, but as unverified, because the difference could carry a meaning. A first rule that took 90 % as verified was dropped: of 53 real cases, 12 differed in letters inside a word, one of them a lost negation. Only verified, not excluded findings reach the written answer.
+
+The limit of this check is known: a lost comma can change a sentence, "mW" and "MW" differ in case alone, and the Russian "все" and "всё" differ in a mark that is optional. These count as form, because refusing them would mark most honest quotes as made up.
+
+**Columns are data.** A question has its own list of columns, stored as JSON with the analysis, and each finding stores its values as JSON. No table is created or changed while the app runs. The page, the CSV and the method note draw themselves from the list. The alternative, a database table or column for each question, would mean schema changes made from text a user typed, a conversion for every old result, and nothing gained: the app doesn't query across questions.
+
+## Consequences
+
+- Readers are the cheap model and read everything, so cost grows with the text of a selection, and it is estimated before the start.
+- A finding that isn't verified is kept and shown with the reason. It isn't counted and doesn't reach the answer.
+- What a reader reads is untrusted: posts are data, models have no tools, and everything a model returns is checked and escaped before it is shown or exported.
+- A change to what counts as form changes which findings reach an answer. It applies to new analyses; finished ones are not checked again (ADR 0003).
