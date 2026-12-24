@@ -20,9 +20,8 @@ import {
   type CollectionSnapshot,
   type SelectionSnapshot,
 } from './snapshot.js';
-
 import { getDb, json, newId, nowIso, type Row } from './sqlite.js';
-import { withSoleUse } from './upgrade.js';
+import { commitOrRollBack, withSoleUse } from './upgrade.js';
 
 export { getDb, newId, nowIso };
 export { openDbForScript, openReadOnlyDb } from './sqlite.js';
@@ -201,17 +200,11 @@ export function createAnalysis(selectionId: Id, kind: AnalysisKind = 'digest'): 
 
 /** A new analysis of the run's selection. It becomes the run's own when the run has none yet. */
 export function createRunAnalysis(runId: Id): Id {
-  let id = '';
-  inTransaction(() => {
-    id = newRunAnalysis(runId);
+  return inTransaction(() => {
+    const id = createAnalysis(selectionOfRun(runId));
+    getDb().prepare('UPDATE runs SET analysis_id = ? WHERE id = ? AND analysis_id IS NULL').run(id, runId);
+    return id;
   });
-  return id;
-}
-
-function newRunAnalysis(runId: Id): Id {
-  const id = createAnalysis(selectionOfRun(runId));
-  getDb().prepare('UPDATE runs SET analysis_id = ? WHERE id = ? AND analysis_id IS NULL').run(id, runId);
-  return id;
 }
 
 /** The analysis that holds a run's filter verdicts. A run without one has '', which holds nothing. */
@@ -225,16 +218,10 @@ export function analysisOfRun(runId: Id): Id {
  * because SQLite waits for another program's write only here: one that comes between the first read
  * and the first write of `work` would make it fail at once.
  */
-function inTransaction(work: () => void): void {
+function inTransaction<T>(work: () => T): T {
   if (getDb().isTransaction) return work();
   getDb().exec('BEGIN IMMEDIATE');
-  try {
-    work();
-    getDb().exec('COMMIT');
-  } catch (err) {
-    getDb().exec('ROLLBACK');
-    throw err;
-  }
+  return commitOrRollBack(getDb(), work);
 }
 
 /**
@@ -682,7 +669,7 @@ function unfinishedAnalysisOfRun(runId: Id): Id | null {
   if (selectionOfRun(runId) === '') return null;
   const own = analysisOfRun(runId);
   const waiting = getDb().prepare("SELECT 1 FROM analyses WHERE id = ? AND status = 'unfinished'").get(own);
-  return waiting ? own : newRunAnalysis(runId);
+  return waiting ? own : createRunAnalysis(runId);
 }
 
 function rowToDigestSummary(r: Row): DigestSummary {

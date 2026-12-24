@@ -109,6 +109,20 @@ describe('analyses', () => {
     expect(db.analysisOfRun(runId)).toBe('');
   });
 
+  it('names the full disk when a digest does not fit on it', () => {
+    const { runId } = walked();
+    const pages = db.getDb().prepare('PRAGMA page_count').get()!.page_count as number;
+    // SQLite reports a full disk and a file at its page limit with the same error.
+    db.getDb().exec(`PRAGMA max_page_count = ${pages + 10}`);
+    try {
+      expect(() => digest(runId, 'x'.repeat(500_000))).toThrow('database or disk is full');
+    } finally {
+      db.getDb().exec('PRAGMA max_page_count = 4294967294');
+    }
+    expect(db.analysisOfRun(runId)).toBe('');
+    digest(runId, 'fits');
+  });
+
   it('keeps the analysis and its verdicts, and nothing of the digest, when a digest is deleted', () => {
     const { runId, selectionId } = walked();
     const analysisId = db.createRunAnalysis(runId);

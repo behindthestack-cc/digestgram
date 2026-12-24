@@ -147,9 +147,15 @@ function inOneTransaction(d: DatabaseSync, work: () => void): void {
   // Has no effect inside a transaction, so it is set here. Rebuilding tables needs it off.
   d.exec('PRAGMA foreign_keys = OFF');
   d.exec('BEGIN EXCLUSIVE');
+  commitOrRollBack(d, work);
+}
+
+/** Do `work` in the transaction that has begun and commit it; if it throws, nothing of it stays. */
+export function commitOrRollBack<T>(d: DatabaseSync, work: () => T): T {
   try {
-    work();
+    const result = work();
     d.exec('COMMIT');
+    return result;
   } catch (err) {
     // After some errors, such as a full disk, SQLite has already rolled back.
     if (d.isTransaction) d.exec('ROLLBACK');
@@ -275,13 +281,7 @@ export function withSoleUse(d: DatabaseSync, work: () => void): boolean {
       if (isHeld((err as { errcode?: number }).errcode)) return false;
       throw err;
     }
-    try {
-      work();
-      d.exec('COMMIT');
-    } catch (err) {
-      if (d.isTransaction) d.exec('ROLLBACK');
-      throw err;
-    }
+    commitOrRollBack(d, work);
     return true;
   } finally {
     release(d);
