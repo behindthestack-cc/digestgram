@@ -1,69 +1,102 @@
-// The table of a question's findings. On a narrow screen each finding is a card of its own.
+// The table of a question's findings. On a narrow screen, and beside another analysis, each finding is
+// a card of its own.
 
 import React, { useEffect, useState } from 'react';
-import { Button, InfoTip, Pill, cx, formatDay, formatNumber } from '../ui';
+import { Button, InfoTip, Input, Pill, cx, formatDay, formatNumber } from '../ui';
+import { MAX_REASON_LENGTH, type Column, type FindingView } from '../../shared/questions';
 import type { UnifiedName } from '../../shared/answers';
-import type { Column, FindingView } from '../../shared/questions';
 
-const PAGE = 200;
+/** Rows at a time: making them is what a filter or a sorting mostly takes. */
+const PAGE = 100;
 const LABEL = 'block text-[11px] font-semibold tracking-wide text-muted uppercase';
+const STRUCK = 'line-through decoration-muted/60';
 
 export function Findings({
   columns,
+  shownColumns,
   findings,
   names = [],
   focus,
+  stacked = false,
+  idPrefix = '',
+  onOpen,
+  onExclude,
+  onInclude,
 }: {
   columns: Column[];
+  /** Column numbers in the order of the view; all of them without it. */
+  shownColumns?: number[];
   findings: FindingView[];
   /** Spellings that the answer takes for the same; the table keeps the original. */
   names?: UnifiedName[];
   /** The number of the finding to show. */
   focus?: number;
+  /** Cards also on a wide screen. */
+  stacked?: boolean;
+  idPrefix?: string;
+  /** Without it a post can't be opened here, as in a trial. */
+  onOpen?: (number: number) => void;
+  /** Without these two the marks are shown and can't be changed. */
+  onExclude?: (number: number, reason?: string) => void;
+  onInclude?: (number: number) => void;
 }) {
   const [asked, setShown] = useState(PAGE);
   const at = focus === undefined ? -1 : findings.findIndex((f) => f.number === focus);
   // A finding that is linked to is among those shown.
   const shown = Math.max(asked, at + 1);
   useEffect(() => {
-    if (focus !== undefined) document.getElementById(`finding-${focus}`)?.scrollIntoView({ block: 'center' });
+    if (focus !== undefined) document.getElementById(`${idPrefix}finding-${focus}`)?.scrollIntoView({ block: 'center' });
   }, [focus, at >= 0]);
+  const wide = (classes: string) => (stacked ? '' : classes);
+  const order = shownColumns ?? columns.map((_, i) => i);
+  const cell = cx('block align-top break-words [overflow-wrap:anywhere]', wide('lg:table-cell lg:max-w-56 lg:px-3 lg:py-3'));
   return (
     <div className="space-y-3">
       <div className="overflow-x-auto rounded-lg border border-rule bg-card">
-        <table className="block w-full text-[13px] lg:table">
-          <thead className="hidden lg:table-header-group">
+        <table className={cx('block w-full text-[13px]', wide('lg:table'))}>
+          <thead className={cx('hidden', wide('lg:table-header-group'))}>
             <tr className="text-left">
               <th className="px-3 py-2.5 font-semibold">Quote</th>
-              {columns.map((c) => (
-                <th key={c.name} className="min-w-28 px-3 py-2.5 font-semibold">
+              {order.map((i) => (
+                <th key={i} className="min-w-28 px-3 py-2.5 font-semibold">
                   <span className="inline-flex items-center gap-1">
-                    <bdi>{c.name}</bdi>
-                    {c.description ? <InfoTip text={c.description} label={c.name} /> : null}
+                    <bdi>{columns[i]!.name}</bdi>
+                    {columns[i]!.description ? <InfoTip text={columns[i]!.description} label={columns[i]!.name} /> : null}
                   </span>
                 </th>
               ))}
               <th className="px-3 py-2.5 font-semibold">Post</th>
             </tr>
           </thead>
-          <tbody className="block lg:table-row-group">
+          <tbody className={cx('block', wide('lg:table-row-group'))}>
             {findings.slice(0, shown).map((f) => (
               <tr
                 key={f.id}
-                id={`finding-${f.number}`}
+                id={`${idPrefix}finding-${f.number}`}
+                // A click on the row opens the post, unless it was on something of its own or selected text.
+                onClick={(e) => {
+                  if (!onOpen || f.postId === null || (e.target as HTMLElement).closest('a,button,input,summary,details,label') || window.getSelection()?.toString()) return;
+                  onOpen(f.number);
+                }}
                 className={cx(
-                  'block space-y-2 border-rule p-4 align-top not-first:border-t lg:table-row lg:space-y-0 lg:border-t lg:p-0',
+                  'block space-y-2 border-rule p-4 align-top not-first:border-t',
+                  wide('lg:table-row lg:space-y-0 lg:border-t lg:p-0'),
+                  onOpen && f.postId !== null && 'cursor-pointer',
                   f.number === focus && 'bg-[#fdf3d8]',
+                  f.excluded && 'text-muted',
                 )}
               >
-                <td className="block align-top lg:table-cell lg:max-w-md lg:min-w-72 lg:px-3 lg:py-3">
-                  <span className="mr-2 text-[11.5px] font-semibold text-muted tabular-nums">#{f.number}</span>
+                <td className={cx('block align-top', wide('lg:table-cell lg:max-w-md lg:min-w-72 lg:px-3 lg:py-3'))}>
+                  <span dir="auto" className="me-2 text-[11.5px] font-semibold text-muted tabular-nums">
+                    #{f.number}
+                  </span>
                   {f.verified ? null : (
                     <Pill tone="warn" className="mb-1">
                       unverified
                     </Pill>
                   )}
-                  <blockquote dir="auto" className="break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
+                  {f.excluded ? <Pill className="mb-1 ms-1">excluded</Pill> : null}
+                  <blockquote dir="auto" className={cx('break-words whitespace-pre-wrap [overflow-wrap:anywhere]', f.excluded ? STRUCK : 'text-ink')}>
                     {f.quote}
                   </blockquote>
                   {f.readerQuote === null ? null : <ReaderVersion wrote={f.readerQuote} verified={f.verified} />}
@@ -71,20 +104,20 @@ export function Findings({
                   {f.translation === f.quote || f.translation === f.readerQuote ? null : (
                     <>
                       <span className={`${LABEL} mt-2`}>Translation</span>
-                      <p dir="auto" className="break-words text-ink/80 [overflow-wrap:anywhere]">
+                      <p dir="auto" className={cx('break-words [overflow-wrap:anywhere]', f.excluded ? STRUCK : 'text-ink/80')}>
                         {f.translation}
                       </p>
                     </>
                   )}
                 </td>
-                {columns.map((c, i) => (
-                  <td key={c.name} className="block align-top break-words [overflow-wrap:anywhere] lg:table-cell lg:max-w-56 lg:px-3 lg:py-3">
-                    <bdi className={`${LABEL} lg:hidden`}>{c.name}</bdi>
-                    <span dir="auto" className="block">
+                {order.map((i) => (
+                  <td key={i} className={cell}>
+                    <bdi className={cx(LABEL, wide('lg:hidden'))}>{columns[i]!.name}</bdi>
+                    <span dir="auto" className={cx('block', f.excluded && STRUCK)}>
                       {f.values[i]?.value || '—'}
                     </span>
                     {names
-                      .filter((n) => n.column === c.name && n.value === f.values[i]?.value)
+                      .filter((n) => n.column === columns[i]!.name && n.value === f.values[i]?.value)
                       .map((n) => (
                         <span key={n.shownAs} className="block text-[12px] text-muted">
                           same as <bdi>{n.shownAs}</bdi>
@@ -97,22 +130,32 @@ export function Findings({
                     ) : null}
                   </td>
                 ))}
-                <td className="block align-top text-[12.5px] text-muted lg:table-cell lg:px-3 lg:py-3">
+                <td className={cx('block align-top text-[12.5px] text-muted', wide('lg:table-cell lg:px-3 lg:py-3'))}>
                   {f.postId === null ? (
                     'The reader named a post it wasn’t given.'
                   ) : (
                     <>
-                      <span className="block break-words text-ink">
+                      <span className={cx('block break-words', !f.excluded && 'text-ink')}>
                         <bdi>{f.channel}</bdi>
                       </span>
-                      <span className="block lg:whitespace-nowrap">{formatDay(f.date!)}</span>
-                      {f.url ? (
-                        <a className="text-accent underline" href={f.url} target="_blank" rel="noreferrer">
-                          Open post
-                        </a>
-                      ) : null}
+                      <span dir="auto" className={cx('block', wide('lg:whitespace-nowrap'))}>
+                        {formatDay(f.date!)}
+                      </span>
+                      <span className="flex flex-wrap gap-x-3">
+                        {onOpen ? (
+                          <button type="button" className="cursor-pointer text-accent underline" onClick={() => onOpen(f.number)}>
+                            Stored post
+                          </button>
+                        ) : null}
+                        {f.url ? (
+                          <a dir="auto" className="text-accent underline" href={f.url} target="_blank" rel="noreferrer">
+                            Telegram
+                          </a>
+                        ) : null}
+                      </span>
                     </>
                   )}
+                  <Exclusion finding={f} onExclude={onExclude} onInclude={onInclude} />
                 </td>
               </tr>
             ))}
@@ -122,6 +165,72 @@ export function Findings({
       {findings.length > shown ? (
         <Button onClick={() => setShown(shown + PAGE)}>Show more ({formatNumber(findings.length - shown)} left)</Button>
       ) : null}
+    </div>
+  );
+}
+
+/** Excluding takes one click; a reason can be added afterwards. */
+function Exclusion({
+  finding: f,
+  onExclude,
+  onInclude,
+}: {
+  finding: FindingView;
+  onExclude?: (number: number, reason?: string) => void;
+  onInclude?: (number: number) => void;
+}) {
+  const [writing, setWriting] = useState(false);
+  const [reason, setReason] = useState('');
+  const link = 'cursor-pointer underline text-muted hover:text-accent';
+  if (!f.excluded) {
+    if (!onExclude) return null;
+    return (
+      <button type="button" className={cx(link, 'mt-1 block')} onClick={() => onExclude(f.number)}>
+        Exclude
+      </button>
+    );
+  }
+  return (
+    <div className="mt-1 space-y-1">
+      {f.excludedReason ? (
+        <p dir="auto" className="break-words [overflow-wrap:anywhere]">
+          Why: <bdi>{f.excludedReason}</bdi>
+        </p>
+      ) : null}
+      {writing && onExclude ? (
+        <form
+          className="flex flex-wrap gap-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setWriting(false);
+            onExclude?.(f.number, reason);
+          }}
+        >
+          <Input autoFocus dir="auto" aria-label="Why it is excluded" maxLength={MAX_REASON_LENGTH} className="!w-40 !py-1" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Button size="sm" type="submit">
+            Save
+          </Button>
+        </form>
+      ) : null}
+      <span className="flex flex-wrap gap-x-3">
+        {onInclude ? (
+          <button type="button" className={link} onClick={() => onInclude(f.number)}>
+            Take back
+          </button>
+        ) : null}
+        {writing || !onExclude ? null : (
+          <button
+            type="button"
+            className={link}
+            onClick={() => {
+              setReason(f.excludedReason ?? '');
+              setWriting(true);
+            }}
+          >
+            {f.excludedReason ? 'Change reason' : 'Add a reason'}
+          </button>
+        )}
+      </span>
     </div>
   );
 }
