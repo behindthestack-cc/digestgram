@@ -119,7 +119,7 @@ const CHECKED_QUOTE_STYLE = `
   figure.quote blockquote { overflow-wrap: anywhere; }
   @media print { figure.quote details::details-content { content-visibility: visible; } }`;
 
-function blockHtml(block: DigestBlock, sources: Map<string, SourceInfo>, used: Set<string>): string {
+function blockHtml(block: DigestBlock, sources: Map<string, SourceInfo>, used: Set<string>, rtl: boolean): string {
   switch (block.type) {
     case 'paragraph':
       return `<p>${inline(block.text)}</p>`;
@@ -135,7 +135,7 @@ function blockHtml(block: DigestBlock, sources: Map<string, SourceInfo>, used: S
       // A name in the other direction would pull the date into its own, so it is set apart.
       const channel = source && (block.start !== undefined || isRightToLeft(source.channel) ? `<bdi>${escapeHtml(source.channel)}</bdi>` : escapeHtml(source.channel));
       const attribution = source
-        ? `<cite><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${channel}</a> · ${formatDate(source.date)}</cite>`
+        ? `<cite><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${channel}</a> · ${rtl ? `<span dir="ltr">${formatDate(source.date)}</span>` : formatDate(source.date)}</cite>`
         : '<cite>Channel post</cite>';
       // A quote from before 0.6.0 is shown as it always was.
       if (block.start === undefined) return `<figure class="quote"><blockquote>${inline(block.text)}</blockquote>${attribution}</figure>`;
@@ -158,10 +158,15 @@ export function renderDigestHtml(input: RenderInput): string {
   const { doc, meta, sources } = input;
   const used = new Set<string>();
 
+  const language = rtlLanguageOf([doc.title, doc.subtitle, doc.summary, ...doc.sections.map((s) => s.heading)].join(' '));
+  // Labels, dates and counts are English: in a page that runs from the right they stay left to right.
+  const ltr = language ? ' dir="ltr"' : '';
+  const ownDirection = (html: string): string => (language ? `<bdi>${html}</bdi>` : html);
+
   const sectionsHtml = doc.sections
     .map((section, i) => {
       const id = slug(section.id || section.heading, i);
-      const blocks = section.blocks.map((b) => blockHtml(b, sources, used)).join('\n');
+      const blocks = section.blocks.map((b) => blockHtml(b, sources, used, language !== null)).join('\n');
       return `<section id="${escapeHtml(id)}">\n<h2>${inline(section.heading)}</h2>\n${blocks}\n</section>`;
     })
     .join('\n');
@@ -185,7 +190,7 @@ export function renderDigestHtml(input: RenderInput): string {
           if (!source) return '';
           return `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${channelName(source.channel)}</a>
             <span class="why">${inline(n.why)}</span>
-            <span class="meta">${formatDate(source.date)}${source.views ? ` · ${source.views.toLocaleString('en-US')} views` : ''}</span></li>`;
+            <span class="meta"${ltr}>${formatDate(source.date)}${source.views ? ` · ${source.views.toLocaleString('en-US')} views` : ''}</span></li>`;
         })
         .join('')}</ol>\n</section>`
     : '';
@@ -200,8 +205,8 @@ export function renderDigestHtml(input: RenderInput): string {
         .map(({ source }) => {
           const excerpt = source.text.replace(/\s+/g, ' ').slice(0, 220);
           return `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${channelName(source.channel)}</a>
-            <span class="meta">${formatDate(source.date)}${source.views ? ` · ${source.views.toLocaleString('en-US')} views` : ''}</span>
-            <p class="excerpt"${isRightToLeft(excerpt) ? ' dir="auto"' : ''}>${escapeHtml(excerpt)}${source.text.length > 220 ? '…' : ''}</p></li>`;
+            <span class="meta"${ltr}>${formatDate(source.date)}${source.views ? ` · ${source.views.toLocaleString('en-US')} views` : ''}</span>
+            <p class="excerpt"${language || isRightToLeft(excerpt) ? ' dir="auto"' : ''}>${escapeHtml(excerpt)}${source.text.length > 220 ? '…' : ''}</p></li>`;
         })
         .join('')}</ol>\n</section>`
     : '';
@@ -211,10 +216,6 @@ export function renderDigestHtml(input: RenderInput): string {
     : '';
 
   const models = [meta.models.writer, meta.models.filter, meta.models.reader, meta.models.jev].filter(Boolean).join(' · ');
-
-  const language = rtlLanguageOf([doc.title, doc.subtitle, doc.summary, ...doc.sections.map((s) => s.heading)].join(' '));
-  // The labels are English: in a page that runs from the right they stay left to right.
-  const ltr = language ? ' dir="ltr"' : '';
 
   return `<!doctype html>
 <html lang="${language ?? 'en'}"${language ? ' dir="rtl"' : ''}>
@@ -325,11 +326,11 @@ export function renderDigestHtml(input: RenderInput): string {
 
   <footer class="colophon">
     <dl>
-      <dt>Topic</dt><dd>${inline(meta.topicStatement || '—')}</dd>
-      <dt>Funnel</dt><dd${ltr}>${meta.postsConsidered.toLocaleString('en-US')} posts read → ${meta.postsInDigest.toLocaleString('en-US')} in digest</dd>
-      <dt>Models</dt><dd>${escapeHtml(models || '—')}</dd>
+      <dt>Topic</dt><dd>${ownDirection(inline(meta.topicStatement || '—'))}</dd>
+      <dt>Funnel</dt><dd>${ownDirection(`${meta.postsConsidered.toLocaleString('en-US')} posts read → ${meta.postsInDigest.toLocaleString('en-US')} in digest`)}</dd>
+      <dt>Models</dt><dd>${ownDirection(escapeHtml(models || '—'))}</dd>
       <dt>Cost</dt><dd>${formatMoney(meta.costUsd)}</dd>
-      <dt>Generated</dt><dd>${escapeHtml(meta.generatedAt)}</dd>
+      <dt>Generated</dt><dd>${ownDirection(escapeHtml(meta.generatedAt))}</dd>
     </dl>
   </footer>
 </article>

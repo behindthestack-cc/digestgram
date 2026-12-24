@@ -8,6 +8,7 @@ import { SaveAsPrompt } from '../questions/SaveAsPrompt';
 import { LANGUAGES, isLanguageCode } from '../../shared/languages';
 import { UNCLEAR, type Column } from '../../shared/questions';
 import type { PromptDifference, PromptEntry, PromptPage } from '../../shared/prompts';
+import { OriginalAndYours, PromptText } from './OriginalAndYours';
 import { PromptEditor } from './PromptEditor';
 import { forgetPromptDraft } from './promptDraft';
 
@@ -37,16 +38,10 @@ function shown(key: PromptDifference['key'], value: unknown, suppliedQuestion: b
   return String(value);
 }
 
-function Text({ children }: { children: string }) {
-  return (
-    <p dir="auto" className="max-h-64 overflow-y-auto text-[13px] break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
-      {children}
-    </p>
-  );
-}
-
 function Changes({ prompt, differences, onOriginal }: { prompt: PromptEntry; differences: PromptDifference[]; onOriginal: () => void }) {
   const from = prompt.copiedFrom!;
+  const suppliedQuestion = !differences.some((d) => d.key === 'question');
+  const text = (key: PromptDifference['key'], value: unknown): string => shown(key, value, suppliedQuestion);
   return (
     <Card>
       <CardHeader title={`Changed from “${from.name}”`} />
@@ -58,14 +53,7 @@ function Changes({ prompt, differences, onOriginal }: { prompt: PromptEntry; dif
         {differences.map((d) => (
           <section key={d.key}>
             <h3 className="text-[13px] font-semibold text-ink">{LABELS[d.key]}</h3>
-            <div className="mt-1 grid gap-2 sm:grid-cols-2">
-              {(['original', 'yours'] as const).map((side) => (
-                <div key={side} className="rounded-md border border-rule p-2.5">
-                  <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">{side === 'original' ? 'Original' : 'Yours'}</p>
-                  <Text>{shown(d.key, d[side], !differences.some((o) => o.key === 'question'))}</Text>
-                </div>
-              ))}
-            </div>
+            <OriginalAndYours className="mt-1" original={text(d.key, d.original)} yours={text(d.key, d.yours)} />
           </section>
         ))}
         {differences.length > 0 || from.improved ? (
@@ -88,7 +76,7 @@ function Supplied({ prompt }: { prompt: PromptEntry }) {
     <Card className="space-y-4 p-5">
       <section>
         <h3 className="text-[13px] font-semibold text-ink">Question</h3>
-        <Text>{question}</Text>
+        <PromptText>{question}</PromptText>
       </section>
       <section>
         <h3 className="text-[13px] font-semibold text-ink">Columns</h3>
@@ -105,11 +93,11 @@ function Supplied({ prompt }: { prompt: PromptEntry }) {
         <div className="mt-2 space-y-3">
           <section>
             <h3 className="text-[13px] font-semibold text-ink">{LABELS.readerInstructions}</h3>
-            <Text>{instructions?.reader ?? ''}</Text>
+            <PromptText>{instructions?.reader ?? ''}</PromptText>
           </section>
           <section>
             <h3 className="text-[13px] font-semibold text-ink">{LABELS.reconcilerInstructions}</h3>
-            <Text>{instructions?.reconciler ?? ''}</Text>
+            <PromptText>{instructions?.reconciler ?? ''}</PromptText>
           </section>
         </div>
       </details>

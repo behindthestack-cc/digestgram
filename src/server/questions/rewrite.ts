@@ -9,7 +9,7 @@ import { openRouterKey } from '../secrets.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';
 import { answerCost, pricesOf } from './estimate.js';
-import { toWriteWith, write } from './job.js';
+import { BUSY, NO_KEY, toWriteWith, write } from './job.js';
 
 /** What writing the answer again costs, by the reconciler's requests for the findings that are sent. */
 export async function rewriteCost(
@@ -29,13 +29,13 @@ export function startRewriteJob(madeFromId: Id): StartRewriteResult {
   const refuse = (error: string, status = 400): StartRewriteResult => ({ ok: false, error, status });
   const view = analysisView(madeFromId);
   if (!view) return refuse('Analysis not found.', 404);
-  if (view.status === 'running') return refuse('This question is being worked on right now.', 409);
+  if (view.status === 'running') return refuse(BUSY, 409);
   if (!view.answer) return refuse('It has no answer yet. Write the answer first.', 409);
   const gone = cannotCount(madeFromId);
   if (gone) return refuse(gone);
   const project = db.getProject(view.projectId);
   if (!project) return refuse('Project not found.', 404);
-  if (evidenceOf(madeFromId).length > 0 && !openRouterKey()) return refuse('No OpenRouter key is set, so no model can be asked. Add one on the Setup page.');
+  if (evidenceOf(madeFromId).length > 0 && !openRouterKey()) return refuse(NO_KEY);
 
   const { snapshot, stats } = toWriteWith(madeFromId);
   const { runId, analysisId } = createRewriteRun({
