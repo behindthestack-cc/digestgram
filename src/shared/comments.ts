@@ -35,7 +35,11 @@ export interface CommentSettings {
 export type CommentQuestion = 'stance' | 'hostile';
 
 /** An answer of Jev as it is stored: of the choice its probabilities, of yes or no the probability of yes. */
-export type StoredAnswer = { choice: Stance; confidence?: number; probabilities?: Partial<Record<Stance, number>> } | { noul: number };
+export type StoredAnswer =
+  | { choice: Stance; confidence?: number; probabilities?: Partial<Record<Stance, number>> }
+  /** Of a choice of the user: the key of its value. */
+  | { option: string; confidence?: number; probabilities?: Record<string, number> }
+  | { noul: number; confidence?: number };
 
 export type CommentSetStatus = 'being_made' | 'finished' | 'incomplete';
 
