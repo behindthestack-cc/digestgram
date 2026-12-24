@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { AnalysisBody } from '../src/client/questions/AnalysisBody.js';
 import { incompleteWarning } from '../src/shared/selectionWarnings.js';
+import { ANSWER_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../src/shared/translationNote.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 import type { RunSummary } from '../src/shared/types.js';
@@ -85,6 +86,16 @@ describe('the page of a question', () => {
     const written = (uncompared?: true) => ({ sections: [], groups: [], names: [], model: 'test/reconciler', writtenAt: '2026-01-02T10:05:00.000Z', costUsd: 0.01, uncompared });
     expect(count(html(analysis({ answer: written(true) }), [finding()]), said)).toBe(1);
     expect(html(analysis({ answer: written() }), [finding()])).not.toContain('could be compared');
+  });
+
+  it('says at the answer, once, that converted dates can be wrong, only where the question has days in it', () => {
+    const answer = { sections: [{ title: '', statements: [{ text: 'a', findings: [1], takenOut: 0 }] }], groups: [], names: [], model: 'test/reconciler', writtenAt: '2026-01-02T10:05:00.000Z', costUsd: 0.01 };
+    const dated = html(analysis({ answer }), [finding({ values: [{ value: '2026-03-04, evening' }] })]);
+    expect(count(dated, ANSWER_TRANSLATION_NOTE)).toBe(1);
+    expect(dated.indexOf(ANSWER_TRANSLATION_NOTE)).toBeLessThan(dated.indexOf('statement-0-0'));
+    // Translations alone: the table says it, the answer doesn't.
+    const translated = html(analysis({ answer }), [finding()]);
+    expect([count(translated, ANSWER_TRANSLATION_NOTE), count(translated, FINDINGS_TRANSLATION_NOTE)]).toEqual([0, 1]);
   });
 
   it('says that every post was read, and marks an unverified finding with one explanation', () => {
