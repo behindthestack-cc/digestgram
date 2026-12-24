@@ -1,10 +1,14 @@
 import { effectiveEffort, globalEffort } from './appSettings.js';
 import { getConfig } from './config.js';
+import { moreTime, refusedRequest, whatHappened } from './failureWords.js';
 import { openRouterKey } from './secrets.js';
 import { moreRoom, type CutOff } from './outputLimit.js';
 import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 import type { LookupSource } from '../shared/planner.js';
 import type { ReasoningEffort } from '../shared/types.js';
+
+/** Why a request got no answer. Only `not_connected` is certain to have cost nothing. */
+export type NoAnswer = 'not_connected' | 'connection_lost' | 'timed_out';
 
 export class LlmError extends Error {
   constructor(
@@ -12,6 +16,7 @@ export class LlmError extends Error {
     readonly status?: number,
     /** Only when every answer was empty and the last one was cut off at the output limit. */
     readonly cutOff?: CutOff,
+    readonly noAnswer?: NoAnswer,
   ) {
     super(message);
     this.name = 'LlmError';
@@ -37,44 +42,120 @@ function headers(): Record<string, string> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function postJson(url: string, body: unknown, timeoutMs: number): Promise<any> {
-  let lastError: unknown = null;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: headers(),
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
-      const text = await res.text();
-      let parsed: any = null;
-      try {
-        parsed = text ? JSON.parse(text) : null;
-      } catch {
-        parsed = null;
-      }
-      if (res.ok) return parsed;
+/**
+ * The code of the cause when nothing of the request can have been sent, otherwise null.
+ *
+ * Node's fetch gives nearly every failure as "fetch failed" with a `cause`. Tried against local
+ * servers with Node 26:
+ * - before anything was sent: ECONNREFUSED with syscall `connect` (an AggregateError of those when
+ *   the name has several addresses), ENOTFOUND with `getaddrinfo`, "bad port", a TLS handshake that
+ *   failed (ERR_SSL_WRONG_VERSION_NUMBER, a refused certificate, or ECONNRESET "before secure TLS
+ *   connection was established"), and undici's UND_ERR_CONNECT_TIMEOUT;
+ * - after the request went out, or possibly: `read ECONNRESET` (also when the server closes at once),
+ *   `write EPIPE`, UND_ERR_SOCKET "other side closed" (before the headers or halfway through the
+ *   body, which then says "terminated") and an HTTPParserError.
+ * Whatever isn't in the first list counts as sent.
+ */
+function notConnected(cause: any): string | null {
+  if (!cause) return null;
+  if (Array.isArray(cause.errors)) {
+    const codes = cause.errors.map(notConnected);
+    return codes.length > 0 && codes.every(Boolean) ? codes[0] : null;
+  }
+  const code = String(cause.code ?? '');
+  if (cause.syscall === 'connect' || cause.syscall === 'getaddrinfo') return code;
+  if (code === 'UND_ERR_CONNECT_TIMEOUT' || code === 'ERR_SSL_WRONG_VERSION_NUMBER' || /CERT|^UNABLE_TO_VERIFY/.test(code)) return code;
+  if (cause.message === 'bad port') return 'bad port';
+  if (String(cause.message).includes('before secure TLS connection was established')) return code;
+  return null;
+}
 
-      const message = parsed?.error?.message ?? text.slice(0, 400) ?? `HTTP ${res.status}`;
-      const retryable = res.status === 429 || res.status >= 500;
-      if (!retryable || attempt === 3) {
-        throw new LlmError(`OpenRouter ${res.status}: ${message}`, res.status);
+/** A request's time limit, with the setting that raises it; a limit fixed in the code has none. */
+interface TimeLimit {
+  ms: number;
+  setting?: string;
+}
+
+function inPlainUnits(ms: number): string {
+  const [n, unit] = ms % 60_000 === 0 ? [ms / 60_000, 'minute'] : [ms / 1000, 'second'];
+  return `${n} ${unit}${n === 1 ? '' : 's'}`;
+}
+
+function timedOut({ ms, setting }: TimeLimit): LlmError {
+  const words =
+    `No answer came from OpenRouter within ${inPlainUnits(ms)}, the time limit of this request; ` +
+    `it wasn’t sent again, and its cost isn’t known${setting ? moreTime(setting) : ''}`;
+  return new LlmError(words, undefined, undefined, 'timed_out');
+}
+
+const connectionLost = () =>
+  new LlmError(
+    'The connection to OpenRouter broke after the request was sent; it wasn’t sent again, and its cost isn’t known',
+    undefined,
+    undefined,
+    'connection_lost',
+  );
+
+const TRIES = 4;
+
+/**
+ * Sends one request. It is sent again, up to TRIES times in all, only after 429, 5xx or a connection
+ * that couldn't be opened; after its time limit or a lost connection the model may have answered and
+ * been paid, so the caller decides.
+ */
+async function postJson(url: string, body: { model: string; [key: string]: unknown }, limit: TimeLimit): Promise<any> {
+  const init = { method: 'POST', headers: headers(), body: JSON.stringify(body) };
+  for (let attempt = 1; ; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), limit.ms);
+    let failure: LlmError;
+    let why: string;
+    try {
+      let res: Response | null = null;
+      try {
+        res = await fetch(url, { ...init, signal: controller.signal });
+      } catch (err) {
+        if (controller.signal.aborted) throw timedOut(limit);
+        const code = notConnected((err as Error).cause);
+        if (code === null) throw connectionLost();
+        why = `OpenRouter couldn’t be reached (${code})`;
+        failure = new LlmError(
+          `OpenRouter couldn’t be reached: no connection could be opened in ${TRIES} tries (${code}); ` +
+            'check your internet connection and llm.baseUrl in config.yaml',
+          undefined,
+          undefined,
+          'not_connected',
+        );
       }
-      lastError = new LlmError(`OpenRouter ${res.status}: ${message}`, res.status);
-      await sleep(1200 * 2 ** attempt + Math.random() * 400);
-    } catch (err) {
-      if (err instanceof LlmError && err.status && err.status < 500 && err.status !== 429) throw err;
-      lastError = err;
-      if (attempt === 3) break;
-      await sleep(1200 * 2 ** attempt + Math.random() * 400);
+      if (res) {
+        let text: string;
+        try {
+          text = await res.text();
+        } catch {
+          // A refusal is known by its status; an accepted request whose answer is missing is not.
+          if (res.ok) throw controller.signal.aborted ? timedOut(limit) : connectionLost();
+          text = '';
+        }
+        if (res.ok) return parseOrNull(text);
+        failure = new LlmError(refusedRequest(res.status, body.model), res.status);
+        if (res.status !== 429 && res.status < 500) throw failure;
+        why = `status ${res.status}, ${whatHappened(res.status)}`;
+      }
     } finally {
       clearTimeout(timer);
     }
+    if (attempt === TRIES) throw failure!;
+    console.warn(`[llm] ${body.model}: ${why!}; sending the request again (${attempt + 1} of ${TRIES})`);
+    await sleep(1200 * 2 ** (attempt - 1) + Math.random() * 400);
   }
-  throw lastError instanceof Error ? lastError : new LlmError('OpenRouter request failed');
+}
+
+function parseOrNull(text: string): any {
+  try {
+    return text ? JSON.parse(text) : null;
+  } catch {
+    return null;
+  }
 }
 
 // ------------------------------------------------------------------ chat
@@ -87,6 +168,10 @@ export interface ChatOptions {
   maxTokens?: number;
   /** Ask the provider for a JSON object response (ignored by models that do not support it). */
   json?: boolean;
+  /**
+   * Without it the limit is llm.requestTimeoutMs, and the message of a timeout names that setting. A
+   * caller that passes another setting's value names it itself (see writerLimit.ts).
+   */
   timeoutMs?: number;
   /** Overrides llm.reasoningEffort for this call. */
   reasoningEffort?: ReasoningEffort | null;
@@ -128,6 +213,17 @@ function urlCitations(message: any): Citation[] {
   return out;
 }
 
+/** `finish_reason` comes from the endpoint: only a plain word of it is repeated. */
+const finishReason = (value: unknown): string =>
+  value == null ? 'none' : typeof value === 'string' && /^[a-z_]{1,30}$/.test(value) ? value : 'other';
+
+/** That the answer carried an error, with its status when it is one; never its words. */
+function providerError(error: any): string | null {
+  if (!error) return null;
+  const code = error.code;
+  return Number.isInteger(code) && code >= 100 && code < 600 ? `provider error, status ${code}` : 'provider error';
+}
+
 /** Asks up to three times while the answer is empty. An error it throws carries what the attempts cost (`paidUsage`). */
 export async function chat(opts: ChatOptions): Promise<ChatResult> {
   const cfg = getConfig();
@@ -156,13 +252,18 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
 
   const url = `${cfg.llm.baseUrl.replace(/\/$/, '')}/chat/completions`;
 
+  const limit: TimeLimit =
+    opts.timeoutMs === undefined
+      ? { ms: cfg.llm.requestTimeoutMs, setting: 'llm.requestTimeoutMs' }
+      : { ms: opts.timeoutMs };
+
   let diagnostic = 'no choices in the response';
   let spent = zeroUsage;
   let searches = 0;
   let cutOff: CutOff | undefined;
   for (let attempt = 1; attempt <= 3; attempt++) {
     const started = Date.now();
-    const res = await postJson(url, body, opts.timeoutMs ?? cfg.llm.requestTimeoutMs).catch((err: unknown) => {
+    const res = await postJson(url, body as { model: string }, limit).catch((err: unknown) => {
       throw withPaidUsage(err, spent);
     });
     const elapsed = Date.now() - started;
@@ -176,8 +277,8 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
       costUsd: Number(usage.cost ?? 0),
     });
     searches += Number(usage.server_tool_use_details?.web_search_requests ?? 0);
-    const limit = typeof body.max_tokens === 'number' ? body.max_tokens : null;
-    cutOff = choice?.finish_reason === 'length' ? { maxTokens: limit } : undefined;
+    const maxTokens = typeof body.max_tokens === 'number' ? body.max_tokens : null;
+    cutOff = choice?.finish_reason === 'length' ? { maxTokens } : undefined;
     if (text.trim()) {
       const thinking = usage.completion_tokens_details?.reasoning_tokens;
       console.info(
@@ -199,11 +300,11 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     const reasoningTokens = Number(usage.completion_tokens_details?.reasoning_tokens ?? 0);
     const completionTokens = Number(usage.completion_tokens ?? 0);
     diagnostic = [
-      `finish_reason=${choice?.finish_reason ?? 'none'}`,
+      `finish_reason=${finishReason(choice?.finish_reason)}`,
       `reasoning=${reasoning.length} chars / ${reasoningTokens} tokens`,
       `completion_tokens=${completionTokens}`,
       `effort=${effort ?? 'unset'}`,
-      res?.error?.message ? `provider error: ${res.error.message}` : null,
+      providerError(res?.error ?? choice?.error),
     ]
       .filter(Boolean)
       .join(', ');
@@ -217,12 +318,12 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
         effort = 'low';
         body.reasoning = { effort };
         console.warn('[llm] the whole budget went into reasoning; retrying with reasoning.effort=low');
-      } else if (limit !== null) {
-        body.max_tokens = moreRoom(limit);
+      } else if (maxTokens !== null) {
+        body.max_tokens = moreRoom(maxTokens);
         console.warn(`[llm] still cut off; retrying with max_tokens=${body.max_tokens}`);
       }
-    } else if (cutOff && limit !== null) {
-      body.max_tokens = moreRoom(limit);
+    } else if (cutOff && maxTokens !== null) {
+      body.max_tokens = moreRoom(maxTokens);
       console.warn(`[llm] the answer was cut off; retrying with max_tokens=${body.max_tokens}`);
     }
     await sleep(1500 * attempt);
@@ -257,7 +358,7 @@ export async function decide(opts: DecideOptions): Promise<DecideResult> {
   const res = await postJson(
     decisionsUrl(),
     { model: opts.model, state: opts.state, questions: opts.questions },
-    opts.timeoutMs ?? cfg.jev.requestTimeoutMs,
+    opts.timeoutMs === undefined ? { ms: cfg.jev.requestTimeoutMs, setting: 'jev.requestTimeoutMs' } : { ms: opts.timeoutMs },
   );
   if (!res || typeof res.answers !== 'object' || res.answers === null) {
     throw new LlmError(`Decision model ${opts.model} returned no answers.`);
@@ -275,6 +376,18 @@ export async function decide(opts: DecideOptions): Promise<DecideResult> {
 }
 
 // ------------------------------------------------------------------ helpers
+
+/**
+ * A reply that is no JSON. The message is what is stored and shown; `detail` adds what Node says,
+ * which quotes the model's text and is only for asking the model again.
+ */
+export class MalformedReply extends LlmError {
+  readonly detail: string;
+  constructor(nodeMessage: string) {
+    super('Model reply contains malformed JSON');
+    this.detail = `${this.message}: ${nodeMessage}`;
+  }
+}
 
 /** Pull the first JSON object/array out of a model reply (handles code fences and prose). */
 export function extractJson(text: string): unknown {
@@ -311,7 +424,7 @@ export function extractJson(text: string): unknown {
         try {
           return JSON.parse(slice);
         } catch (err) {
-          throw new LlmError(`Model reply contains malformed JSON: ${(err as Error).message}`);
+          throw new MalformedReply((err as Error).message);
         }
       }
     }
@@ -338,11 +451,15 @@ export async function listModels(force = false): Promise<{ chat: ModelInfo[]; de
   }
   const cfg = getConfig();
   const fetchList = async (query: string): Promise<ModelInfo[]> => {
-    const res = await fetch(`${cfg.llm.baseUrl.replace(/\/$/, '')}/models${query}`, {
-      headers: { Authorization: `Bearer ${requireKey()}` },
-    });
+    const auth = { Authorization: `Bearer ${requireKey()}` };
+    const unreadable = (why: string) => () => {
+      throw new LlmError(`Could not list models: ${why}.`);
+    };
+    const res = await fetch(`${cfg.llm.baseUrl.replace(/\/$/, '')}/models${query}`, { headers: auth }).catch(
+      unreadable('OpenRouter couldn’t be reached'),
+    );
     if (!res.ok) throw new LlmError(`Could not list models (HTTP ${res.status}).`, res.status);
-    const json = (await res.json()) as { data?: any[] };
+    const json = (await res.json().catch(unreadable('OpenRouter’s answer couldn’t be read'))) as { data?: any[] };
     return (json.data ?? []).map((m) => ({
       id: m.id as string,
       name: (m.name as string) ?? (m.id as string),

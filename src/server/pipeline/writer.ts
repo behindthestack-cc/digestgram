@@ -361,7 +361,7 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
       who: "The writer's",
       after: 'No digest was written, but the posts and the selection are kept: open the selection and choose “Write digest”; nothing is walked again.',
       normalize: normalizeDoc,
-      repair: { rounds: 1, prompt: (failure) => `${user}\n\nYour previous answer was rejected: ${failureReason(failure)}\nReturn corrected JSON only.` },
+      repair: { rounds: 1, prompt: (failure) => `${user}\n\nYour previous answer was rejected: ${(failure.kind === 'unparseable' && failure.detail) || failureReason(failure)}\nReturn corrected JSON only.` },
     },
   );
   if (!res.ok) {
