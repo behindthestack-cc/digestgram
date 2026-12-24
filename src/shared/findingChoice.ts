@@ -37,6 +37,7 @@ export function filterWords(filter: FindingFilter, columns: Column[], findings: 
   if (filter.to !== null) words.push(`to ${filter.to}`);
   if (filter.verified !== null) words.push(filter.verified ? 'verified only' : 'unverified only');
   if (filter.excluded !== null) words.push(filter.excluded ? 'excluded only' : 'not excluded');
+  if (filter.day !== null) words.push(filter.day ? 'a day doesn’t fit the post' : 'no day marked');
   for (const [i, value] of Object.entries(filter.values)) words.push(`${column(i)}: ${value}`);
   for (const [i, text] of Object.entries(filter.texts)) if (text.trim() !== '') words.push(`${column(i)} contains “${text.trim()}”`);
   return words.join(' · ');

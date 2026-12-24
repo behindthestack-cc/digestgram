@@ -186,6 +186,7 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
       ...answer,
       from: findings.length,
       heldBack: heldBackOf(analysisId),
+      daysChecked: true,
       model: findings.length > 0 ? view.reconciler : null,
       writtenAt: new Date().toISOString(),
       costUsd,

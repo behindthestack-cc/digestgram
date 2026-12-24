@@ -7,6 +7,7 @@ import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import type { ReaderPost } from '../readers/split.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
+import { withDayMarks } from '../db/questions.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { FindingView } from '../../shared/questions.js';
@@ -72,7 +73,7 @@ export function trialView(id: Id): TrialView | null {
   const rows = trial.parts.flatMap((p, i) => p.rows.map((row) => ({ ...row, part: i + 1 })));
   const findings: FindingView[] = rows.map((r, i) => {
     const post = r.postId === null ? undefined : posts.get(r.postId);
-    return {
+    return withDayMarks(post?.text, {
       id: i + 1,
       number: i + 1,
       part: r.part,
@@ -91,7 +92,7 @@ export function trialView(id: Id): TrialView | null {
       channel: post?.channel ?? null,
       date: post?.date ?? null,
       url: post?.url ?? null,
-    };
+    });
   });
   const read = trial.parts.flatMap(readIn);
   const found = new Set(rows.map((r) => r.postId));
