@@ -26,6 +26,8 @@ export class LlmError extends Error {
     /** Only when every answer was empty and the last one was cut off at the output limit. */
     readonly cutOff?: CutOff,
     readonly noAnswer?: NoAnswer,
+    /** Every answer had no text. */
+    readonly empty?: boolean,
   ) {
     super(message);
     this.name = 'LlmError';
@@ -391,7 +393,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     }
     await sleep(1500 * attempt);
   }
-  throw withPaidUsage(new LlmError(`Model ${opts.model} returned an empty response (${diagnostic}).`, undefined, cutOff), spent);
+  throw withPaidUsage(new LlmError(`Model ${opts.model} returned an empty response (${diagnostic}).`, undefined, cutOff, undefined, true), spent);
 }
 
 // ------------------------------------------------------------------ decisions (Jev)

@@ -18,7 +18,7 @@ import {
   selectWriterPosts,
 } from './digestCorpus.js';
 import { DIGEST_INSTRUCTIONS, DIGEST_PART_POSTS, digestParts, digestReaderTask, verdictOf } from './digestTask.js';
-import { readParts } from '../readers/read.js';
+import { neverFits, readParts } from '../readers/read.js';
 import { readerPosts } from '../readers/split.js';
 import { countWords } from '../../shared/words.js';
 import { WRITER_MAX_CHANNELS, buildWriterInput, resolveLanguage, sectionIdsOrDefault, writeDigest } from './writer.js';
@@ -345,7 +345,7 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled }: Rea
   ledger.event('llm', 'info', `Reading ${countWords(survivors.length, 'post', 'posts')} in ${countWords(parts.length, 'part', 'parts')} with ${task.model}`);
   ledger.checkpoint();
 
-  const { stopped } = await readParts(parts, task, Math.max(1, shape.cfg.llm.maxConcurrency), {
+  const { stopped, neverFits: gaveUp } = await readParts(parts, task, Math.max(1, shape.cfg.llm.maxConcurrency), {
     cancelled: () => cancelled?.() ?? false,
     charge: (usage) => ledger.chargeChat(1, usage),
     sentAgain: (number, why) => ledger.event('llm', 'warn', `Part ${number} of ${parts.length} is asked once more: ${why}`),
@@ -364,7 +364,8 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled }: Rea
       inTransaction(() => {
         db.savePartState(analysisId, result);
         for (const { postId } of part) {
-          if (result.state === 'not_reached') continue;
+          // Not asked because nothing fits: the post goes on with its first words, as one of a failed part.
+          if (result.state === 'not_reached' && result.error !== neverFits(task.model)) continue;
           const post = byId.get(postId)!;
           const verdict = verdictOf(rows.get(postId), post.text);
           db.setLlmVerdict(analysisId, post.channelTgId, post.msgId, verdict);
@@ -383,13 +384,15 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled }: Rea
     },
   });
   if (cancelled?.()) return null;
-  // A refused key or no credit would fail the writer too: the job ends here, with that reason.
-  if (stopped !== null) throw new Error(`Reading stopped: ${stopped}`);
+  // A refused key or no credit would fail the writer too: the job ends here, with that reason. A reader
+  // whose answers never fit is another matter: the writer can still be asked.
+  if (stopped !== null && !gaveUp) throw new Error(`Reading stopped: ${stopped}`);
+  if (gaveUp) ledger.event('llm', 'warn', stopped!);
 
   const read = survivors.map((p) => ({ ...p, llm: verdicts.get(p.id!) ?? null }));
   const unread = survivors.length - ledger.stats.reading!.postsRead;
   if (unread > 0) {
-    const why = whyUnread(parts.length, failures, leftOut);
+    const why = whyUnread(parts.length, failures, leftOut) + (gaveUp ? `. ${stopped!.replace(/\.$/, '')}` : '');
     const inFull = () => selectWriterPosts({ posts: read, channels: [], maxInputChars: shape.cfg.llm.writerMaxInputChars }).full.length;
     if (unread === survivors.length && inFull() < survivors.length) {
       throw new Error(

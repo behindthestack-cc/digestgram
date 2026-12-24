@@ -308,30 +308,143 @@ describe('findings that are too long for one request', () => {
     expect(entry.days).toMatch(/^2025-10-09( to 2025-10-\d\d)?$/);
   });
 
-  it('waits for what is on its way when another request fails, so that its cost is counted', async () => {
+  it('waits for what is on its way when the key is refused, so that its cost is counted', async () => {
     answers = async (user) => {
       if (stageOf(user) !== 'group') return grouping(user);
-      if (user.findings[0].finding === 1) return { raw: 'broken' };
+      if (user.findings[0].finding === 1) throw new llm.LlmError('The key is refused.', 401);
       await new Promise((resolve) => setTimeout(resolve, 60));
       return grouping(user);
     };
     const result = await run(many, { inputChars: 6000, concurrency: 2 });
-    expect(result).toMatchObject({ ok: false, cancelled: false });
-    expect(asked).toHaveLength(3);
-    expect(spent).toBeCloseTo(0.006, 6);
+    expect(result).toMatchObject({ ok: false, cancelled: false, error: 'The key is refused.' });
+    expect(asked).toHaveLength(2);
+    expect(spent).toBeCloseTo(0.002, 6);
   });
 
-  it('asks no further request once it is cancelled or one has failed', async () => {
+  it('asks no further request once it is cancelled, the key is refused or the credit is used up', async () => {
     answers = grouping;
     const cancelled = await run(many, { inputChars: 4000, concurrency: 1 }, () => asked.length >= 2);
     expect(cancelled).toMatchObject({ ok: false, cancelled: true });
     expect(asked).toHaveLength(2);
 
-    asked = [];
-    answers = () => ({ raw: 'broken' });
-    const failed = await run(many, { inputChars: 4000, concurrency: 1 });
-    expect(failed).toMatchObject({ ok: false, cancelled: false });
-    expect(asked).toHaveLength(2);
+    for (const status of [401, 402]) {
+      asked = [];
+      answers = () => {
+        throw new llm.LlmError('No more.', status);
+      };
+      const failed = await run(many, { inputChars: 4000, concurrency: 1 });
+      expect(failed).toMatchObject({ ok: false, cancelled: false, error: 'No more.' });
+      expect(asked).toHaveLength(1);
+    }
+  });
+});
+
+// One request of many that stays without a usable answer costs its own findings their grouping, not
+// the answer (#130).
+describe('a grouping, naming or comparing request that fails', () => {
+  const many = Array.from({ length: 120 }, (_, i) => finding(i + 1));
+  const stageOf = (user: Asked) => ('findings' in user ? ('counts' in user ? 'answer' : 'group') : 'posts' in user ? 'write' : 'values' in user ? 'names' : 'merge');
+  const cut = { raw: '{"groups":[[1,2],[3', cutOff: { maxTokens: 16_000 } };
+  /** Puts each pair of neighbours together, unifies the name, and writes about every group. */
+  const good = (user: Asked) => {
+    const stage = stageOf(user);
+    if (stage === 'group') {
+      const n: number[] = user.findings.map((f: Asked) => f.finding);
+      return { groups: n.flatMap((_, i) => (i % 2 === 0 && i + 1 < n.length ? [[n[i], n[i + 1]]] : [])) };
+    }
+    if (stage === 'names') return { names: [{ shownAs: 'Harbour Council', values: Object.keys(user.values[0].values) }] };
+    if (stage === 'merge') return { groups: [] };
+    return { sections: [{ title: 'T', statements: [{ text: 'All', findings: user.groups.flatMap((g: Asked) => g.findings) }] }] };
+  };
+  const failing = (stage: string, how: () => unknown, only: (user: Asked) => boolean = () => true) =>
+    (answers = (user) => (stageOf(user) === stage && only(user) ? how() : good(user)));
+  const ways: [string, () => unknown][] = [
+    ['is cut off, halves and all', () => cut],
+    ['comes in a wrong form twice', () => ({ raw: 'not json' })],
+    [
+      'gets no answer in time',
+      () => {
+        throw new llm.LlmError('The model didn’t answer in time.', undefined, undefined, 'timed_out');
+      },
+    ],
+    [
+      'comes empty',
+      () => {
+        throw new llm.LlmError('Model m returned an empty response.', undefined, undefined, undefined, true);
+      },
+    ],
+  ];
+  const groupOf = (answer: import('../src/shared/answers.js').Answer, n: number) => answer.groups.find((g) => g.findings.includes(n))!.findings;
+  const numbers = many.map((f) => f.number);
+  const answered = async () => {
+    const result = await run(many, { inputChars: 6000 });
+    if (!result.ok) throw new Error(result.error);
+    return result.answer;
+  };
+
+  it.each(ways)('in the grouping: %s: its findings go on by themselves, the others grouped, and the answer is written', async (_, how) => {
+    failing('group', how, (user) => user.findings[0].finding === 1 || user.findings.some((f: Asked) => f.finding === 1));
+    const answer = await answered();
+    expect(answer.uncompared).toBe(true);
+    expect(groupOf(answer, 1)).toEqual([1]);
+    expect(answer.groups.some((g) => g.findings.length === 2)).toBe(true);
+    expect(answer.groups.flatMap((g) => g.findings).sort((a, b) => a - b)).toEqual(numbers);
+    expect(asked.filter((c) => stageOf(c.user) === 'write')).toHaveLength(1);
+    expect(answer.sections[0]!.statements[0]!.findings).toHaveLength(120);
+  });
+
+  it.each(ways)('in the naming: %s: the names stay as they are written', async (_, how) => {
+    failing('names', how);
+    const answer = await answered();
+    expect(answer.uncompared).toBe(true);
+    expect(answer.names).toEqual([]);
+    expect(answer.groups.some((g) => g.findings.length === 2)).toBe(true);
+  });
+
+  it.each(ways)('in the comparing: %s: the groups stay apart', async (_, how) => {
+    failing('merge', how);
+    const answer = await answered();
+    expect(asked.some((c) => stageOf(c.user) === 'merge')).toBe(true);
+    expect(answer.uncompared).toBe(true);
+    expect(answer.groups.every((g) => g.findings.length <= 2)).toBe(true);
+    expect(answer.groups.flatMap((g) => g.findings).sort((a, b) => a - b)).toEqual(numbers);
+  });
+
+  it('every grouping request: the answer is written over single findings, and nothing is compared', async () => {
+    failing('group', () => cut);
+    const answer = await answered();
+    expect(answer.uncompared).toBe(true);
+    expect(answer.groups).toHaveLength(120);
+    expect(asked.map((c) => stageOf(c.user))).not.toContain('merge');
+  });
+
+  // 3,000 findings are 30 grouping runs; a model that never answers usably would be paid for each.
+  it('that never gets a usable answer is not asked about every run: at most two more are begun than are asked at once', async () => {
+    const lots = Array.from({ length: 3000 }, (_, i) => finding(i + 1));
+    answers = (user) => (stageOf(user) === 'write' ? good({ ...user, groups: [user.groups[0]] }) : cut);
+    const result = await run(lots, { inputChars: 60_000, concurrency: 4 });
+    expect(result).toMatchObject({ ok: true, answer: { uncompared: true } });
+    // Six runs of at most seven requests (halved twice), and the one that writes.
+    expect(asked.length).toBeLessThanOrEqual(6 * 7 + 1);
+    expect(asked.map((c) => stageOf(c.user))).not.toContain('merge');
+    if (result.ok) expect(result.answer.groups).toHaveLength(3000);
+  });
+
+  it('goes on with every run once any was answered', async () => {
+    const lots = Array.from({ length: 1000 }, (_, i) => finding(i + 1));
+    answers = (user) => (stageOf(user) === 'group' && user.findings[0].finding > 100 ? { raw: 'not json' } : good(user));
+    expect(await run(lots, { concurrency: 2 })).toMatchObject({ ok: true });
+    expect(new Set(asked.filter((c) => stageOf(c.user) === 'group').map((c) => c.user.findings[0].finding)).size).toBeGreaterThanOrEqual(10);
+  });
+
+  it('says nothing of it when every request was answered', async () => {
+    answers = good;
+    expect(await answered()).not.toHaveProperty('uncompared');
+  });
+
+  it('still fails when the last request does', async () => {
+    failing('write', () => ({ raw: 'not json' }));
+    expect(await run(many, { inputChars: 6000 })).toMatchObject({ ok: false, cancelled: false });
   });
 });
 
@@ -575,12 +688,11 @@ describe('a request whose answer doesn’t fit', () => {
     expect(asked.every((c) => c.maxTokens === 16_000)).toBe(true);
   });
 
-  it('is halved at most twice, seven requests at the most, and then the writing fails as it did', async () => {
-    answers = (user) => (stageOf(user) === 'group' ? cut : stageOf(user) === 'answer' ? cut : { names: [] });
-    const result = await reconcileMany(60_000);
-    expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/The reconciler’s answer was longer than.*no post has to be read again\./) });
+  it('is halved at most twice, seven requests at the most, and then its findings go on by themselves', async () => {
+    answers = (user) => (stageOf(user) === 'group' ? cut : stageOf(user) === 'answer' ? cut : stageOf(user) === 'write' ? last : { names: [] });
+    expect(await reconcileMany(60_000)).toMatchObject({ ok: true, answer: { uncompared: true } });
     // The one for everything, then a grouping request of 80 findings, halved down to 20.
-    expect(asked.filter((c) => stageOf(c.user) === 'group').length).toBeLessThanOrEqual(7);
+    expect(asked.filter((c) => stageOf(c.user) === 'group')).toHaveLength(7);
     expect(spent).toBeCloseTo(asked.length * 0.002, 6);
   });
 });

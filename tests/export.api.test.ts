@@ -201,6 +201,26 @@ describe('the export of an analysis', () => {
     for (const name of ['answer.md', 'answer.html']) expect(made[name]).toContain(`This answer rests on 1 of ${answer!.from} findings; the table has them all.`);
   });
 
+  it('says in both answer files, as the page does, that not all findings could be compared', async () => {
+    const { getConfig } = await import('../src/server/config.js');
+    const room = getConfig().llm.writerMaxInputChars;
+    getConfig().llm.writerMaxInputChars = 3000;
+    const kept = reconciler;
+    // Every request that groups is answered in another form, twice.
+    reconciler = (req) => ('findings' in req && !('counts' in req) ? { nothing: true } : { sections: [{ title: '', statements: [{ text: 'One.', findings: [1] }] }], groups: [], names: [] });
+    try {
+      const { analysisId } = await ask();
+      expect((await viewOf(analysisId)).answer).toMatchObject({ uncompared: true });
+      const made = (await exportOf(`/api/analyses/${analysisId}/export`)).files;
+      for (const name of ['answer.md', 'answer.html']) {
+        expect(made[name]).toContain('Not all findings could be compared with each other, so the same statement or name may stand here twice.');
+      }
+    } finally {
+      reconciler = kept;
+      getConfig().llm.writerMaxInputChars = room;
+    }
+  });
+
   it('says in the method note what the pages say, with their numbers', async () => {
     const note = files['method.md']!.replaceAll('\\', '');
     const { selection } = await get<{ selection: SelectionDetail }>(`/api/selections/${view.selectionId}`);

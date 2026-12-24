@@ -48,6 +48,21 @@ export interface PartResult<Row> {
  */
 export const MOST_HALVINGS = 3;
 
+/**
+ * A reading in which no request has given a usable answer is given up once this many parts have ended
+ * so, their answers cut off or empty: a model that thinks to the limit every time costs the bound of
+ * each part, for nothing. Parts that are asked at the same time end their requests, so at most
+ * `concurrency + NEVER_FITS_PARTS - 1` parts are ever begun: with 8 at once, 10 parts of at most
+ * 496,000 output tokens each, about 3 USD with the shipped reader, however many parts there are (80
+ * parts would be about 24 USD). One usable answer anywhere and every part is asked.
+ */
+export const NEVER_FITS_PARTS = 3;
+
+/** Why such a reading stopped: what happened and what to do. */
+export const neverFits = (model: string): string =>
+  `No more was asked, because every answer of ${model} was cut off or empty, so this would cost money and give nothing. ` +
+  'Ask again with another reader model, or with a lower effort for readers (Settings → Reasoning effort).';
+
 /** Posts `from` to `to` (excluded) of a part, as `readParts` was given it. */
 export interface Span {
   from: number;
@@ -109,6 +124,8 @@ interface Got<Row> {
   cutOff?: boolean;
   refused?: boolean;
   came?: Came;
+  /** The answer was cut off or had no text. */
+  useless?: boolean;
 }
 
 async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: number, hooks: ReadHooks<Row>, maxTokens?: number): Promise<Got<Row>> {
@@ -119,7 +136,7 @@ async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: 
     ctx.addIssue({ code: 'custom', message: checked.reason });
     return z.NEVER;
   });
-  const failed = (error: string, why: { stop?: boolean; cutOff?: boolean; refused?: boolean; came?: Came } = {}) =>
+  const failed = (error: string, why: { stop?: boolean; cutOff?: boolean; refused?: boolean; came?: Came; useless?: boolean } = {}) =>
     ({ state: 'failed', rows: [], error, stop: false, ...why }) satisfies Got<Row>;
   try {
     const res = await chatJson(request, schema, {
@@ -131,16 +148,22 @@ async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: 
     if (res.ok) return { state: 'read', rows: res.data, error: null, stop: false };
     if (res.cutOff) {
       const came = { chars: res.text?.length ?? 0, begun: begunIn(res.text ?? '') };
-      return failed(tooLong(res.cutOff), { cutOff: true, came });
+      return failed(tooLong(res.cutOff), { cutOff: true, came, useless: true });
     }
     const why = res.kind === 'schema' ? res.issues.map((i) => i.message).join('; ') : res.message.replace(/\.$/, '');
     return failed(`The reader’s answer couldn’t be read, also after asking again: ${why}.`);
   } catch (err) {
     const paid = paidUsage(err);
     if (paid) hooks.charge(paid);
-    const { cutOff, status } = err as Partial<LlmError>;
+    const { cutOff, status, empty } = err as Partial<LlmError>;
     const came = cutOff ? { chars: 0, begun: 0 } : undefined;
-    return failed(cutOff ? tooLong(cutOff) : errorMessage(err), { stop: stopsAll(status), cutOff: Boolean(cutOff), refused: refusesRequest(status), came });
+    return failed(cutOff ? tooLong(cutOff) : errorMessage(err), {
+      stop: stopsAll(status),
+      cutOff: Boolean(cutOff),
+      refused: refusesRequest(status),
+      came,
+      useless: Boolean(cutOff) || empty,
+    });
   }
 }
 
@@ -156,8 +179,13 @@ export async function readParts<Row>(
   task: ReaderTask<Row>,
   concurrency: number,
   hooks: ReadHooks<Row>,
-): Promise<{ stopped: string | null }> {
+): Promise<{ stopped: string | null; neverFits?: true }> {
   let stopped: string | null = null;
+  /** Whether it stopped because nothing fits. */
+  let gaveUp = false;
+  let usable = false;
+  /** Parts that have ended with nothing but answers that were cut off or empty. */
+  let useless = 0;
   let broken = false;
 
   const report = <T>(call: () => T): T => {
@@ -174,6 +202,7 @@ export async function readParts<Row>(
     const results: PartResult<Row>[] = [];
     /** Whether a half was never started, so the part hasn't ended. */
     let left = false;
+    let cutOrEmpty = false;
 
     const read = async (span: Span, halvings: number): Promise<void> => {
       if (broken || hooks.cancelled()) {
@@ -189,13 +218,15 @@ export async function readParts<Row>(
 
       let got = await readPart(task, posts, number, hooks);
       // One post can't be halved: it is asked once more, with twice the room.
-      if (got.cutOff && got.came && posts.length === 1) {
+      if (got.cutOff && got.came && posts.length === 1 && !gaveUp) {
         report(() => hooks.cutOff?.(number, span, got.came!, false));
         got = await readPart(task, posts, number, hooks, moreRoom(readerRequest(task, posts).maxTokens!));
       }
-      const { stop, came, ...result } = got;
+      const { stop, came, useless: nothing, ...result } = got;
       if (stop) stopped = result.error;
-      if (result.cutOff && posts.length > 1 && halvings < MOST_HALVINGS) {
+      if (result.state === 'read') usable = true;
+      if (nothing) cutOrEmpty = true;
+      if (result.cutOff && posts.length > 1 && halvings < MOST_HALVINGS && !gaveUp) {
         const at = halfway(part, span);
         report(() => {
           hooks.cutOff?.(number, span, came!, true);
@@ -210,11 +241,15 @@ export async function readParts<Row>(
     };
 
     await read({ from: 0, to: part.length }, 0);
+    if (cutOrEmpty && !left && ++useless >= NEVER_FITS_PARTS && !usable && stopped === null) {
+      gaveUp = true;
+      stopped = neverFits(task.model);
+    }
     if (left || results.length === 0 || broken) return;
     const failure = results.find((r) => r.state === 'failed');
     const state = failure ? 'failed' : results.every((r) => r.state === 'read') ? 'read' : 'not_reached';
     const rest = failure ?? results.find((r) => r.state !== 'read') ?? results[0]!;
     report(() => hooks.done?.({ ...rest, state, rows: results.flatMap((r) => r.rows) }, part));
   });
-  return { stopped };
+  return { stopped, ...(gaveUp ? { neverFits: true as const } : {}) };
 }

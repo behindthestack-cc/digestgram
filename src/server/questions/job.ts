@@ -142,8 +142,9 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
       { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency) },
       {
         cancelled: () => ledger.cancelRequested(),
+        skipped: (stage, why) => ledger.event('llm', 'warn', `A request of the reconciler about ${BEGUN[stage]}s got no usable answer, and what it was about goes on as it is: ${why}`),
         cutOff(stage, came, halved) {
-          const next = halved ? 'what it was about is halved' : stage === 'answer' ? 'the findings are asked about in several requests' : 'no further halving';
+          const next = halved ? 'what it was about is halved' : stage === 'answer' ? 'the findings are asked about in several requests' : 'what it was about goes on as it is';
           ledger.event(
             'llm',
             'warn',
