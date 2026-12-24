@@ -833,6 +833,34 @@ describe('every group of several findings is checked', () => {
     answers = () => written([{ text: 'A.', findings: [1] }], { groups: [[1, 2]] });
     expect((await answered(two)).groups[0]!.values).toEqual([{ column: 'Side', values: ['for'] }]);
   });
+
+  it('does not take two long values for one because they begin alike', async () => {
+    const long = 'The council of the harbour and of all its piers '.repeat(3);
+    const two = [finding(1, { values: [{ value: 'for' }, { value: `${long}agrees` }] }), finding(2, { values: [{ value: 'for' }, { value: `${long}refuses` }] })];
+    answers = () => written([{ text: 'A.', findings: [1] }], { groups: [[1, 2]] });
+    expect((await answered(two)).groups[0]!.values).toEqual([{ column: 'Side', values: ['for'] }]);
+  });
+
+  it('tells how many sets were checked and how many findings that took out, without those no answer came for', async () => {
+    const told: [number, number][] = [];
+    const counted = async (how: (user: Asked) => unknown) => {
+      told.length = 0;
+      checking = how;
+      await reconcile({ question: 'Who?', language: 'English', columns }, five(), { read: 5 }, settings(), { charge: () => {}, cancelled: () => false, checked: (...n) => void told.push(n) });
+      return told;
+    };
+    expect(await counted(() => ({ sets: [{ set: 1, same: [2] }, { set: 2, same: [] }] }))).toEqual([[2, 2]]);
+    expect(await counted(() => ({ sets: [{ set: 2, same: [5] }] }))).toEqual([[1, 0]]);
+    expect(await counted(() => ({ raw: 'not json' }))).toEqual([]);
+  });
+
+  it('asks nothing more and stores nothing when it is cancelled during the check', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => finding(i + 1));
+    answers = (user) => (stageOf(user) === 'group' ? { groups: [user.findings.slice(0, 2).map((f: Asked) => f.finding)] } : stageOf(user) === 'names' ? { names: [] } : { groups: [] });
+    const result = await run(many, { inputChars: 6000 }, () => asked.some((c) => stageOf(c.user) === 'check'));
+    expect(result).toMatchObject({ ok: false, cancelled: true });
+    expect(stageOf(asked.at(-1)!.user)).toBe('check');
+  });
 });
 
 it('says “up to $0.01” for a range from under a cent to a cent', async () => {

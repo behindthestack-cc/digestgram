@@ -164,7 +164,7 @@ describe('a reading that never fits', () => {
     answering((o) => cut(o.maxTokens));
     const { stopped, gaveUp, results } = await read(partsOf(80, posts));
     expect(stopped).toBeNull();
-    expect(gaveUp).toMatch(/every answer of m was cut off or empty/i);
+    expect(gaveUp).toMatch(/every answer of m was cut off, empty or unreadable/i);
     // Three have ended when it stops; the eight that are asked at once are the most that were begun beside two of them.
     expect(new Set(sent.map((s) => s.part)).size).toBeLessThanOrEqual(10);
     expect(sent.filter((s) => s.maxTokens === 16_000).length).toBeLessThanOrEqual(10 * usual);
@@ -180,7 +180,7 @@ describe('a reading that never fits', () => {
       throw new LlmError('Model m returned an empty response.', undefined, undefined, undefined, true);
     });
     const { gaveUp, results } = await read(partsOf(40, 2), 1);
-    expect(gaveUp).toMatch(/cut off or empty/);
+    expect(gaveUp).toMatch(/cut off, empty or unreadable/);
     expect(sent).toHaveLength(3);
     expect(results.map((r) => r.state)).toEqual(Array(40).fill('failed'));
   });
@@ -191,6 +191,67 @@ describe('a reading that never fits', () => {
     expect([stopped, gaveUp]).toEqual([null, undefined]);
     expect(results.filter((r) => r.state === 'failed')).toHaveLength(19);
   });
+
+  // Empty answers come in seconds, a usable one takes minutes: three empty ones say nothing about those on their way.
+  it('waits for the parts that are on their way before it stops, and goes on when one of them is usable', async () => {
+    answering(async (o) => {
+      const part = Number(o.user.slice(4).split(' ')[0]);
+      if (part < 3) throw new LlmError('Model m returned an empty response.', undefined, undefined, undefined, true);
+      await new Promise((r) => setTimeout(r, 30));
+      return { text: '{}', model: 'm', usage };
+    });
+    const { gaveUp, results } = await read(partsOf(40, 2));
+    expect(gaveUp).toBeUndefined();
+    expect(results.filter((r) => r.state === 'read')).toHaveLength(37);
+  });
+
+  it('begins no part while it waits, and a cancel ends the wait', async () => {
+    let cancelled = false;
+    answering(async (o) => {
+      if (Number(o.user.slice(4).split(' ')[0]) < 3) return cut(o.maxTokens);
+      await new Promise((r) => setTimeout(r, 30));
+      cancelled = true;
+      return cut(o.maxTokens);
+    });
+    const results: PartResult<string>[] = [];
+    await readParts(partsOf(40, 1), room, 8, hooks({ cancelled: () => cancelled, done: (r) => void results.push(r) }));
+    expect(new Set(sent.map((s) => s.part)).size).toBeLessThanOrEqual(10);
+    expect(results.length).toBeLessThanOrEqual(10);
+  });
+
+  // Every kind of end a request can have, drawn at random: a post is in one result, and read in one usable answer.
+  it('loses no post and reads none twice, however the requests end, and stops only where no answer was usable', async () => {
+    let stops = 0;
+    for (let seed = 1; seed <= 45; seed++) {
+      let state = seed * 7919;
+      const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
+      const usableShare = seed % 3 === 0 ? 0 : random() * 0.3;
+      const readPosts: string[] = [];
+      vi.mocked(chat).mockImplementation(async (o) => {
+        const drawn = random();
+        await new Promise((r) => setTimeout(r, Math.floor(random() * 4)));
+        if (drawn < usableShare) {
+          readPosts.push(...o.user.match(/part\d+ post \d+/g)!);
+          return { text: '{}', model: 'm', usage };
+        }
+        if (drawn < 0.75) return cut(o.maxTokens);
+        if (drawn < 0.85) throw new LlmError('Model m returned an empty response.', undefined, undefined, undefined, true);
+        if (drawn < 0.95) return { text: 'not json', model: 'm', usage };
+        throw new LlmError('The model didn’t answer.', 500);
+      });
+      const all = partsOf(25, 1 + (seed % 6));
+      const ended: { posts: string[]; state: string }[] = [];
+      const { gaveUp } = await readParts(all, room, 1 + (seed % 8), hooks({ piece: (r, posts) => void ended.push({ posts: posts.map((p) => p.text), state: r.state }) }));
+      const texts = all.flat().map((p) => p.text).sort();
+      expect(ended.flatMap((e) => e.posts).sort(), `seed ${seed}`).toEqual(texts);
+      expect(ended.filter((e) => e.state === 'read').flatMap((e) => e.posts).sort(), `seed ${seed}`).toEqual([...readPosts].sort());
+      if (gaveUp) {
+        stops++;
+        expect(readPosts, `seed ${seed}`).toEqual([]);
+      }
+    }
+    expect(stops).toBeGreaterThan(10);
+  }, 30_000);
 
   it('is not said of parts that failed for another reason', async () => {
     answering(() => {

@@ -252,17 +252,25 @@ export function checkRequests(from: Material, groups: Grouped[]): { request: Req
 /** Never half of a character that takes two places. */
 const cut = (text: string, length: number) => (text.length > length ? `${text.slice(0, length).replace(/[\ud800-\udbff]$/, '')}…` : text);
 
-/** The values of a group's findings by column, each once, as the names are unified. */
-export function valuesOf(group: Grouped, byNumber: ReadonlyMap<number, Evidence>, columns: Column[], shownAs: ReadonlyMap<string, string>) {
-  return Object.fromEntries(
-    columns.flatMap(({ name }, i) => {
-      const values = group.findings.map((n) => byNumber.get(n)!.values[i]?.value ?? '').filter((v) => v !== '' && v !== UNCLEAR);
-      const names = new Set(values.map((v) => shownAs.get(JSON.stringify([name, v])) ?? v));
-      const shown = [...names].slice(0, VALUES_PER_GROUP).map((v) => cut(v, LONGEST_NAME));
-      return shown.length > 0 ? [[name, shown]] : [];
+/** The different values that a group's findings have in each column, as the names are unified; '' where one says nothing. */
+const differentValues = (group: Grouped, byNumber: ReadonlyMap<number, Evidence>, columns: Column[], shownAs: ReadonlyMap<string, string>) =>
+  columns.map(({ name }, i) => {
+    const values = group.findings.map((n) => byNumber.get(n)!.values[i]?.value ?? '').map((v) => (v === UNCLEAR ? '' : v));
+    return { column: name, values: [...new Set(values.map((v) => shownAs.get(JSON.stringify([name, v])) ?? v))] };
+  });
+
+/** Some of the values of a group's findings by column. */
+const valuesOf = (...of: Parameters<typeof differentValues>) =>
+  Object.fromEntries(
+    differentValues(...of).flatMap(({ column, values }) => {
+      const shown = values.filter((v) => v !== '').slice(0, VALUES_PER_GROUP).map((v) => cut(v, LONGEST_NAME));
+      return shown.length > 0 ? [[column, shown]] : [];
     }),
   );
-}
+
+/** The values that all findings of a group have: the rest is in the table. */
+export const sharedValues = (...of: Parameters<typeof differentValues>) =>
+  differentValues(...of).flatMap(({ column, values }) => (values.length === 1 && values[0] !== '' ? [{ column, values: [cut(values[0]!, LONGEST_NAME)] }] : []));
 
 /** The request that writes the answer from the groups, and whether it keeps to its size without cutting their sentences. */
 export function lastRequest(from: Material, groups: Grouped[], names: UnifiedName[]): { request: Request; fits: boolean } {

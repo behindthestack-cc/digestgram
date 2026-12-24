@@ -28,7 +28,7 @@ export interface FindingGroup {
   texts: number;
   /** How many of its posts are forwards. Where from isn't stored. */
   forwards: number;
-  /** Per column some of the values its findings have, names as they are unified: who says it, and of what. */
+  /** Who says it, and of what: the values that all its findings have, names as they are unified. Before #130 some of the values they have. */
   values?: { column: string; values: string[] }[];
 }
 
@@ -43,7 +43,7 @@ export interface Answer {
   sections: AnswerSection[];
   groups: FindingGroup[];
   names: UnifiedName[];
-  /** Set where a request that groups, names or compares got no usable answer (#130). */
+  /** Set where a request that groups, names, compares or checks got no usable answer (#130). */
   uncompared?: true;
 }
 
