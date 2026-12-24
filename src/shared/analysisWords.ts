@@ -6,9 +6,6 @@ import { formatNumber, formatUsd } from './format.js';
 import { countWords } from './words.js';
 import type { ResultKind } from './madeFrom.js';
 
-/** The translations of findings and quotes, wherever one is shown or exported. */
-export const TRANSLATIONS_NOTE = 'The translations are the model’s.';
-
 /** How many posts were read and how many gave findings. */
 export function countSentence(a: AnalysisView): string {
   const read = a.postsRead === a.posts;
