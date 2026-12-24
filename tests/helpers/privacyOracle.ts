@@ -196,6 +196,8 @@ const TABLE_OF_SEGMENT: Record<string, string> = {
   digests: 'digests',
   comments: 'comment_sets',
   posts: 'collection_posts',
+  trials: 'trials',
+  prompts: 'prompts',
 };
 
 function urlsOf(route: string, ids: (table: string) => string[]): string[] {

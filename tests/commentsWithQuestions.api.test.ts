@@ -1,14 +1,21 @@
+import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { commentsApp } from './helpers/commentsApp.js';
 import { seedSelection } from './helpers/commentedSelection.js';
+import { answersOf, captureOutput, leaks } from './helpers/privacyOracle.js';
 
 /** A selection that has both a question (#67) and comments (#69): what each does to the other. */
+
+/** Everything that was sent to a model. */
+const sent = vi.hoisted(() => [] as string[]);
 
 vi.mock('../src/server/llm.js', async (original) => ({
   ...(await original<object>()),
   listModels: vi.fn(async () => ({ chat: [], decisions: [] })),
   // A reader quotes the start of every post; the answer is one statement.
-  chat: vi.fn(async ({ model, user }: { model: string; user: string }) => {
+  chat: vi.fn(async (request: { model: string; user: string }) => {
+    const { model, user } = request;
+    sent.push(JSON.stringify(request));
     const usage = { inputTokens: 1, outputTokens: 1, costUsd: 0 };
     const posts = (JSON.parse(user.split('\n\nYour previous')[0]!) as { posts?: { post: number; text: string }[] }).posts;
     const text = Array.isArray(posts)
@@ -19,11 +26,16 @@ vi.mock('../src/server/llm.js', async (original) => ({
 }));
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
+let output: ReturnType<typeof captureOutput>;
 beforeAll(async () => {
+  output = captureOutput();
   t = await commentsApp();
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 });
-afterAll(() => t.close());
+afterAll(async () => {
+  output.stop();
+  await t.close();
+});
 
 let next = 0;
 /** A selection with one question asked of it and one comment set fetched for it. */
@@ -38,6 +50,22 @@ async function both() {
   expect(run.status, run.error).toBe('done');
   const fetched = await t.fetchComments(made.selectionId);
   return { ...made, analysisId: asked.body.analysisId as string, setId: fetched.setId, fetched };
+}
+/** A trial of a question on the selection. */
+async function tried(selectionId: string) {
+  const trial = await t.json('POST', `/api/selections/${selectionId}/trials`, { question: 'Who speaks of the pier?', draw: 1 });
+  expect(trial.status, JSON.stringify(trial.body)).toBe(202);
+  expect((await t.ended(trial.body.runId)).status).toBe('done');
+}
+/** Every row of every table, by the table's name; tables without a row are left out. */
+async function rowsOf(): Promise<Record<string, string[]>> {
+  const d = (await import('../src/server/db.js')).getDb();
+  const tables = d.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'run_posts'").all().map((r) => String(r.name));
+  return Object.fromEntries(
+    tables
+      .map((name) => [name, d.prepare(`SELECT * FROM "${name}"`).all().map((row) => JSON.stringify(row)).sort()] as const)
+      .filter(([, rows]) => rows.length > 0),
+  );
 }
 const remove = async (url: string) => {
   const { body } = await t.json('GET', `${url}/deletion`);
@@ -66,13 +94,32 @@ describe('a selection with a question and comments', () => {
     expect((await t.json('GET', `/api/analyses/${two.analysisId}`)).status).toBe(200);
   });
 
-  it('says of each run what it made was deleted, and of no other', async () => {
+  it.each([
+    ['selection', ['collection_channels', 'collection_keys', 'collection_posts', 'collections', 'projects', 'run_events', 'runs']],
+    ['collection', ['projects', 'run_events', 'runs']],
+    ['project', []],
+  ] as const)('leaves nothing of a deleted %s but what stays by design, and all of another', async (kind, stays) => {
+    await both();
+    const before = await rowsOf();
+    const one = await both();
+    await tried(one.selectionId);
+    const filled = Object.keys(await rowsOf());
+    expect(filled).toEqual(expect.arrayContaining(['analyses', 'analysis_parts', 'findings', 'trials', 'comment_sets', 'comment_posts', 'comments', 'commenters']));
+    const { list, res } = await remove(`/api/${kind}s/${one[`${kind}Id`]}`);
+    expect(res.status).toBe(200);
+    expect(list).toMatchObject({ analyses: [{ findings: 2 }], commentSets: [{ comments: 2 }], trials: 1 });
+    const after = await rowsOf();
+    expect(after).toMatchObject(Object.fromEntries(Object.entries(before).map(([name, rows]) => [name, expect.arrayContaining(rows)])));
+    expect(Object.keys(after).filter((name) => after[name]!.length > (before[name]?.length ?? 0)).sort()).toEqual(stays);
+  });
+
+  it('says of each run what was deleted: with the selection, not also what went along', async () => {
     const one = await both();
     await remove(`/api/selections/${one.selectionId}`);
     const runs = (await t.json('GET', '/api/runs')).body.runs as { id: string; kind: string; deleted?: string[] }[];
     const of = (kind: string) => runs.find((r) => r.kind === kind)!;
     expect(of('question').deleted).toEqual(['selection']);
-    expect(of('comments').deleted).toEqual(['selection', 'comment_set']);
+    expect(of('comments').deleted).toEqual(['selection']);
   });
 
   it('can fetch comments for a selection chosen from its findings', async () => {
@@ -83,4 +130,16 @@ describe('a selection with a question and comments', () => {
     expect(again.run.status).toBe('done');
     expect(again.set.comments).toBe(2);
   });
+
+  it('shows nobody of the comments in a question, a trial or a prompt, nor to a model', async () => {
+    const one = await both();
+    await tried(one.selectionId);
+    expect((await t.json('POST', '/api/prompts', { name: 'Harbour voices', fromAnalysis: one.analysisId })).status).toBe(201);
+    const database = path.join(t.tmp, 'db.sqlite');
+    const { answers, unreached } = await answersOf(t.app, database, /analyses|trials|prompts|question-form|made-from/);
+    // There is no digest here, and every part was read.
+    expect(unreached.sort()).toEqual(['/api/analyses/:id/missing-parts', '/api/digests/:id/made-from']);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(leaks({ hidden: t.fake.hidden(), folder: t.tmp, database, answers, output: output.text(), also: { 'sent to a model': sent.join('\n') } })).toEqual([]);
+  }, 60_000);
 });

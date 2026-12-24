@@ -74,7 +74,7 @@ export function SelectionView({
           <SelectionBadge selection={s} />
         </div>
         {made ? (
-          <div className="mt-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {found ? (
               <p className="text-[12.5px] text-muted">
                 These posts were chosen from findings, so there are no thresholds or criteria to change.{' '}
