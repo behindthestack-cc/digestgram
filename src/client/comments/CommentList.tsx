@@ -127,8 +127,7 @@ export function Comments({
               )}
             </p>
           ) : null}
-          {c.stance || c.hostile !== null || c.standing === 'without' ? <Judgement comment={c} /> : null}
-          {c.own.length > 0 ? <OwnAnswers own={c.own} questions={questions} /> : null}
+          {c.stance || c.hostile !== null || c.standing === 'without' || c.own.length > 0 ? <Judgement comment={c} questions={questions} /> : null}
           {c.text ? (
             <p dir="auto" className="mt-1 text-[14px] leading-relaxed break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
               {c.text}
@@ -145,26 +144,13 @@ export function Comments({
 const percent = (p: number) => `${Math.round(p * 100)}%`;
 const stanceName = (s: Stance) => (s === 'unrelated' ? 'no side' : s);
 
-/** What Jev answered to the user's questions about a comment. */
-function OwnAnswers({ own, questions }: { own: CommentView['own']; questions: SetQuestion[] }) {
-  return (
-    <ul className="mt-1 text-[12.5px] text-muted [overflow-wrap:anywhere]">
-      {questions.map((q) => {
-        const said = own.find((a) => a.id === q.id);
-        if (!said) return null;
-        return (
-          <li key={q.id}>
-            <bdi>{q.words}</bdi>:{' '}
-            {said.answer === null ? <span className="text-warn">no answer</span> : <bdi className="font-medium text-ink">{q.values.find((v) => v.key === said.answer)?.words}</bdi>}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 /** What Jev said of a comment; its probabilities only when asked for. */
-function Judgement({ comment: c }: { comment: CommentView }) {
+function Judgement({ comment: c, questions }: { comment: CommentView; questions: SetQuestion[] }) {
+  // The user's questions in the set's order; at sight only what was found and what has no answer.
+  const own = questions.flatMap((q) => {
+    const said = c.own.find((a) => a.id === q.id);
+    return said ? [{ q, key: said.answer, value: q.values.find((v) => v.key === said.answer)?.words }] : [];
+  });
   const { stance, hostile } = c.probabilities;
   const probabilities = [
     ...STANCES.filter((s) => stance?.[s] !== undefined).map((s) => `${stanceName(s)} ${percent(stance![s]!)}`),
@@ -177,7 +163,26 @@ function Judgement({ comment: c }: { comment: CommentView }) {
         {c.hostile ? <Pill tone="bad">Hostile or hateful</Pill> : null}
         {!c.stance && !c.hostile && c.hostile !== null ? <span className="text-muted">Not hostile</span> : null}
         {c.standing === 'without' ? <span className="text-warn">No answer from Jev</span> : null}
+        {own.map(({ q, key, value }) =>
+          key === null ? (
+            <span key={q.id} className="text-warn [overflow-wrap:anywhere]">
+              No answer to <bdi>{q.words}</bdi>
+            </span>
+          ) : key === 'no' || key === 'none' ? null : (
+            <Pill key={q.id} wrap className="[overflow-wrap:anywhere]">
+              <bdi>{key === 'yes' ? q.words : value}</bdi>
+            </Pill>
+          ),
+        )}
+        {!c.stance && c.hostile === null && c.standing !== 'without' && own.every((o) => o.key === 'no' || o.key === 'none') ? (
+          <span className="text-muted">Jev’s answers</span>
+        ) : null}
       </summary>
+      {own.map(({ q, key, value }) => (
+        <p key={q.id} className="mt-0.5 text-muted [overflow-wrap:anywhere]">
+          <bdi>{q.words}</bdi>: {key === null ? 'no answer' : <bdi>{value}</bdi>}
+        </p>
+      ))}
       {c.leaned ? <p className="mt-0.5 text-muted">Jev leaned to: {stanceName(c.leaned)}</p> : null}
       {probabilities.length ? <p className="mt-0.5 text-muted">Jev’s probabilities: {probabilities.join(', ')}</p> : null}
     </details>

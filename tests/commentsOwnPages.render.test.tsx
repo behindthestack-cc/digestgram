@@ -67,10 +67,22 @@ describe('a comment with answers to the questions', () => {
     msgId: 1, date: 1_772_000_000, text: 'Go', reactions: 0, who: { kind: 'commenter', number: 1 }, replyTo: null, replies: 0, place: 1, url: 'https://t.me/rockpool/1?comment=1',
     standing: 'judged', stance: 'oppose', leaned: null, hostile: false, probabilities: {}, own: [{ id: 'cq_a', answer: 'yes' }, { id: 'cq_b', answer: null }],
   };
-  it('says each answer, and which question has none', () => {
-    const shown = text(renderToStaticMarkup(<Comments postId={1} comments={[view]} questions={[violence, blamed]} />));
-    expect(shown).toContain('calls &lt;b&gt;for&lt;/b&gt; violence: yes');
-    expect(shown).toContain('کیست مقصر؟: no answer');
+  const drawnComment = (own: CommentView['own']) => renderToStaticMarkup(<Comments postId={1} comments={[{ ...view, own }]} questions={[violence, blamed]} />);
+  /** What shows without opening the judgement. */
+  const atSight = (html: string) => text(html.match(/<summary[^>]*>((?:(?!<\/summary>).)*)<\/summary>/)![1]!);
+
+  it('marks what was found and what has no answer, and keeps the questions’ words off the rest', () => {
+    expect(atSight(drawnComment(view.own))).toContain('calls &lt;b&gt;for&lt;/b&gt; violence');
+    expect(atSight(drawnComment(view.own))).toContain('No answer to کیست مقصر؟');
+    const nothingFound = drawnComment([{ id: 'cq_a', answer: 'no' }, { id: 'cq_b', answer: 'none' }]);
+    expect(atSight(nothingFound)).not.toContain('violence');
+    expect(atSight(drawnComment([{ id: 'cq_b', answer: 'o1' }]))).toContain('port');
+  });
+
+  it('says every answer when the judgement is opened', () => {
+    const shown = text(drawnComment([{ id: 'cq_a', answer: 'no' }, { id: 'cq_b', answer: 'none' }]));
+    expect(shown).toContain('calls &lt;b&gt;for&lt;/b&gt; violence: no');
+    expect(shown).toContain('کیست مقصر؟: None of these');
   });
 });
 

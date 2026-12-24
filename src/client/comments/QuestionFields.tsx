@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { X } from 'lucide-react';
-import { Button, Field, Input, Select, Textarea } from '../ui';
+import { Button, Field, GrowingTextarea, Input, Select } from '../ui';
 import {
   MAX_QUESTION_WORDS,
   NONE_WORDS,
@@ -66,7 +66,7 @@ export function QuestionFields({
       </Field>
       {value.kind === 'choice' ? (
         <Field label="Options, one per line" hint={`“${NONE_WORDS}” is always there too.`}>
-          <Textarea dir="auto" value={value.options} onChange={(e) => onChange({ ...value, options: e.target.value })} />
+          <GrowingTextarea dir="auto" value={value.options} onChange={(e) => onChange({ ...value, options: e.target.value })} />
         </Field>
       ) : null}
       {problem ? (
