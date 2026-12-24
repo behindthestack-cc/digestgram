@@ -4,7 +4,6 @@
 import { effectiveEffort, readerEffort } from '../appSettings.js';
 import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, RECONCILER_TEMPERATURE, RECONCILER_WORDING } from '../reconciler/prompt.js';
 import { getConfig } from '../config.js';
-import * as db from '../db.js';
 import { PREFILTER_CODE_RULES } from '../pipeline/prefilter.js';
 import { PART_POSTS } from '../readers/limits.js';
 import { recorded, type QuestionSnapshot } from '../snapshot.js';
@@ -12,7 +11,7 @@ import { isLanguageCode, LANGUAGES, type LanguageCode } from '../../shared/langu
 import type { Id, Project } from '../../shared/types.js';
 import type { PromptRef } from '../../shared/prompts.js';
 import { SUPPLIED } from './supplied.js';
-import { mostWrittenIn } from './postsLanguage.js';
+import { postsLanguage } from './estimateKept.js';
 import { DEFAULT_INSTRUCTIONS, READER_TEMPERATURE, READER_WORDING } from './prompt.js';
 import type { QuestionRequest } from './request.js';
 
@@ -29,7 +28,7 @@ export const languageName = (code: string): string => LANGUAGES[code as Language
 
 function answerLanguage(code: string, question: string, selectionId: Id): string {
   if (isLanguageCode(code) || !SUPPLIED.some((s) => s.values.question === question.trim())) return languageName(code);
-  const name = mostWrittenIn(db.listPosts(selectionId, { stage: 'jev' }).map((p) => p.text));
+  const name = postsLanguage(selectionId);
   return name ? `${name}, ${POSTS_OWN}` : POSTS_OWN;
 }
 

@@ -95,6 +95,7 @@ async function walked(language = 'en', channels = ['alpha']) {
   const project = makeProject(language, channels);
   const run = await waitForRun(db, (await startRun(project.id)).runId);
   expect(run.status, run.error ?? '').toBe('done');
+  readerCalls = []; // The run's digest has readers of its own.
   return { selectionId: run.selectionId!, projectId: project.id };
 }
 
@@ -261,6 +262,20 @@ describe('the supplied prompts and the languages', () => {
     expect((await saved({ name: 'From mixed posts', fromAnalysis: id })).values.language).toBeUndefined();
     const again = await ask(selectionId, { ...positions.values, partChars: 1, language: 'auto', basedOn: { analysis: id } });
     expect((await analysisOf(again)).prompt).toEqual((await analysisOf(id)).prompt);
+  });
+
+  it('are tried in the language of the whole selection, and the full run after it names the prompt', async () => {
+    const { selectionId } = await walked('auto', ['arabic', 'russian']);
+    const body = { ...positions.values, partChars: 1, basedOn: { prompt: positions.id } };
+    const trial = await call<{ runId: string; trialId: string }>('POST', `/api/selections/${selectionId}/trials`, { ...body, draw: 1 });
+    expect(trial.status, JSON.stringify(trial.body)).toBe(202);
+    expect((await waitForRun(db, trial.body.runId)).status).toBe('done');
+    const tried = readerCalls.map((c) => [c.user, c.system]);
+    expect(tried).toHaveLength(4);
+    readerCalls = [];
+    const id = await ask(selectionId, body);
+    expect(readerCalls.map((c) => [c.user, c.system])).toEqual(tried);
+    expect((await analysisOf(id)).prompt).toMatchObject({ id: positions.id, name: positions.name });
   });
 
   it('ask for the values of a list literally, and mark one that was translated', async () => {

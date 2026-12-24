@@ -24,6 +24,7 @@ import type { MadeFrom } from '../shared/analyses';
 import type { DeletableKind, Deletion, DeletionList } from '../shared/deletion';
 import type { AnalysisView, FindingView, QuestionSummary } from '../shared/questions';
 import type { ListedPrompt, PromptEntry, PromptPage } from '../shared/prompts';
+import type { TrialView } from '../shared/trials';
 import type { ColumnSuggestion, QuestionBody, QuestionEstimate, QuestionFormData } from '../shared/questionForm';
 import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
@@ -181,7 +182,10 @@ export const api = {
   askQuestion: (selectionId: Id, body: QuestionBody) => post<{ runId: Id; analysisId: Id }>(`/api/selections/${selectionId}/analyses`, body),
   questionForm: (selectionId: Id, from: Id | null) =>
     request<{ form: QuestionFormData }>(`/api/selections/${selectionId}/question-form${from ? `?from=${encodeURIComponent(from)}` : ''}`),
-  questionEstimate: (selectionId: Id, body: QuestionBody) =>
+  startTrial: (selectionId: Id, body: QuestionBody & { draw: number }) =>
+    post<{ runId: Id; trialId: Id }>(`/api/selections/${selectionId}/trials`, body),
+  trial: (id: Id) => request<{ trial: TrialView }>(`/api/trials/${id}`),
+  questionEstimate: (selectionId: Id, body: QuestionBody & { draw?: number }) =>
     post<{ estimate: QuestionEstimate }>(`/api/selections/${selectionId}/question-estimate`, body),
   suggestColumns: (selectionId: Id, question: string) =>
     post<{ suggestion: ColumnSuggestion }>(`/api/selections/${selectionId}/column-suggestion`, { question }),

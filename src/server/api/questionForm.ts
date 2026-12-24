@@ -39,7 +39,7 @@ export function registerQuestionForm(app: FastifyInstance): void {
     const parsed = parseEstimated(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
     const snapshot = snapshotFor(parsed.question, project, id);
-    return reply.send({ estimate: estimateQuestion(id, snapshot, await pricesOf(parsed.question.models)) });
+    return reply.send({ estimate: estimateQuestion(id, snapshot, await pricesOf(parsed.question.models), parsed.question.draw) });
   });
 
   app.post('/api/selections/:id/column-suggestion', async (req, reply) => {

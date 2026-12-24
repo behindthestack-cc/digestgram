@@ -77,6 +77,8 @@ export interface QuestionEstimate {
   /** How many findings the answer's share assumes. */
   assumedFindings: number;
   seconds: number;
+  /** A trial of the drawn posts: the readers alone, without a written answer (#110). */
+  trial?: { posts: number; costUsd: number | null };
 }
 
 /** A suggestion of columns, and what asking for it cost. */

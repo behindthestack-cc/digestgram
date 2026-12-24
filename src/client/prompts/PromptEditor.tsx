@@ -83,7 +83,7 @@ export function PromptEditor({ page, onSaved }: { page: PromptPage; onSaved: () 
             ))}
           </Select>
         </Field>
-        <MoreSettings state={state} data={data} models={models} onChange={change} originals={originals} />
+        <MoreSettings state={state} data={data} models={models} onChange={change} originals={originals} trial={false} />
         {note ? <Callout tone={note.tone}>{note.text}</Callout> : null}
         <Button type="submit" variant="primary" loading={busy}>
           Save changes

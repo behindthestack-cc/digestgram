@@ -5,7 +5,7 @@ import { AnalysisBody } from '../src/client/questions/AnalysisBody.js';
 import { QuestionRows } from '../src/client/questions/QuestionList.js';
 import { PromptList } from '../src/client/prompts/PromptList.js';
 import { PromptDetail } from '../src/client/prompts/PromptDetail.js';
-import { bodyOf, sameAsked, startingState, stateOf, withoutMissingPrompt } from '../src/client/questions/draft.js';
+import { bodyOf, filledWith, sameAsked, startingState, stateOf, trialKey, withoutMissingPrompt } from '../src/client/questions/draft.js';
 import type { QuestionFormData } from '../src/shared/questionForm.js';
 import type { PromptEntry, PromptPage } from '../src/shared/prompts.js';
 import type { AnalysisView } from '../src/shared/questions.js';
@@ -59,6 +59,21 @@ describe('the choice at the top of the form', () => {
     expect(form({ ...state, question: 'Mine?' })).toContain('Changed from “');
     expect(sameAsked(state, { ...state, basedOn: undefined }, data)).toBe(true);
     expect(sameAsked(state, { ...state, partChars: '1' }, data)).toBe(false);
+  });
+});
+
+describe('a prompt and a trial (#110)', () => {
+  it('keeps the trial of the question before, as one of an earlier question', () => {
+    const typed = { ...startingState(data), question: 'Mine?', draw: '7' };
+    const tried = { ...typed, trial: { id: 't', runId: 'r', asked: trialKey(typed) } };
+    const next = filledWith(tried, stateOf(data.prompts![0]!.values, data, { prompt: 'positions' }));
+    expect(next).toMatchObject({ question: 'Who holds which position?', draw: '7', trial: tried.trial, basedOn: { prompt: 'positions' } });
+    expect(next.trial!.asked).not.toBe(trialKey(next));
+  });
+
+  it('asks for no number of a draw where a prompt is changed', () => {
+    const page: PromptPage = { prompt: saved, differences: [], uses: [], defaults };
+    expect(renderToStaticMarkup(<PromptDetail page={page} onChanged={() => {}} onDeleted={() => {}} />)).not.toContain('Number of the draw');
   });
 });
 
