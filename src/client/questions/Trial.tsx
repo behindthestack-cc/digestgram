@@ -211,6 +211,7 @@ export function TrialSection({
   draw,
   stale,
   start,
+  onEnded,
   onGone,
 }: {
   trialId: string | null;
@@ -221,9 +222,15 @@ export function TrialSection({
   stale: boolean;
   /** Starts a trial of the form as it is now with the number given; throws why it can't. */
   start: (draw: number | null) => Promise<void>;
+  /** Called with the trial's id once it no longer runs. */
+  onEnded: (id: string) => void;
   onGone: () => void;
 }) {
   const { trial, failed } = useTrial(trialId, onGone);
+  const endedId = trial && trial.status !== 'running' ? trial.id : null;
+  useEffect(() => {
+    if (endedId) onEnded(endedId);
+  }, [endedId]);
   // Until it is known whether the last one still reads, no other is started by a quick second click.
   const loading = trialId !== null && trial === null && failed === null;
   const [busy, setBusy] = useState(false);

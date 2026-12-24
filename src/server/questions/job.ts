@@ -62,6 +62,7 @@ export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok
 const fail = (error: string) => ({ ok: false as const, error });
 
 export const NO_KEY = 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.';
+export const BUSY = 'This question is being worked on right now.';
 
 /** What the reconciler's answers to each request hold. */
 const BEGUN = { group: 'group', merge: 'group', names: 'name', check: 'set', write: 'statement' } as const;
@@ -234,7 +235,7 @@ export function startAnswerJob(analysisId: Id): StartAnswerResult {
   const refuse = (error: string, status = 400): StartAnswerResult => ({ ok: false, error, status });
   const view = analysisView(analysisId);
   if (!view) return refuse('Analysis not found.', 404);
-  if (view.status === 'running') return refuse('This question is being worked on right now.', 409);
+  if (view.status === 'running') return refuse(BUSY, 409);
   if (view.status === 'finished' || view.answer) return refuse('Its answer is written already. For a new one, ask the question again.', 409);
   if (!anythingRead(analysisId)) return refuse('No post was read, so there is nothing to write an answer from.');
   const gone = cannotCount(analysisId);
@@ -245,7 +246,7 @@ export function startAnswerJob(analysisId: Id): StartAnswerResult {
 
   const { snapshot: changed, stats } = toWriteWith(analysisId);
   const runId = createAnswerRun(analysisId, stats, changed);
-  if (!runId) return refuse('This question is being worked on right now.', 409);
+  if (!runId) return refuse(BUSY, 409);
   runJob(runId, (ledger) => write(ledger, analysisId));
   return { ok: true, runId };
 }
