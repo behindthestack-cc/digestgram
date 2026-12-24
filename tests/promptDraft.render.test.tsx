@@ -80,3 +80,23 @@ describe('the columns of a supplied prompt in the form', () => {
     expect(form(startingState(data))).not.toContain('data-columns');
   });
 });
+
+describe('what is said beside the columns', () => {
+  const form = (columns: { name: string; description: string; type: 'text' | 'list'; values: string[] }[]) =>
+    renderToStaticMarkup(
+      <QuestionForm selectionId="s" data={data} fromId={null} initial={stateOf({ question: 'Q?', columns }, data)} onAsk={async () => {}} />,
+    );
+  const list = { name: 'side', description: '', type: 'list' as const, values: ['for', 'unclear'] };
+
+  it('says once that the values of a list stay as typed in every language of the answer', () => {
+    const page = form([list, { ...list, name: 'other' }]);
+    expect(page.split('whatever the language of the answer').length - 1).toBe(1);
+    expect(form([{ ...list, type: 'text', values: [] }])).not.toContain('whatever the language of the answer');
+  });
+
+  it('says of a free text column that asks for “unclear” that it shows as empty', () => {
+    const text = { name: 'who', description: 'Who, or unclear if the post does not say.', type: 'text' as const, values: [] };
+    expect(form([text])).toContain('shows “unclear” as empty');
+    expect(form([{ ...text, description: 'Who says it.' }])).not.toContain('as empty');
+  });
+});

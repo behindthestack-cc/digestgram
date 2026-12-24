@@ -266,6 +266,7 @@ export function QuestionForm({
         <p className="text-[13px] font-medium text-ink">Columns (optional)</p>
         <p className="mt-0.5 mb-2 text-[12.5px] text-muted">
           The table always has the quote, its translation and its post. A column notes one more thing about every quote.
+          {state.columns.some((c) => c.type === 'list') ? ' The values of a fixed list are shown as typed here, whatever the language of the answer.' : ''}
         </p>
         <Columns
           fold={chosen?.kind === 'supplied' ? chosen.id : null}
