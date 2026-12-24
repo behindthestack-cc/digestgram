@@ -36,7 +36,8 @@ export function AskQuestionPage({ id, from, after = null, question = '' }: { id:
         </p>
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Ask a question</h1>
         <p className="mt-1 text-[13px] text-muted">
-          {loaded.form.after?.posts
+          {/* With a set that covers only some of the posts, the form offers to read those alone. */}
+          {loaded.form.after?.posts || loaded.form.commentSets?.some((set) => set.posts < s.stages.kept)
             ? 'The posts you choose below are read in'
             : s.stages.kept === 1
               ? 'The 1 post this selection kept is read in'

@@ -11,10 +11,17 @@ import type { ResultKind } from './madeFrom.js';
 export function countSentence(a: AnalysisView): string {
   const read = a.postsRead === a.posts;
   const comments = a.comments !== undefined;
+  const of = a.comments?.onlyOf;
+  const posts = countWords(a.posts, 'post');
   // Of cited posts, the line about them has said how many.
-  const all = a.only
-    ? a.posts === 1 ? 'The cited post was read.' : 'All the cited posts were read.'
-    : a.posts === 1 ? 'The 1 post the selection kept was read.' : `All ${formatNumber(a.posts)} posts the selection kept were read.`;
+  const all =
+    of !== undefined
+      ? a.only
+        ? a.posts === 1 ? 'The 1 cited post with these comments was read.' : `All ${formatNumber(a.posts)} cited posts with these comments were read.`
+        : `${a.posts === 1 ? 'The 1 post' : `All ${posts}`} with these comments ${a.posts === 1 ? 'was' : 'were'} read, of ${formatNumber(of)} the selection kept.`
+      : a.only
+        ? a.posts === 1 ? 'The cited post was read.' : 'All the cited posts were read.'
+        : a.posts === 1 ? 'The 1 post the selection kept was read.' : `All ${posts} the selection kept were read.`;
   // Where the answer says that nothing was found, this doesn't say it again.
   const found =
     a.findings === 0 && a.answer
@@ -30,7 +37,9 @@ export function countSentence(a: AnalysisView): string {
         : a.postsWithFindings === 0
           ? `${countWords(a.findings, 'finding')}, but none from a post the reader was given.`
           : `${formatNumber(a.postsWithFindings)} of ${read ? 'them' : `the ${formatNumber(a.postsRead)} posts read`} gave findings${comments ? ', in their own text or in a comment' : ''} (${countWords(a.findings, 'finding')}).`;
-  return read ? `${all} ${found}`.trim() : found;
+  if (read) return `${all} ${found}`.trim();
+  // How many were asked about is said here too: what was read is only a part of them.
+  return of === undefined ? found : `${found} Only the ${posts} with these comments ${a.posts === 1 ? 'was' : 'were'} asked about, of ${formatNumber(of)}.`.trim();
 }
 
 export const AUTHOR_WORDS: Record<CommentAuthor, string> = { commenter: 'a commenter', channel: 'the channel', admin: 'an admin', bot: 'a bot' };
@@ -178,7 +187,11 @@ export const answerGroups = (answer: WrittenAnswer): WrittenAnswer['groups'] =>
   answer.groups.filter((g) => g.findings.length > 1).sort((x, y) => y.channels - x.channels || y.findings.length - x.findings.length);
 
 /** Before the link or name of the result whose cited posts alone were asked. */
-export const onlyPostsWords = (posts: number): string => `Asked of only ${countWords(posts, 'post')}, ${posts === 1 ? 'the one' : 'those'} `;
+/** With `commentedOf`, of the cited posts only those with comments were asked (#125): that many are cited. */
+export const onlyPostsWords = (posts: number, commentedOf?: number): string =>
+  commentedOf === undefined
+    ? `Asked of only ${countWords(posts, 'post')}, ${posts === 1 ? 'the one' : 'those'} `
+    : `Asked of only those with these comments among the ${countWords(commentedOf, 'post')} `;
 export const citedByWords = (kind: ResultKind): string => `cited by ${kind === 'digest' ? 'the digest' : 'the result of'} `;
 export const DELETED_WORDS = ', which was deleted';
 

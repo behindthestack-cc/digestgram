@@ -2,6 +2,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { QuestionForm } from '../src/client/questions/QuestionForm.js';
 import { EstimateStart } from '../src/client/questions/EstimateStart.js';
+import { CommentsChoice } from '../src/client/questions/CommentsChoice.js';
+import { QuestionRows } from '../src/client/questions/QuestionList.js';
+import { countSentence, onlyPostsWords } from '../src/shared/analysisWords.js';
+import type { AnalysisView } from '../src/shared/questions.js';
 import { bodyOf, filledWith, sameAsked, startingState, stateOf, trialKey } from '../src/client/questions/draft.js';
 import type { QuestionEstimate, QuestionFormData } from '../src/shared/questionForm.js';
 
@@ -26,6 +30,8 @@ const sets = [
 const words = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&#x27;/g, '’').replace(/\s+/g, ' ');
 const form = (d: QuestionFormData, patch: object = {}) =>
   renderToStaticMarkup(<QuestionForm selectionId="sel_1" data={d} fromId={null} initial={{ ...startingState(d), ...patch }} onAsk={async () => {}} />);
+
+const reaction = { id: 'reaction', kind: 'supplied' as const, name: 'Reaction in the comments', description: 'd.', wording: 1, needsComments: true as const, changedAt: null, copiedFrom: null, values: { question: 'How do they react?', columns: [] } };
 
 describe('the form of a question and comments', () => {
   it('doesn’t read them unless chosen, and says where their texts go', () => {
@@ -71,8 +77,6 @@ describe('the form of a question and comments', () => {
     expect(words(form(gone))).toContain('The earlier question read comments that have been deleted.');
   });
 
-  const reaction = { id: 'reaction', kind: 'supplied' as const, name: 'Reaction in the comments', description: 'd.', wording: 1, needsComments: true as const, changedAt: null, copiedFrom: null, values: { question: 'How do they react?', columns: [] } };
-
   it('says what a prompt about comments is missing, without forbidding it', () => {
     const prompted = (d: QuestionFormData, patch: object = {}) => words(form(d, { ...stateOf(reaction.values, d, { prompt: 'reaction' }), ...patch }));
     const withSets = data({ prompts: [reaction], commentSets: sets });
@@ -101,5 +105,86 @@ describe('the estimate with comments', () => {
     const text = words(renderToStaticMarkup(<EstimateStart shown={{ estimate, current: true, failed: null }} busy={false} onStart={() => {}} />));
     expect(text).toContain('20 posts with 240 comments under 18 of them, in 3 parts');
     expect(text).toContain('Without the comments: $0.01 to $0.02.');
+  });
+});
+
+describe('the choice of only the posts with these comments', () => {
+  const estimate = (posts: number, of: number): QuestionEstimate => ({
+    posts, parts: 1, costUsd: 0.01, costHighUsd: 0.02, unpriced: [], assumedFindings: 1, assumedFindingsHigh: 2, fromTrial: false, seconds: 30,
+    comments: { read: 74, posts }, commented: { posts, of },
+  });
+  const choice = (patch: Partial<Parameters<typeof CommentsChoice>[0]> = {}) =>
+    renderToStaticMarkup(
+      <CommentsChoice selectionId="sel_1" sets={sets} chosen="cms_2" gone={false} needed={false} onChange={() => {}} commented={{ posts: 3, of: 1015 }} only={false} onOnly={() => {}} {...patch} />,
+    );
+
+  it('stands under the chosen set only where it changes what is read', () => {
+    expect(words(choice())).toContain('Only the posts with these comments (3 of 1,015)');
+    expect(words(choice({ commented: { posts: 8, of: 8 } }))).not.toContain('Only the posts');
+    expect(words(choice({ commented: undefined }))).not.toContain('Only the posts');
+    expect(words(choice({ chosen: undefined }))).not.toContain('Only the posts');
+    expect(choice({ only: true })).toMatch(/checked=""\/>\s*<span>Only the posts/);
+  });
+
+  it('says when nothing would be read', () => {
+    expect(words(choice({ commented: { posts: 0, of: 12 }, only: true }))).toContain('None of these posts has comments in this set');
+  });
+
+  const d = data({ commentSets: sets, prompts: [reaction] });
+  const withPrompt = (patch: object = {}) => ({ ...stateOf(reaction.values, d, { prompt: 'reaction' }), comments: 'cms_2', ...patch });
+
+  it('is ticked by itself for a prompt about comments, and otherwise not', () => {
+    expect(bodyOf(withPrompt(), d).comments).toEqual({ set: 'cms_2', onlyPosts: true });
+    expect(bodyOf({ ...startingState(d), comments: 'cms_2' }, d).comments).toEqual({ set: 'cms_2' });
+  });
+
+  it('keeps the user’s own click when the prompt or the set changes', () => {
+    expect(bodyOf(withPrompt({ onlyPosts: false }), d).comments).toEqual({ set: 'cms_2' });
+    const clicked = { ...startingState(d), comments: 'cms_2', onlyPosts: true };
+    expect(filledWith(clicked, stateOf({ question: 'Q', columns: [] }, d)).onlyPosts).toBe(true);
+    expect(bodyOf({ ...clicked, comments: 'cms_1' }, d).comments).toEqual({ set: 'cms_1', onlyPosts: true });
+    expect(sameAsked(clicked, { ...clicked, onlyPosts: false }, d)).toBe(true);
+    expect(trialKey(clicked)).not.toBe(trialKey({ ...clicked, onlyPosts: false }));
+  });
+
+  it('is taken along when asking again, and says so when the set is gone', () => {
+    const from = { question: 'Old?', columns: [], language: null, languageName: 'English', instructions: { reader: 'r', reconciler: 'w' }, models: { reader: 'a', reconciler: 'b' }, partChars: 40000, commentSet: 'cms_1', onlyCommented: true };
+    expect(bodyOf(startingState(data({ commentSets: sets, from })), data({ commentSets: sets })).comments).toEqual({ set: 'cms_1', onlyPosts: true });
+    expect(words(form(data({ from })))).toContain('The earlier question read comments that have been deleted, and only the posts that had them.');
+    expect(words(form(data({ from: { ...from, onlyCommented: false } })))).not.toContain('only the posts that had them');
+  });
+});
+
+describe('what an analysis says of how many posts were read, where only those with comments were', () => {
+  const comments = { setId: 'cms_1', fetchedAt: '2026-01-02T10:00:00.000Z', way: 'newest' as const, share: null, posts: 'all' as const, perPost: 100, total: 5000, chosen: 74, read: 74, postsWithComments: 3, withoutWords: 0, exist: 74, existOpen: false, deleted: false, onlyOf: 1015 };
+  const a = (patch: object = {}) =>
+    ({ posts: 3, postsRead: 3, findings: 2, postsWithFindings: 2, status: 'finished', answer: null, comments, ...patch }) as unknown as AnalysisView;
+
+  it('never calls them all the posts of the selection', () => {
+    expect(countSentence(a())).toContain('All 3 posts with these comments were read, of 1,015 the selection kept.');
+    expect(countSentence(a({ posts: 1, postsRead: 1 }))).toContain('The 1 post with these comments was read, of 1,015 the selection kept.');
+    expect(countSentence(a({ comments: { ...comments, onlyOf: undefined } }))).toContain('All 3 posts the selection kept were read.');
+    // With the cited posts only, the line above says which they are chosen from.
+    const only = { kind: 'analysis', id: 'ana_0', name: 'Q', posts: 8, deleted: false };
+    expect(countSentence(a({ only }))).toContain('All 3 cited posts with these comments were read.');
+  });
+
+  it('says it too while not all are read', () => {
+    const text = countSentence(a({ postsRead: 1, status: 'incomplete', findings: 0, postsWithFindings: 0 }));
+    expect(text).toContain('1 post that was read');
+    expect(text).toContain('Only the 3 posts with these comments were asked about, of 1,015.');
+  });
+
+  it('says in the line above the cited posts that only some of them were asked', () => {
+    expect(onlyPostsWords(8, 8)).toBe('Asked of only those with these comments among the 8 posts ');
+    expect(onlyPostsWords(8)).toBe('Asked of only 8 posts, those ');
+  });
+
+  it('says it in the list of questions', () => {
+    const row = (patch: object) =>
+      words(renderToStaticMarkup(<QuestionRows questions={[{ ...a(), id: 'ana_1', question: 'Q', createdAt: '2026-01-02T10:00:00.000Z', madeFrom: null, ...patch } as never]} />));
+    expect(row({ onlyCommented: 1015 })).toContain('Only the posts with comments, of 1,015');
+    expect(row({})).not.toContain('Only the posts');
+    expect(row({ onlyCommented: 8, only: { kind: 'analysis', id: 'ana_0', name: 'Earlier', posts: 8, deleted: false } })).toContain('Only posts with comments among those cited by');
   });
 });

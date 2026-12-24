@@ -21,6 +21,7 @@ import {
   filledWith,
   forgetDraft,
   loadDraft,
+  onlyPostsOf,
   partCharsProblem,
   sameAsked,
   saveDraft,
@@ -306,6 +307,10 @@ export function QuestionForm({
         gone={Boolean(from?.commentSet) && !data.commentSets?.some((s) => s.id === from?.commentSet)}
         needed={Boolean(chosen?.needsComments)}
         onChange={(comments) => change({ comments })}
+        commented={shown.estimate?.commented}
+        only={onlyPostsOf(state, data)}
+        onOnly={(onlyPosts) => change({ onlyPosts })}
+        goneOnly={from?.onlyCommented}
       />
       {/* The scope check goes here. */}
       {selected === 0 ? null : (
