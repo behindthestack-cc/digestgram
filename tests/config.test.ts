@@ -100,6 +100,12 @@ describe('config defaults added for digest quality', () => {
     expect(shipped).toMatch(/^# selection:\n#   relevanceThreshold: 0\.55\n#   minSignal: 0\.35$/m);
   });
 
+  it('reads 40,000 characters into a part unless the config says otherwise, and refuses a size that is none', () => {
+    expect(loadFrom('server:\n  port: 4477\n').analysis.partChars).toBe(40_000);
+    expect(loadFrom('analysis:\n  partChars: 9000\n').analysis.partChars).toBe(9000);
+    for (const size of ['0', '-5', '1.5', 'many']) expect(() => loadFrom(`analysis:\n  partChars: ${size}\n`), size).toThrow(/analysis\.partChars/);
+  });
+
   it('ships 168 hours and the new llm keys in config.yaml', () => {
     const shipped = fs.readFileSync(path.join(process.cwd(), 'config', 'config.yaml'), 'utf8');
     expect(shipped).toMatch(/^\s*lookbackHours: 168\s*$/m);

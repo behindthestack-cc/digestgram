@@ -140,7 +140,12 @@ function RunRow({ run: r }: { run: RunSummary }) {
           {deletedLabel(r) ? <Pill>{deletedLabel(r)}</Pill> : null}
         </div>
         <p className="mt-1 text-[12.5px] text-muted">
-          {r.kind === 'digest' ? (
+          {r.kind === 'question' ? (
+            <>
+              Question about a selection
+              {r.stats.reading ? `: ${formatNumber(r.stats.reading.postsRead)} of ${countWords(r.stats.reading.posts, 'post')} read` : ''}
+            </>
+          ) : r.kind === 'digest' ? (
             <>
               Digest from a selection
               {r.status === 'done' ? `: ${countWords(r.stats.funnel.postsInDigest, 'post')}` : ''}

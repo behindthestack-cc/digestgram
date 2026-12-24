@@ -1,0 +1,64 @@
+{
+  "GET /api/collections/col_mxbm20006e9sq7wb": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "collection": {
+        "id": "col_mxbm20006e9sq7wb",
+        "name": null,
+        "status": "incomplete",
+        "createdAt": "2026-12-06T09:00:00.000Z",
+        "runId": "run_mxbm20002ljlvncn",
+        "posts": 0,
+        "channelCount": 0,
+        "window": {"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1795942800}},
+        "selections": [{"id":"sel_mxbm2000qzrhuibl","name":null,"status":"incomplete","brokeOff":true,"createdAt":"2026-12-06T09:00:00.000Z","runId":"run_mxbm20002ljlvncn","stages":{"read":0,"droppedByPrefilter":0,"withoutAnswer":0,"droppedByJev":0,"kept":0},"costUsd":0,"digests":[]}],
+        "projectId": "prj_mxbjwu80kr24ozmk",
+        "projectName": "No such seeds",
+        "snapshot": {"version":2,"walkTopic":{"topicStatement":{"origin":"recorded","recorded":"Nothing"},"coverage":{"origin":"recorded","recorded":["Tides","Shore animals"]},"filterRules":{"origin":"recorded","recorded":["Drop posts that sell something"]}},"seeds":{"origin":"recorded","recorded":[{"tgId":"-1008000099","username":"nobody_here","title":"nobody here","participants":411}]},"window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1795942800}},"walk":{"depth":{"origin":"recorded","recorded":2},"postsPerChannel":{"origin":"recorded","recorded":100},"maxSimilarPerChannel":{"origin":"recorded","recorded":10},"maxChannelsTotal":{"origin":"recorded","recorded":40}},"joinCap":{"origin":"recorded","recorded":40},"gate":{"expandMinKeptPosts":{"origin":"recorded","recorded":2},"expandMinChannelScore":{"origin":"recorded","recorded":0.35},"gateSamplePosts":{"origin":"recorded","recorded":30}},"walkThresholds":{"relevanceThreshold":{"origin":"recorded","recorded":0.55},"minSignal":{"origin":"recorded","recorded":0.35}}},
+        "counts": {"read":0,"withoutText":0,"selectionId":"sel_mxbm2000qzrhuibl","droppedByPrefilter":0,"judged":0},
+        "channels": []
+      }
+    }
+  },
+  "GET /api/collections/col_mxbm20006e9sq7wb/posts?limit=1000000": {
+    "status": 400,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "\"limit\" must be a number from 1 to 200."
+    }
+  },
+  "GET /api/collections/col_mxbm20006e9sq7wb/posts?q=tide&limit=3": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [],
+      "next": null,
+      "total": 0,
+      "counts": {
+        "stages": null,
+        "reasons": [],
+        "channels": [],
+        "matching": null
+      }
+    }
+  },
+  "GET /api/collections/col_mxbm20006e9sq7wb/deletion": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "list": {
+        "kind": "collection",
+        "id": "col_mxbm20006e9sq7wb",
+        "name": null,
+        "selections": [{"id":"sel_mxbm2000qzrhuibl","name":null,"runId":"run_mxbm20002ljlvncn","createdAt":"2026-12-06T09:00:00.000Z"}],
+        "digests": [],
+        "otherSelections": 0,
+        "posts": 0,
+        "runs": [{"id":"run_mxbm20002ljlvncn","kind":"walk","createdAt":"2026-12-06T09:00:00.000Z"}]
+      },
+      "token": "a6e471ac9a53214ba075e1c45e832679f5c0e14f21737f147f777dc3b590f725",
+      "inUse": null
+    }
+  }
+}

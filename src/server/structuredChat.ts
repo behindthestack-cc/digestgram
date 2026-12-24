@@ -7,15 +7,15 @@
 // `chat` and `extractJson`, so the module uses nothing else from the gateway at runtime (usage
 // arithmetic comes from usage.ts, the output limit's from outputLimit.ts).
 //
-// Two things make it ask again, and they don't use each other up. An answer the gateway reports as
+// Three things make it ask again, and they don't use each other up. An answer the gateway reports as
 // cut off (`cutOff`; a mock without it means "not cut off") that can't be read as the schema wants
 // is asked for once more with the same request and more room. A complete but wrong one gets the
-// repair rounds.
+// repair rounds. A request without an answer is sent once more if the caller wants that (`resend`).
 import type { z } from 'zod';
 import { chat, extractJson } from './llm.js';
-import type { ChatOptions, Citation } from './llm.js';
+import type { ChatOptions, ChatResult, Citation, LlmError } from './llm.js';
 import { moreRoom, tooLong, type CutOff } from './outputLimit.js';
-import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
+import { addUsage, paidUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 
 export type ParseFailure =
   // `detail`: the message with what only the model is told (see MalformedReply in llm.ts).
@@ -70,7 +70,18 @@ export interface ChatJsonOptions {
   normalize?: (value: unknown) => unknown;
   /** After a parse failure with rounds left, ask again with `prompt(failure)` as the user message. */
   repair?: { rounds: number; prompt: (failure: ParseFailure) => string };
+  /**
+   * Send a request once more that got no answer though it may have been paid: its time limit was
+   * over or the connection broke. Told why, before it is sent. Without this the error is thrown.
+   */
+  resend?: (why: Error) => void;
 }
+
+/** Whether it may help to send the request again. Where no connection opened, the gateway has tried already. */
+const mayAnswerNextTime = (err: unknown): err is LlmError => {
+  const { noAnswer } = (err ?? {}) as Partial<LlmError>;
+  return noAnswer !== undefined && noAnswer !== 'not_connected';
+};
 
 export type ChatJsonResult<T> =
   | ({ ok: true; data: T; model: string; usage: Usage; repaired: boolean } & WebSearchInfo)
@@ -94,18 +105,26 @@ export interface WebSearchInfo {
 export async function chatJson<S extends z.ZodType>(
   opts: Omit<ChatOptions, 'json'>,
   schema: S,
-  { normalize, repair }: ChatJsonOptions = {},
+  { normalize, repair, resend }: ChatJsonOptions = {},
 ): Promise<ChatJsonResult<z.output<S>>> {
   const rounds = repair?.rounds ?? 0;
   let request: ChatOptions = { ...opts, json: true };
   let gaveMoreRoom = false;
+  let resent = false;
   let repairs = 0;
   let usage = zeroUsage;
   let searches = 0;
   for (;;) {
-    const res = await chat(request).catch((err: unknown) => {
-      throw withPaidUsage(err, usage);
-    });
+    let res: ChatResult;
+    try {
+      res = await chat(request);
+    } catch (err) {
+      if (!resend || resent || !mayAnswerNextTime(err)) throw withPaidUsage(err, usage);
+      resent = true;
+      usage = addUsage(usage, paidUsage(err) ?? zeroUsage);
+      resend(err);
+      continue;
+    }
     usage = addUsage(usage, res.usage);
     searches += res.searchCount ?? 0;
     const search: WebSearchInfo = opts.webSearch

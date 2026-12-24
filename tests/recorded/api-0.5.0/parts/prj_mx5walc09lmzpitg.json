@@ -1,0 +1,45 @@
+{
+  "GET /api/projects/prj_mx5walc09lmzpitg/collections": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "collections": [
+        {"id":"col_mxd1huo05peypcoa","name":null,"status":"finished","createdAt":"2026-12-07T09:00:00.000Z","runId":"run_mxd1huo0g8z6ym4v","posts":37,"channelCount":4,"window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1796029200}},"selections":[{"id":"sel_mxd1huo0xvndmo41","name":"Walk topic","status":"finished","brokeOff":false,"ofWalkTopic":true,"createdAt":"2026-12-07T09:00:00.000Z","runId":"run_mxd1huo0g8z6ym4v","stages":{"read":37,"droppedByPrefilter":11,"withoutAnswer":2,"droppedByJev":9,"kept":15},"costUsd":0.0008,"digests":[]},{"id":"sel_mxd1i68o8gfkho0d","name":null,"status":"finished","brokeOff":false,"createdAt":"2026-12-07T09:00:15.000Z","runId":"run_mxd1huo0g8z6ym4v","stages":{"read":37,"droppedByPrefilter":11,"withoutAnswer":2,"droppedByJev":9,"kept":15},"costUsd":0.0008000000000000003,"digests":[{"id":"dig_mxd1ih1kgq4burkp","title":"Low tide, full pools","createdAt":"2026-12-07T09:00:29.000Z","posts":12,"costUsd":0.0006000000000000001,"runCostUsd":0.0022000000000000006}]}]},
+        {"id":"col_mxa6m5c03qcrc293","name":null,"status":"incomplete","createdAt":"2026-12-05T09:00:00.000Z","runId":"run_mxa6m5c0ouma4svy","posts":13,"channelCount":1,"window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1795856400}},"selections":[{"id":"sel_mxa6m5c06mgfc68j","name":"Walk topic","status":"incomplete","brokeOff":true,"ofWalkTopic":true,"createdAt":"2026-12-05T09:00:00.000Z","runId":"run_mxa6m5c0ouma4svy","stages":{"read":13,"droppedByPrefilter":5,"withoutAnswer":1,"droppedByJev":2,"kept":5},"costUsd":0.0002,"digests":[]}]}
+      ],
+      "digestsWithoutSelection": []
+    }
+  },
+  "GET /api/projects/prj_mx5walc09lmzpitg/deletion": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "list": {
+        "kind": "project",
+        "id": "prj_mx5walc09lmzpitg",
+        "name": "Night trains",
+        "collections": 2,
+        "selections": [{"id":"sel_mxa6m5c06mgfc68j","name":"Walk topic","runId":"run_mxa6m5c0ouma4svy","createdAt":"2026-12-05T09:00:00.000Z"},{"id":"sel_mxd1huo0xvndmo41","name":"Walk topic","runId":"run_mxd1huo0g8z6ym4v","createdAt":"2026-12-07T09:00:00.000Z"},{"id":"sel_mxd1i68o8gfkho0d","name":null,"runId":"run_mxd1huo0g8z6ym4v","createdAt":"2026-12-07T09:00:15.000Z"}],
+        "digests": [{"id":"dig_mxd1ih1kgq4burkp","title":"Low tide, full pools"}],
+        "otherSelections": 0,
+        "posts": 50,
+        "runs": [{"id":"run_mxa6m5c0ouma4svy","kind":"walk","createdAt":"2026-12-05T09:00:00.000Z"},{"id":"run_mxd1huo0g8z6ym4v","kind":"walk","createdAt":"2026-12-07T09:00:00.000Z"}]
+      },
+      "token": "76aff0da1bf6088f085927bbaecb2ac2daeadc94e9817ca250d61fe9499b351b",
+      "inUse": null
+    }
+  },
+  "GET /api/projects/prj_mx5walc09lmzpitg/walk-topic-cost": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "cost": {
+        "model": "typesafe/jev-1.16",
+        "posts": 26,
+        "costUsd": null,
+        "basis": "last_run",
+        "runAt": "2026-12-07T09:00:00.000Z"
+      }
+    }
+  }
+}

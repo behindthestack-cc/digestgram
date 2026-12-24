@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import { checkAnswer } from '../src/server/questions/answer.js';
+import type { Column } from '../src/shared/questions.js';
+
+/** What code makes of a reader's answer (#104): the model is never believed about a quote or a value. */
+
+const columns: Column[] = [
+  { name: 'Group', description: 'who', type: 'text', values: [] },
+  { name: 'Position', description: 'for or against', type: 'list', values: ['for', 'Against', 'unclear'] },
+];
+const posts = [
+  { postId: 41, text: 'The harbour union said «we support the new wall».' },
+  { postId: 42, text: 'No one else spoke.' },
+];
+const finding = (over: Record<string, unknown> = {}) => ({
+  post: 1,
+  quote: 'we support the new wall',
+  translation: 'we support the new wall',
+  values: { Group: ' Harbour union ', Position: 'for' },
+  ...over,
+});
+const rows = (answer: unknown) => {
+  const result = checkAnswer(answer, { columns, posts });
+  if (!result.ok) throw new Error(result.reason);
+  return result.rows;
+};
+
+describe('a reader’s answer', () => {
+  it('gives the stored wording and its places, the post, and the values', () => {
+    expect(rows({ findings: [finding({ quote: '"we support   the new wall"' })] })).toEqual([
+      {
+        postId: 41,
+        // The model's marks are one with the post's, so they belong to the stored wording.
+        quote: '«we support the new wall»',
+        quoteStart: 23,
+        quoteEnd: 48,
+        translation: 'we support the new wall',
+        verified: true,
+        reason: null,
+        position: 0,
+        values: [{ value: 'Harbour union' }, { value: 'for' }],
+      },
+    ]);
+  });
+
+  it('marks a quote that is not in the post, and keeps what the model said', () => {
+    const [row] = rows({ findings: [finding({ quote: 'we oppose the wall', verified: true })] });
+    expect(row).toMatchObject({ postId: 41, quote: 'we oppose the wall', quoteStart: null, verified: false, reason: 'not_in_post' });
+  });
+
+  it.each([0, 3, -1, 1.5, '9', 'p1'])('keeps a finding of post %j without a post, unverified', (post) => {
+    const [row] = rows({ findings: [finding({ post })] });
+    expect(row).toMatchObject({ postId: null, verified: false, reason: 'not_in_part' });
+  });
+
+  it('takes a post number that is written as text', () => {
+    expect(rows({ findings: [finding({ post: ' 2 ', quote: 'No one else' })] })[0]).toMatchObject({ postId: 42, verified: true });
+  });
+
+  it('makes a value outside a list unclear and keeps what the model said', () => {
+    const said = (value: unknown) => rows({ findings: [finding({ values: { Group: 'x', Position: value } })] })[0]!.values[1];
+    expect(said(' against ')).toEqual({ value: 'Against' });
+    expect(said('neutral')).toEqual({ value: 'unclear', said: 'neutral' });
+    expect(said('UNCLEAR')).toEqual({ value: 'unclear' });
+    expect(said(undefined)).toEqual({ value: 'unclear' });
+    expect(said(7)).toEqual({ value: 'unclear', said: '7' });
+  });
+
+  it('finds a column whatever the case of its name, and leaves a missing free text empty', () => {
+    const [row] = rows({ findings: [finding({ values: { ' position ': 'for' } })] });
+    expect(row!.values).toEqual([{ value: '' }, { value: 'for' }]);
+    expect(rows({ findings: [finding({ values: undefined })] })[0]!.values[0]).toEqual({ value: '' });
+    expect(rows({ findings: [finding({ values: { Group: ['a', 'b'] } })] })[0]!.values[0]).toEqual({ value: 'a, b' });
+  });
+
+  it('stores a finding that is repeated once, and orders by post and then by place', () => {
+    const second = finding({ post: 2, quote: 'No one else' });
+    const got = rows({ findings: [second, finding(), second, finding({ quote: 'the new wall' }), finding({ post: 9 })] });
+    expect(got.map((r) => [r.postId, r.quote])).toEqual([
+      [41, 'we support the new wall'],
+      [41, 'the new wall'],
+      [42, 'No one else'],
+      [null, 'we support the new wall'],
+    ]);
+    expect(got.map((r) => r.position)).toEqual([0, 1, 2, 3]);
+  });
+
+  it('takes no finding for a right answer', () => {
+    expect(rows({ findings: [] })).toEqual([]);
+  });
+
+  it.each([
+    ['nothing about findings', {}],
+    ['another key', { items: [] }],
+    ['a list', []],
+    ['a text', 'the tide'],
+    ['findings that are no list', { findings: 'none' }],
+    ['a finding that is no object', { findings: ['x'] }],
+    ['a finding without a post', { findings: [finding({ post: undefined })] }],
+    ['a finding without a quote', { findings: [finding({ quote: undefined })] }],
+    ['a quote that is no text', { findings: [finding({ quote: 5 })] }],
+    ['a finding without a translation', { findings: [finding({ translation: undefined })] }],
+    ['values that are no object', { findings: [finding({ values: 'for' })] }],
+    ['a value that is an object', { findings: [finding({ values: { Group: { a: 1 } } })] }],
+  ])('rejects %s', (_name, answer) => {
+    expect(checkAnswer(answer, { columns, posts }).ok).toBe(false);
+  });
+});

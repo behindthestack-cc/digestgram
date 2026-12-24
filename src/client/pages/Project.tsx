@@ -27,6 +27,7 @@ import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy
 import type { ReasoningEffort, RunSummary } from '../../shared/types';
 import type { ProjectCollections } from '../../shared/collections';
 import { ProjectBody } from '../project/ProjectBody';
+import { Questions } from '../questions/QuestionList';
 
 export function ProjectPage({ id }: { id: string }) {
   const { status } = useApp();
@@ -154,6 +155,8 @@ export function ProjectPage({ id }: { id: string }) {
         </Callout>
       ) : null}
       {walkCost.cost ? <WalkTopicCostNote cost={walkCost.cost} /> : null}
+
+      <Questions of="projects" id={id} />
 
       <ProjectBody
         brief={project.brief}

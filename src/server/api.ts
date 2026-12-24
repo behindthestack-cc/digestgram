@@ -10,6 +10,7 @@ import { registerDigests } from './api/digests.js';
 import { registerNewSelection } from './api/newSelection.js';
 import { registerPlanner } from './api/planner.js';
 import { registerProjects } from './api/projects.js';
+import { registerQuestions } from './api/questions.js';
 import { registerRuns } from './api/runs.js';
 import { registerSelections } from './api/selections.js';
 import { registerWalkTopic } from './api/walkTopic.js';
@@ -39,6 +40,7 @@ export function buildApp(): FastifyInstance {
   registerRuns(app);
   registerNewSelection(app);
   registerAnalyses(app);
+  registerQuestions(app);
   registerDigests(app);
   registerCollections(app);
   registerSelections(app);

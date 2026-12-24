@@ -35,7 +35,7 @@ export const WALK_SELECTION = "json_extract(stats_json, '$.walkTopic.selectionId
  * one it points at, or the walk's where it has a walk topic of its own.
  */
 export const madeBy = (id: string): string =>
-  `kind != 'digest' AND (selection_id = ${id} OR ${WALK_SELECTION} = ${id})`;
+  `kind NOT IN ('digest', 'question') AND (selection_id = ${id} OR ${WALK_SELECTION} = ${id})`;
 
 /** The name of the selection that holds a walk's own answers, beside the one made with the criteria. */
 export const WALK_SELECTION_NAME = 'Walk topic';

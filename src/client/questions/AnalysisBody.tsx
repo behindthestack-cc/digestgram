@@ -1,0 +1,147 @@
+// What a question's page shows. What wasn't read comes before anything that was found.
+
+import React from 'react';
+import { Ban } from 'lucide-react';
+import { Button, Callout, Card, formatNumber, formatUsd } from '../ui';
+import { Findings } from './Findings';
+import { RunLog } from '../runs/RunLog';
+import { countWords } from '../../shared/words';
+import type { AnalysisView, FindingView } from '../../shared/questions';
+import type { RunEvent, RunSummary } from '../../shared/types';
+
+export function AnalysisBody({
+  analysis: a,
+  findings,
+  run = null,
+  events = [],
+  cancelling = false,
+  onCancel = () => {},
+}: {
+  analysis: AnalysisView;
+  findings: FindingView[];
+  /** Its job, once it is known: the cost, and why it ended. */
+  run?: RunSummary | null;
+  events?: RunEvent[];
+  cancelling?: boolean;
+  onCancel?: () => void;
+}) {
+  const running = a.status === 'running';
+  return (
+    <div className="space-y-5">
+      <header>
+        <p className="text-[11.5px] font-semibold tracking-wider break-words text-muted uppercase">
+          <a className="hover:text-accent" href={`#/project/${a.projectId}`}>
+            {a.projectName || 'project'}
+          </a>{' '}
+          ·{' '}
+          <a className="hover:text-accent" href={`#/selection/${a.selectionId}`}>
+            {a.selectionName ? <bdi>{a.selectionName}</bdi> : 'selection'}
+          </a>{' '}
+          · question
+        </p>
+        <h1 dir="auto" className="mt-0.5 text-[20px] font-semibold tracking-tight break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
+          {a.question}
+        </h1>
+      </header>
+
+      <Unread analysis={a} run={run} />
+
+      {running ? (
+        <Card className="space-y-3 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[13.5px] text-ink">
+              Reading: {formatNumber(a.postsRead)} of {countWords(a.posts, 'post')} read so far.
+            </p>
+            <Button variant="danger" size="sm" onClick={onCancel} loading={cancelling} icon={<Ban className="h-3.5 w-3.5" />}>
+              Cancel
+            </Button>
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Posts read"
+            aria-valuenow={a.postsRead}
+            aria-valuemin={0}
+            aria-valuemax={a.posts}
+            className="h-2 overflow-hidden rounded-full bg-[#f3f0e9]"
+          >
+            <div className="h-full bg-accent transition-all" style={{ width: `${(100 * a.postsRead) / Math.max(1, a.posts)}%` }} />
+          </div>
+          {cancelling ? <p className="text-[12.5px] text-muted">Stopping. The parts being read now are finished and kept.</p> : null}
+        </Card>
+      ) : null}
+
+      <div className="space-y-2">
+        <p className="text-[14px] text-ink">{countSentence(a)}</p>
+        <p className="text-[12.5px] break-words text-muted">
+          Read by the model <span className="font-mono [overflow-wrap:anywhere]">{a.reader}</span> · translations in {a.language}
+          {run ? ` · cost ${formatUsd(run.stats.cost.totalUsd)}` : ''}
+          {a.runId ? (
+            <>
+              {' · '}
+              <a className="text-accent underline" href={`#/run/${a.runId}`}>
+                Run log
+              </a>
+            </>
+          ) : null}
+        </p>
+      </div>
+
+      {a.unverified > 0 ? (
+        <Callout tone="warn">
+          {a.unverified === 1 ? '1 finding is' : `${formatNumber(a.unverified)} findings are`} marked “unverified”: the quote isn’t in the post
+          the reader named, or the reader named a post it wasn’t given. Don’t rely on a marked quote.
+        </Callout>
+      ) : null}
+
+      {findings.length > 0 ? <Findings columns={a.columns} findings={findings} /> : null}
+
+      {running ? <RunLog events={events} /> : null}
+    </div>
+  );
+}
+
+function countSentence(a: AnalysisView): string {
+  const read = a.postsRead === a.posts;
+  const all = a.posts === 1 ? 'The 1 post the selection kept was read.' : `All ${formatNumber(a.posts)} posts the selection kept were read.`;
+  const found =
+    a.findings === 0
+      ? a.status === 'running'
+        ? 'Nothing found yet.'
+        : read
+          ? 'Nothing about this question was found in them.'
+          : a.postsRead > 0
+            ? `Nothing about this question was found in the ${countWords(a.postsRead, 'post')} that ${a.postsRead === 1 ? 'was' : 'were'} read.`
+            : ''
+      : a.postsWithFindings === 0
+        ? `${countWords(a.findings, 'finding')}, but none from a post the reader was given.`
+        : `${formatNumber(a.postsWithFindings)} of ${read ? 'them' : `the ${formatNumber(a.postsRead)} posts read`} gave findings (${countWords(a.findings, 'finding')}).`;
+  return read ? `${all} ${found}` : found;
+}
+
+/** Which posts weren't read, and why. While it runs, only the parts that failed: the others are still to come. */
+function Unread({ analysis: a, run }: { analysis: AnalysisView; run: RunSummary | null }) {
+  const running = a.status === 'running';
+  const missing = a.parts.filter((p) => (running ? p.state === 'failed' : p.state !== 'read'));
+  if (missing.length === 0) return null;
+  const notReached =
+    run?.error ?? (run?.status === 'cancelled' ? 'The question was cancelled before their turn came.' : 'Their turn didn’t come.');
+  const posts = new Map<string, number>();
+  for (const part of missing) {
+    const why = part.error ?? notReached;
+    posts.set(why, (posts.get(why) ?? 0) + part.posts);
+  }
+  const total = missing.reduce((n, p) => n + p.posts, 0);
+  return (
+    <Callout tone="bad" title={`${formatNumber(total)} of ${countWords(a.posts, 'post')} ${total === 1 ? 'wasn’t' : 'weren’t'} read`}>
+      <ul className="space-y-1">
+        {[...posts].map(([why, n]) => (
+          <li key={why} className="break-words [overflow-wrap:anywhere]">
+            {posts.size > 1 ? `${countWords(n, 'post')}: ` : ''}
+            {why}
+          </li>
+        ))}
+      </ul>
+      {running ? null : <p className="mt-2">The table has nothing from them. To have them read, ask the question again.</p>}
+    </Callout>
+  );
+}

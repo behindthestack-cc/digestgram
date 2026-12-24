@@ -9,7 +9,7 @@ import { inTransaction } from './parts.js';
 import { madeBy, selectionOfRun } from './runs.js';
 
 /** What an analysis can be. */
-export type AnalysisKind = 'digest';
+export type AnalysisKind = 'digest' | 'question';
 /**
  * `unfinished` while it is made, and for good when its digest was never written; `done` once the
  * digest is stored; `digest_deleted` when the digest was deleted again and only the verdicts are left.

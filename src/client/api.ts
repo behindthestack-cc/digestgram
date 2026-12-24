@@ -22,6 +22,7 @@ import type { Comparison } from '../shared/compare';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
 import type { MadeFrom } from '../shared/analyses';
 import type { DeletableKind, Deletion, DeletionList } from '../shared/deletion';
+import type { AnalysisView, Column, FindingView, QuestionSummary } from '../shared/questions';
 import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
 
@@ -175,6 +176,11 @@ export const api = {
 
   // analyses
   writeDigest: (selectionId: Id) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`),
+  askQuestion: (selectionId: Id, body: { question: string; columns: Column[]; language?: string }) =>
+    post<{ runId: Id; analysisId: Id }>(`/api/selections/${selectionId}/analyses`, body),
+  questions: (of: 'selections' | 'projects', id: Id) => request<{ analyses: QuestionSummary[] }>(`/api/${of}/${id}/analyses`),
+  analysis: (id: Id) => request<{ analysis: AnalysisView }>(`/api/analyses/${id}`),
+  findings: (id: Id) => request<{ findings: FindingView[] }>(`/api/analyses/${id}/findings`),
   madeFrom: (digestId: Id) => request<{ madeFrom: MadeFrom | null }>(`/api/digests/${digestId}/made-from`),
 
   // runs

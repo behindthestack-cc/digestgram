@@ -1,0 +1,68 @@
+{
+  "GET /api/collections/col_mxlm4yo095ou9vr8": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "collection": {
+        "id": "col_mxlm4yo095ou9vr8",
+        "name": null,
+        "status": "finished",
+        "createdAt": "2026-12-13T09:00:00.000Z",
+        "runId": "run_mxlm4yo0fv9drsh6",
+        "posts": 37,
+        "channelCount": 4,
+        "window": {"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1796547600}},
+        "selections": [{"id":"sel_mxlm4yo0oj9mycqq","name":null,"status":"finished","brokeOff":false,"createdAt":"2026-12-13T09:00:00.000Z","runId":"run_mxlm4yo0fv9drsh6","stages":{"read":37,"droppedByPrefilter":11,"withoutAnswer":0,"droppedByJev":0,"kept":26},"costUsd":0,"digests":[{"id":"dig_mxlm5a8otj0pi3t4","title":"Low tide, full pools","createdAt":"2026-12-13T09:00:15.000Z","posts":20,"costUsd":0.0008,"runCostUsd":0.0008}]}],
+        "projectId": "prj_mx5u5fk011fm9ynu",
+        "projectName": "Rock pools",
+        "snapshot": {"version":2,"walkTopic":{"topicStatement":{"origin":"recorded","recorded":"Life in rock pools at low tide"},"coverage":{"origin":"recorded","recorded":["Tides","Shore animals"]},"filterRules":{"origin":"recorded","recorded":["Drop posts that sell something"]}},"seeds":{"origin":"recorded","recorded":[{"tgId":"-1008000001","username":"pool_watch","title":"pool watch","participants":411}]},"window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1796547600}},"walk":{"depth":{"origin":"recorded","recorded":2},"postsPerChannel":{"origin":"recorded","recorded":100},"maxSimilarPerChannel":{"origin":"recorded","recorded":10},"maxChannelsTotal":{"origin":"recorded","recorded":40}},"joinCap":{"origin":"recorded","recorded":40},"gate":{"expandMinKeptPosts":{"origin":"recorded","recorded":2},"expandMinChannelScore":{"origin":"recorded","recorded":0.35},"gateSamplePosts":{"origin":"recorded","recorded":30}},"walkThresholds":{"relevanceThreshold":{"origin":"recorded","recorded":0.55},"minSignal":{"origin":"recorded","recorded":0.35}}},
+        "counts": {"read":37,"withoutText":1,"selectionId":"sel_mxlm4yo0oj9mycqq","droppedByPrefilter":11,"judged":0},
+        "channels": [{"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":1,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":8,"meanRelevance":1,"meanSignal":1,"keptRatio":0.6153846153846154}},{"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"expanded","score":1,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":11,"meanRelevance":1,"meanSignal":1,"keptRatio":0.8461538461538461}},{"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.85,"reason":"only 1 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":1,"meanRelevance":1,"meanSignal":1,"keptRatio":0.3333333333333333}},{"tgId":"7301","username":"shore_diary","title":"shore diary","about":"Invented notes of shore diary.","participants":411,"depth":2,"discoveredVia":"-1008000002","status":"fetched","score":1,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":6,"postsAfterJev":6,"meanRelevance":1,"meanSignal":1,"keptRatio":0.75}}]
+      }
+    }
+  },
+  "GET /api/collections/col_mxlm4yo095ou9vr8/posts?limit=1000000": {
+    "status": 400,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "\"limit\" must be a number from 1 to 200."
+    }
+  },
+  "GET /api/collections/col_mxlm4yo095ou9vr8/posts?q=tide&limit=3": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [
+        {"channelTgId":"-1008000001","channelTitle":"pool watch","msgId":500,"date":1796907600,"text":"The lowest spring tide of the year uncovered a ledge of anemones below the harbour wall","views":400,"forwards":0,"isForward":false,"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/pool_watch/500","verdict":null},
+        {"channelTgId":"-1008000002","channelTitle":"tide notes","msgId":493,"date":1796882400,"text":"The lowest spring tide of the year uncovered a ledge of anemones below the old harbour wall","views":351,"forwards":1,"isForward":false,"comments":"unknown","reactions":"unknown","url":"https://t.me/tide_notes/493","verdict":null},
+        {"channelTgId":"-1008000001","channelTitle":"pool watch","msgId":492,"date":1796878800,"text":"https://example.org/tides/monday","views":344,"forwards":2,"isForward":false,"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/pool_watch/492","verdict":null}
+      ],
+      "next": "1796878800_125",
+      "total": 4,
+      "counts": {
+        "stages": null,
+        "reasons": [],
+        "channels": [{"tgId":"-1008000001","title":"pool watch","count":2},{"tgId":"-1008000002","title":"tide notes","count":2}],
+        "matching": null
+      }
+    }
+  },
+  "GET /api/collections/col_mxlm4yo095ou9vr8/deletion": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "list": {
+        "kind": "collection",
+        "id": "col_mxlm4yo095ou9vr8",
+        "name": null,
+        "selections": [{"id":"sel_mxlm4yo0oj9mycqq","name":null,"runId":"run_mxlm4yo0fv9drsh6","createdAt":"2026-12-13T09:00:00.000Z"}],
+        "digests": [{"id":"dig_mxlm5a8otj0pi3t4","title":"Low tide, full pools"}],
+        "otherSelections": 0,
+        "posts": 37,
+        "runs": [{"id":"run_mxlm4yo0fv9drsh6","kind":"walk","createdAt":"2026-12-13T09:00:00.000Z"}]
+      },
+      "token": "12cdaa424341eb164e2c87cd4308fd9de59002e5c5e4a4088155a5ba47617a80",
+      "inUse": null
+    }
+  }
+}

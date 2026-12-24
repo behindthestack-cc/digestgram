@@ -62,6 +62,8 @@ export interface PublicConfig {
   llm: {
     plannerModel: string;
     filterModel: string;
+    /** Empty means the filter model. */
+    readerModel: string;
     writerModel: string;
     /** Output budget of the writer, thinking included. */
     writerMaxTokens: number;
@@ -274,6 +276,7 @@ export type RunPhase =
   | 'proofread'
   | 'render'
   | 'select'
+  | 'read'
   | 'done'
   | 'failed'
   | 'cancelled';
@@ -320,13 +323,15 @@ export interface RunStats {
   finishedAt: string | null;
   durationMs: number | null;
   llmFilterUsed: boolean;
-  models: { planner: string; filter: string; writer: string; jev: string };
+  models: { planner: string; filter: string; writer: string; jev: string; reader?: string };
   /** The app version that ran this run. Absent on runs stored before the stamp. */
   appVersion?: string;
   /** The window this run read, in hours. Absent on runs stored before it was recorded. */
   lookbackHours?: number;
   /** What a job that asks Jev expected before it started; absent on other runs. */
   estimate?: { posts: number; requests: number; reused: number; costUsd: number | null };
+  /** How far a question got: its posts and parts, those read and failed, and the findings. */
+  reading?: { posts: number; postsRead: number; parts: number; partsFailed: number; findings: number };
   /** Only for a walk with a walk topic of its own; see the type. */
   walkTopic?: WalkTopicStats;
 }
@@ -344,7 +349,7 @@ export interface RunSummary {
   digestId: Id | null;
   createdAt: string;
   /** What the run did: walked and wrote a digest, or made a selection from a collection. */
-  kind: 'walk' | 'selection' | 'digest';
+  kind: 'walk' | 'selection' | 'digest' | 'question';
   /** What the run made. */
   collectionId: Id | null;
   selectionId: Id | null;

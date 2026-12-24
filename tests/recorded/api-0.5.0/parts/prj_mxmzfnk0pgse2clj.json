@@ -1,0 +1,38 @@
+{
+  "GET /api/projects/prj_mxmzfnk0pgse2clj/collections": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "collections": [
+        {"id":"col_mxn1ktc0lorvg62v","name":null,"status":"being_made","createdAt":"2026-12-14T09:00:00.000Z","runId":"run_mxn1ktc0u7yu8twz","posts":13,"channelCount":3,"window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1796634000}},"selections":[{"id":"sel_mxn1ktc0tulahqjk","name":null,"status":"being_made","brokeOff":false,"createdAt":"2026-12-14T09:00:00.000Z","runId":"run_mxn1ktc0u7yu8twz","stages":{"read":13,"droppedByPrefilter":5,"withoutAnswer":1,"droppedByJev":2,"kept":5},"costUsd":0.0002,"digests":[]}]}
+      ],
+      "digestsWithoutSelection": []
+    }
+  },
+  "GET /api/projects/prj_mxmzfnk0pgse2clj/deletion": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "list": {
+        "kind": "project",
+        "id": "prj_mxmzfnk0pgse2clj",
+        "name": "Harbour lights",
+        "collections": 1,
+        "selections": [{"id":"sel_mxn1ktc0tulahqjk","name":null,"runId":"run_mxn1ktc0u7yu8twz","createdAt":"2026-12-14T09:00:00.000Z"}],
+        "digests": [],
+        "otherSelections": 0,
+        "posts": 13,
+        "runs": [{"id":"run_mxn1ktc0u7yu8twz","kind":"walk","createdAt":"2026-12-14T09:00:00.000Z"}]
+      },
+      "token": "f545c0c23ac941ef1792207138ef29869fa5afe1f1112109d7e6c02749f267ca",
+      "inUse": null
+    }
+  },
+  "GET /api/projects/prj_mxmzfnk0pgse2clj/walk-topic-cost": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "cost": null
+    }
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "GET /api/collections/col_mxn1ktc0lorvg62v": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "collection": {
+        "id": "col_mxn1ktc0lorvg62v",
+        "name": null,
+        "status": "being_made",
+        "createdAt": "2026-12-14T09:00:00.000Z",
+        "runId": "run_mxn1ktc0u7yu8twz",
+        "posts": 13,
+        "channelCount": 3,
+        "window": {"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1796634000}},
+        "selections": [{"id":"sel_mxn1ktc0tulahqjk","name":null,"status":"being_made","brokeOff":false,"createdAt":"2026-12-14T09:00:00.000Z","runId":"run_mxn1ktc0u7yu8twz","stages":{"read":13,"droppedByPrefilter":5,"withoutAnswer":1,"droppedByJev":2,"kept":5},"costUsd":0.0002,"digests":[]}],
+        "projectId": "prj_mxmzfnk0pgse2clj",
+        "projectName": "Harbour lights",
+        "snapshot": {"version":2,"walkTopic":{"topicStatement":{"origin":"recorded","recorded":"Life under the lamps"},"coverage":{"origin":"recorded","recorded":["Tides","Shore animals"]},"filterRules":{"origin":"recorded","recorded":["Drop posts that sell something"]}},"seeds":{"origin":"recorded","recorded":[{"tgId":"-1008000001","username":"pool_watch","title":"pool watch","participants":411}]},"window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1796634000}},"walk":{"depth":{"origin":"recorded","recorded":2},"postsPerChannel":{"origin":"recorded","recorded":100},"maxSimilarPerChannel":{"origin":"recorded","recorded":10},"maxChannelsTotal":{"origin":"recorded","recorded":40}},"joinCap":{"origin":"recorded","recorded":40},"gate":{"expandMinKeptPosts":{"origin":"recorded","recorded":2},"expandMinChannelScore":{"origin":"recorded","recorded":0.35},"gateSamplePosts":{"origin":"recorded","recorded":30}},"walkThresholds":{"relevanceThreshold":{"origin":"recorded","recorded":0.55},"minSignal":{"origin":"recorded","recorded":0.35}}},
+        "counts": {"read":13,"withoutText":1,"selectionId":"sel_mxn1ktc0tulahqjk","droppedByPrefilter":5,"judged":7},
+        "channels": [{"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464}},{"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"queued","score":null,"reason":null,"stats":{"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0}},{"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"queued","score":null,"reason":null,"stats":{"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0}}]
+      }
+    }
+  },
+  "GET /api/collections/col_mxn1ktc0lorvg62v/posts?limit=1000000": {
+    "status": 400,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "\"limit\" must be a number from 1 to 200."
+    }
+  },
+  "GET /api/collections/col_mxn1ktc0lorvg62v/posts?q=tide&limit=3": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [
+        {"channelTgId":"-1008000001","channelTitle":"pool watch","msgId":500,"date":1796994000,"text":"The lowest spring tide of the year uncovered a ledge of anemones below the harbour wall","views":400,"forwards":0,"isForward":false,"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/pool_watch/500","verdict":null},
+        {"channelTgId":"-1008000001","channelTitle":"pool watch","msgId":492,"date":1796965200,"text":"https://example.org/tides/monday","views":344,"forwards":2,"isForward":false,"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/pool_watch/492","verdict":null}
+      ],
+      "next": null,
+      "total": 2,
+      "counts": {
+        "stages": null,
+        "reasons": [],
+        "channels": [{"tgId":"-1008000001","title":"pool watch","count":2}],
+        "matching": null
+      }
+    }
+  },
+  "GET /api/collections/col_mxn1ktc0lorvg62v/deletion": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "list": {
+        "kind": "collection",
+        "id": "col_mxn1ktc0lorvg62v",
+        "name": null,
+        "selections": [{"id":"sel_mxn1ktc0tulahqjk","name":null,"runId":"run_mxn1ktc0u7yu8twz","createdAt":"2026-12-14T09:00:00.000Z"}],
+        "digests": [],
+        "otherSelections": 0,
+        "posts": 13,
+        "runs": [{"id":"run_mxn1ktc0u7yu8twz","kind":"walk","createdAt":"2026-12-14T09:00:00.000Z"}]
+      },
+      "token": "ee76a3bd64012dea26c519597376af220fe530f75de21f007d5e79ca4bc94dc4",
+      "inUse": {
+        "runId": "run_mxn1ktc0u7yu8twz",
+        "kind": "walk"
+      }
+    }
+  }
+}

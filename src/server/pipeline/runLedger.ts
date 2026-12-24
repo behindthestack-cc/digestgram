@@ -46,6 +46,7 @@ const PHASE_LABEL: Record<RunPhase, string> = {
   proofread: 'Proofreading the digest',
   render: 'Rendering the document',
   select: 'Judging the stored posts',
+  read: 'Reading the posts',
   done: 'Done',
   failed: 'Failed',
   cancelled: 'Cancelled',
@@ -62,7 +63,9 @@ const END_EVENT: Record<
     message: (stats, _error, kind) =>
       kind === 'selection'
         ? `Selection ready: ${stats.funnel.postsAfterJev} of ${stats.funnel.postsFetched} posts kept`
-        : `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
+        : kind === 'question'
+          ? `${stats.reading!.postsRead} of ${stats.reading!.posts} posts read, ${stats.reading!.findings} findings`
+          : `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
   },
   failed: { type: 'error', level: 'error', message: (_stats, error) => error ?? 'Run failed' },
   cancelled: { type: 'error', level: 'warn', message: () => 'Run cancelled' },
@@ -171,6 +174,9 @@ export interface RunLedger {
   criteriaAsked(estimate: RunStats['estimate']): void;
   /** Sets `funnel.postsAfterJev` to what the criteria keep, so far or in the end. */
   criteriaKept(n: number): void;
+
+  /** Adds one part of a question's reading to `stats.reading`. */
+  partRead(posts: number, failed: number, findings: number): void;
 
   chargeJev(calls: number, usage: Usage): void;
   chargeChat(calls: number, usage: Usage): void;
@@ -299,6 +305,13 @@ export function openRunLedger(runId: Id): RunLedger {
     },
     criteriaKept(n) {
       stats.funnel.postsAfterJev = n;
+    },
+
+    partRead(posts, failed, findings) {
+      const reading = stats.reading!;
+      reading.postsRead += posts;
+      reading.partsFailed += failed;
+      reading.findings += findings;
     },
 
     chargeJev(calls, usage) {

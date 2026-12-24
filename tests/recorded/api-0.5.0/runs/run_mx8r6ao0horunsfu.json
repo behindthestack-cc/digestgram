@@ -1,0 +1,634 @@
+{
+  "GET /api/runs/run_mx8r6ao0horunsfu": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "run": {
+        "id": "run_mx8r6ao0horunsfu",
+        "projectId": "prj_mx5u5fk011fm9ynu",
+        "projectName": "Rock pools",
+        "status": "done",
+        "phase": "done",
+        "stats": {"funnel":{"channelsDiscovered":3,"channelsFetched":3,"channelsExpanded":1,"channelsGatedOut":2,"postsFetched":29,"postsAfterPrefilter":20,"postsAfterJev":6,"postsAfterLlm":5,"postsInDigest":5},"cost":{"jevCalls":2,"jevInputTokens":1400,"jevCostUsd":0.0004,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.001},"depthReached":1,"startedAt":"2026-12-04T09:00:00.000Z","finishedAt":"2026-12-04T09:00:17.000Z","durationMs":17000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"},
+        "error": null,
+        "digestId": "dig_mx8r6ns8dihglbc3",
+        "createdAt": "2026-12-04T09:00:00.000Z",
+        "kind": "walk",
+        "collectionId": "col_mx8r6ao0d18ejpp2",
+        "selectionId": "sel_mx8r6ao04vpxse09",
+        "analysisId": "ana_mx8r6kp4wt0npy9r",
+        "deleted": []
+      },
+      "channels": [
+        {"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464}},
+        {"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.19,"reason":"only 0 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0.22,"meanSignal":0.26666666666666666,"keptRatio":0}},
+        {"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.111,"reason":"only 1 surviving post(s), needs 2","stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":1,"meanRelevance":0.08363636363636363,"meanSignal":0.06363636363636363,"keptRatio":0.07692307692307693}}
+      ],
+      "edges": [
+        {"from":"-1008000001","to":"-1008000002"},
+        {"from":"-1008000001","to":"-1008000004"}
+      ]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/channels": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "channels": [
+        {"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464}},
+        {"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.19,"reason":"only 0 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0.22,"meanSignal":0.26666666666666666,"keptRatio":0}},
+        {"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.111,"reason":"only 1 surviving post(s), needs 2","stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":1,"meanRelevance":0.08363636363636363,"meanSignal":0.06363636363636363,"keptRatio":0.07692307692307693}}
+      ],
+      "edges": [
+        {"from":"-1008000001","to":"-1008000002"},
+        {"from":"-1008000001","to":"-1008000004"}
+      ]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/events": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": [
+      {
+        "id": 45,
+        "ts": 1796374800000,
+        "type": "phase",
+        "level": "info",
+        "message": "Resolving seed channels",
+        "data": {"phase":"resolve_seeds"}
+      },
+      {
+        "id": 46,
+        "ts": 1796374801000,
+        "type": "channel",
+        "level": "info",
+        "message": "pool watch — queued",
+        "data": {"tgId":"-1008000001","title":"pool watch","username":"pool_watch","depth":0,"status":"queued","score":null,"reason":null,"stats":{"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":411}
+      },
+      {
+        "id": 47,
+        "ts": 1796374801000,
+        "type": "phase",
+        "level": "info",
+        "message": "Walking the bubble",
+        "data": {"phase":"crawl"}
+      },
+      {
+        "id": 48,
+        "ts": 1796374801000,
+        "type": "log",
+        "level": "info",
+        "message": "Depth 0: 1 channel(s) to read."
+      },
+      {
+        "id": 49,
+        "ts": 1796374802000,
+        "type": "channel",
+        "level": "info",
+        "message": "pool watch — fetched",
+        "data": {"tgId":"-1008000001","title":"pool watch","username":"pool_watch","depth":0,"status":"fetched","score":null,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":411}
+      },
+      {
+        "id": 50,
+        "ts": 1796374802000,
+        "type": "posts",
+        "level": "info",
+        "message": "pool watch: 13 posts, 8 after prefilter",
+        "data": {"tgId":"-1008000001","title":"pool watch","fetched":13,"kept":8}
+      },
+      {
+        "id": 51,
+        "ts": 1796374802000,
+        "type": "phase",
+        "level": "info",
+        "message": "Classifying posts with Jev",
+        "data": {"phase":"jev"}
+      },
+      {
+        "id": 52,
+        "ts": 1796374804000,
+        "type": "jev",
+        "level": "info",
+        "message": "Jev batch 1/1: 8 posts classified",
+        "data": {"batch":1,"total":1,"posts":8}
+      },
+      {
+        "id": 53,
+        "ts": 1796374804000,
+        "type": "jev",
+        "level": "success",
+        "message": "Jev kept 5 of 8 posts so far, 1 without an answer",
+        "data": {"kept":5,"considered":8,"costUsd":0.0002,"withoutAnswer":1}
+      },
+      {
+        "id": 54,
+        "ts": 1796374805000,
+        "type": "channel",
+        "level": "info",
+        "message": "tide notes — queued",
+        "data": {"tgId":"-1008000002","title":"tide notes","username":"tide_notes","depth":1,"status":"queued","score":null,"reason":null,"stats":{"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":522}
+      },
+      {
+        "id": 55,
+        "ts": 1796374805000,
+        "type": "channel",
+        "level": "info",
+        "message": "quiet cove — queued",
+        "data": {"tgId":"-1008000004","title":"quiet cove","username":"quiet_cove","depth":1,"status":"queued","score":null,"reason":null,"stats":{"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":744}
+      },
+      {
+        "id": 56,
+        "ts": 1796374805000,
+        "type": "channel",
+        "level": "info",
+        "message": "pool watch — expanded",
+        "data": {"tgId":"-1008000001","title":"pool watch","username":"pool_watch","depth":0,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464},"participants":411}
+      },
+      {
+        "id": 57,
+        "ts": 1796374805000,
+        "type": "expand",
+        "level": "info",
+        "message": "pool watch → 2 new similar channel(s)",
+        "data": {"tgId":"-1008000001","title":"pool watch","added":2,"suggested":2,"score":0.728}
+      },
+      {
+        "id": 58,
+        "ts": 1796374805000,
+        "type": "phase",
+        "level": "info",
+        "message": "Walking the bubble",
+        "data": {"phase":"crawl"}
+      },
+      {
+        "id": 59,
+        "ts": 1796374805000,
+        "type": "log",
+        "level": "info",
+        "message": "Depth 1: 2 channel(s) to read."
+      },
+      {
+        "id": 60,
+        "ts": 1796374806000,
+        "type": "channel",
+        "level": "info",
+        "message": "tide notes — fetched",
+        "data": {"tgId":"-1008000002","title":"tide notes","username":"tide_notes","depth":1,"status":"fetched","score":null,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":522}
+      },
+      {
+        "id": 61,
+        "ts": 1796374806000,
+        "type": "posts",
+        "level": "info",
+        "message": "tide notes: 13 posts, 11 after prefilter",
+        "data": {"tgId":"-1008000002","title":"tide notes","fetched":13,"kept":11}
+      },
+      {
+        "id": 62,
+        "ts": 1796374807000,
+        "type": "channel",
+        "level": "info",
+        "message": "quiet cove — fetched",
+        "data": {"tgId":"-1008000004","title":"quiet cove","username":"quiet_cove","depth":1,"status":"fetched","score":null,"reason":null,"stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":744}
+      },
+      {
+        "id": 63,
+        "ts": 1796374807000,
+        "type": "posts",
+        "level": "info",
+        "message": "quiet cove: 3 posts, 1 after prefilter",
+        "data": {"tgId":"-1008000004","title":"quiet cove","fetched":3,"kept":1}
+      },
+      {
+        "id": 64,
+        "ts": 1796374807000,
+        "type": "phase",
+        "level": "info",
+        "message": "Classifying posts with Jev",
+        "data": {"phase":"jev"}
+      },
+      {
+        "id": 65,
+        "ts": 1796374811000,
+        "type": "jev",
+        "level": "warn",
+        "message": "Jev batch 1/2 failed: OpenRouter couldn’t be reached or took too long",
+        "data": {"batch":1,"total":2}
+      },
+      {
+        "id": 66,
+        "ts": 1796374811000,
+        "type": "jev",
+        "level": "info",
+        "message": "Jev batch 2/2: 4 posts classified",
+        "data": {"batch":2,"total":2,"posts":4}
+      },
+      {
+        "id": 67,
+        "ts": 1796374811000,
+        "type": "jev",
+        "level": "success",
+        "message": "Jev kept 6 of 12 posts so far, 10 without an answer",
+        "data": {"kept":6,"considered":12,"costUsd":0.0004,"withoutAnswer":10}
+      },
+      {
+        "id": 68,
+        "ts": 1796374811000,
+        "type": "channel",
+        "level": "info",
+        "message": "tide notes — gated_out",
+        "data": {"tgId":"-1008000002","title":"tide notes","username":"tide_notes","depth":1,"status":"gated_out","score":0.111,"reason":"only 1 surviving post(s), needs 2","stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":1,"meanRelevance":0.08363636363636363,"meanSignal":0.06363636363636363,"keptRatio":0.07692307692307693},"participants":522}
+      },
+      {
+        "id": 69,
+        "ts": 1796374811000,
+        "type": "channel",
+        "level": "info",
+        "message": "quiet cove — gated_out",
+        "data": {"tgId":"-1008000004","title":"quiet cove","username":"quiet_cove","depth":1,"status":"gated_out","score":0.19,"reason":"only 0 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0.22,"meanSignal":0.26666666666666666,"keptRatio":0},"participants":744}
+      },
+      {
+        "id": 70,
+        "ts": 1796374811000,
+        "type": "phase",
+        "level": "info",
+        "message": "Filtering with a language model",
+        "data": {"phase":"llm_filter"}
+      },
+      {
+        "id": 71,
+        "ts": 1796374813000,
+        "type": "llm",
+        "level": "info",
+        "message": "Filter batch 1/1: 5 kept",
+        "data": {"batch":1,"total":1,"kept":5}
+      },
+      {
+        "id": 72,
+        "ts": 1796374813000,
+        "type": "phase",
+        "level": "info",
+        "message": "Writing the digest",
+        "data": {"phase":"write"}
+      },
+      {
+        "id": 73,
+        "ts": 1796374815000,
+        "type": "llm",
+        "level": "success",
+        "message": "Digest written by invented/writer",
+        "data": {"model":"invented/writer","posts":5,"costUsd":0.0002}
+      },
+      {
+        "id": 74,
+        "ts": 1796374815000,
+        "type": "phase",
+        "level": "info",
+        "message": "Proofreading the digest",
+        "data": {"phase":"proofread"}
+      },
+      {
+        "id": 75,
+        "ts": 1796374817000,
+        "type": "llm",
+        "level": "success",
+        "message": "Digest proofread by invented/filter",
+        "data": {"model":"invented/filter","costUsd":0.0002}
+      },
+      {
+        "id": 76,
+        "ts": 1796374817000,
+        "type": "phase",
+        "level": "info",
+        "message": "Rendering the document",
+        "data": {"phase":"render"}
+      },
+      {
+        "id": 77,
+        "ts": 1796374817000,
+        "type": "cost",
+        "level": "info",
+        "message": "Total cost $0.00100",
+        "data": {"cost":{"jevCalls":2,"jevInputTokens":1400,"jevCostUsd":0.0004,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.001}}
+      },
+      {
+        "id": 78,
+        "ts": 1796374817000,
+        "type": "done",
+        "level": "success",
+        "message": "Digest ready (5 posts from 3 channels)",
+        "data": {"digestId":"dig_mx8r6ns8dihglbc3","stats":{"funnel":{"channelsDiscovered":3,"channelsFetched":3,"channelsExpanded":1,"channelsGatedOut":2,"postsFetched":29,"postsAfterPrefilter":20,"postsAfterJev":6,"postsAfterLlm":5,"postsInDigest":5},"cost":{"jevCalls":2,"jevInputTokens":1400,"jevCostUsd":0.0004,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.001},"depthReached":1,"startedAt":"2026-12-04T09:00:00.000Z","finishedAt":"2026-12-04T09:00:17.000Z","durationMs":17000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"}}
+      }
+    ]
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/events?after=62": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": [63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78]
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/events?after=78": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": []
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/events?after=-1": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/events"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/events?after=abc": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/events"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [
+        {"id":64,"channelTgId":"-1008000004","channelTitle":"quiet cove","channelUsername":"quiet_cove","msgId":500,"date":1796130000,"text":"Completely unrelated: the football results of the village league from last Saturday","views":400,"forwards":0,"isForward":false,"hasMedia":true,"links":[],"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/quiet_cove/500","prefilter":"drop","prefilterReason":"duplicate","jev":null,"llm":null},
+        {"id":38,"channelTgId":"-1008000001","channelTitle":"pool watch","channelUsername":"pool_watch","msgId":500,"date":1796130000,"text":"The lowest spring tide of the year uncovered a ledge of anemones below the harbour wall","views":400,"forwards":0,"isForward":false,"hasMedia":true,"links":[],"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/pool_watch/500","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.96,"signal":0.9666666666666667,"kind":"news","keep":true,"reason":null},"llm":{"keep":true,"gist":"Invented gist 0: the tide was low.","topic":"shore life","importance":1}},
+        {"id":51,"channelTgId":"-1008000002","channelTitle":"tide notes","channelUsername":"tide_notes","msgId":500,"date":1796130000,"text":"Our count of limpets on the north ledge is up by a third since the spring survey 📈","views":400,"forwards":0,"isForward":false,"hasMedia":true,"links":[],"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/tide_notes/500","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
+        {"id":65,"channelTgId":"-1008000004","channelTitle":"quiet cove","channelUsername":"quiet_cove","msgId":499,"date":1796126400,"text":"Сегодня мы просто гуляли по берегу и смотрели на волны, ничего особенного не заметили","views":393,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"comments":0,"reactions":[],"url":"https://t.me/quiet_cove/499","prefilter":"drop","prefilterReason":"duplicate","jev":null,"llm":null},
+        {"id":39,"channelTgId":"-1008000001","channelTitle":"pool watch","channelUsername":"pool_watch","msgId":499,"date":1796126400,"text":"امروز آب دریا به پایین‌ترین اندازه رسید و حوضچه‌های سنگی کنار موج‌شکن پر از خرچنگ بود 🦀","views":393,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"comments":0,"reactions":[],"url":"https://t.me/pool_watch/499","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.93,"signal":0.8666666666666667,"kind":"news","keep":true,"reason":null},"llm":{"keep":true,"gist":"Invented gist 2: the tide was low.","topic":"shore life","importance":3}},
+        {"id":52,"channelTgId":"-1008000002","channelTitle":"tide notes","channelUsername":"tide_notes","msgId":499,"date":1796126400,"text":"پژوهشگران می‌گویند شمار شقایق‌های دریایی در این ساحل نسبت به پارسال دو برابر شده است","views":393,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"comments":0,"reactions":[],"url":"https://t.me/tide_notes/499","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
+        {"id":40,"channelTgId":"-1008000001","channelTitle":"pool watch","channelUsername":"pool_watch","msgId":498,"date":1796122800,"text":"Во время отлива на камнях у маяка нашли колонию мидий, которой ещё весной здесь не было","views":386,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"comments":"none","reactions":[{"kind":"custom","id":"77","count":1}],"url":"https://t.me/pool_watch/498","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.9,"signal":0.7666666666666666,"kind":"news","keep":true,"reason":null},"llm":{"keep":true,"gist":"Invented gist 4: the tide was low.","topic":"shore life","importance":5}},
+        {"id":53,"channelTgId":"-1008000002","channelTitle":"tide notes","channelUsername":"tide_notes","msgId":498,"date":1796122800,"text":"Морской еж вернулся в бухту: за неделю насчитали сорок особей у старого причала","views":386,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"comments":"none","reactions":[{"kind":"custom","id":"77","count":1}],"url":"https://t.me/tide_notes/498","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
+        {"id":66,"channelTgId":"-1008000004","channelTitle":"quiet cove","channelUsername":"quiet_cove","msgId":498,"date":1796122800,"text":"صور جميلة من رحلة الأمس إلى الشاطئ مع الأصدقاء والعائلة والقهوة","views":386,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"comments":"none","reactions":[{"kind":"custom","id":"77","count":1}],"url":"https://t.me/quiet_cove/498","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.22,"signal":0.26666666666666666,"kind":"other","keep":false,"reason":"jev_off_topic"},"llm":null},
+        {"id":41,"channelTgId":"-1008000001","channelTitle":"pool watch","channelUsername":"pool_watch","msgId":497,"date":1796119200,"text":"La marea bajó más de lo habitual y aparecieron pozas llenas de anémonas y cangrejos ermitaños","views":379,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"comments":"unknown","reactions":"unknown","url":"https://t.me/pool_watch/497","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.94,"signal":0.9333333333333332,"kind":"news","keep":true,"reason":null},"llm":{"keep":true,"gist":"Invented gist 1: the tide was low.","topic":"shore life","importance":2}},
+        {"id":54,"channelTgId":"-1008000002","channelTitle":"tide notes","channelUsername":"tide_notes","msgId":497,"date":1796119200,"text":"Un informe explica por qué las lapas crecen más despacio en la zona norte del puerto","views":379,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"comments":"unknown","reactions":"unknown","url":"https://t.me/tide_notes/497","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
+        {"id":42,"channelTgId":"-1008000001","channelTitle":"pool watch","channelUsername":"pool_watch","msgId":496,"date":1796115600,"text":"سجل مقياس المد في الميناء انخفاضاً غير معتاد هذا الصباح وظهرت الصخور المغطاة بالمحار","views":372,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/pool_watch/496","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.91,"signal":0.7999999999999999,"kind":"news","keep":true,"reason":null},"llm":{"keep":false,"gist":"Invented gist 3: the tide was low.","topic":"shore life","importance":4}},
+        {"id":55,"channelTgId":"-1008000002","channelTitle":"tide notes","channelUsername":"tide_notes","msgId":496,"date":1796115600,"text":"كشف الباحثون عن نوع من قنافذ البحر لم يسجل على هذا الساحل منذ سنوات 🌊","views":372,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/tide_notes/496","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
+        {"id":43,"channelTgId":"-1008000001","channelTitle":"pool watch","channelUsername":"pool_watch","msgId":495,"date":1796112000,"text":"","views":365,"forwards":2,"isForward":false,"hasMedia":true,"links":[],"comments":0,"reactions":[],"url":"https://t.me/pool_watch/495","prefilter":"drop","prefilterReason":"no_text","jev":null,"llm":null},
+        {"id":56,"channelTgId":"-1008000002","channelTitle":"tide notes","channelUsername":"tide_notes","msgId":495,"date":1796112000,"text":"Під час відпливу біля хвилеріза з’явилися заводі з крабами та морськими анемонами","views":365,"forwards":2,"isForward":false,"hasMedia":true,"links":[],"comments":0,"reactions":[],"url":"https://t.me/tide_notes/495","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
+        {"id":44,"channelTgId":"-1008000001","channelTitle":"pool watch","channelUsername":"pool_watch","msgId":494,"date":1796108400,"text":"Morning","views":358,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"comments":"none","reactions":[{"kind":"custom","id":"77","count":1}],"url":"https://t.me/pool_watch/494","prefilter":"drop","prefilterReason":"too_short","jev":null,"llm":null},
+        {"id":57,"channelTgId":"-1008000002","channelTitle":"tide notes","channelUsername":"tide_notes","msgId":494,"date":1796108400,"text":"Gelgit sırasında dalgakıran yanındaki kayalıklarda yeni bir midye kümesi görüldü","views":358,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"comments":"none","reactions":[{"kind":"custom","id":"77","count":1}],"url":"https://t.me/tide_notes/494","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
+        {"id":45,"channelTgId":"-1008000001","channelTitle":"pool watch","channelUsername":"pool_watch","msgId":493,"date":1796104800,"text":"🌊🦀🐚","views":351,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"comments":"unknown","reactions":"unknown","url":"https://t.me/pool_watch/493","prefilter":"drop","prefilterReason":"emoji_or_punctuation_only","jev":null,"llm":null},
+        {"id":58,"channelTgId":"-1008000002","channelTitle":"tide notes","channelUsername":"tide_notes","msgId":493,"date":1796104800,"text":"The lowest spring tide of the year uncovered a ledge of anemones below the old harbour wall","views":351,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"comments":"unknown","reactions":"unknown","url":"https://t.me/tide_notes/493","prefilter":"drop","prefilterReason":"near_duplicate","jev":null,"llm":null},
+        {"id":46,"channelTgId":"-1008000001","channelTitle":"pool watch","channelUsername":"pool_watch","msgId":492,"date":1796101200,"text":"https://example.org/tides/monday","views":344,"forwards":2,"isForward":false,"hasMedia":false,"links":["https://example.org/tides/monday"],"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/pool_watch/492","prefilter":"drop","prefilterReason":"link_only","jev":null,"llm":null},
+        {"id":59,"channelTgId":"-1008000002","channelTitle":"tide notes","channelUsername":"tide_notes","msgId":492,"date":1796101200,"text":"Our count of limpets on the north ledge is up by a third since the spring survey 📈","views":344,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/tide_notes/492","prefilter":"drop","prefilterReason":"duplicate","jev":null,"llm":null},
+        {"id":47,"channelTgId":"-1008000001","channelTitle":"pool watch","channelUsername":"pool_watch","msgId":491,"date":1796097600,"text":"Giveaway! Subscribe to our channel and win a new pair of waterproof boots today","views":337,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"comments":0,"reactions":[],"url":"https://t.me/pool_watch/491","prefilter":"drop","prefilterReason":"ad_pattern","jev":null,"llm":null},
+        {"id":60,"channelTgId":"-1008000002","channelTitle":"tide notes","channelUsername":"tide_notes","msgId":491,"date":1796097600,"text":"Buy our handmade tide tables, printed on heavy paper and shipped to your door this week","views":337,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"comments":0,"reactions":[],"url":"https://t.me/tide_notes/491","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_error"},"llm":null},
+        {"id":48,"channelTgId":"-1008000001","channelTitle":"pool watch","channelUsername":"pool_watch","msgId":490,"date":1796094000,"text":"Somebody posted a very odd story about the pier that the model would rather not judge","views":330,"forwards":1,"isForward":false,"hasMedia":true,"links":[],"comments":"none","reactions":[{"kind":"custom","id":"77","count":1}],"url":"https://t.me/pool_watch/490","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_refusal"},"llm":null},
+        {"id":61,"channelTgId":"-1008000002","channelTitle":"tide notes","channelUsername":"tide_notes","msgId":490,"date":1796094000,"text":"Forwarded from a neighbour: two seals rested on the rocks next to the lifeboat slip","views":90,"forwards":1,"isForward":true,"hasMedia":true,"links":[],"comments":"none","reactions":[{"kind":"custom","id":"77","count":1}],"url":"https://t.me/tide_notes/490","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.62,"signal":0.5,"kind":"news","keep":true,"reason":null},"llm":{"keep":true,"gist":"Invented gist 5: the tide was low.","topic":"shore life","importance":1}},
+        {"id":49,"channelTgId":"-1008000001","channelTitle":"pool watch","channelUsername":"pool_watch","msgId":489,"date":1796090400,"text":"I still think rock pools are the best thing about winter walks, whatever anybody says","views":323,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"comments":"unknown","reactions":"unknown","url":"https://t.me/pool_watch/489","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.54,"signal":0.43333333333333335,"kind":"opinion","keep":false,"reason":"jev_off_topic"},"llm":null},
+        {"id":62,"channelTgId":"-1008000002","channelTitle":"tide notes","channelUsername":"tide_notes","msgId":489,"date":1796090400,"text":"Странная история о причале, о которой модель предпочитает ничего не говорить вообще","views":323,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"comments":"unknown","reactions":"unknown","url":"https://t.me/tide_notes/489","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0,"signal":0,"kind":null,"keep":false,"reason":"jev_refusal"},"llm":null},
+        {"id":50,"channelTgId":"-1008000001","channelTitle":"pool watch","channelUsername":"pool_watch","msgId":488,"date":1796086800,"text":"Completely unrelated: the football results of the village league from last Saturday","views":316,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/pool_watch/488","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.12,"signal":0.4666666666666666,"kind":"off_topic","keep":false,"reason":"jev_off_topic"},"llm":null},
+        {"id":63,"channelTgId":"-1008000002","channelTitle":"tide notes","channelUsername":"tide_notes","msgId":488,"date":1796086800,"text":"Сегодня мы просто гуляли по берегу и смотрели на волны, ничего особенного не заметили","views":316,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/tide_notes/488","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.3,"signal":0.19999999999999998,"kind":"other","keep":false,"reason":"jev_off_topic"},"llm":null}
+      ]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=1": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [64]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=28": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [64,38,51,65,39,52,40,53,66,41,54,42,55,43,56,44,57,45,58,46,59,47,60,48,61,49,62,50]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [38,51,39,52,40,53,66,41,54,42,55,56,57,60,48,61,49,62,50,63]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter&limit=1": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [38]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter&limit=19": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [38,51,39,52,40,53,66,41,54,42,55,56,57,60,48,61,49,62,50]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=jev": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [38,39,40,41,42,61]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=jev"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=llm": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [38,39,40,41,61]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=llm"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=unknown": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": []
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=1": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=-1": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=1.5": {
+    "status": 500,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "datatype mismatch"
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=abc": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=1.5"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=28": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=28"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=29": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=30": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [38,39,40,41,42,43,44,45,46,47,48,49,50]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001&stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001&stage=prefilter&limit=1000000": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [38,39,40,41,42,48,49,50]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001&stage=jev&limit=1000000": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [38,39,40,41,42]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001&stage=llm&limit=1000000": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [38,39,40,41]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [51,52,53,54,55,56,57,58,59,60,61,62,63]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002&stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002&stage=prefilter&limit=1000000": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [51,52,53,54,55,56,57,60,61,62,63]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002&stage=jev&limit=1000000": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [61]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002&stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002&stage=jev&limit=1000000"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000004": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [64,65,66]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000004&stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000004"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000004&stage=prefilter&limit=1000000": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [66]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000004&stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000004&stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=unknown": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=unknown&stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=unknown&stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=unknown&stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=unknown&stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=all&limit=1": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=all&limit=28": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=28"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=prefilter&limit=1": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=prefilter&limit=19": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter&limit=19"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=jev"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=llm"
+  },
+  "replay": {
+    "body": {
+      "input": {
+        "projectName": "Rock pools",
+        "topic": "Life in rock pools at low tide",
+        "coverage": ["Tides","Shore animals"],
+        "sections": ["What happened","Signals","Notable"],
+        "sourceNote": "Hobby observers.",
+        "language": "en",
+        "windowFrom": "2026-11-27 09:00 UTC",
+        "windowTo": "2026-12-04 09:00 UTC",
+        "channels": [{"title":"pool watch","username":"pool_watch","participants":411},{"title":"quiet cove","username":"quiet_cove","participants":744},{"title":"tide notes","username":"tide_notes","participants":522}],
+        "posts": [{"key":"-1008000001:498","channel":"pool watch","username":"pool_watch","date":1796122800,"views":386,"importance":5,"gist":"Invented gist 4: the tide was low.","text":"Во время отлива на камнях у маяка нашли колонию мидий, которой ещё весной здесь не было"},{"key":"-1008000001:499","channel":"pool watch","username":"pool_watch","date":1796126400,"views":393,"importance":3,"gist":"Invented gist 2: the tide was low.","text":"امروز آب دریا به پایین‌ترین اندازه رسید و حوضچه‌های سنگی کنار موج‌شکن پر از خرچنگ بود 🦀"},{"key":"-1008000001:497","channel":"pool watch","username":"pool_watch","date":1796119200,"views":379,"importance":2,"gist":"Invented gist 1: the tide was low.","text":"La marea bajó más de lo habitual y aparecieron pozas llenas de anémonas y cangrejos ermitaños"},{"key":"-1008000001:500","channel":"pool watch","username":"pool_watch","date":1796130000,"views":400,"importance":1,"gist":"Invented gist 0: the tide was low.","text":"The lowest spring tide of the year uncovered a ledge of anemones below the harbour wall"},{"key":"-1008000002:490","channel":"tide notes","username":"tide_notes","date":1796094000,"views":90,"importance":1,"gist":"Invented gist 5: the tide was low.","text":"Forwarded from a neighbour: two seals rested on the rocks next to the lifeboat slip"}]
+      },
+      "provenance": [
+        {"field":"filterStage","value":"always","source":"run stats"},
+        {"field":"selection settings","value":{"autoSkipFilterMaxChars":12000,"maxItemsForWriter":60,"writerMaxInputChars":60000,"writerPostChars":420},"source":"current config"},
+        {"field":"projectName","value":"Rock pools","source":"digest meta"},
+        {"field":"windowFrom","value":"2026-11-27 09:00 UTC","source":"digest meta"},
+        {"field":"windowTo","value":"2026-12-04 09:00 UTC","source":"digest meta"},
+        {"field":"topic","value":"Life in rock pools at low tide","source":"current project"},
+        {"field":"coverage","value":["Tides","Shore animals"],"source":"current project"},
+        {"field":"sections","value":["What happened","Signals","Notable"],"source":"current project"},
+        {"field":"sourceNote","value":"Hobby observers.","source":"current project"},
+        {"field":"language","value":"en","source":"current project"},
+        {"field":"reasoningEffort","value":"medium","source":"Settings override or config.yaml"}
+      ]
+    }
+  }
+}

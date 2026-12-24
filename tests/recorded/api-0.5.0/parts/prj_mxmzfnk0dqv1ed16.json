@@ -1,0 +1,36 @@
+{
+  "GET /api/projects/prj_mxmzfnk0dqv1ed16/collections": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "collections": [],
+      "digestsWithoutSelection": []
+    }
+  },
+  "GET /api/projects/prj_mxmzfnk0dqv1ed16/deletion": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "list": {
+        "kind": "project",
+        "id": "prj_mxmzfnk0dqv1ed16",
+        "name": "Never run",
+        "collections": 0,
+        "selections": [],
+        "digests": [],
+        "otherSelections": 0,
+        "posts": 0,
+        "runs": []
+      },
+      "token": "2feac3093bfb3900195df796c81615761f136c24114887385006fdefaa30eb0d",
+      "inUse": null
+    }
+  },
+  "GET /api/projects/prj_mxmzfnk0dqv1ed16/walk-topic-cost": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "cost": null
+    }
+  }
+}

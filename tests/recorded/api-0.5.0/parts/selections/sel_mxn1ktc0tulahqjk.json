@@ -1,0 +1,81 @@
+{
+  "GET /api/selections/sel_mxn1ktc0tulahqjk": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "selection": {
+        "id": "sel_mxn1ktc0tulahqjk",
+        "name": null,
+        "status": "being_made",
+        "brokeOff": false,
+        "createdAt": "2026-12-14T09:00:00.000Z",
+        "runId": "run_mxn1ktc0u7yu8twz",
+        "stages": {"read":13,"droppedByPrefilter":5,"withoutAnswer":1,"droppedByJev":2,"kept":5},
+        "costUsd": 0.0002,
+        "digests": [],
+        "projectId": "prj_mxmzfnk0pgse2clj",
+        "projectName": "Harbour lights",
+        "collection": {"id":"col_mxn1ktc0lorvg62v","name":null,"status":"being_made","createdAt":"2026-12-14T09:00:00.000Z","window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1796634000}}},
+        "snapshot": {"version":2,"criteria":{"topicStatement":{"origin":"recorded","recorded":"Life under the lamps"},"coverage":{"origin":"recorded","recorded":["Tides","Shore animals"]},"filterRules":{"origin":"recorded","recorded":["Drop posts that sell something"]}},"thresholds":{"relevanceThreshold":{"origin":"recorded","recorded":0.55},"minSignal":{"origin":"recorded","recorded":0.35}},"prefilter":{"minTextLength":{"origin":"recorded","recorded":40},"minViews":{"origin":"recorded","recorded":0},"dropForwards":{"origin":"recorded","recorded":false},"dropLinkOnly":{"origin":"recorded","recorded":true},"dropAdPatterns":{"origin":"recorded","recorded":true},"adPatterns":{"origin":"recorded","recorded":["(?i)\\b(розыгрыш|giveaway|конкурс|разыгрываем)\\b","(?i)\\b(скидка|промокод|promo ?code)\\b","(?i)\\b(подпишись|подпишитесь|subscribe)\\b.{0,40}\\b(канал|channel)\\b","(?i)\\b(реклама|advert|спонсор|sponsored)\\b","(?i)\\b(заработок|инвестиц|крипт|airdrop)\\b.{0,30}\\b(доход|прибыль|profit)\\b"]},"nearDuplicateThreshold":{"origin":"recorded","recorded":0.78},"languages":{"origin":"recorded","recorded":[]},"linkOnlyMinLetters":{"origin":"recorded","recorded":12},"scriptMinLetters":{"origin":"recorded","recorded":8},"scriptMinShare":{"origin":"recorded","recorded":0.6},"simhashBits":{"origin":"recorded","recorded":64},"shingles":{"origin":"recorded","recorded":[{"minWords":6,"size":3},{"minWords":3,"size":2}]},"languageScripts":{"origin":"recorded","recorded":{"ru":"cyrillic","uk":"cyrillic","be":"cyrillic","bg":"cyrillic","sr":"cyrillic","en":"latin","de":"latin","fr":"latin","es":"latin","it":"latin","pt":"latin","pl":"latin","nl":"latin","tr":"latin"}}},"jev":{"enabled":{"origin":"recorded","recorded":true},"model":{"origin":"recorded","recorded":"invented/jev"},"maxCharsPerPost":{"origin":"recorded","recorded":900},"maxPostsPerRequest":{"origin":"recorded","recorded":8},"maxCharsPerRequest":{"origin":"recorded","recorded":18000},"askKind":{"origin":"recorded","recorded":true}},"wording":{"origin":"recorded","recorded":1},"dropKinds":{"origin":"recorded","recorded":["promotion","off_topic"]},"startedFrom":{"origin":"recorded","recorded":null}},
+        "madeFromDeleted": false,
+        "changed": []
+      }
+    }
+  },
+  "GET /api/selections/sel_mxn1ktc0tulahqjk/posts?stage=all&limit=1000000": {
+    "status": 400,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "Unknown stage. Use one of: dropped_prefilter, no_answer, dropped_jev, kept."
+    }
+  },
+  "GET /api/selections/sel_mxn1ktc0tulahqjk/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/selections/sel_mxn1ktc0tulahqjk/posts?stage=all&limit=1000000"
+  },
+  "GET /api/selections/sel_mxn1ktc0tulahqjk/posts?stage=jev&limit=1000000": {
+    "sameAs": "GET /api/selections/sel_mxn1ktc0tulahqjk/posts?stage=all&limit=1000000"
+  },
+  "GET /api/selections/sel_mxn1ktc0tulahqjk/posts?stage=llm&limit=1000000": {
+    "sameAs": "GET /api/selections/sel_mxn1ktc0tulahqjk/posts?stage=all&limit=1000000"
+  },
+  "GET /api/selections/sel_mxn1ktc0tulahqjk/posts?limit=3": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [
+        {"channelTgId":"-1008000001","channelTitle":"pool watch","msgId":500,"date":1796994000,"text":"The lowest spring tide of the year uncovered a ledge of anemones below the harbour wall","views":400,"forwards":0,"isForward":false,"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/pool_watch/500","verdict":{"stage":"kept","reason":null,"jev":{"relevance":0.96,"signal":0.9666666666666667,"kind":"news","keep":true,"reason":null}}},
+        {"channelTgId":"-1008000001","channelTitle":"pool watch","msgId":499,"date":1796990400,"text":"امروز آب دریا به پایین‌ترین اندازه رسید و حوضچه‌های سنگی کنار موج‌شکن پر از خرچنگ بود 🦀","views":393,"forwards":1,"isForward":false,"comments":0,"reactions":[],"url":"https://t.me/pool_watch/499","verdict":{"stage":"kept","reason":null,"jev":{"relevance":0.93,"signal":0.8666666666666667,"kind":"news","keep":true,"reason":null}}},
+        {"channelTgId":"-1008000001","channelTitle":"pool watch","msgId":498,"date":1796986800,"text":"Во время отлива на камнях у маяка нашли колонию мидий, которой ещё весной здесь не было","views":386,"forwards":2,"isForward":false,"comments":"none","reactions":[{"kind":"custom","id":"77","count":1}],"url":"https://t.me/pool_watch/498","verdict":{"stage":"kept","reason":null,"jev":{"relevance":0.9,"signal":0.7666666666666666,"kind":"news","keep":true,"reason":null}}}
+      ],
+      "next": "1796986800_156",
+      "total": 13,
+      "counts": {
+        "stages": {"read":13,"droppedByPrefilter":5,"withoutAnswer":1,"droppedByJev":2,"kept":5},
+        "reasons": [{"reason":"jev_off_topic","count":2},{"reason":"ad_pattern","count":1},{"reason":"emoji_or_punctuation_only","count":1},{"reason":"jev_refusal","count":1},{"reason":"link_only","count":1},{"reason":"no_text","count":1},{"reason":"too_short","count":1}],
+        "channels": [{"tgId":"-1008000001","title":"pool watch","count":13}],
+        "matching": null
+      }
+    }
+  },
+  "GET /api/selections/sel_mxn1ktc0tulahqjk/deletion": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "list": {
+        "kind": "selection",
+        "id": "sel_mxn1ktc0tulahqjk",
+        "name": null,
+        "selections": [{"id":"sel_mxn1ktc0tulahqjk","name":null,"runId":"run_mxn1ktc0u7yu8twz","createdAt":"2026-12-14T09:00:00.000Z"}],
+        "digests": [],
+        "otherSelections": 0,
+        "posts": 0,
+        "runs": [{"id":"run_mxn1ktc0u7yu8twz","kind":"walk","createdAt":"2026-12-14T09:00:00.000Z"}]
+      },
+      "token": "903b7b3e4f75051d14567a4b83dd6aba61112e6c0efbe42a458ad27b5cfa83fe",
+      "inUse": {
+        "runId": "run_mxn1ktc0u7yu8twz",
+        "kind": "walk"
+      }
+    }
+  }
+}

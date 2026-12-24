@@ -1,0 +1,83 @@
+// The page of a question asked of a selection, at #/analysis/<id>.
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { api, loadFailure } from '../api';
+import { Callout, Spinner } from '../ui';
+import { AnalysisBody } from '../questions/AnalysisBody';
+import { withEvent } from '../runs/runEvents';
+import type { AnalysisView, FindingView } from '../../shared/questions';
+import type { RunEvent, RunSummary } from '../../shared/types';
+
+export function AnalysisPage({ id }: { id: string }) {
+  const [shown, setShown] = useState<{ analysis: AnalysisView; findings: FindingView[]; run: RunSummary | null } | null>(null);
+  const [events, setEvents] = useState<RunEvent[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+
+  // A finding never changes, so they are fetched again only when there are more: there can be thousands.
+  const known = useRef<FindingView[]>([]);
+
+  const load = useCallback(async () => {
+    try {
+      const { analysis } = await api.analysis(id);
+      const [findings, run] = await Promise.all([
+        analysis.findings === known.current.length ? known.current : api.findings(id).then((r) => r.findings),
+        analysis.runId ? api.run(analysis.runId).then((r) => r.run) : null,
+      ]);
+      known.current = findings;
+      setShown({ analysis, findings, run });
+      setError(null);
+    } catch (err) {
+      setError(loadFailure(err));
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const running = shown?.analysis.status === 'running';
+  const runId = shown?.analysis.runId;
+
+  // Asked again while it runs, so that findings come in.
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => void load(), 2000);
+    return () => clearInterval(timer);
+  }, [running, shown, load]);
+
+  useEffect(() => {
+    if (!running || !runId) return;
+    const source = new EventSource(`/api/runs/${runId}/events`);
+    source.onmessage = (e) => {
+      try {
+        const ev = JSON.parse(e.data) as RunEvent;
+        setEvents((prev) => withEvent(prev, ev));
+        if (ev.type === 'done' || ev.type === 'error') void load();
+      } catch {
+        /* ignore malformed frame */
+      }
+    };
+    return () => source.close();
+  }, [running, runId, load]);
+
+  if (!shown) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
+
+  const cancel = async () => {
+    if (!runId) return;
+    setCancelling(true);
+    try {
+      await api.cancelRun(runId);
+    } catch (err) {
+      setError((err as Error).message);
+      setCancelling(false);
+    }
+  };
+
+  return (
+    <>
+      {error ? <Callout tone="bad">{error}</Callout> : null}
+      <AnalysisBody {...shown} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
+    </>
+  );
+}
