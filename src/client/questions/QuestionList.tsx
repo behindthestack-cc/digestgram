@@ -60,9 +60,13 @@ export function QuestionRows({ questions, pick = false }: { questions: QuestionS
               </span>
             </a>
           </div>
+          {q.onlyCommented !== undefined && !q.only ? (
+            <p className="px-5 pb-3 text-[12.5px] text-muted">Only posts with fetched comments, of {formatNumber(q.onlyCommented)}</p>
+          ) : null}
           {q.only ? (
             <p className="px-5 pb-3 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
-              Only posts <CitedBy only={q.only} />
+              Only posts {q.onlyCommented === undefined ? '' : 'with fetched comments among those '}
+              <CitedBy only={q.only} />
             </p>
           ) : null}
           <MadeFromItList items={q.madeFromIt} className="px-5 pb-3" />

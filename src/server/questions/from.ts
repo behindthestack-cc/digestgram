@@ -13,11 +13,15 @@ import { defaultReader, defaultReconciler, POSTS_OWN, QUESTIONS_OWN } from './sn
 
 /** Null when the analysis doesn't exist. */
 export function fromAnalysis(id: Id): QuestionFrom | null {
-  if (!analysisView(id)) return null;
+  const view = analysisView(id);
+  if (!view) return null;
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(id));
   const languageName = valueOf(snapshot.language) ?? '';
   const code =
     languageName === QUESTIONS_OWN || languageName.endsWith(POSTS_OWN) ? 'auto' : LANGUAGE_CODES.find((c) => LANGUAGES[c].label === languageName);
+  const { comments } = snapshot;
+  // Where every post had some of the comments, there was nothing to choose.
+  const chosen = comments && (comments.only || comments.postsWithComments < view.posts) ? { onlyCommented: Boolean(comments.only) } : {};
   const prompt = snapshot.prompt ? valueOf(snapshot.prompt) : undefined;
   return {
     question: valueOf(snapshot.question) ?? '',
@@ -34,6 +38,6 @@ export function fromAnalysis(id: Id): QuestionFrom | null {
     },
     partChars: valueOf(snapshot.limits.partChars) ?? getConfig().analysis.partChars,
     ...(prompt ? { prompt } : {}),
-    ...(snapshot.comments ? { commentSet: snapshot.comments.setId } : {}),
+    ...(comments ? { commentSet: comments.setId, ...chosen } : {}),
   };
 }

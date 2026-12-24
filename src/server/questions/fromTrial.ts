@@ -17,7 +17,7 @@ const LEAST_POSTS = 5;
 const askedOf = (s: QuestionSnapshot): string =>
   JSON.stringify(
     [s.question, s.columns, s.language, s.instructions, s.models.reader, s.reasoningEffort, s.limits.partChars],
-  ) + JSON.stringify(s.only ?? null) + (s.comments ? s.comments.setId : '');
+  ) + JSON.stringify(s.only ?? null) + (s.comments ? s.comments.setId + (s.comments.only ? JSON.stringify(s.comments.only.posts) : '') : '');
 
 export function measuredByTrial(selectionId: Id, snapshot: QuestionSnapshot): Measured | null {
   const asked = askedOf(snapshot);

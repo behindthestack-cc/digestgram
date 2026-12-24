@@ -127,7 +127,7 @@ export function AnalysisBody({
         </h1>
         {a.only ? (
           <p className="mt-1 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
-            {onlyPostsWords(a.only.posts)}<CitedBy only={a.only} />.
+            {onlyPostsWords(a.only.posts, a.comments?.onlyOf)}<CitedBy only={a.only} />.
           </p>
         ) : null}
         <MadeFromItList items={a.madeFromIt} className="mt-1" />

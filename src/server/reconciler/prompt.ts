@@ -132,6 +132,8 @@ export const shortEntry = (f: SentFinding) => ({
 export interface Posts {
   read: number;
   withFindings: number;
+  /** Where only the posts with comments were read (#125): of how many. */
+  of?: number;
 }
 
 /** The counts as they are sent: per channel by its title. */

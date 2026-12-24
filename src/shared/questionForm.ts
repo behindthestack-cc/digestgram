@@ -34,7 +34,7 @@ export interface QuestionBody {
   /** Read only the posts a result cites (#113). */
   only?: OnlyRequest;
   /** Read the comments of this set of the selection too (#125). */
-  comments?: { set: string };
+  comments?: { set: string; onlyPosts?: boolean };
   /** The prompt the form was filled from, or the earlier analysis whose prompt it keeps. */
   basedOn?: BasedOn;
 }
@@ -94,8 +94,9 @@ export interface QuestionFrom {
   partChars: number;
   /** The prompt that analysis was asked from. */
   prompt?: PromptRef;
-  /** The comment set it read (#125). */
+  /** The comment set it read (#125), and whether only the posts with these comments; absent where every post had some. */
   commentSet?: string;
+  onlyCommented?: boolean;
 }
 
 /** The low and the high end of an expected cost; null when a price isn't known. */
@@ -125,6 +126,8 @@ export interface QuestionEstimate {
   seconds: number;
   /** Where comments are read too (#125): how many, under how many posts, and the cost without them. */
   comments?: { read: number; posts: number };
+  /** With a chosen set: of the posts that would be read, those with comments of it, which the form can read alone. */
+  commented?: { posts: number; of: number };
   without?: { costUsd: number | null; costHighUsd: number | null };
   /** A trial of the drawn posts: the readers alone, without a written answer (#110). */
   trial?: { posts: number; costUsd: number | null; costHighUsd: number | null };

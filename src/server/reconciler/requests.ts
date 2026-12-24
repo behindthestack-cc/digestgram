@@ -22,7 +22,7 @@ import {
   type CommentWriteEntry,
   type WriteEntry,
 } from './prompt.js';
-import { COMMENT_STAGES, IN_WORDS } from './commentPrompt.js';
+import { COMMENT_STAGES, IN_WORDS, ONLY_WITH_COMMENTS } from './commentPrompt.js';
 import { beforeLastLine } from '../readers/beforeLastLine.js';
 import { commentFindings, countCommentColumns, countCommentDays, countCommentNames, postFindings } from '../../shared/commentFindingCounts.js';
 import { sourcesOf, type Sourced } from './sources.js';
@@ -39,7 +39,7 @@ export interface Material {
   /** How many posts were read. */
   read: number;
   /** Where comments were read too (#125): how many of how many. */
-  comments?: { read: number; exist: number; existOpen: boolean };
+  comments?: { read: number; exist: number; existOpen: boolean; onlyOf?: number };
   settings: {
     instructions: string;
     /** The most characters of a request whose answer grows with it. */
@@ -81,7 +81,8 @@ const VALUES_PER_GROUP = 5;
 
 function request({ settings, comments }: Material, stage: Stage, user: string): Request {
   const system = systemPrompt(stage, settings.instructions);
-  return { stage, system: comments ? beforeLastLine(system, COMMENT_STAGES[stage]) : system, user };
+  const told = comments && (stage === 'write' && comments.onlyOf !== undefined ? `${COMMENT_STAGES[stage]}\n${ONLY_WITH_COMMENTS}` : COMMENT_STAGES[stage]);
+  return { stage, system: told ? beforeLastLine(system, told) : system, user };
 }
 
 const charsOf = ({ system, user }: Request): number => system.length + user.length;
@@ -181,7 +182,11 @@ const spellingsOf = ({ asking, findings }: Material): Spelling[][] =>
     return [byShared(values).map((value) => ({ column: name, value }))];
   });
 
-const postsOf = ({ findings, read }: Material) => ({ read, withFindings: new Set(postFindings(findings).map((f) => f.postId)).size });
+const postsOf = ({ findings, read, comments }: Material) => ({
+  read,
+  withFindings: new Set(postFindings(findings).map((f) => f.postId)).size,
+  ...(comments?.onlyOf === undefined ? {} : { of: comments.onlyOf }),
+});
 
 export interface FirstRuns {
   groups: Run<Evidence>[];

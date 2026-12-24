@@ -50,8 +50,8 @@ const request = z.strictObject({
   language: z
     .enum(['auto', ...(Object.keys(LANGUAGES) as LanguageCode[])], { error: 'Choose a language of the list.' })
     .optional(),
-  /** Read the comments of this set too (#125). */
-  comments: z.strictObject({ set: z.string().max(100) }).optional(),
+  /** Read the comments of this set too (#125); with `onlyPosts`, only the posts that have some of them. */
+  comments: z.strictObject({ set: z.string().max(100), onlyPosts: z.boolean().optional() }).optional(),
   /** Read only the posts a result cites (#113). */
   only: z.strictObject({ kind: z.enum(['analysis', 'digest', 'repeat']), id: z.string().max(100) }).optional(),
   /** The editable part of the instructions; the fixed part is added by the code. */
