@@ -4,13 +4,14 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { Callout } from '../ui';
-import type { Warning, WarningStep } from '../../shared/warnings';
+import type { Advice, Warning, WarningStep } from '../../shared/warnings';
 
 const LINK = 'inline-flex rounded-md border border-rule bg-card px-2.5 py-1.5 text-[13px] font-medium text-ink hover:bg-[#f3f0e9]';
 
 function hrefOf(step: WarningStep, selectionId?: string, projectId?: string): string | null {
   if (step === 'walk_again') return projectId ? `#/project/${projectId}` : null;
   if (!selectionId) return null;
+  if (step === 'open_selection') return `#/selection/${selectionId}`;
   const sub = { ask_again: '/ask-again', looser: '/looser', stricter: '/stricter', new_selection: '' }[step];
   return `#/selection/${selectionId}/new${sub}`;
 }
@@ -40,7 +41,7 @@ export function Warnings({
   projectId,
   onStep,
 }: {
-  warnings: Warning[];
+  warnings: (Warning | Advice)[];
   selectionId?: string;
   projectId?: string;
   /** The steps that the page can take itself; null for those it can't. */
@@ -57,22 +58,24 @@ export function Warnings({
       {warnings
         .filter((w) => !closed.includes(w.kind))
         .map((w) => {
-          const here = onStep?.(w.step) ?? null;
-          const href = hrefOf(w.step, selectionId, projectId);
+          const action = 'step' in w ? w : null;
+          const here = action ? onStep?.(action.step) ?? null : null;
+          const href = action ? hrefOf(action.step, selectionId, projectId) : null;
           return (
             <div key={w.kind} className="relative">
               <Callout tone="warn" title={<span className="block pr-7">{w.title}</span>}>
                 <p>
-                  {w.unusual} {w.meaning}
+                  {w.unusual}
+                  {action ? ` ${action.meaning}` : ''}
                 </p>
                 <p className="mt-1">{w.tryThis}</p>
                 {here ? (
                   <button type="button" onClick={here} className={`mt-2 cursor-pointer ${LINK}`}>
-                    {w.button}
+                    {action!.button}
                   </button>
                 ) : href ? (
                   <a href={href} className={`mt-2 ${LINK}`}>
-                    {w.button}
+                    {action!.button}
                   </a>
                 ) : null}
               </Callout>

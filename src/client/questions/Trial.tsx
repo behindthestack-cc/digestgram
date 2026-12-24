@@ -6,6 +6,8 @@ import { Ban, FlaskConical } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { Button, Callout, formatDay, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
+import { trialWarning, unverifiedWarning } from '../../shared/warnings';
+import { Warnings } from '../warnings/Warnings';
 import { TRIAL_POSTS, type TrialPost, type TrialView } from '../../shared/trials';
 import { Findings } from './Findings';
 
@@ -141,7 +143,11 @@ function countSentence({ posts, postsRead, postsWithFindings }: TrialView): stri
 export function TrialResult({ trial: t, stale, cancelling, onCancel }: { trial: TrialView; stale: boolean; cancelling: boolean; onCancel: () => void }) {
   const running = t.status === 'running';
   const missing = t.unread.reduce((n, u) => n + u.posts, 0);
-  const sentence = countSentence(t);
+  const share = trialWarning({ postsRead: t.postsRead, postsWithFindings: t.postsWithFindings, running });
+  const unverified = running ? null : unverifiedWarning({ findings: t.findings.length, unverified: t.findings.filter((f) => !f.verified).length });
+  const warnings = [share, unverified].filter((w) => w !== null);
+  // What the warning about the posts says, the sentence would say again.
+  const sentence = share ? null : countSentence(t);
   return (
     <div className="space-y-3 border-t border-rule pt-4">
       <h2 className="text-[14px] font-semibold text-ink">Trial</h2>
@@ -172,6 +178,7 @@ export function TrialResult({ trial: t, stale, cancelling, onCancel }: { trial: 
       ) : sentence ? (
         <p className="text-[13.5px] text-ink">{sentence}</p>
       ) : null}
+      <Warnings key={t.id} warnings={warnings} />
       {t.findings.length > 0 ? <Findings columns={t.columns} findings={t.findings} /> : null}
       {t.silent.length > 0 ? (
         <div className="space-y-2">

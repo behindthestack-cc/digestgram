@@ -286,6 +286,26 @@ describe('the export of an analysis', () => {
     expect(selection).not.toMatch(/Jev|threshold|Coverage|Filter rules|Dropped by|prefilter/i);
   });
 
+  it('says in the note that the collection behind the selection is incomplete, also of one chosen from findings', async () => {
+    const source = await ask();
+    const { selectionId: from } = (await post(`/api/analyses/${source.analysisId}/selection`, { filter: '' })).json() as { selectionId: string };
+    const { analysisId, runId } = (await post(`/api/selections/${from}/analyses`, { question: 'Deeper?', columns: COLUMNS })).json() as { runId: string; analysisId: string };
+    await waitForRun(db, runId);
+    // No function changes a finished collection, so the test writes the state that a cancelled walk leaves.
+    const { getDb } = await import('../src/server/sqlite.js');
+    const collectionId = (await viewOf(analysisId)).collectionId;
+    const state = (status: string) => getDb().prepare('UPDATE collections SET status = ? WHERE id = ?').run(status, collectionId);
+    state('incomplete');
+    try {
+      for (const id of [source.analysisId, analysisId]) {
+        const note = (await exportOf(`/api/analyses/${id}/export`)).files['method.md']!.replaceAll('\\', '');
+        expect(note.split('The collection is incomplete').length - 1).toBe(1);
+      }
+    } finally {
+      state('finished');
+    }
+  });
+
   it('says that the findings were taken over where the answer was written again', async () => {
     const source = await ask();
     await post(`/api/analyses/${source.analysisId}/findings/exclude`, { numbers: [1] });

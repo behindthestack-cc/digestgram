@@ -73,7 +73,7 @@ describe('the result of a trial', () => {
       expect(i, text).toBeGreaterThan(-1);
       return i;
     };
-    const places = ['19 of the 20 posts gave findings', 'دیوار بندر', 'Posts that gave no finding', 'Ничего про стену'].map(at);
+    const places = ['19 of the 20 posts read gave a finding', 'دیوار بندر', 'Posts that gave no finding', 'Ничего про стену'].map(at);
     expect(places).toEqual([...places].sort((a, b) => a - b));
     expect(page).toContain('<details');
     expect(page).toContain('Гавань');
@@ -171,5 +171,25 @@ describe('the number of the draw and the draft', () => {
     expect(at('Language of the answer')).toBeLessThan(at('Try it on'));
     expect(at('Try it on')).toBeLessThan(at('Ask · '));
     expect(at('Number of the draw')).toBeGreaterThan(at('More:'));
+  });
+});
+
+describe('the warnings of a trial', () => {
+  it('says that nothing was found, and what to try, without saying it twice', () => {
+    const page = result(trial({ postsWithFindings: 0, findings: [] }));
+    expect(page).toContain('The trial found nothing');
+    expect(page.split('gave a finding').length - 1).toBe(1);
+  });
+
+  it('says that almost every post gave a finding', () => {
+    const page = result(trial());
+    expect(page).toContain('Almost every post gives a finding');
+    expect(page).not.toContain('19 of the 20 posts gave findings');
+  });
+
+  it('says that many findings are unverified', () => {
+    const one = trial().findings[0]!;
+    const page = result(trial({ postsWithFindings: 5, findings: Array.from({ length: 10 }, (_, i) => ({ ...one, id: i + 1, number: i + 1, verified: i >= 6, reason: i < 6 ? ('not_in_post' as const) : null })) }));
+    expect(page).toContain('Many findings are unverified');
   });
 });

@@ -5,6 +5,7 @@ import { api, loadFailure } from '../api';
 import { Callout, Spinner } from '../ui';
 import { AnalysisBody } from '../questions/AnalysisBody';
 import { useFindingView } from '../questions/useFindingView';
+import { useIncompleteInput } from '../warnings/useIncompleteInput';
 import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { CostRange } from '../../shared/questionForm';
 import { navigate } from '../App';
@@ -107,6 +108,9 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
     };
   }, [id, since, excluded]);
 
+  // Two analyses side by side are of one selection: it is said over the first of them only.
+  const gap = useIncompleteInput(!stacked || prefix === 'a.' ? shown?.analysis.selectionId : null);
+
   if (!shown) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
 
   const cancel = async () => {
@@ -189,6 +193,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
     <>
       {error ? <Callout tone="bad">{error}</Callout> : null}
       <AnalysisBody
+        gap={gap}
         {...shown}
         events={events}
         cancelling={cancelling}

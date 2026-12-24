@@ -14,6 +14,20 @@ export const LIMITS = {
    * are about; above it, whole stretches of a channel or a topic can be missing.
    */
   noAnswerShare: 0.05,
+  /**
+   * Over this share of an analysis's findings, and from `unverifiedFew` of them, many are
+   * unverified. In the real runs 0 to 8 % were, so one in five is far from usual.
+   */
+  unverifiedShare: 0.2,
+  unverifiedFew: 5,
+  /** A trial is judged from this many posts read on: under it, chance explains any share. */
+  trialPosts: 10,
+  /**
+   * From this share of the read posts that gave a finding, almost every post did. Good questions on
+   * a selection made for the same topic reached 91 to 97 % in the real runs, so it is high, and the
+   * words say that it can be right.
+   */
+  trialAllShare: 0.95,
 } as const;
 
 export interface AnswerCounts {
@@ -33,16 +47,29 @@ export interface WarningInput extends AnswerCounts {
   relevanceThreshold?: number;
 }
 
-export type WarningKind = 'broke_off' | 'no_answer' | 'keeps_few' | 'keeps_many' | 'incomplete_collection';
+export type WarningKind =
+  | 'broke_off'
+  | 'no_answer'
+  | 'keeps_few'
+  | 'keeps_many'
+  | 'incomplete_collection'
+  | 'incomplete_input'
+  | 'many_unverified'
+  | 'trial_nothing'
+  | 'trial_all';
 /** What the warning's button does. */
-export type WarningStep = 'ask_again' | 'looser' | 'stricter' | 'new_selection' | 'walk_again';
+export type WarningStep = 'ask_again' | 'looser' | 'stricter' | 'new_selection' | 'walk_again' | 'open_selection';
 
-export interface Warning {
+/** What is unusual and what to try; a warning about a result has no button of its own. */
+export interface Advice {
   kind: WarningKind;
   title: string;
   unusual: string;
-  meaning: string;
   tryThis: string;
+}
+
+export interface Warning extends Advice {
+  meaning: string;
   button: string;
   step: WarningStep;
 }
@@ -136,6 +163,36 @@ export function warningsFor(s: WarningInput): Warning[] {
     });
   }
   return warnings;
+}
+
+export function unverifiedWarning({ findings, unverified }: { findings: number; unverified: number }): Advice | null {
+  if (unverified < LIMITS.unverifiedFew || unverified / findings <= LIMITS.unverifiedShare) return null;
+  return {
+    kind: 'many_unverified',
+    title: 'Many findings are unverified',
+    unusual: `${unverified.toLocaleString('en-US')} of ${countWords(findings, 'finding')} are marked “unverified”: the reader didn’t quote the post’s words, or named a post it wasn’t given.`,
+    tryThis: 'Don’t rely on a marked finding, and ask again with another reader model (“Ask again with changes”, under “More”).',
+  };
+}
+
+export function trialWarning({ postsRead, postsWithFindings, running }: { postsRead: number; postsWithFindings: number; running: boolean }): Advice | null {
+  if (running || postsRead < LIMITS.trialPosts) return null;
+  const read = `the ${countWords(postsRead, 'post')} read`;
+  if (postsWithFindings === 0) {
+    return {
+      kind: 'trial_nothing',
+      title: 'The trial found nothing',
+      unusual: `None of ${read} gave a finding.`,
+      tryThis: 'Widen the question or its columns, or try 20 other posts; if the posts are about something else, make a selection for this topic.',
+    };
+  }
+  if (postsWithFindings / postsRead < LIMITS.trialAllShare) return null;
+  return {
+    kind: 'trial_all',
+    title: 'Almost every post gives a finding',
+    unusual: `${postsWithFindings.toLocaleString('en-US')} of ${read} gave a finding.`,
+    tryThis: 'That is right where every post is about the question; if you meant to pick out only some, make the question or its columns narrower.',
+  };
 }
 
 /** How far the button of a warning about how much is kept moves the relevance threshold. */

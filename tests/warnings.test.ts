@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isQuiet, shifted, warningsFor, type WarningInput } from '../src/shared/warnings.js';
+import { isQuiet, shifted, trialWarning, unverifiedWarning, warningsFor, type WarningInput } from '../src/shared/warnings.js';
+import { incompleteWarning } from '../src/shared/selectionWarnings.js';
 
 /** Which warnings hold for a selection, and at which limits (#93). */
 
@@ -114,5 +115,72 @@ describe('the button of a warning about how much is kept', () => {
     expect(shifted(settings, 'stricter')).toEqual({ relevanceThreshold: 0.7, minSignal: 0.35 });
     expect(shifted({ ...settings, relevanceThreshold: 0.1 }, 'looser').relevanceThreshold).toBe(0);
     expect(shifted({ ...settings, relevanceThreshold: 0.95 }, 'stricter').relevanceThreshold).toBe(1);
+  });
+});
+
+describe('many unverified findings', () => {
+  it('is warned about over one in five, and never under five of them', () => {
+    expect(unverifiedWarning({ findings: 100, unverified: 20 })).toBeNull();
+    expect(unverifiedWarning({ findings: 100, unverified: 21 })?.kind).toBe('many_unverified');
+    expect(unverifiedWarning({ findings: 8, unverified: 4 })).toBeNull();
+    expect(unverifiedWarning({ findings: 20, unverified: 5 })?.kind).toBe('many_unverified');
+    expect(unverifiedWarning({ findings: 0, unverified: 0 })).toBeNull();
+  });
+
+  it('says how many and what to try', () => {
+    const w = unverifiedWarning({ findings: 40, unverified: 12 })!;
+    expect(w.unusual).toContain('12 of 40');
+    expect(w.tryThis).toContain('reader model');
+  });
+});
+
+describe('a trial', () => {
+  const trial = (postsRead: number, postsWithFindings: number, running = false) => trialWarning({ postsRead, postsWithFindings, running })?.kind ?? null;
+
+  it('that finds nothing is warned about from 10 posts read on', () => {
+    expect(trial(9, 0)).toBeNull();
+    expect(trial(10, 0)).toBe('trial_nothing');
+    expect(trial(20, 1)).toBeNull();
+  });
+
+  it('where 95 of 100 posts give a finding is warned about, from 10 posts read on', () => {
+    expect(trial(20, 18)).toBeNull();
+    expect(trial(20, 19)).toBe('trial_all');
+    expect(trial(10, 10)).toBe('trial_all');
+    expect(trial(9, 9)).toBeNull();
+  });
+
+  it('is not judged while it is still reading', () => {
+    expect(trial(20, 20, true)).toBeNull();
+  });
+});
+
+describe('a result made from an incomplete selection or collection', () => {
+  const stages = { read: 1_000, droppedByPrefilter: 100, withoutAnswer: 0, kept: 100, droppedByJev: 800 };
+  const gap = (status: 'finished' | 'incomplete', more: Partial<typeof stages> = {}, collection: 'finished' | 'incomplete' = 'finished', brokeOff?: boolean) =>
+    incompleteWarning({ status, brokeOff, stages: { ...stages, ...more } }, collection);
+
+  it('says nothing where both are complete, or only a few posts got no answer', () => {
+    expect(gap('finished')).toBeNull();
+    expect(gap('incomplete', { withoutAnswer: 45 }, 'finished', false)).toBeNull();
+  });
+
+  it('says once what is missing, whatever is incomplete', () => {
+    for (const w of [
+      gap('finished', {}, 'incomplete'),
+      gap('incomplete', {}, 'finished', true),
+      gap('incomplete', { withoutAnswer: 46 }, 'finished', false),
+      gap('incomplete', {}, 'incomplete', true),
+    ]) {
+      expect(w?.kind).toBe('incomplete_input');
+      expect(w?.step).toBe('open_selection');
+    }
+    expect(gap('finished', {}, 'incomplete')!.unusual).toContain('walk');
+    expect(gap('incomplete', {}, 'finished', true)!.unusual).toContain('filtering');
+    expect(gap('incomplete', { withoutAnswer: 46 }, 'finished', false)!.unusual).toContain('no answer');
+  });
+
+  it('says nothing while the selection is being made', () => {
+    expect(incompleteWarning({ status: 'being_made', stages }, 'incomplete')).toBeNull();
   });
 });

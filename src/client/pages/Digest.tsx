@@ -13,6 +13,8 @@ import { digestDeletionWords } from '../digests/deletionWords';
 import { selectionName } from '../names';
 import { MadeFromItList } from '../madeFrom/MadeFromIt';
 import { QuestionBox } from '../questions/QuestionBox';
+import { Warnings } from '../warnings/Warnings';
+import { useIncompleteInput } from '../warnings/useIncompleteInput';
 
 export function DigestPage({ id }: { id: string }) {
   const [digest, setDigest] = useState<Digest | null>(null);
@@ -56,6 +58,8 @@ export function DigestPage({ id }: { id: string }) {
       .then((r) => setDigest(r.digest))
       .catch((err) => setError(loadFailure(err)));
   }, [id]);
+
+  const gap = useIncompleteInput(madeFrom?.selection.id);
 
   if (error) return <Callout tone="bad">{error}</Callout>;
   if (!digest) return <Spinner />;
@@ -131,6 +135,8 @@ export function DigestPage({ id }: { id: string }) {
           </Button>
         </div>
       </header>
+
+      <Warnings warnings={gap ? [gap] : []} selectionId={madeFrom?.selection.id} />
 
       <UnreadNote note={m.note} />
 
