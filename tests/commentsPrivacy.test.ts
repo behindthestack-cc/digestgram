@@ -15,6 +15,7 @@ import { NO_FIND, READY } from '../src/shared/commentFind.js';
 import { SHOWN_BY, type CommentExamples, type CommentPage, type CommentPostView } from '../src/shared/comments.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
 import { commentsApp } from './helpers/commentsApp.js';
+import { makeZip } from '../src/server/export/zip.js';
 import { ROLES } from './helpers/fake-comments-telegram.js';
 import { seedSelection } from './helpers/commentedSelection.js';
 import type { SetQuestion } from '../src/shared/commentQuestions.js';
@@ -276,6 +277,18 @@ describe('the oracle for privacy', { timeout: 60_000 }, () => {
     fs.appendFileSync(session, who().name);
     expect(places()).toContain('file telegram.session');
     fs.writeFileSync(session, before);
+  });
+
+  it('looks into a ZIP wherever it is, at its files and their names, and fails where it can’t be read', async () => {
+    const zipOf = (name: string, text: string) => makeZip([{ name: 'note.md', data: Buffer.from('Nothing.') }, { name, data: Buffer.from(text) }], new Date('2026-01-01T00:00:00Z'));
+    const packed = await zipOf('findings.csv', `by ${who().name}`);
+    expect(leaks({ ...looked, also: { export: packed } }).map((l) => l.place)).toContain('export');
+    expect(leaks({ ...looked, also: { export: await zipOf(`${who().username}.csv`, 'by nobody') } }).map((l) => l.place)).toContain('export');
+    const file = path.join(t.tmp, 'export.zip');
+    fs.writeFileSync(file, packed);
+    expect(places()).toContain('file export.zip');
+    fs.rmSync(file);
+    expect(() => leaks({ ...looked, also: { export: packed.subarray(0, 60) } })).toThrow('unzip');
   });
 
   it.each(['log', 'error', 'stdout', 'stderr'] as const)('finds what is written to %s', (where) => {
