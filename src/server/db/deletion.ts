@@ -6,6 +6,7 @@ import type { Id } from '../../shared/types.js';
 import { getDb, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
 import { forgetSelectionCounts } from './postPages.js';
+import { forgetSearchTexts } from './postSearch.js';
 
 const marks = (ids: unknown[]) => (ids.length === 0 ? 'NULL' : ids.map(() => '?').join(', '));
 
@@ -113,6 +114,9 @@ export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteRe
     removeListed(now.list);
     return { ok: true, deleted: now.list };
   });
-  if (result.ok) forgetSelectionCounts(result.deleted.selections.map((s) => s.id));
+  if (result.ok) {
+    forgetSelectionCounts(result.deleted.selections.map((s) => s.id));
+    if (kind === 'collection') forgetSearchTexts(id);
+  }
   return result;
 }

@@ -117,6 +117,18 @@ describe('what is kept in memory', () => {
   });
 });
 
+describe('the texts kept for searching', () => {
+  it('are dropped with a deleted collection', async () => {
+    const { walk } = await setUp();
+    const { foundPosts } = await import('../src/server/db/postSearch.js');
+    const { readQuery } = await import('../src/shared/searchQuery.js');
+    const query = readQuery('bank');
+    expect(foundPosts(walk.collectionId!, query).length).toBeGreaterThan(0);
+    await remove('collections', walk.collectionId!);
+    expect(foundPosts(walk.collectionId!, query)).toEqual([]);
+  });
+});
+
 describe('a name', () => {
   const rename = (kind: 'collections' | 'selections', id: string, name: string) => call('PATCH', `/api/${kind}/${id}`, { name });
   const listed = async (projectId: string) => (await call<ProjectCollections>('GET', `/api/projects/${projectId}/collections`)).body.collections[0]!;
