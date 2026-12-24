@@ -103,63 +103,68 @@ function needlesOfSecrets(database: string): Needle[] {
 
 /**
  * Looks for many byte strings at once (Aho–Corasick): there are thousands of spellings and as many
- * places to look in.
+ * places to look in. The states are numbered rows of one table with the next state for every byte, so
+ * a byte of a text takes one step, whatever came before it.
+ *
+ * With `anyCase` the patterns are in lower case, and an ASCII capital in a text counts as its small letter.
  */
-function automaton(patterns: { bytes: Buffer; what: string }[]): (haystack: Buffer) => Set<string> {
-  const next: Map<number, number>[] = [new Map()];
-  const fail: number[] = [0];
-  const ends: string[][] = [[]];
+export function finder(patterns: { bytes: Uint8Array; what: string }[], anyCase = false): (haystack: Uint8Array) => Set<string> {
+  // Bytes that no pattern has are all the same to the search: they share column 0.
+  const column = new Uint16Array(256);
+  let columns = 1;
+  let most = 1;
+  for (const { bytes } of patterns) {
+    most += bytes.length;
+    for (const byte of bytes) if (column[byte] === 0) column[byte] = columns++;
+  }
+  if (anyCase) for (let capital = 65; capital <= 90; capital++) column[capital] = column[capital + 32]!;
+
+  // First the tree of the patterns; 0 is the start and, as no pattern leads back to it, "no such state".
+  const next = new Int32Array(most * columns);
+  const ends: (string[] | undefined)[] = [];
+  let states = 1;
   for (const { bytes, what } of patterns) {
     let at = 0;
-    for (const byte of bytes) {
-      let to = next[at]!.get(byte);
-      if (to === undefined) {
-        to = next.push(new Map()) - 1;
-        fail.push(0);
-        ends.push([]);
-        next[at]!.set(byte, to);
+    for (const byte of bytes) at = next[at * columns + column[byte]!] ||= states++;
+    (ends[at] ??= []).push(what);
+  }
+
+  // Then, from the short beginnings to the long ones, where each state goes on with a byte that is not
+  // in the tree: where the longest end of it that is a state itself goes, which is known by then.
+  const shorter = new Int32Array(states);
+  const queue = [0];
+  for (const state of queue) {
+    const back = shorter[state]!;
+    if (state !== 0 && ends[back]) ends[state] = [...(ends[state] ?? []), ...ends[back]];
+    for (let c = 0; c < columns; c++) {
+      const beside = state === 0 ? 0 : next[back * columns + c]!;
+      const to = next[state * columns + c]!;
+      if (to === 0) next[state * columns + c] = beside;
+      else {
+        shorter[to] = beside;
+        queue.push(to);
       }
-      at = to;
-    }
-    ends[at]!.push(what);
-  }
-  const queue = [...next[0]!.values()];
-  for (let i = 0; i < queue.length; i++) {
-    const node = queue[i]!;
-    for (const [byte, to] of next[node]!) {
-      let back = fail[node]!;
-      while (back !== 0 && !next[back]!.has(byte)) back = fail[back]!;
-      const found = next[back]!.get(byte);
-      fail[to] = found !== undefined && found !== to ? found : 0;
-      ends[to]!.push(...ends[fail[to]!]!);
-      queue.push(to);
     }
   }
+  const isEnd = Uint8Array.from({ length: states }, (_, state) => (ends[state] ? 1 : 0));
+
   return (haystack) => {
     const found = new Set<string>();
     let at = 0;
-    for (const byte of haystack) {
-      while (at !== 0 && !next[at]!.has(byte)) at = fail[at]!;
-      at = next[at]!.get(byte) ?? 0;
-      for (const what of ends[at]!) found.add(what);
+    for (let i = 0; i < haystack.length; i++) {
+      at = next[at * columns + column[haystack[i]!]!]!;
+      if (isEnd[at] === 1) for (const what of ends[at]!) found.add(what);
     }
     return found;
   };
 }
 
-/** Lower case for ASCII letters only, byte for byte. */
-function lowered(buffer: Buffer): Buffer {
-  const out = Buffer.from(buffer);
-  for (let i = 0; i < out.length; i++) if (out[i]! >= 65 && out[i]! <= 90) out[i] = out[i]! + 32;
-  return out;
-}
-
 function searcher(needles: Needle[]): (place: string, haystack: string | Buffer) => Leak[] {
-  const texts = automaton(needles.filter((n) => n.text).map((n) => ({ bytes: Buffer.from(n.text!), what: n.what })));
-  const raw = automaton(needles.filter((n) => n.bytes).map((n) => ({ bytes: n.bytes!, what: n.what })));
+  const texts = finder(needles.filter((n) => n.text).map((n) => ({ bytes: Buffer.from(n.text!), what: n.what })), true);
+  const raw = finder(needles.filter((n) => n.bytes).map((n) => ({ bytes: n.bytes!, what: n.what })));
   return (place, haystack) => {
     const buffer = Buffer.isBuffer(haystack) ? haystack : Buffer.from(haystack, 'utf8');
-    return [...new Set([...texts(lowered(buffer)), ...raw(buffer)])].map((what) => ({ place, what }));
+    return [...new Set([...texts(buffer), ...raw(buffer)])].map((what) => ({ place, what }));
   };
 }
 
@@ -215,27 +220,35 @@ export function urlsOf(route: string, ids: (table: string) => string[]): string[
   return urls;
 }
 
-/** The answer's text; a stream is read until it has been silent for a moment. */
-async function bodyOf(url: string): Promise<{ status: number; body: string }> {
+/**
+ * The answer's text; a stream is read until it has been silent for a moment. Every request has a
+ * connection of its own: the server is in this process, so while a test works without a pause neither
+ * side closes one that was kept, and the next request could take one that the server is just giving up.
+ */
+async function bodyOf(url: string, saysNothing: boolean): Promise<{ status: number; body: string }> {
   const stop = new AbortController();
-  const res = await fetch(url, { signal: stop.signal });
-  const reader = res.body!.getReader();
-  const chunks: Buffer[] = [];
-  const streams = res.headers.get('content-type')?.startsWith('text/event-stream');
-  for (;;) {
+  /** What comes, or null once nothing has come for a moment. */
+  const orSilence = async <T>(what: Promise<T>): Promise<T | null> => {
     let timer: NodeJS.Timeout | undefined;
-    const next = await Promise.race([
-      reader.read(),
-      new Promise<null>((resolve) => {
-        if (streams) timer = setTimeout(() => resolve(null), 100);
-      }),
-    ]);
-    clearTimeout(timer);
-    if (next === null || next.done) break;
-    chunks.push(Buffer.from(next.value));
+    const silence = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), 100)));
+    // Stopped below, it fails with nobody waiting any more.
+    what.catch(() => {});
+    return Promise.race([what, silence]).finally(() => clearTimeout(timer));
+  };
+  const asked = fetch(url, { signal: stop.signal, headers: { connection: 'close' } });
+  const res = saysNothing ? await orSilence(asked) : await asked;
+  const chunks: Buffer[] = [];
+  if (res) {
+    const reader = res.body!.getReader();
+    const streams = res.headers.get('content-type')?.startsWith('text/event-stream');
+    for (;;) {
+      const next = streams ? await orSilence(reader.read()) : await reader.read();
+      if (next === null || next.done) break;
+      chunks.push(Buffer.from(next.value));
+    }
   }
   stop.abort();
-  return { status: res.status, body: Buffer.concat(chunks).toString('utf8') };
+  return { status: res?.status ?? 0, body: Buffer.concat(chunks).toString('utf8') };
 }
 
 /** Every GET route of the app, found from the app itself, with every id of the database. */
@@ -256,6 +269,8 @@ export async function answersOf(
     if (!found) known.set(table, (found = d.prepare(`SELECT id FROM ${table}`).all().map((r) => String(r.id))));
     return found;
   };
+  // The stream of a run without events: not even its headers come before the first ping, after 15 seconds.
+  const quiet = new Set(d.prepare('SELECT id FROM runs WHERE id NOT IN (SELECT run_id FROM run_events)').all().map((r) => `/api/runs/${String(r.id)}/events`));
   const answers = new Map<string, string>();
   const unreached: string[] = [];
   try {
@@ -264,7 +279,7 @@ export async function answersOf(
       for (const path_ of urlsOf(route, ids)) {
         let url: string | null = path_;
         while (url) {
-          const { status, body } = await bodyOf(address + url);
+          const { status, body } = await bodyOf(address + url, quiet.has(url));
           answers.set(url, body);
           if (status === 200) reached = true;
           // Pages of a list: follow them to the end.

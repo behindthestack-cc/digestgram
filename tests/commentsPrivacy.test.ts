@@ -3,7 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CommentSets } from '../src/client/comments/CommentSetsCard.js';
 import { Comments } from '../src/client/comments/CommentList.js';
 import { MarkPosts } from '../src/client/comments/MarkPosts.js';
@@ -108,6 +108,10 @@ afterAll(async () => {
   output.stop();
   await t.close();
 });
+
+// Checks that wait for nothing are one long piece of work to the event loop, in which the server here
+// and vitest's own messages wait: they get their turn after each.
+afterEach(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
 /** The pages of the comments, drawn from what the API answered: what a browser would show. */
 async function drawnPages(): Promise<Record<string, string>> {
@@ -287,10 +291,14 @@ describe('the oracle for privacy', { timeout: 60_000 }, () => {
     const db = await import('../src/server/db.js');
     const { run } = (await t.json('GET', `/api/runs/${(await t.json('GET', '/api/runs')).body.runs[0].id}`)).body;
     db.appendEvent(run.id, { type: 'log', level: 'info', message: who().name });
+    let connections = 0;
+    t.app.server.on('connection', () => connections++);
     const { answers } = await answersOf(t.app, database, /^\/api\/runs/);
+    // None was asked for on a connection that was kept: the server closes one after a while without requests.
+    expect(connections).toBe(answers.size);
     const found = leaks({ ...looked, answers }).map((l) => l.place);
     expect(found).toContain(`GET /api/runs/${run.id}/events`);
-  }, 60_000);
+  });
 
   it('finds a key or a hash in an answer', () => {
     const d = new DatabaseSync(database, { readOnly: true });

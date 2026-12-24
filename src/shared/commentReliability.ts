@@ -70,9 +70,9 @@ export function reliabilitySentence(languages: string[], measurement: Measuremen
   const tried = listed(Object.keys(m.languages).sort().map(nameOf));
   const channels = Object.values(m.languages).reduce((n, l) => n + l.channels, 0);
   const sentence =
-    `How well Jev judges comments in ${names} was only tried on a small sample: ` +
+    `Jev was only tried on a small sample of ${names}: ` +
     `${m.sample} comments under ${numberWord(m.posts)} posts of ${numberWord(channels)} channels${tried === names ? '' : ` in ${tried}`}. ` +
-    'For and against can be mixed up, above all under short or ironic posts, so a share is a hint to read the comments and not a result.';
+    'It can mix up for and against, above all under short or ironic posts, so a share is a hint and not a result.';
 
   const lowIn = (question: 'stance' | 'hostile') => languages.filter((l) => low(m.languages[l]![question])).map(nameOf);
   const stance = lowIn('stance');
