@@ -12,6 +12,13 @@ export interface Statement {
   findings: number[];
   /** How many numbers it named that don't exist or may not be used. */
   takenOut: number;
+  /** Of an answer about comments (#125): it names no finding, and all its numbers are counts the request held. */
+  counted?: true;
+  /**
+   * Of one that rests on comments of commenters, counted by code: how many comments, under how many posts,
+   * by how many commenters where that is one post, and how many posts its other findings are of.
+   */
+  said?: { posts?: number; comments: { comments: number; posts: number; commenters?: number } };
 }
 
 export interface AnswerSection {

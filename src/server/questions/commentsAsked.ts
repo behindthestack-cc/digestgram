@@ -40,7 +40,7 @@ export function commentsAsked(setId: Id, selectionId: Id, only?: OnlyPosts): Com
     // A post that the fetch wasn't made for has a number nobody asked for.
     existOpen: posts.some((id) => (totals.get(id) ?? null) === null),
     postsWithComments: read.filter((n) => n > 0).length,
-    sides: sidesByPost(setId, set.settings, asked),
+    sidesByPost: sidesByPost(setId, set.settings, asked),
     entryComments: ENTRY_COMMENTS,
     entryCommentChars: ENTRY_COMMENT_CHARS,
     partComments: PART_COMMENTS,

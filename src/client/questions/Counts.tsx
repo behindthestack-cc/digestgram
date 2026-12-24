@@ -15,7 +15,10 @@ import {
   type CommentCount,
   type CountableComment,
 } from '../../shared/commentFindingCounts';
-import type { Column, FindingView } from '../../shared/questions';
+import type { AnalysisComments, Column, FindingView } from '../../shared/questions';
+import { hasShares, sidesSentence } from '../../shared/analysisWords';
+import type { SideCounts } from '../../shared/commentSide';
+import { SHARE_IS_A_HINT } from '../../shared/commentReliability';
 
 /** Posts and channels are named only where they aren't the number of findings. */
 function words({ findings, posts, channels }: Partial<Count> & { findings: number }): string {
@@ -56,15 +59,19 @@ export function Counts({
   findings,
   names = [],
   withComments,
+  comments: asked,
 }: {
   columns: Column[];
   findings: FindingView[];
   names?: UnifiedName[];
   /** Comments were read too: then it is said also where none of them, or none of the posts, gave a finding. */
   withComments?: boolean;
+  /** Of a question that read comments: which were read and where they stand. */
+  comments?: AnalysisComments;
 }) {
   const countable = countableFindings(findings);
-  if (countable.length === 0) return null;
+  const sides = asked && asked.read > 0 ? asked.sides : undefined;
+  if (countable.length === 0 && !sides) return null;
   const comments = withComments ?? findings.some((f) => f.comment);
   const ofComments = commentFindings(countable);
   const posts = postFindings(countable);
@@ -80,6 +87,7 @@ export function Counts({
         ) : withComments ? (
           <h3 className="font-semibold">In posts: no verified finding</h3>
         ) : null}
+        {sides ? <Sides comments={asked!} sides={sides} /> : null}
         {ofComments.length > 0 ? (
           <CommentCounts columns={columns} findings={ofComments} names={names} />
         ) : withComments ? (
@@ -108,15 +116,37 @@ function PostCounts({ columns, findings, names }: { columns: Column[]; findings:
   );
 }
 
+/** For and against the posts, of all comments that were read, with how to read it once. */
+function Sides({ comments, sides }: { comments: AnalysisComments; sides: SideCounts }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-[14px] text-ink">{sidesSentence(sides, comments.read)}</p>
+      <p className="text-[12.5px] text-muted">
+        {hasShares(sides) ? `${SHARE_IS_A_HINT} ` : ''}
+        {comments.deleted ? null : (
+          <a className="text-accent underline" href={`#/comments/${comments.setId}`}>
+            How to read these numbers
+          </a>
+        )}
+      </p>
+    </div>
+  );
+}
+
 /** What commenters said, counted in comments and the posts they stand under: no channel said it. */
 function CommentCounts({ columns, findings, names }: { columns: Column[]; findings: CountableComment[]; names: UnifiedName[] }) {
   const all = tallyComments(findings);
   const days = countCommentDays(findings);
+  const perColumn = countCommentColumns(findings, columns);
+  const perName = countCommentNames(findings, columns, names);
+  // A comment with two findings can have two values, and counts under each.
+  const twice = [...perColumn, ...perName].some((c) => c.values.reduce((n, v) => n + v.comments, 0) > all.comments);
   return (
     <>
       <h3 className="font-semibold">In comments: {countWords(all.comments, 'comment')} under {countWords(all.posts, 'post')} with a verified finding</h3>
-      <ColumnCounts columns={countCommentColumns(findings, columns)} words={commentWords} />
-      <NameRows names={countCommentNames(findings, columns, names)} words={commentWords} />
+      <ColumnCounts columns={perColumn} words={commentWords} />
+      <NameRows names={perName} words={commentWords} />
+      {twice ? <p className="text-[12.5px] text-muted">A comment with two findings can count twice.</p> : null}
       {days.length > 0 ? (
         <details>
           <summary className="cursor-pointer text-[13px] text-accent">Comments by day</summary>

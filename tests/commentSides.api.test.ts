@@ -230,7 +230,7 @@ describe('the side of a comment towards its post', () => {
     // As an analysis was stored before the side was recorded.
     const db = (await import('../src/server/db.js')).getDb();
     db.prepare('UPDATE findings SET comment_side = NULL WHERE analysis_id = ?').run(id);
-    db.prepare("UPDATE analyses SET snapshot = json_remove(snapshot, '$.comments.sides') WHERE id = ?").run(id);
+    db.prepare("UPDATE analyses SET snapshot = json_remove(snapshot, '$.comments.sidesByPost') WHERE id = ?").run(id);
     const analysis = await view(id);
     const findings = await findingsOf(id);
     expect(analysis.comments).not.toHaveProperty('sides');

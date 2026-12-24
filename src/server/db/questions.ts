@@ -4,12 +4,13 @@ import type { DatabaseSync } from 'node:sqlite';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
-import { commentSetExists, commentUrl } from './commentEntries.js';
+import { commentSetExists, commentUrl, setComments } from './commentEntries.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { madeFromResult, resultExists } from './madeFrom.js';
 import type { MadeFromIt, OnlyView } from '../../shared/madeFrom.js';
 import type { PartResult } from '../readers/read.js';
 import { countSides, sidesOfLetters, type Side } from '../../shared/commentSide.js';
+import { numbersInPost } from '../readers/entries.js';
 import type { FindingRow } from '../questions/answer.js';
 import type { AnalysisView, CommentAuthor, FindingView, QuestionSummary } from '../../shared/questions.js';
 import type { WrittenAnswer } from '../../shared/answers.js';
@@ -432,10 +433,10 @@ export function analysisView(analysisId: Id): AnalysisView | null {
 
 function commentsView(analysisId: Id, { comments }: QuestionSnapshot): Pick<AnalysisView, 'comments'> {
   if (!comments) return {};
-  const { entryComments: _, entryCommentChars: __, partComments: ___, wording: ____, reconcilerWording: _____, sides, ...shown } = comments;
-  const { commentsRead: read, postsWithComments, readSides } = postCounts(analysisId, sides);
+  const { entryComments: _, entryCommentChars: __, partComments: ___, wording: ____, reconcilerWording: _____, sidesByPost, ...shown } = comments;
+  const { commentsRead: read, postsWithComments, readSides } = postCounts(analysisId, sidesByPost);
   return {
-    comments: { ...shown, chosen: shown.read, read, postsWithComments, deleted: !commentSetExists(shown.setId), ...(sides ? { sides: countSides(readSides) } : {}) },
+    comments: { ...shown, chosen: shown.read, read, postsWithComments, deleted: !commentSetExists(shown.setId), ...(sidesByPost ? { sides: countSides(readSides) } : {}) },
   };
 }
 
@@ -496,7 +497,7 @@ export function evidenceOf(analysisId: Id): Evidence[] {
   const rows = getDb()
     .prepare(
       `SELECT f.number, f.post_id, f.quote, f.reader_quote, f.translation, f.values_json, p.channel_tg_id, p.date, p.text, p.is_forward, c.title,
-         f.comment_msg_id, cm.sender, cm.date AS comment_date, m.number AS commenter
+         f.comment_msg_id, f.comment_side, cm.sender, cm.date AS comment_date, m.number AS commenter, json_extract(a.snapshot, '$.comments.setId') AS set_id
        FROM findings f
        JOIN analyses a ON a.id = f.analysis_id
        LEFT JOIN comments cm ON cm.set_id = json_extract(a.snapshot, '$.comments.setId') AND cm.post_id = f.post_id AND cm.msg_id = f.comment_msg_id
@@ -506,6 +507,13 @@ export function evidenceOf(analysisId: Id): Evidence[] {
        WHERE f.analysis_id = ? AND f.verified = 1 AND f.excluded = 0 ORDER BY f.number`,
     )
     .all(analysisId) as Row[];
+  const voices = new Map<number, Map<number, number>>();
+  /** The numbers within a post, as the reader of it had them. */
+  const voice = (setId: Id, postId: number, commenter: number): number | undefined => {
+    let known = voices.get(postId);
+    if (!known) voices.set(postId, (known = numbersInPost(setComments(setId, postId).get(postId) ?? [])));
+    return known.get(commenter);
+  };
   return rows.map((r) => ({
     number: Number(r.number),
     postId: Number(r.post_id),
@@ -521,7 +529,13 @@ export function evidenceOf(analysisId: Id): Evidence[] {
     ...(r.comment_msg_id === null
       ? {}
       : {
-          comment: { msgId: Number(r.comment_msg_id), by: (r.sender as CommentAuthor | null) ?? null, commenter: r.commenter === null ? null : Number(r.commenter) },
+          comment: {
+            msgId: Number(r.comment_msg_id),
+            by: (r.sender as CommentAuthor | null) ?? null,
+            commenter: r.commenter === null ? null : Number(r.commenter),
+            ...(r.comment_side === null ? {} : { side: r.comment_side as Side }),
+            ...(r.commenter === null ? {} : { voice: voice(r.set_id as Id, Number(r.post_id), Number(r.commenter)) }),
+          },
           date: Number(r.comment_date ?? r.date),
         }),
   }));

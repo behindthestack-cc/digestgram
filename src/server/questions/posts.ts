@@ -29,5 +29,5 @@ export function entriesFor({ comments, limits }: Pick<QuestionSnapshot, 'comment
     entryComments: comments.entryComments,
     entryCommentChars: comments.entryCommentChars,
   });
-  return comments.sides ? withSides(entries, stored, comments.sides) : entries;
+  return comments.sidesByPost ? withSides(entries, stored, comments.sidesByPost) : entries;
 }
