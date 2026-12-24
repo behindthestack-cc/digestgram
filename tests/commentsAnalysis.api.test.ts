@@ -4,6 +4,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { commentsApp } from './helpers/commentsApp.js';
 import { answerPlaces, seedSelection } from './helpers/commentedSelection.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
+import { parseCsv } from './helpers/parseCsv.js';
+import { unzip } from './helpers/unzip.js';
 import type { CommentSpec } from './helpers/fake-comments-telegram.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 
@@ -61,7 +63,7 @@ vi.mock('../src/server/llm.js', async (original) => ({
       ? { sets: body.sets.map((s) => ({ set: s.set, same: [] })) }
       : request.system.includes('"groups"')
         ? { groups: [] }
-        : { sections: [{ title: '', statements: [{ text: 'A.', findings: [1] }] }] };
+        : { sections: [{ title: '', statements: [{ text: 'A.', findings: [1, 2] }] }] };
     return { ...of, text: JSON.stringify(answer) };
   }),
 }));
@@ -339,5 +341,34 @@ describe('the form of a question and the comment sets of the selection', () => {
     expect((await formOf(made.selectionId, `?from=${id}`)).from.commentSet).toBe(made.setId);
     const plain = await ask(made.selectionId);
     expect((await formOf(made.selectionId, `?from=${plain.id}`)).from.commentSet).toBeUndefined();
+  });
+});
+
+describe('the export of a question that read comments', () => {
+  const exportOf = async (id: string) => unzip((await t.app.inject({ method: 'GET', url: `/api/analyses/${id}/export` })).rawPayload);
+
+  it('says of each finding whether a post or a comment says it, by the kind of its author alone', async () => {
+    const made = await commented();
+    const { id } = await ask(made.selectionId, { comments: { set: made.setId } });
+    const files = await exportOf(id);
+    const [header, ...rows] = parseCsv(files['findings.csv']!);
+    const column = (name: string) => header!.indexOf(name);
+    const ofComment = rows.find((r) => r[column('quote')] === words(1, 2))!;
+    expect(ofComment[column('said in')]).toBe('comment');
+    expect(ofComment[column('author of the comment')]).toBe('the channel');
+    expect(ofComment[column('link')]).toMatch(/\?comment=\d+$/);
+    expect(rows.find((r) => r[column('quote')]!.startsWith('Post 1 says'))!.slice(column('said in'), column('said in') + 2)).toEqual(['post', '']);
+    const note = files['method.md']!.replaceAll('\\', '');
+    expect(note).toContain('Comments read too: 133 of 135 under 2 posts, spread over each thread');
+    expect(files['answer.md']).toContain('Comment by a commenter under a post of');
+    for (const [name, text] of Object.entries(files)) expect(text, name).not.toMatch(/commenter [1-9]\b|commenter \d\d/i);
+  });
+
+  it('leaves the files of a question without comments as they were', async () => {
+    const made = await commented();
+    const { id } = await ask(made.selectionId);
+    const files = await exportOf(id);
+    expect(parseCsv(files['findings.csv']!)[0]).not.toContain('said in');
+    expect(files['method.md']).not.toMatch(/comment/i);
   });
 });

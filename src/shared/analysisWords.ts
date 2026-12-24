@@ -32,7 +32,7 @@ export function countSentence(a: AnalysisView): string {
   return read ? `${all} ${found}`.trim() : found;
 }
 
-const AUTHOR_WORDS: Record<CommentAuthor, string> = { commenter: 'a commenter', channel: 'the channel', admin: 'an admin', bot: 'a bot' };
+export const AUTHOR_WORDS: Record<CommentAuthor, string> = { commenter: 'a commenter', channel: 'the channel', admin: 'an admin', bot: 'a bot' };
 
 /** What a finding of a comment is, by the kind of its author alone: no number stands in a table or a file. */
 export const commentByWords = ({ by }: NonNullable<FindingView['comment']>): string => (by ? `Comment by ${AUTHOR_WORDS[by]}` : 'A deleted comment');
