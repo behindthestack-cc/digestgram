@@ -70,6 +70,7 @@ interface Node {
 export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps: WalkDeps): Promise<WalkResult> {
   const { telegram, classify, pause, ledger, runId } = deps;
   const stats = ledger.stats;
+  const collectionId = db.collectionOfRun(runId);
   const prefilter = new Prefilter();
 
   let joins = 0;
@@ -123,11 +124,11 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
         continue;
       }
 
-      db.insertPosts(runId, posts);
+      db.insertPosts(collectionId, posts);
       const results = prefilter.apply(posts);
       let kept = 0;
       for (const { post, verdict } of results) {
-        db.setPrefilterVerdict(runId, post.channelTgId, post.msgId, verdict.keep ? 'keep' : 'drop', verdict.reason);
+        db.setPrefilterVerdict(collectionId, post.channelTgId, post.msgId, verdict.keep ? 'keep' : 'drop', verdict.reason);
         if (!verdict.keep) continue;
         kept++;
         const key = postKey(post);
@@ -164,7 +165,7 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
         const verdict = outcome.verdicts.get(input.key);
         if (!verdict) continue;
         const [channelTgId, msgId] = input.key.split(':');
-        db.setJevVerdict(runId, channelTgId as string, Number(msgId), verdict);
+        db.setJevVerdict(collectionId, channelTgId as string, Number(msgId), verdict);
         const bucket = verdictsByChannel.get(channelTgId as string) ?? [];
         bucket.push(verdict);
         if (verdict.keep) jevKept++;
@@ -220,7 +221,7 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
           joins++;
           let added = 0;
           for (const candidate of similar) {
-            db.addEdge(runId, node.channel.tgId, candidate.tgId);
+            db.addEdge(collectionId, node.channel.tgId, candidate.tgId);
             if (read.has(candidate.tgId) || queued.has(candidate.tgId)) continue;
             // The ledger's live count of channels discovered: it counts discoveries the way
             // the funnel does (a duplicate seed counts twice), so the cap triggers at the same point.

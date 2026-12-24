@@ -7,6 +7,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import { storedPosts } from './helpers/storedRows.js';
 import { leaveChangeInWal, makeV0Database } from './helpers/v0Database.js';
 
 /** What the start does with the database, asked of the real server as a process (#72). */
@@ -103,7 +104,7 @@ function read<T>(file: string, query: (d: DatabaseSync) => T): T {
 const version = (file: string) => read(file, (d) => d.prepare('PRAGMA user_version').get()!.user_version);
 const contents = (file: string) =>
   read(file, (d) => ({
-    posts: d.prepare('SELECT rowid, * FROM run_posts ORDER BY rowid').all(),
+    posts: storedPosts(d),
     events: d.prepare('SELECT * FROM run_events').all(),
     counters: d.prepare('SELECT * FROM sqlite_sequence').all(),
   }));
@@ -268,6 +269,123 @@ describe.concurrent('the start of the server', slow, () => {
     expect(version(app.file)).toBe(0);
     expect(backups(app)).toEqual([path.basename(earlier)]);
     expect(fs.readFileSync(earlier, 'utf8')).toBe('earlier backup');
+  });
+
+  it.each([
+    ['one post is lost', 'DELETE FROM collection_posts WHERE msg_id = 2', /posts: 1 missing, for example post 2 of run run_a/],
+    ['one text is changed', "UPDATE collection_posts SET text = 'other words' WHERE msg_id = 3", /posts: 1 missing, for example post 3 of run run_a.*1 too many/],
+    ['one row is too many', "INSERT INTO collection_edges SELECT collection_id, '-1001', '-1002' FROM runs", /edges: 1 too many, for example -1001 to -1002 of run run_a/],
+    ['NULL became empty text', "UPDATE collection_posts SET prefilter_reason = '' WHERE msg_id = 2", /posts: 1 missing/],
+    ['a run got no collection', 'UPDATE runs SET collection_id = NULL', /runs: 1 missing, for example run run_a/],
+  ])('rolls the conversion back when the comparison finds that %s', async (_name, sql, message) => {
+    const app = withV0Database();
+    // Posts 2 and 3; the numbers in the messages are the posts' own.
+    leaveChangeInWal(app.file);
+    fs.writeFileSync(path.join(app.dir, 'break.sql'), sql);
+    const before = checksum(app.file);
+    const original = contents(app.file);
+
+    const result = await start(app, 'preloadBrokenConversion.ts');
+
+    expectRefusal(result, message);
+    expect(result.err).toMatch(/The database was not changed/);
+    expect(result.err).not.toMatch(/tomatoes|still in the log|other words/);
+    expect(checksum(app.file)).toBe(before);
+    expect(contents(app.file)).toEqual(original);
+    expect(version(app.file)).toBe(0);
+    expect(backups(app)).toEqual([]);
+  });
+
+  it.each([
+    [
+      'a run that is gone',
+      `INSERT INTO run_posts (run_id, channel_tg_id, msg_id, date, text) VALUES ('run_gone', '-1001', 9, 1, 'nobody'), ('run_gone', '-1001', 10, 1, 'nobody');
+       INSERT INTO run_channels (run_id, tg_id, title, depth, status, stats_json) VALUES ('run_gone', '-1001', 't', 0, 'queued', '{}');
+       INSERT INTO run_edges VALUES ('run_gone', '-1001', '-1002');`,
+      '2 in run_posts, 1 in run_channels, 1 in run_edges (for example of run run_gone)',
+    ],
+    [
+      'a project that is gone',
+      `INSERT INTO runs VALUES ('run_lost', 'prj_gone', 'done', 'done', '{}', NULL, NULL, '2026-01-03', '2026-01-03');
+       INSERT INTO run_posts (run_id, channel_tg_id, msg_id, date, text) VALUES ('run_lost', '-1001', 9, 1, 'nobody');
+       INSERT INTO run_events (run_id, ts, type, level, message) VALUES ('run_lost', 1, 'log', 'info', 'walked');`,
+      '1 in run_posts, 1 in run_events, 1 in runs (for example of run run_lost)',
+    ],
+  ])('names the rows of %s, and converts everything else once they are removed as it says', async (_name, sql, rows) => {
+    const app = withV0Database();
+    // A digest and an event that outlived their run are no such rows.
+    alter(
+      app.file,
+      `PRAGMA foreign_keys = OFF;
+       INSERT INTO digests VALUES ('dig_a', 'prj_a', 'run_deleted', 't', 's', 's', '', '{}', '{}', '2026-01-01');
+       INSERT INTO run_events (run_id, ts, type, level, message) VALUES ('run_deleted', 1, 'log', 'info', 'walked');`,
+    );
+    const digests = (file: string) => read(file, (d) => d.prepare('SELECT * FROM digests').all());
+    const { posts, events } = contents(app.file);
+    const kept = digests(app.file);
+    alter(app.file, `PRAGMA foreign_keys = OFF; ${sql}`);
+    const before = checksum(app.file);
+
+    const refused = await start(app);
+
+    expectRefusal(refused, /belong to a run or a project that does not exist/);
+    expect(refused.err).toContain(rows);
+    expect(refused.err).not.toMatch(/nobody/);
+    expect(checksum(app.file)).toBe(before);
+    expect(backups(app)).toEqual([]);
+
+    // The command line tool of SQLite does not follow foreign keys, so nothing else is removed along the way.
+    alter(app.file, `PRAGMA foreign_keys = OFF; ${/"(DELETE [^"]+)"/.exec(refused.err)![1]}`);
+    const result = await start(app);
+
+    expect(result.code, result.err).toBeNull();
+    expect(version(app.file)).toBe(1);
+    expect(contents(app.file)).toMatchObject({ posts, events });
+    expect(digests(app.file)).toEqual(kept);
+  });
+
+  it('does not drop a column that it has not copied', async () => {
+    const app = withV0Database();
+    alter(app.file, "ALTER TABLE run_posts ADD COLUMN note TEXT; UPDATE run_posts SET note = 'my own'");
+    const before = checksum(app.file);
+
+    expectRefusal(await start(app), /no such column: note/);
+
+    expect(checksum(app.file)).toBe(before);
+  });
+
+  it('refuses a conversion that leaves a reference to nothing that was not there before', async () => {
+    const app = withV0Database();
+    fs.writeFileSync(path.join(app.dir, 'break.sql'), "PRAGMA foreign_keys = OFF; CREATE TABLE added (project REFERENCES projects(id)); INSERT INTO added VALUES ('prj_gone')");
+    expectRefusal(await start(app, 'preloadBrokenConversion.ts'), /reference/);
+    expect(version(app.file)).toBe(0);
+  });
+
+  it('converts a database that already had a reference to nothing', async () => {
+    const app = withV0Database();
+    alter(app.file, "PRAGMA foreign_keys = OFF; INSERT INTO digests VALUES ('dig_a', 'prj_gone', NULL, 't', 's', 's', '', '{}', '{}', '2026-01-01')");
+    const result = await start(app);
+    expect(result.code, result.err).toBeNull();
+    expect(version(app.file)).toBe(1);
+  });
+
+  it('gives every run a collection and keeps each post\'s number', async () => {
+    const app = withV0Database();
+    alter(app.file, "INSERT INTO runs VALUES ('run_empty', 'prj_a', 'failed', 'failed', '{}', NULL, NULL, '2026-01-03', '2026-01-03')");
+    expect((await start(app)).code).toBeNull();
+    read(app.file, (d) => {
+      const rows = d
+        .prepare('SELECT r.id, c.project_id, c.created_at FROM runs r JOIN collections c ON c.id = r.collection_id ORDER BY r.id')
+        .all();
+      expect(rows.map((r) => ({ ...r }))).toEqual([
+        { id: 'run_a', project_id: 'prj_a', created_at: '2026-01-02' },
+        { id: 'run_empty', project_id: 'prj_a', created_at: '2026-01-03' },
+      ]);
+      expect(storedPosts(d).map((p) => p.rowid)).toEqual([2]);
+      d.exec("INSERT INTO collection_posts (collection_id, channel_tg_id, msg_id, date, text) VALUES ('col_run_a', '-1001', 3, 300, 'new')");
+      expect(storedPosts(d).map((p) => p.rowid)).toEqual([2, 3]);
+      expect(d.prepare("SELECT name FROM sqlite_schema WHERE name LIKE 'run\\_%' ESCAPE '\\' AND type = 'table' ORDER BY name").all().map((t) => t.name)).toEqual(['run_events']);
+    });
   });
 
   it('goes back to the old version when the second of two conversions fails', async () => {

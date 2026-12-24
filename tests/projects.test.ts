@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ProjectBrief, ProjectSettings } from '../src/shared/types.js';
+import { countStored } from './helpers/storedRows.js';
 
 // The project oracle at module level: a temporary database and a throwaway config, reached only
 // through the database facade (src/server/db.ts). Corrupt rows are written with raw SQL through
@@ -197,7 +198,7 @@ describe('projects through the database facade', () => {
       const kept = db.createProject({ name: 'Kept', brief: BRIEF, seeds: SEEDS, settings: SETTINGS });
       const hang = (projectId: string) => {
         const runId = db.createRun(projectId, db.emptyStats());
-        db.upsertChannel(runId, {
+        db.upsertChannel(db.collectionOfRun(runId), {
           tgId: '1',
           username: 'alpha',
           title: 'Alpha',
@@ -210,8 +211,8 @@ describe('projects through the database facade', () => {
           reason: null,
           stats: { postsFetched: 0, postsAfterPrefilter: 0, postsAfterJev: 0, meanRelevance: 0, meanSignal: 0, keptRatio: 0 },
         });
-        db.addEdge(runId, '1', '2');
-        db.insertPosts(runId, [
+        db.addEdge(db.collectionOfRun(runId), '1', '2');
+        db.insertPosts(db.collectionOfRun(runId), [
           { channelTgId: '1', msgId: 1, date: 1_600_000_000, text: 'post', views: 1, forwards: 0, isForward: false, hasMedia: false, links: [] },
         ]);
         db.appendEvent(runId, { type: 'log', level: 'info', message: 'hello' });
@@ -220,6 +221,10 @@ describe('projects through the database facade', () => {
       };
       const doomedRun = hang(doomed.id);
       const keptRun = hang(kept.id);
+      const doomedCollection = db.collectionOfRun(doomedRun);
+      const keptCollection = db.collectionOfRun(keptRun);
+      const collections = (projectId: string) => count('collections', 'project_id', projectId);
+      expect(collections(doomed.id)).toBe(1);
 
       db.deleteProject(doomed.id);
 
@@ -229,17 +234,33 @@ describe('projects through the database facade', () => {
       expect(db.listDigests(doomed.id)).toEqual([]);
       expect(count('runs', 'project_id', doomed.id)).toBe(0);
       expect(count('digests', 'project_id', doomed.id)).toBe(0);
-      for (const table of ['run_channels', 'run_edges', 'run_posts', 'run_events']) {
-        expect(count(table, 'run_id', doomedRun)).toBe(0);
+      expect(collections(doomed.id)).toBe(0);
+      for (const table of ['channels', 'edges', 'posts'] as const) {
+        expect(countStored(db.getDb(), table, doomedCollection)).toBe(0);
       }
+      expect(count('run_events', 'run_id', doomedRun)).toBe(0);
 
       // The other project and everything under it stays.
       expect(db.getProject(kept.id)).not.toBeNull();
       expect(count('runs', 'project_id', kept.id)).toBe(1);
       expect(count('digests', 'project_id', kept.id)).toBe(1);
-      for (const table of ['run_channels', 'run_edges', 'run_posts', 'run_events']) {
-        expect(count(table, 'run_id', keptRun)).toBe(1);
+      expect(collections(kept.id)).toBe(1);
+      for (const table of ['channels', 'edges', 'posts'] as const) {
+        expect(countStored(db.getDb(), table, keptCollection)).toBe(1);
       }
+      expect(count('run_events', 'run_id', keptRun)).toBe(1);
+    });
+
+    it('leaves the collection when a digest of its run is deleted', () => {
+      const project = db.createProject({ name: 'Digest gone', brief: BRIEF, seeds: SEEDS, settings: SETTINGS });
+      const runId = db.createRun(project.id, db.emptyStats());
+      db.addEdge(db.collectionOfRun(runId), '1', '2');
+      addDigest(project.id, 'D', runId);
+
+      db.deleteDigest(db.listDigests(project.id)[0]!.id);
+
+      expect(db.listEdges(db.collectionOfRun(runId))).toEqual([{ from: '1', to: '2' }]);
+      expect(count('collections', 'project_id', project.id)).toBe(1);
     });
 
     it('does nothing for an unknown id', () => {

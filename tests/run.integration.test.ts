@@ -44,7 +44,7 @@ describe('pipeline run (Telegram and models mocked)', () => {
     expect(run.digestId).toBeTruthy();
 
     // --- the walk
-    const channels = db.listChannels(runId);
+    const channels = db.listChannels(db.collectionOfRun(runId));
     const byName = new Map(channels.map((c) => [c.username, c]));
     expect([...byName.keys()].sort()).toEqual(['alpha', 'beta', 'delta', 'gamma']);
     expect(byName.get('alpha')?.depth).toBe(0);
@@ -56,14 +56,14 @@ describe('pipeline run (Telegram and models mocked)', () => {
     expect(byName.get('beta')?.status).toBe('expanded');
     expect(byName.get('gamma')?.status).toBe('gated_out');
     expect(byName.get('gamma')?.reason).toMatch(/score|surviving/);
-    expect(db.listEdges(runId)).toEqual(
+    expect(db.listEdges(db.collectionOfRun(runId))).toEqual(
       expect.arrayContaining([
         { from: '1', to: '2' },
         { from: '1', to: '3' },
         { from: '2', to: '4' },
       ]),
     );
-    expect(db.listEdges(runId).some((e) => e.from === '3')).toBe(false);
+    expect(db.listEdges(db.collectionOfRun(runId)).some((e) => e.from === '3')).toBe(false);
 
     // --- the funnel
     const f = run.stats.funnel;
