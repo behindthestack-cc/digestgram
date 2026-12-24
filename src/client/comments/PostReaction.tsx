@@ -3,12 +3,21 @@
 
 import React from 'react';
 import { cx, formatNumber } from '../ui';
-import { countWords } from '../../shared/words';
 import { reactionParts } from '../../shared/commentNumbers';
-import type { CommentPostView, ShownBy } from '../../shared/comments';
-import { notAskedWords, partWords } from './words';
+import type { CommentPostView, CommentWay, ShownBy } from '../../shared/comments';
+import { notAskedWords, partWords, restsOnWords } from './words';
 
-export function PostReaction({ post, shown, onShow }: { post: CommentPostView; shown: ShownBy | 'all' | null; onShow: (by: ShownBy) => void }) {
+export function PostReaction({
+  post,
+  way,
+  shown,
+  onShow,
+}: {
+  post: CommentPostView;
+  way: CommentWay;
+  shown: ShownBy | 'all' | null;
+  onShow: (by: ShownBy) => void;
+}) {
   const r = post.reaction;
   const button = (by: ShownBy, words: string, strong = by !== 'unsure' && by !== 'without') => (
     <button
@@ -21,7 +30,6 @@ export function PostReaction({ post, shown, onShow }: { post: CommentPostView; s
     </button>
   );
   const notAsked = notAskedWords(r);
-  const total = post.total ?? post.read;
   const parts = reactionParts(r);
   // Beside percentages, how few the ones that take a side can be; never as a share of each other.
   const counts = [`${formatNumber(r.support)} for`, `${formatNumber(r.oppose)} against`, ...(r.unsure ? [`${formatNumber(r.unsure)} unsure`] : [])].join(', ');
@@ -40,7 +48,8 @@ export function PostReaction({ post, shown, onShow }: { post: CommentPostView; s
             ))}
           </p>
           <p>
-            From {formatNumber(r.judged)} of {countWords(total, 'comment')}, the newest{percentages ? `: ${counts}` : ''}
+            {restsOnWords(post, r.judged, way)}
+            {percentages ? `: ${counts}` : ''}
           </p>
         </>
       ) : null}

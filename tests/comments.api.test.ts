@@ -69,7 +69,7 @@ describe('a fetch of the newest comments', () => {
 
   it('loses nothing when pages are shorter than asked for, and reads no further than the number', async () => {
     const { selectionId, postId } = await selection([{ msgId: 4, comments: 150, thread: { size: 150, pageSize: (n) => 7 + (n % 3) } }]);
-    const { set, setId } = await t.fetchComments(selectionId, { perPost: 120 });
+    const { set, setId } = await t.fetchComments(selectionId, { choose: 'newest', perPost: 120 });
     const channel = `harbour${next}`;
     const comments = await allComments(setId, postId(`${channel}/4`));
     expect(comments.map((c) => c.msgId)).toEqual(t.fake.threadIds(channel, 4).reverse().slice(0, 120));
@@ -105,10 +105,10 @@ describe('a fetch of the newest comments', () => {
     expect(most.set.posts.map((p: CommentPostView) => p.msgId)).toEqual([2, 3]);
     const marked = await t.fetchComments(selectionId, { posts: 'marked', marked: [postId(`harbour${next}/1`), postId(`harbour${next}/3`)] });
     expect(marked.set.posts.map((p: CommentPostView) => p.msgId)).toEqual([3, 1]);
-    expect(marked.set.settings).toMatchObject({ version: 1, choose: 'newest', posts: 'marked', marked: 2, most: null, perPost: 100, total: 5000 });
+    expect(marked.set.settings).toMatchObject({ version: 1, choose: 'spread', share: null, posts: 'marked', marked: 2, most: null, perPost: 100, total: 5000 });
   });
 
-  it('asks after posts of older collections last, and not at all after a further part of an album', async () => {
+  it('asks posts of older collections for their number first, and not at all after a further part of an album', async () => {
     const { selectionId, postId } = await selection([
       { msgId: 1, reactionsKnown: false, thread: { size: 3 } },
       { msgId: 2, comments: 2, thread: { size: 2 } },
@@ -116,7 +116,8 @@ describe('a fetch of the newest comments', () => {
     ]);
     const before = t.fake.requests().length;
     const { set } = await t.fetchComments(selectionId);
-    expect(set.posts.map((p: CommentPostView) => [p.msgId, p.state])).toEqual([[2, 'read'], [1, 'read'], [3, 'no_number']]);
+    // The one with 3 comments stands before the one with 2, now that its number is known.
+    expect(set.posts.map((p: CommentPostView) => [p.msgId, p.state])).toEqual([[1, 'read'], [2, 'read'], [3, 'no_number']]);
     expect(t.fake.requests().slice(before).filter((r) => r.msgId === 3)).toEqual([]);
     expect(postOf(set, postId(`harbour${next}/1`)).read).toBe(3);
   });
@@ -269,7 +270,7 @@ describe('a post whose comments are not read', () => {
     expect(run.status).toBe('failed');
     expect(run.error).toMatch(words);
     // The page of the job says the same as the page of the set.
-    expect(run.stats.comments).toEqual({ posts: 2, done: 0, read: 100 });
+    expect(run.stats.comments).toEqual({ posts: 2, done: 0, read: 100, postsWithComments: 1 });
     expect(set.status).toBe('incomplete');
     expect(postOf(set, postId(`${channel}/1`))).toMatchObject({ read: 100, state: 'partly', why: 'stopped' });
     expect(postOf(set, postId(`${channel}/2`)).state).toBe('not_reached');
@@ -299,7 +300,8 @@ describe('a post whose comments are not read', () => {
 
   it('says closed, not without comments, when that happens after a page was read', async () => {
     const { selectionId } = await selection([{ msgId: 1, reactionsKnown: false, thread: { size: 250 } }]);
-    t.fake.failRequest(t.fake.requests().length + 3, 'MSG_ID_INVALID');
+    // Find the channel, ask for the number, one page, then the error.
+    t.fake.failRequest(t.fake.requests().length + 4, 'MSG_ID_INVALID');
     const { run, set } = await t.fetchComments(selectionId, { perPost: 250 });
     expect(run.status).toBe('done');
     expect(set.posts[0]).toMatchObject({ state: 'closed', read: 100, total: 250 });

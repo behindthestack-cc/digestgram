@@ -3,7 +3,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommentPage, CommentSetView } from '../src/shared/comments.js';
 import { commentsApp } from './helpers/commentsApp.js';
-import { seedSelection, type SeedPost } from './helpers/commentedSelection.js';
+import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedSelection.js';
 import { fakeGateway, KEY } from './helpers/fakeGateway.js';
 
 /** Jev judges every comment together with its post, as the second step of the fetch (#121). */
@@ -76,7 +76,7 @@ describe('a fetch with a key', () => {
   it('says for comments in Russian how far the judgement was tried, and nothing for English ones', async () => {
     const setFor = async (...comments: object[]) =>
       (await t.fetchComments((await selection([{ msgId: 1, comments: comments.length, thread: thread(comments) }])).selectionId)).setId;
-    expect((await setOf(await setFor(person('Да, это хорошая затея')))).reliability).toContain('comments in Russian');
+    expect((await setOf(await setFor(person('Да, это хорошая затея')))).reliability).toContain('sample of Russian');
     // The channel's own words are not judged, so their language doesn't matter.
     const english = await setOf(await setFor(person('Yes, that is a good idea'), person('Да, это хорошая затея', { sender: 'self' })));
     expect(english.reliability).toBeNull();
@@ -217,6 +217,51 @@ describe('a fetch with a key', () => {
   });
 });
 
+describe('a comment that was not chosen, but is answered by a chosen one', () => {
+  it('is sent along, and never asked about, counted, listed or asked again', async () => {
+    const comments = [person('[oppose] first [hateful]'), person('[support] second'), person('[support] third', { reactions: [9] })];
+    const { selectionId, postId } = await selection([{ msgId: 1, comments: 3, thread: thread(comments) }]);
+    answerPlaces(t.fake, `harbour${next}`, 1, comments, [[2, 0]]);
+    gateway.fail = () => 400;
+    const { set, setId } = await t.fetchComments(selectionId, { choose: 'most', perPost: 1 });
+    const id = postId(`harbour${next}/1`);
+    expect(set).toMatchObject({ comments: 1, posts: [{ read: 1, total: 3, reaction: { comments: 1, judged: 0, without: 1, open: 0 } }] });
+    expect((await commentsOf(setId, id, '?show=without')).map((c) => c.text)).toEqual(['[support] third']);
+    expect((await t.json('GET', `/api/comments/${setId}/judgement`)).body).toMatchObject({ comments: 1, requests: 1 });
+
+    gateway.reset();
+    const run = await t.ended((await t.json('POST', `/api/comments/${setId}/judgement`)).body.runId);
+    expect(run.stats.judging).toEqual({ comments: 1, done: 1, without: 0 });
+    expect(gateway.asked).toHaveLength(1);
+    expect(gateway.asked[0]!.state).toMatchObject({
+      comments: [{ id: 'c0', text: '[support] third', answers: 'x0' }],
+      context: [{ id: 'x0', text: '[oppose] first [hateful]' }],
+    });
+    expect(Object.keys(gateway.asked[0]!.questions)).toEqual(['stance_c0', 'hostile_c0']);
+    expect(gateway.asked[0]!.body).not.toContain('second');
+    expect((await setOf(setId)).posts[0]!.reaction).toMatchObject({ comments: 1, judged: 1, support: 1, oppose: 0, hostile: 0, hostileOf: 1, without: 0, open: 0 });
+    expect(await commentsOf(setId, id, '?show=oppose')).toEqual([]);
+    expect(await commentsOf(setId, id, '?show=hostile')).toEqual([]);
+    expect(await commentsOf(setId, id)).toHaveLength(1);
+    expect((await t.json('GET', `/api/comments/${setId}/judgement`)).body).toMatchObject({ comments: 0, requests: 0 });
+  });
+});
+
+describe('the languages of a spread set', () => {
+  it('are those of its chosen comments, not of one kept only because it is answered', async () => {
+    const setWith = async (persian: number) => {
+      const comments = Array.from({ length: 30 }, (_, i) => person(i === persian ? 'خیلی خوب است چه عالی' : `Yes, that is a good idea, number ${i}`));
+      const { selectionId } = await selection([{ msgId: 1, comments: 30, thread: thread(comments) }]);
+      // The spread of two takes the last and the first; the last answers the one in the middle.
+      answerPlaces(t.fake, `harbour${next}`, 1, comments, [[29, 15]]);
+      return (await t.fetchComments(selectionId, { choose: 'spread', perPost: 2 })).set as CommentSetView;
+    };
+    expect(await setWith(15)).toMatchObject({ comments: 2, reliability: null });
+    expect(gateway.asked.at(-1)!.state.context).toEqual([{ id: 'x0', text: 'خیلی خوب است چه عالی' }]);
+    expect((await setWith(29)).reliability).toContain('sample of Persian');
+  });
+});
+
 describe('a fetch without a key or with Jev off', () => {
   it('works, says so before the start and can be judged later', async () => {
     delete process.env.OPENROUTER_API_KEY;
@@ -250,14 +295,63 @@ describe('the rough cost before a fetch', () => {
   const POST = { en: 'The ferry runs again from Monday, and the town pays for it. ', fa: 'کشتی از دوشنبه دوباره کار می‌کند و شهر هزینه آن را می‌پردازد. ' };
   const COMMENT = { en: 'I took it for years and nobody ever asked us what we need, so let us see. ', fa: 'سال‌ها با آن می‌رفتم و هیچ‌کس از ما نپرسید که چه می‌خواهیم، پس ببینیم. ' };
   it.each([['en', 3], ['en', 70], ['fa', 3], ['fa', 70]] as const)('is near what the requests take, for %s and %i comments', async (lang, size) => {
-    const comments = Array.from({ length: size }, (_, i) => person(COMMENT[lang].repeat(1 + (i % 2)), i % 5 === 0 ? {} : { replyTo: i - 1 }));
+    const comments = Array.from({ length: size }, (_, i) => person(COMMENT[lang].repeat(1 + (i % 2))));
     const { selectionId } = await selection([{ msgId: 1, text: POST[lang].repeat(30), comments: size, thread: thread(comments) }]);
+    answerPlaces(t.fake, `harbour${next}`, 1, comments, comments.flatMap((_, i): [number, number][] => (i % 5 ? [[i, i - 1]] : [])));
     const before = await t.json('POST', `/api/selections/${selectionId}/comments/cost`);
     delete process.env.OPENROUTER_API_KEY;
     const { setId } = await t.fetchComments(selectionId);
     process.env.OPENROUTER_API_KEY = KEY;
     const real = await t.json('GET', `/api/comments/${setId}/judgement`);
     expect(real.body.comments).toBe(size);
+    expect(before.body.costUsd / real.body.costUsd).toBeGreaterThan(0.8);
+    expect(before.body.costUsd / real.body.costUsd).toBeLessThan(1.25);
+  });
+});
+
+describe('the rough cost and the estimate of the time', () => {
+  it.each(['spread', 'newest', 'most'])('speak of the same comments, which are those a fetch then judges, for %s', async (choose) => {
+    const plain = (size: number) => ({ size, comments: Array.from({ length: size }, (_, i) => person(`word ${i}`)) as never });
+    const { selectionId } = await selection([
+      { msgId: 1, comments: 400, thread: plain(400) },
+      { msgId: 2, comments: 150, thread: plain(150) },
+      { msgId: 3, comments: 12, thread: plain(12) },
+    ]);
+    for (const body of [{}, { share: 10 }, { perPost: 40, total: 70 }, { posts: 'most', most: 2, perPost: 30 }]) {
+      const choice = { choose, ...body };
+      const ask = async (what: string) => (await t.json('POST', `/api/selections/${selectionId}/comments/${what}`, choice)).body;
+      const cost = await ask('cost');
+      expect(cost.comments, JSON.stringify(choice)).toBe((await ask('estimate')).comments);
+      const { run } = await t.fetchComments(selectionId, choice);
+      expect(run.stats.judging, JSON.stringify(choice)).toEqual({ comments: cost.comments, done: cost.comments, without: 0 });
+    }
+  });
+
+  it('agree also where numbers of comments are missing', async () => {
+    const { selectionId } = await selection([
+      { msgId: 1, reactionsKnown: false, thread: thread([person('one')]) },
+      { msgId: 2, reactionsKnown: false, thread: thread([person('two')]) },
+      { msgId: 3, comments: 80, thread: thread([]) },
+    ]);
+    for (const body of [{}, { total: 150 }, { share: 10 }, { posts: 'most', most: 1 }]) {
+      const ask = async (what: string) => (await t.json('POST', `/api/selections/${selectionId}/comments/${what}`, body)).body;
+      const { comments, atMost } = await ask('estimate');
+      expect(atMost).toBe(true);
+      expect((await ask('cost')).comments, JSON.stringify(body)).toBe(comments);
+    }
+  });
+
+  it.each(['spread', 'newest', 'most'])('is near what the requests take with answered comments sent along, for %s', async (choose) => {
+    const words = 'I took it for years and nobody ever asked us what we need, so let us see. ';
+    const comments = Array.from({ length: 400 }, (_, i) => person(words.repeat(1 + (i % 2))));
+    const { selectionId } = await selection([{ msgId: 1, comments: 400, thread: thread(comments) }]);
+    answerPlaces(t.fake, `harbour${next}`, 1, comments, comments.flatMap((_, i): [number, number][] => (i % 5 ? [[i, Math.floor(i / 2)]] : [])));
+    const before = await t.json('POST', `/api/selections/${selectionId}/comments/cost`, { choose });
+    delete process.env.OPENROUTER_API_KEY;
+    const { setId } = await t.fetchComments(selectionId, { choose });
+    process.env.OPENROUTER_API_KEY = KEY;
+    const real = await t.json('GET', `/api/comments/${setId}/judgement`);
+    expect(real.body.comments).toBe(100);
     expect(before.body.costUsd / real.body.costUsd).toBeGreaterThan(0.8);
     expect(before.body.costUsd / real.body.costUsd).toBeLessThan(1.25);
   });

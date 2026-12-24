@@ -3,7 +3,7 @@
 import { countWords } from '../../shared/words';
 import { formatNumber, formatUsd } from '../ui';
 import type { Reaction, ReactionPart, Stance } from '../../shared/commentNumbers';
-import type { CommentPostView, CommentSettings, CommentWho, ShownBy } from '../../shared/comments';
+import type { CommentEstimate, CommentPostView, CommentSettings, CommentWay, CommentWho, ShownBy } from '../../shared/comments';
 
 export function whoWords(who: CommentWho, within = false): string {
   if (who.kind === 'commenter') return `Commenter ${who.number}`;
@@ -54,12 +54,14 @@ export function notAskedWords({ noText, channel, admin, bot }: Reaction): string
 export const costWords = (usd: number): string => (usd < 0.01 ? 'under $0.01' : `about ${formatUsd(usd)}`);
 
 /** Why a post has no comments here, or fewer than were asked for; null where its counts say it all. */
-export function stateWords({ state, why }: Pick<CommentPostView, 'state' | 'why'>, running: boolean): string | null {
+export function stateWords({ state, why, read }: Pick<CommentPostView, 'state' | 'why' | 'read'>, running: boolean): string | null {
   switch (state) {
     case 'read':
       return null;
     case 'partly':
-      return why === 'total_limit' ? 'Only partly read' : 'Partly read: the fetch ended first';
+      if (why === 'total_limit') return 'Only partly read';
+      // Only a ranking leaves nothing: one of a part would mislead.
+      return read === 0 ? 'Nothing kept: the fetch ended before its comments could be compared' : 'Partly read: the fetch ended first';
     case 'reading':
       return 'Being read';
     case 'not_reached':
@@ -81,9 +83,52 @@ export function stateWords({ state, why }: Pick<CommentPostView, 'state' | 'why'
   }
 }
 
+const WAY: Record<CommentWay, { asked: string; short: string }> = {
+  spread: { asked: 'Groups of comments spread evenly, by number and not by time, from the first to the last', short: 'Spread' },
+  newest: { asked: 'The newest comments', short: 'The newest' },
+  most: { asked: 'The most reactions or replies', short: 'The most reactions or replies' },
+};
+
+const perPost = (s: CommentSettings) => `at most ${formatNumber(s.perPost)} per post${s.share ? `, no more than ${s.share} % of its comments` : ''}`;
+
+/** How much of a post is here, and for "most reactions" from how many it was chosen. */
+export function countsWords({ read, total, pool, whole }: Pick<CommentPostView, 'read' | 'total' | 'pool' | 'whole'>): string | null {
+  if (read === 0) return null;
+  if (pool !== null && total !== null && !whole) return `${countWords(read, 'comment')}, chosen from the first ${formatNumber(pool)} of ${formatNumber(total)}`;
+  return total !== null && total > read ? `${formatNumber(read)} of ${countWords(total, 'comment')}` : countWords(read, 'comment');
+}
+
+/** What the numbers of a post's reaction rest on: how many comments, of how many, and how they were chosen. */
+export function restsOnWords({ read, total, pool, whole }: Pick<CommentPostView, 'read' | 'total' | 'pool' | 'whole'>, judged: number, way: CommentWay): string {
+  const all = total ?? read;
+  if (way === 'most' && pool !== null && !whole) {
+    return `From ${countWords(judged, 'comment')} with the most reactions or replies among the first ${formatNumber(pool)} of ${formatNumber(all)}`;
+  }
+  const chosen = { spread: ', spread from the first to the last', newest: ', the newest', most: ', those with the most reactions or replies' }[way];
+  return `From ${formatNumber(judged)} of ${countWords(all, 'comment')}${read < all ? chosen : ''}`;
+}
+
 /** What was asked for, in one sentence. */
 export function askedWords(s: CommentSettings): string {
   const from =
     s.posts === 'all' ? 'every kept post' : s.posts === 'most' ? `the ${countWords(s.most, 'post')} with the most comments` : countWords(s.marked, 'marked post');
-  return `The newest comments, at most ${formatNumber(s.perPost)} per post and ${formatNumber(s.total)} in all, from ${from}.`;
+  return `${WAY[s.choose].asked}, ${perPost(s)}${s.share ? ',' : ''} and ${formatNumber(s.total)} in all, from ${from}.`;
+}
+
+/** What tells one set of a selection from another. */
+export const madeWords = (s: CommentSettings) => `${WAY[s.choose].short}, ${perPost(s)}`;
+
+function timeWords(seconds: number): string {
+  if (seconds < 60) return 'less than a minute';
+  const minutes = Math.round(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `about ${countWords(minutes, 'minute')}`;
+  return `about ${countWords(hours, 'hour')}${rest ? ` ${countWords(rest, 'minute')}` : ''}`;
+}
+
+export function estimateWords(e: CommentEstimate): string {
+  const time = timeWords(e.seconds);
+  const sentence = `${e.atMost && e.seconds >= 60 ? `At most ${time}` : time[0]!.toUpperCase() + time.slice(1)} for ${countWords(e.posts, 'post')}: ${e.atMost ? 'up to ' : ''}${countWords(e.comments, 'comment')}, ${countWords(e.requests, 'request')} to Telegram.`;
+  return e.atMost ? `${sentence} Posts without a stored number of comments are asked for it first.` : sentence;
 }

@@ -5,6 +5,7 @@ import { Card, CardHeader, Pill, formatDateTime } from '../ui';
 import { countWords } from '../../shared/words';
 import type { CommentSetSummary } from '../../shared/comments';
 import { commentsApi } from './api';
+import { madeWords } from './words';
 
 export function CommentSetsCard({ selectionId }: { selectionId: string }) {
   const [sets, setSets] = useState<CommentSetSummary[]>([]);
@@ -28,7 +29,7 @@ export function CommentSets({ sets }: { sets: CommentSetSummary[] }) {
               {s.status === 'being_made' ? <Pill tone="accent">fetching</Pill> : s.status === 'incomplete' ? <Pill tone="warn">incomplete</Pill> : null}
             </span>
             <span className="mt-0.5 block text-[12.5px] text-muted">
-              {countWords(s.comments, 'comment')} under {countWords(s.postsWithComments, 'post')}
+              {countWords(s.comments, 'comment')} under {countWords(s.postsWithComments, 'post')} · {madeWords(s.settings)}
             </span>
           </a>
         ))}

@@ -100,7 +100,7 @@ export function Comments({
             <span className="font-semibold text-ink">{whoWords(c.who)}</span>
             <span>{formatDateTime(new Date(c.date * 1000).toISOString())}</span>
             {c.reactions > 0 ? <span>{countWords(c.reactions, 'reaction')}</span> : null}
-            {c.replies > 0 ? <span>{countWords(c.replies, 'answer')} among those read</span> : null}
+            {c.replies > 0 ? <span>{countWords(c.replies, 'answer')}</span> : null}
             <a className="text-accent underline" href={c.url} target="_blank" rel="noreferrer">
               on Telegram
             </a>
@@ -111,13 +111,22 @@ export function Comments({
                 <button type="button" className="cursor-pointer text-accent underline" onClick={() => onJump(c.replyTo!.msgId)}>
                   Answers {whoWords(c.replyTo.who!, true)}
                 </button>
-              ) : (
+              ) : c.replyTo.quote !== null ? (
                 <>
-                  Answers a comment that wasn’t read (
+                  Answers {whoWords(c.replyTo.who!, true)} (not chosen):{' '}
+                  <span className="break-words [overflow-wrap:anywhere]">
+                    “<bdi>{c.replyTo.quote}</bdi>”
+                  </span>{' '}
                   <a className="text-accent underline" href={c.replyTo.url} target="_blank" rel="noreferrer">
                     on Telegram
                   </a>
-                  )
+                </>
+              ) : (
+                <>
+                  Answers{' '}
+                  <a className="text-accent underline" href={c.replyTo.url} target="_blank" rel="noreferrer">
+                    a comment that wasn’t read
+                  </a>
                 </>
               )}
             </p>

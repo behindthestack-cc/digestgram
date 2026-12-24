@@ -9,24 +9,12 @@ import { textsOfCollection } from '../selections/kept.js';
 import { sentText } from '../pipeline/jev.js';
 import type { CommentChoice, JudgingCost } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
-import { planned } from './choose.js';
+import { commentsToRead } from './estimate.js';
 import { judgingBlocker, requestsOfSet } from './judge.js';
 import { commentRequests, COMMENTS_PER_REQUEST } from './question.js';
 
 /** The length a comment is taken to have, in characters. */
 const TYPICAL_CHARS = 100;
-
-/** The number of comments a fetch with this choice would read, post by post, in the order it serves them. */
-function commentsPlanned(selectionId: Id, choice: CommentChoice): { postId: number; comments: number }[] {
-  let remaining = choice.total;
-  return planned(keptPosts(selectionId), choice).flatMap((p) => {
-    if (p.state !== 'not_reached') return [];
-    // A post without a number is taken to have as many as are asked for.
-    const comments = Math.min(choice.perPost, p.number ?? choice.perPost, remaining);
-    remaining -= comments;
-    return comments > 0 ? [{ postId: p.postId, comments }] : [];
-  });
-}
 
 /**
  * What judging what a fetch with this choice reads will cost: from the number of comments, a typical
@@ -36,7 +24,7 @@ export async function costOfFetch(selectionId: Id, choice: CommentChoice): Promi
   const { maxCharsPerPost, maxCharsPerRequest, model } = getConfig().jev;
   const { collectionId } = db.selectionRecord(selectionId)!;
   const texts = textsOfCollection(collectionId);
-  const posts = commentsPlanned(selectionId, choice).map((p) => ({ ...p, text: sentText(texts.get(p.postId)!.text, maxCharsPerPost) }));
+  const posts = commentsToRead(keptPosts(selectionId), choice).map((p) => ({ ...p, text: sentText(texts.get(p.postId)!.text, maxCharsPerPost) }));
   const sample = posts.map((p) => p.text).join('');
   const perChar = sample ? roughTokens(sample) / sample.length : roughTokens('a');
 

@@ -24,6 +24,10 @@ export interface CommentBlock {
   count: number;
   /** Newest first. */
   comments: FetchedComment[];
+  /** How many comments are as new as the offset or newer; 0 without an offset. */
+  offsetRank: number;
+  /** How many places of the thread the answer holds, comments or not. */
+  length: number;
   /** The id of the oldest message of the answer, a comment or not; null for an empty answer. */
   lastId: number | null;
   /** Whether the thread has older ones than this answer. */

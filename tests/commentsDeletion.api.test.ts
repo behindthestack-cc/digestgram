@@ -38,10 +38,10 @@ const numbersOf = async (setId: string, postId: number): Promise<number[]> =>
 
 describe('deleting a comment set', () => {
   it('names it, removes its comments and the commenters nobody needs, and never gives a number twice', async () => {
-    const texts = (word: string) => [0, 1, 2].map((who) => ({ sender: 'person' as const, who, text: `${word} number ${who} about the pier` }));
+    const texts = (word: string) => [0, 1, 2].map((who) => ({ sender: 'person' as const, who, text: `${word} number ${who} about the pier`, replyTo: null }));
     const one = await fetched(texts('Zzyzx'));
     // A second set of the same post, of its two newest comments only.
-    const two = await t.fetchComments(one.selectionId, { perPost: 2 });
+    const two = await t.fetchComments(one.selectionId, { choose: 'newest', perPost: 2 });
     expect(await commenters(one.collectionId)).toBe(3);
 
     const listed = await t.json('GET', `/api/comments/${one.setId}/deletion`);
