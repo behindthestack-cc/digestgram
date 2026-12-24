@@ -32,7 +32,7 @@ describe('the form of a question', () => {
       expect(i, text).toBeGreaterThan(-1);
       return i;
     };
-    const order = ['Your question', 'Suggest columns', 'Columns (optional)', 'Language of the translations', 'Ask · working out the cost…', 'More: instructions, models, part size'];
+    const order = ['Your question', 'Suggest columns', 'Columns (optional)', 'Language of the answer and the translations', 'Ask · working out the cost…', 'More: instructions, models, part size'];
     const places = order.map(at);
     expect(places).toEqual([...places].sort((a, b) => a - b));
     expect(at('Note what they say.')).toBeLessThan(at('Answer with JSON only.'));

@@ -148,7 +148,7 @@ export function QuestionForm({
         </p>
         <ColumnEditor columns={state.columns} showAll={sent} onChange={(columns) => change({ columns })} />
       </div>
-      <Field label="Language of the translations">
+      <Field label="Language of the answer and the translations">
         <Select value={state.language} onChange={(e) => change({ language: e.target.value })}>
           <option value="">{projectsLanguage(data.defaults.projectLanguage)}</option>
           {isLanguageCode(data.defaults.projectLanguage) || state.language === 'auto' ? (

@@ -37,7 +37,7 @@ export function AskQuestionPage({ id, from }: { id: string; from: string | null 
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Ask a question</h1>
         <p className="mt-1 text-[13px] text-muted">
           {s.stages.kept === 1 ? 'The 1 post this selection kept is read' : `All ${formatNumber(s.stages.kept)} posts this selection kept are read`} in
-          full. You get a table of what they say about your question, with quotes checked against the posts. Nothing is read from Telegram.
+          full. You get a written answer and a table of what they say about your question, with quotes checked against the posts. Nothing is read from Telegram.
         </p>
       </header>
       {s.stages.kept === 0 ? (
