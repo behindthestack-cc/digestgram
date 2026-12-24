@@ -28,6 +28,10 @@ export const COMMENT_STAGES: Record<Stage, string> = {
   ].join('\n'),
 };
 
+/** Said to the writer besides, where only the posts with comments were read. */
+export const ONLY_WITH_COMMENTS =
+  '- Only the posts with comments were read: "posts" has "of", how many posts there were to read. What you write says nothing about the others.';
+
 export const IN_WORDS: Record<CommentAuthor, string> = {
   commenter: 'comments',
   channel: 'comments by the channel itself',

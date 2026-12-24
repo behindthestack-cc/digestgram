@@ -1,5 +1,6 @@
-// The posts a question reads: those the selection kept, or of them only the ones its snapshot names
-// (#113). Everything that splits, counts or rebuilds asks here.
+// The posts a question reads: those the selection kept, or of them only the ones its snapshot names,
+// because a result cites them (#113), because they have the comments (#125), or both. Everything that
+// splits, counts or rebuilds asks here.
 
 import { listPosts } from '../db/posts.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
@@ -10,13 +11,24 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';
 
 /** Of these posts, those the snapshot reads. */
-export function amongAsked(snapshot: Pick<QuestionSnapshot, 'only'>, posts: ReaderPost[]): ReaderPost[] {
-  if (!snapshot.only) return posts;
-  const only = new Set(snapshot.only.posts);
-  return posts.filter((p) => only.has(p.postId));
+export function amongAsked(snapshot: Narrowing, posts: ReaderPost[]): ReaderPost[] {
+  return [snapshot.only?.posts, snapshot.comments?.only?.posts].reduce((left, ids) => (ids ? among(ids, left) : left), posts);
 }
 
-export const postsAsked = (snapshot: Pick<QuestionSnapshot, 'only'>, selectionId: Id): ReaderPost[] =>
+type Narrowing = Pick<QuestionSnapshot, 'only' | 'comments'>;
+
+function among<T extends { postId: number }>(ids: number[], posts: T[]): T[] {
+  const of = new Set(ids);
+  return posts.filter((p) => of.has(p.postId));
+}
+
+/** Of these posts, those with a chosen comment with words in the set: what "only the posts with these comments" reads. */
+export function withComments<T extends { postId: number }>(setId: Id, posts: T[]): T[] {
+  const comments = setComments(setId);
+  return posts.filter((p) => comments.get(p.postId)?.some((c) => !c.context && c.text.trim()));
+}
+
+export const postsAsked = (snapshot: Narrowing, selectionId: Id): ReaderPost[] =>
   amongAsked(snapshot, readerPosts(listPosts(selectionId, { stage: 'jev' })));
 
 /** These posts as the readers get them: with comments, each in one entry or several (#125). */
