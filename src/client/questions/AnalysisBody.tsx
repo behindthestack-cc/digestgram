@@ -7,9 +7,10 @@ import { SaveAsPrompt } from './SaveAsPrompt';
 import { Findings } from './Findings';
 import { FindingFilters } from './FindingFilters';
 import { PostDialog } from './PostDialog';
-import { ChooseBar, type choiceRequest } from './ChooseBar';
+import { ChooseBar } from './ChooseBar';
 import { QuestionBox } from './QuestionBox';
-import { MadeFromItList } from '../origins/MadeFromIt';
+import { MadeFromItList } from '../madeFrom/MadeFromIt';
+import { CitedBy } from '../madeFrom/ResultName';
 import { columnsShown, readColumnView, storeColumnView } from './columnView';
 import { facetsOf, filterFindings, isFiltered, NO_FILTER, NO_SORT, sortFindings } from '../../shared/findingFilter';
 import { DeleteButton } from '../deletion/DeleteButton';
@@ -19,6 +20,7 @@ import { Counts } from './Counts';
 import { RunLog } from '../runs/RunLog';
 import { costWords } from './EstimateStart';
 import { countWords } from '../../shared/words';
+import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { RunEvent, RunSummary } from '../../shared/types';
 
@@ -48,7 +50,7 @@ export function AnalysisBody({
 }: {
   /** Set while a selection is being made from findings. */
   choosing?: boolean;
-  onChoose?: (request: ReturnType<typeof choiceRequest>) => void;
+  onChoose?: (request: ChoiceRequest) => void;
   analysis: AnalysisView;
   findings: FindingView[];
   /** Its job, once it is known: the cost, and why it ended. */
@@ -99,21 +101,8 @@ export function AnalysisBody({
           {a.question}
         </h1>
         {a.only ? (
-          <p className="mt-1 text-[12.5px] break-words text-muted">
-            Only {countWords(a.only.posts, 'post')} {a.only.posts === 1 ? 'was' : 'were'} read, {a.only.posts === 1 ? 'the one' : 'those'} that{' '}
-            {a.only.deleted ? (
-              <>
-                a result cited which was deleted: “<bdi>{a.only.name}</bdi>”.
-              </>
-            ) : (
-              <>
-                {a.only.kind === 'digest' ? 'the digest ' : 'the answer to '}
-                <a className="text-accent underline" href={`#/${a.only.kind}/${a.only.id}`}>
-                  “<bdi>{a.only.name}</bdi>”
-                </a>{' '}
-                cites.
-              </>
-            )}
+          <p className="mt-1 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
+            Asked of only {countWords(a.only.posts, 'post')}, {a.only.posts === 1 ? 'the one' : 'those'} <CitedBy only={a.only} />.
           </p>
         ) : null}
         <MadeFromItList items={a.madeFromIt} className="mt-1" />
@@ -278,7 +267,7 @@ function Table({
 }: {
   choosing: boolean;
   /** Undefined while the findings can still change. */
-  onChoose?: (request: ReturnType<typeof choiceRequest>) => void;
+  onChoose?: (request: ChoiceRequest) => void;
   analysis: AnalysisView;
   findings: FindingView[];
   focus?: number;
@@ -402,8 +391,10 @@ function estimatedWords({ estimate }: AnalysisView): string {
 
 function countSentence(a: AnalysisView): string {
   const read = a.postsRead === a.posts;
-  // Of cited posts, the line above has said which and how many.
-  const all = a.only ? '' : a.posts === 1 ? 'The 1 post the selection kept was read.' : `All ${formatNumber(a.posts)} posts the selection kept were read.`;
+  // Of cited posts, the line above has said how many.
+  const all = a.only
+    ? a.posts === 1 ? 'The cited post was read.' : 'All the cited posts were read.'
+    : a.posts === 1 ? 'The 1 post the selection kept was read.' : `All ${formatNumber(a.posts)} posts the selection kept were read.`;
   // Where the answer says that nothing was found, this doesn't say it again.
   const found =
     a.findings === 0 && a.answer
@@ -418,7 +409,7 @@ function countSentence(a: AnalysisView): string {
             : ''
       : a.postsWithFindings === 0
         ? `${countWords(a.findings, 'finding')}, but none from a post the reader was given.`
-        : `${formatNumber(a.postsWithFindings)} of ${read ? (a.only ? 'those posts' : 'them') : `the ${formatNumber(a.postsRead)} posts read`} gave findings (${countWords(a.findings, 'finding')}).`;
+        : `${formatNumber(a.postsWithFindings)} of ${read ? 'them' : `the ${formatNumber(a.postsRead)} posts read`} gave findings (${countWords(a.findings, 'finding')}).`;
   return read ? `${all} ${found}`.trim() : found;
 }
 

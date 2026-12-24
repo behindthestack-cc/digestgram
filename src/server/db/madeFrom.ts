@@ -1,8 +1,8 @@
 // What was made from a result or a selection (#113): selections chosen from findings, and questions
 // on only the posts a result cites. Nothing of it is a reference in the database, so that the
-// origin can be deleted while the later ones stay; their snapshots say where they came from.
+// first one can be deleted while the later ones stay; their snapshots say where they came from.
 
-import type { MadeFromIt, ResultKind } from '../../shared/origins.js';
+import type { MadeFromIt, ResultKind } from '../../shared/madeFrom.js';
 import type { Id } from '../../shared/types.js';
 import { getDb, type Row } from '../sqlite.js';
 

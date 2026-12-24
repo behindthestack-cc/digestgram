@@ -3,7 +3,7 @@
 import type { WrittenAnswer } from './answers.js';
 import type { PromptRef } from './prompts.js';
 import type { PartView } from './reading.js';
-import type { MadeFromIt, OnlyView } from './origins.js';
+import type { MadeFromIt, OnlyView } from './madeFrom.js';
 import type { Id, RunSummary } from './types.js';
 
 export const MAX_QUESTION_LENGTH = 2000;

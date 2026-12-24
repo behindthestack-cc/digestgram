@@ -6,13 +6,13 @@ import { JobPage, type JobProps } from './JobPage';
 import { AfterRun, useMadeSelection } from './AfterRun';
 import { expectedCost, usdWords } from '../selection/words';
 import { countWords } from '../../shared/words';
-import { sourceSelectionId } from '../../shared/origins';
+import { sourceSelectionId } from '../../shared/madeFrom';
 import type { RunSummary } from '../../shared/types';
 import type { SelectionDetail } from '../../shared/collections';
 
 export function SelectionRunPage(props: JobProps) {
   const selection = useMadeSelection(props.run.selectionId, props.run.status === 'running');
-  const madeFrom = selection && !selection.madeFromDeleted ? (sourceSelectionId(selection.snapshot)) : null;
+  const madeFrom = selection && !selection.madeFromDeleted ? sourceSelectionId(selection.snapshot) : null;
   return <SelectionRun {...props} madeFrom={madeFrom} selection={selection} />;
 }
 

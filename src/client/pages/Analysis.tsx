@@ -5,7 +5,7 @@ import { api, loadFailure } from '../api';
 import { Callout, Spinner } from '../ui';
 import { AnalysisBody } from '../questions/AnalysisBody';
 import { useFindingView } from '../questions/useFindingView';
-import type { choiceRequest } from '../questions/ChooseBar';
+import type { ChoiceRequest } from '../../shared/findingChoice';
 import { navigate } from '../App';
 import { withEvent } from '../runs/runEvents';
 import type { AnalysisView, FindingView } from '../../shared/questions';
@@ -160,7 +160,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
     setRewriting(false);
   };
 
-  const choose = async (request: ReturnType<typeof choiceRequest>) => {
+  const choose = async (request: ChoiceRequest) => {
     setChoosing(true);
     try {
       const { selectionId } = await api.selectionFromFindings(id, request);

@@ -3,7 +3,7 @@
 import type { AnalysisSnapshot } from '../server/snapshot.js';
 import type { PartState } from './collections.js';
 import type { Id } from './types.js';
-import type { MadeFromIt } from './origins.js';
+import type { MadeFromIt } from './madeFrom.js';
 
 /** The selection a digest was made from, and what shaped it. */
 export interface MadeFrom {

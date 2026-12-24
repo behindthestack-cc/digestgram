@@ -5,6 +5,9 @@ import type { UnifiedName } from './answers.js';
 import { filterFindings, type FindingFilter } from './findingFilter.js';
 import type { Column, FindingView } from './questions.js';
 
+/** What is chosen: the marked findings by their ids, or all under a filter as the page's address has it. */
+export type ChoiceRequest = { ids: number[] } | { filter: string };
+
 export interface Choice {
   findings: FindingView[];
   /** Each post once. */

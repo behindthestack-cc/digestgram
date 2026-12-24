@@ -3,7 +3,7 @@
 import type { CollectionSnapshot, SelectionSnapshot } from '../server/snapshot.js';
 import type { ChannelRecord, Id } from './types.js';
 import type { StageCounts } from './postPages.js';
-import type { FromFindings, MadeFromIt } from './origins.js';
+import type { FromFindings, MadeFromIt } from './madeFrom.js';
 import type { FieldComparison } from './snapshotCompare.js';
 
 /** `being_made` while it is written; `incomplete` when the making ended before everything was in it. */

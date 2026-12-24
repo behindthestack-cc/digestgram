@@ -21,6 +21,7 @@ import type {
 import type { Comparison } from '../shared/compare';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
 import type { MadeFrom } from '../shared/analyses';
+import type { ChoiceRequest } from '../shared/findingChoice';
 import type { DeletableKind, Deletion, DeletionList } from '../shared/deletion';
 import type { AnalysisView, Column, FindingPost, FindingView, QuestionSummary } from '../shared/questions';
 import type { ListedPrompt, PromptEntry, PromptPage } from '../shared/prompts';
@@ -204,7 +205,7 @@ export const api = {
     post<{ changed: number[] }>(`/api/analyses/${id}/findings/${excluded ? 'exclude' : 'include'}`, { numbers, ...(reason === undefined ? {} : { reason }) }),
   rewriteCost: (id: Id) => request<{ costUsd: number | null }>(`/api/analyses/${id}/rewrite`),
   writeAgain: (id: Id) => post<{ runId: Id; analysisId: Id }>(`/api/analyses/${id}/rewrite`, {}),
-  selectionFromFindings: (id: Id, choice: { ids: number[] } | { filter: string }) =>
+  selectionFromFindings: (id: Id, choice: ChoiceRequest) =>
     post<{ selectionId: Id; posts: number; withoutPost: number; excludedLeftOut: number }>(`/api/analyses/${id}/selection`, choice),
   madeFrom: (digestId: Id) => request<{ madeFrom: MadeFrom | null }>(`/api/digests/${digestId}/made-from`),
 

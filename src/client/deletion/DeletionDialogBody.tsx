@@ -3,10 +3,11 @@
 import React from 'react';
 import { Callout, formatDateTime, formatNumber } from '../ui';
 import { selectionName } from '../names';
-import { countWords } from '../../shared/words';
+import { countWords, shortened } from '../../shared/words';
+import { NAME_CHARS } from '../madeFrom/ResultName';
 import { InUse } from './InUse';
 import type { Deletion } from '../../shared/deletion';
-import type { MadeFromIt } from '../../shared/origins';
+import type { MadeFromIt } from '../../shared/madeFrom';
 
 function Items({ items }: { items: { key: string; name: string; note?: string }[] }) {
   return (
@@ -27,7 +28,7 @@ function BuiltOn({ items }: { items?: MadeFromIt[] }) {
   return (
     <div>
       <p>These were made from it. They stay, and will say that it was deleted:</p>
-      <Items items={items.map((i) => ({ key: i.id, name: i.name, note: i.kind === 'selection' ? 'selection' : 'question' }))} />
+      <Items items={items.map((i) => ({ key: i.id, name: shortened(i.name, NAME_CHARS), note: i.kind === 'selection' ? 'selection' : 'question' }))} />
     </div>
   );
 }
@@ -76,12 +77,22 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
         </>
       ) : (
         <>
-          <p>This deletes the selection: which posts it kept, which it dropped, and why. The posts stay in the collection.</p>
           <p>
-            Jev’s answers go with it. A later selection that needs them has to ask Jev again, which costs money, unless another selection
-            holds the same answers.
+            This deletes the selection: {list.chosenFromFindings ? 'which posts were chosen from findings' : 'which posts it kept, which it dropped, and why'}.
+            The posts stay in the collection.
           </p>
-          {list.otherSelections === 0 ? (
+          {list.chosenFromFindings ? null : (
+            <p>
+              Jev’s answers go with it. A later selection that needs them has to ask Jev again, which costs money, unless another selection
+              holds the same answers.
+            </p>
+          )}
+          {list.onlyChosenStay ? (
+            <Callout tone="warn" title="It is the only selection that was made with criteria">
+              The others were chosen from findings, and those have no criteria to change. Without this one, the collection can’t be filtered again.
+            </Callout>
+          ) : null}
+          {list.otherSelections === 0 && !list.chosenFromFindings ? (
             <Callout tone="warn" title="It is the only selection of its collection">
               A new selection is always made from an existing one. Without this one, the collection can still be read and searched, but not
               filtered again.

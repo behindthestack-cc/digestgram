@@ -8,8 +8,9 @@ import type { Digest } from '../../shared/types';
 import type { MadeFrom } from '../../shared/analyses';
 import { UnreadNote } from '../runs/UnreadNote';
 import { MadeFromCard } from '../digests/MadeFromCard';
+import { digestDeletionWords } from '../digests/deletionWords';
 import { selectionName } from '../names';
-import { MadeFromItList } from '../origins/MadeFromIt';
+import { MadeFromItList } from '../madeFrom/MadeFromIt';
 import { QuestionBox } from '../questions/QuestionBox';
 
 export function DigestPage({ id }: { id: string }) {
@@ -73,9 +74,7 @@ export function DigestPage({ id }: { id: string }) {
   };
 
   const remove = async () => {
-    // The questions on the posts it cites stay (#113).
-    const stay = madeFrom?.madeFromIt?.length;
-    if (!window.confirm(stay ? `Delete this digest? ${stay === 1 ? '1 question' : `${stay} questions`} asked on the posts it cites ${stay === 1 ? 'stays' : 'stay'}, and will say that it was deleted.` : 'Delete this digest?')) return;
+    if (!window.confirm(digestDeletionWords('Delete this digest?', madeFrom?.madeFromIt))) return;
     await api.deleteDigest(digest.id);
     navigate('library');
   };

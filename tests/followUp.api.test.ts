@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { wholeWords } from './helpers/wholeWords.js';
 import type { AnalysisView, FindingView, QuestionSummary } from '../src/shared/questions.js';
 import type { ProjectCollections, SelectionDetail } from '../src/shared/collections.js';
 import type { PostPage } from '../src/shared/postPages.js';
@@ -39,8 +40,8 @@ let readerCalls: Asked[] = [];
 /** Two findings from every post, the second of the post's other words, so that posts come twice. */
 const twoPerPost = (req: Asked) => ({
   findings: req.posts.flatMap((p: Asked) => [
-    { post: p.post, quote: p.text.slice(0, 20), translation: `tr ${p.post}`, values: { Side: 'for' } },
-    { post: p.post, quote: p.text.slice(25, 45), translation: `tr2 ${p.post}`, values: { Side: 'against' } },
+    { post: p.post, quote: wholeWords(p.text, 0, 20), translation: `tr ${p.post}`, values: { Side: 'for' } },
+    { post: p.post, quote: wholeWords(p.text, 25, 45), translation: `tr2 ${p.post}`, values: { Side: 'against' } },
   ]),
 });
 const nameAll = (req: Asked) => ({
@@ -184,7 +185,7 @@ describe('a new selection from findings', () => {
   it('leaves out a finding with an unknown post, and says how many', async () => {
     reader = (req) => ({
       findings: [
-        { post: req.posts[0].post, quote: req.posts[0].text.slice(0, 20), translation: 't', values: { Side: 'for' } },
+        { post: req.posts[0].post, quote: wholeWords(req.posts[0].text, 0, 20), translation: 't', values: { Side: 'for' } },
         { post: 9999, quote: 'never said', translation: 't', values: { Side: 'for' } },
       ],
     });
@@ -243,11 +244,14 @@ describe('a question on only the posts a result cites', () => {
       groups: [],
       names: [],
     });
+    // Close to the post's words, which the page then shows, but not verified (#127).
+    const reworded = (text: string) => wholeWords(text, 0, 45).replace('Statement', 'Statment');
     reader = (req) => ({
-      findings: req.posts.map((p: Asked) => ({ post: p.post, quote: p.post === 2 ? 'made up' : p.text.slice(0, 20), translation: 't', values: { Side: 'for' } })),
+      findings: req.posts.map((p: Asked) => ({ post: p.post, quote: p.post === 2 ? 'made up' : p.post === 3 ? reworded(p.text) : wholeWords(p.text, 0, 20), translation: 't', values: { Side: 'for' } })),
     });
     const { analysisId } = await ask();
     const findings = await findingsOf(analysisId);
+    expect(findings.some((f) => !f.verified && f.postId !== null && f.readerQuote !== null)).toBe(true);
     const answer = (await analysisOf(analysisId)).answer!;
     const named = new Set(answer.sections.flatMap((s) => s.statements.flatMap((t) => t.findings)));
     const excluded = [...named][1]!;
@@ -283,6 +287,39 @@ describe('a question on only the posts a result cites', () => {
     const repeated = await ask(selectionId, { only: { kind: 'repeat', id: next.analysisId } });
     expect(readerCalls.flatMap((c) => c.posts)).toHaveLength(want.length);
     expect((await analysisOf(repeated.analysisId)).only).toMatchObject({ kind: 'analysis', id: analysisId });
+  });
+
+  it('reads the missing parts of the cited posts again, and rebuilds the requests of these posts', async () => {
+    // Of every other post, so of both channels.
+    reconciler = (req) => ({
+      sections: [{ title: 'P', statements: [{ text: 'x', findings: req.findings.filter((_: Asked, i: number) => i % 4 === 0).map((f: Asked) => f.finding) }] }],
+      groups: [],
+      names: [],
+    });
+    const narrow = await ask();
+    reconciler = nameAll;
+    reader = (req) => (req.posts.some((p: Asked) => p.channel === 'Beta') ? 'broken' : twoPerPost(req));
+    const next = await ask(selectionId, { only: { kind: 'analysis', id: narrow.analysisId } });
+    const before = await analysisOf(next.analysisId);
+    expect(before.posts).toBeLessThan(23);
+    expect(before.postsRead).toBeGreaterThan(0);
+    expect(before.postsRead).toBeLessThan(before.posts);
+    expect(before.status).toBe('incomplete');
+
+    reader = twoPerPost;
+    readerCalls = [];
+    const again = await call<{ runId: string }>('POST', `/api/analyses/${next.analysisId}/missing-parts`);
+    expect(again.status, JSON.stringify(again.body)).toBe(202);
+    await waitForRun(db, again.body.runId);
+    expect(readerCalls.flatMap((c) => c.posts)).toHaveLength(before.posts - before.postsRead);
+    const done = await analysisOf(next.analysisId);
+    expect(done).toMatchObject({ status: 'finished', posts: before.posts, postsRead: before.posts });
+
+    const { rebuildRequests } = await import('../src/server/questions/rebuild.js');
+    const texts = rebuildRequests(next.analysisId).flatMap((r) => (JSON.parse(r.user).posts as Asked[]).map((p) => p.text as string));
+    const ids = db.listPosts(selectionId).filter((p) => texts.includes(p.text)).map(keyOf).sort();
+    expect(texts).toHaveLength(before.posts);
+    expect(ids).toEqual([...new Set(keysOfPosts((await findingsOf(next.analysisId)).map((f) => f.postId!)))]);
   });
 
   it('takes all verified findings when there is no answer', async () => {
@@ -331,14 +368,14 @@ describe('a question on only the posts a result cites', () => {
 });
 
 describe('what was made from what', () => {
-  it('shows both ways, lasts when the origin is deleted, and the deletion says so', async () => {
+  it('shows both ways, lasts when the first one is deleted, and the deletion says so', async () => {
     const { analysisId } = await ask();
     const findings = await findingsOf(analysisId);
     const chosen = (await choose(analysisId, { ids: [findings[0]!.id] })).body.selectionId;
     const next = await ask(selectionId, { only: { kind: 'analysis', id: analysisId } });
 
-    const origin = (await questionsOfProject()).find((q) => q.id === analysisId)!;
-    expect(origin.madeFromIt).toEqual(
+    const first = (await questionsOfProject()).find((q) => q.id === analysisId)!;
+    expect(first.madeFromIt).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: 'selection', id: chosen }),
         expect.objectContaining({ kind: 'analysis', id: next.analysisId }),
@@ -360,6 +397,20 @@ describe('what was made from what', () => {
     // Both stay usable.
     expect((await ask(chosen)).run.status).toBe('done');
     expect((await ask(selectionId, { only: { kind: 'repeat', id: next.analysisId } })).run.status).toBe('done');
+  });
+
+  it('says before a deletion when only selections chosen from findings would stay, which can’t be copied', async () => {
+    const run = await waitForRun(db, (await startRun(projectId)).runId);
+    const walked = run.selectionId!;
+    const deletion = async (id: string) =>
+      (await call<{ list: { otherSelections: number; onlyChosenStay?: true; chosenFromFindings?: true } }>('GET', `/api/selections/${id}/deletion`)).body.list;
+    const { analysisId } = await ask(walked);
+    expect(await deletion(walked)).not.toHaveProperty('onlyChosenStay');
+    const chosen = (await choose(analysisId, { ids: [(await findingsOf(analysisId))[0]!.id] })).body.selectionId;
+    expect(await deletion(walked)).toMatchObject({ otherSelections: 1, onlyChosenStay: true });
+    expect(await deletion(walked)).not.toHaveProperty('chosenFromFindings');
+    expect(await deletion(chosen)).toMatchObject({ otherSelections: 1, chosenFromFindings: true });
+    expect(await deletion(chosen)).not.toHaveProperty('onlyChosenStay');
   });
 
   it('mentions what was made from a selection that is deleted, which stays', async () => {

@@ -12,7 +12,7 @@ import type {
 import type { DigestMeta, Id, RunCost, RunStats } from '../../shared/types.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { jevWasOff } from '../../shared/verdicts.js';
-import { fromFindingsOf, sourceSelectionId, type MadeFromIt } from '../../shared/origins.js';
+import { fromFindingsOf, sourceSelectionId, type MadeFromIt } from '../../shared/madeFrom.js';
 import { madeFromResult, resultExists } from './madeFrom.js';
 import { compareSnapshots, type FieldComparison } from '../../shared/snapshotCompare.js';
 import { reconstructed, type CollectionSnapshot, type SelectionSnapshot, type Value } from '../snapshot.js';

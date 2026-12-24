@@ -12,7 +12,7 @@ export interface ResultRef {
   id: Id;
 }
 
-/** `repeat`: the same posts as that analysis was asked about, whatever its origin says now. */
+/** `repeat`: the same posts as that analysis was asked about, whatever the result that cited them says now. */
 export interface OnlyRequest {
   kind: ResultKind | 'repeat';
   id: Id;

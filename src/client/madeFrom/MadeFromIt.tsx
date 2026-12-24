@@ -3,7 +3,8 @@
 
 import React from 'react';
 import { cx } from '../ui';
-import type { MadeFromIt } from '../../shared/origins';
+import { ResultName } from './ResultName';
+import type { MadeFromIt } from '../../shared/madeFrom';
 
 export function MadeFromItList({ items, className }: { items?: MadeFromIt[]; className?: string }) {
   if (!items?.length) return null;
@@ -14,9 +15,7 @@ export function MadeFromItList({ items, className }: { items?: MadeFromIt[]; cla
         <React.Fragment key={i.id}>
           {at > 0 ? ', ' : ''}
           {i.kind === 'selection' ? 'the selection ' : 'the question '}
-          <a className="text-accent underline" href={`#/${i.kind}/${i.id}`}>
-            “<bdi>{i.name}</bdi>”
-          </a>
+          <ResultName name={i.name} href={`#/${i.kind}/${i.id}`} />
         </React.Fragment>
       ))}
     </p>

@@ -5,7 +5,7 @@ import { api, loadFailure } from '../api';
 import { Callout, Card, Pill, Spinner } from '../ui';
 import { PART_STATE_WORDS, selectionName } from '../names';
 import { quietGap } from '../warnings/ofSelection';
-import { fromFindingsOf, sourceSelectionId } from '../../shared/origins';
+import { fromFindingsOf, sourceSelectionId } from '../../shared/madeFrom';
 import { GroupsCard } from '../compare/GroupsCard';
 import { AskAgain } from '../selection/AskAgain';
 import { Differences } from '../compare/Differences';
@@ -44,6 +44,8 @@ export function ComparePage({ a, b }: { a: string; b: string }) {
 const quiet = (s: ComparedSelection): number => (s.stages && quietGap({ ...s, stages: s.stages }) ? s.stages.withoutAnswer : 0);
 
 export function CompareView({ comparison: c }: { comparison: Comparison }) {
+  // One chosen from findings has only its posts to compare (#113).
+  const chosen = [c.first, c.second].filter((s) => fromFindingsOf(s.snapshot));
   // The cards at the top say which is which, with its date; below them the short name is enough.
   const names: [string, string] = [selectionName(c.first), selectionName(c.second)];
   const related = sourceSelectionId(c.second.snapshot) === c.first.id || sourceSelectionId(c.first.snapshot) === c.second.id;
@@ -77,7 +79,9 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
         </p>
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Compare two selections</h1>
         <p className="mt-1 max-w-2xl text-[13px] text-muted">
-          Both filtered the same posts. This page shows which posts each kept, and what they were asked.
+          {chosen.length > 0
+            ? 'Both are of the same collection. This page shows which of its posts are in each.'
+            : 'Both filtered the same posts. This page shows which posts each kept, and what they were asked.'}
         </p>
       </header>
 
@@ -110,15 +114,14 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
         </div>
       </Card>
 
-      <GroupsCard groups={c.groups} names={names} onShow={show} />
+      <GroupsCard groups={c.groups} names={names} differencesBelow={chosen.length === 0} onShow={show} />
 
-      {sides.map(({ side, selection }) =>
-        fromFindingsOf(selection.snapshot) ? (
-          <Callout key={side} tone="accent">
-            The {side} selection holds posts chosen from findings. Nothing was asked of them, so it has no criteria or thresholds to compare.
-          </Callout>
-        ) : null,
-      )}
+      {chosen.length > 0 ? (
+        <Callout tone="accent">
+          {chosen.length === 2 ? 'Both selections were' : `The ${chosen[0] === c.first ? SIDES[0] : SIDES[1]} selection was`} chosen from findings, so
+          there are no criteria or thresholds to compare.
+        </Callout>
+      ) : null}
 
       {sides.map(({ side, name, selection }) => (
         <React.Fragment key={side}>
@@ -145,7 +148,7 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
         </React.Fragment>
       ))}
 
-      <Differences fields={c.fields} related={related} />
+      {chosen.length === 0 ? <Differences fields={c.fields} related={related} /> : null}
       <div ref={list} className="scroll-mt-16">
         <PostList
           key={shown.times}
@@ -153,7 +156,7 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
           names={names}
           initialFilter={{ group: shown.group }}
           title="Posts and both verdicts"
-          subtitle="The two numbers after “jev” are relevance and signal (how much substance a post has), each from 0 to 1. Change the group, channel or reason below."
+          subtitle={`${chosen.length === 2 ? '' : 'The two numbers after “jev” are relevance and signal (how much substance a post has), each from 0 to 1. '}Change the group, channel or reason below.`}
         />
       </div>
     </div>

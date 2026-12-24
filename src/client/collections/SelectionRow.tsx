@@ -4,7 +4,8 @@ import React from 'react';
 import { BookOpen } from 'lucide-react';
 import { Pill, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { AskAgain } from '../selection/AskAgain';
-import { MadeFromItList } from '../origins/MadeFromIt';
+import { MadeFromItList } from '../madeFrom/MadeFromIt';
+import { ResultName } from '../madeFrom/ResultName';
 import { PART_STATE_WORDS, selectionName } from '../names';
 import { quietGap } from '../warnings/ofSelection';
 import type { DigestRef, SelectionSummary } from '../../shared/collections';
@@ -18,19 +19,19 @@ export function digestCost(d: DigestRef): string {
 export function DigestRow({ digest }: { digest: DigestRef }) {
   return (
     <>
-    <a href={`#/digest/${digest.id}`} className="flex items-start gap-2 py-1.5 text-[13px] hover:text-accent">
-      <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" />
-      <span className="min-w-0">
-        <span className="break-words text-ink" dir="auto">
-          {digest.title}
+      <a href={`#/digest/${digest.id}`} className="flex items-start gap-2 py-1.5 text-[13px] hover:text-accent">
+        <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" />
+        <span className="min-w-0">
+          <span className="break-words text-ink" dir="auto">
+            {digest.title}
+          </span>
+          <span className="block text-[12px] text-muted">
+            Digest of {formatDateTime(digest.createdAt)}
+            {digest.posts !== null ? ` · ${countWords(digest.posts, 'post')}` : ''} · {digestCost(digest)}
+          </span>
         </span>
-        <span className="block text-[12px] text-muted">
-          Digest of {formatDateTime(digest.createdAt)}
-          {digest.posts !== null ? ` · ${countWords(digest.posts, 'post')}` : ''} · {digestCost(digest)}
-        </span>
-      </span>
-    </a>
-    <MadeFromItList items={digest.madeFromIt} className="pb-1 ps-5" />
+      </a>
+      <MadeFromItList items={digest.madeFromIt} className="pb-1 ps-5" />
     </>
   );
 }
@@ -40,15 +41,8 @@ function ChosenFrom({ from }: { from: NonNullable<SelectionSummary['fromFindings
   return (
     <p className="mt-0.5 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
       Chosen from findings of{' '}
-      {from.deleted ? (
-        <>
-          “<bdi>{from.question}</bdi>”, which was deleted
-        </>
-      ) : (
-        <a className="text-accent underline" href={`#/analysis/${from.analysisId}`}>
-          “<bdi>{from.question}</bdi>”
-        </a>
-      )}
+      <ResultName name={from.question} href={from.deleted ? undefined : `#/analysis/${from.analysisId}`} />
+      {from.deleted ? ', which was deleted' : ''}
     </p>
   );
 }

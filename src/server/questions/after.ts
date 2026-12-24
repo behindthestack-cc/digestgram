@@ -4,7 +4,7 @@ import * as db from '../db.js';
 import { analysisSnapshotJson, analysisView } from '../db/questions.js';
 import { parseQuestionSnapshot } from '../snapshot.js';
 import { resolveOnly } from './only.js';
-import type { OnlyRequest } from '../../shared/origins.js';
+import type { OnlyRequest } from '../../shared/madeFrom.js';
 import type { QuestionAfter } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';
 

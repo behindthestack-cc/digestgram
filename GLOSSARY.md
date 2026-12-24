@@ -82,7 +82,11 @@ _Avoid_: report, summary
 
 **Origin**:
 The collection or selection a post came from, kept as a label on the post when several are combined, so an analysis can compare them.
-_Avoid_: source (that is the post a finding or digest cites)
+_Avoid_: source (that is the post a finding or digest cites), made from (that is said of results, not of posts)
+
+**Made from**:
+Said of a selection or an analysis that started from an earlier result: a selection from another one or from chosen findings, a question about cited posts. It stays, and says so, when the earlier one is deleted.
+_Avoid_: origin (that is a post's label), parent
 
 **Combined selection**:
 A selection made from two others: the posts in either, in both, or in the first but not the second.
@@ -115,6 +119,10 @@ _Avoid_: colophon, metadata
 **Finding**:
 One row of an analysis's result table, tied to the post it came from. The analysis's written answer is based on its findings.
 _Avoid_: result (that is the whole analysis), fact
+
+**Cited posts**:
+The posts a result rests on: those a digest links to or quotes, or those of the verified findings an answer names. A follow-up question can be asked of only these.
+_Avoid_: sources, kept posts (those are all posts of a selection)
 
 **Unverified finding**:
 A finding whose quote can't be taken for what its post says: it isn't there, or the post says nearly the same in words that could mean something else, or its post wasn't given to the reader. It isn't counted and doesn't reach the written answer.

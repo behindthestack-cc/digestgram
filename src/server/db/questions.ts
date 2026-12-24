@@ -6,7 +6,7 @@ import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { madeFromResult, resultExists } from './madeFrom.js';
-import type { MadeFromIt, OnlyView } from '../../shared/origins.js';
+import type { MadeFromIt, OnlyView } from '../../shared/madeFrom.js';
 import type { PartResult } from '../readers/read.js';
 import type { FindingRow } from '../questions/answer.js';
 import type { AnalysisView, FindingView, QuestionSummary } from '../../shared/questions.js';

@@ -14,7 +14,7 @@ import { SUPPLIED } from './supplied.js';
 import { keptOf, postsLanguage } from './estimateKept.js';
 import { mostWrittenIn } from './postsLanguage.js';
 import { amongAsked } from './posts.js';
-import type { OnlyPosts } from '../../shared/origins.js';
+import type { OnlyPosts } from '../../shared/madeFrom.js';
 import { DEFAULT_INSTRUCTIONS, READER_TEMPERATURE, READER_WORDING } from './prompt.js';
 import type { QuestionRequest } from './request.js';
 

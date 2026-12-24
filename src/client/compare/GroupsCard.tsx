@@ -6,8 +6,8 @@ import { COMPARE_GROUPS, GROUP_COUNT_KEY, type CompareGroup, type GroupCounts } 
 import { groupWords } from './words';
 
 const HELP: Record<CompareGroup, string> = {
-  only_first: 'The first kept it, the second dropped it.',
-  only_second: 'The second kept it, the first dropped it.',
+  only_first: 'The first kept it, the second left it out.',
+  only_second: 'The second kept it, the first left it out.',
   no_answer: 'At least one of the two has no answer, so nobody can say whether they agree. These are not drops.',
   both: 'Both kept it.',
   neither: 'Both left it out.',
@@ -16,10 +16,13 @@ const HELP: Record<CompareGroup, string> = {
 export function GroupsCard({
   groups,
   names,
+  differencesBelow,
   onShow,
 }: {
   groups: GroupCounts;
   names: [string, string];
+  /** Whether the page goes on with what the two asked. */
+  differencesBelow: boolean;
   onShow: (group: CompareGroup) => void;
 }) {
   return (
@@ -50,7 +53,7 @@ export function GroupsCard({
       </div>
       {groups.both === 0 && groups.onlyFirst + groups.onlySecond > 0 ? (
         <div className="p-5 pt-3">
-          <Callout tone="warn">No post is in both. What was asked differently is below.</Callout>
+          <Callout tone="warn">No post is in both.{differencesBelow ? ' What was asked differently is below.' : ''}</Callout>
         </div>
       ) : null}
     </Card>

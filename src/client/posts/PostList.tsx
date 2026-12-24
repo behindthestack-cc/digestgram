@@ -95,7 +95,7 @@ export function PostList({
       <CardHeader title={title} subtitle={subtitle} />
       <PostFilters filter={filter} counts={page?.counts ?? null} names={names} chosen={chosen} onChange={change} />
       <div ref={top} className="scroll-mt-16" />
-      {searching && !error && page ? <SearchResult total={page.total} counts={page.counts} /> : null}
+      {searching && !error && page ? <SearchResult total={page.total} counts={page.counts} chosen={chosen} /> : null}
       {error ? (
         <div className="p-5">
           <Callout tone="bad">{error}</Callout>

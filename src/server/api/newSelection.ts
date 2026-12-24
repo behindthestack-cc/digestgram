@@ -13,7 +13,7 @@ import { sameQuestion, sameSetting, type SelectionSettings } from '../../shared/
 import { SlowPattern } from '../selections/prefiltering.js';
 import type { Id } from '../../shared/types.js';
 import { nameField } from './names.js';
-import { CHOSEN_HAS_NO_THRESHOLDS, fromFindingsOf } from '../../shared/origins.js';
+import { CHOSEN_HAS_NO_THRESHOLDS, fromFindingsOf } from '../../shared/madeFrom.js';
 import { fail } from './shared.js';
 
 const askAgain = z.boolean().optional();

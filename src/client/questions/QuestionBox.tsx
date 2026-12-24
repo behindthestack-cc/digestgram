@@ -4,7 +4,7 @@
 import React, { useState } from 'react';
 import { Button, Card, Textarea } from '../ui';
 import { MAX_QUESTION_LENGTH } from '../../shared/questions';
-import type { ResultRef } from '../../shared/origins';
+import type { ResultRef } from '../../shared/madeFrom';
 
 export const askAddress = (selectionId: string, after: ResultRef, question: string): string =>
   `selection/${selectionId}/ask?${new URLSearchParams({ after: `${after.kind}:${after.id}`, q: question })}`;

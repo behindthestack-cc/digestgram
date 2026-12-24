@@ -8,10 +8,11 @@ import { analysisView, findingsOf } from '../db/questions.js';
 import { recorded, reconstructed, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { filteredChoice, filterWords, markedChoice } from '../../shared/findingChoice.js';
 import { paramsToFilter } from '../../shared/findingFilter.js';
-import type { FromFindings } from '../../shared/origins.js';
+import type { FromFindings } from '../../shared/madeFrom.js';
+import { shortened } from '../../shared/words.js';
 import type { Id } from '../../shared/types.js';
 
-export interface ChoiceRequest {
+export interface ChoiceBody {
   /** The ids of the marked findings. */
   ids?: number[];
   /** All under this filter, as the page's address has it; `''` for all. */
@@ -23,7 +24,7 @@ export type ChooseResult =
   | { ok: true; selectionId: Id; posts: number; withoutPost: number; excludedLeftOut: number }
   | { ok: false; error: string; status: number };
 
-export function chooseFromFindings(analysisId: Id, request: ChoiceRequest): ChooseResult {
+export function chooseFromFindings(analysisId: Id, request: ChoiceBody): ChooseResult {
   const refuse = (error: string, status = 400): ChooseResult => ({ ok: false, error, status });
   const view = analysisView(analysisId);
   if (!view) return refuse('Analysis not found.', 404);
@@ -51,7 +52,7 @@ export function chooseFromFindings(analysisId: Id, request: ChoiceRequest): Choo
     excludedLeftOut: choice.excludedLeftOut,
   };
   const chosen = new Set(choice.postIds);
-  const name = request.name?.trim() || `From findings: ${view.question.length > 60 ? `${view.question.slice(0, 60).trimEnd()}…` : view.question}`;
+  const name = request.name?.trim() || `From findings: ${shortened(view.question, 60)}`;
   const id = inTransaction(() => {
     const selectionId = createSelection(view.collectionId, snapshotOf(selectionSnapshot(view.selectionId), from), name, name);
     const rows = selectionPostRows(view.selectionId).map((row) => {

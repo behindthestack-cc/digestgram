@@ -12,10 +12,18 @@ import { SelectionRow } from '../src/client/collections/SelectionRow.js';
 import { SelectionView } from '../src/client/pages/Selection.js';
 import { VerdictPills } from '../src/client/posts/VerdictPills.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
+import type { DeletionList } from '../src/shared/deletion.js';
 import { NO_FILTER } from '../src/shared/findingFilter.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 import type { SelectionDetail, SelectionSummary } from '../src/shared/collections.js';
 import type { QuestionFormData } from '../src/shared/questionForm.js';
+import { SearchResult } from '../src/client/posts/SearchResult.js';
+import { PostFilters } from '../src/client/posts/PostFilters.js';
+import { CompareView } from '../src/client/pages/Compare.js';
+import { digestDeletionWords } from '../src/client/digests/deletionWords.js';
+import { shortened } from '../src/shared/words.js';
+import { recorded, type SelectionSnapshot } from '../src/server/snapshot.js';
+import type { FilterCounts } from '../src/shared/postPages.js';
 
 /** What the pages show of what was made from what (#113). */
 
@@ -124,6 +132,14 @@ describe('the form after a result', () => {
     expect(bodyOf(startingState(data), data).only).toEqual({ kind: 'repeat', id: 'ana_2' });
   });
 
+  it('offers no empty choice where the result cites no post, and sends none', () => {
+    const data = { ...formData, after: { ...after, posts: 0 } };
+    const html = form(data);
+    expect(html).toContain('cites none of the posts');
+    expect(html).not.toContain('type="radio"');
+    expect(bodyOf({ ...startingState(data), cited: true }, data).only).toBeUndefined();
+  });
+
   it('offers no choice without a result', () => {
     expect(form(formData)).not.toContain('Which posts are read');
   });
@@ -140,7 +156,31 @@ describe('an analysis of cited posts', () => {
     expect(html).not.toContain('the selection kept');
   });
 
-  it('says that the origin was deleted and names it', () => {
+  it('claims nothing about reading while it still reads, and leaves no empty sentence when nothing was found', () => {
+    const running = page(analysis({ only, status: 'running', postsRead: 0, findings: 0 }), []);
+    expect(running).not.toContain('were read');
+    const answer = { sections: [], groups: [], names: [], model: null, writtenAt: '2026-01-02T10:00:00.000Z', costUsd: 0 };
+    const nothing = page(analysis({ only, findings: 0, postsWithFindings: 0, answer }), []);
+    expect(nothing).toContain('All the cited posts were read.');
+    expect(nothing).not.toMatch(/<p[^>]*><\/p>/);
+  });
+
+  it('says in the list whose posts were read, also when that result is gone', () => {
+    const row = (deleted: boolean) => renderToStaticMarkup(<QuestionRows questions={[analysis({ only: { ...only, deleted } })]} />);
+    expect(row(false)).toContain('href="#/analysis/ana_0"');
+    expect(row(true)).toContain('was deleted');
+    expect(row(true)).toContain('Who builds the wall?');
+  });
+
+  it('shortens long questions where they name something else', () => {
+    const long = 'چه کسی دیوار را می‌سازد؟ '.repeat(80);
+    const a = analysis({ only: { ...only, name: long }, madeFromIt: [{ kind: 'analysis', id: 'ana_9', name: long }] });
+    for (const html of [page(a), renderToStaticMarkup(<QuestionRows questions={[a]} />)]) expect(html.split('چه کسی').length - 1).toBeLessThan(12);
+    expect(shortened('🧱🧱🧱🧱', 3)).toBe('🧱🧱🧱…');
+    expect(shortened('two\nlines', 20)).toBe('two lines');
+  });
+
+  it('says that the first result was deleted and names it', () => {
     const html = page(analysis({ only: { ...only, deleted: true } }));
     expect(html).toContain('was deleted');
     expect(html).toContain('Who builds the wall?');
@@ -168,6 +208,21 @@ describe('choosing findings', () => {
     expect(bar([])).toContain('1 finding names no post');
     expect(bar([1, 3])).toContain('2 marked');
     expect(bar([1, 3])).toContain('2 posts');
+  });
+
+  it('says how many of the marked ones the filter hides, and takes them', () => {
+    expect(bar([1, 3], { ...NO_FILTER, excluded: false })).toContain('1 of them hidden by the filter');
+    expect(bar([1, 3], { ...NO_FILTER, excluded: false })).toContain('2 posts');
+    expect(bar([1, 3])).not.toContain('hidden');
+  });
+
+  it('doesn’t blame findings for naming no post when there are none, or only excluded ones', () => {
+    expect(bar([], { ...NO_FILTER, q: 'nowhere' })).toBe('');
+    const none = renderToStaticMarkup(
+      <ChooseBar findings={[finding(3, 8, { excluded: true })]} marked={new Set()} filter={NO_FILTER} columns={[]} onChoose={() => {}} onClear={() => {}} />,
+    );
+    expect(none).toContain('1 excluded finding is left out');
+    expect(none).not.toContain('name no post');
   });
 
   it('sends the marked findings, or else the filter', () => {
@@ -242,6 +297,53 @@ describe('a selection chosen from findings', () => {
     expect(html).not.toContain('href="#/analysis/ana_1"');
   });
 
+  it('says nothing about criteria that it never had, and once where its selection is gone', () => {
+    const html = renderToStaticMarkup(<SelectionView selection={{ ...detail, madeFromDeleted: true, fromFindings: { ...detail.fromFindings!, deleted: true } }} />);
+    expect(html).not.toContain('met its criteria');
+    expect(count(html, 'selection the findings came from was deleted')).toBe(1);
+    expect(html).not.toContain('made from a selection that was deleted');
+  });
+
+  it('still warns that the collection is incomplete', () => {
+    const html = renderToStaticMarkup(<SelectionView selection={{ ...detail, collection: { ...detail.collection, status: 'incomplete' } }} />);
+    expect(html).toContain('The collection is incomplete');
+    expect(html).not.toContain('Almost nothing is kept');
+  });
+
+  it('gives a search no reasons for drops, and the two groups only once', () => {
+    const stages = { read: 5, droppedByPrefilter: 0, withoutAnswer: 0, droppedByJev: 3, kept: 2 };
+    const reasons = [
+      { reason: 'not_in_findings', count: 3 },
+      { reason: 'from_findings', count: 2 },
+    ];
+    const counts = { stages, reasons, channels: [], matching: { stages, reasons } } as FilterCounts;
+    const result = renderToStaticMarkup(<SearchResult total={5} counts={counts} chosen />);
+    expect(result).toContain('2 chosen from findings · 3 not among them');
+    expect(result).not.toContain('dropped');
+    const filters = renderToStaticMarkup(<PostFilters filter={{}} counts={counts} chosen onChange={() => {}} />);
+    expect(count(filters, 'Not among the chosen findings')).toBe(1);
+  });
+
+  it('is compared by its posts only: there is nothing that was asked differently', () => {
+    const snapshot = { criteria: {}, thresholds: {}, prefilter: {}, jev: {}, startedFrom: recorded(detail.fromFindings) } as unknown as SelectionSnapshot;
+    const side = (id: string, s: SelectionSnapshot | null) => ({ id, name: id, status: 'finished' as const, createdAt: '2026-01-02T10:00:00.000Z', runId: null, snapshot: s });
+    const compared = (first: SelectionSnapshot | null) =>
+      renderToStaticMarkup(
+        <CompareView
+          comparison={{
+            projectId: 'p', projectName: 'Harbour', collectionId: 'c', first: side('sel_1', first), second: side('sel_2', snapshot),
+            groups: { read: 9, both: 0, onlyFirst: 4, onlySecond: 2, withoutAnswer: 0, neither: 3 },
+            fields: [{ key: 'thresholds.minSignal', first: recorded(0.3), second: { origin: 'unknown' }, status: 'unknown' }],
+          }}
+        />,
+      );
+    expect(compared(null)).toContain('The second selection was chosen from findings');
+    expect(compared(null)).not.toContain('didn’t record');
+    expect(compared(null)).not.toContain('Both filtered');
+    expect(compared(null)).not.toContain('is below');
+    expect(count(compared(snapshot), 'chosen from findings')).toBe(1);
+  });
+
   it('names the two stages and shows no score on a post', () => {
     const counts = renderToStaticMarkup(<StageCountsCard stages={summary().stages} chosen />);
     expect(counts).toContain('Not among the chosen findings');
@@ -252,7 +354,39 @@ describe('a selection chosen from findings', () => {
   });
 });
 
-describe('deleting an origin', () => {
+describe('deleting a selection', () => {
+  const words = (patch: Partial<DeletionList>) =>
+    renderToStaticMarkup(
+      <DeletionDialogBody
+        deletion={{
+          token: 't',
+          inUse: null,
+          list: { kind: 'selection', id: 'sel_1', name: null, selections: [], digests: [], otherSelections: 1, posts: 0, runs: [], ...patch },
+        }}
+      />,
+    );
+
+  it('warns when only selections chosen from findings stay', () => {
+    expect(words({ onlyChosenStay: true })).toContain('can’t be filtered again');
+    expect(words({})).not.toContain('can’t be filtered again');
+  });
+
+  it('says nothing of Jev’s answers for one that was chosen from findings', () => {
+    expect(words({ chosenFromFindings: true })).not.toContain('Jev');
+    expect(words({})).toContain('Jev');
+  });
+});
+
+describe('deleting a digest', () => {
+  it('names how many questions on its cited posts stay', () => {
+    const asked = { kind: 'analysis' as const, id: 'ana_1', name: 'Why?' };
+    expect(digestDeletionWords('Delete it?', [])).toBe('Delete it?');
+    expect(digestDeletionWords('Delete it?', [asked])).toContain('1 question asked on the posts it cites stays');
+    expect(digestDeletionWords('Delete it?', [asked, asked])).toContain('2 questions asked on the posts it cites stay,');
+  });
+});
+
+describe('deleting an analysis', () => {
   it('mentions what was made from it and stays', () => {
     const html = renderToStaticMarkup(
       <DeletionDialogBody

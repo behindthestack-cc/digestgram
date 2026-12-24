@@ -102,7 +102,8 @@ export function PostFilters({
           </Select>
         </Field>
       ) : null}
-      {counts && (stages || groups) ? (
+      {/* Of chosen posts, the stage says all that the reason would. */}
+      {counts && (stages || groups) && !chosen ? (
         <Field label="Reason">
           <Select value={filter.reason ?? ''} onChange={(e) => set({ reason: e.target.value || undefined })}>
             <option value="">any reason</option>

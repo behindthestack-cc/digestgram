@@ -2,38 +2,46 @@
 
 import React from 'react';
 import { countWords } from '../../shared/words';
-import { formatNumber } from '../ui';
+import { ResultName } from '../madeFrom/ResultName';
 import type { QuestionAfter } from '../../shared/questionForm';
 
-/** What "cites" means for this result, in the words of how it is stored. */
-function citedWords({ kind, name, answered, only }: QuestionAfter): React.ReactNode {
-  const named = (
-    <>
-      “<bdi>{name}</bdi>”
-    </>
-  );
-  if (only.kind === 'repeat') return <>that the earlier question read, those {named} cites</>;
-  if (kind === 'digest') return <>that the digest {named} links to or quotes</>;
+/** The cited posts, in the words of how the result cites them. */
+function citedPosts({ kind, name, answered, only, posts }: QuestionAfter): React.ReactNode {
+  const n = countWords(posts, 'post');
+  const named = <ResultName name={name} />;
+  if (only.kind === 'repeat') return <>Only the {n} that the earlier question was asked of, cited by {named}</>;
+  if (kind === 'digest') return <>Only the {n} that the digest {named} links to or quotes</>;
   return answered ? (
-    <>that the answer to {named} names findings from (verified, not excluded)</>
+    <>Only the {n} that the answer to {named} rests on</>
   ) : (
-    <>that {named} has verified findings from (not excluded; it has no answer)</>
+    <>Only the {n} with findings of {named}, which has no answer</>
   );
 }
 
 export function WhichPosts({ after, cited, onChange }: { after: QuestionAfter; cited: boolean; onChange: (cited: boolean) => void }) {
+  if (after.posts === 0) {
+    return (
+      <p className="text-[13.5px] break-words text-ink [overflow-wrap:anywhere]">
+        <ResultName name={after.name} /> cites none of the posts, so all of them are read.
+      </p>
+    );
+  }
   const option = 'flex cursor-pointer items-start gap-2 text-[13.5px] break-words text-ink [overflow-wrap:anywhere]';
   return (
     <fieldset className="space-y-1.5">
       <legend className="mb-1 text-[13px] font-medium text-ink">Which posts are read</legend>
       <label className={option}>
         <input type="radio" name="which-posts" className="mt-1" checked={!cited} onChange={() => onChange(false)} />
-        <span>All {formatNumber(after.all)} posts of the selection</span>
+        <span>All {countWords(after.all, 'post')} of the selection</span>
       </label>
       <label className={option}>
         <input type="radio" name="which-posts" className="mt-1" checked={cited} onChange={() => onChange(true)} />
         <span className="min-w-0">
-          Only the {countWords(after.posts, 'post')} {citedWords(after)}
+          {citedPosts(after)}
+          <span className="block text-[12.5px] text-muted">
+            Quicker and cheaper, but the answer then says nothing about the other posts.
+            {after.only.kind === 'analysis' ? ' Unverified and excluded findings don’t count.' : ''}
+          </span>
         </span>
       </label>
     </fieldset>

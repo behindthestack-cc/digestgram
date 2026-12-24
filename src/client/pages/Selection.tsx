@@ -16,7 +16,7 @@ import { PostList } from '../posts/PostList';
 import { WriteDigest } from '../digests/WriteDigest';
 import { Questions } from '../questions/QuestionList';
 import type { SelectionDetail } from '../../shared/collections';
-import { sourceSelectionId } from '../../shared/origins';
+import { sourceSelectionId } from '../../shared/madeFrom';
 import { FromFindingsCard } from '../collections/FromFindingsCard';
 import { jevWasOff } from '../../shared/verdicts';
 import { SnapshotValue } from '../SnapshotValue';
@@ -50,7 +50,7 @@ export function SelectionView({
   selection: SelectionDetail;
   onRename?: (name: string) => Promise<void>;
 }) {
-  const madeFrom = sourceSelectionId(s.snapshot) ?? s.fromFindings?.selectionId ?? null;
+  const madeFrom = sourceSelectionId(s.snapshot);
   const found = s.fromFindings;
   const made = s.status !== 'being_made';
   // Without a kept post there would be no digest.
@@ -86,19 +86,19 @@ export function SelectionView({
                 )}
               </p>
             ) : (
-            <div>
-              <a
-                href={`#/selection/${s.id}/new`}
-                className={
-                  newFirst
-                    ? 'inline-flex rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white hover:bg-[#9d3923]'
-                    : 'inline-flex rounded-md border border-rule bg-card px-3.5 py-2 text-sm font-medium text-ink hover:bg-[#f3f0e9]'
-                }
-              >
-                New selection
-              </a>
-              <p className="mt-1 text-[12.5px] text-muted">Other thresholds are free; other criteria show their cost first.</p>
-            </div>
+              <div>
+                <a
+                  href={`#/selection/${s.id}/new`}
+                  className={
+                    newFirst
+                      ? 'inline-flex rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white hover:bg-[#9d3923]'
+                      : 'inline-flex rounded-md border border-rule bg-card px-3.5 py-2 text-sm font-medium text-ink hover:bg-[#f3f0e9]'
+                  }
+                >
+                  New selection
+                </a>
+                <p className="mt-1 text-[12.5px] text-muted">Other thresholds are free; other criteria show their cost first.</p>
+              </div>
             )}
             <WriteDigest selection={s} primary={!newFirst} />
             <div>
@@ -154,7 +154,7 @@ export function SelectionView({
         <CardHeader title="About this selection" />
         <div className="space-y-3 px-5 py-4">
           <p className="text-[13px] text-muted">
-            A selection is one filtering of a collection: the posts that met its criteria. It filters{' '}
+            {found ? 'It holds posts of' : 'A selection is one filtering of a collection: the posts that met its criteria. It filters'}{' '}
             <a className="text-accent underline" href={`#/collection/${s.collection.id}`}>
               {s.collection.name ? (
                 <>
@@ -165,7 +165,18 @@ export function SelectionView({
               )}
             </a>
             .
-            {s.madeFromDeleted ? (
+            {found ? (
+              // What was deleted is said at the top.
+              s.madeFromDeleted ? null : (
+                <>
+                  {' '}
+                  <a className="text-accent underline" href={`#/compare/${found.selectionId}/${s.id}`}>
+                    Compare it with the selection the findings came from
+                  </a>
+                  .
+                </>
+              )
+            ) : s.madeFromDeleted ? (
               <> It was made from a selection that was deleted.</>
             ) : madeFrom ? (
               <>

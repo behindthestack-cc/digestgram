@@ -136,7 +136,7 @@ export function bodyOf(state: FormState, { defaults, after }: QuestionFormData):
   return {
     question: state.question,
     columns: state.columns.map(columnOf),
-    ...(after && state.cited ? { only: after.only } : {}),
+    ...(after && after.posts > 0 && state.cited ? { only: after.only } : {}),
     ...(state.language ? { language: state.language } : {}),
     ...(instructions.length > 0 ? { instructions: only(state.instructions, instructions) } : {}),
     ...(models.length > 0 ? { models: only(state.models, models) } : {}),

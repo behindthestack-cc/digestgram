@@ -9,7 +9,8 @@ import { madeBy, WALK_SELECTION } from './runs.js';
 import { forgetSelectionCounts } from './postPages.js';
 import { forgetSearchTexts } from './postSearch.js';
 import { chosenFromSelections, madeFromResult } from './madeFrom.js';
-import type { MadeFromIt } from '../../shared/origins.js';
+import { selectionSnapshot } from './selections.js';
+import { fromFindingsOf, type MadeFromIt } from '../../shared/madeFrom.js';
 
 const forgetters: ((collectionId: Id) => void)[] = [];
 
@@ -34,6 +35,13 @@ const SELECTIONS: Record<Exclude<DeletableKind, 'analysis'>, string> = {
 };
 
 const builtOn = (later: MadeFromIt[]) => (later.length > 0 ? { builtOn: later } : {});
+
+/** Whether the selection, or all that stay without it, were chosen from findings. */
+function chosenOnes(id: Id, others: Id[]): Pick<DeletionList, 'chosenFromFindings' | 'onlyChosenStay'> {
+  const isChosen = (selectionId: Id) => fromFindingsOf(selectionSnapshot(selectionId)) !== null;
+  if (isChosen(id)) return { chosenFromFindings: true };
+  return others.length > 0 && others.every(isChosen) ? { onlyChosenStay: true } : {};
+}
 
 /** A question's analysis with its findings and its runs' records; those written from it stay. */
 function goesWithAnalysis(id: Id): DeletionList | null {
@@ -101,10 +109,10 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
   const runs = d
     .prepare(`SELECT r.id, r.kind, r.created_at FROM runs r WHERE ${ofRun.where} ORDER BY r.created_at, r.id`)
     .all(...ofRun.params) as { id: string; kind: DeletionList['runs'][number]['kind']; created_at: string }[];
-  const otherSelections =
+  const others =
     kind === 'selection'
-      ? count('SELECT count(*) AS n FROM selections WHERE id <> ? AND collection_id = (SELECT collection_id FROM selections WHERE id = ?)', id, id)
-      : 0;
+      ? (d.prepare('SELECT id FROM selections WHERE id <> ? AND collection_id = (SELECT collection_id FROM selections WHERE id = ?)').all(id, id) as Row[])
+      : [];
   const posts =
     kind === 'collection'
       ? count('SELECT count(*) AS n FROM collection_posts WHERE collection_id = ?', id)
@@ -124,14 +132,14 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
     kind,
     id,
     // In a collection or a project the chosen selections go along.
-    ...(kind === 'selection' ? builtOn(chosenFromSelections(ids)) : {}),
+    ...(kind === 'selection' ? { ...builtOn(chosenFromSelections(ids)), ...chosenOnes(id, others.map((s) => s.id as string)) } : {}),
     name: (own.name as string | null) ?? null,
     ...(kind === 'project' ? { collections: count('SELECT count(*) AS n FROM collections WHERE project_id = ?', id) } : {}),
     selections,
     digests: digests.map((g) => ({ id: g.id, title: g.title })),
     ...(analyses.length > 0 ? { analyses: analyses.map((a) => ({ id: a.id, question: a.question, findings: Number(a.findings) })) } : {}),
     ...(trials > 0 ? { trials } : {}),
-    otherSelections,
+    otherSelections: others.length,
     posts,
     runs: runs.map((r) => ({ id: r.id, kind: r.kind, createdAt: r.created_at })),
   };

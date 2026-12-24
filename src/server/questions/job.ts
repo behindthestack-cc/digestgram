@@ -47,8 +47,7 @@ function nothingToRead(selectionId: Id): string {
   } Make a selection with lower thresholds or other criteria.`;
 }
 
-/** What a question of this selection can be asked of, or why it can't be. */
-/** With `only` (#113), of the posts that result cites. */
+/** What a question of this selection can be asked of, with `only` (#113) of the posts that result cites; or why it can't be. */
 export function askable(selectionId: Id, only?: QuestionRequest['only']) {
   const selection = db.selectionRecord(selectionId);
   if (!selection) return fail('Selection not found.');
