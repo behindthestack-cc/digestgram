@@ -14,6 +14,7 @@ import {
   type PostStage,
 } from '../../shared/postPages';
 import { groupWords } from '../compare/words';
+import { SearchBox } from './SearchBox';
 
 export const STAGE_WORDS: Record<PostStage, string> = {
   dropped_prefilter: 'Dropped by the prefilter',
@@ -43,6 +44,7 @@ export interface FilterState extends PostFilter {
 }
 
 export const filterOfDays = (f: FilterState): PostFilter => ({
+  q: f.q,
   stage: f.stage,
   group: f.group,
   reason: f.reason,
@@ -67,6 +69,9 @@ export function PostFilters({
   const groups = counts?.groups;
   return (
     <div className="grid grid-cols-1 gap-3 border-b border-rule px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="sm:col-span-2 lg:col-span-3">
+        <SearchBox value={filter.q ?? ''} onSearch={(q) => set({ q: q || undefined })} />
+      </div>
       {groups && names ? (
         <Field label="Group">
           <Select value={filter.group ?? ''} onChange={(e) => set({ group: (e.target.value || undefined) as CompareGroup | undefined })}>
