@@ -321,3 +321,23 @@ describe('a collection whose walk was cancelled', () => {
     expect(db.collectionStatus(db.collectionOfRun(made.run.id))).toBe('incomplete');
   });
 });
+
+describe('a collection for which Jev was switched off', () => {
+  it('says so, shows no posts near the line and keeps every post whatever the thresholds', async () => {
+    const { getConfig } = await import('../src/server/config.js');
+    vi.mocked(tg.status).mockResolvedValue({ hasCredentials: true, authorized: true, user: null, pendingAuth: false } as never);
+    getConfig().jev.enabled = false;
+    const { runId } = await startRun(projectId);
+    await waitForRun(db, runId);
+    getConfig().jev.enabled = true;
+    const from = db.selectionOfRun(runId);
+
+    const result = await preview({ relevanceThreshold: 1, minSignal: 1 }, from);
+
+    expect(result.jevOff).toBe(true);
+    expect(result.examples).toEqual({ above: [], below: [] });
+    expect(result.posts.kept).toBe(result.before.posts);
+    const made = await make({ relevanceThreshold: 1 }, from);
+    expect(verdicts(db.listPosts(made.selectionId))).toEqual(verdicts(db.listPosts(from)));
+  });
+});
