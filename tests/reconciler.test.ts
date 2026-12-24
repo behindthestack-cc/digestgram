@@ -520,7 +520,7 @@ it('holds up with 700 findings and hundreds of spellings in one column', async (
   // The requests whose answer grows with them keep to the budget, the others to four times as much.
   expect(Math.max(...sizes.slice(0, -2))).toBeLessThanOrEqual(60_000);
   expect(Math.max(...sizes)).toBeLessThanOrEqual(240_000);
-  // 7 requests group and 3 name, a hundred at a time, 7 compare the groups and one writes.
+  // 7 requests group, a hundred at a time, 1 names 200 values, 7 compare the groups and one writes.
   expect(asked.length).toBeLessThan(20);
   expect(Math.max(...asked.map((c) => (c.user.findings ?? []).length))).toBeLessThanOrEqual(100);
   expect(Math.max(...asked.map((c) => (c.user.groups ?? []).length).slice(0, -1))).toBeLessThanOrEqual(100);
@@ -542,7 +542,7 @@ describe('which values are asked about as names', () => {
       { charge: () => {}, cancelled: () => false },
     );
     expect(result).toMatchObject({ ok: true });
-    return asked.filter((c) => stageOf(c.user) === 'names').flatMap((c) => (c.user.values as Asked[]).map((v) => [v.column, Object.values(v.values)]));
+    return asked.filter((c) => stageOf(c.user) === 'names').flatMap((c) => (c.user.values as Asked[]).map((v) => [v.column, Object.values(v.values).sort()]));
   };
 
   it('not those of a column that holds sentences: four events would be counted as one name', async () => {
@@ -568,6 +568,45 @@ describe('which values are asked about as names', () => {
   it('keeps a column of names, some of them long', async () => {
     const who = ['Arne Keller', 'Mayor Keller', `The joint committee of the harbour council and the fishermen’s cooperative ${'x'.repeat(5)}`];
     expect(await sentToName(who.map((w) => [w, '']))).toEqual([['Who', ['Arne Keller', 'Mayor Keller', who[2]].sort()]]);
+  });
+
+  describe('column by column', () => {
+    const given = ['Ada', 'Bruno', 'Clara', 'Dario', 'Edda', 'Falk', 'Greta', 'Hugo', 'Ines', 'Jonas', 'Karla'];
+    const family = ['Abel', 'Brandt', 'Costa', 'Dahl', 'Ebner', 'Fontane', 'Gruber', 'Holm', 'Imhof', 'Jansen', 'Kuhn'];
+    const person = (i: number) => `${given[i % 11]} ${family[Math.floor(i / 11)]}`;
+    const columnsAsked = () => asked.filter((c) => stageOf(c.user) === 'names').map((c) => (c.user.values as Asked[]).flatMap((v) => Object.values(v.values) as string[]));
+    const people = async (who: string[], second: (i: number) => string = () => '') => {
+      answers = answers_;
+      const result = await reconcile(
+        { question: 'Who says what?', language: 'English', columns: asking('About whom') },
+        who.map((name, i) => finding(i + 1, { values: [{ value: 'for' }, { value: name }, { value: second(i) }] })),
+        { read: who.length },
+        settings(),
+        { charge: () => {}, cancelled: () => false },
+      );
+      expect(result).toMatchObject({ ok: true });
+    };
+
+    it('asks about each column in a request of its own', async () => {
+      await people(['Arne Keller', 'A. Keller'], (i) => ['the harbour', 'Harbour Council'][i]!);
+      expect(columnsAsked().sort()).toEqual([['A. Keller', 'Arne Keller'], ['Harbour Council', 'the harbour']]);
+    });
+
+    it('keeps 121 values of a column in one request, the short form first and the one with a title last', async () => {
+      const who = ['Aaron Zeller', ...Array.from({ length: 119 }, (_, i) => person(i)), 'Zonal Governor Aaron Zeller'];
+      await people(who);
+      expect(columnsAsked().map((v) => v.length)).toEqual([121]);
+    });
+
+    it('cuts a column only past 200 values, and keeps together what shares its name', async () => {
+      // 220 other people, and in the middle of them by the alphabet a name with and without its title.
+      const many = Array.from({ length: 220 }, (_, i) => `${given[i % 11]} ${family[i % 11]}${Math.floor(i / 11)}`);
+      const who = ['Aaron Zeller', ...many, 'Chairwoman Aaron Zeller'];
+      await people(who);
+      const runs = columnsAsked();
+      expect(runs.map((v) => v.length)).toEqual([200, 22]);
+      expect(runs.filter((v) => v.includes('Aaron Zeller'))).toEqual([expect.arrayContaining(['Chairwoman Aaron Zeller'])]);
+    });
   });
 
   it('in words tried on a real model', async () => {

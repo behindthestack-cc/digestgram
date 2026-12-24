@@ -9,7 +9,7 @@
 //   7 requests, and 3 for the writing: 45 requests and about $2.70, at every size.
 // - The most there is, were one answer usable and every other cut off, which none of these stops:
 //   reading 92, 207 and 1,840 requests ($1.20, $2.70, $24); the answer, with 4 rounds of comparing,
-//   129, 255 and 1,515 requests (about $7, $15 and $86).
+//   122, 248 and 1,452 requests (about $7, $15 and $83).
 // - On top of these, the check of the groups (reconciler/requests.ts): one request for every 40 groups of
 //   several findings or 100 of their findings, each asked twice at the most: at the most 8, 14 and 90
 //   requests (about $0.40, $0.70 and $4.50). A check that never gives a usable answer: at most 6 of these
