@@ -100,6 +100,14 @@ describe('the form for a new selection', () => {
     expect(html).not.toContain('these two switches change nothing');
   });
 
+  it('says once, with a count, that the rules of an old brief are worded differently', () => {
+    const withRules = (filterRules: string[]) => form({ ...preview, settings: { ...preview.settings, criteria: { ...asked.criteria, filterRules } } });
+    const many = withRules(['Ferry timetables', 'Boat sales', 'Drop posts that only greet']);
+    expect(many).toMatch(/<summary[^>]*>2 filter rules don’t start with/);
+    expect(many.match(/<details[^>]*><summary[^>]*>2 filter rules[\s\S]*?<\/details>/)?.[0]).toContain('Ferry timetables');
+    expect(withRules(['Ferry timetables'])).toContain('<li>Filter rule should start with');
+  });
+
   it('says when the collection is incomplete', () => {
     expect(form({ ...preview, collectionStatus: 'incomplete' })).toContain('incomplete');
   });

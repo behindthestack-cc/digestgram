@@ -36,7 +36,7 @@ All of them show invented channels and posts.
 
 ![Project page](docs/screenshots/project.jpg)
 
-*Project — the brief (topic statement, coverage, sections, filter rules, source note), the seed channels, and the project settings for the next run, including a per-project model effort.*
+*Project — its collections with the selections and digests of each, then the brief (topic statement, coverage, sections, filter rules, source note), the seed channels, and the settings for the next run, including a per-project model effort.*
 
 ![A selection](docs/screenshots/selection.jpg)
 
@@ -78,6 +78,9 @@ run ──▶ collection                every channel and every post the walk re
 - A **selection** is one filtering of a collection: the posts that met its topic, coverage, filter rules and thresholds.
 - A **digest** is written from one selection.
 
+Two things decide what a selection keeps. The **prefilter** is a set of fixed rules (length, adverts, repeated posts) and costs
+nothing. **Jev** is the model that judges each remaining post, for a small price (see The four stages).
+
 Nothing that is finished changes. Other values make a new selection next to the old one, and a new
 digest is written beside the earlier ones. "Run now" still does it all in one go: walk, select, write.
 
@@ -90,7 +93,7 @@ and lower case, accents and the Persian and Arabic forms of the same letter).
 1. Open a selection and choose **New selection**. The form starts as a copy of it.
 2. Change what you want: the thresholds, the topic, coverage and filter rules, the model, or the prefilter's rules.
 3. The preview shows how many posts and channels would be kept, with posts just above and just below the line, and, where Jev has to be asked, the cost first.
-4. **Make the selection**, then **Compare** it with the old one, or **Write digest** from it.
+4. Choose **Make this selection** (**Ask Jev and make this selection** where Jev has to be asked). Then **Compare** it with the old one on the collection's page, or **Write digest** from it.
 
 Some posts have no answer from Jev, because a request failed or Jev refused. They are not dropped.
 **Ask again** makes a new selection in which only they are asked.
@@ -135,8 +138,8 @@ near the line (asked twice, 38 of 300 verdicts changed), which is one more reaso
 that reuse the same answers.
 
 The app warns when a selection keeps almost nothing (under 1% of the posts read, or fewer than 10),
-almost everything (over 60%), when more than 5% of the posts have no answer, and when the collection is
-incomplete. A warning says what to try, has a button that prepares it and can be closed. It never
+almost everything (over 60%), when more than 5% of the posts Jev was to judge have no answer, and when the
+collection is incomplete. A warning says what to try, has a button that prepares it and can be closed. It never
 stops you.
 
 ## Requirements
@@ -252,6 +255,23 @@ Digestgram is on the 0.x line: a breaking change or a new feature is a minor bum
 
 The release procedure for agents is in [`docs/agents/releasing.md`](docs/agents/releasing.md).
 
+### Getting the new version
+
+Stop Digestgram. With git, run `git pull`, `npm ci` and `npm run build`, then `npm start`. If you changed `config/config.yaml`, git stops at it, because the shipped file has changed too. Put yours aside, pull, and put it back; an older file works as it is:
+
+```bash
+cp config/config.yaml config.yaml.mine
+git checkout config/config.yaml
+git pull
+cp config.yaml.mine config/config.yaml
+npm ci
+npm run build
+```
+
+Your file then still names the model it named before (`model` under `jev`). To use the new default, write `typesafe/jev-1.16` there: it misses fewer relevant posts than `jev-1.14` and costs half as much.
+
+With Docker, get the new version the same way, build the image (`docker build -t <image> .`) and start it as before.
+
 ### The first start after updating
 
 Coming from an older version, the first start of the new version **converts your database**. You don't run a command and you don't change your config. The console says what happens (from 0.4.x the first line says `from version 1 to 2`, from 0.3.x or older `from version 0 to 2`):
@@ -277,8 +297,6 @@ The start stops with a message, and changes nothing, when:
 Starting a second time converts nothing and makes no second backup.
 
 A run that was still running when the server stopped is shown as failed at the next start. This happens only when no other program has the database open.
-
-A `config.yaml` that names `jev.model` keeps that model. The one shipped with this version names `typesafe/jev-1.16`, which misses fewer relevant posts and costs half as much as `jev-1.14`.
 
 ### Going back to the version before
 
@@ -331,9 +349,9 @@ Then get the old version (`git fetch --tags`, `git checkout <old>`), build its i
 
 ### Going forward again
 
-Stop Digestgram and get the new version: put your `config/config.yaml` aside as in step 4, `git checkout main` and `git pull`, make your changes again, then `npm ci` and `npm run build`, or `docker build -t <image> .` with Docker. There are two ways to go on:
+Stop Digestgram. Put your `config/config.yaml` aside as in step 4, run `git checkout main` and `git pull`, and put your file back (`cp config.yaml.mine config/config.yaml`). Then `npm ci` and `npm run build`, or `docker build -t <image> .` with Docker. There are two ways to go on:
 
-- **With what you have in the old version:** just start the new version. It converts the database again, with a new backup.
+- **With what you have in the old version:** just start it. It converts the database again, with a new backup.
 - **With the converted database you moved aside:** put its files back before you start, as below. What you did in the old version meanwhile is then not in it; it stays in the folder `from-old`.
 
   ```bash

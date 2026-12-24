@@ -13,9 +13,9 @@ Spec: [#66](https://github.com/behindthestack-cc/digestgram/issues/66), another 
 **What an existing install sees:**
 
 - **The first start converts your database** to version 2, and saves a backup next to it first. You don't run a command. Older versions can't open the database afterwards. The way back is the backup; "Going back to the version before" in the README has the steps, which delete nothing.
-- **A new default model**, `typesafe/jev-1.16`. It misses fewer relevant posts than `jev-1.14` and costs half as much. A `config.yaml` that names a model keeps it.
-- **The window of a digest ends when the walk finished reading**, also for "Run now".
-- **Nothing has to be edited.** Your `config.yaml`, `.env`, Telegram session and stored digests work as they are.
+- **A new default model**, `typesafe/jev-1.16`. It misses fewer relevant posts than `jev-1.14` and costs half as much. A `config.yaml` that names a model keeps it, and the one shipped with 0.4.0 names `jev-1.14`: if you keep your own copy, change `model` under `jev` to get the new one.
+- **The window of a digest ends when the walk finished reading**, not when the writing starts, also for "Run now".
+- **Nothing has to be edited.** Your `config.yaml`, `.env`, Telegram session and stored digests work as they are. If you changed `config.yaml`, `git pull` stops at it; "Getting the new version" in the README has the lines that keep yours.
 
 ### Added
 
@@ -32,9 +32,8 @@ Spec: [#66](https://github.com/behindthestack-cc/digestgram/issues/66), another 
 
 ### Changed
 
-- The window of a digest now ends when the walk finished reading, also for "Run now".
 - The project page puts its collections first once it has one.
-- Dates and amounts are written one way, "Dec 7, 2026" and "$0.08".
+- Dates and amounts are written one way, "Dec 7, 2026" and "$0.08" ("under $0.01" for less than a cent).
 
 ### Fixed
 

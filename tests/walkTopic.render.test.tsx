@@ -48,11 +48,17 @@ describe('what Run now adds', () => {
     expect(out).toContain('$0.04');
     expect(out).toContain('last run');
     expect(out).toContain('reads other posts');
+    // One sentence with the cost; what it rests on opens on request.
+    const [shown, onRequest] = out.split('<details');
+    expect(shown).toContain('$0.04');
+    expect(shown).not.toContain('reads other posts');
+    expect(onRequest).toContain('typesafe/jev-1.16');
   });
 
   it('is told per 1,000 of the longest posts before there is a run', () => {
     const out = html(<WalkTopicCostNote cost={{ ...base, posts: 1000, basis: 'longest_posts', charsPerPost: 900 }} />);
-    expect(out).toContain('1,000 posts');
+    // The figure is for 1,000 posts, not for the run: that stays in sight.
+    expect(out.split('<details')[0]).toContain('for 1,000 posts');
     expect(out).toContain('900 characters');
     expect(out).toContain('Cyrillic or Arabic');
   });
