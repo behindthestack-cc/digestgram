@@ -5,6 +5,7 @@ import { Card, CardHeader, Spinner, formatDay, formatNumber } from '../ui';
 import { countWords } from './words';
 import { Excerpt } from '../posts/Excerpt';
 import { reasonWords } from '../../shared/reasons';
+import { hasManyWithoutAnswer } from '../../shared/warnings';
 import type { Movable, PreviewPost, SelectionPreview } from '../../shared/newSelection';
 
 export function PreviewCounts({
@@ -18,6 +19,7 @@ export function PreviewCounts({
   stale: boolean;
   onAskAgain?: () => void;
 }) {
+  const manyUnanswered = hasManyWithoutAnswer({ ...p.posts, read: p.posts.total, droppedByPrefilter: p.posts.droppedByPrefilter ?? 0 });
   return (
     <Card>
       <CardHeader title="What it would keep" action={stale ? <Spinner /> : null} />
@@ -37,7 +39,8 @@ export function PreviewCounts({
             ? 'the same posts.'
             : `${formatNumber(p.added)} more, ${formatNumber(p.removed)} fewer.`}
         </p>
-        {p.posts.withoutAnswer > 0 ? (
+        {/* Where they are many, the warning below says it. */}
+        {p.posts.withoutAnswer > 0 && !manyUnanswered ? (
           <p className="text-[13px] text-warn">
             {countWords(p.posts.withoutAnswer, 'post has', 'posts have')} no answer from Jev. They are not drops, and no threshold keeps them.{' '}
             {onAskAgain ? (

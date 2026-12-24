@@ -1,4 +1,4 @@
-// The button that deletes a collection or a selection, and the dialog that asks first.
+// The button that deletes a project, a collection or a selection, and the dialog that asks first.
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';

@@ -29,6 +29,8 @@ export interface WarningInput extends AnswerCounts {
   collectionIncomplete: boolean;
   /** Jev was off, so thresholds change nothing. */
   jevOff?: boolean;
+  /** Where it is known: at 0 there is nothing left to lower. */
+  relevanceThreshold?: number;
 }
 
 export type WarningKind = 'broke_off' | 'no_answer' | 'keeps_few' | 'keeps_many' | 'incomplete_collection';
@@ -55,6 +57,15 @@ export const isQuiet = (c: AnswerCounts & { brokeOff: boolean }): boolean => c.w
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 
+/** What lets a selection keep more. */
+function loosening(s: WarningInput): Pick<Warning, 'step' | 'tryThis' | 'button'> {
+  if (s.jevOff) return { step: 'new_selection', tryThis: 'Loosen the prefilter’s rules.', button: 'Change the rules' };
+  if (s.relevanceThreshold === 0) {
+    return { step: 'new_selection', tryThis: 'The relevance threshold is at 0 already: lower the signal threshold, or make the topic wider.', button: 'Change the settings' };
+  }
+  return { step: 'looser', tryThis: 'Lower the relevance threshold and read the posts near the line.', button: 'Lower the threshold' };
+}
+
 export function warningsFor(s: WarningInput): Warning[] {
   const warnings: Warning[] = [];
   const many = hasManyWithoutAnswer(s);
@@ -68,8 +79,7 @@ export function warningsFor(s: WarningInput): Warning[] {
       tryThis: 'Ask again: only the posts without an answer are asked.',
       button: 'Ask again',
     });
-  } else if (s.brokeOff && s.read > 0) {
-    // With nothing read there is nothing to ask again about; the collection's warning says what to do.
+  } else if (s.brokeOff && s.withoutAnswer > 0) {
     warnings.push({
       kind: 'broke_off',
       step: 'ask_again',
@@ -79,29 +89,38 @@ export function warningsFor(s: WarningInput): Warning[] {
       tryThis: 'Ask again: only the posts without an answer are asked.',
       button: 'Ask again',
     });
+  } else if (s.brokeOff && s.read > 0 && !s.collectionIncomplete) {
+    // Nothing to ask again about. Where the walk broke off, the collection's warning says what to do.
+    warnings.push({
+      kind: 'broke_off',
+      step: 'new_selection',
+      title: 'This selection is incomplete',
+      unusual: 'The filtering ended before it was done, although every post read was judged.',
+      meaning: 'Nothing is known to be missing from what was kept.',
+      tryThis: 'Read it as it is, or make it once more with the same settings to have a finished one.',
+      button: 'Make it once more',
+    });
   }
   // With many posts unjudged, how much is kept says nothing about the criteria.
   if (!many && !s.brokeOff && s.read > 0) {
     const share = s.kept / s.read;
-    if (s.kept < LIMITS.keptFew || share < LIMITS.keptShareFew) {
-      warnings.push({
-        kind: 'keeps_few',
-        step: s.jevOff ? 'new_selection' : 'looser',
-        title: 'Almost nothing is kept',
-        unusual: `${countWords(s.kept, 'post')} of ${countWords(s.read, 'post')} read ${s.kept === 1 ? 'is' : 'are'} kept.`,
-        meaning: 'The thresholds or the criteria may be too narrow, and relevant posts are dropped.',
-        tryThis: s.jevOff ? 'Loosen the prefilter’s rules.' : 'Lower the relevance threshold and read the posts near the line.',
-        button: s.jevOff ? 'Change the rules' : 'Lower the threshold',
-      });
-    } else if (share > LIMITS.keptShareMany) {
+    if (share > LIMITS.keptShareMany) {
       warnings.push({
         kind: 'keeps_many',
         step: s.jevOff ? 'new_selection' : 'stricter',
         title: 'Almost everything is kept',
-        unusual: `${countWords(s.kept, 'post')} of ${countWords(s.read, 'post')} read are kept, more than ${percent(LIMITS.keptShareMany)}.`,
+        unusual: `${s.kept.toLocaleString('en-US')} of ${countWords(s.read, 'post')} read ${s.kept === 1 ? 'is' : 'are'} kept, more than ${percent(LIMITS.keptShareMany)}.`,
         meaning: 'The filter may hardly filter: a topic this broad lets through posts you didn’t mean.',
         tryThis: s.jevOff ? 'Switch Jev on, or tighten the prefilter’s rules.' : 'Raise the relevance threshold, or make the topic narrower.',
         button: s.jevOff ? 'Change the rules' : 'Raise the threshold',
+      });
+    } else if (s.kept < LIMITS.keptFew || share < LIMITS.keptShareFew) {
+      warnings.push({
+        kind: 'keeps_few',
+        title: 'Almost nothing is kept',
+        unusual: `${s.kept.toLocaleString('en-US')} of ${countWords(s.read, 'post')} read ${s.kept === 1 ? 'is' : 'are'} kept.`,
+        meaning: 'The thresholds or the criteria may be too narrow, and relevant posts are dropped.',
+        ...loosening(s),
       });
     }
   }

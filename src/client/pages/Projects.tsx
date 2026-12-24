@@ -73,7 +73,7 @@ export function ProjectsPage() {
                     {p.brief.topicStatement || p.brief.description || 'No description'}
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <Pill>{p.seeds.length} seeds</Pill>
+                    <Pill>{countWords(p.seeds.length, 'seed')}</Pill>
                     <Pill>depth {p.settings.depth}</Pill>
                     <Pill>{p.settings.lookbackHours}h window</Pill>
                     <Pill tone={p.digestCount ? 'ok' : 'neutral'}>{countWords(p.digestCount ?? 0, 'digest')}</Pill>

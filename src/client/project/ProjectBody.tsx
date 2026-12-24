@@ -74,7 +74,7 @@ export function ProjectBody({
             )}
             {folded && hasWalkTopic ? walkTopic : null}
             {has ? (
-              <button type="button" onClick={() => setAll(!all)} className="cursor-pointer text-[13px] font-medium text-accent">
+              <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="cursor-pointer text-[13px] font-medium text-accent">
                 {all ? 'Show less' : 'Show all'}
               </button>
             ) : null}
@@ -84,15 +84,10 @@ export function ProjectBody({
       {settings}
     </div>
   );
-  return has ? (
-    <>
-      {collections}
-      {cards}
-    </>
-  ) : (
-    <>
-      {cards}
-      {collections}
-    </>
-  );
+  // Keyed, so that an open editor keeps its text when the first collection moves it down.
+  const blocks = [
+    <React.Fragment key="cards">{cards}</React.Fragment>,
+    <React.Fragment key="collections">{collections}</React.Fragment>,
+  ];
+  return <>{has ? blocks.reverse() : blocks}</>;
 }

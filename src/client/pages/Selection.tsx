@@ -5,7 +5,7 @@ import { api, loadFailure } from '../api';
 import { Callout, Card, CardHeader, Spinner, formatNumber, formatUsd } from '../ui';
 import { collectionName, selectionName } from '../names';
 import { Warnings } from '../warnings/Warnings';
-import { QuietGap, SelectionBadge, quietGap, selectionWarnings } from '../warnings/ofSelection';
+import { QuietGap, SelectionBadge, selectionWarnings } from '../warnings/ofSelection';
 import { Rename } from '../Rename';
 import { DeleteButton } from '../deletion/DeleteButton';
 import { navigate } from '../App';
@@ -50,7 +50,8 @@ export function SelectionView({
 }) {
   const madeFrom = valueOf(s.snapshot?.startedFrom);
   const made = s.status !== 'being_made';
-  const newFirst = s.digests.length > 0;
+  // Without a kept post there would be no digest.
+  const newFirst = s.digests.length > 0 || s.stages.kept === 0;
   return (
     <div className="space-y-5">
       <header>
@@ -94,7 +95,7 @@ export function SelectionView({
         </Callout>
       ) : null}
       <Warnings warnings={selectionWarnings(s, s.collection.status)} selectionId={s.id} projectId={s.projectId} />
-      {quietGap(s) ? <QuietGap selectionId={s.id} /> : null}
+      <QuietGap selection={s} />
       {jevWasOff(s.snapshot) ? (
         <Callout tone="warn" title="Jev was off">
           Every post that passed the prefilter was kept without being judged, so its scores of 1.00 say nothing.

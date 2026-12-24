@@ -108,19 +108,19 @@ export function CollectionView({
       <Card>
         <CardHeader title="About this collection" />
         <div className="space-y-3 px-5 py-4">
-        <p className="text-[13px] text-muted">
-          A collection is what one walk read: its channels and every post there, whether it was kept or not. It never changes.
-          Selections are filterings of it.
-          {c.runId ? (
-            <>
-              {' '}
-              <a className="text-accent underline" href={`#/run/${c.runId}`}>
-                See the run that made it
-              </a>
-              .
-            </>
-          ) : null}
-        </p>
+          <p className="text-[13px] text-muted">
+            A collection is what one walk read: its channels and every post there, whether it was kept or not. It never changes.
+            Selections are filterings of it.
+            {c.runId ? (
+              <>
+                {' '}
+                <a className="text-accent underline" href={`#/run/${c.runId}`}>
+                  See the run that made it
+                </a>
+                .
+              </>
+            ) : null}
+          </p>
           <DeleteButton kind="collection" id={c.id} onDeleted={() => navigate(`project/${c.projectId}`)} />
         </div>
       </Card>

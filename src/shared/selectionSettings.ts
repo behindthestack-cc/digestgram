@@ -225,7 +225,7 @@ export function differenceOfSettings(from: SelectionSettings, to: SelectionSetti
   const changed = changedKeys(from, to);
   for (const part of ['topicStatement', 'coverage', 'filterRules'] as const) {
     if (!changed.has(CRITERIA_KEYS[part])) continue;
-    const short = part === 'topicStatement' ? startOf(to.criteria.topicStatement) : `Other ${CRITERIA_WORDS[part].toLowerCase()}`;
+    const short = part === 'topicStatement' ? topicName(from.criteria.topicStatement, to.criteria.topicStatement) : `Other ${CRITERIA_WORDS[part].toLowerCase()}`;
     differences.push({ key: 'criteria', words: `${CRITERIA_WORDS[part]} changed`, short });
   }
   if (from.model !== to.model) {
@@ -258,6 +258,17 @@ function startOf(topic: string): string {
   const cut = whole.slice(0, TOPIC_IN_NAME + 1);
   const at = cut.lastIndexOf(' ');
   return `${(at > 0 ? cut.slice(0, at) : whole.slice(0, TOPIC_IN_NAME)).replace(/[\s,;:.]+$/, '')}…`;
+}
+
+/** What a new topic is called: its start, or, where the old one starts the same, the part from the first other word on. */
+function topicName(old: string, topic: string): string {
+  const start = startOf(topic);
+  if (start !== startOf(old) || !start.endsWith('…')) return start;
+  const [before, now] = [old, topic].map((t) => t.trim().split(/\s+/)) as [string[], string[]];
+  const at = now.findIndex((word, i) => word !== before[i]);
+  if (at >= 0) return `…${startOf(now.slice(at).join(' '))}`;
+  // Only the end of the old one was cut off.
+  return `…${now.join(' ').slice(-TOPIC_IN_NAME).replace(/^\S*\s/, '')}`;
 }
 
 /** What a changed rule of the prefilter now does, in a few words. */

@@ -15,6 +15,25 @@ function hrefOf(step: WarningStep, selectionId?: string, projectId?: string): st
   return `#/selection/${selectionId}/new${sub}`;
 }
 
+/** What was closed stays closed, because a selection never changes. */
+const closedKey = (selectionId: string) => `bd.warnings.closed.${selectionId}`;
+
+function readClosed(selectionId: string): string[] {
+  try {
+    return window.localStorage.getItem(closedKey(selectionId))?.split(',') ?? [];
+  } catch {
+    return [];
+  }
+}
+
+function keepClosed(selectionId: string, kinds: string[]): void {
+  try {
+    window.localStorage.setItem(closedKey(selectionId), kinds.join(','));
+  } catch {
+    /* private mode: closed as long as the page is open */
+  }
+}
+
 export function Warnings({
   warnings,
   selectionId,
@@ -24,10 +43,15 @@ export function Warnings({
   warnings: Warning[];
   selectionId?: string;
   projectId?: string;
-  /** Takes the steps that the page can take itself; it returns false for those it can't. */
+  /** The steps that the page can take itself; null for those it can't. */
   onStep?: (step: WarningStep) => (() => void) | null;
 }) {
-  const [closed, setClosed] = useState<string[]>([]);
+  const [closed, setClosed] = useState<string[]>(() => (selectionId ? readClosed(selectionId) : []));
+  const close = (kind: string) => {
+    const next = [...closed, kind];
+    setClosed(next);
+    if (selectionId) keepClosed(selectionId, next);
+  };
   return (
     <>
       {warnings
@@ -55,7 +79,7 @@ export function Warnings({
               <button
                 type="button"
                 aria-label="Close this warning"
-                onClick={() => setClosed([...closed, w.kind])}
+                onClick={() => close(w.kind)}
                 className="absolute top-2 right-2 cursor-pointer rounded p-1 text-muted hover:text-ink"
               >
                 <X className="h-4 w-4" />

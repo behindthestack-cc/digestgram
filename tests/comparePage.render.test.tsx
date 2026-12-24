@@ -208,6 +208,13 @@ describe('a few posts without an answer in one of the two (#93)', () => {
     expect(html).toContain('href="#/selection/sel_2/new/ask-again"');
     expect(html).not.toContain('is incomplete');
   });
+
+  it('are not asked for again when a filtering was stopped with every post judged', () => {
+    const all = render({ ...c, second: { ...c.second, status: 'incomplete', brokeOff: true, stages: { ...stages, withoutAnswer: 0, kept: 1_096 } } });
+    expect(all).toContain('The second selection is incomplete');
+    expect(all).toContain('every post read was judged');
+    expect(all).not.toContain('ask-again');
+  });
 });
 
 describe('rules nobody knows for either of two selections, one made from the other (#93)', () => {

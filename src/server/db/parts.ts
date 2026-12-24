@@ -55,16 +55,22 @@ export function close(part: Part, id: Id, status: Exclude<PartStatus, 'being_mad
   getDb().prepare(`UPDATE ${TABLE_OF_PART[part]} SET status = ? WHERE id = ? AND status = 'being_made'`).run(status, id);
 }
 
-/** Whether every post of the selection's collection has a prefilter verdict, and Jev's answer if the prefilter kept it. */
 /**
- * Whether the filtering didn't run to its end, for a selection that is incomplete: a post was never
- * asked about, none is without an answer (so something else stopped it), or the walk that read its
- * collection broke off. A failed request leaves a note on its posts, so it is none of these.
+ * Whether the filtering of a selection that is incomplete didn't run to its end: `run`, which made
+ * it, was cancelled or failed meanwhile, or a post was never asked about. Otherwise all that is
+ * missing are the answers of requests that failed, which leave a note on their posts.
  */
-export function brokeOff(selectionId: Id, walkRun: boolean): boolean {
-  const d = getDb();
+export function brokeOff(selectionId: Id, run: Row | undefined): boolean {
+  const early = run?.status === 'cancelled' || run?.status === 'failed';
+  if (early && run?.kind === 'selection') return true;
+  if (run?.kind === 'walk') {
+    // Such a run can also fail later, while it writes the digest. A cancel is honoured only before
+    // that, and stops what is made then: the selection that the run points at.
+    if (run.status === 'cancelled' && run.selection_id === selectionId) return true;
+    if (partStatus('collection', run.collection_id as Id) !== 'finished') return true;
+  }
   const has = (condition: string) =>
-    d
+    getDb()
       .prepare(
         `SELECT 1 FROM selections s
          JOIN collection_posts p ON p.collection_id = s.collection_id
@@ -72,14 +78,12 @@ export function brokeOff(selectionId: Id, walkRun: boolean): boolean {
          WHERE s.id = ? AND (${condition}) LIMIT 1`,
       )
       .get(selectionId) !== undefined;
-  if (has("v.post_id IS NULL OR v.prefilter = 'keep' AND v.jev_json IS NULL")) return true;
-  if (!has("v.prefilter = 'keep' AND json_extract(v.jev_json, '$.reason') IS 'jev_error'")) return true;
-  const walk = d
-    .prepare('SELECT c.status FROM selections s JOIN collections c ON c.id = s.collection_id WHERE s.id = ?')
-    .get(selectionId) as { status: string | null } | undefined;
-  return walkRun && walk?.status !== 'finished';
+  const neverAsked = "v.post_id IS NULL OR v.prefilter = 'keep' AND json_valid(v.jev_json) IS NOT 1";
+  const failed = "v.prefilter = 'keep' AND CASE WHEN json_valid(v.jev_json) THEN json_extract(v.jev_json, '$.reason') END IS 'jev_error'";
+  return has(neverAsked) || !has(failed);
 }
 
+/** Whether every post of the selection's collection has a prefilter verdict, and Jev's answer if the prefilter kept it. */
 export function allJudged(selectionId: Id): boolean {
   return (
     getDb()

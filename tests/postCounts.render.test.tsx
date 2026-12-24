@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { PostCounts, COUNTS_NOTE } from '../src/client/PostCounts.js';
+import { CountsNote, PostCounts, COUNTS_NOTE, countsMissing } from '../src/client/PostCounts.js';
 import type { PostCounts as Counts } from '../src/shared/postCounts.js';
 
 /** The text of the component, without its markup. */
@@ -47,6 +47,17 @@ describe('the numbers of a post', () => {
   it('says that the numbers are unknown, never zero', () => {
     expect(text({ comments: 'unknown', reactions: 'unknown' })).toBe('comments and reactions unknown');
     expect(text({ comments: 'unknown', reactions: [] })).toBe('comments unknown no reactions');
+  });
+
+  it('are missing from all posts of a collection that was read before they were stored, which is said once', () => {
+    const old = { comments: 'unknown', reactions: 'unknown' } as const;
+    expect(countsMissing([old, old])).toBe(true);
+    expect(countsMissing([old, { comments: 3, reactions: [] }])).toBe(false);
+    // Read since, from a channel of which Telegram gave no number of comments.
+    expect(countsMissing([{ comments: 'unknown', reactions: [] }])).toBe(false);
+    const note = (posts: Counts[]) => renderToStaticMarkup(<CountsNote posts={posts} />);
+    expect(note([old])).toContain('read before comments and reactions were stored');
+    expect(note([old, { comments: 3, reactions: [] }])).toContain('Comments off');
   });
 
   it('has a note saying that the numbers are those of the time of reading', () => {

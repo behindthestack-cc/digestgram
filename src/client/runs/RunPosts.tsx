@@ -5,7 +5,7 @@ import { Filter } from 'lucide-react';
 import { Card, CardHeader, Pill, Select, Spinner, formatNumber } from '../ui';
 import { JevPill } from '../JevPill';
 import { PostRow } from '../posts/PostRow';
-import { COUNTS_NOTE } from '../PostCounts';
+import { CountsNote, countsMissing } from '../PostCounts';
 import { reasonWords } from '../../shared/reasons';
 import type { PostRecord } from '../../shared/types';
 
@@ -28,6 +28,7 @@ export function RunPosts({
   /** The run had a walk topic of its own, and these are the answers to the criteria. */
   onCriteria?: boolean;
 }) {
+  const withoutCounts = countsMissing(posts ?? []);
   return (
     <Card>
       <div className="space-y-2 border-b border-rule px-5 py-4">
@@ -62,7 +63,6 @@ export function RunPosts({
           ) : null}
         </p>
       ) : null}
-      {posts?.length ? <p className="border-b border-rule px-5 py-2 text-[12px] text-muted">{COUNTS_NOTE}</p> : null}
       {posts === null ? (
         <div className="p-8">
           <Spinner />
@@ -71,30 +71,32 @@ export function RunPosts({
         <p className="px-5 py-8 text-center text-[13px] text-muted">No posts at this stage.</p>
       ) : (
         <div className="divide-y divide-rule">
-              {posts.slice(0, SHOWN).map((p) => (
-                <PostRow
-                  key={`${p.channelTgId}:${p.msgId}`}
-                  post={{ ...p, channelTitle: p.channelTitle ?? p.channelTgId }}
-                  pills={
-                    <>
-                      {p.prefilter === 'drop' ? <Pill tone="bad" wrap>prefilter: {reasonWords(p.prefilterReason ?? '')}</Pill> : null}
-                      {p.jev ? <JevPill verdict={p.jev} /> : null}
-                      {p.llm ? (
-                        <Pill tone={p.llm.keep ? 'accent' : 'neutral'} wrap>
-                          llm {p.llm.keep ? 'keep' : 'drop'} · {p.llm.importance}/5
-                          {p.llm.topic ? ` · ${p.llm.topic}` : ''}
-                        </Pill>
-                      ) : null}
-                    </>
-                  }
-                >
-                  {p.llm?.gist ? (
-                    <p className="mt-1.5 text-[13px] text-accent" dir="auto">
-                      gist: {p.llm.gist}
-                    </p>
+          <CountsNote posts={posts} />
+          {posts.slice(0, SHOWN).map((p) => (
+            <PostRow
+              key={`${p.channelTgId}:${p.msgId}`}
+              post={{ ...p, channelTitle: p.channelTitle ?? p.channelTgId }}
+              withoutCounts={withoutCounts}
+              pills={
+                <>
+                  {p.prefilter === 'drop' ? <Pill tone="bad" wrap>prefilter: {reasonWords(p.prefilterReason ?? '')}</Pill> : null}
+                  {p.jev ? <JevPill verdict={p.jev} /> : null}
+                  {p.llm ? (
+                    <Pill tone={p.llm.keep ? 'accent' : 'neutral'} wrap>
+                      llm {p.llm.keep ? 'keep' : 'drop'} · {p.llm.importance}/5
+                      {p.llm.topic ? ` · ${p.llm.topic}` : ''}
+                    </Pill>
                   ) : null}
-                </PostRow>
-              ))}
+                </>
+              }
+            >
+              {p.llm?.gist ? (
+                <p className="mt-1.5 text-[13px] text-accent" dir="auto">
+                  gist: {p.llm.gist}
+                </p>
+              ) : null}
+            </PostRow>
+          ))}
         </div>
       )}
     </Card>

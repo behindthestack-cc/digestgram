@@ -42,6 +42,9 @@ export function SelectionRow({
   offerNew?: boolean;
 }) {
   const { kept, read, withoutAnswer } = selection.stages;
+  // With every post judged, all that is incomplete is the collection.
+  const onlyCollection = incompleteCollection && selection.status === 'incomplete' && withoutAnswer === 0;
+  const saysState = selection.status !== 'finished' && !quietGap(selection) && !onlyCollection;
   return (
     <div className="px-5 py-3">
       <a href={`#/selection/${selection.id}`} className="block hover:text-accent">
@@ -50,7 +53,7 @@ export function SelectionRow({
             {selectionName(selection)}
           </span>
           {incompleteCollection ? <Pill tone="warn">from an incomplete collection</Pill> : null}
-          {selection.status !== 'finished' && !quietGap(selection) ? <Pill tone="warn">{PART_STATE_WORDS[selection.status]}</Pill> : null}
+          {saysState ? <Pill tone="warn">{PART_STATE_WORDS[selection.status]}</Pill> : null}
         </span>
         <span className="block text-[12.5px] text-muted">
           kept {formatNumber(kept)} of {countWords(read, 'post')}

@@ -17,6 +17,18 @@ describe('a selection that keeps almost nothing', () => {
     expect(kinds({ read: 20, droppedByPrefilter: 0, kept: 9 })).toEqual(['keeps_few']);
   });
 
+  it('is not said of a small collection that is kept whole', () => {
+    expect(kinds({ read: 8, droppedByPrefilter: 0, kept: 8 })).toEqual(['keeps_many']);
+  });
+
+  it('doesn’t suggest a lower threshold where it is 0 already', () => {
+    const [w] = warningsFor({ ...usual, kept: 1, relevanceThreshold: 0 });
+    expect(w!.kind).toBe('keeps_few');
+    expect(w!.step).toBe('new_selection');
+    expect(w!.tryThis).not.toContain('Lower the relevance');
+    expect(warningsFor({ ...usual, kept: 1, relevanceThreshold: 0.1 })[0]!.step).toBe('looser');
+  });
+
   it('is not warned about while there is nothing read', () => {
     expect(kinds({ read: 0, droppedByPrefilter: 0, kept: 0 })).toEqual([]);
   });
@@ -48,6 +60,14 @@ describe('many posts without an answer', () => {
 describe('a filtering that broke off', () => {
   it('offers nothing to ask again when the walk read no post', () => {
     expect(kinds({ read: 0, droppedByPrefilter: 0, kept: 0, brokeOff: true, collectionIncomplete: true })).toEqual(['incomplete_collection']);
+  });
+
+  it('offers nothing to ask again when every post read was judged', () => {
+    const [w] = warningsFor({ ...usual, brokeOff: true });
+    expect(w!.kind).toBe('broke_off');
+    expect(w!.step).toBe('new_selection');
+    expect(w!.meaning).not.toContain('without an answer');
+    expect(kinds({ brokeOff: true, collectionIncomplete: true })).toEqual(['incomplete_collection']);
   });
 
   it('is said, whatever the share without an answer', () => {

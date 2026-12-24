@@ -72,6 +72,13 @@ describe('the form for a new selection', () => {
     expect(html).not.toContain('disabled=""');
   });
 
+  it('says once that posts have no answer, in the warning when they are many (#93)', () => {
+    const many = form({ ...preview, posts: { total: 120, kept: 42, withoutAnswer: 30 } }, { onAskAgain: () => {} });
+    expect(many).toContain('Many posts without an answer');
+    expect(many).not.toContain('30 posts have no answer from Jev');
+    expect(many.match(/>Ask again</g)).toHaveLength(1);
+  });
+
   it('says that old values are not known, and marks reconstructed ones', () => {
     const old = form({
       ...preview,
@@ -200,7 +207,7 @@ describe('the page of a job that makes a selection', () => {
     const made = { id: 'sel_2', projectId: 'prj_1', status: 'incomplete', brokeOff: false, snapshot: null, collection: { status: 'finished' },
       stages: { read: 120, droppedByPrefilter: 30, withoutAnswer: 1, droppedByJev: 47, kept: 42 } } as unknown as SelectionDetail;
     const html = renderToStaticMarkup(<SelectionRun run={run('done')} events={[]} onCancel={() => {}} cancelling={false} madeFrom={null} selection={made} />);
-    expect(html).toContain('to get answers for them');
+    expect(html.replace(/<[^>]+>/g, '')).toContain('1 post has no answer. It is not a drop. Ask again');
     expect(html).toContain('href="#/selection/sel_2/new/ask-again"');
     expect(render('done')).not.toContain('ask-again');
   });
