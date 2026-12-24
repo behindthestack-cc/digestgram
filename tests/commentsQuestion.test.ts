@@ -109,16 +109,29 @@ describe('the requests about the comments of a post', () => {
     });
   });
 
-  it('ask for the stance with the post in mind and for hostility with its definition', () => {
+  it('say which side is meant, and what counts as hostile', () => {
     const [request] = commentRequests(thread([comment(1)]), limits);
     const stance = request!.questions.stance_c0 as { type: string; instructions: string; criteria: Record<string, string> };
     expect(stance.type).toBe('choice');
     expect(Object.keys(stance.criteria)).toEqual(['support', 'oppose', 'mixed', 'unrelated']);
-    expect(stance.instructions).toMatch(/answers another comment.*what .* says about `post`/s);
-    const hostile = request!.questions.hostile_c0 as { type: string; criteria: { true: string; false: string } };
+    expect(stance.instructions).toMatch(/irony/);
+    // A question, or a comment whose side can't be told, has a place of its own.
+    expect(stance.criteria.unrelated).toMatch(/something else, really asks something.*doesn’t show its side/);
+    const hostile = request!.questions.hostile_c0 as { type: string; instructions: string; criteria: { true: string; false: string } };
     expect(hostile.type).toBe('noul');
-    expect(hostile.criteria.true).toMatch(/insults, threats or contempt for groups of people/);
-    expect(hostile.criteria.false).toMatch(/Sharp criticism alone/);
+    expect(hostile.instructions).toMatch(/whatever side it takes on `post`/);
+    expect(hostile.criteria.true).toMatch(/insults or threatens.*contempt for a group of people/);
+    expect(hostile.criteria.false).toMatch(/Criticism.*is not hostile, however sharp/);
+  });
+
+  it('say what agreeing with the answered comment means for the post, only where there is one', () => {
+    const made = thread([comment(1, { sender: 'channel' }), comment(2), comment(3, { replyTo: 2 }), comment(4, { replyTo: 1 }), comment(5, { replyTo: 99 })]);
+    const [request] = commentRequests(made, limits);
+    const said = [0, 1, 2, 3].map((i) => (request!.questions[`stance_c${i}`] as { instructions: string }).instructions);
+    expect(said[0]).not.toMatch(/answers/);
+    expect(said[1]).toMatch(/Comment c1 answers comment c0, .*to agree with a comment that opposes the post is to oppose the post/);
+    expect(said[2]).toMatch(/Comment c2 answers comment x0, /);
+    expect(said[3]).toMatch(/Comment c3 answers another comment that is missing here/);
   });
 
   it('ask only for hostility under a post without text, and say that it has none', () => {
@@ -135,7 +148,7 @@ describe('the requests about the comments of a post', () => {
     expect(
       { number: COMMENTS_WORDING, checksum: createHash('sha256').update(JSON.stringify(all)).digest('hex') },
       'What a request about comments says has changed. Raise COMMENTS_WORDING in src/server/comments/question.ts, then put the new number and checksum here.',
-    ).toEqual({ number: 1, checksum: '7d3245f28fdff6b6efdaf4b2c80fdd10d981091eb15b3a1586de69e99932032b' });
+    ).toEqual({ number: 2, checksum: '43d3016a5b6f76e86fc6f1daf8a0cb94f991641b2fc834ab47b04f3898b858ee' });
   });
 });
 
