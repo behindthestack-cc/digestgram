@@ -90,7 +90,7 @@ async function walk() {
 }
 
 const analysisOf = async (id: string) => (await call<{ analysis: AnalysisView }>('GET', `/api/analyses/${id}`)).body.analysis;
-const SAID = /every answer of test\/reader was cut off or empty.*another reader model.*lower effort/s;
+const SAID = /every answer of test\/reader was cut off, empty or unreadable.*another reader model.*lower effort/s;
 
 describe('a reader whose every answer is cut off', () => {
   it('stops a question after a few parts, says why, and leaves the parts to be read', async () => {

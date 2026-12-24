@@ -52,10 +52,11 @@ export const MOST_HALVINGS = 3;
  * A reading that gets nowhere is given up: no further part is asked, and those that are left fail with
  * the reason, so that a question stays incomplete, a digest goes on with their first words and they can
  * be read later. Two things give up a reading: requests are refused as too many until one is given up,
- * with no other answered meanwhile; or no request has given a usable answer once this many parts have
- * ended with answers that were cut off or empty. The second is for a model that thinks to the limit every time costs the bound of
- * each part, for nothing. Parts that are asked at the same time end their requests, so at most
- * `concurrency + NEVER_FITS_PARTS - 1` parts are ever begun: with 8 at once, 10 parts of at most
+ * with no other answered meanwhile; or this many parts have ended with answers that were cut off or
+ * empty, and no request has given a usable one. The second is for a model that thinks to the limit
+ * every time, which costs the bound of each part, for nothing. Before it is decided, the parts on their
+ * way end while no other is begun: an empty answer comes in seconds, a usable one takes minutes. So at
+ * most `concurrency + NEVER_FITS_PARTS - 1` parts are ever begun: with 8 at once, 10 parts of at most
  * 496,000 output tokens each, about 3 USD with the shipped reader, however many parts there are (80
  * parts would be about 24 USD). One usable answer anywhere and every part is asked.
  */
@@ -63,7 +64,7 @@ export const NEVER_FITS_PARTS = 3;
 
 /** The reason of the second: what happened and what to do. */
 export const neverFits = (model: string): string =>
-  `No more was asked, because every answer of ${model} was cut off or empty, so this would cost money and give nothing. ` +
+  `No more was asked, because every answer of ${model} was cut off, empty or unreadable, so this would cost money and give nothing. ` +
   'Ask again with another reader model, or with a lower effort for readers (Settings → Reasoning effort).';
 
 /** Posts `from` to `to` (excluded) of a part, as `readParts` was given it. */
@@ -199,13 +200,22 @@ export async function readParts<Row>(
 ): Promise<{ stopped: string | null; gaveUp?: string }> {
   let stopped: string | null = null;
   let usable = false;
-  /** Parts that have ended with nothing but answers that were cut off or empty. */
+  /** Parts that have ended after an answer that was cut off or empty. */
   let useless = 0;
+  /** Parts that were begun and haven't ended. */
+  let going = 0;
   let broken = false;
   let answered = 0;
   /** Why the reading was given up, and so why the parts that are left fail unasked. */
   let hopeless: string | null = null;
   const giveUp = (why: string) => void (hopeless ??= why);
+  const seemsHopeless = () => useless >= NEVER_FITS_PARTS && !usable && hopeless === null && stopped === null && !broken && !hooks.cancelled();
+  let waiting: (() => void)[] = [];
+  const goOn = () => {
+    const all = waiting;
+    waiting = [];
+    for (const go of all) go();
+  };
 
   const counting: ReadHooks<Row> = {
     ...hooks,
@@ -241,6 +251,9 @@ export async function readParts<Row>(
     let left = false;
     let cutOrEmpty = false;
 
+    while (going > 0 && seemsHopeless()) await new Promise<void>((go) => waiting.push(go));
+    going++;
+
     const read = async (span: Span, halvings: number): Promise<void> => {
       if (broken || hooks.cancelled()) {
         left = true;
@@ -274,7 +287,10 @@ export async function readParts<Row>(
       }
       const { stop, came, givenUp: _, tooMany, useless: nothing, ...result } = got;
       if (stop) stopped = result.error;
-      if (result.state === 'read') usable = true;
+      if (result.state === 'read') {
+        usable = true;
+        goOn();
+      }
       if (nothing) cutOrEmpty = true;
       if (tooMany && answered === answeredBefore) giveUp(result.error!);
       if (result.cutOff && posts.length > 1 && halvings < MOST_HALVINGS && hopeless === null) {
@@ -291,8 +307,14 @@ export async function readParts<Row>(
       end({ number, ...result });
     };
 
-    await read({ from: 0, to: part.length }, 0);
-    if (cutOrEmpty && !left && ++useless >= NEVER_FITS_PARTS && !usable) giveUp(neverFits(task.model));
+    try {
+      await read({ from: 0, to: part.length }, 0);
+    } finally {
+      going--;
+      if (cutOrEmpty && !left) useless++;
+      if (going === 0 && seemsHopeless()) giveUp(neverFits(task.model));
+      goOn();
+    }
     if (left || results.length === 0 || broken) return;
     const failure = results.find((r) => r.state === 'failed');
     const state = failure ? 'failed' : results.every((r) => r.state === 'read') ? 'read' : 'not_reached';

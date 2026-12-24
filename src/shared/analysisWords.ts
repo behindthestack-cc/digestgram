@@ -71,7 +71,7 @@ export function restsOnSentence(answer: WrittenAnswer): string | null {
   return named < answer.from ? `This answer rests on ${formatNumber(named)} of ${countWords(answer.from, 'finding')}; the table has them all.` : null;
 }
 
-/** That a request which groups, names or compares got no usable answer; null where all did. */
+/** That a request which groups, names, compares or checks got no usable answer; null where all did. */
 export const uncomparedSentence = (answer: WrittenAnswer): string | null =>
   answer.uncompared ? 'Not all findings could be compared with each other, so the same statement or name may stand here twice.' : null;
 
