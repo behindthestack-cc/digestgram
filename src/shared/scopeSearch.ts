@@ -30,8 +30,9 @@ export interface SearchView {
   commonToo: string[];
   /** Why there is no search, in one sentence; null when there is one. */
   note: string | null;
-  /** The different left-out posts that hold one of the words asked about. */
+  /** The different left-out posts that hold one of the words asked about, and those of them that Jev answered for. */
   found: number;
+  answered: number;
 }
 
 export interface ScopeExample {

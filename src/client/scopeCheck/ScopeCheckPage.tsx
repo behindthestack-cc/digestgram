@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, formatDay, formatDateTime, formatNumber, formatUsd, GrowingTextarea, Select, Spinner } from '../ui';
 import { countWords } from '../../shared/words';
-import { notSampledWords, numbersSentence, rangeMeans, rareSentence, resultSentence, SMALLER_WORDS, wideSentence } from '../../shared/scopeCheckWords';
+import { knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, resultSentence, SMALLER_WORDS, wideSentence } from '../../shared/scopeCheckWords';
 import { MATCHES_FROM, SCOPE_PAGE_SIZE, type GroupView, type ScopeAskedPost, type ScopeCheckView, type ScopeGroup, type ScopePostPage } from '../../shared/scopeCheck';
 import { scopeApi } from './api';
 import { costWords } from './words';
@@ -16,7 +16,8 @@ const POLL_MS = 1000;
 const FOLDED = 280;
 
 function Group({ name, group, seen }: { name: string; group: GroupView; seen: boolean }) {
-  const about = group.low === group.high ? formatNumber(group.low) : group.point === null ? '—' : formatNumber(Math.round(group.point));
+  const about =
+    group.low === group.high ? formatNumber(group.low) : knownLeads(group) ? `at least ${formatNumber(group.known!)}` : group.point === null ? '—' : formatNumber(Math.round(group.point));
   return (
     <div className="min-w-0">
       <h3 className="text-[13px] font-medium text-ink">{name}</h3>
@@ -171,6 +172,9 @@ export function ScopeCheckDetails({
   const range = done ? rangeMeans(m) : null;
   const rare = done ? rareSentence(m) : null;
   const larger = check.larger;
+  // This check's own words: another tab may have searched others since.
+  const { words = [], commonToo } = check.search ?? {};
+  const sameWords = words.length > 0 ? { words: words.map((w) => w.word), commonToo } : {};
   return (
     <div className="space-y-5">
       <header className="space-y-1">
@@ -222,13 +226,13 @@ export function ScopeCheckDetails({
                 variant="primary"
                 className="max-w-full text-left whitespace-normal!"
                 loading={busy}
-                onClick={() => onStart({ postQuestion: check.postQuestion, selected: larger.selected, leftOut: larger.leftOut })}
+                onClick={() => onStart({ postQuestion: check.postQuestion, selected: larger.selected, leftOut: larger.leftOut, ...sameWords })}
               >
                 Ask {formatNumber(larger.selected)} selected and {formatNumber(larger.leftOut)} left-out posts · {costWords(larger)}
               </Button>
             </div>
           ) : !running && (!done || m.state === 'not_measured') ? (
-            <Button variant="primary" loading={busy} onClick={() => onStart({ postQuestion: check.postQuestion })}>
+            <Button variant="primary" loading={busy} onClick={() => onStart({ postQuestion: check.postQuestion, ...sameWords })}>
               Check again
             </Button>
           ) : null}

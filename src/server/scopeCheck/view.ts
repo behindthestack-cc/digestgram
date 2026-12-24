@@ -66,7 +66,7 @@ export function scopeView(id: Id): Omit<ScopeCheckView, 'larger'> | null {
     asked: rows.length,
     answered: rows.filter((r) => r.probability !== null).length,
     measurement: measurementOf(check),
-    search: searchView(check),
+    search: searchView(check, rows),
     examples: check.status === 'done' ? examplesFor(check) : [],
   };
 }

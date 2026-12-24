@@ -138,7 +138,7 @@ export function createCheckRun(job: {
   selectionId: Id;
   stats: RunStats;
   check: Omit<CheckRecord, 'id' | 'runId' | 'selectionId' | 'status' | 'result' | 'search' | 'createdAt'> & { pairKey: string };
-  posts: (Omit<PostRow, 'failure'> & { failure?: string | null })[];
+  posts: PostRow[];
 }): { runId: Id; checkId: Id } {
   const runId = newId('run');
   const checkId = newId('chk');
@@ -161,17 +161,17 @@ export function createCheckRun(job: {
       JSON.stringify(check.limits), JSON.stringify(check.groups), ts,
     );
     const insert = d.prepare('INSERT INTO scope_check_posts (check_id, post_id, stratum, place, probability, failure) VALUES (?, ?, ?, ?, ?, ?)');
-    for (const p of job.posts) insert.run(checkId, p.postId, p.stratum, p.place, p.probability, p.failure ?? null);
+    for (const p of job.posts) insert.run(checkId, p.postId, p.stratum, p.place, p.probability, p.failure);
   });
   return { runId, checkId };
 }
 
-/** The left-out posts a check asks beyond its sample: those the search found (#146). */
-export function addMatchPosts(checkId: Id, posts: { postId: number; probability: number | null }[]): void {
+/** The left-out posts of a check beyond its sample: those the search found (#146), and what earlier checks of the pair asked. */
+export function addMatchPosts(checkId: Id, posts: Pick<PostRow, 'postId' | 'probability' | 'failure'>[]): void {
   inTransaction(() => {
     if (checkRecord(checkId)?.status !== 'running') return;
-    const insert = getDb().prepare("INSERT OR IGNORE INTO scope_check_posts (check_id, post_id, stratum, place, probability) VALUES (?, ?, 'left_out', NULL, ?)");
-    for (const p of posts) insert.run(checkId, p.postId, p.probability);
+    const insert = getDb().prepare("INSERT OR IGNORE INTO scope_check_posts (check_id, post_id, stratum, place, probability, failure) VALUES (?, ?, 'left_out', NULL, ?, ?)");
+    for (const p of posts) insert.run(checkId, p.postId, p.probability, p.failure);
   });
 }
 

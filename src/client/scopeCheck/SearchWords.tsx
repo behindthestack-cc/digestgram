@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, Card, CardHeader, formatNumber, GrowingTextarea } from '../ui';
 import { countWords } from '../../shared/words';
 import type { ScopeCheckView } from '../../shared/scopeCheck';
+import { MAX_MATCHES } from '../../shared/scopeSearch';
 import { scopeApi } from './api';
 import { costWords } from './words';
 
@@ -16,17 +17,20 @@ export function SearchWords({ check, busy, onStart }: { check: ScopeCheckView; b
   const had = search?.words.map((w) => w.word).join('\n') ?? '';
   const [text, setText] = useState(had);
   const [cost, setCost] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const words = lines(text);
   const changed = words.join('\n') !== had;
   const commonToo = search?.commonToo ?? [];
   useEffect(() => {
-    if (!changed) return;
     setCost(null);
+    setProblem(null);
+    if (!changed) return;
     let over = false;
     const timer = setTimeout(() => {
       scopeApi.estimate(check.selectionId, { question: check.question, columns: check.columns, postQuestion: check.postQuestion, words, commonToo }).then(
         (r) => !over && setCost(r.estimate.costUsd === 0 ? 'nothing new to pay for' : costWords(r.estimate)),
-        () => {},
+        // Such as a word that is too long.
+        (err: Error) => !over && (setCost('cost unknown'), setProblem(err.message)),
       );
     }, PAUSE);
     return () => {
@@ -39,7 +43,7 @@ export function SearchWords({ check, busy, onStart }: { check: ScopeCheckView; b
   const done = check.status !== 'running';
   return (
     <Card>
-      <CardHeader title="Search words" subtitle="A random sample can miss a rare subject. These words are searched in all posts, and left-out posts that hold one are asked too." />
+      <CardHeader title="Search words" subtitle={`A random sample can miss a rare subject. These words are searched in all posts, and up to ${MAX_MATCHES} more left-out posts that hold one are asked.`} />
       <div className="space-y-3 p-5">
         {search.note ? <p className="text-[13px] text-ink">{search.note}</p> : null}
         {search.words.length > 0 ? (
@@ -55,7 +59,7 @@ export function SearchWords({ check, busy, onStart }: { check: ScopeCheckView; b
                   {w.tooCommon ? (
                     <span className="flex flex-wrap items-center gap-2 text-[12px] text-warn">
                       Too common, not asked
-                      <Button size="sm" loading={busy} onClick={() => onStart({ words: search.words.map((x) => x.word), commonToo: [...commonToo, w.word] })}>
+                      <Button size="sm" loading={busy} onClick={() => onStart({ words: words.includes(w.word) ? words : [...words, w.word], commonToo: [...commonToo, w.word] })}>
                         Search it anyway
                       </Button>
                     </span>
@@ -64,8 +68,10 @@ export function SearchWords({ check, busy, onStart }: { check: ScopeCheckView; b
               ))}
             </ul>
             <p className="text-[12.5px] text-muted">
-              {countWords(search.found, 'left-out post holds', 'left-out posts hold')} a word; {countWords(known, 'left-out post is', 'left-out posts are')} known to answer the question. “Dropped” posts were
-              removed before Jev, by the rules for short posts, advertising and the like; they are counted and not asked.
+              {search.found > 0
+                ? `${countWords(search.found, 'left-out post holds', 'left-out posts hold')} a word; Jev read ${formatNumber(search.answered)} of them. In all, ${countWords(known, 'left-out post is', 'left-out posts are')} known to answer the question. `
+                : ''}
+              “Dropped” posts were removed before Jev, by the rules for short posts, advertising and the like; they are counted and not asked.
             </p>
           </>
         ) : null}
@@ -87,6 +93,7 @@ export function SearchWords({ check, busy, onStart }: { check: ScopeCheckView; b
                 Check with these words · {cost ?? 'working out the cost…'}
               </Button>
             ) : null}
+            {problem ? <p className="text-[12.5px] text-warn">{problem}</p> : null}
           </form>
         ) : null}
       </div>

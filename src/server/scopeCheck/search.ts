@@ -2,7 +2,7 @@
 // Jev is asked about. The matches are counted apart from the random sample and never enter the
 // estimate; they only raise the lower end of what was left out.
 
-import { askedPosts, checkPosts, saveSearch, type CheckRecord, type GroupablePost, type PostRow } from '../db/scopeChecks.js';
+import { askedPosts, REFUSED, saveSearch, type CheckRecord, type GroupablePost, type PostRow } from '../db/scopeChecks.js';
 import { foundByEach } from '../db/postSearch.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import type { Price } from '../selections/estimate.js';
@@ -24,7 +24,7 @@ export interface StoredSearch {
   /** What the model suggested, whether or not it is still among the words. */
   suggestions: string[];
   commonToo: string[];
-  /** The model answered or the user wrote words: the pair isn't asked for words again. */
+  /** The model was paid for words or the user wrote some: the model isn't asked for this pair again. */
   answered: boolean;
   note: string | null;
   /** Null until the collection was searched. */
@@ -35,7 +35,7 @@ export interface StoredSearch {
 
 export const storedSearch = (check: Pick<CheckRecord, 'search'>): StoredSearch | null => (check.search ? (JSON.parse(check.search) as StoredSearch) : null);
 
-const terms = (words: string[]): string => JSON.stringify([...new Set(words.map(searchTerm))].sort());
+const terms = (words: string[]): string => JSON.stringify(uniqueWords(words, MAX_OWN_WORDS).map(searchTerm).sort());
 
 /** Whether a request asks for no other words than a check has; one without words always does. */
 export function sameWords(check: Pick<CheckRecord, 'search'>, request: Pick<CheckRequest, 'words' | 'commonToo'>): boolean {
@@ -52,8 +52,6 @@ export interface SearchPlan {
   commonToo: string[];
   ask: { system: string; user: string } | null;
   suggestionUsd: number;
-  /** Words other than the pair had. */
-  changed: boolean;
   /** How many left-out matches may be asked. */
   places: number;
 }
@@ -61,8 +59,9 @@ export interface SearchPlan {
 const allPosts = (groups: Groups): GroupablePost[] => [...groups.selected, ...groups.leftOut, ...groups.dropped];
 
 export function planSearch(earlier: CheckRecord[], request: CheckRequest, postQuestion: string, groups: Groups, seed: number, chatPrice: Price | null): SearchPlan {
-  const previous = earlier.find((c) => storedSearch(c)?.answered);
-  const had = previous ? storedSearch(previous)! : null;
+  // Those of a finished check before those of one that was cancelled or failed.
+  const searches = [...earlier.filter((c) => c.status === 'done'), ...earlier].map(storedSearch);
+  const had = searches.find((s) => s?.answered) ?? null;
   const words = request.words ? uniqueWords(request.words, MAX_OWN_WORDS) : (had?.words ?? null);
   const suggest = words === null ? suggestRequest(postQuestion, allPosts(groups), seed) : null;
   const usd = suggest ? suggestionUsd(suggest, chatPrice) : 0;
@@ -74,7 +73,6 @@ export function planSearch(earlier: CheckRecord[], request: CheckRequest, postQu
     commonToo: request.commonToo ?? had?.commonToo ?? [],
     ask: tooDear ? null : suggest,
     suggestionUsd: tooDear ? 0 : usd,
-    changed: previous !== undefined && !sameWords(previous, request),
     places: MAX_MATCHES,
   };
 }
@@ -179,8 +177,8 @@ export async function runSearch(ledger: RunLedger, checkId: Id, collectionId: Id
     costUsd = answer.usage.costUsd;
     ledger.chargeChat(1, answer.usage);
     stored.words = stored.suggestions = answer.words ?? [];
-    stored.answered = answer.words !== null;
-    if (answer.words === null) stored.note = `The model couldn’t be asked for search words (${answer.why}), ${GOES_WITHOUT}.`;
+    stored.answered = answer.paid;
+    if (answer.words === null) stored.note = `The model gave no search words (${answer.why}), ${GOES_WITHOUT}. You can write your own.`;
     else if (answer.words.length === 0) stored.note = `The model suggested no usable search words, ${GOES_WITHOUT}.`;
     // Kept at once: a cancelled check doesn't pay for them a second time.
     saveSearch(checkId, stored);
@@ -218,20 +216,20 @@ export function knownPosts(rows: PostRow[], found: number[]): KnownPosts {
     rest: {
       answered: answered.length,
       matching: answered.filter((r) => isMatch(r.probability!)).length,
-      refused: rest.filter((r) => r.failure === 'jev_refusal').length,
+      refused: rest.filter((r) => r.failure === REFUSED).length,
     },
   };
 }
 
-export function searchView(check: CheckRecord): SearchView | null {
+export function searchView(check: CheckRecord, rows: PostRow[]): SearchView | null {
   const stored = storedSearch(check);
   if (!stored?.counts) return null;
-  return { words: stored.counts, commonToo: stored.commonToo, note: stored.note, found: stored.found.length };
+  const known = knownPosts(rows, stored.found);
+  return { words: stored.counts, commonToo: stored.commonToo, note: stored.note, found: known.found, answered: known.found - known.foundOpen };
 }
 
 /** The best left-out posts that match, of the sample and of the search. */
 export function examplesFor(check: CheckRecord): ScopeExample[] {
-  if (checkPosts(check.id).length === 0) return [];
   const { posts } = askedPosts(check.id, { group: 'left_out', match: 'yes' }, MATCHES_FROM, 200, 0);
   const words = storedSearch(check)?.counts?.filter((c) => !c.tooCommon).map((c) => c.word) ?? [];
   return examplesOf(

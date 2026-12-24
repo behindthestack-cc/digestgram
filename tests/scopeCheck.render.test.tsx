@@ -99,7 +99,7 @@ describe('the search on the pages (#146)', () => {
       { word: 'kestrel', suggested: true, selected: 0, leftOut: 6, dropped: 1, tooCommon: false },
       { word: 'Statement', suggested: false, selected: 20, leftOut: 58, dropped: 0, tooCommon: true },
     ],
-    commonToo: [], note: null, found: 6,
+    commonToo: [], note: null, found: 6, answered: 5,
   };
   const found = view(['may_miss'], { search, examples: [1, 2, 3, 4].map(example) });
 
@@ -116,13 +116,19 @@ describe('the search on the pages (#146)', () => {
   it('shows all examples on the details page and each word with its counts, whose it is and whether it is too common', () => {
     const html = details(found);
     expect(html.match(/<mark/g)).toHaveLength(4);
-    for (const words of ['kestrel', 'suggested', 'yours', '0 selected · 6 left out · 1 dropped', 'Too common', 'Search it anyway', 'one word or part of a word on each line']) {
+    for (const words of ['kestrel', 'suggested', 'yours', '0 selected · 6 left out · 1 dropped', 'Too common', 'Search it anyway', 'one word or part of a word on each line', '6 left-out posts hold a word; Jev read 5 of them']) {
       expect(html).toContain(words);
     }
   });
 
+  it('says “at least” in the group where the search knows of more than the sample gives', () => {
+    const leftOut = { ...group(5500, 1200, 0, 6, 12), known: 6, missed: false };
+    const html = details(view(['other'], { search, examples: [] }, { leftOut })).replace(/<!-- -->/g, '');
+    expect(html).toContain('0 of them matched. Posts that matter: at least 6 (between 6 and 12).');
+  });
+
   it('says in one sentence why there was no search', () => {
-    const none = view(['fits'], { search: { words: [], commonToo: [], note: 'The model suggested no usable search words, so the check went without the search.', found: 0 } });
+    const none = view(['fits'], { search: { words: [], commonToo: [], note: 'The model suggested no usable search words, so the check went without the search.', found: 0, answered: 0 } });
     expect(card(none)).toContain('went without the search');
     expect(details(none)).toContain('went without the search');
   });

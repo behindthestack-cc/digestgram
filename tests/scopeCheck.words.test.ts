@@ -77,15 +77,19 @@ describe('the words about what the search knows (#146)', () => {
 
   it('says that the subject is rare when the sample held none and the search found some', () => {
     const m = known([74, 74, 2], [5500, 1200, 0], 6, false, [6, 12]);
-    expect(rareSentence(m)).toBe('This subject is rare: the random sample of the left-out posts held none of it. The search found 6 left-out posts that answer the question, so at least so many are missing; the estimate can’t say more.');
+    expect(rareSentence(m)).toBe('This subject is rare: the random sample of the left-out posts held none of it, and only the search found these 6. The estimate can’t say exactly how many there are.');
     expect(numbersSentence(m)).toBe('At least 6 posts that matter were left out (between 6 and 12); the selection has 2.');
     expect(resultSentence(m)).not.toContain('Jev found no post');
+  });
+
+  it('doesn’t call a subject rare where no left-out post of the sample got an answer', () => {
+    expect(rareSentence(known([74, 74, 2], [5500, 0, 0], 6, false, [6, 5500]))).toBeNull();
   });
 
   it('leads with “at least” when the sample was shown to be too low', () => {
     const m = known([74, 74, 2], [5500, 1200, 1], 40, true, [40, 62]);
     expect(numbersSentence(m)).toMatch(/^At least 40 posts that matter were left out \(between 40 and 62\)/);
-    expect(rareSentence(m)).toContain('the random sample of the left-out posts missed most of it');
+    expect(rareSentence(m)).toBe('The random sample of the left-out posts held only 1 of them, so the estimate is too low: the search found more than it allows for.');
   });
 
   it('keeps the usual words where the search adds nothing', () => {

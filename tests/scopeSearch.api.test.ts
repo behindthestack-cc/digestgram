@@ -3,6 +3,8 @@ import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { LlmError } from '../src/server/llm.js';
+import { withPaidUsage } from '../src/server/usage.js';
 import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePostPage } from '../src/shared/scopeCheck.js';
 
 /**
@@ -24,7 +26,7 @@ let llm: Pipeline['llm'];
 let app: FastifyInstance;
 
 type Ask = { state: { posts: { id: string; text: string }[] } };
-type Chat = { model: string; system?: string; user: string; maxTokens?: number; reasoningEffort?: string };
+type Chat = { model: string; system?: string; user: string; maxTokens?: number; reasoningEffort?: string; oneTry?: boolean; attempts?: number };
 let asks: Ask[] = [];
 let suggestions: Chat[] = [];
 /** What the fake reader answers to a request for words. */
@@ -33,6 +35,9 @@ let jevCharge = 0.0001;
 let chatPrice = 0.1;
 let jevPrice = 0.02;
 let holds: Promise<void> | null = null;
+/** Posts with one of these get this answer instead: Jev refuses them, or their request fails. */
+let refuses: string | null = null;
+let breaks: string | null = null;
 
 const WORDS = 'harbour wall winter fisherman pier storm repair council boat tide ferry market bridge quay dredger lamp rope net crane'.split(' ');
 /** Words of the post's own, so that no two posts are taken for near-duplicates. */
@@ -71,7 +76,11 @@ beforeAll(async () => {
     if (!Object.keys(opts.questions).some((k) => k.startsWith('help_'))) return walking(opts);
     asks.push(opts);
     await holds;
-    const answers = Object.fromEntries((opts as Ask).state.posts.map((p) => [`help_${p.id}`, { type: 'noul', noul: p.text.includes('[match]') ? 0.9 : 0.1 }]));
+    const { posts } = (opts as Ask).state;
+    if (breaks && posts.some((p) => p.text.includes(breaks!))) throw new Error('the request failed');
+    const answers = Object.fromEntries(
+      posts.map((p) => [`help_${p.id}`, refuses && p.text.includes(refuses) ? { type: 'refusal', refusal: 'no' } : { type: 'noul', noul: p.text.includes('[match]') ? 0.9 : 0.1 }]),
+    );
     return { answers, model: 'typesafe/jev-1.14', usage: { inputTokens: 400, outputTokens: 10, costUsd: jevCharge } };
   });
   const chatting = vi.mocked(llm.chat).getMockImplementation()!;
@@ -92,6 +101,7 @@ beforeEach(() => {
   chatPrice = 0.1;
   jevPrice = 0.02;
   holds = null;
+  refuses = breaks = null;
 });
 
 const call = async <T>(method: 'GET' | 'POST', url: string, payload?: object) => {
@@ -149,11 +159,11 @@ describe('the search of a scope check', () => {
     const { run, check } = await checked(selectionId, SMALL);
     expect(suggestions).toHaveLength(1);
     const [request] = suggestions;
-    expect(request).toMatchObject({ model: 'test/reader', reasoningEffort: 'low', maxTokens: 2000 });
+    expect(request).toMatchObject({ model: 'test/reader', reasoningEffort: 'low', maxTokens: 2000, oneTry: true, attempts: 1 });
     const data = JSON.parse(request!.user) as { question: string; posts: string[] };
     expect(data.question).toBe(check.postQuestion);
-    expect(data.posts).toHaveLength(30);
-    expect(data.posts.every((p) => p.length <= 200)).toBe(true);
+    expect(data.posts).toHaveLength(60);
+    expect(data.posts.every((p) => p.length <= 100)).toBe(true);
     expect(run.stats.cost.chatCostUsd).toBeCloseTo(0.0007);
     expect(check.costUsd).toBeCloseTo(run.stats.cost.totalUsd);
   });
@@ -247,7 +257,7 @@ describe('a check without a search', () => {
   const own = () => ({ ...SMALL, postQuestion: `Would this post help to answer number ${++n}?` });
 
   it.each([
-    ['the request for words fails', () => (suggest = () => { throw new Error('no such model'); }), 'The model couldn’t be asked for search words'],
+    ['the request for words fails', () => (suggest = () => { throw new Error('no such model'); }), 'The model gave no search words (no such model)'],
     ['the answer can’t be used', () => (suggest = () => 'Sure! Here are some words.'), 'no usable search words'],
     ['no word is left of the answer', () => suggesting('a', ' ', 'of'), 'no usable search words'],
     ['no word matches', () => suggesting('zeppelin'), 'None of the search words'],
@@ -259,6 +269,98 @@ describe('a check without a search', () => {
     expect(check.search!.note).toContain(words);
     expect(check.search!.found).toBe(0);
     expect(sent()).toHaveLength(50);
+  });
+});
+
+describe('what a suggestion without words may have cost', () => {
+  let selectionId: string;
+  beforeAll(async () => {
+    selectionId = await walked(rare());
+  });
+  const usage = { inputTokens: 900, outputTokens: 2000, costUsd: 0.0021 };
+  const empty = () => withPaidUsage(new LlmError('The model returned an empty response.', undefined, { maxTokens: 2000 }, undefined, true), usage);
+
+  it.each([
+    ['all of it went into thinking', empty, 1, 0.0021],
+    ['the time limit was over', () => new LlmError('OpenRouter gave no answer', undefined, undefined, 'timed_out'), 1, 0],
+    ['no connection could be opened', () => new LlmError('OpenRouter couldn’t be reached', undefined, undefined, 'not_connected'), 2, 0],
+    ['the credit is used up', () => new LlmError('no credit', 402), 2, 0],
+  ] as const)('when %s, a later check of the pair asks again only if nothing was paid', async (why, error, times, costUsd) => {
+    suggest = () => {
+      throw error();
+    };
+    const pair = { ...SMALL, postQuestion: `Would this post help to answer it when ${why}?` };
+    const { check, run } = await checked(selectionId, pair);
+    expect(check.measurement.state).toBe('measured');
+    expect(check.search!.note).toContain('You can write your own.');
+    expect(run.stats.cost.chatCostUsd).toBeCloseTo(costUsd);
+    await checked(selectionId, { ...pair, leftOut: 40 });
+    expect(suggestions).toHaveLength(times);
+  });
+});
+
+describe('changing only the words of a small sample', () => {
+  let selectionId: string;
+  beforeAll(async () => {
+    selectionId = await walked([...rare(), ...many(3, { match: true, says: 'An osprey too.' })]);
+  });
+  const isNew = (text: string) => /Kestrel|osprey/.test(text);
+  let n = 0;
+  const pair = () => ({ postQuestion: `Would this post help to answer the small sample ${++n}?` });
+
+  it('asks for no larger sample where the model had given no words', async () => {
+    suggest = () => {
+      throw new LlmError('no credit', 402);
+    };
+    const p = pair();
+    const first = (await checked(selectionId, { ...SMALL, ...p })).check;
+    asks = [];
+    const { check } = await checked(selectionId, { ...p, words: ['kestrel'] });
+    expect(sent().every(isNew)).toBe(true);
+    expect(check.measurement.leftOut).toMatchObject({ asked: first.measurement.leftOut.asked, point: first.measurement.leftOut.point });
+  });
+
+  it('asks for no larger sample where a check with these words was cancelled or failed', async () => {
+    const p = pair();
+    const first = (await checked(selectionId, { ...SMALL, ...p, words: ['kestrel'] })).check;
+    breaks = 'osprey';
+    const failed = await start(selectionId, { ...p, words: ['osprey'] });
+    expect((await waitForRun(db, failed.body.runId)).status).toBe('failed');
+    breaks = null;
+    asks = [];
+    const { check } = await checked(selectionId, { ...p, words: ['osprey'] });
+    expect(sent().length).toBeGreaterThan(0);
+    expect(sent().every(isNew)).toBe(true);
+    expect(check.measurement.leftOut.asked).toBe(first.measurement.leftOut.asked);
+    // Without words, the words of a finished check count before those of one that failed.
+    breaks = 'Statement';
+    const other = await start(selectionId, { ...p, words: ['Statement'], commonToo: ['Statement'] });
+    expect((await waitForRun(db, other.body.runId)).status).toBe('failed');
+    breaks = null;
+    const larger = (await checked(selectionId, { ...p, selected: 20, leftOut: 60 })).check;
+    expect(larger.search!.words.map((w) => w.word)).toEqual(['osprey']);
+  });
+
+  it('asks no match again that Jev refused, and names no cost for it', async () => {
+    refuses = 'osprey';
+    const p = pair();
+    const first = (await checked(selectionId, { ...SMALL, ...p, words: ['osprey'] })).check;
+    expect(first.search).toMatchObject({ found: 3, answered: 0 });
+    asks = [];
+    const other = { ...p, words: ['osprey', 'zeppelin'] };
+    const { body } = await call<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...QUESTION, ...other });
+    expect(body.estimate.costUsd).toBe(0);
+    const { check } = await checked(selectionId, other);
+    expect(sent()).toEqual([]);
+    expect(check.measurement).toEqual(first.measurement);
+    expect(check.asked).toBe(first.asked);
+  });
+
+  it('takes a word that nobody can see for none', async () => {
+    const p = pair();
+    const first = (await checked(selectionId, { ...SMALL, ...p, words: ['kestrel'] })).check;
+    const again = await start(selectionId, { ...p, words: ['kestrel', '\u200b', ' '] });
+    expect(again).toMatchObject({ status: 200, body: { checkId: first.id } });
   });
 });
 
@@ -284,7 +386,9 @@ describe('changing only the words', () => {
     expect(next.search!.words.map((w) => [w.word, w.suggested])).toEqual([['kestrel', true], ['osprey', false]]);
     expect(next.measurement.leftOut).toMatchObject({ asked: first.measurement.leftOut.asked, point: first.measurement.leftOut.point, high: first.measurement.leftOut.high, known: 9 });
     // The finished one didn't change.
-    expect(await view(first.id)).toEqual(first);
+    // The price of a larger sample is no part of it: what was answered since costs nothing any more.
+    const price = { larger: first.larger && { ...first.larger, costUsd: expect.any(Number) } };
+    expect(await view(first.id)).toEqual({ ...first, ...price });
   });
 
   it('asks nothing for the same words, and a start without words keeps them', async () => {

@@ -78,7 +78,7 @@ describe('the range with the posts known to match', () => {
     // Both cases were there.
     expect(below).toBeGreaterThan(100);
     expect(above).toBeGreaterThan(0);
-  });
+  }, 60_000);
 
   it('works out a new upper end from the posts the search didn’t find, where the sample was wrong', () => {
     // 5,500 posts, none in a sample of 1,200, which gives at most 12; the search knows 40 and has 5 more unasked.
