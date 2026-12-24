@@ -276,6 +276,30 @@ describe('a trial', () => {
     expect(none.body.error).toMatch(/nothing to read/);
   });
 
+  it('reads the selection’s posts once for the estimates of a form that is being typed in, and counts the typed text', async () => {
+    const own = await walked();
+    const spy = vi.spyOn(db, 'listPosts');
+    const estimate = async (body: object) =>
+      (await call<{ estimate: QuestionEstimate }>('POST', `/api/selections/${own.selectionId}/question-estimate`, { columns: [], draw: 1, ...body })).body.estimate;
+    const short = await estimate({ question: 'Who?', columns: [{ name: 'Who', description: '' }] });
+    const long = 'Who speaks about the old harbour wall and what do they say about the winter? '.repeat(20);
+    const typed = await estimate({ question: long, columns: [{ name: 'Who', description: 'The group that speaks, as the post names it. '.repeat(5) }] });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(typed.costUsd!).toBeGreaterThan(short.costUsd!);
+    expect(typed.trial!.costUsd!).toBeGreaterThan(short.trial!.costUsd!);
+    spy.mockRestore();
+
+    const { estimateOf } = await import('../src/server/questions/estimate.js');
+    const { snapshotFor } = await import('../src/server/questions/snapshotFor.js');
+    const { readerPosts } = await import('../src/server/readers/split.js');
+    const asked = { question: long, columns: [{ name: 'Who', description: 'The group that speaks, as the post names it. '.repeat(5), type: 'text' as const, values: [] }] };
+    const afresh = estimateOf(snapshotFor(asked, db.getProject(own.projectId)!), readerPosts(db.listPosts(own.selectionId, { stage: 'jev' })), {
+      reader: { prompt: 0.1, completion: 0.4 },
+      reconciler: { prompt: 0.1, completion: 0.4 },
+    });
+    expect(Math.abs(typed.costUsd! - afresh.costUsd!) / afresh.costUsd!).toBeLessThan(0.01);
+  });
+
   it('says what it costs beforehand, from the same estimate, without a written answer', async () => {
     const res = await call<{ estimate: QuestionEstimate }>('POST', `/api/selections/${selectionId}/question-estimate`, {
       question: 'Who speaks about the wall?',

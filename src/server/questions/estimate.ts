@@ -5,20 +5,21 @@
 
 import { getConfig } from '../config.js';
 import { readerRequest } from '../readers/read.js';
-import { readerPosts, type ReaderPost } from '../readers/split.js';
+import type { ReaderPost } from '../readers/split.js';
 import type { Stage } from '../reconciler/prompt.js';
 import { requestsAtMost, type Evidence, type Request } from '../reconciler/requests.js';
 import { priceOf, tokensBy, type Price, type TokensPerLetter } from '../selections/estimate.js';
 import { LANGUAGES } from '../../shared/languages.js';
 import { UNCLEAR } from '../../shared/questions.js';
 import type { QuestionSnapshot } from '../snapshot.js';
-import * as db from '../db.js';
+import { recorded } from '../snapshot.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { QuestionEstimate } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';
 import { asking, must, questionParts, questionTask, reconcilerSettings } from './task.js';
 import { defaultReader, defaultReconciler } from './snapshotFor.js';
 import { drawPosts } from './draw.js';
+import { keptFor, keptPosts } from './estimateKept.js';
 
 // The constants marked "measured" come from real readers (minimax-m3.1-flash, #104): one question to 1,015
 // posts in Persian with effort medium, and another six times to 67 posts in Russian, with low and medium.
@@ -158,13 +159,42 @@ function secondsOf(all: Sizes[], { wait, speed }: typeof READER, atOnce: number)
   return Math.ceil(all.length / atOnce) * each;
 }
 
+interface Answered {
+  stage: Stage;
+  size: Sizes;
+}
+
+/** What the reconciler would get and write. */
+function answerSizes(snapshot: QuestionSnapshot, posts: ReaderPost[]): Answered[] {
+  const findings = assumedCount(posts.length);
+  const limit = must(valueOf(snapshot.reconciler.maxTokens));
+  return answerRequests(snapshot, posts).map((r) => ({ stage: r.stage, size: answerSize(r, findings, limit) }));
+}
+
+/**
+ * The same, kept from one pause in typing to the next: made without the typed question and the
+ * columns' descriptions, whose letters are added to each request after. A question in its own
+ * language is filled in by its first letters, which stay while it is being written.
+ */
+export function keptAnswerSizes(selectionId: Id, snapshot: QuestionSnapshot): Answered[] {
+  const { question, columns, language } = asking(snapshot);
+  const endonym = Object.values(LANGUAGES).some((l) => l.label === language);
+  const sample = endonym ? '' : question.trim().slice(0, 30);
+  const blank: QuestionSnapshot = {
+    ...snapshot,
+    question: recorded(sample),
+    columns: recorded(columns.map((c) => ({ ...c, description: '' }))),
+  };
+  const made = keptFor(selectionId, 'answer', JSON.stringify(blank), (posts) => answerSizes(blank, posts));
+  const typed = chatTokens(question) - chatTokens(sample) + columns.reduce((n, c) => n + chatTokens(c.description), 0);
+  return made.map(({ stage, size }) => ({ stage, size: { ...size, inputTokens: size.inputTokens + typed } }));
+}
+
 /** The estimate for these posts, readers and answer together. */
-export function estimateOf(snapshot: QuestionSnapshot, posts: ReaderPost[], prices: Prices): QuestionEstimate {
+export function estimateOf(snapshot: QuestionSnapshot, posts: ReaderPost[], prices: Prices, answer = answerSizes(snapshot, posts)): QuestionEstimate {
   const parts = questionParts(snapshot, posts);
   const readers = readerSizes(snapshot, parts);
   const findings = assumedCount(posts.length);
-  const limit = must(valueOf(snapshot.reconciler.maxTokens));
-  const answer = answerRequests(snapshot, posts).map((r) => ({ stage: r.stage, size: answerSize(r, findings, limit) }));
   const unpriced = [
     ...(prices.reader ? [] : [must(valueOf(snapshot.models.reader))]),
     ...(prices.reconciler ? [] : [must(valueOf(snapshot.models.reconciler))]),
@@ -192,6 +222,6 @@ export function trialEstimateOf(snapshot: QuestionSnapshot, drawn: ReaderPost[],
 }
 
 export function estimateQuestion(selectionId: Id, snapshot: QuestionSnapshot, prices: Prices, draw: number): QuestionEstimate {
-  const posts = readerPosts(db.listPosts(selectionId, { stage: 'jev' }));
-  return { ...estimateOf(snapshot, posts, prices), trial: trialEstimateOf(snapshot, drawPosts(posts, draw), prices.reader) };
+  const posts = keptPosts(selectionId);
+  return { ...estimateOf(snapshot, posts, prices, keptAnswerSizes(selectionId, snapshot)), trial: trialEstimateOf(snapshot, drawPosts(posts, draw), prices.reader) };
 }

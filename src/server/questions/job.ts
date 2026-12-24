@@ -24,7 +24,7 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import { countWords } from '../../shared/words.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import { ANSWER_FAILED, type Answer } from '../../shared/answers.js';
-import { estimateOf, type Prices } from './estimate.js';
+import { estimateOf, keptAnswerSizes, type Prices } from './estimate.js';
 import type { QuestionRequest } from './request.js';
 import { reconcilerNow, snapshotFor } from './snapshotFor.js';
 import { asking, questionParts, questionTask, reconcilerSettings } from './task.js';
@@ -72,7 +72,7 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   stats.appVersion = appVersion();
   stats.models = { planner: '', filter: '', writer: '', jev: '', reader, reconciler: valueOf(snapshot.models.reconciler) };
   stats.funnel.postsAfterJev = posts.length;
-  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd: estimateOf(snapshot, posts, prices).costUsd };
+  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd: estimateOf(snapshot, posts, prices, keptAnswerSizes(selectionId, snapshot)).costUsd };
   stats.reading = { posts: posts.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
   const { runId, analysisId } = createQuestionRun({
     projectId: project.id,
