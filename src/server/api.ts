@@ -6,6 +6,7 @@ import { registerCollections } from './api/collections.js';
 import { registerCompare } from './api/compare.js';
 import { registerDeletion } from './api/deletion.js';
 import { registerNames } from './api/names.js';
+import { registerFindings } from './api/findings.js';
 import { registerDigests } from './api/digests.js';
 import { registerNewSelection } from './api/newSelection.js';
 import { registerPlanner } from './api/planner.js';
@@ -45,6 +46,7 @@ export function buildApp(): FastifyInstance {
   registerNewSelection(app);
   registerAnalyses(app);
   registerQuestions(app);
+  registerFindings(app);
   registerMissingParts(app);
   registerQuestionForm(app);
   registerPrompts(app);
