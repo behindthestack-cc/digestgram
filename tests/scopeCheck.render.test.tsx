@@ -91,3 +91,39 @@ describe('the details page', () => {
     expect(html).toContain('The samples are smaller than usual');
   });
 });
+
+describe('the search on the pages (#146)', () => {
+  const example = (n: number) => ({ postId: n, channel: `Channel ${n}`, date: 1_766_000_000, url: `https://t.me/c/${n}`, probability: 0.9, parts: [{ text: 'وصلت ', mark: false }, { text: 'كشتي', mark: true }, { text: ' <b>', mark: false }], cutBefore: true, cutAfter: false });
+  const search = {
+    words: [
+      { word: 'kestrel', suggested: true, selected: 0, leftOut: 6, dropped: 1, tooCommon: false },
+      { word: 'Statement', suggested: false, selected: 20, leftOut: 58, dropped: 0, tooCommon: true },
+    ],
+    commonToo: [], note: null, found: 6,
+  };
+  const found = view(['may_miss'], { search, examples: [1, 2, 3, 4].map(example) });
+
+  it('shows three examples on the card, with the word marked, the text escaped and in its own direction', () => {
+    const html = card(found);
+    expect(html.match(/<mark/g)).toHaveLength(3);
+    expect(html).toContain('dir="auto"');
+    expect(html).toContain('&lt;b&gt;');
+    expect(html).toContain('href="https://t.me/c/1"');
+    expect(html).not.toContain('Channel 4');
+    expect(card(found, false)).not.toContain('<mark');
+  });
+
+  it('shows all examples on the details page and each word with its counts, whose it is and whether it is too common', () => {
+    const html = details(found);
+    expect(html.match(/<mark/g)).toHaveLength(4);
+    for (const words of ['kestrel', 'suggested', 'yours', '0 selected · 6 left out · 1 dropped', 'Too common', 'Search it anyway', 'one word or part of a word on each line']) {
+      expect(html).toContain(words);
+    }
+  });
+
+  it('says in one sentence why there was no search', () => {
+    const none = view(['fits'], { search: { words: [], commonToo: [], note: 'The model suggested no usable search words, so the check went without the search.', found: 0 } });
+    expect(card(none)).toContain('went without the search');
+    expect(details(none)).toContain('went without the search');
+  });
+});

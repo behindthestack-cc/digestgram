@@ -9,6 +9,8 @@ export interface CheckBody {
   selected?: number;
   leftOut?: number;
   seed?: number;
+  words?: string[];
+  commonToo?: string[];
 }
 
 const post = <T>(path: string, body: unknown) => request<T>(path, { method: 'POST', body: JSON.stringify(body) });

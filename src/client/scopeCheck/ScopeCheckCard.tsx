@@ -5,8 +5,10 @@ import React from 'react';
 import { Ban } from 'lucide-react';
 import { Button, Callout, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
-import { numbersSentence, resultSentence, wideSentence } from '../../shared/scopeCheckWords';
+import { numbersSentence, rareSentence, resultSentence, wideSentence } from '../../shared/scopeCheckWords';
 import type { ScopeCheckView } from '../../shared/scopeCheck';
+import { CARD_EXAMPLES } from '../../shared/scopeSearch';
+import { Examples } from './Examples';
 
 export function ScopeCheckCard({
   check,
@@ -48,6 +50,7 @@ export function ScopeCheckCard({
   const m = check.measurement;
   const numbers = check.status === 'done' ? numbersSentence(m) : null;
   const wide = check.status === 'done' ? wideSentence(m) : null;
+  const rare = check.status === 'done' ? rareSentence(m) : null;
   const fits = check.status === 'done' && m.results.length === 1 && m.results[0] === 'fits';
   return (
     <Callout tone={fits ? 'ok' : 'warn'}>
@@ -59,6 +62,14 @@ export function ScopeCheckCard({
         )}
         {numbers ? <p>{numbers}</p> : null}
         {wide ? <p>{wide}</p> : null}
+        {rare ? <p>{rare}</p> : null}
+        {check.status === 'done' && check.search?.note ? <p>{check.search.note}</p> : null}
+        {check.examples.length > 0 ? (
+          <div className="space-y-1">
+            <p className="font-medium text-ink">Left out, and they answer the question:</p>
+            <Examples examples={check.examples.slice(0, CARD_EXAMPLES)} />
+          </div>
+        ) : null}
         {check.ownQuestion ? (
           <p className="line-clamp-3">
             Each post was asked a sentence you wrote: <bdi>{check.postQuestion}</bdi>

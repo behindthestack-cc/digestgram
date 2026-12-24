@@ -80,6 +80,10 @@ _Avoid_: query, report
 A measurement of whether a question fits a selection, made before the analysis: random samples of the selected and the left-out posts are asked the question for the posts, and code estimates how many matching posts each group has, with a range. It changes nothing and holds nothing up.
 _Avoid_: coverage check (coverage is the brief's list of topics), validation, brief check (that one reads the brief, not the posts)
 
+**Search words**:
+The words and parts of words a scope check looks for in all posts of the collection, suggested by the cheap reader model or written by the user. Left-out posts that hold one are the check's **matches by search**; they are counted apart from the random sample.
+_Avoid_: keywords (those find a project's channels)
+
 **Question for the posts**:
 The one yes-or-no sentence a scope check asks about each post, made from the analysis's question and what its columns ask for. The user can change it.
 _Avoid_: selection criteria (those filter a selection)

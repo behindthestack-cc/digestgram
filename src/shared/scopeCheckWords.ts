@@ -48,7 +48,18 @@ export function resultSentence(m: ScopeMeasurement): string {
   return `${part} of the posts that matter are in the selection. ${options}`;
 }
 
-const nothingFound = (m: ScopeMeasurement): boolean => m.results.length > 1 && m.selected.matching === 0 && m.leftOut.matching === 0;
+const nothingFound = (m: ScopeMeasurement): boolean => m.results.length > 1 && m.selected.matching === 0 && m.leftOut.matching === 0 && !m.leftOut.known;
+
+/** Whether what is known to match says more about the left-out posts than the sample's own number. */
+const knownLeads = ({ leftOut }: ScopeMeasurement): boolean => (leftOut.known ?? 0) > 0 && (leftOut.missed === true || leftOut.known! > (leftOut.point ?? 0));
+
+/** For a subject the random sample missed and the search found; null otherwise. */
+export function rareSentence(m: ScopeMeasurement): string | null {
+  const { known = 0, matching, missed } = m.leftOut;
+  if (m.state === 'not_measured' || known === 0 || (matching > 0 && !missed)) return null;
+  const missedWords = matching === 0 ? 'held none of it' : 'missed most of it';
+  return `This subject is rare: the random sample of the left-out posts ${missedWords}. The search found ${countWords(known, 'left-out post that answers', 'left-out posts that answer')} the question, so at least so many are missing; the estimate can’t say more.`;
+}
 
 const exact = (g: GroupView): boolean => g.low === g.high;
 /** “about 220”, or the number alone where every post was asked. */
@@ -64,6 +75,11 @@ export function numbersSentence(m: ScopeMeasurement): string | null {
   const kept = `the selection has ${amount(selected)}`;
   const those = selected.low === 1 && selected.high === 1 ? 'post that matters' : 'posts that matter';
   if (leftOut.posts === 0) return `No post was left out by Jev; ${kept} ${those}.`;
+  if (knownLeads(m)) {
+    const known = leftOut.known!;
+    const range = leftOut.high > known ? ` (between ${formatNumber(known)} and ${formatNumber(leftOut.high)})` : '';
+    return `At least ${countWords(known, 'post that matters was', 'posts that matter were')} left out${range}; ${kept}.`;
+  }
   if (leftOut.matching === 0 && leftOut.high > 0) {
     return `Jev found none among ${countWords(leftOut.answered, 'left-out post')}. There can still be up to ${formatNumber(leftOut.high)}; ${kept}.`;
   }
