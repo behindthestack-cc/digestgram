@@ -1,7 +1,8 @@
 // The sentences about an analysis that its page and the method note of its export both say.
 
 import { ANSWER_FAILED, type FindingGroup, type Statement, type WrittenAnswer } from './answers.js';
-import type { AnalysisView } from './questions.js';
+import type { AnalysisComments, AnalysisView, CommentAuthor, FindingView } from './questions.js';
+import type { CommentWay } from './comments.js';
 import { formatNumber, usdRange } from './format.js';
 import { countWords } from './words.js';
 import type { ResultKind } from './madeFrom.js';
@@ -30,6 +31,26 @@ export function countSentence(a: AnalysisView): string {
           : `${formatNumber(a.postsWithFindings)} of ${read ? 'them' : `the ${formatNumber(a.postsRead)} posts read`} gave findings (${countWords(a.findings, 'finding')}).`;
   return read ? `${all} ${found}`.trim() : found;
 }
+
+const AUTHOR_WORDS: Record<CommentAuthor, string> = { commenter: 'a commenter', channel: 'the channel', admin: 'an admin', bot: 'a bot' };
+
+/** What a finding of a comment is, by the kind of its author alone: no number stands in a table or a file. */
+export const commentByWords = ({ by }: NonNullable<FindingView['comment']>): string => (by ? `Comment by ${AUTHOR_WORDS[by]}` : 'A deleted comment');
+
+const WAY_WORDS: Record<CommentWay, string> = {
+  spread: 'spread over each thread',
+  newest: 'the newest ones',
+  most: 'those with the most reactions or replies',
+};
+
+/** Which comments were read: how many, under how many posts, of how many, and how they were chosen. */
+export function commentsSentence(c: AnalysisComments): string {
+  const share = c.share === null ? '' : `, ${c.share}% of a post’s comments`;
+  const without = c.withoutWords > 0 ? ` ${formatNumber(c.withoutWords)} more ${c.withoutWords === 1 ? 'has' : 'have'} no words and ${c.withoutWords === 1 ? 'wasn’t' : 'weren’t'} asked about.` : '';
+  return `Comments read too: ${formatNumber(c.read)} of ${formatNumber(c.exist)}${c.existOpen ? ' or more' : ''} under ${countWords(c.postsWithComments, 'post')}, ${WAY_WORDS[c.way]}${share}, at most ${formatNumber(c.perPost)} a post and ${formatNumber(c.total)} in all.${without}`;
+}
+
+export const COMMENTS_DELETED = 'The comments were deleted. The quotes stay; what stood around them is gone.';
 
 /** Said under the posts that weren't read, once the job has ended. */
 export const UNREAD_CONSEQUENCE = 'Neither the answer nor the table has anything from them.';
@@ -95,8 +116,8 @@ export const excludedSinceSentence = (n: number): string =>
 export const takenBackSentence = (n: number): string =>
   `${n === 1 ? '1 finding was' : `${formatNumber(n)} findings were`} taken back since this answer was written; the answer was written without ${n === 1 ? 'it' : 'them'}.`;
 
-export const unverifiedSentence = (n: number): string =>
-  `${n === 1 ? '1 finding is' : `${formatNumber(n)} findings are`} marked “unverified”: the reader didn’t quote the post’s words, or named a post it wasn’t given. Don’t rely on a marked finding.`;
+export const unverifiedSentence = (n: number, comments = false): string =>
+  `${n === 1 ? '1 finding is' : `${formatNumber(n)} findings are`} marked “unverified”: the reader didn’t quote the ${comments ? 'words of the post or comment it named' : 'post’s words'}, or named a post it wasn’t given. Don’t rely on a marked finding.`;
 
 /** The mark of a statement that rests on nothing, or on less than it named. */
 export const markOf = (s: Statement): string | null => (s.findings.length === 0 ? 'no finding named' : s.takenOut > 0 ? 'a finding taken out' : null);
@@ -108,12 +129,20 @@ export const GROUPS_HINT =
   'Texts that differ in a few words count as the same. Only the posts of this selection are counted: repeats that the filter dropped aren’t among them, and where a forward came from isn’t stored.';
 
 export const channelsOf = (g: FindingGroup): string => {
+  if (g.comments !== undefined) return commentGroupWords(g);
   const channels = countWords(g.channels, 'channel');
   if (g.copying === 0) return channels;
   if (g.texts === 1) return `${channels}, all with the same text`;
   if (g.channels - g.copying + 1 === g.texts) return `${channels}, ${formatNumber(g.copying)} of them the same text`;
   return `${channels}, ${g.copying === g.channels ? 'all' : `${formatNumber(g.copying)} of them`} copying one another`;
 };
+
+/** How much a group of comments is: comments and posts, and the commenters only under one post. */
+function commentGroupWords({ comments, posts, commenters, by }: FindingGroup): string {
+  const who = by && by !== 'commenter' ? ` by ${AUTHOR_WORDS[by]}` : '';
+  const under = `${countWords(comments, 'comment')}${who} under ${countWords(posts, 'post')}`;
+  return commenters === undefined ? under : `${under}, by ${countWords(commenters, 'commenter')}`;
+}
 
 /** What stands in place of an answer no model was asked to write. */
 export function emptyAnswerSentence(a: AnalysisView): string {

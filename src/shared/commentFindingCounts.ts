@@ -54,6 +54,7 @@ export function countCommentNames(findings: CountableComment[], columns: Column[
 /** By the day in UTC the comment was written, oldest first. */
 export function countCommentDays(findings: CountableComment[]): ({ day: string } & CommentCount)[] {
   const by = new Map<string, CountableComment[]>();
-  for (const f of findings) by.set(dayOf(f.date), [...(by.get(dayOf(f.date)) ?? []), f]);
+  // A deleted comment has no day any more.
+  for (const f of findings) if (f.date !== null) by.set(dayOf(f.date), [...(by.get(dayOf(f.date)) ?? []), f]);
   return [...by].map(([day, of]) => ({ day, ...tallyComments(of) })).sort((a, b) => (a.day < b.day ? -1 : 1));
 }

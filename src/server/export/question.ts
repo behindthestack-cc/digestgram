@@ -202,7 +202,7 @@ function findingBlocks(a: AnalysisView, findings: FindingView[]): Block[] {
   return [
     { h: 3, text: 'Findings' },
     ...(count ? [{ p: count }] : []),
-    ...(a.unverified > 0 ? [{ p: unverifiedSentence(a.unverified) }] : []),
+    ...(a.unverified > 0 ? [{ p: unverifiedSentence(a.unverified, !!a.comments) }] : []),
     {
       facts: [
         ['Findings', formatNumber(a.findings)],

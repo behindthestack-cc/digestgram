@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, InfoTip, Input, Pill, cx, formatDay, formatNumber } from '../ui';
 import { MAX_REASON_LENGTH, type Column, type FindingView } from '../../shared/questions';
 import type { UnifiedName } from '../../shared/answers';
+import { commentByWords } from '../../shared/analysisWords';
 import { FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote';
 
 /** Rows at a time: making them is what a filter or a sorting mostly takes. */
@@ -23,6 +24,7 @@ export function Findings({
   shownColumns,
   findings,
   names = [],
+  withComments,
   focus,
   stacked = false,
   idPrefix = '',
@@ -38,6 +40,8 @@ export function Findings({
   findings: FindingView[];
   /** Spellings that the answer takes for the same; the table keeps the original. */
   names?: UnifiedName[];
+  /** Comments were read too, so each finding says whether a post or a comment says it. */
+  withComments?: boolean;
   /** The number of the finding to show. */
   focus?: number;
   /** Cards also on a wide screen. */
@@ -60,6 +64,7 @@ export function Findings({
     if (focus !== undefined) document.getElementById(`${idPrefix}finding-${focus}`)?.scrollIntoView({ block: 'center' });
   }, [focus, at >= 0]);
   const wide = (classes: string) => (stacked ? '' : classes);
+  const comments = withComments ?? findings.some((f) => f.comment);
   const order = shownColumns ?? columns.map((_, i) => i);
   const cell = cx('block align-top break-words [overflow-wrap:anywhere]', wide('lg:table-cell lg:max-w-56 lg:px-3 lg:py-3'));
   return (
@@ -157,15 +162,18 @@ export function Findings({
                   ) : (
                     <>
                       <span className={cx('block break-words', !f.excluded && 'text-ink')}>
+                        {f.comment ? `${commentByWords(f.comment)} under a post of ` : comments ? 'Post of ' : null}
                         <bdi>{f.channel}</bdi>
                       </span>
-                      <span dir="auto" className={cx('block', wide('lg:whitespace-nowrap'))}>
-                        {formatDay(f.date!)}
-                      </span>
+                      {f.date === null ? null : (
+                        <span dir="auto" className={cx('block', wide('lg:whitespace-nowrap'))}>
+                          {formatDay(f.date)}
+                        </span>
+                      )}
                       <span className="flex flex-wrap gap-x-3">
                         {onOpen ? (
                           <button type="button" className="cursor-pointer text-accent underline" onClick={() => onOpen(f.number)}>
-                            Stored post
+                            {f.comment ? 'Stored comment' : 'Stored post'}
                           </button>
                         ) : null}
                         {f.url ? (
