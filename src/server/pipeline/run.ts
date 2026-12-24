@@ -57,6 +57,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
   const settings = project.settings;
   const ledger = openRunLedger(runId);
   const stats = ledger.stats;
+  const collectionId = db.collectionOfRun(runId);
   /** A failed call whose model answered was still paid for. */
   const chargeFailedCall = (err: unknown) => {
     const paid = paidUsage(err);
@@ -94,14 +95,14 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
     }
 
     // ---------------------------------------------------------- corpus
-    const survivors: PostRecord[] = db.listPosts(runId, { stage: 'jev' });
+    const survivors: PostRecord[] = db.listPosts(collectionId, { stage: 'jev' });
     if (survivors.length === 0) {
       throw new Error(NO_SURVIVORS_MESSAGE);
     }
 
     // ---------------------------------------------------------- digest corpus
     const selected = await selectDigestCorpus(
-      { posts: survivors, channels: db.listChannels(runId), settings: corpusSettings(cfg) },
+      { posts: survivors, channels: db.listChannels(collectionId), settings: corpusSettings(cfg) },
       {
         filter: (inputs, callbacks) =>
           filterWithLlm(inputs, brief, { reasoningEffort: settings.reasoningEffort, ...callbacks }),
@@ -118,7 +119,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
     if (selected.filterUsed) {
       ledger.chargeChat(selected.calls, selected.usage);
       for (const { channelTgId, msgId, verdict } of selected.verdicts) {
-        db.setLlmVerdict(runId, channelTgId, msgId, verdict);
+        db.setLlmVerdict(collectionId, channelTgId, msgId, verdict);
       }
     }
     ledger.digestCorpusSelected(selected.corpus.length, { filterModelRan: selected.filterUsed });
@@ -178,7 +179,7 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
 
     // ---------------------------------------------------------- render + store
     ledger.phase('render');
-    const allPosts = db.listPosts(runId);
+    const allPosts = db.listPosts(collectionId);
     const sources = new Map<string, SourceInfo>();
     for (const post of allPosts) {
       sources.set(postKey(post), {

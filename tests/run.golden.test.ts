@@ -264,7 +264,7 @@ describe('expansion gate golden oracle', () => {
 
       const actual = normalise({
         run: { status: run.status, phase: run.phase, error: run.error, digestId: run.digestId, stats: run.stats },
-        channels: db.listChannels(runId),
+        channels: db.listChannels(db.collectionOfRun(runId)),
         events: db.listEvents(runId).map(({ type, level, message, data }) => ({ type, level, message, data })),
       });
       // Round-trip through JSON so `undefined` keys compare the way the file does.

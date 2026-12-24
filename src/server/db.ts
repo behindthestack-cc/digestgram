@@ -44,16 +44,38 @@ export function setSetting(key: string, value: string | null): void {
 
 // ------------------------------------------------------------------ runs
 
+/** A new run, with the collection its walk will write into. */
 export function createRun(projectId: Id, stats: RunStats): Id {
   const id = newId('run');
+  const collectionId = newId('col');
   const ts = nowIso();
-  getDb()
-    .prepare(
-      `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at)
-       VALUES (?, ?, 'running', 'queued', ?, ?, ?)`,
-    )
-    .run(id, projectId, JSON.stringify(stats), ts, ts);
+  inTransaction(() => {
+    getDb().prepare('INSERT INTO collections (id, project_id, created_at) VALUES (?, ?, ?)').run(collectionId, projectId, ts);
+    getDb()
+      .prepare(
+        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id)
+         VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?)`,
+      )
+      .run(id, projectId, JSON.stringify(stats), ts, ts, collectionId);
+  });
   return id;
+}
+
+/** The collection a run wrote into. A run that does not exist has none: '', which holds nothing. */
+export function collectionOfRun(runId: Id): Id {
+  const row = getDb().prepare('SELECT collection_id FROM runs WHERE id = ?').get(runId) as Row | undefined;
+  return (row?.collection_id as string | undefined) ?? '';
+}
+
+function inTransaction(work: () => void): void {
+  getDb().exec('BEGIN');
+  try {
+    work();
+    getDb().exec('COMMIT');
+  } catch (err) {
+    getDb().exec('ROLLBACK');
+    throw err;
+  }
 }
 
 export function updateRun(
@@ -167,24 +189,24 @@ export function emptyStats(): RunStats {
 
 // ------------------------------------------------------------------ channels / edges / posts
 
-export function upsertChannel(runId: Id, ch: ChannelRecord): void {
+export function upsertChannel(collectionId: Id, ch: ChannelRecord): void {
   getDb()
     .prepare(
-      `INSERT INTO run_channels
-        (run_id, tg_id, username, title, about, participants, depth, discovered_via, status, score, reason, stats_json)
+      `INSERT INTO collection_channels
+        (collection_id, tg_id, username, title, about, participants, depth, discovered_via, status, score, reason, stats_json)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(run_id, tg_id) DO UPDATE SET
+       ON CONFLICT(collection_id, tg_id) DO UPDATE SET
         username = excluded.username,
         title = excluded.title,
-        about = COALESCE(excluded.about, run_channels.about),
-        participants = COALESCE(excluded.participants, run_channels.participants),
+        about = COALESCE(excluded.about, collection_channels.about),
+        participants = COALESCE(excluded.participants, collection_channels.participants),
         status = excluded.status,
-        score = COALESCE(excluded.score, run_channels.score),
-        reason = COALESCE(excluded.reason, run_channels.reason),
+        score = COALESCE(excluded.score, collection_channels.score),
+        reason = COALESCE(excluded.reason, collection_channels.reason),
         stats_json = excluded.stats_json`,
     )
     .run(
-      runId,
+      collectionId,
       ch.tgId,
       ch.username,
       ch.title,
@@ -199,10 +221,10 @@ export function upsertChannel(runId: Id, ch: ChannelRecord): void {
     );
 }
 
-export function listChannels(runId: Id): ChannelRecord[] {
+export function listChannels(collectionId: Id): ChannelRecord[] {
   const rows = getDb()
-    .prepare('SELECT * FROM run_channels WHERE run_id = ? ORDER BY depth ASC, COALESCE(score, 0) DESC')
-    .all(runId) as Row[];
+    .prepare('SELECT * FROM collection_channels WHERE collection_id = ? ORDER BY depth ASC, COALESCE(score, 0) DESC, tg_id ASC')
+    .all(collectionId) as Row[];
   return rows.map((r) => ({
     tgId: r.tg_id as string,
     username: (r.username as string) ?? null,
@@ -218,14 +240,16 @@ export function listChannels(runId: Id): ChannelRecord[] {
   }));
 }
 
-export function addEdge(runId: Id, from: string, to: string): void {
+export function addEdge(collectionId: Id, from: string, to: string): void {
   getDb()
-    .prepare('INSERT OR IGNORE INTO run_edges (run_id, from_tg_id, to_tg_id) VALUES (?, ?, ?)')
-    .run(runId, from, to);
+    .prepare('INSERT OR IGNORE INTO collection_edges (collection_id, from_tg_id, to_tg_id) VALUES (?, ?, ?)')
+    .run(collectionId, from, to);
 }
 
-export function listEdges(runId: Id): { from: string; to: string }[] {
-  const rows = getDb().prepare('SELECT from_tg_id, to_tg_id FROM run_edges WHERE run_id = ?').all(runId) as Row[];
+export function listEdges(collectionId: Id): { from: string; to: string }[] {
+  const rows = getDb()
+    .prepare('SELECT from_tg_id, to_tg_id FROM collection_edges WHERE collection_id = ? ORDER BY from_tg_id, to_tg_id')
+    .all(collectionId) as Row[];
   return rows.map((r) => ({ from: r.from_tg_id as string, to: r.to_tg_id as string }));
 }
 
@@ -241,19 +265,18 @@ export interface NewPost {
   links: string[];
 }
 
-export function insertPosts(runId: Id, posts: NewPost[]): void {
+export function insertPosts(collectionId: Id, posts: NewPost[]): void {
   if (posts.length === 0) return;
   const stmt = getDb().prepare(
-    `INSERT INTO run_posts
-      (run_id, channel_tg_id, msg_id, date, text, views, forwards, is_forward, has_media, links_json)
+    `INSERT INTO collection_posts
+      (collection_id, channel_tg_id, msg_id, date, text, views, forwards, is_forward, has_media, links_json)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(run_id, channel_tg_id, msg_id) DO NOTHING`,
+     ON CONFLICT(collection_id, channel_tg_id, msg_id) DO NOTHING`,
   );
-  getDb().exec('BEGIN');
-  try {
+  inTransaction(() => {
     for (const p of posts) {
       stmt.run(
-        runId,
+        collectionId,
         p.channelTgId,
         p.msgId,
         p.date,
@@ -265,15 +288,11 @@ export function insertPosts(runId: Id, posts: NewPost[]): void {
         JSON.stringify(p.links),
       );
     }
-    getDb().exec('COMMIT');
-  } catch (err) {
-    getDb().exec('ROLLBACK');
-    throw err;
-  }
+  });
 }
 
 export function setPrefilterVerdict(
-  runId: Id,
+  collectionId: Id,
   channelTgId: string,
   msgId: number,
   verdict: 'keep' | 'drop',
@@ -281,32 +300,32 @@ export function setPrefilterVerdict(
 ): void {
   getDb()
     .prepare(
-      'UPDATE run_posts SET prefilter = ?, prefilter_reason = ? WHERE run_id = ? AND channel_tg_id = ? AND msg_id = ?',
+      'UPDATE collection_posts SET prefilter = ?, prefilter_reason = ? WHERE collection_id = ? AND channel_tg_id = ? AND msg_id = ?',
     )
-    .run(verdict, reason, runId, channelTgId, msgId);
+    .run(verdict, reason, collectionId, channelTgId, msgId);
 }
 
-export function setJevVerdict(runId: Id, channelTgId: string, msgId: number, verdict: JevVerdict): void {
+export function setJevVerdict(collectionId: Id, channelTgId: string, msgId: number, verdict: JevVerdict): void {
   getDb()
     .prepare(
-      'UPDATE run_posts SET jev_json = ? WHERE run_id = ? AND channel_tg_id = ? AND msg_id = ?',
+      'UPDATE collection_posts SET jev_json = ? WHERE collection_id = ? AND channel_tg_id = ? AND msg_id = ?',
     )
-    .run(JSON.stringify(verdict), runId, channelTgId, msgId);
+    .run(JSON.stringify(verdict), collectionId, channelTgId, msgId);
 }
 
-export function setLlmVerdict(runId: Id, channelTgId: string, msgId: number, verdict: LlmVerdict): void {
+export function setLlmVerdict(collectionId: Id, channelTgId: string, msgId: number, verdict: LlmVerdict): void {
   getDb()
     .prepare(
-      'UPDATE run_posts SET llm_json = ? WHERE run_id = ? AND channel_tg_id = ? AND msg_id = ?',
+      'UPDATE collection_posts SET llm_json = ? WHERE collection_id = ? AND channel_tg_id = ? AND msg_id = ?',
     )
-    .run(JSON.stringify(verdict), runId, channelTgId, msgId);
+    .run(JSON.stringify(verdict), collectionId, channelTgId, msgId);
 }
 
 function rowToPost(r: Row): PostRecord {
   const username = (r.channel_username as string) ?? null;
   const msgId = r.msg_id as number;
   return {
-    id: Number(r.rowid ?? 0),
+    id: Number(r.id),
     channelTgId: r.channel_tg_id as string,
     channelTitle: (r.channel_title as string) ?? undefined,
     channelUsername: username,
@@ -326,13 +345,16 @@ function rowToPost(r: Row): PostRecord {
   };
 }
 
-/** A run's posts, newest first: all of them unless `limit` is given. A limit drops the oldest posts silently. */
+/**
+ * A collection's posts, newest first: all of them unless `limit` is given. A limit drops the oldest
+ * posts silently.
+ */
 export function listPosts(
-  runId: Id,
+  collectionId: Id,
   opts: { stage?: 'all' | 'prefilter' | 'jev' | 'llm'; channelTgId?: string; limit?: number } = {},
 ): PostRecord[] {
-  const where: string[] = ['p.run_id = ?'];
-  const params: (string | number)[] = [runId];
+  const where: string[] = ['p.collection_id = ?'];
+  const params: (string | number)[] = [collectionId];
   if (opts.stage === 'prefilter') where.push("p.prefilter = 'keep'");
   if (opts.stage === 'jev') where.push("p.prefilter = 'keep' AND p.jev_json IS NOT NULL AND json_extract(p.jev_json, '$.keep') = 1");
   if (opts.stage === 'llm') where.push("p.llm_json IS NOT NULL AND json_extract(p.llm_json, '$.keep') = 1");
@@ -341,12 +363,16 @@ export function listPosts(
     params.push(opts.channelTgId);
   }
   if (opts.limit !== undefined) params.push(opts.limit);
+  // Posts of one date: by message number in one channel's list of all or filtered posts, otherwise the
+  // prefilter's drops first and then as they were read. The indexes of earlier releases gave this order.
+  const byMessage = opts.channelTgId && opts.stage !== 'prefilter' && opts.stage !== 'jev';
+  const tieBreak = byMessage ? 'p.msg_id' : 'p.prefilter, p.id';
   const rows = getDb()
     .prepare(
-      `SELECT p.rowid AS rowid, p.*, c.title AS channel_title, c.username AS channel_username
-       FROM run_posts p LEFT JOIN run_channels c ON c.run_id = p.run_id AND c.tg_id = p.channel_tg_id
+      `SELECT p.*, c.title AS channel_title, c.username AS channel_username
+       FROM collection_posts p LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
        WHERE ${where.join(' AND ')}
-       ORDER BY p.date DESC
+       ORDER BY p.date DESC, ${tieBreak}
        ${opts.limit === undefined ? '' : 'LIMIT ?'}`,
     )
     .all(...params) as Row[];

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { expect, vi } from 'vitest';
 import { channel, defaultWorld, now, patchedConfig, setWorld, tmp, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
 import { normalise, PIN_JEV, recorded } from './runLedgerOracle.js';
+import { storedEdges } from './storedRows.js';
 
 /**
  * Shared machinery of the walk golden test (spec #17). Per scenario it records, against
@@ -102,22 +103,19 @@ export async function runWalkScenario(pipeline: Pipeline, s: WalkScenario): Prom
   const { runId } = await startRun(project.id);
   const run = await waitForRun(db, runId);
 
-  const edges = db
-    .getDb()
-    .prepare('SELECT from_tg_id, to_tg_id FROM run_edges WHERE run_id = ? ORDER BY rowid')
-    .all(runId) as { from_tg_id: string; to_tg_id: string }[];
+  const edges = storedEdges(db.getDb(), runId);
 
   const actual = normalise({
     calls: await callLog(),
     rowsWritten: recorded,
     finalRow: { status: run.status, phase: run.phase, error: run.error, digestId: run.digestId, stats: run.stats },
-    channels: db.listChannels(runId).map((c) => ({ username: c.username, depth: c.depth, status: c.status, score: c.score, reason: c.reason, stats: c.stats })),
+    channels: db.listChannels(db.collectionOfRun(runId)).map((c) => ({ username: c.username, depth: c.depth, status: c.status, score: c.score, reason: c.reason, stats: c.stats })),
     events: db.listEvents(runId).map(({ type, level, message, data }) => ({ type, level, message, data })),
     posts: db
-      .listPosts(runId, { limit: 5000 })
+      .listPosts(db.collectionOfRun(runId), { limit: 5000 })
       .sort((a, b) => (a.channelTgId === b.channelTgId ? a.msgId - b.msgId : a.channelTgId < b.channelTgId ? -1 : 1))
       .map((p) => ({ channel: p.channelTgId, msgId: p.msgId, text: p.text, prefilter: p.prefilter, prefilterReason: p.prefilterReason, jev: p.jev })),
-    edges: edges.map((e) => ({ from: e.from_tg_id, to: e.to_tg_id })),
+    edges,
   });
   const text = JSON.stringify(actual, null, 2) + '\n';
 

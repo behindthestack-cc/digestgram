@@ -94,7 +94,7 @@ describe('walkBubble on an in-memory bubble', () => {
     } catch (err) {
       error = err as Error;
     }
-    const channels = new Map(db.listChannels(runId).map((c) => [c.tgId, c]));
+    const channels = new Map(db.listChannels(db.collectionOfRun(runId)).map((c) => [c.tgId, c]));
     return {
       runId,
       discovered: ledger.stats.funnel.channelsDiscovered,
@@ -108,8 +108,8 @@ describe('walkBubble on an in-memory bubble', () => {
       status: (id: string) => channels.get(id)?.status,
       reads: () => bubble.calls.filter((c) => c.call === 'readPosts').map((c) => (c as { channel: string }).channel),
       expansions: () => bubble.calls.filter((c) => c.call === 'similarChannels').map((c) => (c as { channel: string }).channel),
-      edges: () => db.listEdges(runId).map((e) => `${e.from}>${e.to}`).sort(),
-      posts: () => db.listPosts(runId),
+      edges: () => db.listEdges(db.collectionOfRun(runId)).map((e) => `${e.from}>${e.to}`).sort(),
+      posts: () => db.listPosts(db.collectionOfRun(runId)),
     };
   }
 

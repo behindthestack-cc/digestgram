@@ -5,6 +5,9 @@
  *
  *   npx tsx scripts/make-frozen-db.ts
  *
+ * It writes the database of version 0, so it works only with the code of v0.3.1: copy it into a
+ * checkout of that tag. It is not moved over to collections.
+ *
  * Kept as the record of how the database was made. The recorded answers are frozen: do not run
  * it on later code, and do not record them again.
  *

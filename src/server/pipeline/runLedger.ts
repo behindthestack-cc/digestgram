@@ -117,6 +117,7 @@ export interface RunLedger {
 export function openRunLedger(runId: Id): RunLedger {
   const stats: RunStats = db.getRun(runId)?.stats ?? db.emptyStats();
   const startedAt = Date.now();
+  const collectionId = db.collectionOfRun(runId);
 
   const emit: RunLedger['event'] = (type, level, message, data) => publish(runId, { type, level, message, data });
 
@@ -134,7 +135,7 @@ export function openRunLedger(runId: Id): RunLedger {
       reason: patch.reason ?? null,
       stats: patch.stats ?? db.emptyChannelStats(),
     };
-    db.upsertChannel(runId, record);
+    db.upsertChannel(collectionId, record);
     emit('channel', 'info', `${record.title} — ${record.status}`, {
       tgId: record.tgId,
       title: record.title,

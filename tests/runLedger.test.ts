@@ -88,7 +88,7 @@ describe('run ledger (through the temporary SQLite)', () => {
     const { runId, ledger } = fresh();
     const before: RunStats['funnel'] = JSON.parse(JSON.stringify(ledger.stats.funnel));
     act(ledger, node('7'));
-    const rows = db.listChannels(runId);
+    const rows = db.listChannels(db.collectionOfRun(runId));
     expect(rows).toHaveLength(1);
     expect(rows[0]!.status).toBe(status);
     const ch = events(runId).filter((e) => e.type === 'channel');
@@ -101,7 +101,7 @@ describe('run ledger (through the temporary SQLite)', () => {
   it('expansionRefused stores gated_out with its reason and does not count as gated out', () => {
     const { runId, ledger } = fresh();
     ledger.expansionRefused(node('8'), gate, 'no public username');
-    expect(db.listChannels(runId)[0]).toMatchObject({ status: 'gated_out', reason: 'no public username', score: 0.4 });
+    expect(db.listChannels(db.collectionOfRun(runId))[0]).toMatchObject({ status: 'gated_out', reason: 'no public username', score: 0.4 });
     expect(ledger.stats.funnel.channelsGatedOut).toBe(0);
   });
 
