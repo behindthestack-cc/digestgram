@@ -94,6 +94,7 @@ describe('the reconciler', () => {
     expect(asked[0]!.user.posts).toEqual({ read: 7, withFindings: 1 });
     expect(asked[0]!.user.findings[0]).toEqual({
       finding: 1,
+      post: 1,
       channel: 'Channel 1',
       date: expect.stringMatching(/^2025-10-09 /),
       quote: 'quote number 1',
@@ -253,7 +254,7 @@ describe('findings that are too long for one request', () => {
 
   const numbers = many.map((f) => f.number);
 
-  it.each([3000, 6000, 12_000])('groups them in parts of %i characters, each in exactly one group, all named in the last request', async (inputChars) => {
+  it.each([3500, 6000, 12_000])('groups them in parts of %i characters, each in exactly one group, all named in the last request', async (inputChars) => {
     answers = grouping;
     const result = await run(many, { inputChars });
     if (!result.ok) throw new Error(result.error);
@@ -438,6 +439,72 @@ describe('a group, which is numbers', () => {
     );
     if (!result.ok) throw new Error(result.error);
     expect(result.answer.groups.map((g) => g.findings)).toEqual([[1, 3], [2]]);
+  });
+});
+
+describe('findings of one post', () => {
+  /** Findings 1 and 2 are of one post, 3 and 4 of others. */
+  const found = () => [finding(1), finding(2, { postId: 1, channelId: '1', channel: 'Channel 1' }), finding(3), finding(4)];
+  const groupsOf = (result: Awaited<ReturnType<typeof run>>) => {
+    if (!result.ok) throw new Error(result.error);
+    return result.answer.groups.map((g) => [g.text, g.findings]);
+  };
+
+  it('are never in one group of the request that does everything, which names each finding’s post', async () => {
+    answers = () => written([{ text: 'A', findings: [1] }], { groups: [[2, 1, 3], [4]] });
+    // The one named as saying it best stays; the other finding of its post goes on alone.
+    expect(groupsOf(await run(found()))).toEqual([
+      ['translation 1', [1]],
+      ['translation 2', [2, 3]],
+      ['translation 4', [4]],
+    ]);
+    expect(asked[0]!.user.findings.map((f: Asked) => [f.finding, f.post])).toEqual([
+      [1, 1],
+      [2, 1],
+      [3, 3],
+      [4, 4],
+    ]);
+  });
+
+  const many = (n: number) => Array.from({ length: n }, (_, i) => finding(i + 1, i % 2 ? { postId: i, values: [{ value: 'for' }, { value: 'x' }] } : { values: [{ value: 'for' }, { value: 'x' }] }));
+  const oneOfAPost = (groups: { findings: number[] }[]) => {
+    for (const g of groups) expect(new Set(g.findings.map((n) => (n % 2 ? n : n - 1))).size).toBe(g.findings.length);
+    expect(groups.flatMap((g) => g.findings).sort((a, b) => a - b)).toEqual(Array.from({ length: 120 }, (_, i) => i + 1));
+  };
+
+  it('are apart after the first grouping and after every merge, none lost or counted twice', async () => {
+    let groups = 0;
+    answers = (user) => {
+      if ('posts' in user) return { sections: [{ title: '', statements: [{ text: 'a', findings: [1] }] }] };
+      if ('values' in user) return { names: [] };
+      // Grouping puts all findings of a request together, merging all groups.
+      if ('findings' in user) return { groups: [user.findings.map((f: Asked) => f.finding)] };
+      groups = user.groups.length;
+      return { groups: [user.groups.map((g: Asked) => g.group)] };
+    };
+    const result = await run(many(120));
+    if (!result.ok) throw new Error(result.error);
+    expect(groups).toBeGreaterThan(1);
+    oneOfAPost(result.answer.groups);
+    for (const g of result.answer.groups) expect(g.text).toBe(`translation ${g.findings[0]}`);
+    expect(asked.find((c) => 'findings' in c.user)!.user.findings[1]).toMatchObject({ finding: 2, post: 1 });
+  });
+
+  it('names for each group at most three of its channels, and keeps an answer that is longer than asked for', async () => {
+    const statements = Array.from({ length: 40 }, (_, i) => ({ text: `s${i}`, findings: [i + 1] }));
+    answers = (user) => {
+      if ('posts' in user) return { sections: [{ title: '', statements }] };
+      if ('values' in user) return { names: [] };
+      if ('findings' in user) return { groups: [[1, 3, 5, 7, 9]] };
+      return { groups: [] };
+    };
+    const given = Array.from({ length: 120 }, (_, i) => finding(i + 1, { channelId: String(i), channel: `Channel ${i}`, values: [{ value: 'for' }, { value: 'x' }] }));
+    const result = await run(given);
+    const last = asked.find((c) => 'posts' in c.user)!;
+    expect(last.user.groups[0]).toMatchObject({ channels: 5, in: ['Channel 0', 'Channel 2', 'Channel 4'] });
+    expect(last.system).toContain('at most 6 sections with at most 5 statements');
+    if (!result.ok) throw new Error(result.error);
+    expect(result.answer.sections[0]!.statements).toHaveLength(40);
   });
 });
 

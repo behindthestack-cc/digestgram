@@ -199,6 +199,7 @@ export function lastRequest(from: Material, groups: Grouped[], names: UnifiedNam
       text: g.text,
       days: daysOf(g, byNumber),
       values: valuesOf(g, byNumber, asking.columns, shownAs),
+      in: [...new Set(g.findings.map((n) => byNumber.get(n)!.channel))].slice(0, 3),
       channels,
       ...(copying > 0 ? { texts } : {}),
       findings: g.findings,

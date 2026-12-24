@@ -215,6 +215,19 @@ export async function reconcile(
     return [...sides.values()];
   };
 
+  /** Two findings of one post never say the same: the later one goes on alone. */
+  const apartByPost = <T>(members: T[], findings: (m: T) => number[]): T[][] => {
+    const posts = new Set<number>();
+    const kept: T[] = [];
+    const out: T[][] = [];
+    for (const m of members) {
+      const own = findings(m).map((n) => byNumber.get(n)!.postId);
+      if (own.some((p) => posts.has(p))) out.push([m]);
+      else kept.push(m), own.forEach((p) => posts.add(p));
+    }
+    return [kept, ...out];
+  };
+
   const ascending = (numbers: number[]) => [...numbers].sort((a, b) => a - b);
 
   /**
@@ -224,6 +237,7 @@ export async function reconcile(
   const groupsFrom = (given: number[][]): Grouped[] =>
     partition(given, [...all], (g) => g)
       .flatMap(({ members }) => apartBySide(members, (n) => n))
+      .flatMap((members) => apartByPost(members, (n) => [n]))
       .map((members) => ({ text: saidIn(byNumber.get(members[0]!)!), findings: ascending(members) }))
       .sort(readingOrder);
 
@@ -253,6 +267,7 @@ export async function reconcile(
     const places = answers.flat().map((members) => members.map((g) => groups.indexOf(g)));
     return partition(places, groups.map((_, i) => i), (g) => g)
       .flatMap(({ members }) => apartBySide(members.map((i) => groups[i]!), (g) => g.findings[0]!))
+      .flatMap((joined) => apartByPost(joined, (g) => g.findings))
       .map((joined) => ({ text: joined[0]!.text, findings: ascending(joined.flatMap((g) => g.findings)) }))
       .sort(readingOrder);
   };
