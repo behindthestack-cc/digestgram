@@ -20,8 +20,8 @@ export function Findings({
   idPrefix = '',
   marked,
   onMark,
-  onOpen = () => {},
-  onExclude = () => {},
+  onOpen,
+  onExclude,
   onInclude = () => {},
 }: {
   columns: Column[];
@@ -77,13 +77,13 @@ export function Findings({
                 id={`${idPrefix}finding-${f.number}`}
                 // A click on the row opens the post, unless it was on something of its own or selected text.
                 onClick={(e) => {
-                  if (f.postId === null || (e.target as HTMLElement).closest('a,button,input,summary,details,label') || window.getSelection()?.toString()) return;
+                  if (!onOpen || f.postId === null || (e.target as HTMLElement).closest('a,button,input,summary,details,label') || window.getSelection()?.toString()) return;
                   onOpen(f.number);
                 }}
                 className={cx(
                   'block space-y-2 border-rule p-4 align-top not-first:border-t',
                   wide('lg:table-row lg:space-y-0 lg:border-t lg:p-0'),
-                  f.postId !== null && 'cursor-pointer',
+                  onOpen && f.postId !== null && 'cursor-pointer',
                   f.number === focus && 'bg-[#fdf3d8]',
                   f.excluded && 'text-muted',
                 )}
@@ -153,9 +153,11 @@ export function Findings({
                         {formatDay(f.date!)}
                       </span>
                       <span className="flex flex-wrap gap-x-3">
-                        <button type="button" className="cursor-pointer text-accent underline" onClick={() => onOpen(f.number)}>
-                          Stored post
-                        </button>
+                        {onOpen ? (
+                          <button type="button" className="cursor-pointer text-accent underline" onClick={() => onOpen(f.number)}>
+                            Stored post
+                          </button>
+                        ) : null}
                         {f.url ? (
                           <a dir="auto" className="text-accent underline" href={f.url} target="_blank" rel="noreferrer">
                             Telegram
@@ -164,7 +166,8 @@ export function Findings({
                       </span>
                     </>
                   )}
-                  <Exclusion finding={f} onExclude={onExclude} onInclude={onInclude} />
+                  {/* A trial's findings (#110) are not stored, so there is nothing to exclude. */}
+                  {onExclude ? <Exclusion finding={f} onExclude={onExclude} onInclude={onInclude} /> : null}
                 </td>
               </tr>
             ))}

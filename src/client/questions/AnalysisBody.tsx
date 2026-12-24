@@ -415,7 +415,7 @@ function countSentence(a: AnalysisView): string {
             : ''
       : a.postsWithFindings === 0
         ? `${countWords(a.findings, 'finding')}, but none from a post the reader was given.`
-        : `${formatNumber(a.postsWithFindings)} of ${read ? 'them' : `the ${formatNumber(a.postsRead)} posts read`} gave findings (${countWords(a.findings, 'finding')}).`;
+        : `${formatNumber(a.postsWithFindings)} of ${read ? (a.only ? 'those posts' : 'them') : `the ${formatNumber(a.postsRead)} posts read`} gave findings (${countWords(a.findings, 'finding')}).`;
   return read ? `${all} ${found}`.trim() : found;
 }
 

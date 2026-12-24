@@ -5,6 +5,7 @@ import { QuestionRows } from '../src/client/questions/QuestionList.js';
 import { QuestionForm } from '../src/client/questions/QuestionForm.js';
 import { QuestionBox, askAddress } from '../src/client/questions/QuestionBox.js';
 import { ChooseBar, choiceRequest } from '../src/client/questions/ChooseBar.js';
+import { Findings } from '../src/client/questions/Findings.js';
 import { bodyOf, draftStart, filledWith, formOfTrial, saveDraft, startingState } from '../src/client/questions/draft.js';
 import { StageCountsCard } from '../src/client/collections/StageCountsCard.js';
 import { SelectionRow } from '../src/client/collections/SelectionRow.js';
@@ -303,5 +304,14 @@ describe('the draft of a follow-up', () => {
     saveDraft('sel_1', draftStart(null, after, 'Who | why?'), state, formData);
     expect(formOfTrial('sel_1', 'run_9')).toBe(`#/selection/sel_1/ask?${new URLSearchParams({ after: 'digest:dig_1', q: 'Who | why?' })}`);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('findings that are not stored, as a trial shows them', () => {
+  it('offer neither to exclude them nor to open a stored post', () => {
+    const page = renderToStaticMarkup(<Findings columns={[]} findings={[finding(1, 7, { url: 'https://t.me/alpha/1' })]} />);
+    expect(page).not.toContain('Exclude');
+    expect(page).not.toContain('Stored post');
+    expect(page).toContain('Telegram');
   });
 });
