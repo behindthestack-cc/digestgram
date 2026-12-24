@@ -7,7 +7,7 @@
  * or LF, after any spaces and invisible characters. A cell that already starts with apostrophes
  * before them is marked too, so that taking the mark off is never ambiguous.
  */
-const STARTS_A_FORMULA = /^'*(?:(?![\t\r\n])[\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}])*[=+\-@＝＋－＠\t\r\n]/u;
+const STARTS_A_FORMULA = /^'*(?:(?![\t\r\n])[\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}])*[=+\-@\uff1d\uff0b\uff0d\uff20\t\r\n]/u;
 /** A negative number says nothing to a spreadsheet but itself. */
 const NEGATIVE_NUMBER = /^-\d+(\.\d+)?$/;
 
@@ -26,4 +26,4 @@ const field = (cell: string): string => {
   return /[",\r\n]/.test(value) || value !== value.trim() ? `"${value.replaceAll('"', '""')}"` : value;
 };
 
-export const csv = (rows: string[][]): string => `﻿${rows.map((row) => `${row.map(field).join(',')}\r\n`).join('')}`;
+export const csv = (rows: string[][]): string => `\ufeff${rows.map((row) => `${row.map(field).join(',')}\r\n`).join('')}`;

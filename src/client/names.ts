@@ -1,7 +1,7 @@
 // What collections and selections are called on every page.
 
 import type { CollectionSnapshot } from '../server/snapshot';
-import { windowLength } from '../shared/snapshotWords';
+import { PART_STATE_WORDS, selectionName, windowLength } from '../shared/snapshotWords';
 import { formatDateTime } from './ui';
 
 export { windowLength };
@@ -15,8 +15,4 @@ export function madeCollectionName(c: { createdAt: string; window: CollectionSna
   return `${formatDateTime(c.createdAt)} · window ${windowLength(c.window)}`;
 }
 
-export function selectionName(s: { name: string | null; runId: string | null }): string {
-  return s.name ?? (s.runId ? 'Selection made by the run' : 'Selection');
-}
-
-export const PART_STATE_WORDS = { being_made: 'being made', finished: 'complete', incomplete: 'incomplete' } as const;
+export { PART_STATE_WORDS, selectionName };

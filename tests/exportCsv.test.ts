@@ -4,7 +4,7 @@ import { parseCsv } from './helpers/parseCsv.js';
 
 /** The CSV of an export: what a spreadsheet reads back, and no formula from a post or a model (#115). */
 
-const RTL = 'دیوار "باید" ساخته شود،\nاین‌جا';
+const RTL = 'دیوار "باید" ساخته شود،\nاین\u200cجا';
 const rows = [
   ['number', 'quote', 'translation'],
   ['1', RTL, 'a, b; "c"\r\nd'],
@@ -14,7 +14,7 @@ const rows = [
 describe('csv', () => {
   it('has the mark for Excel and CRLF, and a parser reads every cell back', () => {
     const text = csv(rows);
-    expect(text.startsWith('﻿')).toBe(true);
+    expect(text.startsWith('\ufeff')).toBe(true);
     expect(text.endsWith('\r\n')).toBe(true);
     expect(parseCsv(text)).toEqual(rows);
   });
@@ -22,8 +22,8 @@ describe('csv', () => {
 
 describe('a cell that a spreadsheet would take for a formula', () => {
   const formulas = [
-    '=1+1', '+1+1', '-cmd|x', '@SUM(A1)', '\t=1', '\r=1', '\n=1', '  =1', '​=1', ' +1',
-    '＝1+1', '＋1', '－x', '＠x', '- a list item', '\tplain text', '-5 degrees', "'=quoted",
+    '=1+1', '+1+1', '-cmd|x', '@SUM(A1)', '\t=1', '\r=1', '\n=1', '  =1', '\u200b=1', '\u00a0+1',
+    '\uff1d1+1', '\uff0b1', '\uff0dx', '\uff20x', '- a list item', '\tplain text', '-5 degrees', "'=quoted",
   ];
   it.each(formulas)('gets a mark that keeps %j from starting one', (cell) => {
     expect(neutralised(cell).startsWith("'")).toBe(true);

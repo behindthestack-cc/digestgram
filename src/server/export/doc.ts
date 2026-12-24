@@ -1,0 +1,148 @@
+// A small document: what an answer, a digest and a method note are made of, written out as Markdown
+// or as HTML. Every text in it may come from a post or a model, and is escaped here and nowhere else:
+// HTML with the app's own escaping, Markdown so that a text can't become markup, a link or HTML.
+
+import { escapeHtml } from '../pipeline/renderer.js';
+
+/** A link goes to a post (http or https) or to a place in the document (`#…`). */
+export type Inline = string | { href: string; text: string } | { bold: string } | { italic: string } | { code: string };
+export type Text = string | Inline[];
+
+export type Block =
+  | { h: 1 | 2 | 3 | 4; text: string }
+  | { p: Text; quiet?: true }
+  | { list: Text[] }
+  | { facts: [label: string, value: Text | string[]][] }
+  /** Words of a post, or their translation. */
+  | { quote: string };
+
+const linkable = (href: string) => /^#|^https?:\/\//i.test(href);
+
+const lines = (text: string): string[] => text.split(/\r\n|[\r\n\u2028\u2029]/);
+
+/** As text in Markdown, on one line: no character of it can begin markup, HTML or a link. */
+function escapeMd(line: string): string {
+  return (
+    line
+      // Spaces at the start would make a code block.
+      .replace(/^\s+/, '')
+      .replace(/[\\`*_{}[\]<>#|~&]/g, '\\$&')
+      // What is linked without any markup: an address with a scheme, one with www and a mail address.
+      .replace(/:(?=\/\/)/g, '\\:')
+      .replace(/(www)\./gi, '$1\\.')
+      .replace(/@(?=[\p{L}\p{N}_-]+\.)/gu, '\\@')
+      // What would begin a list, a heading or a rule.
+      .replace(/^([-+=])/, '\\$1')
+      .replace(/^(\d+)([.)])/, '$1\\$2')
+  );
+}
+
+/** A text that may have several lines, with the line breaks kept; `indent` is put before each further one. */
+const mdText = (text: string, indent = ''): string =>
+  lines(text)
+    .map(escapeMd)
+    .join(`\\\n${indent}`)
+    .replace(/\\\n(\s*\\\n)+/g, `\n\n${indent}`)
+    .replace(/(\\\n\s*)+$/, '');
+
+const mdUrl = (href: string) => encodeURI(decodeURI(href)).replace(/\(/g, '%28').replace(/\)/g, '%29');
+
+function mdInline(part: Inline, indent: string): string {
+  if (typeof part === 'string') return mdText(part, indent);
+  if ('href' in part) return linkable(part.href) ? `[${mdText(part.text)}](${part.href.startsWith('#') ? part.href : mdUrl(part.href)})` : mdText(part.text);
+  if ('bold' in part) return `**${mdText(part.bold)}**`;
+  if ('italic' in part) return `*${mdText(part.italic)}*`;
+  return `\`${part.code.replace(/`/g, "'")}\``;
+}
+
+const md = (text: Text, indent = ''): string => (typeof text === 'string' ? mdText(text, indent) : text.map((p) => mdInline(p, indent)).join(''));
+
+function mdBlock(block: Block): string {
+  if ('h' in block) return `${'#'.repeat(block.h)} ${lines(block.text).map(escapeMd).join(' ')}`;
+  if ('p' in block) return md(block.p);
+  if ('list' in block) return block.list.map((item) => `- ${md(item, '  ')}`).join('\n');
+  if ('quote' in block) {
+    const all = lines(block.quote).map(escapeMd);
+    return all.map((l, i) => `> ${l}${l && all[i + 1] ? '\\' : ''}`.trimEnd()).join('\n');
+  }
+  return block.facts
+    .map(([label, value]) =>
+      Array.isArray(value) && value.every((v) => typeof v === 'string')
+        ? `- ${mdText(label)}:\n${(value as string[]).map((v) => `  - ${mdText(v, '    ')}`).join('\n')}`
+        : `- ${mdText(label)}: ${md(value as Text, '  ')}`,
+    )
+    .join('\n');
+}
+
+export const toMarkdown = (blocks: Block[]): string => `${blocks.map(mdBlock).join('\n\n')}\n`;
+
+// ---------------------------------------------------------------- HTML
+
+const htmlText = (text: string): string => lines(text).map(escapeHtml).join('<br />');
+
+function htmlInline(part: Inline): string {
+  if (typeof part === 'string') return htmlText(part);
+  if ('href' in part) return linkable(part.href) ? `<a href="${escapeHtml(part.href)}">${escapeHtml(part.text)}</a>` : escapeHtml(part.text);
+  if ('bold' in part) return `<strong>${escapeHtml(part.bold)}</strong>`;
+  if ('italic' in part) return `<em>${escapeHtml(part.italic)}</em>`;
+  return `<code>${escapeHtml(part.code)}</code>`;
+}
+
+const html = (text: Text): string => (typeof text === 'string' ? htmlText(text) : text.map(htmlInline).join(''));
+
+/** The id of a heading, as GitHub gives it to the same heading in Markdown. */
+export const anchorOf = (heading: string): string =>
+  heading
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .trim()
+    .replace(/\s+/g, '-');
+
+function htmlBlock(block: Block): string {
+  // Each text finds its own side: a Persian quote reads from the right in an English document.
+  if ('h' in block) return `<h${block.h} dir="auto" id="${escapeHtml(anchorOf(block.text))}">${escapeHtml(block.text)}</h${block.h}>`;
+  if ('p' in block) return `<p dir="auto"${block.quiet ? ' class="quiet"' : ''}>${html(block.p)}</p>`;
+  if ('list' in block) return `<ul>${block.list.map((item) => `<li dir="auto">${html(item)}</li>`).join('')}</ul>`;
+  if ('quote' in block) return `<blockquote dir="auto">${htmlText(block.quote)}</blockquote>`;
+  return `<dl>${block.facts
+    .map(([label, value]) => {
+      const values =
+        Array.isArray(value) && value.every((v) => typeof v === 'string')
+          ? `<ul>${(value as string[]).map((v) => `<li dir="auto">${htmlText(v)}</li>`).join('')}</ul>`
+          : html(value as Text);
+      return `<dt>${escapeHtml(label)}</dt><dd dir="auto">${values}</dd>`;
+    })
+    .join('')}</dl>`;
+}
+
+export const toHtml = (blocks: Block[]): string => blocks.map(htmlBlock).join('\n');
+
+/** Styles of what an export adds to a page; they hold no address of anything. */
+export const EXPORT_STYLE = `
+  body { overflow-wrap: anywhere; }
+  dl { margin: 0 0 16px; }
+  dt { font-weight: 600; margin-top: 8px; }
+  dd { margin: 0; }
+  dd ul { margin: 2px 0; }
+  .quiet { color: #6b6b74; font-size: .9em; }
+  blockquote { margin: 0 0 8px; padding-inline-start: 14px; border-inline-start: 2px solid #e4e1d8; white-space: pre-wrap; }
+  @media print { a { color: inherit; } h2, h3 { break-after: avoid; } blockquote { break-inside: avoid; } }`;
+
+export function htmlPage(title: string, blocks: Block[]): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escapeHtml(title)}</title>
+<style>
+  body { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; font-family: Georgia, 'Times New Roman', serif; font-size: 17px; line-height: 1.55; color: #17171a; background: #fff; }
+  h1, h2, h3, h4 { line-height: 1.25; }${EXPORT_STYLE}
+</style>
+</head>
+<body>
+${toHtml(blocks)}
+</body>
+</html>
+`;
+}

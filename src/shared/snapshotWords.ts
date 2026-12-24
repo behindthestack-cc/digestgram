@@ -187,3 +187,9 @@ export function digestSettings(snapshot: AnalysisSnapshot): SnapshotField[] {
 export const DIGEST_LANGUAGE_AUTO = 'that of the posts';
 
 export const CRITERIA_FIELD_WORDS: Record<string, string> = { topicStatement: 'topic', coverage: 'coverage', filterRules: 'filter rules' };
+
+export function selectionName(s: { name: string | null; runId: string | null }): string {
+  return s.name ?? (s.runId ? 'Selection made by the run' : 'Selection');
+}
+
+export const PART_STATE_WORDS = { being_made: 'being made', finished: 'complete', incomplete: 'incomplete' } as const;
