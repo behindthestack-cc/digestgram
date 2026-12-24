@@ -54,8 +54,8 @@ describe('a fetch with questions of the user', () => {
   it('asks them with stance and hostility, stores the answers and gives the numbers of each post', async () => {
     const s = await selection([post(TEXTS)]);
     const { setId, set } = await t.fetchComments(s.selectionId, { questions: [violence, blamed] });
-    expect(gateway.asked).toHaveLength(1);
-    expect(questionsSent()).toHaveLength(16);
+    // The app's two questions in one request, those of the user in another.
+    expect(gateway.asked.map((r) => Object.keys(r.questions).length)).toEqual([8, 8]);
     const [first, second] = set.questions;
     expect(first).toMatchObject({ kind: 'yesno', words: 'calls for violence' });
     expect(second).toMatchObject({ kind: 'choice', words: 'کیست مقصر؟', values: [{ key: 'o0', words: 'city' }, { key: 'o1' }, { key: 'o2' }, { key: 'o3' }, { key: 'none', words: 'None of these' }] });
@@ -98,6 +98,32 @@ describe('a fetch with questions of the user', () => {
     await t.ended((await t.json('POST', `/api/comments/${setId}/judgement`)).body.runId);
     expect(questionsSent().sort()).toEqual(['own0_c0', 'own1_c1']);
     expect((await setOf(setId)).posts[0]!.waiting).toBe(0);
+  });
+
+  it('leaves only the questions of a failed request without an answer, and counts comments and not requests', async () => {
+    const s = await selection([post(['one', 'two'])]);
+    gateway.fail = (_n, request) => (request.body.includes('own0_c0') ? 400 : null);
+    const { run, set, setId } = await t.fetchComments(s.selectionId, { questions: [violence] });
+    expect(run.stats.judging).toEqual({ comments: 2, done: 2, without: 2 });
+    expect(set.posts[0]!.reaction).toMatchObject({ judged: 2, without: 0, open: 0 });
+    expect(set.posts[0]!.own[0]).toMatchObject({ answered: 0, without: 2 });
+
+    gateway.reset();
+    expect((await t.json('GET', `/api/comments/${setId}/judgement`)).body).toMatchObject({ comments: 2, requests: 1 });
+    await t.ended((await t.json('POST', `/api/comments/${setId}/judgement`)).body.runId);
+    expect(questionsSent()).toEqual(['own0_c0', 'own0_c1']);
+  });
+
+  it('counts a comment that stands in two requests once', async () => {
+    const s = await selection([post(['one', 'two'])]);
+    const before = (await t.json('POST', `/api/selections/${s.selectionId}/comments/cost`, { questions: [violence] })).body;
+    expect(before).toMatchObject({ comments: 2, requests: 2 });
+    delete process.env.OPENROUTER_API_KEY;
+    const { setId } = await t.fetchComments(s.selectionId, { questions: [violence] });
+    process.env.OPENROUTER_API_KEY = KEY;
+    expect((await t.json('GET', `/api/comments/${setId}/judgement`)).body).toMatchObject({ comments: 2, requests: 2 });
+    const run = await t.ended((await t.json('POST', `/api/comments/${setId}/judgement`)).body.runId);
+    expect(run.stats.judging).toEqual({ comments: 2, done: 2, without: 0 });
   });
 
   it('counts a yes from the limit of the set on, exactly there too', async () => {
@@ -181,7 +207,7 @@ describe('a fetch with questions of the user', () => {
     answerPlaces(t.fake, `quay${s.n}`, 1, comments, [[2, 0]]);
     const { setId } = await t.fetchComments(s.selectionId, { choose: 'most', perPost: 1, questions: [violence] });
     await t.ended((await t.json('POST', `/api/comments/${setId}/questions`, blamed)).body.runId);
-    expect(gateway.asked.map((r) => r.state.context?.map((c) => c.text))).toEqual([['[yes] first'], ['[yes] first']]);
+    expect(gateway.asked.map((r) => r.state.context?.map((c) => c.text))).toEqual([['[yes] first'], ['[yes] first'], ['[yes] first']]);
     expect(questionsSent()).toEqual(['stance_c0', 'hostile_c0', 'own0_c0', 'own1_c0']);
     const { posts, questions } = await setOf(setId);
     expect(posts[0]!.own).toMatchObject([{ answered: 1, without: 0, open: 0, counts: { yes: 1, no: 0 } }, { answered: 1, without: 0, open: 0 }]);
