@@ -3,7 +3,6 @@
 
 import { setImmediate } from 'node:timers/promises';
 import * as db from '../db.js';
-import { LlmError } from '../llm.js';
 import { classifyWithJev, JEV_WORDING, judgeAgain } from '../pipeline/jev.js';
 import { openRunLedger, type RunLedger } from '../pipeline/runLedger.js';
 import { recorded, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
@@ -17,7 +16,7 @@ import { isChanged, nameFor, type JudgedPost } from './judge.js';
 import { planSelection, type Plan } from './plan.js';
 import { readSource, type Source } from './source.js';
 
-/** How many posts are written before the job looks whether it was cancelled. */
+/** How many posts are written before the server gets to answer other requests. */
 const BATCH = 500;
 
 /** What a new selection is shaped by when it asks nothing: what it was started from, with the values that were applied. */
@@ -118,29 +117,17 @@ export function startSelectionJob(
   return { ok: true, runId, selectionId };
 }
 
-/** Why a request to Jev failed, in words of the app: what the endpoint sends back may hold the key or posts. */
-function failureWords(err: unknown): string {
-  const status = err instanceof LlmError ? err.status : undefined;
-  if (status === 401 || status === 403) return 'OpenRouter refused the key';
-  if (status === 402) return 'the OpenRouter account has no credit';
-  if (status === 429) return 'OpenRouter says there are too many requests';
-  if (status !== undefined && status >= 500) return 'OpenRouter or the model had a problem';
-  if (status !== undefined) return `OpenRouter refused the request (status ${status})`;
-  return 'no usable answer came from OpenRouter';
-}
-
 async function execute(runId: Id, selectionId: Id, settings: SelectionSettings, plan: Plan): Promise<void> {
   const ledger = openRunLedger(runId);
   try {
     ledger.phase('select');
     const { posts } = plan;
     for (let at = 0; at < posts.length; at += BATCH) {
-      // Between the batches the server answers other requests, a cancel among them.
       await setImmediate();
-      if (ledger.cancelRequested()) return ledger.cancelled();
       db.insertSelectionPosts(selectionId, posts.slice(at, at + BATCH));
     }
     await setImmediate();
+    // Not before every post is written: without the prefilter's verdicts, nobody could ask again from this selection.
     if (ledger.cancelRequested()) return ledger.cancelled();
 
     const answered = new Map<number, JevVerdict>();
@@ -193,8 +180,8 @@ async function ask(
         store(verdicts);
         ledger.event('jev', 'info', `Jev batch ${batch}/${total}: ${posts} posts classified`, { batch, total, posts });
       },
-      onBatchError: ({ batch, total, cause, verdicts }) => {
-        reason = failureWords(cause);
+      onBatchError: ({ batch, total, error, verdicts }) => {
+        reason = error;
         store(verdicts);
         ledger.event('jev', 'warn', `Jev batch ${batch}/${total} failed: ${reason}. Its posts are without an answer.`, { batch, total });
       },
@@ -202,7 +189,7 @@ async function ask(
     plan.jev,
   );
   if (outcome.calls === 0 && outcome.failures > 0) {
-    return `Jev couldn't be asked: every request failed, because ${reason}. The selection is incomplete. Check the key and the credit in Setup, then use “Ask again”.`;
+    return `Jev couldn't be asked: every request failed, because ${reason}. The selection is incomplete. Check the key and the credit in Setup and the model you chose, then use “Ask again”.`;
   }
   return null;
 }

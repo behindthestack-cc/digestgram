@@ -1,8 +1,8 @@
 // The form for a new selection: the values to change, beside what they would keep.
 
 import React from 'react';
-import { Button, Callout, Card, CardHeader, Field, Input, cx, formatNumber } from '../ui';
-import { usdWords } from './words';
+import { Button, Callout, Card, CardHeader, Field, Input, cx } from '../ui';
+import { countWords, expectedCost } from './words';
 import { CriteriaFields } from './CriteriaFields';
 import { EstimateCard } from './EstimateCard';
 import { ModelField } from './ModelField';
@@ -24,9 +24,11 @@ export function NewSelectionForm({
   fromName,
   busy,
   stale = false,
+  error = null,
   onChange,
   onName,
   onMake,
+  onShowCost,
   onAskAgain,
 }: {
   preview: SelectionPreview;
@@ -39,9 +41,13 @@ export function NewSelectionForm({
   busy: boolean;
   /** The preview is older than the settings. */
   stale?: boolean;
+  /** Why the last preview or start failed. */
+  error?: string | null;
   onChange: (settings: SelectionSettings, moved: Movable) => void;
   onName: (name: string) => void;
   onMake: () => void;
+  /** Given while the preview is that of another question: nobody starts to pay without having seen the cost. */
+  onShowCost?: () => void;
   /** Ask Jev again about the posts without an answer. */
   onAskAgain?: () => void;
 }) {
@@ -61,7 +67,8 @@ export function NewSelectionForm({
       {unknown && !preview.jevOff ? (
         <Callout tone="warn" title="The old values aren’t known">
           This selection comes from an older version that didn’t keep all of its values. The form starts with the config’s values and the
-          project’s brief. Unchanged, the new selection is a copy. Once you change something, the values shown here are applied and recorded.
+          project’s brief. Unchanged, the new selection is a copy. Once you change a threshold or a switch, those shown here are applied and
+          recorded; the topic and the model are only once Jev is asked.
         </Callout>
       ) : null}
 
@@ -69,10 +76,10 @@ export function NewSelectionForm({
         criteria={settings.criteria}
         note={
           preview.origins.criteria === 'reconstructed'
-            ? 'These were reconstructed for the old selection, so asking again asks about every post.'
+            ? 'These were reconstructed for the old selection. Nobody recorded what Jev was really asked, so its old answers aren’t used for a new question.'
             : preview.known.criteria
               ? null
-              : 'Nobody recorded what this selection was asked, so these are the project’s. Asking again asks about every post.'
+              : 'Nobody recorded what Jev was asked for this selection, so these are the project’s, and its old answers aren’t used for a new question.'
         }
         onChange={(criteria) => onChange({ ...settings, criteria }, moved)}
       />
@@ -141,13 +148,16 @@ export function NewSelectionForm({
           {preview.differences.length > 0 ? (
             <p className="text-[13px] break-words text-muted">Differs from “<span dir="auto">{fromName}</span>”: {preview.differences.join(', ')}.</p>
           ) : null}
-          <Button variant="primary" loading={busy} onClick={onMake}>
-            {toAsk > 0 ? 'Ask Jev and make this selection' : 'Make this selection'}
+          {error ? <Callout tone="bad">{error}</Callout> : null}
+          <Button variant="primary" loading={busy || (Boolean(onShowCost) && stale)} onClick={onShowCost ?? onMake}>
+            {onShowCost ? 'Show the cost first' : toAsk > 0 ? 'Ask Jev and make this selection' : 'Make this selection'}
           </Button>
           <p className="text-[12.5px] text-muted">
-            {toAsk > 0
-              ? `Jev is asked about ${formatNumber(toAsk)} posts: expected cost ${usdWords(preview.ask!.costUsd)}. The old selection stays as it is.`
-              : 'It costs nothing: Jev’s stored answers are used again. The old selection stays as it is.'}
+            {onShowCost
+              ? 'You changed what Jev is asked. What that takes is worked out before anything starts.'
+              : toAsk > 0
+                ? `Jev is asked about ${countWords(toAsk, 'post')}: ${expectedCost(preview.ask!.costUsd)}. The old selection stays as it is.`
+                : 'It costs nothing: Jev’s stored answers are used again. The old selection stays as it is.'}
           </p>
         </div>
       </Card>

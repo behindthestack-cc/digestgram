@@ -21,7 +21,7 @@ export function EstimateCard({ ask, stale }: { ask: AskEstimate; stale: boolean 
             <p className="text-ink">
               Expected cost: <span className="font-semibold">{usdWords(ask.costUsd)}</span>. The real cost is shown afterwards.
             </p>
-            {ask.reused > 0 ? <p className="text-muted">{formatNumber(ask.reused)} stored answers are used again.</p> : null}
+            {ask.reused > 0 ? <p className="text-muted">{countWords(ask.reused, 'stored answer is', 'stored answers are')} used again.</p> : null}
           </>
         )}
         {ask.why ? <p className="text-warn">{ask.why}</p> : null}

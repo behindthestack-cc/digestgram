@@ -50,6 +50,9 @@ const changes = z.strictObject({
   model: z.string().trim().min(1, 'Name a model.').max(200),
 }).partial();
 
+/** What the form calls the fields that can be left empty there. */
+const FIELD_NAMES: Record<string, string> = { 'criteria.topicStatement': 'Topic', model: 'Model' };
+
 export type ParsedSettings = { ok: true; settings: SelectionSettings } | { ok: false; error: string };
 
 /** The settings a request asks for: the base ones, with what it names in their place. */
@@ -57,13 +60,14 @@ export function parseSettings(input: unknown, base: SelectionSettings): ParsedSe
   const parsed = changes.safeParse(input === undefined ? {} : input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!;
-    return { ok: false, error: `${issue.path.join('.') || 'The settings'}: ${issue.message}` };
+    const at = issue.path.join('.');
+    return { ok: false, error: `${FIELD_NAMES[at] ?? (at || 'The settings')}: ${issue.message}` };
   }
   const { dropKinds, criteria: asked, ...rest } = parsed.data;
-  return {
-    ok: true,
-    settings: { ...base, ...rest, criteria: { ...base.criteria, ...asked }, dropKinds: inOneOrder(dropKinds ?? base.dropKinds) },
-  };
+  const settings = { ...base, ...rest, criteria: { ...base.criteria, ...asked }, dropKinds: inOneOrder(dropKinds ?? base.dropKinds) };
+  // What only lost its blanks stays as Jev was sent it: other blanks would make it another question.
+  if (sameSetting('criteria', base, settings)) settings.criteria = base.criteria;
+  return { ok: true, settings };
 }
 
 /**
@@ -111,7 +115,6 @@ export const sameSettings = (a: SelectionSettings, b: SelectionSettings): boolea
 /** Whether the two ask Jev different things, so that stored answers of one don't answer the other. */
 export const sameQuestion = (a: SelectionSettings, b: SelectionSettings): boolean =>
   sameSetting('criteria', a, b) && sameSetting('model', a, b);
-
 
 /** Where a value of a selection's snapshot comes from. */
 export type SettingOrigin = Value<unknown>['origin'];

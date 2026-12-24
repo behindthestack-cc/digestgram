@@ -2,16 +2,14 @@
 // Jev has to be asked about. The preview, the estimate and the job all plan here, so that they can't
 // disagree.
 
-import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { applyThresholds, type JevInput, type JevSettings } from '../pipeline/jev.js';
 import type { FilterBrief } from '../pipeline/brief.js';
 import { sameQuestion, type SelectionSettings } from '../../shared/selectionSettings.js';
-import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';
 import { judge, type JudgedPost } from './judge.js';
-import { askedNow, questionOf, recordedContext, type AskContext } from './question.js';
+import { askedNow, questionOf, recordedContext, requestSettings, type AskContext } from './question.js';
 import type { Source } from './source.js';
 
 export interface PostToAsk extends JevInput {
@@ -38,25 +36,9 @@ export interface Plan {
 const unanswered = (p: { prefilter: string | null; jev: JevVerdict | null }) =>
   p.prefilter === 'keep' && (!p.jev || isWithoutAnswer(p.jev.reason));
 
-/** The settings of new requests: the source's where it kept them, the config's where not. */
-function requestSettings(source: Source, settings: SelectionSettings): JevSettings {
-  const config = getConfig().jev;
-  const jev = source.snapshot?.jev;
-  return {
-    enabled: config.enabled,
-    model: settings.model,
-    relevanceThreshold: settings.relevanceThreshold,
-    minSignal: settings.minSignal,
-    askKind: valueOf(jev?.askKind) ?? config.askKind,
-    maxCharsPerPost: valueOf(jev?.maxCharsPerPost) ?? config.maxCharsPerPost,
-    maxPostsPerRequest: valueOf(jev?.maxPostsPerRequest) ?? config.maxPostsPerRequest,
-    maxCharsPerRequest: valueOf(jev?.maxCharsPerRequest) ?? config.maxCharsPerRequest,
-  };
-}
-
 export function planSelection(source: Source, settings: SelectionSettings, askAgain = false): Plan {
   const rows = db.selectionPostRows(source.selectionId);
-  const jev = requestSettings(source, settings);
+  const jev = requestSettings(source.snapshot, settings);
   const brief = settings.criteria;
   const asks = !sameQuestion(source.start.settings, settings) || (askAgain && rows.some(unanswered));
   if (!asks) {
@@ -65,7 +47,7 @@ export function planSelection(source: Source, settings: SelectionSettings, askAg
 
   const context = askedNow({ brief, model: jev.model, askKind: jev.askKind, maxCharsPerPost: jev.maxCharsPerPost });
   const texts = db.postTexts(source.collectionId);
-  const answers = storedAnswers(source, context, texts);
+  const answers = storedAnswers(source, context, texts, new Set(rows.filter((r) => r.prefilter === 'keep').map((r) => r.postId)));
   const toAsk: PostToAsk[] = [];
   let reused = 0;
   let refusedBefore = 0;
@@ -102,12 +84,14 @@ export function planSelection(source: Source, settings: SelectionSettings, askAg
 
 /**
  * The answers of the collection's selections that answer the question of `context`, by post. The
- * source's come first, then the newest. A refusal or a failed request is no answer.
+ * source's come first, then the newest, until each `needed` post has one. A refusal or a failed
+ * request is no answer.
  */
 function storedAnswers(
   source: Source,
   context: AskContext,
   texts: Map<number, { channel: string; text: string }>,
+  needed: Set<number>,
 ): Map<number, JevVerdict> {
   const ids: Id[] = [source.selectionId, ...db.selectionIdsOfCollection(source.collectionId).filter((id) => id !== source.selectionId)];
   const wanted = new Map<number, string>();
@@ -119,11 +103,12 @@ function storedAnswers(
   const same = questionOf({ channel: '', text: '' }, context);
   const answers = new Map<number, JevVerdict>();
   for (const id of ids) {
+    if (answers.size === needed.size) break;
     const theirs = recordedContext(db.selectionSnapshot(id));
     // The parts that don't depend on the post are compared once; a selection that asked otherwise is skipped.
     if (!theirs || questionOf({ channel: '', text: '' }, theirs) !== same) continue;
     for (const row of db.selectionPostRows(id)) {
-      if (!row.jev || row.prefilter !== 'keep' || isWithoutAnswer(row.jev.reason) || answers.has(row.postId)) continue;
+      if (!needed.has(row.postId) || answers.has(row.postId) || !row.jev || isWithoutAnswer(row.jev.reason)) continue;
       if (questionOf(texts.get(row.postId)!, theirs) === question(row.postId)) answers.set(row.postId, row.jev);
     }
   }

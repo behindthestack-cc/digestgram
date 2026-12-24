@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
 import type { RunSummary } from '../src/shared/types.js';
 import type { SelectionPreview } from '../src/shared/newSelection.js';
+import type { SelectionSnapshot } from '../src/server/snapshot.js';
 
 /** A new selection with other criteria or another model: what Jev is asked, what is reused, what it costs (#88). */
 
@@ -47,13 +48,16 @@ interface Asked {
 let asked: Asked[] = [];
 let failWhen: (req: Asked, index: number) => Error | null = () => null;
 let hangFrom = Infinity;
+/** How many times the usual tokens the endpoint charges. */
+let charged = 1;
 
 let db: Pipeline['db'];
 let llm: Pipeline['llm'];
 let app: FastifyInstance;
 let walkSelection: string;
 let secrets: typeof import('../src/server/secrets.js');
-let projectId: string;
+/** Walks the invented channels once more, into a collection of its own, and returns the run. */
+let walk: () => Promise<string>;
 
 beforeAll(async () => {
   fs.writeFileSync(process.env.CONFIG_PATH!, patchedConfig([['maxPostsPerRequest: 30', 'maxPostsPerRequest: 4']]));
@@ -80,21 +84,23 @@ beforeAll(async () => {
     const failure = failWhen(req, index);
     if (failure) throw failure;
     const res = await fake(opts);
-    const inputTokens = tokensOf(JSON.stringify(req.state) + JSON.stringify(req.questions));
+    const inputTokens = Math.round(charged * tokensOf(JSON.stringify(req.state) + JSON.stringify(req.questions)));
     return { ...res, usage: { inputTokens, outputTokens: 0, costUsd: inputTokens * Number(PRICE.prompt) } };
   });
 
-  setWorld(world);
-  const project = db.createProject({
-    name: 'Harbours',
-    brief: { description: 'd', answers: [], keywords: [], topicStatement: 'Harbour news', exclusions: [] },
-    seeds: Object.values(world.channels).map(({ tgId, username, title, participants }) => ({ tgId, username, title, participants })),
-    settings: { depth: 0, lookbackHours: 720, postsPerChannel: 100, maxChannelsTotal: 20, maxSimilarPerChannel: 5, language: 'en' },
-  });
-  projectId = project.id;
-  const { runId } = await startRun(project.id);
-  await waitForRun(db, runId);
-  walkSelection = db.selectionOfRun(runId);
+  walk = async () => {
+    setWorld(world);
+    const project = db.createProject({
+      name: 'Harbours',
+      brief: { description: 'd', answers: [], keywords: [], topicStatement: 'Harbour news', exclusions: [] },
+      seeds: Object.values(world.channels).map(({ tgId, username, title, participants }) => ({ tgId, username, title, participants })),
+      settings: { depth: 0, lookbackHours: 720, postsPerChannel: 100, maxChannelsTotal: 20, maxSimilarPerChannel: 5, language: 'en' },
+    });
+    const { runId } = await startRun(project.id);
+    await waitForRun(db, runId);
+    return runId;
+  };
+  walkSelection = db.selectionOfRun(await walk());
 });
 
 afterAll(() => vi.unstubAllGlobals());
@@ -103,6 +109,7 @@ beforeEach(() => {
   asked = [];
   failWhen = () => null;
   hangFrom = Infinity;
+  charged = 1;
 });
 
 const call = async <T>(method: 'GET' | 'POST', url: string, payload?: object) => {
@@ -164,10 +171,25 @@ describe('changed criteria', () => {
 });
 
 
+type StoredPost = ReturnType<typeof keptByPrefilter>[number];
 const C = (n: string) => ({ criteria: { topicStatement: `Criteria ${n}` } });
 const answered = (selectionId: string) => keptByPrefilter(selectionId).filter((p) => p.jev && p.jev.reason !== 'jev_error');
 const runEvents = (runId: string) => db.listEvents(runId).map((e) => e.message).join('\n');
 const total = () => expected().length;
+
+/** A finished selection with the walk's verdicts and a snapshot of its own; the posts `unanswered` says so of have no answer. */
+function planted(change: (snapshot: SelectionSnapshot) => void, unanswered: (post: StoredPost, index: number) => boolean = () => false): string {
+  const snapshot = db.selectionSnapshot(walkSelection)!;
+  change(snapshot);
+  const id = db.createSelection(db.selectionRecord(walkSelection)!.collectionId, snapshot);
+  db.getDb()
+    .prepare('INSERT INTO selection_posts SELECT ?, post_id, prefilter, prefilter_reason, jev_json FROM selection_posts WHERE selection_id = ?')
+    .run(id, walkSelection);
+  const forget = db.getDb().prepare('UPDATE selection_posts SET jev_json = NULL WHERE selection_id = ? AND post_id = ?');
+  for (const p of keptByPrefilter(id).filter(unanswered)) forget.run(id, p.id);
+  db.finishSelection(id);
+  return id;
+}
 
 describe('each part of the question', () => {
   it('asks again for another coverage, other filter rules and another model, and nothing for thresholds or grouping', async () => {
@@ -187,6 +209,16 @@ describe('each part of the question', () => {
     expect(asked).toEqual([]);
     expect(db.listPosts(made.selectionId).every((p) => p.jev?.keep !== true)).toBe(true);
     expect(made.run.stats.funnel.postsAfterJev).toBe(0);
+  });
+
+  it('is what was sent, so blanks that the form drops don’t make it another one', async () => {
+    const source = planted((snapshot) => {
+      snapshot.criteria.topicStatement = { origin: 'recorded', recorded: 'Harbour news ' };
+      snapshot.criteria.filterRules = { origin: 'recorded', recorded: [' Drop adverts', ''] };
+    }, (_, i) => i === 0);
+    const { settings } = await preview({}, source);
+    const asTheFormSendsThem = { criteria: { topicStatement: 'Harbour news', coverage: [], filterRules: ['Drop adverts'] }, model: settings.model };
+    expect((await preview({ ...asTheFormSendsThem, askAgain: true }, source)).ask).toMatchObject({ posts: 1, reused: total() - 1 });
   });
 });
 
@@ -229,6 +261,32 @@ describe('the estimate', () => {
       secrets.setSecret('llm.apiKey', KEY);
     }
     expect(asked).toEqual([]);
+  });
+});
+
+describe('the cost', () => {
+  const offBy = (estimated: number, run: RunSummary) => Math.abs(estimated - run.stats.cost.totalUsd) / run.stats.cost.totalUsd;
+
+  // The walk was charged for all three languages together, so what it cost doesn't give the answer away.
+  it.each([['English', 'Alpha'], ['Russian', 'Beta'], ['Persian', 'Gamma']])('is estimated within 20% for %s posts alone, those of %s', async (language, title) => {
+    const source = planted((s) => (s.criteria.topicStatement = { origin: 'recorded', recorded: `Only ${language}` }), (p) => p.channelTitle === title);
+    const { ask } = await preview({ askAgain: true }, source);
+    const { run } = await make({ askAgain: true }, source);
+    expect(new Set(asked.flatMap((r) => r.state.posts.map((p) => p.channel)))).toEqual(new Set([title]));
+    expect(offBy(ask!.costUsd!, run)).toBeLessThan(0.2);
+  });
+
+  it('is learnt from what the walk was charged, also when nobody recorded all it asked', async () => {
+    charged = 1.7;
+    const selectionId = db.selectionOfRun(await walk());
+    const snapshot = db.selectionSnapshot(selectionId)!;
+    snapshot.jev.maxCharsPerPost = { origin: 'unknown' };
+    snapshot.criteria.topicStatement = { origin: 'reconstructed', reconstructed: 'Harbour news', from: 'the project' };
+    db.getDb().prepare('UPDATE selections SET snapshot = ? WHERE id = ?').run(JSON.stringify(snapshot), selectionId);
+
+    const p = await preview(C('dear'), selectionId);
+    const { run } = await make(C('dear'), selectionId);
+    expect(offBy(p.ask!.costUsd!, run)).toBeLessThan(0.2);
   });
 });
 
@@ -311,20 +369,41 @@ describe('failures', () => {
   });
 });
 
+describe('a job that ends early', () => {
+  it('has the prefilter’s verdicts even when it is cancelled at once, so that asking again can finish it', async () => {
+    const { startSelectionJob } = await import('../src/server/selections/job.js');
+    const { cancelRun } = await import('../src/server/pipeline/runLedger.js');
+    const { readSource } = await import('../src/server/selections/source.js');
+    const settings = { ...readSource(walkSelection)!.start.settings, model: 'invented/at-once' };
+    const job = startSelectionJob(walkSelection, settings);
+    if (!job.ok) throw new Error(job.error);
+    cancelRun(job.runId);
+    expect((await waitForRun(db, job.runId)).status).toBe('cancelled');
+    expect(asked).toEqual([]);
+
+    const again = await make({ askAgain: true }, job.selectionId);
+    expect(sent()).toEqual(expected());
+    expect(db.selectionStatus(again.selectionId)).toBe('finished');
+  });
+});
+
+describe('a walk', () => {
+  it('doesn’t repeat what the endpoint says about a failed request either', async () => {
+    failWhen = (_, i) => (i === 0 ? failure() : null);
+    const runId = await walk();
+    expect(runEvents(runId)).toMatch(/Jev batch 1\/\d+ failed: OpenRouter refused the request \(status 400\)/);
+    noLeaks(runId);
+  });
+});
+
 describe('a selection whose question nobody recorded', () => {
   let old: string;
 
   beforeAll(() => {
     // As a converted run of an earlier release: the topic was reconstructed.
-    const snapshot = db.selectionSnapshot(walkSelection)!;
-    snapshot.criteria.topicStatement = { origin: 'reconstructed', reconstructed: 'Harbour news', from: 'the project' };
-    const collectionId = db.getDb().prepare('SELECT collection_id AS c FROM selections WHERE id = ?').get(walkSelection)!.c as string;
-    old = db.createSelection(collectionId, snapshot);
-    const insert = db.getDb().prepare(
-      `INSERT INTO selection_posts SELECT ?, post_id, prefilter, prefilter_reason, jev_json FROM selection_posts WHERE selection_id = ?`,
-    );
-    insert.run(old, walkSelection);
-    db.getDb().prepare(`UPDATE selections SET status = 'finished' WHERE id = ?`).run(old);
+    old = planted((snapshot) => {
+      snapshot.criteria.topicStatement = { origin: 'reconstructed', reconstructed: 'Harbour news', from: 'the project' };
+    });
   });
 
   it('is copied for free while only thresholds change', async () => {

@@ -6,7 +6,8 @@ import { api } from '../api';
 import { RunStatus } from '../pages/Project';
 import { Button, Callout, Card, Stat, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { RunLog } from './RunLog';
-import { usdWords } from '../selection/words';
+import { AskAgain } from '../selection/AskAgain';
+import { countWords, expectedCost, usdWords } from '../selection/words';
 import { valueOf } from '../../shared/snapshotValue';
 import type { RunEvent, RunSummary } from '../../shared/types';
 
@@ -18,28 +19,39 @@ interface SelectionRunProps {
 }
 
 export function SelectionRunPage(props: SelectionRunProps) {
-  const { selectionId } = props.run;
+  const { selectionId, status } = props.run;
   const [madeFrom, setMadeFrom] = useState<string | null>(null);
+  const [withoutAnswer, setWithoutAnswer] = useState(0);
   useEffect(() => {
-    if (!selectionId) return;
+    // While it runs, a post without an answer may just be waiting for its turn.
+    if (!selectionId || status === 'running') return;
     let left = false;
     api.selection(selectionId).then(
       (r) => {
-        if (!left) setMadeFrom(valueOf(r.selection.snapshot?.startedFrom) ?? null);
+        if (left) return;
+        setMadeFrom(valueOf(r.selection.snapshot?.startedFrom) ?? null);
+        setWithoutAnswer(r.selection.stages.withoutAnswer);
       },
       () => {
-        /* without it only the link to Compare is missing */
+        /* without it only the links to Compare and to asking again are missing */
       },
     );
     return () => {
       left = true;
     };
-  }, [selectionId]);
-  return <SelectionRun {...props} madeFrom={madeFrom} />;
+  }, [selectionId, status]);
+  return <SelectionRun {...props} madeFrom={madeFrom} withoutAnswer={withoutAnswer} />;
 }
 
-/** `madeFrom`: the selection that the new one was started from. */
-export function SelectionRun({ run, events, cancelling, onCancel, madeFrom }: SelectionRunProps & { madeFrom: string | null }) {
+/** `madeFrom`: the selection that the new one was started from. `withoutAnswer`: how many posts Jev gave no answer for, once it has ended. */
+export function SelectionRun({
+  run,
+  events,
+  cancelling,
+  onCancel,
+  madeFrom,
+  withoutAnswer = 0,
+}: SelectionRunProps & { madeFrom: string | null; withoutAnswer?: number }) {
   const f = run.stats.funnel;
   const done = run.status === 'done';
   const estimate = run.stats.estimate;
@@ -81,6 +93,12 @@ export function SelectionRun({ run, events, cancelling, onCancel, madeFrom }: Se
       </header>
 
       {run.error ? <Callout tone="bad">{run.error}</Callout> : null}
+      {run.selectionId && withoutAnswer > 0 ? (
+        <Callout tone="warn">
+          {countWords(withoutAnswer, 'post is', 'posts are')} without an answer from Jev. They are not drops.{' '}
+          <AskAgain selectionId={run.selectionId} /> to get answers for them.
+        </Callout>
+      ) : null}
 
       <Card>
         <div className="grid grid-cols-2 gap-5 p-5 lg:grid-cols-4">
@@ -95,7 +113,7 @@ export function SelectionRun({ run, events, cancelling, onCancel, madeFrom }: Se
             <Stat
               label="Cost"
               value={usdWords(run.stats.cost.totalUsd)}
-              hint={`Expected ${usdWords(estimate.costUsd)}, for ${formatNumber(estimate.posts)} posts in ${formatNumber(estimate.requests)} requests. ${formatNumber(estimate.reused)} answers were reused. Telegram isn’t used.`}
+              hint={`Before the start: ${expectedCost(estimate.costUsd)}, for ${countWords(estimate.posts, 'post')} in ${countWords(estimate.requests, 'request')}.${estimate.reused > 0 ? ` ${countWords(estimate.reused, 'stored answer was', 'stored answers were')} used again.` : ''} Telegram isn’t used.`}
             />
           ) : (
             <Stat label="Cost" value={formatUsd(run.stats.cost.totalUsd)} hint="No model is asked and Telegram isn’t used." />

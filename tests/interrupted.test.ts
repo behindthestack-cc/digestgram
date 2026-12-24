@@ -29,8 +29,11 @@ function folder(): string {
   return dir;
 }
 
-/** The real server as a process on the database in `dir`, once it listens. Nothing of the developer's setup is read. */
-async function serve(dir: string, stopIn?: 'walk' | 'writer') {
+/**
+ * The real server as a process on the database in `dir`, once it listens. Nothing of the developer's
+ * setup is read. With `stopIn`, Telegram and the models are fakes.
+ */
+async function serve(dir: string, stopIn?: 'walk' | 'writer' | 'jev' | 'nowhere', config: object = {}) {
   const port = await freePort();
   const configPath = path.join(dir, `config-${port}.yaml`);
   fs.writeFileSync(
@@ -38,11 +41,12 @@ async function serve(dir: string, stopIn?: 'walk' | 'writer') {
     JSON.stringify({
       server: { port, publicDir: path.join(dir, 'no-client') },
       storage: { dbPath: path.join(dir, 'db.sqlite'), sessionPath: path.join(dir, 'telegram.session') },
+      ...config,
     }),
   );
   const child = spawn(process.execPath, nodeArgs('src/server/main.ts', stopIn ? ['preloadFakeRun.ts'] : []), {
     cwd: dir,
-    env: { PATH: process.env.PATH, HOME: dir, CONFIG_PATH: configPath, STOP_IN: stopIn },
+    env: { PATH: process.env.PATH, HOME: dir, CONFIG_PATH: configPath, STOP_IN: stopIn, ...(stopIn ? { OPENROUTER_API_KEY: 'sk-or-invented' } : {}) },
   });
   children.push(child);
   let out = '';
@@ -90,17 +94,30 @@ async function serve(dir: string, stopIn?: 'walk' | 'writer') {
 }
 type Server = Awaited<ReturnType<typeof serve>>;
 
-/** Starts a run and waits until it is where the fakes stop it. */
-async function startStuckRun(server: Server): Promise<string> {
+async function startRun(server: Server): Promise<string> {
   const { project } = await server.api('/projects', {
     name: 'Harbour walls',
     brief: { description: 'Who lives on harbour walls', answers: [], keywords: [], topicStatement: 'Life on harbour walls', exclusions: [] },
     seeds: [{ tgId: '1', username: 'invented_quay', title: 'invented_quay', participants: 1000 }],
     settings: { depth: 1, lookbackHours: 24, postsPerChannel: 10, maxChannelsTotal: 10, maxSimilarPerChannel: 5, language: 'en' },
   });
-  const { runId } = await server.api(`/projects/${project.id}/runs`, {});
+  return (await server.api(`/projects/${project.id}/runs`, {})).runId;
+}
+
+/** Starts a run and waits until it is where the fakes stop it. */
+async function startStuckRun(server: Server): Promise<string> {
+  const runId = await startRun(server);
   await server.printed('STOPPED_THERE');
   return runId;
+}
+
+/** Waits until a run has ended, and returns it. */
+async function ended(server: Server, runId: string) {
+  for (;;) {
+    const { run } = await server.api(`/runs/${runId}`);
+    if (run.status !== 'running') return run;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
 }
 
 function partStates(dir: string, runId: string) {
@@ -161,6 +178,33 @@ describe('a run that was running when the server stopped', () => {
     const third = await serve(dir);
     expect((await third.api(`/runs/${runId}`)).run.status).toBe('failed');
     await third.end();
+  });
+});
+
+describe('a selection that was being made when the server stopped (#88)', () => {
+  it('keeps the answers it got, and the next one asks only for the rest', { timeout: 90_000 }, async () => {
+    const dir = folder();
+    // One post in a request and one request at a time: two answers are stored when the third is asked for.
+    const config = { jev: { maxPostsPerRequest: 1 }, llm: { maxConcurrency: 1 } };
+    const change = { criteria: { topicStatement: 'Tides' } };
+    const first = await serve(dir, 'jev', config);
+    // The fake writer fails, which takes nothing from the walk's selection.
+    const walk = await ended(first, await startRun(first));
+    const job = await first.api(`/selections/${walk.selectionId}/selections`, change);
+    await first.printed('STOPPED_THERE');
+    await first.kill();
+
+    const second = await serve(dir, 'nowhere', config);
+    expect((await second.api(`/runs/${job.runId}`)).run).toMatchObject({ status: 'failed', error: MESSAGE, stats: { cost: { jevCalls: 2 } } });
+    expect((await second.api(`/selections/${job.selectionId}`)).selection).toMatchObject({ status: 'incomplete', stages: { kept: 2, withoutAnswer: 1 } });
+
+    // From the one that stopped and from the one it was started from: both find the two answers.
+    const again = await second.api(`/selections/${job.selectionId}/preview`, { askAgain: true });
+    expect(again.preview.ask).toMatchObject({ posts: 1, reused: 2, costUsd: null });
+    const next = await second.api(`/selections/${walk.selectionId}/selections`, change);
+    expect(await ended(second, next.runId)).toMatchObject({ status: 'done', stats: { cost: { jevCalls: 1 }, estimate: { posts: 1, reused: 2 } } });
+    expect((await second.api(`/selections/${next.selectionId}`)).selection).toMatchObject({ status: 'finished', stages: { kept: 3 } });
+    await second.end();
   });
 });
 
