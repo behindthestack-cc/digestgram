@@ -1,0 +1,239 @@
+{
+  "GET /api/runs/run_mx8r6ao0horunsfu": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "run": {
+        "id": "run_mx8r6ao0horunsfu",
+        "projectId": "prj_mx5u5fk011fm9ynu",
+        "projectName": "Rock pools",
+        "status": "done",
+        "phase": "done",
+        "stats": {"funnel":{"channelsDiscovered":3,"channelsFetched":3,"channelsExpanded":1,"channelsGatedOut":2,"postsFetched":29,"postsAfterPrefilter":20,"postsAfterJev":6,"postsAfterLlm":5,"postsInDigest":5},"cost":{"jevCalls":2,"jevInputTokens":1400,"jevCostUsd":0.0004,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.001},"depthReached":1,"startedAt":"2026-12-04T09:00:00.000Z","finishedAt":"2026-12-04T09:00:17.000Z","durationMs":17000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"},
+        "error": null,
+        "digestId": "dig_mx8r6ns8dihglbc3",
+        "createdAt": "2026-12-04T09:00:00.000Z",
+        "kind": "walk",
+        "collectionId": "col_mx8r6ao0d18ejpp2",
+        "selectionId": "sel_mx8r6ao04vpxse09",
+        "analysisId": "ana_mx8r6kp4wt0npy9r",
+        "deleted": ["digest"]
+      },
+      "channels": [
+        {"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464}},
+        {"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.19,"reason":"only 0 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0.22,"meanSignal":0.26666666666666666,"keptRatio":0}},
+        {"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.111,"reason":"only 1 surviving post(s), needs 2","stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":1,"meanRelevance":0.08363636363636363,"meanSignal":0.06363636363636363,"keptRatio":0.07692307692307693}}
+      ],
+      "edges": [
+        {"from":"-1008000001","to":"-1008000002"},
+        {"from":"-1008000001","to":"-1008000004"}
+      ]
+    }
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/channels": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/channels"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/events": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/events"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/events?after=62": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/events?after=62"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/events?after=78": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/events?after=78"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/events?after=-1": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/events"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/events?after=abc": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/events"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=1": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=28": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=28"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter&limit=1": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter&limit=19": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter&limit=19"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=jev": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=jev"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=jev&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=jev"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=llm": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=llm"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=llm&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=llm"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=unknown": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=1": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=-1": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=1.5": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=1.5"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=abc": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=1.5"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=28": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=28"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=29": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=30": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001&stage=all&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001&stage=prefilter&limit=1000000"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001&stage=jev&limit=1000000"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000001&stage=llm&limit=1000000"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002&stage=all&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002&stage=prefilter&limit=1000000"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002&stage=jev&limit=1000000"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000002&stage=jev&limit=1000000"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000004": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000004"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000004&stage=all&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000004"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000004&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000004&stage=prefilter&limit=1000000"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000004&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=-1008000004&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=unknown": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=unknown&stage=all&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=unknown&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=unknown&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=unknown&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?limit=0"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=all&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=all&limit=1": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=all&limit=28": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=all&limit=28"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=prefilter&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=prefilter&limit=1": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=prefilter&limit=19": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=prefilter&limit=19"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=jev&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=jev"
+  },
+  "GET /api/runs/run_mx8r6ao0horunsfu/posts?channel=&stage=llm&limit=1000000": {
+    "sameAs": "runs/run_mx8r6ao0horunsfu.json: GET /api/runs/run_mx8r6ao0horunsfu/posts?stage=llm"
+  },
+  "replay": {
+    "body": {
+      "input": {
+        "projectName": "Rock pools",
+        "topic": "Life in rock pools at low tide",
+        "coverage": ["Tides","Shore animals"],
+        "sections": ["What happened","Signals","Notable"],
+        "sourceNote": "Hobby observers.",
+        "language": "en",
+        "windowFrom": "2026-11-27 09:00 UTC",
+        "windowTo": "2026-12-04 09:00 UTC",
+        "channels": [{"title":"pool watch","username":"pool_watch","participants":411},{"title":"quiet cove","username":"quiet_cove","participants":744},{"title":"tide notes","username":"tide_notes","participants":522}],
+        "posts": [{"key":"-1008000001:498","channel":"pool watch","username":"pool_watch","date":1796122800,"views":386,"importance":5,"gist":"Invented gist 4: the tide was low.","text":"Во время отлива на камнях у маяка нашли колонию мидий, которой ещё весной здесь не было"},{"key":"-1008000001:499","channel":"pool watch","username":"pool_watch","date":1796126400,"views":393,"importance":3,"gist":"Invented gist 2: the tide was low.","text":"امروز آب دریا به پایین‌ترین اندازه رسید و حوضچه‌های سنگی کنار موج‌شکن پر از خرچنگ بود 🦀"},{"key":"-1008000001:497","channel":"pool watch","username":"pool_watch","date":1796119200,"views":379,"importance":2,"gist":"Invented gist 1: the tide was low.","text":"La marea bajó más de lo habitual y aparecieron pozas llenas de anémonas y cangrejos ermitaños"},{"key":"-1008000001:500","channel":"pool watch","username":"pool_watch","date":1796130000,"views":400,"importance":1,"gist":"Invented gist 0: the tide was low.","text":"The lowest spring tide of the year uncovered a ledge of anemones below the harbour wall"},{"key":"-1008000002:490","channel":"tide notes","username":"tide_notes","date":1796094000,"views":90,"importance":1,"gist":"Invented gist 5: the tide was low.","text":"Forwarded from a neighbour: two seals rested on the rocks next to the lifeboat slip"}]
+      },
+      "provenance": [
+        {"field":"filterStage","value":"always","source":"run stats"},
+        {"field":"selection settings","value":{"autoSkipFilterMaxChars":12000,"maxItemsForWriter":60,"writerMaxInputChars":60000,"writerPostChars":420},"source":"current config"},
+        {"field":"projectName","value":"Rock pools","source":"current project"},
+        {"field":"windowFrom","value":"2026-11-27 09:00 UTC","source":"run stats lookbackHours"},
+        {"field":"windowTo","value":"2026-12-04 09:00 UTC","source":"run stats"},
+        {"field":"topic","value":"Life in rock pools at low tide","source":"current project"},
+        {"field":"coverage","value":["Tides","Shore animals"],"source":"current project"},
+        {"field":"sections","value":["What happened","Signals","Notable"],"source":"current project"},
+        {"field":"sourceNote","value":"Hobby observers.","source":"current project"},
+        {"field":"language","value":"en","source":"current project"},
+        {"field":"reasoningEffort","value":"medium","source":"Settings override or config.yaml"}
+      ]
+    }
+  }
+}

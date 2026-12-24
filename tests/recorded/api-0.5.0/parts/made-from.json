@@ -1,0 +1,49 @@
+{
+  "GET /api/digests/dig_mxfwdomoounp7x0w/made-from": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "madeFrom": {
+        "selection": {"id":"sel_mxegxpc0bseh3rjm","name":"Lower thresholds","runId":"run_mxegxpc0nmywctmm","status":"finished","createdAt":"2026-12-08T09:00:00.000Z","collectionId":"col_mx7bqg00jpk8mb3z"},
+        "snapshot": {"version":2,"projectName":{"origin":"recorded","recorded":"Rock pools"},"topicStatement":{"origin":"recorded","recorded":"Life in rock pools at low tide"},"coverage":{"origin":"recorded","recorded":["Tides","Shore animals"]},"filterRules":{"origin":"recorded","recorded":["Drop posts that sell something"]},"criteriaFromProject":{"origin":"recorded","recorded":[]},"sections":{"origin":"recorded","recorded":["What happened","Signals","Notable"]},"sourceNote":{"origin":"recorded","recorded":"Hobby observers."},"language":{"origin":"recorded","recorded":"en"},"reasoningEffort":{"origin":"recorded","recorded":"medium"},"window":{"sinceUnix":{"origin":"recorded","recorded":1795683600},"untilUnix":{"origin":"recorded","recorded":1796288415}},"models":{"writer":{"origin":"recorded","recorded":"invented/writer"},"filter":{"origin":"recorded","recorded":"invented/filter"},"proofread":{"origin":"recorded","recorded":"invented/filter"},"jev":{"origin":"recorded","recorded":"invented/jev"}},"proofreading":{"origin":"recorded","recorded":true},"wording":{"origin":"recorded","recorded":1},"limits":{"filterStage":{"origin":"recorded","recorded":"always"},"autoSkipFilterMaxChars":{"origin":"recorded","recorded":12000},"filterInputCap":{"origin":"recorded","recorded":400},"filterBatchPosts":{"origin":"recorded","recorded":20},"filterPostChars":{"origin":"recorded","recorded":900},"filterTemperature":{"origin":"recorded","recorded":0.1},"writerMaxInputChars":{"origin":"recorded","recorded":60000},"postOverheadChars":{"origin":"recorded","recorded":160},"mechanicalGistChars":{"origin":"recorded","recorded":160},"maxItemsForWriter":{"origin":"recorded","recorded":60},"writerPostChars":{"origin":"recorded","recorded":420},"writerMaxChannels":{"origin":"recorded","recorded":40},"writerMaxTokens":{"origin":"recorded","recorded":16000},"temperature":{"origin":"recorded","recorded":0.2},"sectionIds":{"origin":"recorded","recorded":["what_happened","signals","notable_posts"]}}}
+      }
+    }
+  },
+  "GET /api/digests/dig_mxd1ih1kgq4burkp/made-from": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "madeFrom": {
+        "selection": {"id":"sel_mxd1i68o8gfkho0d","name":null,"runId":"run_mxd1huo0g8z6ym4v","status":"finished","createdAt":"2026-12-07T09:00:15.000Z","collectionId":"col_mxd1huo05peypcoa"},
+        "snapshot": {"version":2,"projectName":{"origin":"recorded","recorded":"Night trains"},"topicStatement":{"origin":"recorded","recorded":"Life on harbour walls"},"coverage":{"origin":"recorded","recorded":["Tides","Shore animals"]},"filterRules":{"origin":"recorded","recorded":["Drop posts that sell something"]},"criteriaFromProject":{"origin":"recorded","recorded":[]},"sections":{"origin":"recorded","recorded":["What happened","Signals","Notable"]},"sourceNote":{"origin":"recorded","recorded":"Hobby observers."},"language":{"origin":"recorded","recorded":"en"},"reasoningEffort":{"origin":"recorded","recorded":"medium"},"window":{"sinceUnix":{"origin":"recorded","recorded":1796029200},"untilUnix":{"origin":"recorded","recorded":1796634015}},"models":{"writer":{"origin":"recorded","recorded":"invented/writer"},"filter":{"origin":"recorded","recorded":"invented/filter"},"proofread":{"origin":"recorded","recorded":"invented/filter"},"jev":{"origin":"recorded","recorded":"invented/jev"}},"proofreading":{"origin":"recorded","recorded":true},"wording":{"origin":"recorded","recorded":1},"limits":{"filterStage":{"origin":"recorded","recorded":"always"},"autoSkipFilterMaxChars":{"origin":"recorded","recorded":12000},"filterInputCap":{"origin":"recorded","recorded":400},"filterBatchPosts":{"origin":"recorded","recorded":20},"filterPostChars":{"origin":"recorded","recorded":900},"filterTemperature":{"origin":"recorded","recorded":0.1},"writerMaxInputChars":{"origin":"recorded","recorded":60000},"postOverheadChars":{"origin":"recorded","recorded":160},"mechanicalGistChars":{"origin":"recorded","recorded":160},"maxItemsForWriter":{"origin":"recorded","recorded":60},"writerPostChars":{"origin":"recorded","recorded":420},"writerMaxChannels":{"origin":"recorded","recorded":40},"writerMaxTokens":{"origin":"recorded","recorded":16000},"temperature":{"origin":"recorded","recorded":0.2},"sectionIds":{"origin":"recorded","recorded":["what_happened","signals","notable_posts"]}}}
+      }
+    }
+  },
+  "GET /api/digests/dig_mx8r6ns8dihglbc3/made-from": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "madeFrom": {
+        "selection": {"id":"sel_mx8r6ao04vpxse09","name":null,"runId":"run_mx8r6ao0horunsfu","status":"incomplete","createdAt":"2026-12-04T09:00:00.000Z","collectionId":"col_mx8r6ao0d18ejpp2"},
+        "snapshot": {"version":2,"projectName":{"origin":"recorded","recorded":"Rock pools"},"topicStatement":{"origin":"recorded","recorded":"Life in rock pools at low tide"},"coverage":{"origin":"recorded","recorded":["Tides","Shore animals"]},"filterRules":{"origin":"recorded","recorded":["Drop posts that sell something"]},"criteriaFromProject":{"origin":"recorded","recorded":[]},"sections":{"origin":"recorded","recorded":["What happened","Signals","Notable"]},"sourceNote":{"origin":"recorded","recorded":"Hobby observers."},"language":{"origin":"recorded","recorded":"en"},"reasoningEffort":{"origin":"recorded","recorded":"medium"},"window":{"sinceUnix":{"origin":"recorded","recorded":1795770000},"untilUnix":{"origin":"recorded","recorded":1796374811}},"models":{"writer":{"origin":"recorded","recorded":"invented/writer"},"filter":{"origin":"recorded","recorded":"invented/filter"},"proofread":{"origin":"recorded","recorded":"invented/filter"},"jev":{"origin":"recorded","recorded":"invented/jev"}},"proofreading":{"origin":"recorded","recorded":true},"wording":{"origin":"recorded","recorded":1},"limits":{"filterStage":{"origin":"recorded","recorded":"always"},"autoSkipFilterMaxChars":{"origin":"recorded","recorded":12000},"filterInputCap":{"origin":"recorded","recorded":400},"filterBatchPosts":{"origin":"recorded","recorded":20},"filterPostChars":{"origin":"recorded","recorded":900},"filterTemperature":{"origin":"recorded","recorded":0.1},"writerMaxInputChars":{"origin":"recorded","recorded":60000},"postOverheadChars":{"origin":"recorded","recorded":160},"mechanicalGistChars":{"origin":"recorded","recorded":160},"maxItemsForWriter":{"origin":"recorded","recorded":60},"writerPostChars":{"origin":"recorded","recorded":420},"writerMaxChannels":{"origin":"recorded","recorded":40},"writerMaxTokens":{"origin":"recorded","recorded":16000},"temperature":{"origin":"recorded","recorded":0.2},"sectionIds":{"origin":"recorded","recorded":["what_happened","signals","notable_posts"]}}}
+      }
+    }
+  },
+  "GET /api/digests/dig_mx7bqw7c25wezjke/made-from": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "madeFrom": {
+        "selection": {"id":"sel_mx7bqg00gd984309","name":"Everything about the pools","runId":"run_mx7bqg00431bhe7k","status":"finished","createdAt":"2026-12-03T09:00:00.000Z","collectionId":"col_mx7bqg00jpk8mb3z"},
+        "snapshot": {"version":2,"projectName":{"origin":"recorded","recorded":"Rock pools"},"topicStatement":{"origin":"recorded","recorded":"Life in rock pools at low tide"},"coverage":{"origin":"recorded","recorded":["Tides","Shore animals"]},"filterRules":{"origin":"recorded","recorded":["Drop posts that sell something"]},"criteriaFromProject":{"origin":"recorded","recorded":[]},"sections":{"origin":"recorded","recorded":["What happened","Signals","Notable"]},"sourceNote":{"origin":"recorded","recorded":"Hobby observers."},"language":{"origin":"recorded","recorded":"en"},"reasoningEffort":{"origin":"recorded","recorded":"medium"},"window":{"sinceUnix":{"origin":"recorded","recorded":1795683600},"untilUnix":{"origin":"recorded","recorded":1796288415}},"models":{"writer":{"origin":"recorded","recorded":"invented/writer"},"filter":{"origin":"recorded","recorded":"invented/filter"},"proofread":{"origin":"recorded","recorded":"invented/filter"},"jev":{"origin":"recorded","recorded":"invented/jev"}},"proofreading":{"origin":"recorded","recorded":true},"wording":{"origin":"recorded","recorded":1},"limits":{"filterStage":{"origin":"recorded","recorded":"always"},"autoSkipFilterMaxChars":{"origin":"recorded","recorded":12000},"filterInputCap":{"origin":"recorded","recorded":400},"filterBatchPosts":{"origin":"recorded","recorded":20},"filterPostChars":{"origin":"recorded","recorded":900},"filterTemperature":{"origin":"recorded","recorded":0.1},"writerMaxInputChars":{"origin":"recorded","recorded":60000},"postOverheadChars":{"origin":"recorded","recorded":160},"mechanicalGistChars":{"origin":"recorded","recorded":160},"maxItemsForWriter":{"origin":"recorded","recorded":60},"writerPostChars":{"origin":"recorded","recorded":420},"writerMaxChannels":{"origin":"recorded","recorded":40},"writerMaxTokens":{"origin":"recorded","recorded":16000},"temperature":{"origin":"recorded","recorded":0.2},"sectionIds":{"origin":"recorded","recorded":["what_happened","signals","notable_posts"]}}}
+      }
+    }
+  },
+  "GET /api/digests/unknown/made-from": {
+    "status": 404,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "Digest not found."
+    }
+  }
+}

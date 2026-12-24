@@ -1,0 +1,63 @@
+{
+  "GET /api/digests/dig_mxfwdomoounp7x0w": {
+    "status": 404,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "Digest not found."
+    }
+  },
+  "GET /api/digests/dig_mxfwdomoounp7x0w/html": {
+    "sameAs": "GET /api/digests/dig_mxfwdomoounp7x0w"
+  },
+  "GET /api/digests/dig_mxd1ih1kgq4burkp": {
+    "sameAs": "GET /api/digests/dig_mxfwdomoounp7x0w"
+  },
+  "GET /api/digests/dig_mxd1ih1kgq4burkp/html": {
+    "sameAs": "GET /api/digests/dig_mxfwdomoounp7x0w"
+  },
+  "GET /api/digests/dig_mx8r6ns8dihglbc3": {
+    "sameAs": "GET /api/digests/dig_mxfwdomoounp7x0w"
+  },
+  "GET /api/digests/dig_mx8r6ns8dihglbc3/html": {
+    "sameAs": "GET /api/digests/dig_mxfwdomoounp7x0w"
+  },
+  "GET /api/digests/dig_mx7bqw7c25wezjke": {
+    "sameAs": "GET /api/digests/dig_mxfwdomoounp7x0w"
+  },
+  "GET /api/digests/dig_mx7bqw7c25wezjke/html": {
+    "sameAs": "GET /api/digests/dig_mxfwdomoounp7x0w"
+  },
+  "GET /api/digests": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "digests": []
+    }
+  },
+  "GET /api/digests?projectId=prj_mxbjwu80kr24ozmk": {
+    "sameAs": "GET /api/digests"
+  },
+  "GET /api/digests?projectId=prj_mx5walc09lmzpitg": {
+    "sameAs": "GET /api/digests"
+  },
+  "GET /api/digests?projectId=prj_mx5u5fk011fm9ynu": {
+    "sameAs": "GET /api/digests"
+  },
+  "GET /api/digests?projectId=": {
+    "sameAs": "GET /api/digests"
+  },
+  "GET /api/digests?projectId=unknown": {
+    "sameAs": "GET /api/digests"
+  },
+  "GET /api/projects": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "projects": [
+        {"id":"prj_mxbjwu80kr24ozmk","name":"No such seeds","brief":{"description":"No such seeds: invented","answers":[],"keywords":["tide"],"topicStatement":"Nothing","coverage":["Tides","Shore animals"],"sections":["What happened","Signals","Notable"],"filterRules":["Drop posts that sell something"],"sourceNote":"Hobby observers."},"seeds":[{"tgId":"-1008000099","username":"nobody_here","title":"nobody here","participants":411}],"settings":{"depth":2,"lookbackHours":168,"postsPerChannel":100,"maxChannelsTotal":40,"maxSimilarPerChannel":10,"language":"en"},"createdAt":"2026-12-06T08:00:00.000Z","updatedAt":"2026-12-06T08:00:00.000Z","runCount":1,"digestCount":0},
+        {"id":"prj_mx5walc09lmzpitg","name":"Night trains","brief":{"description":"Night trains: invented","answers":[],"keywords":[],"topicStatement":"Mussels on harbour walls","coverage":["Mussels"],"filterRules":[]},"seeds":[{"tgId":"-1008000001","username":"pool_watch","title":"pool watch","participants":411}],"settings":{"depth":1,"lookbackHours":24,"postsPerChannel":100,"maxChannelsTotal":40,"maxSimilarPerChannel":10,"language":"de"},"createdAt":"2026-12-02T09:00:00.000Z","updatedAt":"2026-12-10T09:00:00.000Z","walkTopic":{"topicStatement":"The sea shore","coverage":["Tides"]},"runCount":2,"digestCount":0},
+        {"id":"prj_mx5u5fk011fm9ynu","name":"Rock pools","brief":{"description":"Rock pools: invented","answers":[],"keywords":["tide"],"topicStatement":"Life in rock pools at low tide","coverage":["Tides","Shore animals"],"sections":["What happened","Signals","Notable"],"filterRules":["Drop posts that sell something"],"sourceNote":"Hobby observers."},"seeds":[{"tgId":"-1008000001","username":"pool_watch","title":"pool watch","participants":411}],"settings":{"depth":2,"lookbackHours":168,"postsPerChannel":100,"maxChannelsTotal":40,"maxSimilarPerChannel":10,"language":"en"},"createdAt":"2026-12-02T08:00:00.000Z","updatedAt":"2026-12-02T08:00:00.000Z","runCount":2,"digestCount":0}
+      ]
+    }
+  }
+}

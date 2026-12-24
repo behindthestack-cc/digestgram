@@ -1,0 +1,68 @@
+{
+  "GET /api/collections/col_mx8r6ao0d18ejpp2": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "collection": {
+        "id": "col_mx8r6ao0d18ejpp2",
+        "name": null,
+        "status": "finished",
+        "createdAt": "2026-12-04T09:00:00.000Z",
+        "runId": "run_mx8r6ao0horunsfu",
+        "posts": 29,
+        "channelCount": 3,
+        "window": {"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1795770000}},
+        "selections": [{"id":"sel_mx8r6ao04vpxse09","name":null,"status":"incomplete","brokeOff":false,"createdAt":"2026-12-04T09:00:00.000Z","runId":"run_mx8r6ao0horunsfu","stages":{"read":29,"droppedByPrefilter":9,"withoutAnswer":10,"droppedByJev":4,"kept":6},"costUsd":0.0004,"digests":[{"id":"dig_mx8r6ns8dihglbc3","title":"Low tide, full pools","createdAt":"2026-12-04T09:00:17.000Z","posts":5,"costUsd":0.0006000000000000001,"runCostUsd":0.001}]}],
+        "projectId": "prj_mx5u5fk011fm9ynu",
+        "projectName": "Rock pools",
+        "snapshot": {"version":2,"walkTopic":{"topicStatement":{"origin":"recorded","recorded":"Life in rock pools at low tide"},"coverage":{"origin":"recorded","recorded":["Tides","Shore animals"]},"filterRules":{"origin":"recorded","recorded":["Drop posts that sell something"]}},"seeds":{"origin":"recorded","recorded":[{"tgId":"-1008000001","username":"pool_watch","title":"pool watch","participants":411}]},"window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1795770000}},"walk":{"depth":{"origin":"recorded","recorded":2},"postsPerChannel":{"origin":"recorded","recorded":100},"maxSimilarPerChannel":{"origin":"recorded","recorded":10},"maxChannelsTotal":{"origin":"recorded","recorded":40}},"joinCap":{"origin":"recorded","recorded":40},"gate":{"expandMinKeptPosts":{"origin":"recorded","recorded":2},"expandMinChannelScore":{"origin":"recorded","recorded":0.35},"gateSamplePosts":{"origin":"recorded","recorded":30}},"walkThresholds":{"relevanceThreshold":{"origin":"recorded","recorded":0.55},"minSignal":{"origin":"recorded","recorded":0.35}}},
+        "counts": {"read":29,"withoutText":1,"selectionId":"sel_mx8r6ao04vpxse09","droppedByPrefilter":9,"judged":10},
+        "channels": [{"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464}},{"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.19,"reason":"only 0 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0.22,"meanSignal":0.26666666666666666,"keptRatio":0}},{"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.111,"reason":"only 1 surviving post(s), needs 2","stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":1,"meanRelevance":0.08363636363636363,"meanSignal":0.06363636363636363,"keptRatio":0.07692307692307693}}]
+      }
+    }
+  },
+  "GET /api/collections/col_mx8r6ao0d18ejpp2/posts?limit=1000000": {
+    "status": 400,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "\"limit\" must be a number from 1 to 200."
+    }
+  },
+  "GET /api/collections/col_mx8r6ao0d18ejpp2/posts?q=tide&limit=3": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [
+        {"channelTgId":"-1008000001","channelTitle":"pool watch","msgId":500,"date":1796130000,"text":"The lowest spring tide of the year uncovered a ledge of anemones below the harbour wall","views":400,"forwards":0,"isForward":false,"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/pool_watch/500","verdict":null},
+        {"channelTgId":"-1008000002","channelTitle":"tide notes","msgId":493,"date":1796104800,"text":"The lowest spring tide of the year uncovered a ledge of anemones below the old harbour wall","views":351,"forwards":1,"isForward":false,"comments":"unknown","reactions":"unknown","url":"https://t.me/tide_notes/493","verdict":null},
+        {"channelTgId":"-1008000001","channelTitle":"pool watch","msgId":492,"date":1796101200,"text":"https://example.org/tides/monday","views":344,"forwards":2,"isForward":false,"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/pool_watch/492","verdict":null}
+      ],
+      "next": "1796101200_46",
+      "total": 4,
+      "counts": {
+        "stages": null,
+        "reasons": [],
+        "channels": [{"tgId":"-1008000001","title":"pool watch","count":2},{"tgId":"-1008000002","title":"tide notes","count":2}],
+        "matching": null
+      }
+    }
+  },
+  "GET /api/collections/col_mx8r6ao0d18ejpp2/deletion": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "list": {
+        "kind": "collection",
+        "id": "col_mx8r6ao0d18ejpp2",
+        "name": null,
+        "selections": [{"id":"sel_mx8r6ao04vpxse09","name":null,"runId":"run_mx8r6ao0horunsfu","createdAt":"2026-12-04T09:00:00.000Z"}],
+        "digests": [{"id":"dig_mx8r6ns8dihglbc3","title":"Low tide, full pools"}],
+        "otherSelections": 0,
+        "posts": 29,
+        "runs": [{"id":"run_mx8r6ao0horunsfu","kind":"walk","createdAt":"2026-12-04T09:00:00.000Z"}]
+      },
+      "token": "fc7c01f89dc52f457a98314e43783391062c3472ae275dc8c70e02a9bb30ccab",
+      "inUse": null
+    }
+  }
+}

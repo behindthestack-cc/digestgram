@@ -1,0 +1,125 @@
+{
+  "GET /api/runs/run_mxbm20002ljlvncn": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "run": {
+        "id": "run_mxbm20002ljlvncn",
+        "projectId": "prj_mxbjwu80kr24ozmk",
+        "projectName": "No such seeds",
+        "status": "failed",
+        "phase": "failed",
+        "stats": {"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"2026-12-06T09:00:00.000Z","finishedAt":"2026-12-06T09:00:01.000Z","durationMs":1000,"llmFilterUsed":false,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"},
+        "error": "None of the seed channels could be resolved.",
+        "digestId": null,
+        "createdAt": "2026-12-06T09:00:00.000Z",
+        "kind": "walk",
+        "collectionId": "col_mxbm20006e9sq7wb",
+        "selectionId": "sel_mxbm2000qzrhuibl",
+        "analysisId": null,
+        "deleted": []
+      },
+      "channels": [],
+      "edges": []
+    }
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/channels": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "channels": [],
+      "edges": []
+    }
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/events": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": [
+      {
+        "id": 89,
+        "ts": 1796547600000,
+        "type": "phase",
+        "level": "info",
+        "message": "Resolving seed channels",
+        "data": {"phase":"resolve_seeds"}
+      },
+      {
+        "id": 90,
+        "ts": 1796547601000,
+        "type": "log",
+        "level": "warn",
+        "message": "Seed @nobody_here could not be resolved: No channel nobody_here"
+      },
+      {
+        "id": 91,
+        "ts": 1796547601000,
+        "type": "error",
+        "level": "error",
+        "message": "None of the seed channels could be resolved."
+      },
+      {
+        "id": 92,
+        "ts": 1796547601000,
+        "type": "error",
+        "level": "error",
+        "message": "None of the seed channels could be resolved.",
+        "data": {"digestId":null,"stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"2026-12-06T09:00:00.000Z","finishedAt":"2026-12-06T09:00:01.000Z","durationMs":1000,"llmFilterUsed":false,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"}}
+      }
+    ]
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/events?after=91": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": [92]
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/events?after=92": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": []
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/events?after=-1": {
+    "sameAs": "GET /api/runs/run_mxbm20002ljlvncn/events"
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/events?after=abc": {
+    "sameAs": "GET /api/runs/run_mxbm20002ljlvncn/events"
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/posts": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": []
+    }
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/posts?limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxbm20002ljlvncn/posts"
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/posts?stage=all": {
+    "sameAs": "GET /api/runs/run_mxbm20002ljlvncn/posts"
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/posts?stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxbm20002ljlvncn/posts"
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/posts?stage=prefilter": {
+    "sameAs": "GET /api/runs/run_mxbm20002ljlvncn/posts"
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxbm20002ljlvncn/posts"
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/posts?stage=jev": {
+    "sameAs": "GET /api/runs/run_mxbm20002ljlvncn/posts"
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/posts?stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxbm20002ljlvncn/posts"
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/posts?stage=llm": {
+    "sameAs": "GET /api/runs/run_mxbm20002ljlvncn/posts"
+  },
+  "GET /api/runs/run_mxbm20002ljlvncn/posts?stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_mxbm20002ljlvncn/posts"
+  },
+  "replay": {
+    "body": {
+      "error": "No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml."
+    }
+  }
+}

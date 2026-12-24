@@ -1,0 +1,39 @@
+{
+  "GET /api/projects/prj_mx5u5fk011fm9ynu/collections": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "collections": [
+        {"id":"col_mx8r6ao0d18ejpp2","name":null,"status":"finished","createdAt":"2026-12-04T09:00:00.000Z","runId":"run_mx8r6ao0horunsfu","posts":29,"channelCount":3,"window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1795770000}},"selections":[{"id":"sel_mx8r6ao04vpxse09","name":null,"status":"incomplete","brokeOff":false,"createdAt":"2026-12-04T09:00:00.000Z","runId":"run_mx8r6ao0horunsfu","stages":{"read":29,"droppedByPrefilter":9,"withoutAnswer":10,"droppedByJev":4,"kept":6},"costUsd":0.0004,"digests":[{"id":"dig_mx8r6ns8dihglbc3","title":"Low tide, full pools","createdAt":"2026-12-04T09:00:17.000Z","posts":5,"costUsd":0.0006000000000000001,"runCostUsd":0.001}]}]},
+        {"id":"col_mx7bqg00jpk8mb3z","name":"Spring tide walk","status":"finished","createdAt":"2026-12-03T09:00:00.000Z","runId":"run_mx7bqg00431bhe7k","posts":37,"channelCount":4,"window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1795683600}},"selections":[{"id":"sel_mx7bqg00gd984309","name":"Everything about the pools","status":"finished","brokeOff":false,"createdAt":"2026-12-03T09:00:00.000Z","runId":"run_mx7bqg00431bhe7k","stages":{"read":37,"droppedByPrefilter":11,"withoutAnswer":2,"droppedByJev":9,"kept":15},"costUsd":0.0008,"digests":[{"id":"dig_mx7bqw7c25wezjke","title":"Low tide, full pools","createdAt":"2026-12-03T09:00:21.000Z","posts":12,"costUsd":0.0006000000000000001,"runCostUsd":0.0014000000000000002}]},{"id":"sel_mxegxpc0bseh3rjm","name":"Lower thresholds","status":"finished","brokeOff":false,"createdAt":"2026-12-08T09:00:00.000Z","runId":"run_mxegxpc0nmywctmm","stages":{"read":37,"droppedByPrefilter":11,"withoutAnswer":2,"droppedByJev":4,"kept":20},"costUsd":0,"digests":[{"id":"dig_mxfwdomoounp7x0w","title":"Low tide, full pools","createdAt":"2026-12-09T09:00:06.000Z","posts":15,"costUsd":0.0006000000000000001,"runCostUsd":0.0006000000000000001}]},{"id":"sel_mxej2v408k7arim9","name":"Mussels and limpets, Other coverage and 1 more","status":"finished","brokeOff":false,"createdAt":"2026-12-08T10:00:00.000Z","runId":"run_mxej2v40c94j5vyh","stages":{"read":37,"droppedByPrefilter":11,"withoutAnswer":2,"droppedByJev":4,"kept":20},"costUsd":0.0008,"digests":[]},{"id":"sel_mxel80w055xidg0t","name":"Prefilter: 60 letters and digits, Prefilter: forwards dropped","status":"finished","brokeOff":false,"createdAt":"2026-12-08T11:00:00.000Z","runId":"run_mxel80w0d2y9qj2x","stages":{"read":37,"droppedByPrefilter":15,"withoutAnswer":2,"droppedByJev":7,"kept":13},"costUsd":0,"digests":[]},{"id":"sel_mxend6o0sarswcpo","name":"Seals on the slip","status":"incomplete","brokeOff":true,"createdAt":"2026-12-08T12:00:00.000Z","runId":"run_mxend6o07fr4ktmk","stages":{"read":37,"droppedByPrefilter":11,"withoutAnswer":2,"droppedByJev":9,"kept":15},"costUsd":0.0008,"digests":[]}]}
+      ],
+      "digestsWithoutSelection": []
+    }
+  },
+  "GET /api/projects/prj_mx5u5fk011fm9ynu/deletion": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "list": {
+        "kind": "project",
+        "id": "prj_mx5u5fk011fm9ynu",
+        "name": "Rock pools",
+        "collections": 2,
+        "selections": [{"id":"sel_mx7bqg00gd984309","name":"Everything about the pools","runId":"run_mx7bqg00431bhe7k","createdAt":"2026-12-03T09:00:00.000Z"},{"id":"sel_mx8r6ao04vpxse09","name":null,"runId":"run_mx8r6ao0horunsfu","createdAt":"2026-12-04T09:00:00.000Z"},{"id":"sel_mxegxpc0bseh3rjm","name":"Lower thresholds","runId":"run_mxegxpc0nmywctmm","createdAt":"2026-12-08T09:00:00.000Z"},{"id":"sel_mxej2v408k7arim9","name":"Mussels and limpets, Other coverage and 1 more","runId":"run_mxej2v40c94j5vyh","createdAt":"2026-12-08T10:00:00.000Z"},{"id":"sel_mxel80w055xidg0t","name":"Prefilter: 60 letters and digits, Prefilter: forwards dropped","runId":"run_mxel80w0d2y9qj2x","createdAt":"2026-12-08T11:00:00.000Z"},{"id":"sel_mxend6o0sarswcpo","name":"Seals on the slip","runId":"run_mxend6o07fr4ktmk","createdAt":"2026-12-08T12:00:00.000Z"}],
+        "digests": [{"id":"dig_mx7bqw7c25wezjke","title":"Low tide, full pools"},{"id":"dig_mx8r6ns8dihglbc3","title":"Low tide, full pools"},{"id":"dig_mxfwdomoounp7x0w","title":"Low tide, full pools"}],
+        "otherSelections": 0,
+        "posts": 66,
+        "runs": [{"id":"run_mx7bqg00431bhe7k","kind":"walk","createdAt":"2026-12-03T09:00:00.000Z"},{"id":"run_mx8r6ao0horunsfu","kind":"walk","createdAt":"2026-12-04T09:00:00.000Z"},{"id":"run_mxegxpc0nmywctmm","kind":"selection","createdAt":"2026-12-08T09:00:00.000Z"},{"id":"run_mxej2v40c94j5vyh","kind":"selection","createdAt":"2026-12-08T10:00:00.000Z"},{"id":"run_mxel80w0d2y9qj2x","kind":"selection","createdAt":"2026-12-08T11:00:00.000Z"},{"id":"run_mxend6o07fr4ktmk","kind":"selection","createdAt":"2026-12-08T12:00:00.000Z"},{"id":"run_mxfwdk00c5lbdxsh","kind":"digest","createdAt":"2026-12-09T09:00:00.000Z"},{"id":"run_mxfyips0kl4p0cvi","kind":"digest","createdAt":"2026-12-09T10:00:00.000Z"},{"id":"run_mxg0nvk0fu8vbur7","kind":"digest","createdAt":"2026-12-09T11:00:00.000Z"}]
+      },
+      "token": "27ddd7aa516bf29dfa268d16d26398943a1bb712b6ea2f8d516ca427a3ac1ad0",
+      "inUse": null
+    }
+  },
+  "GET /api/projects/prj_mx5u5fk011fm9ynu/walk-topic-cost": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "cost": null
+    }
+  }
+}

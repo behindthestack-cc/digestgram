@@ -1,0 +1,68 @@
+{
+  "GET /api/collections/col_mxd1huo05peypcoa": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "collection": {
+        "id": "col_mxd1huo05peypcoa",
+        "name": null,
+        "status": "finished",
+        "createdAt": "2026-12-07T09:00:00.000Z",
+        "runId": "run_mxd1huo0g8z6ym4v",
+        "posts": 37,
+        "channelCount": 4,
+        "window": {"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1796029200}},
+        "selections": [{"id":"sel_mxd1huo0xvndmo41","name":"Walk topic","status":"finished","brokeOff":false,"ofWalkTopic":true,"createdAt":"2026-12-07T09:00:00.000Z","runId":"run_mxd1huo0g8z6ym4v","stages":{"read":37,"droppedByPrefilter":11,"withoutAnswer":2,"droppedByJev":9,"kept":15},"costUsd":0.0008,"digests":[]},{"id":"sel_mxd1i68o8gfkho0d","name":null,"status":"finished","brokeOff":false,"createdAt":"2026-12-07T09:00:15.000Z","runId":"run_mxd1huo0g8z6ym4v","stages":{"read":37,"droppedByPrefilter":11,"withoutAnswer":2,"droppedByJev":9,"kept":15},"costUsd":0.0008000000000000003,"digests":[{"id":"dig_mxd1ih1kgq4burkp","title":"Low tide, full pools","createdAt":"2026-12-07T09:00:29.000Z","posts":12,"costUsd":0.0006000000000000001,"runCostUsd":0.0022000000000000006}]}],
+        "projectId": "prj_mx5walc09lmzpitg",
+        "projectName": "Night trains",
+        "snapshot": {"version":2,"walkTopic":{"topicStatement":{"origin":"recorded","recorded":"The sea shore"},"coverage":{"origin":"recorded","recorded":["Tides"]},"filterRules":{"origin":"recorded","recorded":[]}},"seeds":{"origin":"recorded","recorded":[{"tgId":"-1008000001","username":"pool_watch","title":"pool watch","participants":411}]},"window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1796029200}},"walk":{"depth":{"origin":"recorded","recorded":2},"postsPerChannel":{"origin":"recorded","recorded":100},"maxSimilarPerChannel":{"origin":"recorded","recorded":10},"maxChannelsTotal":{"origin":"recorded","recorded":40}},"joinCap":{"origin":"recorded","recorded":40},"gate":{"expandMinKeptPosts":{"origin":"recorded","recorded":2},"expandMinChannelScore":{"origin":"recorded","recorded":0.35},"gateSamplePosts":{"origin":"recorded","recorded":30}},"walkThresholds":{"relevanceThreshold":{"origin":"recorded","recorded":0.55},"minSignal":{"origin":"recorded","recorded":0.35}}},
+        "counts": {"read":37,"withoutText":1,"selectionId":"sel_mxd1huo0xvndmo41","droppedByPrefilter":11,"judged":24},
+        "channels": [{"tgId":"-1008000001","username":"pool_watch","title":"pool watch","about":"Invented notes of pool watch.","participants":411,"depth":0,"discoveredVia":null,"status":"expanded","score":0.728,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"meanRelevance":0.6625,"meanSignal":0.6541666666666667,"keptRatio":0.38461538461538464}},{"tgId":"-1008000002","username":"tide_notes","title":"tide notes","about":"Invented notes of tide notes.","participants":522,"depth":1,"discoveredVia":"-1008000001","status":"expanded","score":0.705,"reason":null,"stats":{"postsFetched":13,"postsAfterPrefilter":11,"postsAfterJev":8,"meanRelevance":0.6727272727272727,"meanSignal":0.5636363636363637,"keptRatio":0.6153846153846154}},{"tgId":"-1008000004","username":"quiet_cove","title":"quiet cove","about":"Invented notes of quiet cove.","participants":744,"depth":1,"discoveredVia":"-1008000001","status":"gated_out","score":0.19,"reason":"only 0 surviving post(s), needs 2","stats":{"postsFetched":3,"postsAfterPrefilter":1,"postsAfterJev":0,"meanRelevance":0.22,"meanSignal":0.26666666666666666,"keptRatio":0}},{"tgId":"7301","username":"shore_diary","title":"shore diary","about":"Invented notes of shore diary.","participants":411,"depth":2,"discoveredVia":"-1008000002","status":"fetched","score":0.481,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":6,"postsAfterJev":2,"meanRelevance":0.56,"meanSignal":0.3361111111111111,"keptRatio":0.25}}]
+      }
+    }
+  },
+  "GET /api/collections/col_mxd1huo05peypcoa/posts?limit=1000000": {
+    "status": 400,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "\"limit\" must be a number from 1 to 200."
+    }
+  },
+  "GET /api/collections/col_mxd1huo05peypcoa/posts?q=tide&limit=3": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [
+        {"channelTgId":"-1008000001","channelTitle":"pool watch","msgId":500,"date":1796389200,"text":"The lowest spring tide of the year uncovered a ledge of anemones below the harbour wall","views":400,"forwards":0,"isForward":false,"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/pool_watch/500","verdict":null},
+        {"channelTgId":"-1008000002","channelTitle":"tide notes","msgId":493,"date":1796364000,"text":"The lowest spring tide of the year uncovered a ledge of anemones below the old harbour wall","views":351,"forwards":1,"isForward":false,"comments":"unknown","reactions":"unknown","url":"https://t.me/tide_notes/493","verdict":null},
+        {"channelTgId":"-1008000001","channelTitle":"pool watch","msgId":492,"date":1796360400,"text":"https://example.org/tides/monday","views":344,"forwards":2,"isForward":false,"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/pool_watch/492","verdict":null}
+      ],
+      "next": "1796360400_88",
+      "total": 4,
+      "counts": {
+        "stages": null,
+        "reasons": [],
+        "channels": [{"tgId":"-1008000001","title":"pool watch","count":2},{"tgId":"-1008000002","title":"tide notes","count":2}],
+        "matching": null
+      }
+    }
+  },
+  "GET /api/collections/col_mxd1huo05peypcoa/deletion": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "list": {
+        "kind": "collection",
+        "id": "col_mxd1huo05peypcoa",
+        "name": null,
+        "selections": [{"id":"sel_mxd1huo0xvndmo41","name":"Walk topic","runId":"run_mxd1huo0g8z6ym4v","createdAt":"2026-12-07T09:00:00.000Z"},{"id":"sel_mxd1i68o8gfkho0d","name":null,"runId":"run_mxd1huo0g8z6ym4v","createdAt":"2026-12-07T09:00:15.000Z"}],
+        "digests": [{"id":"dig_mxd1ih1kgq4burkp","title":"Low tide, full pools"}],
+        "otherSelections": 0,
+        "posts": 37,
+        "runs": [{"id":"run_mxd1huo0g8z6ym4v","kind":"walk","createdAt":"2026-12-07T09:00:00.000Z"}]
+      },
+      "token": "b89ca1b16b96833f03fa3d79f3577178cb7ecd77464320dd0ba29dd7ee4ee648",
+      "inUse": null
+    }
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "GET /api/selections/sel_mxd1huo0xvndmo41": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "selection": {
+        "id": "sel_mxd1huo0xvndmo41",
+        "name": "Walk topic",
+        "status": "finished",
+        "brokeOff": false,
+        "ofWalkTopic": true,
+        "createdAt": "2026-12-07T09:00:00.000Z",
+        "runId": "run_mxd1huo0g8z6ym4v",
+        "stages": {"read":37,"droppedByPrefilter":11,"withoutAnswer":2,"droppedByJev":9,"kept":15},
+        "costUsd": 0.0008,
+        "digests": [],
+        "projectId": "prj_mx5walc09lmzpitg",
+        "projectName": "Night trains",
+        "collection": {"id":"col_mxd1huo05peypcoa","name":null,"status":"finished","createdAt":"2026-12-07T09:00:00.000Z","window":{"hours":{"origin":"recorded","recorded":168},"sinceUnix":{"origin":"recorded","recorded":1796029200}}},
+        "snapshot": {"version":2,"criteria":{"topicStatement":{"origin":"recorded","recorded":"The sea shore"},"coverage":{"origin":"recorded","recorded":["Tides"]},"filterRules":{"origin":"recorded","recorded":[]}},"thresholds":{"relevanceThreshold":{"origin":"recorded","recorded":0.55},"minSignal":{"origin":"recorded","recorded":0.35}},"prefilter":{"minTextLength":{"origin":"recorded","recorded":40},"minViews":{"origin":"recorded","recorded":0},"dropForwards":{"origin":"recorded","recorded":false},"dropLinkOnly":{"origin":"recorded","recorded":true},"dropAdPatterns":{"origin":"recorded","recorded":true},"adPatterns":{"origin":"recorded","recorded":["(?i)\\b(розыгрыш|giveaway|конкурс|разыгрываем)\\b","(?i)\\b(скидка|промокод|promo ?code)\\b","(?i)\\b(подпишись|подпишитесь|subscribe)\\b.{0,40}\\b(канал|channel)\\b","(?i)\\b(реклама|advert|спонсор|sponsored)\\b","(?i)\\b(заработок|инвестиц|крипт|airdrop)\\b.{0,30}\\b(доход|прибыль|profit)\\b"]},"nearDuplicateThreshold":{"origin":"recorded","recorded":0.78},"languages":{"origin":"recorded","recorded":[]},"linkOnlyMinLetters":{"origin":"recorded","recorded":12},"scriptMinLetters":{"origin":"recorded","recorded":8},"scriptMinShare":{"origin":"recorded","recorded":0.6},"simhashBits":{"origin":"recorded","recorded":64},"shingles":{"origin":"recorded","recorded":[{"minWords":6,"size":3},{"minWords":3,"size":2}]},"languageScripts":{"origin":"recorded","recorded":{"ru":"cyrillic","uk":"cyrillic","be":"cyrillic","bg":"cyrillic","sr":"cyrillic","en":"latin","de":"latin","fr":"latin","es":"latin","it":"latin","pt":"latin","pl":"latin","nl":"latin","tr":"latin"}}},"jev":{"enabled":{"origin":"recorded","recorded":true},"model":{"origin":"recorded","recorded":"invented/jev"},"maxCharsPerPost":{"origin":"recorded","recorded":900},"maxPostsPerRequest":{"origin":"recorded","recorded":8},"maxCharsPerRequest":{"origin":"recorded","recorded":18000},"askKind":{"origin":"recorded","recorded":true}},"wording":{"origin":"recorded","recorded":1},"dropKinds":{"origin":"recorded","recorded":["promotion","off_topic"]},"startedFrom":{"origin":"recorded","recorded":null}},
+        "madeFromDeleted": false,
+        "changed": []
+      }
+    }
+  },
+  "GET /api/selections/sel_mxd1huo0xvndmo41/posts?stage=all&limit=1000000": {
+    "status": 400,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "Unknown stage. Use one of: dropped_prefilter, no_answer, dropped_jev, kept."
+    }
+  },
+  "GET /api/selections/sel_mxd1huo0xvndmo41/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/selections/sel_mxd1huo0xvndmo41/posts?stage=all&limit=1000000"
+  },
+  "GET /api/selections/sel_mxd1huo0xvndmo41/posts?stage=jev&limit=1000000": {
+    "sameAs": "GET /api/selections/sel_mxd1huo0xvndmo41/posts?stage=all&limit=1000000"
+  },
+  "GET /api/selections/sel_mxd1huo0xvndmo41/posts?stage=llm&limit=1000000": {
+    "sameAs": "GET /api/selections/sel_mxd1huo0xvndmo41/posts?stage=all&limit=1000000"
+  },
+  "GET /api/selections/sel_mxd1huo0xvndmo41/posts?limit=3": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [
+        {"channelTgId":"7301","channelTitle":"shore diary","msgId":500,"date":1796389200,"text":"Волонтери рахують молюсків на камінні: цього місяця їх помітно побільшало 🐚","views":400,"forwards":0,"isForward":false,"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/shore_diary/500","verdict":{"stage":"kept","reason":null,"jev":{"relevance":0.67,"signal":0.5666666666666667,"kind":"analysis","keep":true,"reason":null}}},
+        {"channelTgId":"-1008000004","channelTitle":"quiet cove","msgId":500,"date":1796389200,"text":"Completely unrelated: the football results of the village league from last Saturday","views":400,"forwards":0,"isForward":false,"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/quiet_cove/500","verdict":{"stage":"dropped_prefilter","reason":"duplicate","jev":null}},
+        {"channelTgId":"-1008000002","channelTitle":"tide notes","msgId":500,"date":1796389200,"text":"Our count of limpets on the north ledge is up by a third since the spring survey 📈","views":400,"forwards":0,"isForward":false,"comments":4,"reactions":[{"kind":"emoji","emoji":"🔥","count":12},{"kind":"paid","count":2}],"url":"https://t.me/tide_notes/500","verdict":{"stage":"kept","reason":null,"jev":{"relevance":0.81,"signal":0.7333333333333334,"kind":"analysis","keep":true,"reason":null}}}
+      ],
+      "next": "1796389200_93",
+      "total": 37,
+      "counts": {
+        "stages": {"read":37,"droppedByPrefilter":11,"withoutAnswer":2,"droppedByJev":9,"kept":15},
+        "reasons": [{"reason":"jev_off_topic","count":5},{"reason":"duplicate","count":4},{"reason":"jev_low_signal","count":3},{"reason":"ad_pattern","count":2},{"reason":"jev_refusal","count":2},{"reason":"emoji_or_punctuation_only","count":1},{"reason":"jev_promotion","count":1},{"reason":"link_only","count":1},{"reason":"near_duplicate","count":1},{"reason":"no_text","count":1},{"reason":"too_short","count":1}],
+        "channels": [{"tgId":"-1008000001","title":"pool watch","count":13},{"tgId":"-1008000002","title":"tide notes","count":13},{"tgId":"7301","title":"shore diary","count":8},{"tgId":"-1008000004","title":"quiet cove","count":3}],
+        "matching": null
+      }
+    }
+  },
+  "GET /api/selections/sel_mxd1huo0xvndmo41/deletion": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "list": {
+        "kind": "selection",
+        "id": "sel_mxd1huo0xvndmo41",
+        "name": "Walk topic",
+        "selections": [{"id":"sel_mxd1huo0xvndmo41","name":"Walk topic","runId":"run_mxd1huo0g8z6ym4v","createdAt":"2026-12-07T09:00:00.000Z"}],
+        "digests": [],
+        "otherSelections": 1,
+        "posts": 0,
+        "runs": [{"id":"run_mxd1huo0g8z6ym4v","kind":"walk","createdAt":"2026-12-07T09:00:00.000Z"}]
+      },
+      "token": "4d32ab28c4cc7960ad684b4b22f44a484283cbe7f877c43e3ff5b8073d4ac48a",
+      "inUse": null
+    }
+  }
+}

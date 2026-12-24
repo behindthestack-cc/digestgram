@@ -2,11 +2,15 @@
  * Writes down what the app answers on a database: every route that reads stored data, the
  * replay of every run, and what is answered once digests and then projects were deleted.
  *
- *   npx tsx scripts/record-answers.ts <database file> <output folder> [--without-added-fields]
+ *   npx tsx scripts/record-answers.ts <database file> <output folder> [--without-added-fields] [--parts]
  *
  * The given file is never opened. It is copied, with its -wal file, to a throwaway folder, and
  * the app works on the copy. Recording one database before and after a change and comparing
  * the two folders shows whether users see the same.
+ *
+ * With --parts, the routes of collections, selections, comparisons, deletion lists and what a
+ * digest was made from are recorded too (tests/recorded/api-0.5.0/; a database from before them has
+ * no such answers to compare).
  *
  * With --without-added-fields, the fields listed in tests/helpers/addedFields.ts are left out, as
  * the tests need it to compare with tests/recorded/, which was made before they were added.
@@ -185,7 +189,51 @@ async function recordRun(book: Book, runId: string, replay: Replay): Promise<voi
 
 const fileName = (id: string) => `${id.replace(/[^\w-]/g, '_')}.json`;
 
-async function recordAll(app: FastifyInstance, replay: Replay, out: string, added?: TakingOut): Promise<void> {
+/** The routes of the collections and selections, and what goes with them. Nothing here changes anything. */
+async function recordParts(
+  newBook: (file: string) => Book,
+  out: string,
+  projectIds: string[],
+  digestIds: string[],
+): Promise<void> {
+  const made = newBook('parts/made-from.json');
+  for (const id of [...digestIds, 'unknown']) await made.get(`/api/digests/${id}/made-from`);
+  made.write(out);
+  for (const projectId of projectIds) {
+    const project = newBook(`parts/${fileName(projectId)}`);
+    const { collections } = await project.get(`/api/projects/${projectId}/collections`);
+    await project.get(`/api/projects/${projectId}/deletion`);
+    await project.get(`/api/projects/${projectId}/walk-topic-cost`);
+    project.write(out);
+    for (const { id, selections } of collections as { id: string; selections: { id: string }[] }[]) {
+      const book = newBook(`parts/collections/${fileName(id)}`);
+      await book.get(`/api/collections/${id}`);
+      await book.get(`/api/collections/${id}/posts?limit=${EVERYTHING}`);
+      await book.get(`/api/collections/${id}/posts?q=tide&limit=3`);
+      await book.get(`/api/collections/${id}/deletion`);
+      book.write(out);
+      for (const selection of selections) {
+        const one = newBook(`parts/selections/${fileName(selection.id)}`);
+        await one.get(`/api/selections/${selection.id}`);
+        for (const stage of STAGES) await one.get(`/api/selections/${selection.id}/posts?stage=${stage}&limit=${EVERYTHING}`);
+        await one.get(`/api/selections/${selection.id}/posts?limit=3`);
+        await one.get(`/api/selections/${selection.id}/deletion`);
+        one.write(out);
+      }
+      const compare = newBook(`parts/compare/${fileName(id)}`);
+      for (const a of selections) {
+        for (const b of selections) {
+          if (a.id === b.id) continue;
+          await compare.get(`/api/compare/${a.id}/${b.id}`);
+          await compare.get(`/api/compare/${a.id}/${b.id}/posts?limit=${EVERYTHING}`);
+        }
+      }
+      compare.write(out);
+    }
+  }
+}
+
+async function recordAll(app: FastifyInstance, replay: Replay, out: string, added?: TakingOut, parts = false): Promise<void> {
   const newBook = (file: string, before?: Book) => new Book(app, file, before, added);
   const projects = newBook('projects.json');
   const { projects: listed } = await projects.get('/api/projects');
@@ -223,6 +271,8 @@ async function recordAll(app: FastifyInstance, replay: Replay, out: string, adde
     runs.set(id, book);
   }
 
+  if (parts) await recordParts(newBook, out, listed.map((p: { id: string }) => p.id), [...digests.keys()]);
+
   // From here on the (copied) database changes. First: what a run answers once its digest is gone.
   const deleted = [...digests.values()].filter((d) => runIds.has(d.runId));
   for (const { id } of deleted) await app.inject({ method: 'DELETE', url: `/api/digests/${id}` });
@@ -258,7 +308,7 @@ let used = false;
  * Records `databaseFile` into the folder `out`, which must be new or empty. Once per process:
  * the app opens one database and keeps it.
  */
-export async function record(databaseFile: string, out: string, added?: TakingOut): Promise<void> {
+export async function record(databaseFile: string, out: string, added?: TakingOut, parts = false): Promise<void> {
   if (used) throw new Error('record() works once per process: the app keeps the first database it opened.');
   used = true;
   if (!fs.statSync(databaseFile, { throwIfNoEntry: false })?.isFile()) throw new Error(`No database file at ${databaseFile}.`);
@@ -287,7 +337,7 @@ export async function record(databaseFile: string, out: string, added?: TakingOu
     const logError = console.error;
     console.error = (...args: unknown[]) => void (args[0] === '[api]' || logError(...args));
     try {
-      await recordAll(app, replayWriterInput, out, added);
+      await recordAll(app, replayWriterInput, out, added, parts);
     } finally {
       console.error = logError;
       await app.close();
@@ -303,15 +353,15 @@ export async function record(databaseFile: string, out: string, added?: TakingOu
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [databaseFile, out, flag] = process.argv.slice(2);
-  if (!databaseFile || !out || (flag !== undefined && flag !== '--without-added-fields')) {
-    console.error('Usage: npx tsx scripts/record-answers.ts <database file> <output folder> [--without-added-fields]');
+  const [databaseFile, out, ...flags] = process.argv.slice(2);
+  if (!databaseFile || !out || flags.some((f) => f !== '--without-added-fields' && f !== '--parts')) {
+    console.error('Usage: npx tsx scripts/record-answers.ts <database file> <output folder> [--without-added-fields] [--parts]');
     process.exit(1);
   }
-  const added = flag
-    ? import('../tests/helpers/addedFields.js').then((list) => list.takingOut(list.ADDED_FIELDS))
+  const added = flags.includes('--without-added-fields')
+    ? import('../tests/helpers/addedFields.js').then((list) => list.takingOut(flags.includes('--parts') ? list.ADDED_FIELDS_050 : list.ADDED_FIELDS))
     : Promise.resolve(undefined);
-  added.then((takeOut) => record(databaseFile, out, takeOut)).then(
+  added.then((takeOut) => record(databaseFile, out, takeOut, flags.includes('--parts'))).then(
     () => process.exit(0),
     (err) => {
       console.error(err);

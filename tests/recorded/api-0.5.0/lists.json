@@ -1,0 +1,113 @@
+{
+  "GET /api/runs": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "runs": [
+        {"id":"run_mxg0nvk0fu8vbur7","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"failed","phase":"failed","stats":{"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":22,"postsAfterJev":13,"postsAfterLlm":10,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":1,"chatInputTokens":700,"chatOutputTokens":90,"chatCostUsd":0.0002,"totalUsd":0.0002},"depthReached":2,"startedAt":"2026-12-09T11:00:00.000Z","finishedAt":"2026-12-09T11:00:04.000Z","durationMs":4000,"llmFilterUsed":true,"models":{"planner":"","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"appVersion":"0.5.0"},"error":"The writer model is down.","digestId":null,"createdAt":"2026-12-09T11:00:00.000Z","kind":"digest","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mxel80w055xidg0t","analysisId":"ana_mxg0nx3kh7rre475","deleted":[]},
+        {"id":"run_mxfyips0kl4p0cvi","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":20,"postsAfterLlm":15,"postsInDigest":15},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.0006000000000000001},"depthReached":2,"startedAt":"2026-12-09T10:00:00.000Z","finishedAt":"2026-12-09T10:00:06.000Z","durationMs":6000,"llmFilterUsed":true,"models":{"planner":"","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"appVersion":"0.5.0"},"error":null,"digestId":"dig_mxfyiueog2nd08u6","createdAt":"2026-12-09T10:00:00.000Z","kind":"digest","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mxej2v408k7arim9","analysisId":"ana_mxfyirbk8xy8z6vo","deleted":["digest"]},
+        {"id":"run_mxfwdk00c5lbdxsh","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":20,"postsAfterLlm":15,"postsInDigest":15},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.0006000000000000001},"depthReached":2,"startedAt":"2026-12-09T09:00:00.000Z","finishedAt":"2026-12-09T09:00:06.000Z","durationMs":6000,"llmFilterUsed":true,"models":{"planner":"","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"appVersion":"0.5.0"},"error":null,"digestId":"dig_mxfwdomoounp7x0w","createdAt":"2026-12-09T09:00:00.000Z","kind":"digest","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mxegxpc0bseh3rjm","analysisId":"ana_mxfwdljkm97a15b2","deleted":[]},
+        {"id":"run_mxend6o07fr4ktmk","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"cancelled","phase":"cancelled","stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":4,"jevInputTokens":2800,"jevCostUsd":0.0008,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0.0008},"depthReached":0,"startedAt":"2026-12-08T12:00:00.000Z","finishedAt":"2026-12-08T12:00:08.000Z","durationMs":8000,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0","estimate":{"posts":26,"requests":4,"reused":0,"costUsd":0.0003430333333333333}},"error":null,"digestId":null,"createdAt":"2026-12-08T12:00:00.000Z","kind":"selection","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mxend6o0sarswcpo","analysisId":null,"deleted":[]},
+        {"id":"run_mxel80w0d2y9qj2x","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":37,"postsAfterPrefilter":22,"postsAfterJev":13,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"2026-12-08T11:00:00.000Z","finishedAt":"2026-12-08T11:00:00.000Z","durationMs":0,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0"},"error":null,"digestId":null,"createdAt":"2026-12-08T11:00:00.000Z","kind":"selection","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mxel80w055xidg0t","analysisId":null,"deleted":[]},
+        {"id":"run_mxej2v40c94j5vyh","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":20,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":4,"jevInputTokens":2800,"jevCostUsd":0.0008,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0.0008},"depthReached":0,"startedAt":"2026-12-08T10:00:00.000Z","finishedAt":"2026-12-08T10:00:08.000Z","durationMs":8000,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0","estimate":{"posts":26,"requests":4,"reused":0,"costUsd":0.00034358333333333333}},"error":null,"digestId":null,"createdAt":"2026-12-08T10:00:00.000Z","kind":"selection","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mxej2v408k7arim9","analysisId":null,"deleted":[]},
+        {"id":"run_mxegxpc0nmywctmm","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":20,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"2026-12-08T09:00:00.000Z","finishedAt":"2026-12-08T09:00:00.000Z","durationMs":0,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"invented/jev"},"appVersion":"0.5.0"},"error":null,"digestId":null,"createdAt":"2026-12-08T09:00:00.000Z","kind":"selection","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mxegxpc0bseh3rjm","analysisId":null,"deleted":[]},
+        {"id":"run_mxd1huo0g8z6ym4v","projectId":"prj_mx5walc09lmzpitg","projectName":"Night trains","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":15,"postsAfterLlm":12,"postsInDigest":12},"cost":{"jevCalls":8,"jevInputTokens":5600,"jevCostUsd":0.0016000000000000003,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.0022000000000000006},"depthReached":2,"startedAt":"2026-12-07T09:00:00.000Z","finishedAt":"2026-12-07T09:00:29.000Z","durationMs":29000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0","walkTopic":{"selectionId":"sel_mxd1huo0xvndmo41","asked":{"kept":15,"jevCalls":4,"jevInputTokens":2800,"jevCostUsd":0.0008}},"estimate":{"posts":26,"requests":4,"reused":0,"costUsd":0.00034318}},"error":null,"digestId":"dig_mxd1ih1kgq4burkp","createdAt":"2026-12-07T09:00:00.000Z","kind":"walk","collectionId":"col_mxd1huo05peypcoa","selectionId":"sel_mxd1i68o8gfkho0d","analysisId":"ana_mxd1idygxo402m1y","deleted":[]},
+        {"id":"run_mxbm20002ljlvncn","projectId":"prj_mxbjwu80kr24ozmk","projectName":"No such seeds","status":"failed","phase":"failed","stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"2026-12-06T09:00:00.000Z","finishedAt":"2026-12-06T09:00:01.000Z","durationMs":1000,"llmFilterUsed":false,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"},"error":"None of the seed channels could be resolved.","digestId":null,"createdAt":"2026-12-06T09:00:00.000Z","kind":"walk","collectionId":"col_mxbm20006e9sq7wb","selectionId":"sel_mxbm2000qzrhuibl","analysisId":null,"deleted":[]},
+        {"id":"run_mxa6m5c0ouma4svy","projectId":"prj_mx5walc09lmzpitg","projectName":"Night trains","status":"cancelled","phase":"cancelled","stats":{"funnel":{"channelsDiscovered":1,"channelsFetched":1,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":13,"postsAfterPrefilter":8,"postsAfterJev":5,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":1,"jevInputTokens":700,"jevCostUsd":0.0002,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0.0002},"depthReached":0,"startedAt":"2026-12-05T09:00:00.000Z","finishedAt":"2026-12-05T09:00:04.000Z","durationMs":4000,"llmFilterUsed":false,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0","walkTopic":{"selectionId":"sel_mxa6m5c06mgfc68j"}},"error":null,"digestId":null,"createdAt":"2026-12-05T09:00:00.000Z","kind":"walk","collectionId":"col_mxa6m5c03qcrc293","selectionId":"sel_mxa6m5c06mgfc68j","analysisId":null,"deleted":[]},
+        {"id":"run_mx8r6ao0horunsfu","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":3,"channelsFetched":3,"channelsExpanded":1,"channelsGatedOut":2,"postsFetched":29,"postsAfterPrefilter":20,"postsAfterJev":6,"postsAfterLlm":5,"postsInDigest":5},"cost":{"jevCalls":2,"jevInputTokens":1400,"jevCostUsd":0.0004,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.001},"depthReached":1,"startedAt":"2026-12-04T09:00:00.000Z","finishedAt":"2026-12-04T09:00:17.000Z","durationMs":17000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"},"error":null,"digestId":"dig_mx8r6ns8dihglbc3","createdAt":"2026-12-04T09:00:00.000Z","kind":"walk","collectionId":"col_mx8r6ao0d18ejpp2","selectionId":"sel_mx8r6ao04vpxse09","analysisId":"ana_mx8r6kp4wt0npy9r","deleted":[]},
+        {"id":"run_mx7bqg00431bhe7k","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","status":"done","phase":"done","stats":{"funnel":{"channelsDiscovered":4,"channelsFetched":4,"channelsExpanded":2,"channelsGatedOut":1,"postsFetched":37,"postsAfterPrefilter":26,"postsAfterJev":15,"postsAfterLlm":12,"postsInDigest":12},"cost":{"jevCalls":4,"jevInputTokens":2800,"jevCostUsd":0.0008,"chatCalls":3,"chatInputTokens":2100,"chatOutputTokens":270,"chatCostUsd":0.0006000000000000001,"totalUsd":0.0014000000000000002},"depthReached":2,"startedAt":"2026-12-03T09:00:00.000Z","finishedAt":"2026-12-03T09:00:21.000Z","durationMs":21000,"llmFilterUsed":true,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"lookbackHours":168,"appVersion":"0.5.0"},"error":null,"digestId":"dig_mx7bqw7c25wezjke","createdAt":"2026-12-03T09:00:00.000Z","kind":"walk","collectionId":"col_mx7bqg00jpk8mb3z","selectionId":"sel_mx7bqg00gd984309","analysisId":"ana_mx7bqt48isxiap4r","deleted":[]}
+      ]
+    }
+  },
+  "GET /api/digests": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "digests": [
+        {"id":"dig_mxfwdomoounp7x0w","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","runId":"run_mxfwdk00c5lbdxsh","title":"Low tide, full pools","subtitle":"What the invented channels saw","summary":"Anemones, limpets and a mussel colony showed up as the water drew back.","meta":{"projectName":"Rock pools","topicStatement":"Life in rock pools at low tide","windowFrom":"2026-11-26 09:00 UTC","windowTo":"2026-12-03 09:00 UTC","channelsCount":4,"postsConsidered":37,"postsInDigest":15,"models":{"writer":"invented/writer","filter":"invented/filter","jev":"invented/jev"},"costUsd":0.0006000000000000001,"generatedAt":"2026-12-09 09:00 UTC","depth":2,"appVersion":"0.5.0"},"createdAt":"2026-12-09T09:00:06.000Z"},
+        {"id":"dig_mxd1ih1kgq4burkp","projectId":"prj_mx5walc09lmzpitg","projectName":"Night trains","runId":"run_mxd1huo0g8z6ym4v","title":"Low tide, full pools","subtitle":"What the invented channels saw","summary":"Anemones, limpets and a mussel colony showed up as the water drew back.","meta":{"projectName":"Night trains","topicStatement":"Life on harbour walls","windowFrom":"2026-11-30 09:00 UTC","windowTo":"2026-12-07 09:00 UTC","channelsCount":4,"postsConsidered":37,"postsInDigest":12,"models":{"writer":"invented/writer","filter":"invented/filter","jev":"invented/jev"},"costUsd":0.0022000000000000006,"generatedAt":"2026-12-07 09:00 UTC","depth":2,"appVersion":"0.5.0"},"createdAt":"2026-12-07T09:00:29.000Z"},
+        {"id":"dig_mx8r6ns8dihglbc3","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","runId":"run_mx8r6ao0horunsfu","title":"Low tide, full pools","subtitle":"What the invented channels saw","summary":"Anemones, limpets and a mussel colony showed up as the water drew back.","meta":{"projectName":"Rock pools","topicStatement":"Life in rock pools at low tide","windowFrom":"2026-11-27 09:00 UTC","windowTo":"2026-12-04 09:00 UTC","channelsCount":3,"postsConsidered":29,"postsInDigest":5,"models":{"writer":"invented/writer","filter":"invented/filter","jev":"invented/jev"},"costUsd":0.001,"generatedAt":"2026-12-04 09:00 UTC","depth":1,"appVersion":"0.5.0"},"createdAt":"2026-12-04T09:00:17.000Z"},
+        {"id":"dig_mx7bqw7c25wezjke","projectId":"prj_mx5u5fk011fm9ynu","projectName":"Rock pools","runId":"run_mx7bqg00431bhe7k","title":"Low tide, full pools","subtitle":"What the invented channels saw","summary":"Anemones, limpets and a mussel colony showed up as the water drew back.","meta":{"projectName":"Rock pools","topicStatement":"Life in rock pools at low tide","windowFrom":"2026-11-26 09:00 UTC","windowTo":"2026-12-03 09:00 UTC","channelsCount":4,"postsConsidered":37,"postsInDigest":12,"models":{"writer":"invented/writer","filter":"invented/filter","jev":"invented/jev"},"costUsd":0.0014000000000000002,"generatedAt":"2026-12-03 09:00 UTC","depth":2,"appVersion":"0.5.0"},"createdAt":"2026-12-03T09:00:21.000Z"}
+      ]
+    }
+  },
+  "GET /api/runs?projectId=prj_mxbjwu80kr24ozmk": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "runs": [
+        "run_mxbm20002ljlvncn"
+      ]
+    }
+  },
+  "GET /api/digests?projectId=prj_mxbjwu80kr24ozmk": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "digests": []
+    }
+  },
+  "GET /api/runs?projectId=prj_mx5walc09lmzpitg": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "runs": [
+        "run_mxd1huo0g8z6ym4v",
+        "run_mxa6m5c0ouma4svy"
+      ]
+    }
+  },
+  "GET /api/digests?projectId=prj_mx5walc09lmzpitg": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "digests": [
+        "dig_mxd1ih1kgq4burkp"
+      ]
+    }
+  },
+  "GET /api/runs?projectId=prj_mx5u5fk011fm9ynu": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "runs": [
+        "run_mxg0nvk0fu8vbur7",
+        "run_mxfyips0kl4p0cvi",
+        "run_mxfwdk00c5lbdxsh",
+        "run_mxend6o07fr4ktmk",
+        "run_mxel80w0d2y9qj2x",
+        "run_mxej2v40c94j5vyh",
+        "run_mxegxpc0nmywctmm",
+        "run_mx8r6ao0horunsfu",
+        "run_mx7bqg00431bhe7k"
+      ]
+    }
+  },
+  "GET /api/digests?projectId=prj_mx5u5fk011fm9ynu": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "digests": [
+        "dig_mxfwdomoounp7x0w",
+        "dig_mx8r6ns8dihglbc3",
+        "dig_mx7bqw7c25wezjke"
+      ]
+    }
+  },
+  "GET /api/runs?projectId=": {
+    "sameAs": "GET /api/runs"
+  },
+  "GET /api/digests?projectId=": {
+    "sameAs": "GET /api/digests"
+  },
+  "GET /api/runs?projectId=unknown": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "runs": []
+    }
+  },
+  "GET /api/digests?projectId=unknown": {
+    "sameAs": "GET /api/digests?projectId=prj_mxbjwu80kr24ozmk"
+  }
+}
