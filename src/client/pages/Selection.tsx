@@ -8,6 +8,7 @@ import { StageCountsCard } from '../collections/StageCountsCard';
 import { SelectionFacts } from '../collections/SelectionFacts';
 import { DigestRow } from '../collections/SelectionRow';
 import { PostList } from '../posts/PostList';
+import { WriteDigest } from '../digests/WriteDigest';
 import type { SelectionDetail } from '../../shared/collections';
 import { valueOf } from '../../shared/snapshotValue';
 import { jevWasOff } from '../../shared/verdicts';
@@ -85,6 +86,11 @@ export function SelectionView({ selection: s }: { selection: SelectionDetail }) 
               New selection
             </a>
             <p className="mt-1 text-[12.5px] text-muted">Change the thresholds and see at once what would be kept, for free. Change the criteria or the model and see the cost before it starts.</p>
+          </div>
+        )}
+        {s.status === 'being_made' ? null : (
+          <div className="mt-4">
+            <WriteDigest selection={s} />
           </div>
         )}
       </header>

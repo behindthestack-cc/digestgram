@@ -8,6 +8,10 @@ manual steps.
 
 ## [Unreleased]
 
+### Changed
+
+- The window of a digest now ends when the walk finished reading, also for "Run now".
+
 ## [0.4.0] - 2026-12-24
 
 Spec: [#65](https://github.com/behindthestack-cc/digestgram/issues/65), collections, selections and analyses.

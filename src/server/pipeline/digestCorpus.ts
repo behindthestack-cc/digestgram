@@ -29,7 +29,7 @@ export const FILTER_INPUT_CAP = 400;
 export const POST_OVERHEAD_CHARS = 160;
 
 /** Length of the mechanical gist of a post the filter model gave no verdict. */
-const MECHANICAL_GIST_CHARS = 160;
+export const MECHANICAL_GIST_CHARS = 160;
 
 /** The five knobs the selection reads, narrowed from the config. */
 export type CorpusSettings = Pick<AppConfig['llm'], 'filterStage' | 'autoSkipFilterMaxChars' | 'writerMaxInputChars'> &

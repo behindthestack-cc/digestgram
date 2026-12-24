@@ -10,6 +10,8 @@ A brief used to be a free-text topic statement plus a list of exclusions, and Je
 | Proofreading pass | the digest language's instruction sentence |
 | Seed ranking | topic statement, description, coverage |
 
+A digest written from a selection (the "Write digest" job) takes the topic statement and coverage, and for the filter model the filter rules, from the **selection's criteria**, not from the brief; where a selection doesn't know one of them, the brief's is taken and the digest's snapshot says so. Sections, source note, digest language and model effort come from the project. "Run now" writes from its own walk's selection, whose criteria are a copy of the brief, so for it the table holds as it is.
+
 **The writer never sees the description, the interview answers, the keywords or the filter rules.** Leaving the filter rules out is deliberate. Telling the writer what was dropped only invites it to mention or hedge about it, and the filters have already done the dropping. How the digest speaks about its sources is a fixed writer rule. The source note supplies only facts about the channels. The other option was to keep one shared topic pair for every stage. That is simpler, but it hands every stage prose it can't act on and the writer prose it will copy.
 
 ## Consequences

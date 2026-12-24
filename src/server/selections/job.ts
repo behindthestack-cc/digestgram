@@ -4,9 +4,9 @@
 import { setImmediate } from 'node:timers/promises';
 import * as db from '../db.js';
 import { classifyWithJev, JEV_WORDING, judgeAgain } from '../pipeline/jev.js';
-import { openRunLedger, type RunLedger } from '../pipeline/runLedger.js';
+import { runJob } from '../pipeline/runJob.js';
+import type { RunLedger } from '../pipeline/runLedger.js';
 import { recorded, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
-import { errorMessage } from '../util.js';
 import { appVersion } from '../version.js';
 import type { StartedSelection } from '../../shared/newSelection.js';
 import { sameSetting, type SelectionSettings, type SettingKey } from '../../shared/selectionSettings.js';
@@ -111,43 +111,33 @@ export function startSelectionJob(
     snapshot: plan.asks ? askedSnapshot(source, settings, plan) : copiedSnapshot(source, settings),
     name: options.name?.trim() || nameFor(source, settings, plan.asks),
   });
-  void execute(runId, selectionId, settings, plan).catch((err) => {
-    console.error(`[run ${runId}] crashed:`, errorMessage(err));
-  });
+  runJob(runId, (ledger) => makeSelection(ledger, selectionId, settings, plan));
   return { ok: true, runId, selectionId };
 }
 
-async function execute(runId: Id, selectionId: Id, settings: SelectionSettings, plan: Plan): Promise<void> {
-  const ledger = openRunLedger(runId);
-  try {
-    ledger.phase('select');
-    const { posts } = plan;
-    for (let at = 0; at < posts.length; at += BATCH) {
-      await setImmediate();
-      db.insertSelectionPosts(selectionId, posts.slice(at, at + BATCH));
-    }
+async function makeSelection(ledger: RunLedger, selectionId: Id, settings: SelectionSettings, plan: Plan): Promise<void> {
+  ledger.phase('select');
+  const { posts } = plan;
+  for (let at = 0; at < posts.length; at += BATCH) {
+    db.insertSelectionPosts(selectionId, posts.slice(at, at + BATCH));
     await setImmediate();
-    // Not before every post is written: without the prefilter's verdicts, nobody could ask again from this selection.
-    if (ledger.cancelRequested()) return ledger.cancelled();
-
-    const answered = new Map<number, JevVerdict>();
-    if (plan.toAsk.length > 0) {
-      const failure = await ask(ledger, selectionId, settings, plan, answered);
-      if (ledger.cancelRequested()) return ledger.cancelled();
-      if (failure) return ledger.fail(failure);
-    }
-    ledger.selectionMade({
-      read: posts.length,
-      afterPrefilter: posts.filter((p) => p.prefilter !== 'drop').length,
-      kept: posts.filter((p) => isKept(p, answered)).length,
-    });
-    db.finishSelection(selectionId);
-    ledger.done(null);
-  } catch (err) {
-    ledger.fail(errorMessage(err));
-  } finally {
-    ledger.release();
   }
+  // Not before every post is written: without the prefilter's verdicts, nobody could ask again from this selection.
+  if (ledger.cancelRequested()) return ledger.cancelled();
+
+  const answered = new Map<number, JevVerdict>();
+  if (plan.toAsk.length > 0) {
+    const failure = await ask(ledger, selectionId, settings, plan, answered);
+    if (ledger.cancelRequested()) return ledger.cancelled();
+    if (failure) return ledger.fail(failure);
+  }
+  ledger.selectionMade({
+    read: posts.length,
+    afterPrefilter: posts.filter((p) => p.prefilter !== 'drop').length,
+    kept: posts.filter((p) => isKept(p, answered)).length,
+  });
+  db.finishSelection(selectionId);
+  ledger.done(null);
 }
 
 const isKept = (post: JudgedPost, answered: Map<number, JevVerdict>) =>

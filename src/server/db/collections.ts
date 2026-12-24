@@ -2,8 +2,8 @@
 
 import type { PostCounts } from '../../shared/postCounts.js';
 import type { ChannelRecord, ChannelStats, Id } from '../../shared/types.js';
-import { parseCollectionSnapshot, type CollectionSnapshot } from '../snapshot.js';
-import { getDb, json, type Row } from '../sqlite.js';
+import { parseCollectionSnapshot, recorded, unknown, type CollectionSnapshot, type Value } from '../snapshot.js';
+import { getDb, json, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustBeBeingMade } from './parts.js';
 
 export function emptyChannelStats(): ChannelStats {
@@ -129,4 +129,20 @@ export function insertPosts(collectionId: Id, posts: NewPost[]): void {
 export function collectionSnapshot(collectionId: Id): CollectionSnapshot | null {
   const row = getDb().prepare('SELECT snapshot FROM collections WHERE id = ?').get(collectionId) as Row | undefined;
   return row?.snapshot ? parseCollectionSnapshot(row.snapshot as string) : null;
+}
+
+/**
+ * Note that the reading of a collection ended now. Only the moment of a walk that is still going on
+ * can be noted; a walk that ended otherwise, such as with a stopped server, leaves it unknown.
+ */
+export function noteReadEnded(collectionId: Id): void {
+  getDb()
+    .prepare("UPDATE collections SET read_ended = ? WHERE id = ? AND status = 'being_made'")
+    .run(JSON.stringify(recorded(nowIso())), collectionId);
+}
+
+/** When the reading of a collection ended, as an ISO time with its origin. */
+export function readEndedOf(collectionId: Id): Value<string> {
+  const row = getDb().prepare('SELECT read_ended FROM collections WHERE id = ?').get(collectionId) as Row | undefined;
+  return json<Value<string>>(row?.read_ended, unknown);
 }

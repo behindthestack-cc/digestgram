@@ -16,7 +16,7 @@ export function collectionOfSelection(id: Id): Id | null {
 
 function side(id: Id): ComparedSelection {
   const row = getDb().prepare('SELECT name, status, created_at FROM selections WHERE id = ?').get(id) as Row;
-  const run = getDb().prepare('SELECT id FROM runs WHERE selection_id = ?').get(id) as Row | undefined;
+  const run = getDb().prepare("SELECT id FROM runs WHERE selection_id = ? AND kind != 'digest'").get(id) as Row | undefined;
   return {
     id,
     name: (row.name as string | null) ?? null,

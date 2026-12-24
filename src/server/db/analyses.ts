@@ -1,6 +1,9 @@
 // Analyses of a selection.
 
+import type { MadeFrom } from '../../shared/analyses.js';
+import type { PartState } from '../../shared/collections.js';
 import type { Id } from '../../shared/types.js';
+import { parseAnalysisSnapshot, type AnalysisSnapshot } from '../snapshot.js';
 import { getDb, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
 import { selectionOfRun } from './runs.js';
@@ -14,18 +17,18 @@ export type AnalysisKind = 'digest';
 export type AnalysisStatus = 'unfinished' | 'done' | 'digest_deleted';
 
 /** A new, unfinished analysis of a selection. A selection can have any number of them. */
-export function createAnalysis(selectionId: Id, kind: AnalysisKind = 'digest'): Id {
+export function createAnalysis(selectionId: Id, kind: AnalysisKind = 'digest', snapshot?: AnalysisSnapshot): Id {
   const id = newId('ana');
   getDb()
-    .prepare('INSERT INTO analyses (id, selection_id, kind, status, created_at) VALUES (?, ?, ?, ?, ?)')
-    .run(id, selectionId, kind, 'unfinished' satisfies AnalysisStatus, nowIso());
+    .prepare('INSERT INTO analyses (id, selection_id, kind, status, created_at, snapshot) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(id, selectionId, kind, 'unfinished' satisfies AnalysisStatus, nowIso(), snapshot ? JSON.stringify(snapshot) : null);
   return id;
 }
 
 /** A new analysis of the run's selection. It becomes the run's own when the run has none yet. */
-export function createRunAnalysis(runId: Id): Id {
+export function createRunAnalysis(runId: Id, snapshot?: AnalysisSnapshot): Id {
   return inTransaction(() => {
-    const id = createAnalysis(selectionOfRun(runId));
+    const id = createAnalysis(selectionOfRun(runId), 'digest', snapshot);
     getDb().prepare('UPDATE runs SET analysis_id = ? WHERE id = ? AND analysis_id IS NULL').run(id, runId);
     return id;
   });
@@ -35,4 +38,37 @@ export function createRunAnalysis(runId: Id): Id {
 export function analysisOfRun(runId: Id): Id {
   const row = getDb().prepare('SELECT analysis_id FROM runs WHERE id = ?').get(runId) as Row | undefined;
   return (row?.analysis_id as string | null | undefined) ?? '';
+}
+
+/** What shaped an analysis; null when nothing was kept. */
+export function analysisSnapshot(analysisId: Id): AnalysisSnapshot | null {
+  const row = getDb().prepare('SELECT snapshot FROM analyses WHERE id = ?').get(analysisId) as Row | undefined;
+  return typeof row?.snapshot === 'string' ? parseAnalysisSnapshot(row.snapshot) : null;
+}
+
+/** The selection a digest was made from, with what shaped the digest; null when its analysis says nothing. */
+export function madeFromOfDigest(digestId: Id): MadeFrom | null {
+  const row = getDb()
+    .prepare(
+      `SELECT a.id AS analysis_id, s.id, s.name, s.status, s.created_at, s.collection_id,
+         (SELECT r.id FROM runs r WHERE r.selection_id = s.id AND r.kind != 'digest') AS run_id
+       FROM digests d
+       JOIN analyses a ON a.id = d.analysis_id
+       JOIN selections s ON s.id = a.selection_id
+       JOIN collections c ON c.id = s.collection_id
+       WHERE d.id = ? AND c.project_id = d.project_id`,
+    )
+    .get(digestId) as Row | undefined;
+  if (!row) return null;
+  return {
+    selection: {
+      id: row.id as string,
+      name: (row.name as string | null) ?? null,
+      runId: (row.run_id as string | null) ?? null,
+      status: (row.status as PartState | null) ?? 'incomplete',
+      createdAt: row.created_at as string,
+      collectionId: row.collection_id as string,
+    },
+    snapshot: analysisSnapshot(row.analysis_id as string),
+  };
 }

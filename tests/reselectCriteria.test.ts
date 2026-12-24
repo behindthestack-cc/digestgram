@@ -387,6 +387,20 @@ describe('a job that ends early', () => {
   });
 });
 
+describe('a digest from a selection with other criteria', () => {
+  it('is about those, and names the model that answered', async () => {
+    const { selectionId } = await make({ ...B, relevanceThreshold: 0, minSignal: 0 });
+    vi.mocked(llm.chat).mockClear();
+    const { status, body } = await call<{ runId: string }>('POST', `/api/selections/${selectionId}/digests`);
+    expect(status).toBe(202);
+    const run = await waitForRun(db, body.runId);
+    expect(run).toMatchObject({ kind: 'digest', status: 'done', stats: { models: { jev: 'typesafe/jev-1.14' } } });
+    const writer = vi.mocked(llm.chat).mock.calls.map(([o]) => o).find((o) => o.model === 'test/writer')!;
+    expect(writer.user).toContain('Ferry timetables only');
+    expect(writer.user).not.toContain('Harbour news');
+  });
+});
+
 describe('a walk', () => {
   it('doesn’t repeat what the endpoint says about a failed request either', async () => {
     failWhen = (_, i) => (i === 0 ? failure() : null);
