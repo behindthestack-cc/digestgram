@@ -10,6 +10,7 @@ import type { RunLedger } from '../pipeline/runLedger.js';
 import { status } from '../telegram.js';
 import { appVersion } from '../version.js';
 import { STANCE_SURE_FROM } from '../../shared/commentNumbers.js';
+import { YES_FROM } from '../../shared/commentQuestions.js';
 import { countWords } from '../../shared/words.js';
 import type { CommentChoice, CommentSettings } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
@@ -49,11 +50,12 @@ export async function startCommentFetch(selectionId: Id, choice: CommentChoice):
     total: choice.total,
     hostileFrom: getConfig().comments.hostileFrom,
     sureFrom: STANCE_SURE_FROM,
+    yesFrom: YES_FROM,
   };
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
   stats.comments = { posts: posts.length, done: 0, read: 0, postsWithComments: 0 };
-  const { runId, setId } = sets.createCommentsRun({ selectionId, stats, settings, posts });
+  const { runId, setId } = sets.createCommentsRun({ selectionId, stats, settings, posts, questions: choice.questions });
   runJob(runId, (ledger) => fetchInto(ledger, setId, record.collectionId, kept, settings));
   return { ok: true, runId, commentSetId: setId };
 }

@@ -8,8 +8,9 @@ import type { Conversion } from './conversions.js';
  * **Open until the release that has it is out, frozen afterwards.** Until then a later ticket of the
  * spec changes this file and makes no conversion of its own.
  *
- * It adds the comment sets with their posts and comments, the commenters and the key of a
- * collection, and lets a run be a fetch of comments. No old row changes.
+ * It adds the comment sets with their posts, comments and the user's own questions, the commenters
+ * and the key of a collection, the questions a project remembers, and lets a run be a fetch of
+ * comments. No old row changes.
  */
 
 const NEW_TABLES = `
@@ -86,8 +87,20 @@ const NEW_TABLES = `
   ) WITHOUT ROWID;
   CREATE INDEX comments_commenter_idx ON comments(commenter_id);
 
+  -- The user's own questions of a set, in the order the user gave them. options: the values of a
+  -- choice as a JSON list, without 'none of these'; [] for a yes/no one.
+  CREATE TABLE comment_questions (
+    set_id TEXT NOT NULL REFERENCES comment_sets(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('yesno', 'choice')),
+    words TEXT NOT NULL,
+    options TEXT NOT NULL,
+    PRIMARY KEY (set_id, id)
+  ) WITHOUT ROWID;
+
   -- What Jev said of a comment, one row for each question it was asked. question: 'stance' or
-  -- 'hostile'; a question of the user gets a name of its own. answer: the answer as JSON; NULL: asked
+  -- 'hostile', or the id of a question of the user in comment_questions. answer: the answer as JSON; NULL: asked
   -- and none came. wording: the number of the wording of the request.
   CREATE TABLE comment_answers (
     set_id TEXT NOT NULL,
@@ -131,5 +144,7 @@ export const conversionComments: Conversion = {
     // The set a run of the kind 'comments' made.
     d.exec('ALTER TABLE runs ADD COLUMN comment_set_id TEXT REFERENCES comment_sets(id) ON DELETE SET NULL');
     d.exec('CREATE INDEX runs_comment_set_idx ON runs(comment_set_id)');
+    // The questions of the last fetch or addition as a JSON list, offered in the next form.
+    d.exec('ALTER TABLE projects ADD COLUMN comment_questions TEXT');
   },
 };

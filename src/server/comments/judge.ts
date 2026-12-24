@@ -4,7 +4,9 @@
 import { getConfig } from '../config.js';
 import { commentSetRecord, startRunOfSet } from '../db/comments.js';
 import * as db from '../db.js';
-import { saveAnswers, threadsToJudge } from '../db/commentAnswers.js';
+import { saveAnswers, threadsToJudge, type Asking } from '../db/commentAnswers.js';
+import { insertQuestions, questionsOfSet, rememberQuestions } from '../db/commentQuestions.js';
+import { inTransaction } from '../db/parts.js';
 import { decide } from '../llm.js';
 import { failureWords } from '../pipeline/jev.js';
 import { runJob } from '../pipeline/runJob.js';
@@ -12,6 +14,7 @@ import type { RunLedger } from '../pipeline/runLedger.js';
 import { openRouterKey } from '../secrets.js';
 import { mapPool } from '../util.js';
 import { appVersion } from '../version.js';
+import { MAX_QUESTIONS, questionProblem, sameQuestion, tidied, type QuestionDraft } from '../../shared/commentQuestions.js';
 import type { Id } from '../../shared/types.js';
 import { commentRequests, COMMENTS_WORDING, parseCommentAnswers, type CommentRequest } from './question.js';
 
@@ -23,9 +26,9 @@ export function judgingBlocker(): string | null {
 }
 
 /** The requests that are left to send for a set. */
-export function requestsOfSet(setId: Id): (CommentRequest & { postId: number })[] {
+export function requestsOfSet(setId: Id, asking?: Asking): (CommentRequest & { postId: number })[] {
   const { maxCharsPerPost, maxCharsPerRequest } = getConfig().jev;
-  return threadsToJudge(setId).flatMap((thread) =>
+  return threadsToJudge(setId, asking).flatMap((thread) =>
     commentRequests(thread, { maxCharsPerPost, maxCharsPerRequest }).map((r) => ({ ...r, postId: thread.postId })),
   );
 }
@@ -34,19 +37,66 @@ const commentsOf = (request: CommentRequest) => new Set([...request.index.values
 
 export type StartResult = { ok: true; runId: Id } | { ok: false; error: string; status?: number };
 
-/** Asks Jev, as another run of the set, about the comments that have no answer. */
-export function startJudging(setId: Id): StartResult {
+/** A set that another run may ask Jev about, or why none may. */
+function freeSet(setId: Id): Extract<StartResult, { ok: false }> | { ok: true; selectionId: Id } {
   const set = commentSetRecord(setId);
   if (!set) return { ok: false, error: 'Comment set not found.', status: 404 };
   if (set.status === 'being_made' || set.running) return { ok: false, error: 'This comment set is being worked on. Try again when that is done.' };
   const blocked = judgingBlocker();
   if (blocked) return { ok: false, error: blocked };
-  if (requestsOfSet(setId).length === 0) return { ok: false, error: 'Every comment of this set that can be judged has an answer.' };
+  return { ok: true, selectionId: set.selectionId };
+}
+
+/** A run of the set that asks Jev; its work is started once it is stored. */
+function storeRun(setId: Id): Id {
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
   stats.models.jev = getConfig().jev.model;
-  const runId = startRunOfSet(setId, stats);
+  return startRunOfSet(setId, stats);
+}
+
+/** Asks Jev, as another run of the set, about the comments that have no answer. */
+export function startJudging(setId: Id): StartResult {
+  const set = freeSet(setId);
+  if (!set.ok) return set;
+  if (requestsOfSet(setId).length === 0) return { ok: false, error: 'Every comment of this set that can be judged has an answer.' };
+  const runId = storeRun(setId);
   runJob(runId, (ledger) => judgeInto(ledger, setId));
+  return { ok: true, runId };
+}
+
+/** The question a user wants to add to a set, or why it can't be added. */
+export function questionToAdd(setId: Id, draft: QuestionDraft): { ok: true; question: QuestionDraft } | Extract<StartResult, { ok: false }> {
+  if (!commentSetRecord(setId)) return { ok: false, error: 'Comment set not found.', status: 404 };
+  const question = tidied(draft);
+  const problem = questionProblem(question, 'The question');
+  if (problem) return { ok: false, error: problem };
+  const there = questionsOfSet(setId);
+  if (there.some((q) => sameQuestion(q, question))) return { ok: false, error: 'This set has this question already, so nothing is asked again.' };
+  if (there.length >= MAX_QUESTIONS) return { ok: false, error: `A set has at most ${MAX_QUESTIONS} questions, and this one has them all. Fetch again to ask others.` };
+  return { ok: true, question };
+}
+
+/**
+ * Adds a question to a set and asks it, and only it, about every comment that can be judged. Nothing
+ * that the set holds changes: it gains a question and its answers (ADR 0004).
+ */
+export function addQuestion(setId: Id, draft: QuestionDraft): StartResult {
+  const checked = questionToAdd(setId, draft);
+  if (!checked.ok) return checked;
+  const set = freeSet(setId);
+  if (!set.ok) return set;
+  if (threadsToJudge(setId, { only: ['new'], extra: { ...checked.question, id: 'new' } }).length === 0) {
+    return { ok: false, error: 'This set has no comment that Jev can be asked about.' };
+  }
+  // Together, so that no question stays that nobody asked: adding it again would be refused.
+  const { questionId, runId } = inTransaction(() => {
+    insertQuestions(setId, [checked.question]);
+    const questions = questionsOfSet(setId);
+    rememberQuestions(set.selectionId, questions);
+    return { questionId: questions.at(-1)!.id, runId: storeRun(setId) };
+  });
+  runJob(runId, (ledger) => judgeInto(ledger, setId, [questionId]));
   return { ok: true, runId };
 }
 
@@ -55,8 +105,8 @@ export function startJudging(setId: Id): StartResult {
  * come, so a cancel or a stopped server keeps them. A request that fails leaves its comments without
  * an answer.
  */
-export async function judgeInto(ledger: RunLedger, setId: Id): Promise<void> {
-  const requests = requestsOfSet(setId);
+export async function judgeInto(ledger: RunLedger, setId: Id, only?: string[]): Promise<void> {
+  const requests = requestsOfSet(setId, { only });
   if (requests.length === 0) return ledger.done(null);
   const { model } = getConfig().jev;
   const progress = { comments: requests.reduce((n, r) => n + commentsOf(r), 0), done: 0, without: 0 };

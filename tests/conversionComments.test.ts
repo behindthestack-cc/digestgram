@@ -13,7 +13,7 @@ import { buildFrozenDb, FROZEN_040_SQL, FROZEN_050_SQL, FROZEN_SQL } from './hel
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-comments-conversion-'));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const NEW_TABLES = ['collection_keys', 'comment_answers', 'comment_posts', 'comment_sets', 'commenters', 'comments'];
+const NEW_TABLES = ['collection_keys', 'comment_answers', 'comment_posts', 'comment_questions', 'comment_sets', 'commenters', 'comments'];
 
 function frozen(name: string, sqlFile: string): string {
   const home = path.join(dir, name);

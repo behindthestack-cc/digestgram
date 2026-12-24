@@ -20,7 +20,7 @@ const said = (n: number, stance: Stance, confidence = 0.9, hostile = 0): Counted
 const post = (n: number, comments: CountedComment[], over: Partial<CommentPostView> = {}): CommentPostView => ({
   postId: n, msgId: n, channelId: '100', channelTitle: 'Rock pool diary', username: 'rockpool', date: 1_772_000_000, excerpt: `Crab ${n}`,
   url: `https://t.me/rockpool/${n}`, state: 'read', why: null, read: comments.length, total: comments.length, whole: true, pool: null, hasText: true,
-  reaction: reactionOf(comments, { postHasText: true, hostileFrom: 0.5, sureFrom: 0.6 }), fewAccounts: null, ...over,
+  reaction: reactionOf(comments, { postHasText: true, hostileFrom: 0.5, sureFrom: 0.6 }), fewAccounts: null, own: [], waiting: 0, ...over,
 });
 
 const posts = [
@@ -33,7 +33,7 @@ const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
   id: 'cms_1', runId: 'run_1', createdAt: '2026-01-02T10:00:00Z', status: 'finished', selectionId: 'sel_1', projectId: 'prj_1',
   settings: { version: 1, choose: 'spread', posts: 'all', most: null, marked: 0, perPost: 100, total: 5000, hostileFrom: 0.5, sureFrom: 0.6 },
   comments: 58, postsWithComments: 3, exist: 58, existOpen: false, extraRequests: 0, run: null, judgedBy: null,
-  fewAccounts: { accounts: 3, wrote: 30, of: 58 }, reliability: null, posts, ...over,
+  fewAccounts: { accounts: 3, wrote: 30, of: 58 }, reliability: null, questions: [], posts, ...over,
 });
 
 const page = (find: Partial<Find> = {}, over: Partial<CommentSetView> = {}) =>

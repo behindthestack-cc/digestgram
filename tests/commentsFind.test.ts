@@ -36,6 +36,7 @@ const post = (postId: number, made: Made, more: { channelId?: string; total?: nu
   total: more.total ?? Object.values(made).reduce((a, b) => a + b, 0),
   read: Object.values({ ...made, hostile: 0 }).reduce((a, b) => a + b, 0),
   reaction: reactionWith(made),
+  own: [],
 });
 
 const ids = (list: { postId: number }[]) => list.map((p) => p.postId);

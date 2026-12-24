@@ -7,15 +7,18 @@ import { commentsApi } from '../comments/api';
 import { MarkPosts } from '../comments/MarkPosts';
 import { ChooseWay } from '../comments/ChooseWay';
 import { FetchEstimate } from '../comments/FetchEstimate';
+import { OwnQuestions } from '../comments/OwnQuestions';
+import { draftOf, notReady, typedQuestion, untouched } from '../comments/QuestionFields';
+import { questionProblem, type QuestionDraft } from '../../shared/commentQuestions';
 import { Button, Callout, Card, Input, Spinner, formatNumber } from '../ui';
 import type { CommentCandidate, CommentChoice, CommentWay } from '../../shared/comments';
 
 export function CommentFetchPage({ id }: { id: string }) {
-  const [loaded, setLoaded] = useState<{ posts: CommentCandidate[]; defaults: { perPost: number; total: number } } | null>(null);
+  const [loaded, setLoaded] = useState<{ posts: CommentCandidate[]; defaults: { perPost: number; total: number }; questions: QuestionDraft[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     Promise.all([commentsApi.candidates(id), commentsApi.sets(id)]).then(
-      ([{ posts }, { defaults }]) => setLoaded({ posts, defaults }),
+      ([{ posts }, { defaults, questions }]) => setLoaded({ posts, defaults, questions }),
       (err) => setError(loadFailure(err)),
     );
   }, [id]);
@@ -28,16 +31,20 @@ export function CommentFetchForm({
   selectionId,
   posts,
   defaults,
+  questions = [],
 }: {
   selectionId: string;
   posts: CommentCandidate[];
   defaults: { perPost: number; total: number };
+  /** What the project asked last. */
+  questions?: QuestionDraft[];
 }) {
   const [which, setWhich] = useState<CommentChoice['posts']>('all');
   const [most, setMost] = useState('20');
   const [marked, setMarked] = useState<Set<number>>(new Set());
   const [way, setWay] = useState<CommentWay>('spread');
   const [numbers, setNumbers] = useState({ perPost: String(defaults.perPost), share: '', total: String(defaults.total) });
+  const [own, setOwn] = useState(() => questions.map(typedQuestion));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,12 +56,15 @@ export function CommentFetchForm({
     ...(which === 'marked' ? { marked: [...marked] } : {}),
     perPost: Number(numbers.perPost),
     total: Number(numbers.total),
+    questions: own.filter((q) => !untouched(q)).map(draftOf),
   };
 
   const start = async (e: React.FormEvent) => {
     e.preventDefault();
+    const problem = notReady(own);
+    setError(problem);
+    if (problem) return;
     setBusy(true);
-    setError(null);
     try {
       const { commentSetId } = await commentsApi.start(selectionId, settings);
       navigate(`comments/${commentSetId}`);
@@ -83,8 +93,8 @@ export function CommentFetchForm({
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Fetch comments</h1>
         <p className="mt-1 text-[13px] leading-relaxed text-muted">
           Your Telegram account reads comments under posts of this selection. It joins nothing and sends nothing. Names and account numbers are
-          not stored: a writer is shown as a number, such as “Commenter 17”. Then Jev judges each comment with its post: does it support or oppose it, and is
-          it hostile or hateful.
+          not stored: a writer is shown as a number, such as “Commenter 17”. Then Jev judges each comment with its post: does it support or oppose it, is it
+          hostile or hateful, and what else you ask below.
         </p>
       </header>
 
@@ -112,10 +122,14 @@ export function CommentFetchForm({
           {which === 'marked' ? <MarkPosts posts={posts} marked={marked} onChange={setMarked} /> : null}
         </fieldset>
         <ChooseWay way={way} onWay={setWay} numbers={numbers} onNumbers={setNumbers} />
+        <div className="border-t border-rule px-5 py-4">
+          <OwnQuestions questions={own} onChange={setOwn} />
+        </div>
       </Card>
 
       {error ? <Callout tone="bad">{error}</Callout> : null}
-      <FetchEstimate selectionId={selectionId} choice={settings} />
+      {/* A question that isn't complete yet has no cost; the others do. */}
+      <FetchEstimate selectionId={selectionId} choice={{ ...settings, questions: settings.questions!.filter((q) => !questionProblem(q, 'The question')) }} />
       <Button type="submit" variant="primary" loading={busy}>
         Fetch comments
       </Button>

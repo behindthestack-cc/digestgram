@@ -4,21 +4,24 @@ import React, { useEffect, useState } from 'react';
 import { Button, Callout, Pill, Spinner, cx, formatDateTime } from '../ui';
 import { STANCES, type Stance } from '../../shared/commentNumbers';
 import { countWords } from '../../shared/words';
+import type { SetQuestion } from '../../shared/commentQuestions';
 import type { CommentPage, CommentView, ShownBy } from '../../shared/comments';
 import { commentsApi, readUntil } from './api';
-import { STANCE_WORDS, whoWords } from './words';
+import { beforeAnswer, STANCE_WORDS, whoWords } from './words';
 
 export function CommentList({
   setId,
   postId,
   show = null,
   jumpTo = null,
+  questions = [],
   onShowAll = () => {},
 }: {
   setId: string;
   postId: number;
   /** Only the comments behind one number of the post. */
   show?: ShownBy | null;
+  questions?: SetQuestion[];
   /** A comment to go to once the list is there. */
   jumpTo?: number | null;
   /** Asked for when an answered comment is wanted, which may be none of those shown. */
@@ -70,7 +73,7 @@ export function CommentList({
   if (!comments) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
   return (
     <div>
-      <Comments postId={postId} comments={comments} found={found} onJump={(msgId) => void jump(msgId)} />
+      <Comments postId={postId} comments={comments} questions={questions} found={found} onJump={(msgId) => void jump(msgId)} />
       {error ? <Callout tone="bad">{error}</Callout> : null}
       {next !== null ? (
         <Button size="sm" className="mt-2" onClick={() => void more()} loading={busy}>
@@ -84,11 +87,13 @@ export function CommentList({
 export function Comments({
   postId,
   comments,
+  questions = [],
   found = null,
   onJump = () => {},
 }: {
   postId: number;
   comments: CommentView[];
+  questions?: SetQuestion[];
   found?: number | null;
   onJump?: (msgId: number) => void;
 }) {
@@ -131,7 +136,7 @@ export function Comments({
               )}
             </p>
           ) : null}
-          {c.stance || c.hostile !== null || c.standing === 'without' ? <Judgement comment={c} /> : null}
+          {c.stance || c.hostile !== null || c.standing === 'without' || c.own.length > 0 ? <Judgement comment={c} questions={questions} /> : null}
           {c.text ? (
             <p dir="auto" className="mt-1 text-[14px] leading-relaxed break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
               {c.text}
@@ -149,7 +154,12 @@ const percent = (p: number) => `${Math.round(p * 100)}%`;
 const stanceName = (s: Stance) => (s === 'unrelated' ? 'no side' : s);
 
 /** What Jev said of a comment; its probabilities only when asked for. */
-function Judgement({ comment: c }: { comment: CommentView }) {
+function Judgement({ comment: c, questions }: { comment: CommentView; questions: SetQuestion[] }) {
+  // The user's questions in the set's order; at sight only what was found and what has no answer.
+  const own = questions.flatMap((q) => {
+    const said = c.own.find((a) => a.id === q.id);
+    return said ? [{ q, key: said.answer, value: q.values.find((v) => v.key === said.answer)?.words }] : [];
+  });
   const { stance, hostile } = c.probabilities;
   const probabilities = [
     ...STANCES.filter((s) => stance?.[s] !== undefined).map((s) => `${stanceName(s)} ${percent(stance![s]!)}`),
@@ -162,7 +172,28 @@ function Judgement({ comment: c }: { comment: CommentView }) {
         {c.hostile ? <Pill tone="bad">Hostile or hateful</Pill> : null}
         {!c.stance && !c.hostile && c.hostile !== null ? <span className="text-muted">Not hostile</span> : null}
         {c.standing === 'without' ? <span className="text-warn">No answer from Jev</span> : null}
+        {own.map(({ q, key, value }) =>
+          key === null ? (
+            <span key={q.id} className="text-warn [overflow-wrap:anywhere]">
+              No answer to <bdi>{q.words}</bdi>
+            </span>
+          ) : key === 'no' || key === 'none' ? null : (
+            <Pill key={q.id} wrap>
+              <bdi className="min-w-0">{key === 'yes' ? q.words : value}</bdi>
+            </Pill>
+          ),
+        )}
+        {!c.stance && c.hostile === null && c.standing !== 'without' && own.every((o) => o.key === 'no' || o.key === 'none') ? (
+          <span className="text-muted">Jev’s answers</span>
+        ) : null}
       </summary>
+      {own.map(({ q, key, value }) => (
+        <p key={q.id} className="mt-0.5 text-muted [overflow-wrap:anywhere]">
+          <bdi>{q.words}</bdi>
+          {beforeAnswer(q.words)}
+          {key === null ? 'no answer' : <bdi>{value}</bdi>}
+        </p>
+      ))}
       {c.leaned ? <p className="mt-0.5 text-muted">Jev leaned to: {stanceName(c.leaned)}</p> : null}
       {probabilities.length ? <p className="mt-0.5 text-muted">Jev’s probabilities: {probabilities.join(', ')}</p> : null}
     </details>
