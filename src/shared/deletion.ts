@@ -2,7 +2,7 @@
 
 import type { Id, RunSummary } from './types.js';
 
-export type DeletableKind = 'project' | 'collection' | 'selection';
+export type DeletableKind = 'project' | 'collection' | 'selection' | 'analysis';
 
 /**
  * Everything a deletion removes, and the runs that stay as a record. The dialog asks with exactly
@@ -19,6 +19,8 @@ export interface DeletionList {
   digests: { id: Id; title: string }[];
   /** The questions asked of the selections that go, with their findings; absent when there are none. */
   analyses?: { id: Id; question: string; findings: number }[];
+  /** For an analysis: how many others were written from its findings. They stay. */
+  writtenFromIt?: number;
   /** How many trials of questions go with the selections; absent when there are none. */
   trials?: number;
   /** How many selections of the same collection stay when a selection goes; 0 for a collection. */

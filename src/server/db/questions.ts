@@ -245,8 +245,9 @@ const QUESTIONS = `
     (SELECT COALESCE(sum(CASE state WHEN 'read' THEN posts ELSE read_posts END), 0) FROM analysis_parts WHERE analysis_id = a.id) AS posts_read,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id) AS findings,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id AND verified = 0) AS unverified,
-    (SELECT count(*) FROM findings WHERE analysis_id = a.id AND reader_quote IS NOT NULL) AS corrected,
-    (SELECT count(DISTINCT post_id) FROM findings WHERE analysis_id = a.id) AS posts_with_findings
+    (SELECT count(*) FROM findings WHERE analysis_id = a.id AND reader_quote IS NOT NULL AND verified = 1) AS corrected,
+    (SELECT count(DISTINCT post_id) FROM findings WHERE analysis_id = a.id) AS posts_with_findings,
+    a.origin_id, (SELECT o.created_at FROM analyses o WHERE o.id = a.origin_id) AS origin_created_at
   FROM analyses a
   JOIN selections s ON s.id = a.selection_id
   JOIN collections c ON c.id = s.collection_id
@@ -269,6 +270,9 @@ function summaryOf(row: Row): QuestionSummary {
     unverified: Number(row.unverified),
     corrected: Number(row.corrected),
     postsWithFindings: Number(row.posts_with_findings),
+    origin: row.origin_id
+      ? { id: row.origin_id as string, createdAt: (row.origin_created_at as string | null) ?? null, deleted: row.origin_created_at === null }
+      : null,
   };
 }
 
@@ -301,9 +305,13 @@ export function analysisView(analysisId: Id): AnalysisView | null {
   const parts = getDb()
     .prepare('SELECT number, posts, state, error, cause, pieces FROM analysis_parts WHERE analysis_id = ? ORDER BY number')
     .all(analysisId) as Row[];
-  const { answer, cost } = getDb()
+  const { answer, cost, excluded, excluded_since } = getDb()
     .prepare(
-      `SELECT answer, (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs WHERE analysis_id = a.id) AS cost
+      `SELECT answer,
+         (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1) AS excluded,
+         (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1 AND verified = 1
+            AND excluded_at > json_extract(a.answer, '$.writtenAt')) AS excluded_since,
+         (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs WHERE analysis_id = a.id) AS cost
        FROM analyses a WHERE a.id = ?`,
     )
     .get(analysisId) as Row;
@@ -330,6 +338,8 @@ export function analysisView(analysisId: Id): AnalysisView | null {
     readerRefused: parts.some((p) => p.cause === 'refused'),
     reconciler: valueOf(snapshot.models.reconciler) ?? '',
     answer: json<WrittenAnswer | null>(answer, null),
+    excluded: Number(excluded),
+    excludedSince: Number(excluded_since),
     costUsd: Number(cost),
     reading: reading ? { status: reading.status, error: reading.error } : null,
   };
@@ -351,6 +361,7 @@ export function findingsOf(analysisId: Id): FindingView[] {
     number: Number(r.number),
     part: Number(r.part),
     excluded: Boolean(r.excluded),
+    excludedReason: (r.excluded_reason as string | null) ?? null,
     channelId: r.post_id === null ? null : (r.channel_tg_id as string),
     postId: r.post_id === null ? null : Number(r.post_id),
     quote: r.quote as string,

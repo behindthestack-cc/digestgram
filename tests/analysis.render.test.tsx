@@ -20,6 +20,9 @@ const analysis = (patch: Partial<AnalysisView> = {}): AnalysisView => ({
   unverified: 1,
   corrected: 0,
   postsWithFindings: 2,
+  origin: null,
+  excluded: 0,
+  excludedSince: 0,
   projectId: 'pro_1',
   projectName: 'Harbour',
   collectionId: 'col_1',
@@ -40,6 +43,7 @@ const finding = (patch: Partial<FindingView> = {}): FindingView => ({
   number: 1,
   part: 1,
   excluded: false,
+  excludedReason: null,
   channelId: '5',
   postId: 7,
   quote: 'دیوار باید ساخته شود',
@@ -80,6 +84,18 @@ describe('the page of a question', () => {
     expect(page).toContain('<details');
     expect(page).not.toContain('<details open');
     expect(page).not.toContain('Don’t rely');
+  });
+
+  it('shows the post’s words for a changed wording, unverified, with the reason once and what the reader wrote', () => {
+    const page = html(analysis({ unverified: 1 }), [finding({ verified: false, reason: 'wording_differs', readerQuote: 'دیوار باید ساخته نشود <b>' })]);
+    expect(count(page, '>unverified<')).toBe(1);
+    expect(count(page, 'The reader changed the wording, so its answers may rest on the wrong words')).toBe(1);
+    expect(count(page, 'wording corrected')).toBe(0);
+    expect(count(page, 'These are the post’s own words.')).toBe(1);
+    expect(page).toContain('دیوار باید ساخته نشود &lt;b&gt;');
+    expect(page).not.toContain('<details open');
+    // The note above the table is true of this kind too.
+    expect(page).not.toContain('the quote isn’t in the post');
   });
 
   it('says before anything that was found how many posts weren’t read, and why', () => {

@@ -16,12 +16,12 @@ describe('a quote that is nearly right', () => {
   ])('takes the post’s words for %s', (_name, passage, quote) => {
     const post = `Last night ${passage} to the city.`;
     const found = find(post, quote);
-    expect(found).toEqual({ quote: passage, start: 11, end: 11 + passage.length, readerQuote: quote });
+    expect(found).toEqual({ quote: passage, start: 11, end: 11 + passage.length, readerQuote: quote, verified: false });
   });
 
   it('leaves a quote that is there as it is, with nothing kept beside it', () => {
     const post = 'Last night the fishermen of the harbour blocked the road.';
-    expect(find(post, '«the fishermen of the harbour»')).toEqual({ quote: 'the fishermen of the harbour', start: 11, end: 39, readerQuote: null });
+    expect(find(post, '«the fishermen of the harbour»')).toEqual({ quote: 'the fishermen of the harbour', start: 11, end: 39, readerQuote: null, verified: true });
   });
 
   // 20 characters, and two of them changed: exactly 90 %.

@@ -22,7 +22,7 @@ import type { Comparison } from '../shared/compare';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
 import type { MadeFrom } from '../shared/analyses';
 import type { DeletableKind, Deletion, DeletionList } from '../shared/deletion';
-import type { AnalysisView, FindingView, QuestionSummary } from '../shared/questions';
+import type { AnalysisView, Column, FindingPost, FindingView, QuestionSummary } from '../shared/questions';
 import type { ListedPrompt, PromptEntry, PromptPage } from '../shared/prompts';
 import type { TrialView } from '../shared/trials';
 import type { ColumnSuggestion, QuestionBody, QuestionEstimate, QuestionFormData } from '../shared/questionForm';
@@ -79,6 +79,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 const post = <T>(path: string, body?: unknown) =>
   request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
+
+const plural = (kind: DeletableKind) => (kind === 'analysis' ? 'analyses' : `${kind}s`);
 
 export const api = {
   status: () => request<SetupStatus>('/api/status'),
@@ -171,11 +173,11 @@ export const api = {
     post<StartedSelection>(`/api/selections/${from}/selections`, changes),
 
   // names and deleting
-  rename: (kind: DeletableKind, id: Id, name: string) =>
+  rename: (kind: Exclude<DeletableKind, 'analysis'>, id: Id, name: string) =>
     request<{ ok: boolean }>(`/api/${kind}s/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
-  deletion: (kind: DeletableKind, id: Id) => request<Deletion>(`/api/${kind}s/${id}/deletion`),
+  deletion: (kind: DeletableKind, id: Id) => request<Deletion>(`/api/${plural(kind)}/${id}/deletion`),
   deletePart: (kind: DeletableKind, id: Id, token: string) =>
-    request<{ deleted: DeletionList }>(`/api/${kind}s/${id}`, { method: 'DELETE', body: JSON.stringify({ token }) }),
+    request<{ deleted: DeletionList }>(`/api/${plural(kind)}/${id}`, { method: 'DELETE', body: JSON.stringify({ token }) }),
 
   // analyses
   writeDigest: (selectionId: Id) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`),
@@ -195,6 +197,11 @@ export const api = {
   questions: (of: 'selections' | 'projects', id: Id) => request<{ analyses: QuestionSummary[] }>(`/api/${of}/${id}/analyses`),
   analysis: (id: Id) => request<{ analysis: AnalysisView }>(`/api/analyses/${id}`),
   findings: (id: Id) => request<{ findings: FindingView[] }>(`/api/analyses/${id}/findings`),
+  findingPost: (id: Id, number: number) => request<{ post: FindingPost }>(`/api/analyses/${id}/findings/${number}/post`),
+  setExcluded: (id: Id, excluded: boolean, numbers: number[], reason?: string) =>
+    post<{ changed: number[] }>(`/api/analyses/${id}/findings/${excluded ? 'exclude' : 'include'}`, { numbers, ...(reason === undefined ? {} : { reason }) }),
+  rewriteCost: (id: Id) => request<{ costUsd: number | null }>(`/api/analyses/${id}/rewrite`),
+  writeAgain: (id: Id) => post<{ runId: Id; analysisId: Id }>(`/api/analyses/${id}/rewrite`, {}),
   madeFrom: (digestId: Id) => request<{ madeFrom: MadeFrom | null }>(`/api/digests/${digestId}/made-from`),
 
   // prompts

@@ -4,11 +4,16 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Callout, Spinner } from '../ui';
 import { AnalysisBody } from '../questions/AnalysisBody';
+import { useFindingView } from '../questions/useFindingView';
+import { navigate } from '../App';
 import { withEvent } from '../runs/runEvents';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { RunEvent, RunSummary } from '../../shared/types';
 
-export function AnalysisPage({ id, finding }: { id: string; finding?: number }) {
+export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id: string; finding?: number; prefix?: string; stacked?: boolean }) {
+  const view = useFindingView(prefix);
+  const [rewriting, setRewriting] = useState(false);
+  const [rewriteCost, setRewriteCost] = useState<number | null>();
   const [shown, setShown] = useState<{ analysis: AnalysisView; findings: FindingView[]; run: RunSummary | null } | null>(null);
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -17,14 +22,15 @@ export function AnalysisPage({ id, finding }: { id: string; finding?: number }) 
   const [readingMissing, setReadingMissing] = useState(false);
   const [readingCost, setReadingCost] = useState<number | null>();
 
-  // A finding never changes, so they are fetched again only when there are more: there can be thousands.
+  // Only its exclusion changes on a finding, so they are fetched again only when there are more or when
+  // others are excluded, as from another tab: there can be thousands.
   const known = useRef<FindingView[]>([]);
 
   const load = useCallback(async () => {
     try {
       const { analysis } = await api.analysis(id);
       const [findings, run] = await Promise.all([
-        analysis.findings === known.current.length ? known.current : api.findings(id).then((r) => r.findings),
+        analysis.findings === known.current.length && analysis.excluded === known.current.filter((f) => f.excluded).length ? known.current : api.findings(id).then((r) => r.findings),
         analysis.runId ? api.run(analysis.runId).then((r) => r.run) : null,
       ]);
       known.current = findings;
@@ -82,6 +88,22 @@ export function AnalysisPage({ id, finding }: { id: string; finding?: number }) 
     };
   }, [id, unread]);
 
+  // Asked for while the page offers to write the answer again.
+  const since = shown?.analysis.excludedSince ?? 0;
+  const excluded = shown?.analysis.excluded ?? 0;
+  useEffect(() => {
+    setRewriteCost(undefined);
+    if (since === 0) return;
+    let going = true;
+    api
+      .rewriteCost(id)
+      .then((r) => going && setRewriteCost(r.costUsd))
+      .catch(() => going && setRewriteCost(null));
+    return () => {
+      going = false;
+    };
+  }, [id, since, excluded]);
+
   if (!shown) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
 
   const cancel = async () => {
@@ -107,6 +129,33 @@ export function AnalysisPage({ id, finding }: { id: string; finding?: number }) 
       setError((err as Error).message);
     }
     setAsking(false);
+  };
+
+  const exclude = async (excluded: boolean, numbers: number[], reason?: string) => {
+    try {
+      const { changed } = await api.setExcluded(id, excluded, numbers, reason);
+      const touched = new Set(numbers);
+      // Put into the findings that are here, so that they aren't all fetched again.
+      known.current = known.current.map((f) =>
+        touched.has(f.number) ? { ...f, excluded, excludedReason: excluded ? (reason === undefined ? f.excludedReason : reason.trim() || null) : null } : f,
+      );
+      await load();
+      return changed;
+    } catch (err) {
+      setError((err as Error).message);
+      return [];
+    }
+  };
+
+  const rewrite = async () => {
+    setRewriting(true);
+    try {
+      const { analysisId } = await api.writeAgain(id);
+      navigate(`analysis/${analysisId}`);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    setRewriting(false);
   };
 
   const readMissing = async () => {
@@ -136,6 +185,14 @@ export function AnalysisPage({ id, finding }: { id: string; finding?: number }) 
         readingCost={readingCost}
         onReadMissing={() => void readMissing()}
         focus={finding}
+        view={view}
+        stacked={stacked}
+        onExclude={(numbers, reason) => exclude(true, numbers, reason)}
+        onInclude={(numbers) => exclude(false, numbers)}
+        rewriting={rewriting}
+        onRewrite={() => void rewrite()}
+        rewriteCost={rewriteCost}
+        onDeleted={() => navigate(`selection/${shown.analysis.selectionId}`)}
       />
     </>
   );

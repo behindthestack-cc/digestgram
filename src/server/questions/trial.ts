@@ -78,6 +78,7 @@ export function trialView(id: Id): TrialView | null {
       number: i + 1,
       part: r.part,
       excluded: false,
+      excludedReason: null,
       channelId: post?.channelId ?? null,
       postId: post?.postId ?? null,
       quote: r.quote,

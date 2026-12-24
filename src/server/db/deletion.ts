@@ -23,16 +23,44 @@ function forgetCollection(id: Id): void {
 
 const marks = (ids: unknown[]) => (ids.length === 0 ? 'NULL' : ids.map(() => '?').join(', '));
 
-const TABLES: Record<DeletableKind, string> = { project: 'projects', collection: 'collections', selection: 'selections' };
+const TABLES: Record<Exclude<DeletableKind, 'analysis'>, string> = { project: 'projects', collection: 'collections', selection: 'selections' };
 /** Which selections go. */
-const SELECTIONS: Record<DeletableKind, string> = {
+const SELECTIONS: Record<Exclude<DeletableKind, 'analysis'>, string> = {
   project: 's.collection_id IN (SELECT id FROM collections WHERE project_id = ?)',
   collection: 's.collection_id = ?',
   selection: 's.id = ?',
 };
 
-/** What goes with a project, a collection or a selection; null when there is none. */
+/** A question's analysis with its findings and its runs' records; those written from it stay. */
+function goesWithAnalysis(id: Id): DeletionList | null {
+  const d = getDb();
+  const own = d
+    .prepare(
+      `SELECT COALESCE(json_extract(a.snapshot, '$.question.recorded'), '') AS question,
+         (SELECT count(*) FROM findings f WHERE f.analysis_id = a.id) AS findings,
+         (SELECT count(*) FROM analyses w WHERE w.origin_id = a.id) AS written
+       FROM analyses a WHERE a.id = ? AND a.kind = 'question'`,
+    )
+    .get(id) as { question: string; findings: number; written: number } | undefined;
+  if (!own) return null;
+  const runs = d.prepare('SELECT id, kind, created_at FROM runs WHERE analysis_id = ? ORDER BY created_at, id').all(id) as Row[];
+  return {
+    kind: 'analysis',
+    id,
+    name: own.question,
+    selections: [],
+    digests: [],
+    analyses: [{ id, question: own.question, findings: Number(own.findings) }],
+    writtenFromIt: Number(own.written),
+    otherSelections: 0,
+    posts: 0,
+    runs: runs.map((r) => ({ id: r.id as string, kind: r.kind as DeletionList['runs'][number]['kind'], createdAt: r.created_at as string })),
+  };
+}
+
+/** What goes with a project, a collection, a selection or an analysis; null when there is none. */
 function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
+  if (kind === 'analysis') return goesWithAnalysis(id);
   const d = getDb();
   const own = d.prepare(`SELECT name FROM ${TABLES[kind]} WHERE id = ?`).get(id) as Row | undefined;
   if (!own) return null;
@@ -109,6 +137,10 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
  */
 function jobUsing(list: DeletionList): UsingJob | null {
   if (list.kind === 'project') return null;
+  if (list.kind === 'analysis') {
+    const job = getDb().prepare("SELECT id, kind FROM runs WHERE status = 'running' AND analysis_id = ? ORDER BY created_at, id LIMIT 1").get(list.id) as Row | undefined;
+    return job ? { runId: job.id as string, kind: job.kind as UsingJob['kind'] } : null;
+  }
   const ids = list.selections.map((s) => s.id);
   const collection = list.kind === 'collection' ? 'collection_id = ? OR ' : '';
   const row = getDb()
@@ -135,6 +167,11 @@ function removeListed(list: DeletionList): void {
   const d = getDb();
   const ids = list.selections.map((s) => s.id);
   const run = (sql: string, ...params: string[]) => d.prepare(sql).run(...params);
+  if (list.kind === 'analysis') {
+    run('UPDATE runs SET analysis_id = NULL WHERE analysis_id = ?', list.id);
+    run('DELETE FROM analyses WHERE id = ?', list.id);
+    return;
+  }
   const analyses = `SELECT a.id FROM analyses a WHERE a.selection_id IN (${marks(ids)})`;
   run(`UPDATE runs SET analysis_id = NULL WHERE analysis_id IN (${analyses})`, ...ids);
   run(`UPDATE runs SET selection_id = NULL WHERE selection_id IN (${marks(ids)})`, ...ids);

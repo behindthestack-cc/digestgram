@@ -1,10 +1,16 @@
 // What a question's page shows. What wasn't read comes before anything that was found.
 
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Ban, BookOpen } from 'lucide-react';
 import { Button, Callout, Card, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { SaveAsPrompt } from './SaveAsPrompt';
 import { Findings } from './Findings';
+import { FindingFilters } from './FindingFilters';
+import { PostDialog } from './PostDialog';
+import { columnsShown, readColumnView, storeColumnView } from './columnView';
+import { facetsOf, filterFindings, isFiltered, NO_FILTER, NO_SORT, sortFindings } from '../../shared/findingFilter';
+import { DeleteButton } from '../deletion/DeleteButton';
+import type { FindingViewState } from './useFindingView';
 import { AnswerCard, MissingAnswer } from './Answer';
 import { Counts } from './Counts';
 import { RunLog } from '../runs/RunLog';
@@ -26,6 +32,14 @@ export function AnalysisBody({
   readingCost,
   onReadMissing = () => {},
   focus,
+  view,
+  onExclude = async () => [],
+  onInclude = async () => [],
+  rewriting = false,
+  onRewrite = () => {},
+  rewriteCost,
+  onDeleted = () => {},
+  stacked = false,
 }: {
   analysis: AnalysisView;
   findings: FindingView[];
@@ -44,9 +58,22 @@ export function AnalysisBody({
   onReadMissing?: () => void;
   /** The number of the finding to show. */
   focus?: number;
+  /** The filter and sorting, kept in the address by the page; the plain table without it. */
+  view?: FindingViewState;
+  /** Both answer with the numbers that changed; with none when it didn't work. */
+  onExclude?: (numbers: number[], reason?: string) => Promise<number[]>;
+  onInclude?: (numbers: number[]) => Promise<number[]>;
+  rewriting?: boolean;
+  onRewrite?: () => void;
+  /** What writing the answer again costs; null when unknown, undefined while asked. */
+  rewriteCost?: number | null;
+  onDeleted?: () => void;
+  /** Beside another analysis: narrow, so cards. */
+  stacked?: boolean;
 }) {
   const running = a.status === 'running';
   const writingNow = running && (run?.phase === 'reconcile' || run?.stats.writingOnly === true);
+  const idPrefix = stacked ? `${a.id}-` : '';
   return (
     <div className="space-y-5">
       <header>
@@ -63,6 +90,21 @@ export function AnalysisBody({
         <h1 dir="auto" className="mt-0.5 text-[20px] font-semibold tracking-tight break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
           {a.question}
         </h1>
+        {a.origin ? (
+          <p className="mt-1 text-[12.5px] text-muted">
+            The findings were taken over from{' '}
+            {a.origin.deleted ? (
+              'an analysis, which was deleted.'
+            ) : (
+              <>
+                <a className="text-accent underline" href={`#/analysis/${a.origin.id}`}>
+                  the analysis of {formatDateTime(a.origin.createdAt)}
+                </a>
+                . No post was read again.
+              </>
+            )}
+          </p>
+        ) : null}
         {a.prompt ? (
           <p className="mt-1 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
             Prompt: <bdi className="text-ink">{a.prompt.name}</bdi>
@@ -139,20 +181,148 @@ export function AnalysisBody({
         </p>
       </div>
 
-      {a.answer ? <AnswerCard analysis={a} /> : running || a.postsRead === 0 ? null : <MissingAnswer run={run} writing={writing} onWrite={onWrite} />}
+      {a.answer && a.excludedSince > 0 ? (
+        <Callout tone="warn">
+          <p className="mb-2">
+            {a.excludedSince === 1 ? '1 finding was' : `${formatNumber(a.excludedSince)} findings were`} excluded since this answer was written, so
+            it still rests on {a.excludedSince === 1 ? 'it' : 'them'}.
+          </p>
+          <Button size="sm" onClick={onRewrite} loading={rewriting}>
+            Write the answer again
+          </Button>
+          <span className="ms-2 text-[12.5px]">
+            A new analysis; this one stays as it is. No post is read again
+            {rewriteCost === undefined ? '' : rewriteCost === null ? '; the price isn’t known' : `; the answer costs about ${formatUsd(rewriteCost)}`}.
+          </span>
+        </Callout>
+      ) : null}
+
+      {a.answer ? <AnswerCard analysis={a} idPrefix={idPrefix} /> : running || a.postsRead === 0 ? null : <MissingAnswer run={run} writing={writing} onWrite={onWrite} />}
 
       {a.unverified > 0 ? (
         <Callout tone="warn">
-          {a.unverified === 1 ? '1 finding is' : `${formatNumber(a.unverified)} findings are`} marked “unverified”: the quote isn’t in the post
-          the reader named, or the reader named a post it wasn’t given. Don’t rely on a marked quote.
+          {a.unverified === 1 ? '1 finding is' : `${formatNumber(a.unverified)} findings are`} marked “unverified”: the reader didn’t quote the
+          post’s words, or named a post it wasn’t given. Don’t rely on a marked finding.
         </Callout>
       ) : null}
 
       <Counts columns={a.columns} findings={findings} names={a.answer?.names} />
 
-      {findings.length > 0 ? <Findings columns={a.columns} findings={findings} names={a.answer?.names} focus={focus} /> : null}
+      {findings.length > 0 ? (
+        <Table analysis={a} findings={findings} focus={focus} view={view} onExclude={onExclude} onInclude={onInclude} stacked={stacked} idPrefix={idPrefix} />
+      ) : null}
+
+      {running ? null : (
+        <div className="flex justify-end">
+          <DeleteButton kind="analysis" id={a.id} onDeleted={onDeleted} />
+        </div>
+      )}
 
       {running ? <RunLog events={events} /> : null}
+    </div>
+  );
+}
+
+/** The findings with their filter, their sorting, the columns of the view and the opened post. */
+function Table({
+  analysis: a,
+  findings,
+  focus,
+  view: fromAddress,
+  onExclude,
+  onInclude,
+  stacked,
+  idPrefix,
+}: {
+  analysis: AnalysisView;
+  findings: FindingView[];
+  focus?: number;
+  view?: FindingViewState;
+  onExclude: (numbers: number[], reason?: string) => Promise<number[]>;
+  onInclude: (numbers: number[]) => Promise<number[]>;
+  stacked: boolean;
+  idPrefix: string;
+}) {
+  const view: FindingViewState = fromAddress ?? { filter: NO_FILTER, sort: NO_SORT, onChange: () => {} };
+  const { filter, sort } = view;
+  const names = a.answer?.names;
+  // The filter is made anew at every render; what it says is what has to be computed again.
+  const asked = JSON.stringify([filter, sort]);
+  const { shown, facets } = useMemo(
+    () => ({ shown: sortFindings(filterFindings(findings, filter, a.columns, names), sort), facets: facetsOf(findings, filter, a.columns, names) }),
+    [findings, asked, a.columns, names],
+  );
+  const [columnView, setColumnView] = useState(() => readColumnView(a.id));
+  const [open, setOpen] = useState<number | null>(null);
+  /** The findings excluded together a moment ago, to take back. */
+  const [bulk, setBulk] = useState<number[] | null>(null);
+  useEffect(() => setBulk(null), [asked]);
+  const filtered = isFiltered(filter);
+  // The server refuses it while a job runs: numbers move while posts are read, and an answer being written has its findings already.
+  const changeable = a.status !== 'running';
+  const excludable = filtered && changeable ? shown.filter((f) => !f.excluded) : [];
+  const opened = open === null ? undefined : findings.find((f) => f.number === open);
+  return (
+    <div className="space-y-3">
+      <FindingFilters
+        columns={a.columns}
+        facets={facets}
+        view={view}
+        columnView={columnView}
+        stacked={stacked}
+        onColumnView={(next) => {
+          setColumnView(next);
+          storeColumnView(a.id, next);
+        }}
+      />
+      {filtered || (bulk && changeable) ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]" role="status">
+          {filtered ? (
+            <>
+              <span className="text-ink">
+                {formatNumber(shown.length)} of {countWords(findings.length, 'finding')}
+              </span>
+              <button type="button" className="cursor-pointer text-accent underline" onClick={() => view.onChange(NO_FILTER, sort)}>
+                Clear filters
+              </button>
+              {excludable.length > 0 ? (
+                <button
+                  type="button"
+                  className="cursor-pointer text-accent underline"
+                  onClick={() => void onExclude(excludable.map((f) => f.number)).then((changed) => changed.length > 0 && setBulk(changed))}
+                >
+                  Exclude all {formatNumber(excludable.length)}
+                </button>
+              ) : null}
+            </>
+          ) : null}
+          {bulk && changeable ? (
+            <span>
+              {countWords(bulk.length, 'finding')} excluded.{' '}
+              <button type="button" className="cursor-pointer text-accent underline" onClick={() => void onInclude(bulk).then((changed) => changed.length > 0 && setBulk(null))}>
+                Undo
+              </button>
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      {shown.length > 0 ? (
+        <Findings
+          // A new filter or order starts at the top again.
+          key={asked}
+          columns={a.columns}
+          shownColumns={columnsShown(a.columns.length, columnView)}
+          findings={shown}
+          names={names}
+          focus={focus}
+          stacked={stacked}
+          idPrefix={idPrefix}
+          onOpen={setOpen}
+          onExclude={changeable ? (number, reason) => void onExclude([number], reason) : undefined}
+          onInclude={changeable ? (number) => void onInclude([number]) : undefined}
+        />
+      ) : null}
+      {opened ? <PostDialog analysis={a} finding={opened} idPrefix={idPrefix} onClose={() => setOpen(null)} /> : null}
     </div>
   );
 }
