@@ -8,8 +8,7 @@ import type { SelectionDetail } from '../src/shared/collections.js';
 import { countSentence, unverifiedSentence } from '../src/shared/analysisWords.js';
 import { FINDINGS_TRANSLATION_NOTE } from '../src/shared/translationNote.js';
 import { formatNumber, formatUsd } from '../src/shared/format.js';
-import { restored } from '../src/server/export/csv.js';
-import { parseCsv } from './helpers/parseCsv.js';
+import { parseCsv, unmarked } from './helpers/parseCsv.js';
 import { unzip } from './helpers/unzip.js';
 import { wholeWords } from './helpers/wholeWords.js';
 
@@ -174,7 +173,7 @@ describe('the export of an analysis', () => {
     expect(rows).toHaveLength(findings.length);
     rows.forEach((row, i) => {
       const f = findings[i]!;
-      const cells = row.map(restored);
+      const cells = row.map(unmarked);
       expect(cells.slice(0, 8)).toEqual([
         String(f.number), f.quote, f.translation, f.values[0]!.value, f.values[1]!.value,
         f.channel ?? '', f.date === null ? '' : new Date(f.date * 1000).toISOString().replace('.000Z', 'Z'), f.url ?? '',

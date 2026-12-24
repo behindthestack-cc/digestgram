@@ -10,16 +10,21 @@
 const STARTS_A_FORMULA = /^'*(?:(?![\t\r\n])[\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}])*[=+\-@\uff1d\uff0b\uff0d\uff20\t\r\n]/u;
 /** A negative number says nothing to a spreadsheet but itself. */
 const NEGATIVE_NUMBER = /^-\d+(\.\d+)?$/;
+/**
+ * The place in front of a formula sign that follows a semicolon or a tab inside a text: a spreadsheet
+ * that takes one of them as its separator would start a cell there (#138). Apostrophes already in
+ * front of the sign stay and get one more, so that taking it off is never ambiguous.
+ */
+const INSIDE_A_TEXT = /([;\t][\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]*'*)(?=[=+\-@\uff1d\uff0b\uff0d\uff20])/gu;
 
-export const neutralised = (cell: string): string => (STARTS_A_FORMULA.test(cell) && !NEGATIVE_NUMBER.test(cell) ? `'${cell}` : cell);
-
-/** The value behind a cell: what `neutralised` put in front comes off again. */
-export const restored = (cell: string): string =>
-  cell.startsWith("'") && neutralised(cell.slice(1)) !== cell.slice(1) ? cell.slice(1) : cell;
+export const neutralised = (cell: string): string => {
+  const inside = cell.replace(INSIDE_A_TEXT, "$1'");
+  return STARTS_A_FORMULA.test(cell) && !NEGATIVE_NUMBER.test(cell) ? `'${inside}` : inside;
+};
 
 /** The rules, as the method note says them. */
 export const CSV_RULE =
-  'Commas separate the cells: where a spreadsheet shows a whole row in one cell, import the file with the comma as separator. A cell that begins with = + - @, a tab or a line break (also after spaces or invisible characters, and in full width) has an apostrophe in front, so that no spreadsheet reads it as a formula. To get the value, take off that one apostrophe. A plain negative number has none.';
+  'Commas separate the cells: where a spreadsheet shows a whole row in one cell, import the file with the comma as separator. A cell that begins with = + - @, a tab or a line break (also after spaces or invisible characters, and in full width) has an apostrophe in front, so that no spreadsheet reads it as a formula. These texts were changed too: one stands before each such sign after a semicolon or a tab inside a text, also after spaces, because a spreadsheet that splits there would start a cell with it. To get a value, take off these apostrophes. A plain negative number has none.';
 
 const field = (cell: string): string => {
   const value = neutralised(cell);

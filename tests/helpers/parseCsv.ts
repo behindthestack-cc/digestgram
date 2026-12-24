@@ -30,3 +30,11 @@ export function parseCsv(text: string): string[][] {
   if (quoted || cell !== '' || row.length > 0) throw new Error('The file ends inside a row.');
   return rows;
 }
+
+/** A cell starts with a formula, apostrophes aside, after spaces or invisible characters. */
+const FORMULA = "(?:(?![\\t\\r\\n])[\\p{Z}\\p{Cc}\\p{Cf}\\p{Default_Ignorable_Code_Point}])*[=+\\-@\\uff1d\\uff0b\\uff0d\\uff20\\t\\r\\n]";
+const LEADING = new RegExp(`^'(?='*${FORMULA})`, 'u');
+const INSIDE = /([;\t][\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]*'*)'(?=[=+\-@＝＋－＠])/gu;
+
+/** The value behind a cell: the apostrophes the app put in come off again. */
+export const unmarked = (cell: string): string => cell.replace(LEADING, '').replace(INSIDE, '$1');
