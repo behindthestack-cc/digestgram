@@ -15,7 +15,8 @@ import { corpusSettings, FILTER_INPUT_CAP, postKey, selectDigestCorpus, type Cor
 import { LINK, proofreadDigest } from '../../src/server/pipeline/proofread.js';
 import { buildWriterInput, resolveLanguage, writeDigest, type WriterInput } from '../../src/server/pipeline/writer.js';
 import { chatTokens, thinkingPerPost } from '../../src/server/questions/estimate.js';
-import { readerRequest, readParts } from '../../src/server/readers/read.js';
+import { readersAtOnce } from '../../src/server/readers/limits.js';
+import { readerRequest, readParts, TOO_MANY_REQUESTS } from '../../src/server/readers/read.js';
 import { readerPosts } from '../../src/server/readers/split.js';
 import { planSelection } from '../../src/server/selections/plan.js';
 import { readSource } from '../../src/server/selections/source.js';
@@ -208,7 +209,8 @@ export async function newDigest(ctx: SelectionContext, hooks: Hooks = UNHEARD): 
   const verdicts = new Map<number, LlmVerdict>();
   let postsRead = 0;
   const byId = new Map(ctx.posts.map((p) => [p.id!, p]));
-  const { stopped } = await readParts(parts, task, Math.max(1, cfg.llm.maxConcurrency), {
+  const { stopped } = await readParts(parts, task, readersAtOnce(cfg.llm.maxConcurrency), {
+    waiting: () => trouble(TOO_MANY_REQUESTS),
     cancelled: () => false,
     charge: (usage) => charge('readers', usage),
     sentAgain: (number, why) => trouble(`part ${number} of ${parts.length} was asked once more: ${why}`),
