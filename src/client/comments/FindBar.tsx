@@ -105,7 +105,7 @@ export function FindBar({
         <summary className="cursor-pointer font-medium text-accent">A filter of your own</summary>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-2">
           {judged ? (
-            <span className="flex flex-wrap items-center gap-1.5">
+            <span className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
               At least{' '}
               <input
                 type="number"
@@ -142,7 +142,7 @@ export function FindBar({
               </select>
             </span>
           ) : null}
-          <label className="flex flex-wrap items-center gap-1.5">
+          <label className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
             At least{' '}
             <input
               type="number"
@@ -156,7 +156,7 @@ export function FindBar({
         </div>
       </details>
       <div className="flex flex-wrap items-center gap-1.5">
-        <label className="flex flex-wrap items-center gap-1.5">
+        <label className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
           Sort by{' '}
           <select className={field} value={sort} onChange={(e) => sortBy(e.target.value as Measure | 'comments', find.asc)}>
             {(['comments', ...(judged ? MEASURES : [])] as (BuiltIn | 'comments')[]).map((key) => (
