@@ -17,13 +17,20 @@ const RUN_KINDS = ['walk', 'selection', 'digest', 'question'];
 
 const NEW_TABLES = `
   -- What each part of a question's analysis did: written when the analysis starts, as not reached,
-  -- and then once, in the same transaction as the part's findings.
+  -- and then with each answer, in the same transaction as its findings. A read part never changes.
   CREATE TABLE analysis_parts (
     analysis_id TEXT NOT NULL REFERENCES analyses(id) ON DELETE CASCADE,
     number INTEGER NOT NULL,
     posts INTEGER NOT NULL,
     state TEXT NOT NULL CHECK (state IN ('read', 'failed', 'not_reached')),
     error TEXT,
+    -- How many of its posts were read. All of them, or those of the pieces that were.
+    read_posts INTEGER NOT NULL DEFAULT 0,
+    -- Which posts of the part (from, to) are asked about together, and whether they were read (#109):
+    -- null while the part is asked as a whole and wasn't cut off.
+    pieces TEXT,
+    -- What the page needs to know about why it failed: 'no_model' when the reader model wasn't found.
+    cause TEXT CHECK (cause IN ('no_model')),
     PRIMARY KEY (analysis_id, number)
   ) WITHOUT ROWID;
 

@@ -29,6 +29,10 @@ export interface PartResult<Row> {
   rows: Row[];
   /** Why it failed or wasn't reached. */
   error: string | null;
+  /** Its answer didn't fit, also with more room: asked again as it is, it wouldn't fit either. */
+  cutOff?: boolean;
+  /** OpenRouter has no model of that name. */
+  noModel?: boolean;
 }
 
 export interface ReadHooks<Row> {
@@ -62,7 +66,8 @@ async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: 
     ctx.addIssue({ code: 'custom', message: checked.reason });
     return z.NEVER;
   });
-  const failed = (error: string, stop = false) => ({ state: 'failed' as const, rows: [] as Row[], error, stop });
+  const failed = (error: string, why: { stop?: boolean; cutOff?: boolean; noModel?: boolean } = {}) =>
+    ({ state: 'failed' as const, rows: [] as Row[], error, stop: false, ...why });
   try {
     const res = await chatJson(request, schema, {
       repair: repairFor(request.user),
@@ -70,14 +75,14 @@ async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: 
     });
     hooks.charge(res.usage);
     if (res.ok) return { state: 'read' as const, rows: res.data, error: null, stop: false };
-    if (res.cutOff) return failed(tooLong(res.cutOff));
+    if (res.cutOff) return failed(tooLong(res.cutOff), { cutOff: true });
     const why = res.kind === 'schema' ? res.issues.map((i) => i.message).join('; ') : res.message.replace(/\.$/, '');
     return failed(`The reader’s answer couldn’t be read, also after asking again: ${why}.`);
   } catch (err) {
     const paid = paidUsage(err);
     if (paid) hooks.charge(paid);
     const { cutOff, status } = err as Partial<LlmError>;
-    return failed(cutOff ? tooLong(cutOff) : errorMessage(err), stopsAll(status));
+    return failed(cutOff ? tooLong(cutOff) : errorMessage(err), { stop: stopsAll(status), cutOff: Boolean(cutOff), noModel: status === 404 });
   }
 }
 

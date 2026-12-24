@@ -1,0 +1,348 @@
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import type { AnalysisView, FindingView } from '../src/shared/questions.js';
+
+/**
+ * Reading the missing parts of a question (#109), through the HTTP API with a fake model gateway:
+ * what is asked, what is paid once, and that the table ends as if nothing had failed.
+ */
+
+fs.writeFileSync(
+  process.env.CONFIG_PATH!,
+  patchedConfig([
+    ["readerModel: ''", 'readerModel: test/reader'],
+    ["reconcilerModel: ''", 'reconcilerModel: test/reconciler'],
+    ['partChars: 40000', 'partChars: 900'],
+    ['maxConcurrency: 4', 'maxConcurrency: 2'],
+  ]),
+);
+
+let db: Pipeline['db'];
+let startRun: Pipeline['startRun'];
+let llm: Pipeline['llm'];
+let app: FastifyInstance;
+
+const usage = { inputTokens: 1000, outputTokens: 300, costUsd: 0.001 };
+type Asked = Record<string, any>;
+const bodyOf = (user: string): Asked => JSON.parse(user.split('\n\nYour previous answer was rejected')[0]!);
+
+let reader: (req: Asked, maxTokens: number) => unknown;
+let reconciler: (req: Asked) => unknown;
+let readerCalls: Asked[] = [];
+let reconcilerCalls: Asked[] = [];
+/** Every post of a reader's request that was answered well, by text. */
+let read: string[] = [];
+
+/** One finding for each post, and a second for every third, so that numbers move when parts are missing. */
+const goodReader = (req: Asked) => ({
+  findings: req.posts.flatMap((p: Asked) => {
+    const first = { post: p.post, quote: p.text.slice(0, 20), translation: `tr ${p.text.slice(0, 20)}`, values: {} };
+    return p.text.length % 3 === 0 ? [first, { ...first, quote: p.text.slice(10, 40) }] : [first];
+  }),
+});
+const goodReconciler = (req: Asked) => ({
+  sections: [{ title: 'Positions', statements: [{ text: 'They are for it.', findings: (req.findings ?? []).map((f: Asked) => f.finding) }] }],
+  groups: [],
+  names: [],
+});
+const cutOff = (maxTokens: number) => ({ cutOff: { maxTokens }, text: '{"findings":[{"post":1,"quote":"ha' });
+
+const words = (seed: number) => Array.from({ length: 14 }, (_, i) => createHash('sha256').update(`${seed}.${i}`).digest('hex').slice(0, 6)).join(' ');
+const posts = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({ text: `Statement: ${words(from + i)}${'.'.repeat(i % 3)}`, views: 1000 }));
+const world: World = {
+  channels: { alpha: channel('1', 'alpha', 'Alpha'), beta: channel('2', 'beta', 'Beta') },
+  similar: { alpha: ['beta'], beta: [] },
+  posts: { alpha: posts(0, 14), beta: posts(100, 13) },
+};
+
+beforeAll(async () => {
+  ({ db, llm, startRun } = await loadPipeline());
+  app = (await import('../src/server/api.js')).buildApp();
+  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  setWorld(world);
+  const fallback = vi.mocked(llm.chat).getMockImplementation()!;
+  vi.mocked(llm.chat).mockImplementation(async (opts) => {
+    if (opts.model !== 'test/reader' && opts.model !== 'test/reconciler') return fallback(opts);
+    const req = bodyOf(opts.user);
+    if (opts.model === 'test/reader') readerCalls.push(req);
+    else reconcilerCalls.push(req);
+    const given = (await (opts.model === 'test/reader' ? reader(req, opts.maxTokens!) : reconciler(req))) as { cutOff?: unknown; text?: string };
+    if (typeof given === 'object' && given.cutOff) return { model: opts.model, usage, text: given.text!, cutOff: given.cutOff as { maxTokens: number } };
+    if (opts.model === 'test/reader' && typeof given !== 'string') read.push(...req.posts.map((p: Asked) => p.text));
+    return { model: opts.model, usage, text: typeof given === 'string' ? given : JSON.stringify(given) };
+  });
+});
+
+beforeEach(() => {
+  reader = goodReader;
+  reconciler = goodReconciler;
+  readerCalls = [];
+  reconcilerCalls = [];
+  read = [];
+});
+
+const call = async <T>(method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) => {
+  const res = await app.inject({ method, url, payload });
+  return { status: res.statusCode, body: res.json() as T };
+};
+
+let selectionId = '';
+beforeAll(async () => {
+  const project = db.createProject({
+    name: 'Harbour',
+    brief: { description: 'd', answers: [], keywords: [], topicStatement: 'harbour life', coverage: ['walls'], sections: ['What happened'], sourceNote: '', filterRules: [] },
+    seeds: [world.channels.alpha!].map(({ tgId, username, title, participants }) => ({ tgId, username, title, participants })),
+    settings: { depth: 2, lookbackHours: 720, postsPerChannel: 100, maxChannelsTotal: 20, maxSimilarPerChannel: 5, language: 'en' },
+  });
+  reader = goodReader;
+  reconciler = goodReconciler;
+  selectionId = (await waitForRun(db, (await startRun(project.id)).runId)).selectionId!;
+});
+
+const start = async () => {
+  const res = await call<{ runId: string; analysisId: string }>('POST', `/api/selections/${selectionId}/analyses`, { question: 'Who speaks about the wall?' });
+  expect(res.status, JSON.stringify(res.body)).toBe(202);
+  return res.body;
+};
+const ask = async () => {
+  const started = await start();
+  return { ...started, run: await waitForRun(db, started.runId) };
+};
+const complete = (analysisId: string) => call<{ runId: string; error?: string }>('POST', `/api/analyses/${analysisId}/missing-parts`);
+const completed = async (analysisId: string) => {
+  const res = await complete(analysisId);
+  expect(res.status, JSON.stringify(res.body)).toBe(202);
+  return waitForRun(db, res.body.runId);
+};
+const analysisOf = async (id: string) => (await call<{ analysis: AnalysisView }>('GET', `/api/analyses/${id}`)).body.analysis;
+const findingsOf = async (id: string) => (await call<{ findings: FindingView[] }>('GET', `/api/analyses/${id}/findings`)).body.findings;
+/** What a table says, without the row ids. */
+const table = async (id: string) =>
+  (await findingsOf(id)).map(({ number, part, postId, quote, translation, verified, values }) => ({ number, part, postId, quote, translation, verified, values }));
+const survivors = () => db.listPosts(selectionId, { stage: 'jev' }).map((p) => p.text);
+
+const isBeta = (req: Asked) => req.posts[0].channel === 'Beta';
+const failBeta = (req: Asked) => (isBeta(req) ? 'broken' : goodReader(req));
+
+/** The table of an analysis in which nothing failed. */
+async function untroubled() {
+  const { analysisId, run } = await ask();
+  expect(run.status, run.error ?? '').toBe('done');
+  return table(analysisId);
+}
+
+/** That every post was answered for once. */
+const eachPostOnce = () => expect([...read].sort()).toEqual([...survivors()].sort());
+
+describe('reading the missing parts', () => {
+  it('asks only for them, ends with the table of an analysis in which nothing failed, and writes the answer once', async () => {
+    const whole = await untroubled();
+    reader = failBeta;
+    read = [];
+    const { analysisId } = await ask();
+    const before = await analysisOf(analysisId);
+    expect(before.status).toBe('incomplete');
+    const failed = before.parts.filter((p) => p.state !== 'read');
+    expect(failed.length).toBeGreaterThan(1);
+    expect((await table(analysisId)).length).toBeLessThan(whole.length);
+
+    reader = goodReader;
+    readerCalls = [];
+    reconcilerCalls = [];
+    const run = await completed(analysisId);
+    expect(run.status, run.error ?? '').toBe('done');
+    expect(run).toMatchObject({ kind: 'question', analysisId });
+    expect(readerCalls).toHaveLength(failed.length);
+    expect(readerCalls.every(isBeta)).toBe(true);
+    eachPostOnce();
+    expect(await table(analysisId)).toEqual(whole);
+    expect(reconcilerCalls).toHaveLength(1);
+    const after = await analysisOf(analysisId);
+    expect(after).toMatchObject({ status: 'finished', postsRead: after.posts, runId: run.id });
+    expect(after.answer!.sections[0]!.statements[0]!.findings).toEqual(whole.map((f) => f.number));
+    // All jobs' cost is the analysis'.
+    expect(after.costUsd).toBeGreaterThan(before.costUsd);
+  });
+
+  it('is refused for a finished analysis, which stays as it is', async () => {
+    const { analysisId } = await ask();
+    const before = await analysisOf(analysisId);
+    readerCalls = [];
+    const res = await complete(analysisId);
+    expect(res.status).toBe(409);
+    expect(res.body.error).toContain('finished');
+    expect(readerCalls).toEqual([]);
+    expect(await analysisOf(analysisId)).toEqual(before);
+    expect((await complete('ana_missing')).status).toBe(404);
+  });
+
+  it('keeps the answer and asks no reconciler when nothing new could be read', async () => {
+    reader = failBeta;
+    const { analysisId } = await ask();
+    const before = await analysisOf(analysisId);
+    expect(before.answer).not.toBeNull();
+    reconcilerCalls = [];
+    const run = await completed(analysisId);
+    expect(run.status).toBe('failed');
+    expect(reconcilerCalls).toEqual([]);
+    const after = await analysisOf(analysisId);
+    expect(after.answer).toEqual(before.answer);
+    expect(after.status).toBe('incomplete');
+  });
+
+  it('writes the answer from what is there when parts are still missing, and keeps exclusions with their finding', async () => {
+    const firstOfAlpha = (req: Asked) => req.posts.some((p: Asked) => p.text === world.posts.alpha![0]!.text);
+    reader = (req) => (isBeta(req) || firstOfAlpha(req) ? 'broken' : goodReader(req));
+    const { analysisId } = await ask();
+    const first = (await findingsOf(analysisId))[0]!;
+    db.getDb().prepare('UPDATE findings SET excluded = 1 WHERE id = ?').run(first.id);
+    reconcilerCalls = [];
+    reader = (req) => (isBeta(req) ? goodReader(req) : 'broken');
+    const run = await completed(analysisId);
+    expect(run.status, run.error ?? '').toBe('done');
+    const analysis = await analysisOf(analysisId);
+    expect(analysis.status).toBe('incomplete');
+    expect(analysis.answer).not.toBeNull();
+    expect(reconcilerCalls).toHaveLength(1);
+    const kept = (await findingsOf(analysisId)).filter((f) => f.excluded);
+    expect(kept.map((f) => f.quote)).toEqual([first.quote]);
+  });
+
+  it('starts once when asked twice at once, and its selection isn’t deleted meanwhile', async () => {
+    reader = failBeta;
+    const { analysisId } = await ask();
+    let release = () => {};
+    const held = new Promise<void>((go) => (release = go));
+    reader = async (req) => {
+      await held;
+      return goodReader(req);
+    };
+    const [one, two] = await Promise.all([complete(analysisId), complete(analysisId)]);
+    expect([one.status, two.status].sort()).toEqual([202, 409]);
+    expect((await analysisOf(analysisId)).status).toBe('running');
+    expect((await call<object>('POST', `/api/analyses/${analysisId}/answer`, {})).status).toBe(409);
+    const deletion = (await call<{ token: string }>('GET', `/api/selections/${selectionId}/deletion`)).body;
+    expect((await call('DELETE', `/api/selections/${selectionId}`, { token: deletion.token })).status).toBe(409);
+    release();
+    expect((await waitForRun(db, (one.status === 202 ? one : two).body.runId)).status).toBe('done');
+  });
+
+  it('can be cancelled and started again without reading a post or storing a finding twice', async () => {
+    const whole = await untroubled();
+    reader = () => 'broken';
+    read = [];
+    const { analysisId } = await ask();
+    let runId = '';
+    reader = async (req) => {
+      await call('POST', `/api/runs/${runId}/cancel`);
+      return goodReader(req);
+    };
+    reconcilerCalls = [];
+    const res = await complete(analysisId);
+    runId = res.body.runId;
+    expect((await waitForRun(db, runId)).status).toBe('cancelled');
+    expect(reconcilerCalls).toEqual([]);
+    const half = await analysisOf(analysisId);
+    expect(half.postsRead).toBeGreaterThan(0);
+    expect(half.postsRead).toBeLessThan(half.posts);
+    expect(half.answer).toBeNull();
+
+    reader = goodReader;
+    expect((await completed(analysisId)).status).toBe('done');
+    eachPostOnce();
+    expect(await table(analysisId)).toEqual(whole);
+    expect((await analysisOf(analysisId)).status).toBe('finished');
+  });
+
+  it('works after the server stopped during the reading', async () => {
+    const whole = await untroubled();
+    read = [];
+    let stuck = 0;
+    reader = (req) => (stuck++ < 2 ? goodReader(req) : new Promise(() => {}));
+    const { runId, analysisId } = await start();
+    await vi.waitFor(async () => expect((await analysisOf(analysisId)).postsRead).toBeGreaterThan(0));
+    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    failInterruptedRuns(); // what the next start does
+    expect(db.getRun(runId)!.status).toBe('failed');
+    reader = goodReader;
+    expect((await completed(analysisId)).status).toBe('done');
+    eachPostOnce();
+    expect(await table(analysisId)).toEqual(whole);
+  });
+
+  it('stops at a refused key, keeps what it read, and leaves the rest for another time', async () => {
+    reader = () => 'broken';
+    const { analysisId } = await ask();
+    let n = 0;
+    reader = (req) => {
+      if (n++ < 2) return goodReader(req);
+      throw Object.assign(new Error('OpenRouter refused the key.'), { status: 401 });
+    };
+    reconcilerCalls = [];
+    expect((await completed(analysisId)).status).toBe('failed');
+    expect(reconcilerCalls).toEqual([]);
+    const half = await analysisOf(analysisId);
+    expect(half.postsRead).toBeGreaterThan(0);
+    reader = goodReader;
+    expect((await completed(analysisId)).status).toBe('done');
+    eachPostOnce();
+  });
+
+  it('reads a part whose answer didn’t fit in halves, until it fits, and reads no post twice', async () => {
+    const whole = await untroubled();
+    // Beta's answers fit only for one or two posts, so a part of more is halved once or twice.
+    const tight = (req: Asked, maxTokens: number) => (isBeta(req) && req.posts.length > 1 ? cutOff(maxTokens) : goodReader(req));
+    reader = tight;
+    read = [];
+    const { analysisId } = await ask();
+    const largest = Math.max(...(await analysisOf(analysisId)).parts.filter((p) => p.state !== 'read').map((p) => p.posts));
+    expect(largest).toBeGreaterThan(2);
+    readerCalls = [];
+    for (let press = 0; press < 8 && (await analysisOf(analysisId)).status !== 'finished'; press++) await completed(analysisId);
+    expect(Math.max(...readerCalls.map((r) => r.posts.length))).toBeLessThan(largest);
+    eachPostOnce();
+    expect(await table(analysisId)).toEqual(whole);
+    const analysis = await analysisOf(analysisId);
+    expect(analysis.parts.every((p) => p.state === 'read')).toBe(true);
+
+    const { rebuildRequests } = await import('../src/server/questions/rebuild.js');
+    const rebuilt = rebuildRequests(analysisId).flatMap((r) => (JSON.parse(r.user).posts as Asked[]).map((p) => p.text));
+    expect([...rebuilt].sort()).toEqual([...survivors()].sort());
+  });
+
+  it('says when the reader model is gone', async () => {
+    reader = () => {
+      throw Object.assign(new Error('OpenRouter found no model “test/reader”, status 404'), { status: 404 });
+    };
+    const { analysisId } = await ask();
+    expect(await analysisOf(analysisId)).toMatchObject({ readerGone: true });
+    reader = goodReader;
+    expect((await completed(analysisId)).status).toBe('done');
+    expect((await analysisOf(analysisId)).readerGone).toBe(false);
+  });
+
+  it('asks nothing when the posts no longer split into the stored parts', async () => {
+    reader = failBeta;
+    const { analysisId } = await ask();
+    db.getDb().prepare('UPDATE analysis_parts SET posts = posts + 1 WHERE analysis_id = ? AND number = 1').run(analysisId);
+    readerCalls = [];
+    const res = await complete(analysisId);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('Ask the question again');
+    expect(readerCalls).toEqual([]);
+  });
+
+  it('says what reading them costs at most, or that it isn’t known', async () => {
+    reader = failBeta;
+    const { analysisId } = await ask();
+    const list = vi.spyOn(llm, 'listModels').mockResolvedValue({ chat: [{ id: 'test/reader', name: 'r', promptPrice: 1, completionPrice: 2 }], decisions: [] } as never);
+    const res = await call<{ costUsd: number | null }>('GET', `/api/analyses/${analysisId}/missing-parts`);
+    expect(res.status).toBe(200);
+    expect(res.body.costUsd).toBeGreaterThan(0);
+    list.mockRejectedValue(new Error('no list'));
+    expect((await call<{ costUsd: number | null }>('GET', `/api/analyses/${analysisId}/missing-parts`)).body.costUsd).toBeNull();
+  });
+});

@@ -62,6 +62,8 @@ export interface AnalysisView extends QuestionSummary {
   language: string;
   reader: string;
   parts: PartView[];
+  /** A part failed because OpenRouter has no model of the reader's name. */
+  readerGone?: boolean;
   /** The model that writes the answer, or wrote it. */
   reconciler: string;
   /** Null while it isn't written, and when writing it didn't end well. */
