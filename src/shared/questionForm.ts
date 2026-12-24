@@ -94,7 +94,7 @@ export interface QuestionFrom {
   partChars: number;
   /** The prompt that analysis was asked from. */
   prompt?: PromptRef;
-  /** The comment set it read (#125), and whether only the posts with these comments. */
+  /** The comment set it read (#125), and whether only the posts with these comments; absent where every post had some. */
   commentSet?: string;
   onlyCommented?: boolean;
 }

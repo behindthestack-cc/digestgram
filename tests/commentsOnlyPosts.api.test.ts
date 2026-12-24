@@ -207,15 +207,26 @@ describe('a question of only the posts with the comments', () => {
     const { id } = await ask(made.selectionId, { comments: { set: made.setId, onlyPosts: true } });
     const sent = (models.calls as Call[]).filter((c) => !c.posts);
     expect(JSON.parse(sent.at(-1)!.user).posts).toEqual({ read: 1, withFindings: 1, of: 2 });
-    expect(sent.at(-1)!.system).toContain('Only the posts with comments were read');
+    expect(sent.at(-1)!.system).toContain('Only the posts whose comments were fetched were read');
     const { rebuildReconcilerRequests, rebuildRequests } = await import('../src/server/questions/rebuild.js');
     expect(rebuildReconcilerRequests(id).at(-1)!.system).toBe(sent.at(-1)!.system);
     expect(rebuildReconcilerRequests(id).at(-1)!.user).toBe(sent.at(-1)!.user);
+    // The estimate counts the same words.
+    const { expectedRequests } = await import('../src/server/questions/estimate.js');
+    const { evidenceOf } = await import('../src/server/db/questions.js');
+    expect(expectedRequests(await snapshotOf(id), evidenceOf(id), 1).at(-1)!.system).toBe(sent.at(-1)!.system);
     expect(rebuildRequests(id).map((r) => r.user)).toEqual(readerCalls().map((c) => c.user));
 
     // Asked again, the choice is taken along.
     const from = (await t.json('GET', `/api/selections/${made.selectionId}/question-form?from=${id}`)).body.form.from;
     expect(from).toMatchObject({ commentSet: made.setId, onlyCommented: true });
+    const fromOf = async (analysisId: string) => (await t.json('GET', `/api/selections/${made.selectionId}/question-form?from=${analysisId}`)).body.form.from;
+    const all = await ask(made.selectionId, { comments: { set: made.setId } });
+    expect((await fromOf(all.id)).onlyCommented).toBe(false);
+    // Where all posts asked had some comments, nobody had a choice.
+    const cited = await ask(made.selectionId, { comments: { set: made.setId, onlyPosts: true }, only: { kind: 'analysis', id } });
+    expect(await fromOf(cited.id)).toMatchObject({ commentSet: made.setId });
+    expect(await fromOf(cited.id)).not.toHaveProperty('onlyCommented');
   });
 
   it('refuses, before the start, when the cited posts have no comments', async () => {

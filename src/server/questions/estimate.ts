@@ -204,7 +204,7 @@ function assumedChecks(from: Material): Request[] {
   return checkRequests(from, groups).map((r) => r.request);
 }
 
-const commentsOf = ({ comments }: QuestionSnapshot): Pick<Material, 'comments'> => (comments ? { comments } : {});
+const commentsOf = ({ comments }: QuestionSnapshot): Pick<Material, 'comments'> => (comments ? { comments: { ...comments, onlyOf: comments.only?.of } } : {});
 
 /** All requests that the reconciler is expected to send for these findings; a check only where some may be put together. */
 export const expectedRequests = (snapshot: QuestionSnapshot, findings: Evidence[], read: number): Request[] => {

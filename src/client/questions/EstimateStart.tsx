@@ -37,7 +37,8 @@ export function costLabel({ estimate, current, failed }: EstimateShown): string 
 }
 
 function sizeWords({ posts, parts, seconds, comments }: QuestionEstimate): string {
-  const size = comments ? `${countWords(posts, 'post')} with ${countWords(comments.read, 'comment')} under ${formatNumber(comments.posts)} of them,` : countWords(posts, 'post');
+  const under = comments && comments.posts < posts ? ` under ${formatNumber(comments.posts)} of them` : '';
+  const size = comments ? `${countWords(posts, 'post')} with ${countWords(comments.read, 'comment')}${under},` : countWords(posts, 'post');
   return `${size} in ${countWords(parts, 'part')}, then the written answer, ${timeWords(seconds)}.`;
 }
 

@@ -45,14 +45,14 @@ export function drawProblem(typed: string): string | null {
     : `The number of the draw is a whole number between 0 and ${MAX_DRAW.toLocaleString('en-US')}.`;
 }
 
-/** What a result belongs to: the question, the columns and the readers' instructions. */
+/** What a result belongs to: the question, the columns, the readers' instructions and what they read (`onlyPosts` as it is sent). */
 export function trialKey(state: FormState): string {
   return JSON.stringify([
     state.question.trim(),
     state.columns.map(columnOf),
     state.instructions.reader.trim(),
     ...(state.cited ? ['cited'] : []),
-    ...(state.comments ? [state.comments, ...(state.onlyPosts === undefined ? [] : [String(state.onlyPosts)])] : []),
+    ...(state.comments ? [state.comments, ...(state.onlyPosts ? ['only'] : [])] : []),
   ]);
 }
 
@@ -62,11 +62,12 @@ export const draftsOf = (columns: Column[]): ColumnDraft[] =>
   );
 
 /** The form as it starts: from the analysis it was opened from, or empty with the defaults. */
-export function startingState({ defaults, from, after, commentSets }: QuestionFormData, question = ''): FormState {
+export function startingState({ defaults, from, after, commentSets, prompts }: QuestionFormData, question = ''): FormState {
+  // Asked again, the earlier choice is taken along. All posts without such a prompt is no choice: that is what the form does by itself.
+  const onlyPosts = from?.onlyCommented || aboutComments(from?.prompt?.id, prompts) ? from?.onlyCommented : undefined;
   return {
     ...(commentSets?.some((s) => s.id === from?.commentSet) ? { comments: from!.commentSet } : {}),
-    // Asked again, the earlier choice is taken along.
-    ...(from?.commentSet ? { onlyPosts: from.onlyCommented ?? false } : {}),
+    ...(onlyPosts === undefined ? {} : { onlyPosts }),
     question: question || (from?.question ?? ''),
     // Asked again from an analysis of cited posts, the same posts are read unless the user says otherwise.
     ...(after?.only.kind === 'repeat' ? { cited: true } : {}),
@@ -144,9 +145,11 @@ export function changedUnderMore(state: FormState, { defaults }: QuestionFormDat
   ];
 }
 
-/** Whether only the posts with the comments are read: the user's click, else whether the chosen prompt is about comments. */
-export function onlyPostsOf({ onlyPosts, basedOn }: FormState, { prompts }: QuestionFormData): boolean {
-  return onlyPosts ?? Boolean(basedOn && 'prompt' in basedOn && prompts?.some((p) => p.id === basedOn.prompt && p.needsComments));
+const aboutComments = (promptId: string | undefined, prompts: PromptEntry[] = []): boolean => prompts.some((p) => p.id === promptId && p.needsComments);
+
+/** Whether only the posts with the comments are read: the user's click, else whether the prompt, or that of the earlier question, is about comments. */
+export function onlyPostsOf({ onlyPosts, basedOn }: FormState, { prompts, from }: QuestionFormData): boolean {
+  return onlyPosts ?? (basedOn !== undefined && aboutComments('prompt' in basedOn ? basedOn.prompt : from?.prompt?.id, prompts));
 }
 
 /** What is sent: only what differs from the defaults, besides the question and the columns. */

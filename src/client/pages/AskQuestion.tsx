@@ -22,6 +22,7 @@ export function AskQuestionPage({ id, from, after = null, question = '' }: { id:
   if (error) return <Callout tone="bad">{error}</Callout>;
   if (!loaded) return <Spinner />;
   const s = loaded.selection;
+  const fewer = !loaded.form.after?.posts && loaded.form.commentSets?.some((set) => set.posts < s.stages.kept);
   return (
     <div className="max-w-2xl space-y-5">
       <header>
@@ -36,13 +37,12 @@ export function AskQuestionPage({ id, from, after = null, question = '' }: { id:
         </p>
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Ask a question</h1>
         <p className="mt-1 text-[13px] text-muted">
-          {/* With a set that covers only some of the posts, the form offers to read those alone. */}
-          {loaded.form.after?.posts || loaded.form.commentSets?.some((set) => set.posts < s.stages.kept)
+          {loaded.form.after?.posts
             ? 'The posts you choose below are read in'
             : s.stages.kept === 1
               ? 'The 1 post this selection kept is read in'
               : `All ${formatNumber(s.stages.kept)} posts this selection kept are read in`}{' '}
-          full. You get a written answer and a table of what they say about your question, with quotes checked against the posts{loaded.form.commentSets?.length ? ' or comments they are from' : ''}.
+          full{fewer ? ', unless you choose only those with fetched comments' : ''}. You get a written answer and a table of what they say about your question, with quotes checked against the posts{loaded.form.commentSets?.length ? ' or comments they are from' : ''}.
         </p>
       </header>
       {s.stages.kept === 0 ? (
@@ -58,6 +58,7 @@ export function AskQuestionPage({ id, from, after = null, question = '' }: { id:
         <QuestionForm
           selectionId={s.id}
           data={loaded.form}
+          kept={s.stages.kept}
           fromId={from}
           question={question}
           onAsk={async (question) => navigate(`analysis/${(await api.askQuestion(s.id, question)).analysisId}`)}

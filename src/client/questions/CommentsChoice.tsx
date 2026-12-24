@@ -27,7 +27,7 @@ export function CommentsChoice({
   /** The chosen prompt asks about comments. */
   needed: boolean;
   onChange: (set: string | undefined) => void;
-  /** Of the posts that would be read, those with comments of the chosen set; unknown until the estimate is there. */
+  /** Of the posts that would be read, those with comments of the chosen set; unknown among cited posts until the estimate is there. */
   commented?: { posts: number; of: number };
   only: boolean;
   onOnly: (only: boolean) => void;
@@ -57,7 +57,7 @@ export function CommentsChoice({
               <Select value={chosen} onChange={(e) => onChange(e.target.value)}>
                 {sets.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {countWords(s.comments, 'comment')} under {countWords(s.posts, 'post')}, {WAY_WORDS[s.way]} · fetched {formatDateTime(s.createdAt)}
+                    {formatDateTime(s.createdAt)} · {countWords(s.comments, 'comment')} under {countWords(s.posts, 'post')}, {WAY_WORDS[s.way]}
                   </option>
                 ))}
               </Select>

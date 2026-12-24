@@ -17,11 +17,16 @@ export function countSentence(a: AnalysisView): string {
   const all =
     of !== undefined
       ? a.only
-        ? a.posts === 1 ? 'The 1 cited post with these comments was read.' : `All ${formatNumber(a.posts)} cited posts with these comments were read.`
-        : `${a.posts === 1 ? 'The 1 post' : `All ${posts}`} with these comments ${a.posts === 1 ? 'was' : 'were'} read, of ${formatNumber(of)} the selection kept.`
+        ? a.posts === 1 ? 'The 1 cited post with fetched comments was read.' : `All ${formatNumber(a.posts)} cited posts with fetched comments were read.`
+        : `${a.posts === 1 ? 'The 1 post' : `All ${posts}`} with fetched comments ${a.posts === 1 ? 'was' : 'were'} read, of ${formatNumber(of)} the selection kept.`
       : a.only
         ? a.posts === 1 ? 'The cited post was read.' : 'All the cited posts were read.'
         : a.posts === 1 ? 'The 1 post the selection kept was read.' : `All ${posts} the selection kept were read.`;
+  // Of one post, “1 of them” stays where a question read every post: those files are to stay as they were.
+  const gave =
+    a.postsRead !== 1
+      ? `${formatNumber(a.postsWithFindings)} of ${read ? 'them' : `the ${formatNumber(a.postsRead)} posts read`}`
+      : !read ? 'The 1 post read' : of === undefined ? '1 of them' : 'It';
   // Where the answer says that nothing was found, this doesn't say it again.
   const found =
     a.findings === 0 && a.answer
@@ -36,10 +41,10 @@ export function countSentence(a: AnalysisView): string {
               : ''
         : a.postsWithFindings === 0
           ? `${countWords(a.findings, 'finding')}, but none from a post the reader was given.`
-          : `${formatNumber(a.postsWithFindings)} of ${read ? 'them' : `the ${formatNumber(a.postsRead)} posts read`} gave findings${comments ? ', in their own text or in a comment' : ''} (${countWords(a.findings, 'finding')}).`;
+          : `${gave} gave findings${comments ? ', in their own text or in a comment' : ''} (${countWords(a.findings, 'finding')}).`;
   if (read) return `${all} ${found}`.trim();
-  // How many were asked about is said here too: what was read is only a part of them.
-  return of === undefined ? found : `${found} Only the ${posts} with these comments ${a.posts === 1 ? 'was' : 'were'} asked about, of ${formatNumber(of)}.`.trim();
+  // What was read is only a part of those asked about. Of cited posts, the line about them says it.
+  return of === undefined || a.only ? found : `${found} Asked of only the ${posts} with fetched comments, of ${formatNumber(of)} the selection kept.`.trim();
 }
 
 export const AUTHOR_WORDS: Record<CommentAuthor, string> = { commenter: 'a commenter', channel: 'the channel', admin: 'an admin', bot: 'a bot' };
@@ -191,7 +196,7 @@ export const answerGroups = (answer: WrittenAnswer): WrittenAnswer['groups'] =>
 export const onlyPostsWords = (posts: number, commentedOf?: number): string =>
   commentedOf === undefined
     ? `Asked of only ${countWords(posts, 'post')}, ${posts === 1 ? 'the one' : 'those'} `
-    : `Asked of only those with these comments among the ${countWords(commentedOf, 'post')} `;
+    : `Asked of only those with fetched comments among the ${countWords(commentedOf, 'post')} `;
 export const citedByWords = (kind: ResultKind): string => `cited by ${kind === 'digest' ? 'the digest' : 'the result of'} `;
 export const DELETED_WORDS = ', which was deleted';
 
