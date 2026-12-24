@@ -1,11 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { appVersion } from '../src/server/version.js';
 import { buildFrozenDb } from './helpers/frozenDb.js';
+import { freePort } from './helpers/serverProcess.js';
 
 /**
  * What the start of the server prints, compared with what v0.3.1 printed. Kept apart from the
@@ -13,14 +13,6 @@ import { buildFrozenDb } from './helpers/frozenDb.js';
  */
 
 const RECORDED = path.join(process.cwd(), 'tests', 'recorded', 'start');
-
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const server = net.createServer().listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as net.AddressInfo;
-      server.close(() => resolve(port));
-    });
-  });
 
 /** Node's own warnings differ between Node versions and are not the app's. */
 const nodeWarning = /^\((node:\d+\) \w*Warning|Use `node --trace-warnings).*\n/gm;

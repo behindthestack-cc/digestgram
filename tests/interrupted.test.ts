@@ -1,45 +1,27 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { openUpToDate, withSoleUse } from '../src/server/upgrade.js';
 import { buildFrozenDb, readTree } from './helpers/frozenDb.js';
+import { freePort, nodeArgs, stopProcess } from './helpers/serverProcess.js';
+import { storedStates } from './helpers/storedRows.js';
 
 /** A run that was running when the server stopped is shown as failed at the next start (#77). */
 
 const root = process.cwd();
-const tsx = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
-const fakes = pathToFileURL(path.join(root, 'tests', 'helpers', 'preloadFakeRun.ts')).href;
 const MESSAGE = 'The server stopped during this run.';
 const LEFT_ALONE = 'Another program has the database open';
 
 const children: ChildProcess[] = [];
 const folders: string[] = [];
 
-function stop(child: ChildProcess, signal: NodeJS.Signals = 'SIGKILL'): Promise<unknown> {
-  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
-  const gone = new Promise((resolve) => child.once('exit', resolve));
-  child.kill(signal);
-  return gone;
-}
-
 afterAll(async () => {
-  await Promise.all(children.map((child) => stop(child)));
+  await Promise.all(children.map((child) => stopProcess(child)));
   for (const dir of folders) fs.rmSync(dir, { recursive: true, force: true });
 });
-
-const freePort = () =>
-  new Promise<number>((resolve) => {
-    const server = net.createServer().listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as net.AddressInfo;
-      server.close(() => resolve(port));
-    });
-  });
 
 function folder(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-interrupted-'));
@@ -58,8 +40,7 @@ async function serve(dir: string, stopIn?: 'walk' | 'writer') {
       storage: { dbPath: path.join(dir, 'db.sqlite'), sessionPath: path.join(dir, 'telegram.session') },
     }),
   );
-  const preload = stopIn ? ['--import', fakes] : [];
-  const child = spawn(process.execPath, ['--import', tsx, ...preload, path.join(root, 'src/server/main.ts')], {
+  const child = spawn(process.execPath, nodeArgs('src/server/main.ts', stopIn ? ['preloadFakeRun.ts'] : []), {
     cwd: dir,
     env: { PATH: process.env.PATH, HOME: dir, CONFIG_PATH: configPath, STOP_IN: stopIn },
   });
@@ -105,7 +86,7 @@ async function serve(dir: string, stopIn?: 'walk' | 'writer') {
     }
     return sent.split('\n\n').filter((block) => block.startsWith('data: ')).map((block) => JSON.parse(block.slice(6)));
   };
-  return { api, events, printed, out: () => out, kill: () => stop(child), end: () => stop(child, 'SIGTERM') };
+  return { api, events, printed, out: () => out, kill: () => stopProcess(child), end: () => stopProcess(child, 'SIGTERM') };
 }
 type Server = Awaited<ReturnType<typeof serve>>;
 
@@ -125,13 +106,7 @@ async function startStuckRun(server: Server): Promise<string> {
 function partStates(dir: string, runId: string) {
   const d = new DatabaseSync(path.join(dir, 'db.sqlite'), { readOnly: true });
   try {
-    const row = d
-      .prepare(
-        `SELECT c.status AS collection, s.status AS selection FROM runs r
-         JOIN collections c ON c.id = r.collection_id JOIN selections s ON s.id = r.selection_id WHERE r.id = ?`,
-      )
-      .get(runId)!;
-    return { ...row };
+    return storedStates(d, runId);
   } finally {
     d.close();
   }
@@ -139,9 +114,9 @@ function partStates(dir: string, runId: string) {
 
 describe('a run that was running when the server stopped', () => {
   it.each([
-    ['walk', { collection: 'incomplete', selection: 'incomplete' }],
+    ['walk', ['incomplete', 'incomplete']],
     // The walk was over and every post judged: stopping later takes nothing from them.
-    ['writer', { collection: 'finished', selection: 'finished' }],
+    ['writer', ['finished', 'finished']],
   ] as const)('is failed at the next start, stopped in the %s', { timeout: 60_000 }, async (place, states) => {
     const dir = folder();
     const first = await serve(dir, place);

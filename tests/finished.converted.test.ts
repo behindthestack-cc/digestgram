@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
-import { openUpToDate } from '../src/server/upgrade.js';
-import { buildFrozenDb, FROZEN_SQL } from './helpers/frozenDb.js';
+import { convertFrozenDb, FROZEN_SQL } from './helpers/frozenDb.js';
+import { storedStates as states } from './helpers/storedRows.js';
 
 /** Which state the collection and the selection of a run from an earlier release get (#77). */
 
@@ -15,30 +15,11 @@ afterAll(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-/** The frozen database, changed by `sql` and then converted. */
 function converted(name: string, sql = ''): DatabaseSync {
-  const folder = path.join(dir, name);
-  fs.mkdirSync(folder);
-  const frozen = buildFrozenDb(folder);
-  frozen.close();
-  const before = new DatabaseSync(frozen.file);
-  before.exec(sql);
-  before.close();
-  const d = openUpToDate(frozen.file);
+  const d = convertFrozenDb(dir, name, sql);
   opened.push(d);
   return d;
 }
-
-/** `[collection, selection]` of a run. */
-const states = (d: DatabaseSync, runId: string) => {
-  const row = d
-    .prepare(
-      `SELECT c.status AS collection, s.status AS selection FROM runs r
-       JOIN collections c ON c.id = r.collection_id JOIN selections s ON s.id = r.selection_id WHERE r.id = ?`,
-    )
-    .get(runId)!;
-  return [row.collection, row.selection];
-};
 
 /** The ids in the order the script made the runs; see scripts/make-frozen-db.ts. */
 const runIds = fs
