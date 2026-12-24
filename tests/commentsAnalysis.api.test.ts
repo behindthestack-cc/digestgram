@@ -372,3 +372,42 @@ describe('the export of a question that read comments', () => {
     expect(files['method.md']).not.toMatch(/comment/i);
   });
 });
+
+/** What the stored rows of a set say, counted here and not by the app's code. */
+async function stored(setId: string) {
+  const db = (await import('../src/server/db.js')).getDb();
+  const one = (sql: string) => Object.values(db.prepare(sql).get(setId) as object)[0] as number;
+  const chosen = "FROM comments WHERE set_id = ? AND context = 0 AND trim(text) <> ''";
+  return {
+    texts: (db.prepare(`SELECT text ${chosen}`).all(setId) as { text: string }[]).map((r) => r.text),
+    context: (db.prepare('SELECT text FROM comments WHERE set_id = ? AND context = 1').all(setId) as { text: string }[]).map((r) => r.text),
+    read: one(`SELECT count(*) ${chosen}`),
+    posts: one(`SELECT count(DISTINCT post_id) ${chosen}`),
+  };
+}
+
+describe('every way of choosing comments', () => {
+  it.each([
+    ['spread', { choose: 'spread', perPost: 20 }],
+    ['newest', { choose: 'newest', perPost: 20 }],
+    ['the most reactions or replies', { choose: 'most', perPost: 20 }],
+    ['a share of each post’s', { choose: 'spread', share: 10, perPost: 1000 }],
+  ])('%s: each chosen comment is read with its post, and counted as the rows are', async (_name, choice) => {
+    const made = await commented();
+    const { setId } = await t.fetchComments(made.selectionId, choice);
+    const rows = await stored(setId);
+    expect(rows.read).toBeGreaterThan(0);
+    const { id } = await ask(made.selectionId, { comments: { set: setId } });
+    expect([...askedIn(readerCalls())].sort()).toEqual([...rows.texts].sort());
+    // Comments that are only there for context are sent beside and never asked about.
+    const context = readerCalls().flatMap((c) => c.posts!.flatMap((p) => (p.comments ?? []).filter((x) => x.context).map((x) => x.text)));
+    for (const text of rows.context.filter(Boolean)) expect(askedIn(readerCalls())).not.toContain(text);
+    expect(context.every((text) => rows.context.includes(text) || rows.texts.includes(text))).toBe(true);
+    const analysis = await view(id);
+    expect(analysis.comments).toMatchObject({ read: rows.read, postsWithComments: rows.posts });
+    const writer = (models.calls as Call[]).find((c) => !c.posts && c.user.includes('"commentCounts"'))!;
+    expect(JSON.parse(writer.user.split('\n\nYour previous')[0]!).comments).toMatchObject({ read: rows.read });
+    const findings = await findingsOf(id);
+    expect(findings.filter((f) => f.comment).length).toBe(rows.read);
+  });
+});
