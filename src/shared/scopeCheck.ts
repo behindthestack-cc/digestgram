@@ -1,6 +1,8 @@
 // The scope check (#145): what the server and the pages share. No model decides on a result: it is
 // worked out from numbers.
 
+import type { ScopeExample, SearchView } from './scopeSearch.js';
+
 /** A post matches when Jev's probability is at least this. */
 export const MATCHES_FROM = 0.5;
 export const isMatch = (probability: number): boolean => probability >= MATCHES_FROM;
@@ -52,6 +54,9 @@ export interface GroupView {
   point: number | null;
   low: number;
   high: number;
+  /** The posts of the group known to match, sample and search together, and whether that is more than the sample allowed for (#146). */
+  known?: number;
+  missed?: boolean;
 }
 
 export interface ScopeMeasurement {
@@ -97,6 +102,10 @@ export interface ScopeCheckView {
   answered: number;
   measurement: ScopeMeasurement;
   larger: LargerSample | null;
+  /** The search words and what they found; null while there are none yet. */
+  search: SearchView | null;
+  /** Left-out posts that match, the best first; empty until the check is done. */
+  examples: ScopeExample[];
 }
 
 export interface ScopeEstimate {

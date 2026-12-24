@@ -1,0 +1,240 @@
+// The search of a scope check (#146): which words, what they find, and which of the left-out matches
+// Jev is asked about. The matches are counted apart from the random sample and never enter the
+// estimate; they only raise the lower end of what was left out.
+
+import { askedPosts, REFUSED, saveSearch, type CheckRecord, type GroupablePost, type PostRow } from '../db/scopeChecks.js';
+import { foundByEach } from '../db/postSearch.js';
+import type { RunLedger } from '../pipeline/runLedger.js';
+import type { Price } from '../selections/estimate.js';
+import { isMatch, MATCHES_FROM } from '../../shared/scopeCheck.js';
+import { MAX_EXAMPLES, MAX_MATCHES, MAX_OWN_WORDS, TOO_COMMON_SHARE, type ScopeExample, type SearchView, type SearchWordView } from '../../shared/scopeSearch.js';
+import type { Id } from '../../shared/types.js';
+import { drawKey } from './draw.js';
+import type { KnownPosts } from './estimate.js';
+import { examplesOf } from './examples.js';
+import type { Groups } from './groups.js';
+import type { CheckRequest } from './request.js';
+import { JEV_LIMIT_USD } from './sizes.js';
+import { askForWords, suggestionUsd, suggestRequest } from './suggest.js';
+import { searchTerm, uniqueWords } from './words.js';
+
+/** What a check stores of its search. */
+export interface StoredSearch {
+  words: string[];
+  /** What the model suggested, whether or not it is still among the words. */
+  suggestions: string[];
+  commonToo: string[];
+  /** The model was paid for words or the user wrote some: the model isn't asked for this pair again. */
+  answered: boolean;
+  note: string | null;
+  /** Null until the collection was searched. */
+  counts: SearchWordView[] | null;
+  /** The left-out posts that hold a word that is asked about. */
+  found: number[];
+}
+
+export const storedSearch = (check: Pick<CheckRecord, 'search'>): StoredSearch | null => (check.search ? (JSON.parse(check.search) as StoredSearch) : null);
+
+const terms = (words: string[]): string => JSON.stringify(uniqueWords(words, MAX_OWN_WORDS).map(searchTerm).sort());
+
+/** Whether a request asks for no other words than a check has; one without words always does. */
+export function sameWords(check: Pick<CheckRecord, 'search'>, request: Pick<CheckRequest, 'words' | 'commonToo'>): boolean {
+  if (request.words === undefined && request.commonToo === undefined) return true;
+  const has = storedSearch(check);
+  if (!has) return false;
+  return terms(request.words ?? has.words) === terms(has.words) && terms(request.commonToo ?? has.commonToo) === terms(has.commonToo);
+}
+
+export interface SearchPlan {
+  /** Null: the model is asked, or nobody is when it is too dear. */
+  words: string[] | null;
+  suggestions: string[];
+  commonToo: string[];
+  ask: { system: string; user: string } | null;
+  suggestionUsd: number;
+  /** How many left-out matches may be asked. */
+  places: number;
+}
+
+const allPosts = (groups: Groups): GroupablePost[] => [...groups.selected, ...groups.leftOut, ...groups.dropped];
+
+export function planSearch(earlier: CheckRecord[], request: CheckRequest, postQuestion: string, groups: Groups, seed: number, chatPrice: Price | null): SearchPlan {
+  // Those of a finished check before those of one that was cancelled or failed.
+  const searches = [...earlier.filter((c) => c.status === 'done'), ...earlier].map(storedSearch);
+  const had = searches.find((s) => s?.answered) ?? null;
+  const words = request.words ? uniqueWords(request.words, MAX_OWN_WORDS) : (had?.words ?? null);
+  const suggest = words === null ? suggestRequest(postQuestion, allPosts(groups), seed) : null;
+  const usd = suggest ? suggestionUsd(suggest, chatPrice) : 0;
+  // A suggestion that would take most of the limit would leave no sample to speak of.
+  const tooDear = usd > JEV_LIMIT_USD / 2;
+  return {
+    words,
+    suggestions: had?.suggestions ?? [],
+    commonToo: request.commonToo ?? had?.commonToo ?? [],
+    ask: tooDear ? null : suggest,
+    suggestionUsd: tooDear ? 0 : usd,
+    places: MAX_MATCHES,
+  };
+}
+
+/** How often each word is found in each group, and the left-out posts of those that are asked about. */
+function searched(collectionId: Id, groups: Groups, words: string[], suggestions: string[], commonToo: string[]) {
+  const found = foundByEach(collectionId, words.map(searchTerm));
+  const inGroup = (posts: GroupablePost[]) => new Set(posts.map((p) => p.postId));
+  const [selected, leftOut, dropped] = [inGroup(groups.selected), inGroup(groups.leftOut), inGroup(groups.dropped)];
+  const all = selected.size + leftOut.size + dropped.size;
+  const suggested = new Set(suggestions.map(searchTerm));
+  const back = new Set(commonToo.map(searchTerm));
+  const lists: number[][] = [];
+  const counts = words.map((word, i): SearchWordView => {
+    const count = (group: Set<number>) => found[i]!.filter((id) => group.has(id)).length;
+    const view = { word, suggested: suggested.has(searchTerm(word)), selected: count(selected), leftOut: count(leftOut), dropped: count(dropped) };
+    const tooCommon = view.selected + view.leftOut + view.dropped > TOO_COMMON_SHARE * all && !back.has(searchTerm(word));
+    if (!tooCommon) lists.push(found[i]!.filter((id) => leftOut.has(id)));
+    return { ...view, tooCommon };
+  });
+  return { counts, lists };
+}
+
+/**
+ * The matches to ask about: none of `taken`, at most `places`. The words take turns, the rarest
+ * first, each in a random order of the seed, so that one frequent word doesn't take all places.
+ */
+export function newMatches(lists: number[][], seed: number, groups: Groups, taken: Set<number>, places: number): number[] {
+  const byId = new Map(groups.leftOut.map((p) => [p.postId, p]));
+  const open = lists
+    .map((ids) =>
+      ids
+        .filter((id) => !taken.has(id))
+        .map((id) => ({ id, key: drawKey(seed, 'search', byId.get(id)!) }))
+        .sort((a, b) => (a.key < b.key ? -1 : 1)),
+    )
+    .sort((a, b) => a.length - b.length);
+  const out = new Set<number>();
+  const at = open.map(() => 0);
+  let more = true;
+  while (more && out.size < places) {
+    more = false;
+    open.forEach((list, i) => {
+      while (at[i]! < list.length && out.has(list[at[i]!]!.id)) at[i]!++;
+      const next = list[at[i]!];
+      if (!next || out.size >= places) return;
+      out.add(next.id);
+      more = true;
+    });
+  }
+  return [...out];
+}
+
+/**
+ * How many matches fit beside the sample into Jev's part of the limit, and what the suggestion and
+ * the matches will cost at most. The matches give way first: the sample is sized without them.
+ */
+export function searchCosts(plan: {
+  collectionId: Id;
+  groups: Groups;
+  search: SearchPlan;
+  seed: number;
+  taken: Set<number>;
+  /** The left-out posts the sample doesn't take. */
+  unsampled: number;
+  perPost: (posts: number) => number | null;
+  sampleUsd: number | null;
+  limited: boolean;
+}): { places: number; usd: number | null } {
+  const { groups, search, unsampled, sampleUsd } = plan;
+  const some = Math.min(MAX_MATCHES, groups.leftOut.length);
+  const cost = some === 0 ? 0 : plan.perPost(some);
+  if (cost === null || sampleUsd === null) return { places: MAX_MATCHES, usd: null };
+  const each = some === 0 ? 0 : cost / some;
+  const left = JEV_LIMIT_USD - search.suggestionUsd - sampleUsd;
+  const places = !plan.limited || each === 0 ? MAX_MATCHES : Math.max(0, Math.min(MAX_MATCHES, Math.floor(left / each)));
+  const expected = search.words
+    ? newMatches(searched(plan.collectionId, groups, search.words, search.suggestions, search.commonToo).lists, plan.seed, groups, plan.taken, places).length
+    : search.ask
+      ? Math.min(places, unsampled)
+      : 0;
+  return { places, usd: search.suggestionUsd + expected * each };
+}
+
+const GOES_WITHOUT = 'so the check went without the search';
+
+/** Asks for words where there are none, searches the collection and stores both with the check. */
+export async function runSearch(ledger: RunLedger, checkId: Id, collectionId: Id, plan: SearchPlan, groups: Groups, seed: number): Promise<{ found: number[][]; costUsd: number }> {
+  const stored: StoredSearch = {
+    words: plan.words ?? [],
+    suggestions: plan.suggestions,
+    commonToo: plan.commonToo,
+    answered: plan.words !== null,
+    note: null,
+    counts: null,
+    found: [],
+  };
+  let costUsd = 0;
+  if (plan.words === null && plan.ask) {
+    ledger.event('log', 'info', 'Asking for search words.');
+    const answer = await askForWords(plan.ask);
+    costUsd = answer.usage.costUsd;
+    ledger.chargeChat(1, answer.usage);
+    stored.words = stored.suggestions = answer.words ?? [];
+    stored.answered = answer.paid;
+    if (answer.words === null) stored.note = `The model gave no search words (${answer.why}), ${GOES_WITHOUT}. You can write your own.`;
+    else if (answer.words.length === 0) stored.note = `The model suggested no usable search words, ${GOES_WITHOUT}.`;
+    // Kept at once: a cancelled check doesn't pay for them a second time.
+    saveSearch(checkId, stored);
+    ledger.checkpoint();
+  } else if (plan.words === null) {
+    stored.note = `The reader model is too dear to suggest words within the limit of a check, ${GOES_WITHOUT}. You can write your own.`;
+  } else if (plan.words.length === 0) {
+    stored.note = `There are no search words, ${GOES_WITHOUT}.`;
+  }
+  const { counts, lists } = searched(collectionId, groups, stored.words, stored.suggestions, stored.commonToo);
+  stored.counts = counts;
+  stored.found = [...new Set(lists.flat())];
+  if (stored.note === null && counts.every((c) => c.selected + c.leftOut + c.dropped === 0)) {
+    stored.note = `None of the search words is in a post of this collection, ${GOES_WITHOUT}.`;
+  } else if (stored.note === null && counts.every((c) => c.tooCommon)) {
+    stored.note = `Every search word is in too many posts to help, ${GOES_WITHOUT}.`;
+  }
+  saveSearch(checkId, stored);
+  ledger.event('log', 'info', stored.note ?? `${stored.found.length} left-out posts hold a search word.`);
+  return { found: lists, costUsd };
+}
+
+/** What the range of the left-out posts takes from the posts that are known to match. */
+export function knownPosts(rows: PostRow[], found: number[]): KnownPosts {
+  const inSearch = new Set(found);
+  const leftOut = rows.filter((r) => r.stratum === 'left_out');
+  const matching = leftOut.filter((r) => r.probability !== null && isMatch(r.probability));
+  const rest = leftOut.filter((r) => r.place !== null && !inSearch.has(r.postId));
+  const answered = rest.filter((r) => r.probability !== null);
+  return {
+    matching: matching.length,
+    found: inSearch.size,
+    foundMatching: matching.filter((r) => inSearch.has(r.postId)).length,
+    foundOpen: inSearch.size - leftOut.filter((r) => inSearch.has(r.postId) && r.probability !== null).length,
+    rest: {
+      answered: answered.length,
+      matching: answered.filter((r) => isMatch(r.probability!)).length,
+      refused: rest.filter((r) => r.failure === REFUSED).length,
+    },
+  };
+}
+
+export function searchView(check: CheckRecord, rows: PostRow[]): SearchView | null {
+  const stored = storedSearch(check);
+  if (!stored?.counts) return null;
+  const known = knownPosts(rows, stored.found);
+  return { words: stored.counts, commonToo: stored.commonToo, note: stored.note, found: known.found, answered: known.found - known.foundOpen };
+}
+
+/** The best left-out posts that match, of the sample and of the search. */
+export function examplesFor(check: CheckRecord): ScopeExample[] {
+  const { posts } = askedPosts(check.id, { group: 'left_out', match: 'yes' }, MATCHES_FROM, 200, 0);
+  const words = storedSearch(check)?.counts?.filter((c) => !c.tooCommon).map((c) => c.word) ?? [];
+  return examplesOf(
+    posts.map((p) => ({ postId: p.postId, channel: p.channel, date: p.date, url: p.url, probability: p.probability!, text: p.text })),
+    words,
+    MAX_EXAMPLES,
+  );
+}

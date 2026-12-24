@@ -13,10 +13,10 @@ export interface Drawable {
 }
 
 /** Where a post stands in the draw: smaller comes first. */
-export const drawKey = (seed: number, group: SampledGroup, post: Pick<Drawable, 'channelTgId' | 'msgId'>): string =>
+export const drawKey = (seed: number, group: SampledGroup | 'search' | 'piece', post: Pick<Drawable, 'channelTgId' | 'msgId'>): string =>
   hash('sha256', `${seed}:${group}:${post.channelTgId}:${post.msgId}`);
 
-export function drawOrder<T extends Drawable>(posts: T[], seed: number, group: SampledGroup): (T & { key: string })[] {
+export function drawOrder<T extends Drawable>(posts: T[], seed: number, group: SampledGroup | 'search' | 'piece'): (T & { key: string })[] {
   return posts
     .map((post) => ({ ...post, key: drawKey(seed, group, post) }))
     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.postId - b.postId));
