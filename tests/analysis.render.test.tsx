@@ -18,6 +18,7 @@ const analysis = (patch: Partial<AnalysisView> = {}): AnalysisView => ({
   postsRead: 40,
   findings: 2,
   unverified: 1,
+  corrected: 0,
   postsWithFindings: 2,
   projectId: 'pro_1',
   projectName: 'Harbour',
@@ -42,6 +43,7 @@ const finding = (patch: Partial<FindingView> = {}): FindingView => ({
   channelId: '5',
   postId: 7,
   quote: 'دیوار باید ساخته شود',
+  readerQuote: null,
   quoteStart: 0,
   quoteEnd: 21,
   translation: 'The wall has to be built',
@@ -68,6 +70,16 @@ describe('the page of a question', () => {
     expect(page).toContain('href="https://t.me/harbour/7"');
     expect(page).toContain('Translation');
     expect(page).toContain('<blockquote dir="auto"');
+  });
+
+  it('marks a corrected quote and says, when the mark is opened, what the reader wrote', () => {
+    const page = html(analysis({ unverified: 0, corrected: 1 }), [finding({ readerQuote: 'دیوار باید ساخت شود <b>' }), finding({ id: 2 })]);
+    expect(count(page, 'wording corrected')).toBe(1);
+    expect(count(page, 'These are the post’s own words.')).toBe(1);
+    expect(page).toContain('دیوار باید ساخت شود &lt;b&gt;');
+    expect(page).toContain('<details');
+    expect(page).not.toContain('<details open');
+    expect(page).not.toContain('Don’t rely');
   });
 
   it('says before anything that was found how many posts weren’t read, and why', () => {

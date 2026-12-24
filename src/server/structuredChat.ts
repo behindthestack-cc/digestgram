@@ -24,23 +24,26 @@ export type ParseFailure =
 
 export type ParseResult<T> = { ok: true; data: T } | ParseFailure;
 
+function extract(text: string, normalize: (value: unknown) => unknown = (value) => value): ParseResult<unknown> {
+  try {
+    return { ok: true, data: normalize(extractJson(text)) };
+  } catch (err) {
+    const { message, detail } = err as Error & { detail?: string };
+    return { ok: false, kind: 'unparseable', message, ...(detail ? { detail } : {}) };
+  }
+}
+
+const validated = <T>(parsed: z.ZodSafeParseResult<T>): ParseResult<T> =>
+  parsed.success ? { ok: true, data: parsed.data } : { ok: false, kind: 'schema', issues: parsed.error.issues };
+
 /** Extract, then normalise, then validate. Pure: never throws for a bad reply. */
 export function parseJsonReply<S extends z.ZodType>(
   text: string,
   schema: S,
   normalize?: (value: unknown) => unknown,
 ): ParseResult<z.output<S>> {
-  let value: unknown;
-  try {
-    value = extractJson(text);
-    if (normalize) value = normalize(value);
-  } catch (err) {
-    const { message, detail } = err as Error & { detail?: string };
-    return { ok: false, kind: 'unparseable', message, ...(detail ? { detail } : {}) };
-  }
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) return { ok: false, kind: 'schema', issues: parsed.error.issues };
-  return { ok: true, data: parsed.data };
+  const json = extract(text, normalize);
+  return json.ok ? validated(schema.safeParse(json.data)) : json;
 }
 
 /**
@@ -130,7 +133,9 @@ export async function chatJson<S extends z.ZodType>(
     const search: WebSearchInfo = opts.webSearch
       ? { citations: res.citations ?? [], searchCount: searches }
       : {};
-    const parsed = parseJsonReply(res.text, schema, normalize);
+    const json = extract(res.text, normalize);
+    // A schema may check for long, and lets others in meanwhile (readers/read.ts).
+    const parsed: ParseResult<z.output<S>> = json.ok ? validated(await schema.safeParseAsync(json.data)) : json;
     if (parsed.ok) return { ok: true, data: parsed.data, model: res.model, usage, repaired: repairs > 0, ...search };
     if (res.cutOff) {
       const maxTokens = moreRoom(res.cutOff.maxTokens);

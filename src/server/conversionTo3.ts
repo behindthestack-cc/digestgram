@@ -44,6 +44,8 @@ const NEW_TABLES = `
     position INTEGER NOT NULL,
     post_id INTEGER REFERENCES collection_posts(id) ON DELETE CASCADE,
     quote TEXT NOT NULL,
+    -- What the reader wrote, when \`quote\` is the passage of the post that is close to it (#117).
+    reader_quote TEXT,
     quote_start INTEGER,
     quote_end INTEGER,
     translation TEXT NOT NULL,
