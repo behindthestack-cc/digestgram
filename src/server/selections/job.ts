@@ -8,9 +8,10 @@ import { recorded, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { errorMessage } from '../util.js';
 import { appVersion } from '../version.js';
 import type { StartedSelection } from '../../shared/newSelection.js';
-import { madeName, sameSetting, valueOf, type SelectionSettings, type SettingKey } from '../../shared/selectionSettings.js';
+import { sameSetting, type SelectionSettings, type SettingKey } from '../../shared/selectionSettings.js';
+import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';
-import { isChanged, judge } from './judge.js';
+import { isChanged, judge, nameFrom } from './judge.js';
 import { readSource, type Source } from './source.js';
 
 /** How many posts are written before the job looks whether it was cancelled. */
@@ -52,7 +53,7 @@ export function startSelectionJob(sourceId: Id, settings: SelectionSettings, nam
     collectionId: source.collectionId,
     stats,
     snapshot: snapshotOf(source, settings),
-    name: name?.trim() || madeName(source.start.settings, settings, source.start.known),
+    name: name?.trim() || nameFrom(source, settings),
   });
   void execute(runId, selectionId, source, settings).catch((err) => {
     console.error(`[run ${runId}] crashed:`, err);

@@ -1,0 +1,186 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { CompareView } from '../src/client/pages/Compare.js';
+import { ComparedVerdicts } from '../src/client/compare/ComparedVerdicts.js';
+import { CompareChooser } from '../src/client/compare/CompareChooser.js';
+import type { Comparison, ComparedSelection } from '../src/shared/compare.js';
+import type { GroupCounts } from '../src/shared/postPages.js';
+import { compareSnapshots } from '../src/shared/snapshotCompare.js';
+import { recorded, reconstructed, selectionV2, unknown, type SelectionSnapshot } from '../src/server/snapshot.js';
+
+/** The Compare page: equal selections, no common post, posts without an answer (#87). */
+
+const snapshot: SelectionSnapshot = selectionV2.parse({
+  version: 2,
+  criteria: { topicStatement: recorded('Life in rock pools'), coverage: recorded(['Crabs']), filterRules: recorded(['Drop posts about boats']) },
+  thresholds: { relevanceThreshold: recorded(0.55), minSignal: recorded(0.35) },
+  prefilter: {
+    minTextLength: recorded(40), minViews: recorded(0), dropForwards: recorded(false), dropLinkOnly: recorded(true),
+    dropAdPatterns: recorded(true), adPatterns: recorded([]), nearDuplicateThreshold: recorded(3), languages: recorded([]),
+    linkOnlyMinLetters: recorded(10), scriptMinLetters: recorded(20), scriptMinShare: recorded(0.5), simhashBits: recorded(64),
+    shingles: recorded([{ minWords: 0, size: 2 }]), languageScripts: recorded({}),
+  },
+  jev: {
+    enabled: recorded(true), model: recorded('typesafe/jev-1.16'), maxCharsPerPost: recorded(2000),
+    maxPostsPerRequest: recorded(10), maxCharsPerRequest: recorded(8000), askKind: recorded(true),
+  },
+  wording: recorded(1),
+  dropKinds: recorded(['promotion', 'off_topic']),
+  startedFrom: recorded(null),
+});
+
+const side = (id: string, runId: string | null, s: SelectionSnapshot | null): ComparedSelection => ({
+  id, name: null, status: 'finished', createdAt: id === 'sel_1' ? '2026-03-01T10:00:00.000Z' : '2026-03-02T10:00:00.000Z', runId, snapshot: s,
+});
+
+const comparisonOf = (groups: GroupCounts, second: SelectionSnapshot | null): Comparison => {
+  const first = side('sel_1', 'run_1', snapshot);
+  const other = side('sel_2', null, second);
+  return {
+    projectId: 'prj_1', projectName: 'Rock pools', collectionId: 'col_1', first, second: other, groups,
+    fields: compareSnapshots(first.snapshot, other.snapshot),
+  };
+};
+
+const render = (c: Comparison) => renderToStaticMarkup(<CompareView comparison={c} />);
+const groups = (patch: Partial<GroupCounts>): GroupCounts => ({ read: 100, both: 0, onlyFirst: 0, onlySecond: 0, withoutAnswer: 0, neither: 0, ...patch });
+
+describe('two equal selections', () => {
+  const html = render(comparisonOf(groups({ both: 30, neither: 70 }), structuredClone(snapshot)));
+
+  it('says that nothing differs, and keeps what is the same one click away', () => {
+    expect(html).toContain('Nothing differs');
+    expect(html).toMatch(/<details[^>]*>\s*<summary[^>]*>The same in both \(\d+\)/);
+    expect(html).not.toContain('Without an answer in at least one.');
+  });
+
+  it('calls the two by their names, with first and second, says what "in" means, and offers the swap', () => {
+    expect(html).toContain('Selection made by the run');
+    expect(html).toContain('first');
+    expect(html).toContain('second');
+    expect(html).toContain('kept it');
+    expect(html).toContain('href="#/compare/sel_2/sel_1"');
+    expect(html).toContain('href="#/selection/sel_1"');
+  });
+
+  it('has the five groups add up to the posts read', () => {
+    for (const text of ['In both', 'Only in ', 'Without an answer', 'In neither', 'Posts read', '100', '70', '30']) expect(html).toContain(text);
+  });
+});
+
+describe('the order of the page', () => {
+  it('has the numbers before the settings, which can be a long list for an old selection', () => {
+    const html = render(comparisonOf(groups({ both: 30, onlyFirst: 5, neither: 65 }), null));
+    expect(html.indexOf('Posts read')).toBeGreaterThan(-1);
+    expect(html.indexOf('Posts read')).toBeLessThan(html.indexOf('What differs'));
+  });
+});
+
+describe('a value that is the same in both, but known in different ways', () => {
+  it('says which of the two was reconstructed', () => {
+    const other = structuredClone(snapshot);
+    other.prefilter.scriptMinShare = reconstructed(0.5, 'the code of that version');
+    const same = render(comparisonOf(groups({ both: 100 }), other)).split('The same in both')[1];
+    expect(same).toMatch(/second: 0\.5 <span[^>]*>\(reconstructed from the code of that version\)/);
+    expect(same).toContain('first: 0.5');
+  });
+});
+
+describe('the state of a compared selection', () => {
+  const withSecond = (patch: Partial<ComparedSelection>) => {
+    const c = comparisonOf(groups({ both: 10, withoutAnswer: 90 }), structuredClone(snapshot));
+    return render({ ...c, second: { ...c.second, ...patch } });
+  };
+
+  it('is said when it is being made or incomplete, and not when it is complete', () => {
+    expect(withSecond({ status: 'being_made' })).toContain('The second selection is being made');
+    expect(withSecond({ status: 'being_made' })).toContain('the moment you opened this page');
+    expect(withSecond({ status: 'incomplete' })).toContain('The second selection is incomplete');
+    expect(withSecond({ status: 'incomplete' })).toContain('or a request to Jev failed');
+    expect(withSecond({})).not.toMatch(/The (first|second) selection is/);
+  });
+
+  it('is said when Jev was off, because its scores then say nothing', () => {
+    const off = structuredClone(snapshot);
+    off.jev.enabled = recorded(false);
+    expect(withSecond({ snapshot: off })).toContain('Jev was off for the second selection');
+    // The conversion of an old database works it out from the verdicts.
+    off.jev.enabled = reconstructed(false, 'verdicts that all keep the post, and no Jev request');
+    expect(withSecond({ snapshot: off })).toContain('Jev was off for the second selection');
+    expect(withSecond({})).not.toContain('Jev was off');
+  });
+});
+
+describe('two selections without a common post', () => {
+  const other = structuredClone(snapshot);
+  other.criteria.topicStatement = recorded('Life in salt marshes');
+  other.thresholds.relevanceThreshold = recorded(0.4);
+  other.jev.model = unknown;
+  const html = render(comparisonOf(groups({ onlyFirst: 20, onlySecond: 25, neither: 55 }), other));
+
+  it('shows what differs with both values, and the unknown apart from it', () => {
+    const [differs, rest] = html.split('The same in both');
+    for (const text of ['Life in rock pools', 'Life in salt marshes', 'Relevance threshold', '0.55', '0.40', 'unknown for the second']) {
+      expect(differs).toContain(text);
+    }
+    expect(differs).not.toContain('Drop posts about boats');
+    expect(rest).toContain('Drop posts about boats');
+  });
+
+  it('says that no post is in both', () => {
+    expect(html).toContain('No post is in both');
+  });
+
+  it('does not claim that they asked for different things when nothing says so', () => {
+    const equal = render(comparisonOf(groups({ onlyFirst: 20, neither: 80 }), structuredClone(snapshot)));
+    expect(equal).toContain('No post is in both');
+    expect(equal).not.toContain('asked for different things');
+  });
+});
+
+describe('a selection with posts without an answer', () => {
+  const html = render(comparisonOf(groups({ both: 10, withoutAnswer: 4, neither: 86 }), null));
+
+  it('says that they are not drops', () => {
+    expect(html).toContain('4 post(s) have no answer');
+    expect(html).toContain('not drops');
+  });
+
+  it('knows nothing of a selection without a snapshot', () => {
+    expect(html).toContain('unknown for the second');
+    expect(html).not.toContain('Nothing differs');
+  });
+});
+
+describe('the verdicts of one post', () => {
+  const html = renderToStaticMarkup(
+    <ComparedVerdicts
+      names={['Selection A', 'Selection B']}
+      compared={{
+        group: 'no_answer',
+        first: { stage: 'dropped_jev', reason: 'jev_off_topic', jev: { relevance: 0.2, signal: 0.6, kind: null, keep: false, reason: 'jev_off_topic' } },
+        second: { stage: 'no_answer', reason: null, jev: null },
+      }}
+    />,
+  );
+
+  it('are side by side on a wide screen and below each other on a narrow one, each under its name', () => {
+    expect(html).toContain('sm:grid-cols-2');
+    for (const text of ['first', 'Selection A', '0.20', 'Off topic', 'second', 'Selection B', 'Without an answer']) expect(html).toContain(text);
+  });
+});
+
+describe('the choice of two selections on a collection', () => {
+  const selections = [
+    { id: 'sel_1', name: null, runId: 'run_1', createdAt: '2026-03-01T10:00:00.000Z' },
+    { id: 'sel_2', name: 'Wide', runId: null, createdAt: '2026-03-02T10:00:00.000Z' },
+  ];
+
+  it('is offered only with at least two', () => {
+    expect(renderToStaticMarkup(<CompareChooser selections={selections.slice(0, 1)} />)).toBe('');
+    const html = renderToStaticMarkup(<CompareChooser selections={selections} />);
+    expect(html).toContain('href="#/compare/sel_1/sel_2"');
+    expect(html).toContain('Compare');
+    expect(html).toContain('Wide, ');
+  });
+});

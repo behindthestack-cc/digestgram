@@ -20,7 +20,7 @@ export const textList = (items: string[]): React.ReactNode =>
   items.length === 0 ? (
     <span className="text-muted">none</span>
   ) : (
-    <ul className="list-disc pl-4">
+    <ul className="list-disc px-4">
       {items.map((item, i) => (
         <li key={i} dir="auto">
           {item}

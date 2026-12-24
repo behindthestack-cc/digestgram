@@ -2,7 +2,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CollectionView } from '../src/client/pages/Collection.js';
 import type { CollectionDetail } from '../src/shared/collections.js';
-import { recorded, reconstructed, unknown } from '../src/server/snapshot.js';
+import { SelectionView } from '../src/client/pages/Selection.js';
+import type { SelectionDetail } from '../src/shared/collections.js';
+import { recorded, reconstructed, selectionV2, unknown, type SelectionSnapshot } from '../src/server/snapshot.js';
 
 /** The collection page for a complete, an incomplete and an old, converted collection (#83). */
 
@@ -63,6 +65,22 @@ describe('a complete collection', () => {
   });
 });
 
+describe('the numbers of a collection', () => {
+  const html = render({ ...complete, channels: [...complete.channels, { ...complete.channels[1]!, tgId: '-1003', title: 'Never opened', status: 'queued', score: null, reason: null }] });
+
+  it('say what a channel passed: the walk\'s thresholds, not those of a selection', () => {
+    expect(html).toContain('100 read, 25 passed the walk&#x27;s thresholds');
+  });
+
+  it('say that a channel was not read, instead of a 0', () => {
+    expect(html).toContain('not read');
+  });
+
+  it('name the posts without an answer, so that they add up to the posts read', () => {
+    expect(html).toContain('4 more got no answer');
+  });
+});
+
 describe('an incomplete collection', () => {
   it('says so and that it holds what was read', () => {
     const html = render({ ...complete, status: 'incomplete' });
@@ -92,5 +110,44 @@ describe('an old, converted collection', () => {
   it('says unknown for what nobody knows, and never a number in its place', () => {
     expect(html).toContain('unknown');
     expect(html).toContain('no selection');
+  });
+});
+
+describe('the page of a selection', () => {
+  const allUnknown = (keys: string[]) => Object.fromEntries(keys.map((k) => [k, unknown]));
+  const snapshot = (jevOn: boolean): SelectionSnapshot =>
+    selectionV2.parse({
+      version: 2, criteria: topic, thresholds: { relevanceThreshold: recorded(0.55), minSignal: recorded(0.35) }, wording: recorded(1), dropKinds: recorded(['promotion']), startedFrom: recorded(null),
+      prefilter: allUnknown(Object.keys(selectionV2.shape.prefilter.shape)),
+      jev: { ...allUnknown(Object.keys(selectionV2.shape.jev.shape)), enabled: recorded(jevOn) },
+    });
+  const page = (patch: Partial<SelectionDetail>, jevOn = true) =>
+    renderToStaticMarkup(
+      <SelectionView
+        selection={{
+          ...complete.selections[0]!, projectId: 'prj_1', projectName: 'Rock pools', snapshot: snapshot(jevOn),
+          collection: { id: 'col_1', status: 'finished', createdAt: complete.createdAt, window: complete.window }, ...patch,
+        }}
+      />,
+    );
+
+  it('warns about posts without an answer once it is made', () => {
+    expect(page({})).toContain('4 post(s) have no answer');
+    expect(page({})).not.toContain('being made');
+  });
+
+  it('says while it is being made that such posts may still be waiting', () => {
+    const html = page({ status: 'being_made' });
+    expect(html).toContain('This selection is still being made');
+    expect(html).not.toContain('have no answer');
+  });
+
+  it('says when Jev was off, since nothing was judged then', () => {
+    expect(page({}, false)).toContain('Jev was off');
+    expect(page({})).not.toContain('Jev was off');
+    // An old run without a digest didn't record it; its verdicts tell.
+    const old = snapshot(true);
+    old.jev.enabled = reconstructed(false, 'its verdicts');
+    expect(page({ snapshot: old })).toContain('Jev was off');
   });
 });

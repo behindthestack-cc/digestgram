@@ -23,7 +23,7 @@ import { COUNTS_NOTE } from '../PostCounts';
 import type { ChannelRecord, PostRecord, RunEvent, RunPhase, RunSummary } from '../../shared/types';
 import { RunStatus } from './Project';
 import { RunLog } from '../runs/RunLog';
-import { SelectionRun } from '../runs/SelectionRun';
+import { SelectionRunPage } from '../runs/SelectionRun';
 import { DigestRun } from '../runs/DigestRun';
 import { PostRow } from '../posts/PostRow';
 
@@ -144,7 +144,7 @@ export function RunPage({ id }: { id: string }) {
     return (
       <>
         {error ? <Callout tone="bad">{error}</Callout> : null}
-        <SelectionRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
+        <SelectionRunPage run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
   }

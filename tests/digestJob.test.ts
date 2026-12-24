@@ -374,3 +374,22 @@ describe('a digest of a collection from before reading ends were kept', () => {
     expect((await madeFrom(job.digestId!))!.snapshot!.window.untilUnix).toMatchObject({ origin: 'reconstructed', from: old.from });
   });
 });
+
+describe('the run that made a selection', () => {
+  it('stays that one on the pages of the selection and of a comparison, after digests were written from it', async () => {
+    const project = makeProject('Mu money');
+    const walk = await runNow(project.id);
+    const other = await call<{ runId: string; selectionId: string }>('POST', `/api/selections/${walk.selectionId}/selections`, {
+      relevanceThreshold: 0.2,
+    });
+    await waitForRun(db, other.body.runId);
+    await writeFrom(other.body.selectionId);
+    await writeFrom(walk.selectionId!);
+
+    const { body } = await call<{ compare: { first: { runId: string }; second: { runId: string } } }>(
+      'GET',
+      `/api/compare/${walk.selectionId}/${other.body.selectionId}`,
+    );
+    expect([body.compare.first.runId, body.compare.second.runId]).toEqual([walk.id, other.body.runId]);
+  });
+});

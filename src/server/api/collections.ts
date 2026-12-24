@@ -24,7 +24,7 @@ export function registerCollections(app: FastifyInstance): void {
   app.get('/api/collections/:id/posts', async (req, reply) => {
     const { id } = req.params as { id: Id };
     if (!collectionExists(id)) return fail(reply, 'Collection not found.', 404);
-    const q = parsePostQuery(req.query as Record<string, unknown>, false);
+    const q = parsePostQuery(req.query as Record<string, unknown>, 'collection');
     if (!q.ok) return fail(reply, q.error);
     return reply.send(postPage({ collectionId: id }, q.filter, q));
   });

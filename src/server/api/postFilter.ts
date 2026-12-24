@@ -1,6 +1,6 @@
 // The query string of a list of posts.
 
-import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, POST_STAGES, type PostFilter, type PostStage } from '../../shared/postPages.js';
+import { COMPARE_GROUPS, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, POST_STAGES, type CompareGroup, type PostFilter, type PostStage } from '../../shared/postPages.js';
 import type { Cursor } from '../db/postPages.js';
 
 type Query = Record<string, unknown>;
@@ -9,8 +9,8 @@ export type ParsedPostQuery =
   | { ok: true; filter: PostFilter; after: Cursor | undefined; limit: number }
   | { ok: false; error: string };
 
-/** `selection` says whether the list has verdicts to filter by. */
-export function parsePostQuery(query: Query, selection: boolean): ParsedPostQuery {
+/** `list` says what the posts are of, and so which verdicts there are to filter by. */
+export function parsePostQuery(query: Query, list: 'selection' | 'compare' | 'collection'): ParsedPostQuery {
   const given = (name: string): string | undefined => {
     const v = query[name];
     return v === undefined || v === '' ? undefined : String(v);
@@ -20,7 +20,14 @@ export function parsePostQuery(query: Query, selection: boolean): ParsedPostQuer
 
   const stage = given('stage');
   const reason = given('reason');
-  if (!selection && (stage || reason)) return bad('A collection has no verdicts, so it can\'t be filtered by stage or reason.');
+  const group = given('group');
+  if (list === 'collection' && (stage || reason)) return bad('A collection has no verdicts, so it can\'t be filtered by stage or reason.');
+  if (list === 'compare' && stage) return bad('Two selections have no stage of their own. Filter by group.');
+  if (list !== 'compare' && group) return bad('Only two selections compared have groups.');
+  if (group) {
+    if (!(COMPARE_GROUPS as readonly string[]).includes(group)) return bad(`Unknown group. Use one of: ${COMPARE_GROUPS.join(', ')}.`);
+    filter.group = group as CompareGroup;
+  }
   if (stage) {
     if (!(POST_STAGES as readonly string[]).includes(stage)) return bad(`Unknown stage. Use one of: ${POST_STAGES.join(', ')}.`);
     filter.stage = stage as PostStage;

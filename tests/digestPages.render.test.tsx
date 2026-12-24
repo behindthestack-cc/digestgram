@@ -87,7 +87,7 @@ const snapshot = (fromProject: string[]): AnalysisSnapshot =>
   }) as AnalysisSnapshot;
 const made = (s: AnalysisSnapshot | null) =>
   renderToStaticMarkup(
-    <MadeFromCard madeFrom={{ selection: { id: 'sel_1', name: 'Crabs only', status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', collectionId: 'col_1' }, snapshot: s }} />,
+    <MadeFromCard madeFrom={{ selection: { id: 'sel_1', name: 'Crabs only', runId: null, status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', collectionId: 'col_1' }, snapshot: s }} />,
   );
 
 describe('what a digest’s page says it was made from', () => {

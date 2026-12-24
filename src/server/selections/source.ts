@@ -4,7 +4,8 @@ import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import type { SelectionSnapshot } from '../snapshot.js';
 import type { Id } from '../../shared/types.js';
-import { settingsOfSnapshot, valueOf, type SnapshotSettings } from '../../shared/selectionSettings.js';
+import { settingsOfSnapshot, type SnapshotSettings } from '../../shared/selectionSettings.js';
+import { jevWasOff } from '../../shared/verdicts.js';
 
 export interface Source {
   selectionId: Id;
@@ -28,6 +29,6 @@ export function readSource(selectionId: Id): Source | null {
     ...row,
     snapshot,
     start: settingsOfSnapshot(snapshot, getConfig().selection),
-    jevOff: valueOf(snapshot?.jev.enabled) === false,
+    jevOff: jevWasOff(snapshot),
   };
 }

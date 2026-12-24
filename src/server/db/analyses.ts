@@ -50,7 +50,8 @@ export function analysisSnapshot(analysisId: Id): AnalysisSnapshot | null {
 export function madeFromOfDigest(digestId: Id): MadeFrom | null {
   const row = getDb()
     .prepare(
-      `SELECT a.id AS analysis_id, s.id, s.name, s.status, s.created_at, s.collection_id
+      `SELECT a.id AS analysis_id, s.id, s.name, s.status, s.created_at, s.collection_id,
+         (SELECT r.id FROM runs r WHERE r.selection_id = s.id AND r.kind != 'digest') AS run_id
        FROM digests d
        JOIN analyses a ON a.id = d.analysis_id
        JOIN selections s ON s.id = a.selection_id
@@ -63,6 +64,7 @@ export function madeFromOfDigest(digestId: Id): MadeFrom | null {
     selection: {
       id: row.id as string,
       name: (row.name as string | null) ?? null,
+      runId: (row.run_id as string | null) ?? null,
       status: (row.status as PartState | null) ?? 'incomplete',
       createdAt: row.created_at as string,
       collectionId: row.collection_id as string,

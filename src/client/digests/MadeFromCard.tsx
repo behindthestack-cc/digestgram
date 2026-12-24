@@ -27,7 +27,7 @@ export function MadeFromCard({ madeFrom }: { madeFrom: MadeFrom | null }) {
         <p>
           Made from{' '}
           <a className="text-accent underline break-words" href={`#/selection/${selection.id}`} dir="auto">
-            {selectionName({ name: selection.name, runId: selection.name === null ? selection.id : null })}
+            {selectionName(selection)}
           </a>
           .
         </p>

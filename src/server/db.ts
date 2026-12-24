@@ -32,6 +32,7 @@ export {
   finishWalk,
   getRun,
   listRuns,
+  listWalks,
   runningRunIds,
   selectionOfRun,
   updateRun,

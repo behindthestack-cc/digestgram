@@ -18,6 +18,7 @@ const db = await import('../src/server/db.js');
 const { readSource } = await import('../src/server/selections/source.js');
 const { previewSelection } = await import('../src/server/selections/preview.js');
 const { startSelectionJob } = await import('../src/server/selections/job.js');
+const { getConfig } = await import('../src/server/config.js');
 
 afterAll(() => {
   db.getDb().close();
@@ -58,6 +59,20 @@ describe('a selection whose thresholds nobody knows', () => {
     expect(preview.settings.relevanceThreshold).toBe(0.55);
     expect(preview.known.relevanceThreshold).toBe(false);
     expect(preview.posts.kept).toBe(preview.before.posts);
+  });
+
+  it.each([0.05, 0.95])('shows kept posts above the line and dropped ones below it, also when the config says %d', (relevanceThreshold) => {
+    const before = getConfig().selection.relevanceThreshold;
+    getConfig().selection.relevanceThreshold = relevanceThreshold;
+    try {
+      const source = unknownOne();
+      const { above, below } = previewSelection(source, source.start.settings, 'relevanceThreshold').examples;
+      expect(above.length).toBeGreaterThan(0);
+      expect(above.map((p) => p.keep)).toEqual(above.map(() => true));
+      expect(below.map((p) => p.keep)).toEqual(below.map(() => false));
+    } finally {
+      getConfig().selection.relevanceThreshold = before;
+    }
   });
 
   it('is copied as it is when nothing is changed, and what was unknown stays so', async () => {

@@ -8,7 +8,7 @@ import { openRunLedger } from '../pipeline/runLedger.js';
 import { recorded, unknown, type Value } from '../snapshot.js';
 import { errorMessage } from '../util.js';
 import { appVersion } from '../version.js';
-import { valueOf } from '../../shared/selectionSettings.js';
+import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, RunStats } from '../../shared/types.js';
 
 export type StartDigestResult = { ok: true; runId: Id } | { ok: false; error: string };

@@ -47,6 +47,19 @@ export function PreviewCounts({ preview: p, fromName, stale }: { preview: Select
   );
 }
 
+/** On a phone the counts are below the thresholds, so the result also stays in sight at the bottom while one is moved. */
+export function PreviewLine({ preview: p }: { preview: SelectionPreview }) {
+  return (
+    <p aria-hidden className="sticky bottom-0 -mx-1 rounded-t-lg border border-rule bg-card px-4 py-2.5 text-[13px] text-ink shadow-md sm:hidden">
+      <span className="font-semibold tabular-nums">{formatNumber(p.posts.kept)}</span> of {count(p.posts.total, 'post')} kept
+      <span className="text-muted">
+        {' '}
+        · {formatNumber(p.added)} more, {formatNumber(p.removed)} fewer
+      </span>
+    </p>
+  );
+}
+
 const KIND_NAMES = { promotion: 'promotions', off_topic: 'off-topic posts' } as const;
 
 export function NearTheLine({ preview, moved }: { preview: SelectionPreview; moved: Movable }) {
@@ -59,7 +72,7 @@ export function NearTheLine({ preview, moved }: { preview: SelectionPreview; mov
         subtitle={
           kind
             ? `The ${kind} that pass both thresholds, so that only this switch decides about them.`
-            : `The posts that the ${moved === 'minSignal' ? 'substance' : 'relevance'} threshold decides about, nearest to it first.`
+            : `The posts that the ${moved === 'minSignal' ? 'signal' : 'relevance'} threshold decides about, nearest to it first.`
         }
       />
       <Side title={kind ? `Kept ${kind}` : 'Just above the line (kept)'} posts={above} />
@@ -87,7 +100,7 @@ function Side({ title, posts }: { title: string; posts: PreviewPost[] }) {
                 </a>
                 <span>{new Date(post.date * 1000).toLocaleDateString()}</span>
                 <span className="tabular-nums">
-                  relevance {post.relevance.toFixed(2)} · substance {post.signal.toFixed(2)}
+                  relevance {post.relevance.toFixed(2)} · signal {post.signal.toFixed(2)}
                   {post.kind ? ` · ${post.kind.replace('_', ' ')}` : ''}
                 </span>
                 {post.reason ? <span>{reasonWords(post.reason)}</span> : null}
