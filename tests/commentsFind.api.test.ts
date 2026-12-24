@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { channelsOf } from '../src/shared/commentFind.js';
+import { channelsOf, findPosts, NO_FIND } from '../src/shared/commentFind.js';
 import { addReactions } from '../src/shared/commentNumbers.js';
 import type { CommentExamples, CommentSetView } from '../src/shared/comments.js';
 import { commentsApp } from './helpers/commentsApp.js';
@@ -53,7 +53,7 @@ beforeAll(async () => {
       sender: pick(['person', 'person', 'person', 'person', 'person', 'bot', 'self', 'group', 'channel'] as const),
       // The first account writes much.
       who: next() < 0.3 ? 0 : Math.floor(next() * accounts),
-      text: next() < 0.07 ? '' : `${pick(['[support]', '[oppose]', '[mixed]', ''])} ${next() < 0.3 ? '[hateful]' : ''} ${next() < 0.3 ? '[unsure]' : ''} نظر ${i}`,
+      text: next() < 0.07 ? '' : `${pick(['[support]', '[oppose]', '[mixed]', ''])} ${next() < 0.3 ? '[hateful]' : ''} ${next() < 0.3 ? '[unsure]' : ''} ${next() < 0.4 ? '[yes]' : ''} ${pick(['[city]', '[port]', ''])} نظر ${i}`,
       reactions: next() < 0.3 ? [1 + Math.floor(next() * 5)] : [],
       replyTo: null,
     })),
@@ -71,7 +71,11 @@ beforeAll(async () => {
       answerPlaces(t.fake, c.username, msgId, thread!.comments!, answers);
     }
   }
-  for (const way of WAYS) sets.set(way, await t.fetchComments(selectionId, { choose: way, perPost: 60 }));
+  const questions = [
+    { kind: 'yesno', words: 'Is it a call to act?', options: [] },
+    { kind: 'choice', words: 'Whom does it blame?', options: ['city', 'port'] },
+  ];
+  for (const way of WAYS) sets.set(way, await t.fetchComments(selectionId, { choose: way, perPost: 60, questions }));
 }, 120_000);
 afterAll(async () => {
   vi.unstubAllGlobals();
@@ -161,6 +165,44 @@ describe.each(WAYS)('the set chosen by %s', (way) => {
       const its = comments.filter((x) => x.channel === c.channelId);
       expect(c.reaction, c.channelTitle).toMatchObject(tally(its));
       expect(c.posts).toBe(new Set(its.map((x) => x.postId)).size);
+    }
+  });
+
+  it('gives the numbers of the user’s own questions, and filters and sorts by them, as a plain count does', () => {
+    const { setId, set } = sets.get(way)!;
+    const d = new DatabaseSync(path.join(t.tmp, 'db.sqlite'), { readOnly: true });
+    const answers = d
+      .prepare(
+        `SELECT a.post_id, a.question, a.answer, p.channel_tg_id FROM comment_answers a
+         JOIN comments c ON c.set_id = a.set_id AND c.post_id = a.post_id AND c.msg_id = a.msg_id AND c.context = 0
+         JOIN collection_posts p ON p.id = a.post_id WHERE a.set_id = ? AND a.answer IS NOT NULL`,
+      )
+      .all(setId) as { post_id: number; question: string; answer: string; channel_tg_id: string }[];
+    d.close();
+    for (const q of set.questions) {
+      const its = answers.filter((a) => a.question === q.id);
+      expect(its.length).toBeGreaterThan(0);
+      const value = (a: (typeof its)[number]) => {
+        const said = JSON.parse(a.answer) as { noul?: number; option?: string };
+        return said.noul === undefined ? said.option! : said.noul >= 0.5 ? 'yes' : 'no';
+      };
+      for (const c of channelsOf(set.posts)) {
+        const own = c.own.find((o) => o.id === q.id)!;
+        const mine = its.filter((a) => a.channel_tg_id === c.channelId);
+        expect(own.answered).toBe(mine.length);
+        for (const v of q.values) expect(own.counts[v.key], `${q.words} ${v.key}`).toBe(mine.filter((a) => value(a) === v.key).length);
+      }
+      for (const v of q.values) {
+        const of = `q:${q.id}:${v.key}` as const;
+        const perPost = set.posts.map((p) => {
+          const mine = its.filter((a) => a.post_id === p.postId);
+          return { id: p.postId, n: mine.length, share: mine.filter((a) => value(a) === v.key).length / mine.length };
+        });
+        const enough = perPost.filter((p) => p.n >= 20);
+        const found = findPosts(set.posts, { ...NO_FIND, sort: of });
+        expect(found.found.map((p) => p.postId)).toEqual([...enough].sort((a, b) => b.share - a.share).map((p) => p.id));
+        expect(found.left).toHaveLength(set.posts.length - enough.length);
+      }
     }
   });
 

@@ -1,10 +1,11 @@
 // The filter and sorting of a set's posts: ready filters of one click, a sentence of one's own, and
-// the order. A user's own questions (#122) become further choices of the sentence and of the order.
+// the order. A value of a user's own question (#122) is a further choice of the sentence and of the order.
 
 import React, { useState } from 'react';
 import { Button, cx } from '../ui';
 import { HOSTILE_DEFAULT, isFinding, MEASURES, MIN_HOSTILE, MIN_SIDES, NO_FIND, type Find, type Measure, type Ready } from '../../shared/commentFind';
 import { MIN_FOR_SHARE } from '../../shared/commentNumbers';
+import type { SetQuestion } from '../../shared/commentQuestions';
 
 const READY_WORDS: Record<Ready, string> = {
   against: 'More against than for',
@@ -22,14 +23,15 @@ const meaningOf = (ready: Ready, hostile: number): string =>
     'for-hostile': `Posts where more comments support than oppose them and at least ${MIN_HOSTILE} are hostile, ${sided}.`,
   })[ready];
 
-const SHARE_WORDS: Record<Measure, string> = {
+type BuiltIn = (typeof MEASURES)[number];
+const SHARE_WORDS: Record<BuiltIn, string> = {
   support: 'support',
   oppose: 'oppose',
   mixed: 'both support and oppose',
   unsure: 'are unsure',
   hostile: 'are hostile',
 };
-const SORT_WORDS: Record<Measure | 'comments', string> = {
+const SORT_WORDS: Record<BuiltIn | 'comments', string> = {
   comments: 'number of comments',
   support: 'share that support',
   oppose: 'share that oppose',
@@ -38,10 +40,25 @@ const SORT_WORDS: Record<Measure | 'comments', string> = {
   hostile: 'share that are hostile',
 };
 
-const field = 'rounded-md border border-rule bg-card px-2 py-1 text-[13px] text-ink';
+const field = 'max-w-full min-w-0 rounded-md border border-rule bg-card px-2 py-1 text-[13px] text-ink';
+
+/** Every value of the set's questions, as a choice of the sentence and of the order. */
+const ownMeasures = (questions: SetQuestion[]) =>
+  questions.flatMap((q) => q.values.map((v) => ({ of: `q:${q.id}:${v.key}` as Measure, words: `${v.words}: ${q.words}` })));
 const percentIn = (value: string) => (/^\d{1,3}$/.test(value) && Number(value) >= 1 && Number(value) <= 100 ? Number(value) : null);
 
-export function FindBar({ find, judged, onFind }: { find: Find; judged: boolean; onFind: (find: Find, typing?: boolean) => void }) {
+export function FindBar({
+  find,
+  judged,
+  questions,
+  onFind,
+}: {
+  find: Find;
+  judged: boolean;
+  questions: SetQuestion[];
+  onFind: (find: Find, typing?: boolean) => void;
+}) {
+  const ownChoices = ownMeasures(questions);
   const [of, setOf] = useState<Measure>(find.share?.of ?? 'oppose');
   const [own, setOwn] = useState(find.share !== null || find.least !== null);
   const sort = find.sort ?? 'comments';
@@ -117,6 +134,11 @@ export function FindBar({ find, judged, onFind }: { find: Find; judged: boolean;
                     {SHARE_WORDS[m]}
                   </option>
                 ))}
+                {ownChoices.map((m) => (
+                  <option key={m.of} value={m.of}>
+                    {m.words}
+                  </option>
+                ))}
               </select>
             </span>
           ) : null}
@@ -137,11 +159,18 @@ export function FindBar({ find, judged, onFind }: { find: Find; judged: boolean;
         <label className="flex flex-wrap items-center gap-1.5">
           Sort by{' '}
           <select className={field} value={sort} onChange={(e) => sortBy(e.target.value as Measure | 'comments', find.asc)}>
-            {(['comments', ...(judged ? MEASURES : [])] as (Measure | 'comments')[]).map((key) => (
+            {(['comments', ...(judged ? MEASURES : [])] as (BuiltIn | 'comments')[]).map((key) => (
               <option key={key} value={key}>
                 {SORT_WORDS[key]}
               </option>
             ))}
+            {judged
+              ? ownChoices.map((m) => (
+                  <option key={m.of} value={m.of}>
+                    share of {m.words}
+                  </option>
+                ))
+              : null}
           </select>
         </label>
         <select aria-label="Direction" className={field} value={find.asc ? 'asc' : 'desc'} onChange={(e) => sortBy(sort, e.target.value === 'asc')}>

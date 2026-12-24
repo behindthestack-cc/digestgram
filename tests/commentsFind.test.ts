@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fewAccounts } from '../src/shared/commentAccounts.js';
 import { channelsOf, findFromParams, findPosts, findToParams, NO_FIND, type Find } from '../src/shared/commentFind.js';
-import { reactionOf, type CountedComment, type Reaction, type Stance } from '../src/shared/commentNumbers.js';
+import { reactionOf, type CountedComment, type OwnTally, type Reaction, type Stance } from '../src/shared/commentNumbers.js';
 
 /** Which posts of a set a filter and a sorting mean (#123). The oracle counts them slowly and plainly. */
 
@@ -36,7 +36,7 @@ const post = (postId: number, made: Made, more: { channelId?: string; total?: nu
   total: more.total ?? Object.values(made).reduce((a, b) => a + b, 0),
   read: Object.values({ ...made, hostile: 0 }).reduce((a, b) => a + b, 0),
   reaction: reactionWith(made),
-  own: [],
+  own: [] as OwnTally[],
 });
 
 const ids = (list: { postId: number }[]) => list.map((p) => p.postId);
@@ -145,6 +145,26 @@ describe('against a plain count, in sets where most sided comments are unsure', 
         expect(got.left.length).toBe(posts.length - applies.length);
       }
     }
+  });
+});
+
+describe('a question of the user’s own', () => {
+  const answered = (postId: number, yes: number, no: number, without = 0) => ({
+    ...post(postId, { unrelated: 20 }),
+    own: [{ id: 'cq_a', answered: yes + no, without, open: 0, counts: { yes, no } }],
+  });
+  const posts = [answered(1, 12, 8), answered(2, 11, 9), answered(3, 19, 0, 1), answered(4, 30, 70), post(5, { unrelated: 20 })];
+  it('filters and sorts by the share of a value, from 20 answers to that question', () => {
+    const share = { of: 'q:cq_a:yes' as const, from: 56 };
+    expect(find(posts, { share })).toEqual({ found: [1], left: [[3, 'answers'], [5, 'answers']] });
+    expect(find(posts, { sort: 'q:cq_a:no' }).found).toEqual([4, 2, 1]);
+  });
+  it('adds up over the posts of a channel', () => {
+    expect(channelsOf(posts)[0]!.own).toEqual([{ id: 'cq_a', answered: 159, without: 1, open: 0, counts: { yes: 72, no: 87 } }]);
+  });
+  it('stands in the address by the question’s id and the value’s key', () => {
+    const all: Find = { ...NO_FIND, share: { of: 'q:cq_a:o1', from: 5 }, sort: 'q:cq_a:none' };
+    expect(findFromParams(findToParams(all))).toEqual(all);
   });
 });
 

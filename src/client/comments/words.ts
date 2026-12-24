@@ -82,6 +82,7 @@ export function leftWords(left: { why: LeftWhy }[]): string {
   return [
     count('judged') ? `${formatNumber(count('judged'))} with under ${MIN_FOR_SHARE} judged comments` : '',
     count('sides') ? `${formatNumber(count('sides'))} with fewer than ${MIN_SIDES} that take a side` : '',
+    count('answers') ? `${formatNumber(count('answers'))} with under ${MIN_FOR_SHARE} answers to your question` : '',
   ]
     .filter(Boolean)
     .join(', ');

@@ -99,6 +99,24 @@ describe('finding posts', () => {
 
 });
 
+describe('the user’s own questions', () => {
+  const questions = [{ id: 'cq_a', kind: 'yesno' as const, words: 'Calls to act?', options: [], values: [{ key: 'yes', words: 'yes' }, { key: 'no', words: 'no' }] }];
+  const asked = posts.map((p) => ({ ...p, own: [{ id: 'cq_a', answered: 30, without: 0, open: 0, counts: { yes: 12, no: 18 } }] }));
+
+  it('are choices of the filter and the order, and have their numbers for the set and each channel', () => {
+    const html = renderToStaticMarkup(<CommentSetPage set={set({ questions, posts: asked })} />);
+    expect(html).toContain('<option value="q:cq_a:yes">yes: Calls to act?</option>');
+    expect(html.match(/<option value="q:cq_a:no">/g)).toHaveLength(2);
+    // The set, its two channels and the three posts.
+    expect(html.match(/<bdi class="text-ink">Calls to act\?<\/bdi>/g)).toHaveLength(6);
+    expect(text(html)).toContain(', of 90');
+  });
+
+  it('say why posts are left out', () => {
+    expect(page({ share: { of: 'q:cq_a:yes', from: 10 } }, { questions })).toContain('3 with under 20 answers to your question');
+  });
+});
+
 describe('examples', () => {
   it('say by which rule they were chosen, with date and link and no commenter', () => {
     const one = { postId: 1, date: 1_772_000_000, text: 'Yes, please.', url: 'https://t.me/rockpool/1?comment=5' };

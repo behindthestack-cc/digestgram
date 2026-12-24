@@ -2,11 +2,24 @@
 
 import React from 'react';
 import { formatNumber } from '../ui';
-import { reactionParts, type Reaction } from '../../shared/commentNumbers';
+import { reactionParts, type OwnTally, type Reaction } from '../../shared/commentNumbers';
+import type { SetQuestion } from '../../shared/commentQuestions';
 import { countWords } from '../../shared/words';
+import { OwnNumbers } from './OwnNumbers';
 import { partWords } from './words';
 
-export function ReactionLine({ reaction: r, posts }: { reaction: Reaction; posts: number }) {
+export function ReactionLine({
+  reaction: r,
+  posts,
+  own,
+  questions,
+}: {
+  reaction: Reaction;
+  posts: number;
+  /** The answers to the set's questions over the same comments. */
+  own: OwnTally[];
+  questions: SetQuestion[];
+}) {
   const parts = reactionParts(r);
   if (r.judged === 0) return <p className="text-[12.5px] text-muted">No comment judged.</p>;
   // Beside percentages, how few the ones that take a side can be; never as a share of each other.
@@ -20,6 +33,12 @@ export function ReactionLine({ reaction: r, posts }: { reaction: Reaction; posts
         From {countWords(r.judged, 'judged comment')} under {countWords(posts, 'post')}
         {counts}
       </p>
+      <div className="text-[12.5px] text-muted">
+        {questions.map((q) => (
+          // Numbers of many posts have no list of comments behind them.
+          <OwnNumbers key={q.id} question={q} tally={own.find((t) => t.id === q.id)} button={(by, words) => <span key={by}>{words}</span>} />
+        ))}
+      </div>
     </>
   );
 }

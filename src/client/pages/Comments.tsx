@@ -153,7 +153,7 @@ export function CommentSetPage({
           </button>
         </p>
       ) : listed.length > 1 || isFinding(find) ? (
-        <FindBar find={find} judged={judged} onFind={onFind} />
+        <FindBar find={find} judged={judged} questions={set.questions} onFind={onFind} />
       ) : null}
       {isFinding(find) ? (
         <p className="text-[13px] text-muted">

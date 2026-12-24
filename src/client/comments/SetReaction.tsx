@@ -3,7 +3,7 @@
 import React from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Card, formatNumber } from '../ui';
-import { channelsOf } from '../../shared/commentFind';
+import { addTallies, channelsOf } from '../../shared/commentFind';
 import { addReactions } from '../../shared/commentNumbers';
 import { countWords } from '../../shared/words';
 import type { CommentSetView } from '../../shared/comments';
@@ -23,7 +23,12 @@ export function SetReaction({ set }: { set: CommentSetView }) {
         {judged ? (
           <div>
             <p className="text-[12.5px] text-muted">How the commenters under these posts answered them</p>
-            <ReactionLine reaction={whole} posts={set.posts.filter((p) => p.reaction.judged > 0).length} />
+            <ReactionLine
+              reaction={whole}
+              posts={set.posts.filter((p) => p.reaction.judged > 0).length}
+              own={addTallies(set.posts.map((p) => p.own))}
+              questions={set.questions}
+            />
           </div>
         ) : null}
         {set.fewAccounts ? <p className="text-[12.5px] text-muted">{accountsWords(set.fewAccounts)}.</p> : null}
@@ -43,7 +48,7 @@ export function SetReaction({ set }: { set: CommentSetView }) {
                   <p dir="auto" className="text-[13px] break-words text-ink [overflow-wrap:anywhere]">
                     {c.channelTitle}
                   </p>
-                  <ReactionLine reaction={c.reaction} posts={c.posts} />
+                  <ReactionLine reaction={c.reaction} posts={c.posts} own={c.own} questions={set.questions} />
                   {c.reaction.judged === 0 ? <p className="text-[12.5px] text-muted">{countWords(c.posts, 'post')}</p> : null}
                 </li>
               ))}

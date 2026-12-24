@@ -2,11 +2,16 @@
 // module without a database or a browser says what a filter and a sorting mean, and how they stand in
 // the address, so that the page and whatever later asks it on the server can't differ.
 
-import { addReactions, MIN_FOR_SHARE, reactionParts, type Reaction } from './commentNumbers.js';
+import { addReactions, MIN_FOR_SHARE, reactionParts, shares, type OwnTally, type Reaction } from './commentNumbers.js';
 
-/** What a post can be filtered and sorted by a share of. */
+/** What a post can be filtered and sorted by a share of: the app's numbers, or a value of a question of the set. */
 export const MEASURES = ['support', 'oppose', 'mixed', 'unsure', 'hostile'] as const;
-export type Measure = (typeof MEASURES)[number];
+export type Measure = (typeof MEASURES)[number] | `q:${string}:${string}`;
+
+/** A value of the user's own question, by the question's id and the value's key, as `?show=` names it. */
+const OWN = /^q:[\w-]+:(yes|no|none|o\d{1,2})$/;
+const measureIn = (value: string | null): Measure | null =>
+  value !== null && ((MEASURES as readonly string[]).includes(value) || OWN.test(value)) ? (value as Measure) : null;
 
 /** The ready filters, one click each. */
 export const READY = ['against', 'for', 'hostile', 'for-hostile'] as const;
@@ -48,37 +53,57 @@ export interface Findable {
   total: number | null;
   read: number;
   reaction: Reaction;
+  /** The answers to the set's own questions. */
+  own: readonly OwnTally[];
 }
 
-/** Why a post can't be said yes or no to: too few judged, too few that take a side. */
-export type LeftWhy = 'judged' | 'sides';
+/** Why a post can't be said yes or no to: too few judged, too few that take a side, too few answers to the own question. */
+export type LeftWhy = 'judged' | 'sides' | 'answers';
 
 export interface Found<P> {
   found: P[];
   left: { post: P; why: LeftWhy }[];
 }
 
-const judgedFor = (r: Reaction, of: Measure) => (of === 'hostile' ? r.hostileOf : r.support + r.oppose + r.mixed + r.unrelated + r.unsure);
+const stanceJudged = (r: Reaction) => r.support + r.oppose + r.mixed + r.unrelated + r.unsure;
 const sided = (r: Reaction) => r.support + r.oppose + r.mixed;
 const commentsOf = (p: Findable) => p.total ?? p.read;
 
-/** The share as the head of a post shows it; only for a post with enough comments. */
-const percentOf = (r: Reaction, of: Measure) => reactionParts(r).find((p) => p.key === of)?.percent ?? 0;
+/** How many comments a measure of a post rests on, how many of them it counts, and the share as the post shows it. */
+function measured(p: Findable, of: Measure): { judged: number; count: number; percent: number } {
+  const r = p.reaction;
+  if (of.startsWith('q:')) {
+    const [, id, key] = of.split(':') as [string, string, string];
+    const tally = p.own.find((t) => t.id === id);
+    const counts = Object.entries(tally?.counts ?? {});
+    const at = counts.findIndex(([value]) => value === key);
+    const percent = shares(counts.map(([, n]) => n))?.[at] ?? 0;
+    return { judged: tally?.answered ?? 0, count: counts[at]?.[1] ?? 0, percent };
+  }
+  const builtIn = of as (typeof MEASURES)[number];
+  return {
+    judged: builtIn === 'hostile' ? r.hostileOf : stanceJudged(r),
+    count: r[builtIn],
+    percent: reactionParts(r).find((part) => part.key === builtIn)?.percent ?? 0,
+  };
+}
 
 /** Why the post is left out by what is asked; null when it can be answered. */
-function whyLeft(r: Reaction, find: Find): LeftWhy | null {
-  const stance = judgedFor(r, 'support');
+function whyLeft(p: Findable, find: Find): LeftWhy | null {
+  const r = p.reaction;
   if (find.ready === 'hostile' && r.hostileOf < MIN_FOR_SHARE) return 'judged';
   if (find.ready && find.ready !== 'hostile') {
-    if (stance < MIN_FOR_SHARE) return 'judged';
+    if (stanceJudged(r) < MIN_FOR_SHARE) return 'judged';
     if (sided(r) < MIN_SIDES) return 'sides';
   }
-  if (find.share && judgedFor(r, find.share.of) < MIN_FOR_SHARE) return 'judged';
-  if (find.sort && find.sort !== 'comments' && judgedFor(r, find.sort) < MIN_FOR_SHARE) return 'judged';
+  for (const of of [find.share?.of, find.sort === 'comments' ? null : find.sort]) {
+    if (of && measured(p, of).judged < MIN_FOR_SHARE) return of.startsWith('q:') ? 'answers' : 'judged';
+  }
   return null;
 }
 
-function isReady(r: Reaction, find: Find): boolean {
+function isReady(p: Findable, find: Find): boolean {
+  const r = p.reaction;
   switch (find.ready) {
     case null:
       return true;
@@ -89,7 +114,7 @@ function isReady(r: Reaction, find: Find): boolean {
     case 'for-hostile':
       return r.support > r.oppose && r.hostile >= MIN_HOSTILE;
     case 'hostile':
-      return percentOf(r, 'hostile') >= find.hostile;
+      return measured(p, 'hostile').percent >= find.hostile;
   }
 }
 
@@ -103,13 +128,17 @@ export function findPosts<P extends Findable>(posts: readonly P[], find: Find): 
   for (const post of posts) {
     if (find.post !== null && post.postId !== find.post) continue;
     if (find.least !== null && commentsOf(post) < find.least) continue;
-    const why = whyLeft(post.reaction, find);
+    const why = whyLeft(post, find);
     if (why) left.push({ post, why });
-    else if (isReady(post.reaction, find) && (!find.share || percentOf(post.reaction, find.share.of) >= find.share.from)) found.push(post);
+    else if (isReady(post, find) && (!find.share || measured(post, find.share.of).percent >= find.share.from)) found.push(post);
   }
   const sort = find.sort;
   if (sort) {
-    const value = (p: P) => (sort === 'comments' ? commentsOf(p) : (p.reaction[sort] / judgedFor(p.reaction, sort)));
+    const value = (p: P) => {
+      if (sort === 'comments') return commentsOf(p);
+      const { count, judged } = measured(p, sort);
+      return count / judged;
+    };
     // A stable sorting, so equal posts keep the order of the set.
     found.sort((a, b) => (find.asc ? value(a) - value(b) : value(b) - value(a)));
   }
@@ -139,15 +168,15 @@ export function findToParams(find: Find): URLSearchParams {
 }
 
 export function findFromParams(params: URLSearchParams): Find {
-  const [of, from] = (params.get('share') ?? '').split(':');
-  const measure = oneOf(MEASURES, of ?? null);
-  const percent = whole(from ?? null, 100);
+  const share = /^(.*):(\d+)$/.exec(params.get('share') ?? '');
+  const measure = measureIn(share?.[1] ?? null);
+  const percent = whole(share?.[2] ?? null, 100);
   return {
     ready: oneOf(READY, params.get('show')),
     hostile: whole(params.get('hostile'), 100) ?? HOSTILE_DEFAULT,
     share: measure && percent ? { of: measure, from: percent } : null,
     least: whole(params.get('least')),
-    sort: oneOf([...MEASURES, 'comments'] as const, params.get('sort')),
+    sort: params.get('sort') === 'comments' ? 'comments' : measureIn(params.get('sort')),
     asc: params.get('dir') === 'asc',
     showLeft: params.get('left') === '1',
     post: whole(params.get('post')),
@@ -162,6 +191,21 @@ export interface ChannelReaction {
   /** Its posts that have comments here. */
   posts: number;
   reaction: Reaction;
+  own: OwnTally[];
+}
+
+/** The answers to the set's questions over many posts. */
+export function addTallies(posts: readonly (readonly OwnTally[])[]): OwnTally[] {
+  const sums = new Map<string, OwnTally>();
+  for (const tally of posts.flat()) {
+    const sum = sums.get(tally.id);
+    if (!sum) sums.set(tally.id, { ...tally, counts: { ...tally.counts } });
+    else {
+      for (const key of ['answered', 'without', 'open'] as const) sum[key] += tally[key];
+      for (const [value, n] of Object.entries(tally.counts)) sum.counts[value] = (sum.counts[value] ?? 0) + n;
+    }
+  }
+  return [...sums.values()];
 }
 
 /** The channels of a set, each with the comments of its posts put together, the most judged first. */
@@ -178,6 +222,7 @@ export function channelsOf(posts: readonly Findable[]): ChannelReaction[] {
       channelTitle: list[0]!.channelTitle,
       posts: list.filter((p) => p.read > 0).length,
       reaction: addReactions(list.map((p) => p.reaction)),
+      own: addTallies(list.map((p) => p.own)),
     }))
     .sort((a, b) => b.reaction.judged - a.reaction.judged);
 }
