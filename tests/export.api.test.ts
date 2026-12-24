@@ -5,7 +5,8 @@ import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 import type { SelectionDetail } from '../src/shared/collections.js';
-import { countSentence, TRANSLATIONS_NOTE, unverifiedSentence } from '../src/shared/analysisWords.js';
+import { countSentence, unverifiedSentence } from '../src/shared/analysisWords.js';
+import { FINDINGS_TRANSLATION_NOTE } from '../src/shared/translationNote.js';
 import { formatNumber, formatUsd } from '../src/shared/format.js';
 import { restored } from '../src/server/export/csv.js';
 import { parseCsv } from './helpers/parseCsv.js';
@@ -203,7 +204,7 @@ describe('the export of an analysis', () => {
     expect(note).toContain('Who is for the wall?');
     expect(note).toContain('for or against');
     expect(note).toContain('@alpha');
-    expect(note).toContain(TRANSLATIONS_NOTE);
+    expect(note.split(FINDINGS_TRANSLATION_NOTE)).toHaveLength(2);
     expect(note).toContain('apostrophe');
     expect(note).not.toContain('sk-or-');
     expect(note).not.toContain(process.cwd());
