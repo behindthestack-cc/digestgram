@@ -7,11 +7,12 @@ import { startSelectionJob } from '../selections/job.js';
 import { readSource, type Source } from '../selections/source.js';
 import { MOVABLE } from '../../shared/newSelection.js';
 import { parseSettings, type SelectionSettings } from '../../shared/selectionSettings.js';
+import { MAX_NAME_LENGTH } from '../../shared/names.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
 const previewBody = z.looseObject({ moved: z.enum(MOVABLE).default('relevanceThreshold') });
-const startBody = z.looseObject({ name: z.string().trim().max(120).optional() });
+const startBody = z.looseObject({ name: z.string().trim().max(MAX_NAME_LENGTH).optional() });
 
 export function registerNewSelection(app: FastifyInstance): void {
   /** The selection of the request and the settings it asks for; undefined once the failure is answered. */

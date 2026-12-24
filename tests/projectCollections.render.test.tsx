@@ -15,7 +15,7 @@ const run = (id: string, status: RunSummary['status'], posts = 0): RunSummary =>
 };
 
 const collection = (id: string, posts: number, status: CollectionSummary['status'] = 'finished'): CollectionSummary => ({
-  id, status, createdAt: '2026-03-01T10:00:00.000Z', runId: id.replace('col_', ''), posts, channelCount: 3,
+  id, name: null, status, createdAt: '2026-03-01T10:00:00.000Z', runId: id.replace('col_', ''), posts, channelCount: 3,
   window: { hours: recorded(24), sinceUnix: recorded(1) },
   selections: [
     { id: id.replace('col_', 'sel_'), name: null, status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', runId: id.replace('col_', ''), costUsd: 0.02,
