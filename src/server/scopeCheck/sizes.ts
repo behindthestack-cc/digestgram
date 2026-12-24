@@ -33,11 +33,11 @@ function largest(most: number, fits: (n: number) => boolean): number {
   return low;
 }
 
-export function sampleSizes(selectedPosts: number, leftOutPosts: number, costOf: CostOfSample): Sizes {
+export function sampleSizes(selectedPosts: number, leftOutPosts: number, costOf: CostOfSample, budget = JEV_LIMIT_USD): Sizes {
   const selected = Math.min(selectedPosts, DEFAULT_SIZES.selected);
   const leftOut = Math.min(leftOutPosts, DEFAULT_SIZES.leftOut + DEFAULT_SIZES.selected - selected);
   if (costOf(selected, leftOut) === null) return { selected, leftOut, smaller: false, costKnown: false };
-  const fits = (a: number, b: number) => costOf(a, b)! <= JEV_LIMIT_USD;
+  const fits = (a: number, b: number) => costOf(a, b)! <= budget;
   const known = (a: number, b: number, smaller: boolean): Sizes => ({ selected: a, leftOut: b, smaller, costKnown: true });
   if (fits(selected, leftOutPosts)) return known(selected, leftOutPosts, false);
   if (fits(selected, leftOut)) return known(selected, leftOut, false);

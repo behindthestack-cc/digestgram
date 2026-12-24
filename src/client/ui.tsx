@@ -204,7 +204,7 @@ export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<H
 export function GrowingTextarea({ className, value, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string }) {
   return (
     <span className="grid min-w-0 flex-1">
-      <span aria-hidden className={cx(inputBase, 'invisible break-words whitespace-pre-wrap [grid-area:1/1]')}>
+      <span aria-hidden className={cx(inputBase, 'invisible whitespace-pre-wrap [grid-area:1/1] [overflow-wrap:anywhere]')}>
         {value}{' '}
       </span>
       <textarea {...props} value={value} rows={1} className={cx(inputBase, 'resize-none overflow-hidden [grid-area:1/1]', className)} />

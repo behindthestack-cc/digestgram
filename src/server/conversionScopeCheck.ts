@@ -37,6 +37,8 @@ const NEW_TABLES = `
     limits_json TEXT NOT NULL,
     groups_json TEXT NOT NULL,
     result_json TEXT,
+    -- The search words of the check and what they found (#146); NULL before there are any.
+    search_json TEXT,
     created_at TEXT NOT NULL
   );
   CREATE INDEX scope_checks_selection_idx ON scope_checks(selection_id, created_at);
