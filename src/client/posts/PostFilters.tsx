@@ -12,11 +12,20 @@ export const STAGE_WORDS: Record<PostStage, string> = {
   kept: 'Kept',
 };
 
-/** A day of the date inputs as the first or last second of it, in the reader's time. */
+/**
+ * A day of the date inputs as the first or last second of it, in the reader's time. While a year is
+ * typed the input gives years such as 0020; the server takes no time before 1970.
+ */
 const toSeconds = (day: string, end: boolean): number | undefined => {
   const ms = new Date(`${day}T${end ? '23:59:59' : '00:00:00'}`).getTime();
-  return Number.isNaN(ms) ? undefined : Math.floor(ms / 1000);
+  return Number.isNaN(ms) ? undefined : Math.max(0, Math.floor(ms / 1000));
 };
+
+/** Keeps the browser from taking a year of more than four digits. */
+const LAST_DAY = '9999-12-31';
+
+/** A title between marks that keep its direction from reordering what stands beside it; an option takes no markup. */
+const isolated = (title: string): string => `\u2068${title}\u2069`;
 
 export interface FilterState extends PostFilter {
   fromDay?: string;
@@ -76,7 +85,7 @@ export function PostFilters({
           <option value="">all channels</option>
           {(counts?.channels ?? []).map((c) => (
             <option key={c.tgId} value={c.tgId}>
-              {c.title} ({formatNumber(c.count)})
+              {isolated(c.title)} ({formatNumber(c.count)})
             </option>
           ))}
           {filter.channel && !counts?.channels.some((c) => c.tgId === filter.channel) ? (
@@ -85,10 +94,10 @@ export function PostFilters({
         </Select>
       </Field>
       <Field label="From day">
-        <Input type="date" value={filter.fromDay ?? ''} onChange={(e) => set({ fromDay: e.target.value || undefined })} />
+        <Input type="date" max={LAST_DAY} value={filter.fromDay ?? ''} onChange={(e) => set({ fromDay: e.target.value || undefined })} />
       </Field>
       <Field label="To day">
-        <Input type="date" value={filter.toDay ?? ''} onChange={(e) => set({ toDay: e.target.value || undefined })} />
+        <Input type="date" max={LAST_DAY} value={filter.toDay ?? ''} onChange={(e) => set({ toDay: e.target.value || undefined })} />
       </Field>
       {Object.values(filter).some(Boolean) ? (
         <div className="flex items-end">

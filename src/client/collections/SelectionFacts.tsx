@@ -17,7 +17,7 @@ export function SelectionFacts({ snapshot }: { snapshot: SelectionSnapshot | nul
   const { criteria, thresholds, jev, prefilter } = snapshot;
   return (
     <Card>
-      <CardHeader title="Criteria" subtitle="What this selection asked of each post. These values were kept when it was made." />
+      <CardHeader title="Criteria" subtitle="What this selection asked of each post. Kept with the selection: later changes to the project don't change these values." />
       <div className="space-y-4 p-5">
         <dl className="space-y-4">
           <Fact label="Topic">
@@ -32,7 +32,7 @@ export function SelectionFacts({ snapshot }: { snapshot: SelectionSnapshot | nul
           <Fact label="Relevance threshold" help="A post needs at least this score (0 to 1) for how much it is on the topic.">
             <SnapshotValue value={thresholds.relevanceThreshold} />
           </Fact>
-          <Fact label="Substance threshold" help="A post needs at least this score (0 to 1) for having something to say.">
+          <Fact label="Signal threshold" help="A post needs at least this score (0 to 1) for how much substance it has.">
             <SnapshotValue value={thresholds.minSignal} />
           </Fact>
           <Fact label="Model" help="Jev, the model that answered about each post.">

@@ -29,6 +29,7 @@ export function CollectionPage({ id }: { id: string }) {
 const orUnknown = (n: number | null) => (n === null ? 'unknown' : formatNumber(n));
 
 export function CollectionView({ collection: c }: { collection: CollectionDetail }) {
+  const withoutAnswer = c.selections.find((s) => s.id === c.counts.selectionId)?.stages.withoutAnswer ?? 0;
   return (
     <div className="space-y-5">
       <header>
@@ -62,15 +63,15 @@ export function CollectionView({ collection: c }: { collection: CollectionDetail
           The walk ended before it was done (cancelled, failed or interrupted). It holds what was read until then.
         </Callout>
       ) : c.status === 'being_made' ? (
-        <Callout tone="accent" title="The walk is still going">The numbers grow while it runs.</Callout>
+        <Callout tone="accent" title="The walk is still going">The numbers are those of the moment you opened this page; open it again for newer ones.</Callout>
       ) : null}
 
       <Card>
         <div className="grid grid-cols-2 gap-5 p-5 lg:grid-cols-4">
-          <Stat label="Posts read" value={formatNumber(c.counts.read)} hint={`from ${formatNumber(c.channelCount)} channels`} />
+          <Stat label="Posts read" value={formatNumber(c.counts.read)} hint={`${formatNumber(c.channelCount)} channels reached`} />
           <Stat label="Without text" value={formatNumber(c.counts.withoutText)} hint="Posts without text (only a picture, video or file). No text tool can see what is in them. They are among the prefilter's drops." />
           <Stat label="Dropped by prefilter" value={orUnknown(c.counts.droppedByPrefilter)} hint="By fixed rules: too short, adverts, repeats. In the walk's selection." />
-          <Stat label="Judged by Jev" value={orUnknown(c.counts.judged)} hint="Posts the classifier answered about, in the walk's selection." />
+          <Stat label="Judged by Jev" value={orUnknown(c.counts.judged)} hint={`Posts the classifier answered about, in the walk's selection.${withoutAnswer > 0 ? ` ${formatNumber(withoutAnswer)} more got no answer.` : ''}`} />
         </div>
         {c.counts.selectionId === null ? (
           <p className="border-t border-rule px-5 py-3 text-[12.5px] text-muted">There is no selection of this collection.</p>
