@@ -46,13 +46,14 @@ export const asking = (snapshot: QuestionSnapshot): Asking => ({
   columns: must(valueOf(snapshot.columns)),
 });
 
-/** The reconciler's settings that the snapshot holds; how many ask at once and what counts as a copy come from the config. */
-export function reconcilerSettings(snapshot: QuestionSnapshot): Omit<ReconcilerSettings, 'nearDistance' | 'concurrency'> {
+/** The reconciler's settings that the snapshot holds; how many ask at once comes from the config. */
+export function reconcilerSettings(snapshot: QuestionSnapshot): Omit<ReconcilerSettings, 'concurrency'> {
   return {
     model: must(valueOf(snapshot.models.reconciler)),
     instructions: must(valueOf(snapshot.reconciler.instructions)),
     temperature: must(valueOf(snapshot.reconciler.temperature)),
     reasoningEffort: must(valueOf(snapshot.reconciler.reasoningEffort)),
     inputChars: must(valueOf(snapshot.reconciler.inputChars)),
+    nearDistance: must(valueOf(snapshot.reconciler.nearDistance)),
   };
 }

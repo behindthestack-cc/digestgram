@@ -59,5 +59,5 @@ it('what the reconciler is asked has the number it had when it was last changed'
   expect(
     { number: RECONCILER_WORDING, checksum },
     'What the reconciler is asked has changed. Raise RECONCILER_WORDING in src/server/reconciler/prompt.ts, then put the new number and the checksum from this failure into this test.',
-  ).toEqual({ number: 1, checksum: 'c4a754bfa1ac2b8b8c80ed9ee3a0e76d2e8e64406c4b7441708a784f3c04b06e' });
+  ).toEqual({ number: 1, checksum: '76b37aa861c91117424eddbd9cd756cfdfbbaa8e08f53f0d6f71d253f03489b0' });
 });

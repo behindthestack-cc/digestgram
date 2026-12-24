@@ -199,7 +199,7 @@ describe('the written answer on the page', () => {
     expect(page).toContain('&lt;img src=x onerror=alert(1)&gt; [here](https://evil.example) **now**');
     expect(page).not.toContain('<img');
     expect(page).not.toContain('href="https://evil.example');
-    expect(page).toMatch(/<p dir="auto"[^>]*>(<[^>]+>)?دیوار لازم است/);
+    expect(page).toMatch(/<div dir="auto"[^>]*>(<[^>]+>)?دیوار لازم است/);
   });
 
   it('marks what has no finding or had one taken out, and explains the marks once', () => {
@@ -214,6 +214,21 @@ describe('the written answer on the page', () => {
     expect(page).toContain('2 forwarded posts');
     expect(page).not.toContain('>Alone<');
     expect(count(page, 'where a forward came from isn’t stored')).toBe(1);
+  });
+
+  it('says in words that hold how channels copy one another', () => {
+    const told = (channels: number, copying: number, texts: number) =>
+      html(analysis({ columns, answer: written({ groups: [{ text: 'G', findings: [1, 2], channels, copying, texts, forwards: 0 }] }) }), three);
+    expect(told(3, 0, 3)).toContain('>3 channels · <');
+    expect(told(3, 3, 1)).toContain('3 channels, all with the same text');
+    expect(told(4, 4, 2)).toContain('4 channels, all copying one another');
+    expect(told(5, 4, 3)).toContain('5 channels, 4 of them copying one another');
+  });
+
+  it('says what becomes of a request on its way when writing is cancelled', () => {
+    const run = { status: 'running', phase: 'reconcile', error: null, stats: {} } as unknown as RunSummary;
+    const stopping = renderToStaticMarkup(<AnalysisBody analysis={analysis({ status: 'running' })} findings={three} run={run} cancelling />);
+    expect(stopping).toContain('If the one on its way is the last, its answer is kept');
   });
 
   it('shows a unified name beside the original, which stays', () => {
@@ -231,7 +246,7 @@ describe('the written answer on the page', () => {
   });
 
   it('counts the names as the answer puts their spellings together', () => {
-    expect(page).toContain('Who, spellings put together');
+    expect(page).toContain('Who, spellings put together by the model');
     expect(page).toContain('<bdi>Harbour Council</bdi></dt><dd>3 findings</dd>');
   });
 
@@ -247,14 +262,18 @@ describe('the written answer on the page', () => {
     expect(running).not.toContain('Write the answer');
   });
 
-  it('says that no post says anything when there is no verified finding', () => {
+  it('says that nothing was found when there is no verified finding, and where not everything was read', () => {
     const none = written({ model: null, sections: [], groups: [], names: [] });
     const empty = html(analysis({ findings: 0, unverified: 0, postsWithFindings: 0, answer: none }), []);
-    expect(count(empty, 'No post says anything about this question.')).toBe(1);
+    expect(count(empty, 'The readers found nothing about this question.')).toBe(1);
     expect(empty).toContain('All 40 posts the selection kept were read.');
     expect(empty).not.toContain('Nothing about this question was found');
     const unverified = html(analysis({ findings: 1, unverified: 1, answer: none }), [finding({ verified: false })]);
-    expect(unverified).toContain('No post says anything about this question that could be checked.');
+    expect(unverified).toContain('The readers found nothing about this question that could be checked.');
+    const parts: AnalysisView['parts'] = [{ number: 1, posts: 30, state: 'read', error: null }, { number: 2, posts: 10, state: 'failed', error: 'No answer came.' }];
+    expect(html(analysis({ postsRead: 30, parts, findings: 0, unverified: 0, postsWithFindings: 0, answer: none }), [])).toContain(
+      'The readers found nothing about this question in the posts that were read.',
+    );
     expect(unverified).toContain('1 finding is marked “unverified”');
   });
 });

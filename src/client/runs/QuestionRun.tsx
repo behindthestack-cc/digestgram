@@ -13,8 +13,8 @@ export function QuestionRun(props: JobProps) {
     <JobPage
       {...props}
       title={writing ? { running: 'Writing an answer', done: 'Answer written' } : { running: 'Reading for a question', done: 'Posts read for a question' }}
-      about={writing ? 'It asks the reconciler for the answer; no post is read again.' : 'It reads the posts a selection kept; Telegram isn’t used.'}
-      step={writing ? 'The reconciler writes the answer.' : 'Readers go through the posts.'}
+      about={writing ? 'A model writes the answer from the findings; no post is read again.' : 'It reads the posts a selection kept; Telegram isn’t used.'}
+      step={writing ? 'The answer is being written.' : 'Readers go through the posts.'}
       result={
         run.analysisId ? (
           <Button variant="primary" onClick={() => (window.location.hash = `#/analysis/${run.analysisId}`)} icon={<Table2 className="h-4 w-4" />}>

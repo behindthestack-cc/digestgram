@@ -204,7 +204,8 @@ export const analysisV3 = z.strictObject({
   wording: number,
   /**
    * What shapes the reconciler's requests, as of the last time it was asked. `inputChars` is what one
-   * request may hold, `maxTokens` what it may answer, `wording` RECONCILER_WORDING.
+   * request may hold, `maxTokens` what it may answer, `nearDistance` how different the hashes of two
+   * posts may be that count as one text, `wording` RECONCILER_WORDING.
    */
   reconciler: z.strictObject({
     instructions: text,
@@ -212,6 +213,7 @@ export const analysisV3 = z.strictObject({
     reasoningEffort: value(z.enum(['minimal', 'low', 'medium', 'high']).nullable()),
     inputChars: number,
     maxTokens: number,
+    nearDistance: number,
     wording: number,
   }),
 });

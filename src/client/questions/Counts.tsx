@@ -61,7 +61,7 @@ export function Counts({ columns, findings, names = [] }: { columns: Column[]; f
         ) : null}
         {perName.map((c) => (
           <div key={c.name}>
-            <Rows title={`${c.name}, spellings put together`} rows={nameRows(c.values.slice(0, SHOWN_NAMES))} />
+            <Rows title={`${c.name}, spellings put together by the model`} rows={nameRows(c.values.slice(0, SHOWN_NAMES))} />
             {c.values.length > SHOWN_NAMES ? (
               <details className="mt-1">
                 <summary className="cursor-pointer text-[13px] text-accent">{formatNumber(c.values.length - SHOWN_NAMES)} more names</summary>

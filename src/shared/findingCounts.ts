@@ -30,7 +30,8 @@ export interface FindingCounts {
   days: ({ day: string } & Count)[];
 }
 
-const dayOf = (date: number): string => new Date(date * 1000).toISOString().slice(0, 10);
+/** The day of a finding, in UTC, wherever one is counted, shown or sent. */
+export const dayOf = (date: number): string => new Date(date * 1000).toISOString().slice(0, 10);
 
 function tally(findings: Countable[]): Count {
   return {

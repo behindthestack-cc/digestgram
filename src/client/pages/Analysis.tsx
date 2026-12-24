@@ -85,6 +85,8 @@ export function AnalysisPage({ id, finding }: { id: string; finding?: number }) 
       await api.writeAnswer(id);
       await load();
     } catch (err) {
+      // It may be written already, from another tab: show what is there, and why it wasn't asked for.
+      await load();
       setError((err as Error).message);
     }
     setAsking(false);

@@ -50,6 +50,7 @@ function reconcilerNow(project: Project) {
       reasoningEffort: recorded(effectiveEffort(project.settings.reasoningEffort)),
       inputChars: recorded(cfg.llm.writerMaxInputChars),
       maxTokens: recorded(cfg.llm.writerMaxTokens),
+      nearDistance: recorded(Math.max(0, Math.round((1 - cfg.prefilter.nearDuplicateThreshold) * PREFILTER_CODE_RULES.simhashBits))),
       wording: recorded(RECONCILER_WORDING),
     },
   };
@@ -165,16 +166,11 @@ async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
     const settings = reconcilerSettings(snapshot);
     ledger.phase('reconcile');
     ledger.event('llm', 'info', `Writing the answer from ${countWords(findings.length, 'finding', 'findings')} with ${settings.model}`);
-    const cfg = getConfig();
     const written = await reconcile(
       asking(snapshot),
       findings,
       { read: view.postsRead },
-      {
-        ...settings,
-        nearDistance: Math.max(0, Math.round((1 - cfg.prefilter.nearDuplicateThreshold) * PREFILTER_CODE_RULES.simhashBits)),
-        concurrency: Math.max(1, cfg.llm.maxConcurrency),
-      },
+      { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency) },
       {
         cancelled: () => ledger.cancelRequested(),
         charge(usage) {

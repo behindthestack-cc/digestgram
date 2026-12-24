@@ -83,7 +83,9 @@ export function AnalysisBody({
           )}
           {cancelling ? (
             <p className="text-[12.5px] text-muted">
-              {writingNow ? 'Stopping. No further request is sent.' : 'Stopping. The parts being read now are finished and kept.'}
+              {writingNow
+                ? 'Stopping: no further request is sent. If the one on its way is the last, its answer is kept, because it is paid.'
+                : 'Stopping. The parts being read now are finished and kept.'}
             </p>
           ) : null}
         </Card>
