@@ -2,7 +2,7 @@
 // Each has a wording number: raise it when its wording changes, tests/suppliedPrompts.test.ts notices.
 // A supplied question is known by its text (snapshotFor.ts): copies and results keep the text they were made
 // with, so a question that is reworded has to stay known there.
-// The digest (#112) and the reaction in the comments (step 5) join this list later.
+// The digest (#112) joins this list later.
 
 import type { PromptValues } from '../../shared/prompts.js';
 import { DEFAULT_INSTRUCTIONS } from './prompt.js';
@@ -15,6 +15,8 @@ export interface Supplied {
   description: string;
   wording: number;
   values: PromptValues;
+  /** Its question is about comments, so it is meant to be asked with a comment set. */
+  needsComments?: true;
 }
 
 const lines = (...all: string[]): string => all.join('\n');
@@ -121,4 +123,39 @@ const timeline: Supplied = {
   },
 };
 
-export const SUPPLIED: readonly Supplied[] = [positions, timeline];
+const reaction: Supplied = {
+  id: 'reaction',
+  name: 'Reaction in the comments',
+  description: 'How the commenters under the posts take them: for or against, about what, with which argument and in what tone.',
+  wording: 1,
+  needsComments: true,
+  values: {
+    question: 'How do the commenters under these posts react, to whom or what, and with which arguments?',
+    columns: [
+      {
+        name: 'stance',
+        description: 'What the comment does with the post it stands under.',
+        type: 'list',
+        values: ['supports the post', 'opposes it', 'both', 'takes no side'],
+      },
+      { name: 'target', description: 'Whom or what the comment is about: the channel, a person or group, a plan, an event or another comment.', type: 'text', values: [] },
+      { name: 'argument', description: 'The reason it gives, in a few words; empty when it gives none.', type: 'text', values: [] },
+      { name: 'tone', description: 'How it is said.', type: 'list', values: ['factual', 'angry', 'mocking', 'warm'] },
+    ],
+    instructions: {
+      reader: lines(
+        DEFAULT_INSTRUCTIONS,
+        'The findings come from the comments. Read each comment with its post and with the comment it answers: “exactly right” agrees with the comment it answers, not with the post.',
+        'Irony and mockery are common: note what is plainly meant, or nothing.',
+        'A comment that gives no argument, such as a greeting, an emoji or a bare insult, gives no finding unless the question asks for reactions of that kind.',
+      ),
+      reconciler: lines(
+        RECONCILER_INSTRUCTIONS,
+        'Speak of the commenters under these posts and of their comments, never of the public, of people or of readers in general.',
+        'Tell apart what they say about the post’s claim from what they say about each other.',
+      ),
+    },
+  },
+};
+
+export const SUPPLIED: readonly Supplied[] = [positions, timeline, reaction];

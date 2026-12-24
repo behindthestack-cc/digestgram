@@ -38,6 +38,8 @@ export interface PromptEntry {
   changedAt: string | null;
   values: PromptValues;
   copiedFrom: CopiedFrom | null;
+  /** Its question is about comments (#125), so the form says when none are read. */
+  needsComments?: true;
 }
 
 /** A value of a saved copy that differs from its supplied original. */

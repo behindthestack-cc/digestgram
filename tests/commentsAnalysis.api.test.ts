@@ -322,3 +322,22 @@ describe('deleting what comments were quoted from', () => {
     expect(list.trials).toBe(1);
   });
 });
+
+describe('the form of a question and the comment sets of the selection', () => {
+  const formOf = async (selectionId: string, query = '') => (await t.json('GET', `/api/selections/${selectionId}/question-form${query}`)).body.form;
+
+  it('offers the finished sets with their numbers, the estimate counts them and a later form starts from them', async () => {
+    const made = await commented();
+    const form = await formOf(made.selectionId);
+    expect(form.commentSets).toMatchObject([{ id: made.setId, way: 'spread', comments: made.asked.length, posts: 2 }]);
+    const estimate = async (more: object) => (await t.json('POST', `/api/selections/${made.selectionId}/question-estimate`, { question: 'What about the pier?', columns: [], ...more })).body.estimate;
+    const withThem = await estimate({ comments: { set: made.setId } });
+    expect(withThem.comments).toEqual({ read: made.asked.length, posts: 2 });
+    expect(withThem.costUsd ?? 0).toBeGreaterThanOrEqual(withThem.without.costUsd ?? 0);
+    expect((await estimate({})).comments).toBeUndefined();
+    const { id } = await ask(made.selectionId, { comments: { set: made.setId } });
+    expect((await formOf(made.selectionId, `?from=${id}`)).from.commentSet).toBe(made.setId);
+    const plain = await ask(made.selectionId);
+    expect((await formOf(made.selectionId, `?from=${plain.id}`)).from.commentSet).toBeUndefined();
+  });
+});

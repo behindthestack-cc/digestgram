@@ -34,5 +34,6 @@ export function fromAnalysis(id: Id): QuestionFrom | null {
     },
     partChars: valueOf(snapshot.limits.partChars) ?? getConfig().analysis.partChars,
     ...(prompt ? { prompt } : {}),
+    ...(snapshot.comments ? { commentSet: snapshot.comments.setId } : {}),
   };
 }

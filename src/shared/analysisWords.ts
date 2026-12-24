@@ -37,7 +37,7 @@ const AUTHOR_WORDS: Record<CommentAuthor, string> = { commenter: 'a commenter', 
 /** What a finding of a comment is, by the kind of its author alone: no number stands in a table or a file. */
 export const commentByWords = ({ by }: NonNullable<FindingView['comment']>): string => (by ? `Comment by ${AUTHOR_WORDS[by]}` : 'A deleted comment');
 
-const WAY_WORDS: Record<CommentWay, string> = {
+export const WAY_WORDS: Record<CommentWay, string> = {
   spread: 'spread over each thread',
   newest: 'the newest ones',
   most: 'those with the most reactions or replies',

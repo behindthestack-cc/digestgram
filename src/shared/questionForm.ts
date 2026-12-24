@@ -3,6 +3,7 @@
 
 import type { PromptEntry, PromptRef } from './prompts.js';
 import type { Column } from './questions.js';
+import type { CommentWay } from './comments.js';
 import type { OnlyRequest, ResultKind } from './madeFrom.js';
 
 export const MAX_INSTRUCTIONS = 8000;
@@ -69,6 +70,17 @@ export interface QuestionFormData {
   after?: QuestionAfter;
   /** The supplied and the saved prompts, to choose from. */
   prompts?: PromptEntry[];
+  /** The finished comment sets of the selection that have comments, the latest first (#125); absent when there are none. */
+  commentSets?: FormCommentSet[];
+}
+
+export interface FormCommentSet {
+  id: string;
+  createdAt: string;
+  way: CommentWay;
+  comments: number;
+  /** The posts it has comments of. */
+  posts: number;
 }
 
 export interface QuestionFrom {
@@ -82,6 +94,8 @@ export interface QuestionFrom {
   partChars: number;
   /** The prompt that analysis was asked from. */
   prompt?: PromptRef;
+  /** The comment set it read (#125). */
+  commentSet?: string;
 }
 
 /** The low and the high end of an expected cost; null when a price isn't known. */

@@ -13,7 +13,7 @@ import { snapshotFor } from '../questions/snapshotFor.js';
 import { suggestColumns } from '../questions/suggest.js';
 import { resolveOnly } from '../questions/only.js';
 import { NO_SUCH_SET } from '../questions/commentsAsked.js';
-import { readableSet } from '../db/commentEntries.js';
+import { readableSet, readableSets } from '../db/commentEntries.js';
 import { afterOf } from '../questions/after.js';
 import { MAX_QUESTION_LENGTH } from '../../shared/questions.js';
 import type { Id, Project } from '../../shared/types.js';
@@ -36,7 +36,16 @@ export function registerQuestionForm(app: FastifyInstance): void {
     const { id } = req.params as { id: Id };
     const after = afterOf(id, (req.query as { after?: string }).after, fromId);
     if (after && !after.ok) return fail(reply, after.error);
-    return reply.send({ form: { ...(after ? { after: after.after } : {}), defaults: formDefaults(project.settings.language), from, prompts: allPrompts() } });
+    const commentSets = readableSets(id);
+    return reply.send({
+      form: {
+        ...(after ? { after: after.after } : {}),
+        defaults: formDefaults(project.settings.language),
+        from,
+        prompts: allPrompts(),
+        ...(commentSets.length > 0 ? { commentSets } : {}),
+      },
+    });
   });
 
   app.post('/api/selections/:id/question-estimate', async (req, reply) => {

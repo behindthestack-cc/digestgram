@@ -23,6 +23,8 @@ export interface FormState {
   partChars: string;
   /** Read only the posts the result cites (#113); only after a result. */
   cited?: boolean;
+  /** The comment set that is read too (#125); none unless chosen. */
+  comments?: string;
   /** The number the posts of the next trial are drawn with, as typed (#110). */
   draw: string;
   /** The last trial, with what it was asked (`trialKey`), so that a later change is seen. */
@@ -43,7 +45,13 @@ export function drawProblem(typed: string): string | null {
 
 /** What a result belongs to: the question, the columns and the readers' instructions. */
 export function trialKey(state: FormState): string {
-  return JSON.stringify([state.question.trim(), state.columns.map(columnOf), state.instructions.reader.trim(), ...(state.cited ? ['cited'] : [])]);
+  return JSON.stringify([
+    state.question.trim(),
+    state.columns.map(columnOf),
+    state.instructions.reader.trim(),
+    ...(state.cited ? ['cited'] : []),
+    ...(state.comments ? [state.comments] : []),
+  ]);
 }
 
 export const draftsOf = (columns: Column[]): ColumnDraft[] =>
@@ -52,8 +60,9 @@ export const draftsOf = (columns: Column[]): ColumnDraft[] =>
   );
 
 /** The form as it starts: from the analysis it was opened from, or empty with the defaults. */
-export function startingState({ defaults, from, after }: QuestionFormData, question = ''): FormState {
+export function startingState({ defaults, from, after, commentSets }: QuestionFormData, question = ''): FormState {
   return {
+    ...(commentSets?.some((s) => s.id === from?.commentSet) ? { comments: from!.commentSet } : {}),
     question: question || (from?.question ?? ''),
     // Asked again from an analysis of cited posts, the same posts are read unless the user says otherwise.
     ...(after?.only.kind === 'repeat' ? { cited: true } : {}),
@@ -88,6 +97,7 @@ export function stateOf(values: PromptValues, { defaults }: QuestionFormData, ba
 export const filledWith = (state: FormState, next: FormState): FormState => ({
   ...next,
   ...(state.cited === undefined ? {} : { cited: state.cited }),
+  ...(state.comments === undefined ? {} : { comments: state.comments }),
   draw: state.draw,
   trial: state.trial,
 });
@@ -101,7 +111,7 @@ export function withoutMissingPrompt(state: FormState, prompts: PromptEntry[]): 
 /** Whether two states would ask the same; where the form was filled from doesn't count. */
 export function sameAsked(a: FormState, b: FormState, data: QuestionFormData): boolean {
   // Which posts are read is chosen beside the prompt, not part of it.
-  const asked = (s: FormState) => JSON.stringify({ ...bodyOf(s, data), basedOn: undefined, only: undefined });
+  const asked = (s: FormState) => JSON.stringify({ ...bodyOf(s, data), basedOn: undefined, only: undefined, comments: undefined });
   return asked(a) === asked(b);
 }
 
@@ -130,13 +140,14 @@ export function changedUnderMore(state: FormState, { defaults }: QuestionFormDat
 }
 
 /** What is sent: only what differs from the defaults, besides the question and the columns. */
-export function bodyOf(state: FormState, { defaults, after }: QuestionFormData): QuestionBody {
+export function bodyOf(state: FormState, { defaults, after, commentSets }: QuestionFormData): QuestionBody {
   const instructions = differing(state.instructions, defaults.instructions);
   const models = differing(state.models, defaults.models);
   return {
     question: state.question,
     columns: state.columns.map(columnOf),
     ...(after && after.posts > 0 && state.cited ? { only: after.only } : {}),
+    ...(commentSets?.some((s) => s.id === state.comments) ? { comments: { set: state.comments! } } : {}),
     ...(state.language ? { language: state.language } : {}),
     ...(instructions.length > 0 ? { instructions: only(state.instructions, instructions) } : {}),
     ...(models.length > 0 ? { models: only(state.models, models) } : {}),
@@ -167,6 +178,7 @@ type Draft = Pick<FormState, 'question' | 'columns' | 'language'> & {
   models: Partial<ByRole>;
   partChars?: string;
   cited?: boolean;
+  comments?: string;
   basedOn?: BasedOn;
   draw?: string;
   trial?: FormState['trial'];
@@ -204,6 +216,7 @@ export function loadDraft(selectionId: string, from: string | null, { defaults }
       models: { ...defaults.models, ...stored.models },
       partChars: stored.partChars ?? String(defaults.partChars),
       ...(typeof stored.cited === 'boolean' ? { cited: stored.cited } : {}),
+      ...(typeof stored.comments === 'string' ? { comments: stored.comments } : {}),
       ...(isBasedOn(stored.basedOn) ? { basedOn: stored.basedOn } : {}),
       draw: stored.draw ?? firstDraw(),
       trial: stored.trial ?? null,
@@ -222,6 +235,7 @@ export function saveDraft(selectionId: string, from: string | null, state: FormS
     models: only(state.models, differing(state.models, defaults.models)),
     ...(state.partChars.trim() === String(defaults.partChars) ? {} : { partChars: state.partChars }),
     ...(state.cited === undefined ? {} : { cited: state.cited }),
+    ...(state.comments === undefined ? {} : { comments: state.comments }),
     ...(state.basedOn ? { basedOn: state.basedOn } : {}),
     draw: state.draw,
     trial: state.trial,

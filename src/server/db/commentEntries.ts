@@ -3,6 +3,7 @@
 import { getDb, json, type Row } from '../sqlite.js';
 import type { SetComment } from '../readers/entries.js';
 import type { CommentSettings } from '../../shared/comments.js';
+import type { FormCommentSet } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';
 
 /** A set that can be read by an analysis of its selection; null when there is none. */
@@ -11,6 +12,24 @@ export function readableSet(setId: Id, selectionId: Id): { settings: CommentSett
     .prepare("SELECT settings, created_at FROM comment_sets WHERE id = ? AND selection_id = ? AND status = 'finished'")
     .get(setId, selectionId) as Row | undefined;
   return row ? { settings: json<CommentSettings>(row.settings, {} as CommentSettings), fetchedAt: row.created_at as string } : null;
+}
+
+/** The sets an analysis of the selection can read, the latest first. */
+export function readableSets(selectionId: Id): FormCommentSet[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT s.id, s.created_at, s.settings, count(*) AS comments, count(DISTINCT c.post_id) AS posts
+       FROM comment_sets s JOIN comments c ON c.set_id = s.id AND c.context = 0 AND trim(c.text) <> ''
+       WHERE s.selection_id = ? AND s.status = 'finished' GROUP BY s.id ORDER BY s.created_at DESC, s.id DESC`,
+    )
+    .all(selectionId) as Row[];
+  return rows.map((r) => ({
+    id: r.id as Id,
+    createdAt: r.created_at as string,
+    way: json<CommentSettings>(r.settings, {} as CommentSettings).choose,
+    comments: Number(r.comments),
+    posts: Number(r.posts),
+  }));
 }
 
 export const commentSetExists = (setId: Id): boolean => getDb().prepare('SELECT 1 FROM comment_sets WHERE id = ?').get(setId) !== undefined;
