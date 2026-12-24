@@ -26,7 +26,7 @@ function BuiltOn({ items }: { items?: MadeFromIt[] }) {
   if (!items?.length) return null;
   return (
     <div>
-      <p>Made from it, and stay, saying that their origin was deleted:</p>
+      <p>These were made from it. They stay, and will say that it was deleted:</p>
       <Items items={items.map((i) => ({ key: i.id, name: i.name, note: i.kind === 'selection' ? 'selection' : 'question' }))} />
     </div>
   );

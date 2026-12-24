@@ -13,6 +13,7 @@ import type { RunEvent, RunSummary } from '../../shared/types';
 
 export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id: string; finding?: number; prefix?: string; stacked?: boolean }) {
   const view = useFindingView(prefix);
+  const [choosing, setChoosing] = useState(false);
   const [rewriting, setRewriting] = useState(false);
   const [rewriteCost, setRewriteCost] = useState<number | null>();
   const [shown, setShown] = useState<{ analysis: AnalysisView; findings: FindingView[]; run: RunSummary | null } | null>(null);
@@ -158,7 +159,6 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
     setRewriting(false);
   };
 
-  const [choosing, setChoosing] = useState(false);
   const choose = async (request: ReturnType<typeof choiceRequest>) => {
     setChoosing(true);
     try {
