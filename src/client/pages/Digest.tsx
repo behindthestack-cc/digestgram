@@ -5,6 +5,8 @@ import { navigate } from '../App';
 import { Button, Callout, Card, CardHeader, InlineList, SectionTitle, Spinner, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { DigestVersion } from '../DigestVersion';
 import type { Digest } from '../../shared/types';
+import type { MadeFrom } from '../../shared/analyses';
+import { MadeFromCard } from '../digests/MadeFromCard';
 
 export function DigestPage({ id }: { id: string }) {
   const [digest, setDigest] = useState<Digest | null>(null);
@@ -33,6 +35,16 @@ export function DigestPage({ id }: { id: string }) {
       window.removeEventListener('resize', measure);
     };
   }, [measure, digest?.html]);
+
+  /** Undefined until it has been asked for. */
+  const [madeFrom, setMadeFrom] = useState<MadeFrom | null | undefined>(undefined);
+  useEffect(() => {
+    setMadeFrom(undefined);
+    api
+      .madeFrom(id)
+      .then((r) => setMadeFrom(r.madeFrom))
+      .catch(() => {});
+  }, [id]);
 
   useEffect(() => {
     api
@@ -119,6 +131,7 @@ export function DigestPage({ id }: { id: string }) {
         </div>
 
         <aside className="min-w-0 space-y-4">
+          {madeFrom === undefined ? null : <MadeFromCard madeFrom={madeFrom} />}
           <Card>
             <CardHeader title="How this was made" />
             <div className="space-y-4 p-5 text-[13px]">

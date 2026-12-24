@@ -128,7 +128,12 @@ function RunRow({ run: r }: { run: RunSummary }) {
           {r.digestId ? <Pill tone="ok">digest</Pill> : null}
         </div>
         <p className="mt-1 text-[12.5px] text-muted">
-          {r.kind === 'selection' ? (
+          {r.kind === 'digest' ? (
+            <>
+              Digest from a selection
+              {r.status === 'done' ? `: ${formatNumber(r.stats.funnel.postsInDigest)} posts` : ''}
+            </>
+          ) : r.kind === 'selection' ? (
             <>
               New selection
               {r.status === 'done'

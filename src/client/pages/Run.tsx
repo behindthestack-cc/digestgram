@@ -24,6 +24,7 @@ import type { ChannelRecord, PostRecord, RunEvent, RunPhase, RunSummary } from '
 import { RunStatus } from './Project';
 import { RunLog } from '../runs/RunLog';
 import { SelectionRun } from '../runs/SelectionRun';
+import { DigestRun } from '../runs/DigestRun';
 import { PostRow } from '../posts/PostRow';
 
 const PHASES: { id: RunPhase; label: string }[] = [
@@ -144,6 +145,15 @@ export function RunPage({ id }: { id: string }) {
       <>
         {error ? <Callout tone="bad">{error}</Callout> : null}
         <SelectionRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
+      </>
+    );
+  }
+
+  if (run.kind === 'digest') {
+    return (
+      <>
+        {error ? <Callout tone="bad">{error}</Callout> : null}
+        <DigestRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
   }
