@@ -359,14 +359,27 @@ const SENT: Record<Side, string> = {
 };
 const sidesSent = (counts: SideCounts) => Object.fromEntries(SIDES.map((s) => [SENT[s], counts[s]]));
 
-/** Of a group of comments: how they stand to their posts, and who of the commenters says it under which post. */
-function whoAndSides(findings: Evidence[], underPost: Map<number, number>): Pick<CommentWriteEntry, 'sides' | 'saidBy'> {
+/** A commenter under one post: the number counts within it. Null for a finding that has none. */
+const voiceUnder = (f: Evidence): string | null => (f.comment?.voice === undefined ? null : `${f.postId}:${f.comment.voice}`);
+
+/** The commenters who stand in more than one of these groups: only of them can the writer say “the same”. */
+function inSeveral(groups: Grouped[], byNumber: ReadonlyMap<number, Evidence>): Set<string> {
+  const found = new Map<string, number>();
+  for (const g of groups) {
+    for (const voice of new Set(g.findings.flatMap((n) => voiceUnder(byNumber.get(n)!) ?? []))) found.set(voice, (found.get(voice) ?? 0) + 1);
+  }
+  return new Set([...found].flatMap(([voice, n]) => (n > 1 ? [voice] : [])));
+}
+
+/** Of a group of comments: how they stand to their posts, and which of its commenters stand in other groups too. */
+function whoAndSides(findings: Evidence[], underPost: Map<number, number>, several: ReadonlySet<string>): Pick<CommentWriteEntry, 'sides' | 'saidBy'> {
   const byComment = new Map(findings.map((f) => [voiceOf(f), f]));
   const counted = countSides([...byComment.values()].flatMap((f) => (f.comment!.side ? [f.comment!.side] : [])));
   const sides = Object.fromEntries(SIDES.flatMap((s) => (counted[s] > 0 ? [[SENT[s], counted[s]]] : [])));
   const voices = new Map<number, Set<number>>();
   for (const f of byComment.values()) {
-    if (f.comment!.voice === undefined) continue;
+    const voice = voiceUnder(f);
+    if (voice === null || !several.has(voice)) continue;
     if (!underPost.has(f.postId)) underPost.set(f.postId, underPost.size + 1);
     const post = underPost.get(f.postId)!;
     voices.set(post, (voices.get(post) ?? new Set()).add(f.comment!.voice));
@@ -382,8 +395,9 @@ export function lastRequest(from: Material, groups: Grouped[], names: UnifiedNam
   const shownAs = new Map(names.map((n) => [JSON.stringify([n.column, n.value]), n.shownAs]));
   /** The posts that groups of commenters stand under, by their number in this request. */
   const underPost = new Map<number, number>();
+  const several = inSeveral(groups, byNumber);
   const entries = groups.map((g): WriteEntry | CommentWriteEntry => {
-    const { channels, copying, texts = 0, by, comments, posts, commenters } = sourcesOf(g.findings.map((n) => byNumber.get(n)!), settings.nearDistance);
+    const { channels, copying, texts = 0, by, comments, posts } = sourcesOf(g.findings.map((n) => byNumber.get(n)!), settings.nearDistance);
     if (by) {
       return {
         text: g.text,
@@ -392,8 +406,7 @@ export function lastRequest(from: Material, groups: Grouped[], names: UnifiedNam
         in: IN_WORDS[by],
         comments: comments!,
         posts: posts!,
-        ...(commenters === undefined ? {} : { commenters }),
-        ...whoAndSides(g.findings.map((n) => byNumber.get(n)!), underPost),
+        ...whoAndSides(g.findings.map((n) => byNumber.get(n)!), underPost, several),
         findings: g.findings,
       };
     }

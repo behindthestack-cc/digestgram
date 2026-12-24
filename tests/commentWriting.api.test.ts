@@ -157,9 +157,10 @@ describe('one account that writes four times and a second one', () => {
     expect(write.user.groups.map((g: Body) => g.saidBy)).toEqual([
       [{ underPost: 1, numbers: [1] }],
       [{ underPost: 1, numbers: [1] }],
-      [{ underPost: 1, numbers: [2] }],
+      // Said only there: the line beneath a statement says how many commenters it is by.
+      undefined,
     ]);
-    expect(write.system).toContain('one commenter says');
+    expect(write.system).toContain('“the same commenter”');
     // How many comments gave a finding is a number of its own: the columns count some of them twice.
     expect(write.user.comments).toEqual({ read: 6, of: 6, withFindings: 6 });
     const [one, two] = analysis.answer!.sections[0]!.statements;
@@ -186,11 +187,8 @@ describe('one account under two posts', () => {
     models.statements = [{ text: 'Close them.', findings: [2, 4] }];
     const { write, words, zip, analysis, findings, id } = await analysed(posts);
     const joint = write.user.groups.find((g: Body) => g.findings.length === 2);
-    // Numbers within each post, as the reader had them: the second under one, the first under the other.
-    expect(joint.saidBy).toEqual([
-      { underPost: 1, numbers: [2] },
-      { underPost: 2, numbers: [1] },
-    ]);
+    // Each stands in this group alone, under either post: no number of anybody is given.
+    expect(joint).not.toHaveProperty('saidBy');
     expect(joint).not.toHaveProperty('commenters');
     expect(analysis.answer!.sections[0]!.statements[0]!.said).toEqual({ comments: { comments: 2, posts: 2 } });
     expect(words).toContain('2 comments under 2 posts');

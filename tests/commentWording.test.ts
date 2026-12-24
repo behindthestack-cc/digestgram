@@ -40,5 +40,5 @@ it('what a reader is told of comments has the number it had when it was last cha
 
 it('what the reconciler is told of comments has the number it had when it was last changed', () => {
   const checksum = sum([COMMENT_STAGES, IN_WORDS, NO_COUNTS_OF_POSTS]);
-  expect({ number: COMMENT_RECONCILER_WORDING, checksum }).toEqual({ number: 2, checksum: '5bc7ec6b856333c61d3439ac6912811a3cc85720e23cdec858cfe55d7aa242fd' });
+  expect({ number: COMMENT_RECONCILER_WORDING, checksum }).toEqual({ number: 2, checksum: '756eb1830bdb8498bbc00b15b6a1a186cc5805d793f26ea4bbe84d4a60b546fd' });
 });
