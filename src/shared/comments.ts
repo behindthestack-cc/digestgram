@@ -1,5 +1,6 @@
 // What the API and the pages say about the comments of a selection.
 
+import type { CommentStanding, Reaction, Stance } from './commentNumbers.js';
 import type { Id } from './types.js';
 
 /**
@@ -35,7 +36,17 @@ export interface CommentSettings {
   marked: number | null;
   perPost: number;
   total: number;
+  /** From which probability on a comment counts as hostile. */
+  hostileFrom: number;
+  /** From which confidence of Jev's on a stance counts; under it the comment is unsure. */
+  sureFrom: number;
 }
+
+/** The questions Jev is asked about a comment. */
+export type CommentQuestion = 'stance' | 'hostile';
+
+/** An answer of Jev as it is stored: of the choice its probabilities, of yes or no the probability of yes. */
+export type StoredAnswer = { choice: Stance; confidence?: number; probabilities?: Partial<Record<Stance, number>> } | { noul: number };
 
 export type CommentSetStatus = 'being_made' | 'finished' | 'incomplete';
 
@@ -68,6 +79,8 @@ export interface CommentPostView {
   url: string;
   state: CommentPostState;
   why: 'total_limit' | 'stopped' | null;
+  /** Whether it has text; without, only hostility is asked of its comments. */
+  hasText: boolean;
   /** The comments of it that are in this set. */
   read: number;
   /** How many comments it has, as Telegram said last, or as the walk stored; null when unknown. */
@@ -76,6 +89,7 @@ export interface CommentPostView {
   whole: boolean;
   /** For "most reactions or replies": from how many of the oldest comments it was chosen. */
   pool: number | null;
+  reaction: Reaction;
 }
 
 export interface CommentSetSummary {
@@ -92,7 +106,10 @@ export interface CommentSetSummary {
 export interface CommentSetView extends CommentSetSummary {
   selectionId: Id;
   projectId: Id;
-  run: { id: Id; status: 'running' | 'done' | 'failed' | 'cancelled'; error: string | null } | null;
+  /** The run that fetched it. */
+  run: SetRun | null;
+  /** The newest run that asked Jev about its comments; null when none did. */
+  judgedBy: SetRun | null;
   /** The posts it was fetched for, those with the most comments first. */
   posts: CommentPostView[];
   /** The requests that were sent beyond the planned ones. */
@@ -102,6 +119,26 @@ export interface CommentSetView extends CommentSetSummary {
   /** Whether some post has no number, so `exist` is only a lower bound. */
   existOpen: boolean;
 }
+
+export interface SetRun {
+  id: Id;
+  status: 'running' | 'done' | 'failed' | 'cancelled';
+  error: string | null;
+}
+
+/** What it takes to ask Jev about comments. */
+export interface JudgingCost {
+  comments: number;
+  requests: number;
+  /** null when the price isn't to be had. */
+  costUsd: number | null;
+  /** Why Jev can't be asked; null when it can. */
+  blocked: string | null;
+}
+
+/** The comments behind one number of a post. */
+export const SHOWN_BY = ['support', 'oppose', 'mixed', 'unrelated', 'unsure', 'hostile', 'without'] as const;
+export type ShownBy = (typeof SHOWN_BY)[number];
 
 export type CommentWho = { kind: 'commenter'; number: number } | { kind: 'channel' | 'admin' | 'bot' };
 
@@ -120,6 +157,13 @@ export interface CommentView {
   replies: number;
   place: number;
   url: string;
+  standing: CommentStanding;
+  /** Jev's answers; null where there is none. */
+  stance: Stance | 'unsure' | null;
+  /** What Jev leaned to where the stance is unsure. */
+  leaned: Stance | null;
+  hostile: boolean | null;
+  probabilities: { stance?: Partial<Record<Stance, number>>; hostile?: number };
 }
 
 export interface CommentPage {

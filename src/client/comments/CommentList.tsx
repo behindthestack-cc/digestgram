@@ -1,13 +1,29 @@
 // The comments of one post, newest first, loaded when the post is opened and then page by page.
 
 import React, { useEffect, useState } from 'react';
-import { Button, Callout, Spinner, cx, formatDateTime } from '../ui';
+import { Button, Callout, Pill, Spinner, cx, formatDateTime } from '../ui';
+import { STANCES, type Stance } from '../../shared/commentNumbers';
 import { countWords } from '../../shared/words';
-import type { CommentPage, CommentView } from '../../shared/comments';
+import type { CommentPage, CommentView, ShownBy } from '../../shared/comments';
 import { commentsApi, readUntil } from './api';
-import { whoWords } from './words';
+import { STANCE_WORDS, whoWords } from './words';
 
-export function CommentList({ setId, postId }: { setId: string; postId: number }) {
+export function CommentList({
+  setId,
+  postId,
+  show = null,
+  jumpTo = null,
+  onShowAll = () => {},
+}: {
+  setId: string;
+  postId: number;
+  /** Only the comments behind one number of the post. */
+  show?: ShownBy | null;
+  /** A comment to go to once the list is there. */
+  jumpTo?: number | null;
+  /** Asked for when an answered comment is wanted, which may be none of those shown. */
+  onShowAll?: (jumpTo: number) => void;
+}) {
   const [comments, setComments] = useState<CommentView[] | null>(null);
   const [next, setNext] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -28,18 +44,27 @@ export function CommentList({ setId, postId }: { setId: string; postId: number }
       setBusy(false);
     }
   };
-  useEffect(() => void take(() => commentsApi.page(setId, postId, null)), [setId, postId]);
+  const older = (before: number) => commentsApi.page(setId, postId, before, show);
+  const goTo = (msgId: number) => {
+    setFound(msgId);
+    requestAnimationFrame(() => document.getElementById(`c-${postId}-${msgId}`)?.scrollIntoView({ block: 'center' }));
+  };
+  useEffect(() => {
+    void take(async () => {
+      const first = await commentsApi.page(setId, postId, null, show);
+      return jumpTo === null ? first : readUntil(jumpTo, first.comments, first.next, older);
+    }).then(() => jumpTo !== null && goTo(jumpTo));
+  }, [setId, postId, show, jumpTo]);
 
-  const older = (before: number) => commentsApi.page(setId, postId, before);
   const more = () =>
     take(async () => {
       const page = await older(next!);
       return { comments: [...comments!, ...page.comments], next: page.next };
     });
   const jump = async (msgId: number) => {
+    if (show) return onShowAll(msgId);
     await take(() => readUntil(msgId, comments!, next, older));
-    setFound(msgId);
-    requestAnimationFrame(() => document.getElementById(`c-${postId}-${msgId}`)?.scrollIntoView({ block: 'center' }));
+    goTo(msgId);
   };
 
   if (!comments) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
@@ -106,6 +131,7 @@ export function Comments({
               )}
             </p>
           ) : null}
+          {c.stance || c.hostile !== null || c.standing === 'without' ? <Judgement comment={c} /> : null}
           {c.text ? (
             <p dir="auto" className="mt-1 text-[14px] leading-relaxed break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
               {c.text}
@@ -116,5 +142,29 @@ export function Comments({
         </li>
       ))}
     </ul>
+  );
+}
+
+const percent = (p: number) => `${Math.round(p * 100)}%`;
+const stanceName = (s: Stance) => (s === 'unrelated' ? 'no side' : s);
+
+/** What Jev said of a comment; its probabilities only when asked for. */
+function Judgement({ comment: c }: { comment: CommentView }) {
+  const { stance, hostile } = c.probabilities;
+  const probabilities = [
+    ...STANCES.filter((s) => stance?.[s] !== undefined).map((s) => `${stanceName(s)} ${percent(stance![s]!)}`),
+    ...(hostile === undefined ? [] : [`hostile ${percent(hostile)}`]),
+  ];
+  return (
+    <details className="mt-1 text-[12.5px]">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-1.5">
+        {c.stance ? <Pill>{STANCE_WORDS[c.stance]}</Pill> : null}
+        {c.hostile ? <Pill tone="bad">Hostile or hateful</Pill> : null}
+        {!c.stance && !c.hostile && c.hostile !== null ? <span className="text-muted">Not hostile</span> : null}
+        {c.standing === 'without' ? <span className="text-warn">No answer from Jev</span> : null}
+      </summary>
+      {c.leaned ? <p className="mt-0.5 text-muted">Jev leaned to: {stanceName(c.leaned)}</p> : null}
+      {probabilities.length ? <p className="mt-0.5 text-muted">Jev’s probabilities: {probabilities.join(', ')}</p> : null}
+    </details>
   );
 }

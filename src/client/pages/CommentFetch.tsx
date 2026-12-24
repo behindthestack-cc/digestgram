@@ -6,7 +6,7 @@ import { navigate } from '../App';
 import { commentsApi } from '../comments/api';
 import { MarkPosts } from '../comments/MarkPosts';
 import { ChooseWay } from '../comments/ChooseWay';
-import { EstimateLine } from '../comments/EstimateLine';
+import { FetchEstimate } from '../comments/FetchEstimate';
 import { Button, Callout, Card, Input, Spinner, formatNumber } from '../ui';
 import type { CommentCandidate, CommentChoice, CommentWay } from '../../shared/comments';
 
@@ -83,7 +83,8 @@ export function CommentFetchForm({
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Fetch comments</h1>
         <p className="mt-1 text-[13px] leading-relaxed text-muted">
           Your Telegram account reads comments under posts of this selection. It joins nothing and sends nothing. Names and account numbers are
-          not stored: a writer is shown as a number, such as “Commenter 17”.
+          not stored: a writer is shown as a number, such as “Commenter 17”. Then Jev judges each comment with its post: does it support or oppose it, and is
+          it hostile or hateful.
         </p>
       </header>
 
@@ -114,7 +115,7 @@ export function CommentFetchForm({
       </Card>
 
       {error ? <Callout tone="bad">{error}</Callout> : null}
-      <EstimateLine selectionId={selectionId} choice={settings} />
+      <FetchEstimate selectionId={selectionId} choice={settings} />
       <Button type="submit" variant="primary" loading={busy}>
         Fetch comments
       </Button>

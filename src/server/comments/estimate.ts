@@ -11,10 +11,19 @@ import { capOf, PAGE, requestsFor } from './plan.js';
  */
 const UNKNOWN = 100_000;
 
-export function estimate(kept: PostToRead[], choice: CommentChoice, perSecond: number): CommentEstimate {
+/** What reading one post takes. */
+interface PostTakes {
+  postId: number;
+  requests: number;
+  comments: number;
+}
+
+/** What each post takes that would be read, and what comes before: the channels to find and the numbers to ask for. */
+function takes(kept: PostToRead[], choice: CommentChoice): { read: PostTakes[]; before: number; posts: number; atMost: boolean } {
   const byId = new Map(kept.map((p) => [p.postId, p]));
   const posts = planned(kept, choice).map((p) => ({ ...p, post: byId.get(p.postId)! }));
   const asked = posts.filter((p) => p.state === 'not_reached');
+  const atMost = asked.some((p) => p.number === null);
   // A post whose channel has no public name is listed and needs no request.
   const readable = asked.filter((p) => p.post.username);
   const known = readable.filter((p) => p.number !== null);
@@ -22,29 +31,22 @@ export function estimate(kept: PostToRead[], choice: CommentChoice, perSecond: n
   // A channel is found once, when the first of its posts is asked about or read.
   const channels = new Set(unknown.map((p) => p.post.channelTgId));
   let remaining = choice.total;
-  let read = known.map((p) => {
-    if (remaining <= 0) return { requests: 0, comments: 0 };
+  let read = known.flatMap((p): PostTakes[] => {
+    if (remaining <= 0) return [];
     const limits = { perPost: choice.perPost, share: choice.share, remaining };
     channels.add(p.post.channelTgId);
     const comments = Math.min(p.number!, capOf(p.number!, limits));
     remaining -= comments;
-    return { requests: requestsFor(choice.choose, p.number!, limits).length, comments };
+    return [{ postId: p.postId, requests: requestsFor(choice.choose, p.number!, limits).length, comments }];
   });
-  if (unknown.length > 0) read = [...read, ...atMostOf(unknown.length, choice)];
+  if (unknown.length > 0) read = [...read, ...atMostOf(unknown.map((p) => p.postId), choice)];
   let count = posts.length;
   // Without every number it isn't known which posts have the most, so the dearest ones stand for them.
-  if (choice.posts === 'most' && asked.some((p) => p.number === null)) {
+  if (choice.posts === 'most' && atMost) {
     count = Math.min(posts.length, choice.most!);
     read = read.sort((a, b) => b.requests - a.requests || b.comments - a.comments).slice(0, count);
   }
-  const requests = channels.size + unknown.length + read.reduce((sum, p) => sum + p.requests, 0);
-  return {
-    posts: count,
-    requests,
-    seconds: Math.ceil(requests / Math.max(0.1, perSecond)),
-    comments: Math.min(choice.total, read.reduce((sum, p) => sum + p.comments, 0)),
-    atMost: asked.some((p) => p.number === null),
-  };
+  return { read, before: channels.size + unknown.length, posts: count, atMost };
 }
 
 /**
@@ -52,8 +54,30 @@ export function estimate(kept: PostToRead[], choice: CommentChoice, perSecond: n
  * read before them, so they get the whole limit. More than one request goes only to a thread of more
  * than a page, and each of those uses up some of the limit, so only so many can be that long.
  */
-function atMostOf(posts: number, { choose, perPost, share, total }: CommentChoice): { requests: number; comments: number }[] {
+function atMostOf(postIds: number[], { choose, perPost, share, total }: CommentChoice): PostTakes[] {
   const long = Math.ceil(total / capOf(PAGE + 1, { perPost, share, remaining: total }));
   const requests = requestsFor(choose, UNKNOWN, { perPost, share: null, remaining: total }).length;
-  return Array.from({ length: posts }, (_, i) => ({ requests: i < long ? requests : 1, comments: Math.min(perPost, total) }));
+  return postIds.map((postId, i) => ({ postId, requests: i < long ? requests : 1, comments: Math.min(perPost, total) }));
+}
+
+export function estimate(kept: PostToRead[], choice: CommentChoice, perSecond: number): CommentEstimate {
+  const { read, before, posts, atMost } = takes(kept, choice);
+  const requests = before + read.reduce((sum, p) => sum + p.requests, 0);
+  return {
+    posts,
+    requests,
+    seconds: Math.ceil(requests / Math.max(0.1, perSecond)),
+    comments: Math.min(choice.total, read.reduce((sum, p) => sum + p.comments, 0)),
+    atMost,
+  };
+}
+
+/** How many comments of each post the estimate counts, up to the limit for the whole fetch. */
+export function commentsToRead(kept: PostToRead[], choice: CommentChoice): { postId: number; comments: number }[] {
+  let remaining = choice.total;
+  return takes(kept, choice).read.flatMap(({ postId, comments: wanted }) => {
+    const comments = Math.min(wanted, remaining);
+    remaining -= comments;
+    return comments > 0 ? [{ postId, comments }] : [];
+  });
 }

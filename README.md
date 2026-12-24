@@ -105,16 +105,26 @@ while the brief decides which posts are kept (see The interview).
 
 A finished selection can fetch the comments under its posts: choose **Fetch comments** on its page, then all kept posts, the ones
 with the most comments, or posts you mark, how their comments are chosen and how many at most per post (also as a share of a
-post's comments) and in all. **Spread** (the default) takes blocks at even distances from the first to the last comment, evenly by
-number and not by time. **Newest** takes the last ones. **Most reactions or replies** ranks the oldest 1,000 comments of a thread.
-The form says beforehand about how long the fetch takes. It reads with your Telegram account, which joins nothing and sends
-nothing. It costs no money, only time. A comment that wasn't chosen is stored only when a chosen one answers it, to show what is
-answered. The result is a comment set, on a page of its own.
+post's comments) and in all. **Spread** (the default) takes groups of comments at even distances from the first to the last, evenly
+by number and not by time. **Newest** takes the last ones. **Most reactions or replies** ranks the oldest 1,000 comments of a thread.
+The form says beforehand about how long the fetch takes and what judging costs. It reads with your Telegram account, which joins
+nothing and sends nothing. A comment that wasn't chosen is stored only when a chosen one answers it, to show what is answered; it is
+never judged or counted. The result is a comment set, on a page of its own.
 Names and account numbers are not stored: a writer is “Commenter 17”, the same one within a collection. The text is stored as
 written, also when it names someone, and every comment links to Telegram, where the author can be seen; so treat the database as
 personal data. The numbers describe the commenters under those posts, not what the public thinks. A group that can only be read
 by joining it is skipped, with the reason. Deleting a comment set, its selection, collection or project deletes its comments;
 backups made before still hold them.
+
+After the fetch, Jev judges every comment together with its post and the comment it answers: does it support the post, oppose
+it, both, or does it take no side, and is it hostile or hateful (insults, threats or contempt for groups of people; sharp
+criticism alone is not). A stance Jev wasn’t sure enough of is shown as unsure. Jev gets the texts and whether the channel
+itself wrote one, and no commenter’s number, date, link or name. Comments without text and those of the channel, of anonymous
+admins and of bots are not asked about. Under each post the page shows the shares of the stances and of the unsure ones, and the
+share of hostile ones, both among the judged comments, as percentages from 20 comments on and as counts below; a number opens
+the comments behind it. Comments without an answer can be asked about again. Judging costs money, shown roughly before the start
+and exactly with the run; without an OpenRouter key, or with Jev switched off, the comments are only fetched. How reliable the
+judgement is in a given language has not been measured.
 
 ### What costs money
 
@@ -127,6 +137,7 @@ Jev's answers are stored, so asking the same question about the same post costs 
 | Stricter prefilter rules that let no new post through | Prefilter rules that let posts through that Jev has no answer for (see below) |
 | | **Ask again**: only the posts without an answer |
 | | **Write digest**: the readers, the writer and the proofreading pass |
+| | **Fetch comments**: Jev judges every comment with text (without a key the fetch is free) |
 
 The form says what a new selection will cost before you start it, and the run shows the real cost
 afterwards. On a collection of 5,496 posts, other criteria cost $0.08 (193 requests to
@@ -222,6 +233,7 @@ Notable knobs:
 - `llm.plannerWebSearch` — whether the lookup may use web search (default `true`).
 - `crawl.lookbackHours` — the lookback new projects start with; 168 hours (7 days).
 - `comments.perPost` / `comments.total` — how many comments a fetch reads at most per post (100) and in all (5,000), unless the form says otherwise.
+- `comments.hostileFrom` — from which of Jev’s probabilities on a comment counts as hostile or hateful (0.5); a set keeps the value it was fetched with
 
 The three efforts can be changed at runtime on the **Settings** page. The app stores the change in
 SQLite and it wins over `config/config.yaml`, so the file (comments included) is never rewritten;

@@ -1,14 +1,16 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { reactionOf, type CountedComment } from '../src/shared/commentNumbers.js';
 import { CommentFetchForm } from '../src/client/pages/CommentFetch.js';
 import { CommentSetPage } from '../src/client/pages/Comments.js';
 import { readUntil } from '../src/client/comments/api.js';
 import { CommentSets } from '../src/client/comments/CommentSetsCard.js';
 import { Comments } from '../src/client/comments/CommentList.js';
+import { FetchTakes } from '../src/client/comments/FetchEstimate.js';
 import { estimateWords } from '../src/client/comments/words.js';
 import { MarkPosts, postsToMark, toggled } from '../src/client/comments/MarkPosts.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
-import type { CommentCandidate, CommentPage, CommentPostView, CommentSetView, CommentView } from '../src/shared/comments.js';
+import type { CommentCandidate, CommentPage, CommentPostView, CommentSetView, CommentView, JudgingCost } from '../src/shared/comments.js';
 import type { Deletion } from '../src/shared/deletion.js';
 
 /** The pages of the comments (#119). */
@@ -17,13 +19,14 @@ const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '
 
 const post = (n: number, over: Partial<CommentPostView> = {}): CommentPostView => ({
   postId: n, msgId: n, channelTitle: 'Rock pool diary', username: 'rockpool', date: 1_772_000_000, excerpt: `Crab ${n}`, url: `https://t.me/rockpool/${n}`,
-  state: 'read', why: null, read: 3, total: 3, whole: true, pool: null, ...over,
+  state: 'read', why: null, read: 3, total: 3, whole: true, pool: null, hasText: true,
+  reaction: reactionOf([], { postHasText: true, hostileFrom: 0.5, sureFrom: 0.6 }), ...over,
 });
 
 const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
   id: 'cms_1', runId: 'run_1', createdAt: '2026-01-02T10:00:00Z', status: 'finished', selectionId: 'sel_1', projectId: 'prj_1',
-  settings: { version: 1, choose: 'newest', posts: 'all', most: null, marked: 0, perPost: 100, total: 5000 },
-  comments: 103, postsWithComments: 2, exist: 260, existOpen: false, extraRequests: 0, run: null,
+  settings: { version: 1, choose: 'newest', posts: 'all', most: null, marked: 0, perPost: 100, total: 5000, hostileFrom: 0.5, sureFrom: 0.6 },
+  comments: 103, postsWithComments: 2, exist: 260, existOpen: false, extraRequests: 0, run: null, judgedBy: null,
   posts: [post(1, { read: 100, total: 257 }), post(2), post(3, { state: 'no_number', read: 0, total: null })],
   ...over,
 });
@@ -90,7 +93,7 @@ describe('the page of a comment set', () => {
 
 describe('the comments of a post', () => {
   const comment = (msgId: number, over: Partial<CommentView> = {}): CommentView => ({
-    msgId, date: 1_772_000_000, text: 'نظر من', reactions: 2, who: { kind: 'commenter', number: 17 }, replyTo: null, replies: 0, place: 1,
+    msgId, date: 1_772_000_000, text: 'نظر من', reactions: 2, who: { kind: 'commenter', number: 17 }, replyTo: null, replies: 0, place: 1, standing: 'open', stance: null, leaned: null, hostile: null, probabilities: {},
     url: `https://t.me/rockpool/1?comment=${msgId}`, ...over,
   });
   const html = renderToStaticMarkup(
@@ -232,6 +235,36 @@ describe('what a fetch takes', () => {
   });
 });
 
+describe('the card of what a fetch takes', () => {
+  const estimate = { posts: 50, requests: 240, seconds: 240, comments: 4000, atMost: false };
+  const cost = (over: Partial<JudgingCost> = {}): JudgingCost => ({ comments: 4000, requests: 134, costUsd: 0.12, blocked: null, ...over });
+  const card = (props: Partial<React.ComponentProps<typeof FetchTakes>> = {}) =>
+    text(renderToStaticMarkup(<FetchTakes estimate={estimate} error={null} cost={cost()} costUnknown={false} {...props} />));
+
+  it('says the time and the cost together, and the number of comments once', () => {
+    expect(card()).toContain('About 4 minutes for 50 posts: 4,000 comments, 240 requests to Telegram. Judging them costs about $0.12. It is a rough figure');
+    expect(card().match(/4,000/g)).toHaveLength(1);
+  });
+
+  it('says that the cost can’t be said when there is no price or no answer', () => {
+    const words = 'Judging them costs money, but how much can’t be said now; the job shows it.';
+    expect(card({ cost: cost({ costUsd: null }) })).toContain(words);
+    expect(card({ cost: null, costUnknown: true })).toContain(words);
+  });
+
+  it('says nothing of a cost before it is known or where there is nothing to judge', () => {
+    expect(card({ cost: null })).not.toContain('Judging');
+    expect(card({ cost: cost({ comments: 0, requests: 0, costUsd: 0 }) })).not.toContain('Judging');
+  });
+
+  it('warns when the comments are only fetched, and says why settings make no fetch once', () => {
+    expect(card({ cost: cost({ costUsd: null, blocked: 'No key is set.' }) })).toContain('The comments are fetched, but not judged No key is set. You can ask Jev later');
+    const refused = card({ estimate: null, error: 'Mark at least one post.', cost: null, costUnknown: true });
+    expect(refused).toContain('Mark at least one post.');
+    expect(refused).not.toContain('Judging');
+  });
+});
+
 describe('how a set was made', () => {
   const made = (over: Partial<CommentSetView['settings']>) => ({ ...set().settings, ...over });
 
@@ -250,5 +283,104 @@ describe('how a set was made', () => {
     const listed = text(renderToStaticMarkup(<CommentSets sets={[{ ...set(), settings: made({ choose: 'most', share: 10 }) }, { ...set(), id: 'cms_2' }]} />));
     expect(listed).toContain('The most reactions or replies, at most 100 per post, no more than 10 % of its comments');
     expect(listed).toContain('The newest, at most 100 per post');
+  });
+});
+
+describe('the reaction of a post on the page', () => {
+  const judged = (stances: [number, 'support' | 'oppose' | 'mixed' | 'unrelated'][], hostile: number, more: Partial<CountedComment> = {}) => {
+    const all = stances.flatMap(([n, stance]) => Array.from({ length: n }, () => stance));
+    return reactionOf(
+      all.map((stance, i) => ({ sender: 'commenter' as const, text: true, stance, confidence: 0.9, hostile: i < hostile ? 1 : 0, ...more })),
+      { postHasText: true, hostileFrom: 0.5, sureFrom: 0.6 },
+    );
+  };
+  const html = (p: Partial<CommentPostView>, over: Partial<CommentSetView> = {}) => text(renderToStaticMarkup(<CommentSetPage set={set({ posts: [post(1, p)], ...over })} />));
+
+  it('says percentages from 20 comments on, with how many of how many and how they were chosen', () => {
+    const page = html({ read: 100, total: 4312, reaction: judged([[72, 'oppose'], [24, 'support'], [4, 'mixed']], 31) });
+    expect(page).toContain('24% support · 72% oppose · 4% mixed · 31% hostile');
+    expect(page).toContain('From 100 of 4,312 comments, the newest');
+    expect(page.match(/4,312/g)).toHaveLength(1);
+  });
+
+  it('says the unsure ones as a part of the whole, and for and against as counts beside it', () => {
+    const all = [...Array(15).fill('oppose'), ...Array(5).fill('support'), 'unrelated', 'mixed', 'mixed'] as const;
+    const reaction = reactionOf(
+      all.map((stance, i) => ({ sender: 'commenter' as const, text: true, stance, confidence: i > 20 ? 0.3 : 0.9, hostile: 0 })),
+      { postHasText: true, hostileFrom: 0.5, sureFrom: 0.6 },
+    );
+    const page = html({ read: 23, total: 60, reaction });
+    expect(page).toContain('22% support · 65% oppose · 4% take no side · 9% unsure · 0% hostile');
+    expect(page).toContain('From 23 of 60 comments, the newest: 5 for, 15 against, 2 unsure');
+    expect(page.match(/probably more for and against than shown/g)).toHaveLength(1);
+  });
+
+  it('says counts below 20, and each number in the same way', () => {
+    const page = html({ read: 3, total: 3, reaction: judged([[2, 'oppose'], [1, 'support']], 1) });
+    expect(page).toContain('1 supports · 2 oppose · 1 hostile');
+    expect(page).toContain('From 3 of 3 comments');
+    expect(page).not.toContain('comments, the newest');
+    expect(page).not.toContain('%');
+    expect(html({ read: 2, reaction: judged([[1, 'oppose'], [1, 'mixed']], 0) })).toContain('1 opposes · 1 mixed · none hostile');
+  });
+
+  it('names the way the comments were chosen, and none where every comment is there', () => {
+    const rests = (choose: CommentSetView['settings']['choose'], over: Partial<CommentPostView>) =>
+      html({ read: 100, total: 4312, reaction: judged([[97, 'oppose']], 0), ...over }, { settings: { ...set().settings, choose } });
+    expect(rests('spread', {})).toContain('From 97 of 4,312 comments, spread from the first to the last: 0 for, 97 against');
+    expect(rests('newest', {})).toContain('From 97 of 4,312 comments, the newest: 0 for');
+    expect(rests('most', { pool: 1000, whole: false })).toContain('From 97 comments with the most reactions or replies among the first 1,000 of 4,312: 0 for');
+    expect(rests('most', { total: 800, pool: 800 })).toContain('From 97 of 800 comments, those with the most reactions or replies: 0 for');
+    for (const choose of ['spread', 'newest', 'most'] as const) {
+      expect(rests(choose, { total: 100, pool: choose === 'most' ? 100 : null })).toContain('From 97 of 100 comments: 0 for');
+    }
+    expect(rests('spread', {})).not.toContain('the newest');
+  });
+
+  it('says of a post without text that only hostility is asked', () => {
+    const reaction = reactionOf([{ sender: 'commenter', text: true, hostile: 1 }], { postHasText: false, hostileFrom: 0.5, sureFrom: 0.6 });
+    const page = html({ hasText: false, excerpt: '', read: 1, total: 1, reaction });
+    expect(page).toContain('This post has no text, so only hostility is asked.');
+    expect(page).toContain('1 hostile');
+  });
+
+  it('counts what has no answer and what was not asked', () => {
+    const reaction = reactionOf(
+      [
+        { sender: 'commenter', text: true, stance: 'oppose', confidence: 0.9, hostile: 0 },
+        { sender: 'commenter', text: true, stance: null, hostile: null },
+        { sender: 'commenter', text: false },
+        { sender: 'channel', text: true },
+      ],
+      { postHasText: true, hostileFrom: 0.5, sureFrom: 0.6 },
+    );
+    const page = html({ read: 4, total: 4, reaction });
+    expect(page).toContain('From 1 of 4 comments');
+    expect(page).toContain('1 without an answer');
+    expect(page).toContain('Not asked: 1 without text, 1 by the channel');
+  });
+
+  it('offers to ask Jev about those without an answer, and says once who these people are', () => {
+    const reaction = reactionOf([{ sender: 'commenter', text: true }], { postHasText: true, hostileFrom: 0.5, sureFrom: 0.6 });
+    const page = html({ read: 1, total: 1, reaction });
+    expect(page).toContain('Jev hasn’t judged these comments yet');
+    expect(page.match(/commenters under these posts, not people in general/g)).toHaveLength(1);
+  });
+
+  it('shows the stance of a comment, that it is hostile, and the probabilities only on demand', () => {
+    const view: CommentView = {
+      msgId: 1, date: 1_772_000_000, text: 'Go away', reactions: 0, who: { kind: 'commenter', number: 1 }, replyTo: null, replies: 0, place: 1,
+      url: 'https://t.me/rockpool/1?comment=1', standing: 'judged', stance: 'oppose', leaned: null, hostile: true, probabilities: { stance: { oppose: 0.8, mixed: 0.2 }, hostile: 0.9 },
+    };
+    const shown = renderToStaticMarkup(<Comments postId={1} comments={[view]} />);
+    expect(text(shown)).toContain('Opposes the post');
+    expect(text(shown)).toContain('Hostile or hateful');
+    expect(shown).toMatch(/<details[^>]*>(?:(?!<\/details>).)*oppose 80%/);
+    expect(shown).not.toContain('<details open');
+    const unsure = renderToStaticMarkup(<Comments postId={1} comments={[{ ...view, stance: 'unsure', leaned: 'oppose', probabilities: { stance: { oppose: 0.4 } } }]} />);
+    expect(text(unsure)).toContain('Stance unsure');
+    expect(unsure).toMatch(/<details[^>]*>(?:(?!<\/details>).)*Jev leaned to: oppose/);
+    const without = renderToStaticMarkup(<Comments postId={1} comments={[{ ...view, standing: 'without', stance: null, hostile: null, probabilities: {} }]} />);
+    expect(text(without)).toContain('No answer from Jev');
   });
 });

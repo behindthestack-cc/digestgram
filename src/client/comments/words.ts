@@ -1,14 +1,57 @@
 // How the comments and the state of their posts are said.
 
 import { countWords } from '../../shared/words';
-import { formatNumber } from '../ui';
-import type { CommentEstimate, CommentPostView, CommentSettings, CommentWay, CommentWho } from '../../shared/comments';
+import { formatNumber, formatUsd } from '../ui';
+import type { Reaction, ReactionPart, Stance } from '../../shared/commentNumbers';
+import type { CommentEstimate, CommentPostView, CommentSettings, CommentWay, CommentWho, ShownBy } from '../../shared/comments';
 
 export function whoWords(who: CommentWho, within = false): string {
   if (who.kind === 'commenter') return `Commenter ${who.number}`;
   const words = { channel: 'the channel', admin: 'an anonymous admin', bot: 'a bot' }[who.kind];
   return within ? words : words[0]!.toUpperCase() + words.slice(1);
 }
+
+/** One number of a post's reaction: a percentage, or the count where there are too few. */
+export function partWords({ key, count, percent }: ReactionPart): string {
+  if (percent !== null) return `${percent === 0 && count > 0 ? 'under 1' : percent}% ${key === 'unrelated' ? 'take no side' : key}`;
+  if (key === 'hostile' && count === 0) return 'none hostile';
+  if (key === 'unrelated') return `${formatNumber(count)} ${count === 1 ? 'takes' : 'take'} no side`;
+  const word = key === 'support' ? (count === 1 ? 'supports' : 'support') : key === 'oppose' ? (count === 1 ? 'opposes' : 'oppose') : key;
+  return `${formatNumber(count)} ${word}`;
+}
+
+export const STANCE_WORDS: Record<Stance | 'unsure', string> = {
+  support: 'Supports the post',
+  oppose: 'Opposes the post',
+  mixed: 'Supports and opposes the post',
+  unrelated: 'Takes no side',
+  unsure: 'Stance unsure',
+};
+
+export const SHOWN_WORDS: Record<ShownBy, string> = {
+  support: 'Comments that support the post',
+  oppose: 'Comments that oppose the post',
+  mixed: 'Comments that both support and oppose the post',
+  unrelated: 'Comments that take no side on the post: about something else, only asking or informing, or unclear',
+  unsure: 'Comments whose stance Jev wasn’t sure of; select “Stance unsure” to see what it leaned to',
+  hostile: 'Hostile or hateful comments',
+  without: 'Comments without an answer',
+};
+
+/** The comments of a post that Jev is never asked about, such as "2 without text"; '' when there are none. */
+export function notAskedWords({ noText, channel, admin, bot }: Reaction): string {
+  return [
+    noText ? `${formatNumber(noText)} without text` : '',
+    channel ? `${formatNumber(channel)} by the channel` : '',
+    admin ? `${formatNumber(admin)} by an anonymous admin` : '',
+    bot ? `${formatNumber(bot)} by bots` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** The cost of asking Jev; it is a rough figure in every case. */
+export const costWords = (usd: number): string => (usd < 0.01 ? 'under $0.01' : `about ${formatUsd(usd)}`);
 
 /** Why a post has no comments here, or fewer than were asked for; null where its counts say it all. */
 export function stateWords({ state, why, read }: Pick<CommentPostView, 'state' | 'why' | 'read'>, running: boolean): string | null {
@@ -47,6 +90,23 @@ const WAY: Record<CommentWay, { asked: string; short: string }> = {
 };
 
 const perPost = (s: CommentSettings) => `at most ${formatNumber(s.perPost)} per post${s.share ? `, no more than ${s.share} % of its comments` : ''}`;
+
+/** How much of a post is here, and for "most reactions" from how many it was chosen. */
+export function countsWords({ read, total, pool, whole }: Pick<CommentPostView, 'read' | 'total' | 'pool' | 'whole'>): string | null {
+  if (read === 0) return null;
+  if (pool !== null && total !== null && !whole) return `${countWords(read, 'comment')}, chosen from the first ${formatNumber(pool)} of ${formatNumber(total)}`;
+  return total !== null && total > read ? `${formatNumber(read)} of ${countWords(total, 'comment')}` : countWords(read, 'comment');
+}
+
+/** What the numbers of a post's reaction rest on: how many comments, of how many, and how they were chosen. */
+export function restsOnWords({ read, total, pool, whole }: Pick<CommentPostView, 'read' | 'total' | 'pool' | 'whole'>, judged: number, way: CommentWay): string {
+  const all = total ?? read;
+  if (way === 'most' && pool !== null && !whole) {
+    return `From ${countWords(judged, 'comment')} with the most reactions or replies among the first ${formatNumber(pool)} of ${formatNumber(all)}`;
+  }
+  const chosen = { spread: ', spread from the first to the last', newest: ', the newest', most: ', those with the most reactions or replies' }[way];
+  return `From ${formatNumber(judged)} of ${countWords(all, 'comment')}${read < all ? chosen : ''}`;
+}
 
 /** What was asked for, in one sentence. */
 export function askedWords(s: CommentSettings): string {

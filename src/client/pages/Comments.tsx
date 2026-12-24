@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { loadFailure } from '../api';
 import { navigate } from '../App';
 import { commentsApi } from '../comments/api';
+import { JudgeCard } from '../comments/JudgeCard';
 import { SetPost } from '../comments/SetPost';
 import { askedWords } from '../comments/words';
 import { DeleteButton } from '../deletion/DeleteButton';
@@ -27,20 +28,24 @@ export function CommentsPage({ id }: { id: string }) {
     );
   }, [id]);
   useEffect(() => load(), [load]);
-  // A running fetch is watched.
+  // A running fetch or judgement is watched.
+  const running = set?.status === 'being_made' || set?.judgedBy?.status === 'running';
   useEffect(() => {
-    if (set?.status !== 'being_made') return;
+    if (!running) return;
     const timer = setInterval(load, 2000);
     return () => clearInterval(timer);
-  }, [set, load]);
+  }, [running, load]);
   if (error && !set) return <Callout tone="bad">{error}</Callout>;
   if (!set) return <Spinner />;
-  return <CommentSetPage set={set} />;
+  return <CommentSetPage set={set} onAsked={load} />;
 }
 
-export function CommentSetPage({ set }: { set: CommentSetView }) {
+export function CommentSetPage({ set, onAsked = () => {} }: { set: CommentSetView; onAsked?: () => void }) {
   const [shown, setShown] = useState(SHOWN);
   const running = set.status === 'being_made';
+  const judging = !running && set.judgedBy?.status === 'running';
+  const judged = set.posts.some((p) => p.reaction.judged > 0);
+  const unsure = set.posts.some((p) => p.reaction.unsure > 0);
   const listed = set.posts.filter((p) => p.state !== 'no_number');
   const albums = set.posts.length - listed.length;
   const leftOut = set.posts.filter((p) => p.state === 'left_out').length;
@@ -65,9 +70,16 @@ export function CommentSetPage({ set }: { set: CommentSetView }) {
         </p>
         <p className="mt-2 text-[14px] text-ink">
           This set has <strong>{formatNumber(set.comments)}</strong> of {set.existOpen ? 'at least ' : ''}
-          {countWords(set.exist, 'comment')} under {countWords(listed.filter((p) => p.state !== 'none').length, 'post')}. They show what the commenters under these posts wrote, not what
-          the public thinks.
+          {countWords(set.exist, 'comment')} under {countWords(listed.filter((p) => p.state !== 'none').length, 'post')}. These are the commenters under these
+          posts, not people in general.
         </p>
+        {judged ? (
+          <p className="mt-1 text-[13px] leading-relaxed text-muted">
+            Jev judged whether each comment supports or opposes its post, or what the post reports, and whether it is hostile: insults, threats or contempt for
+            groups of people, not sharp criticism alone, from a probability of {set.settings.hostileFrom} on. Select a number to read the comments behind it.
+            {unsure ? ' Jev is unsure more often about comments that take a side, so there are probably more for and against than shown.' : ''}
+          </p>
+        ) : null}
       </header>
 
       {running ? (
@@ -80,6 +92,14 @@ export function CommentSetPage({ set }: { set: CommentSetView }) {
           ) : null}
         </Callout>
       ) : null}
+      {judging ? (
+        <Callout title="Jev is judging the comments">
+          <a className="text-accent underline" href={`#/run/${set.judgedBy!.id}`}>
+            See the job or cancel it
+          </a>
+        </Callout>
+      ) : null}
+      {!running && !judging ? <JudgeCard set={set} onAsked={onAsked} /> : null}
       {set.status === 'incomplete' ? (
         <Callout tone="warn" title={set.run?.status === 'cancelled' ? 'This fetch was cancelled' : 'This fetch didn’t finish'}>
           {set.run?.error ?? 'What was read is here.'} Fetching again makes a new set.
@@ -102,7 +122,7 @@ export function CommentSetPage({ set }: { set: CommentSetView }) {
       <Card>
         <div className="divide-y divide-rule">
           {listed.slice(0, shown).map((p) => (
-            <SetPost key={p.postId} setId={set.id} post={p} running={running} />
+            <SetPost key={p.postId} setId={set.id} post={p} way={set.settings.choose} running={running} />
           ))}
         </div>
         {listed.length > shown ? (
@@ -114,7 +134,7 @@ export function CommentSetPage({ set }: { set: CommentSetView }) {
         ) : null}
       </Card>
 
-      {!running ? <DeleteButton kind="comment_set" id={set.id} onDeleted={() => navigate(`selection/${set.selectionId}`)} /> : null}
+      {!running && !judging ? <DeleteButton kind="comment_set" id={set.id} onDeleted={() => navigate(`selection/${set.selectionId}`)} /> : null}
     </div>
   );
 }
