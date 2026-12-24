@@ -8,6 +8,7 @@ import { registerDeletion } from './api/deletion.js';
 import { registerNames } from './api/names.js';
 import { registerFindings } from './api/findings.js';
 import { registerDigests } from './api/digests.js';
+import { registerFollowUp } from './api/followUp.js';
 import { registerNewSelection } from './api/newSelection.js';
 import { registerPlanner } from './api/planner.js';
 import { registerProjects } from './api/projects.js';
@@ -47,6 +48,7 @@ export function buildApp(): FastifyInstance {
   registerAnalyses(app);
   registerQuestions(app);
   registerFindings(app);
+  registerFollowUp(app);
   registerMissingParts(app);
   registerQuestionForm(app);
   registerPrompts(app);

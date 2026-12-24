@@ -12,30 +12,30 @@ import { answerCost, pricesOf } from './estimate.js';
 import { toWriteWith, write } from './job.js';
 
 /** What writing the answer again costs, by the reconciler's requests for the findings that are sent. */
-export async function rewriteCost(originId: Id): Promise<{ ok: true; costUsd: number | null } | { ok: false }> {
-  const view = analysisView(originId);
+export async function rewriteCost(madeFromId: Id): Promise<{ ok: true; costUsd: number | null } | { ok: false }> {
+  const view = analysisView(madeFromId);
   const project = view && db.getProject(view.projectId);
   if (!view || !project) return { ok: false };
-  const { snapshot } = toWriteWith(originId, project);
+  const { snapshot } = toWriteWith(madeFromId, project);
   const { reconciler } = await pricesOf({ reconciler: valueOf(snapshot.models.reconciler) });
-  return { ok: true, costUsd: answerCost(snapshot, evidenceOf(originId), view.postsRead, reconciler) };
+  return { ok: true, costUsd: answerCost(snapshot, evidenceOf(madeFromId), view.postsRead, reconciler) };
 }
 
 export type StartRewriteResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string; status: number };
 
-export function startRewriteJob(originId: Id): StartRewriteResult {
+export function startRewriteJob(madeFromId: Id): StartRewriteResult {
   const refuse = (error: string, status = 400): StartRewriteResult => ({ ok: false, error, status });
-  const view = analysisView(originId);
+  const view = analysisView(madeFromId);
   if (!view) return refuse('Analysis not found.', 404);
   if (view.status === 'running') return refuse('This question is being worked on right now.', 409);
   if (!view.answer) return refuse('It has no answer yet. Write the answer first.', 409);
   const project = db.getProject(view.projectId);
   if (!project) return refuse('Project not found.', 404);
-  if (evidenceOf(originId).length > 0 && !openRouterKey()) return refuse('No OpenRouter key is set, so no model can be asked. Add one on the Setup page.');
+  if (evidenceOf(madeFromId).length > 0 && !openRouterKey()) return refuse('No OpenRouter key is set, so no model can be asked. Add one on the Setup page.');
 
-  const { snapshot, stats } = toWriteWith(originId, project);
+  const { snapshot, stats } = toWriteWith(madeFromId, project);
   const { runId, analysisId } = createRewriteRun({
-    originId,
+    madeFromId,
     projectId: view.projectId,
     collectionId: view.collectionId,
     selectionId: view.selectionId,

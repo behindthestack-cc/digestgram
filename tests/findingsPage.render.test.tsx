@@ -25,7 +25,7 @@ const analysis = (patch: Partial<AnalysisView> = {}): AnalysisView => ({
   unverified: 1,
   corrected: 0,
   postsWithFindings: 2,
-  origin: null,
+  madeFrom: null,
   excluded: 0,
   excludedSince: 0,
   projectId: 'pro_1',
@@ -156,9 +156,9 @@ describe('the table of findings', () => {
   });
 
   it('says which analysis it was written from, and that one was deleted', () => {
-    const from = html(analysis({ origin: { id: 'ana_0', createdAt: '2026-01-01T10:00:00.000Z', deleted: false } }), [finding()]);
+    const from = html(analysis({ madeFrom: { id: 'ana_0', createdAt: '2026-01-01T10:00:00.000Z', deleted: false } }), [finding()]);
     expect(from).toContain('href="#/analysis/ana_0"');
-    const gone = html(analysis({ origin: { id: 'ana_0', createdAt: null, deleted: true } }), [finding()]);
+    const gone = html(analysis({ madeFrom: { id: 'ana_0', createdAt: null, deleted: true } }), [finding()]);
     expect(gone).toContain('which was deleted');
     expect(gone).not.toContain('href="#/analysis/ana_0"');
   });
@@ -242,7 +242,7 @@ describe('the list of a selection’s questions', () => {
   const summary = (id: string, patch: Record<string, unknown> = {}) => ({ ...analysis({ id }), ...patch });
 
   it('offers two analyses side by side where there are two, and marks an answer written again', () => {
-    const rows = renderToStaticMarkup(<QuestionRows questions={[summary('ana_1'), summary('ana_2', { origin: { id: 'ana_1', createdAt: null, deleted: true } })]} pick />);
+    const rows = renderToStaticMarkup(<QuestionRows questions={[summary('ana_1'), summary('ana_2', { madeFrom: { id: 'ana_1', createdAt: null, deleted: true } })]} pick />);
     expect(count(rows, 'type="checkbox"')).toBe(2);
     expect(rows).toContain('Tick two to see them side by side');
     expect(count(rows, 'findings taken over')).toBe(1);

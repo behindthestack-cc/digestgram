@@ -20,7 +20,7 @@ const analysis = (patch: Partial<AnalysisView> = {}): AnalysisView => ({
   unverified: 1,
   corrected: 0,
   postsWithFindings: 2,
-  origin: null,
+  madeFrom: null,
   excluded: 0,
   excludedSince: 0,
   projectId: 'pro_1',

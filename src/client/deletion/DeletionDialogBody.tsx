@@ -3,9 +3,11 @@
 import React from 'react';
 import { Callout, formatDateTime, formatNumber } from '../ui';
 import { selectionName } from '../names';
-import { countWords } from '../../shared/words';
+import { countWords, shortened } from '../../shared/words';
+import { NAME_CHARS } from '../madeFrom/ResultName';
 import { InUse } from './InUse';
 import type { Deletion } from '../../shared/deletion';
+import type { MadeFromIt } from '../../shared/madeFrom';
 
 function Items({ items }: { items: { key: string; name: string; note?: string }[] }) {
   return (
@@ -17,6 +19,17 @@ function Items({ items }: { items: { key: string; name: string; note?: string }[
         </li>
       ))}
     </ul>
+  );
+}
+
+/** What was made from what goes and stays behind (#113). */
+function BuiltOn({ items }: { items?: MadeFromIt[] }) {
+  if (!items?.length) return null;
+  return (
+    <div>
+      <p>These were made from it. They stay, and will say that it was deleted:</p>
+      <Items items={items.map((i) => ({ key: i.id, name: shortened(i.name, NAME_CHARS), note: i.kind === 'selection' ? 'selection' : 'question' }))} />
+    </div>
   );
 }
 
@@ -35,6 +48,7 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
             {written === 1 ? 'says' : 'say'} that this one was deleted.
           </p>
         ) : null}
+        <BuiltOn items={list.builtOn} />
         <p className="text-muted">
           {runs === 1 ? '1 run stays' : `${formatNumber(runs)} runs stay`} in the list of runs, with numbers and log. This can't be undone.
         </p>
@@ -63,12 +77,22 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
         </>
       ) : (
         <>
-          <p>This deletes the selection: which posts it kept, which it dropped, and why. The posts stay in the collection.</p>
           <p>
-            Jev’s answers go with it. A later selection that needs them has to ask Jev again, which costs money, unless another selection
-            holds the same answers.
+            This deletes the selection: {list.chosenFromFindings ? 'which posts were chosen from findings' : 'which posts it kept, which it dropped, and why'}.
+            The posts stay in the collection.
           </p>
-          {list.otherSelections === 0 ? (
+          {list.chosenFromFindings ? null : (
+            <p>
+              Jev’s answers go with it. A later selection that needs them has to ask Jev again, which costs money, unless another selection
+              holds the same answers.
+            </p>
+          )}
+          {list.onlyChosenStay ? (
+            <Callout tone="warn" title="It is the only selection that was made with criteria">
+              The others were chosen from findings, and those have no criteria to change. Without this one, the collection can’t be filtered again.
+            </Callout>
+          ) : null}
+          {list.otherSelections === 0 && !list.chosenFromFindings ? (
             <Callout tone="warn" title="It is the only selection of its collection">
               A new selection is always made from an existing one. Without this one, the collection can still be read and searched, but not
               filtered again.
@@ -91,6 +115,7 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
         </div>
       ) : null}
       {list.trials ? <p>{list.trials === 1 ? '1 trial of a question is' : `${formatNumber(list.trials)} trials of questions are`} deleted too.</p> : null}
+      <BuiltOn items={list.builtOn} />
       {list.kind === 'project' ? (
         <p className="text-muted">
           {runs > 0 ? `Its ${countWords(runs, 'run')} ${runs === 1 ? 'is' : 'are'} deleted too, with numbers and log. ` : null}

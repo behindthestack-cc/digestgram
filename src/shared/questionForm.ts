@@ -3,6 +3,7 @@
 
 import type { PromptEntry, PromptRef } from './prompts.js';
 import type { Column } from './questions.js';
+import type { OnlyRequest, ResultKind } from './madeFrom.js';
 
 export const MAX_INSTRUCTIONS = 8000;
 export const MAX_MODEL_ID = 200;
@@ -29,8 +30,22 @@ export interface QuestionBody {
   instructions?: Partial<ByRole>;
   models?: Partial<ByRole>;
   partChars?: number;
+  /** Read only the posts a result cites (#113). */
+  only?: OnlyRequest;
   /** The prompt the form was filled from, or the earlier analysis whose prompt it keeps. */
   basedOn?: BasedOn;
+}
+
+/** The posts a result cites, as the form offers them beside all the posts of the selection. */
+export interface QuestionAfter {
+  only: OnlyRequest;
+  kind: ResultKind;
+  /** The question, or the digest's title. */
+  name: string;
+  posts: number;
+  all: number;
+  /** Of an analysis: whether it has an answer, which decides which findings count. */
+  answered?: boolean;
 }
 
 export type BasedOn = { prompt: string } | { analysis: string };
@@ -48,6 +63,8 @@ export interface QuestionFormData {
   };
   /** The values of the analysis the form was started from, or null. */
   from: QuestionFrom | null;
+  /** Only when the form was opened after a result (#113). */
+  after?: QuestionAfter;
   /** The supplied and the saved prompts, to choose from. */
   prompts?: PromptEntry[];
 }

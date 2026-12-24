@@ -3,6 +3,7 @@
 import type { WrittenAnswer } from './answers.js';
 import type { PromptRef } from './prompts.js';
 import type { PartView } from './reading.js';
+import type { MadeFromIt, OnlyView } from './madeFrom.js';
 import type { Id, RunSummary } from './types.js';
 
 export const MAX_QUESTION_LENGTH = 2000;
@@ -61,10 +62,14 @@ export interface QuestionSummary {
   corrected: number;
   postsWithFindings: number;
   /** The analysis whose findings it took over to write its answer again; null for one that read posts itself. */
-  origin: AnalysisOrigin | null;
+  madeFrom: AnalysisMadeFrom | null;
+  /** Of one that read only the posts a result cites (#113). */
+  only?: OnlyView;
+  /** The selections and questions made from it (#113); absent when there are none. */
+  madeFromIt?: MadeFromIt[];
 }
 
-export interface AnalysisOrigin {
+export interface AnalysisMadeFrom {
   id: Id;
   /** Null once it was deleted. */
   createdAt: string | null;
