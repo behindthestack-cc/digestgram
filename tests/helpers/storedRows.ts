@@ -1,5 +1,5 @@
 /**
- * The one place where tests read the stored channels, edges and posts with SQL. The rows come back
+ * The one place where tests read the stored channels, edges, posts and verdicts with SQL. The rows come back
  * with the columns they had when they were stored under the run.
  */
 import type { DatabaseSync } from 'node:sqlite';
@@ -16,8 +16,10 @@ export function storedPosts(d: DatabaseSync): Record<string, unknown>[] {
     .prepare(
       isVersion0(d)
         ? `SELECT rowid, run_id, ${POSTS} FROM run_posts ORDER BY rowid`
-        : `SELECT p.id AS rowid, r.id AS run_id, ${POSTS} FROM collection_posts p
-           LEFT JOIN runs r ON r.collection_id = p.collection_id ORDER BY p.id`,
+        : `SELECT p.id AS rowid, r.id AS run_id, ${POSTS.replace('prefilter,', "COALESCE(v.prefilter, 'keep') AS prefilter,")}
+           FROM collection_posts p
+           LEFT JOIN runs r ON r.collection_id = p.collection_id
+           LEFT JOIN selection_posts v ON v.selection_id = r.selection_id AND v.post_id = p.id ORDER BY p.id`,
     )
     .all();
 }
@@ -31,6 +33,26 @@ export function storedEdges(d: DatabaseSync, runId: string): { from: string; to:
     )
     .all(runId)
     .map((row) => ({ ...row }) as { from: string; to: string });
+}
+
+/** The posts of a run that its selection has a row for, by message number. */
+export function storedVerdictPosts(d: DatabaseSync, runId: string): number[] {
+  return d
+    .prepare(
+      `SELECT p.msg_id FROM selection_posts v JOIN collection_posts p ON p.id = v.post_id
+       WHERE v.selection_id = (SELECT selection_id FROM runs WHERE id = ?) ORDER BY p.msg_id`,
+    )
+    .all(runId)
+    .map((row) => row.msg_id as number);
+}
+
+/** How many selections a collection has, and how many verdicts they hold. */
+export function countSelected(d: DatabaseSync, collectionId: string): { selections: number; verdicts: number } {
+  const count = (sql: string) => d.prepare(sql).get(collectionId)!.n as number;
+  return {
+    selections: count('SELECT count(*) AS n FROM selections WHERE collection_id = ?'),
+    verdicts: count('SELECT count(*) AS n FROM selection_posts v JOIN selections s ON s.id = v.selection_id WHERE s.collection_id = ?'),
+  };
 }
 
 /** How many rows of this kind a collection holds. */

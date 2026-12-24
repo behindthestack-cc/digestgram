@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ProjectBrief, ProjectSettings } from '../src/shared/types.js';
-import { countStored } from './helpers/storedRows.js';
+import { countSelected, countStored } from './helpers/storedRows.js';
 
 // The project oracle at module level: a temporary database and a throwaway config, reached only
 // through the database facade (src/server/db.ts). Corrupt rows are written with raw SQL through
@@ -215,6 +215,7 @@ describe('projects through the database facade', () => {
         db.insertPosts(db.collectionOfRun(runId), [
           { channelTgId: '1', msgId: 1, date: 1_600_000_000, text: 'post', views: 1, forwards: 0, isForward: false, hasMedia: false, links: [] },
         ]);
+        db.setPrefilterVerdict(db.selectionOfRun(runId), '1', 1, 'keep', null);
         db.appendEvent(runId, { type: 'log', level: 'info', message: 'hello' });
         addDigest(projectId, 'D', runId);
         return runId;
@@ -235,6 +236,7 @@ describe('projects through the database facade', () => {
       expect(count('runs', 'project_id', doomed.id)).toBe(0);
       expect(count('digests', 'project_id', doomed.id)).toBe(0);
       expect(collections(doomed.id)).toBe(0);
+      expect(countSelected(db.getDb(), doomedCollection)).toEqual({ selections: 0, verdicts: 0 });
       for (const table of ['channels', 'edges', 'posts'] as const) {
         expect(countStored(db.getDb(), table, doomedCollection)).toBe(0);
       }
@@ -245,6 +247,7 @@ describe('projects through the database facade', () => {
       expect(count('runs', 'project_id', kept.id)).toBe(1);
       expect(count('digests', 'project_id', kept.id)).toBe(1);
       expect(collections(kept.id)).toBe(1);
+      expect(countSelected(db.getDb(), keptCollection)).toEqual({ selections: 1, verdicts: 1 });
       for (const table of ['channels', 'edges', 'posts'] as const) {
         expect(countStored(db.getDb(), table, keptCollection)).toBe(1);
       }

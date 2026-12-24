@@ -390,7 +390,7 @@ export function buildApp(): FastifyInstance {
       | 'jev'
       | 'llm';
     return reply.send({
-      posts: db.listPosts(db.collectionOfRun(id), { stage, channelTgId: q.channel, limit: Number(q.limit ?? 300) }),
+      posts: db.listPosts(db.selectionOfRun(id), { stage, channelTgId: q.channel, limit: Number(q.limit ?? 300) }),
     });
   });
 

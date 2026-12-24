@@ -7,7 +7,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { storedPosts } from './helpers/storedRows.js';
+import { storedPosts, storedVerdictPosts } from './helpers/storedRows.js';
 import { leaveChangeInWal, makeV0Database } from './helpers/v0Database.js';
 
 /** What the start does with the database, asked of the real server as a process (#72). */
@@ -275,7 +275,7 @@ describe.concurrent('the start of the server', slow, () => {
     ['one post is lost', 'DELETE FROM collection_posts WHERE msg_id = 2', /posts: 1 missing, for example post 2 of run run_a/],
     ['one text is changed', "UPDATE collection_posts SET text = 'other words' WHERE msg_id = 3", /posts: 1 missing, for example post 3 of run run_a.*1 too many/],
     ['one row is too many', "INSERT INTO collection_edges SELECT collection_id, '-1001', '-1002' FROM runs", /edges: 1 too many, for example -1001 to -1002 of run run_a/],
-    ['NULL became empty text', "UPDATE collection_posts SET prefilter_reason = '' WHERE msg_id = 2", /posts: 1 missing/],
+    ['NULL became empty text', "UPDATE collection_posts SET llm_json = '' WHERE msg_id = 2", /posts: 1 missing/],
     ['a run got no collection', 'UPDATE runs SET collection_id = NULL', /runs: 1 missing, for example run run_a/],
   ])('rolls the conversion back when the comparison finds that %s', async (_name, sql, message) => {
     const app = withV0Database();
@@ -294,6 +294,59 @@ describe.concurrent('the start of the server', slow, () => {
     expect(contents(app.file)).toEqual(original);
     expect(version(app.file)).toBe(0);
     expect(backups(app)).toEqual([]);
+  });
+
+  /**
+   * A run with a channel the walk recorded as read and one it did not get that far with. Posts 1 to 4
+   * are of the first: kept by Jev, dropped, kept with no Jev answer, and one with an empty reason.
+   * Posts 5 to 7 are of the second: untouched, dropped, and judged by Jev.
+   */
+  const WITH_VERDICTS = `
+    DELETE FROM run_posts;
+    INSERT INTO run_channels (run_id, tg_id, title, depth, status, stats_json) VALUES
+      ('run_a', '-1001', 'Read', 0, 'fetched', '{}'), ('run_a', '-1002', 'Cut off', 0, 'queued', '{}');
+    INSERT INTO run_posts (run_id, channel_tg_id, msg_id, date, text, prefilter, prefilter_reason, jev_json) VALUES
+      ('run_a', '-1001', 1, 100, 'one', 'keep', NULL, '{"keep":true}'),
+      ('run_a', '-1001', 2, 100, 'two', 'drop', 'ad', NULL),
+      ('run_a', '-1001', 3, 100, 'three', 'keep', NULL, NULL),
+      ('run_a', '-1001', 4, 100, 'four', 'keep', '', NULL),
+      ('run_a', '-1002', 5, 100, 'five', 'keep', NULL, NULL),
+      ('run_a', '-1002', 6, 100, 'six', 'drop', 'ad', NULL),
+      ('run_a', '-1002', 7, 100, 'seven', 'keep', NULL, '{"keep":false}');`;
+
+  it('gives every run a selection with a row for each post it is known to have judged', async () => {
+    const app = withV0Database();
+    alter(app.file, WITH_VERDICTS);
+    const { posts } = contents(app.file);
+
+    const result = await start(app);
+
+    expect(result.code, result.err).toBeNull();
+    read(app.file, (d) => {
+      expect(storedVerdictPosts(d, 'run_a')).toEqual([1, 2, 3, 4, 6, 7]);
+      expect(storedPosts(d)).toEqual(posts);
+    });
+  });
+
+  it.each([
+    ['a verdict is lost', 'DELETE FROM selection_posts WHERE post_id IN (SELECT id FROM collection_posts WHERE msg_id = 2)', /posts: 1 missing.*verdicts: 1 missing/],
+    ['the row of a kept post is lost', 'DELETE FROM selection_posts WHERE post_id IN (SELECT id FROM collection_posts WHERE msg_id = 3)', /verdicts: 1 missing, for example post \d+ of run run_a\)/],
+    ['a reason of NULL became empty text', "UPDATE selection_posts SET prefilter_reason = '' WHERE prefilter_reason IS NULL", /posts: \d missing.*verdicts: \d missing/],
+    ['an empty reason became NULL', "UPDATE selection_posts SET prefilter_reason = NULL WHERE prefilter_reason = ''", /posts: 1 missing.*verdicts: 1 missing/],
+    ["Jev's answer is changed", `UPDATE selection_posts SET jev_json = '{"keep": true}' WHERE jev_json = '{"keep":false}'`, /posts: 1 missing.*verdicts: 1 missing/],
+    ['an unjudged post got a row', "INSERT INTO selection_posts SELECT 'sel_run_a', id, 'keep', NULL, NULL FROM collection_posts WHERE msg_id = 5", /verdicts: 1 too many/],
+    ['a run got no selection', 'UPDATE runs SET selection_id = NULL', /selections: 1 missing, for example run run_a/],
+  ])('rolls the conversion back when the comparison finds that %s', async (_name, sql, message) => {
+    const app = withV0Database();
+    alter(app.file, WITH_VERDICTS);
+    fs.writeFileSync(path.join(app.dir, 'break.sql'), sql);
+    const before = checksum(app.file);
+
+    const result = await start(app, 'preloadBrokenConversion.ts');
+
+    expectRefusal(result, message);
+    expect(checksum(app.file)).toBe(before);
+    expect(version(app.file)).toBe(0);
   });
 
   it.each([

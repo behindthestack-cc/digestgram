@@ -112,7 +112,7 @@ export async function runWalkScenario(pipeline: Pipeline, s: WalkScenario): Prom
     channels: db.listChannels(db.collectionOfRun(runId)).map((c) => ({ username: c.username, depth: c.depth, status: c.status, score: c.score, reason: c.reason, stats: c.stats })),
     events: db.listEvents(runId).map(({ type, level, message, data }) => ({ type, level, message, data })),
     posts: db
-      .listPosts(db.collectionOfRun(runId), { limit: 5000 })
+      .listPosts(db.selectionOfRun(runId), { limit: 5000 })
       .sort((a, b) => (a.channelTgId === b.channelTgId ? a.msgId - b.msgId : a.channelTgId < b.channelTgId ? -1 : 1))
       .map((p) => ({ channel: p.channelTgId, msgId: p.msgId, text: p.text, prefilter: p.prefilter, prefilterReason: p.prefilterReason, jev: p.jev })),
     edges,

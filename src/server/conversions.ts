@@ -37,7 +37,7 @@ const CHANNEL_COLUMNS = [
 const EDGE_COLUMNS = ['from_tg_id', 'to_tg_id'];
 const POST_COLUMNS = [
   'channel_tg_id', 'msg_id', 'date', 'text', 'views', 'forwards', 'is_forward', 'has_media', 'links_json',
-  'prefilter', 'prefilter_reason', 'jev_json', 'llm_json',
+  'llm_json',
 ];
 
 /**
@@ -92,9 +92,6 @@ const collections: Part = {
         is_forward INTEGER NOT NULL DEFAULT 0,
         has_media INTEGER NOT NULL DEFAULT 0,
         links_json TEXT NOT NULL DEFAULT '[]',
-        prefilter TEXT NOT NULL DEFAULT 'keep',
-        prefilter_reason TEXT,
-        jev_json TEXT,
         llm_json TEXT,
         UNIQUE (collection_id, channel_tg_id, msg_id)
       );
@@ -120,6 +117,10 @@ const collections: Part = {
 
   compare(d) {
     const stored = (table: string) => `SELECT r.id AS run_id, t.* FROM ${table} t LEFT JOIN runs r ON r.collection_id = t.collection_id`;
+    // A post's verdicts are read through its run's selection, as the app reads them.
+    const storedWithVerdicts = `SELECT r.id AS run_id, t.*, COALESCE(v.prefilter, 'keep') AS prefilter, v.prefilter_reason, v.jev_json
+      FROM collection_posts t LEFT JOIN runs r ON r.collection_id = t.collection_id
+      LEFT JOIN selection_posts v ON v.selection_id = r.selection_id AND v.post_id = t.id`;
     return [
       differences(d, {
         name: 'runs',
@@ -147,7 +148,7 @@ const collections: Part = {
         name: 'posts',
         columns: ['id', ...columnsOf(d, 'run_posts')],
         before: 'SELECT rowid AS id, * FROM run_posts',
-        after: stored('collection_posts'),
+        after: storedWithVerdicts,
         // Never the text of a post: this goes to the console.
         example: `'post ' || id || ' of run ' || coalesce(run_id, 'none')`,
       }),
@@ -155,6 +156,82 @@ const collections: Part = {
   },
 
   oldTables: ['run_channels', 'run_edges', 'run_posts'],
+};
+
+// ------------------------------------------------------------------ selections
+
+/**
+ * Which posts of a run the prefilter is known to have judged: the ones it dropped, the ones with a
+ * reason or a Jev verdict, and every post of a channel that the walk recorded as read, which it does
+ * after judging the channel's posts. A process that stopped in between left posts that look kept
+ * but may never have been judged, and they get no row.
+ */
+const JUDGED = `(o.prefilter <> 'keep' OR o.prefilter_reason IS NOT NULL OR o.jev_json IS NOT NULL OR EXISTS
+  (SELECT 1 FROM run_channels c WHERE c.run_id = o.run_id AND c.tg_id = o.channel_tg_id AND c.status <> 'queued'))`;
+
+/**
+ * The prefilter's and Jev's verdicts of a run become a selection of its collection, one for every
+ * run, and the run points at it. `status` and `snapshot` are not filled yet. It needs the
+ * collections and their posts, so it comes after them.
+ */
+const selections: Part = {
+  apply(d) {
+    d.exec(`
+      CREATE TABLE selections (
+        id TEXT PRIMARY KEY,
+        collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+        status TEXT,
+        snapshot TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX selections_collection_idx ON selections(collection_id);
+
+      CREATE TABLE selection_posts (
+        selection_id TEXT NOT NULL REFERENCES selections(id) ON DELETE CASCADE,
+        post_id INTEGER NOT NULL REFERENCES collection_posts(id) ON DELETE CASCADE,
+        prefilter TEXT NOT NULL,
+        prefilter_reason TEXT,
+        jev_json TEXT,
+        PRIMARY KEY (selection_id, post_id)
+      ) WITHOUT ROWID;
+      -- For deleting posts: each one looks up its verdicts.
+      CREATE INDEX selection_posts_post_idx ON selection_posts(post_id);
+
+      ALTER TABLE runs ADD COLUMN selection_id TEXT REFERENCES selections(id);
+      CREATE INDEX runs_selection_idx ON runs(selection_id);
+
+      INSERT INTO selections (id, collection_id, created_at) SELECT 'sel_' || id, collection_id, created_at FROM runs;
+      UPDATE runs SET selection_id = 'sel_' || id;
+
+      INSERT INTO selection_posts (selection_id, post_id, prefilter, prefilter_reason, jev_json)
+      SELECT r.selection_id, o.rowid, o.prefilter, o.prefilter_reason, o.jev_json
+      FROM run_posts o JOIN runs r ON r.id = o.run_id WHERE ${JUDGED};
+    `);
+  },
+
+  compare(d) {
+    return [
+      differences(d, {
+        name: 'selections',
+        columns: ['run_id', 'selection_id', 'collection_id', 'created_at'],
+        before: `SELECT id AS run_id, 'sel_' || id AS selection_id, 'col_' || id AS collection_id, created_at FROM runs`,
+        after: `SELECT r.id AS run_id, s.id AS selection_id, s.collection_id, s.created_at
+                FROM selections s LEFT JOIN runs r ON r.selection_id = s.id`,
+        example: `'run ' || coalesce(run_id, selection_id)`,
+      }),
+      // The posts compare every verdict; this one that exactly the judged posts have a row.
+      differences(d, {
+        name: 'verdicts',
+        columns: ['post_id', 'run_id', 'prefilter', 'prefilter_reason', 'jev_json'],
+        before: `SELECT o.rowid AS post_id, o.run_id, o.prefilter, o.prefilter_reason, o.jev_json FROM run_posts o WHERE ${JUDGED}`,
+        after: `SELECT v.post_id, r.id AS run_id, v.prefilter, v.prefilter_reason, v.jev_json
+                FROM selection_posts v LEFT JOIN runs r ON r.selection_id = v.selection_id`,
+        example: `'post ' || post_id || ' of run ' || coalesce(run_id, 'none')`,
+      }),
+    ].flat();
+  },
+
+  oldTables: [],
 };
 
 // ------------------------------------------------------------------ comparing
@@ -239,11 +316,11 @@ function refuseRowsOfNothing(d: DatabaseSync): void {
 
 // ------------------------------------------------------------------ the list
 
-const parts: Part[] = [collections];
+const parts: Part[] = [collections, selections];
 const brokenBefore = new WeakMap<DatabaseSync, Set<string>>();
 
 export const conversions: Conversion[] = [
-  // Version 1: collections.
+  // Version 1: collections and selections.
   {
     apply(d) {
       refuseRowsOfNothing(d);
