@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { absolutePath, getConfig } from './config.js';
 import { getSetting, setSetting } from './db.js';
+import { countsOf } from './postCounts.js';
 import { setSecret, telegramCredentials } from './secrets.js';
 import { appVersion } from './version.js';
 import type { ChannelCandidate } from '../shared/types.js';
@@ -524,6 +525,7 @@ export async function fetchPosts(ch: TgChannel, opts: { limit: number; sinceUnix
         isForward: Boolean(msg.fwdFrom),
         hasMedia: Boolean(msg.media),
         links: extractLinks(msg),
+        ...countsOf(msg, ch.entity),
       });
       if (posts.length >= opts.limit) break;
     }

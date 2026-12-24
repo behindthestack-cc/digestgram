@@ -1,0 +1,129 @@
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import bigInt from 'big-integer';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { countsOf } from '../src/server/postCounts.js';
+
+/** What a post's numbers are, from a message as Telegram's own classes hold it (#84). */
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const { Api, TelegramClient } = createRequire(import.meta.url)('telegram') as any;
+
+const channel = (over: object = {}) =>
+  new Api.Channel({ id: bigInt(5), accessHash: bigInt(6), title: 'Tide notes', photo: new Api.ChatPhotoEmpty(), date: 1, broadcast: true, ...over });
+const withoutGroup = channel();
+const withGroup = channel({ hasLink: true });
+const post = (over: object = {}) =>
+  new Api.Message({ id: 1, peerId: new Api.PeerChannel({ channelId: bigInt(5) }), date: 1, message: 'x', post: true, ...over });
+const replies = (n: number, comments = true) => new Api.MessageReplies({ comments, replies: n, repliesPts: 1 });
+const reactions = (...results: [object, number][]) =>
+  new Api.MessageReactions({
+    results: results.map(([reaction, count]) => new Api.ReactionCount({ reaction, count })),
+  });
+
+describe('the number of comments of a post', () => {
+  it('is the number Telegram gives, 0 included', () => {
+    expect(countsOf(post({ replies: replies(12) }), withGroup).comments).toBe(12);
+    expect(countsOf(post({ replies: replies(0) }), withGroup).comments).toBe(0);
+  });
+
+  it('is none when Telegram says that the channel has no discussion group', () => {
+    expect(countsOf(post(), withoutGroup).comments).toBe('none');
+    expect(countsOf(post({ replies: replies(3, false) }), withoutGroup).comments).toBe('none');
+  });
+
+  it('is unknown when the channel has a discussion group and the post comes without a number', () => {
+    expect(countsOf(post(), withGroup).comments).toBe('unknown');
+    expect(countsOf(post({ replies: replies(3, false) }), withGroup).comments).toBe('unknown');
+  });
+
+  it('is unknown when only a part of the channel is known, which may leave out its group', () => {
+    expect(countsOf(post(), channel({ min: true })).comments).toBe('unknown');
+  });
+
+  it('is unknown when the message is no channel post, so Telegram says nothing about comments', () => {
+    expect(countsOf(post({ post: false }), withoutGroup).comments).toBe('unknown');
+    expect(countsOf(post({ post: false, replies: replies(3, false) }), withoutGroup).comments).toBe('unknown');
+  });
+});
+
+describe('the reactions of a post', () => {
+  it('are each reaction and its count, and nothing of who reacted', () => {
+    const message = post({
+      reactions: new Api.MessageReactions({
+        results: [
+          new Api.ReactionCount({ reaction: new Api.ReactionEmoji({ emoticon: '👍' }), count: 40 }),
+          new Api.ReactionCount({ reaction: new Api.ReactionCustomEmoji({ documentId: bigInt('5368324170671202286') }), count: 3 }),
+          new Api.ReactionCount({ reaction: new Api.ReactionPaid(), count: 7 }),
+        ],
+        recentReactions: [
+          new Api.MessagePeerReaction({
+            peerId: new Api.PeerUser({ userId: bigInt(987654321) }),
+            date: 1,
+            reaction: new Api.ReactionEmoji({ emoticon: '👍' }),
+          }),
+        ],
+      }),
+    });
+
+    const counts = countsOf(message, withGroup);
+
+    expect(counts.reactions).toEqual([
+      { kind: 'emoji', emoji: '👍', count: 40 },
+      { kind: 'custom', id: '5368324170671202286', count: 3 },
+      { kind: 'paid', count: 7 },
+    ]);
+    expect(JSON.stringify(counts)).not.toContain('987654321');
+  });
+
+  it('are an empty list when there are none', () => {
+    expect(countsOf(post(), withGroup).reactions).toEqual([]);
+    expect(countsOf(post({ reactions: reactions([new Api.ReactionEmpty(), 1]) }), withGroup).reactions).toEqual([]);
+  });
+});
+
+describe('reading the posts of a channel', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-counts-'));
+  afterAll(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('takes the numbers from the one request that reads the posts', async () => {
+    const config = path.join(dir, 'config.yaml');
+    fs.writeFileSync(config, JSON.stringify({ storage: { dbPath: path.join(dir, 'db.sqlite'), sessionPath: path.join(dir, 'telegram.session') } }));
+    vi.stubEnv('CONFIG_PATH', config);
+    vi.stubEnv('TELEGRAM_API_ID', '1');
+    vi.stubEnv('TELEGRAM_API_HASH', 'invented');
+    // The package itself runs; only its connection is replaced.
+    vi.spyOn(TelegramClient.prototype, 'connect').mockResolvedValue(true);
+    const invoke = vi.spyOn(TelegramClient.prototype, 'invoke').mockResolvedValue(
+      new Api.messages.ChannelMessages({
+        pts: 1,
+        count: 2,
+        messages: [
+          post({ id: 2, replies: replies(4), reactions: reactions([new Api.ReactionPaid(), 7]) }),
+          post({ id: 1 }),
+        ],
+        topics: [],
+        chats: [withoutGroup],
+        users: [],
+      }),
+    );
+    const { fetchPosts } = await import('../src/server/telegram.js');
+
+    const posts = await fetchPosts(
+      { tgId: '5', username: 'tide_notes', title: 'Tide notes', participants: 1, verified: false, about: null, entity: withoutGroup },
+      { limit: 10, sinceUnix: 0 },
+    );
+
+    expect(posts.map((p) => [p.msgId, p.comments, p.reactions])).toEqual([
+      [2, 4, [{ kind: 'paid', count: 7 }]],
+      [1, 'none', []],
+    ]);
+    expect(invoke.mock.calls.map(([request]) => (request as { className: string }).className)).toEqual(['messages.GetHistory']);
+  });
+});

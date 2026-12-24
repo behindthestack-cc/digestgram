@@ -18,6 +18,7 @@ import {
   formatNumber,
   formatUsd,
 } from '../ui';
+import { COUNTS_NOTE, PostCounts } from '../PostCounts';
 import type { ChannelRecord, PostRecord, RunEvent, RunPhase, RunSummary } from '../../shared/types';
 import { RunStatus } from './Project';
 
@@ -338,6 +339,7 @@ export function RunPage({ id }: { id: string }) {
               </div>
             }
           />
+          {posts?.length ? <p className="border-b border-rule px-5 py-2 text-[12px] text-muted">{COUNTS_NOTE}</p> : null}
           {posts === null ? (
             <div className="p-8">
               <Spinner />
@@ -355,6 +357,7 @@ export function RunPage({ id }: { id: string }) {
                     </a>
                     <span>{new Date(p.date * 1000).toLocaleString()}</span>
                     {p.views ? <span>{formatNumber(p.views)} views</span> : null}
+                    <PostCounts comments={p.comments} reactions={p.reactions} />
                     {p.isForward ? <Pill>forward</Pill> : null}
                     {p.prefilter === 'drop' ? <Pill tone="bad" wrap>prefilter: {p.prefilterReason}</Pill> : null}
                     {p.jev ? <JevPill verdict={p.jev} /> : null}

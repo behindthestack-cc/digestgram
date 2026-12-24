@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { vi } from 'vitest';
+import type { PostCounts } from '../../src/shared/postCounts.js';
 import type { RunSummary } from '../../src/shared/types.js';
 
 // A throwaway database, using the real configuration with a few overrides.
@@ -49,7 +50,7 @@ export type WorldChannel = ReturnType<typeof channel>;
 export interface World {
   channels: Record<string, WorldChannel>;
   similar: Record<string, string[]>;
-  posts: Record<string, { text: string; views: number }[]>;
+  posts: Record<string, ({ text: string; views: number } & Partial<PostCounts>)[]>;
 }
 
 export function good(n: number, tag: string) {
@@ -128,6 +129,8 @@ vi.mock('../../src/server/telegram.js', () => ({
       isForward: false,
       hasMedia: false,
       links: [],
+      ...(p.comments === undefined ? {} : { comments: p.comments }),
+      ...(p.reactions === undefined ? {} : { reactions: p.reactions }),
     })),
   ),
   disconnect: vi.fn(async () => {}),

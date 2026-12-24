@@ -33,6 +33,8 @@ function post(n: number, over: Partial<PostRecord> = {}, signal = 0.5, relevance
     isForward: false,
     hasMedia: false,
     links: [],
+    comments: 'unknown',
+    reactions: 'unknown',
     url: `https://t.me/chan/${n}`,
     prefilter: 'keep',
     prefilterReason: null,

@@ -13,7 +13,10 @@ export interface AddedField {
   why: string;
 }
 
-export const ADDED_FIELDS: AddedField[] = [];
+export const ADDED_FIELDS: AddedField[] = [
+  { answers: '/api/runs/:id/posts', at: 'posts[].comments', why: 'the number of comments of a post (#84)' },
+  { answers: '/api/runs/:id/posts', at: 'posts[].reactions', why: 'the reactions of a post (#84)' },
+];
 
 /** Whether an answer, by the url it is recorded under ('GET /api/runs/run_1?x=1'), is one of the entry's. */
 function applies(field: AddedField, url: string): boolean {
