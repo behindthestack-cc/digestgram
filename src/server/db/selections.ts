@@ -6,11 +6,11 @@ import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { allJudged, close, inTransaction, mustBeBeingMade, type PartStatus } from './parts.js';
 
 /** A new selection of a collection, with no verdicts yet. A collection can have any number of them. */
-export function createSelection(collectionId: Id, snapshot?: SelectionSnapshot, name?: string): Id {
+export function createSelection(collectionId: Id, snapshot?: SelectionSnapshot, name?: string, madeName = name): Id {
   const id = newId('sel');
   getDb()
-    .prepare('INSERT INTO selections (id, collection_id, status, snapshot, created_at, name) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(id, collectionId, 'being_made' satisfies PartStatus, snapshot ? JSON.stringify(snapshot) : null, nowIso(), name ?? null);
+    .prepare('INSERT INTO selections (id, collection_id, status, snapshot, created_at, name, made_name) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(id, collectionId, 'being_made' satisfies PartStatus, snapshot ? JSON.stringify(snapshot) : null, nowIso(), name ?? null, madeName ?? null);
   return id;
 }
 

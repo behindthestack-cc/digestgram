@@ -54,6 +54,8 @@ export function startSelectionJob(sourceId: Id, settings: SelectionSettings, nam
     stats,
     snapshot: snapshotOf(source, settings),
     name: name?.trim() || nameFrom(source, settings),
+    madeName: nameFrom(source, settings),
+    fromSelectionId: sourceId,
   });
   void execute(runId, selectionId, source, settings).catch((err) => {
     console.error(`[run ${runId}] crashed:`, err);

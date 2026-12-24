@@ -4,7 +4,7 @@ import type { Id, RunPhase, RunStats, RunSummary } from '../../shared/types.js';
 import type { CollectionSnapshot, SelectionSnapshot } from '../snapshot.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { noteReadEnded } from './collections.js';
-import { allJudged, close, inTransaction, type PartStatus } from './parts.js';
+import { allJudged, close, inTransaction, mustStillExist, type PartStatus } from './parts.js';
 import { createSelection } from './selections.js';
 
 /**
@@ -56,17 +56,21 @@ export function createSelectionRun(job: {
   stats: RunStats;
   snapshot?: SelectionSnapshot;
   name: string;
+  /** The name the app made, where `name` is the user's own. */
+  madeName?: string;
+  fromSelectionId: Id;
 }): { runId: Id; selectionId: Id } {
   const runId = newId('run');
   const ts = nowIso();
   return inTransaction(() => {
-    const selectionId = createSelection(job.collectionId, job.snapshot, job.name);
+    mustStillExist('selection', job.fromSelectionId);
+    const selectionId = createSelection(job.collectionId, job.snapshot, job.name, job.madeName);
     getDb()
       .prepare(
-        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind)
-         VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'selection')`,
+        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind, from_selection_id)
+         VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'selection', ?)`,
       )
-      .run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, selectionId);
+      .run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, selectionId, job.fromSelectionId);
     return { runId, selectionId };
   });
 }
@@ -75,12 +79,15 @@ export function createSelectionRun(job: {
 export function createDigestRun(job: { projectId: Id; collectionId: Id; selectionId: Id; stats: RunStats }): Id {
   const runId = newId('run');
   const ts = nowIso();
-  getDb()
-    .prepare(
-      `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind)
-       VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'digest')`,
-    )
-    .run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, job.selectionId);
+  inTransaction(() => {
+    mustStillExist('selection', job.selectionId);
+    getDb()
+      .prepare(
+        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind)
+         VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'digest')`,
+      )
+      .run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, job.selectionId);
+  });
   return runId;
 }
 
