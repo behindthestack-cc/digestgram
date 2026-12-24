@@ -243,3 +243,16 @@ describe('POST /api/planner/sample', () => {
     expect((await post({ seeds: [] })).statusCode).toBe(400);
   });
 });
+
+describe('a sample paragraph whose answer is cut off (#99)', () => {
+  it('says that the answer was too long and which setting to raise', async () => {
+    getConfig().llm.proofread = false;
+    postsBySeed.alpha = [{ text: body('a-top'), views: 500 }];
+    chatMock.mockReset();
+    chatMock.mockResolvedValue({ ...writerReply('x'), text: '{"parag', cutOff: { maxTokens: 32000 } });
+    const app = buildApp();
+    const res = await app.inject({ method: 'POST', url: '/api/planner/sample', payload: { brief, seeds, language: 'en' } });
+    expect(res.json().error).toMatch(/longer than the limit of 32,000 tokens.*llm\.writerMaxTokens/s);
+    await app.close();
+  });
+});

@@ -12,6 +12,11 @@ manual steps.
 
 - The window of a digest now ends when the walk finished reading, also for "Run now".
 
+### Fixed
+
+- A digest whose answer reaches the output limit is asked for again with twice the room, up to 32,000 tokens, instead of failing after a repair round with the same limit. If that is not enough, the message says which setting to raise and what the calls cost ([#99](https://github.com/behindthestack-cc/digestgram/issues/99)).
+- The log on a failed run's page shows its error once instead of twice.
+
 ## [0.4.0] - 2026-12-24
 
 Spec: [#65](https://github.com/behindthestack-cc/digestgram/issues/65), collections, selections and analyses.
