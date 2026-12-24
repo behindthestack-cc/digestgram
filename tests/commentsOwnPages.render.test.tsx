@@ -1,0 +1,100 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { reactionOf, type OwnTally } from '../src/shared/commentNumbers.js';
+import { valuesOf, type SetQuestion } from '../src/shared/commentQuestions.js';
+import { Comments } from '../src/client/comments/CommentList.js';
+import { AddQuestionCard } from '../src/client/comments/AddQuestionCard.js';
+import { CommentFetchForm } from '../src/client/pages/CommentFetch.js';
+import { CommentSetPage } from '../src/client/pages/Comments.js';
+import type { CommentPostView, CommentSetView, CommentView } from '../src/shared/comments.js';
+
+/** The pages with the user's own questions about comments (#122). */
+
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/ ([:,.])/g, '$1');
+
+const question = (id: string, words: string, options?: string[]): SetQuestion => {
+  const q = { id, words, kind: options ? ('choice' as const) : ('yesno' as const), options: options ?? [] };
+  return { ...q, values: valuesOf(q) };
+};
+const violence = question('cq_a', 'calls <b>for</b> violence');
+const blamed = question('cq_b', 'کیست مقصر؟', ['city', 'port']);
+
+const tally = (id: string, counts: Record<string, number>, without = 0): OwnTally => ({
+  id, answered: Object.values(counts).reduce((a, b) => a + b, 0), without, open: 0, counts,
+});
+const post = (own: OwnTally[]): CommentPostView => ({
+  postId: 1, msgId: 1, channelTitle: 'Rock pool diary', username: 'rockpool', date: 1_772_000_000, excerpt: 'Crab', url: 'https://t.me/rockpool/1',
+  state: 'read', why: null, read: 50, total: 50, hasText: true, waiting: 0, own,
+  reaction: reactionOf([{ sender: 'commenter', text: true, stance: 'support', confidence: 0.9, hostile: 0.1 }], { postHasText: true, hostileFrom: 0.5, sureFrom: 0.6 }),
+});
+const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
+  id: 'cms_1', runId: 'run_1', createdAt: '2026-01-02T10:00:00Z', status: 'finished', selectionId: 'sel_1', projectId: 'prj_1',
+  settings: { version: 1, choose: 'newest', posts: 'all', most: null, marked: 0, perPost: 100, total: 5000, hostileFrom: 0.5, sureFrom: 0.6, yesFrom: 0.5 },
+  comments: 50, postsWithComments: 1, exist: 50, existOpen: false, run: null, judgedBy: null, questions: [violence, blamed],
+  posts: [post([tally('cq_a', { yes: 12, no: 36 }, 2), tally('cq_b', { o0: 3, o1: 0, none: 1 })])],
+  ...over,
+});
+const drawn = (over: Partial<CommentSetView> = {}) => renderToStaticMarkup(<CommentSetPage set={set(over)} />);
+
+describe('the numbers of the questions under a post', () => {
+  it('give each question its shares from 20 answers on, with how many, and counts below that', () => {
+    const shown = text(drawn());
+    expect(shown).toContain('25% yes · 75% no, of 48');
+    expect(shown).toContain('2 without an answer');
+    expect(shown).toContain('3 city · 1 None of these');
+    expect(shown).not.toContain('0 port');
+  });
+
+  it('shows the user’s words as typed, escaped and in their own direction', () => {
+    const html = drawn();
+    expect(html).toContain('calls &lt;b&gt;for&lt;/b&gt; violence');
+    expect(html).not.toContain('<b>for');
+    expect(html).toMatch(/<bdi[^>]*>کیست مقصر؟<\/bdi>/);
+  });
+
+  it('says once that these answers haven’t been measured, and nothing of it without questions', () => {
+    expect(text(drawn()).match(/hasn’t been measured/g)).toHaveLength(1);
+    expect(text(drawn({ questions: [], posts: [post([])] }))).not.toContain('hasn’t been measured');
+  });
+
+  it('offers to ask about comments that miss only an answer to a question of the user', () => {
+    expect(text(drawn({ posts: [{ ...post([]), waiting: 3 }] }))).toContain('3 comments have no answer');
+  });
+});
+
+describe('a comment with answers to the questions', () => {
+  const view: CommentView = {
+    msgId: 1, date: 1_772_000_000, text: 'Go', reactions: 0, who: { kind: 'commenter', number: 1 }, replyTo: null, replies: 0, place: 1, url: 'https://t.me/rockpool/1?comment=1',
+    standing: 'judged', stance: 'oppose', leaned: null, hostile: false, probabilities: {}, own: [{ id: 'cq_a', answer: 'yes' }, { id: 'cq_b', answer: null }],
+  };
+  it('says each answer, and which question has none', () => {
+    const shown = text(renderToStaticMarkup(<Comments postId={1} comments={[view]} questions={[violence, blamed]} />));
+    expect(shown).toContain('calls &lt;b&gt;for&lt;/b&gt; violence: yes');
+    expect(shown).toContain('کیست مقصر؟: no answer');
+  });
+});
+
+describe('the form', () => {
+  const form = (questions: SetQuestion[] = []) =>
+    renderToStaticMarkup(<CommentFetchForm selectionId="sel_1" posts={[]} defaults={{ perPost: 100, total: 5000 }} questions={questions} />);
+
+  it('stays one line without questions, with two examples', () => {
+    const shown = text(form());
+    expect(shown).toContain('Add a question of your own');
+    expect(shown).toContain('“calls for violence” or “mentions personal experience”');
+    expect(shown).not.toContain('Kind of answer');
+  });
+
+  it('has the remembered ones filled in, with a way to empty them', () => {
+    const shown = form([violence, blamed]);
+    expect(shown).toContain('value="calls &lt;b&gt;for&lt;/b&gt; violence"');
+    expect(shown).toContain('city\nport');
+    expect(text(shown)).toContain('Remove all');
+    expect(text(shown)).toContain('hasn’t been measured');
+  });
+
+  it('offers a finished set one line to add a question', () => {
+    expect(text(renderToStaticMarkup(<AddQuestionCard set={set()} onAsked={() => {}} />))).toContain('Add a question');
+    expect(renderToStaticMarkup(<AddQuestionCard set={set({ questions: Array.from({ length: 10 }, (_, i) => question(`cq_${i}`, `q${i}`)) })} onAsked={() => {}} />)).toBe('');
+  });
+});

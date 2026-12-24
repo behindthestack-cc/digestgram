@@ -5,12 +5,24 @@ import React from 'react';
 import { cx, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
 import { reactionParts } from '../../shared/commentNumbers';
+import type { SetQuestion } from '../../shared/commentQuestions';
+import { OwnNumbers } from './OwnNumbers';
 import type { CommentPostView, ShownBy } from '../../shared/comments';
 import { notAskedWords, partWords } from './words';
 
-export function PostReaction({ post, shown, onShow }: { post: CommentPostView; shown: ShownBy | 'all' | null; onShow: (by: ShownBy) => void }) {
+export function PostReaction({
+  post,
+  questions,
+  shown,
+  onShow,
+}: {
+  post: CommentPostView;
+  questions: SetQuestion[];
+  shown: ShownBy | 'all' | null;
+  onShow: (by: ShownBy) => void;
+}) {
   const r = post.reaction;
-  const button = (by: ShownBy, words: string, strong = by !== 'unsure' && by !== 'without') => (
+  const button = (by: ShownBy, words: React.ReactNode, strong = by !== 'unsure' && by !== 'without') => (
     <button
       type="button"
       aria-pressed={shown === by}
@@ -44,6 +56,9 @@ export function PostReaction({ post, shown, onShow }: { post: CommentPostView; s
           </p>
         </>
       ) : null}
+      {questions.map((q) => (
+        <OwnNumbers key={q.id} question={q} tally={post.own.find((t) => t.id === q.id)} button={button} />
+      ))}
       {r.without > 0 ? <p>{button('without', `${formatNumber(r.without)} without an answer`)}</p> : null}
       {r.judged > 0 && notAsked ? <p>Not asked: {notAsked}</p> : null}
     </div>

@@ -20,6 +20,11 @@ export interface QuestionValue {
   words: string;
 }
 
+/** A question of a set with the values it can be answered with. */
+export interface SetQuestion extends OwnQuestion {
+  values: QuestionValue[];
+}
+
 export const MAX_QUESTIONS = 10;
 export const MIN_OPTIONS = 2;
 export const MAX_OPTIONS = 12;

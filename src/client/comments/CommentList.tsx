@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, Callout, Pill, Spinner, cx, formatDateTime } from '../ui';
 import { STANCES, type Stance } from '../../shared/commentNumbers';
 import { countWords } from '../../shared/words';
+import type { SetQuestion } from '../../shared/commentQuestions';
 import type { CommentPage, CommentView, ShownBy } from '../../shared/comments';
 import { commentsApi, readUntil } from './api';
 import { STANCE_WORDS, whoWords } from './words';
@@ -13,12 +14,14 @@ export function CommentList({
   postId,
   show = null,
   jumpTo = null,
+  questions = [],
   onShowAll = () => {},
 }: {
   setId: string;
   postId: number;
   /** Only the comments behind one number of the post. */
   show?: ShownBy | null;
+  questions?: SetQuestion[];
   /** A comment to go to once the list is there. */
   jumpTo?: number | null;
   /** Asked for when an answered comment is wanted, which may be none of those shown. */
@@ -70,7 +73,7 @@ export function CommentList({
   if (!comments) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
   return (
     <div>
-      <Comments postId={postId} comments={comments} found={found} onJump={(msgId) => void jump(msgId)} />
+      <Comments postId={postId} comments={comments} questions={questions} found={found} onJump={(msgId) => void jump(msgId)} />
       {error ? <Callout tone="bad">{error}</Callout> : null}
       {next !== null ? (
         <Button size="sm" className="mt-2" onClick={() => void more()} loading={busy}>
@@ -84,11 +87,13 @@ export function CommentList({
 export function Comments({
   postId,
   comments,
+  questions = [],
   found = null,
   onJump = () => {},
 }: {
   postId: number;
   comments: CommentView[];
+  questions?: SetQuestion[];
   found?: number | null;
   onJump?: (msgId: number) => void;
 }) {
@@ -123,6 +128,7 @@ export function Comments({
             </p>
           ) : null}
           {c.stance || c.hostile !== null || c.standing === 'without' ? <Judgement comment={c} /> : null}
+          {c.own.length > 0 ? <OwnAnswers own={c.own} questions={questions} /> : null}
           {c.text ? (
             <p dir="auto" className="mt-1 text-[14px] leading-relaxed break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
               {c.text}
@@ -138,6 +144,24 @@ export function Comments({
 
 const percent = (p: number) => `${Math.round(p * 100)}%`;
 const stanceName = (s: Stance) => (s === 'unrelated' ? 'no side' : s);
+
+/** What Jev answered to the user's questions about a comment. */
+function OwnAnswers({ own, questions }: { own: CommentView['own']; questions: SetQuestion[] }) {
+  return (
+    <ul className="mt-1 text-[12.5px] text-muted [overflow-wrap:anywhere]">
+      {questions.map((q) => {
+        const said = own.find((a) => a.id === q.id);
+        if (!said) return null;
+        return (
+          <li key={q.id}>
+            <bdi>{q.words}</bdi>:{' '}
+            {said.answer === null ? <span className="text-warn">no answer</span> : <bdi className="font-medium text-ink">{q.values.find((v) => v.key === said.answer)?.words}</bdi>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 /** What Jev said of a comment; its probabilities only when asked for. */
 function Judgement({ comment: c }: { comment: CommentView }) {

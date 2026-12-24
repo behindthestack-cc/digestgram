@@ -8,7 +8,7 @@ import { commentsApi } from './api';
 import { costWords } from './words';
 
 export function JudgeCard({ set, onAsked }: { set: CommentSetView; onAsked: () => void }) {
-  const waiting = set.posts.reduce((n, p) => n + p.reaction.open + p.reaction.without, 0);
+  const waiting = set.posts.reduce((n, p) => n + p.waiting, 0);
   const judged = set.posts.reduce((n, p) => n + p.reaction.judged, 0);
   const [cost, setCost] = useState<JudgingCost | null>(null);
   const [busy, setBusy] = useState(false);

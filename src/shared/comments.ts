@@ -1,6 +1,7 @@
 // What the API and the pages say about the comments of a selection.
 
-import type { CommentStanding, Reaction, Stance } from './commentNumbers.js';
+import type { CommentStanding, OwnTally, Reaction, Stance } from './commentNumbers.js';
+import type { QuestionDraft, SetQuestion } from './commentQuestions.js';
 import type { Id } from './types.js';
 
 /** Which posts of a selection a fetch reads, and how many comments at most. */
@@ -12,6 +13,8 @@ export interface CommentChoice {
   marked?: number[];
   perPost: number;
   total: number;
+  /** The user's own questions; without the field the project goes on remembering what it did. */
+  questions?: QuestionDraft[];
 }
 
 /** What a comment set was fetched with, stored with it. */
@@ -29,6 +32,8 @@ export interface CommentSettings {
   hostileFrom: number;
   /** From which confidence of Jev's on a stance counts; under it the comment is unsure. */
   sureFrom: number;
+  /** From which probability on the answer to a yes/no question of the user counts as yes. */
+  yesFrom?: number;
 }
 
 /** The questions Jev is asked about a comment. */
@@ -79,6 +84,10 @@ export interface CommentPostView {
   /** How many comments it has, as Telegram said last, or as the walk stored; null when unknown. */
   total: number | null;
   reaction: Reaction;
+  /** The answers to the set's own questions, in their order. */
+  own: OwnTally[];
+  /** The comments that miss an answer to some question of the set, the app's or the user's. */
+  waiting: number;
 }
 
 export interface CommentSetSummary {
@@ -101,6 +110,8 @@ export interface CommentSetView extends CommentSetSummary {
   judgedBy: SetRun | null;
   /** The posts it was fetched for, those with the most comments first. */
   posts: CommentPostView[];
+  /** The user's own questions. */
+  questions: SetQuestion[];
   /** The comments these posts have, as far as their numbers are known. */
   exist: number;
   /** Whether some post has no number, so `exist` is only a lower bound. */
@@ -125,7 +136,8 @@ export interface JudgingCost {
 
 /** The comments behind one number of a post. */
 export const SHOWN_BY = ['support', 'oppose', 'mixed', 'unrelated', 'unsure', 'hostile', 'without'] as const;
-export type ShownBy = (typeof SHOWN_BY)[number];
+/** A number of the app's two questions, or `q:<question id>:<value key>` or `q:<question id>:without`. */
+export type ShownBy = (typeof SHOWN_BY)[number] | `q:${string}:${string}`;
 
 export type CommentWho = { kind: 'commenter'; number: number } | { kind: 'channel' | 'admin' | 'bot' };
 
@@ -148,6 +160,8 @@ export interface CommentView {
   leaned: Stance | null;
   hostile: boolean | null;
   probabilities: { stance?: Partial<Record<Stance, number>>; hostile?: number };
+  /** The questions of the user it was asked; `answer` is the key of its value, null for none. */
+  own: { id: Id; answer: string | null }[];
 }
 
 export interface CommentPage {
@@ -169,4 +183,6 @@ export interface CommentCandidate {
 export interface CommentSetsOfSelection {
   sets: CommentSetSummary[];
   defaults: { perPost: number; total: number };
+  /** What the project asked last, for the next form. */
+  questions: QuestionDraft[];
 }

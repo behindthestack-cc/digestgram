@@ -5,17 +5,20 @@ import { loadFailure } from '../api';
 import { navigate } from '../App';
 import { commentsApi } from '../comments/api';
 import { MarkPosts } from '../comments/MarkPosts';
+import { OwnQuestions } from '../comments/OwnQuestions';
+import { draftOf, typedQuestion, untouched } from '../comments/QuestionFields';
+import { questionProblem, type QuestionDraft } from '../../shared/commentQuestions';
 import { costWords } from '../comments/words';
 import { countWords } from '../../shared/words';
 import { Button, Callout, Card, Field, Input, Spinner, formatNumber } from '../ui';
 import type { CommentCandidate, CommentChoice, JudgingCost } from '../../shared/comments';
 
 export function CommentFetchPage({ id }: { id: string }) {
-  const [loaded, setLoaded] = useState<{ posts: CommentCandidate[]; defaults: { perPost: number; total: number } } | null>(null);
+  const [loaded, setLoaded] = useState<{ posts: CommentCandidate[]; defaults: { perPost: number; total: number }; questions: QuestionDraft[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     Promise.all([commentsApi.candidates(id), commentsApi.sets(id)]).then(
-      ([{ posts }, { defaults }]) => setLoaded({ posts, defaults }),
+      ([{ posts }, { defaults, questions }]) => setLoaded({ posts, defaults, questions }),
       (err) => setError(loadFailure(err)),
     );
   }, [id]);
@@ -28,16 +31,21 @@ export function CommentFetchForm({
   selectionId,
   posts,
   defaults,
+  questions = [],
 }: {
   selectionId: string;
   posts: CommentCandidate[];
   defaults: { perPost: number; total: number };
+  /** What the project asked last. */
+  questions?: QuestionDraft[];
 }) {
   const [which, setWhich] = useState<CommentChoice['posts']>('all');
   const [most, setMost] = useState('20');
   const [marked, setMarked] = useState<Set<number>>(new Set());
   const [perPost, setPerPost] = useState(String(defaults.perPost));
   const [total, setTotal] = useState(String(defaults.total));
+  const [own, setOwn] = useState(() => questions.map(typedQuestion));
+  const typed = own.filter((q) => !untouched(q)).map(draftOf);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,13 +55,16 @@ export function CommentFetchForm({
     ...(which === 'marked' ? { marked: [...marked] } : {}),
     perPost: Number(perPost),
     total: Number(total),
+    questions: typed,
   });
   const [cost, setCost] = useState<JudgingCost | null>(null);
   useEffect(() => {
     let current = true;
     // After the typing has stopped; a choice that isn't complete has no figure.
     const timer = setTimeout(() => {
-      commentsApi.fetchCost(selectionId, choiceNow()).then(
+      // A question that isn't complete yet has no figure; the others do.
+      const complete = typed.filter((q) => !questionProblem(q, 'The question'));
+      commentsApi.fetchCost(selectionId, { ...choiceNow(), questions: complete }).then(
         (c) => current && setCost(c),
         () => current && setCost(null),
       );
@@ -62,7 +73,7 @@ export function CommentFetchForm({
       current = false;
       clearTimeout(timer);
     };
-  }, [selectionId, which, most, marked, perPost, total]);
+  }, [selectionId, which, most, marked, perPost, total, own]);
 
   const start = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -124,6 +135,9 @@ export function CommentFetchForm({
           {choice('marked', 'Posts I mark')}
           {which === 'marked' ? <MarkPosts posts={posts} marked={marked} onChange={setMarked} /> : null}
         </fieldset>
+        <div className="border-t border-rule px-5 py-4">
+          <OwnQuestions questions={own} onChange={setOwn} />
+        </div>
         <div className="grid gap-4 border-t border-rule px-5 py-4 sm:grid-cols-2">
           <Field label="At most this many comments per post" hint="The newest ones. Older ones of a longer thread are left out.">
             <Input type="number" min={1} value={perPost} onChange={(e) => setPerPost(e.target.value)} />

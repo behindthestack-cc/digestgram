@@ -23,6 +23,8 @@ export interface CountedComment {
   confidence?: number | null;
   /** How likely Jev finds it hostile or hateful, 0 to 1. */
   hostile?: number | null;
+  /** The answers to the user's questions by id: of yes/no the probability of yes, of a choice the key. */
+  own?: Record<string, number | string | null>;
 }
 
 export interface CountingRules {
@@ -155,4 +157,35 @@ export function reactionParts(r: Reaction): ReactionPart[] {
     parts.push({ key: 'hostile', count: r.hostile, percent });
   }
   return parts;
+}
+
+/** The answers to one question of the user under a post, among the commenters' comments with text. */
+export interface OwnTally {
+  id: string;
+  /** Those with an answer, the denominator of its shares. */
+  answered: number;
+  /** Asked, and no answer came. */
+  without: number;
+  /** Not asked yet. */
+  open: number;
+  /** By the key of each value. */
+  counts: Record<string, number>;
+}
+
+/** The value of an answer to a question of the user: the key that is counted and filtered by. */
+export const ownValue = (answer: number | string, yesFrom: number): string => (typeof answer === 'string' ? answer : answer >= yesFrom ? 'yes' : 'no');
+
+export function ownTally(comments: readonly CountedComment[], id: string, keys: readonly string[], yesFrom: number): OwnTally {
+  const tally: OwnTally = { id, answered: 0, without: 0, open: 0, counts: Object.fromEntries(keys.map((k) => [k, 0])) };
+  for (const c of comments) {
+    if (c.sender !== 'commenter' || !c.text) continue;
+    const answer = c.own?.[id];
+    if (answer === undefined) tally.open++;
+    else if (answer === null) tally.without++;
+    else {
+      tally.answered++;
+      tally.counts[ownValue(answer, yesFrom)]!++;
+    }
+  }
+  return tally;
 }

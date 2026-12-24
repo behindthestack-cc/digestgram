@@ -11,7 +11,9 @@ import type { CommentChoice, JudgingCost } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
 import { planned } from './choose.js';
 import { judgingBlocker, requestsOfSet } from './judge.js';
-import { commentRequests, COMMENTS_PER_REQUEST } from './question.js';
+import { commentRequests, COMMENTS_PER_REQUEST, QUESTION_CHARS_PER_REQUEST, QUESTIONS_PER_REQUEST } from './question.js';
+import type { Asking } from '../db/commentAnswers.js';
+import type { OwnQuestion } from '../../shared/commentQuestions.js';
 
 /** The length a comment is taken to have, in characters. */
 const TYPICAL_CHARS = 100;
@@ -41,6 +43,8 @@ export async function costOfFetch(selectionId: Id, choice: CommentChoice): Promi
   const perChar = sample ? roughTokens(sample) / sample.length : roughTokens('a');
 
   const tokensOf = (request: { state: unknown; questions: unknown }) => roughTokens(JSON.stringify(request.state) + JSON.stringify(request.questions));
+  const own: OwnQuestion[] = (choice.questions ?? []).map((q, i) => ({ ...q, id: `new${i}` }));
+  const askedOf = (text: string) => [...(text.trim() ? ['stance', 'hostile'] : ['hostile']), ...own.map((q) => q.id)];
   let tokens = 0;
   let requests = 0;
   let questions = 0;
@@ -48,33 +52,38 @@ export async function costOfFetch(selectionId: Id, choice: CommentChoice): Promi
   for (const { text, comments: ofPost } of posts) {
     // One request with one comment and one with two show what each comment and the rest of a request take.
     // The second one answers the first, as most comments answer another; its question says more then.
-    const of = (n: number) =>
-      tokensOf(
-        commentRequests(
+    const requestOf = (n: number) =>
+      commentRequests(
           {
             postText: text,
             comments: Array.from({ length: n }, (_, i) => ({ msgId: i + 1, text: 'x', replyTo: i === 0 ? null : 1, sender: 'commenter' as const })),
-            asked: new Map(Array.from({ length: n }, (_, i) => [i + 1, text.trim() ? ['stance', 'hostile'] : ['hostile']] as const)),
+            asked: new Map(Array.from({ length: n }, (_, i) => [i + 1, askedOf(text)] as const)),
+            own,
           },
           // Never split here: what one comment more takes is the difference of the two.
-          { maxCharsPerPost, maxCharsPerRequest: Infinity },
-        )[0]!,
-      );
+          { maxCharsPerPost, maxCharsPerRequest: Infinity, maxQuestions: Infinity, maxQuestionChars: Infinity },
+        )[0]!;
+    const of = (n: number) => tokensOf(requestOf(n));
     const each = of(2) - of(1);
     const fixed = of(1) - each;
-    const perRequest = Math.max(1, Math.min(COMMENTS_PER_REQUEST, Math.floor((maxCharsPerRequest - text.length) / TYPICAL_CHARS)));
+    // With questions of the user a request holds fewer comments, as commentRequests splits them.
+    const questionChars = JSON.stringify(requestOf(2).questions).length - JSON.stringify(requestOf(1).questions).length;
+    const byQuestions = own.length
+      ? Math.min(Math.floor(QUESTIONS_PER_REQUEST / askedOf(text).length), Math.floor(QUESTION_CHARS_PER_REQUEST / questionChars))
+      : Infinity;
+    const perRequest = Math.max(1, Math.min(COMMENTS_PER_REQUEST, byQuestions, Math.floor((maxCharsPerRequest - text.length) / TYPICAL_CHARS)));
     const n = Math.ceil(ofPost / perRequest);
     requests += n;
     comments += ofPost;
-    questions += ofPost * (text.trim() ? 2 : 1);
+    questions += ofPost * askedOf(text).length;
     tokens += n * fixed + ofPost * (each + TYPICAL_CHARS * perChar);
   }
   return priced(collectionId, model, { comments, requests }, tokens, questions);
 }
 
 /** What asking about the comments of a set that have no answer will cost. */
-export async function costOfSet(setId: Id, collectionId: Id): Promise<JudgingCost> {
-  const requests = requestsOfSet(setId);
+export async function costOfSet(setId: Id, collectionId: Id, asking?: Asking): Promise<JudgingCost> {
+  const requests = requestsOfSet(setId, asking);
   const tokens = requests.reduce((n, r) => n + roughTokens(JSON.stringify(r.state) + JSON.stringify(r.questions)), 0);
   const comments = requests.reduce((n, r) => n + new Set([...r.index.values()].map((v) => v.msgId)).size, 0);
   const questions = requests.reduce((n, r) => n + r.index.size, 0);

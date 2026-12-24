@@ -7,9 +7,10 @@ import { countWords } from '../../shared/words';
 import type { CommentPostView, ShownBy } from '../../shared/comments';
 import { CommentList } from './CommentList';
 import { PostReaction } from './PostReaction';
-import { SHOWN_WORDS, stateWords } from './words';
+import type { SetQuestion } from '../../shared/commentQuestions';
+import { shownWords, stateWords } from './words';
 
-export function SetPost({ setId, post, running }: { setId: string; post: CommentPostView; running: boolean }) {
+export function SetPost({ setId, post, questions, running }: { setId: string; post: CommentPostView; questions: SetQuestion[]; running: boolean }) {
   /** Which comments of the post are shown, if any. */
   const [shown, setShown] = useState<ShownBy | 'all' | null>(null);
   const [jumpTo, setJumpTo] = useState<number | null>(null);
@@ -37,7 +38,7 @@ export function SetPost({ setId, post, running }: { setId: string; post: Comment
         </a>
       </p>
       {words ? <p className={cx('mt-1 text-[12.5px]', post.state === 'none' ? 'text-muted' : 'text-warn')}>{words}</p> : null}
-      <PostReaction post={post} shown={shown} onShow={show} />
+      <PostReaction post={post} questions={questions} shown={shown} onShow={show} />
       {counts ? (
         <button
           type="button"
@@ -51,13 +52,14 @@ export function SetPost({ setId, post, running }: { setId: string; post: Comment
       ) : null}
       {open ? (
         <div className="mt-2 border-t border-rule">
-          {shown !== 'all' ? <p className="mt-2 text-[12.5px] font-semibold text-ink">{SHOWN_WORDS[shown]}</p> : null}
+          {shown !== 'all' ? <p className="mt-2 text-[12.5px] font-semibold text-ink">{shownWords(shown, questions)}</p> : null}
           {/* Loaded again when more of the post has been read or judged. */}
           <CommentList
-            key={`${shown} ${post.read} ${post.reaction.judged}`}
+            key={`${shown} ${post.read} ${post.reaction.judged} ${post.own.map((t) => t.answered).join()}`}
             setId={setId}
             postId={post.postId}
             show={shown === 'all' ? null : shown}
+            questions={questions}
             jumpTo={jumpTo}
             onShowAll={(msgId) => {
               setJumpTo(msgId);
