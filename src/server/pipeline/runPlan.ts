@@ -3,7 +3,7 @@ import type { RunSnapshots } from '../db.js';
 import { recorded } from '../snapshot.js';
 import type { Project, Seed } from '../../shared/types.js';
 import { topicForProject, type BriefFields } from './brief.js';
-import { jevSettings, type JevSettings } from './jev.js';
+import { DROPPED_KINDS, JEV_WORDING, jevSettings, type JevLimits, type JevSettings } from './jev.js';
 import { prefilterRules } from './prefilter.js';
 import type { WalkSettings } from './walk.js';
 
@@ -17,6 +17,8 @@ export interface RunPlan {
   lookbackHours: number;
   walk: WalkSettings;
   jev: JevSettings;
+  /** What the run's selection is judged by; `jev` holds the walk's thresholds. */
+  selection: JevLimits;
 }
 
 export function planRun(project: Project, lookbackHours: number, config: AppConfig, now: number): RunPlan {
@@ -37,11 +39,12 @@ export function planRun(project: Project, lookbackHours: number, config: AppConf
       prefilter: prefilterRules(config),
     },
     jev: jevSettings(config),
+    selection: { ...config.selection, dropKinds: DROPPED_KINDS },
   };
 }
 
 /** A new run records every value. A project can't set the walk topic and the criteria apart yet, so both are the brief's. */
-export function snapshotsOf({ brief, seeds, lookbackHours, walk, jev }: RunPlan): RunSnapshots {
+export function snapshotsOf({ brief, seeds, lookbackHours, walk, jev, selection }: RunPlan): RunSnapshots {
   const topic = () => ({
     topicStatement: recorded(brief.topicStatement),
     coverage: recorded(brief.coverage),
@@ -50,7 +53,8 @@ export function snapshotsOf({ brief, seeds, lookbackHours, walk, jev }: RunPlan)
   const rules = walk.prefilter;
   return {
     collection: {
-      version: 1,
+      version: 2,
+      walkThresholds: { relevanceThreshold: recorded(jev.relevanceThreshold), minSignal: recorded(jev.minSignal) },
       walkTopic: topic(),
       seeds: recorded(seeds.map(({ tgId, username, title, participants }) => ({ tgId, username, title, participants }))),
       window: { hours: recorded(lookbackHours), sinceUnix: recorded(walk.sinceUnix) },
@@ -68,9 +72,11 @@ export function snapshotsOf({ brief, seeds, lookbackHours, walk, jev }: RunPlan)
       },
     },
     selection: {
-      version: 1,
+      version: 2,
+      wording: recorded(JEV_WORDING),
+      dropKinds: recorded([...selection.dropKinds]),
       criteria: topic(),
-      thresholds: { relevanceThreshold: recorded(jev.relevanceThreshold), minSignal: recorded(jev.minSignal) },
+      thresholds: { relevanceThreshold: recorded(selection.relevanceThreshold), minSignal: recorded(selection.minSignal) },
       prefilter: {
         minTextLength: recorded(rules.minTextLength),
         minViews: recorded(rules.minViews),

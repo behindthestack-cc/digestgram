@@ -183,6 +183,9 @@ describe('the snapshots of a new run', () => {
     const { collection, selection } = snapshotsOfRun(runId);
     expect(rec(collection.walkTopic.topicStatement)).toBe(BRIEF.topicStatement);
     expect(collection.walkTopic).toEqual(selection.criteria);
+    expect([collection.version, selection.version]).toEqual([2, 2]);
+    expect(rec(selection.wording)).toBe(1);
+    expect(rec(selection.dropKinds)).toEqual(['promotion', 'off_topic']);
     expect(rec(collection.window.hours)).toBe(720);
     // Written before the first request, and as it was then.
     expect(snapshotsOfRun(runId)).toEqual(atFirstRequest);
@@ -199,6 +202,16 @@ describe('the snapshots of a new run', () => {
     await changeEverything(p.id);
 
     expect(snapshotsOfRun(runId)).toEqual(before);
+  });
+
+  it('keep the thresholds of the walk and those of the selection apart', async () => {
+    await configure([['# selection:\n#   relevanceThreshold: 0.55', 'selection:\n  relevanceThreshold: 0.3']]);
+    setWorld(defaultWorld);
+    const { runId } = await startRun(project().id);
+    await waitForRun(db, runId);
+    const { collection, selection } = snapshotsOfRun(runId);
+    expect(recAll(collection.walkThresholds)).toEqual({ relevanceThreshold: 0.55, minSignal: 0.35 });
+    expect(recAll(selection.thresholds)).toEqual({ relevanceThreshold: 0.3, minSignal: 0.35 });
   });
 
   it('are there for a run that stops before it reads anything', async () => {

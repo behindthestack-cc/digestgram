@@ -1,4 +1,4 @@
-import { applyThresholds } from '../../src/server/pipeline/jev.js';
+import { applyThresholds, DROPPED_KINDS } from '../../src/server/pipeline/jev.js';
 import type { JevVerdict } from '../../src/shared/types.js';
 import { BINS, scoreBin } from './sample.js';
 
@@ -32,7 +32,7 @@ const total = (items: Judged[], which: (i: Judged) => boolean): number => items.
 const share = (items: Judged[], which: (i: Judged) => boolean, among: (i: Judged) => boolean): number =>
   total(items, (i) => among(i) && which(i)) / total(items, among);
 
-const outcome = (arm: string, limits: Limits) => (i: Judged) => applyThresholds(i.arms[arm]!, limits);
+const outcome = (arm: string, limits: Limits) => (i: Judged) => applyThresholds(i.arms[arm]!, { ...limits, dropKinds: DROPPED_KINDS });
 const keeps = (arm: string, limits: Limits) => (i: Judged) => outcome(arm, limits)(i).keep;
 
 /** The share of the relevant posts that Jev drops. */

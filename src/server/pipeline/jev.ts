@@ -1,7 +1,8 @@
 import { getConfig, type AppConfig } from '../config.js';
 import { decide, zeroUsage, addUsage, type Usage } from '../llm.js';
 import { clamp, mapPool, truncate } from '../util.js';
-import type { JevVerdict } from '../../shared/types.js';
+import type { JevAnswer, JevJudgement, JevVerdict } from '../../shared/types.js';
+import { isWithoutAnswer } from '../../shared/verdicts.js';
 import { coverageLine, filterRulesText, type FilterBrief } from './brief.js';
 
 /**
@@ -24,6 +25,12 @@ export interface JevOutcome {
   failures: number;
 }
 
+/**
+ * The number of the wording of Jev's questions: what a request says apart from topic, posts and
+ * limits. Raise it with every change of that wording (tests/jevWording.test.ts notices one).
+ */
+export const JEV_WORDING = 1;
+
 const SIGNAL_LEVELS = [
   'No signal: filler, banter, or an empty announcement.',
   'Weak: a passing mention or a minor update.',
@@ -41,7 +48,15 @@ const KIND_CRITERIA: Record<string, string> = {
   other: 'Anything else.',
 };
 
-const DROP_KINDS = new Set(['promotion', 'off_topic']);
+/** The kinds of post the walk drops, and a selection too. */
+export const DROPPED_KINDS: readonly string[] = ['promotion', 'off_topic'];
+
+/** What decides whether an answer of Jev keeps a post. The walk and a selection each have their own. */
+export interface JevLimits {
+  relevanceThreshold: number;
+  minSignal: number;
+  dropKinds: readonly string[];
+}
 
 /** Everything about Jev that decides what a request holds and how its answers are read. */
 export type JevSettings = Pick<
@@ -127,14 +142,21 @@ export function buildRequest(batch: JevInput[], brief: FilterBrief, cfg: JevSett
 }
 
 /** Keep or drop a post on Jev's scores, with the first test it fails as the reason. */
-export function applyThresholds(
-  scores: Pick<JevVerdict, 'relevance' | 'signal' | 'kind'>,
-  limits: { relevanceThreshold: number; minSignal: number },
-): Pick<JevVerdict, 'keep' | 'reason'> {
-  if (scores.relevance < limits.relevanceThreshold) return { keep: false, reason: 'jev_off_topic' };
-  if (scores.signal < limits.minSignal) return { keep: false, reason: 'jev_low_signal' };
-  if (scores.kind && DROP_KINDS.has(scores.kind)) return { keep: false, reason: `jev_${scores.kind}` };
+export function applyThresholds(answer: JevAnswer, limits: JevLimits): JevJudgement {
+  if (answer.relevance < limits.relevanceThreshold) return { keep: false, reason: 'jev_off_topic' };
+  if (answer.signal < limits.minSignal) return { keep: false, reason: 'jev_low_signal' };
+  if (answer.kind && limits.dropKinds.includes(answer.kind)) return { keep: false, reason: `jev_${answer.kind}` };
   return { keep: true, reason: null };
+}
+
+/**
+ * The same stored answer judged by other limits, without a request. A post without an answer has
+ * nothing to judge and stays as it is. Only for posts that Jev was asked about: with Jev off,
+ * every post is kept unasked.
+ */
+export function judgeAgain(verdict: JevVerdict, limits: JevLimits): JevVerdict {
+  if (isWithoutAnswer(verdict.reason)) return verdict;
+  return { ...verdict, ...applyThresholds(verdict, limits) };
 }
 
 /** Turn Jev's typed answers into keep/drop verdicts with reasons. */
@@ -159,7 +181,8 @@ export function parseAnswers(
     const signal = typeof sig?.score === 'number' ? clamp(sig.score / maxScore, 0, 1) : 0;
     const kind = typeof kindAns?.choice === 'string' ? kindAns.choice : null;
 
-    const { keep, reason } = applyThresholds({ relevance, signal, kind }, cfg);
+    const { relevanceThreshold, minSignal } = cfg;
+    const { keep, reason } = applyThresholds({ relevance, signal, kind }, { relevanceThreshold, minSignal, dropKinds: DROPPED_KINDS });
     out.set(key, { relevance, signal, kind, keep, reason });
   }
   return out;
@@ -172,7 +195,7 @@ export interface ClassifyOptions {
 
 /**
  * Classify every post with Jev. A failed batch is not fatal: its posts are marked as
- * undecided and dropped, and the rest of the run continues.
+ * without an answer and not kept, and the rest of the run continues.
  */
 export async function classifyWithJev(
   posts: JevInput[],

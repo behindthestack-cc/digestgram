@@ -3,6 +3,7 @@ import type { FilterBrief } from '../../src/server/pipeline/brief.js';
 import type { JevInput } from '../../src/server/pipeline/jev.js';
 import { paidUsage } from '../../src/server/usage.js';
 import { mapPool } from '../../src/server/util.js';
+import { isWithoutAnswer } from '../../src/shared/verdicts.js';
 import type { JevVerdict } from '../../src/shared/types.js';
 import { briefLanguage, judgePrompt, type JudgedPost, type JudgeVerdict } from './judge.js';
 import { weigh, type Judged, type Scores } from './metrics.js';
@@ -217,7 +218,7 @@ export async function measure(population: UsablePost[], briefs: Map<string, Filt
       const res = await ports.askJev(open, await criteriaIn(projectId, brief, language));
       pay({ what, model: opts.jevModel, calls: res.calls, costUsd: res.costUsd });
       for (const [key, v] of res.verdicts) {
-        if (v.reason !== 'jev_error' && v.reason !== 'jev_refusal') scores[key] = { relevance: v.relevance, signal: v.signal, kind: v.kind };
+        if (!isWithoutAnswer(v.reason)) scores[key] = { relevance: v.relevance, signal: v.signal, kind: v.kind };
       }
       ports.save(answers);
     }

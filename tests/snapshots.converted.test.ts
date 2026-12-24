@@ -56,6 +56,10 @@ const walkTopic = TOPIC.map((k) => `walkTopic.${k}`);
 const criteria = TOPIC.map((k) => `criteria.${k}`);
 const WALK = ['depth', 'postsPerChannel', 'maxSimilarPerChannel', 'maxChannelsTotal'].map((k) => `walk.${k}`);
 const CONFIG_OF_COLLECTION = ['joinCap', 'gate.expandMinKeptPosts', 'gate.expandMinChannelScore', 'gate.gateSamplePosts'];
+/** What the reader of version 2 says of the collections that a conversion wrote in version 1. */
+const NOT_IN_COLLECTION_V1 = ['walkThresholds.relevanceThreshold', 'walkThresholds.minSignal'];
+/** And of their selections: there was no other wording and no other list of dropped kinds. */
+const SINCE_VERSION_2 = ['wording', 'dropKinds'];
 const CONFIG_OF_SELECTION = [
   'thresholds.relevanceThreshold',
   'thresholds.minSignal',
@@ -86,12 +90,12 @@ describe('the snapshots of converted runs', () => {
     const collectionOrigins = {
       recorded: [...walkTopic, 'seeds', 'window.hours', ...WALK],
       reconstructed: ['window.sinceUnix'],
-      unknown: CONFIG_OF_COLLECTION,
+      unknown: [...CONFIG_OF_COLLECTION, ...NOT_IN_COLLECTION_V1],
     };
     const [finished] = snapshotsOf(d, `p.name = 'Rock pools' AND ${WITH_WINDOW} AND r.digest_id IS NOT NULL`);
     expectOrigins(finished!.collection, collectionOrigins);
     expectOrigins(finished!.selection, {
-      recorded: [...criteria, 'jev.enabled', 'jev.model'],
+      recorded: [...criteria, 'jev.enabled', 'jev.model', ...SINCE_VERSION_2],
       reconstructed: CODE,
       unknown: CONFIG_OF_SELECTION,
     });
@@ -99,7 +103,7 @@ describe('the snapshots of converted runs', () => {
     const [failed] = snapshotsOf(d, `p.name = 'Rock pools' AND ${WITH_WINDOW} AND r.digest_id IS NULL`);
     expectOrigins(failed!.collection, collectionOrigins);
     expectOrigins(failed!.selection, {
-      recorded: [...criteria, 'jev.model'],
+      recorded: [...criteria, 'jev.model', ...SINCE_VERSION_2],
       reconstructed: ['jev.enabled', ...CODE],
       unknown: CONFIG_OF_SELECTION,
     });
@@ -116,10 +120,10 @@ describe('the snapshots of converted runs', () => {
     const [failed] = snapshotsOf(d, `${CHANGED} AND NOT ${WITH_WINDOW} AND r.digest_id IS NULL AND r.error LIKE '%writer%'`);
     expectOrigins(failed!.collection, {
       reconstructed: [...walkTopic, 'seeds', 'window.hours', 'window.sinceUnix', ...WALK],
-      unknown: CONFIG_OF_COLLECTION,
+      unknown: [...CONFIG_OF_COLLECTION, ...NOT_IN_COLLECTION_V1],
     });
     expectOrigins(failed!.selection, {
-      recorded: ['jev.model'],
+      recorded: ['jev.model', ...SINCE_VERSION_2],
       reconstructed: [...criteria, 'jev.enabled', ...CODE],
       unknown: CONFIG_OF_SELECTION,
     });
@@ -238,9 +242,9 @@ describe('the snapshots of converted runs', () => {
     const [run] = snapshotsOf(broken, "p.name = 'Night trains'");
     expectOrigins(run!.collection, {
       reconstructed: [],
-      unknown: [...walkTopic, 'seeds', 'window.hours', 'window.sinceUnix', ...WALK, ...CONFIG_OF_COLLECTION],
+      unknown: [...walkTopic, 'seeds', 'window.hours', 'window.sinceUnix', ...WALK, ...CONFIG_OF_COLLECTION, ...NOT_IN_COLLECTION_V1],
     });
-    expectOrigins(run!.selection, { reconstructed: CODE, unknown: [...criteria, 'jev.enabled', 'jev.model', ...CONFIG_OF_SELECTION] });
+    expectOrigins(run!.selection, { recorded: SINCE_VERSION_2, reconstructed: CODE, unknown: [...criteria, 'jev.enabled', 'jev.model', ...CONFIG_OF_SELECTION] });
   });
 
   it('are the same when the same database is converted again', () => {

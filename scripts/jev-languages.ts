@@ -93,7 +93,8 @@ const result = await measure(
   },
 );
 
-const limits = { relevanceThreshold: cfg.jev.relevanceThreshold, minSignal: cfg.jev.minSignal };
+// What a selection keeps is what reaches a digest, so its thresholds are the ones measured.
+const limits = { ...cfg.selection };
 // Another model than the stored runs' gets its own report, on its own answers.
 const other = args.jev && args.jev !== runs[0]!.stats.models.jev;
 if (!other) {

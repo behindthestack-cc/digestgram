@@ -1,7 +1,7 @@
 import { getConfig, type AppConfig } from '../config.js';
 import * as db from '../db.js';
 import * as tg from '../telegram.js';
-import { classifyWithJev } from './jev.js';
+import { classifyWithJev, judgeAgain } from './jev.js';
 import { planRun, snapshotsOf, type RunPlan } from './runPlan.js';
 import { walkBubble } from './walk.js';
 import { mtprotoTelegram } from './mtprotoTelegram.js';
@@ -78,6 +78,8 @@ async function execute(runId: Id, project: Project, cfg: AppConfig, plan: RunPla
       {
         telegram: mtprotoTelegram,
         classify: (inputs, callbacks) => classifyWithJev(inputs, brief, callbacks, plan.jev),
+        // With Jev off every post is kept unasked, and there is nothing to judge.
+        selectionVerdict: plan.jev.enabled ? (verdict) => judgeAgain(verdict, plan.selection) : undefined,
         pause: sleep,
         ledger,
         runId,

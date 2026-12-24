@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyThresholds, buildBatches, buildRequest, parseAnswers, type JevInput } from '../src/server/pipeline/jev.js';
+import { applyThresholds, DROPPED_KINDS, judgeAgain, buildBatches, buildRequest, parseAnswers, type JevInput } from '../src/server/pipeline/jev.js';
 import { topicForProject } from '../src/server/pipeline/brief.js';
 import { extractJson } from '../src/server/llm.js';
 
@@ -100,7 +100,7 @@ describe('parseAnswers', () => {
 });
 
 describe('applyThresholds', () => {
-  const limits = { relevanceThreshold: 0.4, minSignal: 0.3 };
+  const limits = { relevanceThreshold: 0.4, minSignal: 0.3, dropKinds: DROPPED_KINDS };
   const scores = { relevance: 0.4, signal: 0.3, kind: 'news' };
 
   it('keeps a post on both lines and names the first test a post fails', () => {
@@ -109,6 +109,29 @@ describe('applyThresholds', () => {
     expect(applyThresholds({ ...scores, signal: 0.29, kind: 'promotion' }, limits)).toEqual({ keep: false, reason: 'jev_low_signal' });
     expect(applyThresholds({ ...scores, kind: 'promotion' }, limits)).toEqual({ keep: false, reason: 'jev_promotion' });
     expect(applyThresholds({ ...scores, kind: null }, limits)).toEqual({ keep: true, reason: null });
+  });
+
+  it('drops the kinds the limits name, and no others', () => {
+    const promotion = { ...scores, kind: 'promotion' };
+    expect(applyThresholds(promotion, { ...limits, dropKinds: [] })).toEqual({ keep: true, reason: null });
+    expect(applyThresholds({ ...scores, kind: 'opinion' }, { ...limits, dropKinds: ['opinion'] })).toEqual({ keep: false, reason: 'jev_opinion' });
+  });
+});
+
+describe('judgeAgain', () => {
+  const limits = { relevanceThreshold: 0.3, minSignal: 0.3, dropKinds: DROPPED_KINDS };
+  const verdict = { relevance: 0.35, signal: 0.5, kind: 'news', keep: false, reason: 'jev_off_topic' };
+
+  it('judges a stored answer by other limits', () => {
+    expect(judgeAgain(verdict, limits)).toEqual({ ...verdict, keep: true, reason: null });
+    expect(judgeAgain(verdict, { ...limits, relevanceThreshold: 0.5 })).toEqual(verdict);
+  });
+
+  it('leaves a post without an answer as it is, whatever the limits', () => {
+    for (const reason of ['jev_error', 'jev_refusal']) {
+      const none = { relevance: 0, signal: 0, kind: null, keep: false, reason };
+      expect(judgeAgain(none, { relevanceThreshold: 0, minSignal: 0, dropKinds: [] })).toEqual(none);
+    }
   });
 });
 
