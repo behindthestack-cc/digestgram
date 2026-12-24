@@ -5,6 +5,7 @@ import type { AnalysisComments, AnalysisView, CommentAuthor, FindingView } from 
 import type { CommentWay } from './comments.js';
 import { formatNumber, usdRange } from './format.js';
 import { countWords } from './words.js';
+import { sideParts, type Side, type SideCounts } from './commentSide.js';
 import type { ResultKind } from './madeFrom.js';
 
 /** How many posts were read and how many gave findings. */
@@ -151,8 +152,14 @@ export const takenBackSentence = (n: number): string =>
 export const unverifiedSentence = (n: number, comments = false): string =>
   `${n === 1 ? '1 finding is' : `${formatNumber(n)} findings are`} marked “unverified”: the reader didn’t quote the ${comments ? 'words of the post or comment it named' : 'post’s words'}, or named a post it wasn’t given. Don’t rely on a marked finding.`;
 
-/** The mark of a statement that rests on nothing, or on less than it named. */
-export const markOf = (s: Statement): string | null => (s.findings.length === 0 ? 'no finding named' : s.takenOut > 0 ? 'a finding taken out' : null);
+/** The mark of a statement that rests on nothing, or on less than it named; or on counts alone. */
+export const markOf = (s: Statement): string | null =>
+  s.counted ? COUNTED : s.findings.length === 0 ? 'no finding named' : s.takenOut > 0 ? 'a finding taken out' : null;
+
+const COUNTED = 'counted from the table';
+/** Whether a mark warns, so that it isn't to be relied on. */
+export const warns = (s: Statement): boolean => !s.counted && markOf(s) !== null;
+export const COUNTED_EXPLANATION = 'A statement “counted from the table” names no finding. The numbers in it are among those the app counted; whether it says the right thing with them isn’t checked.';
 
 export const MARKED_EXPLANATION =
   'A statement is marked when it names no finding, or named one that doesn’t exist or isn’t verified. Don’t rely on a marked statement.';
@@ -171,10 +178,54 @@ export const channelsOf = (g: FindingGroup): string => {
 
 /** How much a group of comments is: comments and posts, and the commenters only under one post. */
 function commentGroupWords({ comments, posts, commenters, by }: FindingGroup): string {
-  const who = by && by !== 'commenter' ? ` by ${AUTHOR_WORDS[by]}` : '';
-  const under = `${countWords(comments, 'comment')}${who} under ${countWords(posts, 'post')}`;
-  return commenters === undefined ? under : `${under}, by ${countWords(commenters, 'commenter')}`;
+  if (by && by !== 'commenter') return `${countWords(comments!, 'comment')} by ${AUTHOR_WORDS[by]} under ${countWords(posts!, 'post')}`;
+  return commentersWords(comments!, posts!, commenters);
 }
+
+/** Under one post by how many commenters; over several posts never how many people. */
+const commentersWords = (comments: number, posts: number, commenters: number | undefined): string =>
+  commenters === undefined
+    ? `${countWords(comments, 'comment')} under ${countWords(posts, 'post')}`
+    : comments === 1
+      ? '1 comment'
+      : commenters === 1
+        ? `${countWords(comments, 'comment')}, all by one commenter`
+        : `${countWords(comments, 'comment')} by ${countWords(commenters, 'commenter')}`;
+
+/** Several comments of one person can read as several voices: that is marked so that it is seen. */
+export const ofOnePerson = ({ comments, commenters }: { comments?: number; commenters?: number }): boolean => commenters === 1 && comments! > 1;
+
+/** Beside a statement about comments, how many say what it rests on; null where no commenter is among them. */
+export const saidByWords = ({ said }: Statement): string | null =>
+  said
+    ? [said.posts ? countWords(said.posts, 'post') : null, commentersWords(said.comments.comments, said.comments.posts, said.comments.commenters)]
+        .filter(Boolean)
+        .join(' · ')
+    : null;
+
+/**
+ * For and against the posts, with the unsure and the not judged beside them, as Jev judged each comment
+ * that was read when the question was asked; shares only where the page of the comment set gives them.
+ */
+export function sidesSentence(counts: SideCounts, read: number): string {
+  const { support, oppose, mixed, unrelated, unsure, none } = counts;
+  if (none === read) return `Jev hadn’t judged ${read === 1 ? 'the 1 comment that was read' : `any of the ${formatNumber(read)} comments that were read`} when the question was asked, so nothing says how many are for or against their posts.`;
+  const percent = new Map(sideParts(counts).map((p) => [p.key, p.percent]));
+  // A few of many are “under 1%”, as on the page of the set.
+  const share = (side: Exclude<Side, 'none'>) => (percent.get(side) != null ? ` (${percent.get(side) || 'under 1'}%)` : '');
+  const parts = [
+    `${formatNumber(support)} for${share('support')}`,
+    `${formatNumber(oppose)} against${share('oppose')}`,
+    ...(mixed > 0 ? [`${formatNumber(mixed)} both${share('mixed')}`] : []),
+    `${formatNumber(unrelated)} no side${share('unrelated')}`,
+    `${formatNumber(unsure)} unsure${share('unsure')}`,
+  ];
+  const judged = [...percent.values()].some((p) => p !== null) ? ` Percentages are of the ${formatNumber(read - none)} judged.` : '';
+  const which = read === 1 ? 'the 1 comment that was read stands to its post' : `the ${formatNumber(read)} comments that were read stand to their posts`;
+  return `How ${which}, as Jev had judged when the question was asked: ${parts.join(', ')} and ${formatNumber(none)} not judged.${judged}`;
+}
+
+export const hasShares = (counts: SideCounts): boolean => sideParts(counts).some((p) => p.percent !== null);
 
 /** What stands in place of an answer no model was asked to write. */
 export function emptyAnswerSentence(a: AnalysisView): string {

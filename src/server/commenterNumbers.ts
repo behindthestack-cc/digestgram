@@ -29,4 +29,21 @@ const BEFORE = new RegExp(
   'giu',
 );
 
-export const withoutCommenterNumbers = (text: string): string => text.replace(BEHIND, '$1').replace(BEFORE, '');
+/** Several commenters. With one number behind them that number is a count: "из комментаторов 5 против". */
+const SEVERAL = new RegExp(
+  `^(?:${[
+    '[a-z]+s',
+    '(?:[ck]omm?entator|reageerder)(?:en|innen|i)|commentatrici|kommentierenden?',
+    '(?:комментатор|коментатор|дописувач)(?:[ыиі]|ов|[іи]в|ам|ами|ах)|комментирующи[ех]',
+    'komentator(?:zy|ów|om|ami|ach)|komentujący(?:ch|m|mi)',
+    'yorumcular\\p{L}*|yorum\\s+yapanlar\\p{L}*',
+    '.*(?:گذاران|نویسان|گذارها|نویس‌?ها)|(?:ال)?معل[ّ]?ق(?:ين|ون)',
+  ].join('|')})$`,
+  'iu',
+);
+const ONE_NUMBER = /^\s+\p{Nd}+$/u;
+
+export const withoutCommenterNumbers = (text: string): string =>
+  text
+    .replace(BEHIND, (all: string, word: string) => (SEVERAL.test(word) && ONE_NUMBER.test(all.slice(word.length)) ? all : word))
+    .replace(BEFORE, '');

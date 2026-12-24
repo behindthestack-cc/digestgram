@@ -128,8 +128,8 @@ describe('a question of only the posts with the comments', () => {
     const snapshot = await snapshotOf(id);
     const plain = (text: string) => text.replaceAll(made.setId, 'SET').replaceAll(`of ${made.n}`, 'of N').replaceAll(`tern${made.n}`, 'tern');
     const sha = (text: string) => crypto.createHash('sha256').update(text).digest('hex').slice(0, 16);
-    expect(sha(plain(JSON.stringify((models.calls as Call[]).map((c) => [c.system, c.user]))))).toBe('734d130c1c7c8bf9');
-    expect(sha(plain(JSON.stringify({ ...snapshot, comments: { ...snapshot.comments, fetchedAt: '' } })))).toBe('3e5c07c25952963e');
+    expect(sha(plain(JSON.stringify((models.calls as Call[]).map((c) => [c.system, c.user]))))).toBe('3ef9914ef89ddd99');
+    expect(sha(plain(JSON.stringify({ ...snapshot, comments: { ...snapshot.comments, fetchedAt: '' } })))).toBe('18a88534f6f89d77');
   });
 
   it('asks exactly the posts a count of the stored rows gives, for generated selections', async () => {

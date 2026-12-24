@@ -4,6 +4,7 @@
 
 import { hamming, normalizeText, simhash } from '../pipeline/prefilter.js';
 import type { FindingGroup } from '../../shared/answers.js';
+import type { Side } from '../../shared/commentSide.js';
 import type { CommentAuthor } from '../../shared/questions.js';
 
 /** Of a finding of a comment (#125): the commenter is the collection's number, which no request gets. */
@@ -11,6 +12,10 @@ export interface EvidenceComment {
   msgId: number;
   by: CommentAuthor | null;
   commenter: number | null;
+  /** Its side towards its post, by Jev. */
+  side?: Side;
+  /** The commenter's number within the post, as the reader had it: the only number of one a request gets. */
+  voice?: number;
 }
 
 export interface Sourced {

@@ -81,6 +81,9 @@ export interface FormCommentSet {
   comments: number;
   /** The posts it has comments of. */
   posts: number;
+  /** Those Jev could judge against their post (commenters' with text, under a post with text), and of them without judgement. */
+  judgeable?: number;
+  unjudged?: number;
 }
 
 export interface QuestionFrom {

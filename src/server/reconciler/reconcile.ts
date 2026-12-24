@@ -16,6 +16,7 @@ import { checkNames, checkSchema, checkSections, groupSchema, mergeSchema, names
 import { CHECK_TEMPERATURE, saidIn, type Asking, type Stage } from './prompt.js';
 import { alone, CHECK_MAX_TOKENS, checkRequests, firstRequests, lastRequest, mergeRequests, sharedValues, sideOf, voiceOf, type Evidence, type Material, type Request, type Run } from './requests.js';
 import { sourcesOf } from './sources.js';
+import { countsIn, withFacts } from './statements.js';
 
 export type { Evidence };
 
@@ -434,7 +435,9 @@ export async function reconcile(
     const groups = await confirmed(proposed);
     const last = lastRequest(from, groups, names).request;
     const given = await ask(() => sendLast(last, writeSchema));
-    return finish(checkSections(given.sections, all), groups, names);
+    const sections = checkSections(given.sections, all);
+    // Without comments an answer is stored as it was before them.
+    return finish(comments ? withFacts(sections, byNumber, countsIn(JSON.parse(last.user))) : sections, groups, names);
   };
 
   try {

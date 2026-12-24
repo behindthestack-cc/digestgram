@@ -6,6 +6,7 @@ import { Counts } from '../src/client/questions/Counts.js';
 import { Findings } from '../src/client/questions/Findings.js';
 import { PostBody } from '../src/client/questions/PostDialog.js';
 import { facetsOf, filterFindings, filterToParams, NO_FILTER, NO_SORT, paramsToFilter } from '../src/shared/findingFilter.js';
+import { sidesSentence } from '../src/shared/analysisWords.js';
 import { filterWords } from '../src/shared/findingChoice.js';
 import type { AnalysisComments, AnalysisView, Column, FindingPost, FindingView } from '../src/shared/questions.js';
 
@@ -204,6 +205,17 @@ describe('the counts', () => {
   });
 });
 
+describe('how the comments stand to their posts', () => {
+  const none = { support: 0, oppose: 0, mixed: 0, unrelated: 0, unsure: 0, none: 0 };
+
+  it('says a few of many as the page of the set does, and one comment as one', () => {
+    expect(sidesSentence({ ...none, support: 1, unrelated: 299, none: 4 }, 304)).toBe(
+      'How the 304 comments that were read stand to their posts, as Jev had judged when the question was asked: 1 for (under 1%), 0 against, 299 no side (100%), 0 unsure and 4 not judged. Percentages are of the 300 judged.',
+    );
+    expect(sidesSentence({ ...none, oppose: 1 }, 1)).toContain('How the 1 comment that was read stands to its post');
+  });
+});
+
 describe('a group of comments in the answer', () => {
   const card = (group: object) =>
     words(
@@ -225,7 +237,7 @@ describe('a group of comments in the answer', () => {
 
   it('is said in comments and posts, and in commenters only under one post', () => {
     expect(card({ by: 'commenter', comments: 12, posts: 5 })).toContain('12 comments under 5 posts ·');
-    expect(card({ by: 'commenter', comments: 4, posts: 1, commenters: 3 })).toContain('4 comments under 1 post, by 3 commenters');
+    expect(card({ by: 'commenter', comments: 4, posts: 1, commenters: 3 })).toContain('4 comments by 3 commenters ·');
     expect(card({ by: 'channel', comments: 2, posts: 2 })).toContain('2 comments by the channel under 2 posts');
     expect(card({ by: 'commenter', comments: 12, posts: 5 })).not.toContain('0 channels');
   });

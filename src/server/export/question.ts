@@ -22,6 +22,12 @@ import {
   GROUPS_HINT,
   MARKED_EXPLANATION,
   markOf,
+  COUNTED_EXPLANATION,
+  hasShares,
+  ofOnePerson,
+  saidByWords,
+  sidesSentence,
+  warns,
   missingAnswerReason,
   promptDetails,
   restsOnSentence,
@@ -31,10 +37,13 @@ import {
   UNREAD_CONSEQUENCE,
   unverifiedSentence,
 } from '../../shared/analysisWords.js';
+import { sideWords } from '../../shared/commentSide.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { valueText } from '../../shared/snapshotWords.js';
 import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote.js';
 import { countWords } from '../../shared/words.js';
+import type { Statement } from '../../shared/answers.js';
+import { SHARE_IS_A_HINT } from '../../shared/commentReliability.js';
 import type { AnalysisState, AnalysisView, FindingView, UnverifiedReason } from '../../shared/questions.js';
 import { csv, CSV_RULE } from './csv.js';
 import { toMarkdown, htmlPage, type Block, type Inline, type Text } from './doc.js';
@@ -57,7 +66,7 @@ const yes = (v: boolean) => (v ? 'yes' : 'no');
 export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
   // Only a question that read comments says it: the files of the others stay as they were.
   const saidIn = <T>(cells: T[]): T[] => (a.comments ? cells : []);
-  const header = ['number', 'quote', 'translation', ...a.columns.map((c) => c.name), 'channel', 'date (UTC)', 'link', ...saidIn(['said in', 'author of the comment']), 'verified', 'why not verified', 'wording corrected', 'what the reader wrote', 'excluded', 'why excluded', 'said, not in the list', 'same as'];
+  const header = ['number', 'quote', 'translation', ...a.columns.map((c) => c.name), 'channel', 'date (UTC)', 'link', ...saidIn(['said in', 'author of the comment', 'the comment: side towards the post']), 'verified', 'why not verified', 'wording corrected', 'what the reader wrote', 'excluded', 'why excluded', 'said, not in the list', 'same as'];
   const names = a.answer?.names ?? [];
   // What the table shows under a value, with its column.
   const beside = (f: FindingView, of: (column: string, value: FindingView['values'][number]) => string | undefined) =>
@@ -76,7 +85,11 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
       f.date === null ? '' : isoDate(f.date),
       f.url ?? '',
       // The kind of author alone: with a number, sorting the file would gather what one person wrote.
-      ...saidIn(f.comment ? ['comment', f.comment.by ? AUTHOR_WORDS[f.comment.by] : 'deleted'] : [f.reason === 'no_such_comment' ? 'a comment, not known which' : 'post', '']),
+      ...saidIn(
+        f.comment
+          ? ['comment', f.comment.by ? AUTHOR_WORDS[f.comment.by] : 'deleted', sideWords(f.commentSide)]
+          : [f.reason === 'no_such_comment' ? 'a comment, not known which' : 'post', '', ''],
+      ),
       yes(f.verified),
       f.verified ? '' : NOT_VERIFIED[f.reason ?? 'not_in_post'],
       yes(f.verified && f.readerQuote !== null),
@@ -110,9 +123,16 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
   if (a.takenBackSince) blocks.push({ p: takenBackSentence(a.takenBackSince) });
   if (answer.model === null) return [...blocks, { p: emptyAnswerSentence(a) }];
   const named = new Set<number>();
-  const statement = (text: string, numbers: number[], mark: string | null): Text => {
-    numbers.forEach((n) => named.add(n));
-    return [text, ...referencesOf(numbers), ...(mark ? [' ', { italic: `(${mark})` }] : [])];
+  const statement = (s: Statement): Text => {
+    s.findings.forEach((n) => named.add(n));
+    const mark = markOf(s);
+    const said = saidByWords(s);
+    return [
+      s.text,
+      ...referencesOf(s.findings),
+      ...(mark ? [' ', { italic: `(${mark})` }] : []),
+      ...(said ? [' — ', ...(ofOnePerson(s.said!.comments) ? [{ bold: said }] : [said])] : []),
+    ];
   };
   const restsOn = restsOnSentence(answer);
   if (restsOn) blocks.push({ p: restsOn, quiet: true });
@@ -120,9 +140,10 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
   if (uncompared) blocks.push({ p: uncompared, quiet: true });
   for (const section of answer.sections) {
     if (section.title) blocks.push({ h: 2, text: section.title });
-    for (const s of section.statements) blocks.push({ p: statement(s.text, s.findings, markOf(s)) });
+    for (const s of section.statements) blocks.push({ p: statement(s) });
   }
-  if (answer.sections.some((section) => section.statements.some(markOf))) blocks.push({ p: MARKED_EXPLANATION, quiet: true });
+  if (answer.sections.some((section) => section.statements.some(warns))) blocks.push({ p: MARKED_EXPLANATION, quiet: true });
+  if (answer.sections.some((section) => section.statements.some((s) => s.counted))) blocks.push({ p: COUNTED_EXPLANATION, quiet: true });
   const groups = answerGroups(answer);
   if (groups.length > 0) {
     blocks.push({ h: 2, text: 'Findings that say the same' });
@@ -131,7 +152,8 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
         g.findings.forEach((n) => named.add(n));
         // With its values, as on the page: a quote often doesn't say who speaks.
         const values = (g.values ?? []).map((v) => `${v.column}: ${v.values.join(', ')}`).join(' · ');
-        return [g.text, ...(values ? [` (${values})`] : []), ` — ${channelsOf(g)}${g.forwards > 0 ? ` · ${countWords(g.forwards, 'forwarded post')}` : ''} ·`, ...referencesOf(g.findings)];
+        const many = ofOnePerson(g) ? { bold: channelsOf(g) } : channelsOf(g);
+        return [g.text, ...(values ? [` (${values})`] : []), ' — ', many, `${g.forwards > 0 ? ` · ${countWords(g.forwards, 'forwarded post')}` : ''} ·`, ...referencesOf(g.findings)];
       }),
     });
     blocks.push({ p: GROUPS_HINT, quiet: true });
@@ -146,6 +168,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
         p: [
           ...(f.excluded ? ['excluded · '] : []),
           ...(f.readerQuote === null ? [] : ['wording corrected · ']),
+          ...(a.comments && f.comment ? [`the comment: ${sideWords(f.commentSide)} · `] : []),
           ...(a.comments ? [saidInWords(f)] : []),
           ...(f.url ? [{ href: f.url, text: f.channel ?? f.url }] : [f.channel ?? '']),
           ...(f.date === null ? [] : [` · ${at(isoDate(f.date))}`]),
@@ -258,6 +281,9 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
     { p: [HOW_IT_WORKS, ...(a.comments ? [HOW_COMMENTS_WERE_READ] : []), ...(a.answer?.model ? [HOW_IT_WAS_ANSWERED] : []), a.comments ? COMMENT_FINDINGS_TRANSLATION_NOTE : FINDINGS_TRANSLATION_NOTE].join(' ') },
     ...from,
     ...(a.comments ? [{ p: `${commentsSentence(a.comments)}${a.comments.deleted ? ` ${COMMENTS_DELETED}` : ''}` } satisfies Block] : []),
+    ...(a.comments?.sides
+      ? [{ p: `${sidesSentence(a.comments.sides, a.comments.read)}${hasShares(a.comments.sides) ? ` ${SHARE_IS_A_HINT}` : ''}` } satisfies Block]
+      : []),
     {
       facts: [
         ['State', STATE_WORDS[a.status]],

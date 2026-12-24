@@ -2,6 +2,7 @@
 
 import type { WrittenAnswer } from './answers.js';
 import type { CommentWay } from './comments.js';
+import type { Side, SideCounts } from './commentSide.js';
 import type { PromptRef } from './prompts.js';
 import type { PartView } from './reading.js';
 import type { MadeFromIt, OnlyView } from './madeFrom.js';
@@ -107,6 +108,8 @@ export interface CommentBesidePost extends CommentWriter {
   text: string;
   /** The comment it answers; null for an answer to the post, 'not_read' and 'no_words' where there is none to show. */
   answers: (CommentWriter & { text: string }) | 'not_read' | 'no_words' | null;
+  /** The side of the comment towards the post, where it was recorded. */
+  side?: Side;
 }
 
 /** Which comments an analysis read (#125): how the set was chosen, and its numbers for the posts asked. */
@@ -131,6 +134,8 @@ export interface AnalysisComments {
   existOpen: boolean;
   /** The set was deleted: the quotes stay, nothing around them does. */
   deleted: boolean;
+  /** The sides of the comments that were read towards their posts, by Jev; absent where they weren't recorded. */
+  sides?: SideCounts;
 }
 
 export interface AnalysisView extends QuestionSummary {
@@ -197,4 +202,6 @@ export interface FindingView {
   url: string | null;
   /** Of a finding of a comment (#125); absent for one of a post. `by` is null once the comments were deleted. */
   comment?: { msgId: number; by: CommentAuthor | null };
+  /** Of a finding of a comment: the side of the whole comment towards its post, by Jev; absent where it wasn't recorded. */
+  commentSide?: Side;
 }

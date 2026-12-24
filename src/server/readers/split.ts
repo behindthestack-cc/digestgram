@@ -3,6 +3,7 @@
 
 import { formatUtc } from '../util.js';
 import type { PostRecord } from '../../shared/types.js';
+import type { Side } from '../../shared/commentSide.js';
 
 /** A post as a reader gets it. `postId` is stored; `number` in a request is the post's place in its part. */
 export interface ReaderPost {
@@ -32,6 +33,8 @@ export interface EntryComment {
   answers?: number | 'not_read' | 'no_words';
   /** Only here to understand an answer: it is asked about in another entry, or not at all. */
   context?: true;
+  /** Its side towards the post, which the finding of it gets. Not sent. */
+  side?: Side;
   /** Of one for context: it wasn't chosen, so no finding may be of it. Not sent. */
   unchosen?: true;
 }
