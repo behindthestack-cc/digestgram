@@ -20,6 +20,10 @@ let setId: string;
 let set: CommentSetView;
 
 const HOSTILE_FROM = 0.6;
+const OWN = [
+  { kind: 'yesno', words: 'calls for violence', options: [] },
+  { kind: 'choice', words: 'Which word?', options: ['ok', 'слово'] },
+];
 /** What the app has to use, said again here. */
 const SURE_FROM = 0.6;
 
@@ -40,7 +44,7 @@ beforeAll(async () => {
       text:
         next() < 0.08
           ? ''
-          : `${next() < unrelated ? '' : pick(['[support]', '[oppose]', '[mixed]'])} ${next() < 0.25 ? '[hateful]' : ''} ${next() < 0.15 ? '[unsure]' : ''} ${pick(['ok', 'слово', 'سلام'])}`,
+          : `${next() < 0.3 ? '[yes]' : ''} ${pick(['', '[ok]', '[слово]'])} ${next() < unrelated ? '' : pick(['[support]', '[oppose]', '[mixed]'])} ${next() < 0.25 ? '[hateful]' : ''} ${next() < 0.15 ? '[unsure]' : ''} ${pick(['ok', 'слово', 'سلام'])}`,
       replyTo: null,
     }));
     return { msgId: i + 1, comments: size, text: i % 5 === 4 ? '' : `Post ${i + 1}`, thread: { size, comments: comments as never } };
@@ -56,7 +60,7 @@ beforeAll(async () => {
     return dice < 0.13 ? { ...a, confidence: undefined, probabilities: undefined } : a;
   };
   gateway.answer = (answers) => Object.fromEntries(Object.entries(answers).map(([name, a]) => [name, odd(a)]));
-  ({ setId, set } = await t.fetchComments(selectionId));
+  ({ setId, set } = await t.fetchComments(selectionId, { questions: OWN }));
 }, 60_000);
 afterAll(async () => {
   vi.unstubAllGlobals();
@@ -178,4 +182,48 @@ describe('the numbers of each post', () => {
       }
     }
   });
+
+  it('of the user’s questions are those counted from the stored answers, and behind each stand as many', async () => {
+    const d = new DatabaseSync(path.join(t.tmp, 'db.sqlite'), { readOnly: true });
+    const rows = d
+      .prepare(
+        `SELECT c.post_id, c.msg_id, a.question, a.answer FROM comments c
+         LEFT JOIN comment_answers a ON a.set_id = c.set_id AND a.post_id = c.post_id AND a.msg_id = c.msg_id
+         WHERE c.set_id = ? AND c.sender = 'commenter' AND trim(c.text) <> ''`,
+      )
+      .all(setId) as { post_id: number; msg_id: number; question: string | null; answer: string | null }[];
+    d.close();
+    let answeredAll = 0;
+    let withoutAll = 0;
+    for (const post of set.posts) {
+      const ofPost = rows.filter((r) => r.post_id === post.postId);
+      const asked = new Set(ofPost.map((r) => r.msg_id));
+      expect(post.own.map((o) => o.id)).toEqual(set.questions.map((q) => q.id));
+      for (const [i, question] of set.questions.entries()) {
+        const behind: Record<string, number[]> = Object.fromEntries([...question.values.map((v) => v.key), 'without'].map((k) => [k, []]));
+        const given = ofPost.filter((r) => r.question === question.id);
+        for (const r of given) {
+          const a = r.answer ? JSON.parse(r.answer) : null;
+          behind[!a ? 'without' : question.kind === 'yesno' ? (a.noul >= 0.5 ? 'yes' : 'no') : a.option]!.push(r.msg_id);
+        }
+        const { without, ...counted } = behind;
+        const answered = given.length - without!.length;
+        answeredAll += answered;
+        withoutAll += without!.length;
+        expect(post.own[i], `post ${post.msgId} ${question.words}`).toEqual({
+          id: question.id,
+          answered,
+          without: without!.length,
+          open: asked.size - given.length,
+          counts: Object.fromEntries(Object.entries(counted).map(([k, ids]) => [k, ids.length])),
+        });
+        for (const [key, ids] of Object.entries(behind)) {
+          const { body } = await t.json<CommentPage>('GET', `/api/comments/${setId}/posts/${post.postId}?show=q:${question.id}:${key}`);
+          expect(body.comments.map((c) => c.msgId), `post ${post.msgId} ${key}`).toEqual([...ids].sort((a, b) => b - a).slice(0, 50));
+        }
+      }
+    }
+    expect(answeredAll).toBeGreaterThan(0);
+    expect(withoutAll).toBeGreaterThan(0);
+  }, 60_000);
 });

@@ -160,6 +160,10 @@ _Avoid_: sentiment, opinion (of the public)
 Said of a comment that holds insults, threats or contempt for groups of people, by Jev's probability and the set's limit. Sharp criticism alone is not.
 _Avoid_: toxic, hate speech (a legal term)
 
+**Own question**:
+A yes/no question or a choice from a list that the user writes and Jev answers about every comment of a set, beside stance and hostility. A choice always has “none of these”. It has answers and no answer, never unsure, and its shares are among the comments that have an answer to it.
+_Avoid_: question (alone, in the project that is one of an analysis or of the interview), tag, label
+
 **Reaction**:
 The numbers of one post's judged comments: the stances and the hostile ones, with how many comments they rest on. A comment the channel, an anonymous admin or a bot wrote, or one without text, is in none.
 _Avoid_: reactions (those are Telegram's emoji on a post), public opinion
