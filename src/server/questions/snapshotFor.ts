@@ -1,7 +1,7 @@
 // The snapshot a question would get: from the request, the project and the config, read once. The
 // start of a question and its estimate both make it here, so that they see the same requests.
 
-import { effectiveEffort, readerEffort } from '../appSettings.js';
+import { readerEffort, reconcilerEffort } from '../appSettings.js';
 import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, RECONCILER_TEMPERATURE, RECONCILER_WORDING } from '../reconciler/prompt.js';
 import { getConfig } from '../config.js';
 import { PREFILTER_CODE_RULES } from '../pipeline/prefilter.js';
@@ -45,13 +45,13 @@ export function defaultReconciler(): string {
 }
 
 /** What shapes the reconciler's requests, as it is now, apart from the instructions. */
-export function reconcilerNow(project: Project, model: string | undefined) {
+export function reconcilerNow(model: string | undefined) {
   const { llm, prefilter } = getConfig();
   return {
     model: recorded(model ?? defaultReconciler()),
     settings: {
       temperature: recorded(RECONCILER_TEMPERATURE),
-      reasoningEffort: recorded(effectiveEffort(project.settings.reasoningEffort)),
+      reasoningEffort: recorded(reconcilerEffort()),
       inputChars: recorded(llm.writerMaxInputChars),
       maxTokens: recorded(llm.writerMaxTokens),
       nearDistance: recorded(Math.max(0, Math.round((1 - prefilter.nearDuplicateThreshold) * PREFILTER_CODE_RULES.simhashBits))),
@@ -62,7 +62,7 @@ export function reconcilerNow(project: Project, model: string | undefined) {
 
 export function snapshotFor(request: QuestionRequest, project: Project, selectionId: Id, prompt: PromptRef | null = null): QuestionSnapshot {
   const cfg = getConfig();
-  const reconciler = reconcilerNow(project, request.models?.reconciler);
+  const reconciler = reconcilerNow(request.models?.reconciler);
   return {
     version: 3,
     kind: 'question',

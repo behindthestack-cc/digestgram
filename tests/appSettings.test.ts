@@ -48,7 +48,7 @@ const { runInterviewRound } = await import('../src/server/interview.js');
 
 beforeEach(() => {
   calls.length = 0;
-  writeGlobalSettings({ reasoningEffort: null, plannerReasoningEffort: null, readerReasoningEffort: null });
+  writeGlobalSettings({ reasoningEffort: null, plannerReasoningEffort: null, readerReasoningEffort: null, reconcilerReasoningEffort: null });
 });
 
 describe('global reasoning effort', () => {
@@ -97,6 +97,20 @@ describe('the readers’ effort', () => {
     expect(writeGlobalSettings({ readerReasoningEffort: 'none' }).readerReasoningEffort).toBe('none');
     expect(readerEffort()).toBeNull();
     expect(writeGlobalSettings({ readerReasoningEffort: null }).source.readerReasoningEffort).toBe('yaml');
+  });
+});
+
+describe('the reconciler’s effort', () => {
+  it('is low until the app says otherwise, and is not moved by the default effort', async () => {
+    const { reconcilerEffort } = await import('../src/server/appSettings.js');
+    writeGlobalSettings({ reasoningEffort: 'high' });
+    expect(reconcilerEffort()).toBe('low');
+    const saved = writeGlobalSettings({ reconcilerReasoningEffort: 'medium' });
+    expect(saved).toMatchObject({ reconcilerReasoningEffort: 'medium', source: { reconcilerReasoningEffort: 'app' }, yaml: { reconcilerReasoningEffort: 'low' } });
+    expect(reconcilerEffort()).toBe('medium');
+    expect(writeGlobalSettings({ reconcilerReasoningEffort: 'none' }).reconcilerReasoningEffort).toBe('none');
+    expect(reconcilerEffort()).toBeNull();
+    expect(writeGlobalSettings({ reconcilerReasoningEffort: null }).source.reconcilerReasoningEffort).toBe('yaml');
   });
 });
 

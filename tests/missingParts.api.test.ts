@@ -15,7 +15,7 @@ fs.writeFileSync(
   patchedConfig([
     ["readerModel: ''", 'readerModel: test/reader'],
     ["reconcilerModel: ''", 'reconcilerModel: test/reconciler'],
-    ['partChars: 40000', 'partChars: 900'],
+    ['partChars: 12000', 'partChars: 900'],
     ['maxConcurrency: 4', 'maxConcurrency: 2'],
   ]),
 );

@@ -357,7 +357,7 @@ describe('asking with own instructions, model and part size', () => {
         const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
         expect(JSON.parse(analysisSnapshotJson(analysisId))).toMatchObject({
           reasoningEffort: { recorded: readers },
-          reconciler: { reasoningEffort: { recorded: projects } },
+          reconciler: { reasoningEffort: { recorded: 'low' } },
         });
         const { rebuildRequests } = await import('../src/server/questions/rebuild.js');
         expect(new Set(rebuildRequests(analysisId).map((r) => r.reasoningEffort))).toEqual(new Set([readers]));

@@ -163,7 +163,7 @@ export function startAnswerJob(analysisId: Id): StartAnswerResult {
 
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
   // The user's own instructions stay, and their own model; otherwise the model is the one set now.
-  const now = reconcilerNow(project, valueOf(snapshot.reconciler.ownModel) ? valueOf(snapshot.models.reconciler) : undefined);
+  const now = reconcilerNow(valueOf(snapshot.reconciler.ownModel) ? valueOf(snapshot.models.reconciler) : undefined);
   const changed: QuestionSnapshot = {
     ...snapshot,
     models: { ...snapshot.models, reconciler: now.model },

@@ -128,7 +128,7 @@ function corpusWorld(extra: Record<number, string> = {}): World {
   );
 }
 
-const PARTS_OF_TWO: [string, string] = ['partChars: 40000', 'partChars: 500'];
+const PARTS_OF_TWO: [string, string] = ['partChars: 12000', 'partChars: 500'];
 const BUDGET = (chars: number): [string, string] => ['writerMaxInputChars: 60000', `writerMaxInputChars: ${chars}`];
 
 const SCENARIOS: Scenario[] = [

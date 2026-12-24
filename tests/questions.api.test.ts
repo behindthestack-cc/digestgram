@@ -14,7 +14,7 @@ fs.writeFileSync(
   process.env.CONFIG_PATH!,
   patchedConfig([
     ["readerModel: ''", 'readerModel: test/reader'],
-    ['partChars: 40000', 'partChars: 700'],
+    ['partChars: 12000', 'partChars: 700'],
     ["reconcilerModel: ''", 'reconcilerModel: test/reconciler'],
     ['maxConcurrency: 4', 'maxConcurrency: 3'],
   ]),
