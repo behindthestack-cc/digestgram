@@ -112,12 +112,14 @@ while the brief decides which posts are kept (see The interview).
 
 ### Comments
 
-A finished selection can fetch the comments under its posts: choose **Fetch comments** on its page, then all kept posts, the ones
+A selection can fetch the comments under its kept posts, also one where some posts have no answer from Jev: choose
+**Fetch comments** on its page, then all kept posts, the ones
 with the most comments, or posts you mark, how their comments are chosen and how many at most per post (also as a share of a
 post's comments) and in all. **Spread** (the default) takes groups of comments at even distances from the first to the last, evenly
 by number and not by time. **Newest** takes the last ones. **Most reactions or replies** ranks the oldest 1,000 comments of a thread.
 The form says beforehand about how long the fetch takes and what judging costs. It reads with your Telegram account, which joins
-nothing and sends nothing. A comment that wasn't chosen is stored only when a chosen one answers it, to show what is answered; it is
+nothing and sends nothing. The run shows how often it asked Telegram; a request that the connection repeats by
+itself after a short wait counts once. A comment that wasn't chosen is stored only when a chosen one answers it, to show what is answered; it is
 never judged or counted. The result is a comment set, on a page of its own.
 Names and account numbers are not stored: a writer is “Commenter 17”, the same one within a collection. The text is stored as
 written, also when it names someone, and every comment links to Telegram, where the author can be seen; so treat the database as

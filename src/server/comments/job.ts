@@ -1,4 +1,4 @@
-// A fetch of comments: a job, and so a run. It reads comments of posts of a finished selection with
+// A fetch of comments: a job, and so a run. It reads comments of kept posts of a selection with
 // the user's Telegram account, chosen as the user says, and changes nothing on Telegram. Then Jev
 // judges them.
 
@@ -8,12 +8,13 @@ import { getConfig } from '../config.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { status } from '../telegram.js';
+import { countingRequests } from '../telegramCount.js';
 import { appVersion } from '../version.js';
 import { STANCE_SURE_FROM } from '../../shared/commentNumbers.js';
 import { YES_FROM } from '../../shared/commentQuestions.js';
 import { countWords } from '../../shared/words.js';
 import type { CommentChoice, CommentSettings } from '../../shared/comments.js';
-import type { Id } from '../../shared/types.js';
+import type { Id, RunStats } from '../../shared/types.js';
 import { planned } from './choose.js';
 import { judgeInto, judgingBlocker } from './judge.js';
 import { mtprotoComments } from './mtproto.js';
@@ -21,14 +22,15 @@ import { CommentsError, type ChannelHandle, type CommentsPort } from './port.js'
 import { readPost } from './read.js';
 import { Cancelled, FATAL, stateOfFailure } from './stops.js';
 
+const STILL_BEING_MADE = 'This selection is still being made. Fetch its comments when that is done.';
+
 export type StartResult = { ok: true; runId: Id; commentSetId: Id } | { ok: false; error: string; status?: number };
 
 export async function startCommentFetch(selectionId: Id, choice: CommentChoice): Promise<StartResult> {
   const record = db.selectionRecord(selectionId);
   if (!record) return { ok: false, error: 'Selection not found.', status: 404 };
-  if (record.status !== 'finished') {
-    return { ok: false, error: 'Comments can be fetched for a finished selection only. This one is not complete.' };
-  }
+  // An incomplete selection never changes any more, so its kept posts are known, as for a question.
+  if (record.status === 'being_made') return { ok: false, error: STILL_BEING_MADE };
   if (!(await status()).authorized) return { ok: false, error: 'Telegram is not connected. Finish the setup wizard first.' };
 
   const kept = sets.keptPosts(selectionId);
@@ -56,7 +58,7 @@ export async function startCommentFetch(selectionId: Id, choice: CommentChoice):
   stats.appVersion = appVersion();
   stats.comments = { posts: posts.length, done: 0, read: 0, postsWithComments: 0 };
   const { runId, setId } = sets.createCommentsRun({ selectionId, stats, settings, posts, questions: choice.questions });
-  runJob(runId, (ledger) => fetchInto(ledger, setId, record.collectionId, kept, settings));
+  runJob(runId, (ledger) => fetchInto(ledger, setId, record.collectionId, kept, settings, posts.length));
   return { ok: true, runId, commentSetId: setId };
 }
 
@@ -67,10 +69,16 @@ type FoundChannel = ChannelHandle | 'private' | 'channel_gone' | 'error';
  * The fetch itself. Nothing that comes from Telegram's library goes into an event, an error or the
  * console: its words can name an account.
  */
-async function fetchInto(ledger: RunLedger, setId: Id, collectionId: Id, kept: sets.PostToRead[], settings: CommentSettings): Promise<void> {
+async function fetchInto(ledger: RunLedger, setId: Id, collectionId: Id, kept: sets.PostToRead[], settings: CommentSettings, posts: number): Promise<void> {
+  const progress = { posts, done: 0, read: 0, postsWithComments: 0, requests: 0 };
+  /** Said once, however the fetch ended, and before the run says that it did. */
+  const sayRequests = () => {
+    ledger.commentsFetched({ ...progress });
+    ledger.event('log', 'info', `${countWords(progress.requests, 'request')} to Telegram`);
+  };
   try {
     ledger.phase('comments');
-    await readPosts(ledger, setId, collectionId, kept, settings);
+    await countingRequests(progress, () => readPosts(ledger, setId, collectionId, kept, settings, progress)).finally(sayRequests);
   } catch (err) {
     if (err instanceof Cancelled) return ledger.cancelled();
     const why = err instanceof CommentsError ? FATAL[err.kind] : undefined;
@@ -84,7 +92,11 @@ async function fetchInto(ledger: RunLedger, setId: Id, collectionId: Id, kept: s
   await judgeInto(ledger, setId);
 }
 
-async function readPosts(ledger: RunLedger, setId: Id, collectionId: Id, kept: sets.PostToRead[], settings: CommentSettings): Promise<void> {
+async function readPosts(
+  ledger: RunLedger, setId: Id, collectionId: Id, kept: sets.PostToRead[], settings: CommentSettings,
+  /** Kept up to date as the posts are read, for the caller to say at the end. */
+  progress: NonNullable<RunStats['comments']>,
+): Promise<void> {
   const port = mtprotoComments(sets.hashOfCollection(collectionId));
   const channels = new Map<string, FoundChannel>();
   const byId = new Map(kept.map((p) => [p.postId, p]));
@@ -95,7 +107,7 @@ async function readPosts(ledger: RunLedger, setId: Id, collectionId: Id, kept: s
 
   const set = sets.commentSetView(setId)!;
   const toRead = set.posts.filter((p) => p.state === 'not_reached');
-  const progress = { posts: set.posts.length, done: set.posts.length - toRead.length, read: 0, postsWithComments: 0 };
+  Object.assign(progress, { posts: set.posts.length, done: set.posts.length - toRead.length });
   const withComments = new Set<number>();
   let remaining = settings.total;
   const report = () => {

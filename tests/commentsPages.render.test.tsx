@@ -1,10 +1,15 @@
+import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { reactionOf, type CountedComment } from '../src/shared/commentNumbers.js';
 import { CommentFetchForm } from '../src/client/pages/CommentFetch.js';
 import { CommentSetPage } from '../src/client/pages/Comments.js';
 import { readUntil } from '../src/client/comments/api.js';
-import { CommentSets } from '../src/client/comments/CommentSetsCard.js';
+import { CommentSets, CommentSetsCard } from '../src/client/comments/CommentSetsCard.js';
+import { SelectionView } from '../src/client/pages/Selection.js';
+import type { PartState, SelectionDetail } from '../src/shared/collections.js';
+import { CommentsRun } from '../src/client/runs/CommentsRun.js';
+import type { RunSummary } from '../src/shared/types.js';
 import { Comments } from '../src/client/comments/CommentList.js';
 import { FetchTakes } from '../src/client/comments/FetchEstimate.js';
 import { estimateWords } from '../src/client/comments/words.js';
@@ -33,6 +38,28 @@ const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
 });
 
 const page = (over: Partial<CommentSetView> = {}) => text(renderToStaticMarkup(<CommentSetPage set={set(over)} />));
+
+describe('the page of a fetch', () => {
+  it('says once how often it asked Telegram, beside what was read', () => {
+    const run = { id: 'run_1', status: 'cancelled', phase: 'cancelled', createdAt: '2026-01-02T10:00:00Z', commentSetId: 'cms_1', error: null, deleted: [],
+      stats: { comments: { posts: 2, done: 1, read: 100, postsWithComments: 1, requests: 7 }, cost: { totalUsd: 0 } } } as unknown as RunSummary;
+    const shown = text(renderToStaticMarkup(<CommentsRun run={run} events={[]} cancelling={false} onCancel={() => {}} />));
+    expect(shown).toContain('Comments read 100 Requests to Telegram 7');
+    expect(shown.match(/Requests to Telegram/g)).toHaveLength(1);
+  });
+});
+
+describe('the page of a selection', () => {
+  const selection = (status: PartState): SelectionDetail => ({ id: 'sel_1', status, stages: { read: 3, droppedByPrefilter: 0, withoutAnswer: 1, droppedByJev: 0, kept: 2 } }) as SelectionDetail;
+  /** Whether the page holds the card of the comment sets, which loads them itself and so renders nothing here. */
+  const holds = (node: React.ReactNode): boolean =>
+    React.Children.toArray(node).some((c) => React.isValidElement<{ children?: React.ReactNode }>(c) && (c.type === CommentSetsCard || holds(c.props.children)));
+
+  it.each(['finished', 'incomplete'] as const)('shows its comment sets when it is %s', (status) => {
+    const incomplete = { ...selection(status), collection: { id: 'col_1', status: 'finished' }, digests: [], snapshot: null } as unknown as SelectionDetail;
+    expect(holds(SelectionView({ selection: incomplete }))).toBe(true);
+  });
+});
 
 describe('the page of a comment set', () => {
   it('says how many it has of how many exist, and that they are not the public', () => {
@@ -167,6 +194,37 @@ describe('asking for comments', () => {
     expect(html).not.toContain('disabled=""');
   });
 
+  it('says how many posts have no answer from Jev, what a new selection starts without, and offers to ask again', () => {
+    const form = (withoutAnswer: number) =>
+      renderToStaticMarkup(
+        <CommentFetchForm selectionId="sel_1" posts={candidates} defaults={{ perPost: 100, total: 5000 }} selection={{ status: 'incomplete', withoutAnswer }} />,
+      );
+    expect(text(form(4))).toContain('4 posts have no answer from Jev and so aren’t among these.');
+    expect(text(form(4))).toContain('a new selection, which starts without the comments fetched for this one');
+    expect(form(4)).toContain('href="#/selection/sel_1/new/ask-again"');
+    expect(text(form(1))).toContain('1 post has no answer from Jev and so isn’t among these.');
+    expect(form(0)).not.toContain('no answer from Jev');
+    expect(form(0)).not.toContain('ask-again');
+  });
+
+  it('is not offered for a selection that is still being made, before anything is pressed', () => {
+    const html = renderToStaticMarkup(
+      <CommentFetchForm selectionId="sel_1" posts={candidates} defaults={{ perPost: 100, total: 5000 }} selection={{ status: 'being_made', withoutAnswer: 3 }} />,
+    );
+    expect(text(html)).toContain('This selection is still being made. Fetch its comments when that is done.');
+    expect(html).not.toContain('<button');
+    expect(html).not.toContain('<form');
+  });
+
+  it('offers a way out in its place where no post was kept, since such a fetch would be refused', () => {
+    const page = (withoutAnswer: number) =>
+      renderToStaticMarkup(<CommentFetchForm selectionId="sel_1" posts={[]} defaults={{ perPost: 100, total: 5000 }} selection={{ status: 'incomplete', withoutAnswer }} />);
+    expect(text(page(3))).toContain('This selection kept no posts, so there are no comments to fetch. 3 posts have no answer from Jev: Ask again');
+    expect(page(3)).toContain('href="#/selection/sel_1/new/ask-again"');
+    expect(text(page(0))).toContain('Make a new selection with lower thresholds or other criteria.');
+    for (const html of [page(3), page(0)]) expect(html).not.toContain('<form');
+  });
+
   it('lists the posts to mark with the most comments first, and how many are marked', () => {
     const shown = text(renderToStaticMarkup(<MarkPosts posts={candidates} marked={new Set([2, 3])} onChange={() => {}} />));
     expect(shown).toContain('2 marked');
@@ -216,7 +274,7 @@ describe('the dialog of a deletion', () => {
 });
 
 describe('choosing which comments', () => {
-  const form = () => renderToStaticMarkup(<CommentFetchForm selectionId="sel_1" posts={[]} defaults={{ perPost: 100, total: 5000 }} />);
+  const form = () => renderToStaticMarkup(<CommentFetchForm selectionId="sel_1" posts={[{ postId: 1, channelTitle: 'Harbour', date: 1_760_000_000, excerpt: 'The ferry runs again.', comments: 3 }]} defaults={{ perPost: 100, total: 5000 }} />);
 
   it('has the spread chosen, and says of each way what it shows and what it leaves out', () => {
     const shown = text(form());

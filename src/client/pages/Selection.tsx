@@ -124,7 +124,7 @@ export function SelectionView({
         ) : null}
       </header>
 
-      {s.status === 'finished' ? <CommentSetsCard selectionId={s.id} /> : null}
+      {made ? <CommentSetsCard selectionId={s.id} /> : null}
 
       {!made ? (
         <Callout tone="accent" title="This selection is still being made">
