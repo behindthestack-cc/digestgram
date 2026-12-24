@@ -57,7 +57,7 @@ The channels a walk reached and every post it read there, kept or not, frozen as
 _Avoid_: dataset (alone, it is ambiguous with a selection), crawl, corpus
 
 **Walk topic**:
-The broad topic that decides which channels a walk explores. It shapes the collection, not which of its posts are used.
+The broad topic that decides which channels a walk explores: a topic statement and coverage, without filter rules. It shapes the collection, not which of its posts are used. A project has one of its own only where it asks Jev something else than the brief does; otherwise the criteria are used for both.
 _Avoid_: selection criteria (those are narrower and can change without a new walk)
 
 **Selection**:
@@ -287,7 +287,7 @@ _Avoid_: copy edit, second pass, repair round (that is the writer's own second r
 ### The run
 
 **Run**:
-The record of one job: its status, phase, events, cost and models, and which collection, selection and digest it made. Deleting the digest leaves the run, its collection and its selection.
+The record of one job: its status, phase, events, cost and models, and which collection, selection and digest it made. A walk with a walk topic of its own makes two selections and points at the one made with the criteria. Deleting the digest leaves the run, its collection and its selection.
 _Avoid_: job (alone), crawl
 
 **Incomplete**:
@@ -299,7 +299,7 @@ The time span a run reads posts from: the project's lookback, or the lookback gi
 _Avoid_: lookback (that is the project's default), date range
 
 **Funnel**:
-A run's counts of channels and posts at each stage, as they stood for that run's own selection: channels discovered, read, expanded and gated out; posts read, kept by the prefilter, surviving, in the digest corpus and in the writer selection. A channel whose expansion was refused counts as read, but neither as expanded nor as gated out.
+A run's counts of channels and posts at each stage, as they stood for that run's own selection (with a walk topic of its own, the walk's count of surviving posts is kept beside it): channels discovered, read, expanded and gated out; posts read, kept by the prefilter, surviving, in the digest corpus and in the writer selection. A channel whose expansion was refused counts as read, but neither as expanded nor as gated out.
 _Avoid_: stats (a run's stats also hold its run cost and timings), pipeline counts
 
 **Run cost**:
