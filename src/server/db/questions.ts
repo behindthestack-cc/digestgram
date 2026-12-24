@@ -9,6 +9,7 @@ import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { madeFromResult, resultExists } from './madeFrom.js';
 import type { MadeFromIt, OnlyView } from '../../shared/madeFrom.js';
 import type { PartResult } from '../readers/read.js';
+import { countSides, sidesOfLetters, type Side } from '../../shared/commentSide.js';
 import type { FindingRow } from '../questions/answer.js';
 import type { AnalysisView, CommentAuthor, FindingView, QuestionSummary } from '../../shared/questions.js';
 import type { WrittenAnswer } from '../../shared/answers.js';
@@ -140,8 +141,8 @@ export function savePart(
       number,
     );
     const insert = d.prepare(
-      `INSERT INTO findings (analysis_id, part, position, post_id, quote, reader_quote, quote_start, quote_end, translation, verified, unverified_reason, values_json, comment_msg_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO findings (analysis_id, part, position, post_id, quote, reader_quote, quote_start, quote_end, translation, verified, unverified_reason, values_json, comment_msg_id, comment_side)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     // A post or a comment that stands in several entries is read as often: what one said of a passage stays.
     const said = d.prepare('SELECT 1 FROM findings WHERE analysis_id = ? AND post_id IS ? AND comment_msg_id IS ? AND quote = ? AND quote_start IS ?');
@@ -162,6 +163,7 @@ export function savePart(
         r.reason,
         JSON.stringify(r.values),
         r.commentMsgId ?? null,
+        r.side ?? null,
       );
     }
     // The table's order goes by part, so a part that is read later moves the numbers after it. An
@@ -287,8 +289,13 @@ const entriesOfParts = (analysisId: Id): PostsOfPart[] =>
 
 const readPieces = ({ ids, pieces, read }: PostsOfPart): boolean[] => ids.map((_, at) => read || pieces.some((p) => p.state === 'read' && at >= p.from && at < p.to));
 
-/** A post counts once, and as read only when every entry of it was; a comment is asked about in one entry. */
-function postCounts(analysisId: Id): { posts: number; postsRead: number; commentsRead: number; postsWithComments: number } {
+/**
+ * A post counts once, and as read only when every entry of it was; a comment is asked about in one entry.
+ * The entries of a post take its comments in the order they were written, so their sides are a run of `sides`.
+ */
+function postCounts(analysisId: Id, sides?: Record<string, string>): { posts: number; postsRead: number; commentsRead: number; postsWithComments: number; readSides: Side[] } {
+  const at_ = new Map<number, number>();
+  const readSides: Side[] = [];
   const all = new Set<number>();
   const unread = new Set<number>();
   const commented = new Set<number>();
@@ -297,6 +304,9 @@ function postCounts(analysisId: Id): { posts: number; postsRead: number; comment
     const read = readPieces(part);
     part.ids.forEach((id, at) => {
       all.add(id);
+      const from = at_.get(id) ?? 0;
+      at_.set(id, from + part.comments[at]!);
+      if (read[at]) readSides.push(...sidesOfLetters((sides?.[id] ?? '').slice(from, from + part.comments[at]!)));
       if (!read[at]) unread.add(id);
       else if (part.comments[at]! > 0) {
         commentsRead += part.comments[at]!;
@@ -304,7 +314,7 @@ function postCounts(analysisId: Id): { posts: number; postsRead: number; comment
       }
     });
   }
-  return { posts: all.size, postsRead: all.size - unread.size, commentsRead, postsWithComments: commented.size };
+  return { posts: all.size, postsRead: all.size - unread.size, commentsRead, postsWithComments: commented.size, readSides };
 }
 
 /** Whether any request of the analysis was answered, so that there may be something to write from. */
@@ -422,9 +432,11 @@ export function analysisView(analysisId: Id): AnalysisView | null {
 
 function commentsView(analysisId: Id, { comments }: QuestionSnapshot): Pick<AnalysisView, 'comments'> {
   if (!comments) return {};
-  const { entryComments: _, entryCommentChars: __, partComments: ___, wording: ____, reconcilerWording: _____, ...shown } = comments;
-  const { commentsRead: read, postsWithComments } = postCounts(analysisId);
-  return { comments: { ...shown, chosen: shown.read, read, postsWithComments, deleted: !commentSetExists(shown.setId) } };
+  const { entryComments: _, entryCommentChars: __, partComments: ___, wording: ____, reconcilerWording: _____, sides, ...shown } = comments;
+  const { commentsRead: read, postsWithComments, readSides } = postCounts(analysisId, sides);
+  return {
+    comments: { ...shown, chosen: shown.read, read, postsWithComments, deleted: !commentSetExists(shown.setId), ...(sides ? { sides: countSides(readSides) } : {}) },
+  };
 }
 
 /** The findings of an analysis, in their order: by part, and in it by post and place in the answer. */
@@ -462,7 +474,7 @@ export function findingsOf(analysisId: Id): FindingView[] {
 }
 
 /** When a finding was said and where it is found: its post's, or its comment's. */
-function placeOfFinding(r: Row): Pick<FindingView, 'date' | 'url' | 'comment'> {
+function placeOfFinding(r: Row): Pick<FindingView, 'date' | 'url' | 'comment' | 'commentSide'> {
   if (r.post_id === null) return { date: null, url: null };
   const url = postUrl(r.username as string | null, r.channel_tg_id as string, Number(r.msg_id));
   if (r.comment_msg_id === null) return { date: Number(r.date), url };
@@ -471,6 +483,7 @@ function placeOfFinding(r: Row): Pick<FindingView, 'date' | 'url' | 'comment'> {
     date: r.comment_date === null ? null : Number(r.comment_date),
     url: commentUrl(url, msgId),
     comment: { msgId, by: (r.sender as CommentAuthor | null) ?? null },
+    ...(r.comment_side === null ? {} : { commentSide: r.comment_side as Side }),
   };
 }
 

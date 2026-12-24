@@ -37,6 +37,7 @@ export function openUpToDate(configuredFile: string): DatabaseSync {
     refuseNewer(file, version);
     if (isEmpty(d)) create(d);
     else if (version < currentVersion()) convert(d, file);
+    else conversionComments.catchUp(d);
     d.exec('PRAGMA busy_timeout = 5000');
     d.exec('PRAGMA journal_mode = WAL');
     d.exec('PRAGMA foreign_keys = ON');

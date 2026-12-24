@@ -6,6 +6,7 @@
 
 import { passageFinder } from '../readers/closest.js';
 import { inTurns } from '../readers/turns.js';
+import type { Side } from '../../shared/commentSide.js';
 import { withoutCommenterNumbers } from '../commenterNumbers.js';
 import { UNCLEAR, type Column, type FieldValue, type UnverifiedReason } from '../../shared/questions.js';
 
@@ -26,6 +27,8 @@ export interface FindingRow {
   values: FieldValue[];
   /** Of a finding of a comment (#125): which one, under its post. Absent for a finding of a post. */
   commentMsgId?: number;
+  /** Of one of a comment: its side towards the post, where it is recorded. Never from the reader. */
+  side?: Side;
 }
 
 export type CheckedAnswer = { ok: true; rows: FindingRow[] } | { ok: false; reason: string };
@@ -33,7 +36,7 @@ export type CheckedAnswer = { ok: true; rows: FindingRow[] } | { ok: false; reas
 export interface Asked {
   columns: Column[];
   /** The posts of the part, in the order they were sent. */
-  posts: { postId: number; text: string; comments?: { msgId: number; text: string; unchosen?: true }[] }[];
+  posts: { postId: number; text: string; comments?: { msgId: number; text: string; unchosen?: true; side?: Side }[] }[];
   /** The question reads comments: a finding may be of one, and no value may name a commenter. */
   comments?: boolean;
 }
@@ -145,7 +148,7 @@ function* rowOf(item: unknown, { columns, posts, comments }: Asked, finderOf: Fi
       verified: found?.verified ?? false,
       reason: found ? (found.verified ? null : 'wording_differs') : notFound,
       values: valuesOf(columns, item.values).map((v) => ({ value: said(v.value), ...(v.said === undefined ? {} : { said: said(v.said) }) })),
-      ...(comment ? { commentMsgId: comment.msgId } : {}),
+      ...(comment ? { commentMsgId: comment.msgId, ...(comment.side ? { side: comment.side } : {}) } : {}),
     },
   };
 }

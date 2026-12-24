@@ -11,6 +11,7 @@ import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
 import { commentUrl, setComments } from './commentEntries.js';
 import { numbersInPost, type SetComment } from '../readers/entries.js';
+import type { Side } from '../../shared/commentSide.js';
 import type { CommentWriter, FindingPost } from '../../shared/questions.js';
 import type { Id, RunStats } from '../../shared/types.js';
 
@@ -93,7 +94,7 @@ export function findingPost(analysisId: Id, number: number): FindingPost | null 
   const r = getDb()
     .prepare(
       `SELECT p.text, p.date, p.views, p.msg_id, p.channel_tg_id, c.title, c.username, col.created_at AS captured_at,
-         f.comment_msg_id, f.post_id, json_extract(a.snapshot, '$.comments.setId') AS set_id
+         f.comment_msg_id, f.comment_side, f.post_id, json_extract(a.snapshot, '$.comments.setId') AS set_id
        FROM findings f
        JOIN analyses a ON a.id = f.analysis_id
        JOIN collection_posts p ON p.id = f.post_id
@@ -105,7 +106,9 @@ export function findingPost(analysisId: Id, number: number): FindingPost | null 
   if (!r) return null;
   const url = postUrl(r.username as string | null, r.channel_tg_id as string, Number(r.msg_id));
   return {
-    ...(r.comment_msg_id !== null && { comment: commentBeside(r.set_id as Id, Number(r.post_id), Number(r.comment_msg_id), url) }),
+    ...(r.comment_msg_id !== null && {
+      comment: withSide(commentBeside(r.set_id as Id, Number(r.post_id), Number(r.comment_msg_id), url), r.comment_side as Side | null),
+    }),
     channel: (r.title as string | null) ?? (r.channel_tg_id as string),
     date: Number(r.date),
     capturedAt: r.captured_at as string,
@@ -114,6 +117,9 @@ export function findingPost(analysisId: Id, number: number): FindingPost | null 
     text: r.text as string,
   };
 }
+
+const withSide = (comment: NonNullable<FindingPost['comment']>, side: Side | null): NonNullable<FindingPost['comment']> =>
+  side === null || 'deleted' in comment ? comment : { ...comment, side };
 
 /** The stored comment of a finding, with the one it answers. */
 function commentBeside(setId: Id, postId: number, msgId: number, postLink: string): NonNullable<FindingPost['comment']> {

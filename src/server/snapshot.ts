@@ -265,6 +265,12 @@ export const analysisV4 = analysisV3.extend({
     exist: z.number(),
     existOpen: z.boolean(),
     postsWithComments: z.number(),
+    /**
+     * The side of every comment that is read towards its post, by the post's id: one letter for each, in
+     * the order they were written (shared/commentSide.ts). Kept here, so that an analysis counts them
+     * again although Jev is asked anew or the set is deleted. Absent before it was recorded.
+     */
+    sides: z.record(z.string(), z.string()).optional(),
     /** The limits of the entries and of a part (readers/limits.ts). */
     entryComments: z.number(),
     entryCommentChars: z.number(),

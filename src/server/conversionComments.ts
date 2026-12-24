@@ -138,7 +138,19 @@ function remakeRuns(d: DatabaseSync): void {
   for (const index of indexes) d.exec(index);
 }
 
-export const conversionComments: Conversion = {
+/**
+ * Of a finding of a comment: the comment's side towards its post as it was when the question was asked
+ * (shared/commentSide.ts). Also run on every open: a database that this open conversion had converted
+ * before it had the column gets it then, and its findings say that no side was recorded.
+ */
+function addSideColumn(d: DatabaseSync): void {
+  if (!d.prepare("SELECT 1 FROM pragma_table_info('findings') WHERE name = 'comment_side'").get()) {
+    d.exec('ALTER TABLE findings ADD COLUMN comment_side TEXT');
+  }
+}
+
+export const conversionComments: Conversion & { catchUp(d: DatabaseSync): void } = {
+  catchUp: addSideColumn,
   apply(d) {
     remakeRuns(d);
     d.exec(NEW_TABLES);
@@ -150,6 +162,7 @@ export const conversionComments: Conversion = {
     // Of a finding of a comment (#125): the comment's id under its post. No date and no writer is
     // copied beside it, so that deleting the comments takes those.
     d.exec('ALTER TABLE findings ADD COLUMN comment_msg_id INTEGER');
+    addSideColumn(d);
     // Of an analysis that reads comments, as JSON lists: the post of every entry of a part, so that a
     // post with several entries counts once, and how many comments the entry asks about, so that those
     // that were read can be counted. NULL where each entry is a post.

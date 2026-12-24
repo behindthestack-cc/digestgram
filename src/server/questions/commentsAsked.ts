@@ -2,6 +2,7 @@
 // numbers for the posts that are asked, and the limits and wording of its requests.
 
 import { commentTotals, readableSet, setComments } from '../db/commentEntries.js';
+import { sidesByPost } from './sides.js';
 import { listPosts } from '../db/posts.js';
 import { ENTRY_COMMENT_CHARS, ENTRY_COMMENTS, PART_COMMENTS } from '../readers/limits.js';
 import { COMMENT_RECONCILER_WORDING } from '../reconciler/commentPrompt.js';
@@ -17,9 +18,8 @@ export function commentsAsked(setId: Id, selectionId: Id, only?: OnlyPosts): Com
   const set = readableSet(setId, selectionId);
   if (!set) return undefined;
   const cited = only && new Set(only.posts);
-  const posts = listPosts(selectionId, { stage: 'jev' })
-    .map((p) => p.id!)
-    .filter((id) => !cited || cited.has(id));
+  const asked = listPosts(selectionId, { stage: 'jev' }).filter((p) => !cited || cited.has(p.id!));
+  const posts = asked.map((p) => p.id!);
   const comments = setComments(setId);
   const totals = commentTotals(setId);
   const chosen = posts.map((id) => (comments.get(id) ?? []).filter((c) => !c.context));
@@ -40,6 +40,7 @@ export function commentsAsked(setId: Id, selectionId: Id, only?: OnlyPosts): Com
     // A post that the fetch wasn't made for has a number nobody asked for.
     existOpen: posts.some((id) => (totals.get(id) ?? null) === null),
     postsWithComments: read.filter((n) => n > 0).length,
+    sides: sidesByPost(setId, set.settings, asked),
     entryComments: ENTRY_COMMENTS,
     entryCommentChars: ENTRY_COMMENT_CHARS,
     partComments: PART_COMMENTS,

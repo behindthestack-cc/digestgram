@@ -31,6 +31,7 @@ import {
   UNREAD_CONSEQUENCE,
   unverifiedSentence,
 } from '../../shared/analysisWords.js';
+import { sideWords } from '../../shared/commentSide.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { valueText } from '../../shared/snapshotWords.js';
 import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote.js';
@@ -57,7 +58,7 @@ const yes = (v: boolean) => (v ? 'yes' : 'no');
 export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
   // Only a question that read comments says it: the files of the others stay as they were.
   const saidIn = <T>(cells: T[]): T[] => (a.comments ? cells : []);
-  const header = ['number', 'quote', 'translation', ...a.columns.map((c) => c.name), 'channel', 'date (UTC)', 'link', ...saidIn(['said in', 'author of the comment']), 'verified', 'why not verified', 'wording corrected', 'what the reader wrote', 'excluded', 'why excluded', 'said, not in the list', 'same as'];
+  const header = ['number', 'quote', 'translation', ...a.columns.map((c) => c.name), 'channel', 'date (UTC)', 'link', ...saidIn(['said in', 'author of the comment', 'the comment: side towards the post']), 'verified', 'why not verified', 'wording corrected', 'what the reader wrote', 'excluded', 'why excluded', 'said, not in the list', 'same as'];
   const names = a.answer?.names ?? [];
   // What the table shows under a value, with its column.
   const beside = (f: FindingView, of: (column: string, value: FindingView['values'][number]) => string | undefined) =>
@@ -76,7 +77,11 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
       f.date === null ? '' : isoDate(f.date),
       f.url ?? '',
       // The kind of author alone: with a number, sorting the file would gather what one person wrote.
-      ...saidIn(f.comment ? ['comment', f.comment.by ? AUTHOR_WORDS[f.comment.by] : 'deleted'] : [f.reason === 'no_such_comment' ? 'a comment, not known which' : 'post', '']),
+      ...saidIn(
+        f.comment
+          ? ['comment', f.comment.by ? AUTHOR_WORDS[f.comment.by] : 'deleted', sideWords(f.commentSide)]
+          : [f.reason === 'no_such_comment' ? 'a comment, not known which' : 'post', '', ''],
+      ),
       yes(f.verified),
       f.verified ? '' : NOT_VERIFIED[f.reason ?? 'not_in_post'],
       yes(f.verified && f.readerQuote !== null),
@@ -146,6 +151,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
         p: [
           ...(f.excluded ? ['excluded · '] : []),
           ...(f.readerQuote === null ? [] : ['wording corrected · ']),
+          ...(a.comments && f.comment ? [`the comment: ${sideWords(f.commentSide)} · `] : []),
           ...(a.comments ? [saidInWords(f)] : []),
           ...(f.url ? [{ href: f.url, text: f.channel ?? f.url }] : [f.channel ?? '']),
           ...(f.date === null ? [] : [` · ${at(isoDate(f.date))}`]),

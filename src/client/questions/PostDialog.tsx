@@ -2,6 +2,7 @@
 // answer names the finding. Text of a post and of a model is shown as text.
 
 import React, { useEffect, useRef, useState } from 'react';
+import { SIDE_HINT, sideWords } from '../../shared/commentSide';
 import { api } from '../api';
 import { Button, Callout, Pill, Spinner, formatDateTime, formatDay, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
@@ -42,6 +43,9 @@ function CommentUnderPost({ comment: c, quote, marking }: { comment: NonNullable
         </p>
         <p dir="auto" className={TEXT}>
           {marking(c.text)}
+        </p>
+        <p className="text-muted">
+          The comment: {sideWords(c.side)}. {SIDE_HINT}
         </p>
         <a className="text-accent underline" href={c.url} target="_blank" rel="noreferrer">
           Open the comment in Telegram

@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, InfoTip, Input, Pill, cx, formatDay, formatNumber } from '../ui';
 import { MAX_REASON_LENGTH, type Column, type FindingView } from '../../shared/questions';
 import type { UnifiedName } from '../../shared/answers';
+import { SIDE_HINT, sideWords } from '../../shared/commentSide';
 import { saidInWords } from '../../shared/analysisWords';
 import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote';
 
@@ -83,6 +84,14 @@ export function Findings({
                   </span>
                 </th>
               ))}
+              {comments ? (
+                <th className="px-3 py-2.5 font-semibold">
+                  <span className="inline-flex items-center gap-1">
+                    The comment
+                    <InfoTip text={SIDE_HINT} label="The comment" />
+                  </span>
+                </th>
+              ) : null}
               <th className="px-3 py-2.5 font-semibold">{comments ? 'From' : 'Post'}</th>
             </tr>
           </thead>
@@ -156,6 +165,12 @@ export function Findings({
                     ) : null}
                   </td>
                 ))}
+                {comments ? (
+                  <td className={cx(cell, !f.comment && wide('max-lg:hidden'))}>
+                    <span className={cx(LABEL, wide('lg:hidden'))}>The comment</span>
+                    <span className={cx('block', f.excluded && STRUCK)}>{f.comment ? sideWords(f.commentSide) : '—'}</span>
+                  </td>
+                ) : null}
                 <td className={cx('block align-top text-[12.5px] text-muted', wide('lg:table-cell lg:px-3 lg:py-3'))}>
                   {f.postId === null ? (
                     'The reader named a post it wasn’t given.'
