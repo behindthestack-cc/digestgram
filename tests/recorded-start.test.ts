@@ -75,11 +75,23 @@ describe('the start of the server', () => {
     expect(await start(data)).toBe(recorded('new.txt'));
   });
 
-  it('prints what it printed on an existing data directory', { timeout: 30_000 }, async () => {
+  it('adds only the conversion lines on an existing data directory, and only at its first start', { timeout: 60_000 }, async () => {
     const frozen = buildFrozenDb(data);
     frozen.close(); // closing writes the -wal file into the database, as a stopped server leaves it
     fs.mkdirSync(path.join(data, 'data'));
     fs.renameSync(frozen.file, path.join(data, 'data', 'digestgram.sqlite'));
+    const dir = '<data>/data';
+    const db = `${dir}/digestgram.sqlite`;
+    const conversion = [
+      `Converting the database at ${db} from version 0 to 1.`,
+      `  backup     : ${dir}/digestgram.v0-<time>.backup.sqlite`,
+      `  to go back : stop the app, put the backup in place of ${db}, remove ${db}-wal and ${db}-shm if they are there, then start the older version.`,
+      'Converted the database to version 1.',
+    ];
+
+    const first = (await start(data)).replace(/\.v0-\d{8}T\d{6}Z\.backup\./, '.v0-<time>.backup.');
+    expect(first).toBe(recorded('existing.txt').replace('--- stdout\n', `--- stdout\n${conversion.join('\n')}\n`));
+
     expect(await start(data)).toBe(recorded('existing.txt'));
   });
 });
