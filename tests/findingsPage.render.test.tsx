@@ -171,6 +171,14 @@ describe('the opened post', () => {
     expect(page).toContain('They want the wall.');
   });
 
+  it('marks the passage of a corrected quote that is unverified, and keeps that apart from verified', () => {
+    const page = body(finding({ verified: false, quoteStart: 7, quoteEnd: 27, readerQuote: 'wrong words' }));
+    expect(page).toContain('<mark>دیوار باید ساخته شود</mark>');
+    expect(page).toContain('>unverified<');
+    expect(page).toContain('wrong words');
+    expect(page).not.toContain('The quote isn’t in this text');
+  });
+
   it('marks nothing for an unverified quote and keeps what the reader and model said', () => {
     const page = body(finding({ verified: false, quoteStart: null, quoteEnd: null, values: [{ value: 'unclear', said: 'maybe' }] }));
     expect(page).not.toContain('<mark>');

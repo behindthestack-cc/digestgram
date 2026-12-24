@@ -19,7 +19,8 @@ export function PostBody({
   /** Closes the dialog and goes to the element of the answer with this id. */
   onGo: (elementId: string) => void;
 }) {
-  const marked = f.verified && f.quoteStart !== null && f.quoteEnd !== null;
+  // Places are stored only for words that are in the post, also where the finding is unverified.
+  const marked = f.quoteStart !== null && f.quoteEnd !== null;
   const groups = (a.answer?.groups ?? []).flatMap((g, i) => (g.findings.length > 1 && g.findings.includes(f.number) ? [{ text: g.text, id: `group-${i}` }] : []));
   const statements = (a.answer?.sections ?? []).flatMap((section, s) =>
     section.statements.flatMap((statement, i) => (statement.findings.includes(f.number) ? [{ text: statement.text, id: `statement-${s}-${i}` }] : [])),
