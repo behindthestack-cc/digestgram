@@ -284,3 +284,17 @@ describe('a post worth reading with no sentence of its own', () => {
     }
   });
 });
+
+describe('the cost said before a digest', () => {
+  it('counts a first try the writer spends on thinking, and the second that writes', async () => {
+    const { getConfig } = await import('../src/server/config.js');
+    const { writerCost } = await import('../src/server/pipeline/digestEstimate.js');
+    const perToken = { prompt: 0, completion: 1_000_000 };
+    const free = { prompt: 0, completion: 0 };
+    configure();
+    const range = writerCost(getConfig(), { reader: free, writer: perToken, proofread: free }, 'medium', null, 16_000)!;
+    // As measured on a real selection: 16,000 tokens of thinking alone, then 12,704 that held the digest.
+    expect(range.max).toBeGreaterThanOrEqual(16_000 + 12_704);
+    expect(range.min).toBeLessThan(16_000);
+  });
+});

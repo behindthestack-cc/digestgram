@@ -47,7 +47,10 @@ function writing(cfg: AppConfig, prices: EstimatePrices, length: DigestLength, i
     const text = words * TOKENS_PER_WORD[end];
     const thinking = end === 'min' ? THINKING.min : THINKING.max[length];
     const proofread = cfg.llm.proofread ? cost(prices.proofread!, text, text + thinking / 4) : 0;
-    return cost(prices.writer!, input, Math.min(room, text + thinking)) + proofread;
+    // At its dearest a short or medium digest is asked for twice: the default writer has spent all
+    // 16,000 tokens of a first try on thinking. A long one has the room for it from the start.
+    const wasted = end === 'max' && DIGEST_LENGTHS[length].room === null ? cost(prices.writer!, input, room) : 0;
+    return wasted + cost(prices.writer!, input, Math.min(wasted ? room * 2 : room, text + thinking)) + proofread;
   });
   return { min: ends[0]!, max: ends[1]! };
 }
