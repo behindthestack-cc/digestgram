@@ -37,10 +37,10 @@ const stageOf = (v: string) => `CASE
   ELSE 'dropped_jev' END`;
 const reasonOf = (v: string) => `CASE WHEN ${v}.prefilter = 'drop' THEN ${v}.prefilter_reason ELSE json_extract(${jevOf(v)}, '$.reason') END`;
 const GROUP = `CASE
-  WHEN (${stageOf('v')}) = 'no_answer' OR (${stageOf('w')}) = 'no_answer' THEN 'no_answer'
-  WHEN (${stageOf('v')}) = 'kept' AND (${stageOf('w')}) = 'kept' THEN 'both'
-  WHEN (${stageOf('v')}) = 'kept' THEN 'only_first'
-  WHEN (${stageOf('w')}) = 'kept' THEN 'only_second'
+  WHEN p.stage_1 = 'no_answer' OR p.stage_2 = 'no_answer' THEN 'no_answer'
+  WHEN p.stage_1 = 'kept' AND p.stage_2 = 'kept' THEN 'both'
+  WHEN p.stage_1 = 'kept' THEN 'only_first'
+  WHEN p.stage_2 = 'kept' THEN 'only_second'
   ELSE 'neither' END`;
 const verdictsOf = (s: string, v: string) => `LEFT JOIN selection_posts ${v} ON ${v}.selection_id = ${s}.id AND ${v}.post_id = p.id`;
 
@@ -56,10 +56,11 @@ interface Source {
   /** What else to read of each post. */
   columns: string;
   where: string;
-  ids: Id[];
+  ids: (Id | number)[];
 }
 
-function sourceOf(scope: PostScope): Source {
+/** `only` limits two selections compared to these posts, so that no other verdict is read. */
+function sourceOf(scope: PostScope, only?: number[]): Source {
   if ('selectionId' in scope) {
     return {
       from: `selections s JOIN collection_posts p ON p.collection_id = s.collection_id ${verdictsOf('s', 'v')}`,
@@ -71,14 +72,19 @@ function sourceOf(scope: PostScope): Source {
     };
   }
   if ('compare' in scope) {
+    // Each post with both verdicts, read once. The LIMIT keeps SQLite from merging this into the
+    // query around it, which would work out every stage again wherever the group is asked for.
     return {
-      from: `selections s JOIN selections t ON t.collection_id = s.collection_id
-        JOIN collection_posts p ON p.collection_id = s.collection_id ${verdictsOf('s', 'v')} ${verdictsOf('t', 'w')}`,
+      from: `(SELECT p.*, ${stageOf('v')} AS stage_1, ${stageOf('w')} AS stage_2, ${reasonOf('v')} AS reason_1,
+          ${reasonOf('w')} AS reason_2, v.jev_json AS jev_1, w.jev_json AS jev_2
+        FROM selections s JOIN selections t ON t.collection_id = s.collection_id
+        JOIN collection_posts p ON p.collection_id = s.collection_id ${verdictsOf('s', 'v')} ${verdictsOf('t', 'w')}
+        WHERE s.id = ? AND t.id = ?${only ? ` AND p.id IN (${only.map(() => '?').join(', ') || 'NULL'})` : ''} LIMIT -1) p`,
       part: GROUP,
-      reasons: [reasonOf('v'), reasonOf('w')],
-      columns: `v.jev_json, w.jev_json AS jev_json_2, ${stageOf('v')} AS stage_1, ${stageOf('w')} AS stage_2`,
-      where: 's.id = ? AND t.id = ?',
-      ids: scope.compare,
+      reasons: ['p.reason_1', 'p.reason_2'],
+      columns: 'p.jev_1 AS jev_json, p.jev_2 AS jev_json_2, p.stage_1, p.stage_2',
+      where: '1',
+      ids: [...scope.compare, ...(only ?? [])],
     };
   }
   return { from: 'collection_posts p', part: 'NULL', reasons: ['NULL', 'NULL'], columns: 'NULL AS jev_json', where: 'p.collection_id = ?', ids: [scope.collectionId] };
@@ -110,18 +116,23 @@ interface Tally {
   n: number;
 }
 
+type PostTally = Tally & { id: number; date: number };
+
 /**
  * How many posts there are of each channel, part and reason, within every part of the filter that
  * is not one of these three: the dates, and whatever is added.
  */
-function tally(source: Source, filter: PostFilter): Tally[] {
+function tally(source: Source, filter: PostFilter): Tally[];
+/** Post by post, newest first. */
+function tally(source: Source, filter: PostFilter, each: 'post'): PostTally[];
+function tally(source: Source, filter: PostFilter, each?: 'post'): Tally[] {
   const { stage: _stage, group: _group, reason: _reason, channel: _channel, ...rest } = filter;
   const { where, params } = conditions(source, rest);
   return getDb()
     .prepare(
       `SELECT p.channel_tg_id AS channel, ${source.part} AS part, ${source.reasons[0]} AS reason, ${source.reasons[1]} AS other,
-         count(*) AS n
-       FROM ${source.from} WHERE ${where} GROUP BY 1, 2, 3, 4`,
+         ${each ? '1 AS n, p.id, p.date' : 'count(*) AS n'}
+       FROM ${source.from} WHERE ${where} ${each ? 'ORDER BY p.date DESC, p.id DESC' : 'GROUP BY 1, 2, 3, 4'}`,
     )
     .all(...params) as unknown as Tally[];
 }
@@ -142,15 +153,22 @@ function channelTitles(scope: PostScope): Map<string, { title: string; username:
   return new Map(rows.map((r) => [r.tg_id as string, { title: r.title as string, username: (r.username as string) ?? null }]));
 }
 
-export function postCounts(scope: PostScope, filter: PostFilter): { counts: PostCounts; total: number } {
-  const rows = tally(sourceOf(scope), filter);
-  const titles = channelTitles(scope);
+/** Whether a post, or a number of like posts, passes the filter; `ignored` leaves one choice of it open. */
+function matcher(filter: PostFilter) {
   const part = filter.stage ?? filter.group;
-  const matches = (row: (typeof rows)[number], ignored?: 'part' | 'reason' | 'channel') =>
+  return (row: Tally, ignored?: 'part' | 'reason' | 'channel') =>
     (ignored === 'part' || !part || row.part === part) &&
     (ignored === 'reason' || !filter.reason || row.reason === filter.reason || row.other === filter.reason) &&
     (ignored === 'channel' || !filter.channel || row.channel === filter.channel);
+}
 
+export function postCounts(
+  scope: PostScope,
+  filter: PostFilter,
+  rows: Tally[] = tally(sourceOf(scope), filter),
+): { counts: PostCounts; total: number } {
+  const titles = channelTitles(scope);
+  const matches = matcher(filter);
   const stages = 'selectionId' in scope ? emptyStageCounts() : null;
   const groups = 'compare' in scope ? emptyGroupCounts() : null;
   const reasons = new Map<string, number>();
@@ -187,26 +205,46 @@ export function postCounts(scope: PostScope, filter: PostFilter): { counts: Post
   };
 }
 
-export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: Cursor; limit?: number } = {}): PostPage {
-  const source = sourceOf(scope);
-  const limit = opts.limit ?? DEFAULT_PAGE_SIZE;
+/** The rows of the posts that match, newest first, as many as `limit`. */
+function postRows(source: Source, filter: PostFilter, after: Cursor | undefined, limit: number): Row[] {
   const { where, params } = conditions(source, filter);
-  const after = opts.after ? ' AND (p.date < ? OR (p.date = ? AND p.id < ?))' : '';
-  if (opts.after) params.push(opts.after.date, opts.after.date, opts.after.rowId);
-  const rows = getDb()
+  const past = after ? ' AND (p.date < ? OR (p.date = ? AND p.id < ?))' : '';
+  if (after) params.push(after.date, after.date, after.rowId);
+  return getDb()
     .prepare(
       `SELECT p.id, p.channel_tg_id, p.msg_id, p.date, p.text, p.views, p.forwards, p.is_forward, p.comments, p.reactions_json,
          ${source.part} AS part, ${source.reasons[0]} AS reason, ${source.reasons[1]} AS reason_2, ${source.columns}
-       FROM ${source.from} WHERE ${where}${after} ORDER BY p.date DESC, p.id DESC LIMIT ?`,
+       FROM ${source.from} WHERE ${where}${past} ORDER BY p.date DESC, p.id DESC LIMIT ?`,
     )
-    .all(...params, limit + 1) as Row[];
+    .all(...params, limit) as Row[];
+}
+
+export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: Cursor; limit?: number } = {}): PostPage {
+  const limit = opts.limit ?? DEFAULT_PAGE_SIZE;
+  let rows: Row[];
+  let tallied: Tally[] | undefined;
+  if ('compare' in scope) {
+    // Reading two selections' verdicts is the slow part, so it is done once: the page is picked
+    // from what is counted, and only its own posts are read again.
+    const all = tally(sourceOf(scope), filter, 'post');
+    const matches = matcher(filter);
+    const { after } = opts;
+    const ids = all
+      .filter((r) => matches(r) && (!after || r.date < after.date || (r.date === after.date && r.id < after.rowId)))
+      .slice(0, limit + 1)
+      .map((r) => r.id);
+    rows = postRows(sourceOf(scope, ids), {}, undefined, limit + 1);
+    tallied = all;
+  } else {
+    rows = postRows(sourceOf(scope), filter, opts.after, limit + 1);
+  }
   const titles = channelTitles(scope);
   const page = rows.slice(0, limit);
   const last = rows.length > limit ? page[page.length - 1] : undefined;
   return {
     posts: page.map((r) => toPost(r, titles)),
     next: last ? `${last.date}_${last.id}` : null,
-    ...postCounts(scope, filter),
+    ...postCounts(scope, filter, tallied),
   };
 }
 
