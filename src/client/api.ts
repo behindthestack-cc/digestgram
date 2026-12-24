@@ -21,6 +21,7 @@ import type {
 import type { Comparison } from '../shared/compare';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
 import type { MadeFrom } from '../shared/analyses';
+import type { ChoiceRequest } from '../shared/findingChoice';
 import type { DeletableKind, Deletion, DeletionList } from '../shared/deletion';
 import type { AnalysisView, Column, FindingPost, FindingView, QuestionSummary } from '../shared/questions';
 import type { ListedPrompt, PromptEntry, PromptPage } from '../shared/prompts';
@@ -182,8 +183,10 @@ export const api = {
   // analyses
   writeDigest: (selectionId: Id) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`),
   askQuestion: (selectionId: Id, body: QuestionBody) => post<{ runId: Id; analysisId: Id }>(`/api/selections/${selectionId}/analyses`, body),
-  questionForm: (selectionId: Id, from: Id | null) =>
-    request<{ form: QuestionFormData }>(`/api/selections/${selectionId}/question-form${from ? `?from=${encodeURIComponent(from)}` : ''}`),
+  questionForm: (selectionId: Id, from: Id | null, after: string | null = null) => {
+    const query = new URLSearchParams({ ...(from ? { from } : {}), ...(after ? { after } : {}) }).toString();
+    return request<{ form: QuestionFormData }>(`/api/selections/${selectionId}/question-form${query ? `?${query}` : ''}`);
+  },
   startTrial: (selectionId: Id, body: QuestionBody & { draw: number }) =>
     post<{ runId: Id; trialId: Id }>(`/api/selections/${selectionId}/trials`, body),
   trial: (id: Id) => request<{ trial: TrialView }>(`/api/trials/${id}`),
@@ -202,6 +205,8 @@ export const api = {
     post<{ changed: number[] }>(`/api/analyses/${id}/findings/${excluded ? 'exclude' : 'include'}`, { numbers, ...(reason === undefined ? {} : { reason }) }),
   rewriteCost: (id: Id) => request<{ costUsd: number | null }>(`/api/analyses/${id}/rewrite`),
   writeAgain: (id: Id) => post<{ runId: Id; analysisId: Id }>(`/api/analyses/${id}/rewrite`, {}),
+  selectionFromFindings: (id: Id, choice: ChoiceRequest) =>
+    post<{ selectionId: Id; posts: number; withoutPost: number; excludedLeftOut: number }>(`/api/analyses/${id}/selection`, choice),
   madeFrom: (digestId: Id) => request<{ madeFrom: MadeFrom | null }>(`/api/digests/${digestId}/made-from`),
 
   // prompts

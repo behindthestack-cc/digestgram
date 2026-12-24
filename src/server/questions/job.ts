@@ -17,6 +17,8 @@ import { inTransaction } from '../db/parts.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
+import { resolveOnly } from './only.js';
+import { amongAsked } from './posts.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { openRouterKey } from '../secrets.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
@@ -46,29 +48,33 @@ function nothingToRead(selectionId: Id): string {
   } Make a selection with lower thresholds or other criteria.`;
 }
 
-/** What a question of this selection can be asked of, or why it can't be. */
-export function askable(selectionId: Id) {
+/** What a question of this selection can be asked of, with `only` (#113) of the posts that result cites; or why it can't be. */
+export function askable(selectionId: Id, only?: QuestionRequest['only']) {
   const selection = db.selectionRecord(selectionId);
   if (!selection) return fail('Selection not found.');
   if (selection.status === 'being_made') return fail('This selection is still being made. Try again when it is done.');
   const project = db.getProject(selection.projectId);
   if (!project) return fail('Project not found.');
   if (!openRouterKey()) return fail('No OpenRouter key is set, so no reader can be asked. Add one on the Setup page.');
-  const posts = readerPosts(db.listPosts(selectionId, { stage: 'jev' }));
-  if (posts.length === 0) return fail(nothingToRead(selectionId));
-  return { ok: true as const, selection, project, posts };
+  const resolved = only ? resolveOnly(only, selectionId) : null;
+  if (resolved && !resolved.ok) return fail(resolved.error);
+  const posts = amongAsked({ only: resolved?.only }, readerPosts(db.listPosts(selectionId, { stage: 'jev' })));
+  if (posts.length === 0) {
+    return fail(resolved ? `“${resolved.only.madeFrom.name}” cites none of the posts, so there is nothing to read.` : nothingToRead(selectionId));
+  }
+  return { ok: true as const, selection, project, posts, only: resolved?.only };
 }
 
 /** `prices` are those of the two chosen models. */
 export function startQuestionJob(selectionId: Id, request: QuestionRequest, prices: Prices): StartQuestionResult {
-  const from = askable(selectionId);
+  const from = askable(selectionId, request.only);
   if (!from.ok) return from;
-  const { selection, project, posts } = from;
+  const { selection, project, posts, only } = from;
 
   // Everything that shapes the requests is read here, once: project and config can change meanwhile.
   const asked = promptRefOf(request, project);
   if (!asked.ok) return fail(asked.error);
-  const snapshot = snapshotFor(request, project, selectionId, asked.prompt);
+  const snapshot = snapshotFor(request, project, selectionId, asked.prompt, only);
   const reader = valueOf(snapshot.models.reader)!;
   const parts = questionParts(snapshot, posts);
 

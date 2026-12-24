@@ -212,6 +212,13 @@ export const analysisV3 = z.strictObject({
   temperature: number,
   models: z.strictObject({ reader: text, reconciler: text }),
   limits: z.strictObject({ partChars: number, partPosts: number }),
+  /** Only of a question on only the posts a result cites (#113): these posts and where the choice came from. */
+  only: z
+    .strictObject({
+      madeFrom: z.strictObject({ kind: z.enum(['analysis', 'digest']), id: z.string(), name: z.string() }),
+      posts: z.array(z.number()),
+    })
+    .optional(),
   /** The number of the wording of the readers' requests (READER_WORDING). */
   wording: number,
   /**
@@ -285,13 +292,37 @@ export function parseAnalysisSnapshot(json: string): AnalysisSnapshot {
   return anyDigest.parse(JSON.parse(json));
 }
 
+const fromFindings = z.strictObject({
+  selectionId: z.string(),
+  analysisId: z.string(),
+  question: z.string(),
+  chosen: z.enum(['marked', 'filtered']),
+  filter: z.string(),
+  filterWords: z.string(),
+  findings: z.number(),
+  posts: z.number(),
+  withoutPost: z.number(),
+  excludedLeftOut: z.number(),
+});
+
+/**
+ * Version 3 of a selection's snapshot, release 0.6.0: only a selection chosen from findings (#113)
+ * writes it. **Open until 0.6.0 is released.** `startedFrom` says which analysis and which filter.
+ */
+export const selectionV3 = selectionV2.extend({
+  version: z.literal(3),
+  startedFrom: value(z.union([z.string(), fromFindings]).nullable()),
+});
+
 export type CollectionV1 = z.infer<typeof collectionV1>;
 export type SelectionV1 = z.infer<typeof selectionV1>;
 export type CollectionV2 = z.infer<typeof collectionV2>;
 export type SelectionV2 = z.infer<typeof selectionV2>;
 
 export type CollectionSnapshot = CollectionV2;
-export type SelectionSnapshot = SelectionV2;
+export type SelectionV3 = z.infer<typeof selectionV3>;
+/** A document of version 2 or 3; a reader of version 1 gives the form of version 2. */
+export type SelectionSnapshot = Omit<SelectionV2, 'version' | 'startedFrom'> & { version: 2 | 3; startedFrom: SelectionV3['startedFrom'] };
 
 /**
  * A document of version 1 doesn't name the walk's thresholds. Up to 0.4.0 a run had one pair for
@@ -314,7 +345,7 @@ const fromV1Selection = (v1: SelectionV1): SelectionV2 => ({
 });
 
 const anyCollection = z.discriminatedUnion('version', [collectionV1, collectionV2]);
-const anySelection = z.discriminatedUnion('version', [selectionV1, selectionV2]);
+const anySelection = z.discriminatedUnion('version', [selectionV1, selectionV2, selectionV3]);
 
 /** Throws when the document is not a snapshot. */
 export function parseCollectionSnapshot(json: string): CollectionSnapshot {

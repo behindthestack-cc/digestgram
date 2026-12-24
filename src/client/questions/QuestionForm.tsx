@@ -15,6 +15,7 @@ import { ColumnEditor, columnOf } from './ColumnEditor';
 import {
   autoLanguage,
   bodyOf,
+  draftStart,
   drawProblem,
   estimateBodyOf,
   filledWith,
@@ -31,6 +32,7 @@ import {
 } from './draft';
 import { costLabel, EstimateStart, type EstimateShown } from './EstimateStart';
 import { TrialSection } from './Trial';
+import { WhichPosts } from './WhichPosts';
 import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
 import { PromptChoice } from './PromptChoice';
 import { SaveAsPrompt } from './SaveAsPrompt';
@@ -77,18 +79,26 @@ export function QuestionForm({
   data,
   fromId,
   initial,
+  question = '',
   onAsk,
 }: {
   selectionId: string;
   data: QuestionFormData;
   fromId: string | null;
+  /** The question written under a result (#113). */
+  question?: string;
   /** Only for tests; a kept draft or the starting values otherwise. */
   initial?: FormState;
   onAsk: (question: QuestionBody) => Promise<void>;
 }) {
+  // A draft is of one start: from an analysis, after a result and with its question.
+  const draft = draftStart(fromId, data.after?.only, question);
   /** The form as it was opened: an earlier question keeps the prompt it was asked from. */
-  const opened = (): FormState => ({ ...startingState(data), ...(fromId && data.from?.prompt ? { basedOn: { analysis: fromId } } : {}) });
-  const [state, setState] = useState<FormState>(() => withoutMissingPrompt(initial ?? loadDraft(selectionId, fromId, data) ?? opened(), data.prompts ?? []));
+  const opened = (): FormState => ({
+    ...startingState(data, question),
+    ...(fromId && data.from?.prompt ? { basedOn: { analysis: fromId } } : {}),
+  });
+  const [state, setState] = useState<FormState>(() => withoutMissingPrompt(initial ?? loadDraft(selectionId, draft, data) ?? opened(), data.prompts ?? []));
   const [prompts, setPrompts] = useState(data.prompts ?? []);
   const [pending, setPending] = useState<{ name: string | null; state: FormState } | null>(null);
   const [models, setModels] = useState<ModelList>('loading');
@@ -106,8 +116,8 @@ export function QuestionForm({
   }, []);
   // Kept while it is written, so that going back or a reload doesn't lose what was written.
   useEffect(() => {
-    if (!started.current) saveDraft(selectionId, fromId, state, data);
-  }, [selectionId, fromId, state, data]);
+    if (!started.current) saveDraft(selectionId, draft, state, data);
+  }, [selectionId, draft, state, data]);
 
   const estimateBody = useMemo(
     () => ({ ...estimateBodyOf(state, data), ...(drawProblem(state.draw) ? {} : { draw: Number(state.draw) }) }),
@@ -143,7 +153,7 @@ export function QuestionForm({
     try {
       started.current = true;
       await onAsk(bodyOf(state, data));
-      forgetDraft(selectionId, fromId);
+      forgetDraft(selectionId, draft);
     } catch (err) {
       started.current = false;
       setError((err as Error).message);
@@ -219,6 +229,7 @@ export function QuestionForm({
           The model {missing.join(', ')} isn’t in the endpoint’s list any more. Choose another under “More”.
         </Callout>
       ) : null}
+      {data.after ? <WhichPosts after={data.after} cited={state.cited ?? false} onChange={(cited) => change({ cited })} /> : null}
       <div className="space-y-2">
         <Field label="Your question">
           <Textarea
