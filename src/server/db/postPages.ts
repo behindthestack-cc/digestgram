@@ -13,10 +13,12 @@ import {
   type PostStage,
   type StageCounts,
 } from '../../shared/postPages.js';
+import { readQuery } from '../../shared/searchQuery.js';
 import { WITHOUT_ANSWER_REASONS } from '../../shared/verdicts.js';
 import type { CommentCount, Reactions } from '../../shared/postCounts.js';
 import type { JevVerdict } from '../../shared/types.js';
 import { getDb, json, type Row } from '../sqlite.js';
+import { foundPosts } from './postSearch.js';
 
 export interface Cursor {
   date: number;
@@ -57,13 +59,26 @@ function sourceOf(scope: PostScope): Source {
 
 type Params = (string | number)[];
 
-function conditions(source: Source, filter: PostFilter): { where: string; params: Params } {
+/** The row numbers of the posts the search finds, as one JSON parameter; undefined when there is no search. */
+function search(scope: PostScope, filter: PostFilter): string | undefined {
+  const query = readQuery(filter.q ?? '');
+  if (query.terms.length === 0) return undefined;
+  const collectionId =
+    'collectionId' in scope
+      ? scope.collectionId
+      : ((getDb().prepare('SELECT collection_id FROM selections WHERE id = ?').get(scope.selectionId) as Row | undefined)
+          ?.collection_id as string | undefined) ?? '';
+  return JSON.stringify(foundPosts(collectionId, query));
+}
+
+function conditions(source: Source, filter: PostFilter, found: string | undefined): { where: string; params: Params } {
   const where = [source.where];
   const params: Params = [source.id];
   const add = (sql: string, value: string | number) => {
     where.push(sql);
     params.push(value);
   };
+  if (found !== undefined) add('p.id IN (SELECT value FROM json_each(?))', found);
   if (filter.stage) add(`${source.stage} = ?`, filter.stage);
   if (filter.reason) add(`${source.reason} = ?`, filter.reason);
   if (filter.channel) add('p.channel_tg_id = ?', filter.channel);
@@ -76,9 +91,9 @@ function conditions(source: Source, filter: PostFilter): { where: string; params
  * How many posts there are of each channel, stage and reason, within every part of the filter that
  * is not one of these three: the dates, and whatever is added.
  */
-function tally(source: Source, filter: PostFilter): { channel: string; stage: PostStage | null; reason: string | null; n: number }[] {
+function tally(source: Source, filter: PostFilter, found: string | undefined): { channel: string; stage: PostStage | null; reason: string | null; n: number }[] {
   const { stage: _stage, reason: _reason, channel: _channel, ...rest } = filter;
-  const { where, params } = conditions(source, rest);
+  const { where, params } = conditions(source, rest, found);
   return getDb()
     .prepare(
       `SELECT p.channel_tg_id AS channel, ${source.stage} AS stage, ${source.reason} AS reason, count(*) AS n
@@ -100,8 +115,12 @@ function channelTitles(scope: PostScope): Map<string, { title: string; username:
   return new Map(rows.map((r) => [r.tg_id as string, { title: r.title as string, username: (r.username as string) ?? null }]));
 }
 
-export function postCounts(scope: PostScope, filter: PostFilter): { counts: PostCounts; total: number } {
-  const rows = tally(sourceOf(scope), filter);
+export function postCounts(
+  scope: PostScope,
+  filter: PostFilter,
+  found = search(scope, filter),
+): { counts: PostCounts; total: number } {
+  const rows = tally(sourceOf(scope), filter, found);
   const titles = channelTitles(scope);
   const matches = (row: (typeof rows)[number], ignored?: 'stage' | 'reason' | 'channel') =>
     (ignored === 'stage' || !filter.stage || row.stage === filter.stage) &&
@@ -136,7 +155,8 @@ export function postCounts(scope: PostScope, filter: PostFilter): { counts: Post
 export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: Cursor; limit?: number } = {}): PostPage {
   const source = sourceOf(scope);
   const limit = opts.limit ?? DEFAULT_PAGE_SIZE;
-  const { where, params } = conditions(source, filter);
+  const found = search(scope, filter);
+  const { where, params } = conditions(source, filter, found);
   const after = opts.after ? ' AND (p.date < ? OR (p.date = ? AND p.id < ?))' : '';
   if (opts.after) params.push(opts.after.date, opts.after.date, opts.after.rowId);
   const rows = getDb()
@@ -152,7 +172,7 @@ export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: C
   return {
     posts: page.map((r) => toPost(r, titles)),
     next: last ? `${last.date}_${last.id}` : null,
-    ...postCounts(scope, filter),
+    ...postCounts(scope, filter, found),
   };
 }
 

@@ -21,6 +21,8 @@ export interface PostFilter {
   /** Unix seconds, both inclusive. */
   from?: number;
   to?: number;
+  /** What was typed into the search field. */
+  q?: string;
 }
 
 /** What the posts of the collection are, at each stage. `read` is the sum of the other four. */
