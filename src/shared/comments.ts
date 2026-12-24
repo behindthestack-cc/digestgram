@@ -1,5 +1,6 @@
 // What the API and the pages say about the comments of a selection.
 
+import type { Stance } from './commentNumbers.js';
 import type { Id } from './types.js';
 
 /** Which posts of a selection a fetch reads, and how many comments at most. */
@@ -25,6 +26,12 @@ export interface CommentSettings {
   perPost: number;
   total: number;
 }
+
+/** The questions Jev is asked about a comment. */
+export type CommentQuestion = 'stance' | 'hostile';
+
+/** An answer of Jev as it is stored: of the choice its probabilities, of yes or no the probability of yes. */
+export type StoredAnswer = { choice: Stance; confidence?: number; probabilities?: Partial<Record<Stance, number>> } | { noul: number };
 
 export type CommentSetStatus = 'being_made' | 'finished' | 'incomplete';
 
