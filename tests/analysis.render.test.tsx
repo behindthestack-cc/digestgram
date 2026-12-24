@@ -277,3 +277,36 @@ describe('the written answer on the page', () => {
     expect(unverified).toContain('1 finding is marked “unverified”');
   });
 });
+
+describe('a question with parts that weren’t read', () => {
+  const missing = (patch: Partial<AnalysisView> = {}) =>
+    analysis({
+      status: 'incomplete',
+      postsRead: 15,
+      parts: [
+        { number: 1, posts: 10, state: 'read', error: null },
+        { number: 2, posts: 20, state: 'failed', read: 5, halves: true, error: 'No answer came from OpenRouter.' },
+        { number: 3, posts: 10, state: 'not_reached', error: null },
+      ],
+      ...patch,
+    });
+
+  it('says how many posts in how many parts, offers to read them and what that costs', () => {
+    const page = renderToStaticMarkup(<AnalysisBody analysis={missing()} findings={[]} readingCost={0.04} />);
+    expect(page).toContain('25 of 40 posts weren’t read, in 2 parts');
+    expect(page).toContain('Read the missing parts');
+    expect(page).toContain('is read in halves');
+    expect(page).toContain('costs up to about');
+    expect(page.indexOf('weren’t read')).toBeLessThan(page.indexOf('Read by the model'));
+  });
+
+  it('offers to ask anew when the reader model is gone', () => {
+    const page = html(missing({ readerGone: true }), []);
+    expect(page).toContain('href="#/selection/sel_1/ask?from=ana_1"');
+    expect(page).toContain('wasn’t found');
+  });
+
+  it('offers nothing while the parts are being read', () => {
+    expect(html(missing({ status: 'running' }), [])).not.toContain('Read the missing parts');
+  });
+});

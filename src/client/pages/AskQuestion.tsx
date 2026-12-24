@@ -4,23 +4,25 @@ import React, { useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Callout, Card, Spinner, formatNumber } from '../ui';
 import { selectionName } from '../names';
-import { QuestionForm } from '../questions/QuestionForm';
+import { QuestionForm, questionOf, type Question } from '../questions/QuestionForm';
 import { navigate } from '../App';
 import { countWords } from '../../shared/words';
 import type { SelectionDetail } from '../../shared/collections';
 
-export function AskQuestionPage({ id }: { id: string }) {
-  const [loaded, setLoaded] = useState<{ selection: SelectionDetail; language: string } | null>(null);
+/** With `from`, the form is filled in with what that analysis was asked. */
+export function AskQuestionPage({ id, from }: { id: string; from: string | null }) {
+  const [loaded, setLoaded] = useState<{ selection: SelectionDetail; language: string; initial?: Question } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     api
       .selection(id)
       .then(async ({ selection }) => {
         const { project } = await api.project(selection.projectId);
-        setLoaded({ selection, language: project.settings.language });
+        const initial = from ? questionOf((await api.analysis(from)).analysis) : undefined;
+        setLoaded({ selection, language: project.settings.language, initial });
       })
       .catch((err) => setError(loadFailure(err)));
-  }, [id]);
+  }, [id, from]);
   if (error) return <Callout tone="bad">{error}</Callout>;
   if (!loaded) return <Spinner />;
   const s = loaded.selection;
@@ -55,6 +57,7 @@ export function AskQuestionPage({ id }: { id: string }) {
       <Card className="p-5">
         <QuestionForm
           projectLanguage={loaded.language}
+          initial={loaded.initial}
           onAsk={async (question) => navigate(`analysis/${(await api.askQuestion(s.id, question)).analysisId}`)}
         />
       </Card>

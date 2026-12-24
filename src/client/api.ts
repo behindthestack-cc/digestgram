@@ -179,6 +179,8 @@ export const api = {
   askQuestion: (selectionId: Id, body: { question: string; columns: Column[]; language?: string }) =>
     post<{ runId: Id; analysisId: Id }>(`/api/selections/${selectionId}/analyses`, body),
   writeAnswer: (id: Id) => post<{ runId: Id }>(`/api/analyses/${id}/answer`, {}),
+  missingPartsCost: (id: Id) => request<{ costUsd: number | null }>(`/api/analyses/${id}/missing-parts`),
+  readMissingParts: (id: Id) => post<{ runId: Id }>(`/api/analyses/${id}/missing-parts`, {}),
   questions: (of: 'selections' | 'projects', id: Id) => request<{ analyses: QuestionSummary[] }>(`/api/${of}/${id}/analyses`),
   analysis: (id: Id) => request<{ analysis: AnalysisView }>(`/api/analyses/${id}`),
   findings: (id: Id) => request<{ findings: FindingView[] }>(`/api/analyses/${id}/findings`),

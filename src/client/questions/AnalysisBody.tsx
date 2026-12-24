@@ -1,7 +1,7 @@
 // What a question's page shows. What wasn't read comes before anything that was found.
 
 import React from 'react';
-import { Ban } from 'lucide-react';
+import { Ban, BookOpen } from 'lucide-react';
 import { Button, Callout, Card, formatNumber, formatUsd } from '../ui';
 import { Findings } from './Findings';
 import { AnswerCard, MissingAnswer } from './Answer';
@@ -20,6 +20,9 @@ export function AnalysisBody({
   onCancel = () => {},
   writing = false,
   onWrite = () => {},
+  reading = false,
+  readingCost,
+  onReadMissing = () => {},
   focus,
 }: {
   analysis: AnalysisView;
@@ -32,6 +35,11 @@ export function AnalysisBody({
   /** Set while the answer is being asked for. */
   writing?: boolean;
   onWrite?: () => void;
+  /** Set while the reading of the missing parts is being asked for. */
+  reading?: boolean;
+  /** What reading the missing parts costs at most; null when unknown, undefined while asked. */
+  readingCost?: number | null;
+  onReadMissing?: () => void;
   /** The number of the finding to show. */
   focus?: number;
 }) {
@@ -55,7 +63,7 @@ export function AnalysisBody({
         </h1>
       </header>
 
-      <Unread analysis={a} />
+      <Unread analysis={a} busy={reading} cost={readingCost} onRead={onReadMissing} />
 
       {running ? (
         <Card className="space-y-3 p-5">
@@ -153,8 +161,18 @@ function countSentence(a: AnalysisView): string {
   return read ? `${all} ${found}`.trim() : found;
 }
 
-/** Which posts weren't read, and why. While it runs, only the parts that failed: the others are still to come. */
-function Unread({ analysis: a }: { analysis: AnalysisView }) {
+/** Which posts weren't read, why, and how to have them read. While it runs, only the parts that failed: the others are still to come. */
+function Unread({
+  analysis: a,
+  busy,
+  cost,
+  onRead,
+}: {
+  analysis: AnalysisView;
+  busy: boolean;
+  cost?: number | null;
+  onRead: () => void;
+}) {
   const running = a.status === 'running';
   const missing = a.parts.filter((p) => (running ? p.state === 'failed' : p.state !== 'read'));
   if (missing.length === 0) return null;
@@ -163,11 +181,14 @@ function Unread({ analysis: a }: { analysis: AnalysisView }) {
   const posts = new Map<string, number>();
   for (const part of missing) {
     const why = part.error ?? notReached;
-    posts.set(why, (posts.get(why) ?? 0) + part.posts);
+    posts.set(why, (posts.get(why) ?? 0) + part.posts - (part.read ?? 0));
   }
-  const total = missing.reduce((n, p) => n + p.posts, 0);
+  const total = [...posts.values()].reduce((n, p) => n + p, 0);
   return (
-    <Callout tone="bad" title={`${formatNumber(total)} of ${countWords(a.posts, 'post')} ${total === 1 ? 'wasn’t' : 'weren’t'} read`}>
+    <Callout
+      tone="bad"
+      title={`${formatNumber(total)} of ${countWords(a.posts, 'post')} ${total === 1 ? 'wasn’t' : 'weren’t'} read, in ${countWords(missing.length, 'part')}`}
+    >
       <ul className="space-y-1">
         {[...posts].map(([why, n]) => (
           <li key={why} className="break-words [overflow-wrap:anywhere]">
@@ -176,7 +197,30 @@ function Unread({ analysis: a }: { analysis: AnalysisView }) {
           </li>
         ))}
       </ul>
-      {running ? null : <p className="mt-2">Neither the answer nor the table has anything from them. To have them read, ask the question again.</p>}
+      {running ? null : (
+        <div className="mt-2 space-y-2">
+          <p>Neither the answer nor the table has anything from them.</p>
+          {a.readerGone ? (
+            <p className="break-words [overflow-wrap:anywhere]">
+              The reader model <span className="font-mono">{a.reader}</span> wasn’t found. Set another one as llm.readerModel in config.yaml,
+              restart, and{' '}
+              <a className="underline" href={`#/selection/${a.selectionId}/ask?from=${a.id}`}>
+                ask the question anew
+              </a>
+              ; the form is filled in. Or, if the model is back, read the missing parts.
+            </p>
+          ) : null}
+          {missing.some((p) => p.halves) ? <p>A part whose answer didn’t fit is read in halves.</p> : null}
+          <Button variant={a.readerGone ? 'secondary' : 'primary'} size="sm" onClick={onRead} loading={busy} icon={<BookOpen className="h-3.5 w-3.5" />}>
+            Read the missing parts
+          </Button>
+          <p className="text-[12.5px]">
+            Only these posts are asked about, then the answer is written again from all findings, whose numbers can change.
+            {cost === undefined ? '' : cost === null ? ' The price of the reader model isn’t known.' : ` Reading them costs up to about ${formatUsd(cost)}`}
+            {cost !== undefined && cost !== null ? (a.answer ? `, writing about ${formatUsd(a.answer.costUsd)} again.` : ', plus writing the answer.') : ''}
+          </p>
+        </div>
+      )}
     </Callout>
   );
 }

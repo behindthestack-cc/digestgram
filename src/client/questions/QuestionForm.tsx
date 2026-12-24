@@ -5,7 +5,7 @@ import { MessageCircleQuestion } from 'lucide-react';
 import { Button, Callout, Field, Select, Textarea } from '../ui';
 import { ColumnEditor, columnOf, type ColumnDraft } from './ColumnEditor';
 import { LANGUAGES, LANGUAGE_CODES, isLanguageCode } from '../../shared/languages';
-import { MAX_QUESTION_LENGTH, type Column } from '../../shared/questions';
+import { MAX_QUESTION_LENGTH, UNCLEAR, type AnalysisView, type Column } from '../../shared/questions';
 
 export interface Question {
   question: string;
@@ -13,17 +13,33 @@ export interface Question {
   language?: string;
 }
 
+const draftOf = ({ name, description, type, values }: Column): ColumnDraft => ({
+  name,
+  description,
+  type,
+  values: values.filter((v) => v !== UNCLEAR).join('\n'),
+});
+
+/** What an analysis was asked, as the form takes it. */
+export const questionOf = ({ question, columns, language }: AnalysisView): Question => ({
+  question,
+  columns,
+  language: LANGUAGE_CODES.find((code) => LANGUAGES[code].label === language),
+});
+
 export function QuestionForm({
   projectLanguage,
+  initial,
   onAsk,
 }: {
+  initial?: Question;
   /** The project's setting, which the translations follow when none is chosen. */
   projectLanguage: string;
   onAsk: (question: Question) => Promise<void>;
 }) {
-  const [question, setQuestion] = useState('');
-  const [language, setLanguage] = useState('');
-  const [columns, setColumns] = useState<ColumnDraft[]>([]);
+  const [question, setQuestion] = useState(initial?.question ?? '');
+  const [language, setLanguage] = useState(initial?.language ?? '');
+  const [columns, setColumns] = useState<ColumnDraft[]>(() => initial?.columns.map(draftOf) ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
