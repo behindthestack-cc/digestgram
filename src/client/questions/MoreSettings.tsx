@@ -123,6 +123,9 @@ export function MoreSettings({
             {problem}
           </p>
         ) : null}
+        <Field label="Number of the draw" hint="Which posts a trial reads. The same number gives the same posts.">
+          <Input inputMode="numeric" value={state.draw} onChange={(e) => onChange({ draw: e.target.value })} />
+        </Field>
       </div>
     </details>
   );

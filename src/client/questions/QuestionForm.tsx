@@ -8,16 +8,32 @@ import { latestOnly } from '../selection/latestOnly';
 import { columnProblems } from '../../shared/columnCheck';
 import { LANGUAGES, LANGUAGE_CODES, isLanguageCode } from '../../shared/languages';
 import { MAX_QUESTION_LENGTH } from '../../shared/questions';
+import { TRIAL_POSTS } from '../../shared/trials';
+import { countWords } from '../../shared/words';
 import type { QuestionBody, QuestionEstimate, QuestionFormData } from '../../shared/questionForm';
 import { ColumnEditor, columnOf } from './ColumnEditor';
-import { bodyOf, estimateBodyOf, forgetDraft, loadDraft, partCharsProblem, saveDraft, startingState, type FormState } from './draft';
-import { EstimateStart, type EstimateShown } from './EstimateStart';
+import {
+  bodyOf,
+  drawProblem,
+  estimateBodyOf,
+  forgetDraft,
+  loadDraft,
+  partCharsProblem,
+  saveDraft,
+  startingState,
+  trialKey,
+  type FormState,
+} from './draft';
+import { costLabel, EstimateStart, type EstimateShown } from './EstimateStart';
+import { TrialSection } from './Trial';
 import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
 import { SuggestColumns } from './SuggestColumns';
 
 const PAUSE = 500;
 
 type Answered = { key: string; estimate?: QuestionEstimate; failed?: string };
+
+const withoutDraw = (key: string): string => JSON.stringify({ ...(JSON.parse(key) as object), draw: undefined });
 
 /** The estimate for the form as it is now, asked after a pause; the last one stays until the new one is there. */
 function useEstimate(selectionId: string, body: QuestionBody): EstimateShown {
@@ -40,7 +56,8 @@ function useEstimate(selectionId: string, body: QuestionBody): EstimateShown {
   );
   useEffect(() => asker.current!.ask(key), [key]);
   useEffect(() => () => asker.current!.stop(), []);
-  const current = last?.key === key;
+  // Another number of the draw changes only the trial's cost a little: the rest still holds.
+  const current = last !== null && withoutDraw(last.key) === withoutDraw(key);
   return { estimate, current, failed: current ? (last?.failed ?? null) : null };
 }
 
@@ -82,8 +99,27 @@ export function QuestionForm({
     if (!started.current) saveDraft(selectionId, fromId, state, data);
   }, [selectionId, fromId, state, data]);
 
-  const estimateBody = useMemo(() => estimateBodyOf(state, data), [state, data]);
+  const estimateBody = useMemo(
+    () => ({ ...estimateBodyOf(state, data), ...(drawProblem(state.draw) ? {} : { draw: Number(state.draw) }) }),
+    [state, data],
+  );
   const shown = useEstimate(selectionId, estimateBody);
+
+  /** A trial of the form as it is now, with the number typed, or the one given for other posts. */
+  const tryIt = async (others: number | null) => {
+    setSent(true);
+    const problem = columnProblems(state.columns.map(columnOf)).some(Boolean)
+      ? 'Nothing was tried: a column above needs a change.'
+      : (partCharsProblem(state.partChars) ?? (others === null ? drawProblem(state.draw) : null));
+    if (problem) throw new Error(problem);
+    const draw = others ?? Number(state.draw);
+    const asked = trialKey(state);
+    const { trialId } = await api.startTrial(selectionId, { ...bodyOf(state, data), draw });
+    change({ draw: String(draw), trial: { id: trialId, asked } });
+  };
+  const posts = shown.estimate?.trial?.posts ?? TRIAL_POSTS;
+  const selected = shown.estimate?.posts;
+  const trialCost = costLabel({ ...shown, estimate: shown.estimate?.trial ? { ...shown.estimate, costUsd: shown.estimate.trial.costUsd } : null });
 
   const ask = async () => {
     if (started.current) return; // A second click before the button is disabled.
@@ -162,9 +198,26 @@ export function QuestionForm({
           ))}
         </Select>
       </Field>
-      {/* The trial (#110) and the scope check go here. */}
+      {/* The scope check goes here. */}
+      {selected === 0 ? null : (
+        <TrialSection
+          trialId={state.trial?.id ?? null}
+          cost={trialCost}
+          posts={posts}
+          all={selected !== undefined && selected <= TRIAL_POSTS}
+          draw={state.draw}
+          stale={state.trial !== null && state.trial.asked !== trialKey(state)}
+          start={tryIt}
+          onGone={() => change({ trial: null })}
+        />
+      )}
       {error ? <Callout tone="bad">{error}</Callout> : null}
-      <EstimateStart shown={shown} busy={busy} onStart={() => void ask()} />
+      <EstimateStart
+        shown={shown}
+        busy={busy}
+        onStart={() => void ask()}
+        label={state.trial ? `Run it on all ${selected === undefined ? 'posts' : countWords(selected, 'post')}` : 'Ask'}
+      />
       <MoreSettings state={state} data={data} models={models} onChange={change} />
     </form>
   );

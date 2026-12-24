@@ -5,6 +5,7 @@ import { columnOf, newColumn, type ColumnDraft } from './ColumnEditor';
 import { columnProblems } from '../../shared/columnCheck';
 import { MAX_PART_CHARS, type ByRole, type QuestionBody, type QuestionFormData, type Role } from '../../shared/questionForm';
 import type { Column } from '../../shared/questions';
+import { MAX_DRAW } from '../../shared/trials';
 
 export const ROLES: Role[] = ['reader', 'reconciler'];
 
@@ -17,6 +18,25 @@ export interface FormState {
   models: ByRole;
   /** As typed. */
   partChars: string;
+  /** The number the posts of the next trial are drawn with, as typed (#110). */
+  draw: string;
+  /** The last trial, with what it was asked (`trialKey`), so that a later change is seen. */
+  trial: { id: string; asked: string } | null;
+}
+
+/** A first number, stored with the draft and shown under “More”. */
+const firstDraw = (): string => String(1 + Math.floor(Math.random() * 999_999));
+
+/** Why the typed number can't be sent; null when it can. */
+export function drawProblem(typed: string): string | null {
+  return /^\s*\d+\s*$/.test(typed) && Number(typed) <= MAX_DRAW
+    ? null
+    : `The number of the draw is a whole number between 0 and ${MAX_DRAW.toLocaleString('en-US')}.`;
+}
+
+/** What a result belongs to: the question, the columns and the readers' instructions. */
+export function trialKey(state: FormState): string {
+  return JSON.stringify([state.question.trim(), state.columns.map(columnOf), state.instructions.reader.trim()]);
 }
 
 export const draftsOf = (columns: Column[]): ColumnDraft[] =>
@@ -33,6 +53,8 @@ export function startingState({ defaults, from }: QuestionFormData): FormState {
     instructions: { ...(from?.instructions ?? defaults.instructions) },
     models: { ...(from?.models ?? defaults.models) },
     partChars: String(from?.partChars ?? defaults.partChars),
+    draw: firstDraw(),
+    trial: null,
   };
 }
 
@@ -90,6 +112,8 @@ type Draft = Pick<FormState, 'question' | 'columns' | 'language'> & {
   instructions: Partial<ByRole>;
   models: Partial<ByRole>;
   partChars?: string;
+  draw?: string;
+  trial?: FormState['trial'];
 };
 
 const textOrNone = (v: unknown): boolean => v === undefined || typeof v === 'string';
@@ -102,7 +126,9 @@ const isDraft = (d: unknown): d is Draft => {
     Array.isArray(s.columns) &&
     typeof s.language === 'string' &&
     [s.instructions, s.models].every((v) => typeof v === 'object' && v !== null && ROLES.every((r) => textOrNone(v[r]))) &&
-    textOrNone(s.partChars)
+    textOrNone(s.partChars) &&
+    textOrNone(s.draw) &&
+    (s.trial === undefined || s.trial === null || (typeof s.trial.id === 'string' && typeof s.trial.asked === 'string'))
   );
 };
 
@@ -118,6 +144,8 @@ export function loadDraft(selectionId: string, from: string | null, { defaults }
       instructions: { ...defaults.instructions, ...stored.instructions },
       models: { ...defaults.models, ...stored.models },
       partChars: stored.partChars ?? String(defaults.partChars),
+      draw: stored.draw ?? firstDraw(),
+      trial: stored.trial ?? null,
     };
   } catch {
     return null;
@@ -132,6 +160,8 @@ export function saveDraft(selectionId: string, from: string | null, state: FormS
     instructions: only(state.instructions, differing(state.instructions, defaults.instructions)),
     models: only(state.models, differing(state.models, defaults.models)),
     ...(state.partChars.trim() === String(defaults.partChars) ? {} : { partChars: state.partChars }),
+    draw: state.draw,
+    trial: state.trial,
   };
   try {
     window.sessionStorage.setItem(keyOf(selectionId, from), JSON.stringify(draft));
