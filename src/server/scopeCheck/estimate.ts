@@ -30,9 +30,24 @@ export interface GroupCounts {
   refused: number;
 }
 
+/**
+ * The posts of a group that are known to match, the sample's and the search's together (#146), and
+ * how the search splits the group: the posts it found and the rest. That split doesn't depend on the
+ * draw, so the sample's posts in the rest are a random sample of the rest.
+ */
+export interface KnownPosts {
+  matching: number;
+  /** The posts the search found, those of them that match and those without an answer. */
+  found: number;
+  foundMatching: number;
+  foundOpen: number;
+  /** The sample's posts that the search didn't find. */
+  rest: Pick<GroupCounts, 'answered' | 'matching' | 'refused'>;
+}
+
 export interface CheckCounts {
   selected: GroupCounts;
-  leftOut: GroupCounts;
+  leftOut: GroupCounts & { known?: KnownPosts };
 }
 
 const logFactorials: number[] = [0];
@@ -93,6 +108,21 @@ export function groupEstimate(N: number, n: number, x: number, refused = 0): Gro
   return { point, low: lowest(N, n + refused, x), high: highest(N, n + refused, x + refused) };
 }
 
+/**
+ * The range of a group of `N` posts with what is known to match in it. It can't begin below that.
+ * Where the sample's upper end holds it, the upper end stays. Where it doesn't, the sample was wrong:
+ * the upper end is then worked out anew, from the posts the search didn't find and those it found
+ * and nobody has an answer about.
+ */
+export function withKnown(N: number, sample: Range, known: KnownPosts): Range & { missed: boolean } {
+  if (known.matching <= sample.high) return { low: Math.max(sample.low, known.matching), high: sample.high, missed: false };
+  const { answered, matching, refused } = known.rest;
+  const rest = groupEstimate(N - known.found, answered, matching, refused).high;
+  // What is known outside the search may be more than the sample gives the rest.
+  const high = known.foundMatching + Math.max(rest, known.matching - known.foundMatching) + known.foundOpen;
+  return { low: known.matching, high: Math.min(N, high), missed: true };
+}
+
 /** The share of the matching posts that the selection has, from the corners; null when nothing matches. */
 export function shareRange(selected: Range, leftOut: Range): Range | null {
   if (selected.high + leftOut.high === 0) return null;
@@ -124,7 +154,8 @@ export interface Measurement {
   /** Not measured: fewer than half of a group's sample got an answer. */
   state: 'measured' | 'not_measured';
   selected: GroupEstimate;
-  leftOut: GroupEstimate;
+  /** `missed`: more posts are known to match than the sample allowed for. */
+  leftOut: GroupEstimate & { missed?: boolean };
   share: Range | null;
   /** One result is said; more mean that the check doesn't know. Empty when not measured. */
   results: ScopeResult[];
@@ -133,7 +164,8 @@ export interface Measurement {
 export function measure({ selected, leftOut }: CheckCounts, limits: ScopeLimits): Measurement {
   const of = (g: GroupCounts) => groupEstimate(g.posts, g.answered, g.matching, g.refused);
   const a = of(selected);
-  const b = of(leftOut);
+  const sampled = of(leftOut);
+  const b = leftOut.known ? { ...sampled, ...withKnown(leftOut.posts, sampled, leftOut.known) } : sampled;
   const measured = [selected, leftOut].every((g) => g.posts === 0 || g.answered * 2 >= g.asked);
   return {
     state: measured ? 'measured' : 'not_measured',
@@ -172,13 +204,14 @@ export function largerSample(counts: CheckCounts, limits: ScopeLimits): (SampleS
   const now = measure(counts, limits);
   if (now.state === 'not_measured' || now.results.length === 1) return null;
   const { selected, leftOut } = counts;
+  const raised = (r: Range): Range => (leftOut.known ? withKnown(leftOut.posts, r, leftOut.known) : r);
   let size = Math.max(leftOut.asked, 1);
   for (;;) {
     size = Math.ceil(size * 1.3);
     // With every left-out post asked, the selection is asked whole as well.
     if (size >= NEARLY_ALL * leftOut.posts) return { selected: selected.posts, leftOut: leftOut.posts, all: true };
     const own = Math.min(selected.posts, Math.max(selected.asked, Math.ceil(size / 3)));
-    const others = foreseen(leftOut, size);
+    const others = foreseen(leftOut, size).map(raised);
     const results = foreseen(selected, own).flatMap((a) => others.map((b) => possibleResults(a, b, limits)));
     if (results.filter((r) => r.length === 1).length >= PROBABLY * results.length) return { selected: own, leftOut: size, all: false };
   }
