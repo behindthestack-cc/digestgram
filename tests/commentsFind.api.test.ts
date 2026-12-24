@@ -147,8 +147,8 @@ describe.each(WAYS)('the set chosen by %s', (way) => {
   const plain = () => plainly(sets.get(way)!.setId);
 
   // The newest comments are one page, so what they answer isn't kept.
-  it.skipIf(way === 'newest')('keeps answered comments that no number counts', () => {
-    expect(plain().context).toBeGreaterThan(0);
+  it('keeps answered comments that no number counts, where the way reads them', () => {
+    expect(plain().context > 0).toBe(way !== 'newest');
   });
 
   it('gives each channel and the whole set the numbers of a plain count', () => {
