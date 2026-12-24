@@ -1,0 +1,12 @@
+{
+  "GET /api/digests/unknown": {
+    "status": 404,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "Digest not found."
+    }
+  },
+  "GET /api/digests/unknown/html": {
+    "sameAs": "GET /api/digests/unknown"
+  }
+}

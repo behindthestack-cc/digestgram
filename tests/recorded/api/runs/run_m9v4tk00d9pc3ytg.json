@@ -1,0 +1,97 @@
+{
+  "GET /api/runs/run_m9v4tk00d9pc3ytg": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "run": {
+        "id": "run_m9v4tk00d9pc3ytg",
+        "projectId": "prj_m92hvcw0d2zugoll",
+        "projectName": "Harbour walls",
+        "status": "cancelled",
+        "phase": "cancelled",
+        "stats": {"funnel":{"channelsDiscovered":9,"channelsFetched":6,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":40,"postsAfterPrefilter":0,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":3,"jevInputTokens":0,"jevCostUsd":0.0012,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0.0345},"depthReached":2,"startedAt":"2025-04-24T09:00:00.000Z","finishedAt":"2025-04-24T09:05:12.000Z","durationMs":312000,"llmFilterUsed":false,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"appVersion":"0.3.1","lookbackHours":24},
+        "error": null,
+        "digestId": null,
+        "createdAt": "2025-04-24T09:00:00.000Z"
+      },
+      "channels": [
+        {"tgId":"-1009000001","username":"invented_seed","title":"Invented channel 001","about":null,"participants":null,"depth":0,"discoveredVia":null,"status":"queued","score":null,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":5,"postsAfterJev":0,"meanRelevance":0.61,"meanSignal":0,"keptRatio":0.625}},
+        {"tgId":"-1009000002","username":"invented_quay","title":"Invented channel 002","about":null,"participants":null,"depth":0,"discoveredVia":null,"status":"queued","score":null,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":5,"postsAfterJev":0,"meanRelevance":0.61,"meanSignal":0,"keptRatio":0.625}}
+      ],
+      "edges": []
+    }
+  },
+  "GET /api/runs/run_m9v4tk00d9pc3ytg/channels": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "channels": [
+        {"tgId":"-1009000001","username":"invented_seed","title":"Invented channel 001","about":null,"participants":null,"depth":0,"discoveredVia":null,"status":"queued","score":null,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":5,"postsAfterJev":0,"meanRelevance":0.61,"meanSignal":0,"keptRatio":0.625}},
+        {"tgId":"-1009000002","username":"invented_quay","title":"Invented channel 002","about":null,"participants":null,"depth":0,"discoveredVia":null,"status":"queued","score":null,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":5,"postsAfterJev":0,"meanRelevance":0.61,"meanSignal":0,"keptRatio":0.625}}
+      ],
+      "edges": []
+    }
+  },
+  "GET /api/runs/run_m9v4tk00d9pc3ytg/events": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": [
+      {
+        "id": 2109,
+        "ts": 1745485201000,
+        "type": "phase",
+        "level": "info",
+        "message": "Invented phase resolve_seeds",
+        "data": {"phase":"resolve_seeds"}
+      }
+    ]
+  },
+  "GET /api/runs/run_m9v4tk00d9pc3ytg/events?after=2109": {
+    "sameAs": "GET /api/runs/run_m9v4tk00d9pc3ytg/events?after=2109"
+  },
+  "GET /api/runs/run_m9v4tk00d9pc3ytg/events?after=-1": {
+    "sameAs": "GET /api/runs/run_m9v4tk00d9pc3ytg/events"
+  },
+  "GET /api/runs/run_m9v4tk00d9pc3ytg/events?after=abc": {
+    "sameAs": "GET /api/runs/run_m9v4tk00d9pc3ytg/events"
+  },
+  "GET /api/runs/run_m9v4tk00d9pc3ytg/posts": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": []
+    }
+  },
+  "GET /api/runs/run_m9v4tk00d9pc3ytg/posts?limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9v4tk00d9pc3ytg/posts"
+  },
+  "GET /api/runs/run_m9v4tk00d9pc3ytg/posts?stage=all": {
+    "sameAs": "GET /api/runs/run_m9v4tk00d9pc3ytg/posts"
+  },
+  "GET /api/runs/run_m9v4tk00d9pc3ytg/posts?stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9v4tk00d9pc3ytg/posts"
+  },
+  "GET /api/runs/run_m9v4tk00d9pc3ytg/posts?stage=prefilter": {
+    "sameAs": "GET /api/runs/run_m9v4tk00d9pc3ytg/posts"
+  },
+  "GET /api/runs/run_m9v4tk00d9pc3ytg/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9v4tk00d9pc3ytg/posts"
+  },
+  "GET /api/runs/run_m9v4tk00d9pc3ytg/posts?stage=jev": {
+    "sameAs": "GET /api/runs/run_m9v4tk00d9pc3ytg/posts"
+  },
+  "GET /api/runs/run_m9v4tk00d9pc3ytg/posts?stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9v4tk00d9pc3ytg/posts"
+  },
+  "GET /api/runs/run_m9v4tk00d9pc3ytg/posts?stage=llm": {
+    "sameAs": "GET /api/runs/run_m9v4tk00d9pc3ytg/posts"
+  },
+  "GET /api/runs/run_m9v4tk00d9pc3ytg/posts?stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9v4tk00d9pc3ytg/posts"
+  },
+  "replay": {
+    "body": {
+      "error": "No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml."
+    }
+  }
+}

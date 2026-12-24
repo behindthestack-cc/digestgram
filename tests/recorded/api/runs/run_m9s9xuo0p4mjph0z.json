@@ -1,0 +1,393 @@
+{
+  "GET /api/runs/run_m9s9xuo0p4mjph0z": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "run": {
+        "id": "run_m9s9xuo0p4mjph0z",
+        "projectId": "prj_m92hvcw0d2zugoll",
+        "projectName": "Harbour walls",
+        "status": "running",
+        "phase": "crawl",
+        "stats": {"funnel":{"channelsDiscovered":9,"channelsFetched":6,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":40,"postsAfterPrefilter":0,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":3,"jevInputTokens":0,"jevCostUsd":0.0012,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0.0345},"depthReached":2,"startedAt":"2025-04-22T09:00:00.000Z","finishedAt":null,"durationMs":null,"llmFilterUsed":false,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"appVersion":"0.3.1","lookbackHours":24},
+        "error": null,
+        "digestId": null,
+        "createdAt": "2025-04-22T09:00:00.000Z"
+      },
+      "channels": [
+        {"tgId":"-1009000001","username":"invented_seed","title":"Invented channel 001","about":"Notes about rock pools, number 001.","participants":501,"depth":0,"discoveredVia":null,"status":"expanded","score":0.8,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":5,"postsAfterJev":0,"meanRelevance":0.61,"meanSignal":0,"keptRatio":0.625}},
+        {"tgId":"-1009000002","username":null,"title":"Invented channel 002","about":null,"participants":null,"depth":1,"discoveredVia":"-1009000001","status":"fetched","score":null,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":5,"postsAfterJev":0,"meanRelevance":0.61,"meanSignal":0,"keptRatio":0.625}},
+        {"tgId":"7003","username":null,"title":"Invented channel 003","about":null,"participants":null,"depth":1,"discoveredVia":"-1009000001","status":"queued","score":null,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":5,"postsAfterJev":0,"meanRelevance":0.61,"meanSignal":0,"keptRatio":0.625}}
+      ],
+      "edges": [
+        {"from":"-1009000001","to":"-1009000002"},
+        {"from":"-1009000001","to":"7003"}
+      ]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/channels": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "channels": [
+        {"tgId":"-1009000001","username":"invented_seed","title":"Invented channel 001","about":"Notes about rock pools, number 001.","participants":501,"depth":0,"discoveredVia":null,"status":"expanded","score":0.8,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":5,"postsAfterJev":0,"meanRelevance":0.61,"meanSignal":0,"keptRatio":0.625}},
+        {"tgId":"-1009000002","username":null,"title":"Invented channel 002","about":null,"participants":null,"depth":1,"discoveredVia":"-1009000001","status":"fetched","score":null,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":5,"postsAfterJev":0,"meanRelevance":0.61,"meanSignal":0,"keptRatio":0.625}},
+        {"tgId":"7003","username":null,"title":"Invented channel 003","about":null,"participants":null,"depth":1,"discoveredVia":"-1009000001","status":"queued","score":null,"reason":null,"stats":{"postsFetched":8,"postsAfterPrefilter":5,"postsAfterJev":0,"meanRelevance":0.61,"meanSignal":0,"keptRatio":0.625}}
+      ],
+      "edges": [
+        {"from":"-1009000001","to":"-1009000002"},
+        {"from":"-1009000001","to":"7003"}
+      ]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/events": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": [
+      {
+        "id": 2099,
+        "ts": 1745312401000,
+        "type": "phase",
+        "level": "info",
+        "message": "Invented phase resolve_seeds",
+        "data": {"phase":"resolve_seeds"}
+      },
+      {
+        "id": 2100,
+        "ts": 1745312402000,
+        "type": "phase",
+        "level": "info",
+        "message": "Invented phase crawl",
+        "data": {"phase":"crawl"}
+      },
+      {
+        "id": 2101,
+        "ts": 1745312403000,
+        "type": "phase",
+        "level": "info",
+        "message": "Invented phase jev",
+        "data": {"phase":"jev"}
+      },
+      {
+        "id": 2102,
+        "ts": 1745312404000,
+        "type": "phase",
+        "level": "info",
+        "message": "Invented phase crawl",
+        "data": {"phase":"crawl"}
+      }
+    ]
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/events?after=2101": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": [2102]
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/events?after=2102": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": []
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/events?after=-1": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/events"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/events?after=abc": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/events"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [
+        {"id":538,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_seed","msgId":1002,"date":1746014400,"text":"Field note 2: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_seed/1002","prefilter":"drop","prefilterReason":"no_text","jev":null,"llm":null},
+        {"id":539,"channelTgId":"-1009000002","channelTitle":"Invented channel 002","channelUsername":null,"msgId":1003,"date":1746014400,"text":"Field note 3: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/9000002/1003","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
+        {"id":545,"channelTgId":"-1009000002","channelTitle":"Invented channel 002","channelUsername":null,"msgId":1001,"date":1746014400,"text":"Field note 1: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/9000002/1001","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
+        {"id":546,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_seed","msgId":1000,"date":1746014400,"text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":100,"forwards":0,"isForward":true,"hasMedia":true,"links":["https://example.org/note/0","https://example.org/\"q\""],"url":"https://t.me/invented_seed/1000","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
+        {"id":540,"channelTgId":"-1009000002","channelTitle":"Invented channel 002","channelUsername":null,"msgId":1005,"date":1746010800,"text":"Field note 5: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":2,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/c/9000002/1005","prefilter":"drop","prefilterReason":"link_only","jev":null,"llm":null},
+        {"id":541,"channelTgId":"-1009000002","channelTitle":"Invented channel 002","channelUsername":null,"msgId":1007,"date":1746010800,"text":"Field note 7: the low tide showed an anemone, a limpet and 'two' small crabs.","views":250,"forwards":1,"isForward":true,"hasMedia":false,"links":[],"url":"https://t.me/c/9000002/1007","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
+        {"id":543,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_seed","msgId":1006,"date":1746010800,"text":"Field note 6: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":0,"isForward":false,"hasMedia":false,"links":["https://example.org/note/6","https://example.org/\"q\""],"url":"https://t.me/invented_seed/1006","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
+        {"id":547,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_seed","msgId":1004,"date":1746010800,"text":"Field note 4: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":1,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_seed/1004","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null},
+        {"id":542,"channelTgId":"-1009000002","channelTitle":"Invented channel 002","channelUsername":null,"msgId":1011,"date":1746007200,"text":"Наблюдение 11: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>.","views":250,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/9000002/1011","prefilter":"drop","prefilterReason":"too_short","jev":null,"llm":null},
+        {"id":544,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_seed","msgId":1008,"date":1746007200,"text":"Field note 8: the low tide showed an anemone, a limpet and 'two' small crabs.","views":100,"forwards":2,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/invented_seed/1008","prefilter":"drop","prefilterReason":"emoji_or_punctuation_only","jev":null,"llm":null},
+        {"id":537,"channelTgId":"-1009000002","channelTitle":"Invented channel 002","channelUsername":null,"msgId":1009,"date":1746007200,"text":"Field note 9: the low tide showed an anemone, a limpet and 'two' small crabs.","views":150,"forwards":0,"isForward":false,"hasMedia":false,"links":[],"url":"https://t.me/c/9000002/1009","prefilter":"keep","prefilterReason":null,"jev":null,"llm":null},
+        {"id":548,"channelTgId":"-1009000001","channelTitle":"Invented channel 001","channelUsername":"invented_seed","msgId":1010,"date":1746007200,"text":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs.","views":200,"forwards":1,"isForward":false,"hasMedia":true,"links":[],"url":"https://t.me/invented_seed/1010","prefilter":"keep","prefilterReason":null,"jev":{"relevance":0.92,"signal":0.8,"kind":"news","keep":true,"reason":null},"llm":null}
+      ]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=all": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=all&limit=1": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [538]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=all&limit=11": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [538,539,545,546,540,541,543,547,542,544,537]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=prefilter": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [539,545,546,541,543,547,537,548]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=prefilter&limit=1": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [539]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=prefilter&limit=7": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [539,545,546,541,543,547,537]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=jev": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [546,543,547,548]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=jev"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=jev&limit=2": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [546,543]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": []
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=unknown": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?limit=0": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?limit=1": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?limit=-1": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?limit=": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?limit=1.5": {
+    "status": 500,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "datatype mismatch"
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?limit=abc": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?limit=1.5"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?limit=11": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=all&limit=11"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?limit=12": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?limit=13": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000001": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [546,538,547,543,544,548]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000001&stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000001"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000001&stage=all&limit=1": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [546]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000001&stage=all&limit=5": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [546,538,547,543,544]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000001&stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=jev"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000001&stage=prefilter&limit=2": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=jev&limit=2"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000001&stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=jev"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000001&stage=jev&limit=2": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=jev&limit=2"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000001&stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000002": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [545,539,540,541,537,542]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000002&stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000002"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000002&stage=all&limit=1": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [545]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000002&stage=all&limit=5": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [545,539,540,541,537]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000002&stage=prefilter&limit=1000000": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": [539,545,541,537]
+    }
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000002&stage=prefilter&limit=1": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000002&stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=-1009000002&stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=7003": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=7003&stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=7003&stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=7003&stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=7003&stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=unknown": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=unknown&stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=unknown&stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=unknown&stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=unknown&stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=&stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=&stage=all&limit=1": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=all&limit=1"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=&stage=all&limit=11": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=all&limit=11"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=&stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=prefilter"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=&stage=prefilter&limit=1": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=prefilter&limit=1"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=&stage=prefilter&limit=7": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=prefilter&limit=7"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=&stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=jev"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=&stage=jev&limit=2": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=jev&limit=2"
+  },
+  "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?channel=&stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9s9xuo0p4mjph0z/posts?stage=llm"
+  },
+  "replay": {
+    "body": {
+      "input": {
+        "projectName": "Harbour walls",
+        "topic": "Mussels on harbour walls",
+        "coverage": ["Mussels"],
+        "sections": [],
+        "sourceNote": "",
+        "language": "de",
+        "windowFrom": "2025-04-21 09:00 UTC",
+        "windowTo": "2025-04-22 09:00 UTC",
+        "channels": [{"title":"Invented channel 001","username":"invented_seed","participants":501},{"title":"Invented channel 002","username":null,"participants":null}],
+        "posts": [{"key":"-1009000001:1006","channel":"Invented channel 001","username":"invented_seed","date":1746010800,"views":200,"importance":4,"gist":"Field note 6: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 6: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1010","channel":"Invented channel 001","username":"invented_seed","date":1746007200,"views":200,"importance":4,"gist":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 10: the low tide showed an anemone, a limpet and 'two' small crabs."},{"key":"-1009000001:1000","channel":"Invented channel 001","username":"invented_seed","date":1746014400,"views":100,"importance":4,"gist":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀 Вторая строка <b>&</b>.","text":"Наблюдение 0: отлив открыл \"новую\" заводь 🦀\nВторая строка <b>&</b>."},{"key":"-1009000001:1004","channel":"Invented channel 001","username":"invented_seed","date":1746010800,"views":100,"importance":4,"gist":"Field note 4: the low tide showed an anemone, a limpet and 'two' small crabs.","text":"Field note 4: the low tide showed an anemone, a limpet and 'two' small crabs."}]
+      },
+      "provenance": [
+        {"field":"filterStage","value":"never","source":"run stats"},
+        {"field":"selection settings","value":{"autoSkipFilterMaxChars":12000,"maxItemsForWriter":60,"writerMaxInputChars":60000,"writerPostChars":420},"source":"current config"},
+        {"field":"projectName","value":"Harbour walls","source":"current project"},
+        {"field":"windowFrom","value":"2025-04-21 09:00 UTC","source":"run stats lookbackHours"},
+        {"field":"windowTo","value":"2025-04-22 09:00 UTC","source":"run stats (the run never finished; its start)"},
+        {"field":"topic","value":"Mussels on harbour walls","source":"current project"},
+        {"field":"coverage","value":["Mussels"],"source":"current project"},
+        {"field":"sections","value":[],"source":"current project"},
+        {"field":"sourceNote","value":"","source":"current project"},
+        {"field":"language","value":"de","source":"current project"},
+        {"field":"reasoningEffort","value":"medium","source":"Settings override or config.yaml"}
+      ]
+    }
+  }
+}
