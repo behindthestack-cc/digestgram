@@ -7,7 +7,14 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { storedPosts, storedVerdictPosts } from './helpers/storedRows.js';
+import {
+  storedAnalyses,
+  storedDigests,
+  storedFilterVerdicts,
+  storedPointers,
+  storedPosts,
+  storedVerdictPosts,
+} from './helpers/storedRows.js';
 import { leaveChangeInWal, makeV0Database } from './helpers/v0Database.js';
 
 /** What the start does with the database, asked of the real server as a process (#72). */
@@ -275,7 +282,6 @@ describe.concurrent('the start of the server', slow, () => {
     ['one post is lost', 'DELETE FROM collection_posts WHERE msg_id = 2', /posts: 1 missing, for example post 2 of run run_a/],
     ['one text is changed', "UPDATE collection_posts SET text = 'other words' WHERE msg_id = 3", /posts: 1 missing, for example post 3 of run run_a.*1 too many/],
     ['one row is too many', "INSERT INTO collection_edges SELECT collection_id, '-1001', '-1002' FROM runs", /edges: 1 too many, for example -1001 to -1002 of run run_a/],
-    ['NULL became empty text', "UPDATE collection_posts SET llm_json = '' WHERE msg_id = 2", /posts: 1 missing/],
     ['a run got no collection', 'UPDATE runs SET collection_id = NULL', /runs: 1 missing, for example run run_a/],
   ])('rolls the conversion back when the comparison finds that %s', async (_name, sql, message) => {
     const app = withV0Database();
@@ -369,8 +375,9 @@ describe.concurrent('the start of the server', slow, () => {
       'a project that is gone',
       `INSERT INTO runs VALUES ('run_lost', 'prj_gone', 'done', 'done', '{}', NULL, NULL, '2026-01-03', '2026-01-03');
        INSERT INTO run_posts (run_id, channel_tg_id, msg_id, date, text) VALUES ('run_lost', '-1001', 9, 1, 'nobody');
-       INSERT INTO run_events (run_id, ts, type, level, message) VALUES ('run_lost', 1, 'log', 'info', 'walked');`,
-      '1 in run_posts, 1 in run_events, 1 in runs (for example of run run_lost)',
+       INSERT INTO run_events (run_id, ts, type, level, message) VALUES ('run_lost', 1, 'log', 'info', 'walked');
+       INSERT INTO digests VALUES ('dig_lost', 'prj_gone', 'run_lost', 'nobody', 'nobody', 'nobody', 'nobody', '{}', '{}', '2026-01-03');`,
+      '1 in run_posts, 1 in run_events, 1 in runs, 1 in digests (for example of run run_lost)',
     ],
   ])('names the rows of %s, and converts everything else once they are removed as it says', async (_name, sql, rows) => {
     const app = withV0Database();
@@ -381,7 +388,7 @@ describe.concurrent('the start of the server', slow, () => {
        INSERT INTO digests VALUES ('dig_a', 'prj_a', 'run_deleted', 't', 's', 's', '', '{}', '{}', '2026-01-01');
        INSERT INTO run_events (run_id, ts, type, level, message) VALUES ('run_deleted', 1, 'log', 'info', 'walked');`,
     );
-    const digests = (file: string) => read(file, (d) => d.prepare('SELECT * FROM digests').all());
+    const digests = (file: string) => read(file, storedDigests).map((row) => ({ ...row }));
     const { posts, events } = contents(app.file);
     const kept = digests(app.file);
     alter(app.file, `PRAGMA foreign_keys = OFF; ${sql}`);
@@ -405,6 +412,108 @@ describe.concurrent('the start of the server', slow, () => {
     expect(digests(app.file)).toEqual(kept);
   });
 
+  /**
+   * Runs of every kind, by how far their digest came: stored (run_done), never written although the
+   * filter model ran (run_failed), deleted again with and without verdicts (run_deleted, run_bare),
+   * stored just before the process stopped (run_stopped), and two digests of one run (run_twice).
+   * run_a never got as far as the filter. Two digests have no run.
+   */
+  const WITH_DIGESTS = (() => {
+    const run = (id: string, digestId: string | null, stats = '{}') =>
+      `INSERT INTO runs VALUES ('${id}', 'prj_a', 'done', 'done', '${stats}', NULL, ${digestId ? `'${digestId}'` : 'NULL'}, '2026-01-03', '2026-01-03');`;
+    const post = (runId: string, msgId: number, llm: string | null) =>
+      `INSERT INTO run_posts (run_id, channel_tg_id, msg_id, date, text, llm_json) VALUES ('${runId}', '-1001', ${msgId}, 100, 'p', ${llm === null ? 'NULL' : `'${llm}'`});`;
+    const digest = (id: string, runId: string | null, created = '2026-01-04') =>
+      `INSERT INTO digests VALUES ('${id}', 'prj_a', ${runId ? `'${runId}'` : 'NULL'}, 'Kohlrabi ${id}', 'sub', 'sum', '<p>${id}</p>', '{"a": 1}', '{}', '${created}');`;
+    return [
+      run('run_done', 'dig_done'), post('run_done', 11, '{"keep":true}'), post('run_done', 12, null), digest('dig_done', 'run_done'),
+      run('run_failed', null), post('run_failed', 21, '{"keep": false}'),
+      run('run_empty', null, '{"llmFilterUsed":true}'),
+      run('run_deleted', 'dig_removed'), post('run_deleted', 31, ''),
+      run('run_bare', 'dig_removed_too'),
+      run('run_stopped', null), digest('dig_stopped', 'run_stopped'),
+      run('run_twice', 'dig_old'), post('run_twice', 41, '{"keep":true}'),
+      digest('dig_old', 'run_twice'), digest('dig_new', 'run_twice', '2026-01-05'),
+      digest('dig_orphan', 'run_gone'), digest('dig_norun', null),
+    ].join('\n');
+  })();
+
+  it('makes an analysis for every digest and filter verdict, and keeps every digest as it was', async () => {
+    const app = withV0Database();
+    alter(app.file, WITH_DIGESTS);
+    const { posts } = contents(app.file);
+    const digests = () => read(app.file, (d) => d.prepare('SELECT * FROM digests ORDER BY id').all().map((r) => ({ ...r })));
+    const before = digests();
+
+    const result = await start(app);
+
+    expect(result.code, result.err).toBeNull();
+    read(app.file, (d) => {
+      expect(storedDigests(d)).toEqual(before);
+      expect(storedPosts(d)).toEqual(posts);
+      expect(Object.fromEntries(storedAnalyses(d).map((a) => [a.id, [a.selectionId, a.kind, a.status]]))).toEqual({
+        ana_dig_done: ['sel_run_done', 'digest', 'done'],
+        ana_run_failed: ['sel_run_failed', 'digest', 'unfinished'],
+        ana_run_empty: ['sel_run_empty', 'digest', 'unfinished'],
+        ana_run_deleted: ['sel_run_deleted', 'digest', 'digest_deleted'],
+        ana_run_bare: ['sel_run_bare', 'digest', 'digest_deleted'],
+        ana_dig_stopped: ['sel_run_stopped', 'digest', 'done'],
+        ana_dig_old: ['sel_run_twice', 'digest', 'done'],
+        ana_dig_new: ['sel_run_twice', 'digest', 'done'],
+      });
+      expect(storedPointers(d)).toEqual({
+        runs: {
+          run_a: null,
+          run_bare: 'ana_run_bare',
+          run_deleted: 'ana_run_deleted',
+          run_done: 'ana_dig_done',
+          run_empty: 'ana_run_empty',
+          run_failed: 'ana_run_failed',
+          run_stopped: 'ana_dig_stopped',
+          run_twice: 'ana_dig_old',
+        },
+        digests: {
+          dig_done: 'ana_dig_done',
+          dig_new: 'ana_dig_new',
+          dig_norun: null,
+          dig_old: 'ana_dig_old',
+          dig_orphan: null,
+          dig_stopped: 'ana_dig_stopped',
+        },
+      });
+      expect(storedFilterVerdicts(d)).toEqual([
+        ['ana_dig_done', 11, '{"keep":true}'],
+        ['ana_dig_old', 41, '{"keep":true}'],
+        ['ana_run_deleted', 31, ''],
+        ['ana_run_failed', 21, '{"keep": false}'],
+      ]);
+    });
+  });
+
+  it.each([
+    ['a filter verdict is lost', "DELETE FROM filter_verdicts WHERE analysis_id = 'ana_dig_done'", /posts: 1 missing.*filter verdicts: 1 missing, for example post \d+ of run run_done/],
+    ['a filter verdict is changed', `UPDATE filter_verdicts SET llm_json = '{"keep":false}' WHERE analysis_id = 'ana_run_failed'`, /filter verdicts: 1 missing.*1 too many/],
+    ['a post without a verdict got an empty one', "INSERT INTO filter_verdicts SELECT 'ana_dig_done', id, '' FROM collection_posts WHERE msg_id = 12", /posts: 1 missing.*filter verdicts: 1 too many/],
+    ['a digest is lost', "DELETE FROM digests WHERE id = 'dig_norun'", /digests: 1 missing, for example digest dig_norun/],
+    ['a digest differs by one byte', "UPDATE digests SET html = html || ' ' WHERE id = 'dig_done'", /digests: 1 missing, for example digest dig_done.*digests: 1 too many/],
+    ['a digest lost its analysis', "UPDATE digests SET analysis_id = NULL WHERE id = 'dig_done'", /analyses of digests: 1 missing/],
+    ['a digest of no run got one', "UPDATE digests SET analysis_id = 'ana_run_bare' WHERE id = 'dig_norun'", /analyses of digests: 1 missing/],
+    ['an analysis has another status', "UPDATE analyses SET status = 'done' WHERE id = 'ana_run_bare'", /analyses: 1 missing, for example ana_run_bare of run run_bare/],
+    ['a run lost its analysis', "UPDATE runs SET analysis_id = NULL WHERE id = 'run_bare'", /analyses of runs: 1 missing, for example run run_bare/],
+  ])('rolls the conversion back when the comparison finds that %s', async (_name, sql, message) => {
+    const app = withV0Database();
+    alter(app.file, WITH_DIGESTS);
+    fs.writeFileSync(path.join(app.dir, 'break.sql'), sql);
+    const before = checksum(app.file);
+
+    const result = await start(app, 'preloadBrokenConversion.ts');
+
+    expectRefusal(result, message);
+    expect(result.err).not.toMatch(/Kohlrabi/);
+    expect(checksum(app.file)).toBe(before);
+    expect(version(app.file)).toBe(0);
+  });
+
   it('does not drop a column that it has not copied', async () => {
     const app = withV0Database();
     alter(app.file, "ALTER TABLE run_posts ADD COLUMN note TEXT; UPDATE run_posts SET note = 'my own'");
@@ -424,7 +533,8 @@ describe.concurrent('the start of the server', slow, () => {
 
   it('converts a database that already had a reference to nothing', async () => {
     const app = withV0Database();
-    alter(app.file, "PRAGMA foreign_keys = OFF; INSERT INTO digests VALUES ('dig_a', 'prj_gone', NULL, 't', 's', 's', '', '{}', '{}', '2026-01-01')");
+    // An event of a run that is gone is a reference to nothing that stays.
+    alter(app.file, "PRAGMA foreign_keys = OFF; INSERT INTO run_events (run_id, ts, type, level, message) VALUES ('run_deleted', 1, 'log', 'info', 'walked')");
     const result = await start(app);
     expect(result.code, result.err).toBeNull();
     expect(version(app.file)).toBe(1);

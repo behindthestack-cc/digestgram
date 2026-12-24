@@ -228,7 +228,7 @@ describe('replayWriterInput', () => {
     const { replayFilterPort } = await import('../src/server/pipeline/replay.js');
     const survivors = pipeline.db.listPosts(pipeline.db.selectionOfRun(runId), { stage: 'jev', limit: 5000 });
     const inputs = survivors.map((p) => ({ key: `${p.channelTgId}:${p.msgId}`, channel: 'c', text: p.text, views: p.views, signal: 0, relevance: 0 }));
-    const { verdicts, calls } = await replayFilterPort(pipeline.db.selectionOfRun(runId))(inputs, { onBatch() {}, onBatchError() {} });
+    const { verdicts, calls } = await replayFilterPort(pipeline.db.selectionOfRun(runId), pipeline.db.analysisOfRun(runId))(inputs, { onBatch() {}, onBatchError() {} });
     const all = [...verdicts.values()];
     expect(calls).toBe(0);
     expect(all.some((v) => v.keep === false)).toBe(true);

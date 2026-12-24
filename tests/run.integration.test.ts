@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { appVersion } from '../src/server/version.js';
 import { loadPipeline, patchedConfig, tmp, waitForRun as waitFor, type Pipeline } from './fixtures/bubble.js';
+import { storedAnalyses } from './helpers/storedRows.js';
 
 describe('pipeline run (Telegram and models mocked)', () => {
   let db: Pipeline['db'];
@@ -101,6 +102,45 @@ describe('pipeline run (Telegram and models mocked)', () => {
     const events = db.listEvents(runId);
     expect(events.some((e) => e.type === 'expand')).toBe(true);
     expect(events.some((e) => e.type === 'done')).toBe(true);
+  });
+
+  it('keeps the filter verdicts under an unfinished analysis when the writer fails', async () => {
+    const chat = vi.mocked(llm.chat);
+    const fake = chat.getMockImplementation()!;
+    chat.mockImplementation(async (opts) => {
+      if (opts.model === 'test/writer') throw new Error('the writer is down');
+      return fake(opts);
+    });
+    const project = db.createProject({
+      name: 'No writer',
+      brief: { description: 'd', answers: [], keywords: [], topicStatement: 'Central bank policy', exclusions: [] },
+      seeds: [{ tgId: '1', username: 'alpha', title: 'Alpha', participants: 50_000 }],
+      settings: { depth: 1, lookbackHours: 720, postsPerChannel: 50, maxChannelsTotal: 20, maxSimilarPerChannel: 10, language: 'en' },
+    });
+
+    const { runId } = await startRun(project.id);
+    const run = await waitForRun(runId);
+    chat.mockImplementation(fake);
+
+    expect(run.error).toBe('the writer is down');
+    const analysisId = db.analysisOfRun(runId);
+    const analyses = storedAnalyses(db.getDb()).filter((a) => a.selectionId === db.selectionOfRun(runId));
+    expect(analyses.map((a) => [a.id, a.kind, a.status])).toEqual([[analysisId, 'digest', 'unfinished']]);
+    expect(db.listPosts(db.selectionOfRun(runId), { analysisId, stage: 'llm' }).length).toBeGreaterThan(0);
+  });
+
+  it('gives a run that found nothing to filter no analysis', async () => {
+    const project = db.createProject({
+      name: 'Nothing',
+      brief: { description: 'd', answers: [], keywords: [], topicStatement: 't', exclusions: [] },
+      seeds: [{ tgId: '999', username: 'nobody', title: 'Nobody', participants: null }],
+      settings: { depth: 1, lookbackHours: 720, postsPerChannel: 50, maxChannelsTotal: 20, maxSimilarPerChannel: 10, language: 'en' },
+    });
+
+    const { runId } = await startRun(project.id);
+
+    expect((await waitForRun(runId)).status).toBe('failed');
+    expect(db.analysisOfRun(runId)).toBe('');
   });
 
   it('skips the filter model when the corpus is small', async () => {

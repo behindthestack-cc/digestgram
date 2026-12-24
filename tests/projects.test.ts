@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ProjectBrief, ProjectSettings } from '../src/shared/types.js';
-import { countSelected, countStored } from './helpers/storedRows.js';
+import { countSelected, countStored, storedAnalyses, storedFilterVerdicts } from './helpers/storedRows.js';
 
 // The project oracle at module level: a temporary database and a throwaway config, reached only
 // through the database facade (src/server/db.ts). Corrupt rows are written with raw SQL through
@@ -217,9 +217,17 @@ describe('projects through the database facade', () => {
         ]);
         db.setPrefilterVerdict(db.selectionOfRun(runId), '1', 1, 'keep', null);
         db.appendEvent(runId, { type: 'log', level: 'info', message: 'hello' });
+        const analysisId = db.createRunAnalysis(runId);
+        db.setLlmVerdict(analysisId, '1', 1, { keep: true, gist: 'g', topic: 't', importance: 1 });
         addDigest(projectId, 'D', runId);
+        // And a second one that is deleted again, whose analysis stays until the project goes.
+        addDigest(projectId, 'E', runId);
+        db.deleteDigest(db.listDigests(projectId).find((d) => d.title === 'E')!.id);
         return runId;
       };
+      const earlier = storedAnalyses(db.getDb()).length;
+      const verdictsBefore = storedFilterVerdicts(db.getDb()).length;
+      const countAnalyses = () => storedAnalyses(db.getDb()).length - earlier;
       const doomedRun = hang(doomed.id);
       const keptRun = hang(kept.id);
       const doomedCollection = db.collectionOfRun(doomedRun);
@@ -227,8 +235,12 @@ describe('projects through the database facade', () => {
       const collections = (projectId: string) => count('collections', 'project_id', projectId);
       expect(collections(doomed.id)).toBe(1);
 
+      expect(countAnalyses()).toBe(4);
+
       db.deleteProject(doomed.id);
 
+      expect(countAnalyses()).toBe(2);
+      expect(storedFilterVerdicts(db.getDb())).toHaveLength(verdictsBefore + 1);
       expect(db.getProject(doomed.id)).toBeNull();
       expect(db.listProjects().some((p) => p.id === doomed.id)).toBe(false);
       expect(db.listRuns(doomed.id)).toEqual([]);

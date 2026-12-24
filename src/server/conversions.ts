@@ -37,7 +37,6 @@ const CHANNEL_COLUMNS = [
 const EDGE_COLUMNS = ['from_tg_id', 'to_tg_id'];
 const POST_COLUMNS = [
   'channel_tg_id', 'msg_id', 'date', 'text', 'views', 'forwards', 'is_forward', 'has_media', 'links_json',
-  'llm_json',
 ];
 
 /**
@@ -92,7 +91,6 @@ const collections: Part = {
         is_forward INTEGER NOT NULL DEFAULT 0,
         has_media INTEGER NOT NULL DEFAULT 0,
         links_json TEXT NOT NULL DEFAULT '[]',
-        llm_json TEXT,
         UNIQUE (collection_id, channel_tg_id, msg_id)
       );
 
@@ -117,10 +115,11 @@ const collections: Part = {
 
   compare(d) {
     const stored = (table: string) => `SELECT r.id AS run_id, t.* FROM ${table} t LEFT JOIN runs r ON r.collection_id = t.collection_id`;
-    // A post's verdicts are read through its run's selection, as the app reads them.
-    const storedWithVerdicts = `SELECT r.id AS run_id, t.*, COALESCE(v.prefilter, 'keep') AS prefilter, v.prefilter_reason, v.jev_json
+    // A post's verdicts are read through its run's selection and analysis, as the app reads them.
+    const storedWithVerdicts = `SELECT r.id AS run_id, t.*, COALESCE(v.prefilter, 'keep') AS prefilter, v.prefilter_reason, v.jev_json, f.llm_json
       FROM collection_posts t LEFT JOIN runs r ON r.collection_id = t.collection_id
-      LEFT JOIN selection_posts v ON v.selection_id = r.selection_id AND v.post_id = t.id`;
+      LEFT JOIN selection_posts v ON v.selection_id = r.selection_id AND v.post_id = t.id
+      LEFT JOIN filter_verdicts f ON f.analysis_id = r.analysis_id AND f.post_id = t.id`;
     return [
       differences(d, {
         name: 'runs',
@@ -235,6 +234,123 @@ const selections: Part = {
   oldTables: [],
 };
 
+// ------------------------------------------------------------------ analyses
+
+/** A run that points at a digest that is not there: the digest was deleted. */
+const DIGEST_DELETED = 'r.digest_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM digests g WHERE g.id = r.digest_id)';
+
+/**
+ * The analyses that stored runs have: one for each digest whose run is still there, and else one for
+ * a run that had its digest deleted or whose filter model ran. A digest whose run is gone belongs to
+ * no selection and gets none, rather than an invented one. The comparison uses these rules too, so
+ * it finds a row that differs from them but not a mistake in them: the tests have to.
+ */
+const ANALYSES = `
+  SELECT 'ana_' || g.id AS analysis_id, r.id AS run_id, 'done' AS status, g.id AS digest_id, g.created_at AS digest_created_at
+  FROM digests g JOIN runs r ON r.id = g.run_id
+  UNION ALL
+  SELECT 'ana_' || r.id, r.id, CASE WHEN ${DIGEST_DELETED} THEN 'digest_deleted' ELSE 'unfinished' END, NULL, NULL
+  FROM runs r
+  WHERE NOT EXISTS (SELECT 1 FROM digests g WHERE g.run_id = r.id) AND (
+    (${DIGEST_DELETED})
+    OR EXISTS (SELECT 1 FROM run_posts o WHERE o.run_id = r.id AND o.llm_json IS NOT NULL)
+    OR CASE WHEN json_valid(r.stats_json) THEN json_extract(r.stats_json, '$.llmFilterUsed') END = 1)`;
+
+/** A run's own analysis: of the digest it points at, or else of its newest one. */
+const ANALYSIS_OF_RUN = `SELECT e.analysis_id FROM (${ANALYSES}) e WHERE e.run_id = runs.id
+  ORDER BY e.digest_id IS runs.digest_id DESC, e.digest_created_at DESC, e.analysis_id DESC LIMIT 1`;
+
+/**
+ * The filter model's verdicts move from the posts to an analysis of the run's selection, and a digest
+ * points at the analysis it is the result of. A digest stays the row it was. It needs the selections.
+ */
+const analyses: Part = {
+  apply(d) {
+    d.exec(`
+      -- What the digests were, for the comparison.
+      CREATE TEMP TABLE digests_before AS SELECT * FROM digests;
+
+      CREATE TABLE analyses (
+        id TEXT PRIMARY KEY,
+        selection_id TEXT NOT NULL REFERENCES selections(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX analyses_selection_idx ON analyses(selection_id);
+
+      CREATE TABLE filter_verdicts (
+        analysis_id TEXT NOT NULL REFERENCES analyses(id) ON DELETE CASCADE,
+        post_id INTEGER NOT NULL REFERENCES collection_posts(id) ON DELETE CASCADE,
+        llm_json TEXT NOT NULL,
+        PRIMARY KEY (analysis_id, post_id)
+      ) WITHOUT ROWID;
+      CREATE INDEX filter_verdicts_post_idx ON filter_verdicts(post_id);
+
+      ALTER TABLE runs ADD COLUMN analysis_id TEXT REFERENCES analyses(id);
+      CREATE INDEX runs_analysis_idx ON runs(analysis_id);
+      ALTER TABLE digests ADD COLUMN analysis_id TEXT REFERENCES analyses(id) ON DELETE CASCADE;
+      CREATE UNIQUE INDEX digests_analysis_idx ON digests(analysis_id);
+
+      INSERT INTO analyses (id, selection_id, kind, status, created_at)
+      SELECT e.analysis_id, r.selection_id, 'digest', e.status, r.created_at FROM (${ANALYSES}) e JOIN runs r ON r.id = e.run_id;
+      UPDATE runs SET analysis_id = (${ANALYSIS_OF_RUN});
+      UPDATE digests SET analysis_id = (SELECT a.id FROM analyses a WHERE a.id = 'ana_' || digests.id);
+
+      INSERT INTO filter_verdicts (analysis_id, post_id, llm_json)
+      SELECT r.analysis_id, o.rowid, o.llm_json FROM run_posts o JOIN runs r ON r.id = o.run_id WHERE o.llm_json IS NOT NULL;
+    `);
+  },
+
+  compare(d) {
+    return [
+      differences(d, {
+        name: 'analyses',
+        columns: ['analysis_id', 'run_id', 'selection_id', 'kind', 'status', 'created_at'],
+        before: `SELECT e.analysis_id, r.id AS run_id, 'sel_' || r.id AS selection_id, 'digest' AS kind, e.status, r.created_at
+                 FROM (${ANALYSES}) e JOIN runs r ON r.id = e.run_id`,
+        after: `SELECT a.id AS analysis_id, r.id AS run_id, a.selection_id, a.kind, a.status, a.created_at
+                FROM analyses a LEFT JOIN runs r ON r.selection_id = a.selection_id`,
+        example: `analysis_id || ' of run ' || coalesce(run_id, 'none')`,
+      }),
+      differences(d, {
+        name: 'analyses of runs',
+        columns: ['run_id', 'analysis_id'],
+        before: `SELECT runs.id AS run_id, (${ANALYSIS_OF_RUN}) AS analysis_id FROM runs`,
+        after: 'SELECT id AS run_id, analysis_id FROM runs',
+        example: `'run ' || run_id`,
+      }),
+      // The posts compare every verdict; this one that no analysis holds another.
+      differences(d, {
+        name: 'filter verdicts',
+        columns: ['post_id', 'run_id', 'llm_json'],
+        before: 'SELECT rowid AS post_id, run_id, llm_json FROM run_posts WHERE llm_json IS NOT NULL',
+        after: `SELECT v.post_id, r.id AS run_id, v.llm_json
+                FROM filter_verdicts v LEFT JOIN runs r ON r.analysis_id = v.analysis_id`,
+        example: `'post ' || post_id || ' of run ' || coalesce(run_id, 'none')`,
+      }),
+      // Ids only in the examples: a digest's words do not go to the console.
+      differences(d, {
+        name: 'digests',
+        columns: columnsOf(d, 'digests_before'),
+        before: 'SELECT * FROM digests_before',
+        after: 'SELECT * FROM digests',
+        example: `'digest ' || id`,
+      }),
+      differences(d, {
+        name: 'analyses of digests',
+        columns: ['id', 'analysis_id'],
+        before: `SELECT g.id, CASE WHEN r.id IS NOT NULL THEN 'ana_' || g.id END AS analysis_id
+                 FROM digests_before g LEFT JOIN runs r ON r.id = g.run_id`,
+        after: 'SELECT id, analysis_id FROM digests',
+        example: `'digest ' || id`,
+      }),
+    ].flat();
+  },
+
+  oldTables: ['digests_before'],
+};
+
 // ------------------------------------------------------------------ comparing
 
 interface Compared {
@@ -284,44 +400,50 @@ function brokenReferences(d: DatabaseSync): string[] {
 
 // ------------------------------------------------------------------ rows that belong to nothing
 
-const LOST_RUN = 'project_id NOT IN (SELECT id FROM projects)';
+const NOT_OF_A_PROJECT = 'project_id NOT IN (SELECT id FROM projects)';
 const NOT_OF_A_RUN = 'run_id NOT IN (SELECT id FROM runs WHERE project_id IN (SELECT id FROM projects))';
 
 /**
  * The rows that would have no collection or no project to go to, in the order in which they can be
  * deleted. The app cannot make them, only a change by hand can. Events and digests stay with the
- * run id they have, so an event is in the way only when its run is.
+ * run id they have, so an event is in the way only when its run is, and a digest only when its
+ * project is.
  */
 const ROWS_OF_NOTHING = [
-  { table: 'run_posts', run: 'run_id', where: NOT_OF_A_RUN },
-  { table: 'run_channels', run: 'run_id', where: NOT_OF_A_RUN },
-  { table: 'run_edges', run: 'run_id', where: NOT_OF_A_RUN },
-  { table: 'run_events', run: 'run_id', where: `run_id IN (SELECT id FROM runs WHERE ${LOST_RUN})` },
-  { table: 'runs', run: 'id', where: LOST_RUN },
+  { table: 'run_posts', example: "'run ' || run_id", where: NOT_OF_A_RUN },
+  { table: 'run_channels', example: "'run ' || run_id", where: NOT_OF_A_RUN },
+  { table: 'run_edges', example: "'run ' || run_id", where: NOT_OF_A_RUN },
+  { table: 'run_events', example: "'run ' || run_id", where: `run_id IN (SELECT id FROM runs WHERE ${NOT_OF_A_PROJECT})` },
+  { table: 'runs', example: "'run ' || id", where: NOT_OF_A_PROJECT },
+  { table: 'digests', example: "'digest ' || id", where: NOT_OF_A_PROJECT },
 ];
 
 /** Dropping such rows silently is not for the app to decide, so it says how to remove them. */
 function refuseRowsOfNothing(d: DatabaseSync): void {
-  const found = ROWS_OF_NOTHING.map(({ table, run, where }) => ({
+  const found = ROWS_OF_NOTHING.map(({ table, example, where }) => ({
     table,
     where,
-    ...(d.prepare(`SELECT count(*) AS n, min(${run}) AS example FROM ${table} WHERE ${where}`).get() as { n: number; example: string }),
+    ...(d.prepare(`SELECT count(*) AS n, min(${example}) AS example FROM ${table} WHERE ${where}`).get() as { n: number; example: string }),
   })).filter(({ n }) => n > 0);
   if (found.length === 0) return;
+  // Unlike the rest, such a digest was in the list of all digests.
+  const listed = found.some(({ table }) => table === 'digests')
+    ? 'Only the digests among them were ever listed, so copy what you want to keep of those first; none has a place'
+    : 'No page ever listed them, and they have no place';
   throw new Error(
     `some rows belong to a run or a project that does not exist: ${found.map(({ n, table }) => `${n} in ${table}`).join(', ')} ` +
-      `(for example of run ${found[0]!.example}). No page ever listed them, and they have no place in the new version. To remove them, open the ` +
+      `(for example of ${found[0]!.example}). ${listed} in the new version. To remove them, open the ` +
       `database in an SQLite tool, run "${found.map(({ table, where }) => `DELETE FROM ${table} WHERE ${where};`).join(' ')}" and start again`,
   );
 }
 
 // ------------------------------------------------------------------ the list
 
-const parts: Part[] = [collections, selections];
+const parts: Part[] = [collections, selections, analyses];
 const brokenBefore = new WeakMap<DatabaseSync, Set<string>>();
 
 export const conversions: Conversion[] = [
-  // Version 1: collections and selections.
+  // Version 1: collections, selections and analyses.
   {
     apply(d) {
       refuseRowsOfNothing(d);

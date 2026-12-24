@@ -119,8 +119,10 @@ async function execute(runId: Id, project: Project, lookbackHours: number): Prom
     );
     if (selected.filterUsed) {
       ledger.chargeChat(selected.calls, selected.usage);
+      // The verdicts belong to the analysis, so it begins here; storing the digest finishes it.
+      const analysisId = db.createRunAnalysis(runId);
       for (const { channelTgId, msgId, verdict } of selected.verdicts) {
-        db.setLlmVerdict(collectionId, channelTgId, msgId, verdict);
+        db.setLlmVerdict(analysisId, channelTgId, msgId, verdict);
       }
     }
     ledger.digestCorpusSelected(selected.corpus.length, { filterModelRan: selected.filterUsed });

@@ -81,6 +81,46 @@ export function createSelection(collectionId: Id): Id {
   return id;
 }
 
+// ------------------------------------------------------------------ analyses
+
+/** What an analysis can be. */
+export type AnalysisKind = 'digest';
+/**
+ * `unfinished` while it is made, and for good when its digest was never written; `done` once the
+ * digest is stored; `digest_deleted` when the digest was deleted again and only the verdicts are left.
+ */
+export type AnalysisStatus = 'unfinished' | 'done' | 'digest_deleted';
+
+/** A new, unfinished analysis of a selection. A selection can have any number of them. */
+export function createAnalysis(selectionId: Id, kind: AnalysisKind = 'digest'): Id {
+  const id = newId('ana');
+  getDb()
+    .prepare('INSERT INTO analyses (id, selection_id, kind, status, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(id, selectionId, kind, 'unfinished' satisfies AnalysisStatus, nowIso());
+  return id;
+}
+
+/** A new analysis of the run's selection. It becomes the run's own when the run has none yet. */
+export function createRunAnalysis(runId: Id): Id {
+  let id = '';
+  inTransaction(() => {
+    id = newRunAnalysis(runId);
+  });
+  return id;
+}
+
+function newRunAnalysis(runId: Id): Id {
+  const id = createAnalysis(selectionOfRun(runId));
+  getDb().prepare('UPDATE runs SET analysis_id = ? WHERE id = ? AND analysis_id IS NULL').run(id, runId);
+  return id;
+}
+
+/** The analysis that holds a run's filter verdicts. A run without one has '', which holds nothing. */
+export function analysisOfRun(runId: Id): Id {
+  const row = getDb().prepare('SELECT analysis_id FROM runs WHERE id = ?').get(runId) as Row | undefined;
+  return (row?.analysis_id as string | null | undefined) ?? '';
+}
+
 function inTransaction(work: () => void): void {
   getDb().exec('BEGIN');
   try {
@@ -343,12 +383,22 @@ export function setJevVerdict(selectionId: Id, channelTgId: string, msgId: numbe
   }
 }
 
-export function setLlmVerdict(collectionId: Id, channelTgId: string, msgId: number, verdict: LlmVerdict): void {
-  getDb()
+/** Throws when the analysis is not unfinished, or the post is not in its selection's collection. */
+export function setLlmVerdict(analysisId: Id, channelTgId: string, msgId: number, verdict: LlmVerdict): void {
+  const { changes } = getDb()
     .prepare(
-      'UPDATE collection_posts SET llm_json = ? WHERE collection_id = ? AND channel_tg_id = ? AND msg_id = ?',
+      `INSERT INTO filter_verdicts (analysis_id, post_id, llm_json)
+       SELECT a.id, p.id, ?
+       FROM analyses a
+       JOIN selections s ON s.id = a.selection_id
+       JOIN collection_posts p ON p.collection_id = s.collection_id
+       WHERE a.id = ? AND a.status = 'unfinished' AND p.channel_tg_id = ? AND p.msg_id = ?
+       ON CONFLICT(analysis_id, post_id) DO UPDATE SET llm_json = excluded.llm_json`,
     )
-    .run(JSON.stringify(verdict), collectionId, channelTgId, msgId);
+    .run(JSON.stringify(verdict), analysisId, channelTgId, msgId);
+  if (changes === 0) {
+    throw new Error(`Analysis ${analysisId} is finished or has no post ${msgId} of channel ${channelTgId} to judge.`);
+  }
 }
 
 function rowToPost(r: Row): PostRecord {
@@ -378,18 +428,19 @@ function rowToPost(r: Row): PostRecord {
 /**
  * The posts of a selection's collection with the verdicts of that selection, newest first: all of
  * them unless `limit` is given. A limit drops the oldest posts silently. A post the selection has
- * not judged counts as kept by the prefilter, with no reason and no Jev verdict.
+ * not judged counts as kept by the prefilter, with no reason and no Jev verdict. The filter verdicts
+ * are those of `analysisId`; without it no post has one.
  */
 export function listPosts(
   selectionId: Id,
-  opts: { stage?: 'all' | 'prefilter' | 'jev' | 'llm'; channelTgId?: string; limit?: number } = {},
+  opts: { stage?: 'all' | 'prefilter' | 'jev' | 'llm'; channelTgId?: string; limit?: number; analysisId?: Id } = {},
 ): PostRecord[] {
   const prefilter = "COALESCE(v.prefilter, 'keep')";
   const where: string[] = ['s.id = ?'];
-  const params: (string | number)[] = [selectionId];
+  const params: (string | number)[] = [opts.analysisId ?? '', selectionId];
   if (opts.stage === 'prefilter') where.push(`${prefilter} = 'keep'`);
   if (opts.stage === 'jev') where.push(`${prefilter} = 'keep' AND v.jev_json IS NOT NULL AND json_extract(v.jev_json, '$.keep') = 1`);
-  if (opts.stage === 'llm') where.push("p.llm_json IS NOT NULL AND json_extract(p.llm_json, '$.keep') = 1");
+  if (opts.stage === 'llm') where.push("f.llm_json IS NOT NULL AND json_extract(f.llm_json, '$.keep') = 1");
   if (opts.channelTgId) {
     where.push('p.channel_tg_id = ?');
     params.push(opts.channelTgId);
@@ -402,11 +453,12 @@ export function listPosts(
   const tieBreak = byMessage ? 'p.msg_id' : `${prefilter}, p.id`;
   const rows = getDb()
     .prepare(
-      `SELECT p.*, ${prefilter} AS prefilter, v.prefilter_reason, v.jev_json,
+      `SELECT p.*, ${prefilter} AS prefilter, v.prefilter_reason, v.jev_json, f.llm_json,
          c.title AS channel_title, c.username AS channel_username
        FROM selections s
        JOIN collection_posts p ON p.collection_id = s.collection_id
        LEFT JOIN selection_posts v ON v.selection_id = s.id AND v.post_id = p.id
+       LEFT JOIN filter_verdicts f ON f.analysis_id = ? AND f.post_id = p.id
        LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
        WHERE ${where.join(' AND ')}
        ORDER BY p.date DESC, ${tieBreak}
@@ -442,9 +494,15 @@ export function listEvents(runId: Id, afterId = 0): RunEvent[] {
 
 // ------------------------------------------------------------------ digests
 
+/**
+ * Store a finished digest, and with it finish the analysis it is: `analysisId`, or else the run's
+ * unfinished one, or else a new one of the run's selection. A digest of no stored run is of no
+ * selection. It is all stored or nothing is.
+ */
 export function createDigest(d: {
   projectId: Id;
   runId: Id | null;
+  analysisId?: Id;
   title: string;
   subtitle: string;
   summary: string;
@@ -454,24 +512,41 @@ export function createDigest(d: {
 }): DigestSummary {
   const id = newId('dig');
   const ts = nowIso();
-  getDb()
-    .prepare(
-      `INSERT INTO digests (id, project_id, run_id, title, subtitle, summary, html, doc_json, meta_json, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      id,
-      d.projectId,
-      d.runId,
-      d.title,
-      d.subtitle,
-      d.summary,
-      d.html,
-      JSON.stringify(d.doc),
-      JSON.stringify(d.meta),
-      ts,
-    );
+  inTransaction(() => {
+    const analysisId = d.analysisId ?? (selectionOfRun(d.runId ?? '') ? unfinishedAnalysisOfRun(d.runId!) : null);
+    if (analysisId !== null) {
+      const { changes } = getDb()
+        .prepare("UPDATE analyses SET status = 'done' WHERE id = ? AND status = 'unfinished'")
+        .run(analysisId);
+      if (changes === 0) throw new Error(`Analysis ${analysisId} is not waiting for a digest.`);
+    }
+    getDb()
+      .prepare(
+        `INSERT INTO digests (id, project_id, run_id, title, subtitle, summary, html, doc_json, meta_json, created_at, analysis_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        d.projectId,
+        d.runId,
+        d.title,
+        d.subtitle,
+        d.summary,
+        d.html,
+        JSON.stringify(d.doc),
+        JSON.stringify(d.meta),
+        ts,
+        analysisId,
+      );
+  });
   return { id, projectId: d.projectId, projectName: '', runId: d.runId ?? '', title: d.title, subtitle: d.subtitle, summary: d.summary, meta: d.meta, createdAt: ts };
+}
+
+/** The analysis a digest of this run is the end of. */
+function unfinishedAnalysisOfRun(runId: Id): Id {
+  const own = analysisOfRun(runId);
+  const waiting = getDb().prepare("SELECT 1 FROM analyses WHERE id = ? AND status = 'unfinished'").get(own);
+  return waiting ? own : newRunAnalysis(runId);
 }
 
 function rowToDigestSummary(r: Row): DigestSummary {
@@ -513,6 +588,10 @@ export function listDigests(projectId?: Id): DigestSummary[] {
   return rows.map(rowToDigestSummary);
 }
 
+/** The digest goes. Its analysis stays with the filter verdicts, and says that the digest was deleted. */
 export function deleteDigest(id: Id): void {
-  getDb().prepare('DELETE FROM digests WHERE id = ?').run(id);
+  inTransaction(() => {
+    getDb().prepare("UPDATE analyses SET status = 'digest_deleted' WHERE id = (SELECT analysis_id FROM digests WHERE id = ?)").run(id);
+    getDb().prepare('DELETE FROM digests WHERE id = ?').run(id);
+  });
 }

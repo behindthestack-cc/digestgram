@@ -39,10 +39,10 @@ export interface Replay {
   provenance: Provenance[];
 }
 
-/** The filter port that answers from the verdicts stored for the run, keep or drop. */
-export function replayFilterPort(selectionId: Id): FilterPort {
+/** The filter port that answers from the verdicts of an analysis of the selection, keep or drop. */
+export function replayFilterPort(selectionId: Id, analysisId: Id): FilterPort {
   return async (inputs) => {
-    const stored = new Map(db.listPosts(selectionId).map((p) => [postKey(p), p.llm]));
+    const stored = new Map(db.listPosts(selectionId, { analysisId }).map((p) => [postKey(p), p.llm]));
     const verdicts = new Map();
     for (const input of inputs) {
       const verdict = stored.get(input.key);
@@ -81,7 +81,7 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
   const selected = await selectDigestCorpus(
     { posts: survivors, channels: db.listChannels(collectionId), settings },
     {
-      filter: replayFilterPort(selectionId),
+      filter: replayFilterPort(selectionId, db.analysisOfRun(runId)),
       reporter: { filterStarted() {}, event() {}, onBatch() {}, onBatchError() {} },
     },
   );
