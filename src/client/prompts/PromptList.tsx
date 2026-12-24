@@ -5,6 +5,7 @@ import React from 'react';
 import { Card, CardHeader } from '../ui';
 import { countWords } from '../../shared/words';
 import type { ListedPrompt } from '../../shared/prompts';
+import type { SuppliedDigest } from '../../shared/digestLength';
 
 function Rows({ prompts }: { prompts: ListedPrompt[] }) {
   return (
@@ -30,7 +31,20 @@ function Rows({ prompts }: { prompts: ListedPrompt[] }) {
   );
 }
 
-export function PromptList({ prompts }: { prompts: ListedPrompt[] }) {
+/** The digest comes with the app too: it is started from a selection, and each project words its own. */
+function DigestEntry({ digest }: { digest: SuppliedDigest }) {
+  return (
+    <a href="#/projects" className="block border-b border-rule px-5 py-3 hover:bg-[#f7f5ef]">
+      <span className="block text-[13.5px] font-medium text-ink">{digest.name}</span>
+      <span className="block text-[12.5px] break-words text-muted">{digest.description}</span>
+      <span className="mt-0.5 block text-[12px] text-muted">
+        Wording {digest.wording}. To start one, open a selection and choose “Write digest”; its instructions are on the project’s page.
+      </span>
+    </a>
+  );
+}
+
+export function PromptList({ prompts, digest }: { prompts: ListedPrompt[]; digest?: SuppliedDigest }) {
   const supplied = prompts.filter((p) => p.kind === 'supplied');
   const saved = prompts.filter((p) => p.kind === 'saved');
   return (
@@ -49,6 +63,7 @@ export function PromptList({ prompts }: { prompts: ListedPrompt[] }) {
       </Card>
       <Card>
         <CardHeader title="Come with the app" subtitle="Improved with the app. To change one, make a copy." />
+        {digest ? <DigestEntry digest={digest} /> : null}
         <Rows prompts={supplied} />
       </Card>
     </div>

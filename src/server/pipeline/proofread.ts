@@ -101,7 +101,7 @@ export interface ProofreadOutcome {
 /** Throws when the call fails or its answer is not JSON; the caller keeps the original document. */
 export async function proofreadDigest(
   doc: DigestDoc,
-  opts: { language: LanguageCode | string; reasoningEffort?: ReasoningEffort | null },
+  opts: { language: LanguageCode | string; reasoningEffort?: ReasoningEffort | null; maxTokens?: number; modelMaxOutput?: number },
 ): Promise<ProofreadOutcome> {
   const cfg = getConfig();
   const res = await chatJsonWithWriterLimit(
@@ -111,9 +111,10 @@ export async function proofreadDigest(
       user: JSON.stringify(shown(doc)),
       temperature: 0,
       reasoningEffort: opts.reasoningEffort,
+      ...(opts.modelMaxOutput ? { modelMaxOutput: opts.modelMaxOutput } : {}),
     },
     z.object({}).passthrough(),
-    { who: "The proofreading model's" },
+    { who: "The proofreading model's", maxTokens: opts.maxTokens },
   );
   if (!res.ok) {
     throw new UnusableAnswer(

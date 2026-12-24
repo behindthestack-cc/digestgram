@@ -16,6 +16,8 @@ import {
 import { SUPPLIED } from '../questions/supplied.js';
 import { MAX_PROMPT_NAME, type ListedPrompt, type PromptPage, type PromptValues } from '../../shared/prompts.js';
 import { fail } from './shared.js';
+import { DIGEST_WORDING } from '../pipeline/digest.js';
+import { SUPPLIED_DIGEST } from '../../shared/digestLength.js';
 
 const TAKEN = 'Another prompt already has this name.';
 const SUPPLIED_FIXED = 'A supplied prompt can’t be changed. Make a copy and change that.';
@@ -48,7 +50,11 @@ function checkedValues(values: unknown): { ok: true; values: PromptValues; copie
 
 export function registerPrompts(app: FastifyInstance): void {
   app.get('/api/prompts', async (_req, reply) =>
-    reply.send({ prompts: allPrompts().map((p): ListedPrompt => ({ ...p, uses: usesOfPrompt(p.id).length })) }),
+    reply.send({
+      prompts: allPrompts().map((p): ListedPrompt => ({ ...p, uses: usesOfPrompt(p.id).length })),
+      // Supplied too, but it is no question: it is started as a digest of a selection (#112).
+      digest: { ...SUPPLIED_DIGEST, wording: DIGEST_WORDING },
+    }),
   );
 
   app.get('/api/prompts/:id', async (req, reply) => {

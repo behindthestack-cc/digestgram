@@ -65,7 +65,10 @@ async function wording(): Promise<string> {
     const { doc } = await writeDigest({ ...input, sectionIds: [] });
     await proofreadDigest(doc, { language: 'en' });
   }
-  const requests = asked.map(({ system, user }) => ({ system, user }));
+  // What the other lengths and a project's own instructions add to the writer's prompt (#112).
+  const { systemPrompt } = await import('../src/server/pipeline/writer.js');
+  const others = [{ length: 'short' as const }, { length: 'long' as const }, { instructions: 'Own.' }].map((shape) => systemPrompt('en', shape));
+  const requests = [...asked.map(({ system, user }) => ({ system, user })), ...others];
   return createHash('sha256').update(JSON.stringify(requests)).digest('hex');
 }
 
@@ -74,7 +77,7 @@ it('what the models of a digest are asked has the number it had when it was last
   expect(
     { number: DIGEST_WORDING, checksum: await wording() },
     "What a digest's models are asked has changed. Raise DIGEST_WORDING in src/server/pipeline/digest.ts, then put the new number and the checksum from this failure into this test.",
-  ).toEqual({ number: 3, checksum: '49283ddf7a46d778820ebe3e640ce8804b3cbc515cec6d179ec269f5b3c627b6' });
+  ).toEqual({ number: 4, checksum: 'ed8dcd5491b226b5ed2ef9b7c2b67b78a70db62f73ec2d3457104a3668398b32' });
   // For each of the two: three parts of at most ten posts and their fourth for the characters, the writer, the proofreader.
   const one = ['{"topic', '{"topic', '{"topic', '{"topic', 'Bubble:', '{"title'];
   expect(asked.map((o) => o.user.slice(0, 7))).toEqual([...one, ...one]);

@@ -1,5 +1,6 @@
 // What the pages of projects, collections and selections ask for.
 
+import type { DigestLength } from './digestLength.js';
 import type { CollectionSnapshot, SelectionSnapshot } from '../server/snapshot.js';
 import type { ChannelRecord, Id } from './types.js';
 import type { StageCounts } from './postPages.js';
@@ -18,6 +19,8 @@ export interface DigestRef {
   costUsd: number | null;
   /** The whole run's cost as the digest stored it; shown when `costUsd` is unknown. */
   runCostUsd: number | null;
+  /** How long it was asked to be; absent in one from before the lengths (#112). */
+  length?: DigestLength;
   /** The questions asked about only the posts it cites (#113); absent when there are none. */
   madeFromIt?: MadeFromIt[];
 }

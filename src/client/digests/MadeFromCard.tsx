@@ -64,7 +64,7 @@ export function MadeFromCard({ madeFrom }: { madeFrom: MadeFrom | null }) {
             </dl>
             <details>
               <summary className="cursor-pointer font-medium text-accent">Models, window and limits</summary>
-              <dl className="mt-3 space-y-4">
+              <dl className="mt-3 space-y-4 whitespace-pre-line">
                 {digestSettings(snapshot).map(({ label, help, value, format, model }) => (
                   <Fact key={label} label={label} help={help}>
                     <SnapshotValue value={value} format={shownFormat({ format, model })} />
