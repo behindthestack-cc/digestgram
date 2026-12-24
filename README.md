@@ -112,7 +112,8 @@ while the brief decides which posts are kept (see The interview).
 
 ### Comments
 
-A finished selection can fetch the comments under its posts: choose **Fetch comments** on its page, then all kept posts, the ones
+A selection can fetch the comments under its kept posts, also one where some posts have no answer from Jev: choose
+**Fetch comments** on its page, then all kept posts, the ones
 with the most comments, or posts you mark, how their comments are chosen and how many at most per post (also as a share of a
 post's comments) and in all. **Spread** (the default) takes groups of comments at even distances from the first to the last, evenly
 by number and not by time. **Newest** takes the last ones. **Most reactions or replies** ranks the oldest 1,000 comments of a thread.

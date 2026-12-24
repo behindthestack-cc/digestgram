@@ -1,10 +1,13 @@
+import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { reactionOf, type CountedComment } from '../src/shared/commentNumbers.js';
 import { CommentFetchForm } from '../src/client/pages/CommentFetch.js';
 import { CommentSetPage } from '../src/client/pages/Comments.js';
 import { readUntil } from '../src/client/comments/api.js';
-import { CommentSets } from '../src/client/comments/CommentSetsCard.js';
+import { CommentSets, CommentSetsCard } from '../src/client/comments/CommentSetsCard.js';
+import { SelectionView } from '../src/client/pages/Selection.js';
+import type { PartState, SelectionDetail } from '../src/shared/collections.js';
 import { Comments } from '../src/client/comments/CommentList.js';
 import { FetchTakes } from '../src/client/comments/FetchEstimate.js';
 import { estimateWords } from '../src/client/comments/words.js';
@@ -33,6 +36,18 @@ const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
 });
 
 const page = (over: Partial<CommentSetView> = {}) => text(renderToStaticMarkup(<CommentSetPage set={set(over)} />));
+
+describe('the page of a selection', () => {
+  const selection = (status: PartState): SelectionDetail => ({ id: 'sel_1', status, stages: { read: 3, droppedByPrefilter: 0, withoutAnswer: 1, droppedByJev: 0, kept: 2 } }) as SelectionDetail;
+  /** Whether the page holds the card of the comment sets, which loads them itself and so renders nothing here. */
+  const holds = (node: React.ReactNode): boolean =>
+    React.Children.toArray(node).some((c) => React.isValidElement<{ children?: React.ReactNode }>(c) && (c.type === CommentSetsCard || holds(c.props.children)));
+
+  it.each(['finished', 'incomplete'] as const)('shows its comment sets when it is %s', (status) => {
+    const incomplete = { ...selection(status), collection: { id: 'col_1', status: 'finished' }, digests: [], snapshot: null } as unknown as SelectionDetail;
+    expect(holds(SelectionView({ selection: incomplete }))).toBe(true);
+  });
+});
 
 describe('the page of a comment set', () => {
   it('says how many it has of how many exist, and that they are not the public', () => {
@@ -165,6 +180,28 @@ describe('asking for comments', () => {
     expect(html).toContain('value="100"');
     expect(html).toContain('value="5000"');
     expect(html).not.toContain('disabled=""');
+  });
+
+  it('says how many posts have no answer from Jev, what a new selection starts without, and offers to ask again', () => {
+    const form = (withoutAnswer: number) =>
+      renderToStaticMarkup(
+        <CommentFetchForm selectionId="sel_1" posts={candidates} defaults={{ perPost: 100, total: 5000 }} selection={{ status: 'incomplete', withoutAnswer }} />,
+      );
+    expect(text(form(4))).toContain('4 posts have no answer from Jev and so aren’t among these.');
+    expect(text(form(4))).toContain('a new selection, which starts without the comments fetched for this one');
+    expect(form(4)).toContain('href="#/selection/sel_1/new/ask-again"');
+    expect(text(form(1))).toContain('1 post has no answer from Jev and so isn’t among these.');
+    expect(form(0)).not.toContain('no answer from Jev');
+    expect(form(0)).not.toContain('ask-again');
+  });
+
+  it('is not offered for a selection that is still being made, before anything is pressed', () => {
+    const html = renderToStaticMarkup(
+      <CommentFetchForm selectionId="sel_1" posts={candidates} defaults={{ perPost: 100, total: 5000 }} selection={{ status: 'being_made', withoutAnswer: 3 }} />,
+    );
+    expect(text(html)).toContain('This selection is still being made. Fetch its comments when that is done.');
+    expect(html).not.toContain('<button');
+    expect(html).not.toContain('<form');
   });
 
   it('lists the posts to mark with the most comments first, and how many are marked', () => {

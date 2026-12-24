@@ -364,8 +364,18 @@ describe('starting a fetch', () => {
     expect(res.body.error).toMatch(words);
   });
 
-  it('refuses a selection that is not there or not finished', async () => {
+  it('refuses a selection that is not there', async () => {
     expect((await t.json('POST', '/api/selections/sel_no/comments', {})).status).toBe(404);
+  });
+
+  it('refuses a selection that is still being made', async () => {
+    const { selectionId, collectionId } = await selection([{ msgId: 1, comments: 0 }]);
+    const db = await import('../src/server/db.js');
+    const beingMade = db.createSelection(collectionId);
+    const res = await t.json('POST', `/api/selections/${beingMade}/comments`, {});
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('This selection is still being made. Fetch its comments when that is done.');
+    expect((await t.json('GET', `/api/selections/${selectionId}/comments`)).body.sets).toEqual([]);
   });
 
   it('is refused without a Telegram login, with the words of “Run now”', async () => {
@@ -376,5 +386,28 @@ describe('starting a fetch', () => {
     db.setSetting('telegram.loggedIn', '1');
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('Telegram is not connected. Finish the setup wizard first.');
+  });
+});
+
+describe('a selection where some posts have no answer from Jev', () => {
+  it('has the comments of its kept posts fetched, listed, found by their reaction and deleted with it', async () => {
+    const { selectionId, postId } = await selection([
+      { msgId: 1, comments: 3, thread: { size: 3 } },
+      { msgId: 2, comments: 2, thread: { size: 2 }, unanswered: true },
+    ]);
+    const db = await import('../src/server/db.js');
+    expect(db.selectionRecord(selectionId)!.status).toBe('incomplete');
+    const kept = postId(`harbour${next}/1`);
+
+    expect((await t.json('GET', `/api/selections/${selectionId}/comments/posts`)).body.posts.map((p: { postId: number }) => p.postId)).toEqual([kept]);
+    const { run, set, setId } = await t.fetchComments(selectionId);
+    expect(run.status).toBe('done');
+    expect(set.posts.map((p: CommentPostView) => [p.postId, p.read])).toEqual([[kept, 3]]);
+    expect((await t.json('GET', `/api/selections/${selectionId}/comments`)).body.sets.map((s: { id: string }) => s.id)).toEqual([setId]);
+    expect((await t.json('GET', `/api/selections/${selectionId}/comments/read`)).body.posts.map((p: { setId: string }) => p.setId)).toEqual([setId]);
+
+    const listed = (await t.json('GET', `/api/selections/${selectionId}/deletion`)).body;
+    expect((await t.json('DELETE', `/api/selections/${selectionId}`, { token: listed.token })).status).toBe(200);
+    expect((await t.json('GET', `/api/comments/${setId}`)).status).toBe(404);
   });
 });

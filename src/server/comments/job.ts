@@ -1,4 +1,4 @@
-// A fetch of comments: a job, and so a run. It reads comments of posts of a finished selection with
+// A fetch of comments: a job, and so a run. It reads comments of kept posts of a selection with
 // the user's Telegram account, chosen as the user says, and changes nothing on Telegram. Then Jev
 // judges them.
 
@@ -21,14 +21,15 @@ import { CommentsError, type ChannelHandle, type CommentsPort } from './port.js'
 import { readPost } from './read.js';
 import { Cancelled, FATAL, stateOfFailure } from './stops.js';
 
+const STILL_BEING_MADE = 'This selection is still being made. Fetch its comments when that is done.';
+
 export type StartResult = { ok: true; runId: Id; commentSetId: Id } | { ok: false; error: string; status?: number };
 
 export async function startCommentFetch(selectionId: Id, choice: CommentChoice): Promise<StartResult> {
   const record = db.selectionRecord(selectionId);
   if (!record) return { ok: false, error: 'Selection not found.', status: 404 };
-  if (record.status !== 'finished') {
-    return { ok: false, error: 'Comments can be fetched for a finished selection only. This one is not complete.' };
-  }
+  // An incomplete selection never changes any more, so its kept posts are known, as for a question.
+  if (record.status === 'being_made') return { ok: false, error: STILL_BEING_MADE };
   if (!(await status()).authorized) return { ok: false, error: 'Telegram is not connected. Finish the setup wizard first.' };
 
   const kept = sets.keptPosts(selectionId);

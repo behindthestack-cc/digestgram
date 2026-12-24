@@ -15,6 +15,8 @@ export interface SeedPost {
   text?: string;
   /** false: the selection dropped it. */
   kept?: boolean;
+  /** The request for it failed, so Jev gave no answer and the selection is incomplete. */
+  unanswered?: boolean;
 }
 
 export interface SeedChannel {
@@ -78,8 +80,10 @@ export async function seedSelection(fake: FakeTelegram, channels: SeedChannel[],
       const channel = channels.find((c) => c.tgId === r.channel_tg_id)!;
       const post = channel.posts.find((p) => p.msgId === Number(r.msg_id))!;
       postIds.set(`${channel.username ?? channel.tgId}/${post.msgId}`, Number(r.id));
-      const keep = post.kept !== false;
-      const verdict = { relevance: keep ? 1 : 0, signal: 1, kind: null, keep, reason: null };
+      const keep = post.kept !== false && !post.unanswered;
+      const verdict = post.unanswered
+        ? { relevance: 0, signal: 0, kind: null, keep: false, reason: 'jev_error' as const }
+        : { relevance: keep ? 1 : 0, signal: 1, kind: null, keep, reason: null };
       return { postId: Number(r.id), channelTgId: channel.tgId, prefilter: 'keep' as const, prefilterReason: null, jev: verdict, verdict };
     }),
   );
