@@ -273,6 +273,7 @@ export interface ProjectSettings {
 // ---------------------------------------------------------------- runs
 
 export type RunPhase =
+  | 'comments'
   | 'queued'
   | 'resolve_seeds'
   | 'crawl'
@@ -346,11 +347,13 @@ export interface RunStats {
   reading?: { posts: number; postsRead: number; parts: number; partsFailed: number; findings: number; note?: string };
   /** A job that only writes a question's answer again: it reads no post. */
   writingOnly?: boolean;
+  /** How far a fetch of comments got: its posts, those it is done with, and the comments read. */
+  comments?: { posts: number; done: number; read: number };
   /** Only for a walk with a walk topic of its own; see the type. */
   walkTopic?: WalkTopicStats;
 }
 
-export type RunResult = 'collection' | 'selection' | 'walk_selection' | 'digest';
+export type RunResult = 'collection' | 'selection' | 'walk_selection' | 'digest' | 'comment_set';
 
 export interface RunSummary {
   id: Id;
@@ -363,11 +366,13 @@ export interface RunSummary {
   digestId: Id | null;
   createdAt: string;
   /** What the run did: walked and wrote a digest, or made a selection from a collection. */
-  kind: 'walk' | 'selection' | 'digest' | 'question';
+  kind: 'walk' | 'selection' | 'digest' | 'question' | 'comments';
   /** What the run made. */
   collectionId: Id | null;
   selectionId: Id | null;
   analysisId: Id | null;
+  /** The comment set a fetch of comments made. */
+  commentSetId?: Id;
   /** What this run made or read and was deleted since. Absent ids alone don't tell that for a digest. */
   deleted?: RunResult[];
 }

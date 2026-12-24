@@ -47,6 +47,7 @@ const PHASE_LABEL: Record<RunPhase, string> = {
   render: 'Rendering the document',
   select: 'Judging the stored posts',
   read: 'Reading the posts',
+  comments: 'Fetching comments',
   reconcile: 'Writing the answer',
   done: 'Done',
   failed: 'Failed',
@@ -68,6 +69,8 @@ const END_EVENT: Record<
           ? 'The answer is written'
           : kind === 'question'
           ? `${stats.reading!.postsRead} of ${stats.reading!.posts} posts read, ${stats.reading!.findings} findings`
+          : kind === 'comments'
+          ? `Comments fetched: ${stats.comments?.read ?? 0} comments under ${stats.comments?.posts ?? 0} posts`
           : `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
   },
   failed: { type: 'error', level: 'error', message: (_stats, error) => error ?? 'Run failed' },
@@ -179,6 +182,9 @@ export interface RunLedger {
   criteriaAsked(estimate: RunStats['estimate']): void;
   /** Sets `funnel.postsAfterJev` to what the criteria keep, so far or in the end. */
   criteriaKept(n: number): void;
+
+  /** How far a fetch of comments is. Sets `stats.comments`. */
+  commentsFetched(progress: NonNullable<RunStats['comments']>): void;
 
   /** Adds one part of a question's reading to `stats.reading`. */
   partRead(posts: number, failed: number, findings: number): void;
@@ -316,6 +322,10 @@ export function openRunLedger(runId: Id): RunLedger {
     },
     criteriaKept(n) {
       stats.funnel.postsAfterJev = n;
+    },
+
+    commentsFetched(progress) {
+      stats.comments = progress;
     },
 
     partRead(posts, failed, findings) {

@@ -1,0 +1,302 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { CommentPostView, CommentSetView } from '../src/shared/comments.js';
+import { commentsApp } from './helpers/commentsApp.js';
+import { seedSelection, type SeedChannel } from './helpers/commentedSelection.js';
+
+/**
+ * Fetching the newest comments of the posts of a finished selection (#119), over the HTTP API with a
+ * fake Telegram that answers as the real test showed.
+ */
+
+let t: Awaited<ReturnType<typeof commentsApp>>;
+beforeAll(async () => {
+  t = await commentsApp();
+});
+afterAll(() => t.close());
+
+let next = 0;
+/** A selection over a channel of its own, so that the threads of one test are no other's. */
+async function selection(posts: SeedChannel['posts'], more: SeedChannel[] = []) {
+  const n = ++next;
+  return seedSelection(t.fake, [{ username: `harbour${n}`, tgId: `${1000 + n}`, posts }, ...more]);
+}
+const postOf = (set: CommentSetView, postId: number): CommentPostView => set.posts.find((p) => p.postId === postId)!;
+
+async function allComments(setId: string, postId: number) {
+  const out: { msgId: number; text: string; place: number }[] = [];
+  let before: number | null = null;
+  do {
+    const { body }: { body: { comments: typeof out; next: number | null } } = await t.json(
+      'GET',
+      `/api/comments/${setId}/posts/${postId}${before === null ? '' : `?before=${before}`}`,
+    );
+    out.push(...body.comments);
+    before = body.next;
+  } while (before !== null);
+  return out;
+}
+
+describe('a fetch of the newest comments', () => {
+  it.each([0, 1, 19, 20, 99, 100, 101, 1000])('stores a thread of %i comments whole and once', async (size) => {
+    const { selectionId, postId } = await selection([{ msgId: 3, comments: size, thread: { size } }]);
+    const { run, set, setId } = await t.fetchComments(selectionId, { perPost: 1000 });
+    expect(run.status).toBe('done');
+    const channel = `harbour${next}`;
+    const post = postOf(set, postId(`${channel}/3`));
+    expect(post.read).toBe(size);
+    expect(set.status).toBe('finished');
+    expect(post.state).toBe(size === 0 ? 'none' : 'read');
+    const comments = await allComments(setId, post.postId);
+    expect(comments.map((c) => c.msgId)).toEqual(size === 0 ? [] : t.fake.threadIds(channel, 3).reverse());
+    expect(comments.map((c) => c.place)).toEqual(Array.from({ length: size }, (_, i) => size - i));
+  });
+
+  it('asks nothing for a post with 0 comments or none', async () => {
+    const { selectionId } = await selection([{ msgId: 1, comments: 0 }, { msgId: 2, comments: 'none' }]);
+    const before = t.fake.requests().length;
+    const { set } = await t.fetchComments(selectionId);
+    expect(set.posts.map((p: CommentPostView) => p.state)).toEqual(['none', 'none']);
+    expect(t.fake.requests().slice(before)).toEqual([]);
+  });
+
+  it('loses nothing when pages are shorter than asked for, and reads no further than the number', async () => {
+    const { selectionId, postId } = await selection([{ msgId: 4, comments: 150, thread: { size: 150, pageSize: (n) => 7 + (n % 3) } }]);
+    const { set, setId } = await t.fetchComments(selectionId, { perPost: 120 });
+    const channel = `harbour${next}`;
+    const comments = await allComments(setId, postId(`${channel}/4`));
+    expect(comments.map((c) => c.msgId)).toEqual(t.fake.threadIds(channel, 4).reverse().slice(0, 120));
+    expect(set.posts[0].read).toBe(120);
+  });
+
+  it('serves the posts with the most comments first, up to the limit of the whole fetch', async () => {
+    const { selectionId, postId } = await selection([
+      { msgId: 1, comments: 5, thread: { size: 5 } },
+      { msgId: 2, comments: 30, thread: { size: 30 } },
+      { msgId: 3, comments: 8, thread: { size: 8 } },
+      { msgId: 4, comments: 12, thread: { size: 12 } },
+      { msgId: 5, comments: 99, thread: { size: 99 }, kept: false },
+    ]);
+    const { set } = await t.fetchComments(selectionId, { perPost: 20, total: 30 });
+    const at = (msgId: number) => postOf(set, postId(`harbour${next}/${msgId}`));
+    expect(set.posts.map((p: CommentPostView) => p.msgId)).toEqual([2, 4, 3, 1]);
+    expect([2, 4, 3, 1].map((m) => [at(m).read, at(m).state, at(m).why])).toEqual([
+      [20, 'read', null],
+      [10, 'partly', 'total_limit'],
+      [0, 'left_out', null],
+      [0, 'left_out', null],
+    ]);
+  });
+
+  it('takes the posts with the most comments, or the marked ones', async () => {
+    const { selectionId, postId } = await selection([
+      { msgId: 1, comments: 2, thread: { size: 2 } },
+      { msgId: 2, comments: 9, thread: { size: 9 } },
+      { msgId: 3, comments: 4, thread: { size: 4 } },
+    ]);
+    const most = await t.fetchComments(selectionId, { posts: 'most', most: 2 });
+    expect(most.set.posts.map((p: CommentPostView) => p.msgId)).toEqual([2, 3]);
+    const marked = await t.fetchComments(selectionId, { posts: 'marked', marked: [postId(`harbour${next}/1`), postId(`harbour${next}/3`)] });
+    expect(marked.set.posts.map((p: CommentPostView) => p.msgId)).toEqual([3, 1]);
+    expect(marked.set.settings).toMatchObject({ version: 1, choose: 'newest', posts: 'marked', marked: 2, most: null, perPost: 100, total: 5000 });
+  });
+
+  it('asks after posts of older collections last, and not at all after a further part of an album', async () => {
+    const { selectionId, postId } = await selection([
+      { msgId: 1, reactionsKnown: false, thread: { size: 3 } },
+      { msgId: 2, comments: 2, thread: { size: 2 } },
+      { msgId: 3 },
+    ]);
+    const before = t.fake.requests().length;
+    const { set } = await t.fetchComments(selectionId);
+    expect(set.posts.map((p: CommentPostView) => [p.msgId, p.state])).toEqual([[2, 'read'], [1, 'read'], [3, 'no_number']]);
+    expect(t.fake.requests().slice(before).filter((r) => r.msgId === 3)).toEqual([]);
+    expect(postOf(set, postId(`harbour${next}/1`)).read).toBe(3);
+  });
+
+  it('counts the thread as it is now, and keeps the comments that arrive or go between two requests apart', async () => {
+    const { selectionId, postId } = await selection([{ msgId: 9, comments: 150, thread: { size: 150 } }]);
+    const channel = `harbour${next}`;
+    let calls = 0;
+    t.fake.beforeRequest((_n, request) => {
+      if (request.msgId === 9 && ++calls === 2) {
+        t.fake.remove(channel, 9, t.fake.threadIds(channel, 9)[10]!);
+        t.fake.arrive(channel, 9, 5);
+      }
+    });
+    const { set, setId } = await t.fetchComments(selectionId, { perPost: 200 });
+    const comments = await allComments(setId, postId(`${channel}/9`));
+    expect(new Set(comments.map((c) => c.msgId)).size).toBe(comments.length);
+    // The 100 newest of the first page and the older ones, without the one that went: none twice, none lost.
+    expect(comments).toHaveLength(149);
+    expect(postOf(set, postId(`${channel}/9`)).total).toBe(154);
+  });
+
+  it('gives two comments for the same id under two posts of a channel', async () => {
+    const { selectionId, postId } = await selection([
+      { msgId: 7, comments: 3, thread: { size: 3 } },
+      { msgId: 8, comments: 3, thread: { size: 3, group: 'second', sameIdsAs: 7 } },
+    ]);
+    const { setId } = await t.fetchComments(selectionId);
+    const channel = `harbour${next}`;
+    const [one, two] = [await allComments(setId, postId(`${channel}/7`)), await allComments(setId, postId(`${channel}/8`))];
+    expect(one.map((c) => c.msgId)).toEqual(two.map((c) => c.msgId));
+    expect(one).toHaveLength(3);
+  });
+});
+
+describe('who wrote a comment', () => {
+  it('is a commenter with a number that holds within a collection, or a marked sender', async () => {
+    const { selectionId, postId } = await selection([
+      {
+        msgId: 1, comments: 7,
+        thread: {
+          comments: (['person', 'deleted', 'channel', 'bot', 'nobody', 'group', 'self'] as const).map((sender) => ({ sender, who: 0 })),
+        },
+      },
+      { msgId: 2, comments: 2, thread: { comments: [{ sender: 'person', who: 0 }, { sender: 'deleted', who: 0 }] } },
+    ]);
+    const { setId } = await t.fetchComments(selectionId);
+    const who = async (msgId: number) =>
+      (await t.json('GET', `/api/comments/${setId}/posts/${postId(`harbour${next}/${msgId}`)}`)).body.comments.map((c: { who: unknown }) => c.who).reverse();
+    const first = await who(1);
+    expect(first.slice(0, 3).map((w: { kind: string }) => w.kind)).toEqual(['commenter', 'commenter', 'commenter']);
+    expect(first.slice(3)).toEqual([{ kind: 'bot' }, { kind: 'admin' }, { kind: 'admin' }, { kind: 'channel' }]);
+    expect(new Set(first.slice(0, 3).map((w: { number: number }) => w.number)).size).toBe(3);
+    // The same account under another post has the same number.
+    expect(await who(2)).toEqual([first[0], first[1]]);
+  });
+
+  it('shares nothing between two collections', async () => {
+    const one = await selection([{ msgId: 1, comments: 2, thread: { comments: [{ who: 3 }, { who: 4 }] } }]);
+    const two = await selection([{ msgId: 1, comments: 2, thread: { comments: [{ who: 3 }, { who: 4 }] } }]);
+    await t.fetchComments(one.selectionId);
+    await t.fetchComments(two.selectionId);
+    const db = await import('../src/server/db.js');
+    const hashes = (collectionId: string) =>
+      db.getDb().prepare('SELECT hex(hash) AS h FROM commenters WHERE collection_id = ?').all(collectionId).map((r) => r.h);
+    expect(hashes(one.collectionId)).toHaveLength(2);
+    expect(hashes(one.collectionId).filter((h) => hashes(two.collectionId).includes(h))).toEqual([]);
+  });
+});
+
+describe('a post whose comments are not read', () => {
+  const thread = (error: string) => ({ size: 3, error });
+
+  it('says why, and the job goes on', async () => {
+    const { selectionId, postId } = await selection(
+      [
+        { msgId: 1, comments: 8, thread: thread('MSG_ID_INVALID') },
+        { msgId: 2, reactionsKnown: false, thread: thread('MSG_ID_INVALID') },
+        { msgId: 3, comments: 6, thread: thread('CHANNEL_PRIVATE') },
+        { msgId: 4, comments: 5, thread: thread('SOMETHING_NEW') },
+        { msgId: 5, comments: 1, thread: { size: 1 } },
+      ],
+      [
+        { username: `moved${next + 1}`, tgId: '5000', fakeTgId: '6000', posts: [{ msgId: 1, comments: 4, thread: { size: 4 } }] },
+        { username: null, tgId: '7000', posts: [{ msgId: 1, comments: 2 }] },
+      ],
+    );
+    const before = t.fake.requests().length;
+    const { run, set } = await t.fetchComments(selectionId);
+    expect(run.status).toBe('done');
+    expect(set.status).toBe('finished');
+    const at = (key: string) => postOf(set, postId(key)).state;
+    expect([1, 2, 3, 4, 5].map((m) => at(`harbour${next}/${m}`))).toEqual(['closed', 'none', 'private', 'error', 'read']);
+    expect([at(`moved${next}/1`), at('7000/1')]).toEqual(['channel_gone', 'channel_gone']);
+    // A name that now belongs to another channel is found once and not read.
+    const asked = t.fake.requests().slice(before);
+    expect(asked.filter((r) => r.username === `moved${next}`)).toHaveLength(1);
+    expect(asked.filter((r) => r.name === 'messages.GetReplies' && r.msgId === 1 && !r.username)).toHaveLength(1);
+  });
+
+  it.each([
+    ['AUTH_KEY_UNREGISTERED', /login has ended/],
+    ['FLOOD_WAIT_900', /slow down/],
+    ['CONNECTION', /connection to Telegram was lost/],
+  ])('ends the job as failed with what was read, on %s', async (code, words) => {
+    const { selectionId, postId } = await selection([
+      { msgId: 1, comments: 250, thread: { size: 250 } },
+      { msgId: 2, comments: 3, thread: { size: 3 } },
+    ]);
+    const channel = `harbour${next}`;
+    // Find the channel, one page of the first post, then the error.
+    t.fake.failRequest(t.fake.requests().length + 3, code);
+    const { run, set } = await t.fetchComments(selectionId, { perPost: 250 });
+    expect(run.status).toBe('failed');
+    expect(run.error).toMatch(words);
+    expect(set.status).toBe('incomplete');
+    expect(postOf(set, postId(`${channel}/1`))).toMatchObject({ read: 100, state: 'partly', why: 'stopped' });
+    expect(postOf(set, postId(`${channel}/2`)).state).toBe('not_reached');
+    const events = await import('../src/server/db.js').then((db) => db.listEvents(run.id));
+    const words_ = [run.error, ...events.map((e) => JSON.stringify(e))].join(' ');
+    for (const who of t.fake.hidden()) for (const w of [who.name, who.username, who.id]) if (w) expect(words_).not.toContain(w);
+  });
+
+  it('waits out a short waiting time and reads on', async () => {
+    const { selectionId } = await selection([{ msgId: 1, comments: 2, thread: { size: 2 } }]);
+    t.fake.failRequest(t.fake.requests().length + 2, 'FLOOD_WAIT_1');
+    const { run, set } = await t.fetchComments(selectionId);
+    expect(run.status).toBe('done');
+    expect(set.posts[0].read).toBe(2);
+  });
+
+  it('keeps what was read when the job is cancelled', async () => {
+    const { selectionId, postId } = await selection([
+      { msgId: 1, comments: 300, thread: { size: 300 } },
+      { msgId: 2, comments: 3, thread: { size: 3 } },
+    ]);
+    const channel = `harbour${next}`;
+    let cancel: Promise<unknown> | undefined;
+    let pages = 0;
+    let runId = '';
+    t.fake.beforeRequest(async (_n, request) => {
+      if (request.msgId === 1 && runId && ++pages === 2 && request.offsetId) cancel = t.json('POST', `/api/runs/${runId}/cancel`);
+      await cancel;
+    });
+    const started = await t.json('POST', `/api/selections/${selectionId}/comments`, { perPost: 300 });
+    runId = started.body.runId;
+    const run = await t.ended(runId);
+    expect(run.status).toBe('cancelled');
+    const { body } = await t.json('GET', `/api/comments/${started.body.commentSetId}`);
+    expect(body.set.status).toBe('incomplete');
+    expect(postOf(body.set, postId(`${channel}/1`))).toMatchObject({ state: 'partly', why: 'stopped' });
+    expect(postOf(body.set, postId(`${channel}/1`)).read).toBeGreaterThanOrEqual(100);
+    expect(postOf(body.set, postId(`${channel}/2`)).state).toBe('not_reached');
+  });
+});
+
+describe('what a fetch asks of Telegram', () => {
+  it('is only finding a channel by its name and reading comments, whatever goes wrong', () => {
+    const names = new Set(t.fake.requests().map((r) => r.name));
+    expect([...names].sort()).toEqual(['contacts.ResolveUsername', 'messages.GetReplies']);
+  });
+});
+
+describe('starting a fetch', () => {
+  it.each([
+    [{ posts: 'most' }, /How many posts/],
+    [{ posts: 'marked', marked: [] }, /Mark at least one post/],
+    [{ posts: 'marked', marked: [999999] }, /not one of this selection/],
+    [{ perPost: 0 }, /at least 1/],
+    [{ total: -1 }, /at least 1/],
+  ])('refuses %j', async (choice, words) => {
+    const { selectionId } = await selection([{ msgId: 1, comments: 0 }]);
+    const res = await t.json('POST', `/api/selections/${selectionId}/comments`, choice);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(words);
+  });
+
+  it('refuses a selection that is not there or not finished', async () => {
+    expect((await t.json('POST', '/api/selections/sel_no/comments', {})).status).toBe(404);
+  });
+
+  it('is refused without a Telegram login, with the words of “Run now”', async () => {
+    const { selectionId } = await selection([{ msgId: 1, comments: 0 }]);
+    const db = await import('../src/server/db.js');
+    db.setSetting('telegram.loggedIn', null);
+    const res = await t.json('POST', `/api/selections/${selectionId}/comments`, {});
+    db.setSetting('telegram.loggedIn', '1');
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Telegram is not connected. Finish the setup wizard first.');
+  });
+});

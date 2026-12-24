@@ -145,6 +145,11 @@ function RunRow({ run: r }: { run: RunSummary }) {
               Question about a selection
               {r.stats.reading ? `: ${formatNumber(r.stats.reading.postsRead)} of ${countWords(r.stats.reading.posts, 'post')} read` : ''}
             </>
+          ) : r.kind === 'comments' ? (
+            <>
+              Comments under a selection
+              {r.stats.comments ? `: ${countWords(r.stats.comments.read, 'comment')} under ${countWords(r.stats.comments.posts, 'post')}` : ''}
+            </>
           ) : r.kind === 'digest' ? (
             <>
               Digest from a selection

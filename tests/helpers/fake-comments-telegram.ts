@@ -446,7 +446,11 @@ export function createFakeTelegram(): FakeTelegram {
     install() {
       const proto = TelegramClient.prototype;
       const methods: Record<string, (...args: any[]) => unknown> = {
-        connect: async () => true,
+        // The library loads the session when it connects; without that, what it saves afterwards is empty.
+        async connect(this: any) {
+          await this.session.load();
+          return true;
+        },
         disconnect: async () => {},
         checkAuthorization: async () => true,
         getMe: async () => ({ id: bigInt(1), username: 'owner_of_the_app', firstName: 'Owner', premium: false }),
