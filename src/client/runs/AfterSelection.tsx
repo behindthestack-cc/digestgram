@@ -2,11 +2,13 @@
 // started, or which stage after the selection failed.
 
 import React, { useEffect, useState } from 'react';
+import { Ban } from 'lucide-react';
 import { api } from '../api';
-import { Callout, Card, CardHeader } from '../ui';
+import { Button, Callout, Card, CardHeader, formatNumber, formatUsd } from '../ui';
 import { RunStatus } from '../pages/Project';
 import { WriteDigest } from '../digests/WriteDigest';
-import { NOTHING } from '../../shared/thenRun';
+import { NOTHING, type RunThen } from '../../shared/thenRun';
+import { countWords } from '../../shared/words';
 import type { SelectionDetail } from '../../shared/collections';
 import type { RunSummary } from '../../shared/types';
 
@@ -29,7 +31,7 @@ export function AfterSelection({ run, selection }: { run: RunSummary; selection:
     );
   }
   if (!then) return null;
-  if (then.runId) return <Question runId={then.runId} name={then.name ?? 'the prompt'} />;
+  if (then.runId) return <Question then={then} />;
   return (
     <Card>
       <CardHeader title="What to run on it" subtitle="The selection is finished. Nothing else was chosen for this run." />
@@ -51,9 +53,12 @@ function Next({ selection: s, digest, ask }: { selection: SelectionDetail; diges
   );
 }
 
-/** The run of the question that was started, with how it stands. */
-function Question({ runId, name }: { runId: string; name: string }) {
-  const [status, setStatus] = useState<RunSummary['status'] | null>(null);
+/** The question that was started, looked at again while its run goes on. */
+function Question({ then }: { then: RunThen }) {
+  const [run, setRun] = useState<RunSummary | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const runId = then.runId!;
   useEffect(() => {
     let left = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -61,11 +66,12 @@ function Question({ runId, name }: { runId: string; name: string }) {
       api.run(runId).then(
         (r) => {
           if (left) return;
-          setStatus(r.run.status);
+          setRun(r.run);
           if (r.run.status === 'running') timer = setTimeout(look, 2000);
         },
         () => {
-          /* the link still leads there */
+          // The link still leads there; the server may only be away for a moment.
+          if (!left) timer = setTimeout(look, 10_000);
         },
       );
     void look();
@@ -74,17 +80,53 @@ function Question({ runId, name }: { runId: string; name: string }) {
       clearTimeout(timer);
     };
   }, [runId]);
+
+  const cancel = async () => {
+    setCancelling(true);
+    setError(null);
+    try {
+      await api.cancelRun(runId);
+    } catch (err) {
+      setError((err as Error).message);
+      setCancelling(false);
+    }
+  };
   return (
-    <Callout tone={status === 'failed' ? 'bad' : 'neutral'} title="Then run">
-      <span dir="auto">{name}</span> was asked of the selection.{' '}
-      <a className="text-accent underline" href={`#/run/${runId}`}>
-        See the question
-      </a>
-      {status ? (
-        <span className="ml-2 inline-block align-middle">
-          <RunStatus status={status} />
-        </span>
+    <>
+      {error ? <Callout tone="bad">{error}</Callout> : null}
+      <AskedQuestion then={then} run={run} cancelling={cancelling} onCancel={() => void cancel()} />
+    </>
+  );
+}
+
+/** How the question stands that the run started: a run of its own, whose cost isn't in this one's. */
+export function AskedQuestion({ then, run, cancelling, onCancel }: { then: RunThen; run: RunSummary | null; cancelling: boolean; onCancel: () => void }) {
+  const running = run?.status === 'running';
+  const reading = run?.stats.reading;
+  return (
+    <Callout tone={run?.status === 'failed' ? 'bad' : 'neutral'} title="Then run">
+      <p className="[overflow-wrap:anywhere]">
+        “<bdi>{then.name ?? 'the prompt'}</bdi>” was asked of the selection.{' '}
+        <a className="text-accent underline" href={`#/analysis/${then.analysisId}`}>
+          Open the question
+        </a>
+      </p>
+      {run ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <RunStatus status={run.status} />
+          <span>
+            {reading ? `${formatNumber(reading.postsRead)} of ${countWords(reading.posts, 'post')} read · ` : ''}
+            {formatUsd(run.stats.cost.totalUsd)}
+            {running ? ' so far' : ''}, on top of the cost below
+          </span>
+          {running ? (
+            <Button variant="danger" size="sm" onClick={onCancel} loading={cancelling} icon={<Ban className="h-3.5 w-3.5" />}>
+              Cancel
+            </Button>
+          ) : null}
+        </div>
       ) : null}
+      {run?.error ? <p className="mt-2 [overflow-wrap:anywhere]">{run.error}</p> : null}
     </Callout>
   );
 }

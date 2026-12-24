@@ -42,7 +42,7 @@ interface Sent {
 }
 let readerRequests: string[] = [];
 /** Which model call fails, and what runs as it is made. */
-let failing: 'reader' | 'writer' | 'question-reader' | 'reconciler' | null = null;
+let failing: 'reader' | 'writer' | 'proofreader' | 'question-reader' | 'reconciler' | null = null;
 let during: (() => void) | null = null;
 
 beforeAll(async () => {
@@ -70,6 +70,7 @@ beforeAll(async () => {
       during?.();
       if (failing === 'reader') throw new Error('the reader broke on purpose');
     }
+    if (opts.system?.startsWith('You are a proofreader') && failing === 'proofreader') throw new Error('the proofreader broke on purpose');
     if (opts.model === 'test/writer' && failing === 'writer') throw new Error('the writer broke on purpose');
     return fallback(opts);
   });
@@ -133,6 +134,18 @@ describe('the choice a project remembers', () => {
     expect(stored(project.id).settings.thenRun).toBe('digest');
   });
 
+  it('leaves alone what was changed in the project while the run was being started', async () => {
+    const project = oldProject();
+    const tg = vi.mocked(await import('../src/server/telegram.js'));
+    const status = tg.status.getMockImplementation()!;
+    tg.status.mockImplementationOnce(async () => {
+      await call('PATCH', `/api/projects/${project.id}`, { name: 'Renamed meanwhile', settings: { ...settings, depth: 0 } });
+      return status();
+    });
+    await start(project.id, { thenRun: 'nothing' });
+    expect(stored(project.id)).toMatchObject({ name: 'Renamed meanwhile', settings: { depth: 0, thenRun: 'nothing' } });
+  });
+
   it('is not taken from a request that names no prompt that exists', async () => {
     const project = await newProject();
     const res = await call('POST', `/api/projects/${project.id}/runs`, { thenRun: 'prm_gone' });
@@ -168,6 +181,11 @@ describe('“then run: a prompt”', () => {
     expect(question.analysisId).toBe(then.analysisId);
     expect(question.stats.promptId).toBe('positions');
     const fromRun = readerRequests.splice(0);
+
+    // A changed question says nothing of what the prompt costs.
+    const changed = await call<{ runId: string }>('POST', `/api/selections/${run.selectionId}/analyses`, { question: 'Another one?', columns: [], basedOn: { prompt: 'positions' } });
+    expect((await waitForRun(db, changed.body.runId)).stats).not.toHaveProperty('promptId');
+    readerRequests = [];
 
     const { prompts } = (await call<{ prompts: PromptEntry[] }>('GET', '/api/prompts')).body;
     const byHand = await call<{ runId: string }>('POST', `/api/selections/${run.selectionId}/analyses`, {
@@ -232,8 +250,8 @@ describe.each(['nothing', 'digest', 'positions'])('a failure or a cancel during 
 });
 
 describe('a failure or a cancel in what follows the selection', () => {
-  it.each(['writer'] as const)('of the digest (%s) keeps the selection, from which the digest can be written', async (model) => {
-    failing = model;
+  it('of the digest’s writer keeps the selection, from which the digest can be written', async () => {
+    failing = 'writer';
     const run = await start(oldProject().id);
     expect(run.status).toBe('failed');
     expect(run.error).toMatch(/broke on purpose/);
@@ -241,6 +259,20 @@ describe('a failure or a cancel in what follows the selection', () => {
     failing = null;
     const again = await call<{ runId: string }>('POST', `/api/selections/${run.selectionId}/digests`, {});
     expect((await waitForRun(db, again.body.runId)).digestId).not.toBeNull();
+  });
+
+  it('of the digest’s readers or proofreader is said, and the digest is written all the same', async () => {
+    failing = 'reader';
+    const unread = await start(oldProject().id);
+    expect(unread.status, unread.error ?? '').toBe('done');
+    expect(unread.digestId).not.toBeNull();
+    expect(unread.stats.reading).toMatchObject({ postsRead: 0, partsFailed: 1, note: expect.stringMatching(/^2 posts were not read by a reader/) });
+
+    failing = 'proofreader';
+    const unproofed = await start(oldProject().id);
+    expect(unproofed.status, unproofed.error ?? '').toBe('done');
+    expect(unproofed.digestId).not.toBeNull();
+    expect(db.listEvents(unproofed.id).map((e) => e.message)).toContainEqual(expect.stringMatching(/^Proofreading failed, the digest keeps the writer's wording/));
   });
 
   it('cancels the digest while its readers read, as for a digest started by hand', async () => {

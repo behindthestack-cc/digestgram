@@ -132,7 +132,7 @@ export function ProjectPage({ id }: { id: string }) {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <header className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
         <div className="min-w-0">
           <button
             type="button"
@@ -143,10 +143,9 @@ export function ProjectPage({ id }: { id: string }) {
           </button>
           <h1 className="text-[22px] font-semibold tracking-tight text-ink">{project.name}</h1>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-start gap-2">
           <DeleteButton kind="project" id={project.id} label="Delete" onDeleted={() => navigate('projects')} />
           <RunNow
-            key={project.settings.lookbackHours}
             lookbackHours={project.settings.lookbackHours}
             thenRun={project.settings.thenRun}
             prompts={prompts}

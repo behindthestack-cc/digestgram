@@ -353,7 +353,7 @@ export interface RunStats {
   writingOnly?: boolean;
   /** What “Run now” runs on the selection; absent for the digest (#114). */
   thenRun?: RunThen;
-  /** The prompt that a question's run was asked from (#114). */
+  /** The prompt that a question's run asked as it is, without changes (#114). */
   promptId?: string;
   /** Only for a walk with a walk topic of its own; see the type. */
   walkTopic?: WalkTopicStats;

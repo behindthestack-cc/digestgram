@@ -27,10 +27,10 @@ export function NewSelectionPage({
   step?: 'looser' | 'stricter';
 }) {
   const [from, setFrom] = useState<SelectionDetail | null>(null);
+  const { status } = useApp();
   const [preview, setPreview] = useState<SelectionPreview | null>(null);
   const [settings, setSettings] = useState<SelectionSettings | null>(null);
   /** The value that the shown examples were chosen by. */
-  const { status } = useApp();
   const [moved, setMoved] = useState<Movable>('relevanceThreshold');
   const [stale, setStale] = useState(false);
   const [askAgain, setAskAgain] = useState(startAskingAgain);

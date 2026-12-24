@@ -351,8 +351,8 @@ export function openRunLedger(runId: Id): RunLedger {
     },
     cancelRequested: () => cancelRequests.has(runId),
 
-    followedBy(runId, analysisId) {
-      stats.thenRun = { ...stats.thenRun!, runId, analysisId };
+    followedBy(questionRunId, analysisId) {
+      stats.thenRun = { ...stats.thenRun!, runId: questionRunId, analysisId };
     },
 
     done(digestId) {

@@ -152,7 +152,7 @@ export function listProjects(): ProjectSummary[] {
   return rows.map((r) => ({ ...rowToProject(r), runCount: Number(r.run_count ?? 0), digestCount: Number(r.digest_count ?? 0) }));
 }
 
-/** Unvalidated update, private: patchProject is the only caller. */
+/** Unvalidated update, private: patchProject and rememberThenRun are the only callers. */
 function updateProject(
   current: Project,
   patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>> & { walkTopic?: WalkTopic | null },
@@ -180,9 +180,10 @@ export type PatchProjectResult =
   | { ok: false; error: string }
   | { ok: false; notFound: true };
 
-/** Keeps the choice “then run” that a run was started with. */
-export function rememberThenRun(project: Project, choice: string): void {
-  if ((project.settings.thenRun ?? UNSET_CHOICE) === choice) return;
+/** Keeps the choice “then run” that a run was started with, in the project as it is stored now. */
+export function rememberThenRun(projectId: Id, choice: string): void {
+  const project = getProject(projectId);
+  if (!project || (project.settings.thenRun ?? UNSET_CHOICE) === choice) return;
   updateProject(project, { settings: { ...project.settings, thenRun: choice } });
 }
 

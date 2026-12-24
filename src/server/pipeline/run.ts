@@ -51,7 +51,7 @@ export async function startRun(projectId: Id, options: StartRunOptions = {}): Pr
     writer: cfg.llm.writerModel,
     jev: plan.jev.model,
   }, lookbackHours, snapshotsOf(plan), plan.walkQuestion.own, chosen.then);
-  if (options.thenRun !== undefined) rememberThenRun(project, chosen.choice);
+  if (options.thenRun !== undefined) rememberThenRun(projectId, chosen.choice);
   void execute(runId, project, cfg, plan, chosen.then).catch((err) => {
     console.error(`[run ${runId}] crashed:`, err);
   });

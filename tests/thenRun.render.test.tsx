@@ -1,8 +1,9 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { RunNow } from '../src/client/RunNow.js';
-import { AfterSelection } from '../src/client/runs/AfterSelection.js';
+import { RunNow, choiceToStart } from '../src/client/RunNow.js';
+import { ProjectCollectionsView } from '../src/client/collections/ProjectCollections.js';
+import { AfterSelection, AskedQuestion } from '../src/client/runs/AfterSelection.js';
 import { PhaseStrip } from '../src/client/runs/PhaseStrip.js';
 import { followCost } from '../src/shared/followCost.js';
 import { emptyStats } from '../src/server/db/runs.js';
@@ -13,6 +14,7 @@ import type { ListedPrompt } from '../src/shared/prompts.js';
 
 /** What “Run now” runs on its selection, on the pages (#114). */
 
+const reading = { posts: 4, postsRead: 4, parts: 1, partsFailed: 0, findings: 0 };
 const run = (kind: RunSummary['kind'], cost: number, more: Partial<RunSummary> = {}, stats: Partial<RunStats> = {}): RunSummary => {
   const s = { ...emptyStats(), ...stats };
   s.cost = { ...s.cost, chatCalls: cost > 0 ? 2 : 0, chatCostUsd: cost, totalUsd: cost + 0.01 };
@@ -22,8 +24,13 @@ const run = (kind: RunSummary['kind'], cost: number, more: Partial<RunSummary> =
 
 describe('what follows the selection may cost', () => {
   it('goes by the project’s earlier digests, walks and digest jobs alike', () => {
-    const runs = [run('walk', 0.03), run('digest', 0.08), run('walk', 0.5, { status: 'failed' }), run('walk', 0, {}, { thenRun: { choice: 'nothing' } })];
+    const runs = [run('walk', 0.03, {}, { reading }), run('digest', 0.08, {}, { reading }), run('walk', 0.5, { status: 'failed' }, { reading }), run('walk', 0, {}, { thenRun: { choice: 'nothing' } })];
     expect(followCost(runs, 'digest')).toEqual({ min: 0.03, max: 0.09, runs: 2 });
+  });
+
+  it('doesn’t go by digests from before the readers, which left most posts unread', () => {
+    expect(followCost([run('walk', 0.03), run('digest', 0.02)], 'digest')).toBeNull();
+    expect(followCost([run('walk', 0.09, {}, { reading }), run('walk', 0.03)], 'digest')).toEqual({ min: 0.09, max: 0.09, runs: 1 });
   });
 
   it('goes by earlier questions of the same prompt', () => {
@@ -64,8 +71,14 @@ describe('the choice “then run” of the form', () => {
     expect(html).not.toContain('disabled=""');
   });
 
+  it('starts what the user picked, although the prompts aren’t there, and else leaves it to the project', () => {
+    expect(choiceToStart({ picked: 'nothing', shown: 'nothing', loaded: false })).toBe('nothing');
+    expect(choiceToStart({ picked: null, shown: 'prm_1', loaded: false })).toBeUndefined();
+    expect(choiceToStart({ picked: null, shown: 'nothing', loaded: true })).toBe('nothing');
+  });
+
   it('gives a range from earlier runs, or says that it can’t be known, and nothing for “nothing”', () => {
-    expect(form({ runs: [run('walk', 0.03), run('walk', 0.09)] })).toContain('$0.03 to $0.09');
+    expect(form({ runs: [run('walk', 0.03, {}, { reading }), run('walk', 0.09, {}, { reading })] })).toContain('$0.03 to $0.09');
     expect(form()).toContain('can’t be known before the walk');
     const none = form({ thenRun: 'nothing' });
     expect(none).not.toContain('can’t be known');
@@ -90,9 +103,27 @@ describe('the page of a run, after the selection', () => {
 
   it('leads to the question that was started', () => {
     const html = after({}, { thenRun: { choice: 'positions', name: 'Who holds which position', runId: 'run_q', analysisId: 'ana_1' } });
-    expect(html).toContain('Who holds which position');
-    expect(html).toContain('href="#/run/run_q"');
+    expect(html).toContain('“<bdi>Who holds which position</bdi>” was asked');
+    expect(html).toContain('href="#/analysis/ana_1"');
     expect(html).not.toContain('Write digest');
+  });
+
+  const asked = (more: Partial<RunSummary>) =>
+    renderToStaticMarkup(
+      <AskedQuestion then={{ choice: 'positions', name: 'Dates', runId: 'run_q', analysisId: 'ana_1' }} run={run('question', 0.03, more, { reading: { ...reading, posts: 40, postsRead: 12 } })} cancelling={false} onCancel={() => {}} />,
+    );
+
+  it('says how the question stands and what it cost beside the walk, and lets it be cancelled while it runs', () => {
+    const going = asked({ status: 'running', phase: 'read' });
+    for (const words of ['12 of 40 posts read', '$0.04 so far', 'Cancel']) expect(going).toContain(words);
+    const done = asked({});
+    expect(done).toContain('$0.04');
+    expect(done).not.toContain('so far');
+    expect(done).not.toContain('Cancel');
+  });
+
+  it('says why the question failed', () => {
+    expect(asked({ status: 'failed', error: 'The reader refused <b>.' })).toContain('The reader refused &lt;b&gt;.');
   });
 
   it('says which stage failed and offers it again from the selection', () => {
@@ -112,6 +143,16 @@ describe('the page of a run, after the selection', () => {
     expect(after({ status: 'failed' }, {}, { ...selection, status: 'incomplete' })).toBe('');
     expect(after({ status: 'done', digestId: 'dig_1' })).toBe('');
     expect(after({ status: 'running' })).toBe('');
+  });
+});
+
+describe('the list of runs', () => {
+  const rows = (r: RunSummary) => renderToStaticMarkup(<ProjectCollectionsView runs={[r]} data={{ collections: [], digestsWithoutSelection: [] }} />);
+  const funnel = { ...emptyStats().funnel, channelsFetched: 2, postsFetched: 10, postsAfterJev: 4, postsInDigest: 3 };
+
+  it('says what a run without a digest kept, not that nothing is in its digest', () => {
+    expect(rows(run('walk', 0, {}, { funnel, thenRun: { choice: 'nothing' } }))).toMatch(/10 posts read → 4 kept/);
+    expect(rows(run('walk', 0, {}, { funnel }))).toMatch(/10 posts read → 3 in digest/);
   });
 });
 
