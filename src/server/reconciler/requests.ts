@@ -60,6 +60,14 @@ const CUT_TEXT = 100;
  * spelling in the post beside it, "Name (as written there)", which makes it longer.
  */
 const LONGEST_NAME = 100;
+/**
+ * A text column whose different values are, by their median, longer than this holds sentences, not
+ * names, and none of its values is asked about: a real column "what happened" (medians of 95 and 116
+ * letters; name columns: 20 to 44) had four events shown as one person.
+ */
+const SENTENCES_MEDIAN = 60;
+/** A value that begins with a digit, in any script, is a day or a number, and no name. */
+const NO_NAME = /^\p{Nd}/u;
 /** The most values of one column that the last request gives with a group. */
 const VALUES_PER_GROUP = 5;
 
@@ -132,12 +140,16 @@ function twoGroupsMayJoin(groups: Grouped[], byNumber: ReadonlyMap<number, Evide
 
 /**
  * The values that may be spellings of one name, sorted, so that similar ones are in one request where
- * they take several. A column with one value has nothing to put together.
+ * they take several. A column of sentences has none, and a column with one value has nothing to put
+ * together.
  */
 const spellingsOf = ({ asking, findings }: Material): Spelling[] =>
   asking.columns.flatMap(({ name, type }, i) => {
     if (type !== 'text') return [];
-    const values = [...new Set(findings.map((f) => f.values[i]?.value ?? ''))].filter((v) => v !== '' && v !== UNCLEAR && v.length <= LONGEST_NAME);
+    const all = [...new Set(findings.map((f) => f.values[i]?.value ?? ''))].filter((v) => v !== '' && v !== UNCLEAR);
+    const lengths = all.map((v) => v.length).sort((a, b) => a - b);
+    if ((lengths[Math.floor(lengths.length / 2)] ?? 0) > SENTENCES_MEDIAN) return [];
+    const values = all.filter((v) => v.length <= LONGEST_NAME && !NO_NAME.test(v));
     return values.length > 1 ? values.sort().map((value) => ({ column: name, value })) : [];
   });
 

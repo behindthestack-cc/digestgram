@@ -52,7 +52,7 @@ const STAGES = {
   ],
   names: [
     'These are values that findings have in free text columns, each with a number. Another request writes the answer. Put together the spellings.',
-    '- "names": values of one column that are spellings or names of the same, each with their numbers ("values") and the one form to show them as ("shownAs"). Leave out what has no other spelling, and what may be somebody or something else.',
+    '- "names": values of one column that name the same one person, group, place or thing, each with their numbers ("values") and the one form to show them as ("shownAs"). Another spelling or script, a shorter or longer form of the name, and a title or office behind it are the same name. A value that names somebody or something else besides, also as a source ("X, citing Y"), is not a spelling of X. A value that says what happened, or when, is no name. Leave out what has no other spelling, and what may be somebody or something else.',
     'Answer with JSON only: {"names":[{"shownAs":"…","values":[1,2]}]}',
   ],
   merge: [

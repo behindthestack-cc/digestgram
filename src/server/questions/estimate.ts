@@ -146,7 +146,7 @@ function assumedFinding(snapshot: QuestionSnapshot): (post: ReaderPost, place: n
       date: post.date,
       quote,
       translation: filled(letters, quote.length),
-      values: columns.map((c) => ({ value: c.type === 'list' ? UNCLEAR : `${place >> 1} ${filled(letters, VALUE_CHARS)}` })),
+      values: columns.map((c) => ({ value: c.type === 'list' ? UNCLEAR : `${filled(letters, VALUE_CHARS)} ${place >> 1}` })),
       text: post.text,
       isForward: false,
     };

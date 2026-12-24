@@ -528,6 +528,56 @@ it('holds up with 700 findings and hundreds of spellings in one column', async (
   // A name that is left alone in a request has nothing to be put together with, and isn't asked about.
 });
 
+// What a real names request got wrong (#130), with invented examples.
+describe('which values are asked about as names', () => {
+  const answers_ = () => written([{ text: 'A', findings: [1] }]);
+  const asking = (second: string) => [columns[0]!, columns[1]!, { name: second, description: second, type: 'text' as const, values: [] }];
+  const sentToName = async (found: [string, string][]) => {
+    answers = answers_;
+    const result = await reconcile(
+      { question: 'Who says what?', language: 'English', columns: asking('What happened') },
+      found.map(([who, what], i) => finding(i + 1, { values: [{ value: 'for' }, { value: who }, { value: what }] })),
+      { read: found.length },
+      settings(),
+      { charge: () => {}, cancelled: () => false },
+    );
+    expect(result).toMatchObject({ ok: true });
+    return asked.filter((c) => stageOf(c.user) === 'names').flatMap((c) => (c.user.values as Asked[]).map((v) => [v.column, Object.values(v.values)]));
+  };
+
+  it('not those of a column that holds sentences: four events would be counted as one name', async () => {
+    const events = [
+      'The harbour council raised the sea wall by two metres before the first winter storm came',
+      'Fishermen blocked the northern pier for a whole day to stop the new fees from being levied',
+      'A cargo ship ran aground beside the old lighthouse and lost a part of its load of timber',
+      'The mayor opened the new ferry terminal to the public although its roof was still not done',
+    ];
+    const who = ['Arne Keller', 'A. Keller', 'Mayor Keller', 'Arne Keller, citing the Harbour Daily'];
+    expect(await sentToName(events.map((what, i) => [who[i]!, what]))).toEqual([['Who', [...who].sort()]]);
+  });
+
+  it('not those that begin with a digit, in any script', async () => {
+    const who = ['Arne Keller', '12 March', '۱۲ اسفند', '١٤ آذار', 'Mayor Keller', 'Pier 4 Union'];
+    expect(await sentToName(who.map((w) => [w, '3 May']))).toEqual([['Who', ['Arne Keller', 'Mayor Keller', 'Pier 4 Union']]]);
+  });
+
+  it('none at all, where nothing is left to put together', async () => {
+    expect(await sentToName([['Arne Keller', '3 May'], ['5 June', '4 May']])).toEqual([]);
+  });
+
+  it('keeps a column of names, some of them long', async () => {
+    const who = ['Arne Keller', 'Mayor Keller', `The joint committee of the harbour council and the fishermen’s cooperative ${'x'.repeat(5)}`];
+    expect(await sentToName(who.map((w) => [w, '']))).toEqual([['Who', ['Arne Keller', 'Mayor Keller', who[2]].sort()]]);
+  });
+
+  it('in words tried on a real model', async () => {
+    await sentToName([['Arne Keller', ''], ['A. Keller', '']]);
+    expect(asked.find((c) => stageOf(c.user) === 'names')!.system).toContain(
+      '- "names": values of one column that name the same one person, group, place or thing, each with their numbers ("values") and the one form to show them as ("shownAs"). Another spelling or script, a shorter or longer form of the name, and a title or office behind it are the same name. A value that names somebody or something else besides, also as a source ("X, citing Y"), is not a spelling of X. A value that says what happened, or when, is no name. Leave out what has no other spelling, and what may be somebody or something else.',
+    );
+  });
+});
+
 describe('a group, which is numbers', () => {
   const sided = (n: number, side: string, who: string) => finding(n, { translation: 'We will not bow our heads', values: [{ value: side }, { value: who }] });
   const last = { sections: [{ title: '', statements: [{ text: 'a', findings: [1] }] }] };
