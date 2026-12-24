@@ -27,6 +27,8 @@ export interface CommentSettings {
   total: number;
   /** From which probability on a comment counts as hostile. */
   hostileFrom: number;
+  /** From which confidence of Jev's on a stance counts; under it the comment is unsure. */
+  sureFrom: number;
 }
 
 /** The questions Jev is asked about a comment. */
@@ -118,7 +120,7 @@ export interface JudgingCost {
 }
 
 /** The comments behind one number of a post. */
-export const SHOWN_BY = ['support', 'oppose', 'mixed', 'unrelated', 'hostile', 'without'] as const;
+export const SHOWN_BY = ['support', 'oppose', 'mixed', 'unrelated', 'unsure', 'hostile', 'without'] as const;
 export type ShownBy = (typeof SHOWN_BY)[number];
 
 export type CommentWho = { kind: 'commenter'; number: number } | { kind: 'channel' | 'admin' | 'bot' };
@@ -137,7 +139,9 @@ export interface CommentView {
   url: string;
   standing: CommentStanding;
   /** Jev's answers; null where there is none. */
-  stance: Stance | null;
+  stance: Stance | 'unsure' | null;
+  /** What Jev leaned to where the stance is unsure. */
+  leaned: Stance | null;
   hostile: boolean | null;
   probabilities: { stance?: Partial<Record<Stance, number>>; hostile?: number };
 }

@@ -15,7 +15,7 @@ import type {
   SetRun,
   ShownBy,
 } from '../../shared/comments.js';
-import { reactionOf, standingOf } from '../../shared/commentNumbers.js';
+import { countedStance, reactionOf, standingOf, type CountingRules } from '../../shared/commentNumbers.js';
 import { commentsBehind, hasText, judgedComments, type StoredComment } from './commentAnswers.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import type { FetchedComment } from '../comments/port.js';
@@ -268,7 +268,7 @@ export function commentSetView(setId: Id): CommentSetView | null {
       hasText: hasText(r.text as string),
       read,
       total: known === null ? null : Number(known),
-      reaction: reactionOf(judged.get(Number(r.post_id)) ?? [], { postHasText: hasText(r.text as string), hostileFrom: summary.settings.hostileFrom }),
+      reaction: reactionOf(judged.get(Number(r.post_id)) ?? [], rulesOf(summary.settings, r.text as string)),
     };
   });
   return {
@@ -283,12 +283,19 @@ export function commentSetView(setId: Id): CommentSetView | null {
   };
 }
 
-const answersOf = (c: StoredComment, postHasText: boolean, hostileFrom: number): Pick<CommentView, 'standing' | 'stance' | 'hostile' | 'probabilities'> => ({
-  standing: standingOf(c, postHasText),
-  stance: c.stance ?? null,
-  hostile: typeof c.hostile === 'number' ? c.hostile >= hostileFrom : null,
-  probabilities: c.probabilities,
-});
+/** How the comments under a post are counted: by the limits its set was fetched with. */
+const rulesOf = ({ hostileFrom, sureFrom }: CommentSettings, postText: string): CountingRules => ({ postHasText: hasText(postText), hostileFrom, sureFrom });
+
+function answersOf(c: StoredComment, rules: CountingRules): Pick<CommentView, 'standing' | 'stance' | 'leaned' | 'hostile' | 'probabilities'> {
+  const stance = countedStance(c, rules);
+  return {
+    standing: standingOf(c, rules.postHasText),
+    stance,
+    leaned: stance === 'unsure' ? c.stance! : null,
+    hostile: typeof c.hostile === 'number' ? c.hostile >= rules.hostileFrom : null,
+    probabilities: c.probabilities,
+  };
+}
 
 export const COMMENT_PAGE = 50;
 
@@ -307,12 +314,11 @@ export function commentPage(setId: Id, postId: number, before: number | null, sh
   if (!post) return null;
   const url = postUrl((post.username as string | null) ?? null, post.channel_tg_id as string, Number(post.msg_id));
   const link = (msgId: number) => `${url}?comment=${msgId}`;
-  const postHasText = hasText(post.text as string);
-  const { hostileFrom } = json<CommentSettings>(post.settings, {} as CommentSettings);
+  const rules = rulesOf(json<CommentSettings>(post.settings, {} as CommentSettings), post.text as string);
   const stored = judgedComments(setId, postId).get(postId) ?? [];
   const storedById = new Map(stored.map((c) => [c.msgId, c]));
   // The ids behind a number go to SQLite as one value: there can be thousands.
-  const behind = show ? JSON.stringify(commentsBehind(stored, show, postHasText, hostileFrom)) : null;
+  const behind = show ? JSON.stringify(commentsBehind(stored, show, rules)) : null;
   const rows = db
     .prepare(
       `SELECT c.*, m.number FROM comments c LEFT JOIN commenters m ON m.id = c.commenter_id
@@ -356,7 +362,7 @@ export function commentPage(setId: Id, postId: number, before: number | null, sh
       replies: replies.get(msgId) ?? 0,
       place: Number(r.place),
       url: link(msgId),
-      ...answersOf(storedById.get(msgId)!, postHasText, hostileFrom),
+      ...answersOf(storedById.get(msgId)!, rules),
     };
   });
   return { comments, next: rows.length > COMMENT_PAGE ? comments.at(-1)!.msgId : null };

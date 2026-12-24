@@ -10,7 +10,7 @@ import { notAskedWords, partWords } from './words';
 
 export function PostReaction({ post, shown, onShow }: { post: CommentPostView; shown: ShownBy | 'all' | null; onShow: (by: ShownBy) => void }) {
   const r = post.reaction;
-  const button = (by: ShownBy, words: string, strong = true) => (
+  const button = (by: ShownBy, words: string, strong = by !== 'unsure' && by !== 'without') => (
     <button
       type="button"
       aria-pressed={shown === by}
@@ -22,13 +22,17 @@ export function PostReaction({ post, shown, onShow }: { post: CommentPostView; s
   );
   const notAsked = notAskedWords(r);
   const total = post.total ?? post.read;
+  const parts = reactionParts(r);
+  // Beside percentages, how few the ones that take a side can be; never as a share of each other.
+  const counts = [`${formatNumber(r.support)} for`, `${formatNumber(r.oppose)} against`, ...(r.unsure ? [`${formatNumber(r.unsure)} unsure`] : [])].join(', ');
+  const percentages = parts.some((p) => p.key !== 'hostile' && p.percent !== null);
   return (
     <div className="mt-1.5 space-y-0.5 text-[12.5px] text-muted">
       {!post.hasText && r.judged + r.without > 0 ? <p>This post has no text, so only hostility is asked.</p> : null}
       {r.judged > 0 ? (
         <>
           <p className="text-[14px]">
-            {reactionParts(r).map((part, i) => (
+            {parts.map((part, i) => (
               <React.Fragment key={part.key}>
                 {i > 0 ? <span className="text-muted"> · </span> : null}
                 {button(part.key, partWords(part))}
@@ -36,11 +40,11 @@ export function PostReaction({ post, shown, onShow }: { post: CommentPostView; s
             ))}
           </p>
           <p>
-            From {formatNumber(r.judged)} of {countWords(total, 'comment')}, the newest
+            From {formatNumber(r.judged)} of {countWords(total, 'comment')}, the newest{percentages ? `: ${counts}` : ''}
           </p>
         </>
       ) : null}
-      {r.without > 0 ? <p>{button('without', `${formatNumber(r.without)} without an answer`, false)}</p> : null}
+      {r.without > 0 ? <p>{button('without', `${formatNumber(r.without)} without an answer`)}</p> : null}
       {r.judged > 0 && notAsked ? <p>Not asked: {notAsked}</p> : null}
     </div>
   );

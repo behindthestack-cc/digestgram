@@ -1,7 +1,7 @@
 /**
  * A fake OpenRouter at `fetch`, so that the tests see the requests as they would leave the machine.
  * Jev answers about comments by marks in their texts: "[oppose]", "[support]", "[mixed]" for the
- * stance, else unrelated; "[hateful]" for hostility. Nothing else is answered. Every other address
+ * stance, else unrelated, and "[unsure]" for a low confidence in it; "[hateful]" for hostility. Nothing else is answered. Every other address
  * is asked for real, which in a test is only the app itself.
  */
 import { vi } from 'vitest';
@@ -66,7 +66,8 @@ export function fakeGateway() {
             const text = textOf.get(id)!;
             if (question === 'hostile') return [name, { type: 'noul', noul: text.includes('[hateful]') ? 0.9 : 0.04 }];
             const choice = stanceIn(text);
-            return [name, { type: 'choice', choice, confidence: 0.7, probabilities: { [choice]: 0.7 } }];
+            const confidence = text.includes('[unsure]') ? 0.4 : 0.7;
+            return [name, { type: 'choice', choice, confidence, probabilities: { [choice]: confidence } }];
           }),
         );
         answers = gateway.answer?.(answers, request) ?? answers;

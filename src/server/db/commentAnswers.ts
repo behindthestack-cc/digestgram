@@ -1,7 +1,7 @@
 // What Jev said of the comments, and which comments are counted.
 
 import type { PostThread, ReadAnswer } from '../comments/question.js';
-import { standingOf, type CountedComment, type Stance } from '../../shared/commentNumbers.js';
+import { countedStance, standingOf, type CountedComment, type CountingRules, type Stance } from '../../shared/commentNumbers.js';
 import type { CommentQuestion, ShownBy, StoredAnswer } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
 import { getDb, json, type Row } from '../sqlite.js';
@@ -53,8 +53,10 @@ export function judgedComments(setId: Id, postId?: number): Map<number, StoredCo
     if (r.question === null) continue;
     const answer = json<StoredAnswer | null>(r.answer, null);
     if (r.question === 'stance') {
-      last.stance = answer && 'choice' in answer ? answer.choice : null;
-      if (answer && 'choice' in answer && answer.probabilities) last.probabilities.stance = answer.probabilities;
+      const said = answer && 'choice' in answer ? answer : null;
+      last.stance = said?.choice ?? null;
+      last.confidence = said?.confidence ?? said?.probabilities?.[said.choice] ?? null;
+      if (said?.probabilities) last.probabilities.stance = said.probabilities;
     } else if (r.question === 'hostile') {
       last.hostile = answer && 'noul' in answer ? answer.noul : null;
       if (typeof last.hostile === 'number') last.probabilities.hostile = last.hostile;
@@ -100,14 +102,14 @@ export function saveAnswers(setId: Id, postId: number, answers: ReadAnswer[], mo
 }
 
 /** The ids of the comments of one post that stand behind one of its numbers. */
-export function commentsBehind(comments: StoredComment[], show: ShownBy, postHasText: boolean, hostileFrom: number): number[] {
+export function commentsBehind(comments: StoredComment[], show: ShownBy, rules: CountingRules): number[] {
   return comments
     .filter((c) => {
-      const standing = standingOf(c, postHasText);
+      const standing = standingOf(c, rules.postHasText);
       if (standing !== 'judged' && standing !== 'without') return false;
       if (show === 'without') return standing === 'without';
-      if (show === 'hostile') return typeof c.hostile === 'number' && c.hostile >= hostileFrom;
-      return postHasText && c.stance === show;
+      if (show === 'hostile') return typeof c.hostile === 'number' && c.hostile >= rules.hostileFrom;
+      return countedStance(c, rules) === show;
     })
     .map((c) => c.msgId);
 }

@@ -112,14 +112,15 @@ personal data. The numbers describe the commenters under those posts, not what t
 by joining it is skipped, with the reason. Deleting a comment set, its selection, collection or project deletes its comments;
 backups made before still hold them.
 
-After the fetch, Jev judges every comment together with its post and the comment it answers: does it support the post, oppose it,
-both, or is it unrelated, and is it hostile or hateful (insults, threats or contempt for groups of people; sharp criticism alone
-is not). Jev gets the texts and whether the channel itself wrote one, and no commenter’s number, date, link or name. Comments
-without text and those of the channel, of anonymous admins and of bots are not asked about. Under each post the page shows the
-shares of the stances among the comments that relate to it and the share of hostile ones among all judged, as percentages from 20
-comments on and as counts below; a number opens the comments behind it. Comments without an answer can be asked about again. Judging
-costs money, shown roughly before the start and exactly with the run; without an OpenRouter key, or with Jev switched off, the
-comments are only fetched. How reliable the judgement is in a given language has not been measured.
+After the fetch, Jev judges every comment together with its post and the comment it answers: does it support the post, oppose
+it, both, or does it take no side, and is it hostile or hateful (insults, threats or contempt for groups of people; sharp
+criticism alone is not). A stance Jev wasn’t sure enough of is shown as unsure. Jev gets the texts and whether the channel
+itself wrote one, and no commenter’s number, date, link or name. Comments without text and those of the channel, of anonymous
+admins and of bots are not asked about. Under each post the page shows the shares of the stances and of the unsure ones, and the
+share of hostile ones, both among the judged comments, as percentages from 20 comments on and as counts below; a number opens
+the comments behind it. Comments without an answer can be asked about again. Judging costs money, shown roughly before the start
+and exactly with the run; without an OpenRouter key, or with Jev switched off, the comments are only fetched. How reliable the
+judgement is in a given language has not been measured.
 
 ### What costs money
 

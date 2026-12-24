@@ -59,7 +59,7 @@ describe('a fetch with a key', () => {
     expect(run.stats.cost.totalUsd).toBeGreaterThan(0);
     expect(gateway.asked).toHaveLength(1);
     expect(set.status).toBe('finished');
-    expect(set.posts[0].reaction).toMatchObject({ comments: 7, judged: 4, support: 1, oppose: 2, unrelated: 1, hostile: 1, hostileOf: 4, noText: 1, channel: 1, bot: 1, without: 0, open: 0 });
+    expect(set.posts[0].reaction).toMatchObject({ comments: 7, judged: 4, support: 1, oppose: 2, unrelated: 1, unsure: 0, hostile: 1, hostileOf: 4, noText: 1, channel: 1, bot: 1, without: 0, open: 0 });
     const comments = await commentsOf(setId, postId(`harbour${next}/1`));
     expect(comments.map((c) => [c.text, c.standing, c.stance, c.hostile])).toEqual([
       ['Subscribe', 'bot', null, null],
@@ -83,6 +83,17 @@ describe('a fetch with a key', () => {
     expect(await shown('unrelated')).toEqual(['d [hateful]']);
     expect(await shown('mixed')).toEqual([]);
     expect((await t.json('GET', `/api/comments/${setId}/posts/1?show=everything`)).status).toBe(400);
+  });
+
+  it('says of a stance that Jev wasn’t sure of only that, and what it leaned to; the set keeps the limit', async () => {
+    const texts = ['[oppose] a', '[oppose] [unsure] b [hateful]'];
+    const { selectionId, postId } = await selection([{ msgId: 1, comments: 2, thread: thread(texts.map((x) => person(x))) }]);
+    const { set, setId } = await t.fetchComments(selectionId);
+    expect(set.settings.sureFrom).toBe(0.6);
+    expect(set.posts[0].reaction).toMatchObject({ judged: 2, oppose: 1, unsure: 1, hostile: 1, hostileOf: 2, without: 0 });
+    const shown = await commentsOf(setId, postId(`harbour${next}/1`), '?show=unsure');
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({ text: texts[1], stance: 'unsure', leaned: 'oppose', hostile: true, probabilities: { stance: { oppose: 0.4 } } });
   });
 
   it('asks only for hostility under a post without text', async () => {

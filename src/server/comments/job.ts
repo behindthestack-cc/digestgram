@@ -8,6 +8,7 @@ import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { status } from '../telegram.js';
 import { appVersion } from '../version.js';
+import { STANCE_SURE_FROM } from '../../shared/commentNumbers.js';
 import { countWords } from '../../shared/words.js';
 import type { CommentChoice, CommentSettings } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
@@ -43,6 +44,7 @@ export async function startCommentFetch(selectionId: Id, choice: CommentChoice):
     perPost: choice.perPost,
     total: choice.total,
     hostileFrom: getConfig().comments.hostileFrom,
+    sureFrom: STANCE_SURE_FROM,
   };
   const stats = db.emptyStats();
   stats.appVersion = appVersion();

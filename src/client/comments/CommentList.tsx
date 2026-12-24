@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Button, Callout, Pill, Spinner, cx, formatDateTime } from '../ui';
-import { STANCES } from '../../shared/commentNumbers';
+import { STANCES, type Stance } from '../../shared/commentNumbers';
 import { countWords } from '../../shared/words';
 import type { CommentPage, CommentView, ShownBy } from '../../shared/comments';
 import { commentsApi, readUntil } from './api';
@@ -137,12 +137,13 @@ export function Comments({
 }
 
 const percent = (p: number) => `${Math.round(p * 100)}%`;
+const stanceName = (s: Stance) => (s === 'unrelated' ? 'no side' : s);
 
 /** What Jev said of a comment; its probabilities only when asked for. */
 function Judgement({ comment: c }: { comment: CommentView }) {
   const { stance, hostile } = c.probabilities;
   const probabilities = [
-    ...STANCES.filter((s) => stance?.[s] !== undefined).map((s) => `${s} ${percent(stance![s]!)}`),
+    ...STANCES.filter((s) => stance?.[s] !== undefined).map((s) => `${stanceName(s)} ${percent(stance![s]!)}`),
     ...(hostile === undefined ? [] : [`hostile ${percent(hostile)}`]),
   ];
   return (
@@ -153,6 +154,7 @@ function Judgement({ comment: c }: { comment: CommentView }) {
         {!c.stance && !c.hostile && c.hostile !== null ? <span className="text-muted">Not hostile</span> : null}
         {c.standing === 'without' ? <span className="text-warn">No answer from Jev</span> : null}
       </summary>
+      {c.leaned ? <p className="mt-0.5 text-muted">Jev leaned to: {stanceName(c.leaned)}</p> : null}
       {probabilities.length ? <p className="mt-0.5 text-muted">Jev’s probabilities: {probabilities.join(', ')}</p> : null}
     </details>
   );

@@ -4,6 +4,12 @@
 export const STANCES = ['support', 'oppose', 'mixed', 'unrelated'] as const;
 export type Stance = (typeof STANCES)[number];
 
+/**
+ * Under this confidence of Jev's a stance is unsure. A set keeps the value it was fetched with, so a
+ * change here changes no finished set.
+ */
+export const STANCE_SURE_FROM = 0.6;
+
 /** Under this many comments in its own denominator a number is a count, never a percentage. */
 export const MIN_FOR_SHARE = 20;
 
@@ -13,6 +19,8 @@ export interface CountedComment {
   /** Whether it has text. */
   text: boolean;
   stance?: Stance | null;
+  /** How sure Jev was of the stance, 0 to 1; left out or null when it didn't say. */
+  confidence?: number | null;
   /** How likely Jev finds it hostile or hateful, 0 to 1. */
   hostile?: number | null;
 }
@@ -22,6 +30,8 @@ export interface CountingRules {
   postHasText: boolean;
   /** From which probability on a comment counts as hostile. */
   hostileFrom: number;
+  /** From which confidence on a stance counts. */
+  sureFrom: number;
 }
 
 export interface Reaction {
@@ -33,6 +43,8 @@ export interface Reaction {
   oppose: number;
   mixed: number;
   unrelated: number;
+  /** Judged, but Jev wasn't sure of the stance; not counted in the four above. */
+  unsure: number;
   /** The hostile ones, among `hostileOf`: those with an answer to that question. */
   hostile: number;
   hostileOf: number;
@@ -54,6 +66,7 @@ const nothing = (): Reaction => ({
   oppose: 0,
   mixed: 0,
   unrelated: 0,
+  unsure: 0,
   hostile: 0,
   hostileOf: 0,
   without: 0,
@@ -76,6 +89,12 @@ export function standingOf(comment: CountedComment, postHasText: boolean): Comme
   return asked.some((a) => a !== undefined) ? 'without' : 'open';
 }
 
+/** The stance a comment is counted with: what Jev said, or 'unsure' when it wasn't sure enough. */
+export function countedStance(comment: CountedComment, rules: CountingRules): Stance | 'unsure' | null {
+  if (!rules.postHasText || !comment.stance) return null;
+  return (comment.confidence ?? 0) >= rules.sureFrom ? comment.stance : 'unsure';
+}
+
 export function reactionOf(comments: readonly CountedComment[], rules: CountingRules): Reaction {
   const r = nothing();
   for (const comment of comments) {
@@ -85,7 +104,7 @@ export function reactionOf(comments: readonly CountedComment[], rules: CountingR
     else if (standing === 'channel' || standing === 'admin' || standing === 'bot') r[standing]++;
     else {
       if (standing !== 'judged') r[standing]++;
-      const stance = rules.postHasText ? comment.stance : null;
+      const stance = countedStance(comment, rules);
       if (stance) r[stance]++;
       if (typeof comment.hostile === 'number') {
         r.hostileOf++;
@@ -116,25 +135,24 @@ export function shares(counts: readonly number[]): number[] | null {
 }
 
 export interface ReactionPart {
-  key: Stance | 'hostile';
+  key: Stance | 'unsure' | 'hostile';
   count: number;
   percent: number | null;
 }
 
 /**
- * What the head of a post says, in a fixed order, so that posts stand side by side: the shares of
- * the stances among the comments that relate to the post, those that don't as a count, and the
- * hostile ones among all with an answer to that question.
+ * What the head of a post says, in a fixed order, so that posts stand side by side: every stance and
+ * the unsure ones among the comments judged for their stance, and the hostile ones among all with an
+ * answer to that question. The unsure ones are a part of the whole: most of them would take a side, so
+ * without them the share that takes none would come out too high (#124).
  */
 export function reactionParts(r: Reaction): ReactionPart[] {
-  const relating = ['support', 'oppose', 'mixed'] as const;
-  const made = shares(relating.map((k) => r[k]));
-  const parts: ReactionPart[] = relating.map((key, i) => ({ key, count: r[key], percent: made ? made[i]! : null }));
-  const out: ReactionPart[] = parts.filter((p) => p.count > 0);
-  if (r.unrelated > 0) out.push({ key: 'unrelated', count: r.unrelated, percent: null });
+  const keys = [...STANCES, 'unsure'] as const;
+  const made = shares(keys.map((k) => r[k]));
+  const parts = keys.map((key, i): ReactionPart => ({ key, count: r[key], percent: made ? made[i]! : null })).filter((p) => p.count > 0);
   if (r.hostileOf > 0) {
     const percent = r.hostileOf >= MIN_FOR_SHARE ? Math.round((r.hostile * 100) / r.hostileOf) : null;
-    out.push({ key: 'hostile', count: r.hostile, percent });
+    parts.push({ key: 'hostile', count: r.hostile, percent });
   }
-  return out;
+  return parts;
 }

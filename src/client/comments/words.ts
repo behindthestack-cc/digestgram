@@ -13,24 +13,27 @@ export function whoWords(who: CommentWho, within = false): string {
 
 /** One number of a post's reaction: a percentage, or the count where there are too few. */
 export function partWords({ key, count, percent }: ReactionPart): string {
-  if (percent !== null) return `${percent}% ${key}`;
+  if (percent !== null) return `${percent === 0 && count > 0 ? 'under 1' : percent}% ${key === 'unrelated' ? 'take no side' : key}`;
   if (key === 'hostile' && count === 0) return 'none hostile';
+  if (key === 'unrelated') return `${formatNumber(count)} ${count === 1 ? 'takes' : 'take'} no side`;
   const word = key === 'support' ? (count === 1 ? 'supports' : 'support') : key === 'oppose' ? (count === 1 ? 'opposes' : 'oppose') : key;
   return `${formatNumber(count)} ${word}`;
 }
 
-export const STANCE_WORDS: Record<Stance, string> = {
+export const STANCE_WORDS: Record<Stance | 'unsure', string> = {
   support: 'Supports the post',
   oppose: 'Opposes the post',
   mixed: 'Supports and opposes the post',
-  unrelated: 'Unrelated to the post',
+  unrelated: 'Takes no side',
+  unsure: 'Stance unsure',
 };
 
 export const SHOWN_WORDS: Record<ShownBy, string> = {
   support: 'Comments that support the post',
   oppose: 'Comments that oppose the post',
   mixed: 'Comments that both support and oppose the post',
-  unrelated: 'Comments unrelated to the post',
+  unrelated: 'Comments that take no side on the post: about something else, only asking or informing, or unclear',
+  unsure: 'Comments whose stance Jev wasn’t sure of; select “Stance unsure” to see what it leaned to',
   hostile: 'Hostile or hateful comments',
   without: 'Comments without an answer',
 };
