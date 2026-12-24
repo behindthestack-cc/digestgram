@@ -229,6 +229,30 @@ describe.concurrent('the start of the server', slow, () => {
     expect(backups(app)).toEqual([]);
   });
 
+  it('refuses a converted database that lost its version, and opens it once that is set as it says', async () => {
+    const app = withV0Database();
+    await start(app);
+    const original = contents(app.file);
+    // What restoring the output of sqlite3's .dump leaves: no version, and no row in the guard for old versions.
+    alter(app.file, 'DELETE FROM run_posts; PRAGMA user_version = 0; PRAGMA journal_mode = DELETE');
+    const before = checksum(app.file);
+
+    const refused = await start(app);
+
+    expectRefusal(refused, /tables of Digestgram 0\.4\.0 or newer but no version number.*\.dump.*The database was not changed/);
+    expect(refused.out).not.toMatch(/convert/i);
+    expectRefusal(await start(app, undefined, 'scripts/writer-ab.ts', ['--db', app.file]), /but no version number/);
+    expect(checksum(app.file)).toBe(before);
+    expect(backups(app)).toHaveLength(1);
+
+    alter(app.file, /"(PRAGMA [^"]+)"/.exec(refused.err)![1]!);
+    const result = await start(app);
+
+    expect(result.code, result.err).toBeNull();
+    expect(result.out).not.toMatch(/convert/i);
+    expect(contents(app.file)).toEqual(original);
+  });
+
   it('refuses to convert without the disk space for it', async () => {
     const app = withV0Database();
     leaveChangeInWal(app.file);
@@ -750,7 +774,7 @@ describe.concurrent('versions up to 0.3.x', slow, () => {
     const app = await converted();
     const before = checksum(app.file);
 
-    const result = await start(app, 'preloadFailingSecondVersion.ts');
+    const result = await start(app, 'preloadNextConversionFails.ts');
 
     expectRefusal(result, /failed: the next conversion failed\. The database was not changed.*no backup is needed/);
     expect(checksum(app.file)).toBe(before);

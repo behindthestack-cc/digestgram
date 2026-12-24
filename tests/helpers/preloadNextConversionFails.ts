@@ -1,4 +1,4 @@
-/** Loaded into the server process with `--import`: a second conversion that writes and then fails. */
+/** Loaded into the server process with `--import`: one more conversion is missing; it writes and then fails. */
 import { conversions } from '../../src/server/conversions.js';
 
 conversions.push({
