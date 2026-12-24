@@ -208,7 +208,7 @@ function findingBlocks(a: AnalysisView, findings: FindingView[]): Block[] {
 /** Who did what, for a reader who has only this file. */
 const HOW_IT_WORKS =
   'Models called readers read the posts in parts and noted findings, each with a quote. Code, not a model, then looked for every quote in its post and marked a finding as unverified where it isn’t there.';
-const HOW_IT_WAS_ANSWERED = 'Another model, the reconciler, wrote the answer from the findings alone, without unverified and excluded ones.';
+const HOW_IT_WAS_ANSWERED = 'The reconciler, a model too, wrote the answer from the findings alone, without unverified and excluded ones.';
 
 export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(a.id));

@@ -17,9 +17,9 @@ export const neutralised = (cell: string): string => (STARTS_A_FORMULA.test(cell
 export const restored = (cell: string): string =>
   cell.startsWith("'") && neutralised(cell.slice(1)) !== cell.slice(1) ? cell.slice(1) : cell;
 
-/** The rule, as the method note says it. */
+/** The rules, as the method note says them. */
 export const CSV_RULE =
-  'A cell that begins with = + - @, a tab or a line break (also after spaces or invisible characters, and in full width) has an apostrophe in front, so that no spreadsheet reads it as a formula. To get the value, take off that one apostrophe. A plain negative number has none.';
+  'Commas separate the cells: where a spreadsheet shows a whole row in one cell, import the file with the comma as separator. A cell that begins with = + - @, a tab or a line break (also after spaces or invisible characters, and in full width) has an apostrophe in front, so that no spreadsheet reads it as a formula. To get the value, take off that one apostrophe. A plain negative number has none.';
 
 const field = (cell: string): string => {
   const value = neutralised(cell);
