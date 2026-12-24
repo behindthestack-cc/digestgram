@@ -6,6 +6,7 @@ import { Button, Callout, Card, CardHeader, Pill, Spinner, formatNumber } from '
 import { reasonWords } from '../../shared/reasons';
 import { isWithoutAnswer } from '../../shared/verdicts';
 import { JevPill } from '../JevPill';
+import { COUNTS_NOTE } from '../PostCounts';
 import { DEFAULT_PAGE_SIZE, type PagePost, type PostPage, type PostScope } from '../../shared/postPages';
 import { PostRow } from './PostRow';
 import { PostFilters, STAGE_WORDS, filterOfDays, type FilterState } from './PostFilters';
@@ -75,6 +76,7 @@ export function PostList({ scope, title, subtitle }: { scope: PostScope; title: 
         <p className="px-5 py-8 text-center text-[13px] text-muted">No posts match these filters.</p>
       ) : (
         <div className="divide-y divide-rule">
+          <p className="px-5 py-2 text-[12px] leading-snug text-muted">{COUNTS_NOTE}</p>
           {page.posts.map((p) => (
             <PostRow key={`${p.channelTgId}:${p.msgId}`} post={p} pills={p.verdict ? <VerdictPills verdict={p.verdict} /> : null} />
           ))}

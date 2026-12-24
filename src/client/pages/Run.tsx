@@ -19,6 +19,7 @@ import {
   formatUsd,
 } from '../ui';
 import { reasonWords } from '../../shared/reasons';
+import { COUNTS_NOTE } from '../PostCounts';
 import type { ChannelRecord, PostRecord, RunEvent, RunPhase, RunSummary } from '../../shared/types';
 import { RunStatus } from './Project';
 import { PostRow } from '../posts/PostRow';
@@ -345,6 +346,7 @@ export function RunPage({ id }: { id: string }) {
               </div>
             }
           />
+          {posts?.length ? <p className="border-b border-rule px-5 py-2 text-[12px] text-muted">{COUNTS_NOTE}</p> : null}
           {posts === null ? (
             <div className="p-8">
               <Spinner />

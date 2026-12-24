@@ -1,5 +1,6 @@
 // A page of the posts of a selection or of a collection, and the filters and counts of it.
 
+import type { CommentCount, Reactions } from './postCounts.js';
 import type { Id, JevVerdict } from './types.js';
 
 /** Where a selection left a post. Each post of the collection is in exactly one of these. */
@@ -59,6 +60,8 @@ export interface PagePost {
   views: number;
   forwards: number;
   isForward: boolean;
+  comments: CommentCount;
+  reactions: Reactions;
   url: string;
   /** Null in a collection's list. */
   verdict: {

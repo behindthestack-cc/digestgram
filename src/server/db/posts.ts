@@ -1,5 +1,6 @@
 // Posts, as a selection sees them.
 
+import type { CommentCount, Reactions } from '../../shared/postCounts.js';
 import type { Id, JevVerdict, LlmVerdict, PostRecord } from '../../shared/types.js';
 import { getDb, json, type Row } from '../sqlite.js';
 
@@ -19,6 +20,8 @@ function rowToPost(r: Row): PostRecord {
     isForward: Boolean(r.is_forward),
     hasMedia: Boolean(r.has_media),
     links: json<string[]>(r.links_json, []),
+    comments: (r.comments as CommentCount | null) ?? 'unknown',
+    reactions: json<Reactions>(r.reactions_json, 'unknown'),
     url: username ? `https://t.me/${username}/${msgId}` : `https://t.me/c/${String(r.channel_tg_id).replace(/^-100/, '')}/${msgId}`,
     prefilter: r.prefilter as 'keep' | 'drop',
     prefilterReason: (r.prefilter_reason as string) ?? null,

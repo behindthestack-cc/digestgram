@@ -2,6 +2,8 @@
 
 import React, { useState } from 'react';
 import { Pill, formatNumber } from '../ui';
+import { PostCounts } from '../PostCounts';
+import type { CommentCount, Reactions } from '../../shared/postCounts';
 
 export interface PostRowPost {
   channelTitle: string;
@@ -10,6 +12,8 @@ export interface PostRowPost {
   text: string;
   views: number;
   isForward: boolean;
+  comments: CommentCount;
+  reactions: Reactions;
 }
 
 export function PostRow({ post, pills, children }: { post: PostRowPost; pills?: React.ReactNode; children?: React.ReactNode }) {
@@ -26,6 +30,7 @@ export function PostRow({ post, pills, children }: { post: PostRowPost; pills?: 
         </a>
         <span>{new Date(post.date * 1000).toLocaleString()}</span>
         {post.views ? <span>{formatNumber(post.views)} views</span> : null}
+        <PostCounts comments={post.comments} reactions={post.reactions} />
         {post.isForward ? <Pill>forward</Pill> : null}
         {pills}
       </div>

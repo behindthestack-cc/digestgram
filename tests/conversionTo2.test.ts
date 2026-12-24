@@ -1,0 +1,141 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { afterAll, describe, expect, it } from 'vitest';
+import { openUpToDate } from '../src/server/upgrade.js';
+import { buildFrozenDb, checksum, FROZEN_040_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
+import { nodeArgs, stopProcess } from './helpers/serverProcess.js';
+
+/** The conversion of a database to version 2 (#84). */
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-v2-'));
+const children: ChildProcess[] = [];
+afterAll(async () => {
+  await Promise.all(children.map((child) => stopProcess(child)));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/** A data directory of its own, with the frozen database that `sqlFile` holds, as a stopped server leaves it. */
+function install(name: string, sqlFile?: string) {
+  const home = path.join(dir, name);
+  const data = path.join(home, 'data');
+  fs.mkdirSync(data, { recursive: true });
+  const file = path.join(data, 'digestgram.sqlite');
+  if (sqlFile) {
+    const built = buildFrozenDb(home, sqlFile);
+    built.close();
+    fs.renameSync(built.file, file);
+  }
+  const config = path.join(home, 'config.yaml');
+  fs.writeFileSync(
+    config,
+    JSON.stringify({ server: { port: 0 }, storage: { dbPath: file, sessionPath: path.join(data, 'telegram.session') } }),
+  );
+  return { home, file, config };
+}
+
+/** Starts the real server until it listens or ends, and stops it. */
+async function start(app: ReturnType<typeof install>, preload?: string) {
+  const child = spawn(process.execPath, nodeArgs('src/server/main.ts', preload ? [preload] : []), {
+    cwd: app.home,
+    env: { PATH: process.env.PATH, HOME: app.home, CONFIG_PATH: app.config },
+  });
+  children.push(child);
+  let out = '';
+  let err = '';
+  const code = await new Promise<number | null>((resolve) => {
+    child.stdout.on('data', (chunk) => {
+      out += chunk;
+      if (out.includes('config   :')) resolve(null);
+    });
+    child.stderr.on('data', (chunk) => (err += chunk));
+    child.on('close', resolve);
+  });
+  await stopProcess(child);
+  return { code, out, err };
+}
+
+/** Looks at a database that no server has open, without writing to it. */
+function look<T>(file: string, query: (d: DatabaseSync) => T): T {
+  const d = new DatabaseSync(file, { readOnly: true });
+  try {
+    return query(d);
+  } finally {
+    d.close();
+  }
+}
+
+/** The tables of a database, each with its columns. */
+const columnsOf = (d: DatabaseSync): [table: string, columns: string[]][] =>
+  d.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'run_posts' ORDER BY name").all()
+    .map(({ name }) => [name as string, d.prepare('SELECT name FROM pragma_table_info(?)').all(name as string).map((c) => c.name as string)]);
+
+/** Every row of these tables, with these columns. */
+const rowsOf = (columns: ReturnType<typeof columnsOf>) => (d: DatabaseSync) =>
+  Object.fromEntries(columns.map(([table, names]) => [table, d.prepare(`SELECT ${names.join(', ')} FROM ${table}`).all()]));
+
+const shape = (d: DatabaseSync) => d.prepare('SELECT type, name, sql FROM sqlite_schema ORDER BY type, name').all();
+
+describe('the conversion to version 2', { timeout: 60_000 }, () => {
+  it('converts a database of 0.4.0 after a backup, and keeps every row', async () => {
+    const app = install('from-040', FROZEN_040_SQL);
+    // What the old database had. Columns that version 2 adds, now or in a later ticket, are not compared.
+    const rows = rowsOf(look(app.file, columnsOf));
+    const original = look(app.file, rows);
+    expect(original.collection_posts!.length).toBeGreaterThan(100);
+
+    const result = await start(app);
+
+    expect(result.code, result.err).toBeNull();
+    expect(result.out).toContain(`Converting the database at ${app.file} from version 1 to 2.`);
+    const [backup, ...more] = fs.readdirSync(path.dirname(app.file)).filter((name) => name.includes('.backup'));
+    expect(more).toEqual([]);
+    expect(backup).toMatch(/^digestgram\.v1-\d{8}T\d{6}Z\.backup\.sqlite$/);
+    expect(look(path.join(path.dirname(app.file), backup!), rows)).toEqual(original);
+    expect(look(app.file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(2);
+    expect(look(app.file, rows)).toEqual(original);
+    // Nothing is known about the old posts.
+    expect(
+      look(app.file, (d) => d.prepare('SELECT count(*) AS n FROM collection_posts WHERE comments IS NOT NULL OR reactions_json IS NOT NULL').get()!.n),
+    ).toBe(0);
+  });
+
+  it('gives a database of version 0 and one of version 1 the shape of a new one', () => {
+    const shapeOf = (name: string, sqlFile?: string) => {
+      const d = openUpToDate(install(name, sqlFile).file);
+      try {
+        return shape(d);
+      } finally {
+        d.close();
+      }
+    };
+    const fresh = shapeOf('fresh');
+    expect(shapeOf('shape-v0', FROZEN_SQL)).toEqual(fresh);
+    expect(shapeOf('shape-v1', FROZEN_040_SQL)).toEqual(fresh);
+  });
+
+  it('is refused for a database of 0.4.0 that lost its version, which is told to set 1', () => {
+    const app = install('lost-version', FROZEN_040_SQL);
+    const d = new DatabaseSync(app.file);
+    d.exec('PRAGMA user_version = 0');
+    d.close();
+    const before = checksum(app.file);
+
+    expect(() => openUpToDate(app.file)).toThrow(/no version number.*PRAGMA user_version = 1"/);
+    expect(checksum(app.file)).toBe(before);
+  });
+
+  it('is rolled back, with no backup left, when it says something about an old post', async () => {
+    const app = install('broken', FROZEN_040_SQL);
+    const before = checksum(app.file);
+
+    const result = await start(app, 'preloadBrokenConversionTo2.ts');
+
+    expect(result.code).toBe(1);
+    expect(result.err).toMatch(/collection_posts\.comments holds a value.*The database was not changed/);
+    expect(checksum(app.file)).toBe(before);
+    expect(fs.readdirSync(path.dirname(app.file)).filter((name) => name.includes('.backup'))).toEqual([]);
+  });
+});

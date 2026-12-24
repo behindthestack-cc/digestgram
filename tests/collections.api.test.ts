@@ -224,3 +224,26 @@ describe('a digest whose selection is not known', () => {
     expect(inCollections).not.toContain('dig_old');
   });
 });
+
+describe('the walk thresholds of a collection that did not store them', () => {
+  it("are the first selection's, marked as reconstructed", async () => {
+    const [row] = getDb().prepare('SELECT s.id, s.collection_id, s.snapshot FROM selections s ORDER BY s.created_at, s.id LIMIT 1').all() as any[];
+    const snapshot = JSON.parse(row.snapshot);
+    snapshot.thresholds = { relevanceThreshold: { origin: 'recorded', recorded: 0.61 }, minSignal: { origin: 'unknown' } };
+    getDb().prepare('UPDATE selections SET snapshot = ? WHERE id = ?').run(JSON.stringify(snapshot), row.id);
+    const { walkThresholds } = (await get(`/api/collections/${row.collection_id}`)).collection.snapshot;
+    expect(walkThresholds.relevanceThreshold).toMatchObject({ origin: 'reconstructed', reconstructed: 0.61 });
+    expect(walkThresholds.relevanceThreshold.from).toContain('first selection');
+    expect(walkThresholds.minSignal).toEqual({ origin: 'unknown' });
+  });
+});
+
+describe('the comments and reactions of a post', () => {
+  it('are in every list, unknown where they were not stored', async () => {
+    const id = collectionIds()[0]!;
+    getDb().prepare("UPDATE collection_posts SET comments = 'none', reactions_json = '[]' WHERE id = (SELECT max(id) FROM collection_posts WHERE collection_id = ?)").run(id);
+    const posts = await paged(`/api/collections/${id}/posts`, 200);
+    expect(posts.filter((p) => p.comments === 'none')).toEqual([expect.objectContaining({ reactions: [] })]);
+    expect(posts.filter((p) => p.comments === 'unknown' && p.reactions === 'unknown')).toHaveLength(posts.length - 1);
+  });
+});

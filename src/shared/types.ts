@@ -1,5 +1,7 @@
 // Shared domain types (server + client). No runtime imports here.
 
+import type { CommentCount, Reactions } from './postCounts.js';
+
 export type Id = string;
 
 // ---------------------------------------------------------------- setup
@@ -132,6 +134,8 @@ export interface PostRecord {
   isForward: boolean;
   hasMedia: boolean;
   links: string[];
+  comments: CommentCount;
+  reactions: Reactions;
   url: string;
   prefilter: 'keep' | 'drop';
   prefilterReason: string | null;

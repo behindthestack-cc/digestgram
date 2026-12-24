@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { conversionTo2 } from './conversionTo2.js';
 import { snapshots } from './convertedSnapshots.js';
 
 /**
@@ -559,6 +560,8 @@ export const conversions: Conversion[] = [
       }
     },
   },
+  // Version 2: what spec #66 adds.
+  conversionTo2,
 ];
 
 /** The tables of version 0. Frozen: later shapes are made by conversions. */

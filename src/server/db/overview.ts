@@ -10,6 +10,7 @@ import type {
   SelectionSummary,
 } from '../../shared/collections.js';
 import type { DigestMeta, Id, RunCost } from '../../shared/types.js';
+import { reconstructed, type CollectionSnapshot, type Value } from '../snapshot.js';
 import { getDb, json, type Row } from '../sqlite.js';
 import { collectionSnapshot, listChannels } from './collections.js';
 import { postCounts } from './postPages.js';
@@ -108,6 +109,29 @@ export function projectCollections(projectId: Id): ProjectCollections {
   };
 }
 
+const FROM_FIRST_SELECTION = "the thresholds of the first selection, which up to 0.4.0 were also the walk's";
+
+/**
+ * A run up to 0.4.0 had one pair of thresholds and stored it with its selection only, so a
+ * collection that doesn't name the walk's takes them from its first selection, as reconstructed.
+ */
+function withWalkThresholds(snapshot: CollectionSnapshot | null, selectionId: Id | undefined): CollectionSnapshot | null {
+  const first = selectionId === undefined ? null : selectionSnapshot(selectionId);
+  if (!snapshot || !first) return snapshot;
+  const filled = (own: Value<number>, theirs: Value<number>): Value<number> => {
+    if (own.origin !== 'unknown' || theirs.origin === 'unknown') return own;
+    return reconstructed(theirs.origin === 'recorded' ? theirs.recorded : theirs.reconstructed, FROM_FIRST_SELECTION);
+  };
+  const { relevanceThreshold, minSignal } = snapshot.walkThresholds;
+  return {
+    ...snapshot,
+    walkThresholds: {
+      relevanceThreshold: filled(relevanceThreshold, first.thresholds.relevanceThreshold),
+      minSignal: filled(minSignal, first.thresholds.minSignal),
+    },
+  };
+}
+
 /** The digests of a selection that belong to the project the selection is in. */
 const digestsOfSelection = (selectionId: Id): DigestRef[] =>
   digestsOf('d.project_id = c.project_id AND a.selection_id = ?', selectionId).map((d) => d.ref);
@@ -124,7 +148,7 @@ export function collectionDetail(id: Id): CollectionDetail | null {
     ...summary,
     projectId: row.project_id as string,
     projectName: (row.project_name as string) ?? '',
-    snapshot: collectionSnapshot(id),
+    snapshot: withWalkThresholds(collectionSnapshot(id), summary.selections[0]?.id),
     counts: {
       read: summary.posts,
       withoutText: count("SELECT count(*) AS n FROM collection_posts WHERE collection_id = ? AND trim(text) = ''", id),

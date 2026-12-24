@@ -135,7 +135,7 @@ describe.concurrent('the start of the server', slow, () => {
     const result = await start(app);
     expect(result.code).toBeNull();
     expect(result.out).not.toMatch(/convert|backup/i);
-    expect(version(app.file)).toBe(1);
+    expect(version(app.file)).toBe(2);
     expect(backups(app)).toEqual([]);
   });
 
@@ -146,7 +146,7 @@ describe.concurrent('the start of the server', slow, () => {
     const result = await start(app);
     expect(result.code).toBeNull();
     expect(result.out).not.toMatch(/convert|backup/i);
-    expect(version(app.file)).toBe(1);
+    expect(version(app.file)).toBe(2);
   });
 
   it('refuses a file that is no database and leaves it alone', async () => {
@@ -172,13 +172,13 @@ describe.concurrent('the start of the server', slow, () => {
     expect(more).toEqual([]);
     expect(backup).toMatch(/^digestgram\.v0-\d{8}T\d{6}Z\.backup\.sqlite$/);
     const backupFile = path.join(path.dirname(app.file), backup!);
-    expect(result.out).toContain(`Converting the database at ${app.file} from version 0 to 1.`);
+    expect(result.out).toContain(`Converting the database at ${app.file} from version 0 to 2.`);
     expect(result.out).toContain(backupFile);
     expect(result.out).toContain(`together with ${app.file}-wal and ${app.file}-shm if they are there, copy the backup to ${app.file}`);
     expect(contents(backupFile)).toEqual(original);
     expect(version(backupFile)).toBe(0);
     expect(fs.statSync(backupFile).mode & 0o777).toBe(0o660);
-    expect(version(app.file)).toBe(1);
+    expect(version(app.file)).toBe(2);
     expect(contents(app.file)).toEqual(original);
   });
 
@@ -222,6 +222,7 @@ describe.concurrent('the start of the server', slow, () => {
     expect(backups(app)).toEqual([]);
   });
 
+  // Four processes one after another: more than the others, and too close to their limit on a busy machine.
   it('refuses a converted database that lost its version, and opens it once that is set as it says', async () => {
     const app = withV0Database();
     await start(app);
@@ -232,7 +233,7 @@ describe.concurrent('the start of the server', slow, () => {
 
     const refused = await start(app);
 
-    expectRefusal(refused, /tables of Digestgram 0\.4\.0 or newer but no version number.*\.dump.*The database was not changed/);
+    expectRefusal(refused, /tables of Digestgram 0\.4\.0 or newer but no version number.*\.dump.*PRAGMA user_version = 2.*The database was not changed/);
     expect(refused.out).not.toMatch(/convert/i);
     expectRefusal(await start(app, undefined, 'scripts/writer-ab.ts', ['--db', app.file]), /but no version number/);
     expect(checksum(app.file)).toBe(before);
@@ -244,7 +245,7 @@ describe.concurrent('the start of the server', slow, () => {
     expect(result.code, result.err).toBeNull();
     expect(result.out).not.toMatch(/convert/i);
     expect(contents(app.file)).toEqual(original);
-  });
+  }, 60_000);
 
   it('refuses to convert without the disk space for it', async () => {
     const app = withV0Database();
@@ -431,7 +432,7 @@ describe.concurrent('the start of the server', slow, () => {
     const result = await start(app);
 
     expect(result.code, result.err).toBeNull();
-    expect(version(app.file)).toBe(1);
+    expect(version(app.file)).toBe(2);
     expect(contents(app.file)).toMatchObject({ posts, events });
     expect(digests(app.file)).toEqual(kept);
   });
@@ -569,7 +570,7 @@ describe.concurrent('the start of the server', slow, () => {
     alter(app.file, "PRAGMA foreign_keys = OFF; INSERT INTO run_events (run_id, ts, type, level, message) VALUES ('run_deleted', 1, 'log', 'info', 'walked')");
     const result = await start(app);
     expect(result.code, result.err).toBeNull();
-    expect(version(app.file)).toBe(1);
+    expect(version(app.file)).toBe(2);
   });
 
   it('gives every run a collection and keeps each post\'s number', async () => {

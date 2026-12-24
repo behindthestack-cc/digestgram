@@ -14,6 +14,7 @@ import {
   type StageCounts,
 } from '../../shared/postPages.js';
 import { WITHOUT_ANSWER_REASONS } from '../../shared/verdicts.js';
+import type { CommentCount, Reactions } from '../../shared/postCounts.js';
 import type { JevVerdict } from '../../shared/types.js';
 import { getDb, json, type Row } from '../sqlite.js';
 
@@ -140,7 +141,7 @@ export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: C
   if (opts.after) params.push(opts.after.date, opts.after.date, opts.after.rowId);
   const rows = getDb()
     .prepare(
-      `SELECT p.id, p.channel_tg_id, p.msg_id, p.date, p.text, p.views, p.forwards, p.is_forward,
+      `SELECT p.id, p.channel_tg_id, p.msg_id, p.date, p.text, p.views, p.forwards, p.is_forward, p.comments, p.reactions_json,
          ${source.stage} AS stage, ${source.reason} AS reason, ${'selectionId' in scope ? 'v.jev_json' : 'NULL'} AS jev_json
        FROM ${source.from} WHERE ${where}${after} ORDER BY p.date DESC, p.id DESC LIMIT ?`,
     )
@@ -169,6 +170,8 @@ function toPost(r: Row, titles: ReturnType<typeof channelTitles>): PagePost {
     views: r.views as number,
     forwards: r.forwards as number,
     isForward: Boolean(r.is_forward),
+    comments: (r.comments as CommentCount | null) ?? 'unknown',
+    reactions: json<Reactions>(r.reactions_json, 'unknown'),
     url: channel?.username
       ? `https://t.me/${channel.username}/${msgId}`
       : `https://t.me/c/${channelTgId.replace(/^-100/, '')}/${msgId}`,
