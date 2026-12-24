@@ -157,9 +157,16 @@ function secondsOf(all: Sizes[], { wait, speed }: typeof READER, atOnce: number)
   return Math.ceil(all.length / atOnce) * each;
 }
 
-/** The estimate for these posts, readers and answer together. */
-export function estimateOf(snapshot: QuestionSnapshot, posts: ReaderPost[], prices: Prices): QuestionEstimate {
-  const parts = questionParts(snapshot, posts);
+/**
+ * The estimate for these posts, readers and answer together. `parts` are the readers' requests, which
+ * are fewer where only missing parts are read (#109); the answer is always written from all posts.
+ */
+export function estimateOf(
+  snapshot: QuestionSnapshot,
+  posts: ReaderPost[],
+  prices: Prices,
+  parts: ReaderPost[][] = questionParts(snapshot, posts),
+): QuestionEstimate {
   const readers = readerSizes(snapshot, parts);
   const findings = assumedCount(posts.length);
   const limit = must(valueOf(snapshot.reconciler.maxTokens));
