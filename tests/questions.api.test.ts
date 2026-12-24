@@ -45,7 +45,7 @@ let readerCalls: { user: string; system: string; maxTokens?: number; model: stri
 // Words of their own for every post, so that the prefilter takes none for a repost.
 const words = (seed: number, count: number) =>
   Array.from({ length: count }, (_, i) => createHash('sha256').update(`${seed}.${i}`).digest('hex').slice(0, 6)).join(' ');
-const long = (n: number) => `Statement ${n}: ${words(n, n % 5 === 0 ? 120 : 12 + (n % 4) * 8)} 🦀 می‌خواهم «${n}»`;
+const long = (n: number) => `Statement ${n}: ${words(n, n % 5 === 0 ? 120 : 12 + (n % 4) * 8)} 🦀 می\u200Cخواهم «${n}»`;
 const world: World = {
   channels: { alpha: channel('1', 'alpha', 'Alpha'), beta: channel('2', 'beta', 'Beta') },
   similar: { alpha: ['beta'], beta: [] },
@@ -157,7 +157,7 @@ describe('asking a question of a selection', () => {
   });
 
   it.each([
-    ['a blank question', { question: ' ​ ', columns: [] }],
+    ['a blank question', { question: ' \u200B ', columns: [] }],
     ['no question', { columns: [] }],
     ['too long a question', { question: 'x'.repeat(2001) }],
     ['two columns of one name', { question: 'q', columns: [{ name: 'A', type: 'text' }, { name: ' a ', type: 'text' }] }],
