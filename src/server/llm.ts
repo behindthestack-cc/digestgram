@@ -7,8 +7,17 @@ import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 import type { LookupSource } from '../shared/planner.js';
 import type { ReasoningEffort } from '../shared/types.js';
 
-/** Why a request got no answer. Only `not_connected` is certain to have cost nothing. */
-export type NoAnswer = 'not_connected' | 'connection_lost' | 'timed_out';
+/**
+ * Why a request got no answer. `not_connected` cost nothing: nothing was sent. The other three may
+ * have been answered and paid for; the gateway doesn't send them again, its caller may.
+ */
+export type NoAnswer =
+  | 'not_connected'
+  | 'connection_lost'
+  /** The time limit of the request, which a setting may raise. */
+  | 'timed_out'
+  /** Node's own limit on silence, which none does. */
+  | 'went_silent';
 
 export class LlmError extends Error {
   constructor(
@@ -53,7 +62,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  *   connection was established"), and undici's UND_ERR_CONNECT_TIMEOUT;
  * - after the request went out, or possibly: `read ECONNRESET` (also when the server closes at once),
  *   `write EPIPE`, UND_ERR_SOCKET "other side closed" (before the headers or halfway through the
- *   body, which then says "terminated") and an HTTPParserError.
+ *   body, which then says "terminated"), an HTTPParserError, and Node's limits on silence (see
+ *   `noAnswerCame`).
  * Whatever isn't in the first list counts as sent.
  */
 function notConnected(cause: any): string | null {
@@ -83,18 +93,49 @@ function inPlainUnits(ms: number): string {
 
 function timedOut({ ms, setting }: TimeLimit): LlmError {
   const words =
-    `No answer came from OpenRouter within ${inPlainUnits(ms)}, the time limit of this request; ` +
-    `it wasn’t sent again, and its cost isn’t known${setting ? moreTime(setting) : ''}`;
+    `OpenRouter gave no answer within ${inPlainUnits(ms)}, the time limit of this request; ` +
+    `what it cost isn’t known${setting ? moreTime(setting) : ''}`;
   return new LlmError(words, undefined, undefined, 'timed_out');
 }
 
-const connectionLost = () =>
-  new LlmError(
-    'The connection to OpenRouter broke after the request was sent; it wasn’t sent again, and its cost isn’t known',
+/**
+ * The error for a request that may have been sent and wasn't answered. Node's fetch has two limits
+ * of its own, 300 seconds each: until the headers are there, and between two pieces of the body.
+ * They can end a request before a longer limit of the app does.
+ */
+function noAnswerCame(err: unknown): LlmError {
+  const { code } = ((err as Error).cause ?? {}) as { code?: string };
+  if (code === 'UND_ERR_HEADERS_TIMEOUT' || code === 'UND_ERR_BODY_TIMEOUT') {
+    return new LlmError(
+      'OpenRouter sent nothing for 5 minutes, and Node.js, which Digestgram runs on, gives up then; ' +
+        'no setting changes that, so choose a faster model if it happens again; what this request cost isn’t known',
+      undefined,
+      undefined,
+      'went_silent',
+    );
+  }
+  return new LlmError(
+    'OpenRouter’s connection broke before the answer was complete; what this request cost isn’t known',
     undefined,
     undefined,
     'connection_lost',
   );
+}
+
+/** Fetch refuses such an address or key before it opens a connection, in words that may hold the key. */
+function assertSendable(url: string, headers: Record<string, string>): void {
+  try {
+    if (/^https?:/.test(new Request(url, { headers }).url)) return;
+  } catch {
+    /* said below */
+  }
+  throw new LlmError(
+    'OpenRouter wasn’t asked, because the request can’t be made: check the key on the Setup page and llm.baseUrl in config.yaml',
+    undefined,
+    undefined,
+    'not_connected',
+  );
+}
 
 const TRIES = 4;
 
@@ -105,6 +146,7 @@ const TRIES = 4;
  */
 async function postJson(url: string, body: { model: string; [key: string]: unknown }, limit: TimeLimit): Promise<any> {
   const init = { method: 'POST', headers: headers(), body: JSON.stringify(body) };
+  assertSendable(url, init.headers);
   for (let attempt = 1; ; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), limit.ms);
@@ -117,10 +159,10 @@ async function postJson(url: string, body: { model: string; [key: string]: unkno
       } catch (err) {
         if (controller.signal.aborted) throw timedOut(limit);
         const code = notConnected((err as Error).cause);
-        if (code === null) throw connectionLost();
+        if (code === null) throw noAnswerCame(err);
         why = `OpenRouter couldn’t be reached (${code})`;
         failure = new LlmError(
-          `OpenRouter couldn’t be reached: no connection could be opened in ${TRIES} tries (${code}); ` +
+          `OpenRouter couldn’t be reached: no connection could be opened in ${TRIES} tries, error ${code}; ` +
             'check your internet connection and llm.baseUrl in config.yaml',
           undefined,
           undefined,
@@ -131,9 +173,9 @@ async function postJson(url: string, body: { model: string; [key: string]: unkno
         let text: string;
         try {
           text = await res.text();
-        } catch {
+        } catch (err) {
           // A refusal is known by its status; an accepted request whose answer is missing is not.
-          if (res.ok) throw controller.signal.aborted ? timedOut(limit) : connectionLost();
+          if (res.ok) throw controller.signal.aborted ? timedOut(limit) : noAnswerCame(err);
           text = '';
         }
         if (res.ok) return parseOrNull(text);
@@ -455,9 +497,9 @@ export async function listModels(force = false): Promise<{ chat: ModelInfo[]; de
     const unreadable = (why: string) => () => {
       throw new LlmError(`Could not list models: ${why}.`);
     };
-    const res = await fetch(`${cfg.llm.baseUrl.replace(/\/$/, '')}/models${query}`, { headers: auth }).catch(
-      unreadable('OpenRouter couldn’t be reached'),
-    );
+    const url = `${cfg.llm.baseUrl.replace(/\/$/, '')}/models${query}`;
+    assertSendable(url, auth);
+    const res = await fetch(url, { headers: auth }).catch(unreadable('OpenRouter couldn’t be reached'));
     if (!res.ok) throw new LlmError(`Could not list models (HTTP ${res.status}).`, res.status);
     const json = (await res.json().catch(unreadable('OpenRouter’s answer couldn’t be read'))) as { data?: any[] };
     return (json.data ?? []).map((m) => ({
