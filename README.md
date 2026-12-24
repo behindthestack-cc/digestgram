@@ -29,7 +29,7 @@ All of them show invented channels and posts.
 
 ![Projects](docs/screenshots/projects.jpg)
 
-*Projects — a project is one investigation: a description, seed channels and a walk depth. Every run writes a digest you can reopen.*
+*Projects — a project is one investigation: a description, seed channels and a walk depth. A run reads the channels; what it read, the digests and the answers stay.*
 
 ![The planner's interview](docs/screenshots/wizard.jpg)
 
@@ -37,11 +37,11 @@ All of them show invented channels and posts.
 
 ![Project page](docs/screenshots/project.jpg)
 
-*Project — its collections with the selections and digests of each, then the brief (topic statement, coverage, sections, filter rules, source note), the seed channels, and the settings for the next run, including a per-project model effort.*
+*Project — its questions, its collections with the selections and digests of each, then the brief (topic statement, coverage, sections, filter rules, source note), the seed channels, and the settings for the next run, including a per-project model effort.*
 
 ![A selection](docs/screenshots/selection.jpg)
 
-*Selection — what one run or one round of filtering kept and dropped, post by post with the reason. From here you make a new selection or write a digest.*
+*Selection — what one run or one round of filtering kept and dropped, post by post with the reason. From here you make a new selection, write a digest of the length you choose or ask a question.*
 
 ![A new selection](docs/screenshots/new-selection.jpg)
 
@@ -51,9 +51,17 @@ All of them show invented channels and posts.
 
 *Compare — two selections of one collection side by side: what both keep, and what only one does.*
 
+![Asking a question](docs/screenshots/question.jpg)
+
+*Ask a question — your own or a ready one, with columns you name yourself or have suggested. Every kept post is read in full (see Asking questions).*
+
+![An answer](docs/screenshots/answer.jpg)
+
+*Answer — the written answer with numbers that lead to the findings, the findings that say the same, and the counts made from the verified ones.*
+
 ![A stored digest](docs/screenshots/digest.jpg)
 
-*Digest — the stored HTML document: summary, themes, sections with their sources. The sidebar shows the selection it was made from, the funnel, the models and what it cost.*
+*Digest — the stored HTML document: summary, themes, sections with their sources. Its page names the selection it was made from, and shows the funnel, the models and what it cost.*
 
 ![Digest library](docs/screenshots/library.jpg)
 
@@ -61,7 +69,7 @@ All of them show invented channels and posts.
 
 ![Settings](docs/screenshots/settings.jpg)
 
-*Settings — global reasoning effort for the pipeline and for the planner, overridable at runtime without touching `config/config.yaml`.*
+*Settings — reasoning effort for the pipeline, the planner, the readers and the reconciler, overridable at runtime without touching `config/config.yaml`.*
 
 ## Collections, selections and digests
 
