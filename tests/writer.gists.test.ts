@@ -78,14 +78,35 @@ describe('the writer’s request', () => {
       { type: 'quote', text: 'Full text of one.', postId: 'q0' },
     ]);
     const written = await writeDigest(input());
-    expect(written.doc.sections[0]!.blocks).toEqual([{ type: 'quote', text: 'Full text of one.', postId: 'c:1' }]);
+    expect(written.doc.sections[0]!.blocks).toEqual([{ type: 'quote', text: 'Full text of one.', postId: 'c:1', start: 0, end: 17 }]);
+    expect(written.quotes).toMatchObject({ kept: 1, gistOnly: 1, notInPost: 0 });
   });
 
-  it('keeps no quote that names no known post when there are gists: it may be the words of one', async () => {
+  it('keeps no quote that names no known post, with gists or without (#118)', async () => {
     const quotes = [{ type: 'quote', text: 'Only a gist of two.' }, { type: 'quote', text: 'Only a gist of two.', postId: 'q9' }];
     answer = doc([{ type: 'paragraph', text: 'x' }, ...quotes]);
     expect((await writeDigest(input())).doc.sections[0]!.blocks).toEqual([{ type: 'paragraph', text: 'x' }]);
-    // Without gists nothing changes: every word the writer had was a post's.
-    expect((await writeDigest(input([]))).doc.sections[0]!.blocks).toHaveLength(3);
+    expect((await writeDigest(input([]))).doc.sections[0]!.blocks).toEqual([{ type: 'paragraph', text: 'x' }]);
+  });
+});
+
+describe('the check of the quotes (#118)', () => {
+  const cut = { ...full, text: 'Ships may dock at night. The port fee ris…', cut: true as const };
+  const written = (quotes: string[], options?: { prompts: { system: string; user: string } }) => {
+    answer = doc([{ type: 'paragraph', text: 'x' }, ...quotes.map((text) => ({ type: 'quote', text, postId: 'q0' }))]);
+    return writeDigest({ ...input([]), posts: [cut] }, options);
+  };
+  const quotesOf = (outcome: Awaited<ReturnType<typeof written>>) => outcome.doc.sections[0]!.blocks.filter((b) => b.type === 'quote');
+
+  it('searches a cut post in what the writer was given of it, up to its last whole word', async () => {
+    const outcome = await written(['Ships may dock at night.', 'The port fee ris', 'The port fee rises']);
+    expect(quotesOf(outcome)).toMatchObject([{ text: 'Ships may dock at night.', start: 0, end: 24 }]);
+    expect(outcome.quotes).toMatchObject({ kept: 1, notInPost: 2 });
+  });
+
+  it('leaves the quotes of another prompt than today’s as they were, as release 0.5.0 took them', async () => {
+    const outcome = await written(['words nobody wrote'], { prompts: { system: 's', user: 'u' } });
+    expect(quotesOf(outcome)).toEqual([{ type: 'quote', text: 'words nobody wrote', postId: 'c:1' }]);
+    expect(outcome.quotes).toBeUndefined();
   });
 });

@@ -19,27 +19,23 @@ export function DigestPage({ id }: { id: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [frameHeight, setFrameHeight] = useState(640);
 
+  const observer = useRef<ResizeObserver | null>(null);
   /**
-   * Grow the frame to its document instead of scrolling inside a fixed box: a short digest
-   * used to leave a large empty area under the colophon.
+   * Keep the frame as high as its document instead of scrolling inside a fixed box: a short digest
+   * used to leave a large empty area under the colophon, and a quote's original opens and closes.
+   * Called on load, because the frame holds another, blank document before.
    */
-  const measure = useCallback(() => {
-    const doc = frame.current?.contentDocument;
-    const height = doc?.documentElement?.scrollHeight ?? 0;
-    if (height > 0) setFrameHeight(height);
+  const follow = useCallback(() => {
+    const root = frame.current?.contentDocument?.documentElement;
+    if (!root) return;
+    observer.current?.disconnect();
+    observer.current = new ResizeObserver(() => {
+      const height = Math.ceil(root.getBoundingClientRect().height);
+      if (height > 0) setFrameHeight(height);
+    });
+    observer.current.observe(root);
   }, []);
-
-  useEffect(() => {
-    const doc = frame.current?.contentDocument;
-    if (!doc?.documentElement) return;
-    const observer = new ResizeObserver(() => measure());
-    observer.observe(doc.documentElement);
-    window.addEventListener('resize', measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [measure, digest?.html]);
+  useEffect(() => () => observer.current?.disconnect(), []);
 
   /** Undefined until it has been asked for. */
   const [madeFrom, setMadeFrom] = useState<MadeFrom | null | undefined>(undefined);
@@ -143,7 +139,7 @@ export function DigestPage({ id }: { id: string }) {
             ref={frame}
             title={digest.title}
             srcDoc={digest.html}
-            onLoad={measure}
+            onLoad={follow}
             style={{ height: frameHeight }}
             className="block w-full border-0"
           />
