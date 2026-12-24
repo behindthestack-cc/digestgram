@@ -6,6 +6,8 @@ import type { CommentAuthor } from './questions.js';
 /** How the job's error begins when the reconciler didn't deliver; the page's own title says it already. */
 export const ANSWER_FAILED = 'The answer couldn’t be written.';
 
+export type CommentsSaid = { comments: number; posts: number; commenters?: number } & Partial<Record<Exclude<CommentAuthor, 'commenter'>, number>>;
+
 export interface Statement {
   text: string;
   /** The findings it rests on, by number. Only verified and not excluded ones. */
@@ -15,10 +17,11 @@ export interface Statement {
   /** Of an answer about comments (#125): it names no finding, and all its numbers are counts the request held. */
   counted?: true;
   /**
-   * Of one that rests on comments of commenters, counted by code: how many comments, under how many posts,
-   * by how many commenters where that is one post, and how many posts its other findings are of.
+   * Of one that rests on comments, counted by code: how many comments, under how many posts, by how
+   * many commenters where that is one post, how many of them are by the channel itself, an admin or a
+   * bot, and how many posts its other findings are of.
    */
-  said?: { posts?: number; comments: { comments: number; posts: number; commenters?: number } };
+  said?: { posts?: number; comments: CommentsSaid };
 }
 
 export interface AnswerSection {

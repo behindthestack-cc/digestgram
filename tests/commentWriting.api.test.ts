@@ -201,6 +201,34 @@ describe('one account under two posts', () => {
   });
 });
 
+describe('comments of commenters, the channel, an admin and a bot', () => {
+  const by = (sender: 'self' | 'group' | 'bot', text: string): CommentSpec => ({ sender, who: 0, text });
+  const posts = [
+    {
+      text: 'Post 1 says the pier is closed.',
+      comments: [person(1, 'Close it one'), person(1, 'Close it two'), person(2, 'Close it three'), by('group', 'Close it four'), by('self', 'Close it five'), by('bot', 'Close it six')],
+    },
+    { text: 'Post 2 says the bridge is closed.', comments: [person(3, 'Close that'), by('self', 'Close that too')] },
+  ];
+
+  it('are all counted beneath a statement that cites them, under one and several posts', async () => {
+    models.statements = [
+      { text: 'Close it.', findings: [1, 2, 3, 4] },
+      { text: 'All of it.', findings: [1, 2, 3, 4, 5, 6] },
+      { text: 'Both.', findings: [1, 4, 7, 8] },
+    ];
+    const { words, zip } = await analysed(posts);
+    for (const line of [
+      '3 comments by 2 commenters, 1 by an admin',
+      '3 comments by 2 commenters, 1 by the channel itself, 1 by an admin, 1 by a bot',
+      '4 comments under 2 posts, 1 by the channel itself, 1 by an admin',
+    ]) {
+      expect(words).toContain(line);
+      expect(zip['answer.md']).toContain(line);
+    }
+  });
+});
+
 describe('a set that Jev hasn’t judged', () => {
   it('says so instead of “none against”, to the writer and on the page', async () => {
     gateway.answer = () => ({});

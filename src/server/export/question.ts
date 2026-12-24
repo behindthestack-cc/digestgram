@@ -25,6 +25,7 @@ import {
   COUNTED_EXPLANATION,
   hasShares,
   ofOnePerson,
+  statementOfOnePerson,
   saidByWords,
   sidesSentence,
   warns,
@@ -131,7 +132,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
       s.text,
       ...referencesOf(s.findings),
       ...(mark ? [' ', { italic: `(${mark})` }] : []),
-      ...(said ? [' — ', ...(ofOnePerson(s.said!.comments) ? [{ bold: said }] : [said])] : []),
+      ...(said ? [' — ', ...(statementOfOnePerson(s.said!.comments) ? [{ bold: said }] : [said])] : []),
     ];
   };
   const restsOn = restsOnSentence(answer);

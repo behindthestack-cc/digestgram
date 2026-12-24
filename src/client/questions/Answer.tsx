@@ -7,7 +7,7 @@ import { Button, Callout, Card, CardHeader, Pill, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
 import { ANSWER_TRANSLATION_NOTE } from '../../shared/translationNote';
 import type { WrittenAnswer } from '../../shared/answers';
-import { answerGroups, channelsOf, COUNTED_EXPLANATION, ofOnePerson, saidByWords, warns, emptyAnswerSentence, GROUPS_HINT, MARKED_EXPLANATION, markOf, missingAnswerReason, restsOnSentence, uncomparedSentence } from '../../shared/analysisWords';
+import { answerGroups, channelsOf, COUNTED_EXPLANATION, ofOnePerson, saidByWords, statementOfOnePerson, warns, emptyAnswerSentence, GROUPS_HINT, MARKED_EXPLANATION, markOf, missingAnswerReason, restsOnSentence, uncomparedSentence } from '../../shared/analysisWords';
 import type { AnalysisView } from '../../shared/questions';
 import type { RunSummary } from '../../shared/types';
 
@@ -72,7 +72,7 @@ export function AnswerCard({ analysis: a, idPrefix = '', dated = false }: { anal
               <div key={j} dir="auto" id={`${idPrefix}statement-${i}-${j}`}>
                 {s.text} <References analysisId={a.id} findings={s.findings} />
                 {markOf(s) ? <Pill tone={warns(s) ? 'warn' : 'neutral'}>{markOf(s)}</Pill> : null}
-                {s.said ? <SaidBy words={saidByWords(s)!} onePerson={ofOnePerson(s.said.comments)} /> : null}
+                {s.said ? <SaidBy words={saidByWords(s)!} onePerson={statementOfOnePerson(s.said.comments)} /> : null}
               </div>
             ))}
           </section>
