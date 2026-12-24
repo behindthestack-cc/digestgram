@@ -34,7 +34,7 @@ interface Call {
 const models = vi.hoisted(() => ({
   calls: [] as unknown[],
   /** What a reader's request is answered with instead; undefined reads as usual. */
-  instead: (_call: unknown): 'cut' | 'broken' | undefined => undefined,
+  instead: (_call: unknown): 'cut' | 'broken' | 'careless' | undefined => undefined,
 }));
 
 /** The reader notes the whole of every post and comment it is asked about. */
@@ -42,6 +42,14 @@ const reading = (posts: SentPost[]) => ({
   findings: posts.flatMap((p) => [
     ...(p.read_before ? [] : [{ post: p.post, quote: p.text, translation: 'P', values: {} }]),
     ...(p.comments ?? []).filter((c) => !c.context).map((c) => ({ post: p.post, comment: c.comment, quote: c.text, translation: `Said: ${c.text}`, values: { echo: c.text } })),
+  ]),
+});
+
+/** A reader that forgets the rules: it notes the post of a further entry and what is there for context, each time in other words. */
+const careless = (posts: SentPost[], call: number) => ({
+  findings: posts.flatMap((p) => [
+    { post: p.post, quote: p.text, translation: `P in request ${call}`, values: {} },
+    ...(p.comments ?? []).map((c) => ({ post: p.post, comment: c.comment, quote: c.text, translation: `C in request ${call}`, values: {} })),
   ]),
 });
 
@@ -57,7 +65,7 @@ vi.mock('../src/server/llm.js', async (original) => ({
     if (call.posts) {
       const instead = models.instead(call);
       if (instead === 'cut') return { ...of, text: '{"findings":[', cutOff: { maxTokens: request.maxTokens } };
-      return { ...of, text: instead === 'broken' ? 'no' : JSON.stringify(reading(call.posts)) };
+      return { ...of, text: instead === 'broken' ? 'no' : JSON.stringify(instead === 'careless' ? careless(call.posts, models.calls.length) : reading(call.posts)) };
     }
     const answer = body.sets
       ? { sets: body.sets.map((s) => ({ set: s.set, same: [] })) }
@@ -229,12 +237,43 @@ describe('a question that reads comments', () => {
     expect(await view(id)).toMatchObject({ status: 'finished', postsRead: 3, findings: 3 + made.asked.length });
   });
 
+  it('says how many comments were read, not how many were chosen, on the page, to the writer and in a request built again', async () => {
+    const made = await commented();
+    models.instead = (call) => (askedIn([call as Call]).some((text) => text.startsWith('Comment 99 under post 1')) ? 'broken' : undefined);
+    const { id } = await ask(made.selectionId, { comments: { set: made.setId } });
+    const unread = askedIn(readerCalls().filter((c) => models.instead(c) === 'broken' && !c.user.includes('Your previous')));
+    const read = made.asked.length - new Set(unread).size;
+    expect(read).toBeGreaterThan(0);
+    expect(read).toBeLessThan(made.asked.length);
+    expect((await view(id)).comments).toMatchObject({ read, chosen: made.asked.length });
+    const sent = (models.calls as Call[]).filter((c) => !c.posts).map((c) => JSON.parse(c.user));
+    expect(sent.at(-1).comments).toEqual({ read, of: 135 });
+    const { rebuildReconcilerRequests } = await import('../src/server/questions/rebuild.js');
+    const rebuilt = rebuildReconcilerRequests(id);
+    expect(rebuilt.map((r) => JSON.parse(r.user))).toEqual(sent.filter((u) => !u.sets));
+    expect(rebuilt.at(-1)!.system).toBe((models.calls as Call[]).at(-1)!.system);
+  });
+
+  it('takes one finding from a text that stands in several entries, whatever the readers make of it', async () => {
+    const made = await commented();
+    models.instead = () => 'careless';
+    const { id } = await ask(made.selectionId, { comments: { set: made.setId } });
+    const once = (findings: FindingView[]) => {
+      expect(findings).toHaveLength(3 + made.asked.length);
+      expect(new Set(findings.map((f) => `${f.postId} ${f.comment?.msgId}`)).size).toBe(findings.length);
+    };
+    once(await findingsOf(id));
+    const { body } = await t.json('POST', `/api/selections/${made.selectionId}/trials`, { question: 'What about the pier?', draw: 1, comments: { set: made.setId } });
+    await t.ended(body.runId);
+    once((await t.json('GET', `/api/trials/${body.trialId}`)).body.trial.findings);
+  });
+
   it('can be tried on a few posts', async () => {
     const made = await commented();
     const { body } = await t.json('POST', `/api/selections/${made.selectionId}/trials`, { question: 'What about the pier?', draw: 1, comments: { set: made.setId } });
     expect((await t.ended(body.runId)).status).toBe('done');
     const trial = (await t.json('GET', `/api/trials/${body.trialId}`)).body.trial;
-    expect(trial).toMatchObject({ posts: 3, postsRead: 3, postsWithFindings: 3, unread: [], silent: [] });
+    expect(trial).toMatchObject({ posts: 3, postsRead: 3, postsWithFindings: 3, unread: [], silent: [], comments: { read: made.asked.length } });
     expect(trial.findings).toHaveLength(3 + made.asked.length);
     expect(trial.findings.filter((f: FindingView) => f.comment?.by).length).toBe(made.asked.length);
     expectComplete(readerCalls(), made.asked);
@@ -304,16 +343,24 @@ describe('deleting what comments were quoted from', () => {
     expect((await t.json('POST', `/api/analyses/${one.id}/rewrite`)).body.error).toContain('deleted');
   });
 
-  it.each(['analyses', 'selection', 'collection'])('takes the quotes out of the file with the %s', async (kind) => {
-    const word = `wombatjetty${kind}`;
+  it.each([
+    ['analyses', 'before it'],
+    ['selection', 'before it'],
+    ['selection', 'with it'],
+    ['collection', 'before it'],
+    ['collection', 'with it'],
+    ['project', 'before it'],
+    ['project', 'with it'],
+  ])('takes the quotes out of the file with the %s, the set deleted %s', async (kind, when) => {
+    const word = `wombatjetty${kind}${when.split(' ')[0]}`;
     const one = await quoted(word);
     // Without the set, the word stands only in what the analyses and the trial hold.
-    if (kind === 'analyses') await remove(`/api/comments/${one.setId}`);
+    if (when === 'before it') await remove(`/api/comments/${one.setId}`);
     expect(inFile(word)).toBe(true);
     if (kind === 'analyses') {
       for (const id of [one.id, one.copy]) expect((await remove(`/api/analyses/${id}`)).res.status).toBe(200);
     } else {
-      expect((await remove(`/api/${kind}s/${kind === 'selection' ? one.selectionId : one.collectionId}`)).res.status).toBe(200);
+      expect((await remove(`/api/${kind}s/${{ selection: one.selectionId, collection: one.collectionId, project: one.projectId }[kind]}`)).res.status).toBe(200);
     }
     expect(inFile(word)).toBe(false);
   });
@@ -359,8 +406,8 @@ describe('the export of a question that read comments', () => {
     expect(ofComment[column('link')]).toMatch(/\?comment=\d+$/);
     expect(rows.find((r) => r[column('quote')]!.startsWith('Post 1 says'))!.slice(column('said in'), column('said in') + 2)).toEqual(['post', '']);
     const note = files['method.md']!.replaceAll('\\', '');
-    expect(note).toContain('Comments read too: 133 of 135 under 2 posts, spread over each thread');
-    expect(files['answer.md']).toContain('Comment by a commenter under a post of');
+    expect(note).toContain('Comments read too: 133 under 2 posts, all that these posts have but for 2 without words.');
+    expect(files['answer.md']).toContain('Comment under a post of');
     for (const [name, text] of Object.entries(files)) expect(text, name).not.toMatch(/commenter [1-9]\b|commenter \d\d/i);
   });
 
@@ -397,6 +444,8 @@ describe('every way of choosing comments', () => {
     const { setId } = await t.fetchComments(made.selectionId, choice);
     const rows = await stored(setId);
     expect(rows.read).toBeGreaterThan(0);
+    // A reader that also notes what is there for context.
+    models.instead = () => 'careless';
     const { id } = await ask(made.selectionId, { comments: { set: setId } });
     expect([...askedIn(readerCalls())].sort()).toEqual([...rows.texts].sort());
     // Comments that are only there for context are sent beside and never asked about.
@@ -408,6 +457,6 @@ describe('every way of choosing comments', () => {
     const writer = (models.calls as Call[]).find((c) => !c.posts && c.user.includes('"commentCounts"'))!;
     expect(JSON.parse(writer.user.split('\n\nYour previous')[0]!).comments).toMatchObject({ read: rows.read });
     const findings = await findingsOf(id);
-    expect(findings.filter((f) => f.comment).length).toBe(rows.read);
+    expect(findings.filter((f) => f.comment).map((f) => f.quote).sort()).toEqual([...rows.texts].sort());
   });
 });

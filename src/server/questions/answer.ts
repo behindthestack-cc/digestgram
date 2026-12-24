@@ -6,6 +6,7 @@
 
 import { passageFinder } from '../readers/closest.js';
 import { inTurns } from '../readers/turns.js';
+import { withoutCommenterNumbers } from '../commenterNumbers.js';
 import { UNCLEAR, type Column, type FieldValue, type UnverifiedReason } from '../../shared/questions.js';
 
 export interface FindingRow {
@@ -32,7 +33,7 @@ export type CheckedAnswer = { ok: true; rows: FindingRow[] } | { ok: false; reas
 export interface Asked {
   columns: Column[];
   /** The posts of the part, in the order they were sent. */
-  posts: { postId: number; text: string; comments?: { msgId: number; text: string }[] }[];
+  posts: { postId: number; text: string; comments?: { msgId: number; text: string; unchosen?: true }[] }[];
   /** The question reads comments: a finding may be of one, and no value may name a commenter. */
   comments?: boolean;
 }
@@ -80,21 +81,18 @@ interface PlacedRow {
   row: Omit<FindingRow, 'position'>;
 }
 
-/** The place of the comment in its entry, or -1: the post, also for a number that wasn't given. */
-function slotOf(comment: unknown, comments: number): number {
+/** The post itself, where a comment has the number of its place in the entry. */
+const POST = -1;
+
+/** Which text a finding says it is of: the post where it names no comment, null for a comment that wasn't given. */
+function slotOf(comment: unknown, comments: number): number | null {
+  if (comment === undefined || comment === null || comment === '') return POST;
   const number = typeof comment === 'string' && /^\s*\d{1,9}\s*$/.test(comment) ? Number(comment) : comment;
-  return typeof number === 'number' && Number.isInteger(number) && number >= 1 && number <= comments ? number - 1 : -1;
+  return typeof number === 'number' && Number.isInteger(number) && number >= 1 && number <= comments ? number - 1 : null;
 }
 
-/**
- * How a reader may call a commenter whose number it was told. Such a number means nothing outside its
- * post, and a filter by value would collect it, so it never reaches a value or a translation.
- */
-const NUMBERED = /(?<![\p{L}\p{N}])(?:commenters?|комментаторы?|коментатор\p{L}{0,3}|comentaristas?|kommentator\p{L}{0,3}|commentateurs?|commentator[ei]?|komentator\p{L}{0,3}|reageerder|yorumcu|کامنت‌گذار|نظردهنده|المعلق)\s*(?:[#№]|n[o°º.])?\s*\p{Nd}+/giu;
-const unnumbered = (text: string): string => text.replace(NUMBERED, 'a commenter');
-
-/** The text a slot of an entry stands for: -1 is the post. */
-const textAt = (post: Asked['posts'][number], slot: number): string => (slot < 0 ? post.text : post.comments![slot]!.text);
+/** The text a slot of an entry stands for. */
+const textAt = (post: Asked['posts'][number], slot: number): string => (slot === POST ? post.text : post.comments![slot]!.text);
 
 type Finder = (place: number, slot: number) => ReturnType<typeof passageFinder>;
 
@@ -102,48 +100,76 @@ type Finder = (place: number, slot: number) => ReturnType<typeof passageFinder>;
  * Which text of an entry the quote is of. The named one, where it holds it. Otherwise the one other
  * text that holds it word for word; never one that doesn't, and none where several do.
  */
-function* located(post: Asked['posts'][number], place: number, named: number, quote: string, finderOf: Finder) {
-  const found = yield* finderOf(place, named)(quote);
-  if (found?.verified || !post.comments) return { slot: named, found };
+function* located(post: Asked['posts'][number], place: number, named: number | null, quote: string, finderOf: Finder) {
+  const found = named === null ? null : yield* finderOf(place, named)(quote);
+  if (found?.verified) return { slot: named!, found };
   const holding: { slot: number; found: typeof found }[] = [];
-  for (let slot = -1; slot < post.comments.length; slot++) {
+  for (let slot = POST; slot < (post.comments?.length ?? 0); slot++) {
     if (slot === named) continue;
     const other = yield* finderOf(place, slot)(quote);
     if (other?.verified && other.readerQuote === null) holding.push({ slot, found: other });
   }
-  return holding.length === 1 ? holding[0]! : { slot: named, found };
+  return holding.length === 1 ? holding[0]! : { slot: named ?? POST, found };
 }
 
-/** `finderOf` gives the search of quotes in one text of the entry at a place. */
-function* rowOf(item: unknown, { columns, posts, comments }: Asked, finderOf: Finder): Generator<void, PlacedRow> {
+/**
+ * `finderOf` gives the search of quotes in one text of the entry at a place. Null for what is said of a
+ * comment that wasn't chosen: it was sent for context only.
+ */
+function* rowOf(item: unknown, { columns, posts, comments }: Asked, finderOf: Finder): Generator<void, PlacedRow | null> {
   if (!isObject(item)) throw new BadForm('a finding is not an object');
   const { quote, translation } = item;
   if (typeof quote !== 'string') throw new BadForm('a finding has no quote');
   if (typeof translation !== 'string') throw new BadForm('a finding has no translation');
   const place = placeOf(item.post, posts.length);
   const post = place < 0 ? null : posts[place]!;
-  const named = slotOf((item as { comment?: unknown }).comment, post?.comments?.length ?? 0);
-  const { slot, found } = post ? yield* located(post, place, named, quote, finderOf) : { slot: -1, found: null };
-  const said = (text: string) => (comments ? unnumbered(text) : text);
+  const named = post && comments ? slotOf(item.comment, post.comments?.length ?? 0) : POST;
+  const { slot, found } = !post
+    ? { slot: POST, found: null }
+    : comments
+      ? yield* located(post, place, named, quote, finderOf)
+      : { slot: POST, found: yield* finderOf(place, POST)(quote) };
+  const comment = slot === POST ? undefined : post!.comments![slot]!;
+  if (comment?.unchosen) return null;
+  const said = (text: string) => (comments ? withoutCommenterNumbers(text) : text);
+  const notFound = !post ? 'not_in_part' : named === null ? 'no_such_comment' : comment ? 'not_in_comment' : 'not_in_post';
   return {
     place: place < 0 ? posts.length : place,
     row: {
       postId: post?.postId ?? null,
-      quote: found?.quote ?? quote,
-      readerQuote: found?.readerQuote ?? null,
+      quote: found?.quote ?? said(quote),
+      readerQuote: typeof found?.readerQuote === 'string' ? said(found.readerQuote) : null,
       quoteStart: found?.start ?? null,
       quoteEnd: found?.end ?? null,
       translation: said(translation),
       verified: found?.verified ?? false,
-      reason: found ? (found.verified ? null : 'wording_differs') : !post ? 'not_in_part' : slot < 0 ? 'not_in_post' : 'not_in_comment',
+      reason: found ? (found.verified ? null : 'wording_differs') : notFound,
       values: valuesOf(columns, item.values).map((v) => ({ value: said(v.value), ...(v.said === undefined ? {} : { said: said(v.said) }) })),
-      ...(slot < 0 ? {} : { commentMsgId: post!.comments![slot]!.msgId }),
+      ...(comment ? { commentMsgId: comment.msgId } : {}),
     },
   };
 }
 
 /** How much a finding's quote is trusted: the post's wording, then another form of it, then the rest. */
 const rank = (row: PlacedRow['row']): number => (row.readerQuote === null ? 2 : row.verified ? 1 : 0);
+
+/** What tells a finding from others of the same post or comment, however it was translated. */
+export const passageKey = (r: Pick<FindingRow, 'postId' | 'commentMsgId' | 'quote' | 'quoteStart'>): string =>
+  JSON.stringify([r.postId, r.commentMsgId ?? null, r.quote, r.quoteStart]);
+
+/**
+ * A text that stands in several entries is read as often, and each time in other words: of a passage,
+ * what one entry gave stays, the first with the best quote. One entry may say several things of it.
+ */
+function oncePerEntry(rows: PlacedRow[], among: Set<PlacedRow['row']>): PlacedRow['row'][] {
+  const listed = rows.filter(({ row }) => among.has(row));
+  const from = new Map<string, PlacedRow>();
+  for (const r of listed) {
+    const best = from.get(passageKey(r.row));
+    if (!best || rank(r.row) > rank(best.row)) from.set(passageKey(r.row), r);
+  }
+  return listed.filter(({ place, row }) => from.get(passageKey(row))!.place === place).map(({ row }) => row);
+}
 
 function* check(answer: unknown, asked: Asked): Generator<void, CheckedAnswer> {
   if (!isObject(answer) || !Array.isArray(answer.findings)) {
@@ -159,7 +185,8 @@ function* check(answer: unknown, asked: Asked): Generator<void, CheckedAnswer> {
     };
     const rows: PlacedRow[] = [];
     for (const item of answer.findings) {
-      rows.push(yield* rowOf(item, asked, finderOf));
+      const row = yield* rowOf(item, asked, finderOf);
+      if (row) rows.push(row);
       yield;
     }
     // Sorting keeps the order of the answer among the findings of one post.
@@ -171,7 +198,8 @@ function* check(answer: unknown, asked: Asked): Generator<void, CheckedAnswer> {
       const kept = unique.get(key);
       if (!kept || rank(row) > rank(kept)) unique.set(key, row);
     }
-    return { ok: true, rows: [...unique.values()].map((row, position) => ({ ...row, position })) };
+    const kept = asked.comments ? oncePerEntry(rows, new Set(unique.values())) : [...unique.values()];
+    return { ok: true, rows: kept.map((row, position) => ({ ...row, position })) };
   } catch (err) {
     if (!(err instanceof BadForm)) throw err;
     return { ok: false, reason: err.message };

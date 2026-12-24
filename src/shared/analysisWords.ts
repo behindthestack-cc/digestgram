@@ -10,6 +10,7 @@ import type { ResultKind } from './madeFrom.js';
 /** How many posts were read and how many gave findings. */
 export function countSentence(a: AnalysisView): string {
   const read = a.postsRead === a.posts;
+  const comments = a.comments !== undefined;
   // Of cited posts, the line about them has said how many.
   const all = a.only
     ? a.posts === 1 ? 'The cited post was read.' : 'All the cited posts were read.'
@@ -22,32 +23,49 @@ export function countSentence(a: AnalysisView): string {
         ? a.status === 'running'
           ? 'Nothing found yet.'
           : read
-            ? 'Nothing about this question was found in them.'
+            ? `Nothing about this question was found in them${comments ? ' or their comments' : ''}.`
             : a.postsRead > 0
-              ? `Nothing about this question was found in the ${countWords(a.postsRead, 'post')} that ${a.postsRead === 1 ? 'was' : 'were'} read.`
+              ? `Nothing about this question was found in the ${countWords(a.postsRead, 'post')} that ${a.postsRead === 1 ? 'was' : 'were'} read${comments ? ', or in their comments' : ''}.`
               : ''
         : a.postsWithFindings === 0
           ? `${countWords(a.findings, 'finding')}, but none from a post the reader was given.`
-          : `${formatNumber(a.postsWithFindings)} of ${read ? 'them' : `the ${formatNumber(a.postsRead)} posts read`} gave findings (${countWords(a.findings, 'finding')}).`;
+          : `${formatNumber(a.postsWithFindings)} of ${read ? 'them' : `the ${formatNumber(a.postsRead)} posts read`} gave findings${comments ? ', in their own text or in a comment' : ''} (${countWords(a.findings, 'finding')}).`;
   return read ? `${all} ${found}`.trim() : found;
 }
 
 export const AUTHOR_WORDS: Record<CommentAuthor, string> = { commenter: 'a commenter', channel: 'the channel', admin: 'an admin', bot: 'a bot' };
 
-/** What a finding of a comment is, by the kind of its author alone: no number stands in a table or a file. */
-export const commentByWords = ({ by }: NonNullable<FindingView['comment']>): string => (by ? `Comment by ${AUTHOR_WORDS[by]}` : 'A deleted comment');
+/** What a finding of a comment is, by the kind of its author where that is no ordinary commenter: no number stands in a table or a file. */
+const commentByWords = ({ by }: NonNullable<FindingView['comment']>): string => (by ? (by === 'commenter' ? 'Comment' : `Comment by ${AUTHOR_WORDS[by]}`) : 'A deleted comment');
+
+/** Whose words a finding of an analysis that read comments is, before the name of the post’s channel. */
+export const saidInWords = ({ comment, reason }: Pick<FindingView, 'comment' | 'reason'>): string =>
+  comment ? `${commentByWords(comment)} under a post of ` : reason === 'no_such_comment' ? 'Unknown comment under a post of ' : 'Post of ';
 
 export const WAY_WORDS: Record<CommentWay, string> = {
-  spread: 'spread over each thread',
+  spread: 'spread from the first to the last under each post',
   newest: 'the newest ones',
   most: 'those with the most reactions or replies',
 };
 
+const FETCHED_WORDS = { all: '', most: 'only from the posts with the most comments, ', marked: 'only from marked posts, ' } as const;
+
 /** Which comments were read: how many, under how many posts, of how many, and how they were chosen. */
 export function commentsSentence(c: AnalysisComments): string {
   const share = c.share === null ? '' : `, ${c.share}% of a post’s comments`;
-  const without = c.withoutWords > 0 ? ` ${formatNumber(c.withoutWords)} more ${c.withoutWords === 1 ? 'has' : 'have'} no words and ${c.withoutWords === 1 ? 'wasn’t' : 'weren’t'} asked about.` : '';
-  return `Comments read too: ${formatNumber(c.read)} of ${formatNumber(c.exist)}${c.existOpen ? ' or more' : ''} under ${countWords(c.postsWithComments, 'post')}, ${WAY_WORDS[c.way]}${share}, at most ${formatNumber(c.perPost)} a post and ${formatNumber(c.total)} in all.${without}`;
+  const missing = c.chosen - c.read;
+  // Where all are here, how they were chosen says nothing.
+  if (!c.existOpen && missing === 0 && c.read + c.withoutWords === c.exist) {
+    return `Comments read too: ${formatNumber(c.read)} under ${countWords(c.postsWithComments, 'post')}, all that these posts have${c.withoutWords > 0 ? ` but for ${formatNumber(c.withoutWords)} without words` : ''}.`;
+  }
+  return [
+    `Comments read too: ${formatNumber(c.read)} under ${countWords(c.postsWithComments, 'post')}, of ${c.existOpen ? 'at least ' : ''}${formatNumber(c.exist)} that these posts have:`,
+    `${FETCHED_WORDS[c.posts]}${WAY_WORDS[c.way]}${share}, at most ${formatNumber(c.perPost)} a post and ${formatNumber(c.total)} in all.`,
+    missing > 0 ? `${formatNumber(missing)} more ${missing === 1 ? 'was' : 'were'} chosen and not read.` : '',
+    c.withoutWords > 0 ? `${formatNumber(c.withoutWords)} more ${c.withoutWords === 1 ? 'has' : 'have'} no words and ${c.withoutWords === 1 ? 'wasn’t' : 'weren’t'} asked about.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 export const COMMENTS_DELETED = 'The comments were deleted. The quotes stay; what stood around them is gone.';

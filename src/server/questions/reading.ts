@@ -31,7 +31,7 @@ export const wholeParts = (parts: ReaderPost[][]): Work[] => parts.map((all, i) 
  */
 const placed = (rows: FindingRow[], { all, from }: Work): FindingRow[] =>
   rows.map((r) => {
-    const at = r.postId === null ? all.length + from : all.findIndex((p) => p.postId === r.postId);
+    const at = r.postId === null ? all.length + from : all.findIndex((p, i) => i >= from && p.postId === r.postId);
     return { ...r, position: at * 100_000 + r.position };
   });
 

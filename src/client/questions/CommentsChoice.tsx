@@ -1,7 +1,7 @@
 // Whether a question reads the comments too (#125), and of which comment set. Off unless chosen.
 
 import React from 'react';
-import { Callout, Field, Select, formatDateTime } from '../ui';
+import { Button, Callout, Field, Select, formatDateTime } from '../ui';
 import { countWords } from '../../shared/words';
 import { WAY_WORDS } from '../../shared/analysisWords';
 import type { FormCommentSet } from '../../shared/questionForm';
@@ -57,7 +57,12 @@ export function CommentsChoice({
       )}
       {needed && !on ? (
         <Callout tone="warn">
-          This prompt is about the comments. {sets.length > 0 ? 'Tick “Read the comments too”' : 'Fetch them first'}, or only the posts are read.
+          <p>This prompt is about the comments. {sets.length > 0 ? 'Without them, only the posts are read.' : 'Fetch them first, or only the posts are read.'}</p>
+          {sets.length > 0 ? (
+            <Button type="button" size="sm" className="mt-2" onClick={() => onChange(sets[0]!.id)}>
+              Read them too
+            </Button>
+          ) : null}
         </Callout>
       ) : null}
     </div>

@@ -150,8 +150,10 @@ export const conversionComments: Conversion = {
     // Of a finding of a comment (#125): the comment's id under its post. No date and no writer is
     // copied beside it, so that deleting the comments takes those.
     d.exec('ALTER TABLE findings ADD COLUMN comment_msg_id INTEGER');
-    // Of an analysis that read comments: the post of every entry of a part, as a JSON list, so that a
-    // post with several entries counts once. NULL where each entry is a post.
+    // Of an analysis that reads comments, as JSON lists: the post of every entry of a part, so that a
+    // post with several entries counts once, and how many comments the entry asks about, so that those
+    // that were read can be counted. NULL where each entry is a post.
     d.exec('ALTER TABLE analysis_parts ADD COLUMN post_ids TEXT');
+    d.exec('ALTER TABLE analysis_parts ADD COLUMN entry_comments TEXT');
   },
 };

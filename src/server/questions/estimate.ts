@@ -110,12 +110,12 @@ function readerSizes(snapshot: QuestionSnapshot, parts: ReaderPost[][], end: End
   const { columns } = asking(snapshot);
   const assumed = assumedFinding(snapshot);
   const share = thinkingShare(task.reasoningEffort)[end];
+  const ofComment = (entry: ReaderPost, place: number, comment: EntryComment) => {
+    const { quote, translation, values } = assumed(entry, place, comment);
+    return chatTokens(JSON.stringify({ post: place + 1, comment: 1, quote, translation, values: namedValues(columns, { values }) }));
+  };
   const ofComments = (part: ReaderPost[]) =>
-    part.reduce(
-      (n, entry, i) =>
-        n + askedOf(entry).reduce((sum, c) => sum + chatTokens(JSON.stringify({ post: i + 1, comment: 1, quote: c.text.slice(0, QUOTE_CHARS), translation: assumed(entry, i, c).translation, values: namedValues(columns, assumed(entry, i, c)) })), 0),
-      0,
-    );
+    part.reduce((n, entry, i) => askedOf(entry).reduce((sum, comment) => sum + ofComment(entry, i, comment), n), 0);
   return parts.flatMap((part) => {
     const request = readerRequest(task, part);
     const system = chatTokens(request.system ?? '');

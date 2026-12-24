@@ -5,7 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, InfoTip, Input, Pill, cx, formatDay, formatNumber } from '../ui';
 import { MAX_REASON_LENGTH, type Column, type FindingView } from '../../shared/questions';
 import type { UnifiedName } from '../../shared/answers';
-import { commentByWords } from '../../shared/analysisWords';
+import { saidInWords } from '../../shared/analysisWords';
 import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote';
 
 /** Rows at a time: making them is what a filter or a sorting mostly takes. */
@@ -83,7 +83,7 @@ export function Findings({
                   </span>
                 </th>
               ))}
-              <th className="px-3 py-2.5 font-semibold">Post</th>
+              <th className="px-3 py-2.5 font-semibold">{comments ? 'From' : 'Post'}</th>
             </tr>
           </thead>
           <tbody className={cx('block', wide('lg:table-row-group'))}>
@@ -126,7 +126,7 @@ export function Findings({
                   <blockquote dir="auto" className={cx('break-words whitespace-pre-wrap [overflow-wrap:anywhere]', f.excluded ? STRUCK : 'text-ink')}>
                     {f.quote}
                   </blockquote>
-                  {f.readerQuote === null ? null : <ReaderVersion wrote={f.readerQuote} verified={f.verified} />}
+                  {f.readerQuote === null ? null : <ReaderVersion wrote={f.readerQuote} verified={f.verified} of={f.comment ? 'comment' : 'post'} />}
                   {isTranslated(f) ? (
                     <>
                       <span className={`${LABEL} mt-2`}>Translation</span>
@@ -162,7 +162,7 @@ export function Findings({
                   ) : (
                     <>
                       <span className={cx('block break-words', !f.excluded && 'text-ink')}>
-                        {f.comment ? `${commentByWords(f.comment)} under a post of ` : comments ? 'Post of ' : null}
+                        {comments ? saidInWords(f) : null}
                         <bdi>{f.channel}</bdi>
                       </span>
                       {f.date === null ? null : (
@@ -269,13 +269,13 @@ function Exclusion({
  * and the reader's version behind it. A difference in form alone (#127) is a small mark; any other is
  * why the finding is unverified.
  */
-function ReaderVersion({ wrote, verified }: { wrote: string; verified: boolean }) {
+function ReaderVersion({ wrote, verified, of }: { wrote: string; verified: boolean; of: 'post' | 'comment' }) {
   return (
     <details className={cx('mt-1 text-[12px]', verified ? 'text-muted' : 'text-ink')}>
       <summary className="cursor-pointer underline decoration-dotted underline-offset-2 hover:text-accent">
         {verified ? 'wording corrected' : 'The reader changed the wording, so its answers may rest on the wrong words'}
       </summary>
-      <p className="mt-1">These are the post’s own words. The reader had written this, and the translation and the columns follow it:</p>
+      <p className="mt-1">These are the {of}’s own words. The reader had written this, and the translation and the columns follow it:</p>
       <p dir="auto" className="mt-1 break-words [overflow-wrap:anywhere]">
         {wrote}
       </p>

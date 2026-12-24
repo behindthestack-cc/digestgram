@@ -259,6 +259,15 @@ function removeListed(list: DeletionList): void {
   if (list.commentSets) run('DELETE FROM commenters WHERE NOT EXISTS (SELECT 1 FROM comments m WHERE m.commenter_id = commenters.id)');
 }
 
+/** Whether words of comments go with it: a set, or an analysis or trial that quotes one, also one deleted before. */
+function holdsComments(kind: DeletableKind, id: Id): boolean {
+  if (kind === 'analysis') return setOfAnalysis(id) !== null;
+  if (kind === 'comment_set') return true;
+  const gone = `(SELECT s.id FROM selections s WHERE ${SELECTIONS[kind].replace('?', '?1')})`;
+  const quoting = (table: string) => `SELECT 1 FROM ${table} WHERE selection_id IN ${gone} AND json_extract(snapshot, '$.comments.setId') IS NOT NULL`;
+  return getDb().prepare(`SELECT 1 FROM comment_sets WHERE selection_id IN ${gone} UNION ALL ${quoting('analyses')} UNION ALL ${quoting('trials')} LIMIT 1`).get(id) !== undefined;
+}
+
 /** Moves the write-ahead log into the file and empties it, so deleted comment texts don't stay in it. */
 function emptyLog(): void {
   getDb().exec('PRAGMA wal_checkpoint(TRUNCATE)');
@@ -275,7 +284,7 @@ export type DeleteResult =
  * nothing is.
  */
 export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteResult {
-  const holdsComments = kind === 'analysis' && setOfAnalysis(id) !== null;
+  const hadComments = holdsComments(kind, id);
   const result = inTransaction((): DeleteResult => {
     const now = deletionOf(kind, id);
     if (!now) return { ok: false, reason: 'gone' };
@@ -285,8 +294,7 @@ export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteRe
     else removeListed(now.list);
     return { ok: true, deleted: now.list };
   });
-  // A project's deletion has forgotten what it held itself. An analysis that read comments quotes them.
-  if (result.ok && (result.deleted.commentSets || (kind === 'analysis' && holdsComments))) emptyLog();
+  if (result.ok && hadComments) emptyLog();
   if (result.ok && kind !== 'project') {
     forgetSelectionCounts(result.deleted.selections.map((s) => s.id));
     if (kind === 'collection') forgetCollection(id);
@@ -297,13 +305,7 @@ export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteRe
 /** Deletes a project with everything in it. Whether a job is running in it is asked before, with `jobGoingIn`. */
 export function deleteProject(id: Id): void {
   const idsOf = (sql: string) => (getDb().prepare(sql).all(id) as Row[]).map((r) => r.id as string);
-  const hadComments =
-    getDb()
-      .prepare(
-        `SELECT 1 FROM comment_sets cs JOIN selections s ON s.id = cs.selection_id
-         JOIN collections c ON c.id = s.collection_id WHERE c.project_id = ? LIMIT 1`,
-      )
-      .get(id) !== undefined;
+  const hadComments = holdsComments('project', id);
   const { collections, selections } = inTransaction(() => {
     const collections = idsOf('SELECT id FROM collections WHERE project_id = ?');
     const selections = idsOf('SELECT s.id FROM selections s JOIN collections c ON c.id = s.collection_id WHERE c.project_id = ?');

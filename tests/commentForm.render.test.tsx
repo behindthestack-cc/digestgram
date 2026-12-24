@@ -76,7 +76,7 @@ describe('the form of a question and comments', () => {
   it('says what a prompt about comments is missing, without forbidding it', () => {
     const prompted = (d: QuestionFormData, patch: object = {}) => words(form(d, { ...stateOf(reaction.values, d, { prompt: 'reaction' }), ...patch }));
     const withSets = data({ prompts: [reaction], commentSets: sets });
-    expect(prompted(withSets)).toContain('This prompt is about the comments. Tick “Read the comments too”, or only the posts are read.');
+    expect(prompted(withSets)).toContain('This prompt is about the comments. Without them, only the posts are read. Read them too');
     expect(prompted(withSets, { comments: 'cms_1' })).not.toContain('This prompt is about the comments.');
     expect(prompted(data({ prompts: [reaction] }))).toContain('This prompt is about the comments. Fetch them first, or only the posts are read.');
   });

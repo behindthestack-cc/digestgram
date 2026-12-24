@@ -134,17 +134,19 @@ function SilentPost({ post }: { post: TrialPost }) {
 }
 
 /** How many of the posts that were read gave findings; `postsWithFindings` is what warnings start from. */
-function countSentence({ posts, postsRead, postsWithFindings }: TrialView): string | null {
+function countSentence({ posts, postsRead, postsWithFindings, comments }: TrialView): string | null {
   if (postsRead === 0) return null;
   const read = postsRead === posts ? `the ${countWords(posts, 'post')}` : `the ${countWords(postsRead, 'post')} read`;
-  return postsWithFindings === 0 ? `None of ${read} gave a finding.` : `${formatNumber(postsWithFindings)} of ${read} gave findings.`;
+  if (!comments) return postsWithFindings === 0 ? `None of ${read} gave a finding.` : `${formatNumber(postsWithFindings)} of ${read} gave findings.`;
+  const gave = postsWithFindings === 0 ? `None of ${read} gave a finding, nor did a comment` : `${formatNumber(postsWithFindings)} of ${read} gave findings, in their own text or in a comment`;
+  return `${gave}. ${countWords(comments.read, 'comment')} under them ${comments.read === 1 ? 'was' : 'were'} read.`;
 }
 
 export function TrialResult({ trial: t, stale, cancelling, onCancel }: { trial: TrialView; stale: boolean; cancelling: boolean; onCancel: () => void }) {
   const running = t.status === 'running';
   const missing = t.unread.reduce((n, u) => n + u.posts, 0);
-  const share = trialWarning({ postsRead: t.postsRead, postsWithFindings: t.postsWithFindings, running });
-  const unverified = running ? null : unverifiedWarning({ findings: t.findings.length, unverified: t.findings.filter((f) => !f.verified).length }, true);
+  const share = trialWarning({ postsRead: t.postsRead, postsWithFindings: t.postsWithFindings, running, comments: t.comments });
+  const unverified = running ? null : unverifiedWarning({ findings: t.findings.length, unverified: t.findings.filter((f) => !f.verified).length, comments: t.comments }, true);
   const warnings = [share, unverified].filter((w) => w !== null);
   // What the warning about the posts says, the sentence would say again.
   const sentence = share ? null : countSentence(t);
@@ -179,10 +181,10 @@ export function TrialResult({ trial: t, stale, cancelling, onCancel }: { trial: 
         <p className="text-[13.5px] text-ink">{sentence}</p>
       ) : null}
       <Warnings key={t.id} warnings={warnings} />
-      {t.findings.length > 0 ? <Findings columns={t.columns} findings={t.findings} /> : null}
+      {t.findings.length > 0 ? <Findings columns={t.columns} findings={t.findings} withComments={!!t.comments} /> : null}
       {t.silent.length > 0 ? (
         <div className="space-y-2">
-          <h3 className="text-[13px] font-medium text-ink">Posts that gave no finding</h3>
+          <h3 className="text-[13px] font-medium text-ink">{t.comments ? 'Posts without a finding, also in their comments' : 'Posts that gave no finding'}</h3>
           <p className="text-[12.5px] text-muted">If one of them should have given a finding, change the question or its columns and try again.</p>
           <ul className="divide-y divide-rule rounded-lg border border-rule bg-card">
             {t.silent.map((p) => (

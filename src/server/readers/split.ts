@@ -32,6 +32,8 @@ export interface EntryComment {
   answers?: number | 'not_read' | 'no_words';
   /** Only here to understand an answer: it is asked about in another entry, or not at all. */
   context?: true;
+  /** Of one for context: it wasn't chosen, so no finding may be of it. Not sent. */
+  unchosen?: true;
 }
 
 /** Stored posts as the readers get them. */

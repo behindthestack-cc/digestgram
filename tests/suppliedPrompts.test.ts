@@ -12,7 +12,7 @@ import { parseQuestion } from '../src/server/questions/request.js';
 const WORDINGS: Record<string, { wording: number; checksum: string }> = {
   positions: { wording: 2, checksum: '81dfc2163cab6ba9d7f646795bb6e595e6ea37e09eabdd70f4a606b1beda633c' },
   timeline: { wording: 2, checksum: 'b78aac2abce518b4c78a3abbe9e1811642a3a1bfcb5ea0635fbfe6f203616b0c' },
-  reaction: { wording: 1, checksum: '9cfcaa3049cb3d4e7e2e47f2f295bb7ab66a7e5ed98df3d3f3c76d6f342d4181' },
+  reaction: { wording: 1, checksum: '6df5a748fd6bb55f28e73292d9dcb17e1853b92dbcf7fc45c3e30c4fd9706c60' },
 };
 
 describe('the supplied prompts', () => {

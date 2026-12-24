@@ -39,7 +39,7 @@ export interface FieldValue {
  * Why a finding is unverified: its quote isn't in its post, its post wasn't in the reader's part, or
  * the post says nearly the same in other words than the reader wrote, which the finding then shows.
  */
-export type UnverifiedReason = 'not_in_post' | 'not_in_part' | 'wording_differs' | 'not_in_comment';
+export type UnverifiedReason = 'not_in_post' | 'not_in_part' | 'wording_differs' | 'not_in_comment' | 'no_such_comment';
 
 export type AnalysisState = 'running' | 'finished' | 'incomplete';
 
@@ -117,12 +117,14 @@ export interface AnalysisComments {
   posts: 'all' | 'most' | 'marked';
   perPost: number;
   total: number;
-  /** Comments with words, which are read; those without; how many these posts have (`existOpen`: at least). */
+  /** Chosen comments with words; of them, those that were read so far, and under how many posts. */
+  chosen: number;
   read: number;
+  postsWithComments: number;
+  /** Chosen ones without words; how many comments all the posts asked have (`existOpen`: at least). */
   withoutWords: number;
   exist: number;
   existOpen: boolean;
-  postsWithComments: number;
   /** The set was deleted: the quotes stay, nothing around them does. */
   deleted: boolean;
 }

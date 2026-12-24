@@ -5,13 +5,12 @@ import { createTrialRun, readIn, saveTrialPiece, trialPosts, trialRecord } from 
 import * as db from '../db.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
-import type { ReaderPost } from '../readers/split.js';
+import { askedComments, type ReaderPost } from '../readers/split.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { CommentAuthor, FindingView } from '../../shared/questions.js';
 import { commentsByMsg, commentUrl } from '../db/commentEntries.js';
-import type { FindingRow } from './answer.js';
 import type { TrialStatus, TrialView } from '../../shared/trials.js';
 import type { Id } from '../../shared/types.js';
 import { drawPosts, otherDraw } from './draw.js';
@@ -49,6 +48,7 @@ export function startTrialJob(selectionId: Id, request: QuestionRequest & { draw
     draw: request.draw,
     selectionPosts: posts.length,
     parts: parts.map((p) => p.map((post) => post.postId)),
+    ...(snapshot.comments ? { comments: parts.map((p) => p.map(askedComments)) } : {}),
   });
   runJob(runId, (ledger) => read(ledger, trialId, snapshot, parts));
   return { ok: true, runId, trialId };
@@ -74,7 +74,7 @@ export function trialView(id: Id): TrialView | null {
   const drawn = [...new Set(entries)];
   const posts = trialPosts(drawn);
   const comments = snapshot.comments ? commentsByMsg(snapshot.comments.setId, drawn) : new Map<string, never>();
-  const rows = withoutTwice(trial.parts.flatMap((p, i) => p.rows.map((row) => ({ ...row, part: i + 1 }))));
+  const rows = trial.parts.flatMap((p, i) => p.rows.map((row) => ({ ...row, part: i + 1 })));
   const findings: FindingView[] = rows.map((r, i) => {
     const post = r.postId === null ? undefined : posts.get(r.postId);
     return {
@@ -132,17 +132,8 @@ export function trialView(id: Id): TrialView | null {
     silent: read.filter((p) => !found.has(p)).map((p) => posts.get(p)!),
     unread: [...unread].map(([why, of]) => ({ why, posts: of.size })),
     costUsd: run.stats.cost.totalUsd,
+    ...(snapshot.comments ? { comments: { read: trial.parts.reduce((n, p) => n + (p.comments?.read ?? 0), 0) } } : {}),
   };
-}
-
-/** The same finding of a post or comment that stands in two entries is one. */
-function withoutTwice<R extends FindingRow>(rows: R[]): R[] {
-  const seen = new Map<string, R>();
-  for (const r of rows) {
-    const key = JSON.stringify([r.postId, r.commentMsgId ?? null, r.quote, r.quoteStart, r.translation, r.values]);
-    if (!seen.has(key)) seen.set(key, r);
-  }
-  return [...seen.values()];
 }
 
 const ofComment = (postLink: string | null, msgId: number, stored?: { sender: CommentAuthor; date: number }): Pick<FindingView, 'date' | 'url' | 'comment'> => ({

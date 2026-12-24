@@ -23,6 +23,7 @@ import {
   type WriteEntry,
 } from './prompt.js';
 import { COMMENT_STAGES, IN_WORDS } from './commentPrompt.js';
+import { beforeLastLine } from '../readers/beforeLastLine.js';
 import { commentFindings, countCommentColumns, countCommentDays, countCommentNames, postFindings } from '../../shared/commentFindingCounts.js';
 import { sourcesOf, type Sourced } from './sources.js';
 
@@ -78,11 +79,10 @@ const NO_NAME = /^\p{Nd}/u;
 /** The most values of one column that the last request gives with a group. */
 const VALUES_PER_GROUP = 5;
 
-const request = ({ settings, comments }: Material, stage: Stage, user: string): Request => ({
-  stage,
-  system: systemPrompt(stage, settings.instructions) + (comments ? `\n${COMMENT_STAGES[stage]}` : ''),
-  user,
-});
+function request({ settings, comments }: Material, stage: Stage, user: string): Request {
+  const system = systemPrompt(stage, settings.instructions);
+  return { stage, system: comments ? beforeLastLine(system, COMMENT_STAGES[stage]) : system, user };
+}
 
 const charsOf = ({ system, user }: Request): number => system.length + user.length;
 

@@ -51,10 +51,22 @@ function Rows({ title, rows }: { title: string; rows: { key: string; label: stri
 /** How many names are shown before the rest is folded away. */
 const SHOWN_NAMES = 10;
 
-export function Counts({ columns, findings, names = [] }: { columns: Column[]; findings: FindingView[]; names?: UnifiedName[] }) {
+export function Counts({
+  columns,
+  findings,
+  names = [],
+  withComments,
+}: {
+  columns: Column[];
+  findings: FindingView[];
+  names?: UnifiedName[];
+  /** Comments were read too: then it is said also where none of them, or none of the posts, gave a finding. */
+  withComments?: boolean;
+}) {
   const countable = countableFindings(findings);
   if (countable.length === 0) return null;
-  const comments = findings.some((f) => f.comment);
+  const comments = withComments ?? findings.some((f) => f.comment);
+  const ofComments = commentFindings(countable);
   const posts = postFindings(countable);
   return (
     <Card>
@@ -65,8 +77,14 @@ export function Counts({ columns, findings, names = [] }: { columns: Column[]; f
             {comments ? <h3 className="font-semibold">In posts</h3> : null}
             <PostCounts columns={columns} findings={posts} names={names} />
           </>
+        ) : withComments ? (
+          <h3 className="font-semibold">In posts: no verified finding</h3>
         ) : null}
-        <CommentCounts columns={columns} findings={commentFindings(countable)} names={names} />
+        {ofComments.length > 0 ? (
+          <CommentCounts columns={columns} findings={ofComments} names={names} />
+        ) : withComments ? (
+          <h3 className="font-semibold">In comments: no verified finding</h3>
+        ) : null}
       </div>
     </Card>
   );
@@ -92,7 +110,6 @@ function PostCounts({ columns, findings, names }: { columns: Column[]; findings:
 
 /** What commenters said, counted in comments and the posts they stand under: no channel said it. */
 function CommentCounts({ columns, findings, names }: { columns: Column[]; findings: CountableComment[]; names: UnifiedName[] }) {
-  if (findings.length === 0) return null;
   const all = tallyComments(findings);
   const days = countCommentDays(findings);
   return (

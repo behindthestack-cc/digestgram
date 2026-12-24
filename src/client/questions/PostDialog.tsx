@@ -106,9 +106,9 @@ export function PostBody({
       </p>
       <p className="text-muted">This text stays here also if the post is deleted on Telegram.</p>
       {comment ? <CommentUnderPost comment={comment} quote={f.quote} marking={marking} /> : null}
-      {marked || comment ? null : (
+      {marked || (comment && 'deleted' in comment) ? null : (
         <p className="break-words [overflow-wrap:anywhere]">
-          The quote isn’t in this text: “<bdi>{f.quote}</bdi>”
+          {f.reason === 'no_such_comment' ? 'The reader said this is from a comment, but not from one it was given' : `The quote isn’t in this ${comment ? 'comment' : 'text'}`}: “<bdi>{f.quote}</bdi>”
         </p>
       )}
       {f.readerQuote === null ? null : (

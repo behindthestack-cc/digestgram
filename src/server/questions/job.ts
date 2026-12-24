@@ -36,7 +36,7 @@ import { inTransaction } from '../db/parts.js';
 import { mostOutputOf } from '../pipeline/digestLimits.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
-import { readerPosts, type ReaderPost } from '../readers/split.js';
+import { askedComments, readerPosts, type ReaderPost } from '../readers/split.js';
 import { resolveOnly } from './only.js';
 import { NO_SUCH_SET } from './commentsAsked.js';
 import { readableSet } from '../db/commentEntries.js';
@@ -121,7 +121,7 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
     stats,
     snapshot,
     parts: parts.map((p) => p.length),
-    ...(snapshot.comments ? { postIds: parts.map((p) => p.map((entry) => entry.postId)) } : {}),
+    ...(snapshot.comments ? { entries: parts.map((p) => p.map((entry) => ({ postId: entry.postId, comments: askedComments(entry) }))) } : {}),
   });
   runJob(runId, (ledger) => read(ledger, analysisId, snapshot, wholeParts(parts)));
   return { ok: true, runId, analysisId };
@@ -164,7 +164,7 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
     const written = await reconcile(
       asking(snapshot),
       findings,
-      { read: view.postsRead, ...(snapshot.comments ? { comments: snapshot.comments } : {}) },
+      { read: view.postsRead, ...(view.comments ? { comments: view.comments } : {}) },
       { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency), mostOutput: await mostOutputOf(settings.model) },
       {
         cancelled: () => ledger.cancelRequested(),

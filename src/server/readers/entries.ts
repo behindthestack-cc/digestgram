@@ -90,7 +90,7 @@ function entriesOfPost(post: ReaderPost, stored: SetComment[], limits: EntryLimi
         c.replyTo === null
           ? undefined
           : (places.get(c.replyTo) ?? (context ? undefined : !answered ? ('not_read' as const) : ('no_words' as const)));
-      return { msgId: c.msgId, date: c.date, by: by(c), text: c.text, ...(answers === undefined ? {} : { answers }), ...(context ? { context } : {}) };
+      return { msgId: c.msgId, date: c.date, by: by(c), text: c.text, ...(answers === undefined ? {} : { answers }), ...(context ? { context } : {}), ...(c.context ? { unchosen: true } : {}) };
     });
     return { ...post, comments, ...(i > 0 ? { repeated: true as const } : {}) };
   });

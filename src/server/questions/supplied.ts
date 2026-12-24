@@ -134,7 +134,7 @@ const reaction: Supplied = {
     columns: [
       {
         name: 'stance',
-        description: 'What the comment does with the post it stands under.',
+        description: 'What the comment does with what the post says. “takes no side” also where the post says nothing one could be for or against, or the comment is about something else.',
         type: 'list',
         values: ['supports the post', 'opposes it', 'both', 'takes no side'],
       },
@@ -145,8 +145,9 @@ const reaction: Supplied = {
     instructions: {
       reader: lines(
         DEFAULT_INSTRUCTIONS,
-        'The findings come from the comments. Read each comment with its post and with the comment it answers: “exactly right” agrees with the comment it answers, not with the post.',
-        'Irony and mockery are common: note what is plainly meant, or nothing.',
+        'Note findings from the comments alone, and none from the text of a post: it is there so that its comments are understood.',
+        'Read each comment with its post and with the comment it answers: “exactly right” agrees with the comment it answers, not with the post, and takes the side which that one takes.',
+        'Irony and mockery are common, such as praise that is meant as blame: note what is plainly meant, or nothing.',
         'A comment that gives no argument, such as a greeting, an emoji or a bare insult, gives no finding unless the question asks for reactions of that kind.',
       ),
       reconciler: lines(

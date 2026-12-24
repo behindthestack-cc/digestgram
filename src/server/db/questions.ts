@@ -28,8 +28,8 @@ export function createQuestionRun(job: {
   snapshot: unknown;
   /** How many posts each part has; with comments, how many entries. */
   parts: number[];
-  /** With comments, the post of every entry of every part. */
-  postIds?: number[][];
+  /** With comments, the post of every entry of every part, and how many comments it asks about. */
+  entries?: { postId: number; comments: number }[][];
 }): { runId: Id; analysisId: Id } {
   const runId = newId('run');
   const analysisId = newId('ana');
@@ -47,8 +47,9 @@ export function createQuestionRun(job: {
       `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, analysis_id, kind)
        VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, ?, 'question')`,
     ).run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, job.selectionId, analysisId);
-    const part = d.prepare("INSERT INTO analysis_parts (analysis_id, number, posts, state, post_ids) VALUES (?, ?, ?, 'not_reached', ?)");
-    job.parts.forEach((posts, i) => part.run(analysisId, i + 1, posts, job.postIds ? JSON.stringify(job.postIds[i]) : null));
+    const part = d.prepare("INSERT INTO analysis_parts (analysis_id, number, posts, state, post_ids, entry_comments) VALUES (?, ?, ?, 'not_reached', ?, ?)");
+    const listOf = <T>(i: number, what: (entry: { postId: number; comments: number }) => T) => (job.entries ? JSON.stringify(job.entries[i]!.map(what)) : null);
+    job.parts.forEach((posts, i) => part.run(analysisId, i + 1, posts, listOf(i, (e) => e.postId), listOf(i, (e) => e.comments)));
   });
   return { runId, analysisId };
 }
@@ -142,18 +143,11 @@ export function savePart(
       `INSERT INTO findings (analysis_id, part, position, post_id, quote, reader_quote, quote_start, quote_end, translation, verified, unverified_reason, values_json, comment_msg_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
-    // A post or a comment that stands in two entries can give the same finding in two answers.
-    const twice =
-      stored.post_ids === null
-        ? null
-        : d.prepare(
-            `SELECT 1 FROM findings WHERE analysis_id = ? AND post_id IS ? AND comment_msg_id IS ? AND quote = ? AND quote_start IS ?
-             AND translation = ? AND values_json = ?`,
-          );
-    let added = 0;
-    for (const r of rows) {
-      if (twice?.get(analysisId, r.postId, r.commentMsgId ?? null, r.quote, r.quoteStart, r.translation, JSON.stringify(r.values))) continue;
-      added++;
+    // A post or a comment that stands in several entries is read as often: what one said of a passage stays.
+    const said = d.prepare('SELECT 1 FROM findings WHERE analysis_id = ? AND post_id IS ? AND comment_msg_id IS ? AND quote = ? AND quote_start IS ?');
+    const fresh =
+      stored.post_ids === null ? rows : rows.filter((r) => !said.get(analysisId, r.postId, r.commentMsgId ?? null, r.quote, r.quoteStart));
+    for (const r of fresh) {
       insert.run(
         analysisId,
         number,
@@ -179,7 +173,7 @@ export function savePart(
     ).run(analysisId);
     // Only what was newly read makes the answer outdated: a failed attempt leaves it as it is.
     if (state === 'read') d.prepare('UPDATE analyses SET answer = NULL WHERE id = ?').run(analysisId);
-    return added;
+    return fresh.length;
   });
 }
 
@@ -276,32 +270,41 @@ const QUESTIONS = `
 
 interface PostsOfPart {
   ids: number[];
+  /** How many comments each entry asks about. */
+  comments: number[];
   pieces: Piece[];
   read: boolean;
 }
 
 /** Of an analysis that reads comments: the posts of its parts, as entries. */
 const entriesOfParts = (analysisId: Id): PostsOfPart[] =>
-  (getDb().prepare('SELECT posts, state, pieces, post_ids FROM analysis_parts WHERE analysis_id = ? ORDER BY number').all(analysisId) as Row[]).map((r) => ({
+  (getDb().prepare('SELECT posts, state, pieces, post_ids, entry_comments FROM analysis_parts WHERE analysis_id = ? ORDER BY number').all(analysisId) as Row[]).map((r) => ({
     ids: json<number[]>(r.post_ids, []),
+    comments: json<number[]>(r.entry_comments, []),
     pieces: piecesOf(r.pieces, Number(r.posts)),
     read: r.state === 'read',
   }));
 
 const readPieces = ({ ids, pieces, read }: PostsOfPart): boolean[] => ids.map((_, at) => read || pieces.some((p) => p.state === 'read' && at >= p.from && at < p.to));
 
-/** A post counts once, and as read only when every entry of it was. */
-function postCounts(analysisId: Id): { posts: number; postsRead: number } {
+/** A post counts once, and as read only when every entry of it was; a comment is asked about in one entry. */
+function postCounts(analysisId: Id): { posts: number; postsRead: number; commentsRead: number; postsWithComments: number } {
   const all = new Set<number>();
   const unread = new Set<number>();
+  const commented = new Set<number>();
+  let commentsRead = 0;
   for (const part of entriesOfParts(analysisId)) {
     const read = readPieces(part);
     part.ids.forEach((id, at) => {
       all.add(id);
       if (!read[at]) unread.add(id);
+      else if (part.comments[at]! > 0) {
+        commentsRead += part.comments[at]!;
+        commented.add(id);
+      }
     });
   }
-  return { posts: all.size, postsRead: all.size - unread.size };
+  return { posts: all.size, postsRead: all.size - unread.size, commentsRead, postsWithComments: commented.size };
 }
 
 /** Whether any request of the analysis was answered, so that there may be something to write from. */
@@ -378,8 +381,9 @@ export function analysisView(analysisId: Id): AnalysisView | null {
          (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1) AS excluded,
          (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1 AND verified = 1
             AND excluded_at > json_extract(a.answer, '$.writtenAt')) AS excluded_since,
-         (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 0 AND verified = 1
-            AND number IN (SELECT value FROM json_each(a.answer, '$.heldBack'))) AS taken_back_since,
+         -- In this order the answer is read once, and not for every finding.
+         (SELECT count(*) FROM json_each(a.answer, '$.heldBack') h CROSS JOIN findings f
+            WHERE f.analysis_id = a.id AND f.number = h.value AND f.excluded = 0 AND f.verified = 1) AS taken_back_since,
          (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs WHERE analysis_id = a.id) AS cost
        FROM analyses a WHERE a.id = ?`,
     )
@@ -395,7 +399,7 @@ export function analysisView(analysisId: Id): AnalysisView | null {
     .get(analysisId) as Row | undefined;
   return {
     ...summaryOf(row),
-    ...commentsView(snapshot),
+    ...commentsView(analysisId, snapshot),
     estimate: json<AnalysisView['estimate']>(first?.estimate ?? null, null),
     projectId: row.project_id as string,
     projectName: row.project_name as string,
@@ -416,10 +420,11 @@ export function analysisView(analysisId: Id): AnalysisView | null {
   };
 }
 
-function commentsView({ comments }: QuestionSnapshot): Pick<AnalysisView, 'comments'> {
+function commentsView(analysisId: Id, { comments }: QuestionSnapshot): Pick<AnalysisView, 'comments'> {
   if (!comments) return {};
   const { entryComments: _, entryCommentChars: __, partComments: ___, wording: ____, reconcilerWording: _____, ...shown } = comments;
-  return { comments: { ...shown, deleted: !commentSetExists(shown.setId) } };
+  const { commentsRead: read, postsWithComments } = postCounts(analysisId);
+  return { comments: { ...shown, chosen: shown.read, read, postsWithComments, deleted: !commentSetExists(shown.setId) } };
 }
 
 /** The findings of an analysis, in their order: by part, and in it by post and place in the answer. */

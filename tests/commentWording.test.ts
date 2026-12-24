@@ -35,10 +35,10 @@ it('what a reader is told of comments has the number it had when it was last cha
     entryCommentChars: 1000,
   });
   const checksum = sum([COMMENT_FIXED, entries.map((e, i) => postEntry(e, i + 1))]);
-  expect({ number: COMMENT_READER_WORDING, checksum }).toEqual({ number: 1, checksum: '9e4d4e34b1f459b17a270b3ee6818ac01a94fe87b66e1cdfbfd7356c2c0afd43' });
+  expect({ number: COMMENT_READER_WORDING, checksum }).toEqual({ number: 1, checksum: '655c39c7c5a976c58632aa537c8089c34f335a200e436dd26344cd15f1320921' });
 });
 
 it('what the reconciler is told of comments has the number it had when it was last changed', () => {
   const checksum = sum([COMMENT_STAGES, IN_WORDS]);
-  expect({ number: COMMENT_RECONCILER_WORDING, checksum }).toEqual({ number: 1, checksum: '72b12bc88a9116ca04cf27f1e294a0fdd6051bb689933b55a67e4abbfd7ad50a' });
+  expect({ number: COMMENT_RECONCILER_WORDING, checksum }).toEqual({ number: 1, checksum: '7c94e3253ecd3ea7db3147da87e24c31f68958558dde2bbedcf9063f7bed2485' });
 });

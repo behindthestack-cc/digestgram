@@ -5,7 +5,6 @@ import { analysisSnapshotJson } from '../db/questions.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import {
   AUTHOR_WORDS,
-  commentByWords,
   commentsSentence,
   COMMENTS_DELETED,
   answerGroups,
@@ -26,6 +25,7 @@ import {
   missingAnswerReason,
   promptDetails,
   restsOnSentence,
+  saidInWords,
   uncomparedSentence,
   unreadOf,
   UNREAD_CONSEQUENCE,
@@ -44,6 +44,7 @@ const NOT_VERIFIED: Record<UnverifiedReason, string> = {
   not_in_post: 'the quote isn’t in the post',
   not_in_comment: 'the quote isn’t in the comment',
   not_in_part: 'the reader named a post it wasn’t given',
+  no_such_comment: 'the reader named a comment it wasn’t given',
   wording_differs: 'the reader changed the wording',
 };
 
@@ -75,7 +76,7 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
       f.date === null ? '' : isoDate(f.date),
       f.url ?? '',
       // The kind of author alone: with a number, sorting the file would gather what one person wrote.
-      ...saidIn(f.comment ? ['comment', f.comment.by ? AUTHOR_WORDS[f.comment.by] : 'deleted'] : ['post', '']),
+      ...saidIn(f.comment ? ['comment', f.comment.by ? AUTHOR_WORDS[f.comment.by] : 'deleted'] : [f.reason === 'no_such_comment' ? 'a comment, not known which' : 'post', '']),
       yes(f.verified),
       f.verified ? '' : NOT_VERIFIED[f.reason ?? 'not_in_post'],
       yes(f.verified && f.readerQuote !== null),
@@ -145,7 +146,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
         p: [
           ...(f.excluded ? ['excluded · '] : []),
           ...(f.readerQuote === null ? [] : ['wording corrected · ']),
-          ...(f.comment ? [`${commentByWords(f.comment)} under a post of `] : []),
+          ...(a.comments ? [saidInWords(f)] : []),
           ...(f.url ? [{ href: f.url, text: f.channel ?? f.url }] : [f.channel ?? '']),
           ...(f.date === null ? [] : [` · ${at(isoDate(f.date))}`]),
         ],
@@ -224,7 +225,7 @@ function findingBlocks(a: AnalysisView, findings: FindingView[]): Block[] {
       facts: [
         ['Findings', formatNumber(a.findings)],
         ['Unverified', unverified.length > 0 ? unverified : '0'],
-        ['Wording corrected (the post’s words are shown for what the reader wrote)', marked(findings.filter((f) => f.verified && f.readerQuote !== null))],
+        [`Wording corrected (the ${a.comments ? 'words of the post or comment' : 'post’s words'} are shown for what the reader wrote)`, marked(findings.filter((f) => f.verified && f.readerQuote !== null))],
         ['Excluded by hand', marked(excluded)],
         ...excluded.flatMap((f): [string, string][] => (f.excludedReason ? [[`Why #${f.number} was excluded`, f.excludedReason]] : [])),
       ],

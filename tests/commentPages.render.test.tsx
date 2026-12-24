@@ -48,6 +48,7 @@ const comments: AnalysisComments = {
   posts: 'all',
   perPost: 20,
   total: 500,
+  chosen: 240,
   read: 240,
   withoutWords: 3,
   exist: 310,
@@ -97,12 +98,31 @@ describe('which comments were read, on the page of a question', () => {
 
   it('says how many comments under how many posts, of how many, and how they were chosen', () => {
     const text = page();
-    expect(text).toContain('Comments read too: 240 of 310 under 18 posts, spread over each thread, at most 20 a post and 500 in all.');
+    expect(text).toContain('Comments read too: 240 under 18 posts, of 310 that these posts have: spread from the first to the last under each post, at most 20 a post and 500 in all.');
     expect(text).toContain('3 more have no words and weren’t asked about.');
   });
 
   it('says that there are more where nobody was asked how many there are', () => {
-    expect(page({ existOpen: true })).toContain('240 of 310 or more under 18 posts');
+    expect(page({ existOpen: true })).toContain('of at least 310 that these posts have');
+  });
+
+  it('says how many chosen ones weren’t read, and of which posts any were fetched', () => {
+    expect(page()).not.toContain('chosen');
+    expect(page({ read: 200 })).toContain('200 under 18 posts');
+    expect(page({ read: 200 })).toContain('40 more were chosen and not read.');
+    expect(page({ posts: 'most' })).toContain('only from the posts with the most comments, spread');
+  });
+
+  it('says that all were read where none was left out', () => {
+    expect(page({ exist: 240, withoutWords: 0 })).toContain('Comments read too: 240 under 18 posts, all that these posts have.');
+    expect(page({ exist: 243 })).toContain('240 under 18 posts, all that these posts have but for 3 without words.');
+  });
+
+  it('says that posts or their comments gave findings, and where none did', () => {
+    expect(page()).toContain('2 of them gave findings, in their own text or in a comment (4 findings).');
+    const of = (findings: FindingView[]) => words(renderToStaticMarkup(<Counts columns={columns} findings={findings} withComments />));
+    expect(of([finding(1)])).toContain('In comments: no verified finding');
+    expect(of([ofComment(1, 11)])).toContain('In posts: no verified finding');
   });
 
   it('says that the comments were deleted', () => {
@@ -115,7 +135,7 @@ describe('a finding of a comment in the table', () => {
 
   it('says what kind of author wrote the comment, never a number', () => {
     const text = table([ofComment(1, 11)]);
-    expect(text).toContain('Comment by a commenter under a post of Harbour News');
+    expect(text).toContain('Comment under a post of Harbour News');
     expect(text).not.toMatch(/Commenter \d/);
     expect(table([ofComment(1, 11, { comment: { msgId: 11, by: 'channel' } })])).toContain('Comment by the channel under a post of');
   });
@@ -123,6 +143,10 @@ describe('a finding of a comment in the table', () => {
   it('says of a finding of a post that it is one, beside findings of comments', () => {
     expect(table(mixed)).toContain('Post of Harbour News');
     expect(table([finding(1)])).not.toContain('Post of Harbour News');
+  });
+
+  it('says of a comment that wasn’t given that nobody knows which it is', () => {
+    expect(table([ofComment(1, 11), finding(2, { verified: false, reason: 'no_such_comment' })])).toContain('Unknown comment under a post of Harbour News');
   });
 
   it('says that a verified quote is what the post or the comment says', () => {
@@ -240,6 +264,12 @@ describe('the dialog of a finding of a comment', () => {
     expect(at('Is it high enough?')).toBeLessThan(at('Commenter 2'));
     expect(html).toContain('No, <mark>too high</mark>.');
     expect(html).toContain('href="https://t.me/harbour/1?comment=11"');
+  });
+
+  it('shows the words of an unverified finding, which the comment doesn’t hold', () => {
+    const none = { verified: false, quote: 'never said', quoteStart: null, quoteEnd: null };
+    expect(words(dialog(shown, { ...none, reason: 'not_in_comment' }))).toMatch(/The quote isn’t in this comment: “ ?never said ?”/);
+    expect(words(dialog(undefined, { ...none, reason: 'no_such_comment' }))).toMatch(/not from one it was given: “ ?never said ?”/);
   });
 
   it('says what it can’t show', () => {

@@ -252,7 +252,7 @@ export function AnalysisBody({
         <Callout tone="warn">{unverifiedSentence(a.unverified, !!a.comments)}</Callout>
       ) : null}
 
-      <Counts columns={a.columns} findings={findings} names={a.answer?.names} />
+      <Counts columns={a.columns} findings={findings} names={a.answer?.names} withComments={!!a.comments} />
 
       {findings.length > 0 ? (
         <Table
