@@ -40,8 +40,9 @@ export function WriteDigest({ selection: s }: { selection: SelectionDetail }) {
         Write digest
       </Button>
       <p className="text-[12.5px] text-muted">
-        The writer model reads the {formatNumber(s.stages.kept)} kept posts and writes about this selection's topic, in the project's
-        sections and language. It costs money for the models, but nothing is read from Telegram.
+        {s.stages.kept === 0
+          ? 'There is no post to write from, so no model is asked and it costs nothing.'
+          : `The models read the kept posts (${formatNumber(s.stages.kept)}), the strongest first and up to a limit, and write about this selection's topic in the project's sections and language. It costs money for the models, but nothing is read from Telegram.`}
       </p>
       {error ? <Callout tone="bad">{error}</Callout> : null}
     </div>

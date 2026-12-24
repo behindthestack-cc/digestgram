@@ -28,6 +28,10 @@ export interface FilterOutcome {
   failures: number;
 }
 
+/** The chars of a post that the filter model reads. */
+export const FILTER_POST_CHARS = 900;
+export const FILTER_TEMPERATURE = 0.1;
+
 /**
  * The filter model is small and sloppy about types: it answers `importance: 0`, `0.5`,
  * `"high"` or `"false"`. Rejecting the whole batch over that threw away 20 good posts in a
@@ -98,7 +102,7 @@ function userPrompt(batch: FilterInput[], ids: Map<string, string>, brief: Filte
     id: ids.get(p.key),
     channel: p.channel,
     views: p.views,
-    text: truncate(p.text, 900),
+    text: truncate(p.text, FILTER_POST_CHARS),
   }));
   return [
     `Digest topic: ${brief.topicStatement}`,
@@ -140,7 +144,7 @@ export async function filterWithLlm(
         model: cfg.llm.filterModel,
         system: systemPrompt(),
         user: userPrompt(batch, ids, brief),
-        temperature: 0.1,
+        temperature: FILTER_TEMPERATURE,
         reasoningEffort: opts.reasoningEffort,
       }, ResponseSchema);
       calls++;

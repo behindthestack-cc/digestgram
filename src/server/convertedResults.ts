@@ -1,11 +1,13 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { analysisV2 } from './snapshot.js';
 
 /**
  * What the conversion to version 2 works out for stored runs: when the reading of each collection
  * ended, and the snapshot of each analysis (#89).
  *
  * **Open until 0.5.0 is released, frozen with the conversion afterwards.** It leans on no code that
- * can change later: the shapes and the reading of old rows are written out here.
+ * can change later: the reading of old rows is written out here, and the shape of a snapshot, which
+ * the check asks for, is frozen with the release too.
  */
 
 type Json = Record<string, unknown>;
@@ -30,8 +32,9 @@ function object(json: unknown): Json {
 
 /** A time as a digest's meta says it, `2025-04-12 09:00 UTC`, in milliseconds. */
 function digestTime(text: unknown): number | undefined {
-  const [, day, time] = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC$/.exec(String(text)) ?? [];
-  const ms = Date.parse(`${day}T${time}:00Z`);
+  const parts = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC$/.exec(String(text));
+  if (!parts) return undefined;
+  const ms = Date.parse(`${parts[1]}T${parts[2]}:00Z`);
   return Number.isFinite(ms) ? ms : undefined;
 }
 
@@ -86,11 +89,24 @@ interface AnalysisRow {
   id: string;
   run_created_at: string | null;
   stats_json: string | null;
+  selection_snapshot: string | null;
   name: string;
   brief_json: string;
   settings_json: string;
   updated_at: string;
   meta_json: string | null;
+}
+
+/**
+ * The model of Jev for an analysis without a digest. A run names its model even when Jev was off,
+ * and only its selection knows whether it was.
+ */
+function jevOfRun(model: unknown, selection: Json): Value {
+  const enabled = object(JSON.stringify(object(JSON.stringify(selection.jev)).enabled));
+  if (enabled.origin === 'recorded') return recorded(enabled.recorded === true ? text(model) : null);
+  if (enabled.origin !== 'reconstructed') return UNKNOWN;
+  const value = enabled.reconstructed === true ? text(model) : null;
+  return value === undefined ? UNKNOWN : { origin: 'reconstructed', reconstructed: value, from: String(enabled.from) };
 }
 
 function snapshotOf(row: AnalysisRow): Json {
@@ -102,10 +118,8 @@ function snapshotOf(row: AnalysisRow): Json {
   const settings = unchanged ? object(row.settings_json) : {};
   const metaModels = object(JSON.stringify(meta.models ?? {}));
   const statModels = object(JSON.stringify(stats.models ?? {}));
-  const model = (key: string): Value => {
-    if (Object.hasOwn(metaModels, key)) return recorded(metaModels[key]);
-    return recorded(text(statModels[key]));
-  };
+  // A digest names no filter model when none was used, and no Jev when that was off.
+  const named = (key: 'filter' | 'jev') => recorded(metaModels[key] === null ? null : text(metaModels[key]));
   const unix = (v: unknown): Value => {
     const ms = digestTime(v);
     return recorded(ms === undefined ? undefined : ms / 1000);
@@ -124,12 +138,19 @@ function snapshotOf(row: AnalysisRow): Json {
     language: recorded(text(settings.language)),
     reasoningEffort: recorded(effort),
     window: { sinceUnix: unix(meta.windowFrom), untilUnix: unix(meta.windowTo) },
-    models: { writer: model('writer'), filter: model('filter'), proofread: UNKNOWN, jev: model('jev') },
+    models: {
+      writer: recorded(text(metaModels.writer) ?? text(statModels.writer)),
+      filter: 'filter' in metaModels ? named('filter') : recorded(text(statModels.filter)),
+      proofread: UNKNOWN,
+      jev: 'jev' in metaModels ? named('jev') : jevOfRun(statModels.jev, object(row.selection_snapshot)),
+    },
     proofreading: UNKNOWN,
+    wording: UNKNOWN,
     limits: Object.fromEntries(
       [
-        'filterStage', 'autoSkipFilterMaxChars', 'filterInputCap', 'filterBatchPosts', 'writerMaxInputChars', 'postOverheadChars',
-        'mechanicalGistChars', 'maxItemsForWriter', 'writerPostChars', 'writerMaxTokens', 'temperature', 'sectionIds',
+        'filterStage', 'autoSkipFilterMaxChars', 'filterInputCap', 'filterBatchPosts', 'filterPostChars', 'filterTemperature',
+        'writerMaxInputChars', 'postOverheadChars', 'mechanicalGistChars', 'maxItemsForWriter', 'writerPostChars', 'writerMaxChannels',
+        'writerMaxTokens', 'temperature', 'sectionIds',
       ].map((key) => [key, UNKNOWN]),
     ),
   };
@@ -147,7 +168,7 @@ export const convertedResults = {
     const setSnapshot = d.prepare('UPDATE analyses SET snapshot = ? WHERE id = ?');
     const analyses = d
       .prepare(
-        `SELECT a.id, r.created_at AS run_created_at, r.stats_json, p.name, p.brief_json, p.settings_json, p.updated_at, g.meta_json
+        `SELECT a.id, r.created_at AS run_created_at, r.stats_json, s.snapshot AS selection_snapshot, p.name, p.brief_json, p.settings_json, p.updated_at, g.meta_json
          FROM analyses a
          JOIN selections s ON s.id = a.selection_id
          JOIN collections c ON c.id = s.collection_id
@@ -160,19 +181,24 @@ export const convertedResults = {
     for (const row of analyses) setSnapshot.run(JSON.stringify(snapshotOf(row)), row.id);
   },
 
-  /** Every analysis has a snapshot, and a collection's end of reading is marked as reconstructed or unknown. */
+  /** Every analysis has a snapshot that its type accepts, and a collection's end of reading is a reconstructed time or unknown. */
   compare(d: DatabaseSync): string[] {
-    const bad = (sql: string) => Number(d.prepare(sql).get()!.n);
-    const analyses = bad(
-      `SELECT count(*) AS n FROM analyses WHERE snapshot IS NULL OR NOT json_valid(snapshot) OR json_extract(snapshot, '$.version') IS NOT 2`,
-    );
-    const collections = bad(
-      `SELECT count(*) AS n FROM collections WHERE read_ended IS NOT NULL
-         AND (NOT json_valid(read_ended) OR json_extract(read_ended, '$.origin') IS NOT 'reconstructed')`,
-    );
+    const unreadable = (sql: string, accepts: (value: unknown) => boolean) =>
+      d.prepare(sql).all().filter(({ json }) => {
+        try {
+          return !accepts(JSON.parse(String(json)));
+        } catch {
+          return true;
+        }
+      }).length;
+    const analyses = unreadable('SELECT snapshot AS json FROM analyses', (v) => analysisV2.safeParse(v).success);
+    const collections = unreadable('SELECT read_ended AS json FROM collections WHERE read_ended IS NOT NULL', (v) => {
+      const { origin, reconstructed, from } = v as Json;
+      return origin === 'reconstructed' && typeof reconstructed === 'string' && Number.isFinite(Date.parse(reconstructed)) && Boolean(from);
+    });
     return [
       ...(analyses ? [`${analyses} analyses have no readable snapshot`] : []),
-      ...(collections ? [`${collections} collections hold an end of reading that isn't marked as reconstructed`] : []),
+      ...(collections ? [`${collections} collections hold an end of reading that isn't a reconstructed time`] : []),
     ];
   },
 };

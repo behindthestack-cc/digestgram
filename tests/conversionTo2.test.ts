@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
+import { convertedResults } from '../src/server/convertedResults.js';
 import { openUpToDate } from '../src/server/upgrade.js';
 import { parseAnalysisSnapshot } from '../src/server/snapshot.js';
 import type { DigestMeta } from '../src/shared/types.js';
@@ -151,13 +152,72 @@ describe('the conversion to version 2', { timeout: 60_000 }, () => {
 });
 
 describe('what the conversion to version 2 works out for stored runs (#89)', { timeout: 60_000 }, () => {
-  const convertedFrom040 = () => {
-    const d = openUpToDate(install(`results-${Math.random().toString(36).slice(2)}`, FROZEN_040_SQL).file);
-    return d;
+  /** The database of 0.4.0, changed by `sql` and then converted. */
+  const convertedFrom040 = (name: string, sql = '') => {
+    const { file } = install(`results-${name}`, FROZEN_040_SQL);
+    const old = new DatabaseSync(file);
+    old.exec(sql);
+    old.close();
+    return openUpToDate(file);
   };
+  const snapshotsOf = (d: DatabaseSync, status: string) =>
+    d.prepare('SELECT snapshot FROM analyses WHERE status = ?').all(status).map((r) => parseAnalysisSnapshot(String(r.snapshot)));
+
+  it('says of an analysis without a digest which model of Jev judged only as surely as its selection does', () => {
+    const jevOf = (name: string, enabled: string) => {
+      const d = convertedFrom040(
+        name,
+        `UPDATE selections SET snapshot = json_set(snapshot, '$.jev.enabled', json('${enabled}'))
+         WHERE id IN (SELECT selection_id FROM analyses WHERE status = 'digest_deleted')`,
+      );
+      try {
+        return snapshotsOf(d, 'digest_deleted').map((s) => s.models.jev);
+      } finally {
+        d.close();
+      }
+    };
+    expect(jevOf('jev-on', '{"origin":"recorded","recorded":true}')).toEqual([{ origin: 'recorded', recorded: 'invented/jev' }]);
+    expect(jevOf('jev-off', '{"origin":"reconstructed","reconstructed":false,"from":"its verdicts"}')).toEqual([
+      { origin: 'reconstructed', reconstructed: null, from: 'its verdicts' },
+    ]);
+    expect(jevOf('jev-unknown', '{"origin":"unknown"}')).toEqual([{ origin: 'unknown' }]);
+  });
+
+  it('gets past rows that no release wrote, and says unknown of what they hold', () => {
+    const d = convertedFrom040(
+      'odd',
+      `UPDATE digests SET meta_json = json_set(meta_json, '$.models', json('{"writer":null,"filter":7,"jev":null}'), '$.windowTo', 5);
+       UPDATE runs SET stats_json = '[]';
+       DELETE FROM run_events;`,
+    );
+    try {
+      for (const s of snapshotsOf(d, 'done')) {
+        expect([s.models.writer.origin, s.models.filter.origin, s.window.untilUnix.origin]).toEqual(['unknown', 'unknown', 'unknown']);
+        expect(s.models.jev).toEqual({ origin: 'recorded', recorded: null });
+      }
+      expect(d.prepare('SELECT count(*) AS n FROM collections WHERE read_ended IS NOT NULL').get()!.n).toBe(0);
+    } finally {
+      d.close();
+    }
+  });
+
+  it('is refused when an analysis has a snapshot that the app could not read', () => {
+    const d = convertedFrom040('unreadable');
+    try {
+      expect(convertedResults.compare(d)).toEqual([]);
+      d.exec("UPDATE analyses SET snapshot = json_remove(snapshot, '$.limits') WHERE status = 'digest_deleted'");
+      d.exec(`UPDATE collections SET read_ended = '{"origin":"reconstructed","from":"x"}' WHERE id = (SELECT min(id) FROM collections)`);
+      expect(convertedResults.compare(d)).toEqual([
+        '1 analyses have no readable snapshot',
+        "1 collections hold an end of reading that isn't a reconstructed time",
+      ]);
+    } finally {
+      d.close();
+    }
+  });
 
   it('says when the reading of a collection ended, as reconstructed, or nothing', () => {
-    const d = convertedFrom040();
+    const d = convertedFrom040('read-ended');
     try {
       const rows = d
         .prepare('SELECT c.read_ended, r.id AS run_id FROM collections c JOIN runs r ON r.collection_id = c.id')
