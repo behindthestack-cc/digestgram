@@ -1,0 +1,264 @@
+{
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "run": {
+        "id": "run_m9l4qlc0g6gkw3mg",
+        "projectId": "prj_m912fi80qju3nbbz",
+        "projectName": "Allotment gardens",
+        "status": "failed",
+        "phase": "failed",
+        "stats": {"funnel":{"channelsDiscovered":9,"channelsFetched":6,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":40,"postsAfterPrefilter":0,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":3,"jevInputTokens":0,"jevCostUsd":0.0012,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0.0345},"depthReached":2,"startedAt":"2025-04-17T09:00:00.000Z","finishedAt":"2025-04-17T09:05:12.000Z","durationMs":312000,"llmFilterUsed":false,"models":{"planner":"invented/planner","filter":"invented/filter","writer":"invented/writer","jev":"invented/jev"},"appVersion":"0.3.1","lookbackHours":168},
+        "error": "None of the seed channels could be resolved.",
+        "digestId": null,
+        "createdAt": "2025-04-17T09:00:00.000Z"
+      },
+      "channels": [],
+      "edges": []
+    }
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/channels": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "channels": [],
+      "edges": []
+    }
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/events": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": [
+      {
+        "id": 2073,
+        "ts": 1744880401000,
+        "type": "phase",
+        "level": "info",
+        "message": "Invented event 0: \"step\" done",
+        "data": {"step":0,"names":["a","b"]}
+      },
+      {
+        "id": 2074,
+        "ts": 1744880402000,
+        "type": "channel",
+        "level": "warn",
+        "message": "Invented event 1: \"step\" done"
+      },
+      {
+        "id": 2075,
+        "ts": 1744880403000,
+        "type": "posts",
+        "level": "error",
+        "message": "Invented event 2: \"step\" done",
+        "data": {"step":2,"names":["a","b"]}
+      },
+      {
+        "id": 2076,
+        "ts": 1744880404000,
+        "type": "prefilter",
+        "level": "success",
+        "message": "Invented event 3: \"step\" done"
+      },
+      {
+        "id": 2077,
+        "ts": 1744880405000,
+        "type": "jev",
+        "level": "info",
+        "message": "Invented event 4: \"step\" done",
+        "data": {"step":4,"names":["a","b"]}
+      },
+      {
+        "id": 2078,
+        "ts": 1744880406000,
+        "type": "llm",
+        "level": "warn",
+        "message": "Invented event 5: \"step\" done"
+      },
+      {
+        "id": 2079,
+        "ts": 1744880407000,
+        "type": "expand",
+        "level": "error",
+        "message": "Invented event 6: \"step\" done",
+        "data": {"step":6,"names":["a","b"]}
+      },
+      {
+        "id": 2080,
+        "ts": 1744880408000,
+        "type": "log",
+        "level": "success",
+        "message": "Invented event 7: \"step\" done"
+      },
+      {
+        "id": 2081,
+        "ts": 1744880409000,
+        "type": "cost",
+        "level": "info",
+        "message": "Invented event 8: \"step\" done",
+        "data": {"step":8,"names":["a","b"]}
+      },
+      {
+        "id": 2082,
+        "ts": 1744880410000,
+        "type": "done",
+        "level": "warn",
+        "message": "Invented event 9: \"step\" done"
+      },
+      {
+        "id": 2083,
+        "ts": 1744880411000,
+        "type": "error",
+        "level": "error",
+        "message": "Invented event 10: \"step\" done",
+        "data": {"step":10,"names":["a","b"]}
+      }
+    ]
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/events?after=2078": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": [
+      {
+        "id": 2079,
+        "ts": 1744880407000,
+        "type": "expand",
+        "level": "error",
+        "message": "Invented event 6: \"step\" done",
+        "data": {"step":6,"names":["a","b"]}
+      },
+      {
+        "id": 2080,
+        "ts": 1744880408000,
+        "type": "log",
+        "level": "success",
+        "message": "Invented event 7: \"step\" done"
+      },
+      {
+        "id": 2081,
+        "ts": 1744880409000,
+        "type": "cost",
+        "level": "info",
+        "message": "Invented event 8: \"step\" done",
+        "data": {"step":8,"names":["a","b"]}
+      },
+      {
+        "id": 2082,
+        "ts": 1744880410000,
+        "type": "done",
+        "level": "warn",
+        "message": "Invented event 9: \"step\" done"
+      },
+      {
+        "id": 2083,
+        "ts": 1744880411000,
+        "type": "error",
+        "level": "error",
+        "message": "Invented event 10: \"step\" done",
+        "data": {"step":10,"names":["a","b"]}
+      }
+    ]
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/events?after=2083": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": []
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/events?after=-1": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/events"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/events?after=abc": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/events"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": []
+    }
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?stage=unknown": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?stage=all": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?limit=0": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?limit=1": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?limit=-1": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?limit=": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?limit=1.5": {
+    "status": 500,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "datatype mismatch"
+    }
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?limit=abc": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?limit=1.5"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?stage=prefilter": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?stage=jev": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?stage=llm": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=unknown": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=unknown&stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=unknown&stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=unknown&stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=unknown&stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=&stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=&stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=&stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts?channel=&stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/run_m9l4qlc0g6gkw3mg/posts"
+  },
+  "replay": {
+    "body": {
+      "error": "No posts survived filtering. Widen the lookback window, add more seeds, or lower the Jev thresholds in config.yaml."
+    }
+  }
+}

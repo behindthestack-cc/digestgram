@@ -1,0 +1,122 @@
+{
+  "GET /api/runs/unknown": {
+    "status": 404,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "Run not found."
+    }
+  },
+  "GET /api/runs/unknown/channels": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "channels": [],
+      "edges": []
+    }
+  },
+  "GET /api/runs/unknown/events": {
+    "status": 200,
+    "type": "text/event-stream",
+    "body": []
+  },
+  "GET /api/runs/unknown/events?after=1": {
+    "sameAs": "GET /api/runs/unknown/events"
+  },
+  "GET /api/runs/unknown/events?after=-1": {
+    "sameAs": "GET /api/runs/unknown/events"
+  },
+  "GET /api/runs/unknown/events?after=abc": {
+    "sameAs": "GET /api/runs/unknown/events"
+  },
+  "GET /api/runs/unknown/posts": {
+    "status": 200,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "posts": []
+    }
+  },
+  "GET /api/runs/unknown/posts?stage=unknown": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?stage=all": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?limit=0": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?limit=1": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?limit=-1": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?limit=": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?limit=1.5": {
+    "status": 500,
+    "type": "application/json; charset=utf-8",
+    "body": {
+      "error": "datatype mismatch"
+    }
+  },
+  "GET /api/runs/unknown/posts?limit=abc": {
+    "sameAs": "GET /api/runs/unknown/posts?limit=1.5"
+  },
+  "GET /api/runs/unknown/posts?stage=prefilter": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?stage=jev": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?stage=llm": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?channel=unknown": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?channel=unknown&stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?channel=unknown&stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?channel=unknown&stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?channel=unknown&stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?channel=": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?channel=&stage=all&limit=1000000": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?channel=&stage=prefilter&limit=1000000": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?channel=&stage=jev&limit=1000000": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "GET /api/runs/unknown/posts?channel=&stage=llm&limit=1000000": {
+    "sameAs": "GET /api/runs/unknown/posts"
+  },
+  "replay": {
+    "body": {
+      "error": "Run unknown not found."
+    }
+  }
+}
