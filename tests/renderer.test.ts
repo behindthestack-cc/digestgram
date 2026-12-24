@@ -119,3 +119,53 @@ describe('renderDigestHtml', () => {
     expect(evil).not.toContain('<img src=x onerror=alert(1)>');
   });
 });
+
+describe('the header of a digest of one channel', () => {
+  it('counts one channel and one post in the singular', () => {
+    const html = renderDigestHtml({ doc, meta: { ...meta, channelsCount: 1, postsInDigest: 1 }, sources });
+    expect(html).toContain('<span>1 channel</span>');
+    expect(html).toContain('<span>1 post in digest</span>');
+  });
+});
+
+describe('a digest in a right-to-left script (#134)', () => {
+  const persian: DigestDoc = {
+    ...doc,
+    title: 'قوانین تازه برای انتقال پول',
+    subtitle: 'این هفته چه گذشت',
+    summary: 'سه نهاد قانون تازه منتشر کردند و یک کانال زمان آن را هماهنگ دانست.',
+    sections: [{ id: 'a', heading: 'آنچه رخ داد', blocks: [{ type: 'paragraph', text: 'نهاد ناظر قانون‌ها را منتشر کرد.' }] }],
+  };
+
+  it('runs from the right and says its language', () => {
+    const html = renderDigestHtml({ doc: persian, meta, sources });
+    expect(html).toContain('<html lang="fa" dir="rtl">');
+    // The labels in English stay left to right, so that numbers don't swap places with words.
+    expect(html).toContain('<span dir="ltr">12 channels</span>');
+    const arabic = renderDigestHtml({ doc: { ...persian, title: 'قوانين جديدة', subtitle: '', summary: 'نشرت ثلاث جهات قوانين جديدة هذا الأسبوع', sections: [] }, meta, sources });
+    expect(arabic).toContain('<html lang="ar" dir="rtl">');
+  });
+
+  it('leaves a digest in another script as it was', () => {
+    const html = renderDigestHtml({ doc, meta, sources });
+    expect(html).toContain('<html lang="en">');
+    expect(html).not.toContain('dir="rtl"');
+    expect(html).not.toContain('<bdi>');
+  });
+
+  it('keeps a right-to-left channel name from moving the date beside it', () => {
+    const named = new Map([['10:5', { ...sources.get('10:5')!, channel: 'خبر بندر', text: 'دیوار بندر' }]]);
+    const html = renderDigestHtml({ doc, meta, sources: named });
+    expect(html).toContain('><bdi>خبر بندر</bdi></a>');
+    expect(html).toContain('<p class="excerpt" dir="auto">');
+  });
+});
+
+describe('a checked quote on paper (#136)', () => {
+  it('prints its original, which is folded on the screen', () => {
+    const quoted: DigestDoc = { ...doc, sections: [{ id: 'a', heading: 'x', blocks: [{ type: 'quote', text: 'The wall.', original: 'Стена.', start: 0, end: 5, postId: '10:5' }] }] };
+    const html = renderDigestHtml({ doc: quoted, meta, sources });
+    expect(html).toMatch(/@media print \{[^}]*details::details-content \{[^}]*content-visibility: visible/);
+    expect(renderDigestHtml({ doc, meta, sources })).not.toContain('details-content');
+  });
+});
