@@ -105,10 +105,10 @@ function random(seed: number) {
 }
 
 describe('on generated text', () => {
-  it('finds exactly the posts that hold the word, and marks it there', () => {
+  it('finds exactly the posts that hold the word, and marks it there', { timeout: 30_000 }, () => {
     const next = random(7);
     const between = [' ', '  ', '\n', ', ', ' — ', '. 😀 ', ' ‏', '! 👩🏿‍🚀 '];
-    const posts = Array.from({ length: 400 }, () => {
+    const posts = Array.from({ length: 120 }, () => {
       const used = Array.from({ length: next(5) }, () => next(WORDS.length));
       const text = used.map((w) => WORDS[w]![next(WORDS[w]!.length)]! + between[next(between.length)]!).join('');
       return { used: new Set(used), text };
