@@ -225,7 +225,7 @@ describe('a group of comments in the answer', () => {
 
   it('is said in comments and posts, and in commenters only under one post', () => {
     expect(card({ by: 'commenter', comments: 12, posts: 5 })).toContain('12 comments under 5 posts ·');
-    expect(card({ by: 'commenter', comments: 4, posts: 1, commenters: 3 })).toContain('4 comments under 1 post, by 3 commenters');
+    expect(card({ by: 'commenter', comments: 4, posts: 1, commenters: 3 })).toContain('4 comments by 3 commenters ·');
     expect(card({ by: 'channel', comments: 2, posts: 2 })).toContain('2 comments by the channel under 2 posts');
     expect(card({ by: 'commenter', comments: 12, posts: 5 })).not.toContain('0 channels');
   });
