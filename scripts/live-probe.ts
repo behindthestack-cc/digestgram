@@ -6,13 +6,17 @@
  * one Jev batch. Prints real numbers so a broken integration is obvious.
  */
 import 'dotenv/config';
-import { getConfig } from '../src/server/config.js';
+import fs from 'node:fs';
+import { absolutePath, getConfig } from '../src/server/config.js';
+import { openDbForScript } from '../src/server/db.js';
 import { describeChannel, disconnect, fetchPosts, resolveChannel, similarChannels } from '../src/server/telegram.js';
 import { Prefilter } from '../src/server/pipeline/prefilter.js';
 import { classifyWithJev } from '../src/server/pipeline/jev.js';
 
 const seed = process.argv[2] ?? 'DeepTechNET';
 const cfg = getConfig();
+// The keys may be stored there. Without a database they come from the environment.
+if (fs.existsSync(absolutePath(cfg.storage.dbPath))) openDbForScript();
 const ms = (t: number) => `${(performance.now() - t).toFixed(0)} ms`;
 
 const line = (s = '') => console.log(s);

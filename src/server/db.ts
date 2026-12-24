@@ -18,8 +18,8 @@ import type {
 import { getDb, json, newId, nowIso, type Row } from './sqlite.js';
 
 export { getDb, newId, nowIso };
-export { openReadOnlyDb } from './sqlite.js';
-export { DatabaseRefusal, exitOnRefusal } from './upgrade.js';
+export { openDbForScript, openReadOnlyDb } from './sqlite.js';
+export { DatabaseRefusal } from './upgrade.js';
 export { createProject, deleteProject, getProject, listProjects } from './projects.js';
 
 // ------------------------------------------------------------------ settings

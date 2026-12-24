@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { leaveChangeInWal, makeV0Database } from './helpers/v0Database.js';
 
 /** What the start does with the database, asked of the real server as a process (#72). */
@@ -16,9 +16,8 @@ const tsx = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 const config = fs.readFileSync(path.join(root, 'config', 'config.yaml'), 'utf8');
 const children: ChildProcess[] = [];
 
-afterEach(async () => {
-  await Promise.all(children.splice(0).map(stop));
-});
+// Not after each test: they run at the same time.
+afterAll(() => Promise.all(children.map(stop)));
 
 function stop(child: ChildProcess): Promise<unknown> {
   if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
@@ -116,7 +115,7 @@ function expectRefusal(result: Start, message: RegExp): void {
   expect(result.err.trim().split('\n')).toHaveLength(1);
 }
 
-/** Another program on the database, in its own process, until the test ends. */
+/** Another program on the database, in its own process, until the tests end. */
 async function otherProgram(file: string, sql: string): Promise<void> {
   const code = `
     const { DatabaseSync } = require('node:sqlite');
@@ -130,7 +129,10 @@ async function otherProgram(file: string, sql: string): Promise<void> {
   await new Promise((resolve) => child.stdout.once('data', resolve));
 }
 
-describe('the start of the server', () => {
+// Processes on a busy machine: the default of 5 s is too close to what waiting for a lock takes.
+const slow = { timeout: 30_000 };
+
+describe.concurrent('the start of the server', slow, () => {
   it('gives a new install the current version, with no backup and no word of a conversion', async () => {
     const app = install();
     const result = await start(app);
@@ -249,22 +251,91 @@ describe('the start of the server', () => {
   it.each([
     ['with changes in the write-ahead log', true],
     ['in rollback mode', false],
-  ])('leaves the file as it was when the conversion fails halfway, %s', async (_name, wal) => {
+  ])('leaves the file as it was, and no backup, when the conversion fails halfway, %s', async (_name, wal) => {
     const app = withV0Database();
     if (wal) leaveChangeInWal(app.file);
     else alter(app.file, 'PRAGMA journal_mode = DELETE');
+    const earlier = path.join(path.dirname(app.file), 'digestgram.v0-20260101T000000Z.backup.sqlite');
+    fs.writeFileSync(earlier, 'earlier backup');
     const before = checksum(app.file);
     const original = contents(app.file);
 
     const result = await start(app, 'preloadFailingConversion.ts');
 
-    expectRefusal(result, /failed: 2 posts went in and 0 came out\. The database was not changed/);
+    expectRefusal(result, /failed: 2 posts went in and 0 came out\. The database was not changed.*no backup is needed/);
     expect(checksum(app.file)).toBe(before);
     expect(contents(app.file)).toEqual(original);
     expect(version(app.file)).toBe(0);
+    expect(backups(app)).toEqual([path.basename(earlier)]);
+    expect(fs.readFileSync(earlier, 'utf8')).toBe('earlier backup');
+  });
+
+  it('goes back to the old version when the second of two conversions fails', async () => {
+    const app = withV0Database();
+    leaveChangeInWal(app.file);
+    const before = checksum(app.file);
+    const original = contents(app.file);
+
+    const result = await start(app, 'preloadSecondConversionFails.ts');
+
+    expectRefusal(result, /failed: the second conversion lost posts\. The database was not changed/);
+    expect(result.out).toContain('from version 0 to 2.');
+    expect(checksum(app.file)).toBe(before);
+    expect(contents(app.file)).toEqual(original);
+    expect(version(app.file)).toBe(0);
+    expect(backups(app)).toEqual([]);
+  });
+
+  it('keeps the backup and names it when a failed conversion did change the database', async () => {
+    const app = withV0Database();
+    const original = contents(app.file);
+
+    const result = await start(app, 'preloadCommittedConversion.ts');
+
+    expectRefusal(result, /failed: interrupted\./);
+    expect(result.err).not.toMatch(/not changed|no backup is needed/);
     const [backup] = backups(app);
-    expect(result.err).toContain(backup);
+    expect(result.err).toContain(path.join(path.dirname(app.file), backup!));
     expect(contents(path.join(path.dirname(app.file), backup!))).toEqual(original);
+  });
+
+  it('leaves the file as it was when the disk is full during the conversion', async () => {
+    const app = withV0Database();
+    const before = checksum(app.file);
+
+    expectRefusal(await start(app, 'preloadFullDisk.ts'), /failed: database or disk is full\. The database was not changed/);
+
+    expect(checksum(app.file)).toBe(before);
+    expect(backups(app)).toEqual([]);
+  });
+
+  it('says so when the disk is full during a new install', async () => {
+    expectRefusal(await start(install(), 'preloadFullDisk.ts'), /Could not open the database.*database or disk is full/);
+  });
+
+  it('keeps everything next to the real file when the database is reached through a symbolic link', async () => {
+    const app = install();
+    const real = path.join(app.dir, 'elsewhere', 'real.sqlite');
+    for (const file of [app.file, real]) fs.mkdirSync(path.dirname(file));
+    makeV0Database(real);
+    fs.chmodSync(real, 0o600);
+    fs.symlinkSync(real, app.file);
+
+    const result = await start(app);
+
+    expect(result.code).toBeNull();
+    expect(backups(app)).toEqual([]);
+    const realPath = fs.realpathSync(real);
+    const [backup] = fs.readdirSync(path.dirname(real)).filter((name) => name.includes('.backup'));
+    expect(fs.statSync(path.join(path.dirname(real), backup!)).mode & 0o777).toBe(0o600);
+    expect(result.out).toContain(`put the backup in place of ${realPath}, remove ${realPath}-wal and ${realPath}-shm`);
+  });
+
+  it('converts where a directory cannot be opened', async () => {
+    const app = withV0Database();
+    const result = await start(app, 'preloadNoDirectorySync.ts');
+    expect(result.code, result.err).toBeNull();
+    expect(backups(app)).toHaveLength(1);
   });
 
   it('leaves nothing that looks like a backup when writing it fails', async () => {
@@ -279,19 +350,21 @@ describe('the start of the server', () => {
   });
 });
 
-describe('a script that opens the database read-only', () => {
-  const script = 'scripts/writer-ab.ts';
-
+describe.concurrent('a script that opens the database', slow, () => {
   it.each([
-    [0, /has not been converted yet/],
-    [99, /newer than this Digestgram understands/],
-  ])('refuses version %i in one line and writes nothing', async (stored, message) => {
+    ['scripts/writer-ab.ts', 0, /has not been converted yet/],
+    ['scripts/writer-ab.ts', 99, /newer than this Digestgram understands/],
+    ['scripts/verify-writer.ts', 0, /has not been converted yet/],
+    ['scripts/diagnose-reasoning.ts', 0, /has not been converted yet/],
+    ['scripts/live-probe.ts', 0, /has not been converted yet/],
+  ])('refuses in one line and writes nothing: %s, version %i', async (script, stored, message) => {
     const app = withV0Database();
     alter(app.file, `PRAGMA user_version = ${stored}`);
     leaveChangeInWal(app.file);
     const before = checksum(app.file);
+    const args = script === 'scripts/writer-ab.ts' ? ['--db', app.file] : ['run_a'];
 
-    expectRefusal(await start(app, undefined, script, ['--db', app.file]), message);
+    expectRefusal(await start(app, undefined, script, args), message);
 
     expect(checksum(app.file)).toBe(before);
     expect(backups(app)).toEqual([]);

@@ -10,7 +10,6 @@
 import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
-import { openReadOnlyDb } from '../src/server/sqlite.js';
 import * as db from '../src/server/db.js';
 import { proofreadDigest } from '../src/server/pipeline/proofread.js';
 import { replayWriterInput } from '../src/server/pipeline/replay.js';
@@ -36,11 +35,7 @@ if (!fs.existsSync(dbFile)) {
   console.error(`No database at ${dbFile}.`);
   process.exit(2);
 }
-try {
-  openReadOnlyDb(dbFile);
-} catch (err) {
-  db.exitOnRefusal(err);
-}
+db.openDbForScript(dbFile);
 
 const runId = args.run ?? db.listRuns().find((r) => db.listPosts(r.id, { stage: 'jev', limit: 1 }).length > 0)?.id;
 if (!runId) {

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
+import { isDeepStrictEqual } from 'node:util';
 import { conversions, VERSION_0_SCHEMA } from './conversions.js';
 
 /**
@@ -9,13 +10,6 @@ import { conversions, VERSION_0_SCHEMA } from './conversions.js';
  */
 export class DatabaseRefusal extends Error {
   override name = 'DatabaseRefusal';
-}
-
-/** For command line programs: print a refusal and end with exit code 1; rethrow anything else. */
-export function exitOnRefusal(err: unknown): never {
-  if (!(err instanceof DatabaseRefusal)) throw err;
-  console.error(err.message);
-  process.exit(1);
 }
 
 const currentVersion = (): number => conversions.length;
@@ -29,11 +23,14 @@ const BUSY_MS = 2000;
  * Whatever goes wrong before the commit, the bytes of the database file stay as they were, and
  * changes still in its write-ahead log stay there.
  */
-export function openUpToDate(file: string): DatabaseSync {
+export function openUpToDate(configuredFile: string): DatabaseSync {
+  let file = configuredFile;
   let d: DatabaseSync | undefined;
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     d = new DatabaseSync(file);
+    // SQLite keeps the write-ahead log next to the real file, so the backup and the way back go there too.
+    if (fs.lstatSync(file).isSymbolicLink()) file = fs.realpathSync(file);
     d.exec(`PRAGMA busy_timeout = ${BUSY_MS}`);
     const version = versionOf(d);
     refuseNewer(file, version);
@@ -51,8 +48,9 @@ export function openUpToDate(file: string): DatabaseSync {
 
 /** A read-only connection to a database that is already at this app's version. Never converts. */
 export function openCurrentReadOnly(file: string): DatabaseSync {
-  const d = new DatabaseSync(file, { readOnly: true });
+  let d: DatabaseSync | undefined;
   try {
+    d = new DatabaseSync(file, { readOnly: true });
     d.exec('PRAGMA busy_timeout = 5000');
     const version = versionOf(d);
     refuseNewer(file, version);
@@ -64,7 +62,7 @@ export function openCurrentReadOnly(file: string): DatabaseSync {
     }
     return d;
   } catch (err) {
-    d.close();
+    d?.close();
     throw refusalFor(file, err);
   }
 }
@@ -104,22 +102,29 @@ function refusalFor(file: string, err: unknown): DatabaseRefusal {
 
 /** The current shape for a new install, with nothing to back up. */
 function create(d: DatabaseSync): void {
+  inOneTransaction(d, () => {
+    // Another start may have created it while this one waited for the lock.
+    if (isEmpty(d)) runConversions(d, 0);
+  });
+}
+
+function inOneTransaction(d: DatabaseSync, work: () => void): void {
+  // Has no effect inside a transaction, so it is set here. Rebuilding tables needs it off.
   d.exec('PRAGMA foreign_keys = OFF');
   d.exec('BEGIN EXCLUSIVE');
   try {
-    // Another start may have created it while this one waited for the lock.
-    if (isEmpty(d)) {
-      d.exec(VERSION_0_SCHEMA);
-      runConversions(d, 0);
-    }
+    work();
     d.exec('COMMIT');
   } catch (err) {
-    d.exec('ROLLBACK');
+    // After some errors, such as a full disk, SQLite has already rolled back.
+    if (d.isTransaction) d.exec('ROLLBACK');
     throw err;
   }
 }
 
 function runConversions(d: DatabaseSync, from: number): void {
+  // For a new install, and because releases from before versions may lack a table.
+  if (from === 0) d.exec(VERSION_0_SCHEMA);
   for (let version = from; version < currentVersion(); version++) {
     const conversion = conversions[version]!;
     conversion.apply(d);
@@ -132,6 +137,8 @@ function convert(d: DatabaseSync, file: string): void {
   // Exclusive use, kept until the commit is done: in this locking mode SQLite does not give the
   // lock back between transactions, so nobody can write between the backup and the conversion. It
   // is asked for after a first read, because only then can it be given back without a checkpoint.
+  // This cannot find every other program: a connection in rollback mode holds no lock while it is
+  // idle, nor does one that has not read yet. Neither can write until the lock is given back.
   d.exec('PRAGMA locking_mode = EXCLUSIVE');
   d.exec('BEGIN EXCLUSIVE');
   d.exec('ROLLBACK');
@@ -142,30 +149,67 @@ function convert(d: DatabaseSync, file: string): void {
 
   checkDiskSpace(file);
   const backup = writeBackup(d, file, from);
+  const toGoBack =
+    `stop the app, put the backup in place of ${file}, ` +
+    `remove ${file}-wal and ${file}-shm if they are there, then start the older version.`;
   console.log(`Converting the database at ${file} from version ${from} to ${currentVersion()}.`);
   console.log(`  backup     : ${backup}`);
-  console.log(
-    `  to go back : stop the app, put the backup in place of ${file}, ` +
-      `remove ${file}-wal and ${file}-shm if they are there, then start the older version.`,
-  );
+  console.log(`  to go back : ${toGoBack}`);
 
   try {
-    // Has no effect inside a transaction, so it is set here. Rebuilding tables needs it off.
-    d.exec('PRAGMA foreign_keys = OFF');
-    d.exec('BEGIN EXCLUSIVE');
-    // Releases from before versions may lack a table.
-    if (from === 0) d.exec(VERSION_0_SCHEMA);
-    runConversions(d, from);
-    d.exec('COMMIT');
+    inOneTransaction(d, () => runConversions(d, from));
   } catch (err) {
-    if (d.isTransaction) d.exec('ROLLBACK');
+    const failure = `Converting the database at ${file} failed: ${(err as Error).message}.`;
     throw new DatabaseRefusal(
-      `Converting the database at ${file} failed: ${(err as Error).message}. ` +
-        `The database was not changed. The backup made before the conversion is at ${backup}.`,
+      removeUnneeded(backup, d)
+        ? `${failure} The database was not changed, so no backup is needed and the one made for this conversion was removed again.`
+        : `${failure} It is not certain that the database is as it was. The backup made before the conversion is at ${backup}. To go back: ${toGoBack}`,
     );
   }
   release(d);
   console.log(`Converted the database to version ${currentVersion()}.`);
+}
+
+/**
+ * Remove the backup of a conversion that was rolled back, so that an app that is restarted again
+ * and again does not fill the disk with copies. It stays, with `false`, unless the database still
+ * reads exactly like it.
+ */
+function removeUnneeded(backup: string, d: DatabaseSync): boolean {
+  try {
+    if (!readsLike(d, backup)) return false;
+    fs.rmSync(backup);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the database has the version, the shape and the rows, in the same order, of its backup. */
+function readsLike(d: DatabaseSync, backup: string): boolean {
+  const saved = new DatabaseSync(backup, { readOnly: true });
+  try {
+    const same = (sql: string) => sameRows(d.prepare(sql), saved.prepare(sql));
+    if (!same('PRAGMA user_version')) return false;
+    if (!same('SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name')) return false;
+    const tables = d.prepare(`SELECT name FROM sqlite_schema WHERE type = 'table'`).all() as { name: string }[];
+    // NOT INDEXED: in the order of the table itself, whatever indexes SQLite would choose.
+    return tables.every(({ name }) => same(`SELECT * FROM "${name.replaceAll('"', '""')}" NOT INDEXED`));
+  } finally {
+    saved.close();
+  }
+}
+
+function sameRows(a: StatementSync, b: StatementSync): boolean {
+  // Integers beyond what a JavaScript number holds would throw otherwise.
+  a.setReadBigInts(true);
+  b.setReadBigInts(true);
+  const others = b.iterate();
+  for (const row of a.iterate()) {
+    const other = others.next();
+    if (other.done || !isDeepStrictEqual(row, other.value)) return false;
+  }
+  return others.next().done === true;
 }
 
 /** Give up exclusive use. SQLite drops the lock at the next access after the mode change. */
@@ -225,7 +269,7 @@ function writeBackup(d: DatabaseSync, file: string, version: number): string {
     d.prepare('VACUUM INTO ?').run(partial);
     sync(partial);
     giveName(partial, backup);
-    sync(dir);
+    syncDirectory(dir);
   } catch (err) {
     fs.rmSync(partial, { force: true });
     throw new DatabaseRefusal(
@@ -246,12 +290,27 @@ function createWithModeOf(original: string, file: string): void {
   }
 }
 
+/** Wait until a file is on disk. Opened for writing, because Windows syncs no other. */
 function sync(file: string): void {
-  const fd = fs.openSync(file, 'r');
+  const fd = fs.openSync(file, 'r+');
   try {
     fs.fsyncSync(fd);
   } finally {
     fs.closeSync(fd);
+  }
+}
+
+/** The same for the names in a directory, where the system can do it; Windows and some network drives cannot. */
+function syncDirectory(dir: string): void {
+  try {
+    const fd = fs.openSync(dir, 'r');
+    try {
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    // The backup itself is on disk already.
   }
 }
 
