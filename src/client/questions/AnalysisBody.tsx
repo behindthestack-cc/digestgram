@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Ban, BookOpen } from 'lucide-react';
 import { Button, Callout, Card, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { SaveAsPrompt } from './SaveAsPrompt';
+import { ExportButton } from '../export/ExportButton';
 import { Findings } from './Findings';
 import { FindingFilters } from './FindingFilters';
 import { PostDialog } from './PostDialog';
@@ -134,6 +135,7 @@ export function AnalysisBody({
               Ask again with changes
             </a>
           </p>
+          <ExportButton of="analyses" id={a.id} />
           <SaveAsPrompt what={() => ({ fromAnalysis: a.id })} />
         </div>
       </header>
