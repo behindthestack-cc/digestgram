@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { ChatOptions } from '../src/server/llm.js';
 import type { Digest, DigestBlock, RunSummary } from '../src/shared/types.js';
-import { TRANSLATIONS_NOTE } from '../src/shared/analysisWords.js';
+import { DIGEST_TRANSLATION_NOTE } from '../src/shared/translationNote.js';
 import { channel, loadPipeline, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
 import { unzip } from './helpers/unzip.js';
 
@@ -147,7 +147,7 @@ describe('the export of a digest', () => {
     expect(note).toContain(`posts in digest: ${stored.meta.postsInDigest}`);
     expect(note).toContain('Harbour rules');
     expect(note).toContain('Every quote of this digest was checked against its post.');
-    expect(note).toContain(TRANSLATIONS_NOTE);
+    expect(note).toContain(DIGEST_TRANSLATION_NOTE);
     expect(note).not.toContain(process.cwd());
     expect(files['digest.md']!.endsWith(files['method.md']!)).toBe(true);
     expect(files['digest.html']!.indexOf('id="method-note"')).toBeGreaterThan(files['digest.html']!.indexOf('class="sources"'));

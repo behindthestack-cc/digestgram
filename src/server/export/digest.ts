@@ -5,11 +5,11 @@ import { madeFromOfDigest } from '../db/analyses.js';
 import { selectionDetail } from '../db/overview.js';
 import { sourcesOf } from '../pipeline/sources.js';
 import { shortenUrl, type SourceInfo } from '../pipeline/renderer.js';
-import { TRANSLATIONS_NOTE } from '../../shared/analysisWords.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { isLanguageCode, LANGUAGES } from '../../shared/languages.js';
 import { CRITERIA_FIELD_WORDS, DIGEST_LANGUAGE_AUTO, digestSettings, utcTime, valueText } from '../../shared/snapshotWords.js';
 import { valueOf } from '../../shared/snapshotValue.js';
+import { DIGEST_TRANSLATION_NOTE } from '../../shared/translationNote.js';
 import type { Digest, DigestBlock } from '../../shared/types.js';
 import type { MadeFrom } from '../../shared/analyses.js';
 import { EXPORT_STYLE, toHtml, toMarkdown, type Block, type Inline } from './doc.js';
@@ -116,7 +116,7 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
   const blocks: Block[] = [
     { h: 2, text: 'Method note' },
     {
-      p: `Made from what was stored with the digest of ${at(digest.createdAt)}, not by a model. ${TRANSLATIONS_NOTE}`,
+      p: `Made from what was stored with the digest of ${at(digest.createdAt)}, not by a model. ${DIGEST_TRANSLATION_NOTE}`,
       quiet: true,
     },
     { p: quotesSentence(snapshot) },

@@ -448,7 +448,7 @@ describe('suggested columns', () => {
         { name: 'Actor', description: 'who <b>speaks</b>‮\n now', type: 'list', values: [] },
         { name: 'actor' },
         { name: 'Ac\u2060tor' },
-        { name: 'x'.repeat(100), description: 'y'.repeat(600), type: 'nonsense' },
+        { name: 'x'.repeat(100), description: 'y'.repeat(900), type: 'nonsense' },
         { name: '   ' },
         ...Array.from({ length: 20 }, (_, i) => ({ name: `Column ${i}` })),
       ],
@@ -457,7 +457,7 @@ describe('suggested columns', () => {
     expect(columns).toHaveLength(12);
     expect(columns[0]).toEqual({ name: 'Actor', description: 'who <b>speaks</b> now', type: 'text', values: [] });
     expect(columns[1]!.name).toBe('x'.repeat(60));
-    expect(columns[1]!.description).toHaveLength(500);
+    expect(columns[1]!.description).toHaveLength(700);
     expect(columns.map((c) => c.name)).not.toContain('actor');
     const { columnProblems } = await import('../src/shared/columnCheck.js');
     expect(columnProblems(columns).filter(Boolean)).toEqual([]);
