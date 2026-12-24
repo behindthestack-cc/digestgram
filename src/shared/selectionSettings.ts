@@ -4,6 +4,7 @@
 
 import { z } from 'zod';
 import { cleaned } from './brief.js';
+import { cleanedRules, DEFAULT_RULES, parseRules, ruleChanges, RULE_KEYS, type PrefilterSettings, type RuleKey } from './prefilterSettings.js';
 import type { SelectionSnapshot, Value } from '../server/snapshot.js';
 import { compareSnapshots } from './snapshotCompare.js';
 import { valueOf } from './snapshotValue.js';
@@ -27,12 +28,14 @@ export interface SelectionSettings {
   criteria: Criteria;
   /** The classifier model. */
   model: string;
+  /** The prefilter's rules: changing them judges every post of the collection again. */
+  prefilter: PrefilterSettings;
 }
 
 export type SettingKey = keyof SelectionSettings;
 
 /** Which values of a selection are known, so that words never say what something "was" without knowing it. */
-export type KnownSettings = Record<SettingKey, boolean>;
+export type KnownSettings = Record<SettingKey, boolean> & { rules?: Partial<Record<RuleKey, boolean>> };
 
 const inOneOrder = (kinds: readonly SwitchableKind[]): SwitchableKind[] => SWITCHABLE_KINDS.filter((k) => kinds.includes(k));
 
@@ -48,6 +51,7 @@ const changes = z.strictObject({
   dropKinds: z.array(z.enum(SWITCHABLE_KINDS)).refine((kinds) => new Set(kinds).size === kinds.length, 'A kind is listed twice.'),
   criteria,
   model: z.string().trim().min(1, 'Name a model.').max(200),
+  prefilter: ruleChanges,
 }).partial();
 
 /** What the form calls the fields that can be left empty there. */
@@ -63,10 +67,19 @@ export function parseSettings(input: unknown, base: SelectionSettings): ParsedSe
     const at = issue.path.join('.');
     return { ok: false, error: `${FIELD_NAMES[at] ?? (at || 'The settings')}: ${issue.message}` };
   }
-  const { dropKinds, criteria: asked, ...rest } = parsed.data;
-  const settings = { ...base, ...rest, criteria: { ...base.criteria, ...asked }, dropKinds: inOneOrder(dropKinds ?? base.dropKinds) };
+  const { dropKinds, criteria: asked, prefilter, ...rest } = parsed.data;
+  const rules = parseRules(prefilter, base.prefilter);
+  if (!rules.ok) return rules;
+  const settings = {
+    ...base,
+    ...rest,
+    criteria: { ...base.criteria, ...asked },
+    dropKinds: inOneOrder(dropKinds ?? base.dropKinds),
+    prefilter: rules.rules,
+  };
   // What only lost its blanks stays as Jev was sent it: other blanks would make it another question.
   if (sameSetting('criteria', base, settings)) settings.criteria = base.criteria;
+  if (sameSetting('prefilter', base, settings)) settings.prefilter = base.prefilter;
   return { ok: true, settings };
 }
 
@@ -76,6 +89,7 @@ export function parseSettings(input: unknown, base: SelectionSettings): ParsedSe
  */
 const asSnapshot = (s: SelectionSettings): Partial<SelectionSnapshot> => {
   const given = <T>(v: T): Value<T> => ({ origin: 'recorded', recorded: v });
+  const rules = cleanedRules(s.prefilter);
   return {
     thresholds: { relevanceThreshold: given(s.relevanceThreshold), minSignal: given(s.minSignal) },
     dropKinds: given<string[]>(s.dropKinds),
@@ -85,6 +99,7 @@ const asSnapshot = (s: SelectionSettings): Partial<SelectionSnapshot> => {
       filterRules: given(cleaned(s.criteria.filterRules)),
     },
     jev: { model: given(s.model) } as SelectionSnapshot['jev'],
+    prefilter: Object.fromEntries(RULE_KEYS.map((k) => [k, given(rules[k])])) as SelectionSnapshot['prefilter'],
   };
 };
 const CRITERIA_KEYS = {
@@ -98,6 +113,7 @@ const SNAPSHOT_KEYS: Record<SettingKey, string[]> = {
   dropKinds: ['dropKinds'],
   criteria: Object.values(CRITERIA_KEYS),
   model: ['jev.model'],
+  prefilter: RULE_KEYS.map((k) => `prefilter.${k}`),
 };
 
 function changedKeys(from: SelectionSettings, to: SelectionSettings): Set<string> {
@@ -108,6 +124,12 @@ function changedKeys(from: SelectionSettings, to: SelectionSettings): Set<string
 export const sameSetting = (key: SettingKey, a: SelectionSettings, b: SelectionSettings): boolean => {
   const changed = changedKeys(a, b);
   return !SNAPSHOT_KEYS[key].some((k) => changed.has(k));
+};
+
+export const sameRule = (key: RuleKey, a: PrefilterSettings, b: PrefilterSettings): boolean => {
+  const of = (rules: PrefilterSettings) =>
+    ({ prefilter: { [key]: { origin: 'recorded', recorded: cleanedRules(rules)[key] } } }) as unknown as Partial<SelectionSnapshot>;
+  return compareSnapshots(of(a), of(b)).every((f) => f.status !== 'different');
 };
 
 export const sameSettings = (a: SelectionSettings, b: SelectionSettings): boolean => changedKeys(a, b).size === 0;
@@ -123,6 +145,7 @@ export type SettingOrigins = Record<SettingKey, SettingOrigin>;
 export interface SnapshotSettings {
   settings: SelectionSettings;
   origins: SettingOrigins;
+  ruleOrigins: Record<RuleKey, SettingOrigin>;
   known: KnownSettings;
 }
 
@@ -133,19 +156,27 @@ export interface SnapshotSettings {
  */
 export function settingsOfSnapshot(
   snapshot: SelectionSnapshot | null,
-  defaults: Pick<SelectionSettings, 'relevanceThreshold' | 'minSignal'> & Partial<Pick<SelectionSettings, 'criteria' | 'model'>>,
+  defaults: Pick<SelectionSettings, 'relevanceThreshold' | 'minSignal'> & Partial<Pick<SelectionSettings, 'criteria' | 'model' | 'prefilter'>>,
 ): SnapshotSettings {
   const { relevanceThreshold, minSignal } = snapshot?.thresholds ?? {};
   const kinds = valueOf(snapshot?.dropKinds);
   const { topicStatement, coverage, filterRules } = snapshot?.criteria ?? {};
   const parts = [topicStatement, coverage, filterRules].map((v) => v?.origin ?? 'unknown');
+  const ruleOrigins = Object.fromEntries(RULE_KEYS.map((k) => [k, snapshot?.prefilter?.[k].origin ?? 'unknown'])) as Record<RuleKey, SettingOrigin>;
+  const rulesBase = defaults.prefilter ?? DEFAULT_RULES;
+  const prefilter = Object.fromEntries(
+    RULE_KEYS.map((k) => [k, valueOf<unknown>(snapshot?.prefilter?.[k] as Value<unknown> | undefined) ?? rulesBase[k]]),
+  ) as unknown as PrefilterSettings;
+  const weakest = (all: SettingOrigin[]): SettingOrigin =>
+    all.includes('unknown') ? 'unknown' : all.includes('reconstructed') ? 'reconstructed' : 'recorded';
   const origins: SettingOrigins = {
     relevanceThreshold: relevanceThreshold?.origin ?? 'unknown',
     minSignal: minSignal?.origin ?? 'unknown',
     dropKinds: snapshot?.dropKinds.origin ?? 'unknown',
     // The weakest of the three parts.
-    criteria: parts.includes('unknown') ? 'unknown' : parts.includes('reconstructed') ? 'reconstructed' : 'recorded',
+    criteria: weakest(parts),
     model: snapshot?.jev.model.origin ?? 'unknown',
+    prefilter: weakest(Object.values(ruleOrigins)),
   };
   return {
     settings: {
@@ -158,14 +189,18 @@ export function settingsOfSnapshot(
         filterRules: valueOf(filterRules) ?? defaults.criteria?.filterRules ?? [],
       },
       model: valueOf(snapshot?.jev.model) ?? defaults.model ?? '',
+      prefilter,
     },
     origins,
+    ruleOrigins,
     known: {
       relevanceThreshold: origins.relevanceThreshold !== 'unknown',
       minSignal: origins.minSignal !== 'unknown',
       dropKinds: origins.dropKinds !== 'unknown',
       criteria: origins.criteria !== 'unknown',
       model: origins.model !== 'unknown',
+      prefilter: origins.prefilter !== 'unknown',
+      rules: Object.fromEntries(RULE_KEYS.map((k) => [k, ruleOrigins[k] !== 'unknown'])),
     },
   };
 }
@@ -205,7 +240,35 @@ export function differenceOfSettings(from: SelectionSettings, to: SelectionSetti
     const was = known.dropKinds ? ` (were ${dropped ? 'kept' : 'dropped'})` : '';
     differences.push({ key: 'dropKinds', words: `${KIND_WORDS[kind]} ${dropped ? 'dropped' : 'kept'}${was}` });
   }
-  return differences;
+  return [...differences, ...differenceOfRules(from.prefilter, to.prefilter, known.rules ?? {})];
+}
+
+const RULE_WORDS: Record<RuleKey, string> = {
+  minTextLength: 'Shortest text kept',
+  dropLinkOnly: 'Posts that are only a link',
+  dropForwards: 'Forwards',
+  minViews: 'Fewest views',
+  dropAdPatterns: 'Adverts',
+  adPatterns: 'Advert patterns',
+  nearDuplicateThreshold: 'Near-duplicates from',
+  languages: 'Languages',
+};
+
+function differenceOfRules(
+  from: PrefilterSettings,
+  to: PrefilterSettings,
+  known: Partial<Record<RuleKey, boolean>>,
+): SettingDifference[] {
+  return RULE_KEYS.filter((key) => !sameRule(key, from, to)).map((key) => {
+    const words = (rules: PrefilterSettings): string => {
+      if (key === 'dropLinkOnly' || key === 'dropForwards' || key === 'dropAdPatterns') return rules[key] ? 'dropped' : 'kept';
+      if (key === 'languages') return rules.languages.join(', ') || 'all';
+      if (key === 'adPatterns') return 'changed';
+      return String(rules[key]);
+    };
+    const was = known[key] && key !== 'adPatterns' ? ` (was ${words(from)})` : '';
+    return { key: 'prefilter' as const, words: `${RULE_WORDS[key]} ${words(to)}${was}` };
+  });
 }
 
 /** The name of a selection that was given none, from what was changed. */

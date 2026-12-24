@@ -2,6 +2,8 @@
 
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
+import { createHash } from 'node:crypto';
+import { Kept, textsOfCollection } from './kept.js';
 import { listModels } from '../llm.js';
 import { buildBatches, buildRequest, type JevInput, type JevSettings } from '../pipeline/jev.js';
 import type { FilterBrief } from '../pipeline/brief.js';
@@ -74,6 +76,17 @@ function requestsOf(posts: JevInput[], brief: FilterBrief, jev: JevSettings) {
 }
 
 const calibrations = new Map<Id, number>();
+const requestSizes = new Kept<ReturnType<typeof requestsOf>>(12);
+
+/** `requestsOf` for posts of a collection, worked out once: moving a threshold asks the same posts. */
+function sizeOf(collectionId: Id, plan: Plan): ReturnType<typeof requestsOf> {
+  const { relevanceThreshold, minSignal, ...jev } = plan.jev;
+  const key = createHash('sha1')
+    .update(JSON.stringify([collectionId, plan.brief, jev]))
+    .update(plan.toAsk.map((p) => p.postId).join(','))
+    .digest('hex');
+  return requestSizes.get(key, () => requestsOf(plan.toAsk, plan.brief, plan.jev));
+}
 
 /**
  * How many tokens the walk of this collection was charged for each token that `roughTokens` counts
@@ -88,7 +101,7 @@ export function calibration(collectionId: Id): number {
   const snapshot = db.selectionSnapshot(walk.selectionId);
   const { topicStatement, coverage, filterRules } = snapshot?.criteria ?? {};
   const brief = { topicStatement: valueOf(topicStatement) ?? '', coverage: valueOf(coverage) ?? [], filterRules: valueOf(filterRules) ?? [] };
-  const texts = db.postTexts(collectionId);
+  const texts = textsOfCollection(collectionId);
   const asked = db
     .selectionPostRows(walk.selectionId)
     .filter((r) => r.prefilter === 'keep' && r.jev && r.jev.reason !== 'jev_error')
@@ -117,7 +130,7 @@ export function blocker(plan: Plan): string | null {
 }
 
 export function estimateAsk(source: Source, plan: Plan, price: Price | null): AskEstimate {
-  const requests = requestsOf(plan.toAsk, plan.brief, plan.jev);
+  const requests = sizeOf(source.collectionId, plan);
   const tokens = requests.tokens * calibration(source.collectionId);
   const cost = price ? (tokens * price.prompt + requests.questions * price.completion) / 1_000_000 : null;
   return {

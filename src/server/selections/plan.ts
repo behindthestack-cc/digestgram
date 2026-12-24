@@ -3,9 +3,12 @@
 // disagree.
 
 import * as db from '../db.js';
+import { textsOfCollection } from './kept.js';
 import { applyThresholds, type JevInput, type JevSettings } from '../pipeline/jev.js';
 import type { FilterBrief } from '../pipeline/brief.js';
-import { sameQuestion, type SelectionSettings } from '../../shared/selectionSettings.js';
+import { sameQuestion, sameSetting, type SelectionSettings } from '../../shared/selectionSettings.js';
+import { appliedRules, prefilterStored } from './prefiltering.js';
+import type { PrefilterRules, PrefilterVerdict } from '../pipeline/prefilter.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';
 import { judge, type JudgedPost } from './judge.js';
@@ -19,7 +22,15 @@ export interface PostToAsk extends JevInput {
 export interface Plan {
   /** Every post with the verdict it gets as far as it is known; a post still to be asked has none. */
   posts: JudgedPost[];
-  /** Whether Jev's answers are those to the new question: false for a change of thresholds only. */
+  /** The posts as the source has them, in the same order. */
+  before: db.SelectionPostRow[];
+  /** The rules the prefilter was run with again; null when the source's verdicts stand. */
+  rules: PrefilterRules | null;
+  /**
+   * Whether every answer is one to the question as it is put now. False when none is needed: for a
+   * change of thresholds, and of rules that let no post in, the source's answers are taken over
+   * together, whatever they were asked.
+   */
   asks: boolean;
   toAsk: PostToAsk[];
   /** Posts whose answer is taken from a selection that asked the same. */
@@ -36,28 +47,49 @@ export interface Plan {
 const unanswered = (p: { prefilter: string | null; jev: JevVerdict | null }) =>
   p.prefilter === 'keep' && (!p.jev || isWithoutAnswer(p.jev.reason));
 
+/** The posts with the prefilter's new verdicts. One that is dropped now has no answer: nothing would show or count it. */
+const filterAgain = (rows: db.SelectionPostRow[], verdicts: Map<number, PrefilterVerdict>): db.SelectionPostRow[] =>
+  rows.map((row) => {
+    const { keep, reason } = verdicts.get(row.postId)!;
+    return { ...row, prefilter: keep ? 'keep' : 'drop', prefilterReason: reason, jev: keep ? row.jev : null };
+  });
+
 export function planSelection(source: Source, settings: SelectionSettings, askAgain = false): Plan {
   const rows = db.selectionPostRows(source.selectionId);
   const jev = requestSettings(source.snapshot, settings);
   const brief = settings.criteria;
-  const asks = !sameQuestion(source.start.settings, settings) || (askAgain && rows.some(unanswered));
+  const questionChanged = !sameQuestion(source.start.settings, settings);
+  const rulesChanged = !sameSetting('prefilter', source.start.settings, settings);
+  const rules = rulesChanged ? appliedRules(source.snapshot, settings.prefilter).rules : null;
+  const filtered = rules ? filterAgain(rows, prefilterStored(source.collectionId, rules)) : rows;
+  const passed = new Set(rows.filter((r) => r.prefilter === 'keep').map((r) => r.postId));
+  const passing = filtered.filter((r) => r.prefilter === 'keep');
+  const asks = questionChanged || passing.some((r) => !passed.has(r.postId)) || (askAgain && passing.some(unanswered));
   if (!asks) {
-    return { posts: judge(source, rows, settings), asks, toAsk: [], reused: 0, refusedBefore: 0, brief, jev, why: null };
+    return { posts: judge(source, filtered, settings), before: rows, rules, asks, toAsk: [], reused: 0, refusedBefore: 0, brief, jev, why: null };
   }
+  /** With Jev off, then and now, every post that passes is kept unasked. */
+  const off = source.jevOff && !jev.enabled;
+  /** The source asked the same, so a post it got no answer for isn't asked again unless the user says so. */
+  const askedSame = !questionChanged && !askAgain && recordedContext(source.snapshot) !== null;
 
   const context = askedNow({ brief, model: jev.model, askKind: jev.askKind, maxCharsPerPost: jev.maxCharsPerPost });
-  const texts = db.postTexts(source.collectionId);
-  const answers = storedAnswers(source, context, texts, new Set(rows.filter((r) => r.prefilter === 'keep').map((r) => r.postId)));
+  const texts = textsOfCollection(source.collectionId);
+  const answers = storedAnswers(source, context, texts, new Set(passing.map((r) => r.postId)));
   const toAsk: PostToAsk[] = [];
   let reused = 0;
   let refusedBefore = 0;
-  const posts = rows.map((row): JudgedPost => {
+  const posts = filtered.map((row): JudgedPost => {
     let verdict: JevVerdict | null = null;
     if (row.prefilter === 'keep') {
       const answer = answers.get(row.postId);
-      if (answer) {
+      if (off) {
+        verdict = { relevance: 1, signal: 1, kind: null, keep: true, reason: null };
+      } else if (answer) {
         reused++;
         verdict = { ...answer, ...applyThresholds(answer, settings) };
+      } else if (askedSame && passed.has(row.postId) && unanswered(row)) {
+        verdict = row.jev;
       } else {
         const post = texts.get(row.postId)!;
         toAsk.push({ key: String(row.postId), postId: row.postId, channel: post.channel, text: post.text });
@@ -65,11 +97,14 @@ export function planSelection(source: Source, settings: SelectionSettings, askAg
       }
     }
     const kept = row.prefilter !== 'drop' && verdict?.keep === true;
-    return { ...row, verdict, kept, withoutAnswer: row.prefilter !== 'drop' && !verdict };
+    const withoutAnswer = row.prefilter !== 'drop' && (!verdict || isWithoutAnswer(verdict.reason));
+    return { ...row, verdict, kept, withoutAnswer };
   });
   const unrecorded = recordedContext(source.snapshot) === null && !source.jevOff && toAsk.length > 0;
   return {
     posts,
+    before: rows,
+    rules,
     asks,
     toAsk,
     reused,
