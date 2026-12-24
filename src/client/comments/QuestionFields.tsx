@@ -39,7 +39,7 @@ export function notReady(questions: TypedQuestion[]): string | null {
   return at < 0 ? null : `Question ${at + 1} can’t be asked yet. See at the question what it needs.`;
 }
 
-export const UNMEASURED = 'How well Jev answers your own questions hasn’t been measured. Read some comments behind a number before you rely on it.';
+export const UNMEASURED = 'How well Jev answers your own questions hasn’t been measured.';
 
 export const EXAMPLES = 'For example “calls for violence” or “mentions personal experience”.';
 

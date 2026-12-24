@@ -21,7 +21,7 @@ export function OwnQuestions({ questions, onChange }: { questions: TypedQuestion
   return (
     <div className="space-y-3">
       <p className="text-[13px] font-medium text-ink">Your questions</p>
-      <p className="text-[12.5px] leading-relaxed text-muted">{UNMEASURED}</p>
+      <p className="text-[12.5px] leading-relaxed text-muted">{UNMEASURED} Read some comments behind a number before you rely on it.</p>
       {questions.map((q, i) => (
         <QuestionFields
           key={q.key}
