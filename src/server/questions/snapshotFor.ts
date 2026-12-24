@@ -1,7 +1,7 @@
 // The snapshot a question would get: from the request, the project and the config, read once. The
 // start of a question and its estimate both make it here, so that they see the same requests.
 
-import { effectiveEffort } from '../appSettings.js';
+import { effectiveEffort, readerEffort } from '../appSettings.js';
 import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, RECONCILER_TEMPERATURE, RECONCILER_WORDING } from '../reconciler/prompt.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
@@ -72,7 +72,7 @@ export function snapshotFor(request: QuestionRequest, project: Project, selectio
     instructions: recorded(request.instructions?.reader ?? DEFAULT_INSTRUCTIONS),
     columns: recorded(request.columns),
     language: recorded(answerLanguage(request.language ?? (project.settings.language || cfg.digest.language), request.question, selectionId)),
-    reasoningEffort: recorded(effectiveEffort(project.settings.reasoningEffort)),
+    reasoningEffort: recorded(readerEffort()),
     temperature: recorded(READER_TEMPERATURE),
     models: { reader: recorded(request.models?.reader ?? defaultReader()), reconciler: reconciler.model },
     limits: { partChars: recorded(request.partChars ?? cfg.analysis.partChars), partPosts: recorded(PART_POSTS) },

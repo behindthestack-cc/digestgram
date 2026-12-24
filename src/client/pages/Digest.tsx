@@ -6,6 +6,7 @@ import { Button, Callout, Card, CardHeader, InlineList, SectionTitle, Spinner, f
 import { DigestVersion } from '../DigestVersion';
 import type { Digest } from '../../shared/types';
 import type { MadeFrom } from '../../shared/analyses';
+import { UnreadNote } from '../runs/UnreadNote';
 import { MadeFromCard } from '../digests/MadeFromCard';
 import { selectionName } from '../names';
 
@@ -130,6 +131,8 @@ export function DigestPage({ id }: { id: string }) {
         </div>
       </header>
 
+      <UnreadNote note={m.note} />
+
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
         <div className="min-w-0 overflow-hidden rounded-lg border border-rule bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
           <iframe
@@ -173,6 +176,7 @@ export function DigestPage({ id }: { id: string }) {
                 <div className="space-y-1">
                   {m.models.writer ? <ModelRow label="writer" id={m.models.writer} /> : null}
                   {m.models.filter ? <ModelRow label="filter" id={m.models.filter} /> : null}
+                  {m.models.reader ? <ModelRow label="reader" id={m.models.reader} /> : null}
                   {m.models.jev ? <ModelRow label="jev" id={m.models.jev} /> : null}
                 </div>
               </div>

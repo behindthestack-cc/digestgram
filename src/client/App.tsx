@@ -275,7 +275,7 @@ function ModelList({ status }: { status: SetupStatus | null }) {
     <p className="px-1 text-[11.5px] leading-relaxed text-muted">
       writer <span className="font-mono text-ink/80">{breakableId(status.openrouter.models.writer)}</span>
       <br />
-      filter <span className="font-mono text-ink/80">{breakableId(status.openrouter.models.filter)}</span>
+      reader <span className="font-mono text-ink/80">{breakableId(status.config.llm.readerModel || status.config.llm.filterModel)}</span>
       <br />
       jev <span className="font-mono text-ink/80">{breakableId(status.openrouter.models.jev)}</span>
     </p>

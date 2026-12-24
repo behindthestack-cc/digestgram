@@ -13,8 +13,10 @@
         "postsFetched": 8,
         "postsAfterPrefilter": 8,
         "postsAfterJev": 2,
-        "postsAfterLlm": 1,
-        "postsInDigest": 1
+        "postsAfterLlm": 2,
+        "postsInDigest": 2,
+        "postsInFull": 2,
+        "postsAsGist": 0
       },
       "cost": {
         "jevCalls": 1,
@@ -30,15 +32,23 @@
       "startedAt": "<time>",
       "finishedAt": "<time>",
       "durationMs": "<time>",
-      "llmFilterUsed": true,
+      "llmFilterUsed": false,
       "models": {
         "planner": "minimax/minimax-m4",
         "filter": "test/filter",
         "writer": "test/writer",
-        "jev": "typesafe/jev-1.14"
+        "jev": "typesafe/jev-1.14",
+        "reader": "test/filter"
       },
       "lookbackHours": 720,
-      "appVersion": "<app-version>"
+      "appVersion": "<app-version>",
+      "reading": {
+        "posts": 2,
+        "postsRead": 2,
+        "parts": 1,
+        "partsFailed": 0,
+        "findings": 0
+      }
     }
   },
   "channels": [
@@ -196,20 +206,20 @@
     {
       "type": "phase",
       "level": "info",
-      "message": "Filtering with a language model",
+      "message": "Reading the posts",
       "data": {
-        "phase": "llm_filter"
+        "phase": "read"
       }
     },
     {
       "type": "llm",
       "level": "info",
-      "message": "Filter batch 1/1: 1 kept",
-      "data": {
-        "batch": 1,
-        "total": 1,
-        "kept": 1
-      }
+      "message": "Reading 2 posts in 1 part with test/filter"
+    },
+    {
+      "type": "llm",
+      "level": "info",
+      "message": "Part 1 of 1: 2 posts read"
     },
     {
       "type": "phase",
@@ -225,7 +235,8 @@
       "message": "Digest written by test/writer",
       "data": {
         "model": "test/writer",
-        "posts": 1,
+        "posts": 2,
+        "gists": 0,
         "costUsd": 0.0005
       }
     },
@@ -274,7 +285,7 @@
     {
       "type": "done",
       "level": "success",
-      "message": "Digest ready (1 posts from 1 channels)",
+      "message": "Digest ready (2 posts from 1 channels)",
       "data": {
         "digestId": "<id>",
         "stats": {
@@ -286,8 +297,10 @@
             "postsFetched": 8,
             "postsAfterPrefilter": 8,
             "postsAfterJev": 2,
-            "postsAfterLlm": 1,
-            "postsInDigest": 1
+            "postsAfterLlm": 2,
+            "postsInDigest": 2,
+            "postsInFull": 2,
+            "postsAsGist": 0
           },
           "cost": {
             "jevCalls": 1,
@@ -303,15 +316,23 @@
           "startedAt": "<time>",
           "finishedAt": "<time>",
           "durationMs": "<time>",
-          "llmFilterUsed": true,
+          "llmFilterUsed": false,
           "models": {
             "planner": "minimax/minimax-m4",
             "filter": "test/filter",
             "writer": "test/writer",
-            "jev": "typesafe/jev-1.14"
+            "jev": "typesafe/jev-1.14",
+            "reader": "test/filter"
           },
           "lookbackHours": 720,
-          "appVersion": "<app-version>"
+          "appVersion": "<app-version>",
+          "reading": {
+            "posts": 2,
+            "postsRead": 2,
+            "parts": 1,
+            "partsFailed": 0,
+            "findings": 0
+          }
         }
       }
     }

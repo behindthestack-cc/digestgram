@@ -171,7 +171,9 @@ export const analysisV2 = z.strictObject({
   }),
 });
 
-export type AnalysisSnapshot = z.infer<typeof analysisV2>;
+export type AnalysisSnapshotV2 = z.infer<typeof analysisV2>;
+/** The snapshot of a digest, as stored since 0.5.0 (version 2) and since #105 (version 3). */
+export type AnalysisSnapshot = AnalysisSnapshotV2 | DigestSnapshot;
 
 const column = z.strictObject({
   name: z.string(),
@@ -205,7 +207,7 @@ export const analysisV3 = z.strictObject({
   instructions: text,
   columns: value(z.array(column)),
   language: text,
-  /** The effort sent with every model call; null sends none. */
+  /** The readers' effort, sent with every call; null sends none. */
   reasoningEffort: value(z.enum(['minimal', 'low', 'medium', 'high']).nullable()),
   temperature: number,
   models: z.strictObject({ reader: text, reconciler: text }),
@@ -232,14 +234,55 @@ export const analysisV3 = z.strictObject({
 
 export type QuestionSnapshot = z.infer<typeof analysisV3>;
 
+/**
+ * Version 3 of the snapshot of a digest (#105): every selected post is read in parts, and the writer
+ * gets posts in full and further ones as gists. The same release as `analysisV3`, so it is **open**
+ * with it: a later ticket adds its fields to it and makes no version 4.
+ */
+export const digestV3 = z.strictObject({
+  ...analysisV2.omit({ version: true, models: true, limits: true }).shape,
+  version: z.literal(3),
+  kind: z.literal('digest'),
+  /** The editable part of the readers' instructions. */
+  instructions: text,
+  /** The readers' effort; `reasoningEffort` is the writer's and the proofreader's. */
+  readerReasoningEffort: value(z.enum(['minimal', 'low', 'medium', 'high']).nullable()),
+  models: z.strictObject({
+    writer: text,
+    reader: text,
+    /** The proofreading model; null when proofreading was off. */
+    proofread: value(z.string().nullable()),
+    jev: value(z.string().nullable()),
+  }),
+  limits: z.strictObject({
+    partChars: number,
+    partPosts: number,
+    readerTemperature: number,
+    writerMaxInputChars: number,
+    /** The share of the budget for posts in full. */
+    fullShare: number,
+    gistChars: number,
+    mechanicalGistChars: number,
+    writerMaxChannels: number,
+    writerMaxTokens: number,
+    temperature: number,
+    /** The section ids the writer is given when the project names no section. */
+    sectionIds: texts,
+  }),
+});
+
+export type DigestSnapshot = z.infer<typeof digestV3>;
+
 /** Throws when the document is not a snapshot of a question. */
 export function parseQuestionSnapshot(json: string): QuestionSnapshot {
   return analysisV3.parse(JSON.parse(json));
 }
 
-/** Throws when the document is not a snapshot. */
+const anyDigest = z.discriminatedUnion('version', [analysisV2, digestV3]);
+
+/** Throws when the document is not a snapshot of a digest. */
 export function parseAnalysisSnapshot(json: string): AnalysisSnapshot {
-  return analysisV2.parse(JSON.parse(json));
+  return anyDigest.parse(JSON.parse(json));
 }
 
 export type CollectionV1 = z.infer<typeof collectionV1>;

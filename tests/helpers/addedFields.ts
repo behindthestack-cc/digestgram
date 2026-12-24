@@ -32,10 +32,17 @@ export const ADDED_FIELDS: AddedField[] = [
   { answers: '/api/runs', at: 'runs[].deleted', why: 'what a run made was deleted (#90)' },
   { answers: '/api/runs/:id', at: 'run.deleted', why: 'what a run made was deleted (#90)' },
   { answers: '/api/projects/:id', at: 'runs[].deleted', why: 'what a run made was deleted (#90)' },
+  { answers: '/api/settings', at: 'readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
+  { answers: '/api/settings', at: 'source.readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
+  { answers: '/api/settings', at: 'yaml.readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
 ];
 
 /** Since tests/recorded/api-0.5.0/, made with the code of v0.5.0. */
-export const ADDED_FIELDS_050: AddedField[] = [];
+export const ADDED_FIELDS_050: AddedField[] = [
+  { answers: '/api/settings', at: 'readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
+  { answers: '/api/settings', at: 'source.readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
+  { answers: '/api/settings', at: 'yaml.readerReasoningEffort', why: 'the readers have an effort of their own (#105)' },
+];
 
 /** Whether an answer, by the url it is recorded under ('GET /api/runs/run_1?x=1'), is one of the entry's. */
 function applies(field: AddedField, url: string): boolean {

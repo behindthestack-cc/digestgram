@@ -2,10 +2,10 @@ import { z } from 'zod';
 import { getConfig } from '../config.js';
 import { type Usage } from '../llm.js';
 import { UnusableAnswer, type ParseFailure } from '../structuredChat.js';
-import { truncate } from '../util.js';
 import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import { detectLanguage, instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
 import { rankedCoverageLine, topicForProject, type BriefFields } from './brief.js';
+import { fullEntry, gistEntry, type WriterGist, type WriterPost } from './writerEntries.js';
 import type { DigestBlock, DigestDoc, DigestSection, Project } from '../../shared/types.js';
 
 /**
@@ -14,16 +14,7 @@ import type { DigestBlock, DigestDoc, DigestSection, Project } from '../../share
  * the model gets one repair round with the validation error.
  */
 
-export interface WriterPost {
-  key: string;
-  channel: string;
-  username: string | null;
-  date: number;
-  views: number;
-  importance: number;
-  gist: string;
-  text: string;
-}
+export type { WriterGist, WriterPost };
 
 export interface WriterInput {
   /** Overrides llm.reasoningEffort for this digest (per project). */
@@ -39,8 +30,9 @@ export interface WriterInput {
   windowTo: string;
   channels: { title: string; username: string | null; participants: number | null }[];
   posts: WriterPost[];
-  /** The config's values, when a caller has them from a snapshot and not from the config file as it is. */
-  writerPostChars?: number;
+  /** Further posts, which the writer gets as gists alone. */
+  gists?: WriterGist[];
+  /** The config's value, when a caller has it from a snapshot and not from the config file as it is. */
   sectionIds?: string[];
 }
 
@@ -53,6 +45,7 @@ export function buildWriterInput(args: {
   windowTo: string;
   channels: WriterInput['channels'];
   posts: WriterPost[];
+  gists?: WriterGist[];
   /** The brief fields to write with, when they aren't the project's own: a selection has its own criteria. */
   fields?: BriefFields;
 }): WriterInput {
@@ -70,6 +63,7 @@ export function buildWriterInput(args: {
     windowTo: rest.windowTo,
     channels: rest.channels,
     posts: rest.posts,
+    ...(rest.gists?.length ? { gists: rest.gists } : {}),
   };
 }
 
@@ -78,6 +72,8 @@ export interface WriterOutcome {
   usage: Usage;
   model: string;
   repaired: boolean;
+  /** How often the answer named an id that no post has; unset when it never did. */
+  unknownIds?: number;
 }
 
 const BlockSchema = z.discriminatedUnion('type', [
@@ -280,15 +276,8 @@ export const sectionIdsOrDefault = (ids: string[]): string[] => (ids.length ? id
 export function userPrompt(input: WriterInput, ids: Map<string, string>): string {
   const cfg = getConfig();
   const configSections = sectionIdsOrDefault(input.sectionIds ?? cfg.digest.sections);
-  const posts = input.posts.map((p) => ({
-    id: ids.get(p.key),
-    channel: p.channel,
-    when: new Date(p.date * 1000).toISOString().slice(0, 16).replace('T', ' '),
-    views: p.views,
-    importance: p.importance,
-    gist: p.gist,
-    text: truncate(p.text, input.writerPostChars ?? cfg.digest.writerPostChars),
-  }));
+  const posts = input.posts.map((p) => fullEntry(p, ids.get(p.key)));
+  const gists = (input.gists ?? []).map((g) => gistEntry(g, ids.get(g.key)));
   return [
     `Bubble: ${input.projectName}`,
     `What the reader wants: ${input.topic}`,
@@ -307,30 +296,48 @@ export function userPrompt(input: WriterInput, ids: Map<string, string>): string
       : `Requested sections, in this order (use these ids): ${configSections.join(', ')}`,
     'Omit a section only if the posts contain nothing for it. Add at most one extra section if the material clearly demands it.',
     '',
-    `Posts (${posts.length}):`,
+    ...(gists.length ? [GIST_RULE, `Posts in full (${posts.length}):`] : [`Posts (${posts.length}):`]),
     JSON.stringify(posts, null, 1),
+    ...(gists.length ? [`Further posts, as gists (${gists.length}):`, JSON.stringify(gists, null, 1)] : []),
   ]
     .filter(Boolean)
     .join('\n');
 }
 
+/** What the writer is told when the posts come in two lists. */
+const GIST_RULE =
+  'The posts come in two lists. The first holds posts in full, with their text. The second, “further posts”, holds only a one-line gist of each, made by another model: a further post supports only what its gist says, and you never quote it in a `quote` block.';
+
 /** Replace the model's short ids (q0, q1, …) with the real post keys. */
-function translateIds(doc: DigestDoc, ids: Map<string, string>): DigestDoc {
+function translateIds(doc: DigestDoc, ids: Map<string, string>, gistOnly: Set<string>): { doc: DigestDoc; unknownIds?: number } {
   const byShortId = new Map([...ids].map(([key, short]) => [short, key]));
+  let unknownIds = 0;
   const real = (id: string | undefined): string | undefined => {
     if (!id) return undefined;
-    return byShortId.get(id);
+    const key = byShortId.get(id);
+    if (key === undefined) unknownIds++;
+    return key;
   };
-  return {
+  const translated = {
     ...doc,
-    sections: doc.sections.map((s) => ({
-      ...s,
-      blocks: s.blocks.map((b) => (b.type === 'quote' ? { ...b, postId: real(b.postId) } : b)),
-    })),
+    sections: doc.sections
+      .map((s) => ({
+        ...s,
+        blocks: s.blocks.flatMap((b): DigestBlock[] => {
+          if (b.type !== 'quote') return [b];
+          const postId = real(b.postId);
+          // The words of a post given as a gist were never given, so a quote of it is invented; and
+          // among gists, a quote that names no post may be the words of one.
+          const words = gistOnly.size === 0 || (postId !== undefined && !gistOnly.has(postId));
+          return words ? [{ ...b, postId }] : [];
+        }),
+      }))
+      .filter((s) => s.blocks.length > 0),
     notable: doc.notable
       .map((n) => ({ postId: real(n.postId) ?? '', why: n.why }))
       .filter((n) => n.postId !== ''),
   };
+  return { doc: translated, ...(unknownIds > 0 ? { unknownIds } : {}) };
 }
 
 /** What a caller may change for one call: the model, and the prompt pair (the writer A/B script runs the frozen old prompt). */
@@ -343,7 +350,7 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
   const cfg = getConfig();
   const language = resolveLanguage(input);
   const ids = new Map<string, string>();
-  input.posts.forEach((p, i) => ids.set(p.key, `q${i}`));
+  [...input.posts, ...(input.gists ?? [])].forEach((p, i) => ids.set(p.key, `q${i}`));
 
   const system = options.prompts?.system ?? systemPrompt(language);
   const user = options.prompts?.user ?? userPrompt(input, ids);
@@ -367,7 +374,8 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
   if (!res.ok) {
     throw new UnusableAnswer(`The writer model did not return a valid digest document (${failureReason(res)}).`, res.usage);
   }
-  return { doc: translateIds(res.data as DigestDoc, ids), usage: res.usage, model: res.model, repaired: res.repaired };
+  const gistOnly = new Set((input.gists ?? []).map((g) => g.key));
+  return { ...translateIds(res.data as DigestDoc, ids, gistOnly), usage: res.usage, model: res.model, repaired: res.repaired };
 }
 
 function failureReason(failure: ParseFailure): string {

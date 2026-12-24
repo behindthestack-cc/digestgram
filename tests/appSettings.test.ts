@@ -48,7 +48,7 @@ const { runInterviewRound } = await import('../src/server/interview.js');
 
 beforeEach(() => {
   calls.length = 0;
-  writeGlobalSettings({ reasoningEffort: null, plannerReasoningEffort: null });
+  writeGlobalSettings({ reasoningEffort: null, plannerReasoningEffort: null, readerReasoningEffort: null });
 });
 
 describe('global reasoning effort', () => {
@@ -83,6 +83,20 @@ describe('global reasoning effort', () => {
     writeGlobalSettings({ reasoningEffort: 'none', plannerReasoningEffort: 'none' });
     expect(globalEffort()).toBeNull();
     expect(plannerEffort()).toBeNull();
+  });
+});
+
+describe('the readers’ effort', () => {
+  it('is low until the app says otherwise, and is not moved by the default effort', async () => {
+    const { readerEffort } = await import('../src/server/appSettings.js');
+    writeGlobalSettings({ reasoningEffort: 'high' });
+    expect(readerEffort()).toBe('low');
+    const saved = writeGlobalSettings({ readerReasoningEffort: 'medium' });
+    expect(saved).toMatchObject({ readerReasoningEffort: 'medium', source: { readerReasoningEffort: 'app' }, yaml: { readerReasoningEffort: 'low' } });
+    expect(readerEffort()).toBe('medium');
+    expect(writeGlobalSettings({ readerReasoningEffort: 'none' }).readerReasoningEffort).toBe('none');
+    expect(readerEffort()).toBeNull();
+    expect(writeGlobalSettings({ readerReasoningEffort: null }).source.readerReasoningEffort).toBe('yaml');
   });
 });
 

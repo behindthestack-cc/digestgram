@@ -110,7 +110,7 @@ export const api = {
 
   // global settings
   settings: () => request<GlobalSettings>('/api/settings'),
-  saveSettings: (patch: { reasoningEffort?: EffortChoice | null; plannerReasoningEffort?: EffortChoice | null }) =>
+  saveSettings: (patch: Partial<Record<'reasoningEffort' | 'plannerReasoningEffort' | 'readerReasoningEffort', EffortChoice | null>>) =>
     post<GlobalSettings>('/api/settings', patch),
 
   // telegram
