@@ -93,7 +93,7 @@ describe('the details page', () => {
 });
 
 describe('the search on the pages (#146)', () => {
-  const example = (n: number) => ({ postId: n, channel: `Channel ${n}`, date: 1_766_000_000, url: `https://t.me/c/${n}`, probability: 0.9, parts: [{ text: 'وصلت ', mark: false }, { text: 'كشتي', mark: true }, { text: ' <b>', mark: false }], cutBefore: true, cutAfter: false });
+  const example = (n: number) => ({ postId: n, channel: `Channel ${n}`, date: 1_766_000_000, url: `https://t.me/c/${n}`, probability: 0.9, second: false, parts: [{ text: 'وصلت ', mark: false }, { text: 'كشتي', mark: true }, { text: ' <b>', mark: false }], cutBefore: true, cutAfter: false });
   const search = {
     words: [
       { word: 'kestrel', suggested: true, selected: 0, leftOut: 6, dropped: 1, tooCommon: false },

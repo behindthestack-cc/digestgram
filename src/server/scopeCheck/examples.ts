@@ -14,7 +14,7 @@ export interface MatchingPost {
   url: string | null;
   probability: number;
   text: string;
-  /** The stronger model confirmed it (#147): those stand first. */
+  /** The second model says it matches (#147): those stand first. */
   confirmed?: boolean;
 }
 
@@ -75,8 +75,8 @@ export function examplesOf(posts: MatchingPost[], words: string[], most: number)
     if (hashes.some((h) => hamming(h, hash) <= NEARLY)) continue;
     hashes.push(hash);
     taken.set(post!.channel, (taken.get(post!.channel) ?? 0) + 1);
-    const { text, confirmed: _, ...rest } = post!;
-    out.push({ ...rest, ...cut(text, words) });
+    const { text, confirmed = false, ...rest } = post!;
+    out.push({ ...rest, second: confirmed, ...cut(text, words) });
   }
   return out;
 }

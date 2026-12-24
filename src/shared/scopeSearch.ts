@@ -42,6 +42,8 @@ export interface ScopeExample {
   date: number;
   url: string | null;
   probability: number;
+  /** A second model read it and says it matches (#147). */
+  second: boolean;
   /** The post's own text, cut to a few lines around the word that was found, which is marked. */
   parts: { text: string; mark: boolean }[];
   cutBefore: boolean;

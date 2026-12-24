@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { measure } from '../src/server/scopeCheck/estimate.js';
 import { measurementOf } from '../src/server/scopeCheck/view.js';
-import { numbersSentence, rangeMeans, rareSentence, resultSentence, wideSentence } from '../src/shared/scopeCheckWords.js';
-import { DEFAULT_LIMITS, type GroupView, type ScopeMeasurement } from '../src/shared/scopeCheck.js';
+import { exampleHeading, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, wideSentence } from '../src/shared/scopeCheckWords.js';
+import { DEFAULT_LIMITS, type GroupView, type ScopeMeasurement, type ScopeReading } from '../src/shared/scopeCheck.js';
 
 /** What a check says (#145), from its numbers. */
 
@@ -96,5 +96,61 @@ describe('the words about what the search knows (#146)', () => {
     const m = known([360, 300, 180], [5000, 1200, 50], 30, false);
     expect(rareSentence(m)).toBeNull();
     expect(numbersSentence(m)).toContain('About 208 posts that matter were left out');
+  });
+});
+
+describe('what a check says of its second model', () => {
+  const reading = (over: Partial<ScopeReading> = {}): ScopeReading => ({
+    model: 'test/reader',
+    read: 110,
+    planned: 110,
+    note: null,
+    limited: false,
+    costKnown: true,
+    underPosts: 0,
+    underRead: 0,
+    ...over,
+  });
+
+  it('says how many it read, once, and how far to trust its counts', () => {
+    expect(readingSentence(reading())).toBe(
+      'A second model read 110 of the sampled posts. The counts are what it says match: it is often wrong about a single post, and a count can be a third too high or too low.',
+    );
+  });
+
+  it('says why it read fewer', () => {
+    expect(readingSentence(reading({ limited: true }))).toContain('It read fewer than it would have, to keep the check under 0.03 USD.');
+    expect(readingSentence(reading({ limited: true, costKnown: false }))).toContain('Its price isn’t known, so it read only a few');
+    expect(readingSentence(reading({ read: 100 }))).toContain('10 posts it was to read got no answer.');
+  });
+
+  it('says that the numbers rest on Jev alone where it read nothing', () => {
+    expect(readingSentence(reading({ read: 0, note: 'failed' }))).toBe('The second model couldn’t be asked, so the numbers rest on Jev’s answers alone and the ranges are wide.');
+    expect(readingSentence(reading({ read: 0, planned: 0, note: 'off' }))).toBe('No second model reads after Jev here (it is switched off), so the ranges are wide.');
+    expect(readingSentence(null)).toBeNull();
+  });
+
+  it('says how many of the posts Jev called under 5% were looked at', () => {
+    expect(readingSentence(reading({ underPosts: 1404, underRead: 20 }))).toContain('Of the 1,404 sampled posts that Jev called under 5% likely, it looked at 20.');
+    expect(readingSentence(reading({ underPosts: 12, underRead: 0 }))).toContain('Nobody looked at the 12 sampled posts that Jev called under 5% likely.');
+  });
+
+  it('does not say Jev found none where the second model was asked too', () => {
+    const m = { ...measurement([74, 74, 0], [5500, 300, 0]), read: 50 };
+    expect(resultSentence(m)).toContain('No post that matters was found: ');
+    expect(resultSentence(m)).not.toContain('Jev');
+    const some = { ...measurement([360, 300, 180], [5000, 1200, 0]), read: 50 };
+    expect(numbersSentence(some)).toMatch(/^None of the 1,200 left-out posts asked was found to match\./);
+  });
+
+  it('heads the missed posts with whose word it is, and never as confirmed', () => {
+    const of = (...second: boolean[]) => exampleHeading(second.map((s) => ({ second: s })));
+    expect(of(true, true).title).toBe('Left out, and a second model says these match');
+    expect(of(true, false).title).toBe('Left out, and they seem to match');
+    expect(of(false).title).toBe('Left out, and they answer the question');
+    expect(of(true).note).toContain('often wrong about a single post');
+    expect(of(true, false).note).toContain('look for yourself');
+    expect(of(false).note).toBeNull();
+    for (const words of [of(true), of(true, false)]) expect(`${words.title} ${words.note}`).not.toMatch(/confirm/i);
   });
 });

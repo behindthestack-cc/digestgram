@@ -5,10 +5,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, formatDay, formatDateTime, formatNumber, formatUsd, GrowingTextarea, Select, Spinner } from '../ui';
 import { countWords } from '../../shared/words';
-import { knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, resultSentence, SMALLER_WORDS, wideSentence } from '../../shared/scopeCheckWords';
+import { exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, SMALLER_WORDS, wideSentence } from '../../shared/scopeCheckWords';
 import { MATCHES_FROM, SCOPE_PAGE_SIZE, type GroupView, type ScopeAskedPost, type ScopeCheckView, type ScopeGroup, type ScopePostPage } from '../../shared/scopeCheck';
 import { scopeApi } from './api';
-import { costWords } from './words';
+import { costWords, runningWords } from './words';
 import { Examples } from './Examples';
 import { SearchWords } from './SearchWords';
 
@@ -45,6 +45,12 @@ function Post({ post }: { post: ScopeAskedPost }) {
         <span className="font-medium text-ink">{post.probability === null ? 'No answer' : `${Math.round(post.probability * 100)}% yes`}</span>
         {' · '}
         {post.group === 'selected' ? 'selected' : 'left out'}
+        {post.reader === null ? null : (
+          <>
+            {' · '}
+            <span className="font-medium text-ink">second model: {post.reader ? 'matches' : 'doesn’t match'}</span>
+          </>
+        )}
         {' · '}
         <bdi>{post.channel}</bdi> · {formatDay(post.date)}
         {post.url ? (
@@ -80,7 +86,8 @@ function Post({ post }: { post: ScopeAskedPost }) {
 
 function AskedPosts({ check }: { check: ScopeCheckView }) {
   const [group, setGroup] = useState<ScopeGroup | ''>('');
-  const [match, setMatch] = useState<'yes' | 'no' | 'none' | ''>('');
+  const [match, setMatch] = useState<'yes' | 'no' | 'none' | 'differ' | ''>('');
+  const read = (check.reading?.read ?? 0) > 0;
   const [page, setPage] = useState(1);
   const [found, setFound] = useState<ScopePostPage | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -97,7 +104,7 @@ function AskedPosts({ check }: { check: ScopeCheckView }) {
   const pages = found ? Math.max(1, Math.ceil(found.total / SCOPE_PAGE_SIZE)) : 1;
   return (
     <Card>
-      <CardHeader title="The posts that were asked" subtitle={`The most probable first. A post counts as matching from ${MATCHES_FROM * 100}% yes.`} />
+      <CardHeader title="The posts that were asked" subtitle={`The most probable first. A post counts as matching ${read ? 'when the second model says so, and where it didn’t read it ' : ''}from ${MATCHES_FROM * 100}% yes${read ? ' by Jev' : ''}.`} />
       <div className="space-y-3 p-4">
         <div className="flex flex-col gap-2 sm:flex-row">
           <Select aria-label="Which posts" value={group} onChange={(e) => (setGroup(e.target.value as ScopeGroup | ''), setPage(1))}>
@@ -105,11 +112,12 @@ function AskedPosts({ check }: { check: ScopeCheckView }) {
             <option value="selected">Selected posts</option>
             <option value="left_out">Left-out posts</option>
           </Select>
-          <Select aria-label="Which answer" value={match} onChange={(e) => (setMatch(e.target.value as 'yes' | 'no' | 'none' | ''), setPage(1))}>
+          <Select aria-label="Which answer" value={match} onChange={(e) => (setMatch(e.target.value as typeof match), setPage(1))}>
             <option value="">Every answer</option>
             <option value="yes">Matching</option>
             <option value="no">Not matching</option>
             <option value="none">No answer</option>
+            {read ? <option value="differ">The two models disagree</option> : null}
           </Select>
         </div>
         {failed ? <Callout tone="bad">The posts couldn’t be loaded: {failed}</Callout> : null}
@@ -171,6 +179,8 @@ export function ScopeCheckDetails({
   const wide = done ? wideSentence(m) : null;
   const range = done ? rangeMeans(m) : null;
   const rare = done ? rareSentence(m) : null;
+  const reading = done ? readingSentence(check.reading) : null;
+  const heading = exampleHeading(check.examples);
   const larger = check.larger;
   // This check's own words: another tab may have searched others since.
   const { words = [], commonToo } = check.search ?? {};
@@ -200,7 +210,7 @@ export function ScopeCheckDetails({
           {running ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p role="status" className="text-[13.5px] text-ink">
-                Asking Jev: {formatNumber(check.answered)} of {countWords(check.asked, 'post')} answered so far.
+                {runningWords(check)}
               </p>
               <Button variant="danger" size="sm" loading={cancelling} onClick={onCancel}>
                 Cancel
@@ -215,6 +225,7 @@ export function ScopeCheckDetails({
           {wide ? <p className="text-[13px] text-muted">{wide}</p> : null}
           {rare ? <p className="text-[13.5px] text-ink">{rare}</p> : null}
           {range ? <p className="text-[12.5px] text-muted">{range}</p> : null}
+          {reading ? <p className="text-[12.5px] text-muted">{reading}</p> : null}
           {larger ? (
             <div className="space-y-1">
               <p className="text-[13px] text-ink">
@@ -242,7 +253,7 @@ export function ScopeCheckDetails({
 
       {check.examples.length > 0 ? (
         <Card>
-          <CardHeader title="Left out, and they answer the question" subtitle="The best of the sample and of the search." />
+          <CardHeader title={heading.title} subtitle={`The best of the sample and of the search.${heading.note ? ` ${heading.note}` : ''}`} />
           <div className="p-5">
             <Examples examples={check.examples} />
           </div>

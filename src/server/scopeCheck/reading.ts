@@ -218,7 +218,7 @@ export async function readUnclear(ledger: RunLedger, job: ReadingJob): Promise<v
   saveReading(checkId, stored);
   if (choice.rows.length === 0) return;
   const posts: ReaderPost[] = choice.rows.map((r) => ({ key: String(r.postId), channel: byId.get(r.postId)!.channel, text: byId.get(r.postId)!.text }));
-  ledger.event('log', 'info', `A stronger model reads ${countWords(posts.length, 'post')}.`);
+  ledger.event('log', 'info', `A second model reads ${countWords(posts.length, 'post')}.`);
   const { answered, stopped } = await askReader(posts, {
     question: readerQuestion(check.postQuestion),
     settings,
@@ -228,10 +228,10 @@ export async function readUnclear(ledger: RunLedger, job: ReadingJob): Promise<v
       ledger.chargeChat(1, outcome.usage);
       saveReader(checkId, new Map([...outcome.verdicts].map(([key, verdict]) => [Number(key), verdict])));
       const failed = outcome.requests[0]?.error;
-      if (failed) ledger.event('jev', 'warn', `Request ${i}/${of} of the stronger model failed: ${failed}.`);
+      if (failed) ledger.event('jev', 'warn', `Request ${i}/${of} of the second model failed: ${failed}.`);
       ledger.checkpoint();
     },
   });
-  if (stopped) ledger.event('jev', 'warn', `The stronger model stopped reading before the check cost more than ${CHECK_LIMIT_USD} USD.`);
+  if (stopped) ledger.event('jev', 'warn', `The second model stopped reading before the check cost more than ${CHECK_LIMIT_USD} USD.`);
   if (stopped || answered === 0) saveReading(checkId, { ...stored, limited: stored.limited || stopped, note: !stopped && answered === 0 ? 'failed' : null } satisfies StoredReading);
 }

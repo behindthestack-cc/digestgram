@@ -2,8 +2,8 @@
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { getConfig } from '../config.js';
-import { askedPosts, checkRecord } from '../db/scopeChecks.js';
-import { jevPrice, priceOf } from '../selections/estimate.js';
+import { askedPosts, checkRecord, type CheckRecord } from '../db/scopeChecks.js';
+import { jevPrice, priceOf, type Price } from '../selections/estimate.js';
 import { defaultReader } from '../questions/snapshotFor.js';
 import { costOfLarger, estimateScopeCheck, findCheck, startScopeCheck, type Refusal } from '../scopeCheck/job.js';
 import { countsOf, scopeView } from '../scopeCheck/view.js';
@@ -23,13 +23,22 @@ const readerPrice = async () => {
 const prices = () => Promise.all([price(), priceOf(defaultReader(), 'chat'), readerPrice()]);
 const refused = (reply: FastifyReply, r: Refusal) => fail(reply, r.error, r.status);
 
+/** A finished check never changes, and simulating its larger sample takes a moment: worked out once. */
+const offers = new Map<string, ReturnType<typeof largerSample>>();
+
+function offerFor(check: CheckRecord, price: Price | null): ReturnType<typeof largerSample> {
+  const budget = readingPosts(check, price);
+  const key = `${check.id}:${budget}`;
+  if (!offers.has(key)) offers.set(key, largerSample(countsOf(check), check.limits, budget));
+  return offers.get(key)!;
+}
+
 /** With the larger sample that would probably decide it, when it is done and undecided. */
 async function withLarger(view: Omit<ScopeCheckView, 'larger'>): Promise<ScopeCheckView> {
   if (view.status !== 'done' || view.measurement.results.length === 1) return { ...view, larger: null };
   const check = checkRecord(view.id)!;
   const all = await prices();
-  const counts = countsOf(check);
-  const offer = largerSample(counts, check.limits, readingPosts(check, all[2]));
+  const offer = offerFor(check, all[2]);
   // Nothing larger is there when every post was asked already.
   if (!offer || (offer.selected <= check.selectedSize && offer.leftOut <= check.leftOutSize)) return { ...view, larger: null };
   return { ...view, larger: { ...offer, costUsd: costOfLarger(check, offer, ...all) } };
