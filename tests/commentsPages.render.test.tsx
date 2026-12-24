@@ -216,6 +216,15 @@ describe('asking for comments', () => {
     expect(html).not.toContain('<form');
   });
 
+  it('offers a way out in its place where no post was kept, since such a fetch would be refused', () => {
+    const page = (withoutAnswer: number) =>
+      renderToStaticMarkup(<CommentFetchForm selectionId="sel_1" posts={[]} defaults={{ perPost: 100, total: 5000 }} selection={{ status: 'incomplete', withoutAnswer }} />);
+    expect(text(page(3))).toContain('This selection kept no posts, so there are no comments to fetch. 3 posts have no answer from Jev: Ask again');
+    expect(page(3)).toContain('href="#/selection/sel_1/new/ask-again"');
+    expect(text(page(0))).toContain('Make a new selection with lower thresholds or other criteria.');
+    for (const html of [page(3), page(0)]) expect(html).not.toContain('<form');
+  });
+
   it('lists the posts to mark with the most comments first, and how many are marked', () => {
     const shown = text(renderToStaticMarkup(<MarkPosts posts={candidates} marked={new Set([2, 3])} onChange={() => {}} />));
     expect(shown).toContain('2 marked');
@@ -265,7 +274,7 @@ describe('the dialog of a deletion', () => {
 });
 
 describe('choosing which comments', () => {
-  const form = () => renderToStaticMarkup(<CommentFetchForm selectionId="sel_1" posts={[]} defaults={{ perPost: 100, total: 5000 }} />);
+  const form = () => renderToStaticMarkup(<CommentFetchForm selectionId="sel_1" posts={[{ postId: 1, channelTitle: 'Harbour', date: 1_760_000_000, excerpt: 'The ferry runs again.', comments: 3 }]} defaults={{ perPost: 100, total: 5000 }} />);
 
   it('has the spread chosen, and says of each way what it shows and what it leaves out', () => {
     const shown = text(form());

@@ -106,7 +106,7 @@ export function addQuestion(setId: Id, draft: QuestionDraft): StartResult {
 
 /**
  * Asks about what has no answer and ends the run. The answers of each request are stored as they
- * come, so a cancel or a stopped server keeps them. A request that fails leaves its comments without
+ * come, so a cancel or a stopped server keeps them. A request that fails leaves what it asked without
  * an answer.
  */
 export async function judgeInto(ledger: RunLedger, setId: Id, only?: string[]): Promise<void> {

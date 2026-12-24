@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CommentPostView, CommentSetView } from '../src/shared/comments.js';
 import { commentsApp } from './helpers/commentsApp.js';
 import { seedSelection, type SeedChannel } from './helpers/commentedSelection.js';
@@ -339,8 +339,18 @@ describe('a post whose comments are not read', () => {
     const { run, set } = await t.fetchComments(selectionId);
     expect(run.status).toBe('done');
     expect(set.posts[0].read).toBe(2);
-    // Finding the channel, the block that had to wait, and the same block again.
-    expect([run.stats.comments.requests, t.fake.requests().length - before]).toEqual([3, 3]);
+    // Finding the channel and the block. The library asks for the block again by itself, which nobody but Telegram sees.
+    expect([run.stats.comments.requests, t.fake.requests().length - before]).toEqual([2, 3]);
+  });
+
+  it('counts what it asks again after a waiting time that is too long for the library', async () => {
+    const { selectionId } = await selection([{ msgId: 1, comments: 2, thread: { size: 2 } }]);
+    const before = t.fake.requests().length;
+    t.fake.failRequest(before + 2, 'FLOOD_WAIT_61');
+    const real = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', (fn: () => void, ms = 0) => real(fn, ms === 61_750 ? 0 : ms));
+    const { run } = await t.fetchComments(selectionId).finally(() => vi.unstubAllGlobals());
+    expect([run.status, run.stats.comments.requests, t.fake.requests().length - before]).toEqual(['done', 3, 3]);
   });
 
   it('keeps what was read when the job is cancelled', async () => {

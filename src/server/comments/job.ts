@@ -78,10 +78,8 @@ async function fetchInto(ledger: RunLedger, setId: Id, collectionId: Id, kept: s
   };
   try {
     ledger.phase('comments');
-    await countingRequests(progress, () => readPosts(ledger, setId, collectionId, kept, settings, progress));
-    sayRequests();
+    await countingRequests(progress, () => readPosts(ledger, setId, collectionId, kept, settings, progress)).finally(sayRequests);
   } catch (err) {
-    sayRequests();
     if (err instanceof Cancelled) return ledger.cancelled();
     const why = err instanceof CommentsError ? FATAL[err.kind] : undefined;
     if (!why) console.error(`[comments] the fetch stopped on ${err instanceof Error ? err.constructor.name : typeof err}`);

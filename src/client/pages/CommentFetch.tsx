@@ -96,26 +96,30 @@ export function CommentFetchForm({
   const beingMade = selection?.status === 'being_made';
   const missing = selection?.withoutAnswer ?? 0;
   const head = (
-      <header>
-        <p className="text-[11.5px] font-semibold tracking-wider text-muted uppercase">
-          <a className="hover:text-accent" href={`#/selection/${selectionId}`}>
-            selection
-          </a>{' '}
-          · comments
-        </p>
-        <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Fetch comments</h1>
-        <p className="mt-1 text-[13px] leading-relaxed text-muted">
-          Your Telegram account reads comments under posts of this selection. It joins nothing and sends nothing. Names and account numbers are
-          not stored: a writer is shown as a number, such as “Commenter 17”. Then Jev judges each comment with its post: does it support or oppose it, is it
-          hostile or hateful, and what else you ask below.
-        </p>
-      </header>
+    <header>
+      <p className="text-[11.5px] font-semibold tracking-wider text-muted uppercase">
+        <a className="hover:text-accent" href={`#/selection/${selectionId}`}>
+          selection
+        </a>{' '}
+        · comments
+      </p>
+      <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Fetch comments</h1>
+      <p className="mt-1 text-[13px] leading-relaxed text-muted">
+        Your Telegram account reads comments under posts of this selection. It joins nothing and sends nothing. Names and account numbers are
+        not stored: a writer is shown as a number, such as “Commenter 17”. Then Jev judges each comment with its post: does it support or oppose it, is it
+        hostile or hateful, and what else you ask below.
+      </p>
+    </header>
   );
-  if (beingMade) {
+  if (beingMade || posts.length === 0) {
     return (
       <div className="space-y-5">
         {head}
-        <Callout tone="accent">This selection is still being made. Fetch its comments when that is done.</Callout>
+        {beingMade ? (
+          <Callout tone="accent">This selection is still being made. Fetch its comments when that is done.</Callout>
+        ) : (
+          <NoKeptPost selectionId={selectionId} missing={missing} />
+        )}
       </div>
     );
   }
@@ -128,7 +132,7 @@ export function CommentFetchForm({
         <fieldset className="min-w-0 space-y-3 px-5 py-4">
           <legend className="sr-only">Which posts</legend>
           <p className="text-[13px] font-medium text-ink">Which posts</p>
-          {choice('all', `All ${formatNumber(posts.length)} kept posts`)}
+          {choice('all', posts.length === 1 ? 'The 1 kept post' : `All ${formatNumber(posts.length)} kept posts`)}
           {missing > 0 ? (
             <p className="pl-5 text-[12.5px] leading-relaxed text-muted">
               {countWords(missing, 'post has', 'posts have')} no answer from Jev and so {missing === 1 ? 'isn’t' : 'aren’t'} among these.{' '}
@@ -167,5 +171,26 @@ export function CommentFetchForm({
         Fetch comments
       </Button>
     </form>
+  );
+}
+
+/** In the place of the form: a fetch without a kept post would be refused. */
+function NoKeptPost({ selectionId, missing }: { selectionId: string; missing: number }) {
+  return (
+    <Callout tone="warn">
+      This selection kept no posts, so there are no comments to fetch.{' '}
+      {missing > 0 ? (
+        <>
+          {countWords(missing, 'post has', 'posts have')} no answer from Jev: <AskAgain selectionId={selectionId} />.
+        </>
+      ) : (
+        <>
+          <a className="text-accent underline" href={`#/selection/${selectionId}/new`}>
+            Make a new selection
+          </a>{' '}
+          with lower thresholds or other criteria.
+        </>
+      )}
+    </Callout>
   );
 }

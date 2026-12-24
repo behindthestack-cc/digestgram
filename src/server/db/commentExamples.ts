@@ -9,8 +9,11 @@ import { judgedComments, type StoredComment } from './commentAnswers.js';
 import { rulesOf } from './comments.js';
 import { postUrl } from './posts.js';
 
-/** Emoji and signs alone are judged like any comment, and say too little to stand as an example. */
-const SAYS_SOMETHING = /[\p{L}\p{N}]/u;
+/**
+ * Emoji and signs alone are judged like any comment, and say too little to stand as an example. Some
+ * emoji are a digit or a letter with a mark after it that makes them one, such as 1️⃣ and ℹ️.
+ */
+const SAYS_SOMETHING = /[\p{L}\p{N}](?![\u{FE0F}\u{20E3}])/u;
 
 /** How many of each group. */
 const PER_GROUP = 3;

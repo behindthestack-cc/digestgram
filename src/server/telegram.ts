@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { absolutePath, getConfig } from './config.js';
-import { countWhatIsSent } from './telegramCount.js';
+import { countRequest } from './telegramCount.js';
 import { getSetting, setSetting } from './db.js';
 import { countsOf } from './postCounts.js';
 import { setSecret, telegramCredentials } from './secrets.js';
@@ -162,7 +162,7 @@ export async function tgCall(
   const maxWait = getConfig().telegram.floodWaitMaxSeconds;
   for (let attempt = 0; attempt < 4; attempt++) {
     if (opts.throttle !== false) await throttle();
-    countWhatIsSent(client?._sender);
+    countRequest();
     try {
       return await withTimeout(fn(), opts.timeoutMs ?? 30_000, 'request');
     } catch (err) {
