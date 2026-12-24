@@ -77,8 +77,8 @@ export function CommentSetPage({ set, onAsked = () => {} }: { set: CommentSetVie
         </p>
         {judged ? (
           <p className="mt-1 text-[13px] leading-relaxed text-muted">
-            Jev judged whether each comment supports or opposes its post, or what the post reports, and whether it is hostile: insults, threats or contempt for
-            groups of people, not sharp criticism alone, from a probability of {set.settings.hostileFrom} on. Select a number to read the comments behind it.
+            Jev judged whether each comment supports or opposes its post, or what it reports, and whether it is hostile (insults, threats, contempt for a group;
+            not sharp criticism alone) with a probability from {set.settings.hostileFrom} on. Select a number to read its comments.
             {unsure ? ' The unsure ones often take a side, so there are probably more for and against than shown.' : ''}
           </p>
         ) : null}
