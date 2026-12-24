@@ -27,15 +27,15 @@ const survives = (prefilter: string | null, verdict: JevVerdict | null) => prefi
 export const isChanged = (source: Source, settings: SelectionSettings): boolean =>
   !source.jevOff && !sameSettings(source.start.settings, settings);
 
-/** The name of a new selection that was given none. */
-export const nameFrom = (source: Source, settings: SelectionSettings): string =>
-  madeName(source.start.settings, isChanged(source, settings) ? settings : source.start.settings, source.start.known);
+/** The settings that count. Without Jev, then and now, only the prefilter's rules do. */
+export const settingsThatCount = (source: Source, settings: SelectionSettings, asks: boolean): SelectionSettings =>
+  source.jevOff && !asks ? { ...source.start.settings, prefilter: settings.prefilter } : settings;
 
-/** The same when Jev is asked again, where every value counts, also for a source Jev was off for. */
-export const nameFor = (source: Source, settings: SelectionSettings, asks: boolean): string => {
-  if (!asks) return nameFrom(source, settings);
-  return sameSettings(source.start.settings, settings) ? 'Asked again' : madeName(source.start.settings, settings, source.start.known);
-};
+/** The name of a new selection that was given none. */
+export const nameFor = (source: Source, settings: SelectionSettings, asks: boolean): string =>
+  asks && sameSettings(source.start.settings, settings)
+    ? 'Asked again'
+    : madeName(source.start.settings, settingsThatCount(source, settings, asks), source.start.known);
 
 export function judge(source: Source, rows: SelectionPostRow[], settings: SelectionSettings): JudgedPost[] {
   const again = isChanged(source, settings);

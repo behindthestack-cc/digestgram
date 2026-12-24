@@ -1,7 +1,10 @@
 // The form for a new selection: the values to change, beside what they would keep.
 
 import React from 'react';
-import { Button, Callout, Card, CardHeader, Field, Input, cx } from '../ui';
+import { Button, Callout, Card, CardHeader, Field, Input } from '../ui';
+import { RuleEffectsCard } from './RuleEffects';
+import { RuleFields } from './RuleFields';
+import { Switch } from './Switch';
 import { countWords, expectedCost } from './words';
 import { CriteriaFields } from './CriteriaFields';
 import { EstimateCard } from './EstimateCard';
@@ -67,7 +70,7 @@ export function NewSelectionForm({
       {unknown && !preview.jevOff ? (
         <Callout tone="warn" title="The old values aren’t known">
           This selection comes from an older version that didn’t keep all of its values. The form starts with the config’s values and the
-          project’s brief. Unchanged, the new selection is a copy. Once you change a threshold or a switch, those shown here are applied and
+          project’s brief. Unchanged, the new selection is a copy. Once you change a threshold, a switch or a rule, those shown here are applied and
           recorded; the topic and the model are only once Jev is asked.
         </Callout>
       ) : null}
@@ -87,8 +90,8 @@ export function NewSelectionForm({
 
       {preview.jevOff && !preview.ask ? (
         <Callout tone="warn" title="Jev was switched off">
-          Every post that passed the prefilter was kept without Jev being asked. There are no scores, so thresholds would change nothing, and a new
-          selection is a copy of this one.
+          Every post that passed the prefilter was kept without Jev being asked. There are no scores, so thresholds would change nothing. A new
+          selection is a copy of this one, unless you change the criteria or the rules.
         </Callout>
       ) : (
         <Card>
@@ -114,7 +117,7 @@ export function NewSelectionForm({
             </p>
             <div className="space-y-3 border-t border-rule pt-4">
               {SWITCHABLE_KINDS.map((kind) => (
-                <KindSwitch
+                <Switch
                   key={kind}
                   {...SWITCH_WORDS[kind]}
                   note={note('dropKinds')}
@@ -137,8 +140,18 @@ export function NewSelectionForm({
         </Card>
       )}
 
+      <RuleFields
+        rules={settings.prefilter}
+        origins={preview.ruleOrigins}
+        notes={preview.ruleNotes}
+        start={preview.start.prefilter}
+        error={error?.startsWith('Advertising pattern') ? error : null}
+        onChange={(prefilter) => onChange({ ...settings, prefilter }, moved)}
+      />
+      {preview.rules ? <RuleEffectsCard effects={preview.rules} stale={stale} /> : null}
+
       {preview.ask ? <EstimateCard ask={preview.ask} stale={stale} /> : null}
-      {toAsk > 0 ? null : <PreviewCounts preview={preview} fromName={fromName} stale={stale} onAskAgain={onAskAgain} />}
+      {toAsk > 0 && !preview.rules ? null : <PreviewCounts preview={preview} fromName={fromName} stale={stale} onAskAgain={onAskAgain} />}
 
       <Card>
         <div className="space-y-3 p-5">
@@ -154,7 +167,7 @@ export function NewSelectionForm({
           </Button>
           <p className="text-[12.5px] text-muted">
             {onShowCost
-              ? 'You changed what Jev is asked. What that takes is worked out before anything starts.'
+              ? 'You changed what Jev is asked, or about which posts. What that takes is worked out before anything starts.'
               : toAsk > 0
                 ? `Jev is asked about ${countWords(toAsk, 'post')}: ${expectedCost(preview.ask!.costUsd)}. The old selection stays as it is.`
                 : 'It costs nothing: Jev’s stored answers are used again. The old selection stays as it is.'}
@@ -163,34 +176,7 @@ export function NewSelectionForm({
       </Card>
 
       {(preview.jevOff && !preview.ask) || toAsk > 0 ? null : <NearTheLine preview={preview} moved={moved} />}
-      {toAsk > 0 ? null : <PreviewLine preview={preview} />}
+      {toAsk > 0 ? null : <PreviewLine preview={preview} stale={stale} />}
     </div>
-  );
-}
-
-function KindSwitch({
-  label,
-  help,
-  note,
-  on,
-  onChange,
-}: {
-  label: string;
-  help: string;
-  note: string | null;
-  on: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="flex w-full cursor-pointer items-start gap-3 text-left">
-      <span aria-hidden className={cx('mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full p-0.5', on ? 'justify-end bg-accent' : 'bg-[#cfcabd]')}>
-        <span className="h-4 w-4 rounded-full bg-white" />
-      </span>
-      <span className="min-w-0">
-        <span className="text-[13.5px] font-medium text-ink">{label}</span>
-        {note ? <span className="ml-2 text-[12px] text-warn">{note}</span> : null}
-        <span className="block text-[12.5px] leading-snug text-muted">{help}</span>
-      </span>
-    </button>
   );
 }
