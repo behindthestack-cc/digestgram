@@ -167,7 +167,7 @@ export function SettingsPage() {
               <SectionTitle>Models</SectionTitle>
               <dl className="space-y-1.5 text-[13px]">
                 <Row k="planner" v={status.config.llm.plannerModel} mono />
-                <Row k="filter" v={status.config.llm.filterModel} mono />
+                <Row k="proofreading" v={status.config.llm.filterModel} mono />
                 <Row k="writer" v={status.config.llm.writerModel} mono />
                 <Row k="reader" v={status.config.llm.readerModel || status.config.llm.filterModel} mono />
                 <Row k="reconciler" v={status.config.llm.reconcilerModel || status.config.llm.writerModel} mono />
