@@ -37,7 +37,7 @@ function safeUrl(url: string): string | null {
   return trimmed;
 }
 
-function shortenUrl(url: string): string {
+export function shortenUrl(url: string): string {
   try {
     const u = new URL(url);
     const path = u.pathname === '/' ? '' : u.pathname;

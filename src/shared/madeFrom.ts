@@ -3,6 +3,7 @@
 
 import type { Id } from './types.js';
 import type { SelectionSnapshot } from '../server/snapshot.js';
+import { countWords } from './words.js';
 import { valueOf } from './snapshotValue.js';
 
 /** A result that cites posts: a question's analysis, or a digest. */
@@ -72,3 +73,15 @@ export interface MadeFromIt {
   /** The selection's name, or the question. */
   name: string;
 }
+
+/** What a selection chosen from findings was chosen from, up to the question's name. */
+export const chosenFromWords = (from: Pick<FromFindings, 'findings' | 'chosen'>): string =>
+  `The posts of ${countWords(from.findings, from.chosen === 'marked' ? 'marked finding' : 'finding')} of the question `;
+
+/** What of them wasn't taken, one sentence each. */
+export const leftOutWords = (from: Pick<FromFindings, 'excludedLeftOut' | 'withoutPost'>): string[] => [
+  ...(from.excludedLeftOut > 0 ? [`${countWords(from.excludedLeftOut, 'excluded finding was', 'excluded findings were')} left out.`] : []),
+  ...(from.withoutPost > 0 ? [`${countWords(from.withoutPost, 'finding', 'findings')} named no post and ${from.withoutPost === 1 ? 'was' : 'were'} left out.`] : []),
+];
+
+export const NOTHING_ASKED = 'No model was asked; it cost nothing.';

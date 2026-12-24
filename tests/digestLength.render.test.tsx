@@ -34,7 +34,6 @@ describe('where a digest is started', () => {
     expect(page).toContain('$0.05 to $0.15');
     expect(page).toContain('writes at most 8,000 tokens');
     expect(page).toContain('Write digest');
-    expect(html(<WriteDigestForm selection={{ ...selection, digests: [{}] } as unknown as SelectionDetail} primary view={view} />)).toContain('Digest again');
   });
 
   it('offers it with “Run now” only where the digest follows', () => {

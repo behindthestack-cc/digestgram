@@ -49,7 +49,7 @@ export function WriteDigestForm({ selection: s, primary, view }: { selection: Se
       <div className="flex flex-wrap items-center gap-2">
         {length ? <LengthSelect value={length} onChange={setPicked} className="!w-60 max-w-full" /> : null}
         <Button variant={primary ? 'primary' : 'secondary'} onClick={() => void write()} loading={busy} icon={<PenLine className="h-4 w-4" />}>
-          {s.digests.length > 0 ? 'Digest again' : 'Write digest'}
+          Write digest
         </Button>
       </div>
       <LengthWarning choice={choice} />

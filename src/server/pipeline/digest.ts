@@ -18,7 +18,6 @@ import {
   GIST_CHARS,
   MECHANICAL_GIST_CHARS,
   noSurvivorsMessage,
-  postKey,
   selectWriterPosts,
 } from './digestCorpus.js';
 import { DIGEST_INSTRUCTIONS, DIGEST_PART_POSTS, digestParts, digestReaderTask, verdictOf } from './digestTask.js';
@@ -28,7 +27,8 @@ import { countWords } from '../../shared/words.js';
 import { WRITER_MAX_CHANNELS, buildWriterInput, resolveLanguage, sectionIdsOrDefault, writeDigest } from './writer.js';
 import { quotesLine } from './quotes.js';
 import { proofreadDigest } from './proofread.js';
-import { renderDigestHtml, type SourceInfo } from './renderer.js';
+import { renderDigestHtml } from './renderer.js';
+import { sourcesOf } from './sources.js';
 import { INTERRUPTED_MESSAGE, type RunLedger } from './runLedger.js';
 
 /**
@@ -290,17 +290,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
 
   // ---------------------------------------------------------- render + store
   ledger.phase('render');
-  const sources = new Map<string, SourceInfo>();
-  for (const post of db.listPosts(selectionId)) {
-    sources.set(postKey(post), {
-      url: post.url,
-      channel: post.channelTitle ?? post.channelTgId,
-      username: post.channelUsername ?? null,
-      date: post.date,
-      views: post.views,
-      text: post.text,
-    });
-  }
+  const sources = sourcesOf(selectionId);
 
   const meta = {
     projectName: project.name,
