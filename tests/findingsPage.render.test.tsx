@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AnalysisBody } from '../src/client/questions/AnalysisBody.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
 import { PostBody } from '../src/client/questions/PostDialog.js';
+import { Findings } from '../src/client/questions/Findings.js';
 import { QuestionRows } from '../src/client/questions/QuestionList.js';
 import { columnsShown, hideColumn, moveColumn } from '../src/client/questions/columnView.js';
 import { NO_FILTER, NO_SORT, type FindingFilter, type FindingSort } from '../src/shared/findingFilter.js';
@@ -146,6 +147,12 @@ describe('the table of findings', () => {
     const page = html(analysis({ status: 'running' }), [finding(), finding({ id: 2, number: 2, excluded: true, excludedReason: 'why not' })], { q: 'wall' });
     expect(page).toContain('why not');
     expect(page).not.toMatch(/>Exclude<|>Exclude all|>Take back<|>Change reason</);
+  });
+
+  it('offers nothing in a trial’s table that doesn’t work there', () => {
+    const page = renderToStaticMarkup(<Findings columns={analysis().columns} findings={[finding()]} />);
+    expect(page).toContain('Telegram');
+    expect(page).not.toMatch(/Stored post|>Exclude<|cursor-pointer text-accent/);
   });
 
   it('says which analysis it was written from, and that one was deleted', () => {

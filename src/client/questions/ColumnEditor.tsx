@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
-import { Button, Field, Input, Select, Textarea } from '../ui';
+import { Button, Field, GrowingTextarea, Input, Select, Textarea } from '../ui';
 import { columnProblems } from '../../shared/columnCheck';
 import { MAX_COLUMNS, MAX_COLUMN_DESCRIPTION, MAX_COLUMN_NAME, UNCLEAR, type Column } from '../../shared/questions';
 
@@ -121,7 +121,7 @@ export function ColumnEditor({
               <Input dir="auto" value={column.name} maxLength={MAX_COLUMN_NAME} placeholder="Side" onChange={(e) => set(i, { name: e.target.value })} />
             </Field>
             <Field label="What belongs in it">
-              <Input
+              <GrowingTextarea
                 dir="auto"
                 value={column.description}
                 maxLength={MAX_COLUMN_DESCRIPTION}

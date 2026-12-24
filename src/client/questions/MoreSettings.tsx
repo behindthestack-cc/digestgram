@@ -4,8 +4,8 @@
 import React from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Button, Field, Input, Select, Textarea, formatNumber } from '../ui';
-import { MAX_INSTRUCTIONS, type AnswerStage, type QuestionFormData, type Role } from '../../shared/questionForm';
-import { changedUnderMore, partCharsProblem, type FormState } from './draft';
+import { MAX_INSTRUCTIONS, type AnswerStage, type ByRole, type QuestionFormData, type Role } from '../../shared/questionForm';
+import { changedUnderMore, drawProblem, partCharsProblem, type FormState } from './draft';
 
 /** The endpoint's chat models; `loading` until the list is there, null when it can't be had. */
 export type ModelList = { id: string; name: string }[] | 'loading' | null;
@@ -23,6 +23,14 @@ const ANSWER_STAGES: [AnswerStage, string][] = [
   ['merge', '… to compare the groups'],
   ['write', '… to write the answer from the groups'],
 ];
+
+function Problem({ text }: { text: string | null }) {
+  return text ? (
+    <p role="alert" className="text-[12.5px] text-bad">
+      {text}
+    </p>
+  ) : null;
+}
 
 function FixedText({ children }: { children: string }) {
   return (
@@ -47,15 +55,20 @@ export function MoreSettings({
   data,
   models,
   onChange,
+  originals = data.defaults.instructions,
+  trial = true,
 }: {
   state: FormState;
   data: QuestionFormData;
   models: ModelList;
   onChange: (patch: Partial<FormState>) => void;
+  /** The instructions that “Back to the original” gives: a chosen prompt's, or the usual ones. */
+  originals?: ByRole;
+  /** Whether the form has a trial; a prompt's own form has none. */
+  trial?: boolean;
 }) {
-  const changed = changedUnderMore(state, data);
+  const changed = changedUnderMore(state, data, originals);
   const listed = Array.isArray(models) ? models : [];
-  const problem = partCharsProblem(state.partChars);
   return (
     <details className="border-t border-rule pt-3">
       <summary className="cursor-pointer text-[13px] font-medium break-words text-accent">
@@ -73,13 +86,13 @@ export function MoreSettings({
                 onChange={(e) => onChange({ instructions: { ...state.instructions, [key]: e.target.value } })}
               />
             </Field>
-            {state.instructions[key] !== data.defaults.instructions[key] ? (
+            {state.instructions[key] !== originals[key] ? (
               <Button
                 type="button"
                 size="sm"
                 variant="ghost"
                 icon={<RotateCcw className="h-3.5 w-3.5" />}
-                onClick={() => onChange({ instructions: { ...state.instructions, [key]: data.defaults.instructions[key] } })}
+                onClick={() => onChange({ instructions: { ...state.instructions, [key]: originals[key] } })}
               >
                 Back to the original
               </Button>
@@ -118,10 +131,14 @@ export function MoreSettings({
         >
           <Input inputMode="numeric" value={state.partChars} onChange={(e) => onChange({ partChars: e.target.value })} />
         </Field>
-        {problem ? (
-          <p role="alert" className="text-[12.5px] text-bad">
-            {problem}
-          </p>
+        <Problem text={partCharsProblem(state.partChars)} />
+        {trial ? (
+          <>
+            <Field label="Number of the draw" hint="Which posts a trial reads. The same number gives the same posts.">
+              <Input inputMode="numeric" value={state.draw} onChange={(e) => onChange({ draw: e.target.value })} />
+            </Field>
+            <Problem text={drawProblem(state.draw)} />
+          </>
         ) : null}
       </div>
     </details>

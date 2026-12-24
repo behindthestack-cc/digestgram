@@ -252,6 +252,7 @@ function summaryOf(row: Row): QuestionSummary {
     createdAt: row.created_at as string,
     status: row.status === 'done' ? 'finished' : row.running ? 'running' : 'incomplete',
     question: valueOf(snapshot.question) ?? '',
+    ...(snapshot.prompt ? { prompt: valueOf(snapshot.prompt) } : {}),
     posts: Number(row.posts),
     postsRead: Number(row.posts_read),
     findings: Number(row.findings),
