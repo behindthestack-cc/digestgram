@@ -8,6 +8,10 @@ manual steps.
 
 ## [Unreleased]
 
+### Added
+
+- A day in a finding that doesn't fit its post is marked, also in analyses made before, and doesn't reach a written answer ([#150](https://github.com/behindthestack-cc/digestgram/issues/150)).
+
 ## [0.6.0] - 2026-12-24
 
 Spec: [#67](https://github.com/behindthestack-cc/digestgram/issues/67), ask any question of the posts.

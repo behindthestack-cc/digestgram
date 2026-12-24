@@ -5,6 +5,7 @@ import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
+import { checkedForRequest, dayMarks } from '../days/findings.js';
 import { madeFromResult, resultExists } from './madeFrom.js';
 import type { MadeFromIt, OnlyView } from '../../shared/madeFrom.js';
 import type { PartResult } from '../readers/read.js';
@@ -363,14 +364,14 @@ export function analysisView(analysisId: Id): AnalysisView | null {
 export function findingsOf(analysisId: Id): FindingView[] {
   const rows = getDb()
     .prepare(
-      `SELECT f.*, p.msg_id, p.date, p.channel_tg_id, c.title AS channel_title, c.username
+      `SELECT f.*, p.msg_id, p.date, p.text, p.channel_tg_id, c.title AS channel_title, c.username
        FROM findings f
        LEFT JOIN collection_posts p ON p.id = f.post_id
        LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
        WHERE f.analysis_id = ? ORDER BY f.part, f.position`,
     )
     .all(analysisId) as Row[];
-  return rows.map((r) => ({
+  return rows.map((r) => withDayMarks(r.text as string | null, {
     id: Number(r.id),
     number: Number(r.number),
     part: Number(r.part),
@@ -390,6 +391,12 @@ export function findingsOf(analysisId: Id): FindingView[] {
     date: r.post_id === null ? null : Number(r.date),
     url: r.post_id === null ? null : postUrl(r.username as string | null, r.channel_tg_id as string, Number(r.msg_id)),
   }));
+}
+
+/** A finding with the marks of its days, where it has any; `text` is its post's. */
+export function withDayMarks(text: string | null | undefined, finding: FindingView): FindingView {
+  const marks = dayMarks(finding.values, { quote: finding.quote, verified: finding.verified, text: text ?? null, date: finding.date });
+  return marks.length > 0 ? { ...finding, dayMarks: marks } : finding;
 }
 
 /** The numbers of the verified findings that are excluded now, so that an answer written now leaves them out. */
@@ -414,9 +421,13 @@ export function evidenceOf(analysisId: Id): Evidence[] {
     channel: (r.title as string | null) ?? (r.channel_tg_id as string),
     date: Number(r.date),
     quote: r.quote as string,
-    // The translation of a corrected quote is of what the reader wrote; the post's own words stand for themselves.
-    translation: r.reader_quote === null ? (r.translation as string) : '',
-    values: json<Evidence['values']>(r.values_json, []),
+    // A day that doesn't fit its post never reaches the written answer (#150).
+    ...checkedForRequest(
+      json<Evidence['values']>(r.values_json, []),
+      // The translation of a corrected quote is of what the reader wrote; the post's own words stand for themselves.
+      r.reader_quote === null ? (r.translation as string) : '',
+      { quote: r.quote as string, verified: true, text: r.text as string, date: Number(r.date) },
+    ),
     text: r.text as string,
     isForward: Boolean(r.is_forward),
   }));

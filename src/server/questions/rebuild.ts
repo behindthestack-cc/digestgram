@@ -19,7 +19,8 @@ export function rebuildRequests(analysisId: Id): ReturnType<typeof readerRequest
 
 /**
  * The reconciler's requests as they were sent the first time, but for those that put groups together and
- * that check them: they were made from groups that aren't stored.
+ * that check them: they were made from groups that aren't stored. The days that code marks now were still
+ * in those of an answer without `daysChecked`.
  */
 export function rebuildReconcilerRequests(analysisId: Id): Request[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));

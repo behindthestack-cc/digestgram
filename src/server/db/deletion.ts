@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import type { DeletableKind, Deletion, DeletionList, UsingJob } from '../../shared/deletion.js';
 import type { Id } from '../../shared/types.js';
+import { forgetDays } from '../days/findings.js';
 import { getDb, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
 import { madeBy, WALK_SELECTION } from './runs.js';
@@ -21,6 +22,7 @@ export function whenCollectionGoes(forget: (collectionId: Id) => void): void {
 
 function forgetCollection(id: Id): void {
   forgetSearchTexts(id);
+  forgetDays();
   for (const forget of forgetters) forget(id);
 }
 

@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, InfoTip, Input, Pill, cx, formatDay, formatNumber } from '../ui';
 import { MAX_REASON_LENGTH, type Column, type FindingView } from '../../shared/questions';
 import type { UnifiedName } from '../../shared/answers';
+import { DayMarkCell } from './DayMarkText';
 import { FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote';
 
 /** Rows at a time: making them is what a filter or a sorting mostly takes. */
@@ -137,6 +138,7 @@ export function Findings({
                     <span dir="auto" className={cx('block', f.excluded && STRUCK)}>
                       {f.values[i]?.value || '—'}
                     </span>
+                    {f.dayMarks?.filter((m) => m.column === i).map((m) => <DayMarkCell key={m.column} mark={m} />)}
                     {names
                       .filter((n) => n.column === columns[i]!.name && n.value === f.values[i]?.value)
                       .map((n) => (
