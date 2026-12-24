@@ -15,6 +15,8 @@ export function ProjectBody({
   runs,
   editing,
   briefEditor,
+  walkTopic,
+  hasWalkTopic = false,
   seeds,
   settings,
   onEdit,
@@ -26,6 +28,9 @@ export function ProjectBody({
   runs: RunSummary[];
   editing: boolean;
   briefEditor: React.ReactNode;
+  /** The walk topic's own block; folded away with the brief while there is none. */
+  walkTopic?: React.ReactNode;
+  hasWalkTopic?: boolean;
   seeds: React.ReactNode;
   settings: React.ReactNode;
   onEdit?: () => void;
@@ -63,9 +68,11 @@ export function ProjectBody({
             ) : (
               <>
                 <BriefView brief={brief} />
+                {walkTopic}
                 {seeds}
               </>
             )}
+            {folded && hasWalkTopic ? walkTopic : null}
             {has ? (
               <button type="button" onClick={() => setAll(!all)} className="cursor-pointer text-[13px] font-medium text-accent">
                 {all ? 'Show less' : 'Show all'}

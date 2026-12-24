@@ -13,6 +13,7 @@ import { EstimateCard } from './EstimateCard';
 import { ModelField } from './ModelField';
 import { NearTheLine, PreviewCounts, PreviewLine } from './PreviewResult';
 import { ThresholdField } from './ThresholdField';
+import { WalkTopicBeside } from '../walkTopic/WalkTopicBeside';
 import { SWITCHABLE_KINDS, type SelectionSettings, type SettingKey, type SwitchableKind } from '../../shared/selectionSettings';
 import { MAX_NAME_LENGTH } from '../../shared/names';
 import type { Movable, SelectionPreview } from '../../shared/newSelection';
@@ -89,6 +90,7 @@ export function NewSelectionForm({
         </Callout>
       ) : null}
 
+      {preview.walkTopic ? <WalkTopicBeside topic={preview.walkTopic} /> : null}
       <CriteriaFields
         criteria={settings.criteria}
         note={

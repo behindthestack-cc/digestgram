@@ -1,6 +1,8 @@
 // The preview of a new selection: what it would keep. It reads and writes nothing.
 
 import * as db from '../db.js';
+import { cleaned } from '../../shared/brief.js';
+import type { Id } from '../../shared/types.js';
 import type { Movable, PreviewPost, RuleEffect, RuleEffects, SelectionPreview } from '../../shared/newSelection.js';
 import { differenceOfSettings, type SelectionSettings } from '../../shared/selectionSettings.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -64,6 +66,7 @@ export function previewSelection(
     jevOff: source.jevOff,
     kindsAsked: valueOf(source.snapshot?.jev.askKind) !== false,
     collectionStatus: db.collectionStatus(source.collectionId) ?? 'incomplete',
+    walkTopic: walkTopicBeside(source.collectionId, settings),
     posts: counts,
     channels: {
       total: perChannel.length,
@@ -78,6 +81,18 @@ export function previewSelection(
     madeName: nameFor(source, settings, plan.asks),
     examples: { above: textsOf(source, sides.above), below: textsOf(source, sides.below) },
   };
+}
+
+/** The filter rules are no part of it: a walk topic has none, and they narrow what is kept, not what was walked. */
+function walkTopicBeside(collectionId: Id, { criteria }: SelectionSettings): SelectionPreview['walkTopic'] {
+  const walked = db.collectionSnapshot(collectionId)?.walkTopic;
+  const topicStatement = valueOf(walked?.topicStatement);
+  const coverage = valueOf(walked?.coverage);
+  if (topicStatement === undefined || coverage === undefined) return null;
+  const said = (statement: string, list: string[]) => JSON.stringify([statement.trim(), cleaned(list)]);
+  if (said(topicStatement, coverage) === said(criteria.topicStatement, criteria.coverage)) return null;
+  const reconstructed = [walked?.topicStatement, walked?.coverage].some((v) => v?.origin === 'reconstructed');
+  return { topicStatement, coverage, ...(reconstructed ? { reconstructed } : {}) };
 }
 
 /** What the rules let in and what they drop, each by the rule that decides, with the longest posts as examples. */

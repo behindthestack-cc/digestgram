@@ -5,6 +5,7 @@ import type { DeletableKind, Deletion, DeletionList, UsingJob } from '../../shar
 import type { Id } from '../../shared/types.js';
 import { getDb, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
+import { madeBy, WALK_SELECTION } from './runs.js';
 import { forgetSelectionCounts } from './postPages.js';
 import { forgetSearchTexts } from './postSearch.js';
 
@@ -40,7 +41,7 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
     d
       .prepare(
         `SELECT s.id, s.name, s.created_at,
-           (SELECT r.id FROM runs r WHERE r.selection_id = s.id AND r.kind != 'digest') AS run_id
+           (SELECT r.id FROM runs r WHERE ${madeBy('s.id')}) AS run_id
          FROM selections s WHERE ${SELECTIONS[kind]} ORDER BY s.created_at, s.id`,
       )
       .all(id) as Row[]
@@ -60,8 +61,9 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
       ? { where: 'r.project_id = ?', params: [id] }
       : {
           where: `${kind === 'collection' ? 'r.collection_id = ? OR ' : ''}r.selection_id IN (${marks(ids)})
-            OR r.analysis_id IN (SELECT a.id FROM analyses a WHERE a.selection_id IN (${marks(ids)}))`,
-          params: [...(kind === 'collection' ? [id] : []), ...ids, ...ids],
+            OR r.analysis_id IN (SELECT a.id FROM analyses a WHERE a.selection_id IN (${marks(ids)}))
+            OR ${WALK_SELECTION} IN (${marks(ids)})`,
+          params: [...(kind === 'collection' ? [id] : []), ...ids, ...ids, ...ids],
         };
   const runs = d
     .prepare(`SELECT r.id, r.kind, r.created_at FROM runs r WHERE ${ofRun.where} ORDER BY r.created_at, r.id`)

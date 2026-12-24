@@ -27,6 +27,7 @@ import { withEvent } from '../runs/runEvents';
 import { SelectionRunPage } from '../runs/SelectionRun';
 import { DigestRun } from '../runs/DigestRun';
 import { countWords } from '../../shared/words';
+import { WalkTopicFunnelNote, funnelRows } from '../walkTopic/runWords';
 
 export function RunPage({ id }: { id: string }) {
   const { status } = useApp();
@@ -189,7 +190,9 @@ export function RunPage({ id }: { id: string }) {
           <div className="space-y-3 p-5">
             <FunnelRow label="Posts read" value={f.postsFetched} max={maxPosts} tone="neutral" />
             <FunnelRow label="After deterministic prefilter" value={f.postsAfterPrefilter} max={maxPosts} tone="neutral" />
-            <FunnelRow label="After Jev classifier" value={f.postsAfterJev} max={maxPosts} tone="accent" />
+            {funnelRows(run.stats).map((row) => (
+              <FunnelRow key={row.label} label={row.label} value={row.value} max={maxPosts} tone="accent" />
+            ))}
             <FunnelRow
               label={run.stats.llmFilterUsed ? 'After filter model' : 'Filter model skipped (small corpus)'}
               value={f.postsAfterLlm}
@@ -197,6 +200,7 @@ export function RunPage({ id }: { id: string }) {
               tone="accent"
             />
             <FunnelRow label="Handed to the writer" value={f.postsInDigest} max={maxPosts} tone="ok" />
+            <WalkTopicFunnelNote stats={run.stats} status={run.status} phase={run.phase} deleted={run.deleted} />
           </div>
         </Card>
 
@@ -243,7 +247,11 @@ export function RunPage({ id }: { id: string }) {
         <Callout title="The channels were deleted">They went with the collection. The numbers above still say what this run read.</Callout>
       ) : tab === 'channels' ? (
         <div className="space-y-4">
-          {run.status === 'done' ? <WalkCountsNote channels={channels} surviving={f.postsAfterJev} /> : null}
+          {run.stats.walkTopic ? (
+            <p className="text-[12.5px] leading-relaxed text-muted">The “jev” counts and the scores of the channels go by the walk topic.</p>
+          ) : run.status === 'done' ? (
+            <WalkCountsNote channels={channels} surviving={f.postsAfterJev} />
+          ) : null}
           {byDepth.length === 0 ? (
             <p className="py-8 text-center text-[13px] text-muted">No channels yet.</p>
           ) : (
@@ -311,7 +319,13 @@ export function RunPage({ id }: { id: string }) {
           )}
         </Callout>
       ) : tab === 'posts' ? (
-        <RunPosts posts={posts} stage={stage} onStage={setStage} selectionId={run.selectionId} />
+        <RunPosts
+          posts={posts}
+          stage={stage}
+          onStage={setStage}
+          selectionId={run.selectionId}
+          onCriteria={Boolean(run.stats.walkTopic?.asked)}
+        />
       ) : null}
 
       {tab === 'log' ? <RunLog events={events} /> : null}

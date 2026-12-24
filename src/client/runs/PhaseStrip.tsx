@@ -15,7 +15,8 @@ const PHASES: { id: RunPhase; label: string }[] = [
   { id: 'render', label: 'Render' },
 ];
 
-const indexOfPhase = (phase: unknown) => PHASES.findIndex((p) => p.id === phase);
+// With a walk topic of its own, the criteria are asked after the walk, which is Jev's step too.
+const indexOfPhase = (phase: unknown) => PHASES.findIndex((p) => p.id === (phase === 'select' ? 'jev' : phase));
 
 export function PhaseStrip({ status, phase, events }: { status: RunSummary['status']; phase: RunPhase; events: RunEvent[] }) {
   const skipped = events.some((e) => e.type === 'phase' && e.data?.phase === 'proofread' && e.data?.skipped === true);

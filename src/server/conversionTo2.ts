@@ -7,8 +7,9 @@ import { convertedResults } from './convertedResults.js';
  *
  * **Open until 0.5.0 is released, frozen afterwards.** Until then a later ticket of the spec adds its
  * columns to `ADDED_COLUMNS` (the kind of a job and the name of a selection, #85; the name of a
- * collection, and what deleting and renaming need, #90) and nothing makes a version 3 for them. After the release the list is what 0.5.0
- * shipped, and what comes later is a new conversion.
+ * collection, and what deleting and renaming need, #90; the walk topic of a project, #92) and nothing
+ * makes a version 3 for them. After the release the list is what 0.5.0 shipped, and what comes later
+ * is a new conversion.
  *
  * It only adds columns, so no old value of a row is rewritten. A new column is empty on the old
  * rows, which the app reads as "unknown", and the check insists on it. A column whose old rows do
@@ -36,6 +37,8 @@ const ADDED_COLUMNS: { table: string; column: string; definition: string; filled
   { table: 'collections', column: 'read_ended', definition: 'TEXT', workedOut: true },
   // What shaped a digest (#89), written once with its analysis.
   { table: 'analyses', column: 'snapshot', definition: 'TEXT', workedOut: true },
+  // The walk topic of a project as JSON (#92), NULL for none, as every old project.
+  { table: 'projects', column: 'walk_topic_json', definition: 'TEXT' },
 ];
 
 const tables = [...new Set(ADDED_COLUMNS.map((c) => c.table))];

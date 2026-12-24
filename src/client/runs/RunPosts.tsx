@@ -19,11 +19,14 @@ export function RunPosts({
   stage,
   onStage,
   selectionId,
+  onCriteria = false,
 }: {
   posts: PostRecord[] | null;
   stage: PostsStage;
   onStage: (stage: PostsStage) => void;
   selectionId: string | null;
+  /** The run had a walk topic of its own, and these are the answers to the criteria. */
+  onCriteria?: boolean;
 }) {
   return (
     <Card>
@@ -31,7 +34,9 @@ export function RunPosts({
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <h2 className="text-[15px] font-semibold text-ink">Posts</h2>
-            <p className="mt-0.5 text-[13px] text-muted">Inspect what each stage decided.</p>
+            <p className="mt-0.5 text-[13px] text-muted">
+              Inspect what each stage decided.{onCriteria ? ' Jev’s verdicts are those on your criteria.' : ''}
+            </p>
           </div>
           <div className="flex items-center gap-2">
             <Filter className="h-3.5 w-3.5 shrink-0 text-muted" />

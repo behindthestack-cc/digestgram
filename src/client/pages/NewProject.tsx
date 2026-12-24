@@ -17,10 +17,15 @@ import {
   formatNumber,
 } from '../ui';
 import { AnsweredRounds, DescribeStep, InterviewSummaryEditor, LookupPanel, OpenRound, RoundBusy, RoundFailure } from '../Interview';
-import { correctionUsed, recordCorrection, recordRound, seedCoverage, skippedSummary, summaryBrief, wizardBrief, type AnswerDraft } from '../../shared/interviewAnswers';
+import { correctionUsed, recordCorrection, recordRound, seedTopic, skippedSummary, summaryBrief, wizardBrief, type AnswerDraft } from '../../shared/interviewAnswers';
 import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord, SampleResponse } from '../../shared/planner';
 import { LanguageAndLookback } from '../SettingsStepFields';
 import { SamplePanel } from '../SamplePanel';
+import { WalkTopicFields } from '../walkTopic/WalkTopicFields';
+import { WalkTopicLater } from '../walkTopic/WalkTopicLater';
+import { WalkTopicOffer } from '../walkTopic/WalkTopicOffer';
+import { useWalkTopicOffer } from '../walkTopic/useWalkTopicOffer';
+import { walkTopicToSave } from '../../shared/walkTopic';
 import { EFFORT_OPTIONS, SETTINGS_INFO } from '../settingsCopy';
 import type {
   ChannelCandidate,
@@ -77,6 +82,8 @@ export function NewProjectPage() {
   /** What the shown sample was written from; Regenerate is enabled again once this no longer matches. */
   const [sampleKey, setSampleKey] = useState<string | null>(null);
 
+  const walk = useWalkTopicOffer((usd) => setSpendUsd((spent) => spent + usd));
+
   const ready = status?.ready ?? false;
 
   // ---------------------------------------------------------------- step 0
@@ -95,6 +102,7 @@ export function NewProjectPage() {
       setBuiltWithoutPlanner(false);
       setRoundError(null);
       setStep(1);
+      walk.reset();
       await callRound(found, [], 'next');
     } catch (err) {
       setPlannerError((err as Error).message);
@@ -116,6 +124,7 @@ export function NewProjectPage() {
     setRoundError(null);
     setSummary(blank);
     setBuiltWithoutPlanner(false);
+    walk.reset();
     setSettings((s) => ({ ...s, language: blank.language }));
     setStep(1);
   };
@@ -133,6 +142,7 @@ export function NewProjectPage() {
         setSummary(res.summary);
         setBuiltWithoutPlanner(res.builtWithoutPlanner);
         setSettings((s) => ({ ...s, language: res.summary.language }));
+        void walk.ask(description, lookup, res.summary);
       }
       setAnswered([...answered, recordCorrection(correction)]);
     } catch (err) {
@@ -160,6 +170,7 @@ export function NewProjectPage() {
         setSummary(res.summary);
         setBuiltWithoutPlanner(res.builtWithoutPlanner);
         setSettings((s) => ({ ...s, language: res.summary.language }));
+        void walk.ask(description, found, res.summary);
       } else {
         setOpen({ round: res.round, questions: res.questions });
       }
@@ -187,11 +198,12 @@ export function NewProjectPage() {
     setSeedNote(null);
     setBusy('suggest');
     try {
+      const topic = summary ? seedTopic(summary, walk.walkTopic) : null;
       const res = await api.suggestSeeds({
         description,
-        topicStatement: summary?.topicStatement || description,
+        topicStatement: topic?.topicStatement || description,
         keywords: summary?.keywords ?? [],
-        coverage: summary ? seedCoverage(summary) : undefined,
+        coverage: topic?.coverage,
         channels: lookup?.channels,
         limit: 24,
       });
@@ -294,6 +306,7 @@ export function NewProjectPage() {
           participants: c.participants,
         })),
         settings,
+        walkTopic: walkTopicToSave(walk.walkTopic),
       });
       navigate(`project/${res.project.id}`);
     } catch (err) {
@@ -392,7 +405,10 @@ export function NewProjectPage() {
               onChange={setSummary}
               onCorrect={lookup ? (text) => void correct(text) : undefined}
               onConfirm={() => setStep(2)}
-            />
+            >
+              {walk.offer ? <WalkTopicOffer offer={walk.offer} onUse={walk.use} onRefuse={walk.refuse} /> : null}
+              <WalkTopicFields value={walk.walkTopic} onChange={walk.setWalkTopic} />
+            </InterviewSummaryEditor>
           ) : null}
           {roundError && summary ? <Callout tone="bad">{roundError}</Callout> : null}
 
@@ -407,6 +423,7 @@ export function NewProjectPage() {
       {/* ---------------------------------------------------------- step 2 */}
       {step === 2 ? (
         <div className="space-y-4">
+          <WalkTopicLater walk={walk} />
           <Card>
             <CardHeader
               title="Seed channels"
@@ -504,6 +521,7 @@ export function NewProjectPage() {
       {/* ---------------------------------------------------------- step 3 */}
       {step === 3 ? (
         <div className="space-y-4">
+          <WalkTopicLater walk={walk} />
           <Card>
             <CardHeader title="How deep should the walk go?" subtitle="Each level adds the similar channels of the channels that survived filtering." />
             <div className="space-y-5 p-5">

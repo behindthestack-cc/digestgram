@@ -79,7 +79,7 @@ function appliedSnapshot(source: Source, settings: SelectionSettings, rules: Pre
 }
 
 /** Every value of the question is recorded, because it is what is sent now; the posts it came from are those of the source. */
-function askedSnapshot(source: Source, settings: SelectionSettings, plan: Plan): SelectionSnapshot {
+export function askedSnapshot(source: Source, settings: SelectionSettings, plan: Plan): SelectionSnapshot {
   const { jev } = plan;
   return {
     version: 2,
@@ -148,28 +148,60 @@ export function startSelectionJob(
 }
 
 async function makeSelection(ledger: RunLedger, selectionId: Id, settings: SelectionSettings, plan: Plan): Promise<void> {
+  const made = await fillSelection(ledger, selectionId, settings, plan);
+  if (made.outcome === 'cancelled') return ledger.cancelled();
+  if (made.outcome === 'failed') return ledger.fail(made.why);
+  ledger.selectionMade(made.counts);
+  db.finishSelection(selectionId);
+  ledger.done(null);
+}
+
+export interface Filled {
+  outcome: 'made' | 'cancelled' | 'failed';
+  /** Why it failed. */
+  why: string;
+  /** The posts it holds, those past the prefilter, and those kept of the answers that are there. */
+  counts: { read: number; afterPrefilter: number; kept: number };
+}
+
+/**
+ * Writes a selection that is being made: the posts with their verdicts, then Jev's answers to those
+ * still to be asked. It neither ends the run nor finishes the selection. `onAnswers` is told how many
+ * posts are kept after each batch of answers.
+ */
+export async function fillSelection(
+  ledger: RunLedger,
+  selectionId: Id,
+  settings: SelectionSettings,
+  plan: Plan,
+  onAnswers: (kept: number) => void = () => {},
+): Promise<Filled> {
   ledger.phase('select');
   const { posts } = plan;
   for (let at = 0; at < posts.length; at += BATCH) {
     db.insertSelectionPosts(selectionId, posts.slice(at, at + BATCH));
     await setImmediate();
   }
-  // Not before every post is written: without the prefilter's verdicts, nobody could ask again from this selection.
-  if (ledger.cancelRequested()) return ledger.cancelled();
-
   const answered = new Map<number, JevVerdict>();
-  if (plan.toAsk.length > 0) {
-    const failure = await ask(ledger, selectionId, settings, plan, answered);
-    if (ledger.cancelRequested()) return ledger.cancelled();
-    if (failure) return ledger.fail(failure);
-  }
-  ledger.selectionMade({
-    read: posts.length,
-    afterPrefilter: posts.filter((p) => p.prefilter !== 'drop').length,
-    kept: posts.filter((p) => isKept(p, answered)).length,
+  const kept = () => posts.filter((p) => isKept(p, answered)).length;
+  const result = (outcome: Filled['outcome'], why = ''): Filled => ({
+    outcome,
+    why,
+    counts: {
+      read: posts.length,
+      afterPrefilter: posts.filter((p) => p.prefilter !== 'drop').length,
+      kept: kept(),
+    },
   });
-  db.finishSelection(selectionId);
-  ledger.done(null);
+  // Not before every post is written: without the prefilter's verdicts, nobody could ask again from this selection.
+  if (ledger.cancelRequested()) return result('cancelled');
+
+  if (plan.toAsk.length > 0) {
+    const failure = await ask(ledger, selectionId, settings, plan, answered, () => onAnswers(kept()));
+    if (ledger.cancelRequested()) return result('cancelled');
+    if (failure) return result('failed', failure);
+  }
+  return result('made');
 }
 
 const isKept = (post: JudgedPost, answered: Map<number, JevVerdict>) =>
@@ -182,6 +214,7 @@ async function ask(
   settings: SelectionSettings,
   plan: Plan,
   answered: Map<number, JevVerdict>,
+  onAnswers: () => void,
 ): Promise<string | null> {
   ledger.phase('jev');
   ledger.event('log', 'info', `Asking Jev about ${plan.toAsk.length} posts; ${plan.reused} stored answers are used again.`);
@@ -189,6 +222,7 @@ async function ask(
     const judged = [...verdicts].map(([key, v]) => ({ postId: Number(key), verdict: judgeAgain(v, settings) }));
     for (const j of judged) answered.set(j.postId, j.verdict);
     db.setJevVerdictsOfPosts(selectionId, judged);
+    onAnswers();
     ledger.checkpoint();
   };
   let reason = '';

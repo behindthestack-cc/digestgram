@@ -5,6 +5,10 @@ import type { Project, ProjectBrief } from '../../shared/types';
 import { navigate, useApp } from '../App';
 import { DeleteButton } from '../deletion/DeleteButton';
 import { RunNow } from '../RunNow';
+import { ProjectWalkTopic } from '../walkTopic/ProjectWalkTopic';
+import { WalkTopicCostNote } from '../walkTopic/WalkTopicCostNote';
+import { useWalkTopicCost } from '../walkTopic/useWalkTopicCost';
+import type { WalkTopic } from '../../shared/walkTopic';
 import { BriefEditor } from '../BriefEditor';
 import {
   Button,
@@ -35,6 +39,8 @@ export function ProjectPage({ id }: { id: string }) {
   const [saving, setSaving] = useState(false);
   const [savingBrief, setSavingBrief] = useState(false);
   const [editingBrief, setEditingBrief] = useState(false);
+
+  const walkCost = useWalkTopicCost(id, `${project?.updatedAt}/${runs.length}/${runs[0]?.status}`);
 
   const load = useCallback(async () => {
     try {
@@ -93,6 +99,20 @@ export function ProjectPage({ id }: { id: string }) {
     }
   };
 
+  const saveWalkTopic = async (walkTopic: WalkTopic | null) => {
+    if (!project) return;
+    setSaving(true);
+    try {
+      const res = await api.updateProject(project.id, { walkTopic });
+      setProject(res.project);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (error && !project) return <Callout tone="bad">{error}</Callout>;
   if (!project) return <Spinner />;
 
@@ -134,6 +154,7 @@ export function ProjectPage({ id }: { id: string }) {
           before starting a run.
         </Callout>
       ) : null}
+      {walkCost.cost ? <WalkTopicCostNote cost={walkCost.cost} /> : null}
 
       <ProjectBody
         brief={project.brief}
@@ -145,6 +166,17 @@ export function ProjectPage({ id }: { id: string }) {
         }
         onEdit={() => setEditingBrief(true)}
         onRefresh={() => void load()}
+        walkTopic={
+          <ProjectWalkTopic
+            key={JSON.stringify(project.walkTopic ?? null)}
+            saved={project.walkTopic}
+            same={Boolean(project.walkTopic) && walkCost.loaded && !walkCost.cost}
+            jevOff={status?.config.jev.enabled === false}
+            saving={saving}
+            onSave={(topic) => void saveWalkTopic(topic)}
+          />
+        }
+        hasWalkTopic={Boolean(project.walkTopic)}
         seeds={
               <div>
                 <SectionTitle>Seed channels ({project.seeds.length})</SectionTitle>

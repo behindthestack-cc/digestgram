@@ -15,7 +15,7 @@ export function ChannelList({ channels }: { channels: ChannelRecord[] }) {
     <Card>
       <CardHeader
         title={`Channels by depth (${formatNumber(channels.length)})`}
-        subtitle="Depth 0 is the seed channels; depth 1 is what Telegram calls similar to them, and so on. A channel is expanded (its similar channels are asked for) when enough of its posts pass the walk's thresholds; if it isn't, the reason stands beside it. A selection has thresholds of its own, so it can keep other posts."
+        subtitle="Depth 0 is the seed channels; depth 1 is what Telegram calls similar to them, and so on. A channel is expanded (its similar channels are asked for) when enough of its posts pass the walk's thresholds for the walk topic; if it isn't, the reason stands beside it. A selection has criteria and thresholds of its own, so it can keep other posts."
       />
       {channels.length === 0 ? <p className="px-5 py-6 text-[13px] text-muted">The walk reached no channel.</p> : null}
       <div className="divide-y divide-rule">

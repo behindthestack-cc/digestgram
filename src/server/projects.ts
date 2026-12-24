@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { QUESTION_TARGETS } from '../shared/types.js';
 import type { Id, Project, ProjectBrief, ProjectSettings, ProjectSummary } from '../shared/types.js';
+import { walkTopicToSave, type WalkTopic } from '../shared/walkTopic.js';
 import { getDb, json, newId, nowIso, type Row } from './sqlite.js';
 
 // ------------------------------------------------------------------ schema
@@ -25,6 +26,13 @@ export const seedSchema = z.object({
   title: z.string(),
   participants: z.number().nullable().default(null),
 });
+
+/** The walk topic as a body sends it: null and an empty one both mean none. */
+const walkTopicSchema = z
+  .object({ topicStatement: z.string().max(4000), coverage: z.array(z.string().max(2000)).max(50).default([]) })
+  .nullable()
+  .transform(walkTopicToSave)
+  .refine((t) => !t || t.topicStatement, 'Say what the walk topic is, or leave the whole walk topic empty.');
 
 const createSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -53,6 +61,7 @@ const createSchema = z.object({
     language: z.string().default('auto'),
     reasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
   }),
+  walkTopic: walkTopicSchema.optional(),
 });
 
 // Each top-level field optional (not nullable); no top-level default, so `{}` parses to `{}`.
@@ -63,6 +72,13 @@ function invalidMessage(error: z.ZodError): string {
 }
 
 // ------------------------------------------------------------------ rows
+
+function walkTopicOfRow(row: Row): { walkTopic?: WalkTopic } {
+  const stored = json<WalkTopic | null>(row.walk_topic_json, null);
+  return stored ? { walkTopic: stored } : {};
+}
+
+const walkTopicColumn = (topic: WalkTopic | null | undefined): string | null => (topic ? JSON.stringify(topic) : null);
 
 function rowToProject(row: Row): Project {
   return {
@@ -86,21 +102,22 @@ function rowToProject(row: Row): Project {
     }),
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
+    ...walkTopicOfRow(row),
   };
 }
 
 // ------------------------------------------------------------------ CRUD
 
 /** Trusted typed insert: no validation. */
-export function createProject(p: Omit<Project, 'id' | 'createdAt' | 'updatedAt'>): Project {
+export function createProject(p: Omit<Project, 'id' | 'createdAt' | 'updatedAt' | 'walkTopic'> & { walkTopic?: WalkTopic | null }): Project {
   const id = newId('prj');
   const ts = nowIso();
   getDb()
     .prepare(
-      `INSERT INTO projects (id, name, brief_json, seeds_json, settings_json, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO projects (id, name, brief_json, seeds_json, settings_json, created_at, updated_at, walk_topic_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(id, p.name, JSON.stringify(p.brief), JSON.stringify(p.seeds), JSON.stringify(p.settings), ts, ts);
+    .run(id, p.name, JSON.stringify(p.brief), JSON.stringify(p.seeds), JSON.stringify(p.settings), ts, ts, walkTopicColumn(walkTopicToSave(p.walkTopic)));
   return getProject(id)!;
 }
 
@@ -132,11 +149,14 @@ export function listProjects(): ProjectSummary[] {
 }
 
 /** Unvalidated update, private: patchProject is the only caller. */
-function updateProject(current: Project, patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>>): Project {
+function updateProject(
+  current: Project,
+  patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>> & { walkTopic?: WalkTopic | null },
+): Project {
   const next = { ...current, ...patch };
   getDb()
     .prepare(
-      `UPDATE projects SET name = ?, brief_json = ?, seeds_json = ?, settings_json = ?, updated_at = ?
+      `UPDATE projects SET name = ?, brief_json = ?, seeds_json = ?, settings_json = ?, updated_at = ?, walk_topic_json = ?
        WHERE id = ?`,
     )
     .run(
@@ -145,6 +165,7 @@ function updateProject(current: Project, patch: Partial<Pick<Project, 'name' | '
       JSON.stringify(next.seeds),
       JSON.stringify(next.settings),
       nowIso(),
+      walkTopicColumn(next.walkTopic),
       current.id,
     );
   return getProject(current.id)!;

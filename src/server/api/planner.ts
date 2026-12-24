@@ -6,6 +6,7 @@ import { InterviewRequestError, runInterviewRound, EditedSummarySchema } from '.
 import { lookupBubble, suggestSeeds } from '../planner.js';
 import { interviewAnswerSchema, seedSchema } from '../projects.js';
 import { writeSample } from '../sample.js';
+import { suggestWalkTopic } from '../walkTopicSuggestion.js';
 import { QUESTION_TARGETS } from '../../shared/types.js';
 import { fail } from './shared.js';
 
@@ -31,20 +32,20 @@ export function registerPlanner(app: FastifyInstance): void {
     }
   });
 
+  const lookupSchema = z.object({
+    keywords: z.array(z.string()).default([]),
+    factSheet: z.string().default(''),
+    sources: z.array(z.object({ url: z.string(), title: z.string(), content: z.string() })).default([]),
+    channels: z.array(candidateSchema.extend({ excerpts: z.array(z.string()).default([]) })).default([]),
+    searchCount: z.number().default(0),
+    costUsd: z.number().default(0),
+    warnings: z.array(z.string()).default([]),
+    model: z.string().nullable().default(null),
+  });
+
   const RoundBody = z.object({
     description: z.string().trim().min(10),
-    lookup: z.object({
-      keywords: z.array(z.string()).default([]),
-      factSheet: z.string().default(''),
-      sources: z.array(z.object({ url: z.string(), title: z.string(), content: z.string() })).default([]),
-      channels: z
-        .array(candidateSchema.extend({ excerpts: z.array(z.string()).default([]) }))
-        .default([]),
-      searchCount: z.number().default(0),
-      costUsd: z.number().default(0),
-      warnings: z.array(z.string()).default([]),
-      model: z.string().nullable().default(null),
-    }),
+    lookup: lookupSchema,
     rounds: z
       .array(
         z.object({
@@ -79,6 +80,14 @@ export function registerPlanner(app: FastifyInstance): void {
     } catch (err) {
       return fail(reply, err, err instanceof InterviewRequestError ? 400 : 502);
     }
+  });
+
+  const WalkTopicBody = z.object({ description: z.string().trim().min(10), lookup: lookupSchema, summary: EditedSummarySchema });
+
+  app.post('/api/planner/walk-topic', async (req, reply) => {
+    const parsed = WalkTopicBody.safeParse(req.body);
+    if (!parsed.success) return fail(reply, 'Invalid walk topic request.');
+    return reply.send(await suggestWalkTopic(parsed.data));
   });
 
   app.post('/api/planner/seeds', async (req, reply) => {

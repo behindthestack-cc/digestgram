@@ -7,6 +7,7 @@ import type { Id } from '../../shared/types.js';
 import { getDb, type Row } from '../sqlite.js';
 import { brokeOff } from './parts.js';
 import { postCounts, stageCounts } from './postPages.js';
+import { madeBy } from './runs.js';
 import { selectionSnapshot } from './selections.js';
 
 /** The collection of a selection; null when there is no such selection. */
@@ -17,7 +18,7 @@ export function collectionOfSelection(id: Id): Id | null {
 
 function side(id: Id): ComparedSelection {
   const row = getDb().prepare('SELECT name, status, created_at FROM selections WHERE id = ?').get(id) as Row;
-  const run = getDb().prepare("SELECT id, kind FROM runs WHERE selection_id = ? AND kind != 'digest'").get(id) as Row | undefined;
+  const run = getDb().prepare(`SELECT id, kind FROM runs WHERE ${madeBy('?')}`).get(id, id) as Row | undefined;
   const status = (row.status as PartState | null) ?? 'incomplete';
   return {
     id,
