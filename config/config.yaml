@@ -113,6 +113,8 @@ llm:
   # Writes the digest itself
   writerModel: minimax/minimax-m4
   temperature: 0.2
+  # How many model requests are on their way at once; the readers of posts have twice as many, unless it
+  # is 1. Lower it if the endpoint refuses requests for being too many.
   maxConcurrency: 4
   # A request that may write a long answer gets longer: up to 16 minutes for 32,000 tokens
   requestTimeoutMs: 180000

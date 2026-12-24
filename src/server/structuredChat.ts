@@ -14,7 +14,7 @@
 // repair rounds. A request without an answer is sent once more if the caller wants that (`resend`).
 import type { z } from 'zod';
 import { chat, extractJson } from './llm.js';
-import type { ChatOptions, ChatResult, Citation, LlmError } from './llm.js';
+import type { ChatOptions, ChatResult, Citation, LlmError, Patience } from './llm.js';
 import { moreRoom, tooLong, type CutOff } from './outputLimit.js';
 import { addUsage, paidUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 
@@ -84,6 +84,8 @@ export interface ChatJsonOptions {
    * asks for it again with more room.
    */
   oneTry?: boolean;
+  /** Passed to the gateway: waits out an endpoint that gets too many requests. */
+  patience?: Patience;
 }
 
 /** Whether it may help to send the request again. Where no connection opened, the gateway has tried already. */
@@ -114,7 +116,7 @@ export interface WebSearchInfo {
 export async function chatJson<S extends z.ZodType>(
   opts: Omit<ChatOptions, 'json'>,
   schema: S,
-  { normalize, repair, resend, oneTry }: ChatJsonOptions = {},
+  { normalize, repair, resend, oneTry, patience }: ChatJsonOptions = {},
 ): Promise<ChatJsonResult<z.output<S>>> {
   const rounds = repair?.rounds ?? 0;
   let request: ChatOptions = { ...opts, json: true, ...(oneTry ? { oneTry } : {}) };
@@ -126,7 +128,7 @@ export async function chatJson<S extends z.ZodType>(
   for (;;) {
     let res: ChatResult;
     try {
-      res = await chat(request);
+      res = await (patience ? chat(request, patience) : chat(request));
     } catch (err) {
       if (!resend || resent || !mayAnswerNextTime(err)) throw withPaidUsage(err, usage);
       resent = true;

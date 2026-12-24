@@ -4,6 +4,7 @@
 // what the models write rests on the constants below, a low and a high one of each.
 
 import { getConfig } from '../config.js';
+import { readersAtOnce } from '../readers/limits.js';
 import { MOST_HALVINGS, readerRequest } from '../readers/read.js';
 import type { ReaderPost } from '../readers/split.js';
 import { amongAsked } from './posts.js';
@@ -292,7 +293,7 @@ export function estimateOf(
   // Each of these steps waits for the one before.
   const steps: Stage[][] = [['group', 'names'], ['merge'], ['answer', 'write']];
   const seconds = (end: End) =>
-    secondsOf(readers[end], READER, atOnce) +
+    secondsOf(readers[end], READER, readersAtOnce(getConfig().llm.maxConcurrency)) +
     steps.reduce((n, stages) => n + secondsOf(answer[end].filter((a) => stages.includes(a.stage)).map((a) => a.size), RECONCILER, atOnce), 0);
   return {
     posts: posts.length,
