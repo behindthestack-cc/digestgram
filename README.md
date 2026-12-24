@@ -101,13 +101,24 @@ Some posts have no answer from Jev, because a request failed or Jev refused. The
 A project can also have a **walk topic** of its own: a broad topic that decides where the walk goes,
 while the brief decides which posts are kept (see The interview).
 
+### Comments
+
+A finished selection can fetch the comments under its posts: choose **Fetch comments** on its page, then all kept posts, the ones
+with the most comments, or posts you mark, and how many at most per post and in all. The newest are read, with your Telegram
+account, which joins nothing and sends nothing. It costs no money, only time. The result is a comment set, on a page of its own.
+Names and account numbers are not stored: a writer is “Commenter 17”, the same one within a collection. The text is stored as
+written, also when it names someone, and every comment links to Telegram, where the author can be seen; so treat the database as
+personal data. The numbers describe the commenters under those posts, not what the public thinks. A group that can only be read
+by joining it is skipped, with the reason. Deleting a comment set, its selection, collection or project deletes its comments;
+backups made before still hold them.
+
 ### What costs money
 
 Jev's answers are stored, so asking the same question about the same post costs nothing the second time.
 
 | Free | Costs model calls |
 |---|---|
-| Reading posts, searching, filtering the list, comparing, deleting | A walk: Jev judges every post that passes the prefilter |
+| Reading posts and comments, searching, filtering the list, comparing, deleting | A walk: Jev judges every post that passes the prefilter |
 | Moving a threshold, in the preview and in a new selection | A new topic, coverage, filter rules or model: Jev is asked about every post that passed the prefilter (unless that question was asked before) |
 | Stricter prefilter rules that let no new post through | Prefilter rules that let posts through that Jev has no answer for (see below) |
 | | **Ask again**: only the posts without an answer |
@@ -204,6 +215,7 @@ Notable knobs:
 - `llm.proofread` / `llm.proofreadModel` — the proofreading pass (see below).
 - `llm.plannerWebSearch` — whether the lookup may use web search (default `true`).
 - `crawl.lookbackHours` — the lookback new projects start with; 168 hours (7 days).
+- `comments.perPost` / `comments.total` — how many comments a fetch reads at most per post (100) and in all (5,000), unless the form says otherwise.
 
 The three efforts can be changed at runtime on the **Settings** page. The app stores the change in
 SQLite and it wins over `config/config.yaml`, so the file (comments included) is never rewritten;
@@ -373,7 +385,7 @@ Everything lives in `data/` (or where `storage.dbPath` and `storage.sessionPath`
 
 ```
 data/
-  digestgram.sqlite                          projects, runs, collections, selections, digests, and keys entered in the wizard
+  digestgram.sqlite                          projects, runs, collections, selections, digests, comments, and keys entered in the wizard
   digestgram.sqlite-wal, digestgram.sqlite-shm   SQLite's working files; they belong to the database
   digestgram.v<n>-<date>.backup.sqlite          the database as it was before a conversion
   telegram.session                           your Telegram login
