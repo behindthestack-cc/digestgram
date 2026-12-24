@@ -114,8 +114,8 @@ export function QuestionForm({
     if (problem) throw new Error(problem);
     const draw = others ?? Number(state.draw);
     const asked = trialKey(state);
-    const { trialId } = await api.startTrial(selectionId, { ...bodyOf(state, data), draw });
-    change({ draw: String(draw), trial: { id: trialId, asked } });
+    const { trialId, runId } = await api.startTrial(selectionId, { ...bodyOf(state, data), draw });
+    change({ draw: String(draw), trial: { id: trialId, runId, asked } });
   };
   const posts = shown.estimate?.trial?.posts ?? TRIAL_POSTS;
   const selected = shown.estimate?.posts;

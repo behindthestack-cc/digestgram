@@ -6,9 +6,8 @@ import { Ban, FlaskConical } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { Button, Callout, formatDay, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
+import { TRIAL_POSTS, type TrialPost, type TrialView } from '../../shared/trials';
 import { Findings } from './Findings';
-import { TRIAL_POSTS } from '../../shared/trials';
-import type { TrialPost, TrialView } from '../../shared/trials';
 
 const POLL_MS = 1000;
 /** Posts longer than this are folded. */
@@ -83,7 +82,12 @@ export function TrialButtons({
           </Button>
         ) : null}
       </div>
-      <p className="text-[12.5px] text-muted">A trial shows the rows and the posts that gave nothing; no written answer.</p>
+      {trial === null ? (
+        <p className="text-[12.5px] text-muted">
+          A trial shows whether the question works before you pay for {all ? 'the written answer' : 'all posts'}: what it finds, and which posts
+          give nothing.{all ? '' : ' It has no written answer.'}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -172,6 +176,7 @@ export function TrialResult({ trial: t, stale, cancelling, onCancel }: { trial: 
       {t.silent.length > 0 ? (
         <div className="space-y-2">
           <h3 className="text-[13px] font-medium text-ink">Posts that gave no finding</h3>
+          <p className="text-[12.5px] text-muted">If one of them should have given a finding, change the question or its columns and try again.</p>
           <ul className="divide-y divide-rule rounded-lg border border-rule bg-card">
             {t.silent.map((p) => (
               <SilentPost key={p.postId} post={p} />
@@ -210,6 +215,8 @@ export function TrialSection({
   onGone: () => void;
 }) {
   const { trial, failed } = useTrial(trialId, onGone);
+  // Until it is known whether the last one still reads, no other is started by a quick second click.
+  const loading = trialId !== null && trial === null && failed === null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -244,7 +251,7 @@ export function TrialSection({
         all={all}
         trial={trial}
         draw={draw}
-        busy={busy || trial?.status === 'running'}
+        busy={busy || loading || trial?.status === 'running'}
         onTry={() => void run(null)}
         onOthers={() => void run(trial!.others)}
       />

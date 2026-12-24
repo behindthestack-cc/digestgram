@@ -14,6 +14,7 @@ export type TrialStatus = 'running' | 'done' | 'cancelled' | 'failed';
 /** A drawn post that was read and gave no finding, as it is stored. */
 export interface TrialPost {
   postId: number;
+  channelId: string;
   channel: string;
   /** Unix seconds. */
   date: number;

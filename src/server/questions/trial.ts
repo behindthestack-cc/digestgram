@@ -1,7 +1,7 @@
 // A trial (#110): the readers and checks of a full run on 20 drawn posts, and no written answer.
 // It is a run of its own kind and no analysis.
 
-import { createTrialRun, saveTrialPart, channelOfPost, trialPosts, trialRecord, type TrialPart } from '../db/trials.js';
+import { createTrialRun, saveTrialPart, trialPosts, trialRecord, type TrialPart } from '../db/trials.js';
 import * as db from '../db.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
@@ -76,8 +76,8 @@ export function trialView(id: Id): TrialView | null {
       number: i + 1,
       part: r.part,
       excluded: false,
-      channelId: post ? channelOfPost(post.postId) : null,
-      postId: post ? post.postId : null,
+      channelId: post?.channelId ?? null,
+      postId: post?.postId ?? null,
       quote: r.quote,
       quoteStart: r.quoteStart,
       quoteEnd: r.quoteEnd,

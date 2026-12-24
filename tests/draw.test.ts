@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { drawPosts, otherDraw, TRIAL_POSTS } from '../src/server/questions/draw.js';
+import { drawPosts, otherDraw } from '../src/server/questions/draw.js';
 import type { ReaderPost } from '../src/server/readers/split.js';
+import { MAX_DRAW, TRIAL_POSTS } from '../src/shared/trials.js';
 
 /** The posts a trial reads (#110): a function of the selection's posts and a number, and of nothing else. */
 
@@ -78,6 +79,25 @@ describe('the draw of a trial', () => {
       expect(after).toHaveLength(TRIAL_POSTS);
       expect(after.filter((id) => !before.includes(id))).toHaveLength(count - TRIAL_POSTS);
     }
+  });
+
+  it.each([21, 45, 60, 100, 1015])('has a number for others that can be sent, also at the largest number (%i posts)', (count) => {
+    for (const number of [MAX_DRAW - 2, MAX_DRAW - 1, MAX_DRAW]) {
+      const next = otherDraw(count, number);
+      expect(next).not.toBe(number);
+      expect(next).toBeGreaterThanOrEqual(0);
+      expect(next).toBeLessThanOrEqual(MAX_DRAW);
+    }
+  });
+
+  it('gives every post the same chance', () => {
+    const all = posts(45);
+    const drawn = new Map<number, number>();
+    for (let number = 0; number < 4000; number++) for (const id of ids(drawPosts(all, number))) drawn.set(id, (drawn.get(id) ?? 0) + 1);
+    // 4,000 draws of 20 in 45: 1,778 for each post, and the spread of chance is about 31.
+    expect(drawn.size).toBe(45);
+    expect(Math.min(...drawn.values())).toBeGreaterThan(1778 - 160);
+    expect(Math.max(...drawn.values())).toBeLessThan(1778 + 160);
   });
 
   it.each([1, 12, 20])('takes all of %i posts, whatever the number', (count) => {

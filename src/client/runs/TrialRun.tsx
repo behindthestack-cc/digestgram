@@ -3,11 +3,13 @@
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button, Stat, formatNumber, formatUsd } from '../ui';
+import { formOfTrial } from '../questions/draft';
 import { JobPage, type JobProps } from './JobPage';
 
 export function TrialRun(props: JobProps) {
   const { run } = props;
   const reading = run.stats.reading;
+  const form = run.selectionId ? formOfTrial(run.selectionId, run.id) : null;
   return (
     <JobPage
       {...props}
@@ -15,8 +17,8 @@ export function TrialRun(props: JobProps) {
       about="It reads a few posts of a selection and writes no answer."
       step="Readers go through the posts."
       result={
-        run.selectionId ? (
-          <Button variant="primary" onClick={() => (window.location.hash = `#/selection/${run.selectionId}/ask`)} icon={<ArrowLeft className="h-4 w-4" />}>
+        form ? (
+          <Button variant="primary" onClick={() => (window.location.hash = form)} icon={<ArrowLeft className="h-4 w-4" />}>
             Back to the question
           </Button>
         ) : null

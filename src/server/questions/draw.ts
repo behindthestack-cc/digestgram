@@ -3,9 +3,7 @@
 
 import { createHash } from 'node:crypto';
 import type { ReaderPost } from '../readers/split.js';
-import { TRIAL_POSTS } from '../../shared/trials.js';
-
-export { TRIAL_POSTS };
+import { MAX_DRAW, TRIAL_POSTS } from '../../shared/trials.js';
 
 /**
  * A number names a round, which orders the posts, and a window of 20 in that order. The windows of
@@ -14,11 +12,13 @@ export { TRIAL_POSTS };
  */
 const windows = (posts: number): number => (posts <= TRIAL_POSTS ? 1 : Math.max(2, Math.floor(posts / TRIAL_POSTS)));
 
-/** The number of 20 others of a selection with `posts` posts; after the last window of a round, its first. */
+/** The number of 20 others of a selection with `posts` posts; after the last window of a round, its first. Always one that can be sent. */
 export function otherDraw(posts: number, number: number): number {
   const all = windows(posts);
   const window = number % all;
-  return number - window + ((window + 1) % all);
+  const next = number - window + ((window + 1) % all);
+  if (next <= MAX_DRAW) return next;
+  return window > 0 ? number - window : 0;
 }
 
 export function drawPosts(posts: ReaderPost[], number: number): ReaderPost[] {

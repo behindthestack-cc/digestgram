@@ -19,7 +19,7 @@ import type { Id } from '../../shared/types.js';
 import { asking, must, questionParts, questionTask, reconcilerSettings } from './task.js';
 import { defaultReader, defaultReconciler } from './snapshotFor.js';
 import { drawPosts } from './draw.js';
-import { keptFor, keptPosts } from './estimateKept.js';
+import { keptOf } from './estimateKept.js';
 
 // The constants marked "measured" come from real readers (minimax-m3.1-flash, #104): one question to 1,015
 // posts in Persian with effort medium, and another six times to 67 posts in Russian, with low and medium.
@@ -159,7 +159,7 @@ function secondsOf(all: Sizes[], { wait, speed }: typeof READER, atOnce: number)
   return Math.ceil(all.length / atOnce) * each;
 }
 
-interface Answered {
+export interface Answered {
   stage: Stage;
   size: Sizes;
 }
@@ -185,7 +185,8 @@ export function keptAnswerSizes(selectionId: Id, snapshot: QuestionSnapshot): An
     question: recorded(sample),
     columns: recorded(columns.map((c) => ({ ...c, description: '' }))),
   };
-  const made = keptFor(selectionId, 'answer', JSON.stringify(blank), (posts) => answerSizes(blank, posts));
+  const { posts, answers } = keptOf(selectionId);
+  const made = answers.get(JSON.stringify(blank), () => answerSizes(blank, posts));
   const typed = chatTokens(question) - chatTokens(sample) + columns.reduce((n, c) => n + chatTokens(c.description), 0);
   return made.map(({ stage, size }) => ({ stage, size: { ...size, inputTokens: size.inputTokens + typed } }));
 }
@@ -229,6 +230,9 @@ export function trialEstimateOf(snapshot: QuestionSnapshot, drawn: ReaderPost[],
 }
 
 export function estimateQuestion(selectionId: Id, snapshot: QuestionSnapshot, prices: Prices, draw: number): QuestionEstimate {
-  const posts = keptPosts(selectionId);
-  return { ...estimateOf(snapshot, posts, prices, { answer: keptAnswerSizes(selectionId, snapshot) }), trial: trialEstimateOf(snapshot, drawPosts(posts, draw), prices.reader) };
+  const { posts } = keptOf(selectionId);
+  return {
+    ...estimateOf(snapshot, posts, prices, { answer: keptAnswerSizes(selectionId, snapshot) }),
+    trial: trialEstimateOf(snapshot, drawPosts(posts, draw), prices.reader),
+  };
 }

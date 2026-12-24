@@ -21,7 +21,7 @@ export interface FormState {
   /** The number the posts of the next trial are drawn with, as typed (#110). */
   draw: string;
   /** The last trial, with what it was asked (`trialKey`), so that a later change is seen. */
-  trial: { id: string; asked: string } | null;
+  trial: { id: string; runId: string; asked: string } | null;
 }
 
 /** A first number, stored with the draft and shown under “More”. */
@@ -105,7 +105,8 @@ export function estimateBodyOf(state: FormState, data: QuestionFormData): Questi
   return { ...body, columns: body.columns.filter((_, i) => !problems[i]) };
 }
 
-const keyOf = (selectionId: string, from: string | null) => `question-draft:${selectionId}:${from ?? ''}`;
+const keysOf = (selectionId: string) => `question-draft:${selectionId}:`;
+const keyOf = (selectionId: string, from: string | null) => `${keysOf(selectionId)}${from ?? ''}`;
 
 /** Of the values under “More” only those that differ, so that a default changed meanwhile is taken over. */
 type Draft = Pick<FormState, 'question' | 'columns' | 'language'> & {
@@ -128,7 +129,7 @@ const isDraft = (d: unknown): d is Draft => {
     [s.instructions, s.models].every((v) => typeof v === 'object' && v !== null && ROLES.every((r) => textOrNone(v[r]))) &&
     textOrNone(s.partChars) &&
     textOrNone(s.draw) &&
-    (s.trial === undefined || s.trial === null || (typeof s.trial.id === 'string' && typeof s.trial.asked === 'string'))
+    (s.trial === undefined || s.trial === null || [s.trial.id, s.trial.runId, s.trial.asked].every((v) => typeof v === 'string'))
   );
 };
 
@@ -176,4 +177,23 @@ export function forgetDraft(selectionId: string, from: string | null): void {
   } catch {
     /* no draft then */
   }
+}
+
+/** The address of the form that holds the result of this run's trial; null when no form of this tab does any more. */
+export function formOfTrial(selectionId: string, runId: string): string | null {
+  const start = keysOf(selectionId);
+  try {
+    const store = window.sessionStorage;
+    for (let i = 0; i < store.length; i++) {
+      const key = store.key(i)!;
+      if (!key.startsWith(start)) continue;
+      const draft: unknown = JSON.parse(store.getItem(key)!);
+      if (!isDraft(draft) || draft.trial?.runId !== runId) continue;
+      const from = key.slice(start.length);
+      return `#/selection/${selectionId}/ask${from ? `?from=${encodeURIComponent(from)}` : ''}`;
+    }
+  } catch {
+    /* no draft then */
+  }
+  return null;
 }

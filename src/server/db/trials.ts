@@ -105,6 +105,7 @@ export function trialPosts(ids: number[]): Map<number, TrialPost> {
       Number(r.id),
       {
         postId: Number(r.id),
+        channelId: r.channel_tg_id as string,
         channel: (r.title as string | null) ?? (r.channel_tg_id as string),
         date: Number(r.date),
         text: r.text as string,
@@ -112,8 +113,4 @@ export function trialPosts(ids: number[]): Map<number, TrialPost> {
       },
     ]),
   );
-}
-
-export function channelOfPost(postId: number): string | null {
-  return ((getDb().prepare('SELECT channel_tg_id AS id FROM collection_posts WHERE id = ?').get(postId) as Row | undefined)?.id as string) ?? null;
 }

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { QuestionForm } from '../src/client/questions/QuestionForm.js';
 import { TrialButtons, TrialResult } from '../src/client/questions/Trial.js';
-import { bodyOf, drawProblem, loadDraft, saveDraft, startingState, trialKey } from '../src/client/questions/draft.js';
+import { bodyOf, drawProblem, formOfTrial, loadDraft, saveDraft, startingState, trialKey } from '../src/client/questions/draft.js';
 import type { QuestionFormData } from '../src/shared/questionForm.js';
 import type { TrialView } from '../src/shared/trials.js';
 
@@ -51,7 +51,7 @@ const trial = (patch: Partial<TrialView> = {}): TrialView => ({
       url: 'https://t.me/x/1',
     },
   ],
-  silent: [{ postId: 4, channel: 'Гавань', date: 1_700_000_000, text: `Ничего про стену. ${'длинный '.repeat(80)}`, url: null }],
+  silent: [{ postId: 4, channelId: '2', channel: 'Гавань', date: 1_700_000_000, text: `Ничего про стену. ${'длинный '.repeat(80)}`, url: null }],
   unread: [],
   costUsd: 0.0012,
   ...patch,
@@ -101,6 +101,8 @@ describe('the buttons of a trial', () => {
     const page = buttons({});
     expect(page).toContain('Try it on 20 posts · about $0.002');
     expect(page).toContain('no written answer');
+    // Said before the first trial; after it, the result speaks for itself.
+    expect(buttons({ trial: trial() })).not.toContain('written answer');
   });
 
   it('offers the same posts and 20 others after one', () => {
@@ -115,6 +117,7 @@ describe('the buttons of a trial', () => {
     const page = buttons({ posts: 12, all: true });
     expect(page).toContain('Try it on all 12 posts');
     expect(page.match(/all 12 posts/g)).toHaveLength(1);
+    expect(page).toContain('before you pay for the written answer');
     expect(buttons({ posts: 12, all: true, trial: trial({ selectionPosts: 12, posts: 12 }) })).not.toContain('others');
   });
 });
@@ -127,8 +130,29 @@ describe('the number of the draw and the draft', () => {
     expect(bodyOf(state, data)).not.toHaveProperty('draw');
     const store = new Map<string, string>();
     vi.stubGlobal('window', { sessionStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) } });
-    saveDraft('sel', null, { ...state, draw: '77', trial: { id: 'try_1', asked: trialKey(state) } }, data);
+    saveDraft('sel', null, { ...state, draw: '77', trial: { id: 'try_1', runId: 'run_1', asked: trialKey(state) } }, data);
     expect(loadDraft('sel', null, data)).toMatchObject({ draw: '77', trial: { id: 'try_1' } });
+    vi.unstubAllGlobals();
+  });
+
+  it('finds the form that holds a trial from its run, also one started from an analysis', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('window', {
+      sessionStorage: {
+        get length() {
+          return store.size;
+        },
+        key: (i: number) => [...store.keys()][i] ?? null,
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, v),
+      },
+    });
+    const state = startingState(data);
+    saveDraft('sel', null, state, data);
+    saveDraft('sel', 'ana_1', { ...state, trial: { id: 'try_1', runId: 'run_1', asked: '' } }, data);
+    expect(formOfTrial('sel', 'run_1')).toBe('#/selection/sel/ask?from=ana_1');
+    // Another trial has taken its place, or the form was sent: there is nothing to go back to.
+    expect(formOfTrial('sel', 'run_0')).toBeNull();
     vi.unstubAllGlobals();
   });
 

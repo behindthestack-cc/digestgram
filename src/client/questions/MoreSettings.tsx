@@ -5,7 +5,7 @@ import React from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Button, Field, Input, Select, Textarea, formatNumber } from '../ui';
 import { MAX_INSTRUCTIONS, type AnswerStage, type QuestionFormData, type Role } from '../../shared/questionForm';
-import { changedUnderMore, partCharsProblem, type FormState } from './draft';
+import { changedUnderMore, drawProblem, partCharsProblem, type FormState } from './draft';
 
 /** The endpoint's chat models; `loading` until the list is there, null when it can't be had. */
 export type ModelList = { id: string; name: string }[] | 'loading' | null;
@@ -23,6 +23,14 @@ const ANSWER_STAGES: [AnswerStage, string][] = [
   ['merge', '… to compare the groups'],
   ['write', '… to write the answer from the groups'],
 ];
+
+function Problem({ text }: { text: string | null }) {
+  return text ? (
+    <p role="alert" className="text-[12.5px] text-bad">
+      {text}
+    </p>
+  ) : null;
+}
 
 function FixedText({ children }: { children: string }) {
   return (
@@ -55,7 +63,6 @@ export function MoreSettings({
 }) {
   const changed = changedUnderMore(state, data);
   const listed = Array.isArray(models) ? models : [];
-  const problem = partCharsProblem(state.partChars);
   return (
     <details className="border-t border-rule pt-3">
       <summary className="cursor-pointer text-[13px] font-medium break-words text-accent">
@@ -118,14 +125,11 @@ export function MoreSettings({
         >
           <Input inputMode="numeric" value={state.partChars} onChange={(e) => onChange({ partChars: e.target.value })} />
         </Field>
-        {problem ? (
-          <p role="alert" className="text-[12.5px] text-bad">
-            {problem}
-          </p>
-        ) : null}
+        <Problem text={partCharsProblem(state.partChars)} />
         <Field label="Number of the draw" hint="Which posts a trial reads. The same number gives the same posts.">
           <Input inputMode="numeric" value={state.draw} onChange={(e) => onChange({ draw: e.target.value })} />
         </Field>
+        <Problem text={drawProblem(state.draw)} />
       </div>
     </details>
   );

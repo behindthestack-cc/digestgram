@@ -23,10 +23,15 @@ let llm: Pipeline['llm'];
 let app: FastifyInstance;
 
 type Request = Parameters<Pipeline['llm']['chat']>[0];
+const MODELS = ['test/reader', 'test/other-reader', 'test/reconciler'];
 let calls: Request[] = [];
 /** Rejects a request whose user text holds it. */
 let breaks: string | null = null;
+/** Every reader's answer is longer than it may be. */
+let tooLong = false;
 let during: (() => Promise<void>) | null = null;
+/** Adds a finding that names a post the reader wasn't given. */
+let strayPost = false;
 
 const WORDS = 'harbour wall winter fisherman pier storm repair council boat tide ferry market bridge quay dredger lamp rope net crane'.split(' ');
 /** Words that differ from post to post, so that none counts as a repost of another. */
@@ -52,21 +57,23 @@ beforeAll(async () => {
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   vi.spyOn(llm, 'listModels').mockResolvedValue({
-    chat: ['test/reader', 'test/reconciler'].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.1, completionPrice: 0.4, description: '' })),
+    chat: MODELS.map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.1, completionPrice: 0.4, description: '' })),
     decisions: [],
   });
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
-    if (opts.model !== 'test/reader' && opts.model !== 'test/reconciler') return fallback(opts);
+    if (!MODELS.includes(opts.model!)) return fallback(opts);
     calls.push(opts);
     await during?.();
     if (breaks && opts.user.includes(breaks)) throw new Error('no answer on purpose');
     const usage = { inputTokens: 100, outputTokens: 50, costUsd: 0.0001 };
     if (opts.model === 'test/reconciler') return { model: opts.model, usage, text: JSON.stringify({ sections: [] }) };
+    if (tooLong) return { model: opts.model!, usage, text: '{"findings":[{"po', cutOff: { maxTokens: opts.maxTokens! } };
     const req = JSON.parse(opts.user) as { posts: { post: number; text: string }[] };
     const findings = req.posts
       .filter((p) => !silentNumber(p.text))
       .map((p) => ({ post: p.post, quote: p.text.slice(0, 40), translation: 'the wall', values: {} }));
+    if (strayPost) findings.push({ post: 999, quote: 'Nobody wrote this.', translation: 'x', values: {} });
     return { model: opts.model, usage, text: JSON.stringify({ findings }) };
   });
 });
@@ -74,7 +81,9 @@ beforeAll(async () => {
 beforeEach(() => {
   calls = [];
   breaks = null;
+  tooLong = false;
   during = null;
+  strayPost = false;
 });
 
 const call = async <T>(method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) => {
@@ -161,29 +170,22 @@ describe('a trial', () => {
     const { trial } = await tryIt(selectionId, { draw: 8 });
     expect(asked()).not.toEqual(first);
     expect(trial.draw).toBe(8);
-
     // "20 others" are others.
+    const shown = asked();
     calls = [];
     await tryIt(selectionId, { draw: trial.others });
-    expect(asked().filter((t) => requestsOfDraw8.includes(t))).toEqual([]);
-  });
-  let requestsOfDraw8: string[] = [];
-  beforeAll(async () => {
-    calls = [];
-    await tryIt(selectionId, { draw: 8 });
-    requestsOfDraw8 = asked();
-    calls = [];
+    expect(asked().filter((t) => shown.includes(t))).toEqual([]);
   });
 
   it('asks for a post exactly what a full run whose part holds it asks', async () => {
     // One post a part, so that every part of the trial is a part of the full run.
-    const body = { question: 'Who speaks about the wall?', columns: [{ name: 'Who' }], partChars: 1, instructions: { reader: 'Read closely.' } };
+    const body = { question: 'Who speaks about the wall?', columns: [{ name: 'Who' }], partChars: 1, instructions: { reader: 'Read closely.' }, language: 'ru', models: { reader: 'test/other-reader' } };
     await tryIt(selectionId, body);
     const ofTrial = calls.map(shape);
     calls = [];
     const full = await call<{ runId: string }>('POST', `/api/selections/${selectionId}/analyses`, body);
     await waitForRun(db, full.body.runId);
-    const ofFull = new Set(calls.filter((c) => c.model === 'test/reader').map(shape));
+    const ofFull = new Set(calls.filter((c) => c.model === 'test/other-reader').map(shape));
     expect(ofTrial).toHaveLength(20);
     expect(ofTrial.filter((r) => !ofFull.has(r))).toEqual([]);
   });
@@ -229,6 +231,61 @@ describe('a trial', () => {
     expect(half.trial.unread).toEqual([{ posts: 1, why: expect.stringContaining('no answer on purpose') }]);
     expect(half.trial.silent.map((p) => p.text)).not.toContain(breaks);
     expect(half.trial.silent.length + half.trial.findings.length).toBe(19);
+  });
+
+  it('keeps apart a finding of a post the reader wasn’t given', async () => {
+    strayPost = true;
+    const { trial } = await tryIt(selectionId);
+    expect(trial.findings.filter((f) => f.postId === null)).toEqual([expect.objectContaining({ verified: false, reason: 'not_in_part', channel: null })]);
+    expect(trial.postsWithFindings + trial.silent.length).toBe(20);
+    expect(trial.findings).toHaveLength(trial.postsWithFindings + 1);
+  });
+
+  it('says of an answer that broke off what a full run says', async () => {
+    tooLong = true;
+    const { trial } = await tryIt(selectionId);
+    expect(trial.unread).toEqual([{ posts: 20, why: 'The reader’s answer was too long and broke off, also with more room.' }]);
+  });
+
+  it('says of the posts whose turn hadn’t come that the server stopped', async () => {
+    const { trialId, runId } = await tryIt(selectionId, { partChars: 1 });
+    // What a stopped server leaves: a run that says it runs, and parts nobody reached.
+    const d = db.getDb();
+    const parts = JSON.parse((d.prepare('SELECT parts_json FROM trials WHERE id = ?').get(trialId) as { parts_json: string }).parts_json) as object[];
+    const left = parts.map((p, i) => (i < 5 ? p : { ...p, state: 'not_reached', error: null, rows: [] }));
+    d.prepare('UPDATE trials SET parts_json = ? WHERE id = ?').run(JSON.stringify(left), trialId);
+    d.prepare("UPDATE runs SET status = 'running' WHERE id = ?").run(runId);
+    (await import('../src/server/pipeline/runLedger.js')).failInterruptedRuns();
+    expect(await view(trialId)).toMatchObject({
+      status: 'failed',
+      postsRead: 5,
+      unread: [{ posts: 15, why: 'The server stopped during this run.' }],
+    });
+  });
+
+  it('keeps its selection from being deleted while it runs', async () => {
+    let gone: { inUse: unknown; status: number } | null = null;
+    during = async () => {
+      if (gone) return;
+      const { inUse, token } = (await call<{ inUse: unknown; token: string }>('GET', `/api/selections/${selectionId}/deletion`)).body;
+      gone = { inUse, status: 0 };
+      gone.status = (await call('DELETE', `/api/selections/${selectionId}`, { token })).status;
+    };
+    const { runId, trial } = await tryIt(selectionId);
+    expect(gone).toEqual({ inUse: { runId, kind: 'trial' }, status: 409 });
+    expect(trial.postsRead).toBe(20);
+  });
+
+  it('runs beside another trial and a full run, each with its own question', async () => {
+    const start = (path: string, question: string, draw?: number) =>
+      call<{ runId: string; trialId: string }>('POST', `/api/selections/${selectionId}/${path}`, { question, ...(draw === undefined ? {} : { draw }) });
+    const started = await Promise.all([start('trials', 'First?', 1), start('trials', 'Second?', 2), start('analyses', 'All?')]);
+    const runs = await Promise.all(started.map(({ body }) => waitForRun(db, body.runId)));
+    expect(runs.map((r) => r.kind)).toEqual(['trial', 'trial', 'question']);
+    const questions = calls.filter((c) => c.model === 'test/reader').map((c) => (JSON.parse(c.user) as { question: string }).question);
+    expect(new Set(questions)).toEqual(new Set(['First?', 'Second?', 'All?']));
+    expect((await view(started[0]!.body.trialId)).draw).toBe(1);
+    expect((await view(started[1]!.body.trialId)).draw).toBe(2);
   });
 
   it('keeps the rows that came when it is cancelled halfway, and says how many posts were read', async () => {
