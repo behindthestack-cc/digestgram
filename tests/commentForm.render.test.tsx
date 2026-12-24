@@ -77,6 +77,27 @@ describe('the form of a question and comments', () => {
     expect(words(form(gone))).toContain('The earlier question read comments that have been deleted.');
   });
 
+  it('says that the side will be missing for a set without judgements, and links to where Jev is asked', () => {
+    const judged = [{ ...sets[0]!, judgeable: 40, unjudged: 4 }];
+    expect(words(form(data({ commentSets: judged }), { comments: 'cms_2' }))).not.toContain('Jev hasn’t judged');
+    const without = [{ ...sets[0]!, judgeable: 40, unjudged: 5 }];
+    const html = form(data({ commentSets: without }), { comments: 'cms_2' });
+    expect(words(html)).toContain('Jev hasn’t judged whether 5 of 40 comments are for or against their posts, so that will be missing.');
+    expect(html).toContain('href="#/comments/cms_2"');
+    // Not chosen, nothing is said of it.
+    expect(words(form(data({ commentSets: without })))).not.toContain('Jev hasn’t judged');
+  });
+
+  it('says it too under a copy of the prompt about comments, which counts as one about comments', () => {
+    const copy = { ...reaction, id: 'prm_1', kind: 'saved' as const, name: 'My reaction', copiedFrom: { id: 'reaction', name: reaction.name, wording: 1, improved: false } };
+    const d = data({ prompts: [reaction, copy], commentSets: [{ ...sets[0]!, judgeable: 40, unjudged: 40 }] });
+    const chosen = { ...stateOf(copy.values, d, { prompt: 'prm_1' }), comments: 'cms_2' };
+    const text = words(renderToStaticMarkup(<QuestionForm selectionId="sel_1" data={d} fromId={null} kept={1015} initial={chosen} onAsk={async () => {}} />));
+    // First what is read, then what will be missing of it.
+    expect(text).toMatch(/Only the posts with these comments \(\d+ of 1,015\) Jev hasn’t judged whether 40 of 40 comments are for or against their posts/);
+    expect(bodyOf(chosen, d).comments).toEqual({ set: 'cms_2', onlyPosts: true });
+  });
+
   it('says what a prompt about comments is missing, without forbidding it', () => {
     const prompted = (d: QuestionFormData, patch: object = {}) => words(form(d, { ...stateOf(reaction.values, d, { prompt: 'reaction' }), ...patch }));
     const withSets = data({ prompts: [reaction], commentSets: sets });

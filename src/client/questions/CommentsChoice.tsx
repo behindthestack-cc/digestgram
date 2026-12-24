@@ -35,6 +35,9 @@ export function CommentsChoice({
   goneOnly?: boolean;
 }) {
   const on = sets.some((s) => s.id === chosen);
+  const set = sets.find((s) => s.id === chosen);
+  // More than a tenth: with fewer the side is missing here and there, as it always is.
+  const unjudged = set && (set.unjudged ?? 0) * 10 > (set.judgeable ?? 0) ? set.unjudged! : 0;
   const fetch = (
     <a className="text-accent underline" href={`#/selection/${selectionId}/comments`}>
       Fetch them
@@ -73,6 +76,16 @@ export function CommentsChoice({
               </label>
               {only && commented.posts === 0 ? <Callout tone="warn">None of these posts has comments in this set, so nothing would be read.</Callout> : null}
             </>
+          ) : null}
+          {unjudged ? (
+            <Callout tone="warn">
+              Jev hasn’t judged whether {formatNumber(unjudged)} of {countWords(set!.judgeable!, 'comment')} are for or against their posts, so that will
+              be missing.{' '}
+              <a className="underline" href={`#/comments/${set!.id}`}>
+                Ask Jev on the page of this set
+              </a>
+              .
+            </Callout>
           ) : null}
         </>
       )}

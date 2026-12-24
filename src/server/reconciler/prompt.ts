@@ -203,6 +203,10 @@ export interface CommentWriteEntry {
   comments: number;
   posts: number;
   commenters?: number;
+  /** How many of the comments stand how to their post; a side that isn't named has none. */
+  sides?: Record<string, number>;
+  /** Who says it: for each post, numbered within the request, the commenters' numbers within that post. */
+  saidBy?: { underPost: number; numbers: number[] }[];
   findings: number[];
 }
 
@@ -212,17 +216,19 @@ const COUNTED_NAMES = 50;
 export const writeUser = (
   asking: Asking,
   posts: Posts,
-  counts: FindingCounts,
+  /** Null where only comments have findings: nothing is counted of posts. */
+  counts: FindingCounts | null,
   perName: NameCounts[],
   groups: (WriteEntry | CommentWriteEntry)[],
   /** Where comments were read: how many, and what code counted of their findings. */
-  comments?: { read: object; counts: { perName: { name: string; values: object[] }[] } & object },
+  comments?: { read: object; sides?: object; counts: { perName: { name: string; values: object[] }[] } & object },
 ): string =>
   JSON.stringify({
     ...head(asking),
     posts,
     ...(comments ? { comments: comments.read } : {}),
-    counts: { ...countsEntry(counts), perName: perName.map(({ name, values }) => ({ name, values: values.slice(0, COUNTED_NAMES) })) },
+    ...(comments?.sides ? { commentSides: comments.sides } : {}),
+    ...(counts ? { counts: { ...countsEntry(counts), perName: perName.map(({ name, values }) => ({ name, values: values.slice(0, COUNTED_NAMES) })) } } : {}),
     ...(comments ? { commentCounts: { ...comments.counts, perName: comments.counts.perName.map(({ name, values }) => ({ name, values: values.slice(0, COUNTED_NAMES) })) } } : {}),
     groups,
   });

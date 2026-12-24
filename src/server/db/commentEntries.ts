@@ -18,8 +18,12 @@ export function readableSet(setId: Id, selectionId: Id): { settings: CommentSett
 export function readableSets(selectionId: Id): FormCommentSet[] {
   const rows = getDb()
     .prepare(
-      `SELECT s.id, s.created_at, s.settings, count(*) AS comments, count(DISTINCT c.post_id) AS posts
+      `SELECT s.id, s.created_at, s.settings, count(*) AS comments, count(DISTINCT c.post_id) AS posts,
+         sum(c.sender = 'commenter' AND trim(p.text) <> '') AS judgeable,
+         sum(c.sender = 'commenter' AND trim(p.text) <> '' AND NOT EXISTS (SELECT 1 FROM comment_answers a
+           WHERE a.set_id = c.set_id AND a.post_id = c.post_id AND a.msg_id = c.msg_id AND a.question = 'stance' AND a.answer IS NOT NULL)) AS unjudged
        FROM comment_sets s JOIN comments c ON c.set_id = s.id AND c.context = 0 AND trim(c.text) <> ''
+       JOIN collection_posts p ON p.id = c.post_id
        WHERE s.selection_id = ? AND s.status = 'finished' GROUP BY s.id ORDER BY s.created_at DESC, s.id DESC`,
     )
     .all(selectionId) as Row[];
@@ -29,6 +33,8 @@ export function readableSets(selectionId: Id): FormCommentSet[] {
     way: json<CommentSettings>(r.settings, {} as CommentSettings).choose,
     comments: Number(r.comments),
     posts: Number(r.posts),
+    judgeable: Number(r.judgeable),
+    unjudged: Number(r.unjudged),
   }));
 }
 

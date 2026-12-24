@@ -126,17 +126,18 @@ const timeline: Supplied = {
 const reaction: Supplied = {
   id: 'reaction',
   name: 'Reaction in the comments',
-  description: 'How the commenters under the posts take them: for or against, about what, with which argument and in what tone.',
+  description: 'What the commenters under the posts react to: whom or what each comment is aimed at, with which argument and in what tone.',
   wording: 1,
   needsComments: true,
   values: {
     question: 'How do the commenters under these posts react, to whom or what, and with which arguments?',
     columns: [
       {
-        name: 'stance',
-        description: 'What the comment does with what the post says. “takes no side” also where the post says nothing one could be for or against, or the comment is about something else.',
+        name: 'aimed at',
+        description:
+          'Whom or what the comment speaks to: the post or what it reports, such as its claim, plan or event; another comment or a commenter, such as a reply that argues with it; or something else, such as somebody a side discussion is about.',
         type: 'list',
-        values: ['supports the post', 'opposes it', 'both', 'takes no side'],
+        values: ['the post or what it reports', 'another comment or commenter', 'something else'],
       },
       { name: 'target', description: 'Whom or what the comment is about: the channel, a person or group, a plan, an event or another comment.', type: 'text', values: [] },
       { name: 'argument', description: 'The reason it gives, in a few words; empty when it gives none.', type: 'text', values: [] },
@@ -146,7 +147,7 @@ const reaction: Supplied = {
       reader: lines(
         DEFAULT_INSTRUCTIONS,
         'Note findings from the comments alone, and none from the text of a post: it is there so that its comments are understood.',
-        'Read each comment with its post and with the comment it answers: “exactly right” agrees with the comment it answers, not with the post, and takes the side which that one takes.',
+        'Read each comment with its post and with the comment it answers: “exactly right” agrees with the comment it answers, not with the post, and is aimed at what that one is aimed at.',
         'Irony and mockery are common, such as praise that is meant as blame: note what is plainly meant, or nothing.',
         'A comment that gives no argument, such as a greeting, an emoji or a bare insult, gives no finding unless the question asks for reactions of that kind.',
       ),
@@ -154,6 +155,7 @@ const reaction: Supplied = {
         RECONCILER_INSTRUCTIONS,
         'Speak of the commenters under these posts and of their comments, never of the public, of people or of readers in general.',
         'Tell apart what they say about the post’s claim from what they say about each other.',
+        'Say how many of the comments with findings were aimed at another comment or commenter and how many at something else than the post, each as “commentCounts” counts it under “aimed at”.',
       ),
     },
   },

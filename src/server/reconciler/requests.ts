@@ -22,9 +22,10 @@ import {
   type CommentWriteEntry,
   type WriteEntry,
 } from './prompt.js';
-import { COMMENT_STAGES, IN_WORDS, ONLY_WITH_COMMENTS } from './commentPrompt.js';
+import { COMMENT_STAGES, IN_WORDS, NO_COUNTS_OF_POSTS, ONLY_WITH_COMMENTS } from './commentPrompt.js';
 import { beforeLastLine } from '../readers/beforeLastLine.js';
-import { commentFindings, countCommentColumns, countCommentDays, countCommentNames, postFindings } from '../../shared/commentFindingCounts.js';
+import { commentFindings, countCommentColumns, countCommentDays, countCommentNames, postFindings, tallyComments } from '../../shared/commentFindingCounts.js';
+import { countSides, SIDES, type Side, type SideCounts } from '../../shared/commentSide.js';
 import { sourcesOf, type Sourced } from './sources.js';
 
 /** A finding that the answer may rest on: verified, not excluded. */
@@ -39,7 +40,7 @@ export interface Material {
   /** How many posts were read. */
   read: number;
   /** Where comments were read too (#125): how many of how many. */
-  comments?: { read: number; exist: number; existOpen: boolean; onlyOf?: number };
+  comments?: { read: number; exist: number; existOpen: boolean; onlyOf?: number; sides?: SideCounts };
   settings: {
     instructions: string;
     /** The most characters of a request whose answer grows with it. */
@@ -79,9 +80,10 @@ const NO_NAME = /^\p{Nd}/u;
 /** The most values of one column that the last request gives with a group. */
 const VALUES_PER_GROUP = 5;
 
-function request({ settings, comments }: Material, stage: Stage, user: string): Request {
+function request({ settings, comments }: Material, stage: Stage, user: string, ...more: string[]): Request {
   const system = systemPrompt(stage, settings.instructions);
-  const told = comments && (stage === 'write' && comments.onlyOf !== undefined ? `${COMMENT_STAGES[stage]}\n${ONLY_WITH_COMMENTS}` : COMMENT_STAGES[stage]);
+  const besides = stage === 'write' && comments?.onlyOf !== undefined ? [ONLY_WITH_COMMENTS, ...more] : more;
+  const told = comments && [COMMENT_STAGES[stage], ...besides].join('\n');
   return { stage, system: told ? beforeLastLine(system, told) : system, user };
 }
 
@@ -346,11 +348,40 @@ const valuesOf = (...of: Parameters<typeof differentValues>) =>
 export const sharedValues = (...of: Parameters<typeof differentValues>) =>
   differentValues(...of).flatMap(({ column, values }) => (values.length === 1 && values[0] !== '' ? [{ column, values: [cut(values[0]!, LONGEST_NAME)] }] : []));
 
+/** The sides as a request names them. */
+const SENT: Record<Side, string> = {
+  support: 'forThePost',
+  oppose: 'againstThePost',
+  mixed: 'both',
+  unrelated: 'noSide',
+  unsure: 'unsure',
+  none: 'notJudged',
+};
+const sidesSent = (counts: SideCounts) => Object.fromEntries(SIDES.map((s) => [SENT[s], counts[s]]));
+
+/** Of a group of comments: how they stand to their posts, and who of the commenters says it under which post. */
+function whoAndSides(findings: Evidence[], underPost: Map<number, number>): Pick<CommentWriteEntry, 'sides' | 'saidBy'> {
+  const byComment = new Map(findings.map((f) => [voiceOf(f), f]));
+  const counted = countSides([...byComment.values()].flatMap((f) => (f.comment!.side ? [f.comment!.side] : [])));
+  const sides = Object.fromEntries(SIDES.flatMap((s) => (counted[s] > 0 ? [[SENT[s], counted[s]]] : [])));
+  const voices = new Map<number, Set<number>>();
+  for (const f of byComment.values()) {
+    if (f.comment!.voice === undefined) continue;
+    if (!underPost.has(f.postId)) underPost.set(f.postId, underPost.size + 1);
+    const post = underPost.get(f.postId)!;
+    voices.set(post, (voices.get(post) ?? new Set()).add(f.comment!.voice));
+  }
+  const saidBy = [...voices].sort(([a], [b]) => a - b).map(([post, of]) => ({ underPost: post, numbers: [...of].sort((a, b) => a - b) }));
+  return { ...(Object.keys(sides).length > 0 ? { sides } : {}), ...(saidBy.length > 0 ? { saidBy } : {}) };
+}
+
 /** The request that writes the answer from the groups, and whether it keeps to its size without cutting their sentences. */
 export function lastRequest(from: Material, groups: Grouped[], names: UnifiedName[]): { request: Request; fits: boolean } {
   const { asking, findings, settings } = from;
   const byNumber = byNumberOf(from);
   const shownAs = new Map(names.map((n) => [JSON.stringify([n.column, n.value]), n.shownAs]));
+  /** The posts that groups of commenters stand under, by their number in this request. */
+  const underPost = new Map<number, number>();
   const entries = groups.map((g): WriteEntry | CommentWriteEntry => {
     const { channels, copying, texts = 0, by, comments, posts, commenters } = sourcesOf(g.findings.map((n) => byNumber.get(n)!), settings.nearDistance);
     if (by) {
@@ -362,6 +393,7 @@ export function lastRequest(from: Material, groups: Grouped[], names: UnifiedNam
         comments: comments!,
         posts: posts!,
         ...(commenters === undefined ? {} : { commenters }),
+        ...whoAndSides(g.findings.map((n) => byNumber.get(n)!), underPost),
         findings: g.findings,
       };
     }
@@ -380,14 +412,18 @@ export function lastRequest(from: Material, groups: Grouped[], names: UnifiedNam
   const perName = countNames(postFindings(findings), asking.columns, names);
   const said = commentFindings(findings);
   const comments = from.comments && {
-    read: { read: from.comments.read, of: from.comments.exist, ...(from.comments.existOpen ? { atLeast: true } : {}) },
+    read: { read: from.comments.read, of: from.comments.exist, ...(from.comments.existOpen ? { atLeast: true } : {}), withFindings: tallyComments(said).comments },
+    ...(from.comments.sides ? { sides: { read: from.comments.read, ...sidesSent(from.comments.sides) } } : {}),
     counts: {
       perColumn: countCommentColumns(said, asking.columns),
       perDay: countCommentDays(said),
       perName: countCommentNames(said, asking.columns, names),
     },
   };
-  const written = (of: typeof entries) => request(from, 'write', writeUser(asking, postsOf(from), counts, perName, of, comments));
+  // Of comments alone the counts of posts are a list of zeros, so they aren't sent.
+  const onlyComments = from.comments !== undefined && postFindings(findings).length === 0;
+  const written = (of: typeof entries) =>
+    request(from, 'write', writeUser(asking, postsOf(from), onlyComments ? null : counts, perName, of, comments), ...(onlyComments ? [NO_COUNTS_OF_POSTS] : []));
   const all = written(entries);
   if (charsOf(all) <= WIDE * settings.inputChars) return { request: all, fits: true };
   return { request: written(entries.map((e) => ({ ...e, text: cut(e.text, CUT_TEXT) }))), fits: false };

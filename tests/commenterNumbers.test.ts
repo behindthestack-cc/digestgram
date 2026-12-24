@@ -39,4 +39,9 @@ describe('the number of a commenter in a text of a model', () => {
     'leaves alone: %s',
     (said) => expect(withoutCommenterNumbers(said)).toBe(said),
   );
+
+  it.each(['Of the commenters 5 are against', 'Из комментаторов 5 против', 'Среди комментирующих 12 за', 'Von den Kommentatoren 4 dagegen', 'Yorumcuların 5 kadarı karşı', 'از کامنت‌گذاران ۵ نفر مخالف‌اند', 'من المعلقين ٥ ضد المنشور'])(
+    'leaves a count behind several commenters: %s',
+    (said) => expect(withoutCommenterNumbers(said)).toBe(said),
+  );
 });

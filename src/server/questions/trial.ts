@@ -97,6 +97,7 @@ export function trialView(id: Id): TrialView | null {
       date: post?.date ?? null,
       url: post?.url ?? null,
       ...(r.commentMsgId === undefined || !post ? {} : ofComment(post.url, r.commentMsgId, comments.get(`${post.postId}:${r.commentMsgId}`))),
+      ...(r.side === undefined ? {} : { commentSide: r.side }),
     };
   });
   const unreadEntries = trial.parts.flatMap((p) => {
