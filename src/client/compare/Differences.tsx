@@ -7,12 +7,18 @@ import { fieldWords } from '../snapshotFields';
 import { SIDES } from './words';
 import type { FieldComparison } from '../../shared/snapshotCompare';
 
+const knownToNeither = (f: FieldComparison): boolean => SIDES.every((side) => f[side].origin === 'unknown');
+
 export function Differences({ fields, related }: { fields: FieldComparison[]; related: boolean }) {
   const of = (status: FieldComparison['status']) => fields.filter((f) => f.status === status);
   const different = of('different');
   // What neither side knows: between a selection and the one made from it, it is the same by origin.
-  const unknowns = of('unknown').filter((f) => !(related && SIDES.every((side) => f[side].origin === 'unknown')));
+  const unknowns = of('unknown').filter((f) => !(related && knownToNeither(f)));
   const same = of('same');
+  const missingIn = SIDES.filter((side) => unknowns.some((f) => f[side].origin === 'unknown' && !knownToNeither(f)));
+  // Below a real difference they are folded; alone they are all the page can say, so they stand open.
+  const open = different.length === 0 ? unknowns.filter((f) => !knownToNeither(f)) : [];
+  const folded = unknowns.filter((f) => !open.includes(f));
   return (
     <Card>
       <CardHeader title="What differs" subtitle="What each selection asked of the posts, as it was kept when it was made." />
@@ -22,15 +28,20 @@ export function Differences({ fields, related }: { fields: FieldComparison[]; re
         <p className="px-5 py-4 text-[13.5px] text-ink">
           Nothing differs. Any difference in the posts comes from Jev’s answers, which can change near a threshold.
         </p>
+      ) : open.length > 0 ? (
+        <p className="border-b border-rule px-5 py-4 text-[13.5px] text-ink">
+          {missingIn.length === 1 ? `The ${missingIn[0]} selection didn’t record these` : 'Each selection has values here that the other didn’t record'}, so this
+          page can’t say for sure what differs.
+        </p>
       ) : different.length === 0 ? (
         <p className="px-5 py-4 text-[13.5px] text-ink">Nothing that is known differs.</p>
       ) : null}
       <div className="divide-y divide-rule">
-        {different.map((f) => (
+        {[...different, ...open].map((f) => (
           <FieldRow key={f.key} field={f} />
         ))}
       </div>
-      {unknowns.length > 0 ? <NotKnown fields={unknowns} /> : null}
+      {folded.length > 0 ? <NotKnown fields={folded} /> : null}
       {same.length > 0 ? (
         <details className="border-t border-rule px-5 py-3">
           <summary className="cursor-pointer text-[13px] font-medium text-accent">The same in both ({same.length})</summary>
@@ -89,7 +100,7 @@ function NotKnown({ fields }: { fields: FieldComparison[] }) {
       const other = side === 'first' ? 'second' : 'first';
       return { side, other, of: fields.filter((f) => f[side].origin === 'unknown' && f[other].origin !== 'unknown') };
     }),
-    { side: 'either', other: null, of: fields.filter((f) => SIDES.every((s) => f[s].origin === 'unknown')) },
+    { side: 'either', other: null, of: fields.filter(knownToNeither) },
   ].filter((l) => l.of.length > 0);
   return (
     <details className="border-t border-rule px-5 py-3">

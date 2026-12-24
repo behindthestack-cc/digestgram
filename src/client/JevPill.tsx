@@ -1,6 +1,6 @@
 import React from 'react';
 import type { JevVerdict } from '../shared/types';
-import { reasonWords } from '../shared/reasons';
+import { kindWords, reasonWords } from '../shared/reasons';
 import { isWithoutAnswer } from '../shared/verdicts';
 import { Pill } from './ui';
 
@@ -14,10 +14,11 @@ export function JevPill({ verdict }: { verdict: JevVerdict }) {
       </Pill>
     );
   }
+  const kind = kindWords(verdict.kind, verdict.reason);
   return (
     <Pill tone={verdict.keep ? 'ok' : 'neutral'} wrap>
       jev {verdict.relevance.toFixed(2)}/{verdict.signal.toFixed(2)}
-      {verdict.kind ? ` · ${verdict.kind}` : ''}
+      {kind ? ` · ${kind}` : ''}
       {verdict.reason ? ` · ${reasonWords(verdict.reason)}` : ''}
     </Pill>
   );

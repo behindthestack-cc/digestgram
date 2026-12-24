@@ -10,12 +10,6 @@ import { postCounts, stageCounts } from './postPages.js';
 import { madeBy } from './runs.js';
 import { selectionSnapshot } from './selections.js';
 
-/** The collection of a selection; null when there is no such selection. */
-export function collectionOfSelection(id: Id): Id | null {
-  const row = getDb().prepare('SELECT collection_id FROM selections WHERE id = ?').get(id) as Row | undefined;
-  return (row?.collection_id as string) ?? null;
-}
-
 function side(id: Id): ComparedSelection {
   const row = getDb().prepare('SELECT name, status, created_at FROM selections WHERE id = ?').get(id) as Row;
   const run = getDb().prepare(`SELECT id, kind, status, collection_id, selection_id FROM runs WHERE ${madeBy('?')}`).get(id, id) as Row | undefined;

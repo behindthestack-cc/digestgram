@@ -3,7 +3,7 @@
 import React from 'react';
 import { Callout, formatDateTime, formatNumber } from '../ui';
 import { selectionName } from '../names';
-import { countWords } from '../selection/words';
+import { countWords } from '../../shared/words';
 import { InUse } from './InUse';
 import type { Deletion } from '../../shared/deletion';
 

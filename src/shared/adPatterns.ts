@@ -1,4 +1,4 @@
-// The advertising patterns of the prefilter. The server and the form compile them the same way, so
+// The advert patterns of the prefilter. The server and the form compile them the same way, so
 // that a pattern the form accepts is one the server applies.
 
 /**

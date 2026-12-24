@@ -4,6 +4,11 @@ import type { CommentCount, Reactions } from '../../shared/postCounts.js';
 import type { Id, JevVerdict, LlmVerdict, PostRecord } from '../../shared/types.js';
 import { getDb, json, type Row } from '../sqlite.js';
 
+/** Where a post is on Telegram; one of a channel without a public name opens for its members only. */
+export function postUrl(username: string | null | undefined, channelTgId: string, msgId: number): string {
+  return username ? `https://t.me/${username}/${msgId}` : `https://t.me/c/${channelTgId.replace(/^-100/, '')}/${msgId}`;
+}
+
 function rowToPost(r: Row): PostRecord {
   const username = (r.channel_username as string) ?? null;
   const msgId = r.msg_id as number;
@@ -22,7 +27,7 @@ function rowToPost(r: Row): PostRecord {
     links: json<string[]>(r.links_json, []),
     comments: (r.comments as CommentCount | null) ?? 'unknown',
     reactions: json<Reactions>(r.reactions_json, 'unknown'),
-    url: username ? `https://t.me/${username}/${msgId}` : `https://t.me/c/${String(r.channel_tg_id).replace(/^-100/, '')}/${msgId}`,
+    url: postUrl(username, r.channel_tg_id as string, msgId),
     prefilter: r.prefilter as 'keep' | 'drop',
     prefilterReason: (r.prefilter_reason as string) ?? null,
     jev: json<JevVerdict | null>(r.jev_json, null),

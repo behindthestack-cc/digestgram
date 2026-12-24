@@ -90,6 +90,7 @@ function formatDate(unix: number): string {
   return new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 }
 
+/** As the digests that are stored show it, five decimals under a cent; the pages say "under $0.01". */
 function formatMoney(value: number): string {
   if (!value) return '$0.00';
   return value < 0.01 ? `$${value.toFixed(5)}` : `$${value.toFixed(2)}`;

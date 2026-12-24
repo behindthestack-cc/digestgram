@@ -3,11 +3,11 @@ import { DROPPED_KINDS } from '../src/server/pipeline/jev.js';
 import {
   differenceOfSettings,
   madeName,
-  parseSettings,
   sameSettings,
   SWITCHABLE_KINDS,
   type SelectionSettings,
 } from '../src/shared/selectionSettings.js';
+import { parseSettings } from '../src/server/selections/requestedSettings.js';
 import { DEFAULT_RULES } from '../src/shared/prefilterSettings.js';
 
 /** What a selection is made with: its check, the difference to another and the words for it (#85). */
@@ -98,7 +98,7 @@ describe('what a selection is made with', () => {
     const known = { relevanceThreshold: true, minSignal: true, dropKinds: true, criteria: true, model: true, prefilter: true };
     expect(madeName(base, { ...base, criteria: { ...base.criteria, coverage: ['moult'] } }, known)).toBe('Other coverage');
     expect(madeName(base, { ...base, model: 'typesafe/jev-1.16x' }, known)).toBe('Model jev-1.16x');
-    expect(madeName(base, { ...base, prefilter: { ...base.prefilter, minTextLength: 40 + 1 } }, known)).toBe('Prefilter: 41 characters');
+    expect(madeName(base, { ...base, prefilter: { ...base.prefilter, minTextLength: 40 + 1 } }, known)).toBe('Prefilter: 41 letters and digits');
     expect(madeName(base, { ...base, prefilter: { ...base.prefilter, minViews: 200 } }, known)).toBe('Prefilter: 200 views');
   });
 });

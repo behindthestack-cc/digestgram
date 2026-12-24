@@ -13,8 +13,6 @@ export function usdWords(usd: number | null): string {
 /** The same as the end of a sentence about what is about to start. */
 export const expectedCost = (usd: number | null): string => (usd === null ? 'the price isn’t known' : `expected cost ${usdWords(usd)}`);
 
-export { countWords };
-
 export function timeWords(seconds: number): string {
   if (seconds < 90) return `about ${countWords(Math.max(1, seconds), 'second')}`;
   return `about ${countWords(Math.round(seconds / 60), 'minute')}`;
@@ -23,7 +21,7 @@ export function timeWords(seconds: number): string {
 /** What the rules do now, in one line. */
 export function rulesSummary(r: PrefilterSettings): string {
   return [
-    `at least ${r.minTextLength} letters`,
+    `at least ${r.minTextLength} letters and digits`,
     r.dropLinkOnly ? 'link-only posts dropped' : 'link-only posts kept',
     r.dropForwards ? 'forwards dropped' : 'forwards kept',
     r.minViews > 0 ? `at least ${countWords(r.minViews, 'view')}` : 'any number of views',

@@ -4,7 +4,7 @@ import React from 'react';
 import { Card, CardHeader, Spinner, formatDay, formatNumber } from '../ui';
 import { reasonWords } from '../../shared/reasons';
 import type { RuleEffect, RuleEffects } from '../../shared/newSelection';
-import { countWords } from './words';
+import { countWords } from '../../shared/words';
 import { Excerpt } from '../posts/Excerpt';
 
 export function RuleEffectsCard({ effects, stale }: { effects: RuleEffects; stale: boolean }) {

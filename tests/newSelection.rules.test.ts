@@ -261,7 +261,7 @@ describe('the snapshot', () => {
   });
 });
 
-describe('advertising patterns', () => {
+describe('advert patterns', () => {
   const start = (patterns: string[]) => call<{ error: string }>('POST', `/api/selections/${source}/selections`, rules({ adPatterns: patterns }));
   const check = (patterns: string[]) => call<{ error: string }>('POST', `/api/selections/${source}/preview`, rules({ adPatterns: patterns }));
 
@@ -289,13 +289,13 @@ describe('rules that are the same in another spelling', () => {
     const same = await preview(rules({ adPatterns: ['', '(?i)sponsored', ' '], languages: [' ', ''] }));
     expect(same.rules).toBeNull();
     expect(same.differences).toEqual([]);
-    const { parseSettings } = await import('../src/shared/selectionSettings.js');
+    const { parseSettings } = await import('../src/server/selections/requestedSettings.js');
     const base = { ...same.start, prefilter: { ...same.start.prefilter, languages: ['RU'] } };
     expect(parseSettings({ prefilter: { languages: ['RU'] } }, base)).toEqual({ ok: true, settings: base });
   });
 
   it('are taken as they are when a config has them: a long pattern, and a broken one that the walk skipped', async () => {
-    const { parseSettings } = await import('../src/shared/selectionSettings.js');
+    const { parseSettings } = await import('../src/server/selections/requestedSettings.js');
     const { start } = await preview();
     const base = { ...start, prefilter: { ...start.prefilter, adPatterns: [`(${'boots|'.repeat(200)}boats)`, '(unclosed'] } };
     expect(parseSettings({ prefilter: base.prefilter }, base)).toEqual({ ok: true, settings: base });

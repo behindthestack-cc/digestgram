@@ -117,10 +117,10 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
           {selection.status !== 'finished' && !quiet(selection) ? (
             <Callout tone="warn" title={`The ${side} selection is ${PART_STATE_WORDS[selection.status]}`}>
               {selection.status === 'being_made'
-                ? 'the filtering is still running, and the numbers are those of the moment you opened this page. Posts it didn’t judge are without an answer, not dropped.'
+                ? 'The filtering is still running, and the numbers are those of the moment you opened this page. Posts it didn’t judge are without an answer, not dropped.'
                 : selection.stages?.withoutAnswer === 0
-                  ? 'the walk or the filtering ended early, but every post read was judged.'
-                  : 'not every post was judged, because the filtering ended early or a request to Jev failed. Posts it didn’t judge are without an answer, not dropped.'}
+                  ? 'The walk or the filtering ended early, but every post read was judged.'
+                  : 'Not every post was judged, because the filtering ended early or a request to Jev failed. Posts it didn’t judge are without an answer, not dropped.'}
               {selection.status === 'incomplete' && selection.stages?.withoutAnswer !== 0 ? (
                 <>
                   {' '}

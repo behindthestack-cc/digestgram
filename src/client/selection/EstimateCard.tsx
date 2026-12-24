@@ -3,7 +3,8 @@
 import React from 'react';
 import { Callout, Card, CardHeader, Spinner, formatNumber } from '../ui';
 import type { AskEstimate } from '../../shared/newSelection';
-import { countWords, timeWords, usdWords } from './words';
+import { countWords } from '../../shared/words';
+import { timeWords, usdWords } from './words';
 
 export function EstimateCard({ ask, stale }: { ask: AskEstimate; stale: boolean }) {
   return (

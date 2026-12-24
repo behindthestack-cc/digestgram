@@ -1,21 +1,22 @@
 // Selections: their verdicts and snapshot.
 
+import type { PartState } from '../../shared/collections.js';
 import type { Id, JevVerdict, LlmVerdict } from '../../shared/types.js';
 import { parseSelectionSnapshot, type SelectionSnapshot } from '../snapshot.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
-import { allJudged, close, inTransaction, mustBeBeingMade, type PartStatus } from './parts.js';
+import { allJudged, close, inTransaction, mustBeBeingMade } from './parts.js';
 
 /** A new selection of a collection, with no verdicts yet. A collection can have any number of them. */
 export function createSelection(collectionId: Id, snapshot?: SelectionSnapshot, name?: string, madeName = name): Id {
   const id = newId('sel');
   getDb()
     .prepare('INSERT INTO selections (id, collection_id, status, snapshot, created_at, name, made_name) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(id, collectionId, 'being_made' satisfies PartStatus, snapshot ? JSON.stringify(snapshot) : null, nowIso(), name ?? null, madeName ?? null);
+    .run(id, collectionId, 'being_made' satisfies PartState, snapshot ? JSON.stringify(snapshot) : null, nowIso(), name ?? null, madeName ?? null);
   return id;
 }
 
 /** Where a selection belongs and what state it is in; null when there is none. */
-export function selectionRecord(selectionId: Id): { collectionId: Id; projectId: Id; status: PartStatus } | null {
+export function selectionRecord(selectionId: Id): { collectionId: Id; projectId: Id; status: PartState } | null {
   const row = getDb()
     .prepare(
       `SELECT s.collection_id, c.project_id, s.status FROM selections s
@@ -23,7 +24,7 @@ export function selectionRecord(selectionId: Id): { collectionId: Id; projectId:
     )
     .get(selectionId) as Row | undefined;
   return row
-    ? { collectionId: row.collection_id as string, projectId: row.project_id as string, status: row.status as PartStatus }
+    ? { collectionId: row.collection_id as string, projectId: row.project_id as string, status: row.status as PartState }
     : null;
 }
 

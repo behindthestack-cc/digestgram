@@ -93,9 +93,11 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
 
 /**
  * The running job that uses it: one that writes into the collection or one of its selections, reads
- * one of them, or makes a selection from one.
+ * one of them, or makes a selection from one. A project goes by the jobs this server is doing
+ * (`jobGoingIn`), so that a run that is only stored as running doesn't keep it.
  */
 function jobUsing(list: DeletionList): UsingJob | null {
+  if (list.kind === 'project') return null;
   const ids = list.selections.map((s) => s.id);
   const collection = list.kind === 'collection' ? 'collection_id = ? OR ' : '';
   const row = getDb()
@@ -141,8 +143,9 @@ export type DeleteResult =
   | ({ ok: false; reason: 'in_use' | 'changed' } & Deletion);
 
 /**
- * Deletes a collection or a selection if what goes with it is still what `token` names and no job
- * uses it. Everything is looked up again and removed in one transaction, or nothing is.
+ * Deletes it if what goes with it is still what `token` names and no job uses it; for a project the
+ * caller asks `jobGoingIn` first. Everything is looked up again and removed in one transaction, or
+ * nothing is.
  */
 export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteResult {
   const result = inTransaction((): DeleteResult => {

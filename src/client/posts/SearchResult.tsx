@@ -4,10 +4,10 @@ import React from 'react';
 import { formatNumber } from '../ui';
 import { reasonWords } from '../../shared/reasons';
 import { isWithoutAnswer } from '../../shared/verdicts';
-import type { PostCounts, PostOutcomes } from '../../shared/postPages';
+import type { FilterCounts, PostOutcomes } from '../../shared/postPages';
 
 /** How many posts match the search, also those that the filters for stage, group and reason hide. */
-export function matchingPosts({ total, counts: { matching } }: { total: number; counts: PostCounts }): number {
+export function matchingPosts({ total, counts: { matching } }: { total: number; counts: FilterCounts }): number {
   return (matching?.stages ?? matching?.groups)?.read ?? total;
 }
 
@@ -31,7 +31,7 @@ function outcomeWords({ stages, groups }: PostOutcomes): string {
 }
 
 /** `total` is of the list below, `counts.matching` of all matching posts. */
-export function SearchResult({ total, counts }: { total: number; counts: PostCounts }) {
+export function SearchResult({ total, counts }: { total: number; counts: FilterCounts }) {
   const { matching } = counts;
   const found = matchingPosts({ total, counts });
   // Of two selections, a reason can be of either, so the reasons don't add up to the posts left out.

@@ -4,6 +4,7 @@ import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { topicForProject } from '../pipeline/brief.js';
 import type { SelectionSnapshot } from '../snapshot.js';
+import type { PartState } from '../../shared/collections.js';
 import type { Id } from '../../shared/types.js';
 import { settingsOfSnapshot, type SnapshotSettings } from '../../shared/selectionSettings.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -14,7 +15,7 @@ export interface Source {
   selectionId: Id;
   collectionId: Id;
   projectId: Id;
-  status: db.PartStatus;
+  status: PartState;
   snapshot: SelectionSnapshot | null;
   /** What the form starts with: the snapshot's values, and the config's where nobody knows them. */
   start: SnapshotSettings;

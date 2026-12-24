@@ -3,6 +3,7 @@
 import type { FastifyInstance } from 'fastify';
 import * as db from '../db.js';
 import { deletePart, deletionOf } from '../db/deletion.js';
+import { refuseDeletion } from './deletion.js';
 import { jobGoingIn } from '../pipeline/runLedger.js';
 import { createProjectFrom, patchProject } from '../projects.js';
 import { inUseWords } from '../../shared/deletion.js';
@@ -55,11 +56,6 @@ export function registerProjects(app: FastifyInstance): void {
     }
     const result = deletePart('project', id, token);
     if (result.ok) return reply.send({ ok: true });
-    if (result.reason === 'gone') return fail(reply, 'Project not found.', 404);
-    const error =
-      result.reason === 'in_use'
-        ? inUseWords(result.inUse!)
-        : 'What goes with it has changed since you opened this. Nothing was deleted; look at the list again.';
-    return reply.code(409).send({ error, list: result.list, token: result.token, inUse: result.inUse });
+    return refuseDeletion(reply, 'Project', result);
   });
 }

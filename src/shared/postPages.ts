@@ -82,7 +82,7 @@ export interface PostOutcomes {
  * one for its own dimension, so that the other choices stay visible: `stages` ignores `stage`,
  * `groups` ignores `group`, `reasons` ignores `reason`, `channels` ignores `channel`.
  */
-export interface PostCounts extends PostOutcomes {
+export interface FilterCounts extends PostOutcomes {
   channels: { tgId: string; title: string; count: number }[];
   /**
    * All posts that match the search, the channel and the dates, whatever stage, group and reason are
@@ -122,7 +122,7 @@ export interface PostPage {
   total: number;
   /** Pass as `after` for the next page; null on the last one. */
   next: string | null;
-  counts: PostCounts;
+  counts: FilterCounts;
 }
 
 /** What a list of posts is of: a selection, two selections of one collection, or a collection without verdicts. */

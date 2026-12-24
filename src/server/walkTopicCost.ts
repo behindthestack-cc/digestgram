@@ -15,14 +15,13 @@ const POSTS_WITHOUT_A_RUN = 1000;
 function lastRunPosts(projectId: Id): { posts: PostToAsk[]; collectionId: Id; runAt: string } | null {
   for (const run of db.listRuns(projectId)) {
     if (run.kind !== 'walk' || run.status !== 'done' || !run.collectionId) continue;
-    const walk = db.walkOfCollection(run.collectionId);
-    if (!walk) continue;
     const texts = db.postTexts(run.collectionId);
-    const posts = db
-      .selectionPostRows(walk.selectionId)
-      .filter((r) => r.prefilter === 'keep')
-      .map((r) => ({ key: String(r.postId), postId: r.postId, ...texts.get(r.postId)! }));
-    if (posts.length > 0) return { posts, collectionId: run.collectionId, runAt: run.createdAt };
+    // Its two selections went through the same prefilter, so either one will do if the other was deleted.
+    const posts = [run.selectionId, run.stats.walkTopic?.selectionId]
+      .map((id) => (id ? db.selectionPostRows(id).filter((r) => r.prefilter === 'keep') : []))
+      .find((rows) => rows.length > 0)
+      ?.map((r) => ({ key: String(r.postId), postId: r.postId, ...texts.get(r.postId)! }));
+    if (posts) return { posts, collectionId: run.collectionId, runAt: run.createdAt };
   }
   return null;
 }

@@ -12,12 +12,11 @@ const PRICE = 0.000001;
 
 let db: Pipeline['db'];
 let startRun: Pipeline['startRun'];
-let llm: Pipeline['llm'];
 let app: FastifyInstance;
 
 beforeAll(async () => {
   fs.writeFileSync(process.env.CONFIG_PATH!, patchedConfig());
-  ({ db, llm, startRun } = await loadPipeline());
+  ({ db, startRun } = await loadPipeline());
   app = (await import('../src/server/api.js')).buildApp();
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ data: [{ id: 'typesafe/jev-1.14', name: 'Jev', pricing: { prompt: String(PRICE), completion: '0' } }] }), { status: 200 }));
@@ -62,5 +61,16 @@ describe('the cost of the second question, before the start', () => {
     expect(cost).toMatchObject({ basis: 'last_run', posts: run.stats.funnel.postsAfterPrefilter, runAt: run.createdAt });
     expect(cost!.costUsd).toBeGreaterThan(0);
     expect(cost!.costUsd).toBeCloseTo(run.stats.estimate!.costUsd!, 9);
+  });
+
+  it('still rests on the last run when one of its two selections was deleted', async () => {
+    for (const which of ['walk', 'criteria'] as const) {
+      const p = project(WALK);
+      const run = await waitForRun(db, (await startRun(p.id)).runId);
+      const url = `/api/selections/${which === 'walk' ? run.stats.walkTopic!.selectionId : run.selectionId}`;
+      const { token } = (await app.inject({ method: 'GET', url: `${url}/deletion` })).json() as { token: string };
+      expect((await app.inject({ method: 'DELETE', url, payload: { token } })).statusCode).toBe(200);
+      expect((await costOf(p.id)).cost, which).toMatchObject({ basis: 'last_run', posts: run.stats.funnel.postsAfterPrefilter });
+    }
   });
 });

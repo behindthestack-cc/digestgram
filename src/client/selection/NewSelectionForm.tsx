@@ -7,7 +7,8 @@ import { Warnings } from '../warnings/Warnings';
 import { shifted, warningsFor, type Warning } from '../../shared/warnings';
 import { RuleFields } from './RuleFields';
 import { Switch } from './Switch';
-import { countWords, expectedCost } from './words';
+import { countWords } from '../../shared/words';
+import { expectedCost } from './words';
 import { CriteriaFields } from './CriteriaFields';
 import { EstimateCard } from './EstimateCard';
 import { ModelField } from './ModelField';
@@ -84,7 +85,7 @@ export function NewSelectionForm({
   return (
     <div className="space-y-5">
       {unknown && !preview.jevOff ? (
-        <Callout tone="warn" title="The old values aren’t known">
+        <Callout tone="warn" title="Some old values aren’t known">
           This selection comes from an older version that didn’t keep all of its values. The form starts with the config’s values and the
           project’s brief. Unchanged, the new selection is a copy. Once you change a threshold, a switch or a rule, those shown here are applied and
           recorded; the topic and the model are only once Jev is asked.
@@ -163,7 +164,7 @@ export function NewSelectionForm({
         origins={preview.ruleOrigins}
         notes={preview.ruleNotes}
         start={preview.start.prefilter}
-        error={error?.startsWith('Advertising pattern') ? error : null}
+        error={error?.startsWith('Advert pattern') ? error : null}
         onChange={(prefilter) => onChange({ ...settings, prefilter }, moved)}
       />
       {preview.rules ? <RuleEffectsCard effects={preview.rules} stale={stale} /> : null}
