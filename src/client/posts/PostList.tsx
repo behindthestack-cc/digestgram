@@ -2,34 +2,29 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { Button, Callout, Card, CardHeader, Pill, Spinner, cx, formatNumber } from '../ui';
-import { reasonWords } from '../../shared/reasons';
-import { isWithoutAnswer } from '../../shared/verdicts';
-import { JevPill } from '../JevPill';
+import { Button, Callout, Card, CardHeader, Spinner, cx, formatNumber } from '../ui';
 import { COUNTS_NOTE } from '../PostCounts';
-import { DEFAULT_PAGE_SIZE, type PagePost, type PostPage, type PostScope } from '../../shared/postPages';
+import { DEFAULT_PAGE_SIZE, type PostPage, type PostScope } from '../../shared/postPages';
 import { PostRow } from './PostRow';
-import { PostFilters, STAGE_WORDS, filterOfDays, type FilterState } from './PostFilters';
+import { VerdictPills } from './VerdictPills';
+import { ComparedVerdicts } from '../compare/ComparedVerdicts';
+import { PostFilters, filterOfDays, type FilterState } from './PostFilters';
 
-/** Where the selection left the post, and what Jev said about it. */
-function VerdictPills({ verdict }: { verdict: NonNullable<PagePost['verdict']> }) {
-  const { stage, reason, jev } = verdict;
-  // Jev's own pill says that a post is without an answer, and why.
-  if (jev && isWithoutAnswer(jev.reason)) return <JevPill verdict={jev} />;
-  const tone = stage === 'kept' ? 'ok' : stage === 'no_answer' ? 'warn' : stage === 'dropped_jev' ? 'neutral' : 'bad';
-  return (
-    <>
-      <Pill tone={tone} wrap>
-        {STAGE_WORDS[stage]}
-        {stage === 'dropped_prefilter' && reason ? `: ${reasonWords(reason)}` : ''}
-      </Pill>
-      {jev && stage !== 'dropped_prefilter' ? <JevPill verdict={jev} /> : null}
-    </>
-  );
-}
-
-export function PostList({ scope, title, subtitle }: { scope: PostScope; title: string; subtitle: string }) {
-  const [filter, setFilter] = useState<FilterState>({});
+export function PostList({
+  scope,
+  title,
+  subtitle,
+  initialFilter = {},
+  names,
+}: {
+  scope: PostScope;
+  title: string;
+  subtitle: string;
+  initialFilter?: FilterState;
+  /** What the two selections are called, where two are compared. */
+  names?: [string, string];
+}) {
+  const [filter, setFilter] = useState<FilterState>(initialFilter);
   // The cursor of each page that was opened, so that "previous" needs no other question.
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   /** The page on the screen, which stays there while the next one is asked for. */
@@ -72,7 +67,7 @@ export function PostList({ scope, title, subtitle }: { scope: PostScope; title: 
   return (
     <Card>
       <CardHeader title={title} subtitle={subtitle} />
-      <PostFilters filter={filter} counts={page?.counts ?? null} onChange={change} />
+      <PostFilters filter={filter} counts={page?.counts ?? null} names={names} onChange={change} />
       <div ref={top} className="scroll-mt-16" />
       {error ? (
         <div className="p-5">
@@ -88,7 +83,9 @@ export function PostList({ scope, title, subtitle }: { scope: PostScope; title: 
         <div className={cx('divide-y divide-rule', !upToDate && 'opacity-60')}>
           <p className="px-5 py-2 text-[12px] leading-snug text-muted">{COUNTS_NOTE}</p>
           {page.posts.map((p) => (
-            <PostRow key={`${p.channelTgId}:${p.msgId}`} post={p} pills={p.verdict ? <VerdictPills verdict={p.verdict} /> : null} />
+            <PostRow key={`${p.channelTgId}:${p.msgId}`} post={p} pills={p.verdict ? <VerdictPills verdict={p.verdict} /> : null}>
+              {p.compared && names ? <ComparedVerdicts compared={p.compared} names={names} /> : null}
+            </PostRow>
           ))}
         </div>
       )}

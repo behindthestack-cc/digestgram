@@ -11,10 +11,19 @@ export type PostStage = (typeof POST_STAGES)[number];
 export const DEFAULT_PAGE_SIZE = 50;
 export const MAX_PAGE_SIZE = 200;
 
+/**
+ * Where two selections of one collection left a post. Each post is in exactly one. `no_answer` is
+ * one that either has no answer for; `both` and `only_…` say which kept it.
+ */
+export const COMPARE_GROUPS = ['only_first', 'only_second', 'no_answer', 'both', 'neither'] as const;
+export type CompareGroup = (typeof COMPARE_GROUPS)[number];
+
 export interface PostFilter {
   /** Only of a selection. */
   stage?: PostStage;
-  /** A reason code of the prefilter or Jev. Only of a selection. */
+  /** Only of two selections compared. */
+  group?: CompareGroup;
+  /** A reason code of the prefilter or Jev. Of a selection, or of either of two. */
   reason?: string;
   /** The Telegram id of a channel. */
   channel?: string;
@@ -39,6 +48,24 @@ export const STAGE_COUNT_KEY: Record<PostStage, Exclude<keyof StageCounts, 'read
   kept: 'kept',
 };
 
+/** How many posts of the collection are in each group of two selections. `read` is the sum of the other five. */
+export interface GroupCounts {
+  read: number;
+  both: number;
+  onlyFirst: number;
+  onlySecond: number;
+  withoutAnswer: number;
+  neither: number;
+}
+
+export const GROUP_COUNT_KEY: Record<CompareGroup, Exclude<keyof GroupCounts, 'read'>> = {
+  both: 'both',
+  only_first: 'onlyFirst',
+  only_second: 'onlySecond',
+  no_answer: 'withoutAnswer',
+  neither: 'neither',
+};
+
 /**
  * How many posts each choice of a filter would give. Every count takes the whole filter except the
  * one for its own dimension, so that the other choices stay visible: `stages` ignores `stage`,
@@ -47,8 +74,17 @@ export const STAGE_COUNT_KEY: Record<PostStage, Exclude<keyof StageCounts, 'read
 export interface PostCounts {
   /** Null for a collection, which has no verdicts. */
   stages: StageCounts | null;
+  /** Only of two selections compared; counted without `group`. */
+  groups?: GroupCounts;
   reasons: { reason: string; count: number }[];
   channels: { tgId: string; title: string; count: number }[];
+}
+
+export interface PostVerdict {
+  stage: PostStage;
+  /** The prefilter's or Jev's; null when the post was kept or nothing says why. */
+  reason: string | null;
+  jev: JevVerdict | null;
 }
 
 export interface PagePost {
@@ -63,13 +99,10 @@ export interface PagePost {
   comments: CommentCount;
   reactions: Reactions;
   url: string;
-  /** Null in a collection's list. */
-  verdict: {
-    stage: PostStage;
-    /** The prefilter's or Jev's; null when the post was kept or nothing says why. */
-    reason: string | null;
-    jev: JevVerdict | null;
-  } | null;
+  /** Null in a collection's list, and where two selections are compared. */
+  verdict: PostVerdict | null;
+  /** Only where two selections are compared. */
+  compared?: { group: CompareGroup; first: PostVerdict; second: PostVerdict };
 }
 
 export interface PostPage {
@@ -81,5 +114,5 @@ export interface PostPage {
   counts: PostCounts;
 }
 
-/** What a list of posts is of: one selection, or a collection without the verdicts of any. */
-export type PostScope = { selectionId: Id } | { collectionId: Id };
+/** What a list of posts is of: a selection, two selections of one collection, or a collection without verdicts. */
+export type PostScope = { selectionId: Id } | { compare: [Id, Id] } | { collectionId: Id };
