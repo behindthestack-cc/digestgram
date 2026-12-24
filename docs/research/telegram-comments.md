@@ -141,7 +141,7 @@ N is the number of comments of the post.
 | Most reactions or replies | pages of 100, each from the last id of the page before, up to 1,000. Then rank | `ceil(min(N, 1000) / 100)`, at most 10 |
 
 - **The blocks as a chain (measured).** Each block starts from the last id of the block before: `offset_id` = that id, `add_offset` = the comments to skip. New comments then don't move the blocks. `offset_id_offset` in the answer gives the rank of that id, and so says where the block *before* really was, without a further request.
-- **The last block** has nothing after it that confirms it. It has to end at `count`: rank + number of comments returned = `count`. One more request from its last id would confirm it.
+- **The last block** has nothing after it that confirms it. Ask for 100 there instead of 20: at the end of the thread only the 20 that are left come back, anywhere else more. Counting rank + 20 = N proves nothing, because that rank is only the one asked for. **Concluded** from the measured cut at the end.
 - **Most reactions:** the *newest* 1,000 of a longer thread leave out the comments that got the most reactions. Reading the *oldest* 1,000 costs the same: begin at rank N - 1,000 and read on.
 - **Evenly by number isn't evenly by time.** In the longest thread, three of the five blocks would lie in the first hour.
 - **If a block lands wrong,** a date is no way out, see question 2. The way out is reading pages of 100 from the last good id.
