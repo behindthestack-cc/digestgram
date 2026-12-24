@@ -143,8 +143,8 @@ export function AnalysisBody({
 
       {a.unverified > 0 ? (
         <Callout tone="warn">
-          {a.unverified === 1 ? '1 finding is' : `${formatNumber(a.unverified)} findings are`} marked “unverified”: the quote isn’t in the post
-          the reader named, or the reader named a post it wasn’t given. Don’t rely on a marked quote.
+          {a.unverified === 1 ? '1 finding is' : `${formatNumber(a.unverified)} findings are`} marked “unverified”: the reader didn’t quote the
+          post’s words, or named a post it wasn’t given. Don’t rely on a marked finding.
         </Callout>
       ) : null}
 

@@ -91,12 +91,15 @@ function* rowOf(item: unknown, { columns, posts }: Asked, finderOf: (place: numb
       quoteStart: found?.start ?? null,
       quoteEnd: found?.end ?? null,
       translation,
-      verified: Boolean(found),
-      reason: found ? null : post ? 'not_in_post' : 'not_in_part',
+      verified: found?.verified ?? false,
+      reason: found ? (found.verified ? null : 'wording_differs') : post ? 'not_in_post' : 'not_in_part',
       values: valuesOf(columns, item.values),
     },
   };
 }
+
+/** How much a finding's quote is trusted: the post's wording, then another form of it, then the rest. */
+const rank = (row: PlacedRow['row']): number => (row.readerQuote === null ? 2 : row.verified ? 1 : 0);
 
 function* check(answer: unknown, asked: Asked): Generator<void, CheckedAnswer> {
   if (!isObject(answer) || !Array.isArray(answer.findings)) {
@@ -119,8 +122,9 @@ function* check(answer: unknown, asked: Asked): Generator<void, CheckedAnswer> {
     // The same finding twice is one, also when one of the two had a slip in its quote: then the other stays.
     const unique = new Map<string, PlacedRow['row']>();
     for (const { row } of rows) {
-      const key = JSON.stringify({ ...row, readerQuote: undefined });
-      if (!unique.has(key) || row.readerQuote === null) unique.set(key, row);
+      const key = JSON.stringify({ ...row, readerQuote: undefined, verified: undefined, reason: undefined });
+      const kept = unique.get(key);
+      if (!kept || rank(row) > rank(kept)) unique.set(key, row);
     }
     return { ok: true, rows: [...unique.values()].map((row, position) => ({ ...row, position })) };
   } catch (err) {

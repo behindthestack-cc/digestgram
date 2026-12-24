@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { wholeWords } from './helpers/wholeWords.js';
 import { LANGUAGES, LANGUAGE_CODES } from '../src/shared/languages.js';
 import type { AnalysisView, FindingView, QuestionSummary } from '../src/shared/questions.js';
 import type { PromptEntry, PromptPage, PromptValues } from '../src/shared/prompts.js';
@@ -63,7 +64,7 @@ beforeAll(async () => {
     readerCalls.push({ user, system: opts.system!, model: opts.model });
     const findings = user.posts!.map((p) => ({
       post: p.post,
-      quote: p.text.slice(0, 20),
+      quote: wholeWords(p.text, 0, 20),
       translation: 'T',
       values: Object.fromEntries(user.columns.map((c) => [c.name, values(c.name)])),
     }));

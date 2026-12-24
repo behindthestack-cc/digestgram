@@ -1,11 +1,15 @@
 // The check of a quote: it gets the stored text of a post and what a model says the post says, and
-// gives the stored wording with its places, or nothing. "Verified" means exactly this (#104).
+// gives the stored wording with its places, or nothing. This is the post's wording (#104); what
+// differs from it in form alone is form.ts's to say.
 //
 // Both are brought into one form before they are compared. Any run of white space equals one space,
 // though a space never equals none. Invisible characters are ignored. All double quotation marks are
 // one, and so are all single ones with the apostrophe. Canonically equal Unicode is equal. Nothing
 // else is forgiven: letters that look alike, case, digits and vowel marks all differ. This is why it
 // doesn't use the normalisation of the search (shared/normalise.ts), which forgives much more.
+// And a quote begins and ends at whole words and numbers (words.ts).
+
+import { insideWords } from './words.js';
 
 export interface FoundQuote {
   /** The stored wording: `text.slice(start, end)`. */
@@ -28,7 +32,7 @@ const SAYS_SOMETHING = /[^\p{White_Space}\p{P}\p{M}\p{Cc}\p{Cf}\u2800]/u;
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 /** One letter with its marks, or one run of white space, of a text in the form that is compared. */
-interface Piece {
+export interface Piece {
   form: string;
   /** Where it lies in the original: it starts or ends a whole character there, or `null` if it doesn't. */
   from: number | null;
@@ -94,6 +98,9 @@ export const isMark = (character: string | undefined): boolean => character === 
 /** A quote in the form that is compared, without white space around it. */
 export const formOf = (quote: string): string => piecesOf(quote).map((p) => p.form).join('').trim();
 
+/** The pieces of a quote, which may begin and end anywhere. */
+export const quotePieces = (quote: string): Piece[] => piecesOf(quote);
+
 /** A text in the form that is compared, with the places in the original where a passage may begin and end. */
 export interface Compared {
   form: string;
@@ -103,11 +110,21 @@ export interface Compared {
   endsAt: Map<number, number>;
 }
 
-export function compared(text: string): Compared {
+/** The pieces of a post: none of them begins or ends a passage inside a word or a number. */
+export function postPieces(text: string): Piece[] {
+  const inside = insideWords(text);
+  return piecesOf(text).map(({ form, from, to }) => ({
+    form,
+    from: from === null || inside.has(from) ? null : from,
+    to: to === null || inside.has(to) ? null : to,
+  }));
+}
+
+export function compared(pieces: Piece[]): Compared {
   const beginsAt = new Map<number, number>();
   const endsAt = new Map<number, number>();
   let form = '';
-  for (const piece of piecesOf(text)) {
+  for (const piece of pieces) {
     if (piece.from !== null) beginsAt.set(form.length, piece.from);
     form += piece.form;
     if (piece.to !== null) endsAt.set(form.length, piece.to);
@@ -120,7 +137,7 @@ export function compared(text: string): Compared {
  * model put around the quote are taken off if it isn't found with them. The text is prepared once,
  * because an answer can hold thousands of quotes of one post.
  */
-export function quoteFinder(text: string, prepared: Compared = compared(text)): (quote: string) => FoundQuote | null {
+export function quoteFinder(text: string, prepared: Compared = compared(postPieces(text))): (quote: string) => FoundQuote | null {
   const { form, beginsAt, endsAt } = prepared;
 
   return (quote) => {
