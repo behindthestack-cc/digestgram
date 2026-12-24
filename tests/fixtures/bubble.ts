@@ -134,12 +134,16 @@ vi.mock('../../src/server/telegram.js', () => ({
   disconnect: vi.fn(async () => {}),
 }));
 
+const realFetch = globalThis.fetch;
+
 vi.mock('../../src/server/llm.js', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
   return {
     ...actual,
-    // No test asks the real list of models; one that needs a price or a limit names its own.
-    listModels: vi.fn(async () => ({ chat: [], decisions: [] })),
+    // No test asks the real list of models: it is empty unless the test answers `fetch` itself.
+    listModels: vi.fn(async (force?: boolean) =>
+      globalThis.fetch === realFetch ? { chat: [], decisions: [] } : (actual.listModels as typeof import('../../src/server/llm.js').listModels)(force),
+    ),
     // Jev: typed answers per post, one question per post per dimension.
     decide: vi.fn(async (opts: { state: { posts: { id: string; text: string }[] }; questions: Record<string, unknown> }) => {
       const answers: Record<string, unknown> = {};
