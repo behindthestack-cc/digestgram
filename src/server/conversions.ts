@@ -162,12 +162,13 @@ const collections: Part = {
 
 /**
  * Which posts of a run the prefilter is known to have judged: the ones it dropped, the ones with a
- * reason or a Jev verdict, and every post of a channel that the walk recorded as read, which it does
- * after judging the channel's posts. A process that stopped in between left posts that look kept
- * but may never have been judged, and they get no row.
+ * reason or a Jev verdict, and every post of a channel that the walk recorded as read, which every
+ * release did after judging the channel's posts. A process that stopped in between left posts that
+ * look kept but may never have been judged, and they get no row. The comparison uses this rule too,
+ * so it finds a row that differs from the rule but not a mistake in the rule: the tests have to.
  */
 const JUDGED = `(o.prefilter <> 'keep' OR o.prefilter_reason IS NOT NULL OR o.jev_json IS NOT NULL OR EXISTS
-  (SELECT 1 FROM run_channels c WHERE c.run_id = o.run_id AND c.tg_id = o.channel_tg_id AND c.status <> 'queued'))`;
+  (SELECT 1 FROM run_channels c WHERE c.run_id = o.run_id AND c.tg_id = o.channel_tg_id AND c.status IN ('fetched', 'gated_out', 'expanded')))`;
 
 /**
  * The prefilter's and Jev's verdicts of a run become a selection of its collection, one for every

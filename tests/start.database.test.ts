@@ -299,12 +299,16 @@ describe.concurrent('the start of the server', slow, () => {
   /**
    * A run with a channel the walk recorded as read and one it did not get that far with. Posts 1 to 4
    * are of the first: kept by Jev, dropped, kept with no Jev answer, and one with an empty reason.
-   * Posts 5 to 7 are of the second: untouched, dropped, and judged by Jev.
+   * Posts 5 to 7 are of the second: untouched, dropped, and judged by Jev. Posts 8 and 9 are untouched,
+   * of a channel that could not be read and of one that is not listed; only a change by hand leaves those.
+   * Posts 10 and 11 are untouched, of channels the gate judged after they were read.
    */
   const WITH_VERDICTS = `
     DELETE FROM run_posts;
     INSERT INTO run_channels (run_id, tg_id, title, depth, status, stats_json) VALUES
-      ('run_a', '-1001', 'Read', 0, 'fetched', '{}'), ('run_a', '-1002', 'Cut off', 0, 'queued', '{}');
+      ('run_a', '-1001', 'Read', 0, 'fetched', '{}'), ('run_a', '-1002', 'Cut off', 0, 'queued', '{}'),
+      ('run_a', '-1003', 'Not readable', 0, 'failed', '{}'),
+      ('run_a', '-1005', 'Gated out', 0, 'gated_out', '{}'), ('run_a', '-1006', 'Expanded', 0, 'expanded', '{}');
     INSERT INTO run_posts (run_id, channel_tg_id, msg_id, date, text, prefilter, prefilter_reason, jev_json) VALUES
       ('run_a', '-1001', 1, 100, 'one', 'keep', NULL, '{"keep":true}'),
       ('run_a', '-1001', 2, 100, 'two', 'drop', 'ad', NULL),
@@ -312,7 +316,11 @@ describe.concurrent('the start of the server', slow, () => {
       ('run_a', '-1001', 4, 100, 'four', 'keep', '', NULL),
       ('run_a', '-1002', 5, 100, 'five', 'keep', NULL, NULL),
       ('run_a', '-1002', 6, 100, 'six', 'drop', 'ad', NULL),
-      ('run_a', '-1002', 7, 100, 'seven', 'keep', NULL, '{"keep":false}');`;
+      ('run_a', '-1002', 7, 100, 'seven', 'keep', NULL, '{"keep":false}'),
+      ('run_a', '-1003', 8, 100, 'eight', 'keep', NULL, NULL),
+      ('run_a', '-1004', 9, 100, 'nine', 'keep', NULL, NULL),
+      ('run_a', '-1005', 10, 100, 'ten', 'keep', NULL, NULL),
+      ('run_a', '-1006', 11, 100, 'eleven', 'keep', NULL, NULL);`;
 
   it('gives every run a selection with a row for each post it is known to have judged', async () => {
     const app = withV0Database();
@@ -323,7 +331,7 @@ describe.concurrent('the start of the server', slow, () => {
 
     expect(result.code, result.err).toBeNull();
     read(app.file, (d) => {
-      expect(storedVerdictPosts(d, 'run_a')).toEqual([1, 2, 3, 4, 6, 7]);
+      expect(storedVerdictPosts(d, 'run_a')).toEqual([1, 2, 3, 4, 6, 7, 10, 11]);
       expect(storedPosts(d)).toEqual(posts);
     });
   });
