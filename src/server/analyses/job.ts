@@ -5,7 +5,7 @@ import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { shapeDigest, windowEndOf, writeDigestFrom, type DigestShape } from '../pipeline/digest.js';
 import { openRunLedger } from '../pipeline/runLedger.js';
-import { recorded, unknown, type Value } from '../snapshot.js';
+import { recorded, reconstructed, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { errorMessage } from '../util.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -33,6 +33,14 @@ function statsOf(collectionId: Id, selectionId: Id): RunStats {
   return stats;
 }
 
+/** The model that judged the posts, or null when Jev was off; no surer than the selection is of either. */
+function jevModelOf({ enabled, model }: SelectionSnapshot['jev']): Value<string | null> {
+  if (enabled.origin === 'unknown') return unknown;
+  const used = valueOf(enabled) ? model : recorded(null);
+  const value = valueOf<string | null>(used);
+  return enabled.origin === 'reconstructed' && value !== undefined ? reconstructed(value, enabled.from) : used;
+}
+
 export function startDigestJob(selectionId: Id): StartDigestResult {
   const selection = db.selectionRecord(selectionId);
   if (!selection) return { ok: false, error: 'Selection not found.' };
@@ -44,10 +52,6 @@ export function startDigestJob(selectionId: Id): StartDigestResult {
   const cfg = getConfig();
   const snapshot = db.selectionSnapshot(selectionId);
   const collection = db.collectionSnapshot(selection.collectionId);
-  const enabled = valueOf(snapshot?.jev.enabled);
-  const model = valueOf(snapshot?.jev.model);
-  const jev: Value<string | null> =
-    enabled === false ? recorded(null) : model === undefined ? unknown : recorded(model);
   const shape = shapeDigest({
     project,
     cfg,
@@ -58,7 +62,7 @@ export function startDigestJob(selectionId: Id): StartDigestResult {
     },
     since: collection?.window.sinceUnix ?? unknown,
     windowEnd: windowEndOf(selection.collectionId),
-    jev,
+    jev: snapshot ? jevModelOf(snapshot.jev) : unknown,
   });
 
   const stats = statsOf(selection.collectionId, selectionId);

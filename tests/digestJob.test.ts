@@ -4,7 +4,7 @@ import type { MadeFrom } from '../src/shared/analyses.js';
 import type { SelectionDetail } from '../src/shared/collections.js';
 import type { SelectionSnapshot } from '../src/server/snapshot.js';
 import type { FastifyInstance } from 'fastify';
-import { defaultWorld, good, loadPipeline, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
+import { defaultWorld, loadPipeline, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
 import type { Digest, RunSummary } from '../src/shared/types.js';
 
 /** Writing a digest from a selection, as a job (#89). */
@@ -126,6 +126,25 @@ describe('a digest from a selection with other criteria', () => {
     expect((await digestOf(job)).meta.topicStatement).toBe('Card payment fees only');
   });
 
+  it('is replayed by the scripts with what it asked, and with where each value came from', async () => {
+    const { replayWriterInput } = await import('../src/server/pipeline/replay.js');
+    const { userPrompt } = await import('../src/server/pipeline/writer.js');
+    const project = makeProject('Tau money');
+    const walk = await runNow(project.id);
+    const other = withCriteria(walk.selectionId!, (s) => ({
+      ...s,
+      criteria: { ...s.criteria, topicStatement: recordedValue('Card payment fees only'), coverage: { origin: 'unknown' } },
+    }));
+    vi.mocked(llm.chat).mockClear();
+    const job = await writeFrom(other);
+
+    const { input, provenance } = await replayWriterInput(job.id);
+    expect(userPrompt(input, new Map(input.posts.map((p, i) => [p.key, `q${i}`])))).toBe(writerRequests()[0]!.user);
+    const sourceOf = (field: string) => provenance.find((p) => p.field === field)?.source;
+    expect(sourceOf('topic')).toBe("the selection's criteria");
+    expect(sourceOf('coverage')).toBe('current project');
+  });
+
   it('takes the project\'s topic and coverage where the criteria are unknown, and says so', async () => {
     const project = makeProject('Gamma money');
     const walk = await runNow(project.id);
@@ -172,12 +191,14 @@ describe('what shaped a digest', () => {
   it('rebuilds the writer\'s request with the three snapshots and the stored posts, after project and config changed', async () => {
     const project = makeProject('Epsilon money');
     const walk = await runNow(project.id);
+    const { effectiveEffort, writeGlobalSettings } = await import('../src/server/appSettings.js');
+    const { getConfig } = await import('../src/server/config.js');
+    const cfg = getConfig();
     vi.mocked(llm.chat).mockClear();
     const job = await writeFrom(walk.selectionId!);
     const [asked] = writerRequests();
+    const effort = effectiveEffort(asked!.reasoningEffort);
 
-    const { getConfig } = await import('../src/server/config.js');
-    const cfg = getConfig();
     const before = structuredClone(cfg);
     await patch(project.id, {
       name: 'Renamed',
@@ -186,14 +207,49 @@ describe('what shaped a digest', () => {
     });
     Object.assign(cfg.llm, { writerModel: 'other/writer', temperature: 1, writerMaxTokens: 7, writerMaxInputChars: 10 });
     Object.assign(cfg.digest, { writerPostChars: 5, maxItemsForWriter: 1, sections: ['nothing'] });
+    writeGlobalSettings({ reasoningEffort: effort === 'high' ? 'low' : 'high' });
     try {
       const rebuilt = await rebuild(job);
       expect(rebuilt.user).toBe(asked!.user);
       expect(rebuilt.system).toBe(asked!.system);
-      expect(rebuilt.options).toEqual({ model: asked!.model, temperature: asked!.temperature, maxTokens: asked!.maxTokens });
+      expect(rebuilt.options).toEqual({ model: asked!.model, temperature: asked!.temperature, maxTokens: asked!.maxTokens, reasoningEffort: effort });
     } finally {
+      writeGlobalSettings({ reasoningEffort: null });
       Object.assign(cfg, before);
     }
+  });
+
+  it('keeps the section ids the writer is given when neither project nor config names a section', async () => {
+    const { getConfig } = await import('../src/server/config.js');
+    const project = makeProject('Nu money');
+    await patch(project.id, { brief: { ...project.brief, sections: [] } });
+    const walk = await runNow(project.id);
+    const { digest } = getConfig();
+    const { sections } = digest;
+    digest.sections = [];
+    try {
+      vi.mocked(llm.chat).mockClear();
+      const job = await writeFrom(walk.selectionId!);
+      const { limits } = (await madeFrom(job.digestId!))!.snapshot!;
+      expect(limits.sectionIds).toEqual(recordedValue(['what_happened', 'signals', 'notable_posts']));
+      expect(writerRequests()[0]!.user).toContain('(use these ids): what_happened, signals, notable_posts');
+    } finally {
+      digest.sections = sections;
+    }
+  });
+
+  it('says of Jev only what the selection knows', async () => {
+    const project = makeProject('Xi money');
+    const walk = await runNow(project.id);
+    const jevOf = async (jev: Partial<SelectionSnapshot['jev']>) => {
+      const id = withCriteria(walk.selectionId!, (s) => ({ ...s, jev: { ...s.jev, ...jev } }));
+      return (await madeFrom((await writeFrom(id)).digestId!))!.snapshot!.models.jev;
+    };
+    const guess = (enabled: boolean) => ({ origin: 'reconstructed' as const, reconstructed: enabled, from: 'its verdicts' });
+    expect(await jevOf({})).toEqual(recordedValue('typesafe/jev-1.14'));
+    expect(await jevOf({ enabled: { origin: 'unknown' } })).toEqual({ origin: 'unknown' });
+    expect(await jevOf({ enabled: guess(false) })).toEqual({ origin: 'reconstructed', reconstructed: null, from: 'its verdicts' });
+    expect(await jevOf({ enabled: guess(true) })).toEqual({ origin: 'reconstructed', reconstructed: 'typesafe/jev-1.14', from: 'its verdicts' });
   });
 });
 
@@ -245,7 +301,7 @@ async function rebuild(job: RunSummary) {
   return {
     system: systemPrompt(resolveLanguage(input)),
     user: userPrompt(input, ids),
-    options: { model: value<string>(analysis.models.writer), temperature: value<number>(limits.temperature), maxTokens: value<number>(limits.writerMaxTokens) },
+    options: { model: value<string>(analysis.models.writer), temperature: value<number>(limits.temperature), maxTokens: value<number>(limits.writerMaxTokens), reasoningEffort: value(analysis.reasoningEffort) },
   };
 }
 
@@ -338,6 +394,63 @@ describe('the job', () => {
     } finally {
       vi.mocked(llm.chat).mockImplementation(chat);
     }
+  });
+
+  it('can be cancelled before it began, and then asks no model', async () => {
+    const project = makeProject('Omicron money');
+    const walk = await runNow(project.id);
+    const { cancelRun } = await import('../src/server/pipeline/run.js');
+    const { startDigestJob } = await import('../src/server/analyses/job.js');
+    vi.mocked(llm.chat).mockClear();
+    const started = startDigestJob(walk.selectionId!);
+    if (!started.ok) throw new Error(started.error);
+    cancelRun(started.runId);
+    expect((await waitForRun(db, started.runId)).status).toBe('cancelled');
+    expect(llm.chat).not.toHaveBeenCalled();
+  });
+
+  it('runs beside another of the same selection, each with its own digest, verdicts and cost', async () => {
+    const project = makeProject('Pi money');
+    const walk = await runNow(project.id);
+    const [a, b] = await Promise.all([writeFrom(walk.selectionId!), writeFrom(walk.selectionId!)]);
+    expect([a.status, b.status]).toEqual(['done', 'done']);
+    expect(a.digestId).not.toBe(b.digestId);
+    expect(a.analysisId).not.toBe(b.analysisId);
+    expect(a.stats.cost).toEqual(b.stats.cost);
+    const kept = (run: RunSummary) => db.listPosts(walk.selectionId!, { stage: 'llm', analysisId: run.analysisId! }).length;
+    expect(kept(a)).toBeGreaterThan(0);
+    expect(kept(a)).toBe(kept(b));
+  });
+
+  it('that was stopped with the server is marked as failed, and its selection stays as it was', async () => {
+    const { failInterruptedRuns, INTERRUPTED_MESSAGE } = await import('../src/server/pipeline/runLedger.js');
+    const project = makeProject('Rho money');
+    const walk = await runNow(project.id);
+    const runId = db.createDigestRun({ projectId: project.id, collectionId: walk.collectionId!, selectionId: walk.selectionId!, stats: db.emptyStats() });
+    failInterruptedRuns();
+    expect(db.getRun(runId)).toMatchObject({ status: 'failed', error: INTERRUPTED_MESSAGE });
+    expect([db.selectionStatus(walk.selectionId!), db.collectionStatus(walk.collectionId!)]).toEqual(['finished', 'finished']);
+    expect((await writeFrom(walk.selectionId!)).status).toBe('done');
+  });
+
+  it('ends the window with the last thing its walk did when that was stopped with the server', async () => {
+    const project = makeProject('Sigma money');
+    const walk = await runNow(project.id);
+    // As a walk that a server was stopped under two days ago, and that the next start marked today.
+    const { INTERRUPTED_MESSAGE } = await import('../src/server/pipeline/runLedger.js');
+    const d = db.getDb();
+    const last = Date.now() - 48 * 3600_000;
+    d.prepare('UPDATE collections SET read_ended = NULL WHERE id = ?').run(walk.collectionId!);
+    d.prepare("UPDATE runs SET stats_json = json_set(stats_json, '$.finishedAt', NULL) WHERE id = ?").run(walk.id);
+    d.prepare('UPDATE run_events SET ts = ? WHERE run_id = ?').run(last, walk.id);
+    d.prepare("INSERT INTO run_events (run_id, ts, type, level, message) VALUES (?, ?, 'error', 'error', ?)").run(walk.id, Date.now(), INTERRUPTED_MESSAGE);
+
+    const job = await writeFrom(walk.selectionId!);
+    expect((await madeFrom(job.digestId!))!.snapshot!.window.untilUnix).toEqual({
+      origin: 'reconstructed',
+      reconstructed: Math.floor(last / 1000),
+      from: 'the last event of the run that read the collection',
+    });
   });
 
   it('refuses a selection that is not there or still being made', async () => {

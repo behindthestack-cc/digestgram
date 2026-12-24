@@ -1,10 +1,11 @@
 import { effectiveEffort, globalEffort } from '../appSettings.js';
 import type { AppConfig } from '../config.js';
 import * as db from '../db.js';
-import { recorded, type AnalysisSnapshot, type Value } from '../snapshot.js';
+import { recorded, reconstructed, type AnalysisSnapshot, type Value } from '../snapshot.js';
 import { paidUsage } from '../usage.js';
 import { appVersion } from '../version.js';
 import { errorMessage, formatUtc } from '../util.js';
+import { valueOf } from '../../shared/snapshotValue.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';
 import type { Id, PostRecord, Project, ReasoningEffort } from '../../shared/types.js';
 import { topicForProject, type BriefFields } from './brief.js';
@@ -17,16 +18,23 @@ import {
   postKey,
   selectDigestCorpus,
 } from './digestCorpus.js';
-import { filterWithLlm } from './llmFilter.js';
-import { buildWriterInput, resolveLanguage, writeDigest } from './writer.js';
+import { FILTER_POST_CHARS, FILTER_TEMPERATURE, filterWithLlm } from './llmFilter.js';
+import { WRITER_MAX_CHANNELS, buildWriterInput, resolveLanguage, sectionIdsOrDefault, writeDigest } from './writer.js';
 import { proofreadDigest } from './proofread.js';
 import { renderDigestHtml, type SourceInfo } from './renderer.js';
-import type { RunLedger } from './runLedger.js';
+import { INTERRUPTED_MESSAGE, type RunLedger } from './runLedger.js';
 
 /**
  * The last part of a run: from a selection's surviving posts to a stored digest. "Run now" and the
  * job that writes a digest from any selection both go through here.
  */
+
+/**
+ * The number of what the code itself adds to the requests of a digest: the texts of the filter
+ * model, the writer and the proofreader, and the rule that ranks the posts. The snapshot keeps it.
+ * Raise it when one of them changes; tests/digestWording.test.ts notices.
+ */
+export const DIGEST_WORDING = 1;
 
 /** A criterion of a selection; absent when nobody knows it, and the project's is taken. */
 export interface Criteria {
@@ -78,15 +86,9 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev }: S
   const language = settings.language || cfg.digest.language;
   const reasoningEffort = effectiveEffort(settings.reasoningEffort);
   // Without a known start, the window is the project's lookback before the end.
-  const start: Value<number> =
-    since.origin === 'unknown'
-      ? {
-          origin: 'reconstructed',
-          reconstructed: Math.floor(windowEnd.at.getTime() / 1000) - settings.lookbackHours * 3600,
-          from: "the project's lookback before the end of the window",
-        }
-      : since;
-  const sinceUnix = start.origin === 'recorded' ? start.recorded : (start as { reconstructed: number }).reconstructed;
+  const sinceUnix = valueOf(since) ?? unixSeconds(windowEnd.at) - settings.lookbackHours * 3600;
+  const start =
+    since.origin === 'unknown' ? reconstructed(sinceUnix, "the project's lookback before the end of the window") : since;
   const limits = corpusSettings(cfg);
   const snapshot: AnalysisSnapshot = {
     version: 2,
@@ -107,19 +109,23 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev }: S
       jev,
     },
     proofreading: recorded(cfg.llm.proofread),
+    wording: recorded(DIGEST_WORDING),
     limits: {
       filterStage: recorded(limits.filterStage),
       autoSkipFilterMaxChars: recorded(limits.autoSkipFilterMaxChars),
       filterInputCap: recorded(FILTER_INPUT_CAP),
       filterBatchPosts: recorded(cfg.llm.filterBatchPosts),
+      filterPostChars: recorded(FILTER_POST_CHARS),
+      filterTemperature: recorded(FILTER_TEMPERATURE),
       writerMaxInputChars: recorded(limits.writerMaxInputChars),
       postOverheadChars: recorded(POST_OVERHEAD_CHARS),
       mechanicalGistChars: recorded(MECHANICAL_GIST_CHARS),
       maxItemsForWriter: recorded(limits.maxItemsForWriter),
       writerPostChars: recorded(limits.writerPostChars),
+      writerMaxChannels: recorded(WRITER_MAX_CHANNELS),
       writerMaxTokens: recorded(cfg.llm.writerMaxTokens),
       temperature: recorded(cfg.llm.temperature),
-      sectionIds: recorded(cfg.digest.sections),
+      sectionIds: recorded(sectionIdsOrDefault(cfg.digest.sections)),
     },
   };
   return {
@@ -130,39 +136,34 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev }: S
     effortForCall: () => settings.reasoningEffort ?? (globalEffort() === reasoningEffort ? undefined : reasoningEffort),
     sinceUnix,
     windowEnd: windowEnd.at,
-    jevModel: jev.origin === 'recorded' ? jev.recorded : jev.origin === 'reconstructed' ? jev.reconstructed : null,
+    jevModel: valueOf(jev) ?? null,
     snapshot,
   };
 }
 
+const unixSeconds = (d: Date): number => Math.floor(d.getTime() / 1000);
+
 /**
  * When a digest of this collection ends its window: the moment the reading ended, which every
- * digest of it shares. A collection that doesn't know it takes the end of its walk, or else now.
+ * digest of it shares. Where the collection doesn't know it, the snapshot says what stands in.
  */
 export function windowEndOf(collectionId: Id): ShapeInput['windowEnd'] {
   const stored = db.readEndedOf(collectionId);
-  const at = stored.origin === 'recorded' ? stored.recorded : stored.origin === 'reconstructed' ? stored.reconstructed : null;
-  const unix = (d: Date) => Math.floor(d.getTime() / 1000);
-  if (at !== null) {
-    const date = new Date(at);
-    return {
-      at: date,
-      value:
-        stored.origin === 'reconstructed'
-          ? { origin: 'reconstructed', reconstructed: unix(date), from: stored.from }
-          : recorded(unix(date)),
-    };
+  if (stored.origin === 'recorded') {
+    const at = new Date(stored.recorded);
+    return { at, value: recorded(unixSeconds(at)) };
   }
-  const finished = db.walkFinishedAt(collectionId);
-  const date = finished ? new Date(finished) : new Date();
-  return {
-    at: date,
-    value: {
-      origin: 'reconstructed',
-      reconstructed: unix(date),
-      from: finished ? 'the end of the run that read the collection' : 'the time this digest was started',
-    },
+  const guess = (time: string | number | Date, from: string) => {
+    const at = new Date(time);
+    return { at, value: reconstructed(unixSeconds(at), from) };
   };
+  if (stored.origin === 'reconstructed') return guess(stored.reconstructed, stored.from);
+  const finished = db.walkFinishedAt(collectionId);
+  if (finished) return guess(finished, 'the end of the run that read the collection');
+  // The next start of the server writes that message, however long after the walk stopped.
+  const lastEvent = db.lastWalkEventAt(collectionId, INTERRUPTED_MESSAGE);
+  if (lastEvent !== null) return guess(lastEvent, 'the last event of the run that read the collection');
+  return guess(new Date(), 'the time this digest was started');
 }
 
 export interface DigestJob {

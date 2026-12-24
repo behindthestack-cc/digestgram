@@ -145,20 +145,25 @@ export const analysisV2 = z.strictObject({
     jev: value(z.string().nullable()),
   }),
   proofreading: flag,
+  /** The number of the texts and rules in the code that the models' requests are made of (DIGEST_WORDING in pipeline/digest.ts). */
+  wording: number,
   /** The limits of the filter batches, the digest corpus and the writer's input. */
   limits: z.strictObject({
     filterStage: value(z.enum(['auto', 'always', 'never'])),
     autoSkipFilterMaxChars: number,
     filterInputCap: number,
     filterBatchPosts: number,
+    filterPostChars: number,
+    filterTemperature: number,
     writerMaxInputChars: number,
     postOverheadChars: number,
     mechanicalGistChars: number,
     maxItemsForWriter: number,
     writerPostChars: number,
+    writerMaxChannels: number,
     writerMaxTokens: number,
     temperature: number,
-    /** The section ids of the config, which the writer is given when the project names no section. */
+    /** The section ids the writer is given when the project names no section. */
     sectionIds: texts,
   }),
 });

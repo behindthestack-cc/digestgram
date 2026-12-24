@@ -1,11 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { WriteDigest } from '../src/client/digests/WriteDigest.js';
+import { digestSettings } from '../src/client/digests/digestSettings.js';
 import { MadeFromCard } from '../src/client/digests/MadeFromCard.js';
 import { DigestRun } from '../src/client/runs/DigestRun.js';
 import { SelectionView } from '../src/client/pages/Selection.js';
 import { emptyStats } from '../src/server/db/runs.js';
-import { recorded, unknown, type AnalysisSnapshot, type SelectionSnapshot } from '../src/server/snapshot.js';
+import { analysisV2, recorded, unknown, type AnalysisSnapshot, type SelectionSnapshot } from '../src/server/snapshot.js';
 import type { SelectionDetail } from '../src/shared/collections.js';
 import type { RunPhase, RunSummary } from '../src/shared/types.js';
 
@@ -39,6 +40,8 @@ describe('writing a digest from a selection', () => {
     const html = offer(selection(0));
     expect(html).toContain('No posts survived filtering');
     expect(html).not.toContain('disabled=""');
+    expect(html).toContain('no model is asked');
+    expect(html).not.toContain('The models read');
   });
 
   it('says that topic and coverage come from the project where the criteria are unknown', () => {
@@ -79,12 +82,16 @@ describe('the page of a job that writes a digest', () => {
   });
 });
 
+const LIMITS = Object.keys(analysisV2.shape.limits.shape);
 const known = <T,>(v: T) => recorded(v);
 const snapshot = (fromProject: string[]): AnalysisSnapshot =>
   ({
     topicStatement: known('Rock pools'), coverage: known(['crabs']), filterRules: unknown, sections: known(['Tides']),
-    sourceNote: known(''), language: known('en'), criteriaFromProject: known(fromProject),
-  }) as AnalysisSnapshot;
+    sourceNote: known(''), language: known('en'), criteriaFromProject: known(fromProject), reasoningEffort: known(null), proofreading: known(true), wording: known(1),
+    window: { sinceUnix: known(1_764_547_200), untilUnix: { origin: 'reconstructed', reconstructed: 1_764_633_600, from: 'its first event' } },
+    models: { writer: known('a/writer'), filter: known('a/filter'), proofread: known('a/filter'), jev: known(null) },
+    limits: { ...Object.fromEntries(LIMITS.map((key) => [key, unknown])), writerMaxInputChars: known(60_000) },
+  }) as unknown as AnalysisSnapshot;
 const made = (s: AnalysisSnapshot | null) =>
   renderToStaticMarkup(
     <MadeFromCard madeFrom={{ selection: { id: 'sel_1', name: 'Crabs only', runId: null, status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', collectionId: 'col_1' }, snapshot: s }} />,
@@ -97,7 +104,19 @@ describe('what a digest’s page says it was made from', () => {
     expect(html).toContain('Crabs only');
     expect(html).toContain('crabs');
     expect(html).toContain('unknown');
+    expect(html).toContain('Rock pools');
+    expect(html).toContain('English');
     expect(html).not.toContain('from the project');
+  });
+
+  it('has every other value that shaped it one click away, with where it came from', () => {
+    const html = made(snapshot([]));
+    expect(html).toContain('2025-12-02 00:00 UTC <span class="text-[12px] text-warn">(reconstructed from its first event)');
+    expect(html).toContain('60,000');
+    expect(html).toContain('Jev was off');
+    const s = snapshot([]);
+    const groups = [s.limits, s.models, s.window, { effort: s.reasoningEffort, proofreading: s.proofreading, wording: s.wording }];
+    expect(digestSettings(s)).toHaveLength(groups.flatMap((g) => Object.keys(g)).length);
   });
 
   it('says when topic or coverage came from the project', () => {

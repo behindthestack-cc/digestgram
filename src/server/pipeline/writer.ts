@@ -270,10 +270,15 @@ export function systemPrompt(language: LanguageCode | string): string {
   ].join('\n');
 }
 
+/** The writer's prompt names at most this many channels. */
+export const WRITER_MAX_CHANNELS = 40;
+
+/** The section ids for a project that names no section: the config's, or these where it has none either. */
+export const sectionIdsOrDefault = (ids: string[]): string[] => (ids.length ? ids : ['what_happened', 'signals', 'notable_posts']);
+
 export function userPrompt(input: WriterInput, ids: Map<string, string>): string {
   const cfg = getConfig();
-  const sectionIds = input.sectionIds ?? cfg.digest.sections;
-  const configSections = sectionIds.length ? sectionIds : ['what_happened', 'signals', 'notable_posts'];
+  const configSections = sectionIdsOrDefault(input.sectionIds ?? cfg.digest.sections);
   const posts = input.posts.map((p) => ({
     id: ids.get(p.key),
     channel: p.channel,
@@ -292,7 +297,7 @@ export function userPrompt(input: WriterInput, ids: Map<string, string>): string
     input.sourceNote ? `Source note: ${input.sourceNote}` : '',
     `Window: ${input.windowFrom} → ${input.windowTo}`,
     `Channels in the bubble (${input.channels.length}): ${input.channels
-      .slice(0, 40)
+      .slice(0, WRITER_MAX_CHANNELS)
       .map((c) => c.title)
       .join(', ')}`,
     '',

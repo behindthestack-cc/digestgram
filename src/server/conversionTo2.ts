@@ -10,11 +10,12 @@ import { convertedResults } from './convertedResults.js';
  * collection, and what deleting and renaming need, #90) and nothing makes a version 3 for them. After the release the list is what 0.5.0
  * shipped, and what comes later is a new conversion.
  *
- * It only adds columns, and fills the two that `filledBy` names, so no old value of a row is rewritten. A new column is empty on the old
+ * It only adds columns, so no old value of a row is rewritten. A new column is empty on the old
  * rows, which the app reads as "unknown", and the check insists on it. A column whose old rows do
- * have a value names it in `filledWith`, and the check insists on that value instead.
+ * have a value names it in `filledWith`, and the check insists on that value instead. One that is
+ * worked out for each row says `workedOut`; convertedResults.ts fills and checks it.
  */
-const ADDED_COLUMNS: { table: string; column: string; definition: string; filledWith?: string; filledBy?: 'collections' | 'analyses' }[] = [
+const ADDED_COLUMNS: { table: string; column: string; definition: string; filledWith?: string; workedOut?: true }[] = [
   // How many comments a post has: a number, 'none' for a channel without comments, NULL for unknown.
   // NULL beside known reactions: read by 0.5.0 or newer, and Telegram gave no number.
   { table: 'collection_posts', column: 'comments', definition: `INTEGER CHECK (comments = 'none' OR typeof(comments) = 'integer' AND comments >= 0)` },
@@ -32,9 +33,9 @@ const ADDED_COLUMNS: { table: string; column: string; definition: string; filled
   // reference: the run stays when the selection goes.
   { table: 'runs', column: 'from_selection_id', definition: 'TEXT' },
   // When the reading of a collection ended (#89): a value with its origin, as in a snapshot; NULL for unknown.
-  { table: 'collections', column: 'read_ended', definition: 'TEXT', filledBy: 'collections' },
+  { table: 'collections', column: 'read_ended', definition: 'TEXT', workedOut: true },
   // What shaped a digest (#89), written once with its analysis.
-  { table: 'analyses', column: 'snapshot', definition: 'TEXT', filledBy: 'analyses' },
+  { table: 'analyses', column: 'snapshot', definition: 'TEXT', workedOut: true },
 ];
 
 const tables = [...new Set(ADDED_COLUMNS.map((c) => c.table))];
@@ -51,8 +52,8 @@ export const conversionTo2: Conversion = {
   check(d) {
     const differing = [
       ...tables.filter((table) => rowsOf(d, table) !== rowsBefore.get(d)!.get(table)).map((table) => `the rows of ${table} changed in number`),
-      // Nothing is known about the old rows, so nothing may be said about them, but for what `filledBy` fills.
-      ...ADDED_COLUMNS.filter(({ filledBy }) => !filledBy).filter(({ table, column, filledWith }) =>
+      // Nothing else is known about the old rows, so nothing may be said about them.
+      ...ADDED_COLUMNS.filter(({ workedOut }) => !workedOut).filter(({ table, column, filledWith }) =>
         d
           .prepare(`SELECT 1 FROM ${table} WHERE ${column} IS NOT ${filledWith ? `'${filledWith}'` : 'NULL'} LIMIT 1`)
           .get(),
