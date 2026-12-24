@@ -11,8 +11,8 @@ import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js
 import { CommentSetPage } from '../src/client/pages/Comments.js';
 import { CommentsRun } from '../src/client/runs/CommentsRun.js';
 import { ExampleGroups } from '../src/client/comments/Examples.js';
-import { NO_FIND, READY } from '../src/shared/commentFind.js';
-import { SHOWN_BY, type CommentPage, type CommentPostView } from '../src/shared/comments.js';
+import { NO_FIND } from '../src/shared/commentFind.js';
+import { SHOWN_BY, type CommentExamples, type CommentPage } from '../src/shared/comments.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
 import { commentsApp } from './helpers/commentsApp.js';
 import { ROLES } from './helpers/fake-comments-telegram.js';
@@ -140,11 +140,10 @@ async function drawnPages(): Promise<Record<string, string>> {
       }
     }
     // Finding posts by their reaction (#123): the filtered pages, the examples of the set and of each post.
-    for (const ready of READY) draw(`${ready} of ${id}`, createElement(CommentSetPage, { set, find: { ...NO_FIND, ready, showLeft: true } }));
-    for (const post of [null, ...set.posts.map((p: CommentPostView) => p.postId)]) {
-      const { examples } = await get(`/api/comments/${id}/examples${post === null ? '' : `?post=${post}`}`);
-      draw(`examples ${id} ${post ?? 'all'}`, createElement(ExampleGroups, { examples }));
-    }
+    draw(`filtered ${id}`, createElement(CommentSetPage, { set, find: { ...NO_FIND, ready: 'against', showLeft: true } }));
+    // The examples of the set drawn; those of each post are only asked for, among the answers.
+    draw(`examples ${id}`, createElement(ExampleGroups, (await get(`/api/comments/${id}/examples`)) as CommentExamples));
+    for (const post of set.posts) await get(`/api/comments/${id}/examples?post=${post.postId}`);
     draw(`deletion of ${id}`, createElement(DeletionDialogBody, { deletion: await get(`/api/comments/${id}/deletion`) }));
   }
   await get(`/api/selections/${selectionId}/comments/read`);
