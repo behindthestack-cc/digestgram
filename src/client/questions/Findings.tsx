@@ -99,7 +99,7 @@ export function Findings({
                   <blockquote dir="auto" className={cx('break-words whitespace-pre-wrap [overflow-wrap:anywhere]', f.excluded ? STRUCK : 'text-ink')}>
                     {f.quote}
                   </blockquote>
-                  {f.readerQuote === null ? null : <Corrected wrote={f.readerQuote} />}
+                  {f.readerQuote === null ? null : <ReaderVersion wrote={f.readerQuote} verified={f.verified} />}
                   {/* A quote that is already in the language of the translations comes back as it was. */}
                   {f.translation === f.quote || f.translation === f.readerQuote ? null : (
                     <>
@@ -235,11 +235,17 @@ function Exclusion({
   );
 }
 
-/** The mark on a quote that shows the post's words for a quote with a slip in it (#117). */
-function Corrected({ wrote }: { wrote: string }) {
+/**
+ * Where the quote shows the post's own words and the reader had written something else: what differed,
+ * and the reader's version behind it. A difference in form alone (#127) is a small mark; any other is
+ * why the finding is unverified.
+ */
+function ReaderVersion({ wrote, verified }: { wrote: string; verified: boolean }) {
   return (
-    <details className="mt-1 text-[12px] text-muted">
-      <summary className="cursor-pointer underline decoration-dotted underline-offset-2 hover:text-accent">wording corrected</summary>
+    <details className={cx('mt-1 text-[12px]', verified ? 'text-muted' : 'text-ink')}>
+      <summary className="cursor-pointer underline decoration-dotted underline-offset-2 hover:text-accent">
+        {verified ? 'wording corrected' : 'The reader changed the wording, so its answers may rest on the wrong words'}
+      </summary>
       <p className="mt-1">These are the post’s own words. The reader had written this, and the translation and the columns follow it:</p>
       <p dir="auto" className="mt-1 break-words [overflow-wrap:anywhere]">
         {wrote}

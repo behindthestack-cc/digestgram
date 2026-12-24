@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
+import { wholeWords } from './helpers/wholeWords.js';
 
 /**
  * The written answer of a question (#106), through the HTTP API with a fake model gateway: when the
@@ -34,7 +35,7 @@ let readerCalls: Asked[] = [];
 let reconcilerCalls: Asked[] = [];
 
 const goodReader = (req: Asked) => ({
-  findings: req.posts.map((p: Asked) => ({ post: p.post, quote: p.text.slice(0, 20), translation: `tr ${p.post}`, values: { Side: 'for', Who: 'council' } })),
+  findings: req.posts.map((p: Asked) => ({ post: p.post, quote: wholeWords(p.text, 0, 20), translation: `tr ${p.post}`, values: { Side: 'for', Who: 'council' } })),
 });
 const goodReconciler = (req: Asked) => ({
   sections: [{ title: 'Positions', statements: [{ text: 'They are for it.', findings: req.findings.map((f: Asked) => f.finding) }] }],
@@ -115,7 +116,7 @@ const findingsOf = async (id: string) => (await call<{ findings: FindingView[] }
 
 /** Every third finding is made up, so that it is unverified. */
 const partlyMadeUp = (req: Asked) => ({
-  findings: req.posts.map((p: Asked) => ({ post: p.post, quote: p.post % 3 === 0 ? 'never said by anyone' : p.text.slice(0, 20), translation: 't', values: { Side: 'for', Who: 'x' } })),
+  findings: req.posts.map((p: Asked) => ({ post: p.post, quote: p.post % 3 === 0 ? 'never said by anyone' : wholeWords(p.text, 0, 20), translation: 't', values: { Side: 'for', Who: 'x' } })),
 });
 
 describe('the written answer of a question', () => {
@@ -345,7 +346,7 @@ describe('the counts the reconciler gets', () => {
       findings: req.posts.flatMap((p: Asked) =>
         Array.from({ length: roll(p.text) % 4 }, (_, i) => ({
           post: p.post,
-          quote: roll(p.text, i, 'v') % 5 === 0 ? `made up ${i}` : p.text.slice(i, i + 30),
+          quote: roll(p.text, i, 'v') % 5 === 0 ? `made up ${i}` : wholeWords(p.text, i, i + 30),
           translation: `t${i}`,
           values: { Side: ['for', 'against', 'maybe', ''][roll(p.text, i, 's') % 4], Who: 'x' },
         })),

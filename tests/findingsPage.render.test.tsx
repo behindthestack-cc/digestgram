@@ -197,6 +197,8 @@ describe('the opened post', () => {
     expect(page).toContain('<mark>دیوار باید ساخته شود</mark>');
     expect(page).toContain('>unverified<');
     expect(page).toContain('wrong words');
+    expect(page).toContain('The reader changed the wording');
+    expect(page).not.toContain('Wording corrected');
     expect(page).not.toContain('The quote isn’t in this text');
   });
 

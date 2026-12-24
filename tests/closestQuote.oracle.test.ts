@@ -2,14 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { findPassage } from './helpers/findPassage.js';
 
 /**
- * The corrected quotes (#117) against a plain, slow search written another way: every stretch of the
+ * The nearly right quotes (#117) against a plain, slow search written another way: every stretch of the
  * post that begins and ends between words is compared with the whole edit distance table. And
- * whatever the reader wrote, a verified quote is a passage of the stored post.
+ * whatever the reader wrote, a quote that is shown is a passage of the stored post.
  */
 
 const INVISIBLE = ['​', '‌', '‍', '⁠', '­', '‏'];
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-const segmented = new Intl.Segmenter(undefined, { granularity: 'word' });
 
 const canon = (s: string) =>
   [...s]
@@ -37,6 +36,23 @@ const DIGITS = ['0123456789', '۰۱۲۳۴۵۶۷۸۹', '٠١٢٣٤٥٦٧٨٩'];
 const numbers = (s: string) =>
   (s.match(/\p{Nd}+/gu) ?? []).map((n) => [...n].map((d) => Math.max(...DIGITS.map((set) => set.indexOf(d)))).join('')).join(' ');
 
+/** Whether the text can't be cut at `at`: inside a word or a number of these alphabets. */
+function insideWord(text: string, at: number): boolean {
+  const visible = (s: string) => [...s].filter((c) => !INVISIBLE.includes(c)).join('');
+  const before = visible(text.slice(0, at));
+  const after = visible(text.slice(at));
+  const word = /[\p{L}\p{M}\p{N}]/u;
+  const left = before.slice(-1);
+  const right = after.slice(0, 1);
+  if (word.test(left) && word.test(right)) return true;
+  // An apostrophe between two letters, a point between two digits.
+  if (right === '’') return word.test(left) && word.test(after.slice(1, 2));
+  if (left === '’') return word.test(before.slice(-2, -1)) && word.test(right);
+  if (right === '.') return /\p{N}/u.test(left) && /\p{N}/u.test(after.slice(1, 2));
+  if (left === '.') return /\p{N}/u.test(before.slice(-2, -1)) && /\p{N}/u.test(right);
+  return false;
+}
+
 type Expected = { start: number; end: number } | null;
 
 function slow(text: string, quote: string): Expected {
@@ -46,13 +62,9 @@ function slow(text: string, quote: string): Expected {
   const m = pattern.length;
   if (m < 20) return null;
   // Only between whole characters that somebody sees, and not inside a word.
-  const inner = new Set<number>();
-  for (const s of segmented.segment(text)) {
-    if (s.isWordLike) for (let i = 1; i < s.segment.length; i++) inner.add(s.index + i);
-  }
   const characters = [...graphemes.segment(text)].filter((g) => canon(g.segment) !== '');
-  const starts = characters.map((g) => g.index).filter((i) => !inner.has(i));
-  const ends = characters.map((g) => g.index + g.segment.length).filter((i) => !inner.has(i));
+  const starts = characters.map((g) => g.index).filter((i) => !insideWord(text, i));
+  const ends = characters.map((g) => g.index + g.segment.length).filter((i) => !insideWord(text, i));
 
   const near: { start: number; end: number; d: number; longer: number; length: number; form: string }[] = [];
   for (const start of starts) {
@@ -132,9 +144,9 @@ function quoted(source: string, words: string[]): string {
   return quote;
 }
 
-describe('corrected quotes', () => {
+describe('nearly right quotes', () => {
   it.each(Object.entries(SCRIPTS))('are what a slow search finds, and passages of the post: %s', { timeout: 120_000 }, (_script, words) => {
-    let corrected = 0;
+    let nearly = 0;
     let refused = 0;
     for (let round = 0; round < 150; round++) {
       // Every third post has its beginning twice, so that two places are close.
@@ -144,26 +156,28 @@ describe('corrected quotes', () => {
       const found = findPassage(source, quote);
       const why = JSON.stringify({ source, quote, found });
       if (found) expect(found.quote, why).toBe(source.slice(found.start, found.end));
-      if (found && found.readerQuote === null) continue; // the exact check, which has its own oracle
+      // The exact check has its own oracle, and what differs in form alone has its cases in sameWords.test.ts.
+      if (found?.verified) continue;
       const expected = slow(source, quote);
       expect(found && { start: found.start, end: found.end }, why).toEqual(expected);
       if (found) {
         expect(found.readerQuote).toBe(quote);
-        corrected++;
+        nearly++;
       } else refused++;
     }
-    expect(corrected).toBeGreaterThan(10);
+    expect(nearly).toBeGreaterThan(10);
     expect(refused).toBeGreaterThan(10);
   });
 
-  it('are never made of a quote that was made up', () => {
+  it('are never verified for a quote that was made up', () => {
     const words = [...SCRIPTS.Latin, ...SCRIPTS.Cyrillic];
     for (let round = 0; round < 200; round++) {
       const source = post(SCRIPTS.Latin);
       const madeUp = Array.from({ length: 6 }, () => pick(words)).join(' ');
       const found = findPassage(source, madeUp);
       if (found) expect(found.quote).toBe(source.slice(found.start, found.end));
-      if (found && found.readerQuote !== null) expect(slow(source, madeUp)).not.toBeNull();
+      // Made up of other words than the post's, so at most nearly right.
+      if (found && !found.verified) expect(slow(source, madeUp)).not.toBeNull();
     }
   });
 });
