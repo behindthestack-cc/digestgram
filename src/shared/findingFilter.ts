@@ -3,6 +3,7 @@
 // #115) asks it on the server, so that the two can't differ.
 
 import type { UnifiedName } from './answers.js';
+import { isDayMarked } from './dayMark.js';
 import { dayOf } from './findingCounts.js';
 import { normalise } from './normalise.js';
 import { UNCLEAR, type Column, type FindingView } from './questions.js';
@@ -18,13 +19,15 @@ export interface FindingFilter {
   to: string | null;
   verified: boolean | null;
   excluded: boolean | null;
+  /** Whether a day of it was marked as not fitting its post (#150). */
+  day: boolean | null;
   /** By the number of the column: the value it has (for a free column, the unified name or the value). */
   values: Record<number, string>;
   /** By the number of the column: a search in its value, for a free text column. */
   texts: Record<number, string>;
 }
 
-export const NO_FILTER: FindingFilter = { q: '', channel: null, from: null, to: null, verified: null, excluded: null, values: {}, texts: {} };
+export const NO_FILTER: FindingFilter = { q: '', channel: null, from: null, to: null, verified: null, excluded: null, day: null, values: {}, texts: {} };
 
 export type SortKey = 'number' | 'date' | 'channel' | 'quote' | 'translation' | 'verified' | 'excluded' | `c${number}`;
 
@@ -42,6 +45,7 @@ export const isFiltered = (f: FindingFilter): boolean =>
   f.to !== null ||
   f.verified !== null ||
   f.excluded !== null ||
+  f.day !== null ||
   Object.keys(f.values).length > 0 ||
   Object.values(f.texts).some((t) => t.trim() !== '');
 
@@ -76,6 +80,7 @@ function testsOf(filter: FindingFilter, shownAs: ShownAs): Test[] {
   if (filter.to !== null) add('to', (f) => f.date !== null && dayOf(f.date) <= filter.to!);
   if (filter.verified !== null) add('verified', (f) => f.verified === filter.verified);
   if (filter.excluded !== null) add('excluded', (f) => f.excluded === filter.excluded);
+  if (filter.day !== null) add('day', (f) => isDayMarked(f) === filter.day);
   for (const [key, value] of Object.entries(filter.values)) {
     const i = Number(key);
     add(`c${i}`, (f) => shownAs(i, f.values[i]?.value ?? '') === value);
@@ -119,6 +124,7 @@ export interface Facets {
   channels: (ValueCount & { label: string })[];
   verified: { yes: number; no: number };
   excluded: { yes: number; no: number };
+  day: { marked: number; unmarked: number };
 }
 
 /** How often each value occurs under the other filters: one pass, however many filters there are. */
@@ -130,6 +136,7 @@ export function facetsOf(findings: FindingView[], filter: FindingFilter, columns
   const channels = new Map<string, { label: string; count: number }>();
   const verified = { yes: 0, no: 0 };
   const excluded = { yes: 0, no: 0 };
+  const day = { marked: 0, unmarked: 0 };
   const count = (map: Map<string, number>, value: string) => map.set(value, (map.get(value) ?? 0) + 1);
 
   for (const f of findings) {
@@ -150,6 +157,7 @@ export function facetsOf(findings: FindingView[], filter: FindingFilter, columns
     }
     if (counts('verified')) verified[f.verified ? 'yes' : 'no']++;
     if (counts('excluded')) excluded[f.excluded ? 'yes' : 'no']++;
+    if (counts('day')) day[isDayMarked(f) ? 'marked' : 'unmarked']++;
     for (let i = 0; i < columns.length; i++) {
       if (!counted[i] || !counts(`c${i}`)) continue;
       const value = shownAs(i, f.values[i]?.value ?? '');
@@ -178,6 +186,7 @@ export function facetsOf(findings: FindingView[], filter: FindingFilter, columns
     channels: [...channels].map(([value, c]) => ({ value, ...c })).sort(byCount),
     verified,
     excluded,
+    day,
   };
 }
 
@@ -252,6 +261,7 @@ export function filterToParams(filter: FindingFilter, sort: FindingSort, prefix 
   if (filter.to !== null) add('to', filter.to);
   if (filter.verified !== null) add('v', filter.verified ? 'yes' : 'no');
   if (filter.excluded !== null) add('x', filter.excluded ? 'yes' : 'no');
+  if (filter.day !== null) add('d', filter.day ? 'yes' : 'no');
   for (const [i, value] of Object.entries(filter.values)) add(`c${i}`, value);
   for (const [i, text] of Object.entries(filter.texts)) if (text.trim() !== '') add(`t${i}`, text);
   if (sort.key !== NO_SORT.key) add('sort', sort.key);
@@ -278,7 +288,7 @@ export function paramsToFilter(params: URLSearchParams, prefix = ''): { filter: 
   }
   const key = get('sort');
   return {
-    filter: { q: get('q') ?? '', channel: get('ch'), from: day('from'), to: day('to'), verified: yesNo('v'), excluded: yesNo('x'), values, texts },
+    filter: { q: get('q') ?? '', channel: get('ch'), from: day('from'), to: day('to'), verified: yesNo('v'), excluded: yesNo('x'), day: yesNo('d'), values, texts },
     sort: { key: key !== null && SORT_KEYS.test(key) ? (key as SortKey) : NO_SORT.key, desc: get('dir') === 'desc' },
   };
 }

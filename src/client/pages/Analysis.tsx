@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Callout, Spinner } from '../ui';
-import { AnalysisBody } from '../questions/AnalysisBody';
+import { AnalysisBody, writtenBeforeDays } from '../questions/AnalysisBody';
 import { useFindingView } from '../questions/useFindingView';
 import { analysisOverTable } from '../questions/overTable';
 import { useIncompleteInput } from '../warnings/useIncompleteInput';
@@ -95,10 +95,11 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
 
   // Asked for while the page offers to write the answer again.
   const since = (shown?.analysis.excludedSince ?? 0) + (shown?.analysis.takenBackSince ?? 0);
+  const beforeDays = shown ? writtenBeforeDays(shown.analysis, shown.findings) : false;
   const excluded = shown?.analysis.excluded ?? 0;
   useEffect(() => {
     setRewriteCost(undefined);
-    if (since === 0) return;
+    if (since === 0 && !beforeDays) return;
     let going = true;
     api
       .rewriteCost(id)
@@ -107,7 +108,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
     return () => {
       going = false;
     };
-  }, [id, since, excluded]);
+  }, [id, since, beforeDays, excluded]);
 
   // Two analyses side by side are of one selection: it is said over the first of them only.
   const gap = useIncompleteInput(!stacked || prefix === 'a.' ? shown?.analysis.selectionId : null);

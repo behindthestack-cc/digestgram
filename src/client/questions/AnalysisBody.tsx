@@ -34,6 +34,7 @@ import {
   unreadOf,
   unverifiedSentence,
 } from '../../shared/analysisWords';
+import { ANSWER_BEFORE_DAYS, dayMarkSentence, holdsDays, isDayMarked } from '../../shared/dayMark';
 import type { CostRange } from '../../shared/questionForm';
 import { unverifiedWarning, type Warning } from '../../shared/warnings';
 import { Warnings } from '../warnings/Warnings';
@@ -104,6 +105,8 @@ export function AnalysisBody({
   const running = a.status === 'running';
   const writingNow = running && (run?.phase === 'reconcile' || run?.stats.writingOnly === true);
   const takenBack = a.takenBackSince ?? 0;
+  const daysMarked = findings.filter(isDayMarked).length;
+  const beforeDays = writtenBeforeDays(a, findings);
   const idPrefix = stacked ? `${a.id}-` : '';
   // While it reads, the share is of a part of the posts only.
   const manyUnverified = running ? null : unverifiedWarning(a);
@@ -222,8 +225,9 @@ export function AnalysisBody({
         </p>
       </div>
 
-      {a.answer && (a.excludedSince > 0 || takenBack > 0) ? (
+      {a.answer && (a.excludedSince > 0 || takenBack > 0 || beforeDays) ? (
         <Callout tone="warn">
+          {beforeDays ? <p className="mb-2">{ANSWER_BEFORE_DAYS}</p> : null}
           {a.excludedSince > 0 ? <p className="mb-2">{excludedSinceSentence(a.excludedSince)}</p> : null}
           {takenBack > 0 ? <p className="mb-2">{takenBackSentence(takenBack)}</p> : null}
           <Button size="sm" onClick={onRewrite} loading={rewriting}>
@@ -243,6 +247,8 @@ export function AnalysisBody({
       ) : a.unverified > 0 ? (
         <Callout tone="warn">{unverifiedSentence(a.unverified)}</Callout>
       ) : null}
+
+      {daysMarked > 0 ? <Callout tone="warn">{dayMarkSentence(daysMarked)}</Callout> : null}
 
       <Counts columns={a.columns} findings={findings} names={a.answer?.names} />
 
@@ -273,6 +279,10 @@ export function AnalysisBody({
     </div>
   );
 }
+
+/** Whether the stored answer may name a day that is marked now: one of its findings is. */
+export const writtenBeforeDays = (a: AnalysisView, findings: FindingView[]): boolean =>
+  a.answer !== null && !a.answer.daysChecked && findings.some((f) => f.verified && isDayMarked(f));
 
 /** The findings with their filter, their sorting, the columns of the view and the opened post. */
 function Table({
@@ -330,6 +340,7 @@ function Table({
     <div className="space-y-3">
       <FindingFilters
         columns={a.columns}
+        days={holdsDays(findings)}
         facets={facets}
         view={view}
         columnView={columnView}

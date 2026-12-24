@@ -209,8 +209,11 @@ and marks it:
 - **unverified**: the quote isn't in the post, or the post says nearly the same in words that could mean something else, or the reader named a post it wasn't given. It isn't counted and doesn't reach the answer.
 - **excluded**: you took it out, with a reason if you like. You can take it back. An answer already written stays as it was and says so; **Write the answer again** brings it up to date.
 
-Translations and converted dates are made by the model and can be wrong (one wrong year did get into a real
-answer): check a date at the post.
+Translations and converted dates are made by the model and can be wrong. Where a column holds a full day
+(YYYY-MM-DD), code compares it with what the post says (a day of the Iranian calendar, a day without a year, a
+weekday) and marks **the day doesn't fit the post**, with a filter, a CSV column and a line in the method note; the
+answer is then given the post's own words instead. It marks only what it can tell for certain, so an unmarked day
+isn't confirmed: check a date at the post.
 
 **Counts and groups.** The answer is made in steps: a model puts together the findings that say the same, then
 the spellings of a name (column by column; not in columns of sentences, nor for values that begin with a digit),

@@ -84,6 +84,7 @@ export function FindingFilters({
   columnView,
   onColumnView,
   stacked = false,
+  days = false,
 }: {
   columns: Column[];
   facets: Facets;
@@ -92,6 +93,8 @@ export function FindingFilters({
   onColumnView: (view: ColumnView) => void;
   /** Beside another analysis: the search has a row of its own. */
   stacked?: boolean;
+  /** Whether a column holds full days, so that there is something to say about marks. */
+  days?: boolean;
 }) {
   const [panel, setPanel] = useState<'filters' | 'columns' | null>(null);
   const set = (patch: Partial<FindingFilter>, typing = false) => onChange({ ...filter, ...patch }, sort, typing);
@@ -104,7 +107,7 @@ export function FindingFilters({
     set({ values });
   };
   const count =
-    [filter.channel, filter.from, filter.to, filter.verified, filter.excluded].filter((v) => v !== null).length +
+    [filter.channel, filter.from, filter.to, filter.verified, filter.excluded, filter.day].filter((v) => v !== null).length +
     Object.keys(filter.values).length +
     Object.values(filter.texts).filter((t) => t.trim()).length;
 
@@ -201,6 +204,12 @@ export function FindingFilters({
                   <Chip label="verified" count={facets.verified.yes} on={filter.verified === true} onClick={() => set({ verified: filter.verified === true ? null : true })} />
                   <Chip label="unverified" count={facets.verified.no} on={filter.verified === false} onClick={() => set({ verified: filter.verified === false ? null : false })} />
                 </Group>
+                {days || filter.day !== null ? (
+                  <Group label="Days in the columns">
+                    <Chip label="doesn’t fit the post" count={facets.day.marked} on={filter.day === true} onClick={() => set({ day: filter.day === true ? null : true })} />
+                    <Chip label="not marked" count={facets.day.unmarked} on={filter.day === false} onClick={() => set({ day: filter.day === false ? null : false })} />
+                  </Group>
+                ) : null}
                 <Group label="By hand">
                   <Chip label="not excluded" count={facets.excluded.no} on={filter.excluded === false} onClick={() => set({ excluded: filter.excluded === false ? null : false })} />
                   <Chip label="excluded" count={facets.excluded.yes} on={filter.excluded === true} onClick={() => set({ excluded: filter.excluded === true ? null : true })} />
