@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api, loadFailure } from '../api';
-import { navigate } from '../App';
+import { navigate, useApp } from '../App';
 import { selectionName } from '../names';
 import { NewSelectionForm } from '../selection/NewSelectionForm';
 import { latestOnly } from '../selection/latestOnly';
@@ -27,6 +27,7 @@ export function NewSelectionPage({
   step?: 'looser' | 'stricter';
 }) {
   const [from, setFrom] = useState<SelectionDetail | null>(null);
+  const { status } = useApp();
   const [preview, setPreview] = useState<SelectionPreview | null>(null);
   const [settings, setSettings] = useState<SelectionSettings | null>(null);
   /** The value that the shown examples were chosen by. */
@@ -154,6 +155,7 @@ export function NewSelectionPage({
         onShowCost={costSeen ? undefined : () => previewNow(askAgain)}
         onAskAgain={askAgain ? undefined : () => previewNow(true)}
         projectId={from.projectId}
+        newRun={status?.config.selection}
       />
     </div>
   );

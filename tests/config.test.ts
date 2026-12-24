@@ -68,20 +68,20 @@ describe('config defaults added for digest quality', () => {
     expect(cfg.llm.plannerWebSearch).toBe(false);
   });
 
-  it('a config.yaml without a selection section gives a selection the walk\'s thresholds', () => {
+  it('a selection takes the walk\'s thresholds only where they were changed (#114)', () => {
     const cfg = loadFrom('jev:\n  relevanceThreshold: 0.7\n  minSignal: 0.2\n');
     expect(cfg.selection).toEqual({ relevanceThreshold: 0.7, minSignal: 0.2 });
-    expect(loadFrom('server:\n  port: 4477\n').selection).toEqual({ relevanceThreshold: 0.55, minSignal: 0.35 });
+    expect(loadFrom('server:\n  port: 4477\n').selection).toEqual({ relevanceThreshold: 0.3, minSignal: 0.15 });
   });
 
-  it('each threshold of a selection falls back to the walk\'s on its own', () => {
+  it('each threshold of a selection falls back on its own', () => {
     const cfg = loadFrom('jev:\n  relevanceThreshold: 0.7\n  minSignal: 0.2\nselection:\n  relevanceThreshold: 0.3\n  minSignal:\n');
     expect(cfg.selection).toEqual({ relevanceThreshold: 0.3, minSignal: 0.2 });
-    expect(loadFrom('selection:\n  minSignal: 0\n').selection).toEqual({ relevanceThreshold: 0.55, minSignal: 0 });
+    expect(loadFrom('selection:\n  minSignal: 0\n').selection).toEqual({ relevanceThreshold: 0.3, minSignal: 0 });
   });
 
   it('takes an empty selection section as none', () => {
-    expect(loadFrom('selection:\n  # relevanceThreshold: 0.3\n').selection).toEqual({ relevanceThreshold: 0.55, minSignal: 0.35 });
+    expect(loadFrom('selection:\n  # relevanceThreshold: 0.3\n').selection).toEqual({ relevanceThreshold: 0.3, minSignal: 0.15 });
   });
 
   it('uses jev-1.16 unless the config names another model', () => {
@@ -91,13 +91,17 @@ describe('config defaults added for digest quality', () => {
 
   it('names the thresholds of a selection in the public config', () => {
     const cfg = loadFrom('selection:\n  relevanceThreshold: 0.3\n');
-    expect(publicConfig(cfg).selection).toEqual({ relevanceThreshold: 0.3, minSignal: 0.35 });
+    expect(publicConfig(cfg).selection).toEqual({
+      relevanceThreshold: 0.3,
+      minSignal: 0.15,
+      from: { relevanceThreshold: 'config', minSignal: 'default' },
+    });
   });
 
   it('ships jev-1.16 and names the thresholds of a selection, which it leaves unset', () => {
     const shipped = fs.readFileSync(path.join(process.cwd(), 'config', 'config.yaml'), 'utf8');
     expect(shipped).toMatch(/^\s*model: typesafe\/jev-1\.16\s*$/m);
-    expect(shipped).toMatch(/^# selection:\n#   relevanceThreshold: 0\.55\n#   minSignal: 0\.35$/m);
+    expect(shipped).toMatch(/^# selection:\n#   relevanceThreshold: 0\.30\n#   minSignal: 0\.15$/m);
   });
 
   it('reads 12,000 characters into a part unless the config says otherwise, and refuses a size that is none', () => {

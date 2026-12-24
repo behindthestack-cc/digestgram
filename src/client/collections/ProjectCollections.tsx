@@ -160,7 +160,7 @@ function RunRow({ run: r }: { run: RunSummary }) {
           ) : (
             <>
               {countWords(r.stats.funnel.channelsFetched, 'channel')} · {countWords(r.stats.funnel.postsFetched, 'post')} read →{' '}
-              {formatNumber(r.stats.funnel.postsInDigest)} in digest
+              {r.stats.thenRun ? `${formatNumber(r.stats.funnel.postsAfterJev)} kept` : `${formatNumber(r.stats.funnel.postsInDigest)} in digest`}
             </>
           )}{' '}
           · {formatUsd(r.stats.cost.totalUsd)}

@@ -306,6 +306,10 @@ _Avoid_: copy edit, second pass, repair round (that is the writer's own second r
 The record of one job: its status, phase, events, cost and models, and which collection, selection and digest it made. A walk with a walk topic of its own makes two selections and points at the one made with the criteria. Deleting the digest leaves the run, its collection and its selection.
 _Avoid_: job (alone), crawl
 
+**Then run**:
+What “Run now” does with the selection it made: nothing, the digest, or a supplied or saved prompt. The project remembers the last choice.
+_Avoid_: follow-up (that is a further question about a result), pipeline
+
 **Incomplete**:
 Said of a collection or selection whose walk or filtering didn't finish, such as after a cancel or a failed Jev request. It is kept as it is and never changes. Where the walk and the filtering ran to their end and only a few posts are without an answer, the pages give their number instead.
 _Avoid_: partial, broken
@@ -323,7 +327,7 @@ What a run spent on models, charged either to Jev or to chat (the readers, the w
 _Avoid_: LLM cost (Jev is an LLM too), spend
 
 **Cancel request**:
-A request to stop a running run. A walk honours it while the walk is under way, and while Jev is asked the criteria after a walk with a walk topic of its own, once the step in progress finishes; a request that arrives later is ignored, and the run goes on to write its digest.
+A request to stop a running run. A walk honours it while the walk is under way, while Jev is asked the criteria after a walk with a walk topic of its own, and while the digest's readers read, once the step in progress finishes; a request that arrives after the writer has started is ignored.
 _Avoid_: abort, stop
 
 ### Releases
