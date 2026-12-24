@@ -12,7 +12,7 @@ import { parseQuestion } from '../src/server/questions/request.js';
 const WORDINGS: Record<string, { wording: number; checksum: string }> = {
   positions: { wording: 2, checksum: '81dfc2163cab6ba9d7f646795bb6e595e6ea37e09eabdd70f4a606b1beda633c' },
   timeline: { wording: 2, checksum: 'b78aac2abce518b4c78a3abbe9e1811642a3a1bfcb5ea0635fbfe6f203616b0c' },
-  reaction: { wording: 1, checksum: '6df5a748fd6bb55f28e73292d9dcb17e1853b92dbcf7fc45c3e30c4fd9706c60' },
+  reaction: { wording: 1, checksum: '9885d655aa27d3ce9b8223683ae4a81e8169cd725dac36fb0a9a7682756dfe75' },
 };
 
 describe('the supplied prompts', () => {
@@ -52,8 +52,9 @@ describe('the supplied prompts', () => {
 
   it('ask of the commenters how they take a post, about what, why and in what tone', () => {
     const reaction = SUPPLIED[2]!.values;
-    expect(reaction.columns.map((c) => c.name)).toEqual(['stance', 'target', 'argument', 'tone']);
-    expect(reaction.columns[0]!.values).toEqual(['supports the post', 'opposes it', 'both', 'takes no side']);
+    expect(reaction.columns.map((c) => c.name)).toEqual(['aimed at', 'target', 'argument', 'tone']);
+    // The side towards the post is no column of the reader's: the app has it from Jev.
+    expect(reaction.columns[0]!.values).toEqual(['the post or what it reports', 'another comment or commenter', 'something else']);
     expect(reaction.question).toContain('the commenters under these posts');
   });
 });

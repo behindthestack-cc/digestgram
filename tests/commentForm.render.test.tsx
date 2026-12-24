@@ -73,6 +73,17 @@ describe('the form of a question and comments', () => {
 
   const reaction = { id: 'reaction', kind: 'supplied' as const, name: 'Reaction in the comments', description: 'd.', wording: 1, needsComments: true as const, changedAt: null, copiedFrom: null, values: { question: 'How do they react?', columns: [] } };
 
+  it('says that the side will be missing for a set without judgements, and links to where Jev is asked', () => {
+    const judged = [{ ...sets[0]!, judgeable: 40, unjudged: 4 }];
+    expect(words(form(data({ commentSets: judged }), { comments: 'cms_2' }))).not.toContain('side will be missing');
+    const without = [{ ...sets[0]!, judgeable: 40, unjudged: 5 }];
+    const html = form(data({ commentSets: without }), { comments: 'cms_2' });
+    expect(words(html)).toContain('Jev hasn’t judged 5 of 40 comments against their posts, so their side will be missing.');
+    expect(html).toContain('href="#/comments/cms_2"');
+    // Not chosen, nothing is said of it.
+    expect(words(form(data({ commentSets: without })))).not.toContain('side will be missing');
+  });
+
   it('says what a prompt about comments is missing, without forbidding it', () => {
     const prompted = (d: QuestionFormData, patch: object = {}) => words(form(d, { ...stateOf(reaction.values, d, { prompt: 'reaction' }), ...patch }));
     const withSets = data({ prompts: [reaction], commentSets: sets });

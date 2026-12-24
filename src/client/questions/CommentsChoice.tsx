@@ -1,7 +1,7 @@
 // Whether a question reads the comments too (#125), and of which comment set. Off unless chosen.
 
 import React from 'react';
-import { Button, Callout, Field, Select, formatDateTime } from '../ui';
+import { Button, Callout, Field, Select, formatDateTime, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
 import { WAY_WORDS } from '../../shared/analysisWords';
 import type { FormCommentSet } from '../../shared/questionForm';
@@ -25,6 +25,9 @@ export function CommentsChoice({
   onChange: (set: string | undefined) => void;
 }) {
   const on = sets.some((s) => s.id === chosen);
+  const set = sets.find((s) => s.id === chosen);
+  // More than a tenth: with fewer the side is missing here and there, as it always is.
+  const unjudged = set && (set.unjudged ?? 0) * 10 > (set.judgeable ?? 0) ? set.unjudged! : 0;
   const fetch = (
     <a className="text-accent underline" href={`#/selection/${selectionId}/comments`}>
       Fetch them
@@ -52,6 +55,16 @@ export function CommentsChoice({
                 ))}
               </Select>
             </Field>
+          ) : null}
+          {unjudged ? (
+            <Callout tone="warn">
+              Jev hasn’t judged {formatNumber(unjudged)} of {countWords(set!.judgeable!, 'comment')} against their posts, so their side will be
+              missing.{' '}
+              <a className="underline" href={`#/comments/${set!.id}`}>
+                Ask Jev on the page of this set
+              </a>
+              .
+            </Callout>
           ) : null}
         </>
       )}
