@@ -41,6 +41,8 @@ interface Call {
   user: string;
 }
 let calls: Call[] = [];
+/** The effort each reader was asked with. */
+let efforts: unknown[] = [];
 let suggestion: unknown = { columns: [] };
 let failWriting = false;
 
@@ -123,8 +125,11 @@ beforeAll(async () => {
       });
       return answered(text, 1500);
     }
+    // The readers of a digest have the same model.
+    if (opts.system!.startsWith('You are the filtering editor')) return fallback(opts);
     if (opts.model !== 'test/reader' && opts.model !== 'test/other') return fallback(opts);
     calls.push({ model: opts.model, system: opts.system!, user: opts.user });
+    efforts.push(opts.reasoningEffort);
     const req = JSON.parse(opts.user) as { posts: { post: number; text: string }[]; columns: { name: string; values?: string[] }[] };
     // A quote and its translation into Russian, the project's language, for four posts of five, whatever part they are in.
     const findings = req.posts
@@ -141,10 +146,11 @@ beforeAll(async () => {
 
 beforeEach(() => {
   calls = [];
+  efforts = [];
   failWriting = false;
 });
 
-const call = async <T>(method: 'GET' | 'POST', url: string, payload?: object) => {
+const call = async <T>(method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) => {
   const res = await app.inject({ method, url, payload });
   return { status: res.statusCode, body: res.json() as T & { error?: string; costUsd?: number } };
 };
@@ -328,6 +334,38 @@ describe('asking with own instructions, model and part size', () => {
     }
     const sorted = (list: Call[]) => list.map((c) => JSON.stringify(c)).sort();
     expect(sorted(calls)).toEqual(sorted(before));
+  });
+
+  it('sends, keeps, rebuilds and estimates the readers’ requests with the readers’ effort, whatever the project’s is', async () => {
+    const selectionId = await walked();
+    const { projectId } = db.listRuns().find((r) => r.selectionId === selectionId)!;
+    const setProject = (reasoningEffort: 'low' | 'high') =>
+      call('PATCH', `/api/projects/${projectId}`, { settings: { ...db.getProject(projectId)!.settings, reasoningEffort } });
+    const { getConfig } = await import('../src/server/config.js');
+    const { llm: set } = getConfig();
+    const was = set.readerReasoningEffort;
+    const body = { question: 'Who speaks about the wall?', columns: [], partChars: 3000 };
+    try {
+      const costs: Record<string, number> = {};
+      for (const [readers, projects] of [['low', 'high'], ['medium', 'low']] as const) {
+        set.readerReasoningEffort = readers;
+        expect((await setProject(projects)).status).toBe(200);
+        costs[readers] = (await estimate(selectionId, body)).costUsd!;
+        efforts = [];
+        const { analysisId } = await ask(selectionId, body);
+        expect(new Set(efforts)).toEqual(new Set([readers]));
+        const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
+        expect(JSON.parse(analysisSnapshotJson(analysisId))).toMatchObject({
+          reasoningEffort: { recorded: readers },
+          reconciler: { reasoningEffort: { recorded: projects } },
+        });
+        const { rebuildRequests } = await import('../src/server/questions/rebuild.js');
+        expect(new Set(rebuildRequests(analysisId).map((r) => r.reasoningEffort))).toEqual(new Set([readers]));
+      }
+      expect(costs.medium).toBeGreaterThan(costs.low!);
+    } finally {
+      set.readerReasoningEffort = was;
+    }
   });
 
   it('writes the answer again with the user’s own instructions and model', async () => {

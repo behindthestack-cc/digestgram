@@ -59,7 +59,8 @@ beforeAll(async () => {
       // The answer isn't what these tests are about (see answer.api.test.ts): one statement, at no cost.
       return { model: opts.model, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 }, text: JSON.stringify({ sections: [{ title: '', statements: [{ text: 'A.', findings: [] }] }] }) };
     }
-    if (opts.model !== 'test/reader') return fallback(opts);
+    // The digest of the walk has its readers on the same model.
+    if (opts.model !== 'test/reader' || opts.system!.startsWith('You are the filtering editor')) return fallback(opts);
     calls.push(opts.user);
     const given = await answer(requestOf(opts.user), calls.length);
     const reply: Reply = typeof given === 'string' ? { text: given } : (given as Reply).text !== undefined ? (given as Reply) : { text: JSON.stringify(given) };

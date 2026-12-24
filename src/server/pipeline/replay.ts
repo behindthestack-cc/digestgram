@@ -5,13 +5,14 @@ import * as db from '../db.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, ReasoningEffort } from '../../shared/types.js';
 import { topicForProject } from './brief.js';
-import { NO_SURVIVORS_MESSAGE, NO_USAGE, corpusSettings, postKey, selectDigestCorpus, type FilterPort } from './digestCorpus.js';
+import { NO_SURVIVORS_MESSAGE, selectWriterPosts } from './digestCorpus.js';
+import { NO_USAGE, postKey, selectDigestCorpus, type FilterPort } from './oldSelection.js';
 import { buildWriterInput, type WriterInput } from './writer.js';
 
 /**
- * Replay of a stored run: rebuild the writer input the run sent, from what the run stored
- * plus the current project and config. The same selection runs behind a replay adapter of
- * the filter port, so the diagnostic scripts send what the run sent.
+ * Replay of a stored run: rebuild the writer input the run sent, from what the run stored plus the
+ * current project and config, so that the diagnostic scripts can send it again. A digest written
+ * before the readers is rebuilt by the rules of its time (oldSelection.ts).
  */
 
 /** Where a reconstructed value came from. */
@@ -24,6 +25,7 @@ export const SOURCES = {
   runStatsStart: 'run stats (the run never finished; its start)',
   runStatsWindow: 'run stats lookbackHours',
   runStatsLookback: 'run stats and current project lookbackHours',
+  snapshot: "the digest's snapshot",
   caller: 'caller',
   settingsOrConfig: 'Settings override or config.yaml',
 } as const;
@@ -55,6 +57,12 @@ export function replayFilterPort(selectionId: Id, analysisId: Id): FilterPort {
   };
 }
 
+/** A setting that no digest of today reads, so the config takes any value for it. */
+const count = (value: unknown, otherwise: number): number => {
+  const n = Number(value ?? NaN);
+  return Number.isFinite(n) ? n : otherwise;
+};
+
 export async function replayWriterInput(runId: string, options: { effort?: ReasoningEffort } = {}): Promise<Replay> {
   const run = db.getRun(runId);
   if (!run) throw new Error(`Run ${runId} not found.`);
@@ -66,28 +74,42 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
   if (survivors.length === 0) throw new Error(NO_SURVIVORS_MESSAGE);
 
   const cfg = getConfig();
-  const settings = corpusSettings(cfg, run.stats.llmFilterUsed ? 'always' : 'never');
-  const provenance: Provenance[] = [
-    { field: 'filterStage', value: settings.filterStage, source: SOURCES.runStats },
-    {
-      field: 'selection settings',
-      value: {
-        autoSkipFilterMaxChars: settings.autoSkipFilterMaxChars,
-        maxItemsForWriter: settings.maxItemsForWriter,
-        writerMaxInputChars: settings.writerMaxInputChars,
-        writerPostChars: settings.writerPostChars,
+  const provenance: Provenance[] = [];
+  const analysisId = db.analysisOfRun(runId);
+  const snapshot = analysisId ? db.analysisSnapshot(analysisId) : null;
+  let selected: Pick<Parameters<typeof buildWriterInput>[0], 'channels' | 'posts' | 'gists'>;
+  if (snapshot?.version === 3 && snapshot.kind === 'digest') {
+    const stored = valueOf(snapshot.limits.writerMaxInputChars);
+    const maxInputChars = stored ?? cfg.llm.writerMaxInputChars;
+    provenance.push({ field: 'writerMaxInputChars', value: maxInputChars, source: stored === undefined ? SOURCES.config : SOURCES.snapshot });
+    const chosen = selectWriterPosts({
+      posts: db.listPosts(selectionId, { stage: 'jev', analysisId }),
+      channels: db.listChannels(collectionId),
+      maxInputChars,
+    });
+    selected = { channels: chosen.channels, posts: chosen.full, gists: chosen.gists };
+  } else {
+    const settings = {
+      filterStage: run.stats.llmFilterUsed ? ('always' as const) : ('never' as const),
+      autoSkipFilterMaxChars: count(cfg.llm.autoSkipFilterMaxChars, 12000),
+      maxItemsForWriter: count(cfg.digest.maxItemsForWriter, 60),
+      writerMaxInputChars: cfg.llm.writerMaxInputChars,
+      writerPostChars: count(cfg.digest.writerPostChars, 420),
+    };
+    const { filterStage, ...others } = settings;
+    provenance.push(
+      { field: 'filterStage', value: filterStage, source: SOURCES.runStats },
+      { field: 'selection settings', value: others, source: SOURCES.config },
+    );
+    const chosen = await selectDigestCorpus(
+      { posts: survivors, channels: db.listChannels(collectionId), settings },
+      {
+        filter: replayFilterPort(selectionId, analysisId),
+        reporter: { filterStarted() {}, event() {}, onBatch() {}, onBatchError() {} },
       },
-      source: SOURCES.config,
-    },
-  ];
-
-  const selected = await selectDigestCorpus(
-    { posts: survivors, channels: db.listChannels(collectionId), settings },
-    {
-      filter: replayFilterPort(selectionId, db.analysisOfRun(runId)),
-      reporter: { filterStarted() {}, event() {}, onBatch() {}, onBatchError() {} },
-    },
-  );
+    );
+    selected = { channels: chosen.channels, posts: chosen.selection };
+  }
 
   const digest = run.digestId ? db.getDigest(run.digestId) : null;
   let projectName: string;
@@ -128,8 +150,7 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
     language,
     windowFrom,
     windowTo,
-    channels: selected.channels,
-    posts: selected.selection,
+    ...selected,
   });
   provenance.push(
     { field: 'topic', value: input.topic, source: topicStatement === undefined ? SOURCES.project : SOURCES.criteria },

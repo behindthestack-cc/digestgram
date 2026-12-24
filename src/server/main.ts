@@ -2,7 +2,7 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import fastifyStatic from '@fastify/static';
-import { absolutePath, getConfig, loadConfig } from './config.js';
+import { absolutePath, getConfig, ignoredSettings, ignoredSettingsLine, loadConfig } from './config.js';
 import { DatabaseRefusal, getDb } from './db.js';
 import { buildApp } from './api.js';
 import * as tg from './telegram.js';
@@ -51,6 +51,8 @@ async function main(): Promise<void> {
   console.log(startupLine(cfg.server.host, cfg.server.port));
   console.log(`  database : ${absolutePath(cfg.storage.dbPath)}`);
   console.log(`  config   : ${path.relative(process.cwd(), absolutePath('config/config.yaml'))}`);
+  const ignored = ignoredSettingsLine(ignoredSettings());
+  if (ignored) console.log(ignored);
 }
 
 main().catch((err) => {
