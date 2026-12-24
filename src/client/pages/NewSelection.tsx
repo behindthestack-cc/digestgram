@@ -1,6 +1,6 @@
 // The page where a new selection is made from another one, with a preview that follows the values.
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api, loadFailure } from '../api';
 import { navigate } from '../App';
 import { selectionName } from '../names';
@@ -9,13 +9,23 @@ import { latestOnly } from '../selection/latestOnly';
 import { Callout, Spinner } from '../ui';
 import type { SelectionDetail } from '../../shared/collections';
 import type { Movable, SelectionPreview } from '../../shared/newSelection';
+import { shifted } from '../../shared/warnings';
 import { refusedPatterns } from '../../shared/prefilterSettings';
 import { sameQuestion, sameSetting, type SelectionSettings } from '../../shared/selectionSettings';
 
 /** How long after the last move the preview is asked for, in milliseconds. */
 const PAUSE = 250;
 
-export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { id: string; askAgain?: boolean }) {
+export function NewSelectionPage({
+  id,
+  askAgain: startAskingAgain = false,
+  step,
+}: {
+  id: string;
+  askAgain?: boolean;
+  /** A warning's button asked for the threshold to be moved already. */
+  step?: 'looser' | 'stricter';
+}) {
   const [from, setFrom] = useState<SelectionDetail | null>(null);
   const [preview, setPreview] = useState<SelectionPreview | null>(null);
   const [settings, setSettings] = useState<SelectionSettings | null>(null);
@@ -78,6 +88,13 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
     latest.ask({ ...next, moved: what, askAgain });
   };
 
+  const stepped = useRef(false);
+  useEffect(() => {
+    if (!step || stepped.current || !settings) return;
+    stepped.current = true;
+    change(shifted(settings, step), 'relevanceThreshold');
+  });
+
   const previewNow = (again: boolean) => {
     if (!settings) return;
     setAskAgain(again);
@@ -136,6 +153,7 @@ export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { i
         onMake={() => void make()}
         onShowCost={costSeen ? undefined : () => previewNow(askAgain)}
         onAskAgain={askAgain ? undefined : () => previewNow(true)}
+        projectId={from.projectId}
       />
     </div>
   );

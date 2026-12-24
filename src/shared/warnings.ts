@@ -117,3 +117,11 @@ export function warningsFor(s: WarningInput): Warning[] {
   }
   return warnings;
 }
+
+/** How far the button of a warning about how much is kept moves the relevance threshold. */
+const STEP = 0.15;
+
+export function shifted<T extends { relevanceThreshold: number }>(settings: T, step: 'looser' | 'stricter'): T {
+  const moved = settings.relevanceThreshold + (step === 'looser' ? -STEP : STEP);
+  return { ...settings, relevanceThreshold: Math.round(Math.min(1, Math.max(0, moved)) * 100) / 100 };
+}

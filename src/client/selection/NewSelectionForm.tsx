@@ -3,6 +3,8 @@
 import React from 'react';
 import { Button, Callout, Card, CardHeader, Field, Input } from '../ui';
 import { RuleEffectsCard } from './RuleEffects';
+import { Warnings } from '../warnings/Warnings';
+import { shifted, warningsFor, type Warning } from '../../shared/warnings';
 import { RuleFields } from './RuleFields';
 import { Switch } from './Switch';
 import { countWords, expectedCost } from './words';
@@ -20,6 +22,19 @@ const SWITCH_WORDS: Record<SwitchableKind, { label: string; help: string }> = {
   off_topic: { label: 'Drop off-topic posts', help: 'Posts Jev says are about something else.' },
 };
 
+/** What the preview's numbers warn about. While Jev still has to be asked there is nothing to count. */
+function previewWarnings(p: SelectionPreview, toAsk: number): Warning[] {
+  return warningsFor({
+    read: toAsk > 0 ? 0 : p.posts.total,
+    kept: toAsk > 0 ? 0 : p.posts.kept,
+    droppedByPrefilter: p.posts.droppedByPrefilter ?? 0,
+    withoutAnswer: toAsk > 0 ? 0 : p.posts.withoutAnswer,
+    brokeOff: false,
+    collectionIncomplete: p.collectionStatus === 'incomplete',
+    jevOff: p.jevOff,
+  });
+}
+
 export function NewSelectionForm({
   preview,
   settings,
@@ -34,6 +49,7 @@ export function NewSelectionForm({
   onMake,
   onShowCost,
   onAskAgain,
+  projectId,
 }: {
   preview: SelectionPreview;
   settings: SelectionSettings;
@@ -54,6 +70,8 @@ export function NewSelectionForm({
   onShowCost?: () => void;
   /** Ask Jev again about the posts without an answer. */
   onAskAgain?: () => void;
+  /** For the warning whose step is to walk again. */
+  projectId?: string;
 }) {
   // What Jev would have to be asked first: until then there is nothing to count.
   const toAsk = preview.ask?.posts ?? 0;
@@ -63,11 +81,6 @@ export function NewSelectionForm({
 
   return (
     <div className="space-y-5">
-      {preview.collectionStatus === 'incomplete' ? (
-        <Callout tone="warn" title="The collection is incomplete">
-          The walk ended early, so there may be posts it never read. The new selection is marked as made from an incomplete collection.
-        </Callout>
-      ) : null}
       {unknown && !preview.jevOff ? (
         <Callout tone="warn" title="The old values aren’t known">
           This selection comes from an older version that didn’t keep all of its values. The form starts with the config’s values and the
@@ -153,6 +166,15 @@ export function NewSelectionForm({
 
       {preview.ask ? <EstimateCard ask={preview.ask} stale={stale} /> : null}
       {toAsk > 0 && !preview.rules ? null : <PreviewCounts preview={preview} fromName={fromName} stale={stale} onAskAgain={onAskAgain} />}
+      <Warnings
+        warnings={previewWarnings(preview, toAsk)}
+        projectId={projectId}
+        onStep={(step) => {
+          if (step === 'ask_again') return onAskAgain ?? null;
+          if (step === 'looser' || step === 'stricter') return () => onChange(shifted(settings, step), 'relevanceThreshold');
+          return null;
+        }}
+      />
 
       <Card>
         <div className="space-y-3 p-5">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isQuiet, warningsFor, type WarningInput } from '../src/shared/warnings.js';
+import { isQuiet, shifted, warningsFor, type WarningInput } from '../src/shared/warnings.js';
 
 /** Which warnings hold for a selection, and at which limits (#93). */
 
@@ -79,5 +79,16 @@ describe('a few posts without an answer', () => {
     expect(isQuiet({ ...usual, withoutAnswer: 24, brokeOff: true })).toBe(false);
     expect(isQuiet({ ...usual, withoutAnswer: 401 })).toBe(false);
     expect(isQuiet({ ...usual })).toBe(false);
+  });
+});
+
+describe('the button of a warning about how much is kept', () => {
+  const settings = { relevanceThreshold: 0.55, minSignal: 0.35 };
+
+  it('moves the relevance threshold by 0.15, within 0 and 1', () => {
+    expect(shifted(settings, 'looser')).toEqual({ relevanceThreshold: 0.4, minSignal: 0.35 });
+    expect(shifted(settings, 'stricter')).toEqual({ relevanceThreshold: 0.7, minSignal: 0.35 });
+    expect(shifted({ ...settings, relevanceThreshold: 0.1 }, 'looser').relevanceThreshold).toBe(0);
+    expect(shifted({ ...settings, relevanceThreshold: 0.95 }, 'stricter').relevanceThreshold).toBe(1);
   });
 });

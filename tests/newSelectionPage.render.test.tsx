@@ -273,3 +273,18 @@ describe('the form when Jev would be asked (#88)', () => {
     expect(select([])).toContain('couldn’t be loaded');
   });
 });
+
+describe('the warnings in the preview (#93)', () => {
+  const few = { ...preview, posts: { total: 8_239, kept: 4, withoutAnswer: 0, droppedByPrefilter: 2_743 } };
+
+  it('says what is unusual and offers to move the threshold, without disabling anything', () => {
+    const html = form(few);
+    expect(html).toContain('Almost nothing is kept');
+    expect(html).toContain('Lower the threshold');
+    expect(html).not.toContain('disabled=""');
+  });
+
+  it('are not said while Jev still has to be asked, since there is nothing to count', () => {
+    expect(form({ ...few, ask: { posts: 80, requests: 3, reused: 0, refusedBefore: 0, costUsd: 0.004, seconds: 9, why: null, blocked: null } })).not.toContain('Almost nothing');
+  });
+});
