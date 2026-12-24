@@ -178,6 +178,7 @@ export const api = {
   writeDigest: (selectionId: Id) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`),
   askQuestion: (selectionId: Id, body: { question: string; columns: Column[]; language?: string }) =>
     post<{ runId: Id; analysisId: Id }>(`/api/selections/${selectionId}/analyses`, body),
+  writeAnswer: (id: Id) => post<{ runId: Id }>(`/api/analyses/${id}/answer`, {}),
   questions: (of: 'selections' | 'projects', id: Id) => request<{ analyses: QuestionSummary[] }>(`/api/${of}/${id}/analyses`),
   analysis: (id: Id) => request<{ analysis: AnalysisView }>(`/api/analyses/${id}`),
   findings: (id: Id) => request<{ findings: FindingView[] }>(`/api/analyses/${id}/findings`),
