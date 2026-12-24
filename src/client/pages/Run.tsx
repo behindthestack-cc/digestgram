@@ -25,6 +25,8 @@ import { digestRows } from '../runs/digestRows';
 import { UnreadNote } from '../runs/UnreadNote';
 import { AfterRun, useMadeSelection } from '../runs/AfterRun';
 import { RunResults } from '../runs/RunResults';
+import { AfterSelection } from '../runs/AfterSelection';
+import { WRITING_PHASES } from '../../shared/runPhases';
 import { withEvent } from '../runs/runEvents';
 import { SelectionRunPage } from '../runs/SelectionRun';
 import { DigestRun } from '../runs/DigestRun';
@@ -164,6 +166,11 @@ export function RunPage({ id }: { id: string }) {
   const collectionDeleted = Boolean(run.deleted?.includes('collection'));
   const selectionDeleted = Boolean(run.deleted?.includes('selection'));
   const maxPosts = Math.max(1, f.postsFetched);
+  /** A run with a choice “then run” writes no digest of its own. */
+  const digest = !run.stats.thenRun;
+  const title = digest
+    ? { running: 'Building digest', done: 'Digest built' }
+    : { running: 'Making a selection', done: 'Selection made' };
 
   return (
     <div className="space-y-5">
@@ -176,18 +183,18 @@ export function RunPage({ id }: { id: string }) {
             · run
           </p>
           <h1 className="mt-0.5 flex items-center gap-2.5 text-[22px] font-semibold tracking-tight text-ink">
-            {run.status === 'running' ? 'Building digest' : run.status === 'done' ? 'Digest built' : 'Run ended'}
+            {run.status === 'running' ? title.running : run.status === 'done' ? title.done : 'Run ended'}
             <RunStatus status={run.status} />
           </h1>
           <p className="mt-1 text-[13px] text-muted">
             started {formatDateTime(run.createdAt)}
             {run.stats.durationMs ? ` · took ${formatDuration(run.stats.durationMs)}` : ''}
-            {run.stats.models.writer ? ` · writer ${run.stats.models.writer}` : ''}
+            {digest && run.stats.models.writer ? ` · writer ${run.stats.models.writer}` : ''}
           </p>
           <RunResults run={run} />
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {run.status === 'running' ? (
+          {run.status === 'running' && !WRITING_PHASES.includes(run.phase) ? (
             <Button variant="danger" onClick={cancel} loading={cancelling} icon={<Ban className="h-4 w-4" />}>
               Cancel
             </Button>
@@ -203,9 +210,10 @@ export function RunPage({ id }: { id: string }) {
       {error ? <Callout tone="bad">{error}</Callout> : null}
       {run.error ? <Callout tone="bad">{run.error}</Callout> : null}
 
-      <PhaseStrip status={run.status} phase={run.phase} events={events} />
+      <PhaseStrip status={run.status} phase={run.phase} events={events} digest={digest} selected={made?.status === 'finished' && made.collection.status === 'finished'} />
       <UnreadNote note={run.stats.reading?.note} />
       {made ? <AfterRun selection={made} /> : null}
+      {made ? <AfterSelection run={run} selection={made} /> : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -216,7 +224,7 @@ export function RunPage({ id }: { id: string }) {
             {funnelRows(run.stats).map((row) => (
               <FunnelRow key={row.label} label={row.label} value={row.value} max={maxPosts} tone="accent" />
             ))}
-            {digestRows(run.stats).map((row) => (
+            {(digest ? digestRows(run.stats) : []).map((row) => (
               <FunnelRow key={row.label} label={row.label} value={row.value} max={maxPosts} tone={row.writer ? 'ok' : 'accent'} />
             ))}
             <WalkTopicFunnelNote stats={run.stats} status={run.status} phase={run.phase} deleted={run.deleted} />

@@ -84,11 +84,18 @@ jev:
   askKind: true
   requestTimeoutMs: 60000
 
-# The thresholds of a selection: which of the posts reach the digest. Each one that is not set
-# here takes the walk's value above. Lower ones keep more posts without walking into more channels.
+# The thresholds of a selection: which of the posts reach the digest. Lower ones keep more posts,
+# the relevant ones with more that aren't, without walking into more channels. Which value counts,
+# for each of the two:
+#   1. the one set here,
+#   2. else the walk's value above, if you changed it from the shipped 0.55 and 0.35 (a value you
+#      typed that equals the shipped one can't be told apart, and counts as shipped),
+#   3. else 0.30 and 0.15, measured for typesafe/jev-1.16 (docs/research/jev-languages.md); for
+#      another Jev model the walk's value counts, because nobody measured it.
+# Selections that exist keep theirs. The Settings page shows the value and where it comes from.
 # selection:
-#   relevanceThreshold: 0.55
-#   minSignal: 0.35
+#   relevanceThreshold: 0.30
+#   minSignal: 0.15
 
 # Stage 3 + 4 — chat models via OpenRouter
 # Every post that reaches a digest is read; its readers work in parts (analysis.partChars below)

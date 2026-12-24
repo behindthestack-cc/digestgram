@@ -341,7 +341,7 @@ describe('a question on only the posts a result cites', () => {
       summary: `Two things happened, see [the first](${a!.url}).`,
       themes: ['walls'],
       sections: [
-        { id: 'what_happened', heading: 'What happened', blocks: [{ type: 'quote', text: wholeWords(b!.text, 0, 20), postId: idOf(b!.text) }] },
+        { id: 'what_happened', heading: 'What happened', blocks: [{ type: 'quote', text: b!.text, postId: idOf(b!.text) }] },
       ],
       notable: [{ postId: idOf(c!.text), why: 'Detailed.' }],
     });

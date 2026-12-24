@@ -205,7 +205,7 @@ describe('the snapshots of a new run', () => {
   });
 
   it('keep the thresholds of the walk and those of the selection apart', async () => {
-    await configure([['# selection:\n#   relevanceThreshold: 0.55', 'selection:\n  relevanceThreshold: 0.3']]);
+    await configure([['# selection:\n#   relevanceThreshold: 0.30', 'selection:\n  relevanceThreshold: 0.3']]);
     setWorld(defaultWorld);
     const { runId } = await startRun(project().id);
     await waitForRun(db, runId);

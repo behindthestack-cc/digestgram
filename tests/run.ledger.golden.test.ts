@@ -114,7 +114,7 @@ describe('run ledger golden oracle', () => {
     restores.push(() => similar.mockImplementation(original as never));
   });
 
-  // A cancel request recorded inside the first reader's request, after the walk: ignored.
+  // A cancel request recorded inside the first reader's request: the digest stops before the writer (#114).
   scenario('cancel-during-readers', [], async () => {
     trigger(vi.mocked(pipeline.llm.chat), (opts) => (opts as { model: string }).model === 'test/filter', cancelIt);
   });

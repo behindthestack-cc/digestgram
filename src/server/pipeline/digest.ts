@@ -178,7 +178,7 @@ export interface DigestJob {
   selectionId: Id;
   shape: DigestShape;
   ledger: RunLedger;
-  /** Asked until the writer starts; "Run now" doesn't pass it, as a run ignores a cancel after its walk. */
+  /** Asked until the writer starts. */
   cancelled?: () => boolean;
 }
 

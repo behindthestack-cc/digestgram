@@ -14,7 +14,7 @@ type Quote = Extract<DigestBlock, { type: 'quote' }>;
 /** A quote as the writer gave it, its post known by its key or not at all. */
 export interface WriterQuote {
   type: 'quote';
-  /** The words the writer says the post has. */
+  /** The words the writer says the post has; empty when it gave a translation alone. */
   text: string;
   translation?: string;
   postId?: string;
@@ -42,12 +42,12 @@ export interface Checking {
 
 const CYRILLIC_CODES = new Set(['ru', 'uk']);
 
-/** The English name of the digest's language, and its script where the code can tell. */
-function digestLanguage(language: string): { name: string; script: Script | null } {
+/** The English name of a digest's language and its script; null for one the code can't tell from others. */
+function knownLanguage(language: string): { name: string; script: Script } | null {
   if (/^(persian|farsi|fa|فارسی)$/i.test(language.trim())) return { name: 'Persian', script: 'Arabic' };
   if (/^(arabic|ar|العربية)$/i.test(language.trim())) return { name: 'Arabic', script: 'Arabic' };
   const found = isLanguageCode(language) ? ({ status: 'match', code: language } as const) : matchLanguageName(language);
-  if (found.status !== 'match') return { name: language, script: null };
+  if (found.status !== 'match') return null;
   return { name: LANGUAGES[found.code].label, script: CYRILLIC_CODES.has(found.code) ? 'Cyrillic' : 'Latin' };
 }
 
@@ -64,6 +64,21 @@ function scriptOf(text: string): Script | null {
   return SCRIPTS[counts.indexOf(Math.max(...counts))]!;
 }
 
+const RUSSIAN_WORDS = new Set(LANGUAGES.ru.stopwords.filter((word) => !LANGUAGES.uk.stopwords.includes(word)));
+
+/** Letters or words that Russian has and Ukrainian doesn't. */
+const showsRussian = (text: string): boolean => /[ыэёъ]/i.test(text) || (text.toLowerCase().match(/\p{L}+/gu) ?? []).some((word) => RUSSIAN_WORDS.has(word));
+
+/**
+ * The English name of the language a quote is in, or null. Where the quote doesn't show it, its post
+ * does, if that is in the same script. Russian is also what the detector says of Cyrillic that shows nothing.
+ */
+function languageOf(quote: string, post: string): string | null {
+  const own = mostWrittenIn([quote]);
+  if (own !== null && (own !== LANGUAGES.ru.label || showsRussian(quote))) return own;
+  return scriptOf(post) === scriptOf(quote) ? mostWrittenIn([post]) : null;
+}
+
 // ---------------------------------------------------------------- check
 
 /**
@@ -72,63 +87,60 @@ function scriptOf(text: string): Script | null {
  */
 const given = ({ text, cut }: Checking['posts'][number]): string => (cut ? text.replace(/…$/, '').replace(/\S+$/u, '') : text);
 
-function* check(quote: WriterQuote, finderOf: (key: string) => ReturnType<typeof passageFinder> | null, { gistOnly, language }: Checking, postText: (key: string) => string, counts: QuoteCounts): Generator<void, Quote | null> {
-  const { postId } = quote;
-  if (postId === undefined) {
-    counts.noPost++;
-    return null;
-  }
-  const finder = finderOf(postId);
-  if (!finder) {
-    if (gistOnly.has(postId)) counts.gistOnly++;
-    else counts.noPost++;
-    return null;
-  }
-  const found = yield* finder(quote.text);
-  if (!found?.verified) {
-    counts.notInPost++;
-    return null;
-  }
-  counts.kept++;
-  if (found.readerQuote !== null) counts.corrected++;
+interface DigestLanguage {
+  /** Null when the code can't tell it from others. */
+  name: string | null;
+  script: Script | null;
+}
 
-  const wording: Quote = { type: 'quote', postId, text: found.quote, start: found.start, end: found.end };
-  const digest = digestLanguage(language);
-  // Where the quote doesn't show its language, its post does.
-  const name = mostWrittenIn([found.quote]) ?? mostWrittenIn([postText(postId)]);
-  if (scriptOf(found.quote) === digest.script && name === digest.name) return wording;
+/** What a digest shows for words found in a post: them, or their translation where they are in another language. */
+function* shownAs(words: string, translation: string, post: string, digest: DigestLanguage): Generator<void, Pick<Quote, 'text' | 'original' | 'language'>> {
+  const script = scriptOf(words);
+  // Numbers and signs need no translation.
+  if (script === null) return { text: words };
+  const name = languageOf(words, post);
+  if (name === digest.name && name !== null && script === digest.script) return { text: words };
 
-  const translation = quote.translation?.trim() ?? '';
-  const script = scriptOf(translation);
-  const isTranslation =
-    translation !== '' &&
-    (digest.script === null || script === null || script === digest.script) &&
-    !(yield* passageFinder(found.quote)(translation))?.verified;
-  const said = name !== null && name !== digest.name ? { language: name } : {};
-  return isTranslation ? { ...wording, text: translation, original: found.quote, ...said } : { ...wording, ...said };
+  // In a language the code can't tell, the digest may be in the very one it would name here.
+  const isAnother = name !== null && (digest.name !== null ? name !== digest.name : script !== digest.script);
+  const language = isAnother ? { language: name } : {};
+  const isTranslation = scriptOf(translation) === digest.script && translation !== '' && !(yield* passageFinder(words)(translation))?.verified;
+  return isTranslation ? { text: translation, original: words, ...language } : { text: words, ...language };
 }
 
 /** The document with every quote checked: what can't be shown is gone, and so is a section it leaves empty. */
-export async function checkQuotes(doc: DigestDoc, checking: Checking): Promise<{ doc: DigestDoc; counts: QuoteCounts }> {
+export async function checkQuotes(doc: DigestDoc, { posts, gistOnly, language }: Checking): Promise<{ doc: DigestDoc; counts: QuoteCounts }> {
   const counts: QuoteCounts = { kept: 0, corrected: 0, notInPost: 0, noPost: 0, gistOnly: 0 };
-  const texts = new Map(checking.posts.map((p) => [p.key, given(p)]));
+  const texts = new Map(posts.map((p) => [p.key, given(p)]));
   const finders = new Map<string, ReturnType<typeof passageFinder>>();
-  const finderOf = (key: string) => {
-    const text = texts.get(key);
-    if (text === undefined) return null;
-    const finder = finders.get(key) ?? passageFinder(text);
-    finders.set(key, finder);
-    return finder;
-  };
+  const known = knownLanguage(language);
+  // The digest's own text shows the script of a language the code can't tell.
+  const digest: DigestLanguage = { name: known?.name ?? null, script: known?.script ?? scriptOf(doc.summary) };
+
+  function* check({ postId, text: wrote, translation = '' }: WriterQuote): Generator<void, Quote | null> {
+    const post = postId === undefined ? undefined : texts.get(postId);
+    if (postId === undefined || post === undefined) {
+      counts[postId !== undefined && gistOnly.has(postId) ? 'gistOnly' : 'noPost']++;
+      return null;
+    }
+    const finder = finders.get(postId) ?? passageFinder(post);
+    finders.set(postId, finder);
+    const found = yield* finder(wrote);
+    if (!found?.verified) {
+      counts.notInPost++;
+      return null;
+    }
+    counts.kept++;
+    if (found.readerQuote !== null) counts.corrected++;
+    return { type: 'quote', postId, ...(yield* shownAs(found.quote, translation.trim(), post, digest)), start: found.start, end: found.end };
+  }
+
   const sections: DigestDoc['sections'] = [];
   for (const section of doc.sections) {
     const blocks: DigestBlock[] = [];
     for (const block of section.blocks) {
-      if (block.type !== 'quote') blocks.push(block);
-      else {
-        const checked = await inTurns(check(block, finderOf, checking, (key) => texts.get(key)!, counts));
-        if (checked) blocks.push(checked);
-      }
+      const shown = block.type === 'quote' ? await inTurns(check(block)) : block;
+      if (shown) blocks.push(shown);
     }
     if (blocks.length > 0) sections.push({ ...section, blocks });
   }
