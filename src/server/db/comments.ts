@@ -12,7 +12,11 @@ import type {
   CommentSetView,
   CommentView,
   CommentWho,
+  SetRun,
+  ShownBy,
 } from '../../shared/comments.js';
+import { reactionOf, standingOf } from '../../shared/commentNumbers.js';
+import { commentsBehind, hasText, judgedComments, type StoredComment } from './commentAnswers.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import type { FetchedComment } from '../comments/port.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
@@ -163,11 +167,39 @@ export function setPostState(setId: Id, postId: number, state: Exclude<CommentPo
   });
 }
 
+/** Another run of a set that is there, such as one that asks Jev about its comments. */
+export function startRunOfSet(setId: Id, stats: RunStats): Id {
+  const runId = newId('run');
+  const ts = nowIso();
+  return inTransaction(() => {
+    mustStillExist('comment_set', setId);
+    getDb()
+      .prepare(
+        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind, comment_set_id)
+         SELECT ?, c.project_id, 'running', 'queued', ?, ?, ?, c.id, s.id, 'comments', cs.id
+         FROM comment_sets cs JOIN selections s ON s.id = cs.selection_id JOIN collections c ON c.id = s.collection_id WHERE cs.id = ?`,
+      )
+      .run(runId, JSON.stringify(stats), ts, ts, setId);
+    return runId;
+  });
+}
+
+/** A set as a job or a route needs to know it; null when there is none. */
+export function commentSetRecord(setId: Id): { id: Id; status: CommentSetStatus; collectionId: Id; running: boolean } | null {
+  const row = getDb()
+    .prepare(
+      `SELECT cs.status, s.collection_id, EXISTS (SELECT 1 FROM runs r WHERE r.comment_set_id = cs.id AND r.status = 'running') AS running
+       FROM comment_sets cs JOIN selections s ON s.id = cs.selection_id WHERE cs.id = ?`,
+    )
+    .get(setId) as Row | undefined;
+  return row ? { id: setId, status: row.status as CommentSetStatus, collectionId: row.collection_id as string, running: Boolean(row.running) } : null;
+}
+
 export function finishCommentSet(setId: Id): void {
   close('comment_set', setId, 'finished');
 }
 
-const SUMMARY = `SELECT s.*, (SELECT r.id FROM runs r WHERE r.comment_set_id = s.id) AS run_id,
+const SUMMARY = `SELECT s.*, (SELECT r.id FROM runs r WHERE r.comment_set_id = s.id ORDER BY r.created_at, r.rowid LIMIT 1) AS run_id,
     (SELECT count(*) FROM comments c WHERE c.set_id = s.id) AS comments,
     (SELECT count(DISTINCT c.post_id) FROM comments c WHERE c.set_id = s.id) AS posts_with_comments
   FROM comment_sets s`;
@@ -205,10 +237,13 @@ export function commentSetView(setId: Id): CommentSetView | null {
   const where = db
     .prepare('SELECT c.project_id FROM selections s JOIN collections c ON c.id = s.collection_id WHERE s.id = ?')
     .get(set.selection_id as string) as Row;
-  const run = summary.runId ? (db.prepare('SELECT status, error FROM runs WHERE id = ?').get(summary.runId) as Row) : null;
+  const runs = db.prepare('SELECT id, status, error, stats_json FROM runs WHERE comment_set_id = ? ORDER BY created_at, rowid').all(setId) as Row[];
+  const viewOf = (r: Row | undefined): SetRun | null =>
+    r ? { id: r.id as string, status: r.status as SetRun['status'], error: (r.error as string | null) ?? null } : null;
+  const judged = judgedComments(setId);
   const rows = db
     .prepare(
-      `SELECT cp.*, p.msg_id, p.date, p.channel_tg_id, substr(p.text, 1, 200) AS text, ch.username, ch.title,
+      `SELECT cp.*, p.msg_id, p.date, p.channel_tg_id, p.text, ch.username, ch.title,
          (SELECT count(*) FROM comments c WHERE c.set_id = cp.set_id AND c.post_id = cp.post_id) AS read
        FROM comment_posts cp
        JOIN collection_posts p ON p.id = cp.post_id
@@ -230,29 +265,40 @@ export function commentSetView(setId: Id): CommentSetView | null {
       excerpt: excerpt(r.text as string),
       url: postUrl(username, r.channel_tg_id as string, Number(r.msg_id)),
       ...stateOf(r, summary.status, read),
+      hasText: hasText(r.text as string),
       read,
       total: known === null ? null : Number(known),
+      reaction: reactionOf(judged.get(Number(r.post_id)) ?? [], { postHasText: hasText(r.text as string), hostileFrom: summary.settings.hostileFrom }),
     };
   });
   return {
     ...summary,
     selectionId: set.selection_id as string,
     projectId: where.project_id as string,
-    run: run ? { id: summary.runId!, status: run.status as NonNullable<CommentSetView['run']>['status'], error: (run.error as string | null) ?? null } : null,
+    run: viewOf(runs.find((r) => r.id === summary.runId)),
+    judgedBy: viewOf(runs.filter((r) => json<Partial<RunStats>>(r.stats_json, {}).judging).at(-1)),
     posts,
     exist: posts.reduce((sum, p) => sum + (p.total ?? 0), 0),
     existOpen: posts.some((p) => p.total === null),
   };
 }
 
+const answersOf = (c: StoredComment, postHasText: boolean, hostileFrom: number): Pick<CommentView, 'standing' | 'stance' | 'hostile' | 'probabilities'> => ({
+  standing: standingOf(c, postHasText),
+  stance: c.stance ?? null,
+  hostile: typeof c.hostile === 'number' ? c.hostile >= hostileFrom : null,
+  probabilities: c.probabilities,
+});
+
 export const COMMENT_PAGE = 50;
 
 /** A page of one post's comments, newest first; null when the set doesn't have that post. */
-export function commentPage(setId: Id, postId: number, before: number | null): CommentPage | null {
+export function commentPage(setId: Id, postId: number, before: number | null, show: ShownBy | null = null): CommentPage | null {
   const db = getDb();
   const post = db
     .prepare(
-      `SELECT ch.username, p.msg_id, p.channel_tg_id FROM comment_posts cp
+      `SELECT ch.username, p.msg_id, p.channel_tg_id, p.text, cs.settings FROM comment_posts cp
+       JOIN comment_sets cs ON cs.id = cp.set_id
        JOIN collection_posts p ON p.id = cp.post_id
        LEFT JOIN collection_channels ch ON ch.collection_id = p.collection_id AND ch.tg_id = p.channel_tg_id
        WHERE cp.set_id = ? AND cp.post_id = ?`,
@@ -261,12 +307,19 @@ export function commentPage(setId: Id, postId: number, before: number | null): C
   if (!post) return null;
   const url = postUrl((post.username as string | null) ?? null, post.channel_tg_id as string, Number(post.msg_id));
   const link = (msgId: number) => `${url}?comment=${msgId}`;
+  const postHasText = hasText(post.text as string);
+  const { hostileFrom } = json<CommentSettings>(post.settings, {} as CommentSettings);
+  const stored = judgedComments(setId, postId).get(postId) ?? [];
+  const storedById = new Map(stored.map((c) => [c.msgId, c]));
+  // The ids behind a number go to SQLite as one value: there can be thousands.
+  const behind = show ? JSON.stringify(commentsBehind(stored, show, postHasText, hostileFrom)) : null;
   const rows = db
     .prepare(
       `SELECT c.*, m.number FROM comments c LEFT JOIN commenters m ON m.id = c.commenter_id
-       WHERE c.set_id = ? AND c.post_id = ? AND c.msg_id < ? ORDER BY c.msg_id DESC LIMIT ?`,
+       WHERE c.set_id = ? AND c.post_id = ? AND c.msg_id < ? ${behind ? 'AND c.msg_id IN (SELECT value FROM json_each(?))' : ''}
+       ORDER BY c.msg_id DESC LIMIT ?`,
     )
-    .all(setId, postId, before ?? Number.MAX_SAFE_INTEGER, COMMENT_PAGE + 1) as Row[];
+    .all(setId, postId, before ?? Number.MAX_SAFE_INTEGER, ...(behind ? [behind] : []), COMMENT_PAGE + 1) as Row[];
   const page = rows.slice(0, COMMENT_PAGE);
   const marks = (ids: number[]) => (ids.length === 0 ? 'NULL' : ids.map(() => '?').join(', '));
   const answered = page.flatMap((r) => (r.reply_to === null ? [] : [Number(r.reply_to)]));
@@ -303,6 +356,7 @@ export function commentPage(setId: Id, postId: number, before: number | null): C
       replies: replies.get(msgId) ?? 0,
       place: Number(r.place),
       url: link(msgId),
+      ...answersOf(storedById.get(msgId)!, postHasText, hostileFrom),
     };
   });
   return { comments, next: rows.length > COMMENT_PAGE ? comments.at(-1)!.msgId : null };

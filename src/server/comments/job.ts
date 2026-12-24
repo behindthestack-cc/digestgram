@@ -1,8 +1,9 @@
 // A fetch of comments: a job, and so a run. It reads the newest comments of posts of a finished
-// selection with the user's Telegram account, and changes nothing on Telegram.
+// selection with the user's Telegram account, and changes nothing on Telegram. Then Jev judges them.
 
 import * as db from '../db.js';
 import * as sets from '../db/comments.js';
+import { getConfig } from '../config.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { status } from '../telegram.js';
@@ -11,6 +12,7 @@ import { countWords } from '../../shared/words.js';
 import type { CommentChoice, CommentSettings } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
 import { planned } from './choose.js';
+import { judgeInto, judgingBlocker } from './judge.js';
 import { mtprotoComments } from './mtproto.js';
 import { CommentsError, type ChannelHandle, type CommentsFailure, type CommentsPort } from './port.js';
 
@@ -40,6 +42,7 @@ export async function startCommentFetch(selectionId: Id, choice: CommentChoice):
     marked: choice.posts === 'marked' ? posts.length : null,
     perPost: choice.perPost,
     total: choice.total,
+    hostileFrom: getConfig().comments.hostileFrom,
   };
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
@@ -76,7 +79,10 @@ async function fetchInto(ledger: RunLedger, setId: Id, collectionId: Id, kept: s
     return ledger.fail(why ?? 'The fetch stopped because of an error in Digestgram. What was read stays.');
   }
   sets.finishCommentSet(setId);
-  ledger.done(null);
+  // Only a fetch that ran to its end is judged by itself; the page of the set offers the others.
+  // Without a key or with Jev off the form has said so, and the page of the set says it again.
+  if (judgingBlocker()) return ledger.done(null);
+  await judgeInto(ledger, setId);
 }
 
 async function readPosts(ledger: RunLedger, setId: Id, collectionId: Id, kept: sets.PostToRead[], settings: CommentSettings): Promise<void> {

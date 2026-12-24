@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { reactionOf } from '../src/shared/commentNumbers.js';
 import { CommentFetchForm } from '../src/client/pages/CommentFetch.js';
 import { CommentSetPage } from '../src/client/pages/Comments.js';
 import { readUntil } from '../src/client/comments/api.js';
@@ -16,13 +17,13 @@ const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '
 
 const post = (n: number, over: Partial<CommentPostView> = {}): CommentPostView => ({
   postId: n, msgId: n, channelTitle: 'Rock pool diary', username: 'rockpool', date: 1_772_000_000, excerpt: `Crab ${n}`, url: `https://t.me/rockpool/${n}`,
-  state: 'read', why: null, read: 3, total: 3, ...over,
+  state: 'read', why: null, read: 3, total: 3, hasText: true, reaction: reactionOf([], { postHasText: true, hostileFrom: 0.5 }), ...over,
 });
 
 const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
   id: 'cms_1', runId: 'run_1', createdAt: '2026-01-02T10:00:00Z', status: 'finished', selectionId: 'sel_1', projectId: 'prj_1',
-  settings: { version: 1, choose: 'newest', posts: 'all', most: null, marked: 0, perPost: 100, total: 5000 },
-  comments: 103, postsWithComments: 2, exist: 260, existOpen: false, run: null,
+  settings: { version: 1, choose: 'newest', posts: 'all', most: null, marked: 0, perPost: 100, total: 5000, hostileFrom: 0.5 },
+  comments: 103, postsWithComments: 2, exist: 260, existOpen: false, run: null, judgedBy: null,
   posts: [post(1, { read: 100, total: 257 }), post(2), post(3, { state: 'no_number', read: 0, total: null })],
   ...over,
 });
@@ -80,7 +81,7 @@ describe('the page of a comment set', () => {
 
 describe('the comments of a post', () => {
   const comment = (msgId: number, over: Partial<CommentView> = {}): CommentView => ({
-    msgId, date: 1_772_000_000, text: 'نظر من', reactions: 2, who: { kind: 'commenter', number: 17 }, replyTo: null, replies: 0, place: 1,
+    msgId, date: 1_772_000_000, text: 'نظر من', reactions: 2, who: { kind: 'commenter', number: 17 }, replyTo: null, replies: 0, place: 1, standing: 'open', stance: null, hostile: null, probabilities: {},
     url: `https://t.me/rockpool/1?comment=${msgId}`, ...over,
   });
   const html = renderToStaticMarkup(

@@ -76,6 +76,21 @@ const NEW_TABLES = `
     FOREIGN KEY (set_id, post_id) REFERENCES comment_posts(set_id, post_id) ON DELETE CASCADE
   ) WITHOUT ROWID;
   CREATE INDEX comments_commenter_idx ON comments(commenter_id);
+
+  -- What Jev said of a comment, one row for each question it was asked. question: 'stance' or
+  -- 'hostile'; a question of the user gets a name of its own. answer: the answer as JSON; NULL: asked
+  -- and none came. wording: the number of the wording of the request.
+  CREATE TABLE comment_answers (
+    set_id TEXT NOT NULL,
+    post_id INTEGER NOT NULL,
+    msg_id INTEGER NOT NULL,
+    question TEXT NOT NULL,
+    answer TEXT,
+    model TEXT NOT NULL,
+    wording INTEGER NOT NULL,
+    PRIMARY KEY (set_id, post_id, msg_id, question),
+    FOREIGN KEY (set_id, post_id, msg_id) REFERENCES comments(set_id, post_id, msg_id) ON DELETE CASCADE
+  ) WITHOUT ROWID;
 `;
 
 /**

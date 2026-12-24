@@ -49,11 +49,19 @@ const PHASE_LABEL: Record<RunPhase, string> = {
   select: 'Judging the stored posts',
   read: 'Reading the posts',
   comments: 'Fetching comments',
+  judge: 'Judging comments with Jev',
   reconcile: 'Writing the answer',
   done: 'Done',
   failed: 'Failed',
   cancelled: 'Cancelled',
 };
+
+/** What a run of comments did: a fetch, which may have judged too, or a judgement alone. */
+function commentsDone({ comments, judging }: RunStats): string {
+  const judged = judging ? `${judging.done - judging.without} of ${countWords(judging.comments, 'comment')}` : null;
+  if (!comments) return `Jev judged ${judged}`;
+  return `Comments fetched: ${countWords(comments.read, 'comment')}, ${countWords(comments.done, 'post')} done${judged ? `; Jev judged ${judged}` : ''}`;
+}
 
 /** The terminal event each end status publishes. */
 const END_EVENT: Record<
@@ -71,7 +79,7 @@ const END_EVENT: Record<
           : kind === 'question'
           ? `${stats.reading!.postsRead} of ${stats.reading!.posts} posts read, ${stats.reading!.findings} findings`
           : kind === 'comments'
-          ? `Comments fetched: ${countWords(stats.comments?.read, 'comment')}, ${countWords(stats.comments?.done, 'post')} done`
+          ? commentsDone(stats)
           : `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
   },
   failed: { type: 'error', level: 'error', message: (_stats, error) => error ?? 'Run failed' },
@@ -186,6 +194,9 @@ export interface RunLedger {
 
   /** How far a fetch of comments is. Sets `stats.comments`. */
   commentsFetched(progress: NonNullable<RunStats['comments']>): void;
+
+  /** How far Jev is with the comments, and which model is asked. Sets `stats.judging`. */
+  commentsJudged(progress: NonNullable<RunStats['judging']>, model: string): void;
 
   /** Adds one part of a question's reading to `stats.reading`. */
   partRead(posts: number, failed: number, findings: number): void;
@@ -328,6 +339,10 @@ export function openRunLedger(runId: Id): RunLedger {
     commentsFetched(progress) {
       stats.comments = progress;
     },
+    commentsJudged(progress, model) {
+      stats.judging = progress;
+      stats.models.jev = model;
+    },
 
     partRead(posts, failed, findings) {
       const reading = stats.reading!;
@@ -358,7 +373,7 @@ export function openRunLedger(runId: Id): RunLedger {
 
     done(digestId) {
       // A fetch of comments asks no model.
-      if (!stats.comments || stats.cost.totalUsd > 0) emit('cost', 'info', `Total cost ${formatUsd(stats.cost.totalUsd)}`, { cost: stats.cost });
+      if (!stats.comments || stats.judging || stats.cost.totalUsd > 0) emit('cost', 'info', `Total cost ${formatUsd(stats.cost.totalUsd)}`, { cost: stats.cost });
       finish('done', digestId);
     },
     fail(message) {

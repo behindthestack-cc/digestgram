@@ -274,6 +274,7 @@ export interface ProjectSettings {
 
 export type RunPhase =
   | 'comments'
+  | 'judge'
   | 'queued'
   | 'resolve_seeds'
   | 'crawl'
@@ -349,6 +350,8 @@ export interface RunStats {
   writingOnly?: boolean;
   /** How far a fetch of comments got: its posts, those it is done with, and the comments read. */
   comments?: { posts: number; done: number; read: number };
+  /** How far Jev is with comments: those to ask about, those asked, and those of them without an answer. */
+  judging?: { comments: number; done: number; without: number };
   /** Only for a walk with a walk topic of its own; see the type. */
   walkTopic?: WalkTopicStats;
 }

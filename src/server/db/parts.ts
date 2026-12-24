@@ -25,7 +25,7 @@ export class DeletedMeanwhile extends Error {
   readonly statusCode = 409;
 }
 
-/** Throws when the collection or selection was deleted. Called where a job starts, in the same transaction. */
+/** Throws when what a job starts from was deleted. Called where a job starts, in the same transaction. */
 export function mustStillExist(part: Part, id: Id): void {
   if (partStatus(part, id) === null) throw new DeletedMeanwhile(`The ${part} this job would use was deleted. Nothing was started.`);
 }
