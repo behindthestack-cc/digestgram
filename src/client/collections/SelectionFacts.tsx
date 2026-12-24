@@ -4,7 +4,8 @@ import React from 'react';
 import { Card, CardHeader } from '../ui';
 import { Fact, SnapshotValue } from '../SnapshotValue';
 import { SNAPSHOT_FIELDS, fieldWords } from '../snapshotFields';
-import type { SelectionSnapshot, Value } from '../../server/snapshot';
+import { selectionValue } from '../../shared/snapshotWords';
+import type { SelectionSnapshot } from '../../server/snapshot';
 
 /** Shown first; the rest is one click away. */
 const MAIN = [
@@ -26,8 +27,7 @@ export function SelectionFacts({ snapshot }: { snapshot: SelectionSnapshot | nul
     );
   }
   const fact = (key: string) => {
-    const [group, name] = key.split('.') as [keyof SelectionSnapshot, string?];
-    const value = (name ? (snapshot[group] as Record<string, unknown>)[name] : snapshot[group]) as Value<unknown>;
+    const value = selectionValue(snapshot, key);
     const { label, help, format } = fieldWords(key);
     return (
       <Fact key={key} label={label} help={help}>
