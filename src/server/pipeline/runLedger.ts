@@ -124,12 +124,18 @@ export function cancelRun(runId: Id): void {
 }
 
 /** Create the run row with its initial stats (empty stats plus the models). */
-export function createRun(projectId: Id, models: RunStats['models'], lookbackHours?: number, snapshots?: db.RunSnapshots): Id {
+export function createRun(
+  projectId: Id,
+  models: RunStats['models'],
+  lookbackHours?: number,
+  snapshots?: db.RunSnapshots,
+  ownWalkTopic?: boolean,
+): Id {
   const stats = db.emptyStats();
   stats.models = models;
   if (lookbackHours !== undefined) stats.lookbackHours = lookbackHours;
   stats.appVersion = appVersion();
-  return db.createRun(projectId, stats, snapshots);
+  return db.createRun(projectId, stats, snapshots, ownWalkTopic);
 }
 
 export interface RunLedger {
@@ -157,6 +163,14 @@ export interface RunLedger {
 
   /** The counts of a job that made a selection: the posts it read, those past the prefilter, and those it kept. */
   selectionMade(counts: { read: number; afterPrefilter: number; kept: number }): void;
+
+  /**
+   * The walk is done and the criteria are asked next: keeps the walk's numbers apart, so that the
+   * funnel counts what the criteria keep from here on.
+   */
+  criteriaAsked(estimate: RunStats['estimate']): void;
+  /** Sets `funnel.postsAfterJev` to what the criteria keep, so far or in the end. */
+  criteriaKept(n: number): void;
 
   chargeJev(calls: number, usage: Usage): void;
   chargeChat(calls: number, usage: Usage): void;
@@ -273,6 +287,18 @@ export function openRunLedger(runId: Id): RunLedger {
       stats.funnel.postsFetched = read;
       stats.funnel.postsAfterPrefilter = afterPrefilter;
       stats.funnel.postsAfterJev = kept;
+    },
+
+    criteriaAsked(estimate) {
+      if (!stats.walkTopic) throw new Error('This run has no walk topic of its own.');
+      const { jevCalls, jevInputTokens, jevCostUsd } = stats.cost;
+      stats.walkTopic.asked = { kept: stats.funnel.postsAfterJev, jevCalls, jevInputTokens, jevCostUsd };
+      stats.funnel.postsAfterJev = 0;
+      stats.estimate = estimate;
+      db.updateRun(runId, { stats });
+    },
+    criteriaKept(n) {
+      stats.funnel.postsAfterJev = n;
     },
 
     chargeJev(calls, usage) {

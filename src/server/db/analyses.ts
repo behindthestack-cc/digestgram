@@ -6,7 +6,7 @@ import type { Id } from '../../shared/types.js';
 import { parseAnalysisSnapshot, type AnalysisSnapshot } from '../snapshot.js';
 import { getDb, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
-import { selectionOfRun } from './runs.js';
+import { madeBy, selectionOfRun } from './runs.js';
 
 /** What an analysis can be. */
 export type AnalysisKind = 'digest';
@@ -51,7 +51,7 @@ export function madeFromOfDigest(digestId: Id): MadeFrom | null {
   const row = getDb()
     .prepare(
       `SELECT a.id AS analysis_id, s.id, s.name, s.status, s.created_at, s.collection_id,
-         (SELECT r.id FROM runs r WHERE r.selection_id = s.id AND r.kind != 'digest') AS run_id
+         (SELECT r.id FROM runs r WHERE ${madeBy('s.id')}) AS run_id
        FROM digests d
        JOIN analyses a ON a.id = d.analysis_id
        JOIN selections s ON s.id = a.selection_id

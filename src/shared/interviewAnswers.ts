@@ -2,6 +2,7 @@ import { briefToSave, cleaned } from './brief.js';
 import { detectLanguage } from './languages.js';
 import type { InterviewSummary, RoundQuestion, RoundRecord } from './planner.js';
 import type { InterviewAnswer, ProjectBrief } from './types.js';
+import { walkTopicToSave, type WalkTopic } from './walkTopic.js';
 
 /**
  * Recording of interview answers: a pure module, so the wizard's UI only holds drafts and asks
@@ -130,6 +131,15 @@ export function wizardBrief(summary: InterviewSummary, description: string, roun
 /** The ranked coverage the seed ranking gets: no blank rows. */
 export function seedCoverage(summary: InterviewSummary): string[] {
   return cleaned(summary.coverage);
+}
+
+/**
+ * The topic the seed channels are suggested by: the walk topic where there is one, because it decides
+ * where the walk goes and they are where it begins. Otherwise the brief's.
+ */
+export function seedTopic(summary: InterviewSummary, walkTopic: WalkTopic): WalkTopic {
+  const own = walkTopicToSave(walkTopic);
+  return own?.topicStatement ? own : { topicStatement: summary.topicStatement, coverage: seedCoverage(summary) };
 }
 
 /** The mark that the one correction round was used (the endpoint is stateless and refuses a second one). */

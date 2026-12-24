@@ -3,10 +3,15 @@
 import React from 'react';
 import type { RunResult, RunSummary } from '../../shared/types';
 
-const listed = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+const WORDS: Record<RunResult, string> = { collection: 'collection', selection: 'selection', walk_selection: 'walk topic’s selection', digest: 'digest' };
+
+const listed = (results: RunResult[]) => {
+  const words = results.map((what) => WORDS[what]);
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+};
 
 /** What a job of each kind made; anything else of it is something it only read. */
-const MADE: Record<RunSummary['kind'], RunResult[]> = { walk: ['collection', 'selection', 'digest'], selection: ['selection'], digest: ['digest'] };
+const MADE: Record<RunSummary['kind'], RunResult[]> = { walk: ['collection', 'selection', 'walk_selection', 'digest'], selection: ['selection'], digest: ['digest'] };
 
 export function deletedSentence({ kind, deleted = [] }: RunSummary): string | null {
   if (deleted.length === 0) return null;

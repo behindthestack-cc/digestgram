@@ -26,8 +26,25 @@ export interface RunSnapshots {
   selection: SelectionSnapshot;
 }
 
-/** A new run, with the collection its walk will write into and the selection of it that holds its verdicts. */
-export function createRun(projectId: Id, stats: RunStats, snapshots?: RunSnapshots): Id {
+/** The selection that holds a walk's own answers, of a run with a walk topic of its own; NULL for any other. */
+export const WALK_SELECTION = "json_extract(stats_json, '$.walkTopic.selectionId')";
+
+/**
+ * The condition on a run for having made the selection with the id of the SQL expression `id`: the
+ * one it points at, or the walk's where it has a walk topic of its own.
+ */
+export const madeBy = (id: string): string =>
+  `kind != 'digest' AND (selection_id = ${id} OR ${WALK_SELECTION} = ${id})`;
+
+/** The name of the selection that holds a walk's own answers, beside the one made with the criteria. */
+export const WALK_SELECTION_NAME = 'Walk topic';
+
+/**
+ * A new run, with the collection its walk will write into and the selection of it that holds its
+ * verdicts. With a walk topic of its own, that selection is the walk's, and the run makes a second
+ * one with the criteria later (createCriteriaSelection).
+ */
+export function createRun(projectId: Id, stats: RunStats, snapshots?: RunSnapshots, ownWalkTopic = false): Id {
   const id = newId('run');
   const collectionId = newId('col');
   const ts = nowIso();
@@ -35,15 +52,30 @@ export function createRun(projectId: Id, stats: RunStats, snapshots?: RunSnapsho
     getDb()
       .prepare('INSERT INTO collections (id, project_id, status, snapshot, created_at) VALUES (?, ?, ?, ?, ?)')
       .run(collectionId, projectId, 'being_made' satisfies PartStatus, snapshots ? JSON.stringify(snapshots.collection) : null, ts);
-    const selectionId = createSelection(collectionId, snapshots?.selection);
+    const selectionId = createSelection(collectionId, snapshots?.selection, ownWalkTopic ? WALK_SELECTION_NAME : undefined);
     getDb()
       .prepare(
         `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id)
          VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?)`,
       )
-      .run(id, projectId, JSON.stringify(stats), ts, ts, collectionId, selectionId);
+      .run(id, projectId, JSON.stringify(ownWalkTopic ? { ...stats, walkTopic: { selectionId } } : stats), ts, ts, collectionId, selectionId);
   });
   return id;
+}
+
+/**
+ * The second selection of a run with a walk topic of its own, made with the criteria once the walk
+ * is done. From here on the run points at it, also when it stays incomplete, and names the walk's as
+ * the one it is made from, so that neither can be deleted while the run goes on.
+ */
+export function createCriteriaSelection(runId: Id, snapshot: SelectionSnapshot): Id {
+  return inTransaction(() => {
+    const selectionId = createSelection(collectionOfRun(runId), snapshot);
+    getDb()
+      .prepare('UPDATE runs SET from_selection_id = selection_id, selection_id = ?, updated_at = ? WHERE id = ?')
+      .run(selectionId, nowIso(), runId);
+    return selectionId;
+  });
 }
 
 /**
@@ -113,9 +145,15 @@ export function walkOfCollection(collectionId: Id): { selectionId: Id; inputToke
   const row = getDb()
     .prepare("SELECT selection_id, stats_json FROM runs WHERE collection_id = ? AND kind = 'walk'")
     .get(collectionId) as Row | undefined;
-  if (!row?.selection_id) return null;
-  const stats = json<RunStats | null>(row.stats_json, null);
-  return { selectionId: row.selection_id as string, inputTokens: stats?.cost?.jevInputTokens ?? 0 };
+  const stats = json<RunStats | null>(row?.stats_json, null);
+  // With a walk topic of its own, the walk's selection and its share of the charges are kept apart.
+  const own = stats?.walkTopic;
+  const selectionId = own?.selectionId ?? (row?.selection_id as string | null | undefined);
+  if (!selectionId) return null;
+  return {
+    selectionId,
+    inputTokens: own?.asked?.jevInputTokens ?? stats?.cost?.jevInputTokens ?? 0,
+  };
 }
 
 /** How long a request to Jev took in the newest job that asked; null when no job has asked yet. */
@@ -174,30 +212,34 @@ export function updateRun(
   });
 }
 
-/** A run with its project's name, and whether the digest it names is still there. */
-const RUNS = `SELECT r.*, p.name AS project_name, EXISTS (SELECT 1 FROM digests g WHERE g.id = r.digest_id) AS digest_there
+/** A run with its project's name, and whether the digest and the walk's own selection it names are still there. */
+const RUNS = `SELECT r.*, p.name AS project_name, EXISTS (SELECT 1 FROM digests g WHERE g.id = r.digest_id) AS digest_there,
+    EXISTS (SELECT 1 FROM selections s WHERE s.id = ${WALK_SELECTION}) AS walk_selection_there
   FROM runs r LEFT JOIN projects p ON p.id = r.project_id`;
 
 /**
  * Every run gets a collection and a selection when it is started, so a missing one was deleted. A
  * digest's id stays with the run, so it was deleted when no digest has it any more.
  */
-function deletedOf(row: Row): RunResult[] {
+function deletedOf(row: Row, { walkTopic }: RunStats): RunResult[] {
   return [
     ...(row.collection_id ? [] : (['collection'] as const)),
     ...(row.selection_id ? [] : (['selection'] as const)),
+    // Until the criteria are asked, the walk's selection is the one the run points at.
+    ...(walkTopic?.asked && !row.walk_selection_there ? (['walk_selection'] as const) : []),
     ...(row.digest_id && !row.digest_there ? (['digest'] as const) : []),
   ];
 }
 
 function rowToRunSummary(row: Row): RunSummary {
+  const stats = json<RunStats>(row.stats_json, emptyStats());
   return {
     id: row.id as string,
     projectId: row.project_id as string,
     projectName: (row.project_name as string) ?? '',
     status: row.status as RunSummary['status'],
     phase: row.phase as RunPhase,
-    stats: json<RunStats>(row.stats_json, emptyStats()),
+    stats,
     error: (row.error as string) ?? null,
     digestId: (row.digest_id as string) ?? null,
     createdAt: row.created_at as string,
@@ -205,7 +247,7 @@ function rowToRunSummary(row: Row): RunSummary {
     collectionId: (row.collection_id as string) ?? null,
     selectionId: (row.selection_id as string) ?? null,
     analysisId: (row.analysis_id as string) ?? null,
-    deleted: deletedOf(row),
+    deleted: deletedOf(row, stats),
   };
 }
 

@@ -268,6 +268,7 @@ export function InterviewSummaryEditor({
   onChange,
   onCorrect,
   onConfirm,
+  children,
 }: {
   summary: InterviewSummary;
   builtWithoutPlanner: boolean;
@@ -277,6 +278,8 @@ export function InterviewSummaryEditor({
   /** Absent when there is no planner round to correct (a skipped interview). Not offered for a summary built without the planner either: the correction needs it. */
   onCorrect?: (correction: string) => void;
   onConfirm: () => void;
+  /** What else is decided before going on; it stands above the button. */
+  children?: React.ReactNode;
 }) {
   const [correction, setCorrection] = useState('');
   const set = <K extends keyof InterviewSummary>(key: K, value: InterviewSummary[K]) => onChange({ ...summary, [key]: value });
@@ -334,6 +337,8 @@ export function InterviewSummaryEditor({
             </div>
           </Field>
         )}
+
+        {children}
 
         <div>
           <Button variant="primary" onClick={onConfirm} disabled={busy} icon={<ArrowRight className="h-4 w-4" />}>

@@ -6,6 +6,7 @@ import { compareSnapshots } from '../../shared/snapshotCompare.js';
 import type { Id } from '../../shared/types.js';
 import { getDb, type Row } from '../sqlite.js';
 import { postCounts } from './postPages.js';
+import { madeBy } from './runs.js';
 import { selectionSnapshot } from './selections.js';
 
 /** The collection of a selection; null when there is no such selection. */
@@ -16,7 +17,7 @@ export function collectionOfSelection(id: Id): Id | null {
 
 function side(id: Id): ComparedSelection {
   const row = getDb().prepare('SELECT name, status, created_at FROM selections WHERE id = ?').get(id) as Row;
-  const run = getDb().prepare("SELECT id FROM runs WHERE selection_id = ? AND kind != 'digest'").get(id) as Row | undefined;
+  const run = getDb().prepare(`SELECT id FROM runs WHERE ${madeBy('?')}`).get(id, id) as Row | undefined;
   return {
     id,
     name: (row.name as string | null) ?? null,

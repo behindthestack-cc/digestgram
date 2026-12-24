@@ -38,6 +38,7 @@ const preview: SelectionPreview = {
   jevOff: false,
   kindsAsked: true,
   collectionStatus: 'finished',
+  walkTopic: null,
   posts: { total: 120, kept: 42, withoutAnswer: 3 },
   channels: { total: 2, kept: 2, perChannel: [{ tgId: '-1001', title: 'Rock pool diary', kept: 40, before: 30 }, { tgId: '-1002', title: 'Harbour talk', kept: 2, before: 1 }] },
   before: { posts: 31, channels: 2 },

@@ -9,12 +9,13 @@ import type {
   SelectionDetail,
   SelectionSummary,
 } from '../../shared/collections.js';
-import type { DigestMeta, Id, RunCost } from '../../shared/types.js';
+import type { DigestMeta, Id, RunCost, RunStats } from '../../shared/types.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { jevWasOff } from '../../shared/verdicts.js';
 import { reconstructed, type CollectionSnapshot, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { getDb, json, type Row } from '../sqlite.js';
 import { collectionSnapshot, listChannels } from './collections.js';
+import { madeBy } from './runs.js';
 import { stageCounts } from './postPages.js';
 import { selectionSnapshot } from './selections.js';
 
@@ -65,9 +66,22 @@ function digestsOf(where: string, id: Id): StoredDigest[] {
   });
 }
 
+/**
+ * Jev's cost of making one selection. A run with a walk topic of its own made two, and keeps the
+ * walk's share apart; the rest is that of the one made with the criteria.
+ */
+function jevCostOf(run: Row | undefined, selectionId: Id): number | null {
+  const stats = json<Partial<RunStats>>(run?.stats_json, {});
+  const total = known(stats.cost?.jevCostUsd);
+  const asked = stats.walkTopic?.asked;
+  if (!asked) return total;
+  if (selectionId === stats.walkTopic!.selectionId) return asked.jevCostUsd;
+  return total === null ? null : total - asked.jevCostUsd;
+}
+
 function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
   const id = row.id as string;
-  const run = getDb().prepare("SELECT id, stats_json FROM runs WHERE selection_id = ? AND kind != 'digest'").get(id) as Row | undefined;
+  const run = getDb().prepare(`SELECT id, stats_json, selection_id FROM runs WHERE ${madeBy('?')}`).get(id, id) as Row | undefined;
   return {
     id,
     name: (row.name as string | null) ?? null,
@@ -75,7 +89,7 @@ function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
     createdAt: row.created_at as string,
     runId: (run?.id as string) ?? null,
     stages: stageCounts(id),
-    costUsd: known(costOf(run?.stats_json).jevCostUsd),
+    costUsd: jevCostOf(run, id),
     digests,
   };
 }
