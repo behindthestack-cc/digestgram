@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { appVersion } from '../src/server/version.js';
 import { loadPipeline, patchedConfig, tmp, waitForRun as waitFor, type Pipeline } from './fixtures/bubble.js';
@@ -75,13 +73,16 @@ describe('pipeline run (Telegram and models mocked)', () => {
     expect(f.postsFetched).toBe(13);
     expect(f.postsAfterPrefilter).toBe(10); // 2 ad posts and 1 one-word post removed
     expect(f.postsAfterJev).toBe(7); // the 3 [noise] posts removed
-    expect(f.postsAfterLlm).toBe(6); // the filter model dropped one post
-    expect(f.postsInDigest).toBe(6);
+    expect(f.postsAfterLlm).toBe(7); // the readers read every post
+    expect(f.postsInDigest).toBe(7);
+    expect(f.postsInFull).toBe(7);
 
     // --- cost accounting
     expect(run.stats.cost.jevCalls).toBeGreaterThan(0);
     expect(run.stats.cost.totalUsd).toBeCloseTo(run.stats.cost.jevCostUsd + run.stats.cost.chatCostUsd, 10);
-    expect(run.stats.llmFilterUsed).toBe(true);
+    // No filter model stage any more.
+    expect(run.stats.llmFilterUsed).toBe(false);
+    expect(run.stats.reading).toMatchObject({ posts: 7, postsRead: 7, partsFailed: 0 });
 
     // --- the digest
     const digest = db.getDigest(run.digestId as string);
@@ -143,14 +144,7 @@ describe('pipeline run (Telegram and models mocked)', () => {
     expect(db.analysisOfRun(runId)).toBe('');
   });
 
-  it('skips the filter model when the corpus is small', async () => {
-    // Same configuration, but the filter stage is left on "auto".
-    const autoConfig = path.join(tmp, 'config-auto.yaml');
-    fs.writeFileSync(autoConfig, patchedConfig().replace('filterStage: always', 'filterStage: auto'));
-    process.env.CONFIG_PATH = autoConfig;
-    const { loadConfig } = await import('../src/server/config.js');
-    loadConfig();
-
+  it('has even a tiny selection read by a reader', async () => {
     const project = db.createProject({
       name: 'Tiny bubble',
       brief: {
@@ -175,7 +169,7 @@ describe('pipeline run (Telegram and models mocked)', () => {
     const run = await waitForRun(runId);
 
     expect(run.status).toBe('done');
-    expect(run.stats.llmFilterUsed).toBe(false);
+    expect(run.stats.reading).toMatchObject({ parts: 1, postsRead: run.stats.funnel.postsAfterJev });
     expect(run.stats.funnel.postsAfterLlm).toBe(run.stats.funnel.postsAfterJev);
     // the writer model was still called exactly once for this run
     const chatCalls = (llm.chat as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(

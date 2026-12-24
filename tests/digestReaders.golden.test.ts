@@ -24,17 +24,18 @@ import {
 } from './fixtures/bubble.js';
 
 /**
- * The run-level golden oracle for digest corpus selection. The scenarios are the filter-branch
- * ones of digestCorpus.golden.test.ts (same fixture, config overrides, frozen Date, pinned
- * concurrency). Per scenario it compares, against tests/golden/digest-corpus-run/<scenario>.json:
- *  - the run's stored stats (runs.stats_json), with durations and timestamps normalised;
- *  - the full ordered run_events stream (type, level, message, data), ids and ts normalised.
+ * The golden oracle for the readers of a digest (#105). Each scenario drives a whole run through
+ * the bubble fixture and compares, against committed JSON (tests/golden/digest-readers/<scenario>.json):
+ *  - every outbound chat call of the fixture's model fakes (model, messages, options),
+ *    readers and writer alike;
+ *  - the stored gist, topic and importance (llm_json) of every post;
+ *  - the stored digest row (document, meta, HTML).
  *
  * Set CAPTURE_GOLDEN=1 (see scripts/capture-golden.ts) to write the files. Without it the
  * test only compares, and a missing golden file fails.
  */
 
-const GOLDEN_DIR = path.join(process.cwd(), 'tests', 'golden', 'digest-corpus-run');
+const GOLDEN_DIR = path.join(process.cwd(), 'tests', 'golden', 'digest-readers');
 const CAPTURE = process.env.CAPTURE_GOLDEN === '1';
 
 // ---------------------------------------------------------------- scenarios
@@ -128,72 +129,174 @@ function corpusWorld(extra: Record<number, string> = {}): World {
   );
 }
 
-const FILTER_KEEPS_NOTHING: [string, string] = ['filterBatchPosts: 10', 'filterBatchPosts: 1'];
-const STAGE_NEVER: [string, string] = ['filterStage: always', 'filterStage: never'];
+const PARTS_OF_TWO: [string, string] = ['partChars: 40000', 'partChars: 500'];
+const BUDGET = (chars: number): [string, string] => ['writerMaxInputChars: 60000', `writerMaxInputChars: ${chars}`];
 
 const SCENARIOS: Scenario[] = [
+  // ---- the six walk scenarios, as in run.golden.test.ts
   {
-    // 1. The filter model drops the first post of every batch; with batches of one it keeps nothing.
-    name: 'filter-keeps-nothing',
-    config: [PIN_JEV, FILTER_KEEPS_NOTHING],
+    name: 'fixture-run',
+    config: [PIN_JEV],
+    world: defaultWorld,
+    seeds: ['alpha'],
+    depth: 2,
+  },
+  {
+    name: 'gated-on-score',
+    config: [PIN_JEV],
+    seeds: ['weak'],
+    depth: 1,
+    world: (n = 0, worldOf(
+      [
+        ['10', 'weak', 'Weak'],
+        ['11', 'kid', 'Kid'],
+      ],
+      {
+        weak: [
+          { text: story('[rel=0.6] [sig=1.2]'), views: 9000 },
+          { text: story('[rel=0.6] [sig=1.2]'), views: 8000 },
+          ...[7000, 6000, 5000, 4000, 3000, 2000].map((views) => ({
+            text: story('[rel=0.05] [sig=0]'),
+            views,
+          })),
+        ],
+      },
+      { weak: ['kid'] },
+    )),
+  },
+  {
+    name: 'exact-kept-count',
+    config: [PIN_JEV],
+    seeds: ['exact', 'short'],
+    depth: 1,
+    world: (n = 0, worldOf(
+      [
+        ['20', 'exact', 'Exact'],
+        ['21', 'short', 'Short'],
+        ['22', 'kid', 'Kid'],
+      ],
+      {
+        exact: [
+          { text: story(HIGH), views: 9000 },
+          { text: story(HIGH), views: 8000 },
+        ],
+        short: [{ text: story(HIGH), views: 9000 }],
+        kid: [{ text: story(HIGH), views: 5000 }],
+      },
+      { exact: ['kid'] },
+    )),
+  },
+  {
+    name: 'exact-score',
+    config: [PIN_JEV, ['expandMinChannelScore: 0.35', 'expandMinChannelScore: 0.74']],
+    seeds: ['edge'],
+    depth: 1,
+    world: (n = 0, worldOf(
+      [
+        ['30', 'edge', 'Edge'],
+        ['31', 'kid', 'Kid'],
+      ],
+      {
+        edge: [
+          { text: story('[rel=0.8] [sig=2.4]'), views: 9000 },
+          { text: story('[rel=0.8] [sig=2.4]'), views: 8000 },
+        ],
+        kid: [{ text: story(HIGH), views: 5000 }],
+      },
+      { edge: ['kid'] },
+    )),
+  },
+  {
+    name: 'gate-sample',
+    config: [PIN_JEV, ['gateSamplePosts: 30', 'gateSamplePosts: 3']],
+    seeds: ['sampled'],
+    depth: 1,
+    world: (n = 0, worldOf(
+      [
+        ['40', 'sampled', 'Sampled'],
+        ['41', 'kid', 'Kid'],
+      ],
+      {
+        sampled: [
+          { text: story(HIGH), views: 9000 },
+          { text: story(LOW), views: 8000 },
+          { text: story(LOW), views: 7000 },
+          { text: story(HIGH), views: 6000 },
+          { text: story(HIGH), views: 5000 },
+        ],
+        kid: [{ text: story(HIGH), views: 5000 }],
+      },
+      { sampled: ['kid'] },
+    )),
+  },
+  {
+    name: 'empty-level',
+    config: [PIN_JEV, ['expandMinKeptPosts: 2', 'expandMinKeptPosts: 0'], ['expandMinChannelScore: 0.35', 'expandMinChannelScore: 0']],
+    seeds: ['void', 'silent'],
+    depth: 1,
+    world: worldOf(
+      [
+        ['50', 'void', 'Void'],
+        ['51', 'silent', 'Silent'],
+        ['52', 'kid', 'Kid'],
+      ],
+      {
+        void: [
+          { text: 'ok', views: 100 },
+          { text: 'Реклама: скидка на курс по инвестициям только сегодня.', views: 90 },
+        ],
+        silent: [],
+        kid: [{ text: good(1, 'never read'), views: 10 }],
+      },
+      { void: ['kid'], silent: ['kid'] },
+    ),
+  },
+  // ---- the branches of the readers and of the writer's two lists
+  {
+    // 1. Every post fits the writer's budget: all in full, no gists. Three readers.
+    name: 'all-in-full',
+    config: [PIN_JEV, PARTS_OF_TWO],
+    seeds: ['corpus'],
+    depth: 1,
+    world: corpusWorld({ 1: '[imp=5]', 2: '[imp=2]' }),
+  },
+  {
+    // 2. A budget that holds a few posts in full: the rest follow as gists.
+    name: 'full-and-gists',
+    config: [PIN_JEV, BUDGET(1500)],
+    seeds: ['corpus'],
+    depth: 1,
+    world: corpusWorld({ 6: '[imp=5]', 7: '[imp=1]' }),
+  },
+  {
+    // 3. A budget smaller than the first post: it goes in cut and marked.
+    name: 'cut-post',
+    config: [PIN_JEV, BUDGET(230)],
     seeds: ['corpus'],
     depth: 1,
     world: corpusWorld(),
   },
   {
-    // 2. filterStage never: the writer reads the surviving posts directly.
-    name: 'stage-never',
-    config: [PIN_JEV, STAGE_NEVER],
-    seeds: ['corpus'],
-    depth: 1,
-    world: corpusWorld(),
-  },
-  {
-    // 3. Auto-skip: the corpus is below autoSkipFilterMaxChars.
-    name: 'auto-skip',
-    config: [PIN_JEV, ['filterStage: always', 'filterStage: auto'], ['autoSkipFilterMaxChars: 12000', 'autoSkipFilterMaxChars: 100000']],
-    seeds: ['corpus'],
-    depth: 1,
-    world: corpusWorld(),
-  },
-  {
-    // 4. Budget tripped: writerMaxInputChars equals the cost of the first two kept posts exactly
-    //    (287 + 286, each with its 160 chars of overhead), so the third is refused.
-    name: 'budget-tripped',
-    config: [PIN_JEV, ['writerMaxInputChars: 60000', 'writerMaxInputChars: 573']],
-    seeds: ['corpus'],
-    depth: 1,
-    world: corpusWorld(),
-  },
-  {
-    // 4b. The same, one char short of admitting a third post (287 + 286 + 289 = 862).
-    name: 'budget-one-short',
-    config: [PIN_JEV, ['writerMaxInputChars: 60000', 'writerMaxInputChars: 861']],
-    seeds: ['corpus'],
-    depth: 1,
-    world: corpusWorld(),
-  },
-  {
-    // 5. Item cap: a small maxItemsForWriter.
-    name: 'item-cap',
-    config: [PIN_JEV, ['maxItemsForWriter: 60', 'maxItemsForWriter: 3']],
-    seeds: ['corpus'],
-    depth: 1,
-    world: corpusWorld(),
-  },
-  {
-    // 6. A failed filter batch: the batch holding the marked post throws and fails open.
-    name: 'failed-filter-batch',
-    config: [PIN_JEV, ['filterBatchPosts: 10', 'filterBatchPosts: 4']],
+    // 4. A part fails: its posts go on with their first words, and the run says it.
+    name: 'failed-part',
+    config: [PIN_JEV, PARTS_OF_TWO],
     seeds: ['corpus'],
     depth: 1,
     world: corpusWorld({ 6: '[filter=fail]' }),
+  },
+  {
+    // 5. An answer leaves posts out.
+    name: 'left-out',
+    config: [PIN_JEV],
+    seeds: ['corpus'],
+    depth: 1,
+    world: corpusWorld({ 0: '[omit]', 3: '[omit]' }),
   },
 ];
 
 // ---------------------------------------------------------------- the test
 
-describe('digest corpus run golden oracle', () => {
+describe('digest readers golden oracle', () => {
   let pipeline: Pipeline;
   let chatMock: ReturnType<typeof vi.mocked<Pipeline['llm']['chat']>>;
 
@@ -206,7 +309,7 @@ describe('digest corpus run golden oracle', () => {
     it(scenario.name, { timeout: 30_000 }, async () => {
       const { db, startRun } = pipeline;
 
-      const file = path.join(tmp, `config-corpus-run-${scenario.name}.yaml`);
+      const file = path.join(tmp, `config-corpus-${scenario.name}.yaml`);
       fs.writeFileSync(file, patchedConfig(scenario.config));
       process.env.CONFIG_PATH = file;
       const { loadConfig } = await import('../src/server/config.js');
@@ -240,9 +343,20 @@ describe('digest corpus run golden oracle', () => {
       const { runId } = await startRun(project.id);
       const run = await waitForRun(db, runId);
 
+      const digest = run.digestId ? db.getDigest(run.digestId) : null;
+      const posts = db
+        .listPosts(db.selectionOfRun(runId), { stage: 'all', limit: 5000, analysisId: db.analysisOfRun(runId) })
+        .map((p) => ({ channelTgId: p.channelTgId, msgId: p.msgId, llm: p.llm }))
+        .sort((a, b) => a.channelTgId.localeCompare(b.channelTgId) || a.msgId - b.msgId);
+
       const actual = normalise({
-        run: { status: run.status, phase: run.phase, error: run.error, stats: run.stats },
-        events: db.listEvents(runId).map(({ type, level, message, data }) => ({ type, level, message, data })),
+        run: { status: run.status, error: run.error },
+        chatCalls: chatMock.mock.calls.map(([opts]) => {
+          const { model, system, user, ...options } = opts;
+          return { model, messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: user }], options };
+        }),
+        readerVerdicts: posts,
+        digest: digest && { title: digest.title, subtitle: digest.subtitle, summary: digest.summary, doc: digest.doc, meta: digest.meta, html: digest.html },
       });
       // Round-trip through JSON so `undefined` keys compare the way the file does.
       const text = JSON.stringify(actual, null, 2) + '\n';

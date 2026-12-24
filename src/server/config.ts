@@ -121,10 +121,9 @@ const schema = z.object({
       temperature: num(0.2),
       maxConcurrency: num(4),
       requestTimeoutMs: num(180000),
-      /** auto = skip the cheap filter LLM when the surviving corpus is small. */
-      filterStage: z.enum(['auto', 'always', 'never']).default('auto'),
-      autoSkipFilterMaxChars: num(12000),
-      filterBatchPosts: num(20),
+      // Without effect since 0.6.0: accepted, whatever they hold (see IGNORED). The status API still names them.
+      filterStage: z.any().default('auto'),
+      autoSkipFilterMaxChars: z.any().default(12000),
       writerMaxInputChars: num(60000),
       /** Output budget for the writer model (a long digest needs room). */
       writerMaxTokens: num(16000),
@@ -157,9 +156,8 @@ const schema = z.object({
   digest: z
     .object({
       language: z.string().default('auto'),
-      maxItemsForWriter: num(60),
-      /** Characters of each post handed to the writer; the filter's gist carries the rest. */
-      writerPostChars: num(420),
+      maxItemsForWriter: z.any().default(60),
+      writerPostChars: z.any().default(420),
       sections: z.array(z.string()).default([]),
     })
     .prefault({}),
@@ -173,7 +171,20 @@ const schema = z.object({
 
 export type AppConfig = z.infer<typeof schema>;
 
+/** Settings of a config.yaml that have no effect since 0.6.0: every selected post is read, and none is cut. */
+const IGNORED = ['llm.filterStage', 'llm.autoSkipFilterMaxChars', 'llm.filterBatchPosts', 'digest.maxItemsForWriter', 'digest.writerPostChars'];
+
 let cached: AppConfig | null = null;
+let ignored: string[] = [];
+
+/** Those of them that the loaded config.yaml names. */
+export const ignoredSettings = (): string[] => ignored;
+
+/** What the server says about them when it starts; null when there is nothing to say. */
+export const ignoredSettingsLine = (named: string[]): string | null =>
+  named.length === 0
+    ? null
+    : `These settings of config.yaml have no effect any more and are ignored: ${named.join(', ')}. Every selected post is read now, and llm.writerMaxInputChars is the writer’s budget.`;
 
 export function configPath(): string {
   return process.env.CONFIG_PATH
@@ -191,6 +202,12 @@ export function loadConfig(): AppConfig {
   } else {
     console.warn(`[config] ${file} not found — using defaults`);
   }
+  const names = (path: string): boolean => {
+    const [section, key] = path.split('.') as [string, string];
+    const of = (raw as Record<string, unknown>)[section];
+    return typeof of === 'object' && of !== null && Object.hasOwn(of, key);
+  };
+  ignored = IGNORED.filter(names);
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n  ');

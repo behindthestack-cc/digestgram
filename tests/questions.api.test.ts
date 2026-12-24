@@ -62,7 +62,8 @@ beforeAll(async () => {
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
-    if (opts.model !== 'test/reader') return fallback(opts);
+    // The digest of the walk has its readers on the same model.
+    if (opts.model !== 'test/reader' || opts.system!.startsWith('You are the filtering editor')) return fallback(opts);
     const { user, system, maxTokens, model, temperature, reasoningEffort } = opts;
     readerCalls.push({ user, system: system!, maxTokens, model, temperature, reasoningEffort });
     const req = requestOf(opts.user);

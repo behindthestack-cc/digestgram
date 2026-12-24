@@ -159,10 +159,12 @@ export interface RunLedger {
   levelStarted(depth: number): void;
   /** Adds to `funnel.postsAfterJev`. */
   survived(n: number): void;
-  /** Sets `funnel.postsAfterLlm` and `llmFilterUsed`. */
-  digestCorpusSelected(n: number, opts: { filterModelRan: boolean }): void;
-  /** Sets `funnel.postsInDigest`. */
-  writerSelection(n: number): void;
+  /** The readers of a digest begin: what there is to read. Sets `reading` and `funnel.postsAfterLlm`. */
+  readingStarted(posts: number, parts: number, reader: string): void;
+  /** The note on posts that weren't read. */
+  unread(note: string): void;
+  /** Sets `funnel.postsInDigest`, `postsInFull` and `postsAsGist`. */
+  writerSelection(full: number, gists: number): void;
 
   /** The counts of a job that made a selection: the posts it read, those past the prefilter, and those it kept. */
   selectionMade(counts: { read: number; afterPrefilter: number; kept: number }): void;
@@ -281,12 +283,18 @@ export function openRunLedger(runId: Id): RunLedger {
     survived(n) {
       stats.funnel.postsAfterJev += n;
     },
-    digestCorpusSelected(n, { filterModelRan }) {
-      if (filterModelRan) stats.llmFilterUsed = true;
-      stats.funnel.postsAfterLlm = n;
+    readingStarted(posts, parts, reader) {
+      stats.models.reader = reader;
+      stats.reading = { posts, postsRead: 0, parts, partsFailed: 0, findings: 0 };
+      stats.funnel.postsAfterLlm = posts;
     },
-    writerSelection(n) {
-      stats.funnel.postsInDigest = n;
+    unread(note) {
+      stats.reading!.note = note;
+    },
+    writerSelection(full, gists) {
+      stats.funnel.postsInDigest = full + gists;
+      stats.funnel.postsInFull = full;
+      stats.funnel.postsAsGist = gists;
     },
 
     selectionMade({ read, afterPrefilter, kept }) {

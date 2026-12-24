@@ -289,8 +289,13 @@ export interface RunFunnel {
   postsFetched: number;
   postsAfterPrefilter: number;
   postsAfterJev: number;
+  /** Posts the writer's digest was to be made from: up to 0.5.0 those the filter model kept. */
   postsAfterLlm: number;
+  /** Posts given to the writer, in full or as a gist. */
   postsInDigest: number;
+  /** Of those, the ones given in full and as a gist (#105); absent on runs before. */
+  postsInFull?: number;
+  postsAsGist?: number;
 }
 
 export interface RunCost {
@@ -331,7 +336,7 @@ export interface RunStats {
   /** What a job that asks Jev expected before it started; absent on other runs. */
   estimate?: { posts: number; requests: number; reused: number; costUsd: number | null };
   /** How far a question got: its posts and parts, those read and failed, and the findings. */
-  reading?: { posts: number; postsRead: number; parts: number; partsFailed: number; findings: number };
+  reading?: { posts: number; postsRead: number; parts: number; partsFailed: number; findings: number; note?: string };
   /** Only for a walk with a walk topic of its own; see the type. */
   walkTopic?: WalkTopicStats;
 }
@@ -410,7 +415,10 @@ export interface DigestMeta {
   channelsCount: number;
   postsConsidered: number;
   postsInDigest: number;
-  models: { writer: string; filter: string | null; jev: string | null };
+  /** `filter` is the filter model of a digest up to 0.5.0, `reader` the readers' of a later one. */
+  models: { writer: string; filter: string | null; reader?: string; jev: string | null };
+  /** Why posts weren't read by a reader, when some weren't; absent otherwise. */
+  note?: string;
   costUsd: number;
   generatedAt: string;
   depth: number;
