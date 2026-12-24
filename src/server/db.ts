@@ -48,6 +48,76 @@ export function setSetting(key: string, value: string | null): void {
     .run(key, value);
 }
 
+// ------------------------------------------------------------------ finished and unfinished
+
+/**
+ * What a collection or a selection can be. `being_made` while it is written; `finished` once
+ * everything it was made for is in it; `incomplete` when the making ended before that. Only one
+ * that is being made can be written to, and nothing turns it back into one.
+ */
+export const PART_STATUSES = ['being_made', 'finished', 'incomplete'] as const;
+export type PartStatus = (typeof PART_STATUSES)[number];
+
+const TABLE_OF_PART = { collection: 'collections', selection: 'selections' } as const;
+type Part = keyof typeof TABLE_OF_PART;
+
+function partStatus(part: Part, id: Id): PartStatus | null {
+  const row = getDb().prepare(`SELECT status FROM ${TABLE_OF_PART[part]} WHERE id = ?`).get(id) as Row | undefined;
+  return (row?.status as PartStatus | undefined) ?? null;
+}
+
+/** The state of a collection; null when there is none. */
+export function collectionStatus(collectionId: Id): PartStatus | null {
+  return partStatus('collection', collectionId);
+}
+
+/** The state of a selection; null when there is none. */
+export function selectionStatus(selectionId: Id): PartStatus | null {
+  return partStatus('selection', selectionId);
+}
+
+/**
+ * Every function that writes into a collection or a selection asks here first, which reads the
+ * stored state: a finished or incomplete one can't change, whoever asks.
+ */
+function mustBeBeingMade(part: Part, id: Id): void {
+  const status = partStatus(part, id);
+  if (status === 'being_made') return;
+  if (status === null) throw new Error(`There is no ${part} ${id}.`);
+  throw new Error(`The ${part} ${id} is ${status} and can't change.`);
+}
+
+function close(part: Part, id: Id, status: Exclude<PartStatus, 'being_made'>): void {
+  getDb().prepare(`UPDATE ${TABLE_OF_PART[part]} SET status = ? WHERE id = ? AND status = 'being_made'`).run(status, id);
+}
+
+/** Whether every post of the selection's collection has a prefilter verdict, and Jev's answer if the prefilter kept it. */
+function allJudged(selectionId: Id): boolean {
+  return (
+    getDb()
+      .prepare(
+        `SELECT 1 FROM selections s
+         JOIN collection_posts p ON p.collection_id = s.collection_id
+         LEFT JOIN selection_posts v ON v.selection_id = s.id AND v.post_id = p.id
+         WHERE s.id = ? AND (v.post_id IS NULL OR v.prefilter = 'keep'
+           AND (v.jev_json IS NULL OR json_extract(v.jev_json, '$.reason') IS 'jev_error'))`,
+      )
+      .get(selectionId) === undefined
+  );
+}
+
+/**
+ * The run's walk is done: its collection is finished, and so is its selection when all posts were
+ * judged. A walk that ends in another way is not reported here; ending the run closes what is left.
+ */
+export function finishWalk(runId: Id): void {
+  inTransaction(() => {
+    const selectionId = selectionOfRun(runId);
+    close('selection', selectionId, allJudged(selectionId) ? 'finished' : 'incomplete');
+    close('collection', collectionOfRun(runId), 'finished');
+  });
+}
+
 // ------------------------------------------------------------------ runs
 
 /** What shapes the collection and the selection of a new run. */
@@ -63,8 +133,8 @@ export function createRun(projectId: Id, stats: RunStats, snapshots?: RunSnapsho
   const ts = nowIso();
   inTransaction(() => {
     getDb()
-      .prepare('INSERT INTO collections (id, project_id, snapshot, created_at) VALUES (?, ?, ?, ?)')
-      .run(collectionId, projectId, snapshots ? JSON.stringify(snapshots.collection) : null, ts);
+      .prepare('INSERT INTO collections (id, project_id, status, snapshot, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(collectionId, projectId, 'being_made' satisfies PartStatus, snapshots ? JSON.stringify(snapshots.collection) : null, ts);
     const selectionId = createSelection(collectionId, snapshots?.selection);
     getDb()
       .prepare(
@@ -92,8 +162,8 @@ export function selectionOfRun(runId: Id): Id {
 export function createSelection(collectionId: Id, snapshot?: SelectionSnapshot): Id {
   const id = newId('sel');
   getDb()
-    .prepare('INSERT INTO selections (id, collection_id, snapshot, created_at) VALUES (?, ?, ?, ?)')
-    .run(id, collectionId, snapshot ? JSON.stringify(snapshot) : null, nowIso());
+    .prepare('INSERT INTO selections (id, collection_id, status, snapshot, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(id, collectionId, 'being_made' satisfies PartStatus, snapshot ? JSON.stringify(snapshot) : null, nowIso());
   return id;
 }
 
@@ -187,7 +257,14 @@ export function updateRun(
     params.push(patch.digestId);
   }
   params.push(id);
-  getDb().prepare(`UPDATE runs SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+  inTransaction(() => {
+    getDb().prepare(`UPDATE runs SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+    // A run that has ended writes no more: what it was still making stays as far as it got.
+    if (patch.status && patch.status !== 'running') {
+      close('collection', collectionOfRun(id), 'incomplete');
+      close('selection', selectionOfRun(id), 'incomplete');
+    }
+  });
 }
 
 function rowToRunSummary(row: Row): RunSummary {
@@ -272,6 +349,7 @@ export function emptyStats(): RunStats {
 // ------------------------------------------------------------------ channels / edges / posts
 
 export function upsertChannel(collectionId: Id, ch: ChannelRecord): void {
+  mustBeBeingMade('collection', collectionId);
   getDb()
     .prepare(
       `INSERT INTO collection_channels
@@ -323,6 +401,7 @@ export function listChannels(collectionId: Id): ChannelRecord[] {
 }
 
 export function addEdge(collectionId: Id, from: string, to: string): void {
+  mustBeBeingMade('collection', collectionId);
   getDb()
     .prepare('INSERT OR IGNORE INTO collection_edges (collection_id, from_tg_id, to_tg_id) VALUES (?, ?, ?)')
     .run(collectionId, from, to);
@@ -348,6 +427,7 @@ export interface NewPost {
 }
 
 export function insertPosts(collectionId: Id, posts: NewPost[]): void {
+  mustBeBeingMade('collection', collectionId);
   if (posts.length === 0) return;
   const stmt = getDb().prepare(
     `INSERT INTO collection_posts
@@ -385,6 +465,7 @@ export function setPrefilterVerdict(
   verdict: 'keep' | 'drop',
   reason: string | null,
 ): void {
+  mustBeBeingMade('selection', selectionId);
   const { changes } = getDb()
     .prepare(
       `INSERT INTO selection_posts (selection_id, post_id, prefilter, prefilter_reason)
@@ -400,6 +481,7 @@ export function setPrefilterVerdict(
 
 /** Jev judges what the prefilter judged: throws when the selection has no prefilter verdict on the post. */
 export function setJevVerdict(selectionId: Id, channelTgId: string, msgId: number, verdict: JevVerdict): void {
+  mustBeBeingMade('selection', selectionId);
   const { changes } = getDb()
     .prepare(
       `UPDATE selection_posts SET jev_json = ?
@@ -541,6 +623,10 @@ export function createDigest(d: {
   const id = newId('dig');
   const ts = nowIso();
   inTransaction(() => {
+    const status = d.runId === null ? null : (getRun(d.runId)?.status ?? null);
+    if (status === 'failed' || status === 'cancelled') {
+      throw new Error(`The run ${d.runId} is ${status} and can't get a digest.`);
+    }
     const analysisId = d.analysisId ?? (d.runId === null ? null : unfinishedAnalysisOfRun(d.runId));
     if (analysisId !== null) {
       const { changes } = getDb()
