@@ -17,11 +17,15 @@ const example = (text: string, relevance: number, keep: boolean) => ({
   reason: keep ? null : 'jev_off_topic',
 });
 
+const asked = { criteria: { topicStatement: 'Rock pool news', coverage: [], filterRules: [] }, model: 'typesafe/jev-1.16' };
+
 const preview: SelectionPreview = {
-  settings: { relevanceThreshold: 0.4, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] },
-  start: { relevanceThreshold: 0.55, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] },
-  origins: { relevanceThreshold: 'recorded', minSignal: 'recorded', dropKinds: 'recorded' },
-  known: { relevanceThreshold: true, minSignal: true, dropKinds: true },
+  settings: { ...asked, relevanceThreshold: 0.4, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] },
+  start: { ...asked, relevanceThreshold: 0.55, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] },
+  origins: { relevanceThreshold: 'recorded', minSignal: 'recorded', dropKinds: 'recorded', criteria: 'recorded', model: 'recorded' },
+  known: { relevanceThreshold: true, minSignal: true, dropKinds: true, criteria: true, model: true },
+  ask: null,
+  differences: ['Relevance from 0.40 (was 0.55)'],
   jevOff: false,
   collectionStatus: 'finished',
   posts: { total: 120, kept: 42, withoutAnswer: 3 },
@@ -60,8 +64,8 @@ describe('the form for a new selection', () => {
   it('says that old values are not known, and marks reconstructed ones', () => {
     const old = form({
       ...preview,
-      origins: { relevanceThreshold: 'unknown', minSignal: 'reconstructed', dropKinds: 'recorded' },
-      known: { relevanceThreshold: false, minSignal: true, dropKinds: true },
+      origins: { relevanceThreshold: 'unknown', minSignal: 'reconstructed', dropKinds: 'recorded', criteria: 'recorded', model: 'recorded' },
+      known: { relevanceThreshold: false, minSignal: true, dropKinds: true, criteria: true, model: true },
     });
     expect(old).toContain('aren’t known');
     expect(old).toContain('reconstructed');

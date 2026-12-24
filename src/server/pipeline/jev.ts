@@ -89,6 +89,17 @@ export function buildBatches(posts: JevInput[], cfg: JevSettings = jevSettings(g
   return batches;
 }
 
+/** What every request says about the criteria. */
+export function topicState(brief: FilterBrief): { digest_topic: string; excluded_from_digest: string } {
+  return {
+    digest_topic: [brief.topicStatement, coverageLine(brief)].filter(Boolean).join(' '),
+    excluded_from_digest: filterRulesText(brief) || 'nothing in particular',
+  };
+}
+
+/** A post's text as a request holds it. */
+export const sentText = (text: string, maxCharsPerPost: number): string => truncate(text, maxCharsPerPost);
+
 export interface JevRequest {
   state: Record<string, unknown>;
   questions: Record<string, unknown>;
@@ -105,7 +116,7 @@ export function buildRequest(batch: JevInput[], brief: FilterBrief, cfg: JevSett
     const id = `p${i}`;
     ids.set(post.key, id);
     index.set(id, post.key);
-    return { id, channel: post.channel, text: truncate(post.text, cfg.maxCharsPerPost) };
+    return { id, channel: post.channel, text: sentText(post.text, cfg.maxCharsPerPost) };
   });
 
   const questions: Record<string, unknown> = {};
@@ -132,11 +143,7 @@ export function buildRequest(batch: JevInput[], brief: FilterBrief, cfg: JevSett
     }
   }
 
-  const state = {
-    digest_topic: [brief.topicStatement, coverageLine(brief)].filter(Boolean).join(' '),
-    excluded_from_digest: filterRulesText(brief) || 'nothing in particular',
-    posts: items,
-  };
+  const state = { ...topicState(brief), posts: items };
 
   return { state, questions, index, ids };
 }
@@ -189,8 +196,11 @@ export function parseAnswers(
 }
 
 export interface ClassifyOptions {
-  onBatch?: (info: { batch: number; total: number; posts: number }) => void;
-  onBatchError?: (info: { batch: number; total: number; error: string }) => void;
+  /** Called as each batch's answers come, with them and what they cost, so that a job can store them at once. */
+  onBatch?: (info: { batch: number; total: number; posts: number; verdicts: Map<string, JevVerdict>; usage: Usage }) => void;
+  onBatchError?: (info: { batch: number; total: number; error: string; cause: unknown; verdicts: Map<string, JevVerdict> }) => void;
+  /** Looked at before each batch; when true no further batch is asked, and its posts get no verdict. */
+  stopped?: () => boolean;
 }
 
 /**
@@ -217,20 +227,27 @@ export async function classifyWithJev(
   let failures = 0;
 
   await mapPool(batches, Math.max(1, getConfig().llm.maxConcurrency), async (batch, i) => {
+    if (opts.stopped?.()) return;
     const req = buildRequest(batch, brief, settings);
+    let answered: Map<string, JevVerdict>;
+    let spent: Usage;
     try {
       const res = await decide({ model: settings.model, state: req.state, questions: req.questions });
       calls++;
       usage = addUsage(usage, res.usage);
-      for (const [key, verdict] of parseAnswers(res.answers, req, settings)) verdicts.set(key, verdict);
-      opts.onBatch?.({ batch: i + 1, total: batches.length, posts: batch.length });
+      spent = res.usage;
+      answered = parseAnswers(res.answers, req, settings);
     } catch (err) {
       failures++;
-      for (const post of batch) {
-        verdicts.set(post.key, { relevance: 0, signal: 0, kind: null, keep: false, reason: 'jev_error' });
-      }
-      opts.onBatchError?.({ batch: i + 1, total: batches.length, error: (err as Error).message });
+      const failed = new Map<string, JevVerdict>(
+        batch.map((post) => [post.key, { relevance: 0, signal: 0, kind: null, keep: false, reason: 'jev_error' }]),
+      );
+      for (const [key, verdict] of failed) verdicts.set(key, verdict);
+      opts.onBatchError?.({ batch: i + 1, total: batches.length, error: (err as Error).message, cause: err, verdicts: failed });
+      return;
     }
+    for (const [key, verdict] of answered) verdicts.set(key, verdict);
+    opts.onBatch?.({ batch: i + 1, total: batches.length, posts: batch.length, verdicts: answered, usage: spent });
   });
 
   return { verdicts, usage, calls, failures };

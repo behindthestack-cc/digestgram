@@ -2,6 +2,7 @@
 
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
+import { topicForProject } from '../pipeline/brief.js';
 import type { SelectionSnapshot } from '../snapshot.js';
 import type { Id } from '../../shared/types.js';
 import { settingsOfSnapshot, valueOf, type SnapshotSettings } from '../../shared/selectionSettings.js';
@@ -16,6 +17,20 @@ export interface Source {
   start: SnapshotSettings;
   /** Jev was switched off when the posts were selected, so they have no scores to judge. */
   jevOff: boolean;
+  /** The snapshot's model, when it says one. */
+  model: string | undefined;
+}
+
+/** What stands in for values that nobody knows: the config's thresholds and model, and the project's brief. */
+function defaultsFor(projectId: Id) {
+  const config = getConfig();
+  const project = db.getProject(projectId);
+  const brief = project ? topicForProject(project) : null;
+  return {
+    ...config.selection,
+    model: config.jev.model,
+    ...(brief ? { criteria: { topicStatement: brief.topicStatement, coverage: brief.coverage, filterRules: brief.filterRules } } : {}),
+  };
 }
 
 /** Null when there is no such selection. */
@@ -27,7 +42,8 @@ export function readSource(selectionId: Id): Source | null {
     selectionId,
     ...row,
     snapshot,
-    start: settingsOfSnapshot(snapshot, getConfig().selection),
+    start: settingsOfSnapshot(snapshot, defaultsFor(row.projectId)),
     jevOff: valueOf(snapshot?.jev.enabled) === false,
+    model: valueOf(snapshot?.jev.model),
   };
 }

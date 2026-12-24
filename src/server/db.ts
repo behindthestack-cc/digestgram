@@ -20,7 +20,7 @@ export {
 export { createDigest, deleteDigest, getDigest, listDigests } from './db/digests.js';
 export { appendEvent, listEvents } from './db/events.js';
 export { collectionStatus, PART_STATUSES, selectionStatus, withDatabaseToItself, type PartStatus } from './db/parts.js';
-export { listPosts } from './db/posts.js';
+export { listPosts, postTexts } from './db/posts.js';
 export {
   collectionOfRun,
   createRun,
@@ -30,14 +30,18 @@ export {
   getRun,
   listRuns,
   runningRunIds,
+  secondsPerJevRequest,
   selectionOfRun,
   updateRun,
+  walkOfCollection,
   type RunSnapshots,
 } from './db/runs.js';
 export {
   createSelection,
   finishSelection,
   insertSelectionPosts,
+  selectionIdsOfCollection,
+  setJevVerdictsOfPosts,
   selectionPostRows,
   selectionRecord,
   selectionSnapshot,

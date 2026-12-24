@@ -2,6 +2,7 @@
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { jevPrice } from '../selections/estimate.js';
 import { previewSelection } from '../selections/preview.js';
 import { startSelectionJob } from '../selections/job.js';
 import { readSource, type Source } from '../selections/source.js';
@@ -10,8 +11,9 @@ import { parseSettings, type SelectionSettings } from '../../shared/selectionSet
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
-const previewBody = z.looseObject({ moved: z.enum(MOVABLE).default('relevanceThreshold') });
-const startBody = z.looseObject({ name: z.string().trim().max(120).optional() });
+const askAgain = z.boolean().optional();
+const previewBody = z.looseObject({ moved: z.enum(MOVABLE).default('relevanceThreshold'), askAgain });
+const startBody = z.looseObject({ name: z.string().trim().max(120).optional(), askAgain });
 
 export function registerNewSelection(app: FastifyInstance): void {
   /** The selection of the request and the settings it asks for; undefined once the failure is answered. */
@@ -26,20 +28,22 @@ export function registerNewSelection(app: FastifyInstance): void {
   app.post('/api/selections/:id/preview', async (req, reply) => {
     const body = previewBody.safeParse(req.body ?? {});
     if (!body.success) return fail(reply, body.error.issues[0]!.message);
-    const { moved, ...changes } = body.data;
+    const { moved, askAgain, ...changes } = body.data;
     const asked = read((req.params as { id: Id }).id, changes, reply);
     if (!asked) return reply;
-    return reply.send({ preview: previewSelection(asked.source, asked.settings, moved) });
+    const price = await jevPrice(asked.settings.model);
+    return reply.send({ preview: previewSelection(asked.source, asked.settings, moved, { askAgain, price }) });
   });
 
   app.post('/api/selections/:id/selections', async (req, reply) => {
     const body = startBody.safeParse(req.body ?? {});
     if (!body.success) return fail(reply, body.error.issues[0]!.message);
-    const { name, ...changes } = body.data;
+    const { name, askAgain, ...changes } = body.data;
     const { id } = req.params as { id: Id };
     const asked = read(id, changes, reply);
     if (!asked) return reply;
-    const started = startSelectionJob(id, asked.settings, name);
+    const price = await jevPrice(asked.settings.model);
+    const started = startSelectionJob(id, asked.settings, { name, askAgain, price });
     if (!started.ok) return fail(reply, started.error);
     return reply.code(202).send({ runId: started.runId, selectionId: started.selectionId });
   });

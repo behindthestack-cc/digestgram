@@ -74,6 +74,23 @@ export function insertSelectionPosts(selectionId: Id, posts: (SelectionPostRow &
   });
 }
 
+/** Jev's answers to some posts of a selection that is being made, stored as they come. */
+export function setJevVerdictsOfPosts(selectionId: Id, answers: { postId: number; verdict: JevVerdict }[]): void {
+  inTransaction(() => {
+    mustBeBeingMade('selection', selectionId);
+    const update = getDb().prepare('UPDATE selection_posts SET jev_json = ? WHERE selection_id = ? AND post_id = ?');
+    for (const a of answers) update.run(JSON.stringify(a.verdict), selectionId, a.postId);
+  });
+}
+
+/** The selections of a collection, the newest first. */
+export function selectionIdsOfCollection(collectionId: Id): Id[] {
+  const rows = getDb()
+    .prepare('SELECT id FROM selections WHERE collection_id = ? ORDER BY created_at DESC, rowid DESC')
+    .all(collectionId) as Row[];
+  return rows.map((r) => r.id as string);
+}
+
 /** The selection has everything it gets: finished when all posts were judged, incomplete when not. */
 export function finishSelection(selectionId: Id): void {
   inTransaction(() => close('selection', selectionId, allJudged(selectionId) ? 'finished' : 'incomplete'));

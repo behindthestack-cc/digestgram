@@ -309,6 +309,8 @@ export interface RunStats {
   appVersion?: string;
   /** The window this run read, in hours. Absent on runs stored before it was recorded. */
   lookbackHours?: number;
+  /** What a job that asks Jev expected before it started; absent on other runs. */
+  estimate?: { posts: number; requests: number; reused: number; costUsd: number | null };
 }
 
 export interface RunSummary {

@@ -11,7 +11,8 @@ import {
 
 /** What a selection is made with: its check, the difference to another and the words for it (#85). */
 
-const base: SelectionSettings = { relevanceThreshold: 0.55, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] };
+const asked = { criteria: { topicStatement: 'Rock pool news', coverage: ['tides'], filterRules: [] }, model: 'typesafe/jev-1.16' };
+const base: SelectionSettings = { ...asked, relevanceThreshold: 0.55, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] };
 
 describe('what a selection is made with', () => {
   it('switches the two kinds that the walk drops', () => {
@@ -43,8 +44,8 @@ describe('what a selection is made with', () => {
   });
 
   it('says what was changed, and what it was when that is known', () => {
-    const to: SelectionSettings = { relevanceThreshold: 0.4, minSignal: 0.555, dropKinds: ['off_topic'] };
-    const known = { relevanceThreshold: true, minSignal: true, dropKinds: true };
+    const to: SelectionSettings = { ...asked, relevanceThreshold: 0.4, minSignal: 0.555, dropKinds: ['off_topic'] };
+    const known = { relevanceThreshold: true, minSignal: true, dropKinds: true, criteria: true, model: true };
     expect(differenceOfSettings(base, to, known).map((d) => d.words)).toEqual([
       'Relevance from 0.40 (was 0.55)',
       'Substance from 0.555 (was 0.35)',
@@ -55,5 +56,20 @@ describe('what a selection is made with', () => {
     expect(madeName(base, { ...base, relevanceThreshold: 0.4 }, { ...known, relevanceThreshold: false })).toBe('Relevance from 0.40');
     expect(madeName(base, base, known)).toBe('Same settings as before');
     expect(madeName({ ...base, dropKinds: [] }, base, known)).toBe('Promotions dropped (were kept), Off-topic posts dropped (were kept)');
+  });
+
+  it('takes criteria part by part, drops blank lines, and refuses an empty topic', () => {
+    expect(parseSettings({ criteria: { coverage: [' moult ', ''] } }, base)).toEqual({
+      ok: true,
+      settings: { ...base, criteria: { ...base.criteria, coverage: ['moult'] } },
+    });
+    expect(parseSettings({ criteria: { topicStatement: '  ' } }, base).ok).toBe(false);
+    expect(parseSettings({ model: '' }, base).ok).toBe(false);
+  });
+
+  it('names the parts of the criteria that changed, and the model', () => {
+    const known = { relevanceThreshold: true, minSignal: true, dropKinds: true, criteria: true, model: true };
+    const to = { ...base, model: 'typesafe/jev-2', criteria: { ...base.criteria, topicStatement: 'Ferries', filterRules: ['no jokes'] } };
+    expect(madeName(base, to, known)).toBe('Topic changed, Filter rules changed, Model typesafe/jev-2 (was typesafe/jev-1.16)');
   });
 });
