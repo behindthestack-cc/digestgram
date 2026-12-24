@@ -73,6 +73,12 @@ describe('a fetch with a key', () => {
     expect(comments[5]!.probabilities).toEqual({ stance: { oppose: 0.7 }, hostile: 0.9 });
   });
 
+  it('says for comments in Russian how far the judgement was tried, and nothing for English ones', async () => {
+    const setFor = async (text: string) => (await t.fetchComments((await selection([{ msgId: 1, comments: 1, thread: thread([person(text)]) }])).selectionId)).setId;
+    expect((await setOf(await setFor('Да, это хорошая затея'))).reliability).toContain('comments in Russian');
+    expect((await setOf(await setFor('Yes, that is a good idea'))).reliability).toBeNull();
+  });
+
   it('shows the comments behind a number, and only those', async () => {
     const texts = ['[oppose] a [hateful]', '[support] b', '[oppose] c', 'd [hateful]'];
     const { selectionId, postId } = await selection([{ msgId: 1, comments: 4, thread: thread(texts.map((x) => person(x))) }]);

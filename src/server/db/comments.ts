@@ -229,7 +229,7 @@ function stateOf(r: Row, status: CommentSetStatus, read: number): Pick<CommentPo
 
 const excerpt = (text: string) => (text.length > 160 ? `${text.slice(0, 159)}…` : text);
 
-export function commentSetView(setId: Id): CommentSetView | null {
+export function commentSetView(setId: Id): Omit<CommentSetView, 'reliability'> | null {
   const db = getDb();
   const set = db.prepare(`${SUMMARY} WHERE s.id = ?`).get(setId) as Row | undefined;
   if (!set) return null;
@@ -361,3 +361,6 @@ export function commentPage(setId: Id, postId: number, before: number | null, sh
   });
   return { comments, next: rows.length > COMMENT_PAGE ? comments.at(-1)!.msgId : null };
 }
+
+export const commentTexts = (setId: Id): string[] =>
+  (getDb().prepare('SELECT text FROM comments WHERE set_id = ?').all(setId) as { text: string }[]).map((r) => r.text);

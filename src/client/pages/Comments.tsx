@@ -75,6 +75,7 @@ export function CommentSetPage({ set, onAsked = () => {} }: { set: CommentSetVie
             read the comments behind it.
           </p>
         ) : null}
+        {judged && set.reliability ? <p className="mt-1 text-[13px] leading-relaxed text-muted">{set.reliability}</p> : null}
       </header>
 
       {running ? (

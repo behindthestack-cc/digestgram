@@ -14,20 +14,24 @@ import { paidUsage } from '../../src/server/usage.js';
 import { DEFAULT_JUDGE } from '../jevLanguages/measure.js';
 import { JUDGE_MAX_TOKENS, JUDGE_PER_REQUEST, judgePrompt, openQuestions, readJev, readJudge, requestsFor, type Request } from './ask.js';
 import { CHECK_FILE, checkFile } from './check.js';
+import { renderReport, summaryOf } from './report.js';
 import { BadLine, keyOf, parseSample, type Sample, type SampleComment } from './input.js';
 import { ANSWERS_FILE, featuresOf, readStored, spent, writeStored, type RequestRecord, type Stored } from './store.js';
 
 export const DEFAULT_MAX_USD = 0.3;
+const REPORT_FILE = 'report.md';
+const SUMMARY_FILE = 'summary.json';
 
 export const HELP = `Usage: npx tsx scripts/comment-judgement.ts --in <file.jsonl> --out <folder> [options]
 
 How well do Jev and a strong model agree about stored comments? Both judge the comments of the file
-with their posts. It makes live OpenRouter calls and stops below the limit for the money.
+with their posts, and report.md says how often they agree. It makes live OpenRouter calls and stops below the limit for the money.
 
   --in <file>        the sample: JSON lines, first the posts (post, lang, date, text), then the
                      comments (lang, n, post, answers, date, reactions, text)
   --out <folder>     where ${ANSWERS_FILE} (no texts) and ${CHECK_FILE} (WITH texts) go.
                      It may not be inside a git repository.
+  --report-only      make report.md and summary.json again from ${ANSWERS_FILE}: no --in, no request
   --estimate         print requests, tokens and dollars by model, and send nothing
   --first <n>        only the first n comments of a fixed order that mixes languages, posts and
                      answers; a later run asks only about what is left
@@ -38,6 +42,7 @@ with their posts. It makes live OpenRouter calls and stops below the limit for t
 interface Args {
   in: string;
   out: string;
+  reportOnly: boolean;
   estimate: boolean;
   first: number | null;
   maxUsd: number;
@@ -50,17 +55,18 @@ function parse(argv: string[]): Args {
   const text = { type: 'string' } as const;
   let values;
   try {
-    ({ values } = parseArgs({ args: argv, options: { in: text, out: text, first: text, 'max-usd': text, judge: text, estimate: { type: 'boolean' } }, strict: true }));
+    ({ values } = parseArgs({ args: argv, options: { in: text, out: text, first: text, 'max-usd': text, judge: text, estimate: { type: 'boolean' }, 'report-only': { type: 'boolean' } }, strict: true }));
   } catch (err) {
     throw new Refused((err as Error).message);
   }
-  if (!values.in) throw new Refused('--in <file.jsonl> is required.');
+  const reportOnly = values['report-only'] ?? false;
+  if (!values.in && !reportOnly) throw new Refused('--in <file.jsonl> is required.');
   if (!values.out) throw new Refused('--out <folder> is required.');
   const first = values.first === undefined ? null : Number(values.first);
   const maxUsd = Number(values['max-usd'] ?? DEFAULT_MAX_USD);
   if (first !== null && (!Number.isInteger(first) || first < 1)) throw new Refused('--first needs a whole number above 0.');
   if (!(maxUsd >= 0)) throw new Refused('--max-usd needs a number.');
-  return { in: values.in, out: path.resolve(values.out), estimate: values.estimate ?? false, first, maxUsd, judge: values.judge ?? DEFAULT_JUDGE };
+  return { in: values.in ?? '', reportOnly, out: path.resolve(values.out), estimate: values.estimate ?? false, first, maxUsd, judge: values.judge ?? DEFAULT_JUDGE };
 }
 
 function inRepository(dir: string): boolean {
@@ -241,8 +247,15 @@ async function judge(args: Args, say: (line: string) => void): Promise<void> {
       break;
     }
   }
+  writeReport(args.out, kept, say);
   fs.writeFileSync(path.join(args.out, CHECK_FILE), checkFile(sample, kept));
   say(`Answers (no texts): ${path.join(args.out, ANSWERS_FILE)}. To read by hand, WITH TEXTS: ${path.join(args.out, CHECK_FILE)}. Charged in this folder: $${spent(kept).toFixed(4)}.`);
+}
+
+function writeReport(out: string, kept: Stored, say: (line: string) => void): void {
+  fs.writeFileSync(path.join(out, REPORT_FILE), renderReport(kept));
+  fs.writeFileSync(path.join(out, SUMMARY_FILE), `${JSON.stringify(summaryOf(kept), null, 1)}\n`);
+  say(`Report (no texts): ${path.join(out, REPORT_FILE)}. For the app: ${path.join(out, SUMMARY_FILE)}.`);
 }
 
 /** The command. Gives its exit code. */
@@ -252,7 +265,13 @@ export async function run(argv: string[], say: (line: string) => void): Promise<
     return 0;
   }
   try {
-    await judge(parse(argv), say);
+    const args = parse(argv);
+    if (!args.reportOnly) await judge(args, say);
+    else {
+      const kept = readStored(args.out);
+      if (!kept) throw new Refused(`No ${ANSWERS_FILE} in ${args.out}.`);
+      writeReport(args.out, kept, say);
+    }
     return 0;
   } catch (err) {
     if (err instanceof Refused || err instanceof BadLine) {
