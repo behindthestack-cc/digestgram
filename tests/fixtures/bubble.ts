@@ -134,12 +134,16 @@ vi.mock('../../src/server/telegram.js', () => ({
   disconnect: vi.fn(async () => {}),
 }));
 
+// OpenRouter's list of models is empty here, so nothing has a price; a test that needs one fakes `fetch` itself.
+const realFetch = globalThis.fetch;
+vi.stubGlobal('fetch', async (url: string | URL | Request, init?: RequestInit) =>
+  /^https:\/\/openrouter\.ai\/api\/v1\/models/.test(String(url)) ? new Response('{"data":[]}', { status: 200 }) : realFetch(url, init),
+);
+
 vi.mock('../../src/server/llm.js', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
   return {
     ...actual,
-    // No prices: a test that needs some brings its own.
-    listModels: vi.fn(async () => ({ chat: [], decisions: [] })),
     // Jev: typed answers per post, one question per post per dimension.
     decide: vi.fn(async (opts: { state: { posts: { id: string; text: string }[] }; questions: Record<string, unknown> }) => {
       const answers: Record<string, unknown> = {};
