@@ -16,11 +16,20 @@ const PHASES: { id: RunPhase; label: string }[] = [
 ];
 
 // With a walk topic of its own, the criteria are asked after the walk, which is Jev's step too.
-const indexOfPhase = (phase: unknown) => PHASES.findIndex((p) => p.id === (phase === 'select' ? 'jev' : phase));
+// The readers have the place the filter model had.
+const SLOTS: Partial<Record<string, RunPhase>> = { select: 'jev', read: 'llm_filter' };
+const indexOfPhase = (phase: unknown) => PHASES.findIndex((p) => p.id === (SLOTS[phase as string] ?? phase));
+
+/** A run of before the readers, which shows its steps as it did: it ran the filter model, or wrote without one. */
+function hadFilterStep(events: RunEvent[]) {
+  const began = (...phases: string[]) => events.some((e) => e.type === 'phase' && phases.includes(e.data?.phase as string));
+  return began('llm_filter') || (began('write') && !began('read'));
+}
 
 export function PhaseStrip({ status, phase, events }: { status: RunSummary['status']; phase: RunPhase; events: RunEvent[] }) {
   const skipped = events.some((e) => e.type === 'phase' && e.data?.phase === 'proofread' && e.data?.skipped === true);
   const ended = status === 'failed' || status === 'cancelled';
+  const readStep = hadFilterStep(events) ? 'Filter' : 'Read';
   // A run that ended early says in its log how far it got; its own phase then only says that it ended.
   const at = ended
     ? Math.max(-1, ...events.filter((e) => e.type === 'phase').map((e) => indexOfPhase(e.data?.phase)))
@@ -45,7 +54,7 @@ export function PhaseStrip({ status, phase, events }: { status: RunSummary['stat
                 )}
               >
                 {state === 'active' ? <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-accent" /> : null}
-                {p.label}
+                {p.id === 'llm_filter' ? readStep : p.label}
                 {state === 'stopped' ? ' (stopped here)' : ''}
                 {p.id === 'proofread' && skipped ? ' (skipped)' : ''}
               </span>

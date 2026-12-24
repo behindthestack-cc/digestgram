@@ -6,6 +6,7 @@ import { Button, Callout, Card, CardHeader, InlineList, SectionTitle, Spinner, f
 import { DigestVersion } from '../DigestVersion';
 import type { Digest } from '../../shared/types';
 import type { MadeFrom } from '../../shared/analyses';
+import { UnreadNote } from '../runs/UnreadNote';
 import { MadeFromCard } from '../digests/MadeFromCard';
 import { selectionName } from '../names';
 
@@ -145,6 +146,7 @@ export function DigestPage({ id }: { id: string }) {
 
         <aside className="min-w-0 space-y-4">
           {madeFromError ? <Callout tone="bad" title="Its selection could not be loaded">{madeFromError}</Callout> : null}
+          <UnreadNote note={m.note} />
           {madeFrom === undefined ? null : <MadeFromCard madeFrom={madeFrom} />}
           <Card>
             <CardHeader title="How this was made" />
@@ -173,6 +175,7 @@ export function DigestPage({ id }: { id: string }) {
                 <div className="space-y-1">
                   {m.models.writer ? <ModelRow label="writer" id={m.models.writer} /> : null}
                   {m.models.filter ? <ModelRow label="filter" id={m.models.filter} /> : null}
+                  {m.models.reader ? <ModelRow label="reader" id={m.models.reader} /> : null}
                   {m.models.jev ? <ModelRow label="jev" id={m.models.jev} /> : null}
                 </div>
               </div>
