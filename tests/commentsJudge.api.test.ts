@@ -202,8 +202,8 @@ describe('the stored answers', () => {
     const rows = d.prepare('SELECT question, answer, model, wording FROM comment_answers WHERE set_id = ? ORDER BY question').all(setId);
     d.close();
     expect(rows.map((r) => ({ ...r, answer: JSON.parse(String(r.answer)) }))).toEqual([
-      { question: 'hostile', answer: { noul: 0.04 }, model: 'typesafe/jev-1.16', wording: 2 },
-      { question: 'stance', answer: { choice: 'mixed', confidence: 0.7, probabilities: { mixed: 0.7 } }, model: 'typesafe/jev-1.16', wording: 2 },
+      { question: 'hostile', answer: { noul: 0.04 }, model: 'typesafe/jev-1.16', wording: 3 },
+      { question: 'stance', answer: { choice: 'mixed', confidence: 0.7, probabilities: { mixed: 0.7 } }, model: 'typesafe/jev-1.16', wording: 3 },
     ]);
   });
 

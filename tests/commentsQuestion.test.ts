@@ -115,6 +115,10 @@ describe('the requests about the comments of a post', () => {
     expect(stance.type).toBe('choice');
     expect(Object.keys(stance.criteria)).toEqual(['support', 'oppose', 'mixed', 'unrelated']);
     expect(stance.instructions).toMatch(/irony/);
+    // Not the stance on whom the post is about: a real model took the one for the other.
+    expect(stance.instructions).toMatch(/criticises a person or a side, a comment that defends them opposes the post/);
+    expect(stance.criteria.support).toMatch(/agrees with what the post says, also by criticising whom the post criticises/);
+    expect(stance.criteria.oppose).toMatch(/disagrees with what the post says.*by defending whom the post criticises/);
     // A question, or a comment whose side can't be told, has a place of its own.
     expect(stance.criteria.unrelated).toMatch(/something else, really asks something.*doesn’t show its side/);
     const hostile = request!.questions.hostile_c0 as { type: string; instructions: string; criteria: { true: string; false: string } };
@@ -124,10 +128,12 @@ describe('the requests about the comments of a post', () => {
     expect(hostile.criteria.false).toMatch(/Criticism.*is not hostile, however sharp/);
   });
 
-  it('say what agreeing with the answered comment means for the post, only where there is one', () => {
+  it('say what a short agreement means for the post: under the post, under another comment, and where that one is missing', () => {
     const made = thread([comment(1, { sender: 'channel' }), comment(2), comment(3, { replyTo: 2 }), comment(4, { replyTo: 1 }), comment(5, { replyTo: 99 })]);
     const [request] = commentRequests(made, limits);
     const said = [0, 1, 2, 3].map((i) => (request!.questions[`stance_c${i}`] as { instructions: string }).instructions);
+    expect(said[0]).toMatch(/A bare “\+”, “agree” or thumbs up supports the post/);
+    expect(said.slice(1).join()).not.toMatch(/A bare/);
     expect(said[0]).not.toMatch(/answers/);
     expect(said[1]).toMatch(/Comment c1 answers comment c0, .*to agree with a comment that opposes the post is to oppose the post/);
     expect(said[2]).toMatch(/Comment c2 answers comment x0, /);
@@ -148,7 +154,7 @@ describe('the requests about the comments of a post', () => {
     expect(
       { number: COMMENTS_WORDING, checksum: createHash('sha256').update(JSON.stringify(all)).digest('hex') },
       'What a request about comments says has changed. Raise COMMENTS_WORDING in src/server/comments/question.ts, then put the new number and checksum here.',
-    ).toEqual({ number: 2, checksum: '43d3016a5b6f76e86fc6f1daf8a0cb94f991641b2fc834ab47b04f3898b858ee' });
+    ).toEqual({ number: 3, checksum: '103db437c5135d454442c4bfc0df8544b73890df0f99fc32a3b001d7c69ecd31' });
   });
 });
 
