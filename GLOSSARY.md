@@ -307,7 +307,7 @@ What a run spent on models, charged either to Jev or to chat (the filter model, 
 _Avoid_: LLM cost (Jev is an LLM too), spend
 
 **Cancel request**:
-A request to stop a running run. It is honoured only while the walk is under way, once the step in progress finishes; a request that arrives after the walk has ended is ignored, and the run goes on to write its digest.
+A request to stop a running run. A walk honours it while the walk is under way, and while Jev is asked the criteria after a walk with a walk topic of its own, once the step in progress finishes; a request that arrives later is ignored, and the run goes on to write its digest.
 _Avoid_: abort, stop
 
 ### Releases

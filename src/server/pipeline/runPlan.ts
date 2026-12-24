@@ -2,7 +2,7 @@ import type { AppConfig } from '../config.js';
 import type { RunSnapshots } from '../db.js';
 import { recorded } from '../snapshot.js';
 import type { Project, Seed } from '../../shared/types.js';
-import { topicForProject, type BriefFields, type FilterBrief } from './brief.js';
+import { topicForProject, type BriefFields } from './brief.js';
 import { DROPPED_KINDS, JEV_WORDING, jevSettings, type JevLimits, type JevSettings } from './jev.js';
 import { prefilterRules } from './prefilter.js';
 import type { WalkSettings } from './walk.js';

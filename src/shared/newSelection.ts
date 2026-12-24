@@ -87,8 +87,11 @@ export interface SelectionPreview {
   /** False when Jev was asked without the question for the kind of post, so dropping kinds decides nothing. */
   kindsAsked: boolean;
   collectionStatus: 'finished' | 'incomplete' | 'being_made';
-  /** The walk topic of the collection while the criteria differ from it; null when they don't or nobody knows it. */
-  walkTopic: WalkTopic | null;
+  /**
+   * The walk topic of the collection while the criteria differ from it; null when they don't or
+   * nobody knows it. `reconstructed` when a part of it was worked out later and not recorded.
+   */
+  walkTopic: (WalkTopic & { reconstructed?: true }) | null;
   posts: { total: number; kept: number; withoutAnswer: number };
   channels: { total: number; kept: number; perChannel: ChannelPreview[] };
   /** The selection that is started from. */

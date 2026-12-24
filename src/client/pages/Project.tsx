@@ -189,6 +189,7 @@ export function ProjectPage({ id }: { id: string }) {
                 key={JSON.stringify(project.walkTopic ?? null)}
                 saved={project.walkTopic}
                 same={Boolean(project.walkTopic) && walkCost.loaded && !walkCost.cost}
+                jevOff={status?.config.jev.enabled === false}
                 saving={saving}
                 onSave={(topic) => void saveWalkTopic(topic)}
               />

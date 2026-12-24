@@ -153,7 +153,7 @@ export interface RunLedger {
    * funnel counts what the criteria keep from here on.
    */
   criteriaAsked(estimate: RunStats['estimate']): void;
-  /** Sets `funnel.postsAfterJev` to what the criteria kept. */
+  /** Sets `funnel.postsAfterJev` to what the criteria keep, so far or in the end. */
   criteriaKept(n: number): void;
 
   chargeJev(calls: number, usage: Usage): void;

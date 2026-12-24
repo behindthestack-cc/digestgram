@@ -72,6 +72,15 @@ describe('the offer of a walk topic', () => {
     expect(await suggest()).toMatchObject({ walkTopic: null });
   });
 
+  it('takes an answer without a walk topic for a no, and doesn’t ask the model for one again', async () => {
+    for (const none of [{}, { walkTopic: {} }, { walkTopic: { topicStatement: ' ', coverage: [] } }, { walkTopic: { topicStatement: '', coverage: ['Ports'] } }]) {
+      vi.mocked(llm.chat).mockClear();
+      reply = none;
+      expect(await suggest()).toEqual({ walkTopic: null, costUsd: 0.001 });
+      expect(llm.chat).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it('is not asked for without the planner', async () => {
     expect(await suggest({ lookup: lookup(null) })).toEqual({ walkTopic: null, costUsd: 0 });
     expect(llm.chat).not.toHaveBeenCalled();

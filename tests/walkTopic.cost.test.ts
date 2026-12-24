@@ -54,14 +54,13 @@ describe('the cost of the second question, before the start', () => {
     expect(cost!.costUsd).toBeLessThan(1_000_000 * PRICE);
   });
 
-  it('rests on the posts of the last run once there is one, and matches what the run is then charged', async () => {
+  it('rests on the posts of the last run once there is one, and is what that run expected of its own second question', async () => {
     const p = project(WALK);
-    vi.mocked(llm.decide).mockClear();
     const { runId } = await startRun(p.id);
     const run = await waitForRun(db, runId);
     const { cost } = await costOf(p.id);
     expect(cost).toMatchObject({ basis: 'last_run', posts: run.stats.funnel.postsAfterPrefilter, runAt: run.createdAt });
     expect(cost!.costUsd).toBeGreaterThan(0);
+    expect(cost!.costUsd).toBeCloseTo(run.stats.estimate!.costUsd!, 9);
   });
-
 });

@@ -21,8 +21,9 @@ const system = (language: LanguageCode): string =>
     'Answer with JSON only: {"walkTopic":null} or {"walkTopic":{"topicStatement":"...","coverage":["..."]}}',
   ].join('\n');
 
+/** An answer that names no topic is a no: asked to correct it, the model would make one up. */
 const answerSchema = z.object({
-  walkTopic: z.object({ topicStatement: z.string().trim().min(1), coverage: z.array(z.string()).default([]) }).nullable(),
+  walkTopic: z.object({ topicStatement: z.string().default(''), coverage: z.array(z.string()).default([]) }).nullish(),
 });
 
 /** The same topic and coverage as the criteria is no offer. */
@@ -52,7 +53,7 @@ export async function suggestWalkTopic(req: {
       { repair: repairFor(user) },
     );
     const offered = res.ok ? walkTopicToSave(res.data.walkTopic) : null;
-    return { walkTopic: offered && !sameAsCriteria(offered, req.summary) ? offered : null, costUsd: res.usage.costUsd };
+    return { walkTopic: offered?.topicStatement && !sameAsCriteria(offered, req.summary) ? offered : null, costUsd: res.usage.costUsd };
   } catch (err) {
     // The offer is an extra: without it the interview ends as it did.
     console.warn('[planner] no walk topic offered:', (err as Error).message);

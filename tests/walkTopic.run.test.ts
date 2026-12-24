@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
 import type { SelectionSnapshot } from '../src/server/snapshot.js';
+import type { Comparison } from '../src/shared/compare.js';
 import type { WalkTopic } from '../src/shared/walkTopic.js';
 
 /**
@@ -167,6 +168,27 @@ describe('a run with a walk topic of its own that doesn’t get through', () => 
     await expectAnswersOfTheirOwnQuestion(collectionId);
   });
 
+  it('counts what the criteria keep batch by batch, so that the count stands when the server stops in between', async () => {
+    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    let requests = 0;
+    onRequest = async (r) => {
+      if (!secondQuestion(r) || ++requests !== 3) return;
+      // The other two batches are answered and stored by then.
+      await new Promise((done) => setTimeout(done, 200));
+      failInterruptedRuns();
+    };
+    const { run: stopped, collectionId, selectionId } = await run(WALK);
+    expect(stopped.status).toBe('failed');
+    expect(stopped.digestId).toBeNull();
+    const [walk, criteria] = (await selectionsOf(collectionId)).selections;
+    expect([walk!.status, criteria!.status, criteria!.id]).toEqual(['finished', 'incomplete', selectionId]);
+    expect(criteria!.stages.kept).toBeGreaterThan(0);
+    expect(stopped.stats.funnel.postsAfterJev).toBe(criteria!.stages.kept);
+    expect(stopped.stats.walkTopic?.asked?.kept).toBe(8);
+    // The job goes on in this process, where a stopped server would not; let it end before the next test.
+    await new Promise((done) => setTimeout(done, 300));
+  });
+
   it('makes no selection with the criteria when it is cancelled during the walk', async () => {
     onRequest = cancelRunning;
     const { run: done, collectionId, selectionId } = await run(WALK);
@@ -268,6 +290,19 @@ describe('a run with a walk topic of its own', () => {
     expect(done.stats).not.toHaveProperty('walkTopic');
   });
 
+  it('asks once when only blanks make the two differ', async () => {
+    const { collectionId } = await run({ topicStatement: ` ${CRITERIA} `, coverage: [' '] }, ['  ']);
+    expect((await selectionsOf(collectionId)).selections).toHaveLength(1);
+    expect(postsSent(asked)).toHaveLength(new Set(postsSent(asked)).size);
+  });
+
+  it('is named by both selections when they are compared', async () => {
+    const { runId, collectionId } = await run(WALK);
+    const [walk, criteria] = (await selectionsOf(collectionId)).selections;
+    const { compare } = await get<{ compare: Comparison }>(`/api/compare/${walk!.id}/${criteria!.id}`);
+    expect([compare.first.runId, compare.second.runId]).toEqual([runId, runId]);
+  });
+
   it('asks twice when only the filter rules make the two questions differ', async () => {
     const { collectionId } = await run({ topicStatement: CRITERIA, coverage: [] });
     expect(new Set(asked.map((r) => r.state.excluded_from_digest))).toEqual(new Set(['nothing in particular', RULE]));
@@ -286,6 +321,15 @@ describe('the form for a new selection', () => {
     expect(await walkTopicBeside(selectionId)).toEqual(WALK);
     const [walk] = (await selectionsOf(collectionId)).selections;
     expect(await walkTopicBeside(walk!.id)).toBeNull();
+  });
+
+  it('says so when the walk topic was only reconstructed', async () => {
+    const { collectionId, selectionId } = await run(WALK);
+    const snapshot = db.collectionSnapshot(collectionId)!;
+    snapshot.walkTopic.coverage = { origin: 'reconstructed', reconstructed: ['ports'], from: 'the project' };
+    const { getDb } = await import('../src/server/sqlite.js');
+    getDb().prepare('UPDATE collections SET snapshot = ? WHERE id = ?').run(JSON.stringify(snapshot), collectionId);
+    expect(await walkTopicBeside(selectionId)).toEqual({ ...WALK, reconstructed: true });
   });
 
   it('shows it for any collection once other criteria are asked for, whatever its filter rules say', async () => {

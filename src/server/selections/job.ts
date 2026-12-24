@@ -155,9 +155,16 @@ export interface Filled {
 
 /**
  * Writes a selection that is being made: the posts with their verdicts, then Jev's answers to those
- * still to be asked. It neither ends the run nor finishes the selection.
+ * still to be asked. It neither ends the run nor finishes the selection. `onAnswers` is told how many
+ * posts are kept after each batch of answers.
  */
-export async function fillSelection(ledger: RunLedger, selectionId: Id, settings: SelectionSettings, plan: Plan): Promise<Filled> {
+export async function fillSelection(
+  ledger: RunLedger,
+  selectionId: Id,
+  settings: SelectionSettings,
+  plan: Plan,
+  onAnswers: (kept: number) => void = () => {},
+): Promise<Filled> {
   ledger.phase('select');
   const { posts } = plan;
   for (let at = 0; at < posts.length; at += BATCH) {
@@ -165,20 +172,21 @@ export async function fillSelection(ledger: RunLedger, selectionId: Id, settings
     await setImmediate();
   }
   const answered = new Map<number, JevVerdict>();
+  const kept = () => posts.filter((p) => isKept(p, answered)).length;
   const result = (outcome: Filled['outcome'], why = ''): Filled => ({
     outcome,
     why,
     counts: {
       read: posts.length,
       afterPrefilter: posts.filter((p) => p.prefilter !== 'drop').length,
-      kept: posts.filter((p) => isKept(p, answered)).length,
+      kept: kept(),
     },
   });
   // Not before every post is written: without the prefilter's verdicts, nobody could ask again from this selection.
   if (ledger.cancelRequested()) return result('cancelled');
 
   if (plan.toAsk.length > 0) {
-    const failure = await ask(ledger, selectionId, settings, plan, answered);
+    const failure = await ask(ledger, selectionId, settings, plan, answered, () => onAnswers(kept()));
     if (ledger.cancelRequested()) return result('cancelled');
     if (failure) return result('failed', failure);
   }
@@ -195,6 +203,7 @@ async function ask(
   settings: SelectionSettings,
   plan: Plan,
   answered: Map<number, JevVerdict>,
+  onAnswers: () => void,
 ): Promise<string | null> {
   ledger.phase('jev');
   ledger.event('log', 'info', `Asking Jev about ${plan.toAsk.length} posts; ${plan.reused} stored answers are used again.`);
@@ -202,6 +211,7 @@ async function ask(
     const judged = [...verdicts].map(([key, v]) => ({ postId: Number(key), verdict: judgeAgain(v, settings) }));
     for (const j of judged) answered.set(j.postId, j.verdict);
     db.setJevVerdictsOfPosts(selectionId, judged);
+    onAnswers();
     ledger.checkpoint();
   };
   let reason = '';

@@ -17,11 +17,12 @@ import {
   formatNumber,
 } from '../ui';
 import { AnsweredRounds, DescribeStep, InterviewSummaryEditor, LookupPanel, OpenRound, RoundBusy, RoundFailure } from '../Interview';
-import { correctionUsed, recordCorrection, recordRound, seedCoverage, skippedSummary, summaryBrief, wizardBrief, type AnswerDraft } from '../../shared/interviewAnswers';
+import { correctionUsed, recordCorrection, recordRound, seedTopic, skippedSummary, summaryBrief, wizardBrief, type AnswerDraft } from '../../shared/interviewAnswers';
 import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord, SampleResponse } from '../../shared/planner';
 import { LanguageAndLookback } from '../SettingsStepFields';
 import { SamplePanel } from '../SamplePanel';
 import { WalkTopicFields } from '../walkTopic/WalkTopicFields';
+import { WalkTopicLater } from '../walkTopic/WalkTopicLater';
 import { WalkTopicOffer } from '../walkTopic/WalkTopicOffer';
 import { useWalkTopicOffer } from '../walkTopic/useWalkTopicOffer';
 import { walkTopicToSave } from '../../shared/walkTopic';
@@ -197,11 +198,12 @@ export function NewProjectPage() {
     setSeedNote(null);
     setBusy('suggest');
     try {
+      const topic = summary ? seedTopic(summary, walk.walkTopic) : null;
       const res = await api.suggestSeeds({
         description,
-        topicStatement: summary?.topicStatement || description,
+        topicStatement: topic?.topicStatement || description,
         keywords: summary?.keywords ?? [],
-        coverage: summary ? seedCoverage(summary) : undefined,
+        coverage: topic?.coverage,
         channels: lookup?.channels,
         limit: 24,
       });
@@ -421,6 +423,7 @@ export function NewProjectPage() {
       {/* ---------------------------------------------------------- step 2 */}
       {step === 2 ? (
         <div className="space-y-4">
+          <WalkTopicLater walk={walk} />
           <Card>
             <CardHeader
               title="Seed channels"
@@ -518,6 +521,7 @@ export function NewProjectPage() {
       {/* ---------------------------------------------------------- step 3 */}
       {step === 3 ? (
         <div className="space-y-4">
+          <WalkTopicLater walk={walk} />
           <Card>
             <CardHeader title="How deep should the walk go?" subtitle="Each level adds the similar channels of the channels that survived filtering." />
             <div className="space-y-5 p-5">

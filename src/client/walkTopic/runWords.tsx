@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { usdWords } from '../selection/words';
-import type { RunStats } from '../../shared/types';
+import type { RunPhase, RunStats, RunSummary } from '../../shared/types';
 
 /** The rows of the funnel between the prefilter and the filter model. */
 export function funnelRows({ funnel, walkTopic }: RunStats): { label: string; value: number }[] {
@@ -14,21 +14,35 @@ export function funnelRows({ funnel, walkTopic }: RunStats): { label: string; va
   ];
 }
 
-export function WalkTopicFunnelNote({ stats }: { stats: RunStats }) {
+/** What became of the second question, as far as the status tells: a failed run says itself why it failed. */
+function secondQuestionWords(status: RunSummary['status'], asking: boolean): string {
+  if (asking) return 'It is being asked now, so the second count still grows. ';
+  if (status === 'done') return 'The digest is written from the second. ';
+  if (status === 'cancelled') {
+    return 'The run was cancelled before every post was answered, so the second count is incomplete and there is no digest. On the page of the run’s selection, “Ask again” asks about the rest. ';
+  }
+  return '';
+}
+
+export function WalkTopicFunnelNote({ stats, status, phase }: { stats: RunStats; status: RunSummary['status']; phase: RunPhase }) {
   const { walkTopic, cost } = stats;
   if (!walkTopic) return null;
   const second = walkTopic.asked ? cost.jevCostUsd - walkTopic.asked.jevCostUsd : null;
+  const asking = status === 'running' && (phase === 'select' || phase === 'jev');
   return (
     <p className="text-[12.5px] leading-relaxed text-muted">
-      This walk had a walk topic of its own. Its counts and channel scores decide which channels were walked.{' '}
+      This walk has a walk topic of its own. Its counts and channel scores decide which channels are walked.{' '}
       {walkTopic.asked ? (
         <>
-          Jev was then asked your criteria about the same posts, so the second count is not a part of the first. The digest is written
-          from the second. The second question cost {usdWords(second)}
+          After the walk, Jev is asked your criteria about the same posts, so the second count is not a part of the first.{' '}
+          {secondQuestionWords(status, asking)}
+          The second question {asking ? 'has so far cost' : 'cost'} {usdWords(second)}
           {stats.estimate?.costUsd != null ? ` (expected ${usdWords(stats.estimate.costUsd)})` : ''}.{' '}
         </>
+      ) : status === 'running' ? (
+        'Your criteria are asked when the walk is done. '
       ) : (
-        'Your criteria were not asked: the walk hasn’t finished, or it ended before that. '
+        'Your criteria were not asked: the run ended before that. '
       )}
       <a className="text-accent underline" href={`#/selection/${walkTopic.selectionId}`}>
         The walk topic’s selection

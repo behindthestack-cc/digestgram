@@ -9,6 +9,8 @@ export function useWalkTopicCost(projectId: string, version: string): { cost: Wa
   const [state, setState] = useState<{ cost: WalkTopicCost | null; loaded: boolean }>({ cost: null, loaded: false });
   useEffect(() => {
     let dropped = false;
+    // The old figure stays in sight meanwhile, but says nothing about what was just saved.
+    setState((s) => ({ ...s, loaded: false }));
     api
       .walkTopicCost(projectId)
       .then(({ cost }) => !dropped && setState({ cost, loaded: true }))

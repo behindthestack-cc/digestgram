@@ -4,10 +4,9 @@ import type { MadeFrom } from '../../shared/analyses.js';
 import type { PartState } from '../../shared/collections.js';
 import type { Id } from '../../shared/types.js';
 import { parseAnalysisSnapshot, type AnalysisSnapshot } from '../snapshot.js';
-import { madeBy } from './runs.js';
 import { getDb, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
-import { selectionOfRun } from './runs.js';
+import { madeBy, selectionOfRun } from './runs.js';
 
 /** What an analysis can be. */
 export type AnalysisKind = 'digest';

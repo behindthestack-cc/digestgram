@@ -2,7 +2,6 @@
 
 import * as db from '../db.js';
 import { cleaned } from '../../shared/brief.js';
-import type { WalkTopic } from '../../shared/walkTopic.js';
 import type { Id } from '../../shared/types.js';
 import type { Movable, PreviewPost, RuleEffect, RuleEffects, SelectionPreview } from '../../shared/newSelection.js';
 import { differenceOfSettings, type SelectionSettings } from '../../shared/selectionSettings.js';
@@ -84,13 +83,15 @@ export function previewSelection(
 }
 
 /** The filter rules are no part of it: a walk topic has none, and they narrow what is kept, not what was walked. */
-function walkTopicBeside(collectionId: Id, { criteria }: SelectionSettings): WalkTopic | null {
+function walkTopicBeside(collectionId: Id, { criteria }: SelectionSettings): SelectionPreview['walkTopic'] {
   const walked = db.collectionSnapshot(collectionId)?.walkTopic;
   const topicStatement = valueOf(walked?.topicStatement);
   const coverage = valueOf(walked?.coverage);
   if (topicStatement === undefined || coverage === undefined) return null;
   const said = (statement: string, list: string[]) => JSON.stringify([statement.trim(), cleaned(list)]);
-  return said(topicStatement, coverage) === said(criteria.topicStatement, criteria.coverage) ? null : { topicStatement, coverage };
+  if (said(topicStatement, coverage) === said(criteria.topicStatement, criteria.coverage)) return null;
+  const reconstructed = [walked?.topicStatement, walked?.coverage].some((v) => v?.origin === 'reconstructed');
+  return { topicStatement, coverage, ...(reconstructed ? { reconstructed } : {}) };
 }
 
 /** What the rules let in and what they drop, each by the rule that decides, with the longest posts as examples. */

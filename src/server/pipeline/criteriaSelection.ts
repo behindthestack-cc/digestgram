@@ -34,7 +34,7 @@ export async function makeCriteriaSelection(runId: Id, walkSelectionId: Id, plan
   const { posts, requests, reused, costUsd } = estimateAsk(source, asking, price);
   const selectionId = db.createCriteriaSelection(runId, askedSnapshot(source, settings, asking));
   ledger.criteriaAsked({ posts, requests, reused, costUsd });
-  const made = await fillSelection(ledger, selectionId, settings, asking);
+  const made = await fillSelection(ledger, selectionId, settings, asking, (kept) => ledger.criteriaKept(kept));
   ledger.criteriaKept(made.counts.kept);
   if (made.outcome === 'cancelled') ledger.cancelled();
   else if (made.outcome === 'failed') ledger.fail(made.why);

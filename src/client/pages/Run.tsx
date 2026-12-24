@@ -250,7 +250,7 @@ export function RunPage({ id }: { id: string }) {
               tone="accent"
             />
             <FunnelRow label="Handed to the writer" value={f.postsInDigest} max={maxPosts} tone="ok" />
-            <WalkTopicFunnelNote stats={run.stats} />
+            <WalkTopicFunnelNote stats={run.stats} status={run.status} phase={run.phase} />
           </div>
         </Card>
 
