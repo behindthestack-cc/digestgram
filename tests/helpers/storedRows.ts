@@ -19,7 +19,8 @@ export function storedPosts(d: DatabaseSync): Record<string, unknown>[] {
         : `SELECT p.id AS rowid, r.id AS run_id, ${POSTS.replace('prefilter,', "COALESCE(v.prefilter, 'keep') AS prefilter,")}
            FROM collection_posts p
            LEFT JOIN runs r ON r.collection_id = p.collection_id
-           LEFT JOIN selection_posts v ON v.selection_id = r.selection_id AND v.post_id = p.id ORDER BY p.id`,
+           LEFT JOIN selection_posts v ON v.selection_id = r.selection_id AND v.post_id = p.id
+           LEFT JOIN filter_verdicts f ON f.analysis_id = r.analysis_id AND f.post_id = p.id ORDER BY p.id`,
     )
     .all();
 }
@@ -58,4 +59,57 @@ export function countSelected(d: DatabaseSync, collectionId: string): { selectio
 /** How many rows of this kind a collection holds. */
 export function countStored(d: DatabaseSync, table: 'channels' | 'edges' | 'posts', collectionId: string): number {
   return d.prepare(`SELECT count(*) AS n FROM collection_${table} WHERE collection_id = ?`).get(collectionId)!.n as number;
+}
+
+export interface StoredAnalysis {
+  id: string;
+  selectionId: string;
+  kind: string;
+  status: string;
+  createdAt: string;
+}
+
+/** Every analysis, in the order it was made. */
+export function storedAnalyses(d: DatabaseSync): StoredAnalysis[] {
+  return d
+    .prepare('SELECT id, selection_id AS selectionId, kind, status, created_at AS createdAt FROM analyses ORDER BY rowid')
+    .all()
+    .map((row) => ({ ...row }) as unknown as StoredAnalysis);
+}
+
+/** What each run and digest points at. */
+export function storedPointers(d: DatabaseSync): { runs: Record<string, string | null>; digests: Record<string, string | null> } {
+  const of = (table: string) =>
+    Object.fromEntries(
+      d.prepare(`SELECT id, analysis_id FROM ${table} ORDER BY id`).all().map((row) => [row.id as string, row.analysis_id as string | null]),
+    );
+  return { runs: of('runs'), digests: of('digests') };
+}
+
+/** Every digest with the columns it had before analyses, byte for byte comparable. */
+export function storedDigests(d: DatabaseSync): Record<string, unknown>[] {
+  return d
+    .prepare('SELECT * FROM digests ORDER BY id')
+    .all()
+    .map((row) => {
+      const { analysis_id: _analysis, ...rest } = row;
+      return rest;
+    });
+}
+
+/** The filter verdicts that each analysis holds, by message number. */
+export function storedFilterVerdicts(d: DatabaseSync): unknown[][] {
+  return d
+    .prepare(
+      `SELECT v.analysis_id, p.msg_id, v.llm_json FROM filter_verdicts v JOIN collection_posts p ON p.id = v.post_id
+       ORDER BY v.analysis_id, p.msg_id`,
+    )
+    .all()
+    .map((row) => [row.analysis_id, row.msg_id, row.llm_json]);
+}
+
+/** Everything that every table holds, as one text: to look for words that must be gone. */
+export function storedText(d: DatabaseSync): string {
+  const tables = d.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all().map((t) => t.name as string);
+  return JSON.stringify(tables.map((name) => d.prepare(`SELECT * FROM "${name}"`).all()));
 }
