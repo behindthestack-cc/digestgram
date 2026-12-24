@@ -112,7 +112,8 @@ function refuseLostVersion(file: string, d: DatabaseSync): void {
 
 /** The version that the tables of a database have, for one that lost its number. */
 function versionOfShape(d: DatabaseSync): number {
-  // Version 2 added the number of comments of a post.
+  // Version 3 added the findings, version 2 the number of comments of a post.
+  if (d.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'findings'").get()) return 3;
   return d.prepare("SELECT 1 FROM pragma_table_info('collection_posts') WHERE name = 'comments'").get() ? 2 : 1;
 }
 

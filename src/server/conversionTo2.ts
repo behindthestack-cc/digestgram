@@ -5,11 +5,8 @@ import { convertedResults } from './convertedResults.js';
 /**
  * The conversion to version 2, the database of release 0.5.0 (spec #66).
  *
- * **Open until 0.5.0 is released, frozen afterwards.** Until then a later ticket of the spec adds its
- * columns to `ADDED_COLUMNS` (the kind of a job and the name of a selection, #85; the name of a
- * collection, and what deleting and renaming need, #90; the walk topic of a project, #92) and nothing
- * makes a version 3 for them. After the release the list is what 0.5.0 shipped, and what comes later
- * is a new conversion.
+ * **Frozen: released with 0.5.0.** What comes later is a new conversion; `conversionTo3.ts` is the
+ * one that is open now.
  *
  * It only adds columns, so no old value of a row is rewritten. A new column is empty on the old
  * rows, which the app reads as "unknown", and the check insists on it. A column whose old rows do

@@ -92,12 +92,12 @@ describe('the conversion to version 2', { timeout: 60_000 }, () => {
     const result = await start(app);
 
     expect(result.code, result.err).toBeNull();
-    expect(result.out).toContain(`Converting the database at ${app.file} from version 1 to 2.`);
+    expect(result.out).toContain(`Converting the database at ${app.file} from version 1 to 3.`);
     const [backup, ...more] = fs.readdirSync(path.dirname(app.file)).filter((name) => name.includes('.backup'));
     expect(more).toEqual([]);
     expect(backup).toMatch(/^digestgram\.v1-\d{8}T\d{6}Z\.backup\.sqlite$/);
     expect(look(path.join(path.dirname(app.file), backup!), rows)).toEqual(original);
-    expect(look(app.file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(2);
+    expect(look(app.file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(3);
     expect(look(app.file, rows)).toEqual(original);
     // Nothing is known about the old posts.
     expect(

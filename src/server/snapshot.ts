@@ -119,6 +119,9 @@ export const selectionV2 = selectionV1.extend({
  * The snapshot of a digest's analysis: what shaped the filter model's and the writer's requests,
  * read once when the digest was started (#89). Together with the collection's and the selection's
  * snapshot and the stored posts it rebuilds what the writer was asked. There is no version 1.
+ *
+ * Released with 0.5.0 and frozen: digests keep writing it until #105, which adds its own variant to
+ * version 3.
  */
 export const analysisV2 = z.strictObject({
   version: z.literal(2),
@@ -169,6 +172,44 @@ export const analysisV2 = z.strictObject({
 });
 
 export type AnalysisSnapshot = z.infer<typeof analysisV2>;
+
+const column = z.strictObject({
+  name: z.string(),
+  description: z.string(),
+  type: z.enum(['text', 'list']),
+  /** The values of a fixed list, "unclear" among them; empty for free text. */
+  values: z.array(z.string()),
+});
+
+/**
+ * Version 3 of an analysis's snapshot, release 0.6.0. **Open until 0.6.0 is released**: a later
+ * ticket of spec #67 adds its fields here and makes no version 4. With the stored posts of the
+ * selection it rebuilds every request of the analysis: the splitting is a function of the posts and
+ * `limits`, and the texts in the code are those of `wording`.
+ */
+export const analysisV3 = z.strictObject({
+  version: z.literal(3),
+  kind: z.literal('question'),
+  question: text,
+  /** The editable part of the readers' instructions. */
+  instructions: text,
+  columns: value(z.array(column)),
+  language: text,
+  /** The effort sent with every model call; null sends none. */
+  reasoningEffort: value(z.enum(['minimal', 'low', 'medium', 'high']).nullable()),
+  temperature: number,
+  models: z.strictObject({ reader: text }),
+  limits: z.strictObject({ partChars: number, partPosts: number }),
+  /** The number of the wording of the readers' requests (READER_WORDING). */
+  wording: number,
+});
+
+export type QuestionSnapshot = z.infer<typeof analysisV3>;
+
+/** Throws when the document is not a snapshot of a question. */
+export function parseQuestionSnapshot(json: string): QuestionSnapshot {
+  return analysisV3.parse(JSON.parse(json));
+}
 
 /** Throws when the document is not a snapshot. */
 export function parseAnalysisSnapshot(json: string): AnalysisSnapshot {

@@ -1,0 +1,75 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type { Conversion } from './conversions.js';
+
+/**
+ * The conversion to version 3, the database of release 0.6.0 (spec #67).
+ *
+ * **Open until 0.6.0 is released, frozen afterwards.** Until then a later ticket of the spec changes
+ * this file and makes no version 4: add the columns and tables it needs here. After the release the
+ * list is what 0.6.0 shipped, and what comes later is a new conversion.
+ *
+ * It adds what a question of a selection stores, `analysis_parts` and `findings`, and gives a run the
+ * kind `question`. No old row changes.
+ */
+
+/** The kinds a run can have. SQLite can't change a CHECK, so `runs` is made again when they change. */
+const RUN_KINDS = ['walk', 'selection', 'digest', 'question'];
+
+const NEW_TABLES = `
+  -- What each part of a question's analysis did: written when the analysis starts, as not reached,
+  -- and then once, in the same transaction as the part's findings.
+  CREATE TABLE analysis_parts (
+    analysis_id TEXT NOT NULL REFERENCES analyses(id) ON DELETE CASCADE,
+    number INTEGER NOT NULL,
+    posts INTEGER NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('read', 'failed', 'not_reached')),
+    error TEXT,
+    PRIMARY KEY (analysis_id, number)
+  ) WITHOUT ROWID;
+
+  -- One row of a result table. \`position\` orders the findings of a part by post and then by their
+  -- place in the answer, so that the order doesn't depend on which reader was quicker.
+  CREATE TABLE findings (
+    id INTEGER PRIMARY KEY,
+    analysis_id TEXT NOT NULL REFERENCES analyses(id) ON DELETE CASCADE,
+    part INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    post_id INTEGER REFERENCES collection_posts(id) ON DELETE CASCADE,
+    quote TEXT NOT NULL,
+    quote_start INTEGER,
+    quote_end INTEGER,
+    translation TEXT NOT NULL,
+    verified INTEGER NOT NULL CHECK (verified IN (0, 1)),
+    unverified_reason TEXT,
+    values_json TEXT NOT NULL,
+    CHECK (verified = 0 OR post_id IS NOT NULL AND quote_start IS NOT NULL AND quote_end IS NOT NULL)
+  );
+  CREATE INDEX findings_analysis_idx ON findings(analysis_id, part, position);
+  CREATE INDEX findings_post_idx ON findings(post_id);
+`;
+
+/** `runs` again, with the same columns and rows and a CHECK of today's kinds. */
+function remakeRuns(d: DatabaseSync): void {
+  const of = (type: string) =>
+    d.prepare("SELECT sql FROM sqlite_schema WHERE tbl_name = 'runs' AND type = ? AND sql IS NOT NULL").all(type).map((r) => r.sql as string);
+  const [table] = of('table');
+  const indexes = of('index');
+  const kinds = RUN_KINDS.map((kind) => `'${kind}'`).join(', ');
+  const made = table!.replace(/^CREATE TABLE "?runs"?/, 'CREATE TABLE runs_remade').replace(/kind IN \([^)]*\)/, `kind IN (${kinds})`);
+  if (!made.includes(`(${kinds})`) || !made.startsWith('CREATE TABLE runs_remade')) throw new Error('the table of the runs is not as expected');
+  d.exec(made);
+  const columns = d.prepare("SELECT name FROM pragma_table_info('runs')").all().map((c) => c.name as string).join(', ');
+  d.exec(`INSERT INTO runs_remade (rowid, ${columns}) SELECT rowid, ${columns} FROM runs`);
+  const differing = (one: string, other: string) => d.prepare(`SELECT 1 FROM (SELECT rowid, * FROM ${one} EXCEPT SELECT rowid, * FROM ${other}) LIMIT 1`).get();
+  if (differing('runs', 'runs_remade') || differing('runs_remade', 'runs')) throw new Error('the converted data is not the data that was there (runs)');
+  d.exec('DROP TABLE runs');
+  d.exec('ALTER TABLE runs_remade RENAME TO runs');
+  for (const index of indexes) d.exec(index);
+}
+
+export const conversionTo3: Conversion = {
+  apply(d) {
+    remakeRuns(d);
+    d.exec(NEW_TABLES);
+  },
+};
