@@ -2,6 +2,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { commentsApp } from './helpers/commentsApp.js';
 import { seedSelection } from './helpers/commentedSelection.js';
+import { fakeGateway } from './helpers/fakeGateway.js';
 import { answersOf, captureOutput, leaks } from './helpers/privacyOracle.js';
 
 /** A selection that has both a question (#67) and comments (#69): what each does to the other. */
@@ -27,12 +28,16 @@ vi.mock('../src/server/llm.js', async (original) => ({
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
 let output: ReturnType<typeof captureOutput>;
+/** Jev, who judges the comments of a fetch once a key is there. */
+const gateway = fakeGateway();
 beforeAll(async () => {
   output = captureOutput();
   t = await commentsApp();
+  gateway.install();
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 });
 afterAll(async () => {
+  vi.unstubAllGlobals();
   output.stop();
   await t.close();
 });
@@ -129,6 +134,7 @@ describe('a selection with a question and comments', () => {
     const again = await t.fetchComments(chosen.body.selectionId);
     expect(again.run.status).toBe('done');
     expect(again.set.comments).toBe(2);
+    expect(again.set.posts[0].reaction.judged).toBe(2);
   });
 
   it('shows nobody of the comments in a question, a trial or a prompt, nor to a model', async () => {
@@ -140,6 +146,6 @@ describe('a selection with a question and comments', () => {
     // There is no digest here, and every part was read.
     expect(unreached.sort()).toEqual(['/api/analyses/:id/missing-parts', '/api/digests/:id/made-from']);
     expect(sent.length).toBeGreaterThan(0);
-    expect(leaks({ hidden: t.fake.hidden(), folder: t.tmp, database, answers, output: output.text(), also: { 'sent to a model': sent.join('\n') } })).toEqual([]);
+    expect(leaks({ hidden: t.fake.hidden(), folder: t.tmp, database, answers, output: output.text(), also: { 'sent to a model': [...sent, ...gateway.asked.map((r) => r.body)].join('\n') } })).toEqual([]);
   }, 60_000);
 });

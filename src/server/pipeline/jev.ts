@@ -206,7 +206,7 @@ export interface ClassifyOptions {
 }
 
 /** Why a request failed, in words of the app: what the endpoint sends back may hold the key or posts. */
-function failureWords(err: unknown): string {
+export function failureWords(err: unknown): string {
   if (!(err instanceof LlmError)) return 'OpenRouter couldn’t be reached or took too long';
   // The gateway's own words: it says what became of a request that got no answer.
   return err.noAnswer ? err.message : whatHappened(err.status);

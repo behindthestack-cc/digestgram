@@ -3,22 +3,24 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CommentSets } from '../src/client/comments/CommentSetsCard.js';
 import { Comments } from '../src/client/comments/CommentList.js';
 import { MarkPosts } from '../src/client/comments/MarkPosts.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
 import { CommentSetPage } from '../src/client/pages/Comments.js';
 import { CommentsRun } from '../src/client/runs/CommentsRun.js';
-import type { CommentPage } from '../src/shared/comments.js';
+import { SHOWN_BY, type CommentPage } from '../src/shared/comments.js';
+import { fakeGateway } from './helpers/fakeGateway.js';
 import { commentsApp } from './helpers/commentsApp.js';
 import { ROLES } from './helpers/fake-comments-telegram.js';
 import { seedSelection } from './helpers/commentedSelection.js';
 import { answersOf, captureOutput, leaks, type Looked } from './helpers/privacyOracle.js';
 
-/** After a fetch, nobody's name, username or account number is anywhere (#119). */
+/** After a fetch and a judgement, nobody's name, username or account number is anywhere (#119, #121). */
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
+const gateway = fakeGateway();
 let output: ReturnType<typeof captureOutput>;
 let looked: Looked;
 let unreached: string[];
@@ -27,6 +29,9 @@ let database: string;
 beforeAll(async () => {
   output = captureOutput();
   t = await commentsApp();
+  gateway.install();
+  // Some requests fail and some answers are refused, so that those paths are looked into too.
+  gateway.fail = (n) => (n % 5 === 2 ? 400 : null);
   database = path.join(t.tmp, 'db.sqlite');
   const { selectionId } = await seedSelection(t.fake, [
     {
@@ -46,7 +51,12 @@ beforeAll(async () => {
   // Two public names that no channel holds any more: one is a person's now, one nobody's.
   t.fake.giveToPerson('taken');
   t.fake.freeName('freed');
-  await t.fetchComments(selectionId, { perPost: 500 });
+  const first = await t.fetchComments(selectionId, { perPost: 500 });
+  // Asked again about those without an answer, with the cost first.
+  gateway.fail = null;
+  await t.json('POST', `/api/selections/${selectionId}/comments/cost`, {});
+  await t.json('GET', `/api/comments/${first.setId}/judgement`);
+  await t.ended((await t.json('POST', `/api/comments/${first.setId}/judgement`)).body.runId);
   // And one that ends as failed, with an error whose words name somebody.
   t.fake.failRequest(t.fake.requests().length + 3, 'CONNECTION');
   await t.fetchComments(selectionId, { perPost: 500 });
@@ -61,8 +71,11 @@ beforeAll(async () => {
   unreached = found.unreached;
   looked = { hidden: t.fake.hidden(), folder: t.tmp, database, answers: found.answers, output: output.text(), also: await drawnPages() };
   looked.also!['answers to every method'] = t.said.join('\n');
+  looked.also!['requests to the gateway'] = gateway.asked.map((r) => `${r.url}\n${r.body}`).join('\n');
+  looked.also!['answers of the gateway'] = gateway.answered.join('\n');
 }, 120_000);
 afterAll(async () => {
+  vi.unstubAllGlobals();
   output.stop();
   await t.close();
 });
@@ -89,6 +102,8 @@ async function drawnPages(): Promise<Record<string, string>> {
     for (const post of set.posts) {
       for (let before: number | null = null, n = 0; n === 0 || before !== null; n++) {
         const page: CommentPage = await get(`/api/comments/${id}/posts/${post.postId}${before === null ? '' : `?before=${before}`}`);
+        // The lists behind the numbers are the same comments again: one post's are enough.
+        if (n === 0 && post === set.posts[0]) for (const show of SHOWN_BY) await get(`/api/comments/${id}/posts/${post.postId}?show=${show}`);
         draw(`comments ${id} ${post.postId} ${n}`, createElement(Comments, { postId: post.postId, comments: page.comments }));
         before = page.next;
       }
@@ -118,12 +133,18 @@ describe('after a fetch of comments', () => {
     expect(Object.keys(looked.also!).some((name) => name.startsWith('deletion of'))).toBe(true);
   });
 
+  it('has asked Jev, and has looked into what was sent and answered', () => {
+    expect(gateway.asked.length).toBeGreaterThan(5);
+    expect(looked.also!['requests to the gateway']).toContain('stance_c0');
+  });
+
   it('holds no name, username or number of anybody, and no key or hash outside the database', () => {
     expect(leaks(looked)).toEqual([]);
   });
 });
 
-describe('the oracle for privacy', () => {
+// Its checks search everything, some several times: longer than a test's usual limit on a busy machine.
+describe('the oracle for privacy', { timeout: 60_000 }, () => {
   const who = () => looked.hidden.find((w) => w.kind === 'person' && w.roles.has('sender'))!;
   const places = () => new Set(leaks(looked).map((l) => l.place));
 

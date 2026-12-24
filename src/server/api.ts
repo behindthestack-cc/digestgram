@@ -3,6 +3,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { registerAnalyses } from './api/analyses.js';
 import { registerCollections } from './api/collections.js';
+import { registerCommentJudging } from './api/commentJudging.js';
 import { registerComments } from './api/comments.js';
 import { registerCompare } from './api/compare.js';
 import { registerDeletion } from './api/deletion.js';
@@ -69,6 +70,7 @@ export function buildApp(): FastifyInstance {
   registerWalkTopic(app);
   registerDeletion(app);
   registerComments(app);
+  registerCommentJudging(app);
   registerNames(app);
   registerSecretsMask(app);
 

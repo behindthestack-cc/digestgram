@@ -12,6 +12,8 @@ import { logInToFake } from './fakeLogin.js';
 export async function commentsApp(config: Record<string, object> = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-comments-'));
   process.env.CONFIG_PATH = path.join(tmp, 'config.yaml');
+  // No key, so nothing is judged, unless a test brings a fake gateway and its key afterwards.
+  delete process.env.OPENROUTER_API_KEY;
   fs.writeFileSync(
     process.env.CONFIG_PATH,
     JSON.stringify({

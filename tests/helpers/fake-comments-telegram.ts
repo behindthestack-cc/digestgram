@@ -177,10 +177,11 @@ export function createFakeTelegram(): FakeTelegram {
     // Numbers that occur nowhere else: users beyond 32 bits, channels beyond 1.6 thousand million.
     const id = kind === 'channel' || kind === 'group' ? String(1_600_000_000 + n * 7919) : String(6_100_000_000 + n * 104_729);
     const word = syllables(n);
+    // Each part of a name is looked for by itself, so it is long enough to be in no random id by chance.
     found = {
       kind,
       id,
-      name: kind === 'deleted' ? '' : `${capital(word)}qx ${capital(syllables(n + 7777))}zh`,
+      name: kind === 'deleted' ? '' : `${capital(word)}qxwvjk ${capital(syllables(n + 7777))}zhqwx`,
       username: kind === 'deleted' ? '' : `${word}_qx${n}w`,
       phone: kind === 'person' ? String(79_000_000_000 + n * 65_537) : '',
       roles: new Set(),

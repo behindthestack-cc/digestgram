@@ -6,13 +6,13 @@ import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { candidates, commentPage, commentSetsOfSelection, commentSetView } from '../db/comments.js';
 import { startCommentFetch } from '../comments/job.js';
-import type { CommentSetsOfSelection } from '../../shared/comments.js';
+import { SHOWN_BY, type CommentChoice, type CommentSetsOfSelection, type ShownBy } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
 const count = (what: string) => z.number(`${what} is a whole number.`).int(`${what} is a whole number.`).min(1, `${what} is at least 1.`);
 
-const startBody = z
+export const startBody = z
   .looseObject({
     posts: z.enum(['all', 'most', 'marked']).default('all'),
     most: count('The number of posts').optional(),
@@ -23,16 +23,17 @@ const startBody = z
   .refine((b) => b.posts !== 'most' || b.most !== undefined, 'How many posts with the most comments?')
   .refine((b) => b.posts !== 'marked' || (b.marked?.length ?? 0) > 0, 'Mark at least one post.');
 
+/** What was asked for, with the config's limits where none were given. */
+export function choiceOf(body: z.infer<typeof startBody>): CommentChoice {
+  const { perPost, total } = getConfig().comments;
+  return { ...body, perPost: body.perPost ?? perPost, total: body.total ?? total };
+}
+
 export function registerComments(app: FastifyInstance): void {
   app.post('/api/selections/:id/comments', async (req, reply) => {
     const body = startBody.safeParse(req.body ?? {});
     if (!body.success) return fail(reply, body.error.issues[0]!.message);
-    const defaults = getConfig().comments;
-    const res = await startCommentFetch((req.params as { id: Id }).id, {
-      ...body.data,
-      perPost: body.data.perPost ?? defaults.perPost,
-      total: body.data.total ?? defaults.total,
-    });
+    const res = await startCommentFetch((req.params as { id: Id }).id, choiceOf(body.data));
     if (!res.ok) return fail(reply, res.error, res.status);
     return reply.code(202).send({ runId: res.runId, commentSetId: res.commentSetId });
   });
@@ -40,7 +41,8 @@ export function registerComments(app: FastifyInstance): void {
   app.get('/api/selections/:id/comments', async (req, reply) => {
     const { id } = req.params as { id: Id };
     if (!db.selectionRecord(id)) return fail(reply, 'Selection not found.', 404);
-    const answer: CommentSetsOfSelection = { sets: commentSetsOfSelection(id), defaults: getConfig().comments };
+    const { perPost, total } = getConfig().comments;
+    const answer: CommentSetsOfSelection = { sets: commentSetsOfSelection(id), defaults: { perPost, total } };
     return reply.send(answer);
   });
 
@@ -62,7 +64,9 @@ export function registerComments(app: FastifyInstance): void {
     const before = (req.query as { before?: string }).before;
     const from = before === undefined ? null : Number(before);
     if (from !== null && !Number.isSafeInteger(from)) return fail(reply, 'before is a comment id.');
-    const page = commentPage(id, Number(postId), from);
+    const show = (req.query as { show?: string }).show;
+    if (show !== undefined && !SHOWN_BY.includes(show as ShownBy)) return fail(reply, `show is one of ${SHOWN_BY.join(', ')}.`);
+    const page = commentPage(id, Number(postId), from, (show as ShownBy | undefined) ?? null);
     if (!page) return fail(reply, 'This comment set has no such post.', 404);
     return reply.send(page);
   });

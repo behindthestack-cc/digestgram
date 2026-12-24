@@ -5,8 +5,10 @@ import { loadFailure } from '../api';
 import { navigate } from '../App';
 import { commentsApi } from '../comments/api';
 import { MarkPosts } from '../comments/MarkPosts';
+import { costWords } from '../comments/words';
+import { countWords } from '../../shared/words';
 import { Button, Callout, Card, Field, Input, Spinner, formatNumber } from '../ui';
-import type { CommentCandidate, CommentChoice } from '../../shared/comments';
+import type { CommentCandidate, CommentChoice, JudgingCost } from '../../shared/comments';
 
 export function CommentFetchPage({ id }: { id: string }) {
   const [loaded, setLoaded] = useState<{ posts: CommentCandidate[]; defaults: { perPost: number; total: number } } | null>(null);
@@ -39,18 +41,35 @@ export function CommentFetchForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const choiceNow = (): CommentChoice => ({
+    posts: which,
+    ...(which === 'most' ? { most: Number(most) } : {}),
+    ...(which === 'marked' ? { marked: [...marked] } : {}),
+    perPost: Number(perPost),
+    total: Number(total),
+  });
+  const [cost, setCost] = useState<JudgingCost | null>(null);
+  useEffect(() => {
+    let current = true;
+    // After the typing has stopped; a choice that isn't complete has no figure.
+    const timer = setTimeout(() => {
+      commentsApi.fetchCost(selectionId, choiceNow()).then(
+        (c) => current && setCost(c),
+        () => current && setCost(null),
+      );
+    }, 300);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [selectionId, which, most, marked, perPost, total]);
+
   const start = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const { commentSetId } = await commentsApi.start(selectionId, {
-        posts: which,
-        ...(which === 'most' ? { most: Number(most) } : {}),
-        ...(which === 'marked' ? { marked: [...marked] } : {}),
-        perPost: Number(perPost),
-        total: Number(total),
-      });
+      const { commentSetId } = await commentsApi.start(selectionId, choiceNow());
       navigate(`comments/${commentSetId}`);
     } catch (err) {
       setError((err as Error).message);
@@ -77,7 +96,8 @@ export function CommentFetchForm({
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Fetch comments</h1>
         <p className="mt-1 text-[13px] leading-relaxed text-muted">
           Your Telegram account reads the newest comments under posts of this selection. It joins nothing and sends nothing. Names and account numbers are
-          not stored: a writer is shown as a number, such as “Commenter 17”.
+          not stored: a writer is shown as a number, such as “Commenter 17”. Then Jev judges each comment with its post: does it support or oppose it, and is
+          it hostile or hateful.
         </p>
       </header>
 
@@ -118,9 +138,30 @@ export function CommentFetchForm({
       </Card>
 
       {error ? <Callout tone="bad">{error}</Callout> : null}
+      {cost ? <JudgingLine cost={cost} /> : null}
       <Button type="submit" variant="primary" loading={busy}>
         Fetch comments
       </Button>
     </form>
+  );
+}
+
+/** What judging will cost, or why the comments are only fetched. */
+export function JudgingLine({ cost }: { cost: JudgingCost }) {
+  if (cost.blocked) {
+    return (
+      <Callout tone="warn" title="The comments are fetched, but not judged">
+        {cost.blocked} You can ask Jev later, on the page of the set.
+      </Callout>
+    );
+  }
+  if (cost.comments === 0) return null;
+  const judging = `Judging up to ${countWords(cost.comments, 'comment')} costs`;
+  return (
+    <p className="text-[13px] text-muted">
+      {cost.costUsd === null
+        ? `${judging} money, but how much can’t be said now; the job shows it.`
+        : `${judging} ${costWords(cost.costUsd)}. It is a rough figure, because nobody knows their length yet; the job shows the real one.`}
+    </p>
   );
 }

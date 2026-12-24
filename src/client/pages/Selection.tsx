@@ -118,7 +118,7 @@ export function SelectionView({
               >
                 Fetch comments
               </a>
-              <p className="mt-1 text-[12.5px] text-muted">The newest comments under these posts, without names. It costs no money.</p>
+              <p className="mt-1 text-[12.5px] text-muted">The newest comments under these posts, without names. Jev then judges them, which costs money.</p>
             </div>
           </div>
         ) : null}

@@ -1,14 +1,57 @@
 // How the comments and the state of their posts are said.
 
 import { countWords } from '../../shared/words';
-import { formatNumber } from '../ui';
-import type { CommentPostView, CommentSettings, CommentWho } from '../../shared/comments';
+import { formatNumber, formatUsd } from '../ui';
+import type { Reaction, ReactionPart, Stance } from '../../shared/commentNumbers';
+import type { CommentPostView, CommentSettings, CommentWho, ShownBy } from '../../shared/comments';
 
 export function whoWords(who: CommentWho, within = false): string {
   if (who.kind === 'commenter') return `Commenter ${who.number}`;
   const words = { channel: 'the channel', admin: 'an anonymous admin', bot: 'a bot' }[who.kind];
   return within ? words : words[0]!.toUpperCase() + words.slice(1);
 }
+
+/** One number of a post's reaction: a percentage, or the count where there are too few. */
+export function partWords({ key, count, percent }: ReactionPart): string {
+  if (percent !== null) return `${percent === 0 && count > 0 ? 'under 1' : percent}% ${key === 'unrelated' ? 'take no side' : key}`;
+  if (key === 'hostile' && count === 0) return 'none hostile';
+  if (key === 'unrelated') return `${formatNumber(count)} ${count === 1 ? 'takes' : 'take'} no side`;
+  const word = key === 'support' ? (count === 1 ? 'supports' : 'support') : key === 'oppose' ? (count === 1 ? 'opposes' : 'oppose') : key;
+  return `${formatNumber(count)} ${word}`;
+}
+
+export const STANCE_WORDS: Record<Stance | 'unsure', string> = {
+  support: 'Supports the post',
+  oppose: 'Opposes the post',
+  mixed: 'Supports and opposes the post',
+  unrelated: 'Takes no side',
+  unsure: 'Stance unsure',
+};
+
+export const SHOWN_WORDS: Record<ShownBy, string> = {
+  support: 'Comments that support the post',
+  oppose: 'Comments that oppose the post',
+  mixed: 'Comments that both support and oppose the post',
+  unrelated: 'Comments that take no side on the post: about something else, only asking or informing, or unclear',
+  unsure: 'Comments whose stance Jev wasn’t sure of; select “Stance unsure” to see what it leaned to',
+  hostile: 'Hostile or hateful comments',
+  without: 'Comments without an answer',
+};
+
+/** The comments of a post that Jev is never asked about, such as "2 without text"; '' when there are none. */
+export function notAskedWords({ noText, channel, admin, bot }: Reaction): string {
+  return [
+    noText ? `${formatNumber(noText)} without text` : '',
+    channel ? `${formatNumber(channel)} by the channel` : '',
+    admin ? `${formatNumber(admin)} by an anonymous admin` : '',
+    bot ? `${formatNumber(bot)} by bots` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** The cost of asking Jev; it is a rough figure in every case. */
+export const costWords = (usd: number): string => (usd < 0.01 ? 'under $0.01' : `about ${formatUsd(usd)}`);
 
 /** Why a post has no comments here, or fewer than were asked for; null where its counts say it all. */
 export function stateWords({ state, why }: Pick<CommentPostView, 'state' | 'why'>, running: boolean): string | null {
