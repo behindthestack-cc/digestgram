@@ -103,10 +103,11 @@ describe('“Timeline of events”, also with other instructions, tells the read
 
   it('how to write “when”', () => {
     expect(columns.when).toContain('Write the day first, as YYYY-MM-DD, then the post’s own words in brackets.');
-    expect(columns.when).toContain('Convert Iranian dates.');
-    expect(columns.when).toContain('Count from the post’s “date”; a day without a year is the last such day before the post for what has happened, and the next one for what is still to come.');
+    expect(columns.when).toContain('Convert days of the Iranian calendar.');
+    expect(columns.when).toContain('never just the day of the post');
+    expect(columns.when).toContain('Count “yesterday” or “on Monday” from the post’s “date” (UTC); a day without a year is the last such day before the post for what has happened, and the next one for what is still to come.');
     expect(columns.when).toContain(
-      'For a time without an exact day (“last week”) or of another calendar, write it in the answer language, then the post’s own words in brackets, then “(post of YYYY-MM-DD)”.',
+      'For a time without an exact day (“last week”, “at 14:30”) or of another calendar, write it in the answer language, then the post’s own words in brackets, then “(post of YYYY-MM-DD)”.',
     );
   });
 

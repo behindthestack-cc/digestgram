@@ -87,7 +87,7 @@ const timeline: Supplied = {
       {
         name: 'when',
         description:
-          'Not the post’s day; empty if no time is said. Write the day first, as YYYY-MM-DD, then the post’s own words in brackets. Convert Iranian dates. Count from the post’s “date”; a day without a year is the last such day before the post for what has happened, and the next one for what is still to come. For a time without an exact day (“last week”) or of another calendar, write it in the answer language, then the post’s own words in brackets, then “(post of YYYY-MM-DD)”.',
+          'When the event happened or is to happen, never just the day of the post; empty when the post says no time. Write the day first, as YYYY-MM-DD, then the post’s own words in brackets. Convert days of the Iranian calendar. Count “yesterday” or “on Monday” from the post’s “date” (UTC); a day without a year is the last such day before the post for what has happened, and the next one for what is still to come. For a time without an exact day (“last week”, “at 14:30”) or of another calendar, write it in the answer language, then the post’s own words in brackets, then “(post of YYYY-MM-DD)”.',
         type: 'text',
         values: [],
       },
