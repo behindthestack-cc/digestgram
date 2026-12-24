@@ -452,6 +452,6 @@ describe('a trial', () => {
     const { parseQuestionSnapshot } = await import('../src/server/snapshot.js');
     const { snapshot } = db.getDb().prepare('SELECT snapshot FROM trials WHERE run_id = ?').get(runId) as { snapshot: string };
     // Every request is about one post and is charged 50 tokens.
-    expect(measuredByTrial(own.selectionId, parseQuestionSnapshot(snapshot))).toMatchObject({ outputTokensPerPost: 50 });
+    expect(measuredByTrial(own.selectionId, parseQuestionSnapshot(snapshot))).toMatchObject({ outputTokensPerText: 50 });
   });
 });

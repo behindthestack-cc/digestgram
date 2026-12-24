@@ -40,8 +40,20 @@ export const FINDINGS_PER_POST = { low: 0.7, high: 3.5 };
 /** After a trial of the same question, its own findings and tokens a post, this much less and more. */
 const AROUND_TRIAL = { low: 0.75, high: 1.35 };
 
-/** The same of a comment with words (#125). Not measured: comments are short, and many say nothing of a question. */
-export const FINDINGS_PER_COMMENT = { low: 0.2, high: 0.8 };
+/** After a trial, the same of its findings a comment: one run's trial and its question gave 0.92 and 1.31 of the same comments. */
+const AROUND_TRIAL_COMMENTS = { low: 0.65, high: 1.6 };
+
+// The findings of a comment with words go by its length in characters (#125). Measured on one real run
+// of one set, 74 comments under 3 posts, 0.92 findings each in its trial and 1.31 in the question: under
+// 100 characters 0.9, 100 to 400 characters 1.2, above 400 characters 3.9. Being one run, the ends are
+// wide: about half and twice of that.
+const BY_LENGTH = [
+  { under: 100, low: 0.4, high: 1.8 },
+  { under: 401, low: 0.6, high: 2.4 },
+  { under: Infinity, low: 1.8, high: 6 },
+];
+
+const byLength = (comment: EntryComment, end: End): number => BY_LENGTH.find((b) => comment.text.length < b.under)![end];
 
 export type End = keyof typeof FINDINGS_PER_POST;
 
@@ -114,8 +126,9 @@ function readerSizes(snapshot: QuestionSnapshot, parts: ReaderPost[][], end: End
     const { quote, translation, values } = assumed(entry, place, comment);
     return chatTokens(JSON.stringify({ post: place + 1, comment: 1, quote, translation, values: namedValues(columns, { values }) }));
   };
+  // What the findings of a part's comments take, each comment's by its length.
   const ofComments = (part: ReaderPost[]) =>
-    part.reduce((n, entry, i) => askedOf(entry).reduce((sum, comment) => sum + ofComment(entry, i, comment), n), 0);
+    part.reduce((n, entry, i) => askedOf(entry).reduce((sum, comment) => sum + byLength(comment, end) * ofComment(entry, i, comment), n), 0);
   return parts.flatMap((part) => {
     const request = readerRequest(task, part);
     const system = chatTokens(request.system ?? '');
@@ -128,9 +141,12 @@ function readerSizes(snapshot: QuestionSnapshot, parts: ReaderPost[][], end: End
         const { quote, translation, values } = assumed(post, i);
         return n + chatTokens(JSON.stringify({ post: i + 1, quote, translation, values: namedValues(columns, { values }) }));
       }, 0);
+    // A trial measured what the reader writes for a text: for a post, and with comments for each of them too.
     const outputTokens = measured
-      ? posts.length * measured.outputTokensPerPost * AROUND_TRIAL[end]
-      : share * inputTokens + FINDINGS_PER_POST[end] * written() + (snapshot.comments ? FINDINGS_PER_COMMENT[end] * ofComments(part) : 0);
+      ? (posts.length + part.reduce((n, entry) => n + askedOf(entry).length, 0)) *
+        measured.outputTokensPerText *
+        (snapshot.comments ? AROUND_TRIAL_COMMENTS : AROUND_TRIAL)[end]
+      : share * inputTokens + FINDINGS_PER_POST[end] * written() + (snapshot.comments ? ofComments(part) : 0);
     const limit = request.maxTokens ?? Infinity;
     return end === 'high' ? halvedSizes(inputTokens, system, outputTokens, limit, part.length, MOST_HALVINGS) : [{ inputTokens, outputTokens: Math.min(limit, outputTokens) }];
   });
@@ -138,10 +154,13 @@ function readerSizes(snapshot: QuestionSnapshot, parts: ReaderPost[][], end: End
 
 /** Findings a post at one end: the range that all questions have, or that around the trial's. */
 const perPost = (end: End, measured: Measured | null): number =>
-  measured ? measured.findingsPerPost * AROUND_TRIAL[end] : FINDINGS_PER_POST[end];
+  measured?.findingsPerPost != null ? measured.findingsPerPost * AROUND_TRIAL[end] : FINDINGS_PER_POST[end];
 
-/** A trial's findings are those of its posts with their comments, so nothing comes on top of them. */
-const perComment = (end: End, measured: Measured | null): number => (measured ? 0 : FINDINGS_PER_COMMENT[end]);
+/** The same of one comment: by its length, or around what a trial found of a comment. */
+const perComment = (end: End, measured: Measured | null) => (comment: EntryComment): number =>
+  measured?.findingsPerComment != null ? measured.findingsPerComment * AROUND_TRIAL_COMMENTS[end] : byLength(comment, end);
+
+const sumOf = (comments: EntryComment[], each: (comment: EntryComment) => number): number => comments.reduce((n, c) => n + each(c), 0);
 
 const costOf = (all: Sizes[], price: Price): number =>
   all.reduce((sum, s) => sum + s.inputTokens * price.prompt + s.outputTokens * price.completion, 0) / 1_000_000;
@@ -178,15 +197,21 @@ function assumedFinding(snapshot: QuestionSnapshot): (post: ReaderPost, place: n
 const assumedCount = (posts: number, each: number): number => (posts === 0 ? 0 : Math.max(1, Math.round(posts * each)));
 
 /** The findings the answer would be written from, spread evenly over the posts, and over the comments that are read. */
-function assumedEvidence(snapshot: QuestionSnapshot, posts: ReaderPost[], each: number, eachComment: number): Evidence[] {
+function assumedEvidence(snapshot: QuestionSnapshot, posts: ReaderPost[], each: number, eachComment: (comment: EntryComment) => number): Evidence[] {
   const count = assumedCount(posts.length, each);
   const assumed = assumedFinding(snapshot);
   const ofPosts = Array.from({ length: count }, (_, i) => ({ number: i + 1, ...assumed(posts[Math.floor((i * posts.length) / count)]!, i) }));
   if (!snapshot.comments) return ofPosts;
   const comments = entriesFor(snapshot, posts).flatMap((entry) => askedOf(entry).map((comment) => ({ entry, comment })));
-  const more = assumedCount(comments.length, eachComment);
+  // Spread by what each comment is taken to give, so that the long ones have more of them.
+  const sums: number[] = [];
+  for (const { comment } of comments) sums.push((sums.at(-1) ?? 0) + eachComment(comment));
+  const total = sums.at(-1) ?? 0;
+  const more = assumedCount(comments.length, total / comments.length);
+  let at = 0;
   const ofComments = Array.from({ length: more }, (_, i) => {
-    const { entry, comment } = comments[Math.floor((i * comments.length) / more)]!;
+    while (at < sums.length - 1 && sums[at]! <= (i * total) / more) at++;
+    const { entry, comment } = comments[at]!;
     return { number: count + i + 1, ...assumed(entry, i, comment) };
   });
   return [...ofPosts, ...ofComments];
@@ -216,7 +241,7 @@ export const expectedRequests = (snapshot: QuestionSnapshot, findings: Evidence[
 
 /** The reconciler's requests for the assumed findings, if no two of them say the same. */
 export function answerRequests(snapshot: QuestionSnapshot, posts: ReaderPost[], each: number = FINDINGS_PER_POST.low): Request[] {
-  const findings = assumedEvidence(snapshot, posts, each, FINDINGS_PER_COMMENT.low);
+  const findings = assumedEvidence(snapshot, posts, each, perComment('low', null));
   return findings.length === 0 ? [] : requestsAtMost({ asking: asking(snapshot), findings, read: posts.length, settings: reconcilerSettings(snapshot), ...commentsOf(snapshot) });
 }
 
@@ -276,8 +301,6 @@ function secondsOf(all: Sizes[], { wait, speed }: typeof READER, atOnce: number)
   return Math.ceil(all.length / atOnce) * each;
 }
 
-const readComments = (snapshot: QuestionSnapshot): number => snapshot.comments?.read ?? 0;
-
 export interface Answered {
   stage: Stage;
   size: Sizes;
@@ -311,7 +334,7 @@ export function keptAnswerSizes(selectionId: Id, snapshot: QuestionSnapshot, mea
     columns: recorded(columns.map((c) => ({ ...c, description: '' }))),
   };
   const { posts, answers } = keptOf(selectionId);
-  const made = answers.get(JSON.stringify([blank, measured?.findingsPerPost]), () => answerSizes(blank, amongAsked(blank, posts), measured));
+  const made = answers.get(JSON.stringify([blank, measured?.findingsPerPost, measured?.findingsPerComment]), () => answerSizes(blank, amongAsked(blank, posts), measured));
   const typed = chatTokens(question) - chatTokens(sample) + columns.reduce((n, c) => n + chatTokens(c.description), 0);
   const whole = (all: Answered[]) => all.map(({ stage, size }) => ({ stage, size: { ...size, inputTokens: size.inputTokens + typed } }));
   return { low: whole(made.low), high: whole(made.high) };
@@ -343,6 +366,9 @@ export function estimateOf(
       : prices.reader && prices.reconciler
         ? costOf(readers[end], prices.reader) + costOf(answer[end].map((a) => a.size), prices.reconciler)
         : null;
+  const comments = snapshot.comments ? entriesFor(snapshot, posts).flatMap(askedOf) : [];
+  const assumed = (end: End) =>
+    assumedCount(posts.length, perPost(end, measured)) + assumedCount(comments.length, sumOf(comments, perComment(end, measured)) / comments.length);
   const atOnce = Math.max(1, getConfig().llm.maxConcurrency);
   // Each of these steps waits for the one before.
   const steps: Stage[][] = [['group', 'names'], ['merge'], ['check'], ['write']];
@@ -355,8 +381,8 @@ export function estimateOf(
     costUsd: cost('low'),
     costHighUsd: cost('high'),
     unpriced: parts.length === 0 ? [] : [...new Set(unpriced)],
-    assumedFindings: assumedCount(posts.length, perPost('low', measured)) + assumedCount(readComments(snapshot), perComment('low', measured)),
-    assumedFindingsHigh: assumedCount(posts.length, perPost('high', measured)) + assumedCount(readComments(snapshot), perComment('high', measured)),
+    assumedFindings: assumed('low'),
+    assumedFindingsHigh: assumed('high'),
     ...(snapshot.comments ? { comments: { read: snapshot.comments.read, posts: snapshot.comments.postsWithComments } } : {}),
     fromTrial: measured !== null,
     // One time, not a range: the middle of the two by their ratio, for they are several times apart.
