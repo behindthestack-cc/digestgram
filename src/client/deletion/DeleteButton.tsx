@@ -81,7 +81,8 @@ function DeleteDialog({ kind, id, onDeleted, onClose }: Props & { onClose: () =>
               : <bdi>{deletion.list.name}</bdi>
             </>
           ) : null}
-          ?
+          {/* A question ends with its own mark. */}
+          {/[?؟]\s*$/.test(deletion?.list.name ?? '') ? null : '?'}
         </h2>
         {deletion ? <DeletionDialogBody deletion={deletion} /> : message ? null : <Spinner />}
         {/* Stays in view under a long list, and so does what the server answered. */}
