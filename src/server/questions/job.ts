@@ -40,6 +40,9 @@ const fail = (error: string) => ({ ok: false as const, error });
 
 export const NO_KEY = 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.';
 
+/** What the reconciler's answers to each request hold. */
+const BEGUN = { answer: 'statement', group: 'group', merge: 'group', names: 'name', write: 'statement' } as const;
+
 /** Why a selection without a surviving post can't be asked. */
 function nothingToRead(selectionId: Id): string {
   const unanswered = db.listPosts(selectionId).filter((p) => p.jev?.reason === 'jev_error' || p.jev?.reason === 'jev_refusal').length;
@@ -136,6 +139,14 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
       { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency) },
       {
         cancelled: () => ledger.cancelRequested(),
+        cutOff(stage, came, halved) {
+          const next = halved ? 'what it was about is halved' : stage === 'answer' ? 'the findings are asked about in several requests' : 'no further halving';
+          ledger.event(
+            'llm',
+            'warn',
+            `The reconciler’s answer was cut off after ${came.chars.toLocaleString('en-US')} characters with ${countWords(came.begun, BEGUN[stage], `${BEGUN[stage]}s`)} begun; ${next}`,
+          );
+        },
         charge(usage) {
           costUsd += usage.costUsd;
           ledger.chargeChat(1, usage);

@@ -22,7 +22,9 @@ const references = z.array(reference).nullish().transform((r) => r ?? []);
 const sections = z
   .array(z.object({ title: text.default(''), statements: z.array(z.object({ text, findings: references })) }))
   .refine((s) => s.some((section) => section.statements.some((st) => st.text !== '')), 'there is no statement');
-const groups = z.array(z.object({ text: text.default(''), findings: references })).nullish().transform((g) => g ?? []);
+/** A group is the numbers of what it puts together, the one that says it best first: code takes its words. */
+const grouped = z.array(references);
+const groups = grouped.nullish().transform((g) => g ?? []);
 const names = z
   .array(z.object({ column: text, shownAs: text, values: z.array(z.string()) }))
   .nullish()
@@ -30,9 +32,9 @@ const names = z
 
 export const answerSchema = z.object({ sections, groups, names });
 export const writeSchema = z.object({ sections });
-export const groupSchema = z.object({ groups: z.array(z.object({ text: text.default(''), findings: references })) });
+export const groupSchema = z.object({ groups: grouped });
 export const namesSchema = z.object({ names: z.array(z.object({ shownAs: text, values: references })) });
-export const mergeSchema = z.object({ groups: z.array(z.object({ text: text.default(''), groups: references })) });
+export const mergeSchema = groupSchema;
 
 export interface Grouped {
   text: string;

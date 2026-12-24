@@ -244,6 +244,13 @@ describe('the written answer on the page', () => {
     expect(count(page, 'where a forward came from isn’t stored')).toBe(1);
   });
 
+  it('shows with a group who says it: the values its findings have, each pair once', () => {
+    const groups = [{ text: 'We will not bow our heads', findings: [1, 2], channels: 2, copying: 0, texts: 2, forwards: 0, values: [{ column: 'Who', values: ['Anna', '<b>Boris</b>'] }] }];
+    const shown = html(analysis({ columns, answer: written({ groups }) }), three);
+    expect(shown).toContain('We will not bow our heads');
+    expect(shown).toMatch(/Who: <bdi[^>]*>Anna, &lt;b&gt;Boris&lt;\/b&gt;<\/bdi>/);
+  });
+
   it('says in words that hold how channels copy one another', () => {
     const told = (channels: number, copying: number, texts: number) =>
       html(analysis({ columns, answer: written({ groups: [{ text: 'G', findings: [1, 2], channels, copying, texts, forwards: 0 }] }) }), three);

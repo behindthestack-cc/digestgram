@@ -13,7 +13,7 @@ import { dayOf, type FindingCounts, type NameCounts } from '../../shared/finding
  * The number of the texts and rules in the code that the reconciler's requests are made of. The
  * snapshot keeps it. Raise it when one of them changes; tests/reconcilerWording.test.ts notices.
  */
-export const RECONCILER_WORDING = 1;
+export const RECONCILER_WORDING = 2;
 
 export const RECONCILER_TEMPERATURE = 0.2;
 
@@ -34,8 +34,10 @@ const STATEMENTS = [
   '- Write in the language "answerLanguage". Plain text only: no Markdown, no HTML, no links.',
 ];
 
-const GROUPS =
-  '- "groups": findings that say the same thing, at least two to a group, each group with one sentence ("text") that says who says or does what, and the numbers of its findings. The same said of different events or days is not the same. A finding belongs to one group at most. Leave out a finding that no other says.';
+/** A rule that code holds as well (reconcile.ts). */
+const APART = 'Findings whose values differ in a column with a fixed list are never in one group.';
+
+const GROUPS = `- "groups": findings that say the same thing, at least two to a group, each group only as the numbers of its findings, the one that says it best first. The same said of different events or days is not the same. ${APART} A finding belongs to one group at most. Leave out a finding that no other says.`;
 
 const NAMES =
   '- "names": values of a free text column that are spellings or names of the same, each with the column, the values as they are written in the findings ("values") and the one form to show them as ("shownAs"). Leave out what has no other spelling, and what may be somebody or something else.';
@@ -47,13 +49,12 @@ const STAGES = {
     NAMES,
     '- "sameTextAs": the post has the same text as the post of that finding, in another channel.',
     '- Never say how many findings, posts or channels a name in a free text column has: the page counts that once the spellings are put together.',
-    'Answer with JSON only: {"sections":[{"title":"…","statements":[{"text":"…","findings":[1,2]}]}],"groups":[{"text":"…","findings":[1,2]}],"names":[{"column":"…","shownAs":"…","values":["…"]}]}',
+    'Answer with JSON only: {"sections":[{"title":"…","statements":[{"text":"…","findings":[1,2]}]}],"groups":[[4,1,9]],"names":[{"column":"…","shownAs":"…","values":["…"]}]}',
   ],
   group: [
     'These are some of the findings, each with its number ("finding"), its day, what the post says ("text") and its values in the order of "columns". Another request writes the answer. Group them.',
     GROUPS,
-    '- Write "text" in the language "answerLanguage". Plain text only.',
-    'Answer with JSON only: {"groups":[{"text":"…","findings":[1,2]}]}',
+    'Answer with JSON only: {"groups":[[4,1,9]]}',
   ],
   names: [
     'These are values that findings have in free text columns, each with a number. Another request writes the answer. Put together the spellings.',
@@ -61,13 +62,12 @@ const STAGES = {
     'Answer with JSON only: {"names":[{"shownAs":"…","values":[1,2]}]}',
   ],
   merge: [
-    'These are groups of findings, each with a number ("group"), a sentence and its days. Put together those that say the same thing.',
-    '- "groups": for each set of groups that say the same, one sentence ("text") that says who says or does what, and their numbers ("groups"). The same said of different events or days is not the same. Leave out a group that stands alone.',
-    '- Write "text" in the language "answerLanguage". Plain text only.',
-    'Answer with JSON only: {"groups":[{"text":"…","groups":[1,2]}]}',
+    'These are groups of findings, each with a number ("group"), what one of its findings says ("text"), its days and values. Put together those that say the same thing.',
+    `- "groups": for each set of groups that say the same, only their numbers, the group whose words say it best first. The same said of different events or days is not the same. ${APART} Leave out a group that stands alone.`,
+    'Answer with JSON only: {"groups":[[2,5]]}',
   ],
   write: [
-    'The findings were grouped already: each group has a sentence, its days, some values of its findings, the number of channels that say it and the numbers of its findings. "texts" is there where channels post the same text: how many different texts there are. What ends with "…" was cut; do not guess the rest.',
+    'The findings were grouped already: each group has what one of its findings says ("text"), its days, some values of its findings, the number of channels that say it and the numbers of its findings. "texts" is there where channels post the same text: how many different texts there are. What ends with "…" was cut; do not guess the rest.',
     ...STATEMENTS,
     '- "counts"."perName" counts the names after spellings were put together, only the most frequent ones.',
     'Answer with JSON only: {"sections":[{"title":"…","statements":[{"text":"…","findings":[1,2]}]}]}',
@@ -174,6 +174,8 @@ export interface MergeEntry {
   group: number;
   text: string;
   days: string;
+  /** Per column some of the values its findings have. */
+  values: Record<string, string[]>;
 }
 
 export const mergeUser = (asking: Asking, groups: MergeEntry[]): string => JSON.stringify({ ...head(asking), groups });

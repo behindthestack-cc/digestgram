@@ -96,6 +96,16 @@ export function AnswerCard({ analysis: a, idPrefix = '' }: { analysis: AnalysisV
               {groups.map((g, i) => (
                 <li key={i} id={`${idPrefix}group-${answer.groups.indexOf(g)}`}>
                   <p dir="auto">{g.text}</p>
+                  {g.values?.length ? (
+                    <p className="text-[13px] text-muted">
+                      {g.values.map((v, k) => (
+                        <React.Fragment key={v.column}>
+                          {k > 0 ? ' · ' : ''}
+                          {v.column}: <bdi>{v.values.join(', ')}</bdi>
+                        </React.Fragment>
+                      ))}
+                    </p>
+                  ) : null}
                   <div className="text-[12.5px] text-muted">
                     {channelsOf(g)}
                     {g.forwards > 0 ? ` · ${countWords(g.forwards, 'forwarded post')}` : ''} · <References analysisId={a.id} findings={g.findings} />
