@@ -121,7 +121,7 @@ export function AnalysisBody({
         </Callout>
       ) : null}
 
-      <Counts columns={a.columns} findings={findings} />
+      <Counts columns={a.columns} findings={findings} names={a.answer?.names} />
 
       {findings.length > 0 ? <Findings columns={a.columns} findings={findings} names={a.answer?.names} focus={focus} /> : null}
 

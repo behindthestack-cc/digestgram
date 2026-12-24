@@ -198,7 +198,7 @@ describe('the reconciler', () => {
 
 describe('findings that are too long for one request', () => {
   const many = Array.from({ length: 120 }, (_, i) => finding(i + 1));
-  const stageOf = (user: Asked) => ('findings' in user ? ('counts' in user ? 'answer' : 'group') : 'posts' in user ? 'write' : 'merge');
+  const stageOf = (user: Asked) => ('findings' in user ? ('counts' in user ? 'answer' : 'group') : 'posts' in user ? 'write' : 'values' in user ? 'names' : 'merge');
 
   /** Groups what it is given in pairs, leaves the last out and names one twice. */
   const grouping = (user: Asked) => {
@@ -207,8 +207,9 @@ describe('findings that are too long for one request', () => {
       const numbers = user.findings.map((f: Asked) => f.finding);
       const groups = [];
       for (let i = 0; i + 1 < numbers.length - 1; i += 2) groups.push({ text: `pair ${numbers[i]}`, findings: [numbers[i], numbers[i + 1], numbers[0]] });
-      return { groups, names: [{ column: 'Who', shownAs: 'Harbour Council', values: ['harbour council.'] }] };
+      return { groups };
     }
+    if (stage === 'names') return { names: [{ column: 'Who', shownAs: 'Harbour Council', values: ['harbour council.'] }] };
     if (stage === 'merge') {
       const ids = user.groups.map((g: Asked) => g.group);
       return { groups: [{ text: 'merged', groups: ids }] };
@@ -232,6 +233,8 @@ describe('findings that are too long for one request', () => {
     expect(last.counts.perColumn[0].values[0].findings).toBe(120);
     expect(last.posts).toEqual({ read: 125, withFindings: 120 });
     expect(result.answer.names).toEqual([{ column: 'Who', value: 'harbour council.', shownAs: 'Harbour Council' }]);
+    // The counts per name are code's, from the mapping made before the answer is written.
+    expect(last.counts.perName).toEqual([{ name: 'Who', values: [{ value: 'Harbour Council', findings: 120, posts: 120, channels: 3 }] }]);
     expect(result.answer.sections[0]!.statements[0]!.findings).toHaveLength(120);
     expect(spent).toBeCloseTo(asked.length * 0.002);
     if (inputChars === 1500) expect(stages).toContain('merge');
@@ -269,4 +272,29 @@ it('tells what a request will hold before it is made, apart from the counts (#10
   const counted = JSON.stringify({ counts, posts }).length;
   const told = fixedChars(asking, 'Write well.') + findings.reduce((n, f) => n + findingChars(f, columns), 0);
   expect(Math.abs(sent.system.length + sent.user.length - counted - told)).toBeLessThan(10);
+});
+
+it('holds up with 700 findings and hundreds of spellings in one column', async () => {
+  const long = (n: number) => `${n} ${'as long as a real quote is '.repeat(6)}`;
+  const many = Array.from({ length: 700 }, (_, i) =>
+    finding(i + 1, {
+      channelId: String(i % 70),
+      channel: `Channel ${i % 70}`,
+      quote: long(i),
+      translation: long(i),
+      values: [{ value: 'for' }, { value: i % 2 ? `The council of the harbour, spelling ${i % 400}` : 'Harbour Council' }],
+    }),
+  );
+  // Nothing is said twice: the worst case for putting groups together.
+  answers = (user) =>
+    'posts' in user ? { sections: [{ title: '', statements: [{ text: 'a', findings: [1] }] }] } : 'values' in user ? { names: [] } : { groups: [] };
+  const result = await run(many);
+  if (!result.ok) throw new Error(result.error);
+  expect(result.answer.groups.flatMap((g) => g.findings)).toEqual(many.map((f) => f.number));
+  const sizes = asked.map((c) => c.system.length + JSON.stringify(c.user).length);
+  // Every request but the last keeps to the budget; the last holds 700 numbers and is cut as far as it goes.
+  expect(Math.max(...sizes.slice(0, -1))).toBeLessThanOrEqual(60_000);
+  expect(sizes.at(-1)).toBeLessThan(200_000);
+  expect(asked.length).toBeLessThan(20);
+  expect(asked.filter((c) => 'values' in c.user).flatMap((c) => c.user.values.flatMap((v: Asked) => v.values)).length).toBe(201);
 });

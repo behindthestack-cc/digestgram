@@ -9,13 +9,15 @@ import { paidUsage, type Usage } from '../usage.js';
 import { errorMessage, mapPool } from '../util.js';
 import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import type { Answer, AnswerSection, FindingGroup, UnifiedName } from '../../shared/answers.js';
-import { countFindings, type Countable } from '../../shared/findingCounts.js';
-import { answerSchema, checkNames, checkSections, groupSchema, mergeSchema, partition, writeSchema, type Grouped } from './check.js';
+import { UNCLEAR } from '../../shared/questions.js';
+import { countFindings, countNames, type Countable } from '../../shared/findingCounts.js';
+import { answerSchema, checkNames, checkSections, groupSchema, mergeSchema, namesSchema, partition, writeSchema, type Grouped } from './check.js';
 import {
   answerUser,
   findingChars,
   groupUser,
   mergeUser,
+  namesUser,
   systemPrompt,
   writeUser,
   type Asking,
@@ -47,6 +49,14 @@ export interface ReconcileHooks {
 }
 
 export type ReconcileResult = { ok: true; answer: Answer } | { ok: false; cancelled: boolean; error: string };
+
+/** The most rounds that put groups together, and by how much each must make them fewer to go on. */
+const MERGE_ROUNDS = 4;
+const WORTH_GOING_ON = 0.9;
+/** What a group's sentence is cut to in the last request when the groups still don't fit. */
+const CUT_TEXT = 100;
+/** A longer value of a free text column is a sentence, not a name. */
+const LONGEST_NAME = 80;
 
 class Stopped extends Error {
   constructor(
@@ -170,24 +180,39 @@ export async function reconcile(
     const roomAfter = (stage: Stage, empty: string) => settings.inputChars - sized(stage, empty);
     const answers = await round(first.chunks, async (chunk) => ({ chunk, given: await ask('group', groupUser(asking, chunk), groupSchema) }));
     let groups = answers.flatMap(({ chunk, given }) => groupsFrom(given.groups, chunk.map((f) => f.number)));
-    const names = checkNames(answers.flatMap(({ given }) => given.names), columns, values);
 
-    const write = () =>
+    // Spellings of one name are in several chunks, so they are put together apart from the groups.
+    // Sorted, so that similar ones are in one request where they take several.
+    const spellings = columns.flatMap((column, i) =>
+      column.type === 'text'
+        ? [...values[i]!]
+            .filter((v) => v !== '' && v !== UNCLEAR && v.length <= LONGEST_NAME)
+            .sort()
+            .map((value) => ({ column: column.name, value }))
+        : [],
+    );
+    const spellingRuns =
+      spellings.length > 1 ? packed(spellings, (s) => s.value.length + 3, roomAfter('names', namesUser(asking, [])), 2) : [];
+    const spelled = await round(spellingRuns, (run) => ask('names', namesUser(asking, run), namesSchema));
+    const names = checkNames(spelled.flatMap((given) => given.names), columns, values);
+    const perName = countNames(findings, columns, names);
+
+    const write = (cut?: number) =>
       writeUser(
         asking,
         posts,
         counts,
-        names,
+        perName,
         groups.sort(readingOrder).map((g) => ({
-          text: g.text,
+          text: cut !== undefined && g.text.length > cut ? `${g.text.slice(0, cut)}…` : g.text,
           channels: new Set(g.findings.map((n) => byNumber.get(n)!.channelId)).size,
           findings: g.findings,
         })),
       );
-    // While the groups don't fit into one request, groups that say the same are put together. Every
-    // round that goes on has made them fewer, so this ends.
+    // While the groups don't fit into one request, groups that say the same are put together, as long
+    // as a round is worth it. After that their sentences are cut.
     let last = write();
-    while (sized('write', last) > settings.inputChars && groups.length > 1) {
+    for (let rounds = 0; rounds < MERGE_ROUNDS && sized('write', last) > settings.inputChars && groups.length > 1; rounds++) {
       const before = groups.length;
       const numbered = groups.map((g, i) => ({ group: i + 1, text: g.text }));
       const runs = packed(numbered, (g) => JSON.stringify(g).length + 1, roomAfter('merge', mergeUser(asking, [])), 2);
@@ -200,8 +225,9 @@ export async function reconcile(
         })),
       );
       last = write();
-      if (groups.length >= before) break;
+      if (groups.length > before * WORTH_GOING_ON) break;
     }
+    if (sized('write', last) > settings.inputChars) last = write(CUT_TEXT);
     const given = await ask('write', last, writeSchema);
     return finish(checkSections(given.sections, all), groups, names);
   } catch (err) {

@@ -230,6 +230,11 @@ describe('the written answer on the page', () => {
     expect(counted).toContain('<bdi>against</bdi></dt><dd>2 findings</dd>');
   });
 
+  it('counts the names as the answer puts their spellings together', () => {
+    expect(page).toContain('Who, spellings put together');
+    expect(page).toContain('<bdi>Harbour Council</bdi></dt><dd>3 findings</dd>');
+  });
+
   it('says that the answer is missing and offers to write it, apart from parts that weren’t read', () => {
     const run = { status: 'failed', error: 'The answer couldn’t be written. No answer came.', stats: {} } as unknown as RunSummary;
     const missing = renderToStaticMarkup(<AnalysisBody analysis={analysis({ status: 'incomplete', answer: null })} findings={three} run={run} />);

@@ -29,7 +29,8 @@ const names = z
 
 export const answerSchema = z.object({ sections, groups, names });
 export const writeSchema = z.object({ sections });
-export const groupSchema = z.object({ groups: z.array(z.object({ text: text.default(''), findings: references })), names });
+export const groupSchema = z.object({ groups: z.array(z.object({ text: text.default(''), findings: references })) });
+export const namesSchema = z.object({ names: z.array(z.object({ column: text, shownAs: text, values: z.array(z.string()) })) });
 export const mergeSchema = z.object({ groups: z.array(z.object({ text: text.default(''), groups: references })) });
 
 export interface Grouped {

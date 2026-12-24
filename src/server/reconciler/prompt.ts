@@ -7,7 +7,7 @@
 
 import { formatUtc } from '../util.js';
 import type { Column } from '../../shared/questions.js';
-import type { FindingCounts } from '../../shared/findingCounts.js';
+import type { FindingCounts, NameCounts } from '../../shared/findingCounts.js';
 
 /**
  * The number of the texts and rules in the code that the reconciler's requests are made of. The
@@ -33,7 +33,8 @@ const STATEMENTS = [
   '- Write in the language "answerLanguage". Plain text only: no Markdown, no HTML, no links.',
 ];
 
-const GROUPS = '- "groups": findings that say the same thing, each group with one sentence ("text") and the numbers of its findings. A finding belongs to one group at most.';
+const GROUPS =
+  '- "groups": findings that say the same thing, at least two to a group, each group with one sentence ("text") and the numbers of its findings. A finding belongs to one group at most. Leave out a finding that no other says.';
 
 const NAMES =
   '- "names": values of a free text column that are spellings or names of the same, each with the column, the values as they are written in the findings ("values") and the one form to show them as ("shownAs"). Leave out what has no other spelling.';
@@ -43,14 +44,19 @@ const STAGES = {
     ...STATEMENTS,
     GROUPS,
     NAMES,
+    '- Never say how many findings, posts or channels a name in a free text column has: the page counts that once the spellings are put together.',
     'Answer with JSON only: {"sections":[{"title":"…","statements":[{"text":"…","findings":[1,2]}]}],"groups":[{"text":"…","findings":[1,2]}],"names":[{"column":"…","shownAs":"…","values":["…"]}]}',
   ],
   group: [
     'These are some of the findings. Another request writes the answer. Group them.',
     GROUPS,
-    NAMES,
     '- Write "text" in the language "answerLanguage". Plain text only.',
-    'Answer with JSON only: {"groups":[{"text":"…","findings":[1,2]}],"names":[{"column":"…","shownAs":"…","values":["…"]}]}',
+    'Answer with JSON only: {"groups":[{"text":"…","findings":[1,2]}]}',
+  ],
+  names: [
+    'These are values that findings have in free text columns. Another request writes the answer. Put together the spellings.',
+    NAMES,
+    'Answer with JSON only: {"names":[{"column":"…","shownAs":"…","values":["…"]}]}',
   ],
   merge: [
     'These are groups of findings, each with a number ("group") and a sentence. Put together those that say the same thing.',
@@ -61,6 +67,7 @@ const STAGES = {
   write: [
     'The findings were grouped already: each group has a sentence, the number of channels that say it and the numbers of its findings.',
     ...STATEMENTS,
+    '- "counts"."perName" counts the names after spellings were put together, only the most frequent ones.',
     'Answer with JSON only: {"sections":[{"title":"…","statements":[{"text":"…","findings":[1,2]}]}]}',
   ],
 };
@@ -124,13 +131,28 @@ export const groupUser = (asking: Asking, findings: SentFinding[]): string =>
 export const mergeUser = (asking: Asking, groups: { group: number; text: string }[]): string =>
   JSON.stringify({ ...head(asking), groups });
 
+/** The most names per column that the answer is told the counts of. */
+const COUNTED_NAMES = 50;
+
+export const namesUser = (asking: Asking, values: { column: string; value: string }[]): string =>
+  JSON.stringify({
+    ...head(asking),
+    values: [...new Set(values.map((v) => v.column))].map((column) => ({ column, values: values.filter((v) => v.column === column).map((v) => v.value) })),
+  });
+
 export const writeUser = (
   asking: Asking,
   posts: Posts,
   counts: FindingCounts,
-  names: unknown[],
+  perName: NameCounts[],
   groups: { text: string; channels: number; findings: number[] }[],
-): string => JSON.stringify({ ...head(asking), posts, counts: countsEntry(counts), names, groups });
+): string =>
+  JSON.stringify({
+    ...head(asking),
+    posts,
+    counts: { ...countsEntry(counts), perName: perName.map(({ name, values }) => ({ name, values: values.slice(0, COUNTED_NAMES) })) },
+    groups,
+  });
 
 /**
  * The characters of the parts of a request, for estimating it before there is one (#107): what is sent

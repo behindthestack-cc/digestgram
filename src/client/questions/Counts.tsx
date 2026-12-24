@@ -1,9 +1,10 @@
 // What code counted from the verified findings: the same numbers the reconciler was given.
 
 import React from 'react';
-import { Card, CardHeader, formatDay } from '../ui';
+import { Card, CardHeader, formatDay, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
-import { countableFindings, countFindings, type Count } from '../../shared/findingCounts';
+import type { UnifiedName } from '../../shared/answers';
+import { countableFindings, countFindings, countNames, type Count } from '../../shared/findingCounts';
 import type { Column, FindingView } from '../../shared/questions';
 
 /** Posts and channels are named only where they aren't the number of findings. */
@@ -37,10 +38,16 @@ function Rows({ title, rows }: { title: string; rows: { key: string; label: stri
   );
 }
 
-export function Counts({ columns, findings }: { columns: Column[]; findings: FindingView[] }) {
+/** How many names are shown before the rest is folded away. */
+const SHOWN_NAMES = 10;
+
+const nameRows = (values: ({ value: string } & Count)[]) => values.map((v) => ({ key: v.value, label: v.value, count: words(v) }));
+
+export function Counts({ columns, findings, names = [] }: { columns: Column[]; findings: FindingView[]; names?: UnifiedName[] }) {
   const countable = countableFindings(findings);
   if (countable.length === 0) return null;
   const counts = countFindings(countable, columns);
+  const perName = countNames(countable, columns, names);
   return (
     <Card>
       <CardHeader title="Counts" subtitle="Counted from the verified findings, not by a model." />
@@ -52,6 +59,17 @@ export function Counts({ columns, findings }: { columns: Column[]; findings: Fin
             ))}
           </div>
         ) : null}
+        {perName.map((c) => (
+          <div key={c.name}>
+            <Rows title={`${c.name}, spellings put together`} rows={nameRows(c.values.slice(0, SHOWN_NAMES))} />
+            {c.values.length > SHOWN_NAMES ? (
+              <details className="mt-1">
+                <summary className="cursor-pointer text-[13px] text-accent">{formatNumber(c.values.length - SHOWN_NAMES)} more names</summary>
+                <Rows title={c.name} rows={nameRows(c.values.slice(SHOWN_NAMES))} />
+              </details>
+            ) : null}
+          </div>
+        ))}
         <details>
           <summary className="cursor-pointer text-[13px] text-accent">By channel and by day</summary>
           <div className="mt-3 grid gap-5 sm:grid-cols-2">
