@@ -118,8 +118,10 @@ export function InfoTip({ text, label }: { text: string; label?: string }) {
   const id = React.useId();
   return (
     <span className="relative inline-flex align-middle">
-      <button
-        type="button"
+      {/* A span: in a Field's label a <button> would be the control the label names, and the input would have no name. */}
+      <span
+        role="button"
+        tabIndex={0}
         aria-label={label ? `About ${label}` : 'More information'}
         aria-describedby={open ? id : undefined}
         aria-expanded={open}
@@ -130,11 +132,15 @@ export function InfoTip({ text, label }: { text: string; label?: string }) {
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') setOpen(false);
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setOpen((v) => !v);
+          }
         }}
         className="cursor-pointer rounded-full p-0.5 text-muted transition-colors hover:text-accent focus:text-accent focus:outline-none"
       >
         <Info className="h-3.5 w-3.5" />
-      </button>
+      </span>
       {open ? (
         <span
           role="tooltip"
