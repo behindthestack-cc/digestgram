@@ -1,6 +1,9 @@
 // The written answer of a question, as it is stored and shown: what the server and the pages share.
 // Its texts are a model's: checked by code where they can be, and always shown as text.
 
+/** How the job's error begins when the reconciler didn't deliver; the page's own title says it already. */
+export const ANSWER_FAILED = 'The answer couldn’t be written.';
+
 export interface Statement {
   text: string;
   /** The findings it rests on, by number. Only verified and not excluded ones. */

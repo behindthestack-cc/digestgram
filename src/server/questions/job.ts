@@ -29,7 +29,7 @@ import { LANGUAGES, type LanguageCode } from '../../shared/languages.js';
 import { countWords } from '../../shared/words.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, Project, RunStats } from '../../shared/types.js';
-import type { Answer } from '../../shared/answers.js';
+import { ANSWER_FAILED, type Answer } from '../../shared/answers.js';
 import { DEFAULT_INSTRUCTIONS, READER_TEMPERATURE, READER_WORDING } from './prompt.js';
 import type { QuestionRequest } from './request.js';
 import { asking, questionParts, questionTask, reconcilerSettings } from './task.js';
@@ -184,7 +184,7 @@ async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
         },
       },
     );
-    if (!written.ok) return written.cancelled ? ledger.cancelled() : ledger.fail(`The answer couldn’t be written. ${written.error}`);
+    if (!written.ok) return written.cancelled ? ledger.cancelled() : ledger.fail(`${ANSWER_FAILED} ${written.error}`);
     answer = written.answer;
   }
   inTransaction(() => {

@@ -132,7 +132,10 @@ export const writeUser = (
   groups: { text: string; channels: number; findings: number[] }[],
 ): string => JSON.stringify({ ...head(asking), posts, counts: countsEntry(counts), names, groups });
 
-/** The characters of the parts of a request, for splitting and for estimating (#107). */
+/**
+ * The characters of the parts of a request, for estimating it before there is one (#107): what is sent
+ * whatever the findings are, and each finding. The counts come on top; they grow with channels and days.
+ */
 export const fixedChars = (asking: Asking, instructions: string): number =>
   systemPrompt('answer', instructions).length + JSON.stringify({ ...head(asking), findings: [] }).length;
 

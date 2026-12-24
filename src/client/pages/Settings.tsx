@@ -108,7 +108,7 @@ export function SettingsPage() {
         </div>
         <p className="border-t border-rule px-5 py-3 text-[12.5px] leading-relaxed text-muted">
           A project can still pick its own effort under <strong>Walk settings → Model effort</strong>; it overrides the
-          default effort of the filter, the writer and the readers of your questions.
+          default effort of the filter, the writer, and the readers and reconciler of your questions.
         </p>
       </Card>
 

@@ -112,7 +112,7 @@ export function AnalysisBody({
         </p>
       </div>
 
-      {a.answer ? <AnswerCard analysis={a} /> : running || a.postsRead === 0 ? null : <MissingAnswer analysis={a} writing={writing} onWrite={onWrite} />}
+      {a.answer ? <AnswerCard analysis={a} /> : running || a.postsRead === 0 ? null : <MissingAnswer run={run} writing={writing} onWrite={onWrite} />}
 
       {a.unverified > 0 ? (
         <Callout tone="warn">

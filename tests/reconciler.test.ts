@@ -258,3 +258,15 @@ describe('findings that are too long for one request', () => {
     expect(asked).toHaveLength(2);
   });
 });
+
+it('tells what a request will hold before it is made, apart from the counts (#107)', async () => {
+  const { fixedChars, findingChars } = await import('../src/server/reconciler/prompt.js');
+  const { firstRequest } = await import('../src/server/reconciler/reconcile.js');
+  const asking = { question: 'Who speaks about the wall?', language: 'English', columns };
+  const findings = [finding(1), finding(2), finding(3)];
+  const sent = firstRequest(asking, findings, { read: 3 }, { instructions: 'Write well.', inputChars: 60_000 });
+  const { counts, posts } = JSON.parse(sent.user);
+  const counted = JSON.stringify({ counts, posts }).length;
+  const told = fixedChars(asking, 'Write well.') + findings.reduce((n, f) => n + findingChars(f, columns), 0);
+  expect(Math.abs(sent.system.length + sent.user.length - counted - told)).toBeLessThan(10);
+});

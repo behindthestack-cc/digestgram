@@ -5,8 +5,9 @@ import React from 'react';
 import { PenLine } from 'lucide-react';
 import { Button, Callout, Card, CardHeader, Pill, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
-import type { FindingGroup, Statement, WrittenAnswer } from '../../shared/answers';
+import { ANSWER_FAILED, type FindingGroup, type Statement, type WrittenAnswer } from '../../shared/answers';
 import type { AnalysisView } from '../../shared/questions';
+import type { RunSummary } from '../../shared/types';
 
 /** More numbers than this are folded away. */
 const SHOWN_REFERENCES = 12;
@@ -64,7 +65,7 @@ export function AnswerCard({ analysis: a }: { analysis: AnalysisView }) {
             ) : null}
             {section.statements.map((s, j) => (
               <p key={j} dir="auto">
-                <bdi>{s.text}</bdi> <References analysisId={a.id} findings={s.findings} />
+                {s.text} <References analysisId={a.id} findings={s.findings} />
                 {markOf(s) ? <Pill tone="warn">{markOf(s)}</Pill> : null}
               </p>
             ))}
@@ -100,8 +101,9 @@ export function AnswerCard({ analysis: a }: { analysis: AnalysisView }) {
   );
 }
 
-export function MissingAnswer({ analysis: a, writing, onWrite }: { analysis: AnalysisView; writing: boolean; onWrite: () => void }) {
-  const why = a.reading?.status === 'cancelled' ? 'The question was cancelled.' : a.reading?.error;
+/** `run` is the latest job of the analysis: why it left no answer. */
+export function MissingAnswer({ run, writing, onWrite }: { run: RunSummary | null; writing: boolean; onWrite: () => void }) {
+  const why = run?.status === 'cancelled' ? 'The question was cancelled.' : run?.error?.replace(`${ANSWER_FAILED} `, '');
   return (
     <Callout tone="warn" title="The answer isn’t written">
       {why ? <p className="mb-2 break-words [overflow-wrap:anywhere]">{why}</p> : null}

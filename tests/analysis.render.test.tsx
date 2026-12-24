@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AnalysisBody } from '../src/client/questions/AnalysisBody.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
+import type { RunSummary } from '../src/shared/types.js';
 
 /** What the page of a question shows (#104). */
 
@@ -230,7 +231,10 @@ describe('the written answer on the page', () => {
   });
 
   it('says that the answer is missing and offers to write it, apart from parts that weren’t read', () => {
-    const missing = html(analysis({ status: 'incomplete', answer: null, reading: { status: 'failed', error: 'The answer couldn’t be written. No answer came.' } }), three);
+    const run = { status: 'failed', error: 'The answer couldn’t be written. No answer came.', stats: {} } as unknown as RunSummary;
+    const missing = renderToStaticMarkup(<AnalysisBody analysis={analysis({ status: 'incomplete', answer: null })} findings={three} run={run} />);
+    expect(count(missing, 'No answer came.')).toBe(1);
+    expect(missing).not.toContain('couldn’t be written');
     expect(missing).toContain('The answer isn’t written');
     expect(missing).toContain('Write the answer');
     expect(missing).not.toContain('weren’t read');
