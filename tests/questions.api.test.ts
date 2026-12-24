@@ -347,24 +347,32 @@ describe('a reader that answers badly', () => {
     expect(sent).toMatch(/cost isn’t known/);
   });
 
-  it('doubles the room for a cut-off answer once, and then the part fails and costs are counted', async () => {
+  it('halves a part whose answer is cut off, down to single posts asked once more with double, and counts every cost', async () => {
     const selectionId = await walked();
     const real = vi.mocked(llm.chat).getMockImplementation()!;
+    const bad = (c: { user: string }) => requestOf(c.user).posts.some((p) => p.text.startsWith('Statement 0'));
     vi.mocked(llm.chat).mockImplementation(async (opts) => {
       const res = await real(opts);
-      if (opts.model !== 'test/reader' || !requestOf(opts.user).posts[0]!.text.startsWith('Statement 0')) return res;
+      if (opts.model !== 'test/reader' || !bad(opts)) return res;
       return { ...res, text: '{"findings":[{"post":1', cutOff: { maxTokens: opts.maxTokens ?? null } };
     });
     try {
-      const { run, analysisId } = await ask(selectionId);
+      const { run, analysisId } = await ask(selectionId, { question: 'q', partChars: 3000 });
       const analysis = await analysisOf(analysisId);
       const [failed] = analysis.parts.filter((p) => p.state === 'failed');
       expect(failed!.error).toMatch(/too long/);
-      const bad = readerCalls.filter((c) => requestOf(c.user).posts[0]!.text.startsWith('Statement 0'));
-      expect(bad).toHaveLength(2);
-      expect(bad[1]!.maxTokens).toBe(bad[0]!.maxTokens! * 2);
-      expect(bad[0]!.maxTokens).toBeLessThanOrEqual(16_000);
+      const asked = readerCalls.filter(bad);
+      // The first request and each half of it, always with the same room.
+      expect(asked.slice(0, -1).every((c) => c.maxTokens === 16_000)).toBe(true);
+      expect(asked.at(-1)!.maxTokens).toBe(32_000);
+      expect(asked.length).toBeGreaterThan(2);
       expect(run.stats.cost.chatCostUsd).toBeCloseTo(readerCalls.length * 0.001);
+      const events = await app.inject({ method: 'GET', url: `/api/runs/${run.id}/events`, payloadAsStream: true });
+      let sent = '';
+      for (let chunk = events.stream().read(); chunk !== null; chunk = events.stream().read()) sent += String(chunk);
+      (events.raw.res as unknown as { req: { emit(e: string): void } }).req.emit('close');
+      expect(sent).toMatch(/was cut off after 22 characters with 1 finding begun; it is halved/);
+      expect(sent).toMatch(/it is asked once more with more room/);
     } finally {
       vi.mocked(llm.chat).mockImplementation(real);
     }

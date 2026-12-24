@@ -43,12 +43,11 @@ describe('what a reader of a digest is asked', () => {
     });
   });
 
-  it('has room for a Russian gist of each post of the biggest part, and no more than 16,000 tokens', () => {
-    expect(task.maxTokens(posts)).toBe(4000 + 3 * 200);
-    expect(task.maxTokens(Array.from({ length: 100 }, () => posts[0]!))).toBe(16_000);
+  it('has all the room of a reader’s request, which holds a Russian gist of each post of the biggest part', () => {
+    expect(task.maxTokens(posts)).toBe(16_000);
     // 170 letters of a gist and 17 of a topic at 0.85 tokens each, and 22 for the frame.
     const needed = DIGEST_PART_POSTS * (Math.ceil(0.85 * (170 + 17)) + 22);
-    expect(task.maxTokens(Array.from({ length: DIGEST_PART_POSTS }, () => posts[0]!))).toBeGreaterThanOrEqual(4000 + needed);
+    expect(needed + 4000).toBeLessThanOrEqual(task.maxTokens(Array.from({ length: DIGEST_PART_POSTS }, () => posts[0]!)));
   });
 });
 

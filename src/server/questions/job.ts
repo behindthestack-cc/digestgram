@@ -9,6 +9,7 @@ import {
   createQuestionRun,
   evidenceOf,
   finishQuestion,
+  halvePiece,
   saveAnswer,
   savePart,
 } from '../db/questions.js';
@@ -95,7 +96,10 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
  */
 export async function read(ledger: RunLedger, analysisId: Id, snapshot: QuestionSnapshot, work: Work[]): Promise<void> {
   const of = analysisView(analysisId)!.parts.length;
-  const reading = await readInto(ledger, questionTask(snapshot), work, of, (result, piece) => savePart(analysisId, result, piece));
+  const reading = await readInto(ledger, questionTask(snapshot), work, of, {
+    halved: (piece, at) => halvePiece(analysisId, piece.part, piece, at),
+    piece: (result, piece) => savePart(analysisId, result, piece),
+  });
   const view = analysisView(analysisId);
   if (!view) throw new Error('The selection was deleted while it was read.');
   // After a cancel, a refused key or when nothing was read, the reconciler isn't asked.

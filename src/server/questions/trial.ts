@@ -52,7 +52,9 @@ export function startTrialJob(selectionId: Id, request: QuestionRequest & { draw
 }
 
 async function read(ledger: RunLedger, trialId: Id, snapshot: QuestionSnapshot, parts: ReaderPost[][]): Promise<void> {
-  const reading = await readInto(ledger, questionTask(snapshot), wholeParts(parts), parts.length, (result) => saveTrialPart(trialId, result));
+  const reading = await readInto(ledger, questionTask(snapshot), wholeParts(parts), parts.length, {
+    whole: (result) => saveTrialPart(trialId, result),
+  });
   const trial = trialRecord(trialId);
   if (!trial) throw new Error('The selection was deleted while it was read.');
   if (!endedEarly(ledger, reading, readPosts(trial.parts).length, trial.parts)) ledger.done(null);

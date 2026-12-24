@@ -229,6 +229,12 @@ export interface ChatOptions {
   reasoningEffort?: ReasoningEffort | null;
   /** Let the model search the web (OpenRouter's `openrouter:web_search` server tool). */
   webSearch?: boolean;
+  /**
+   * The caller asks again in its own way when the answer didn't fit, with less to do: an answer
+   * that was cut off, or empty because all its room went into thinking, isn't asked for again here
+   * with more room or less effort.
+   */
+  oneTry?: boolean;
 }
 
 /** A `url_citation` annotation of a web-searched answer. */
@@ -357,7 +363,15 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     ]
       .filter(Boolean)
       .join(', ');
-    console.warn(`[llm] ${opts.model} returned an empty response (attempt ${attempt}/3): ${diagnostic}`);
+    // What an empty answer cost, too, so that the prices in the log add up to what was paid.
+    const price = Number(usage.cost) > 0 ? `, $${Number(usage.cost).toFixed(5)}` : '';
+    console.warn(`[llm] ${opts.model} returned an empty response (attempt ${attempt}/3): ${diagnostic}${price}`);
+    // All the room went into thinking, or the answer broke off before its first letter.
+    const full = cutOff !== undefined || (maxTokens !== null && completionTokens >= maxTokens * 0.9 && reasoningTokens >= completionTokens * 0.8);
+    if (opts.oneTry && full) {
+      cutOff ??= { maxTokens };
+      break;
+    }
     if (attempt === 3) break;
 
     if (reasoningTokens > 0 && reasoningTokens >= completionTokens * 0.8) {

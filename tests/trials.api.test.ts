@@ -258,7 +258,7 @@ describe('a trial', () => {
   it('says of an answer that broke off what a full run says', async () => {
     tooLong = true;
     const { trial } = await tryIt(selectionId);
-    expect(trial.unread).toEqual([{ posts: 20, why: 'The reader’s answer was too long and broke off, also with more room.' }]);
+    expect(trial.unread).toEqual([{ posts: 20, why: 'The reader’s answer was too long and broke off.' }]);
   });
 
   it('says of the posts whose turn hadn’t come that the server stopped', async () => {

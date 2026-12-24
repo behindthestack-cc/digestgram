@@ -4,7 +4,7 @@
 import * as db from '../db.js';
 import { analysisSnapshotJson, analysisView, createReadRun, storedParts, type Piece } from '../db/questions.js';
 import { runJob } from '../pipeline/runJob.js';
-import { readerPosts, sentLength, type ReaderPost } from '../readers/split.js';
+import { halfway, readerPosts, type ReaderPost } from '../readers/split.js';
 import { openRouterKey } from '../secrets.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
@@ -25,21 +25,12 @@ const FINISHED = 'This analysis is finished and never changes. For another answe
 const OTHER_PARTS =
   'The posts of this selection no longer split into the parts that were stored for this question, so the missing ones can’t be read. Ask the question again.';
 
-/** Where to halve: after the post with which the first half holds half of the characters. */
-function middle(part: ReaderPost[], { from, to }: Piece): number {
-  const lengths = part.slice(from, to).map(sentLength);
-  const half = lengths.reduce((a, b) => a + b, 0) / 2;
-  let sum = 0;
-  const at = lengths.findIndex((length) => (sum += length) >= half);
-  return from + Math.min(at + 1, lengths.length - 1);
-}
-
 /** The pieces of a part as they are asked now: one whose answer didn't fit is halved, unless it is a single post. */
 const piecesNow = (part: ReaderPost[], pieces: Piece[]): Piece[] =>
   pieces.flatMap((p): Piece[] => {
     if (p.state === 'read') return [p];
     if (p.state !== 'cut' || p.to - p.from < 2) return [{ from: p.from, to: p.to, state: 'todo' }];
-    const at = middle(part, p);
+    const at = halfway(part, p);
     return [
       { from: p.from, to: at, state: 'todo' },
       { from: at, to: p.to, state: 'todo' },
