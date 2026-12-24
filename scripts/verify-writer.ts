@@ -23,7 +23,7 @@ const writerPosts = input.posts;
 for (const p of provenance) console.log(`  ${p.field} = ${JSON.stringify(p.value)}  <- ${p.source}`);
 
 console.log(
-  `run ${runId}: ${writerPosts.length} posts, ${cfg.digest.writerPostChars} chars each, ` +
+  `run ${runId}: ${writerPosts.length} posts with their text, ${input.gists?.length ?? 0} as gists, ` +
     `effort=${effectiveEffort(input.reasoningEffort) ?? 'none'}, maxTokens=${cfg.llm.writerMaxTokens}, timeout=${cfg.llm.writerTimeoutMs} ms`,
 );
 

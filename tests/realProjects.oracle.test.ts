@@ -25,7 +25,8 @@ vi.mock('../src/server/llm.js', async (importOriginal) => {
 const projects = await loadRealProjects();
 const { buildRequest } = await import('../src/server/pipeline/jev.js');
 const { topicForProject } = await import('../src/server/pipeline/brief.js');
-const { filterWithLlm } = await import('../src/server/pipeline/llmFilter.js');
+const { DIGEST_INSTRUCTIONS, digestTask } = await import('../src/server/pipeline/digestTask.js');
+const { readParts } = await import('../src/server/readers/read.js');
 
 describe('the real project fixtures', () => {
   it('keep their brief and settings exactly as stored', () => {
@@ -48,14 +49,15 @@ describe.each(projects)('$label', ({ label, project }) => {
     expectGoldenText(`jev-request.${label}.json`, asJson({ state: req.state, questions: req.questions }));
   });
 
-  it("the filter model's system and user prompts, at the gateway boundary", async () => {
+  it("a reader's system and user prompts, at the gateway boundary", async () => {
     recorded.length = 0;
-    await filterWithLlm(
-      fixedTexts.map((text, i) => ({ key: `fixed:${i + 1}`, channel: i % 2 === 0 ? 'Alpha' : 'Beta', text, views: 1000 * (i + 1), signal: 0.5, relevance: 0.7 })),
-      topicForProject(project),
-      { reasoningEffort: project.settings.reasoningEffort },
-    );
+    const { topicStatement, coverage, filterRules } = topicForProject(project);
+    const task = digestTask({
+      model: 'test/reader', temperature: 0.1, reasoningEffort: 'low', instructions: DIGEST_INSTRUCTIONS, topicStatement, coverage, filterRules,
+    });
+    const posts = fixedTexts.map((text, i) => ({ postId: i + 1, channelTgId: '1', msgId: i + 1, channel: i % 2 === 0 ? 'Alpha' : 'Beta', date: 1741953600 + i * 60, text }));
+    await readParts([posts], task, 1, { cancelled: () => false, charge: () => {}, sentAgain: () => {}, done: () => {} });
     expect(recorded).toHaveLength(1);
-    expectGoldenText(`filter-prompts.${label}.json`, asJson(recorded[0]));
+    expectGoldenText(`reader-prompts.${label}.json`, asJson(recorded[0]));
   });
 });

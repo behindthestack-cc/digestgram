@@ -81,6 +81,7 @@ function without(before: ReturnType<typeof everything>, selectionIds: string[], 
     selection_posts: (r) => selections.has(r.selection_id as string),
     analyses: (r) => analyses.has(r.id as string),
     filter_verdicts: (r) => analyses.has(r.analysis_id as string),
+    analysis_parts: (r) => analyses.has(r.analysis_id as string),
     digests: (r) => analyses.has(r.analysis_id as string),
   };
   const expected = Object.fromEntries(

@@ -6,7 +6,7 @@ import { MadeFromCard } from '../src/client/digests/MadeFromCard.js';
 import { DigestRun } from '../src/client/runs/DigestRun.js';
 import { SelectionView } from '../src/client/pages/Selection.js';
 import { emptyStats } from '../src/server/db/runs.js';
-import { analysisV2, recorded, unknown, type AnalysisSnapshot, type SelectionSnapshot } from '../src/server/snapshot.js';
+import { analysisV2, digestV3, recorded, unknown, type AnalysisSnapshot, type SelectionSnapshot } from '../src/server/snapshot.js';
 import type { SelectionDetail } from '../src/shared/collections.js';
 import type { RunPhase, RunSummary } from '../src/shared/types.js';
 
@@ -86,6 +86,7 @@ const LIMITS = Object.keys(analysisV2.shape.limits.shape);
 const known = <T,>(v: T) => recorded(v);
 const snapshot = (fromProject: string[]): AnalysisSnapshot =>
   ({
+    version: 2,
     topicStatement: known('Rock pools'), coverage: known(['crabs']), filterRules: unknown, sections: known(['Tides']),
     sourceNote: known(''), language: known('en'), criteriaFromProject: known(fromProject), reasoningEffort: known(null), proofreading: known(true), wording: known(1),
     window: { sinceUnix: known(1_764_547_200), untilUnix: { origin: 'reconstructed', reconstructed: 1_764_633_600, from: 'its first event' } },
@@ -123,6 +124,24 @@ describe('what a digest’s page says it was made from', () => {
 
   it('says when topic or coverage came from the project', () => {
     expect(made(snapshot(['topicStatement']))).toContain('from the project');
+  });
+
+  it('shows of a digest written with readers their settings and no filter stage', () => {
+    const limits = Object.keys(digestV3.shape.limits.shape);
+    const s = {
+      ...snapshot([]),
+      version: 3,
+      readerReasoningEffort: known('low'),
+      models: { writer: known('a/writer'), reader: known('a/reader'), proofread: known('a/filter'), jev: known(null) },
+      limits: { ...Object.fromEntries(limits.map((key) => [key, unknown])), fullShare: known(0.75), writerMaxInputChars: known(60_000) },
+    } as unknown as AnalysisSnapshot;
+    const html = made(s);
+    expect(html).toContain('Reader model');
+    expect(html.replaceAll('\u200b', '')).toContain('a/reader');
+    expect(html).toContain('75%');
+    expect(html).not.toMatch(/filter model|Filter temperature/i);
+    const groups = [limits, Object.keys((s as { models: object }).models), Object.keys(s.window), ['effort', 'readerEffort', 'proofreading', 'wording']];
+    expect(digestSettings(s)).toHaveLength(groups.flat().length);
   });
 
   it('says so when the selection is unknown', () => {

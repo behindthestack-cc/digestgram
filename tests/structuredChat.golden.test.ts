@@ -7,8 +7,8 @@ import type { QuestionTarget } from '../src/shared/types.js';
  * called through its public function against the real gateway and a stubbed fetch. The suites:
  * lookup (`lookupBubble`); round, round-followup and round-localized (`runInterviewRound`, action
  * next); summary, summary-correction and summary-fallback (`runInterviewRound`, actions
- * good_enough and correct, and the planner-less fallback); seeds (`suggestSeeds`); filter
- * (`filterWithLlm`, one batch); writer (`writeDigest`). Per case: the ordered requests, what the
+ * good_enough and correct, and the planner-less fallback); seeds (`suggestSeeds`); reader (a
+ * digest's reader, one part, `readParts`); writer (`writeDigest`). Per case: the ordered requests, what the
  * site returned or threw, and the console lines.
  */
 
@@ -46,7 +46,8 @@ vi.mock('../src/server/telegram.js', () => {
 const { loadConfig } = await import('../src/server/config.js');
 const planner = await import('../src/server/planner.js');
 const interview = await import('../src/server/interview.js');
-const { filterWithLlm } = await import('../src/server/pipeline/llmFilter.js');
+const { readParts } = await import('../src/server/readers/read.js');
+const { DIGEST_INSTRUCTIONS, digestTask } = await import('../src/server/pipeline/digestTask.js');
 const { writeDigest, normalizeDoc } = await import('../src/server/pipeline/writer.js');
 
 beforeEach(() => {
@@ -252,37 +253,49 @@ suite(
     }),
 );
 
-// ------------------------------------------------------------------ filter batch
+// ------------------------------------------------------------------ reader of a digest
 
-const filterPosts = [0, 1, 2].map((i) => ({
-  key: `post-${i}`,
+const readerPosts = [0, 1, 2].map((i) => ({
+  postId: i + 1,
+  channelTgId: '1',
+  msgId: i + 1,
   channel: `Channel ${i}`,
+  date: 1741953600 + i * 60,
   text: `Post number ${i} about a model release with some detail.`,
-  views: 1000 * (i + 1),
-  signal: 0.5,
-  relevance: 0.7,
 }));
 
+const readerTask = digestTask({
+  model: 'oracle/model-a',
+  temperature: 0.1,
+  reasoningEffort: null,
+  instructions: DIGEST_INSTRUCTIONS,
+  topicStatement: 'Applied AI',
+  coverage: [],
+  filterRules: ['memes'],
+});
+
 suite(
-  'filter',
+  'reader',
   matrix({
     valid: JSON.stringify({
       items: [
-        { id: 'p0', keep: true, gist: 'A release.', topic: 'release', importance: 4 },
-        { id: 'p1', keep: false, gist: 'Banter.', topic: 'chat', importance: 1 },
+        { post: 1, gist: 'A release.', topic: 'release', importance: 4 },
+        { post: 2, gist: 'Banter.', topic: 'chat', importance: 1 },
       ],
     }),
-    // A bare scalar: the zod failure has an empty path.
+    // A bare scalar: there is no list of items in it.
     schemaBreak: '42',
   }),
   async () => {
-    const batchErrors: unknown[] = [];
-    const batches: unknown[] = [];
-    const out = await filterWithLlm(filterPosts, { topicStatement: 'Applied AI', coverage: [], filterRules: ['memes'] }, {
-      onBatch: (i) => batches.push(i),
-      onBatchError: (i) => batchErrors.push(i),
+    const charged: unknown[] = [];
+    const parts: unknown[] = [];
+    const out = await readParts([readerPosts], readerTask, 1, {
+      cancelled: () => false,
+      charge: (usage) => charged.push(usage),
+      sentAgain: () => {},
+      done: (result) => parts.push(result),
     });
-    return { verdicts: out.verdicts, usage: out.usage, calls: out.calls, failures: out.failures, batches, batchErrors };
+    return { ...out, parts, charged };
   },
 );
 

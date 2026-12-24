@@ -7,7 +7,7 @@ import { runJob } from '../pipeline/runJob.js';
 import { recorded, reconstructed, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import type { Id, RunStats } from '../../shared/types.js';
+import type { Id, RunStats, Project } from '../../shared/types.js';
 
 export type StartDigestResult = { ok: true; runId: Id } | { ok: false; error: string };
 
@@ -39,20 +39,16 @@ function jevModelOf({ enabled, model }: SelectionSnapshot['jev']): Value<string 
   return enabled.origin === 'reconstructed' && value !== undefined ? reconstructed(value, enabled.from) : used;
 }
 
-export function startDigestJob(selectionId: Id): StartDigestResult {
-  const selection = db.selectionRecord(selectionId);
-  if (!selection) return { ok: false, error: 'Selection not found.' };
-  if (selection.status === 'being_made') return { ok: false, error: 'This selection is still being made. Try again when it is done.' };
-  const project = db.getProject(selection.projectId);
-  if (!project) return { ok: false, error: 'Project not found.' };
-
-  // Everything that shapes the digest is read here, once: project and config can change meanwhile.
-  const cfg = getConfig();
+/**
+ * What a digest of this selection is written with, read from project, config and what the selection
+ * knows. `project` is the selection's own.
+ */
+export function shapeOfSelection(selectionId: Id, selection: { collectionId: Id }, project: Project) {
   const snapshot = db.selectionSnapshot(selectionId);
   const collection = db.collectionSnapshot(selection.collectionId);
-  const shape = shapeDigest({
+  return shapeDigest({
     project,
-    cfg,
+    cfg: getConfig(),
     criteria: {
       topicStatement: valueOf(snapshot?.criteria.topicStatement),
       coverage: valueOf(snapshot?.criteria.coverage),
@@ -62,6 +58,18 @@ export function startDigestJob(selectionId: Id): StartDigestResult {
     windowEnd: windowEndOf(selection.collectionId),
     jev: snapshot ? jevModelOf(snapshot.jev) : unknown,
   });
+}
+
+export function startDigestJob(selectionId: Id): StartDigestResult {
+  const selection = db.selectionRecord(selectionId);
+  if (!selection) return { ok: false, error: 'Selection not found.' };
+  if (selection.status === 'being_made') return { ok: false, error: 'This selection is still being made. Try again when it is done.' };
+  const project = db.getProject(selection.projectId);
+  if (!project) return { ok: false, error: 'Project not found.' };
+
+  // Everything that shapes the digest is read here, once: project and config can change meanwhile.
+  const cfg = getConfig();
+  const shape = shapeOfSelection(selectionId, selection, project);
 
   const stats = statsOf(selection.collectionId, selectionId);
   stats.appVersion = appVersion();

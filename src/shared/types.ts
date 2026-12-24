@@ -76,6 +76,8 @@ export interface PublicConfig {
     reasoningEffort: ReasoningEffort | null;
     /** Effort for the planner's lookup, interview rounds and summary (null = send nothing). */
     plannerReasoningEffort: ReasoningEffort | null;
+    /** Effort of every reader, of a question and of a digest (null = send nothing). */
+    readerReasoningEffort: ReasoningEffort | null;
   };
   digest: {
     language: string;
@@ -249,10 +251,12 @@ export interface GlobalSettings {
   reasoningEffort: EffortChoice;
   /** Effective effort for the planner's lookup, interview rounds and summary. */
   plannerReasoningEffort: EffortChoice;
+  /** Effective effort of every reader, of a question and of a digest. */
+  readerReasoningEffort: EffortChoice;
   /** Whether each value comes from the app (stored in SQLite) or from config/config.yaml. */
-  source: { reasoningEffort: 'app' | 'yaml'; plannerReasoningEffort: 'app' | 'yaml' };
+  source: { reasoningEffort: 'app' | 'yaml'; plannerReasoningEffort: 'app' | 'yaml'; readerReasoningEffort: 'app' | 'yaml' };
   /** What config/config.yaml says, so the UI can offer "back to the file". */
-  yaml: { reasoningEffort: EffortChoice; plannerReasoningEffort: EffortChoice };
+  yaml: { reasoningEffort: EffortChoice; plannerReasoningEffort: EffortChoice; readerReasoningEffort: EffortChoice };
 }
 
 export interface ProjectSettings {
@@ -292,8 +296,13 @@ export interface RunFunnel {
   postsFetched: number;
   postsAfterPrefilter: number;
   postsAfterJev: number;
+  /** Posts the writer's digest was to be made from: up to 0.5.0 those the filter model kept. */
   postsAfterLlm: number;
+  /** Posts given to the writer, in full or as a gist. */
   postsInDigest: number;
+  /** Of those, the ones given in full and as a gist (#105); absent on runs before. */
+  postsInFull?: number;
+  postsAsGist?: number;
 }
 
 export interface RunCost {
@@ -334,7 +343,7 @@ export interface RunStats {
   /** What a job that asks Jev expected before it started; absent on other runs. */
   estimate?: { posts: number; requests: number; reused: number; costUsd: number | null };
   /** How far a question got: its posts and parts, those read and failed, and the findings. */
-  reading?: { posts: number; postsRead: number; parts: number; partsFailed: number; findings: number };
+  reading?: { posts: number; postsRead: number; parts: number; partsFailed: number; findings: number; note?: string };
   /** A job that only writes a question's answer again: it reads no post. */
   writingOnly?: boolean;
   /** Only for a walk with a walk topic of its own; see the type. */
@@ -415,7 +424,10 @@ export interface DigestMeta {
   channelsCount: number;
   postsConsidered: number;
   postsInDigest: number;
-  models: { writer: string; filter: string | null; jev: string | null };
+  /** `filter` is the filter model of a digest up to 0.5.0, `reader` the readers' of a later one. */
+  models: { writer: string; filter: string | null; reader?: string; jev: string | null };
+  /** Why posts weren't read by a reader, when some weren't; absent otherwise. */
+  note?: string;
   costUsd: number;
   generatedAt: string;
   depth: number;

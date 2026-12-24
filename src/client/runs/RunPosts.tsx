@@ -20,6 +20,7 @@ export function RunPosts({
   onStage,
   selectionId,
   onCriteria = false,
+  readers = false,
 }: {
   posts: PostRecord[] | null;
   stage: PostsStage;
@@ -27,6 +28,8 @@ export function RunPosts({
   selectionId: string | null;
   /** The run had a walk topic of its own, and these are the answers to the criteria. */
   onCriteria?: boolean;
+  /** The run's digest was written with readers, which drop nothing. */
+  readers?: boolean;
 }) {
   const withoutCounts = countsMissing(posts ?? []);
   return (
@@ -45,7 +48,7 @@ export function RunPosts({
               <option value="all">all posts</option>
               <option value="prefilter">survived the prefilter</option>
               <option value="jev">kept by Jev</option>
-              <option value="llm">kept by the filter model</option>
+              <option value="llm">{readers ? 'given a gist for the digest' : 'kept by the filter model'}</option>
             </Select>
           </div>
         </div>
@@ -83,7 +86,7 @@ export function RunPosts({
                   {p.jev ? <JevPill verdict={p.jev} /> : null}
                   {p.llm ? (
                     <Pill tone={p.llm.keep ? 'accent' : 'neutral'} wrap>
-                      llm {p.llm.keep ? 'keep' : 'drop'} · {p.llm.importance}/5
+                      {readers ? 'importance' : `llm ${p.llm.keep ? 'keep' : 'drop'} ·`} {p.llm.importance}/5
                       {p.llm.topic ? ` · ${p.llm.topic}` : ''}
                     </Pill>
                   ) : null}

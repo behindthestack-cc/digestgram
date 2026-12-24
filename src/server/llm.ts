@@ -320,15 +320,16 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     const message = choice?.message ?? {};
     const text = typeof message.content === 'string' ? message.content : '';
     const usage = res?.usage ?? {};
+    const thinking = usage.completion_tokens_details?.reasoning_tokens;
     spent = addUsage(spent, {
       inputTokens: Number(usage.prompt_tokens ?? 0),
       outputTokens: Number(usage.completion_tokens ?? 0),
       costUsd: Number(usage.cost ?? 0),
+      ...(thinking == null ? {} : { thinkingTokens: Number(thinking) }),
     });
     searches += Number(usage.server_tool_use_details?.web_search_requests ?? 0);
     cutOff = choice?.finish_reason === 'length' ? { maxTokens } : undefined;
     if (text.trim()) {
-      const thinking = usage.completion_tokens_details?.reasoning_tokens;
       console.info(
         `[llm] ${opts.model}: ${Number(usage.prompt_tokens ?? 0)} in / ${Number(usage.completion_tokens ?? 0)} out tokens` +
           `${thinking == null ? '' : ` (${Number(thinking)} of them thinking)`}${cutOff ? ', cut off' : ''}, ` +
@@ -345,7 +346,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     }
 
     const reasoning = typeof message.reasoning === 'string' ? message.reasoning : '';
-    const reasoningTokens = Number(usage.completion_tokens_details?.reasoning_tokens ?? 0);
+    const reasoningTokens = Number(thinking ?? 0);
     const completionTokens = Number(usage.completion_tokens ?? 0);
     diagnostic = [
       `finish_reason=${finishReason(choice?.finish_reason)}`,
