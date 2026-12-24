@@ -164,6 +164,13 @@ vi.mock('../../src/server/llm.js', async (importOriginal) => {
       const usage = { inputTokens: 500, outputTokens: 200, costUsd: 0.0005 };
       // The proofreading pass: the document comes back unchanged.
       if (opts.system?.startsWith('You are a proofreader')) return { model: opts.model, usage, text: opts.user };
+      // The filter model of release 0.5.0, which the digest A/B script still asks: it drops the first
+      // post of every batch.
+      if (opts.user.startsWith('Digest topic')) {
+        const ids = [...opts.user.matchAll(/"id":\s*"(p\d+)"/g)].map((m) => m[1]);
+        const items = ids.map((id, i) => ({ id, keep: i !== 0, gist: `Gist for ${id}`, topic: 'policy', importance: 4 }));
+        return { model: opts.model, usage, text: JSON.stringify({ items }) };
+      }
       // The readers of a digest: one item for each post of the part. A part holding a post marked
       // [filter=fail] fails as a whole; a post marked [omit] gets no item; [imp=N] sets the importance.
       if (opts.system?.startsWith('You are the filtering editor')) {
