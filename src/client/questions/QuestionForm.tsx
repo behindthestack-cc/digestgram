@@ -10,7 +10,7 @@ import { LANGUAGES, LANGUAGE_CODES, isLanguageCode } from '../../shared/language
 import { MAX_QUESTION_LENGTH } from '../../shared/questions';
 import type { QuestionBody, QuestionEstimate, QuestionFormData } from '../../shared/questionForm';
 import { ColumnEditor, columnOf } from './ColumnEditor';
-import { bodyOf, estimateBodyOf, loadDraft, partCharsProblem, saveDraft, startingState, type FormState } from './draft';
+import { bodyOf, estimateBodyOf, forgetDraft, loadDraft, partCharsProblem, saveDraft, startingState, type FormState } from './draft';
 import { EstimateStart, type EstimateShown } from './EstimateStart';
 import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
 import { SuggestColumns } from './SuggestColumns';
@@ -63,7 +63,7 @@ export function QuestionForm({
   initial?: FormState;
   onAsk: (question: QuestionBody) => Promise<void>;
 }) {
-  const [state, setState] = useState<FormState>(() => initial ?? loadDraft(selectionId, fromId) ?? startingState(data));
+  const [state, setState] = useState<FormState>(() => initial ?? loadDraft(selectionId, fromId, data) ?? startingState(data));
   const [models, setModels] = useState<ModelList>('loading');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -77,15 +77,16 @@ export function QuestionForm({
       () => setModels(null),
     );
   }, []);
-  // Kept from the first change on, so that going back or a reload doesn't lose what was written.
+  // Kept while it is written, so that going back or a reload doesn't lose what was written.
   useEffect(() => {
-    if (!started.current) saveDraft(selectionId, fromId, state);
-  }, [selectionId, fromId, state]);
+    if (!started.current) saveDraft(selectionId, fromId, state, data);
+  }, [selectionId, fromId, state, data]);
 
   const estimateBody = useMemo(() => estimateBodyOf(state, data), [state, data]);
   const shown = useEstimate(selectionId, estimateBody);
 
   const ask = async () => {
+    if (started.current) return; // A second click before the button is disabled.
     setSent(true);
     setError(null);
     // What is wrong with a column is said at the column; the part size may be folded away under “More”.
@@ -96,7 +97,7 @@ export function QuestionForm({
     try {
       started.current = true;
       await onAsk(bodyOf(state, data));
-      saveDraft(selectionId, fromId, null);
+      forgetDraft(selectionId, fromId);
     } catch (err) {
       started.current = false;
       setError((err as Error).message);

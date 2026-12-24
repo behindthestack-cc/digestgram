@@ -85,32 +85,64 @@ export function estimateBodyOf(state: FormState, data: QuestionFormData): Questi
 
 const keyOf = (selectionId: string, from: string | null) => `question-draft:${selectionId}:${from ?? ''}`;
 
-const isDraft = (d: unknown): d is FormState => {
-  const s = d as FormState | null;
+/** Of the values under “More” only those that differ, so that a default changed meanwhile is taken over. */
+type Draft = Pick<FormState, 'question' | 'columns' | 'language'> & {
+  instructions: Partial<ByRole>;
+  models: Partial<ByRole>;
+  partChars?: string;
+};
+
+const textOrNone = (v: unknown): boolean => v === undefined || typeof v === 'string';
+
+const isDraft = (d: unknown): d is Draft => {
+  const s = d as Draft | null;
   return (
     !!s &&
     typeof s.question === 'string' &&
     Array.isArray(s.columns) &&
     typeof s.language === 'string' &&
-    ROLES.every((r) => typeof s.instructions?.[r] === 'string' && typeof s.models?.[r] === 'string') &&
-    typeof s.partChars === 'string'
+    [s.instructions, s.models].every((v) => typeof v === 'object' && v !== null && ROLES.every((r) => textOrNone(v[r]))) &&
+    textOrNone(s.partChars)
   );
 };
 
 /** Storage can be refused or full: the form works without it. */
-export function loadDraft(selectionId: string, from: string | null): FormState | null {
+export function loadDraft(selectionId: string, from: string | null, { defaults }: QuestionFormData): FormState | null {
   try {
     const stored: unknown = JSON.parse(window.sessionStorage.getItem(keyOf(selectionId, from)) ?? 'null');
-    return isDraft(stored) ? { ...stored, columns: stored.columns.map((c) => newColumn(c)) } : null;
+    if (!isDraft(stored)) return null;
+    return {
+      question: stored.question,
+      columns: stored.columns.map((c) => newColumn(c)),
+      language: stored.language,
+      instructions: { ...defaults.instructions, ...stored.instructions },
+      models: { ...defaults.models, ...stored.models },
+      partChars: stored.partChars ?? String(defaults.partChars),
+    };
   } catch {
     return null;
   }
 }
 
-export function saveDraft(selectionId: string, from: string | null, state: FormState | null): void {
+export function saveDraft(selectionId: string, from: string | null, state: FormState, { defaults }: QuestionFormData): void {
+  const draft: Draft = {
+    question: state.question,
+    columns: state.columns,
+    language: state.language,
+    instructions: only(state.instructions, differing(state.instructions, defaults.instructions)),
+    models: only(state.models, differing(state.models, defaults.models)),
+    ...(state.partChars.trim() === String(defaults.partChars) ? {} : { partChars: state.partChars }),
+  };
   try {
-    if (state) window.sessionStorage.setItem(keyOf(selectionId, from), JSON.stringify(state));
-    else window.sessionStorage.removeItem(keyOf(selectionId, from));
+    window.sessionStorage.setItem(keyOf(selectionId, from), JSON.stringify(draft));
+  } catch {
+    /* no draft then */
+  }
+}
+
+export function forgetDraft(selectionId: string, from: string | null): void {
+  try {
+    window.sessionStorage.removeItem(keyOf(selectionId, from));
   } catch {
     /* no draft then */
   }

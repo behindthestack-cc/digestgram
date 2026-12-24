@@ -18,6 +18,10 @@ describe('what is wrong with each column', () => {
     ).toEqual(['A column’s name is empty.', null, 'Two columns have the same name.', 'The list of “K” needs at least one value.']);
   });
 
+  it('finds names that look the same on the page', () => {
+    expect(columnProblems([col({ name: 'Who says it' }), col({ name: ' who  says it' })])[1]).toBe('Two columns have the same name.');
+  });
+
   it('is the server’s own wording', () => {
     for (const columns of [
       [col({ name: '' })],

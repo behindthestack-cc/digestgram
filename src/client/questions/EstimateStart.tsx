@@ -30,10 +30,10 @@ function sizeWords({ posts, parts, seconds }: QuestionEstimate): string {
   return `${countWords(posts, 'post', 'posts')} in ${countWords(parts, 'part', 'parts')}, then the written answer, ${timeWords(seconds)}.`;
 }
 
-/** What the number rests on that nobody can know before, or why there is none. */
+/** What the cost rests on that nobody can know before, or why there is none. */
 function costNote({ unpriced, assumedFindings, costUsd }: QuestionEstimate): string {
   if (costUsd === null) return ` The price of ${unpriced.join(' and ')} isn’t known.`;
-  return assumedFindings > 0 ? ` The answer’s cost assumes about ${countWords(assumedFindings, 'finding', 'findings')}.` : '';
+  return assumedFindings > 0 ? ` The cost assumes about ${countWords(assumedFindings, 'finding', 'findings')}.` : '';
 }
 
 export function EstimateStart({ shown, busy, onStart }: { shown: EstimateShown; busy: boolean; onStart: () => void }) {

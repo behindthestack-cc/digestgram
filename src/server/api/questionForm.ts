@@ -44,8 +44,7 @@ function fromAnalysis(id: Id): QuestionFrom | null {
     },
     models: {
       reader: valueOf(snapshot.models.reader) ?? defaultReader(),
-      // A model the user didn't choose follows the settings, as it did the first time.
-      reconciler: (valueOf(snapshot.reconciler.ownModel) && valueOf(snapshot.models.reconciler)) || defaultReconciler(),
+      reconciler: valueOf(snapshot.models.reconciler) ?? defaultReconciler(),
     },
     partChars: valueOf(snapshot.limits.partChars) ?? getConfig().analysis.partChars,
   };

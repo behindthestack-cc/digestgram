@@ -1,11 +1,11 @@
 // The planner's suggestion of columns, beside the question. It never overwrites what the user wrote
 // without asking, and what it did can be taken back.
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { api, paidCost } from '../api';
 import { Button, formatUsd } from '../ui';
-import { newColumn, type ColumnDraft } from './ColumnEditor';
+import type { ColumnDraft } from './ColumnEditor';
 import { draftsOf } from './draft';
 import { fold } from '../../shared/columnCheck';
 import { countWords } from '../../shared/words';
@@ -16,10 +16,6 @@ export function withSuggested(columns: ColumnDraft[], suggested: Column[]): Colu
   const names = new Set(columns.map((c) => fold(c.name)));
   const added = draftsOf(suggested.filter((c) => !names.has(fold(c.name))));
   return [...columns, ...added].slice(0, Math.max(columns.length, MAX_COLUMNS));
-}
-
-interface Offer {
-  suggested: Column[];
 }
 
 export function SuggestColumns({
@@ -34,15 +30,19 @@ export function SuggestColumns({
   onChange: (columns: ColumnDraft[]) => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [offer, setOffer] = useState<Offer | null>(null);
+  const [offer, setOffer] = useState<Column[] | null>(null);
   const [before, setBefore] = useState<ColumnDraft[] | null>(null);
   const [note, setNote] = useState<string | null>(null);
+
+  // The answer comes seconds after the click, and the user may have written columns meanwhile.
+  const now = useRef(columns);
+  now.current = columns;
 
   const spent = (usd: number) => (usd > 0 ? ` It cost ${formatUsd(usd)}.` : '');
   const take = (next: ColumnDraft[]) => {
     setBefore(columns);
     setOffer(null);
-    onChange(next.length > 0 ? next : [newColumn()]);
+    onChange(next);
   };
 
   const suggest = async () => {
@@ -52,10 +52,11 @@ export function SuggestColumns({
     setBefore(null);
     try {
       const { suggestion } = await api.suggestColumns(selectionId, question);
-      const written = columns.some((c) => c.name.trim() || c.description.trim() || c.values.trim());
-      if (written) setOffer({ suggested: suggestion.columns });
+      const mine = now.current;
+      const written = mine.some((c) => c.name.trim() || c.description.trim() || c.values.trim());
+      if (written) setOffer(suggestion.columns);
       else {
-        setBefore(columns);
+        setBefore(mine);
         onChange(draftsOf(suggestion.columns));
       }
       setNote(`${countWords(suggestion.columns.length, 'column', 'columns')} suggested.${spent(suggestion.costUsd)}`);
@@ -72,7 +73,7 @@ export function SuggestColumns({
         <Button type="button" size="sm" loading={busy} onClick={() => void suggest()} icon={<Sparkles className="h-3.5 w-3.5" />}>
           Suggest columns
         </Button>
-        <span className="min-w-0 text-[12.5px] text-muted">For a fraction of a cent. It sends the question, not the posts.</span>
+        <span className="min-w-0 text-[12.5px] text-muted">Usually for less than a cent. It sends your question and the selection’s criteria, no posts.</span>
       </div>
       {note ? (
         <p role="status" className="text-[12.5px] break-words text-ink [overflow-wrap:anywhere]">
@@ -98,7 +99,7 @@ export function SuggestColumns({
       {offer ? (
         <div className="rounded-md border border-rule bg-[#f7f5ef] px-3 py-2">
           <p className="text-[13px] break-words text-ink">
-            {offer.suggested.map((c, i) => (
+            {offer.map((c, i) => (
               <React.Fragment key={c.name}>
                 {i > 0 ? ' · ' : null}
                 <bdi>{c.name}</bdi>
@@ -106,10 +107,10 @@ export function SuggestColumns({
             ))}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={() => take(withSuggested(columns, offer.suggested))}>
+            <Button type="button" size="sm" onClick={() => take(withSuggested(columns, offer))}>
               Add to mine
             </Button>
-            <Button type="button" size="sm" onClick={() => take(draftsOf(offer.suggested))}>
+            <Button type="button" size="sm" onClick={() => take(draftsOf(offer))}>
               Replace mine
             </Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => setOffer(null)}>

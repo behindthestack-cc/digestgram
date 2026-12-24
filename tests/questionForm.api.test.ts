@@ -28,8 +28,12 @@ let app: FastifyInstance;
 // Dollars per million tokens.
 const PRICE = { prompt: 0.1, completion: 0.4 };
 
-/** The fake counts tokens in its own way: four characters each, whatever the script. */
-const counted = (s: string) => Math.ceil(s.length / 4);
+/** The fake counts tokens in a way of its own: by words, whose pieces are shorter in Cyrillic and in Arabic script. */
+const counted = (s: string) =>
+  (s.match(/\p{L}+|\p{N}{1,3}|[^\p{L}\p{N}\s]/gu) ?? []).reduce((n, word) => {
+    const piece = /\p{Script=Arabic}/u.test(word) ? 1.7 : /\p{Script=Cyrillic}/u.test(word) ? 2.7 : 4.5;
+    return n + Math.ceil(word.length / piece);
+  }, 0);
 
 interface Call {
   model: string;
@@ -40,16 +44,34 @@ let calls: Call[] = [];
 let suggestion: unknown = { columns: [] };
 let failWriting = false;
 
-const words = (seed: number, count: number) =>
-  Array.from({ length: count }, (_, i) => createHash('sha256').update(`${seed}.${i}`).digest('hex').slice(0, 6)).join(' ');
-/** Posts from a short line to a few hundred words. */
-const post = (n: number) => `Statement ${n}: ${words(n, 10 + ((n * 37) % 90))}`;
+const SCRIPTS = {
+  english: 'The pier was closed again last night and the fishermen say that the old harbour wall will not survive the winter but the port promises repairs',
+  russian: 'Причал вечером снова закрыли и рыбаки говорят что старая стена гавани не выдержит зиму а порт обещает ремонт весной',
+  persian: 'اسکله دیشب دوباره بسته شد و ماهیگیران می گویند دیوار قدیمی بندر زمستان را تاب نمی آورد اما بندر قول تعمیر داده است',
+  arabic: 'أغلق الرصيف مساء أمس مرة أخرى ويقول الصيادون إن جدار الميناء القديم لن يصمد في الشتاء لكن الميناء يعد بالإصلاح',
+};
+/** Words of a text, from a line to a few hundred letters, no two alike. */
+const words = (text: string, seed: number) => {
+  const own = text.split(' ');
+  return Array.from({ length: 12 + ((seed * 37) % 90) }, (_, i) => own[createHash('sha256').update(`${seed}.${i}`).digest()[0]! % own.length]).join(' ');
+};
+const post = (n: number) => `Statement ${n}: ${words(SCRIPTS.english, n)}`;
+const scripted = (text: string) => Array.from({ length: 30 }, (_, n) => ({ text: words(text, n), views: 1000 }));
 const world: World = {
-  channels: { alpha: channel('1', 'alpha', 'Alpha'), beta: channel('2', 'beta', 'Beta') },
-  similar: { alpha: ['beta'], beta: [] },
+  channels: {
+    alpha: channel('1', 'alpha', 'Alpha'),
+    beta: channel('2', 'beta', 'Beta'),
+    russian: channel('3', 'russian', 'Гавань'),
+    persian: channel('4', 'persian', 'بندر'),
+    arabic: channel('5', 'arabic', 'الميناء'),
+  },
+  similar: { alpha: ['beta'], beta: [], russian: [], persian: [], arabic: [] },
   posts: {
     alpha: Array.from({ length: 30 }, (_, i) => ({ text: post(i), views: 1000 })),
     beta: Array.from({ length: 25 }, (_, i) => ({ text: post(200 + i), views: 1000 })),
+    russian: scripted(SCRIPTS.russian),
+    persian: scripted(SCRIPTS.persian),
+    arabic: scripted(SCRIPTS.arabic),
   },
 };
 
@@ -59,12 +81,12 @@ beforeAll(async () => {
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   vi.spyOn(llm, 'listModels').mockResolvedValue({
-    chat: ['test/reader', 'test/other', 'test/reconciler'].map((id) => ({
+    chat: ['test/reader', 'test/other', 'test/reconciler', 'test/half-priced'].map((id) => ({
       id,
       name: id,
       contextLength: 100_000,
       promptPrice: PRICE.prompt,
-      completionPrice: PRICE.completion,
+      completionPrice: id === 'test/half-priced' ? null : PRICE.completion,
       description: '',
     })),
     decisions: [],
@@ -101,11 +123,11 @@ beforeAll(async () => {
     if (opts.model !== 'test/reader' && opts.model !== 'test/other') return fallback(opts);
     calls.push({ model: opts.model, system: opts.system!, user: opts.user });
     const req = JSON.parse(opts.user) as { posts: { post: number; text: string }[] };
-    // A quote and its translation for every second post.
+    // A quote and its translation into Russian, the project's language, for three posts of four.
     const findings = req.posts
-      .filter((p) => p.post % 2 === 1)
-      .map((p) => ({ post: p.post, quote: p.text.slice(0, 200), translation: `(in other words) ${p.text.slice(0, 200)}`, values: {} }));
-    return answered(JSON.stringify({ findings }), 60 * req.posts.length);
+      .filter((p) => p.post % 4 !== 0)
+      .map((p) => ({ post: p.post, quote: p.text.slice(0, 160), translation: SCRIPTS.russian.repeat(2).slice(0, Math.min(160, p.text.length)), values: {} }));
+    return answered(JSON.stringify({ findings }), 70 * req.posts.length);
   });
 });
 
@@ -120,7 +142,7 @@ const call = async <T>(method: 'GET' | 'POST', url: string, payload?: object) =>
 };
 
 let count = 0;
-const makeProject = () =>
+const makeProject = (seed: string) =>
   db.createProject({
     name: `Harbour ${++count}`,
     brief: {
@@ -133,12 +155,12 @@ const makeProject = () =>
       sourceNote: '',
       filterRules: ['Drop posts that sell something.'],
     },
-    seeds: [world.channels.alpha!].map(({ tgId, username, title, participants }) => ({ tgId, username, title, participants })),
+    seeds: [world.channels[seed]!].map(({ tgId, username, title, participants }) => ({ tgId, username, title, participants })),
     settings: { depth: 2, lookbackHours: 720, postsPerChannel: 100, maxChannelsTotal: 20, maxSimilarPerChannel: 5, language: 'ru' },
   });
 
-async function walked() {
-  const run = await waitForRun(db, (await startRun(makeProject().id)).runId);
+async function walked(seed = 'alpha') {
+  const run = await waitForRun(db, (await startRun(makeProject(seed).id)).runId);
   expect(run.status, run.error ?? '').toBe('done');
   return run.selectionId!;
 }
@@ -178,11 +200,35 @@ describe('the estimate of a question', () => {
     }
   });
 
+  it.each(['russian', 'persian', 'arabic'])('is within 20% for posts in %s too', async (seed) => {
+    const id = await walked(seed);
+    const body = { question: 'Who speaks about the wall?', columns: [], partChars: 3000 };
+    const expected = await estimate(id, body);
+    const { run } = await ask(id, body);
+    expect(calls.filter((c) => c.model === 'test/reader').length).toBe(expected.parts);
+    const real = run.stats.cost.totalUsd;
+    expect(Math.abs(expected.costUsd! - real) / real, `estimate ${expected.costUsd}, real ${real}`).toBeLessThan(0.2);
+  });
+
+  // What minimax-m3.1-flash was charged for readers' requests with this many letters of each script (#104).
+  it.each([
+    [{ latin: 14_650, cyrillic: 25_976, other: 587 }, 14_366],
+    [{ latin: 3_543, cyrillic: 4_649, other: 104 }, 2_904],
+    [{ latin: 294_009, arabic: 608_493, other: 15_719 }, 472_043],
+  ])('counts the tokens of a request as a real model did: %o', async (letters, charged) => {
+    const { chatTokens } = await import('../src/server/questions/estimate.js');
+    const sample = { latin: 'a', cyrillic: 'я', arabic: 'ب', other: '✓' };
+    const text = Object.entries(letters).map(([script, n]) => sample[script as keyof typeof sample].repeat(n)).join('');
+    expect(Math.abs(chatTokens(text) - charged) / charged).toBeLessThan(0.05);
+  });
+
   it('works before the question is written, and says when the price isn’t known', async () => {
-    expect(await estimate(selectionId, { columns: [] })).toMatchObject({ posts: 55, assumedFindings: 28, unpriced: [] });
+    expect(await estimate(selectionId, { columns: [] })).toMatchObject({ posts: 55, assumedFindings: 44, unpriced: [] });
     for (const models of [{ reader: 'test/unlisted' }, { reconciler: 'test/unlisted' }]) {
       expect(await estimate(selectionId, { models })).toMatchObject({ costUsd: null, unpriced: ['test/unlisted'] });
     }
+    // The list has a price for the question and none for the answer, which costs the most.
+    expect(await estimate(selectionId, { models: { reader: 'test/half-priced' } })).toMatchObject({ costUsd: null, unpriced: ['test/half-priced'] });
     const res = await call(`POST`, `/api/selections/${selectionId}/question-estimate`, { partChars: 0 });
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('part size');
@@ -221,6 +267,28 @@ describe('asking with own instructions, model and part size', () => {
       models: { reader: 'test/other', reconciler: 'test/other' },
       partChars: 100_000,
     });
+  });
+
+  it('asks the same as an analysis when started from it, also after the settings changed', async () => {
+    const selectionId = await walked();
+    const body = { question: 'Кто говорит о стене?', columns: [{ name: 'Side', description: 'for or against', type: 'list', values: ['for', 'against'] }], language: 'de', partChars: 2000 };
+    calls = [];
+    const { analysisId } = await ask(selectionId, body);
+    const before = calls;
+    const { getConfig } = await import('../src/server/config.js');
+    const { llm: set } = getConfig();
+    const was = { readerModel: set.readerModel, reconcilerModel: set.reconcilerModel };
+    Object.assign(set, { readerModel: 'test/other', reconcilerModel: 'test/other' });
+    try {
+      const { from } = (await call<{ form: QuestionFormData }>('GET', `/api/selections/${selectionId}/question-form?from=${analysisId}`)).body.form;
+      const { languageName: _, ...values } = from!;
+      calls = [];
+      await ask(selectionId, values);
+    } finally {
+      Object.assign(set, was);
+    }
+    const sorted = (list: Call[]) => list.map((c) => JSON.stringify(c)).sort();
+    expect(sorted(calls)).toEqual(sorted(before));
   });
 
   it('writes the answer again with the user’s own instructions and model', async () => {
@@ -297,8 +365,11 @@ describe('suggested columns', () => {
         { name: 'Quote', description: '' },
         { name: 'Дата', description: '' },
         { name: ' Link ', description: '' },
+        { name: '\u200fنقل قول' },
+        { name: 'Chan\u200bnel' },
         { name: 'Actor', description: 'who <b>speaks</b>‮\n now', type: 'list', values: [] },
         { name: 'actor' },
+        { name: 'Ac\u2060tor' },
         { name: 'x'.repeat(100), description: 'y'.repeat(600), type: 'nonsense' },
         { name: '   ' },
         ...Array.from({ length: 20 }, (_, i) => ({ name: `Column ${i}` })),

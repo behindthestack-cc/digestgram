@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QuestionForm } from '../src/client/questions/QuestionForm.js';
 import { EstimateStart, type EstimateShown } from '../src/client/questions/EstimateStart.js';
-import { bodyOf, estimateBodyOf, partCharsProblem, startingState } from '../src/client/questions/draft.js';
+import { bodyOf, estimateBodyOf, forgetDraft, loadDraft, partCharsProblem, saveDraft, startingState } from '../src/client/questions/draft.js';
 import { withSuggested } from '../src/client/questions/SuggestColumns.js';
 import { newColumn } from '../src/client/questions/ColumnEditor.js';
 import type { QuestionFormData } from '../src/shared/questionForm.js';
@@ -100,13 +100,41 @@ describe('the form of a question', () => {
   });
 });
 
+describe('the draft', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('comes back as it was, apart from defaults that changed meanwhile', () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('window', {
+      sessionStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) },
+    });
+    const d = data();
+    const state = { ...startingState(d), question: 'Q?', columns: [newColumn({ name: 'Side' })], partChars: '12x' };
+    state.instructions.reader = 'Mine.';
+    saveDraft('sel_1', null, state, d);
+    const later = data({ defaults: { ...d.defaults, models: { reader: 'test/new', reconciler: 'test/reconciler' } } });
+    expect(loadDraft('sel_1', null, later)).toMatchObject({
+      question: 'Q?',
+      columns: [{ name: 'Side' }],
+      instructions: { reader: 'Mine.', reconciler: 'Write the answer.' },
+      models: { reader: 'test/new', reconciler: 'test/reconciler' },
+      partChars: '12x',
+    });
+    // Another selection, or a form started from an analysis, has a draft of its own.
+    expect(loadDraft('sel_2', null, d)).toBeNull();
+    expect(loadDraft('sel_1', 'ana_1', d)).toBeNull();
+    forgetDraft('sel_1', null);
+    expect(loadDraft('sel_1', null, d)).toBeNull();
+  });
+});
+
 describe('the estimate and the start', () => {
   const estimate = { posts: 1015, parts: 20, costUsd: 0.06, seconds: 120, unpriced: [], assumedFindings: 508 };
   const show = (shown: EstimateShown) => renderToStaticMarkup(<EstimateStart shown={shown} busy={false} onStart={() => {}} />);
 
   it('says posts, parts, time and on the button the cost', () => {
     const page = show({ estimate, current: true, failed: null });
-    expect(page).toContain('1,015 posts in 20 parts, then the written answer, about 2 minutes. The answer’s cost assumes about 508 findings.');
+    expect(page).toContain('1,015 posts in 20 parts, then the written answer, about 2 minutes. The cost assumes about 508 findings.');
     expect(page).toContain('Ask · about $0.06');
   });
 

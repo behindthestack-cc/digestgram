@@ -13,7 +13,8 @@ import {
 
 /** A text with something a reader can see in it, not only spaces and invisible characters. */
 export const SOMETHING_TO_SEE = /[^\p{C}\p{Z}]/u;
-export const fold = (s: string): string => s.trim().toLowerCase();
+/** Names and values that look the same on a page are the same: capitals and the number of spaces don't count. */
+export const fold = (s: string): string => s.trim().replace(/\s+/g, ' ').toLowerCase();
 
 /** The values of a fixed list as they count: visible ones, each once, without `unclear`. */
 export const namedValues = (values: string[]): string[] =>

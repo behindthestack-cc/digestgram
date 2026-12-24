@@ -19,6 +19,12 @@ const ROLES: { key: Role; owner: string; does: string }[] = [
 export const missingModels = (models: ModelList, state: FormState): string[] =>
   Array.isArray(models) && models.length > 0 ? ROLES.map((r) => state.models[r.key]).filter((m) => !models.some((x) => x.id === m)) : [];
 
+/** The endpoint's models, and before them the chosen and the usual one where it doesn't list them. */
+const offered = (listed: { id: string; name: string }[], chosen: string, usual: string): { id: string; name: string }[] => [
+  ...[...new Set([chosen, usual])].filter((id) => !listed.some((m) => m.id === id)).map((id) => ({ id, name: id })),
+  ...listed,
+];
+
 export function MoreSettings({
   state,
   data,
@@ -69,13 +75,13 @@ export function MoreSettings({
             </div>
             <Field
               label={`${owner} model`}
-              hint={models === null ? 'The list of models couldn’t be loaded, so only this one can be chosen.' : undefined}
+              hint={models === null ? 'The list of models couldn’t be loaded, so no other can be chosen.' : undefined}
             >
               <Select value={state.models[key]} onChange={(e) => onChange({ models: { ...state.models, [key]: e.target.value } })}>
-                {listed.some((m) => m.id === state.models[key]) ? null : <option value={state.models[key]}>{state.models[key]}</option>}
-                {listed.map((m) => (
+                {offered(listed, state.models[key], data.defaults.models[key]).map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
+                    {m.id === data.defaults.models[key] ? ' (usual)' : ''}
                   </option>
                 ))}
               </Select>

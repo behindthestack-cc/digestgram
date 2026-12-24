@@ -8,8 +8,9 @@ import { readerRequest } from '../readers/read.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
 import { groupUser, systemPrompt as reconcilerPrompt, writeUser } from '../reconciler/prompt.js';
 import { firstRequest, type Evidence } from '../reconciler/reconcile.js';
-import { priceOf, roughTokens, type Price } from '../selections/estimate.js';
+import { priceOf, tokensBy, type Price, type TokensPerLetter } from '../selections/estimate.js';
 import { countFindings } from '../../shared/findingCounts.js';
+import { LANGUAGES } from '../../shared/languages.js';
 import { UNCLEAR } from '../../shared/questions.js';
 import type { QuestionSnapshot } from '../snapshot.js';
 import * as db from '../db.js';
@@ -19,22 +20,28 @@ import type { Id } from '../../shared/types.js';
 import { asking, must, questionParts, questionTask, reconcilerSettings } from './task.js';
 import { defaultReader, defaultReconciler } from './snapshotFor.js';
 
-/**
- * The tokens a reader writes for each post it reads, thinking included. The only measure so far is
- * one answer of the filter model, 2,500 tokens for 20 posts (#67): no reader of a question has been
- * measured with a real model. Put the measured number here when there is one.
- */
-export const OUTPUT_TOKENS_PER_POST = 2500 / 20;
+// The constants marked "measured" come from real readers (minimax-m3.1-flash, #104): one question to 1,015
+// posts in Persian with effort medium, and another six times to 67 posts in Russian, with low and medium.
+
+/** Tokens per letter of a chat model, measured: 41 requests of 2,900 to 21,600 tokens. Jev's differ (selections/estimate.ts). */
+const CHAT_TOKENS: TokensPerLetter = { latin: 0.3, cyrillic: 0.37, arabic: 0.62, other: 0.7 };
+export const chatTokens = (text: string): number => tokensBy(CHAT_TOKENS, text);
+
+/** Findings for each post read. Measured: 0.7 for the 1,015 posts, 1.0 to 1.5 for the 67 with effort low. */
+export const FINDINGS_PER_POST = 0.8;
+
+/** The most letters of a quote; a shorter post is quoted whole. Measured: 112 to 171 on average. */
+const QUOTE_CHARS = 150;
+/** The letters of one value of a free column. Measured: 24 to 38 on average. */
+const VALUE_CHARS = 30;
 
 /**
- * How many findings the answer has to read for each post of the selection. A selection kept its
- * posts for being on the project's topic, and a question is narrower than that topic, so fewer than
- * one; nobody has measured it with real models yet. Put the measured number here when there is one.
+ * What a reader writes for each post besides its findings: its thinking, and answers that were cut off
+ * and asked for again. Measured with low: 168 for the dense 67 posts; with medium: 96 for the 1,015, 417
+ * for the 67. So low is about 40 % of medium, and the larger selection weighs more. The others are not measured.
  */
-export const FINDINGS_PER_POST = 0.5;
-
-/** The most letters of a quote assumed for a finding; a shorter post is quoted whole. */
-const QUOTE_CHARS = 200;
+const thinkingPerPost = (effort: ReturnType<typeof questionTask>['reasoningEffort']): number =>
+  effort === 'low' || effort === 'minimal' ? 60 : 90;
 
 /**
  * The reconciler's answer, thinking included: the sections and the thinking, and for each finding
@@ -44,27 +51,33 @@ const QUOTE_CHARS = 200;
 export const ANSWER_TOKENS = 4000;
 export const ANSWER_TOKENS_PER_FINDING = 30;
 
-/** The speed of a model writing: 16,000 tokens took a writer about four minutes (outputLimit.ts). */
-const OUTPUT_TOKENS_PER_SECOND = 16_000 / 240;
+/** Tokens a second. The reader's is measured; the writer took about four minutes for 16,000 (outputLimit.ts). */
+const READER_SPEED = 290;
+const WRITER_SPEED = 16_000 / 240;
 /** What a request takes before the answer starts. */
-const SECONDS_BEFORE_ANSWER = 3;
+const SECONDS_BEFORE_ANSWER = 1;
 
 interface Sizes {
   inputTokens: number;
   outputTokens: number;
 }
 
-/**
- * The input of each request by the tokens of its letters. `roughTokens` counts them as Jev charged
- * them (selections/estimate.ts); a chat model splits words its own way, so for one this is rough.
- */
-function sizes(snapshot: QuestionSnapshot, parts: ReaderPost[][]): Sizes[] {
+/** The readers' requests, and what they would write: their thinking and the assumed findings. */
+function readerSizes(snapshot: QuestionSnapshot, parts: ReaderPost[][]): Sizes[] {
   const task = questionTask(snapshot);
+  const { columns } = asking(snapshot);
+  const assumed = assumedFinding(snapshot);
+  const thinking = thinkingPerPost(task.reasoningEffort);
   return parts.map((part) => {
     const request = readerRequest(task, part);
+    const findings = part.reduce((n, post, i) => {
+      const { quote, translation, values } = assumed(post);
+      const named = Object.fromEntries(columns.map((c, at) => [c.name, values[at]!.value]));
+      return n + chatTokens(JSON.stringify({ post: i + 1, quote, translation, values: named }));
+    }, 0);
     return {
-      inputTokens: roughTokens(request.system ?? '') + roughTokens(request.user),
-      outputTokens: Math.min(request.maxTokens ?? Infinity, part.length * OUTPUT_TOKENS_PER_POST),
+      inputTokens: chatTokens(request.system ?? '') + chatTokens(request.user),
+      outputTokens: Math.min(request.maxTokens ?? Infinity, part.length * thinking + FINDINGS_PER_POST * findings),
     };
   });
 }
@@ -72,26 +85,35 @@ function sizes(snapshot: QuestionSnapshot, parts: ReaderPost[][]): Sizes[] {
 const costOf = (all: Sizes[], price: Price): number =>
   all.reduce((sum, s) => sum + s.inputTokens * price.prompt + s.outputTokens * price.completion, 0) / 1_000_000;
 
-/** Made-up findings, spread evenly over the posts and taken from their words. */
-function assumedEvidence(snapshot: QuestionSnapshot, posts: ReaderPost[]): Evidence[] {
-  const columns = must(valueOf(snapshot.columns));
-  const count = posts.length === 0 ? 0 : Math.max(1, Math.round(posts.length * FINDINGS_PER_POST));
-  return Array.from({ length: count }, (_, i) => {
-    const post = posts[Math.floor((i * posts.length) / count)]!;
+/** The letters repeated, for a text nobody has written yet: what it costs depends on its script. */
+const filled = (letters: string, length: number): string => letters.repeat(Math.ceil(length / letters.length)).slice(0, length);
+
+/** A made-up finding of a post: its own words, and a translation and values in letters of the answer's language. */
+function assumedFinding(snapshot: QuestionSnapshot): (post: ReaderPost) => Omit<Evidence, 'number'> {
+  const { columns, language, question } = asking(snapshot);
+  const letters = Object.values(LANGUAGES).find((l) => l.label === language)?.endonym ?? (question.trim() || 'a');
+  const values = columns.map((c) => ({ value: c.type === 'list' ? UNCLEAR : filled(letters, VALUE_CHARS) }));
+  return (post) => {
     const quote = post.text.slice(0, QUOTE_CHARS);
     return {
-      number: i + 1,
       postId: post.postId,
       channelId: post.channelTgId,
       channel: post.channel,
       date: post.date,
       quote,
-      translation: quote,
-      values: columns.map(() => ({ value: UNCLEAR })),
+      translation: filled(letters, quote.length),
+      values,
       text: post.text,
       isForward: false,
     };
-  });
+  };
+}
+
+/** The findings the answer would be written from, spread evenly over the posts. */
+function assumedEvidence(snapshot: QuestionSnapshot, posts: ReaderPost[]): Evidence[] {
+  const count = posts.length === 0 ? 0 : Math.max(1, Math.round(posts.length * FINDINGS_PER_POST));
+  const assumed = assumedFinding(snapshot);
+  return Array.from({ length: count }, (_, i) => ({ number: i + 1, ...assumed(posts[Math.floor((i * posts.length) / count)]!) }));
 }
 
 /**
@@ -105,7 +127,7 @@ function answerSizes(snapshot: QuestionSnapshot, findings: Evidence[], read: num
   const settings = reconcilerSettings(snapshot);
   const limit = must(valueOf(snapshot.reconciler.maxTokens));
   const size = (system: string, user: string, output: number): Sizes => ({
-    inputTokens: roughTokens(system) + roughTokens(user),
+    inputTokens: chatTokens(system) + chatTokens(user),
     outputTokens: Math.min(limit, output),
   });
   const first = firstRequest(asked, findings, { read }, settings);
@@ -132,16 +154,16 @@ export async function pricesOf(models: { reader?: string; reconciler?: string } 
   return { reader, reconciler };
 }
 
-const secondsOf = (s: Sizes): number => SECONDS_BEFORE_ANSWER + s.outputTokens / OUTPUT_TOKENS_PER_SECOND;
+const secondsOf = (s: Sizes, speed: number): number => SECONDS_BEFORE_ANSWER + s.outputTokens / speed;
 
 /** The estimate for these posts, readers and answer together. */
 export function estimateOf(snapshot: QuestionSnapshot, posts: ReaderPost[], prices: Prices): QuestionEstimate {
   const parts = questionParts(snapshot, posts);
-  const readers = sizes(snapshot, parts);
+  const readers = readerSizes(snapshot, parts);
   const findings = assumedEvidence(snapshot, posts);
   const answer = answerSizes(snapshot, findings, posts.length);
   const atOnce = Math.max(1, getConfig().llm.maxConcurrency);
-  const perPart = parts.length === 0 ? 0 : readers.reduce((n, s) => n + secondsOf(s), 0) / parts.length;
+  const perPart = parts.length === 0 ? 0 : readers.reduce((n, s) => n + secondsOf(s, READER_SPEED), 0) / parts.length;
   const unpriced = [
     ...(prices.reader ? [] : [must(valueOf(snapshot.models.reader))]),
     ...(prices.reconciler ? [] : [must(valueOf(snapshot.models.reconciler))]),
@@ -149,14 +171,14 @@ export function estimateOf(snapshot: QuestionSnapshot, posts: ReaderPost[], pric
   const cost = prices.reader && prices.reconciler ? costOf(readers, prices.reader) + costOf(answer, prices.reconciler) : null;
   // Only the writing of the answer has to wait for the groups.
   const writing = answer.at(-1);
-  const grouping = answer.slice(0, -1).reduce((n, s) => n + secondsOf(s), 0) / atOnce;
+  const grouping = answer.slice(0, -1).reduce((n, s) => n + secondsOf(s, WRITER_SPEED), 0) / atOnce;
   return {
     posts: posts.length,
     parts: parts.length,
     costUsd: parts.length === 0 ? 0 : cost,
     unpriced: parts.length === 0 ? [] : [...new Set(unpriced)],
     assumedFindings: findings.length,
-    seconds: Math.ceil(Math.ceil(parts.length / atOnce) * perPart + grouping + (writing ? secondsOf(writing) : 0)),
+    seconds: Math.ceil(Math.ceil(parts.length / atOnce) * perPart + grouping + (writing ? secondsOf(writing, WRITER_SPEED) : 0)),
   };
 }
 

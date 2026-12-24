@@ -1,6 +1,6 @@
 // The columns of a question's table: what every finding should say besides its quote.
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
 import { Button, Field, Input, Select, Textarea } from '../ui';
 import { columnProblems } from '../../shared/columnCheck';
@@ -52,14 +52,39 @@ export function ColumnEditor({
 }) {
   const set = (i: number, patch: Partial<ColumnDraft>) => onChange(columns.map((c, j) => (j === i ? { ...c, ...patch } : c)));
   const problems = columnProblems(columns.map(columnOf));
+
+  // A keyboard goes on where it was: at the new column's name, or beside the column that was removed.
+  const box = useRef<HTMLDivElement>(null);
+  const goTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (goTo.current) box.current?.querySelector<HTMLElement>(goTo.current)?.focus();
+    goTo.current = null;
+  }, [columns]);
+  const add = () => {
+    const column = newColumn();
+    goTo.current = `[data-column="${column.id}"] input`;
+    onChange([...columns, column]);
+  };
+  const remove = (i: number) => {
+    const beside = columns[i + 1] ?? columns[i - 1];
+    goTo.current = beside ? `[data-column="${beside.id}"] [data-remove]` : '[data-add]';
+    onChange(columns.filter((_, j) => j !== i));
+  };
+
   return (
-    <div className="space-y-3">
+    <div ref={box} className="space-y-3">
       {columns.map((column, i) => {
         const problem = showAll || !untouched(column) ? problems[i] : null;
         return (
-          <fieldset key={column.id} className="space-y-3 rounded-md border border-rule p-3">
+          <fieldset
+            key={column.id}
+            data-column={column.id}
+            aria-label={`Column ${i + 1}`}
+            aria-describedby={problem ? `column-${column.id}-problem` : undefined}
+            className="space-y-3 rounded-md border border-rule p-3"
+          >
             <div className="flex items-center justify-between gap-2">
-              <legend className="float-left text-[12px] font-semibold tracking-wide text-muted uppercase">Column {i + 1}</legend>
+              <p className="text-[12px] font-semibold tracking-wide text-muted uppercase">Column {i + 1}</p>
               <div className="flex gap-1">
                 <Button
                   type="button"
@@ -86,7 +111,8 @@ export function ColumnEditor({
                   variant="ghost"
                   size="sm"
                   aria-label={`Remove column ${i + 1}`}
-                  onClick={() => onChange(columns.filter((_, j) => j !== i))}
+                  data-remove
+                  onClick={() => remove(i)}
                   icon={<X className="h-4 w-4" />}
                 />
               </div>
@@ -115,7 +141,7 @@ export function ColumnEditor({
               </Field>
             ) : null}
             {problem ? (
-              <p role="alert" className="text-[12.5px] text-bad">
+              <p id={`column-${column.id}-problem`} role="alert" className="text-[12.5px] text-bad">
                 {problem}
               </p>
             ) : null}
@@ -123,7 +149,7 @@ export function ColumnEditor({
         );
       })}
       {columns.length < MAX_COLUMNS ? (
-        <Button type="button" size="sm" onClick={() => onChange([...columns, newColumn()])} icon={<Plus className="h-3.5 w-3.5" />}>
+        <Button type="button" size="sm" data-add onClick={add} icon={<Plus className="h-3.5 w-3.5" />}>
           Add column
         </Button>
       ) : null}

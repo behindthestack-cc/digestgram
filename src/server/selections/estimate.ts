@@ -37,6 +37,8 @@ export async function priceOf(model: string, kind: 'chat' | 'decisions'): Promis
     const found = lists[kind].find((m) => m.id === model);
     // A price of 0 or less says nothing: some endpoints list that for prices that aren't fixed.
     if (!found?.promptPrice || found.promptPrice <= 0) return null;
+    // Jev's answers cost next to nothing; most of what a chat model costs is its answer.
+    if (kind === 'chat' && !((found.completionPrice ?? 0) > 0)) return null;
     return { prompt: found.promptPrice, completion: Math.max(0, found.completionPrice ?? 0) };
   } catch {
     return null;
@@ -45,12 +47,24 @@ export async function priceOf(model: string, kind: 'chat' | 'decisions'): Promis
   }
 }
 
+/** Tokens per character, by script. */
+export interface TokensPerLetter {
+  latin: number;
+  cyrillic: number;
+  arabic: number;
+  other: number;
+}
+
 /**
  * Tokens per character by script, to weigh the text of a request before it is corrected by what the
  * collection's walk was charged. Worked out from what `jev-1.14` charged for walks in Russian and in
  * Persian: a Cyrillic or Arabic letter takes about three times as many tokens as a Latin one.
  */
-export function roughTokens(text: string): number {
+const JEV_TOKENS: TokensPerLetter = { latin: 0.275, cyrillic: 0.87, arabic: 0.84, other: 0.7 };
+
+export const roughTokens = (text: string): number => tokensBy(JEV_TOKENS, text);
+
+export function tokensBy(per: TokensPerLetter, text: string): number {
   let latin = 0;
   let cyrillic = 0;
   let arabic = 0;
@@ -62,7 +76,7 @@ export function roughTokens(text: string): number {
     else if ((c >= 0x600 && c < 0x780) || (c >= 0xfb50 && c < 0xff00)) arabic++;
     else other++;
   }
-  return latin * 0.275 + cyrillic * 0.87 + arabic * 0.84 + other * 0.7;
+  return latin * per.latin + cyrillic * per.cyrillic + arabic * per.arabic + other * per.other;
 }
 
 /** The text of the requests that would ask these posts, and their number. */

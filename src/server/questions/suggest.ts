@@ -41,7 +41,9 @@ const FIXED_COLUMNS = new Set(
     'نقل‌قول ترجمه تاریخ کانال پیوند',
     'لینک',
     'اقتباس ترجمة تاريخ قناة رابط',
-  ].flatMap((words) => words.split(' ')),
+  ]
+    .flatMap((words) => words.split(' '))
+    .concat('نقل قول'),
 );
 
 const SYSTEM = [
@@ -55,11 +57,14 @@ const SYSTEM = [
 
 const answerSchema = z.object({ columns: z.array(z.unknown()) });
 
+/** Soft hyphen, zero-width space, word joiner, byte order mark and all direction marks. The joiners stay: Persian and emoji need them. */
+const UNSEEN = /[\u00ad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+
 /** Text as it is shown: without control and direction characters, in one line, cut to its limit. */
 function plain(value: unknown, max: number): string {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   const text = String(value)
-    .replace(/[‪-‮⁦-⁩]/g, '')
+    .replace(UNSEEN, '')
     .replace(/[\s\p{Cc}]+/gu, ' ')
     .trim();
   const cut = text.slice(0, max).trim();
