@@ -193,8 +193,13 @@ function readsLike(d: DatabaseSync, backup: string): boolean {
     if (!same('PRAGMA user_version')) return false;
     if (!same('SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name')) return false;
     const tables = d.prepare(`SELECT name FROM sqlite_schema WHERE type = 'table'`).all() as { name: string }[];
-    // NOT INDEXED: in the order of the table itself, whatever indexes SQLite would choose.
-    return tables.every(({ name }) => same(`SELECT * FROM "${name.replaceAll('"', '""')}" NOT INDEXED`));
+    const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
+    return tables.every(({ name }) => {
+      // The stored columns only: a computed one can fail to compute, as the guard for old versions does.
+      const columns = d.prepare('SELECT name FROM pragma_table_info(?)').all(name) as { name: string }[];
+      // NOT INDEXED: in the order of the table itself, whatever indexes SQLite would choose.
+      return same(`SELECT ${columns.map((c) => quoted(c.name)).join(', ')} FROM ${quoted(name)} NOT INDEXED`);
+    });
   } finally {
     saved.close();
   }

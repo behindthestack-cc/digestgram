@@ -8,7 +8,7 @@ const POSTS =
   'channel_tg_id, msg_id, date, text, views, forwards, is_forward, has_media, links_json, prefilter, prefilter_reason, jev_json, llm_json';
 
 /** Whether this database still has the tables of version 0. */
-const isVersion0 = (d: DatabaseSync) => d.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'run_posts'").get() !== undefined;
+const isVersion0 = (d: DatabaseSync) => d.prepare("SELECT 1 FROM pragma_table_info('run_posts') WHERE name = 'msg_id'").get() !== undefined;
 
 /** Every post, by its number: of a database before or after the conversion. */
 export function storedPosts(d: DatabaseSync): Record<string, unknown>[] {
@@ -111,5 +111,11 @@ export function storedFilterVerdicts(d: DatabaseSync): unknown[][] {
 /** Everything that every table holds, as one text: to look for words that must be gone. */
 export function storedText(d: DatabaseSync): string {
   const tables = d.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all().map((t) => t.name as string);
-  return JSON.stringify(tables.map((name) => d.prepare(`SELECT * FROM "${name}"`).all()));
+  return JSON.stringify(
+    tables.map((name) => {
+      // Stored columns only: the guard for old versions has one that cannot be computed.
+      const columns = d.prepare('SELECT name FROM pragma_table_info(?)').all(name).map((c) => `"${c.name as string}"`);
+      return d.prepare(`SELECT ${columns.join(', ')} FROM "${name}"`).all();
+    }),
+  );
 }

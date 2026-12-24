@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { spawnSync } from 'node:child_process';
 
 /** The tables as release 0.3.1 created them, copied from it so the tests do not read them from the code. */
-const SCHEMA_0_3_1 = `
+export const SCHEMA_0_3_1 = `
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
