@@ -16,7 +16,7 @@ const STRUCK = 'line-through decoration-muted/60';
 const isTranslated = (f: FindingView): boolean => f.translation !== f.quote && f.translation !== f.readerQuote;
 
 /** A value that begins with a day may be one that the model converted. */
-const isDated = (f: FindingView): boolean => f.values.some(({ value }) => /^\d{4}-\d{2}-\d{2}/.test(value));
+export const isDated = (f: FindingView): boolean => f.values.some(({ value }) => /^\d{4}-\d{2}-\d{2}/.test(value));
 
 export function Findings({
   columns,
