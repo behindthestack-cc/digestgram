@@ -68,7 +68,8 @@ export function warningsFor(s: WarningInput): Warning[] {
       tryThis: 'Ask again: only the posts without an answer are asked.',
       button: 'Ask again',
     });
-  } else if (s.brokeOff) {
+  } else if (s.brokeOff && s.read > 0) {
+    // With nothing read there is nothing to ask again about; the collection's warning says what to do.
     warnings.push({
       kind: 'broke_off',
       step: 'ask_again',

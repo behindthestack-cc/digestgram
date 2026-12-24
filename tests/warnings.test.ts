@@ -46,6 +46,10 @@ describe('many posts without an answer', () => {
 });
 
 describe('a filtering that broke off', () => {
+  it('offers nothing to ask again when the walk read no post', () => {
+    expect(kinds({ read: 0, droppedByPrefilter: 0, kept: 0, brokeOff: true, collectionIncomplete: true })).toEqual(['incomplete_collection']);
+  });
+
   it('is said, whatever the share without an answer', () => {
     expect(kinds({ brokeOff: true, withoutAnswer: 24 })).toEqual(['broke_off']);
   });
