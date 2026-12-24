@@ -8,6 +8,44 @@ manual steps.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-24
+
+Spec: [#67](https://github.com/behindthestack-cc/digestgram/issues/67), ask any question of the posts.
+
+**What an existing install sees:**
+
+- **The first start converts your database** to version 3, once, and saves a backup next to it first. You don't run a command. Older versions can't open the database afterwards. "Going back to the version before" in the README has the steps, which delete nothing.
+- **Settings that do nothing now.** `llm.filterStage`, `llm.autoSkipFilterMaxChars`, `llm.filterBatchPosts`, `digest.maxItemsForWriter` and `digest.writerPostChars` are accepted and named once at the start. Every post a digest is made from is read, so there is nothing for them to limit.
+- **New settings**, none of which you have to set: `llm.readerModel`, `llm.reconcilerModel`, `llm.readerReasoningEffort` and `llm.reconcilerReasoningEffort` (both `low`), `analysis.partChars` (12,000). `llm.filterModel` is now the model of the readers where `llm.readerModel` is empty, and still of the proofreading pass.
+- **"Run now" goes on as before** for existing projects (walk, select, write the digest). A new project starts with "then run: Nothing".
+- **New selections have lower thresholds**, relevance 0.30 and signal 0.15 for `typesafe/jev-1.16`, so they keep more posts. Walk thresholds you changed still count, and the selections you have keep their values.
+- **Quotes of digests are checked** by code from this version on. Digests written before aren't.
+- **Nothing has to be edited.** Your `config.yaml`, `.env`, Telegram session and stored digests work as they are.
+
+### Added
+
+- **Ask a question of a selection:** columns you describe or that are suggested from your question, a table of findings tied to their posts, and a written answer above it. The cost is shown first.
+- A **trial** on 20 random posts, to judge a question before paying for all of them.
+- Each finding's quote is checked against its post: verified, wording corrected or unverified. You can **exclude** a finding, take that back, and have the answer written again.
+- Every post the selection kept is read, in parts. Parts that failed are listed with the reason and can be read again.
+- **Saved prompts** that work in any project, and supplied ones (who holds which position, a timeline of events). "Run now" can run one after the walk.
+- A **follow-up question** on every result, about all posts or only the cited ones, and a new selection from findings you mark.
+- Two results of one selection can be read side by side.
+- **Export** of a digest or a question as a ZIP with a method note; a question has all its findings as CSV.
+- Warnings when many findings are unverified, when a trial's result can't tell the posts apart, and when a result was made from a selection or collection that is incomplete.
+
+### Changed
+
+- **A digest reads every post** of its selection, in parts, and the writer gets the most important ones in full and more as gists. Before, posts over a limit were never seen.
+- A digest shows only words its post holds; a translation says it is one and has the original a click away, and it opens in print.
+- A Persian, Arabic or Hebrew digest is laid out from the right.
+- New digests say "1 channel" and "1 post", not "1 channels".
+
+### Fixed
+
+- A failed model request is reported in the app's own words, and is never paid for again in silence.
+- The dialog that deletes a long-named question shows what will be deleted.
+
 ## [0.5.0] - 2026-12-24
 
 Spec: [#66](https://github.com/behindthestack-cc/digestgram/issues/66), another selection from a collection without walking again.
@@ -120,7 +158,8 @@ Spec: [#32](https://github.com/behindthestack-cc/digestgram/issues/32), semantic
 
 Initial prototype.
 
-[Unreleased]: https://github.com/behindthestack-cc/digestgram/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/behindthestack-cc/digestgram/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/behindthestack-cc/digestgram/compare/v0.3.0...v0.3.1
