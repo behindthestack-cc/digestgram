@@ -3,7 +3,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Callout, Card, Pill, Spinner } from '../ui';
-import { PART_STATE_WORDS } from '../names';
+import { PART_STATE_WORDS, selectionName } from '../names';
+import { SelectionBadge, quietGap, type Judged } from '../warnings/ofSelection';
+import { valueOf } from '../../shared/snapshotValue';
 import { GroupsCard } from '../compare/GroupsCard';
 import { AskAgain } from '../selection/AskAgain';
 import { Differences } from '../compare/Differences';
@@ -11,7 +13,7 @@ import { SIDES, comparedName } from '../compare/words';
 import { PostList } from '../posts/PostList';
 import { COMPARE_GROUPS, GROUP_COUNT_KEY, type CompareGroup } from '../../shared/postPages';
 import { jevWasOff } from '../../shared/verdicts';
-import type { Comparison } from '../../shared/compare';
+import type { ComparedSelection, Comparison } from '../../shared/compare';
 
 export function ComparePage({ a, b }: { a: string; b: string }) {
   const [comparison, setComparison] = useState<Comparison | null>(null);
@@ -37,8 +39,13 @@ export function ComparePage({ a, b }: { a: string; b: string }) {
   return <CompareView key={`${comparison.first.id}/${comparison.second.id}`} comparison={comparison} />;
 }
 
+/** The side with stages, when all that is missing is a few answers. */
+const quiet = (s: ComparedSelection): Judged | null => (s.stages && quietGap({ ...s, stages: s.stages }) ? { ...s, stages: s.stages } : null);
+
 export function CompareView({ comparison: c }: { comparison: Comparison }) {
-  const names: [string, string] = [comparedName(c.first), comparedName(c.second)];
+  // The cards at the top say which is which, with its date; below them the short name is enough.
+  const names: [string, string] = [selectionName(c.first), selectionName(c.second)];
+  const related = valueOf(c.second.snapshot?.startedFrom) === c.first.id || valueOf(c.first.snapshot?.startedFrom) === c.second.id;
   // What is opened first: the first group with posts, so that a difference is on screen.
   const [shown, setShown] = useState<{ group: CompareGroup; times: number }>(() => ({
     group: COMPARE_GROUPS.find((g) => c.groups[GROUP_COUNT_KEY[g]] > 0) ?? 'only_first',
@@ -75,12 +82,20 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
 
       <Card>
         <div className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2">
-          {sides.map(({ side, name, selection }) => (
+          {sides.map(({ side, selection }) => (
             <div key={side} className="min-w-0 rounded-md border border-rule px-3 py-2">
-              <Pill>{side}</Pill>
+              <div className="flex flex-wrap items-center gap-2">
+                <Pill>{side}</Pill>
+                {quiet(selection) ? <SelectionBadge selection={quiet(selection)!} /> : null}
+              </div>
               <a className="mt-1 block text-[13.5px] font-medium break-words text-ink hover:text-accent" dir="auto" href={`#/selection/${selection.id}`}>
-                {name}
+                {comparedName(selection)}
               </a>
+              {quiet(selection) ? (
+                <p className="text-[12.5px] text-muted">
+                  <AskAgain selectionId={selection.id} />
+                </p>
+              ) : null}
             </div>
           ))}
         </div>
@@ -98,9 +113,8 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
 
       {sides.map(({ side, name, selection }) => (
         <React.Fragment key={side}>
-          {selection.status !== 'finished' ? (
+          {selection.status !== 'finished' && !quiet(selection) ? (
             <Callout tone="warn" title={`The ${side} selection is ${PART_STATE_WORDS[selection.status]}`}>
-              {name}:{' '}
               {selection.status === 'being_made'
                 ? 'the filtering is still running, and the numbers are those of the moment you opened this page.'
                 : 'not every post was judged, because the filtering ended early or a request to Jev failed.'}{' '}
@@ -115,13 +129,13 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
           ) : null}
           {jevWasOff(selection.snapshot) ? (
             <Callout tone="warn" title={`Jev was off for the ${side} selection`}>
-              {name}: every post that passed the prefilter was kept without being judged, so its scores of 1.00 say nothing.
+              Every post that passed the prefilter was kept without being judged, so its scores of 1.00 say nothing.
             </Callout>
           ) : null}
         </React.Fragment>
       ))}
 
-      <Differences fields={c.fields} names={names} />
+      <Differences fields={c.fields} related={related} />
       <div ref={list} className="scroll-mt-16">
         <PostList
           key={shown.times}

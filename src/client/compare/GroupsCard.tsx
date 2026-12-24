@@ -48,17 +48,9 @@ export function GroupsCard({
           <span className="text-[15px] font-semibold text-ink tabular-nums">{formatNumber(groups.read)}</span>
         </div>
       </div>
-      {groups.withoutAnswer > 0 || (groups.both === 0 && groups.onlyFirst + groups.onlySecond > 0) ? (
-        <div className="space-y-2 p-5 pt-3">
-          {groups.both === 0 && groups.onlyFirst + groups.onlySecond > 0 ? (
-            <Callout tone="warn">No post is in both. What was asked differently is below.</Callout>
-          ) : null}
-          {groups.withoutAnswer > 0 ? (
-            <Callout tone="warn">
-              {formatNumber(groups.withoutAnswer)} post(s) have no answer in at least one of the two: the request failed, Jev refused, or
-              the post was not judged (yet). They are not drops.
-            </Callout>
-          ) : null}
+      {groups.both === 0 && groups.onlyFirst + groups.onlySecond > 0 ? (
+        <div className="p-5 pt-3">
+          <Callout tone="warn">No post is in both. What was asked differently is below.</Callout>
         </div>
       ) : null}
     </Card>

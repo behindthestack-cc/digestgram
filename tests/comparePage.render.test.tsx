@@ -121,7 +121,7 @@ describe('two selections without a common post', () => {
 
   it('shows what differs with both values, and the unknown apart from it', () => {
     const [differs, rest] = html.split('The same in both');
-    for (const text of ['Life in rock pools', 'Life in salt marshes', 'Relevance threshold', '0.55', '0.40', 'unknown for the second']) {
+    for (const text of ['Life in rock pools', 'Life in salt marshes', 'Relevance threshold', '0.55', '0.40', 'Not known for the second']) {
       expect(differs).toContain(text);
     }
     expect(differs).not.toContain('Drop posts about boats');
@@ -143,12 +143,11 @@ describe('a selection with posts without an answer', () => {
   const html = render(comparisonOf(groups({ both: 10, withoutAnswer: 4, neither: 86 }), null));
 
   it('says that they are not drops', () => {
-    expect(html).toContain('4 post(s) have no answer');
     expect(html).toContain('not drops');
   });
 
   it('knows nothing of a selection without a snapshot', () => {
-    expect(html).toContain('unknown for the second');
+    expect(html).toContain('Not known for the second');
     expect(html).not.toContain('Nothing differs');
   });
 });
@@ -156,7 +155,6 @@ describe('a selection with posts without an answer', () => {
 describe('the verdicts of one post', () => {
   const html = renderToStaticMarkup(
     <ComparedVerdicts
-      names={['Selection A', 'Selection B']}
       compared={{
         group: 'no_answer',
         first: { stage: 'dropped_jev', reason: 'jev_off_topic', jev: { relevance: 0.2, signal: 0.6, kind: null, keep: false, reason: 'jev_off_topic' } },
@@ -165,9 +163,9 @@ describe('the verdicts of one post', () => {
     />,
   );
 
-  it('are side by side on a wide screen and below each other on a narrow one, each under its name', () => {
-    expect(html).toContain('sm:grid-cols-2');
-    for (const text of ['first', 'Selection A', '0.20', 'Off topic', 'second', 'Selection B', 'Without an answer']) expect(html).toContain(text);
+  it('are on one line on a wide screen and below each other on a narrow one, marked first and second', () => {
+    expect(html).toContain('sm:flex-row');
+    for (const text of ['first', '0.20', 'Off topic', 'second', 'Without an answer']) expect(html).toContain(text);
   });
 });
 
@@ -183,5 +181,48 @@ describe('the choice of two selections on a collection', () => {
     expect(html).toContain('href="#/compare/sel_1/sel_2"');
     expect(html).toContain('Compare');
     expect(html).toContain('Wide, ');
+  });
+});
+
+describe('the words on the page (#93)', () => {
+  const other = structuredClone(snapshot);
+  other.thresholds.relevanceThreshold = recorded(0.4);
+  const c = comparisonOf(groups({ onlyFirst: 20, neither: 80 }), other);
+  const html = render({ ...c, first: { ...c.first, name: 'Crabs only' }, second: { ...c.second, name: 'Anemones only' } });
+
+  it('names a side “the first” with its short name behind, not with its date', () => {
+    expect(html).toContain('Only in the first (Crabs only)');
+    expect(html).toContain('Only in the second (Anemones only)');
+    expect(html).toContain('Crabs only, Mar 1, 2026');
+    expect(html.split('Which posts are in each')[1]!.split('What differs')[0]).not.toContain('2026');
+  });
+});
+
+describe('a few posts without an answer in one of the two (#93)', () => {
+  const c = comparisonOf(groups({ both: 10, withoutAnswer: 24, neither: 5_462 }), structuredClone(snapshot));
+  const stages = { read: 5_496, droppedByPrefilter: 0, withoutAnswer: 24, droppedByJev: 4_400, kept: 1_072 };
+  const html = render({ ...c, second: { ...c.second, status: 'incomplete', brokeOff: false, stages } });
+
+  it('are counted on its card with the way to ask again, without a box', () => {
+    expect(html).toContain('24 without an answer');
+    expect(html).toContain('href="#/selection/sel_2/new/ask-again"');
+    expect(html).not.toContain('is incomplete');
+  });
+});
+
+describe('rules nobody knows for either of two selections, one made from the other (#93)', () => {
+  const first = structuredClone(snapshot);
+  first.prefilter.minViews = unknown;
+  first.thresholds.minSignal = unknown;
+  const second = structuredClone(snapshot);
+  second.prefilter.minViews = unknown;
+  second.startedFrom = recorded('sel_1');
+  const c = comparisonOf(groups({ both: 100 }), second);
+  const html = render({ ...c, first: { ...c.first, snapshot: first }, fields: compareSnapshots(first, second) });
+
+  it('leaves them out, and keeps what only one side doesn’t know in one folded line', () => {
+    expect(html).not.toContain('Fewest views');
+    expect(html).toContain('Not known for the first: signal threshold');
+    expect(html).not.toContain('Not known for either');
   });
 });

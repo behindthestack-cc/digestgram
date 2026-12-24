@@ -111,7 +111,7 @@ export function PostList({
           <p className="px-5 py-2 text-[12px] leading-snug text-muted">{COUNTS_NOTE}</p>
           {page.posts.map((p) => (
             <PostRow key={`${p.channelTgId}:${p.msgId}`} post={p} pills={p.verdict ? <VerdictPills verdict={p.verdict} /> : null} query={query}>
-              {p.compared && names ? <ComparedVerdicts compared={p.compared} names={names} /> : null}
+              {p.compared && names ? <ComparedVerdicts compared={p.compared} /> : null}
             </PostRow>
           ))}
         </div>
