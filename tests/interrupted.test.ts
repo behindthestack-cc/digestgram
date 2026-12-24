@@ -1,0 +1,330 @@
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
+import { afterAll, describe, expect, it } from 'vitest';
+import { openUpToDate, withSoleUse } from '../src/server/upgrade.js';
+import { buildFrozenDb, readTree } from './helpers/frozenDb.js';
+
+/** A run that was running when the server stopped is shown as failed at the next start (#77). */
+
+const root = process.cwd();
+const tsx = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
+const fakes = pathToFileURL(path.join(root, 'tests', 'helpers', 'preloadFakeRun.ts')).href;
+const MESSAGE = 'The server stopped during this run.';
+const LEFT_ALONE = 'Another program has the database open';
+
+const children: ChildProcess[] = [];
+const folders: string[] = [];
+
+function stop(child: ChildProcess, signal: NodeJS.Signals = 'SIGKILL'): Promise<unknown> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  const gone = new Promise((resolve) => child.once('exit', resolve));
+  child.kill(signal);
+  return gone;
+}
+
+afterAll(async () => {
+  await Promise.all(children.map((child) => stop(child)));
+  for (const dir of folders) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const server = net.createServer().listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as net.AddressInfo;
+      server.close(() => resolve(port));
+    });
+  });
+
+function folder(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-interrupted-'));
+  folders.push(dir);
+  return dir;
+}
+
+/** The real server as a process on the database in `dir`, once it listens. Nothing of the developer's setup is read. */
+async function serve(dir: string, stopIn?: 'walk' | 'writer') {
+  const port = await freePort();
+  const configPath = path.join(dir, `config-${port}.yaml`);
+  fs.writeFileSync(
+    configPath,
+    JSON.stringify({
+      server: { port, publicDir: path.join(dir, 'no-client') },
+      storage: { dbPath: path.join(dir, 'db.sqlite'), sessionPath: path.join(dir, 'telegram.session') },
+    }),
+  );
+  const preload = stopIn ? ['--import', fakes] : [];
+  const child = spawn(process.execPath, ['--import', tsx, ...preload, path.join(root, 'src/server/main.ts')], {
+    cwd: dir,
+    env: { PATH: process.env.PATH, HOME: dir, CONFIG_PATH: configPath, STOP_IN: stopIn },
+  });
+  children.push(child);
+  let out = '';
+  let err = '';
+  child.stdout.on('data', (chunk) => (out += chunk));
+  child.stderr.on('data', (chunk) => (err += chunk));
+  const printed = async (text: string) => {
+    while (!out.includes(text)) {
+      if (child.exitCode !== null) throw new Error(`The server ended.\n${out}${err}`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  await printed('config   :');
+  const api = async (route: string, body?: object): Promise<any> => {
+    const res = await fetch(`http://127.0.0.1:${port}/api${route}`, {
+      method: body ? 'POST' : 'GET',
+      headers: body ? { 'content-type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const answer = await res.json();
+    if (!res.ok) throw new Error(`${route}: ${JSON.stringify(answer)}`);
+    return answer;
+  };
+  /** The stored events of a run: the stream sends them at once and then stays open. */
+  const events = async (runId: string): Promise<any[]> => {
+    const abort = new AbortController();
+    const res = await fetch(`http://127.0.0.1:${port}/api/runs/${runId}/events`, { signal: abort.signal });
+    const reader = res.body!.getReader();
+    let sent = '';
+    let quiet: NodeJS.Timeout | undefined;
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        sent += new TextDecoder().decode(value, { stream: true });
+        clearTimeout(quiet);
+        quiet = setTimeout(() => abort.abort(), 300);
+      }
+    } catch (error) {
+      if (!abort.signal.aborted) throw error;
+    }
+    return sent.split('\n\n').filter((block) => block.startsWith('data: ')).map((block) => JSON.parse(block.slice(6)));
+  };
+  return { api, events, printed, out: () => out, kill: () => stop(child), end: () => stop(child, 'SIGTERM') };
+}
+type Server = Awaited<ReturnType<typeof serve>>;
+
+/** Starts a run and waits until it is where the fakes stop it. */
+async function startStuckRun(server: Server): Promise<string> {
+  const { project } = await server.api('/projects', {
+    name: 'Harbour walls',
+    brief: { description: 'Who lives on harbour walls', answers: [], keywords: [], topicStatement: 'Life on harbour walls', exclusions: [] },
+    seeds: [{ tgId: '1', username: 'invented_quay', title: 'invented_quay', participants: 1000 }],
+    settings: { depth: 1, lookbackHours: 24, postsPerChannel: 10, maxChannelsTotal: 10, maxSimilarPerChannel: 5, language: 'en' },
+  });
+  const { runId } = await server.api(`/projects/${project.id}/runs`, {});
+  await server.printed('STOPPED_THERE');
+  return runId;
+}
+
+function partStates(dir: string, runId: string) {
+  const d = new DatabaseSync(path.join(dir, 'db.sqlite'), { readOnly: true });
+  try {
+    const row = d
+      .prepare(
+        `SELECT c.status AS collection, s.status AS selection FROM runs r
+         JOIN collections c ON c.id = r.collection_id JOIN selections s ON s.id = r.selection_id WHERE r.id = ?`,
+      )
+      .get(runId)!;
+    return { ...row };
+  } finally {
+    d.close();
+  }
+}
+
+describe('a run that was running when the server stopped', () => {
+  it.each([
+    ['walk', { collection: 'incomplete', selection: 'incomplete' }],
+    // The walk was over and every post judged: stopping later takes nothing from them.
+    ['writer', { collection: 'finished', selection: 'finished' }],
+  ] as const)('is failed at the next start, stopped in the %s', { timeout: 60_000 }, async (place, states) => {
+    const dir = folder();
+    const first = await serve(dir, place);
+    const runId = await startStuckRun(first);
+    const before = await first.api(`/runs/${runId}`);
+    const posts = await first.api(`/runs/${runId}/posts`);
+    const events = (await first.events(runId)).length;
+    expect(before.run.status).toBe('running');
+    expect(posts.posts).toHaveLength(3);
+    await first.kill();
+
+    const second = await serve(dir);
+    const { run } = await second.api(`/runs/${runId}`);
+    expect(run).toEqual({ ...before.run, status: 'failed', phase: 'failed', error: MESSAGE });
+    expect([run.stats.finishedAt, run.stats.durationMs]).toEqual([null, null]);
+    expect(await second.api(`/runs/${runId}/posts`)).toEqual(posts);
+    // As a failed run gets them from the ledger.
+    expect((await second.events(runId)).slice(events)).toMatchObject([
+      { type: 'error', level: 'error', message: MESSAGE },
+      { type: 'error', level: 'error', message: MESSAGE, data: { digestId: null, stats: run.stats } },
+    ]);
+    expect(second.out()).not.toContain(LEFT_ALONE);
+    // Read beside the server, which has given the database back.
+    expect(partStates(dir, runId)).toEqual(states);
+    await second.end();
+  });
+
+  it('is left alone while another server has the database open, and marked at a later start', { timeout: 90_000 }, async () => {
+    const dir = folder();
+    const first = await serve(dir, 'walk');
+    const runId = await startStuckRun(first);
+
+    const second = await serve(dir);
+    expect(second.out().split('\n').filter((line) => line.includes(LEFT_ALONE))).toHaveLength(1);
+    expect((await second.api(`/runs/${runId}`)).run.status).toBe('running');
+    // The first is not disturbed: it can still write.
+    await first.api('/settings', { reasoningEffort: 'low' });
+    await second.end();
+    expect((await first.api(`/runs/${runId}`)).run.status).toBe('running');
+    await first.kill();
+
+    const third = await serve(dir);
+    expect((await third.api(`/runs/${runId}`)).run.status).toBe('failed');
+    await third.end();
+  });
+});
+
+describe('sole use of the database', () => {
+  const setting = "INSERT OR REPLACE INTO settings VALUES ('a', 'b')";
+
+  it.each([
+    ['is done', () => {}, true],
+    ['fails', () => { throw new Error('no luck'); }, 'no luck'],
+  ])('is given back when the work %s', (_name, ending, expected) => {
+    // A new file, which this connection has not read since it got its write-ahead log.
+    const file = path.join(folder(), 'db.sqlite');
+    const d = openUpToDate(file);
+    const use = () => {
+      try {
+        return withSoleUse(d, () => {
+          d.exec(setting);
+          ending();
+        });
+      } catch (err) {
+        return (err as Error).message;
+      }
+    };
+    expect(use()).toBe(expected);
+    const code = `new (require('node:sqlite').DatabaseSync)(${JSON.stringify(file)}).exec(${JSON.stringify(setting)})`;
+    const other = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' });
+    d.close();
+    expect(other.status, other.stderr).toBe(0);
+  });
+});
+
+/** The three runs of the frozen database that say "running"; see scripts/make-frozen-db.ts. */
+const INTERRUPTED = ['run_m9jpaqo0q52b36po', 'run_m9s9xuo0p4mjph0z', 'run_m9tpdpc0fbxq55cq'];
+const RECORDED = path.join(root, 'tests', 'recorded', 'api');
+
+type Answers = Map<string, any>;
+
+/**
+ * The recorded files with everything written out: the recorder puts `sameAs` for an answer it gave
+ * before and an id for a list entry it wrote before. By "file: url".
+ */
+function writtenOut(dir: string): Answers {
+  const files = readTree(dir);
+  const answers: Answers = new Map();
+  const entries = new Map<string, Map<string, unknown>>();
+  // A file that shows what changed after a deletion refers back to the run's first file.
+  for (const name of Object.keys(files).sort((a, b) => Number(a.startsWith('after-')) - Number(b.startsWith('after-')))) {
+    const before = name.startsWith('after-digest-delete/runs/') ? entries.get(name.slice('after-digest-delete/'.length)) : undefined;
+    const written = new Map(before);
+    entries.set(name, written);
+    const whole = (list: string, items: unknown[]) =>
+      items.map((item: any) => {
+        if (typeof item !== 'object') return written.get(`${list} ${item}`) ?? item;
+        if (item?.id !== undefined) written.set(`${list} ${item.id}`, item);
+        return item;
+      });
+    for (const [url, answer] of Object.entries<any>(JSON.parse(files[name]!))) {
+      if (answer.sameAs !== undefined) {
+        const at = answer.sameAs.includes(': ') ? answer.sameAs : `${name}: ${answer.sameAs}`;
+        answers.set(`${name}: ${url}`, answers.get(at));
+        continue;
+      }
+      const { body } = answer;
+      answers.set(`${name}: ${url}`, {
+        ...answer,
+        body: Array.isArray(body)
+          ? whole('events', body)
+          : body && typeof body === 'object'
+            ? Object.fromEntries(Object.entries(body).map(([k, v]) => [k, Array.isArray(v) ? whole(k, v) : v]))
+            : body,
+      });
+    }
+  }
+  return answers;
+}
+
+/** A copy of an answer in which each of the three runs is failed, wherever it appears. */
+function failed(value: any): any {
+  if (Array.isArray(value)) return value.map(failed);
+  if (value === null || typeof value !== 'object') return value;
+  const copy = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, failed(v)]));
+  return INTERRUPTED.includes(value.id) ? { ...copy, status: 'failed', phase: 'failed', error: MESSAGE } : copy;
+}
+
+describe('the recorded answers after a real start', () => {
+  it('differ only in the three runs that the server was stopped under', { timeout: 90_000 }, async () => {
+    const dir = folder();
+    const frozen = buildFrozenDb(dir);
+    frozen.close();
+    fs.renameSync(frozen.file, path.join(dir, 'db.sqlite'));
+    await (await serve(dir)).end();
+
+    const out = path.join(dir, 'answers');
+    const recorder = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/record-answers.ts', path.join(dir, 'db.sqlite'), out], { encoding: 'utf8' });
+    expect(recorder.status, recorder.stderr).toBe(0);
+
+    const got = writtenOut(out);
+    const want = writtenOut(RECORDED);
+    // A run's events are two more, so the recorder asked for those after other ids.
+    const eventsAfter = /^(.*runs\/(run_\w+)\.json: GET \/api\/runs\/\w+\/events)\?after=(.+)$/;
+    let checked = 0;
+    for (const [key, answer] of got) {
+      const [, full, runId, after] = eventsAfter.exec(key) ?? [];
+      if (!INTERRUPTED.includes(runId!)) continue;
+      const all = got.get(full!)!.body as { id: number }[];
+      expect(answer.body, key).toEqual(all.filter((e) => e.id > (Number(after) || 0)));
+      got.delete(key);
+      checked++;
+    }
+    expect(checked).toBeGreaterThanOrEqual(12);
+    for (const key of want.keys()) if (INTERRUPTED.includes(eventsAfter.exec(key)?.[2] ?? '')) want.delete(key);
+
+    const changed = new Set<string>();
+    expect([...got.keys()].sort()).toEqual([...want.keys()].sort());
+    for (const [key, recorded] of want) {
+      const answer = got.get(key);
+      let expected = failed(recorded);
+      const runId = INTERRUPTED.find((id) => key.endsWith(`: GET /api/runs/${id}/events`));
+      // Only while the run is there: a deleted project takes its events with it.
+      if (runId && recorded.body.length > 0) {
+        const added = answer.body.slice(recorded.body.length);
+        expect(added, key).toMatchObject([
+          { type: 'error', level: 'error', message: MESSAGE },
+          { type: 'error', level: 'error', message: MESSAGE, data: { digestId: null } },
+        ]);
+        expected = { ...recorded, body: [...recorded.body, ...added] };
+      }
+      expect(answer, key).toEqual(expected);
+      if (JSON.stringify(expected) !== JSON.stringify(recorded)) for (const id of INTERRUPTED) if (JSON.stringify(recorded).includes(id)) changed.add(`${key.split(/[/:]/)[0]} ${id}`);
+    }
+    // Where the difference shows. One of the three had a digest to delete, and only one is in a
+    // project that is still there after another project was deleted first.
+    const [judging, , atTheEnd] = INTERRUPTED;
+    expect([...changed].sort()).toEqual(
+      [
+        ...['lists.json', 'projects.json', 'runs'].flatMap((where) => INTERRUPTED.map((id) => `${where} ${id}`)),
+        `after-digest-delete ${atTheEnd}`,
+        `after-project-delete ${judging}`,
+      ].sort(),
+    );
+  });
+});

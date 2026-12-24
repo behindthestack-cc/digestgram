@@ -87,6 +87,7 @@ async function execute(runId: Id, project: Project, cfg: AppConfig, plan: RunPla
       ledger.cancelled();
       return;
     }
+    db.finishWalk(runId);
 
     // ---------------------------------------------------------- corpus
     const survivors: PostRecord[] = db.listPosts(selectionId, { stage: 'jev' });

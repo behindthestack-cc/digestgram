@@ -101,18 +101,26 @@ function refuseLostVersion(file: string, d: DatabaseSync): void {
   );
 }
 
+/** The low byte of an SQLite result code is its kind: 5 busy, 6 locked, 26 not a database. */
+function kindOf(errcode: number | undefined): number {
+  return errcode === undefined ? 0 : errcode & 0xff;
+}
+
+/** Whether SQLite gave up because another connection has the database. */
+function isHeld(errcode: number | undefined): boolean {
+  return kindOf(errcode) === 5 || kindOf(errcode) === 6;
+}
+
 function refusalFor(file: string, err: unknown): DatabaseRefusal {
   if (err instanceof DatabaseRefusal) return err;
   const { errcode, message } = err as { errcode?: number; message: string };
-  // The low byte of an SQLite result code is its kind: 5 busy, 6 locked, 26 not a database.
-  const kind = errcode === undefined ? 0 : errcode & 0xff;
-  if (kind === 5 || kind === 6) {
+  if (isHeld(errcode)) {
     return new DatabaseRefusal(
       `Another program has the database at ${file} open. Stop it (another Digestgram, a database viewer) and start again. ` +
         'The database was not changed.',
     );
   }
-  if (kind === 26) {
+  if (kindOf(errcode) === 26) {
     return new DatabaseRefusal(`${file} is not a SQLite database. Check storage.dbPath in the config file. The file was not changed.`);
   }
   return new DatabaseRefusal(`Could not open the database at ${file}: ${message}`);
@@ -240,6 +248,38 @@ function sameRows(a: StatementSync, b: StatementSync): boolean {
 function release(d: DatabaseSync): void {
   d.exec('PRAGMA locking_mode = NORMAL');
   isEmpty(d);
+}
+
+/**
+ * Run `work`, in one transaction, if no other program has the database open, and say whether it
+ * ran. Exclusive use is asked for as for a conversion and given back at once. `d` is a connection
+ * from `openUpToDate`.
+ */
+export function withSoleUse(d: DatabaseSync, work: () => void): boolean {
+  d.exec(`PRAGMA busy_timeout = ${BUSY_MS}`);
+  // A connection whose first use of the write-ahead log is an exclusive one can't give it back
+  // before it is closed. So it reads once before.
+  isEmpty(d);
+  try {
+    d.exec('PRAGMA locking_mode = EXCLUSIVE');
+    try {
+      d.exec('BEGIN EXCLUSIVE');
+    } catch (err) {
+      if (isHeld((err as { errcode?: number }).errcode)) return false;
+      throw err;
+    }
+    try {
+      work();
+      d.exec('COMMIT');
+    } catch (err) {
+      if (d.isTransaction) d.exec('ROLLBACK');
+      throw err;
+    }
+    return true;
+  } finally {
+    release(d);
+    d.exec('PRAGMA busy_timeout = 5000');
+  }
 }
 
 /**

@@ -6,11 +6,13 @@ import { absolutePath, getConfig, loadConfig } from './config.js';
 import { DatabaseRefusal, getDb } from './db.js';
 import { buildApp } from './api.js';
 import * as tg from './telegram.js';
+import { failInterruptedRuns } from './pipeline/runLedger.js';
 import { startupLine } from './version.js';
 
 async function main(): Promise<void> {
   const cfg = loadConfig();
   getDb(); // converts an older database, or refuses to start
+  failInterruptedRuns(); // only here: once this server takes requests, a running run can be its own
 
   const app = buildApp();
 
