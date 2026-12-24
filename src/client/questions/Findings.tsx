@@ -131,8 +131,9 @@ function Corrected({ wrote }: { wrote: string }) {
   return (
     <details className="mt-1 text-[12px] text-muted">
       <summary className="cursor-pointer underline decoration-dotted underline-offset-2 hover:text-accent">wording corrected</summary>
-      <p className="mt-1 break-words [overflow-wrap:anywhere]">
-        These are the post’s own words. The reader had written “<bdi>{wrote}</bdi>”, and the translation belongs to that version.
+      <p className="mt-1">These are the post’s own words. The reader had written this, and the translation and the columns follow it:</p>
+      <p dir="auto" className="mt-1 break-words [overflow-wrap:anywhere]">
+        {wrote}
       </p>
     </details>
   );

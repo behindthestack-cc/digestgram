@@ -26,15 +26,24 @@ const hasWords = (s: string) => /[^\p{P}\s]/u.test(s);
 const boundaries = (text: string) => [...[...new Intl.Segmenter().segment(text)].map((s) => s.index), text.length];
 const startsWithMark = (s: string) => /^\p{M}/u.test(strip(s).replace(/^\s+/, ''));
 
-/** Every stretch of whole characters of the text whose canonical form is the quote's. */
+/** How many characters of the canonical form somebody sees: of two parts together as many as of each. */
+const seen = (s: string) => [...canon(s)].filter((c) => c !== ' ').length;
+
+/**
+ * Every stretch of whole characters of the text whose canonical form is the quote's. The form is only
+ * made of stretches with as many characters as the quote: making it of all took most of the time.
+ */
 function slow(text: string, quote: string): boolean {
   let wanted = canon(quote);
+  const cuts = boundaries(text);
+  const seenBefore = [0];
+  cuts.slice(1).forEach((to, i) => seenBefore.push(seenBefore[i]! + seen(text.slice(cuts[i], to))));
   for (;;) {
     if (hasWords(wanted)) {
-      const cuts = boundaries(text);
-      for (const from of cuts) {
-        for (const to of cuts) {
-          if (to <= from) continue;
+      const length = seen(wanted);
+      for (const [i, from] of cuts.entries()) {
+        for (const [j, to] of cuts.entries()) {
+          if (to <= from || seenBefore[j]! - seenBefore[i]! !== length) continue;
           const part = text.slice(from, to);
           // A mark that follows belongs to the last letter, also when something invisible is between.
           if (canon(part) === wanted && !startsWithMark(part) && !startsWithMark(text.slice(to))) return true;
@@ -138,7 +147,6 @@ describe('the check of quotes', () => {
     expect(no).toBeGreaterThan(500);
   });
 
-  // The slow check behind it is quadratic: a few seconds alone, several times that on a busy machine.
   it('finds every true quote that changed only in the agreed ways', { timeout: 60_000 }, () => {
     for (let round = 0; round < 1500; round++) {
       const source = text();
