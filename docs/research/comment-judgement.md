@@ -35,7 +35,7 @@ of the same run.
 | 3 | 3 | `minimax/minimax-m3.1-flash`, the app's reader model | 146 of 190 (77 %) | 0.51 | 171 of 190 (90 %) | 0.50 | 14 of 42 |
 | 4 | 4 | none: compared with runs 1 and 2 | 164 of 186 (88 %) | 0.70 | 175 of 186 (94 %) | 0.73 | 6 of 37 |
 
-One request of run 3 came back empty, so 10 comments have no answer of that model. The last column is the
+In run 3 the answer about the same 10 comments came back empty twice, so that model said nothing of them. The last column is the
 weak point in every run: when both say that a comment takes a side, they often name opposite sides.
 
 **Wording 3 was tried and dropped.** It added rules for judging a comment's stance on the post and not on
@@ -59,14 +59,18 @@ The answers of one model are not fixed: asked a second time, Jev gave the same s
 - **Chosen and measured on the same comments.** The wording of the questions, and the confidence below
   which the app calls a stance "unsure" (0.6, for the stance only), were chosen on the same 200 comments
   they are measured on. The numbers will look a little better than on new comments.
+- **Compared where the reference is steady.** The 14 comments about whose stance the strong model
+  changed its mind are left out, and they are probably the harder ones, so the agreement of run 4 looks
+  better than it is. With them, Jev gave the same stance as run 1 on 171 of 200 (86 %) and as run 2 on
+  169 of 200 (85 %).
 - **What "unsure" leaves out.** The limit falls mostly on the comments where Jev takes a side (see the
   report, "Stance by Jev's confidence"), so a page probably shows fewer for and against as sure than there
   are.
 - **A trial, not a result about a language.** Three posts are too few for that. Another topic, another
   channel or another week can give other numbers.
 - The page of a comment set says for comments in these languages that the judgement was only tried on
-  a small sample and that for and against can be mixed up, and says it more strongly where the two agreed on less than 70 % or with a kappa
-  below 0.4, for stance and for hostility each on its own.
+  a small sample and that for and against can be mixed up. It says it more strongly where the two agreed
+  on less than 70 % or with a kappa below 0.4, for stance and for hostility each on its own.
 
 ## The report
 
@@ -184,7 +188,7 @@ Of the comments of a kind that both answered, on how many they did not say the s
 npx tsx scripts/comment-judgement.ts --in <sample.jsonl> --out <folder outside the repository> --estimate
 npx tsx scripts/comment-judgement.ts --in <sample.jsonl> --out <folder outside the repository>
 npx tsx scripts/comment-judgement.ts --out <that folder> --report-only   # again from the answers, without a request
-npx tsx scripts/comment-judgement.ts --in <sample.jsonl> --out <a new folder> --jev-only \
+npx tsx scripts/comment-judgement.ts --in <sample.jsonl> --out <a new folder> \
   --reference <run 1>/answers.json <run 2>/answers.json                   # Jev alone, against earlier strong verdicts
 cp <that folder>/summary.json src/shared/commentMeasurement.json          # what the app's page says, then update the report above
 ```

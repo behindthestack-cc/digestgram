@@ -47,6 +47,14 @@ describe('the sentence about how far the judgement was tried', () => {
     expect(languagesOfComments(['خیلی خوب است', 'چه عالی', 'Да, это хорошая затея', '🔥'])).toEqual(['fa', 'ru']);
     expect(languagesOfComments(['هذا جيد جدا ولكنه غالي'])).toEqual([]);
     expect(reliabilitySentence([], measured(), asked)).toBeNull();
+    // Beside comments in another language of the same letters, and not for those alone.
+    const ukrainian = ['Це дуже гарна ідея, її треба підтримати', 'Так, добре', 'Ні, їм байдуже'];
+    const arabic = ['هذا جيد جدا ولكنه غالي', 'هذه فكرة جيدة إلى حد كبير'];
+    expect(languagesOfComments([...ukrainian, ...arabic])).toEqual([]);
+    expect(languagesOfComments([...ukrainian, ...arabic, 'Мы это уже видели', 'چه خوب'])).toEqual(['fa', 'ru']);
+    // Of a large set only some texts are read, spread over all of them.
+    const large = Array.from({ length: 5000 }, (_, i) => (i >= 3000 && i < 3100 ? 'خیلی خوب است چه عالی' : 'Да, это хорошая затея'));
+    expect(languagesOfComments(large)).toEqual(['fa', 'ru']);
   });
 
   it('ships with the numbers of the run, for the wording and the model the app asks now', () => {

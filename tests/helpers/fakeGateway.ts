@@ -33,6 +33,8 @@ export interface ChatReply {
   /** finish_reason; "stop" when left out. */
   finish?: string;
   status?: number;
+  /** null: the answer doesn't say what it cost. */
+  cost?: null;
 }
 
 export const CHAT_PRICE = { prompt: 0.000000825, completion: 0.000004125 };
@@ -45,6 +47,8 @@ export function fakeGateway() {
     chatted,
     /** A chat model; while null every chat request is refused and no chat model is listed. */
     chat: null as ((request: ChatRequest, n: number) => ChatReply) | null,
+    /** What the list gives as the chat model's price for a token in, when not CHAT_PRICE. */
+    chatPrice: null as string | null,
     asked,
     answered,
     /** A status to refuse a request with, by its number from 0; null to answer it. */
@@ -58,6 +62,7 @@ export function fakeGateway() {
       answered.length = 0;
       chatted.length = 0;
       gateway.chat = null;
+      gateway.chatPrice = null;
       gateway.fail = null;
       gateway.before = null;
       gateway.answer = null;
@@ -73,7 +78,7 @@ export function fakeGateway() {
           const data = address.includes('decisions')
             ? [{ id: 'typesafe/jev-1.16', name: 'Jev', pricing: { prompt: String(PRICE), completion: '0' } }]
             : gateway.chat
-              ? [{ id: 'google/gemini-3.8-flash', name: 'Gemini', pricing: { prompt: String(CHAT_PRICE.prompt), completion: String(CHAT_PRICE.completion) } }]
+              ? [{ id: 'google/gemini-3.8-flash', name: 'Gemini', pricing: { prompt: gateway.chatPrice ?? String(CHAT_PRICE.prompt), completion: String(CHAT_PRICE.completion) } }]
               : [];
           return reply({ data });
         }
@@ -85,7 +90,7 @@ export function fakeGateway() {
           if (made.status) return reply({ error: { message: 'refused' } }, made.status);
           const usage = { prompt_tokens: Math.round(body.length / 4), completion_tokens: Math.round(made.content.length / 4) };
           const cost = usage.prompt_tokens * CHAT_PRICE.prompt + usage.completion_tokens * CHAT_PRICE.completion;
-          return reply({ model: parsed.model, choices: [{ message: { content: made.content }, finish_reason: made.finish ?? 'stop' }], usage: { ...usage, cost } });
+          return reply({ model: parsed.model, choices: [{ message: { content: made.content }, finish_reason: made.finish ?? 'stop' }], usage: { ...usage, ...(made.cost === null ? {} : { cost }) } });
         }
         if (!address.includes('decisions')) return reply({ error: 'unexpected' }, 400);
         const body = String(init!.body);

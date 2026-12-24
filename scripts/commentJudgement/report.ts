@@ -31,10 +31,8 @@ function pairOf(stored: Stored, c: Comment, question: Question): Pair | null {
   return [HOSTILE[Number(jev) >= stored.hostileFrom ? 0 : 1], HOSTILE[judge ? 0 : 1]];
 }
 
-const pairsOf = (stored: Stored, comments: Comment[], question: Question): Pair[] => comments.flatMap((c) => {
-    const pair = pairOf(stored, c, question);
-    return pair ? [pair] : [];
-  });
+const pairsOf = (stored: Stored, comments: Comment[], question: Question): Pair[] =>
+  comments.map((c) => pairOf(stored, c, question)).filter((pair) => pair !== null);
 
 /** Cohen's kappa; null when both always say one and the same, so there is no chance to be beyond. */
 export function kappa(pairs: Pair[]): number | null {

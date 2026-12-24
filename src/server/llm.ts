@@ -229,7 +229,7 @@ export interface ChatOptions {
   reasoningEffort?: ReasoningEffort | null;
   /** Let the model search the web (OpenRouter's `openrouter:web_search` server tool). */
   webSearch?: boolean;
-  /** How often it is asked while the answer is empty (3). With 1, a request costs at most what one answer does. */
+  /** How often it is asked in all while the answer is empty; 3 when left out. With 1 it costs at most what one answer does. */
   attempts?: number;
 }
 
@@ -278,7 +278,7 @@ function providerError(error: any): string | null {
   return Number.isInteger(code) && code >= 100 && code < 600 ? `provider error, status ${code}` : 'provider error';
 }
 
-/** Asks up to three times while the answer is empty. An error it throws carries what the attempts cost (`paidUsage`). */
+/** Asks again while the answer is empty, up to `attempts`. An error it throws carries what the attempts cost (`paidUsage`). */
 export async function chat(opts: ChatOptions): Promise<ChatResult> {
   const cfg = getConfig();
   const messages: { role: string; content: string }[] = [];
@@ -360,7 +360,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     ]
       .filter(Boolean)
       .join(', ');
-    console.warn(`[llm] ${opts.model} returned an empty response (attempt ${attempt}/3): ${diagnostic}`);
+    console.warn(`[llm] ${opts.model} returned an empty response (attempt ${attempt}/${attempts}): ${diagnostic}`);
     if (attempt === attempts) break;
 
     if (reasoningTokens > 0 && reasoningTokens >= completionTokens * 0.8) {

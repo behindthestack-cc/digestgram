@@ -14,9 +14,19 @@ export interface Reference {
   of: number;
 }
 
-export class OtherSample extends Error {
+export class NoReference extends Error {
   constructor(file: string) {
-    super(`${file} holds the answers about another sample: its comments, posts or languages aren't those of this one.`);
+    super(`${file} can’t be the reference: it is missing, is no answers.json, or is about another sample.`);
+  }
+}
+
+/** The answers of an earlier run; null for a file that isn't one. Nothing of it is repeated: it could be the texts. */
+function answersIn(file: string): Stored | null {
+  try {
+    const run = JSON.parse(fs.readFileSync(file, 'utf8')) as Stored;
+    return run.format === 1 ? run : null;
+  } catch {
+    return null;
   }
 }
 
@@ -24,9 +34,8 @@ export class OtherSample extends Error {
 export function againstReference(kept: Stored, files: string[]): { stored: Stored; reference: Reference } {
   const sample = (stored: Stored) => stored.comments.map((c) => `${keyOf(c)} ${c.lang}`).sort().join();
   const runs = files.map((file) => {
-    if (!fs.existsSync(file)) throw new OtherSample(file);
-    const run = JSON.parse(fs.readFileSync(file, 'utf8')) as Stored;
-    if (run.format !== 1 || sample(run) !== sample(kept)) throw new OtherSample(file);
+    const run = answersIn(file);
+    if (!run || sample(run) !== sample(kept)) throw new NoReference(file);
     return run;
   });
   const judge: Stored['judge'] = {};

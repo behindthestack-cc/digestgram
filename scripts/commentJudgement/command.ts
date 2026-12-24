@@ -10,13 +10,13 @@ import { getConfig } from '../../src/server/config.js';
 import { chat, decide, listModels, LlmError } from '../../src/server/llm.js';
 import { openRouterKey } from '../../src/server/secrets.js';
 import { roughTokens } from '../../src/server/selections/estimate.js';
-import { paidUsage } from '../../src/server/usage.js';
+import { paidUsage, type Usage } from '../../src/server/usage.js';
 import { DEFAULT_JUDGE } from '../jevLanguages/measure.js';
 import { JUDGE_MAX_TOKENS, JUDGE_PER_REQUEST, judgePrompt, openQuestions, readJev, readJudge, requestsFor, type Request } from './ask.js';
 import { CHECK_FILE, checkFile } from './check.js';
 import { renderReport, summaryOf } from './report.js';
-import { againstReference, OtherSample, type Reference } from './reference.js';
-import { BadLine, keyOf, parseSample, type Sample, type SampleComment } from './input.js';
+import { againstReference, NoReference, type Reference } from './reference.js';
+import { BadLine, keyOf, parseSample, type Sample } from './input.js';
 import { ANSWERS_FILE, featuresOf, readStored, spent, writeStored, type RequestRecord, type Stored } from './store.js';
 
 export const DEFAULT_MAX_USD = 0.3;
@@ -26,21 +26,20 @@ const SUMMARY_FILE = 'summary.json';
 export const HELP = `Usage: npx tsx scripts/comment-judgement.ts --in <file.jsonl> --out <folder> [options]
 
 How well do Jev and a strong model agree about stored comments? Both judge the comments of the file
-with their posts, and report.md says how often they agree. It makes live OpenRouter calls and stops below the limit for the money.
+with their posts, and report.md says how often they agree. It makes live OpenRouter calls and stops
+below the limit for the money.
 
   --in <file>        the sample: JSON lines, first the posts (post, lang, date, text), then the
-                     comments (lang, n, post, answers, date, reactions, text)
+                     comments (lang, n, post, answers, date, reactions, text). The report takes it
+                     that the posts of a language come from one channel.
   --out <folder>     where ${ANSWERS_FILE} (no texts) and ${CHECK_FILE} (WITH texts) go.
                      It may not be inside a git repository.
   --report-only      make report.md and summary.json again from ${ANSWERS_FILE}: no --in, no request
-  --jev-only         ask only Jev
   --reference <answers.json> [more]
-                     compare Jev with the strong verdicts of earlier folders instead, matched by post
-                     and n: of several, only where they all say the same stance. Also with
+                     ask only Jev, and compare it with the strong verdicts of earlier folders, matched
+                     by post and n: of several, only where they all say the same stance. Also with
                      --report-only.
-  --estimate         print requests, tokens and dollars by model, and send nothing
-  --first <n>        only the first n comments of a fixed order that mixes languages, posts and
-                     answers; a later run asks only about what is left
+  --estimate         print requests, tokens and dollars by model, and ask no model
   --max-usd <n>      limit for everything this folder was ever charged (default ${DEFAULT_MAX_USD})
   --judge <model>    the strong model (default ${DEFAULT_JUDGE})
 `;
@@ -49,10 +48,8 @@ interface Args {
   in: string;
   out: string;
   reportOnly: boolean;
-  jevOnly: boolean;
   references: string[];
   estimate: boolean;
-  first: number | null;
   maxUsd: number;
   judge: string;
 }
@@ -64,7 +61,7 @@ function parse(argv: string[]): Args {
   let values;
   let positionals: string[];
   try {
-    ({ values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { reference: { type: 'string', multiple: true }, 'jev-only': { type: 'boolean' }, in: text, out: text, first: text, 'max-usd': text, judge: text, estimate: { type: 'boolean' }, 'report-only': { type: 'boolean' } }, strict: true }));
+    ({ values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { reference: { type: 'string', multiple: true }, in: text, out: text, 'max-usd': text, judge: text, estimate: { type: 'boolean' }, 'report-only': { type: 'boolean' } }, strict: true }));
   } catch (err) {
     throw new Refused((err as Error).message);
   }
@@ -73,11 +70,9 @@ function parse(argv: string[]): Args {
   if (!values.reference && positionals.length) throw new Refused(`Unexpected argument ${positionals[0]}.`);
   if (!values.in && !reportOnly) throw new Refused('--in <file.jsonl> is required.');
   if (!values.out) throw new Refused('--out <folder> is required.');
-  const first = values.first === undefined ? null : Number(values.first);
   const maxUsd = Number(values['max-usd'] ?? DEFAULT_MAX_USD);
-  if (first !== null && (!Number.isInteger(first) || first < 1)) throw new Refused('--first needs a whole number above 0.');
   if (!(maxUsd >= 0)) throw new Refused('--max-usd needs a number.');
-  return { in: values.in ?? '', reportOnly, jevOnly: values['jev-only'] ?? false, references, out: path.resolve(values.out), estimate: values.estimate ?? false, first, maxUsd, judge: values.judge ?? DEFAULT_JUDGE };
+  return { in: values.in ?? '', reportOnly, references, out: path.resolve(values.out), estimate: values.estimate ?? false, maxUsd, judge: values.judge ?? DEFAULT_JUDGE };
 }
 
 function inRepository(dir: string): boolean {
@@ -89,22 +84,32 @@ function inRepository(dir: string): boolean {
   }
 }
 
+const isRunning = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
+
 /**
- * Comments in an order that takes the languages in turn, within a language its posts, and within a
- * post the answers to comments and the others. A first part of it has some of each.
+ * Marks the folder as taken, and returns what takes the mark away. Two runs at the same time would
+ * each hold the limit for itself and overwrite the other's answers and costs.
  */
-export function mixed(comments: SampleComment[]): SampleComment[] {
-  const turns = (groups: SampleComment[][]): SampleComment[] => {
-    const out: SampleComment[] = [];
-    for (let i = 0; groups.some((g) => i < g.length); i++) for (const g of groups) if (i < g.length) out.push(g[i]!);
-    return out;
-  };
-  const by = (list: SampleComment[], of: (c: SampleComment) => unknown): SampleComment[][] => {
-    const groups = new Map<unknown, SampleComment[]>();
-    for (const c of list) groups.set(of(c), [...(groups.get(of(c)) ?? []), c]);
-    return [...groups.values()];
-  };
-  return turns(by(comments, (c) => c.lang).map((l) => turns(by(l, (c) => c.post).map((p) => turns(by(p, (c) => c.answers !== null))))));
+function takeFolder(out: string): () => void {
+  fs.mkdirSync(out, { recursive: true });
+  const mark = path.join(out, 'running.pid');
+  try {
+    fs.writeFileSync(mark, String(process.pid), { flag: 'wx' });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    const pid = Number(fs.readFileSync(mark, 'utf8'));
+    if (pid > 0 && isRunning(pid)) throw new Refused(`Another run (process ${pid}) is writing into this folder. Wait for its end.`);
+    // Left behind by a run that was killed.
+    fs.writeFileSync(mark, String(process.pid));
+  }
+  return () => fs.rmSync(mark, { force: true });
 }
 
 function stored(args: Args, sample: Sample): Stored {
@@ -115,7 +120,7 @@ function stored(args: Args, sample: Sample): Stored {
     judgeModel: args.judge,
     hostileFrom: getConfig().comments.hostileFrom,
     posts: sample.posts.map(({ post, lang }) => ({ post, lang })),
-    comments: sample.comments.map((c) => ({ n: c.n, post: c.post, lang: c.lang, features: featuresOf(c), hasText: c.text !== '', postHasText: sample.posts[c.post - 1]!.text.trim() !== '' })),
+    comments: sample.comments.map((c) => ({ n: c.n, post: c.post, lang: c.lang, features: featuresOf(c), hasText: c.text.trim() !== '', postHasText: sample.posts[c.post - 1]!.text.trim() !== '' })),
     jev: {},
     judge: {},
     requests: [],
@@ -145,11 +150,11 @@ interface Planned extends Request {
 /** Tokens a model is taken to write for each comment, and to think for each request. */
 const JUDGE_TOKENS = { comment: 40, request: 1000 };
 
-function planned(sample: Sample, chosen: SampleComment[], kept: Stored, prices: { jev: Price; judge: Price | null }): Planned[] {
+function planned(sample: Sample, kept: Stored, prices: { jev: Price; judge: Price | null }): Planned[] {
   const { maxCharsPerPost, maxCharsPerRequest } = getConfig().jev;
   const limits = { maxCharsPerPost, maxCharsPerRequest };
   const usd = (price: Price, tokensIn: number, tokensOut: number) => (tokensIn * price.prompt + tokensOut * price.completion) / 1_000_000;
-  const jev = requestsFor(sample, openQuestions(sample, chosen, kept.jev), limits).map((r): Planned => {
+  const jev = requestsFor(sample, openQuestions(sample, kept.jev), limits).map((r): Planned => {
     const tokensIn = Math.ceil(roughTokens(JSON.stringify(r.request.state) + JSON.stringify(r.request.questions)));
     // Jev's price for an answer is by question.
     const tokensOut = r.request.index.size;
@@ -157,7 +162,7 @@ function planned(sample: Sample, chosen: SampleComment[], kept: Stored, prices: 
     return { ...r, role: 'jev', tokensIn, tokensOut, expected, most: expected * 2 };
   });
   const strong = prices.judge;
-  const judge = !strong ? [] : requestsFor(sample, openQuestions(sample, chosen, kept.judge), limits, JUDGE_PER_REQUEST).map((r): Planned => {
+  const judge = !strong ? [] : requestsFor(sample, openQuestions(sample, kept.judge), limits, JUDGE_PER_REQUEST).map((r): Planned => {
     const { system, user } = judgePrompt(r.request);
     const tokensIn = Math.ceil(roughTokens(system + user));
     const tokensOut = JUDGE_TOKENS.request + r.comments * JUDGE_TOKENS.comment;
@@ -172,10 +177,12 @@ async function prices(args: Args, jevModel: string): Promise<{ jev: Price; judge
   const lists = await listModels();
   const of = (list: typeof lists.chat, model: string): Price => {
     const found = list.find((m) => m.id === model);
-    if (!found || found.promptPrice === null || found.completionPrice === null) throw new Refused(`OpenRouter gives no price for ${model}.`);
-    return { prompt: found.promptPrice, completion: found.completionPrice };
+    const [prompt, completion] = [found?.promptPrice ?? -1, found?.completionPrice ?? -1];
+    // Below 0 is OpenRouter's own "it depends", for a model that picks another one.
+    if (!(prompt >= 0 && completion >= 0)) throw new Refused(`OpenRouter gives no price for ${model}.`);
+    return { prompt, completion };
   };
-  return { jev: of(lists.decisions, jevModel), judge: args.jevOnly ? null : of(lists.chat, args.judge) };
+  return { jev: of(lists.decisions, jevModel), judge: args.references.length ? null : of(lists.chat, args.judge) };
 }
 
 /** Sends one request, stores what it says and what it cost. */
@@ -186,9 +193,14 @@ async function send(plan: Planned, kept: Stored, out: string): Promise<RequestRe
   kept.requests.push(record);
   writeStored(out, kept);
   const started = Date.now();
-  const charge = (usage: { inputTokens: number; outputTokens: number; costUsd: number }) => {
-    Object.assign(record, { tokensIn: usage.inputTokens, tokensOut: usage.outputTokens, costUsd: usage.costUsd });
+  const costs = (usd: number) => {
+    record.costUsd = usd;
     delete record.costUnknown;
+  };
+  const charge = (usage: Usage) => {
+    Object.assign(record, { tokensIn: usage.inputTokens, tokensOut: usage.outputTokens });
+    // An answer that doesn't say its cost comes here with 0, and is counted with the most it can be.
+    if (usage.costUsd > 0) costs(usage.costUsd);
   };
   const keep = <V>(into: Record<string, V>, read: { verdicts: Map<number, V>; refused: number; outside: number; missing: number }) => {
     for (const [n, verdict] of read.verdicts) {
@@ -217,8 +229,9 @@ async function send(plan: Planned, kept: Stored, out: string): Promise<RequestRe
     const usage = paidUsage(err);
     if (err instanceof LlmError && err.cutOff) record.cutOff = 1;
     if (/empty response/.test(record.outcome)) record.empty = 1;
-    const sentUnanswered = !usage && !(err instanceof LlmError && (err.status !== undefined || err.noAnswer === 'not_connected'));
-    if (!sentUnanswered) charge(usage ?? { inputTokens: 0, outputTokens: 0, costUsd: 0 });
+    if (usage) charge(usage);
+    // Refused or never sent, so it cost nothing. Any other failure may have been paid for.
+    else if (err instanceof LlmError && (err.status !== undefined || err.noAnswer === 'not_connected')) costs(0);
   }
   record.ms = Date.now() - started;
   writeStored(out, kept);
@@ -229,14 +242,24 @@ async function judge(args: Args, say: (line: string) => void): Promise<void> {
   if (!args.estimate && inRepository(args.out)) throw new Refused('--out is inside a git repository, and the check file holds texts. Take a folder outside of it.');
   if (!fs.existsSync(args.in)) throw new Refused(`No file at ${args.in}.`);
   const sample = parseSample(fs.readFileSync(args.in, 'utf8'));
-  const kept = stored(args, sample);
-  compared(args, kept);
   if (!openRouterKey()) throw new Refused('No OpenRouter key is set: put OPENROUTER_API_KEY into the environment or .env.');
-  const chosen = args.first === null ? sample.comments : mixed(sample.comments).slice(0, args.first);
-  const price = await prices(args, kept.jevModel);
-  const open = planned(sample, chosen, kept, price);
+  if (args.estimate) return ask(args, sample, say);
+  const leaveFolder = takeFolder(args.out);
+  try {
+    await ask(args, sample, say);
+  } finally {
+    leaveFolder();
+  }
+}
 
-  say(`${sample.posts.length} posts, ${sample.comments.length} comments; ${chosen.length} chosen. Charged in this folder so far: $${spent(kept).toFixed(4)}.`);
+async function ask(args: Args, sample: Sample, say: (line: string) => void): Promise<void> {
+  const kept = stored(args, sample);
+  // Before anything is paid: a reference that can't be used stops the run.
+  compared(args, kept);
+  const price = await prices(args, kept.jevModel);
+  const open = planned(sample, kept, price);
+
+  say(`${sample.posts.length} posts, ${sample.comments.length} comments. Charged in this folder so far: $${spent(kept).toFixed(4)}.`);
   for (const [role, model] of [['jev', kept.jevModel], ['judge', kept.judgeModel]] as const) {
     const rate = price[role];
     if (!rate) continue;
@@ -246,7 +269,6 @@ async function judge(args: Args, say: (line: string) => void): Promise<void> {
   }
   if (args.estimate) return;
 
-  fs.mkdirSync(args.out, { recursive: true });
   writeStored(args.out, kept);
   let failures = 0;
   for (const [i, plan] of open.entries()) {
@@ -295,7 +317,7 @@ export async function run(argv: string[], say: (line: string) => void): Promise<
     }
     return 0;
   } catch (err) {
-    if (err instanceof Refused || err instanceof BadLine || err instanceof OtherSample) {
+    if (err instanceof Refused || err instanceof BadLine || err instanceof NoReference) {
       say(err.message);
       return 2;
     }

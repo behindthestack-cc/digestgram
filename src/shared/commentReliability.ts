@@ -26,19 +26,31 @@ export interface CommentMeasurement {
 
 export type Measurement = CommentMeasurement | { measured: false };
 
-/** The languages the measurement is about. */
-const MEASURED = ['fa', 'ru'] as const;
-const NAMES: Record<string, string> = { fa: 'Persian', ru: 'Russian' };
+/** The languages the measurement is about, with their script and the letters by which a single comment is known. */
+const MEASURED = {
+  fa: { name: 'Persian', script: /\p{Script=Arabic}/u, own: /[پچژگیک]/u },
+  ru: { name: 'Russian', script: /\p{Script=Cyrillic}/u, own: /[ыэёъ]/iu },
+};
+const nameOf = (lang: string): string => MEASURED[lang as keyof typeof MEASURED]?.name ?? lang;
 
 const LOW_AGREEMENT = 0.7;
 const LOW_KAPPA = 0.4;
 
-/** Which of these languages the comments are in, told by their letters. */
+/** A page asks again and again during a run, and all texts of a large set would take seconds each time. */
+const TEXTS_READ = 200;
+const CHARACTERS_READ = 150;
+
+/** Which of these languages the comments are in, told by the letters of some of them, evenly spread. */
 export function languagesOfComments(texts: string[]): string[] {
-  // All of one script together: a single short comment says too little of its language.
-  const scripts = [/\p{Script=Arabic}/u, /\p{Script=Cyrillic}/u].map((script) => texts.filter((t) => script.test(t)).join('\n'));
-  const found = scripts.map((text) => (text ? postLanguage(text) : null));
-  return MEASURED.filter((lang) => found.includes(lang));
+  const step = Math.max(1, texts.length / TEXTS_READ);
+  const some = Array.from({ length: Math.min(texts.length, TEXTS_READ) }, (_, i) => texts[Math.floor(i * step)]!.slice(0, CHARACTERS_READ));
+  return Object.entries(MEASURED).flatMap(([lang, { script, own }]) => {
+    const written = some.filter((text) => script.test(text));
+    // Short comments say too little of their language alone, so all are read as one text. Where most
+    // are in another language of the script, such as Ukrainian or Arabic, a clear one is enough.
+    const there = written.length > 0 && (postLanguage(written.join('\n')) === lang || written.some((text) => own.test(text) && postLanguage(text) === lang));
+    return there ? [lang] : [];
+  });
 }
 
 const numberWord = (n: number): string => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);
@@ -51,18 +63,18 @@ const low = ({ of, agree, kappa }: Agreement) => of > 0 && (agree / of < LOW_AGR
  */
 export function reliabilitySentence(languages: string[], measurement: Measurement, asked: { wording: number; jevModel: string }): string | null {
   if (languages.length === 0) return null;
-  const names = listed(languages.map((l) => NAMES[l]!));
+  const names = listed(languages.map(nameOf));
   const m = measurement.measured && measurement.wording === asked.wording && measurement.jevModel === asked.jevModel ? measurement : null;
   if (!m || languages.some((l) => !m.languages[l])) return `How well Jev judges comments in ${names} has not been measured.`;
   // The sample's languages, where they aren't the ones just named.
-  const tried = listed(Object.keys(m.languages).sort().map((l) => NAMES[l] ?? l));
+  const tried = listed(Object.keys(m.languages).sort().map(nameOf));
   const channels = Object.values(m.languages).reduce((n, l) => n + l.channels, 0);
   const sentence =
     `How well Jev judges comments in ${names} was only tried on a small sample: ` +
     `${m.sample} comments under ${numberWord(m.posts)} posts of ${numberWord(channels)} channels${tried === names ? '' : ` in ${tried}`}. ` +
     'For and against can be mixed up, above all under short or ironic posts, so a share is a hint to read the comments and not a result.';
 
-  const lowIn = (question: 'stance' | 'hostile') => languages.filter((l) => low(m.languages[l]![question])).map((l) => NAMES[l]!);
+  const lowIn = (question: 'stance' | 'hostile') => languages.filter((l) => low(m.languages[l]![question])).map(nameOf);
   const stance = lowIn('stance');
   const hostile = lowIn('hostile');
   const about = [

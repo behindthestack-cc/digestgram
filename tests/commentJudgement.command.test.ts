@@ -1,8 +1,10 @@
 /** The measurement of comments (#124) from the command line, on an invented file and fake models. */
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listModels } from '../src/server/llm.js';
 import { COMMENTS_WORDING } from '../src/server/comments/question.js';
 import { run } from '../scripts/commentJudgement/command.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
@@ -77,23 +79,6 @@ describe('the measurement of comments', () => {
     expect(differ.slice(0, 10).every(Boolean)).toBe(true);
   });
 
-  it('takes a first part with both languages, every post and both kinds of answers, and asks it only once', async () => {
-    const t = setup();
-    expect(await t.command('--first', '30')).toBe(0);
-    const part = Object.keys(t.stored().judge);
-    expect(part).toHaveLength(30);
-    const chosen = t.stored().comments.filter((c: any) => part.includes(`${c.post}:${c.n}`));
-    expect(chosen.filter((c: any) => c.lang === 'ru')).toHaveLength(15);
-    expect(new Set(chosen.map((c: any) => c.post))).toEqual(new Set([1, 2, 3]));
-    expect(new Set(chosen.map((c: any) => c.features.answersComment))).toEqual(new Set([true, false]));
-
-    gateway.asked.length = 0;
-    gateway.chatted.length = 0;
-    expect(await t.command()).toBe(0);
-    expect(jevComments()).toBe(30);
-    expect(strongComments().reduce((a, b) => a + b, 0)).toBe(30);
-  });
-
   it('prints an estimate and sends nothing', async () => {
     const t = setup();
     expect(await t.command('--estimate')).toBe(0);
@@ -112,10 +97,48 @@ describe('the measurement of comments', () => {
     const asked = gateway.asked.length + gateway.chatted.length;
     await t.command('--max-usd', String(spent));
     expect(gateway.asked.length + gateway.chatted.length).toBe(asked);
-    gateway.asked.length = 0;
-    gateway.chatted.length = 0;
     await t.command('--max-usd', '1');
     expect(Object.keys(t.stored().judge)).toHaveLength(60);
+    // Nothing was asked twice.
+    expect(jevComments()).toBe(60);
+    expect(strongComments().reduce((a, b) => a + b, 0)).toBe(60);
+  });
+
+  it('counts an answer that came without its cost, or empty, against the limit', async () => {
+    const t = setup();
+    gateway.chat = (request, n) => (n === 0 ? { ...strongModel(request), cost: null } : n === 1 ? { content: '' } : strongModel(request));
+    await t.command();
+    const [unpriced, empty] = t.stored().requests.filter((r: any) => r.role === 'judge');
+    expect(unpriced).toMatchObject({ outcome: 'ok', costUnknown: true });
+    expect(unpriced.costUsd).toBeGreaterThan(0.01);
+    expect(empty).toMatchObject({ empty: 1, missing: expect.any(Number) });
+    expect(empty.costUsd).toBeGreaterThan(0);
+    expect(empty.costUnknown).toBeUndefined();
+  });
+
+  it('sends nothing to a model without a usable price', async () => {
+    const t = setup();
+    expect(await t.command('--judge', 'test/no-price')).toBe(2);
+    // What OpenRouter gives for a model that picks another one. The list is kept for minutes, so it is read again.
+    gateway.chatPrice = '-1';
+    await listModels(true);
+    expect(await t.command()).toBe(2);
+    gateway.chatPrice = null;
+    await listModels(true);
+    expect(t.said).toEqual(['OpenRouter gives no price for test/no-price.', 'OpenRouter gives no price for google/gemini-3.8-flash.']);
+    expect(gateway.asked.length + gateway.chatted.length).toBe(0);
+  });
+
+  it('refuses a second start into the same folder while the first is running', async () => {
+    const t = setup();
+    expect((await Promise.all([t.command(), t.command()])).sort()).toEqual([0, 2]);
+    expect(t.said.join('\n')).toContain('Another run');
+    expect(jevComments()).toBe(60);
+    // A run that was killed leaves its mark behind, and that stops nobody.
+    const mark = path.join(t.out, 'running.pid');
+    expect(fs.existsSync(mark)).toBe(false);
+    fs.writeFileSync(mark, String(spawnSync(process.execPath, ['--version']).pid));
+    expect(await t.command()).toBe(0);
   });
 
   it('keeps what a stopped run had and counts a request whose cost isn’t known', async () => {
@@ -141,7 +164,7 @@ describe('the measurement of comments', () => {
     const t = setup();
     gateway.answer = (answers) => ({ ...answers, stance_c0: { type: 'refusal' }, stance_c1: { type: 'choice', choice: 'perhaps' } });
     gateway.chat = (request, n) => (n === 0 ? { content: '{"c0":{"stance":"sup', finish: 'length' } : strongModel(request));
-    await t.command('--first', '30');
+    await t.command();
     const head = t.check().split('## ')[0]!;
     expect(head).toMatch(/cut off: 1\b/);
     expect(head).toMatch(/refused: [1-9]/);
@@ -168,6 +191,11 @@ describe('the measurement of comments', () => {
     expect(await t.command()).toBe(2);
     expect(t.said.join('\n')).toContain('git repository');
     expect(fs.existsSync(t.out)).toBe(false);
+    // The same through a link, and by a path that is relative.
+    const link = path.join(root, 'link');
+    fs.symlinkSync(path.dirname(t.out), link);
+    for (const out of [path.join(link, 'new', 'out'), path.relative(process.cwd(), t.out)]) expect(await run(['--in', t.input, '--out', out], () => {})).toBe(2);
+    expect(fs.readdirSync(path.dirname(t.out)).sort()).toEqual(['.git', 'sample.jsonl']);
     expect(gateway.asked.length + gateway.chatted.length).toBe(0);
   });
 });

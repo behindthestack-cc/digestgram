@@ -553,7 +553,7 @@ npx tsx scripts/verify-writer.ts <runId> [minimal|low|medium|high]   # writer on
 npx tsx scripts/diagnose-reasoning.ts <runId> [posts]                # compare reasoning settings
 npx tsx scripts/writer-ab.ts --db <copy.sqlite> [--run <id>] [--models a,b] [--out report.md]   # writer A/B
 npx tsx scripts/jev-languages.ts --db <copy.sqlite> --language fa --out <folder> [--estimate]             # how well Jev judges a language
-npx tsx scripts/comment-judgement.ts --in <sample.jsonl> --out <folder> [--estimate] [--first 30]          # how often Jev and a strong model agree about comments
+npx tsx scripts/comment-judgement.ts --in <sample.jsonl> --out <folder> [--estimate]                       # how often Jev and a strong model agree about comments
 ```
 
 ## Notes and limits

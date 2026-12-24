@@ -7,7 +7,7 @@ import { commentRequests, parseCommentAnswers, type CommentRequest, type Request
 import { extractJson } from '../../src/server/llm.js';
 import { STANCES } from '../../src/shared/commentNumbers.js';
 import type { CommentQuestion } from '../../src/shared/comments.js';
-import type { Sample, SampleComment } from './input.js';
+import type { Sample } from './input.js';
 import { keyOf } from './input.js';
 import type { JevVerdictOfComment, JudgeVerdictOfComment } from './store.js';
 
@@ -22,10 +22,10 @@ export interface Request {
 }
 
 /** The comments that still lack an answer, and which. A comment without words is never asked, as in the app. */
-export function openQuestions(sample: Sample, chosen: SampleComment[], have: Record<string, JevVerdictOfComment | JudgeVerdictOfComment>): Map<string, CommentQuestion[]> {
+export function openQuestions(sample: Sample, have: Record<string, JevVerdictOfComment | JudgeVerdictOfComment>): Map<string, CommentQuestion[]> {
   const open = new Map<string, CommentQuestion[]>();
-  for (const c of chosen) {
-    if (!c.text) continue;
+  for (const c of sample.comments) {
+    if (!c.text.trim()) continue;
     const postText = sample.posts[c.post - 1]!.text;
     const all: CommentQuestion[] = postText.trim() ? ['stance', 'hostile'] : ['hostile'];
     const missing = all.filter((q) => have[keyOf(c)]?.[q] === undefined);

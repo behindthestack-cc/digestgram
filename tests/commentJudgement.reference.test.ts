@@ -57,12 +57,12 @@ describe('a run with Jev only, against earlier strong verdicts', () => {
   it('asks only Jev, with an estimate and a limit for it alone', async () => {
     gateway.asked.length = 0;
     gateway.chatted.length = 0;
-    gateway.chat = null;
     said = [];
-    expect(await command('jev', '--jev-only', '--estimate')).toBe(0);
+    const reference = ['--reference', answers('first'), answers('second')];
+    expect(await command('jev', ...reference, '--estimate')).toBe(0);
     expect(said.join('\n')).not.toContain('gemini');
     expect(gateway.asked).toHaveLength(0);
-    expect(await command('jev', '--jev-only', '--reference', answers('first'), answers('second'))).toBe(0);
+    expect(await command('jev', ...reference)).toBe(0);
     expect(gateway.chatted).toHaveLength(0);
     expect(gateway.asked.reduce((n, r) => n + r.state.comments.length, 0)).toBe(60);
   });
@@ -91,8 +91,12 @@ describe('a run with Jev only, against earlier strong verdicts', () => {
     const other = JSON.parse(read('first', 'answers.json'));
     other.comments[0].lang = 'fa';
     fs.writeFileSync(path.join(root, 'other.json'), JSON.stringify(other));
-    said = [];
-    expect(await run(['--out', folder('jev'), '--report-only', '--reference', path.join(root, 'other.json')], (line) => said.push(line))).toBe(2);
-    expect(said.join('\n')).toContain('another sample');
+    // The wrong file by mistake: nothing that stands in it is repeated.
+    const check = path.join(folder('first'), 'check-WITH-TEXTS-delete-with-the-texts.md');
+    for (const file of [path.join(root, 'other.json'), path.join(root, 'none.json'), input, check]) {
+      said = [];
+      expect(await run(['--out', folder('jev'), '--report-only', '--reference', file], (line) => said.push(line))).toBe(2);
+      expect(said).toEqual([expect.stringContaining(`${file} can’t be the reference`)]);
+    }
   });
 });
