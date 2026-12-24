@@ -9,10 +9,11 @@ import { JevPill } from '../JevPill';
 import { COUNTS_NOTE } from '../PostCounts';
 import { DEFAULT_PAGE_SIZE, type PagePost, type PostPage, type PostScope } from '../../shared/postPages';
 import { PostRow } from './PostRow';
+import { ComparedVerdicts } from '../compare/ComparedVerdicts';
 import { PostFilters, STAGE_WORDS, filterOfDays, type FilterState } from './PostFilters';
 
 /** Where the selection left the post, and what Jev said about it. */
-function VerdictPills({ verdict }: { verdict: NonNullable<PagePost['verdict']> }) {
+export function VerdictPills({ verdict }: { verdict: NonNullable<PagePost['verdict']> }) {
   const { stage, reason, jev } = verdict;
   // Jev's own pill says that a post is without an answer, and why.
   if (jev && isWithoutAnswer(jev.reason)) return <JevPill verdict={jev} />;
@@ -28,8 +29,21 @@ function VerdictPills({ verdict }: { verdict: NonNullable<PagePost['verdict']> }
   );
 }
 
-export function PostList({ scope, title, subtitle }: { scope: PostScope; title: string; subtitle: string }) {
-  const [filter, setFilter] = useState<FilterState>({});
+export function PostList({
+  scope,
+  title,
+  subtitle,
+  initialFilter = {},
+  names,
+}: {
+  scope: PostScope;
+  title: string;
+  subtitle: string;
+  initialFilter?: FilterState;
+  /** What the two selections are called, where two are compared. */
+  names?: [string, string];
+}) {
+  const [filter, setFilter] = useState<FilterState>(initialFilter);
   // The cursor of each page that was opened, so that "previous" needs no other question.
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const [page, setPage] = useState<PostPage | null>(null);
@@ -63,7 +77,7 @@ export function PostList({ scope, title, subtitle }: { scope: PostScope; title: 
   return (
     <Card>
       <CardHeader title={title} subtitle={subtitle} />
-      <PostFilters filter={filter} counts={page?.counts ?? null} onChange={change} />
+      <PostFilters filter={filter} counts={page?.counts ?? null} names={names} onChange={change} />
       {error ? (
         <div className="p-5">
           <Callout tone="bad">{error}</Callout>
@@ -78,7 +92,9 @@ export function PostList({ scope, title, subtitle }: { scope: PostScope; title: 
         <div className="divide-y divide-rule">
           <p className="px-5 py-2 text-[12px] leading-snug text-muted">{COUNTS_NOTE}</p>
           {page.posts.map((p) => (
-            <PostRow key={`${p.channelTgId}:${p.msgId}`} post={p} pills={p.verdict ? <VerdictPills verdict={p.verdict} /> : null} />
+            <PostRow key={`${p.channelTgId}:${p.msgId}`} post={p} pills={p.verdict ? <VerdictPills verdict={p.verdict} /> : null}>
+              {p.compared && names ? <ComparedVerdicts compared={p.compared} names={names} /> : null}
+            </PostRow>
           ))}
         </div>
       )}

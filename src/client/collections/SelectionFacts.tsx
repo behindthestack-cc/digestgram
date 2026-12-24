@@ -1,9 +1,20 @@
 // What shaped a selection, from its snapshot: the criteria, thresholds and model first.
 
 import React from 'react';
-import { Card, CardHeader, breakableId } from '../ui';
-import { Fact, SnapshotValue, textList, yesNo } from '../SnapshotValue';
-import type { SelectionSnapshot } from '../../server/snapshot';
+import { Card, CardHeader } from '../ui';
+import { Fact, SnapshotValue } from '../SnapshotValue';
+import { SNAPSHOT_FIELDS, fieldWords } from '../snapshotFields';
+import type { SelectionSnapshot, Value } from '../../server/snapshot';
+
+/** Shown first; the rest is one click away. */
+const MAIN = [
+  'criteria.topicStatement',
+  'criteria.coverage',
+  'criteria.filterRules',
+  'thresholds.relevanceThreshold',
+  'thresholds.minSignal',
+  'jev.model',
+];
 
 export function SelectionFacts({ snapshot }: { snapshot: SelectionSnapshot | null }) {
   if (!snapshot) {
@@ -14,97 +25,27 @@ export function SelectionFacts({ snapshot }: { snapshot: SelectionSnapshot | nul
       </Card>
     );
   }
-  const { criteria, thresholds, jev, prefilter } = snapshot;
+  const fact = (key: string) => {
+    const [group, name] = key.split('.') as [keyof SelectionSnapshot, string?];
+    const value = (name ? (snapshot[group] as Record<string, unknown>)[name] : snapshot[group]) as Value<unknown>;
+    const { label, help, format } = fieldWords(key);
+    return (
+      <Fact key={key} label={label} help={help}>
+        <SnapshotValue value={value} format={format} />
+      </Fact>
+    );
+  };
   return (
     <Card>
       <CardHeader title="Criteria" subtitle="What this selection asked of each post. These values were kept when it was made." />
       <div className="space-y-4 p-5">
-        <dl className="space-y-4">
-          <Fact label="Topic">
-            <SnapshotValue value={criteria.topicStatement} format={(v) => <span dir="auto">{v}</span>} />
-          </Fact>
-          <Fact label="Coverage">
-            <SnapshotValue value={criteria.coverage} format={textList} />
-          </Fact>
-          <Fact label="Filter rules" help="Posts to leave out.">
-            <SnapshotValue value={criteria.filterRules} format={textList} />
-          </Fact>
-          <Fact label="Relevance threshold" help="A post needs at least this score (0 to 1) for how much it is on the topic.">
-            <SnapshotValue value={thresholds.relevanceThreshold} />
-          </Fact>
-          <Fact label="Substance threshold" help="A post needs at least this score (0 to 1) for having something to say.">
-            <SnapshotValue value={thresholds.minSignal} />
-          </Fact>
-          <Fact label="Model" help="Jev, the model that answered about each post.">
-            <SnapshotValue value={jev.model} format={breakableId} />
-          </Fact>
-        </dl>
+        <dl className="space-y-4">{MAIN.map(fact)}</dl>
         <details>
           <summary className="cursor-pointer text-[13px] font-medium text-accent">All prefilter and Jev settings</summary>
           <dl className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Fact label="Kinds of post dropped">
-              <SnapshotValue value={snapshot.dropKinds} format={(k) => (k.length ? k.join(', ') : 'none')} />
-            </Fact>
-            <Fact label="Wording of the questions" help="Changes when Jev is asked in other words.">
-              <SnapshotValue value={snapshot.wording} />
-            </Fact>
-            <Fact label="Jev on">
-              <SnapshotValue value={jev.enabled} format={yesNo} />
-            </Fact>
-            <Fact label="Ask for the kind of post">
-              <SnapshotValue value={jev.askKind} format={yesNo} />
-            </Fact>
-            <Fact label="Characters per post sent">
-              <SnapshotValue value={jev.maxCharsPerPost} />
-            </Fact>
-            <Fact label="Posts per request">
-              <SnapshotValue value={jev.maxPostsPerRequest} />
-            </Fact>
-            <Fact label="Characters per request">
-              <SnapshotValue value={jev.maxCharsPerRequest} />
-            </Fact>
-            <Fact label="Shortest text kept">
-              <SnapshotValue value={prefilter.minTextLength} />
-            </Fact>
-            <Fact label="Fewest views">
-              <SnapshotValue value={prefilter.minViews} />
-            </Fact>
-            <Fact label="Drop forwards">
-              <SnapshotValue value={prefilter.dropForwards} format={yesNo} />
-            </Fact>
-            <Fact label="Drop posts that are only a link">
-              <SnapshotValue value={prefilter.dropLinkOnly} format={yesNo} />
-            </Fact>
-            <Fact label="Drop adverts">
-              <SnapshotValue value={prefilter.dropAdPatterns} format={yesNo} />
-            </Fact>
-            <Fact label="Advert patterns">
-              <SnapshotValue value={prefilter.adPatterns} format={textList} />
-            </Fact>
-            <Fact label="Near-duplicate threshold">
-              <SnapshotValue value={prefilter.nearDuplicateThreshold} />
-            </Fact>
-            <Fact label="Languages allowed">
-              <SnapshotValue value={prefilter.languages} format={(l) => (l.length ? l.join(', ') : 'all')} />
-            </Fact>
-            <Fact label="Fewest letters for a link post">
-              <SnapshotValue value={prefilter.linkOnlyMinLetters} />
-            </Fact>
-            <Fact label="Fewest letters to tell a script">
-              <SnapshotValue value={prefilter.scriptMinLetters} />
-            </Fact>
-            <Fact label="Share of a script needed">
-              <SnapshotValue value={prefilter.scriptMinShare} />
-            </Fact>
-            <Fact label="Duplicate hash bits">
-              <SnapshotValue value={prefilter.simhashBits} />
-            </Fact>
-            <Fact label="Duplicate word groups">
-              <SnapshotValue value={prefilter.shingles} format={(s) => s.map((x) => `${x.size} words from ${x.minWords}`).join(', ')} />
-            </Fact>
-            <Fact label="Scripts of languages">
-              <SnapshotValue value={prefilter.languageScripts} format={(s) => Object.entries(s).map(([l, x]) => `${l}: ${x}`).join(', ')} />
-            </Fact>
+            {Object.keys(SNAPSHOT_FIELDS)
+              .filter((key) => !MAIN.includes(key))
+              .map(fact)}
           </dl>
         </details>
       </div>

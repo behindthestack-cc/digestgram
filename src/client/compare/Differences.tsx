@@ -1,0 +1,90 @@
+// What the two selections asked differently. What differs first; what is the same is one click away.
+
+import React from 'react';
+import { Card, CardHeader } from '../ui';
+import { SnapshotValue } from '../SnapshotValue';
+import { fieldWords } from '../snapshotFields';
+import { SIDES } from './words';
+import type { FieldComparison } from '../../shared/snapshotCompare';
+
+export function Differences({ fields, names }: { fields: FieldComparison[]; names: [string, string] }) {
+  const of = (status: FieldComparison['status']) => fields.filter((f) => f.status === status);
+  const different = of('different');
+  const unknowns = of('unknown');
+  const same = of('same');
+  return (
+    <Card>
+      <CardHeader title="What differs" subtitle="What each selection asked of the posts, as it was kept when it was made." />
+      {fields.length === 0 ? (
+        <p className="px-5 py-5 text-[13px] text-muted">unknown: nothing was kept about how either selection was made.</p>
+      ) : different.length === 0 && unknowns.length === 0 ? (
+        <p className="px-5 py-4 text-[13.5px] text-ink">
+          Nothing differs. Any difference in the posts comes from Jev’s answers, which can change near a threshold.
+        </p>
+      ) : different.length === 0 ? (
+        <p className="px-5 py-4 text-[13.5px] text-ink">Nothing that is known differs.</p>
+      ) : null}
+      <div className="divide-y divide-rule">
+        {different.map((f) => (
+          <FieldRow key={f.key} field={f} names={names} />
+        ))}
+      </div>
+      {unknowns.length > 0 ? (
+        <div className="border-t border-rule">
+          <p className="px-5 pt-4 text-[12.5px] text-muted">
+            Unknown, so nobody can say whether these differ. Selections from older versions didn’t keep every value.
+          </p>
+          <div className="divide-y divide-rule">
+            {unknowns.map((f) => (
+              <FieldRow key={f.key} field={f} names={names} />
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {same.length > 0 ? (
+        <details className="border-t border-rule px-5 py-3">
+          <summary className="cursor-pointer text-[13px] font-medium text-accent">The same in both ({same.length})</summary>
+          <dl className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {same.map((f) => {
+              const { label, format } = fieldWords(f.key);
+              return (
+                <div key={f.key} className="min-w-0">
+                  <dt className="text-[11.5px] font-medium tracking-wide text-muted uppercase">{label}</dt>
+                  <dd className="mt-0.5 text-[13.5px] break-words text-ink">
+                    <SnapshotValue value={f.first} format={format} />
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </details>
+      ) : null}
+    </Card>
+  );
+}
+
+function FieldRow({ field, names }: { field: FieldComparison; names: [string, string] }) {
+  const { label, help, format } = fieldWords(field.key);
+  return (
+    <div className="px-5 py-3">
+      <p className="text-[13.5px] font-semibold text-ink">{label}</p>
+      {help ? <p className="text-[12px] leading-snug text-muted">{help}</p> : null}
+      <dl className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {SIDES.map((side, i) => (
+          <div key={side} className="min-w-0 rounded-md border border-rule px-3 py-2">
+            <dt className="text-[12px] leading-snug break-words text-muted">
+              {names[i]} ({side})
+            </dt>
+            <dd className="mt-0.5 text-[13.5px] break-words text-ink">
+              {field[side].origin === 'unknown' ? (
+                <span className="text-muted italic">unknown for the {side}</span>
+              ) : (
+                <SnapshotValue value={field[side]} format={format} />
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}

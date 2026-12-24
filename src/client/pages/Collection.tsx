@@ -8,6 +8,7 @@ import { CollectionFacts } from '../collections/CollectionFacts';
 import { ChannelList } from '../collections/ChannelList';
 import { SelectionRow } from '../collections/SelectionRow';
 import { PostList } from '../posts/PostList';
+import { CompareChooser } from '../compare/CompareChooser';
 import type { CollectionDetail } from '../../shared/collections';
 
 export function CollectionPage({ id }: { id: string }) {
@@ -88,6 +89,7 @@ export function CollectionView({ collection: c }: { collection: CollectionDetail
             ))}
           </div>
         )}
+        <CompareChooser selections={c.selections} />
       </Card>
 
       <CollectionFacts snapshot={c.snapshot} />
