@@ -19,7 +19,9 @@ const inOrder = (a: PostToRead, b: PostToRead) =>
 export function planned(kept: PostToRead[], choice: CommentChoice): PlannedPost[] {
   const marked = new Set(choice.marked);
   const ordered = kept.filter((p) => choice.posts !== 'marked' || marked.has(p.postId)).sort(inOrder);
-  return (choice.posts === 'most' ? ordered.slice(0, choice.most) : ordered).map((p) => ({
+  // Which have the most is only known once every number is: the job cuts the list after asking.
+  const cut = choice.posts === 'most' && !ordered.some((p) => rank(p) === 1);
+  return (cut ? ordered.slice(0, choice.most) : ordered).map((p) => ({
     postId: p.postId,
     state: rank(p) === 3 ? 'none' : rank(p) === 2 ? 'no_number' : 'not_reached',
     number: p.comments === 'none' ? 0 : p.comments,

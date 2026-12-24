@@ -26,6 +26,7 @@ let output: ReturnType<typeof captureOutput>;
 let looked: Looked;
 let unreached: string[];
 let database: string;
+let otherSelection: string;
 
 beforeAll(async () => {
   output = captureOutput();
@@ -55,6 +56,24 @@ beforeAll(async () => {
   // With questions of the user of both kinds (#122), and one added later with its cost first.
   const questions = [{ kind: 'yesno', words: 'calls for violence', options: [] }];
   const first = await t.fetchComments(selectionId, { perPost: 500, questions });
+  // Every way of choosing (#120), few of many, so that answered comments are kept beside the chosen
+  // ones: with a post that is asked for its number, one whose jumps are cut short and a share.
+  const others = await seedSelection(t.fake, [
+    {
+      username: 'lighthouse',
+      tgId: '103',
+      posts: [
+        { msgId: 1, reactionsKnown: false, thread: { size: 260 } },
+        { msgId: 2, comments: 320, thread: { size: 320, jumpShortfall: 30 } },
+      ],
+    },
+  ]);
+  for (const choice of [{ choose: 'spread' }, { choose: 'newest', perPost: 30 }, { choose: 'most', perPost: 30 }, { share: 5 }]) {
+    await t.json('POST', `/api/selections/${others.selectionId}/comments/estimate`, choice);
+    await t.json('POST', `/api/selections/${others.selectionId}/comments/cost`, choice);
+    await t.fetchComments(others.selectionId, { ...choice, questions });
+  }
+  otherSelection = others.selectionId;
   // Asked again about those without an answer, with the cost first.
   gateway.fail = null;
   await t.json('POST', `/api/selections/${selectionId}/comments/cost`, {});
@@ -98,13 +117,15 @@ async function drawnPages(): Promise<Record<string, string>> {
   const { sets } = await get(`/api/selections/${selectionId}/comments`);
   const draw = (name: string, element: React.ReactElement) => (pages[name] = renderToStaticMarkup(element));
   draw('page of the sets', createElement(CommentSets, { sets }));
+  const others = (await get(`/api/selections/${otherSelection}/comments`)).sets;
+  draw('page of the other sets', createElement(CommentSets, { sets: others }));
   const { posts } = await get(`/api/selections/${selectionId}/comments/posts`);
   draw('page of the marks', createElement(MarkPosts, { posts, marked: new Set<number>(), onChange: () => {} }));
   for (const { id: runId } of (await get('/api/runs')).runs) {
     const { run } = await get(`/api/runs/${runId}`);
     draw(`page of ${runId}`, createElement(CommentsRun, { run, events: db.listEvents(runId), cancelling: false, onCancel: () => {} }));
   }
-  for (const { id } of sets) {
+  for (const { id } of [...sets, ...others]) {
     const { set } = await get(`/api/comments/${id}`);
     draw(`page of ${id}`, createElement(CommentSetPage, { set }));
     for (const post of set.posts) {
@@ -122,7 +143,7 @@ async function drawnPages(): Promise<Record<string, string>> {
   return pages;
 }
 
-describe('after a fetch of comments', () => {
+describe('after a fetch of comments', { timeout: 60_000 }, () => {
   it('has had something to hide, of every kind and place', () => {
     expect(new Set(looked.hidden.flatMap((w) => [...w.roles]))).toEqual(new Set(ROLES));
     expect(new Set(looked.hidden.map((w) => w.kind))).toEqual(new Set(['person', 'deleted', 'bot', 'channel', 'group']));
@@ -142,10 +163,20 @@ describe('after a fetch of comments', () => {
     expect(Object.keys(looked.also!).some((name) => name.startsWith('deletion of'))).toBe(true);
   });
 
+  it('has kept answered comments for context and drawn their words', async () => {
+    const d = new DatabaseSync(database, { readOnly: true });
+    const { n } = d.prepare('SELECT count(*) AS n FROM comments WHERE context = 1').get() as { n: number };
+    d.close();
+    expect(n).toBeGreaterThan(0);
+    expect(Object.values(looked.also!).join('')).toContain('(not chosen)');
+  });
+
   it('has asked Jev, and has looked into what was sent and answered', () => {
     expect(gateway.asked.length).toBeGreaterThan(5);
     expect(looked.also!['requests to the gateway']).toContain('stance_c0');
     expect(looked.also!['requests to the gateway']).toContain('own1_c0');
+    // Also with comments that were kept only because a chosen one answers them.
+    expect(gateway.asked.some((r) => r.state.post.includes('lighthouse') && r.state.context?.length)).toBe(true);
   });
 
   it('holds no name, username or number of anybody, and no key or hash outside the database', () => {

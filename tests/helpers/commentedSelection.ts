@@ -2,7 +2,7 @@
  * A finished selection made straight in the database, with the channels and threads of the fake
  * Telegram of the comments behind its posts. Call after CONFIG_PATH is set.
  */
-import type { FakeTelegram, ThreadOptions } from './fake-comments-telegram.js';
+import type { CommentSpec, FakeTelegram, ThreadOptions } from './fake-comments-telegram.js';
 
 export interface SeedPost {
   msgId: number;
@@ -23,6 +23,15 @@ export interface SeedChannel {
   posts: SeedPost[];
   /** The number the fake gives the name today; the stored one when nothing is said. */
   fakeTgId?: string;
+}
+
+/**
+ * Lets comments of a thread answer others of it. Both are named by their place, oldest = 0; the ids
+ * that Telegram's answers carry are only known once the thread is there.
+ */
+export function answerPlaces(fake: FakeTelegram, channel: string, msgId: number, comments: CommentSpec[], answers: Iterable<[number, number]>): void {
+  const ids = fake.threadIds(channel, msgId);
+  for (const [place, answered] of answers) comments[place] = { ...comments[place], replyTo: ids[answered]! };
 }
 
 export async function seedSelection(fake: FakeTelegram, channels: SeedChannel[], name = 'Harbour notes') {

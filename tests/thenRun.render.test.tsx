@@ -154,6 +154,11 @@ describe('the list of runs', () => {
     expect(rows(run('walk', 0, {}, { funnel, thenRun: { choice: 'nothing' } }))).toMatch(/10 posts read → 4 kept/);
     expect(rows(run('walk', 0, {}, { funnel }))).toMatch(/10 posts read → 3 in digest/);
   });
+
+  it('counts for a fetch of comments the posts it has comments of, as the set does', () => {
+    const comments = { posts: 8, done: 8, read: 45, postsWithComments: 7 };
+    expect(rows(run('comments', 0, {}, { comments }))).toContain('45 comments under 7 posts');
+  });
 });
 
 describe('the steps of a run that writes no digest', () => {

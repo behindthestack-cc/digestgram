@@ -50,7 +50,9 @@ export interface PostToRead {
 export function keptPosts(selectionId: Id): (PostToRead & { title: string; text: string })[] {
   const rows = getDb()
     .prepare(
-      `SELECT p.id, p.msg_id, p.date, p.channel_tg_id, p.comments, p.reactions_json, c.username, c.title, substr(p.text, 1, 200) AS text
+      `SELECT p.id, p.msg_id, p.date, p.channel_tg_id, p.comments, p.reactions_json, c.username, c.title, substr(p.text, 1, 200) AS text,
+         (SELECT cp.total FROM comment_posts cp JOIN comment_sets cs ON cs.id = cp.set_id
+          WHERE p.comments IS NULL AND cp.post_id = p.id AND cp.total IS NOT NULL ORDER BY cs.created_at DESC, cs.rowid DESC LIMIT 1) AS learned
        FROM selections s
        JOIN collection_posts p ON p.collection_id = s.collection_id
        JOIN selection_posts v ON v.selection_id = s.id AND v.post_id = p.id
@@ -66,7 +68,8 @@ export function keptPosts(selectionId: Id): (PostToRead & { title: string; text:
     username: (r.username as string | null) ?? null,
     title: (r.title as string | null) ?? '',
     text: r.text as string,
-    comments: r.comments === null ? null : r.comments === 'none' ? 'none' : Number(r.comments),
+    // What an earlier set of this collection learned counts as known.
+    comments: r.comments === 'none' ? 'none' : r.comments === null ? (r.learned === null ? null : Number(r.learned)) : Number(r.comments),
     countsKnown: r.reactions_json !== null,
   }));
 }
@@ -136,36 +139,78 @@ function commenterOf(collectionId: Id, hash: Buffer): number {
   return Number(db.prepare('INSERT INTO commenters (collection_id, hash, number) VALUES (?, ?, ?)').run(collectionId, hash, number).lastInsertRowid);
 }
 
+/** What a post has so far: the chosen comments, the ones they answer, and where the post stands. */
+export interface PostRead {
+  chosen: (FetchedComment & { replies: number })[];
+  context: (FetchedComment & { replies: number })[];
+  total: number;
+  pool: number | null;
+  whole: boolean;
+  state: 'reading' | 'read' | 'none';
+  cut: boolean;
+}
+
 /**
- * One page of a post's comments and where the post stands after it, in one transaction, so that
- * whatever stops the job, the set says exactly what is there. Returns how many comments were new.
+ * Stores what a post has so far, in one transaction, so that whatever stops the job, the set says
+ * exactly what is there. Returns by how many the chosen comments grew.
  */
-export function saveBlock(
-  setId: Id,
-  collectionId: Id,
-  postId: number,
-  block: { comments: FetchedComment[]; total: number; state: 'reading' | 'read' | 'none'; cut: boolean },
-): number {
+export function savePost(setId: Id, collectionId: Id, postId: number, post: PostRead): number {
   return inTransaction(() => {
     mustBeBeingMade('comment_set', setId);
     const insert = getDb().prepare(
-      `INSERT INTO comments (set_id, post_id, msg_id, date, text, reactions, reply_to, place, sender, commenter_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO comments (set_id, post_id, msg_id, date, text, reactions, reply_to, place, sender, commenter_id, replies, context)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
-    const seen = getDb().prepare('SELECT 1 FROM comments WHERE set_id = ? AND post_id = ? AND msg_id = ?');
+    const seen = getDb().prepare('SELECT context FROM comments WHERE set_id = ? AND post_id = ? AND msg_id = ?');
+    const update = getDb().prepare('UPDATE comments SET replies = ?, context = ? WHERE set_id = ? AND post_id = ? AND msg_id = ?');
     let added = 0;
-    for (const c of block.comments) {
-      // Asked first, so that a comment seen twice makes no commenter.
-      if (seen.get(setId, postId, c.msgId)) continue;
-      const commenter = c.sender.kind === 'commenter' ? commenterOf(collectionId, c.sender.hash) : null;
-      insert.run(setId, postId, c.msgId, c.date, c.text, c.reactions, c.replyTo, c.place, c.sender.kind, commenter);
-      added++;
+    for (const [comments, context] of [[post.chosen, 0], [post.context, 1]] as const) {
+      for (const c of comments) {
+        // Asked first, so that a comment seen twice makes no commenter.
+        const there = seen.get(setId, postId, c.msgId) as { context: number } | undefined;
+        if (there) {
+          update.run(c.replies, Math.min(there.context, context), setId, postId, c.msgId);
+          if (there.context === 1 && context === 0) added++;
+          continue;
+        }
+        const commenter = c.sender.kind === 'commenter' ? commenterOf(collectionId, c.sender.hash) : null;
+        insert.run(setId, postId, c.msgId, c.date, c.text, c.reactions, c.replyTo, c.place, c.sender.kind, commenter, c.replies, context);
+        if (context === 0) added++;
+      }
     }
     getDb()
-      .prepare('UPDATE comment_posts SET state = ?, total = ?, cut = ? WHERE set_id = ? AND post_id = ?')
-      .run(block.state, block.total, block.cut ? 1 : 0, setId, postId);
+      .prepare('UPDATE comment_posts SET state = ?, total = ?, pool = ?, whole = ?, cut = ? WHERE set_id = ? AND post_id = ?')
+      .run(post.state, post.total, post.pool, post.whole ? 1 : 0, post.cut ? 1 : 0, setId, postId);
     return added;
   });
+}
+
+/** The number of comments Telegram gave for a post that had none stored. */
+export function learnNumber(setId: Id, postId: number, count: number): void {
+  inTransaction(() => {
+    mustBeBeingMade('comment_set', setId);
+    getDb()
+      .prepare('UPDATE comment_posts SET number = ?, total = ?, state = ? WHERE set_id = ? AND post_id = ?')
+      .run(count, count, count === 0 ? 'none' : 'not_reached', setId, postId);
+  });
+}
+
+/** Puts the posts of a set into the order they are served in, and takes out those not listed. */
+export function arrangePosts(setId: Id, postIds: number[]): void {
+  inTransaction(() => {
+    mustBeBeingMade('comment_set', setId);
+    const db = getDb();
+    const keep = new Set(postIds);
+    for (const { post_id } of db.prepare('SELECT post_id FROM comment_posts WHERE set_id = ?').all(setId) as { post_id: number }[]) {
+      if (!keep.has(Number(post_id))) db.prepare('DELETE FROM comment_posts WHERE set_id = ? AND post_id = ?').run(setId, post_id);
+    }
+    const place = db.prepare('UPDATE comment_posts SET position = ? WHERE set_id = ? AND post_id = ?');
+    postIds.forEach((id, i) => place.run(i, setId, id));
+  });
+}
+
+export function addExtraRequests(setId: Id, requests: number): void {
+  getDb().prepare('UPDATE comment_sets SET extra_requests = extra_requests + ? WHERE id = ?').run(requests, setId);
 }
 
 export function setPostState(setId: Id, postId: number, state: Exclude<CommentPostState, 'partly' | 'reading' | 'read'>): void {
@@ -208,8 +253,8 @@ export function finishCommentSet(setId: Id): void {
 }
 
 const SUMMARY = `SELECT s.*, (SELECT r.id FROM runs r WHERE r.comment_set_id = s.id ORDER BY r.created_at, r.rowid LIMIT 1) AS run_id,
-    (SELECT count(*) FROM comments c WHERE c.set_id = s.id) AS comments,
-    (SELECT count(DISTINCT c.post_id) FROM comments c WHERE c.set_id = s.id) AS posts_with_comments
+    (SELECT count(*) FROM comments c WHERE c.set_id = s.id AND c.context = 0) AS comments,
+    (SELECT count(DISTINCT c.post_id) FROM comments c WHERE c.set_id = s.id AND c.context = 0) AS posts_with_comments
   FROM comment_sets s`;
 
 const summaryOf = (r: Row): CommentSetSummary => ({
@@ -253,7 +298,7 @@ export function commentSetView(setId: Id): CommentSetView | null {
   const rows = db
     .prepare(
       `SELECT cp.*, p.msg_id, p.date, p.channel_tg_id, p.text, ch.username, ch.title,
-         (SELECT count(*) FROM comments c WHERE c.set_id = cp.set_id AND c.post_id = cp.post_id) AS read
+         (SELECT count(*) FROM comments c WHERE c.set_id = cp.set_id AND c.post_id = cp.post_id AND c.context = 0) AS read
        FROM comment_posts cp
        JOIN collection_posts p ON p.id = cp.post_id
        LEFT JOIN collection_channels ch ON ch.collection_id = p.collection_id AND ch.tg_id = p.channel_tg_id
@@ -263,6 +308,7 @@ export function commentSetView(setId: Id): CommentSetView | null {
   const posts = rows.map((r): CommentPostView => {
     const read = Number(r.read);
     const username = (r.username as string | null) ?? null;
+    const chosen = judged.get(Number(r.post_id))?.chosen ?? [];
     // A post without a comment section has 0, whatever the walk stored.
     const known = r.state === 'none' ? 0 : (r.total ?? r.number);
     return {
@@ -277,9 +323,11 @@ export function commentSetView(setId: Id): CommentSetView | null {
       hasText: hasText(r.text as string),
       read,
       total: known === null ? null : Number(known),
-      reaction: reactionOf(judged.get(Number(r.post_id)) ?? [], rulesOf(summary.settings, r.text as string)),
-      own: questions.map((q) => ownTally(judged.get(Number(r.post_id)) ?? [], q.id, q.values.map((v) => v.key), summary.settings.yesFrom ?? YES_FROM)),
-      waiting: waitingAmong(judged.get(Number(r.post_id)) ?? [], hasText(r.text as string), questions),
+      whole: Boolean(r.whole),
+      pool: r.pool === null ? null : Number(r.pool),
+      reaction: reactionOf(chosen, rulesOf(summary.settings, r.text as string)),
+      own: questions.map((q) => ownTally(chosen, q.id, q.values.map((v) => v.key), summary.settings.yesFrom ?? YES_FROM)),
+      waiting: waitingAmong(chosen, hasText(r.text as string), questions),
     };
   });
   return {
@@ -290,6 +338,7 @@ export function commentSetView(setId: Id): CommentSetView | null {
     judgedBy: viewOf(runs.filter((r) => json<Partial<RunStats>>(r.stats_json, {}).judging).at(-1)),
     posts,
     questions,
+    extraRequests: Number(set.extra_requests),
     exist: posts.reduce((sum, p) => sum + (p.total ?? 0), 0),
     existOpen: posts.some((p) => p.total === null),
   };
@@ -339,14 +388,14 @@ export function commentPage(setId: Id, postId: number, before: number | null, sh
   const rules = rulesOf(settings, post.text as string);
   const yesFrom = settings.yesFrom ?? YES_FROM;
   const questions = questionsOfSet(setId);
-  const stored = judgedComments(setId, postId).get(postId) ?? [];
+  const stored = judgedComments(setId, postId).get(postId)?.chosen ?? [];
   const storedById = new Map(stored.map((c) => [c.msgId, c]));
   // The ids behind a number go to SQLite as one value: there can be thousands.
   const behind = show ? JSON.stringify(commentsBehind(stored, show, rules, yesFrom)) : null;
   const rows = db
     .prepare(
       `SELECT c.*, m.number FROM comments c LEFT JOIN commenters m ON m.id = c.commenter_id
-       WHERE c.set_id = ? AND c.post_id = ? AND c.msg_id < ? ${behind ? 'AND c.msg_id IN (SELECT value FROM json_each(?))' : ''}
+       WHERE c.set_id = ? AND c.post_id = ? AND c.context = 0 AND c.msg_id < ? ${behind ? 'AND c.msg_id IN (SELECT value FROM json_each(?))' : ''}
        ORDER BY c.msg_id DESC LIMIT ?`,
     )
     .all(setId, postId, before ?? Number.MAX_SAFE_INTEGER, ...(behind ? [behind] : []), COMMENT_PAGE + 1) as Row[];
@@ -358,21 +407,24 @@ export function commentPage(setId: Id, postId: number, before: number | null, sh
   const there = new Map(
     db
       .prepare(
-        `SELECT c.msg_id, c.sender, m.number FROM comments c LEFT JOIN commenters m ON m.id = c.commenter_id
+        `SELECT c.msg_id, c.sender, c.context, c.text, m.number FROM comments c LEFT JOIN commenters m ON m.id = c.commenter_id
          WHERE c.set_id = ? AND c.post_id = ? AND c.msg_id IN (${marks(answered)})`,
       )
       .all(setId, postId, ...answered)
-      .map((r) => [Number((r as Row).msg_id), whoOf(r as Row)]),
+      .map((r) => [Number((r as Row).msg_id), r as Row]),
   );
-  const ids = page.map((r) => Number(r.msg_id));
-  const replies = new Map(
-    db
-      .prepare(
-        `SELECT reply_to, count(*) AS n FROM comments WHERE set_id = ? AND post_id = ? AND reply_to IN (${marks(ids)}) GROUP BY reply_to`,
-      )
-      .all(setId, postId, ...ids)
-      .map((r) => [Number((r as Row).reply_to), Number((r as Row).n)]),
-  );
+  const answeredOf = (msgId: number): NonNullable<CommentView['replyTo']> => {
+    const found = there.get(msgId);
+    // One kept for context only is not in the list, so its words stand beside the answer.
+    const context = Boolean(found?.context);
+    return {
+      msgId,
+      read: found !== undefined && !context,
+      who: found ? whoOf(found) : null,
+      quote: context ? excerpt(found!.text as string) : null,
+      url: link(msgId),
+    };
+  };
   const comments = page.map((r): CommentView => {
     const msgId = Number(r.msg_id);
     const replyTo = r.reply_to === null ? null : Number(r.reply_to);
@@ -382,8 +434,8 @@ export function commentPage(setId: Id, postId: number, before: number | null, sh
       text: r.text as string,
       reactions: Number(r.reactions),
       who: whoOf(r),
-      replyTo: replyTo === null ? null : { msgId: replyTo, read: there.has(replyTo), who: there.get(replyTo) ?? null, url: link(replyTo) },
-      replies: replies.get(msgId) ?? 0,
+      replyTo: replyTo === null ? null : answeredOf(replyTo),
+      replies: Number(r.replies),
       place: Number(r.place),
       url: link(msgId),
       ...answersOf(storedById.get(msgId)!, rules, questions, yesFrom),

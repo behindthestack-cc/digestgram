@@ -148,7 +148,7 @@ function RunRow({ run: r }: { run: RunSummary }) {
           ) : r.kind === 'comments' ? (
             <>
               Comments under a selection
-              {r.stats.comments ? `: ${countWords(r.stats.comments.read, 'comment')} under ${countWords(r.stats.comments.posts, 'post')}` : ''}
+              {r.stats.comments ? `: ${countWords(r.stats.comments.read, 'comment')} under ${countWords(r.stats.comments.postsWithComments, 'post')}` : ''}
             </>
           ) : r.kind === 'digest' ? (
             <>

@@ -25,13 +25,13 @@ const tally = (id: string, counts: Record<string, number>, without = 0): OwnTall
 });
 const post = (own: OwnTally[]): CommentPostView => ({
   postId: 1, msgId: 1, channelTitle: 'Rock pool diary', username: 'rockpool', date: 1_772_000_000, excerpt: 'Crab', url: 'https://t.me/rockpool/1',
-  state: 'read', why: null, read: 50, total: 50, hasText: true, waiting: 0, own,
+  state: 'read', why: null, read: 50, total: 50, whole: true, pool: null, hasText: true, waiting: 0, own,
   reaction: reactionOf([{ sender: 'commenter', text: true, stance: 'support', confidence: 0.9, hostile: 0.1 }], { postHasText: true, hostileFrom: 0.5, sureFrom: 0.6 }),
 });
 const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
   id: 'cms_1', runId: 'run_1', createdAt: '2026-01-02T10:00:00Z', status: 'finished', selectionId: 'sel_1', projectId: 'prj_1',
   settings: { version: 1, choose: 'newest', posts: 'all', most: null, marked: 0, perPost: 100, total: 5000, hostileFrom: 0.5, sureFrom: 0.6, yesFrom: 0.5 },
-  comments: 50, postsWithComments: 1, exist: 50, existOpen: false, run: null, judgedBy: null, questions: [violence, blamed],
+  comments: 50, postsWithComments: 1, exist: 50, existOpen: false, extraRequests: 0, run: null, judgedBy: null, questions: [violence, blamed],
   posts: [post([tally('cq_a', { yes: 12, no: 36 }, 2), tally('cq_b', { o0: 3, o1: 0, none: 1 })])],
   ...over,
 });

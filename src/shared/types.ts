@@ -353,8 +353,8 @@ export interface RunStats {
   reading?: { posts: number; postsRead: number; parts: number; partsFailed: number; findings: number; note?: string };
   /** A job that only writes a question's answer again: it reads no post. */
   writingOnly?: boolean;
-  /** How far a fetch of comments got: its posts, those it is done with, and the comments read. */
-  comments?: { posts: number; done: number; read: number };
+  /** How far a fetch of comments got: its posts, those it is done with, the comments it has, and the posts they are under. */
+  comments?: { posts: number; done: number; read: number; postsWithComments: number };
   /** How far Jev is with comments: those to ask about, those asked, and those of them without an answer. */
   judging?: { comments: number; done: number; without: number };
   /** What “Run now” runs on the selection; absent for the digest (#114). */

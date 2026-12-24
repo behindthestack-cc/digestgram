@@ -38,14 +38,17 @@ const NEW_TABLES = `
     selection_id TEXT NOT NULL REFERENCES selections(id) ON DELETE CASCADE,
     status TEXT NOT NULL CHECK (status IN ('being_made', 'finished', 'incomplete')),
     settings TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    -- The requests that were sent beyond the ones the planner named.
+    extra_requests INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX comment_sets_selection_idx ON comment_sets(selection_id);
 
   -- A post a set was made for. state: how far it got; a post still 'reading' when its set is no
   -- longer being made was cut off where it stands. cut: less than the limit per post was asked,
   -- because the limit for the whole fetch ran out. number: what the walk stored. total: what Telegram
-  -- said last. position: the order the posts are served in.
+  -- said last. position: the order the posts are served in. pool: for "most reactions or replies", from
+  -- how many of the oldest comments it was chosen. whole: every comment of the thread was read.
   CREATE TABLE comment_posts (
     set_id TEXT NOT NULL REFERENCES comment_sets(id) ON DELETE CASCADE,
     post_id INTEGER NOT NULL REFERENCES collection_posts(id) ON DELETE CASCADE,
@@ -55,6 +58,8 @@ const NEW_TABLES = `
     cut INTEGER NOT NULL DEFAULT 0 CHECK (cut IN (0, 1)),
     number INTEGER,
     total INTEGER,
+    pool INTEGER,
+    whole INTEGER NOT NULL DEFAULT 0 CHECK (whole IN (0, 1)),
     PRIMARY KEY (set_id, post_id)
   ) WITHOUT ROWID;
   CREATE INDEX comment_posts_post_idx ON comment_posts(post_id);
@@ -72,6 +77,10 @@ const NEW_TABLES = `
     place INTEGER NOT NULL,
     sender TEXT NOT NULL CHECK (sender IN ('commenter', 'channel', 'admin', 'bot')),
     commenter_id INTEGER REFERENCES commenters(id),
+    -- The answers to it among the comments that were read, which can be more than are stored.
+    replies INTEGER NOT NULL,
+    -- 1: not chosen, and kept only because a chosen comment answers it. It is in no number and no list.
+    context INTEGER NOT NULL CHECK (context IN (0, 1)),
     CHECK ((sender = 'commenter') = (commenter_id IS NOT NULL)),
     PRIMARY KEY (set_id, post_id, msg_id),
     FOREIGN KEY (set_id, post_id) REFERENCES comment_posts(set_id, post_id) ON DELETE CASCADE

@@ -20,8 +20,8 @@ export function CommentsRun(props: JobProps) {
       }
       about={
         fetches
-          ? 'It reads the newest comments under posts of a selection with your Telegram account, joining nothing, and then asks Jev about them.'
-          : 'It asks Jev about the comments of a set that had no answer. It reads nothing from Telegram.'
+          ? 'It reads comments under posts of a selection with your Telegram account, joining nothing, and then asks Jev about them.'
+          : 'It asks Jev for answers that the comments of a set lack. It reads nothing from Telegram.'
       }
       result={
         run.commentSetId ? (

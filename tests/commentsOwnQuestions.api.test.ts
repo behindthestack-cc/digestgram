@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { CommentPage, CommentSetView } from '../src/shared/comments.js';
 import type { QuestionDraft } from '../src/shared/commentQuestions.js';
 import { commentsApp } from './helpers/commentsApp.js';
-import { seedSelection, type SeedPost } from './helpers/commentedSelection.js';
+import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedSelection.js';
 import { fakeGateway, KEY } from './helpers/fakeGateway.js';
 
 /** The user's own questions about comments: asked, stored, counted and filtered like stance and hostility (#122). */
@@ -156,12 +156,37 @@ describe('a fetch with questions of the user', () => {
     expect((await t.json('GET', `/api/selections/${s.selectionId}/comments`)).body.sets).toEqual([]);
   });
 
-  it('counts the questions in the cost before the fetch', async () => {
-    const s = await selection([post(TEXTS)]);
-    const cost = async (questions: QuestionDraft[]) => (await t.json('POST', `/api/selections/${s.selectionId}/comments/cost`, { questions })).body;
-    const none = await cost([]);
-    const two = await cost([violence, blamed]);
-    expect(two.costUsd).toBeGreaterThan(none.costUsd);
+  it.each([
+    ['one short question', [violence]],
+    ['ten of both kinds, in Persian too', Array.from({ length: 10 }, (_, i) => (i % 2 ? { ...blamed, words: `${blamed.words} ${i}` } : { ...violence, words: `Question ${i}?` }))],
+  ])('says before the fetch about what the requests then take, with %s and answered comments sent along', async (_, questions) => {
+    const words = 'I took it for years and nobody ever asked us what we need, so let us see. ';
+    const comments = Array.from({ length: 300 }, (_, i) => person(words.repeat(1 + (i % 2))));
+    const s = await selection([{ msgId: 1, comments: 300, thread: { size: 300, comments: comments as never } }]);
+    answerPlaces(t.fake, `quay${s.n}`, 1, comments, comments.flatMap((_, i): [number, number][] => (i % 5 ? [[i, Math.floor(i / 2)]] : [])));
+    const before = (await t.json('POST', `/api/selections/${s.selectionId}/comments/cost`, { questions })).body;
+    expect(before.costUsd).toBeGreaterThan((await t.json('POST', `/api/selections/${s.selectionId}/comments/cost`, {})).body.costUsd);
+    delete process.env.OPENROUTER_API_KEY;
+    const { setId } = await t.fetchComments(s.selectionId, { questions });
+    process.env.OPENROUTER_API_KEY = KEY;
+    const real = (await t.json('GET', `/api/comments/${setId}/judgement`)).body;
+    expect(real.comments).toBe(before.comments);
+    expect(before.costUsd / real.costUsd).toBeGreaterThan(0.8);
+    expect(before.costUsd / real.costUsd).toBeLessThan(1.25);
+  });
+
+  it('asks none of a comment that is only sent along, neither at once nor later', async () => {
+    const comments = [person('[yes] first'), person('second'), { ...person('[yes] third'), reactions: [9] }];
+    const s = await selection([{ msgId: 1, comments: 3, thread: { size: 3, comments: comments as never } }]);
+    answerPlaces(t.fake, `quay${s.n}`, 1, comments, [[2, 0]]);
+    const { setId } = await t.fetchComments(s.selectionId, { choose: 'most', perPost: 1, questions: [violence] });
+    await t.ended((await t.json('POST', `/api/comments/${setId}/questions`, blamed)).body.runId);
+    expect(gateway.asked.map((r) => r.state.context?.map((c) => c.text))).toEqual([['[yes] first'], ['[yes] first']]);
+    expect(questionsSent()).toEqual(['stance_c0', 'hostile_c0', 'own0_c0', 'own1_c0']);
+    const { posts, questions } = await setOf(setId);
+    expect(posts[0]!.own).toMatchObject([{ answered: 1, without: 0, open: 0, counts: { yes: 1, no: 0 } }, { answered: 1, without: 0, open: 0 }]);
+    expect(posts[0]!.waiting).toBe(0);
+    expect((await commentsOf(setId, posts[0]!.postId, `?show=q:${questions[0]!.id}:yes`)).map((c) => c.text)).toEqual(['[yes] third']);
   });
 
   it('is remembered by the project for the next form, and not told with the project', async () => {

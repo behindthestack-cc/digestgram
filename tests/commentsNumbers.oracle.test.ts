@@ -4,20 +4,21 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MIN_FOR_SHARE, reactionParts } from '../src/shared/commentNumbers.js';
 import type { CommentPage, CommentSetView } from '../src/shared/comments.js';
 import { commentsApp } from './helpers/commentsApp.js';
-import { seedSelection, type SeedPost } from './helpers/commentedSelection.js';
+import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedSelection.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
 
 /**
  * The numbers of every post against a slow, plain count from the stored comments and answers, for
  * made-up sets with every mix: each stance, unrelated, comments without text, those of the channel,
  * of an anonymous admin and of a bot, posts without text, requests that failed and stances that Jev
- * wasn't sure of.
+ * wasn't sure of. Once with every comment there, and once for each way of choosing (#120), where
+ * comments that were not chosen are stored because a chosen one answers them.
  */
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
 const gateway = fakeGateway();
-let setId: string;
-let set: CommentSetView;
+const WAYS = ['every comment', 'spread', 'newest', 'most'] as const;
+const sets = new Map<string, { setId: string; set: CommentSetView }>();
 
 const HOSTILE_FROM = 0.6;
 const OWN = [
@@ -50,18 +51,24 @@ beforeAll(async () => {
     return { msgId: i + 1, comments: size, text: i % 5 === 4 ? '' : `Post ${i + 1}`, thread: { size, comments: comments as never } };
   });
   const { selectionId } = await seedSelection(t.fake, [{ username: 'harbour', tgId: '100', posts }]);
+  for (const { msgId, thread } of posts) {
+    const answers = thread!.comments!.flatMap((_, at): [number, number][] => (at > 0 && next() < 0.6 ? [[at, Math.floor(next() * at)]] : []));
+    answerPlaces(t.fake, 'harbour', msgId, thread!.comments!, answers);
+  }
   gateway.fail = (n) => (n % 7 === 3 ? 400 : null);
   // Some answers are nonsense, so that one question of a comment has an answer and the other none.
   // And some come without a confidence, or with nothing that says how sure Jev was.
-  const odd = (a: any) => {
+  // A yes to a question of the user is at the limit itself now and then, and a no just under it.
+  const odd = (name: string, a: any) => {
     const dice = next();
+    if (name.startsWith('own') && a.type === 'noul' && next() < 0.5) a = { ...a, noul: a.noul > 0.5 ? 0.5 : 0.4999 };
     if (dice < 0.03) return { type: 'refusal' };
     if (dice < 0.1) return { ...a, confidence: undefined };
     return dice < 0.13 ? { ...a, confidence: undefined, probabilities: undefined } : a;
   };
-  gateway.answer = (answers) => Object.fromEntries(Object.entries(answers).map(([name, a]) => [name, odd(a)]));
-  ({ setId, set } = await t.fetchComments(selectionId, { questions: OWN }));
-}, 60_000);
+  gateway.answer = (answers) => Object.fromEntries(Object.entries(answers).map(([name, a]) => [name, odd(name, a)]));
+  for (const way of WAYS) sets.set(way, await t.fetchComments(selectionId, { questions: OWN, ...(way === 'every comment' ? {} : { choose: way, perPost: 45 }) }));
+}, 120_000);
 afterAll(async () => {
   vi.unstubAllGlobals();
   await t.close();
@@ -78,11 +85,11 @@ interface Plain {
 }
 
 /** Every comment of a post, read from the database one by one. */
-function plainly(postId: number): { comments: Plain[]; stored: number; postHasText: boolean } {
+function plainly(setId: string, postId: number): { comments: Plain[]; stored: number; postHasText: boolean } {
   const d = new DatabaseSync(path.join(t.tmp, 'db.sqlite'), { readOnly: true });
   try {
     const postHasText = String(d.prepare('SELECT text FROM collection_posts WHERE id = ?').get(postId)!.text).trim() !== '';
-    const rows = d.prepare('SELECT msg_id, text, sender FROM comments WHERE set_id = ? AND post_id = ?').all(setId, postId);
+    const rows = d.prepare('SELECT msg_id, text, sender FROM comments WHERE set_id = ? AND post_id = ? AND context = 0').all(setId, postId);
     const comments = rows.map((c): Plain => {
       const asked = c.sender === 'commenter' && String(c.text).trim() !== '';
       const answer = (question: string) => {
@@ -110,12 +117,15 @@ function plainly(postId: number): { comments: Plain[]; stored: number; postHasTe
   }
 }
 
-describe('the numbers of each post', () => {
+describe.each(WAYS)('the numbers of each post, with %s', (way) => {
+  const plain = (postId: number) => plainly(sets.get(way)!.setId, postId);
+
   it('are those counted from the stored answers', () => {
+    const { set } = sets.get(way)!;
     let failed = 0;
     let unsure = 0;
     for (const post of set.posts) {
-      const { comments, stored } = plainly(post.postId);
+      const { comments, stored } = plain(post.postId);
       const count = (test: (c: Plain) => boolean) => comments.filter(test).length;
       expect(post.reaction, `post ${post.msgId}`).toMatchObject({
         comments: stored,
@@ -141,9 +151,10 @@ describe('the numbers of each post', () => {
   });
 
   it('show percentages from 20 comments of their own denominator on, and shares that add up to 100', () => {
+    const { set } = sets.get(way)!;
     const kinds = new Set<string>();
     for (const post of set.posts) {
-      const { comments } = plainly(post.postId);
+      const { comments } = plain(post.postId);
       const stanceOf = comments.filter((c) => c.stance).length;
       const hostileOf = comments.filter((c) => c.hostile !== null).length;
       const parts = reactionParts(post.reaction);
@@ -155,12 +166,14 @@ describe('the numbers of each post', () => {
       kinds.add(`${stanceOf >= MIN_FOR_SHARE} ${hostileOf >= MIN_FOR_SHARE}`);
     }
     // Posts with counts only, with percentages only, and (without text) with one for the hostile ones alone.
-    for (const kind of ['false false', 'false true', 'true true']) expect(kinds).toContain(kind);
+    // The last kind takes a post without text whose requests were mostly answered, so only the largest set is sure to have one.
+    for (const kind of ['false false', 'true true', ...(way === 'every comment' ? ['false true'] : [])]) expect(kinds).toContain(kind);
   });
 
   it('show behind each number as many comments as it says', async () => {
+    const { setId, set } = sets.get(way)!;
     for (const post of set.posts) {
-      const { comments } = plainly(post.postId);
+      const { comments } = plain(post.postId);
       const behind: Record<string, (c: Plain) => boolean> = {
         support: (c) => c.stance === 'support',
         oppose: (c) => c.stance === 'oppose',
@@ -184,12 +197,13 @@ describe('the numbers of each post', () => {
   });
 
   it('of the user’s questions are those counted from the stored answers, and behind each stand as many', async () => {
+    const { setId, set } = sets.get(way)!;
     const d = new DatabaseSync(path.join(t.tmp, 'db.sqlite'), { readOnly: true });
     const rows = d
       .prepare(
         `SELECT c.post_id, c.msg_id, a.question, a.answer FROM comments c
          LEFT JOIN comment_answers a ON a.set_id = c.set_id AND a.post_id = c.post_id AND a.msg_id = c.msg_id
-         WHERE c.set_id = ? AND c.sender = 'commenter' AND trim(c.text) <> ''`,
+         WHERE c.set_id = ? AND c.sender = 'commenter' AND trim(c.text) <> '' AND c.context = 0`,
       )
       .all(setId) as { post_id: number; msg_id: number; question: string | null; answer: string | null }[];
     d.close();
@@ -226,4 +240,26 @@ describe('the numbers of each post', () => {
     expect(answeredAll).toBeGreaterThan(0);
     expect(withoutAll).toBeGreaterThan(0);
   }, 60_000);
+
+  it('leave out what was kept only because a chosen one answers it: no question, no answer, not asked again', async () => {
+    const { setId, set } = sets.get(way)!;
+    const d = new DatabaseSync(path.join(t.tmp, 'db.sqlite'), { readOnly: true });
+    const n = (sql: string) => Number(d.prepare(sql).get(setId)!.n);
+    const context = n('SELECT count(*) AS n FROM comments WHERE set_id = ? AND context = 1');
+    const answered = n('SELECT count(*) AS n FROM comment_answers a JOIN comments c USING (set_id, post_id, msg_id) WHERE c.context = 1 AND set_id = ?');
+    // Asked again are those that miss an answer to one of the app's two questions or of the user's.
+    const waiting = n(
+      `SELECT count(*) AS n FROM comments c JOIN collection_posts p ON p.id = c.post_id
+       WHERE c.set_id = ? AND c.context = 0 AND c.sender = 'commenter' AND trim(c.text) <> ''
+       AND (SELECT count(*) FROM comment_answers a WHERE a.set_id = c.set_id AND a.post_id = c.post_id AND a.msg_id = c.msg_id AND a.answer IS NOT NULL)
+         < ${OWN.length} + CASE WHEN trim(p.text) = '' THEN 1 ELSE 2 END`,
+    );
+    d.close();
+    // Nothing but the chosen ones is ever read for the newest.
+    expect(context > 0).toBe(way === 'spread' || way === 'most');
+    expect(answered).toBe(0);
+    expect(waiting).toBeGreaterThan(0);
+    expect(set.posts.reduce((sum, p) => sum + p.waiting, 0)).toBe(waiting);
+    expect((await t.json('GET', `/api/comments/${setId}/judgement`)).body.comments).toBe(waiting);
+  });
 });

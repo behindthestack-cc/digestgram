@@ -4,7 +4,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
-import { candidates, commentPage, commentSetsOfSelection, commentSetView } from '../db/comments.js';
+import { candidates, commentPage, commentSetsOfSelection, commentSetView, keptPosts } from '../db/comments.js';
+import { estimate } from '../comments/estimate.js';
 import { startCommentFetch } from '../comments/job.js';
 import { questionsOfSet, rememberedQuestions } from '../db/commentQuestions.js';
 import { checkQuestions, type QuestionDraft } from '../../shared/commentQuestions.js';
@@ -34,6 +35,8 @@ const questionList = z
 
 export const startBody = z
   .looseObject({
+    choose: z.enum(['spread', 'newest', 'most'], 'Choose spread, newest or most.').default('spread'),
+    share: count('The share').max(100, 'A share is at most 100 per cent.').nullable().default(null),
     posts: z.enum(['all', 'most', 'marked']).default('all'),
     most: count('The number of posts').optional(),
     marked: z.array(z.number().int()).optional(),
@@ -63,6 +66,15 @@ export function registerComments(app: FastifyInstance): void {
     const res = await startCommentFetch((req.params as { id: Id }).id, choiceOf(body.data));
     if (!res.ok) return fail(reply, res.error, res.status);
     return reply.code(202).send({ runId: res.runId, commentSetId: res.commentSetId });
+  });
+
+  /** What a fetch with these settings would take. Nothing is asked of Telegram. */
+  app.post('/api/selections/:id/comments/estimate', async (req, reply) => {
+    const { id } = req.params as { id: Id };
+    if (!db.selectionRecord(id)) return fail(reply, 'Selection not found.', 404);
+    const body = startBody.safeParse(req.body ?? {});
+    if (!body.success) return fail(reply, body.error.issues[0]!.message);
+    return reply.send(estimate(keptPosts(id), choiceOf(body.data), getConfig().telegram.maxRequestsPerSecond));
   });
 
   app.get('/api/selections/:id/comments', async (req, reply) => {

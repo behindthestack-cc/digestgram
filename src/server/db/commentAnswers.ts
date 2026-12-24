@@ -22,24 +22,31 @@ export interface StoredComment extends CountedComment {
   probabilities: { stance?: Partial<Record<Stance, number>>; hostile?: number };
 }
 
+/** The stored comments of a post. The two are kept apart here, so that nobody counts or asks about the wrong ones. */
+export interface StoredThread {
+  chosen: StoredComment[];
+  /** Not chosen, only answered by a chosen one: sent along to say what is answered, never judged or counted. */
+  context: StoredComment[];
+}
+
 /**
  * The comments of a set by post, with their answers. Every number and every request starts here.
  */
-export function judgedComments(setId: Id, postId?: number): Map<number, StoredComment[]> {
+export function judgedComments(setId: Id, postId?: number): Map<number, StoredThread> {
   const rows = getDb()
     .prepare(
-      `SELECT c.post_id, c.msg_id, c.text, c.reply_to, c.sender, a.question, a.answer
+      `SELECT c.post_id, c.msg_id, c.text, c.reply_to, c.sender, c.context, a.question, a.answer
        FROM comments c
        LEFT JOIN comment_answers a ON a.set_id = c.set_id AND a.post_id = c.post_id AND a.msg_id = c.msg_id
        WHERE c.set_id = ? ${postId === undefined ? '' : 'AND c.post_id = ?'} ORDER BY c.post_id, c.msg_id`,
     )
     .all(setId, ...(postId === undefined ? [] : [postId])) as Row[];
-  const out = new Map<number, StoredComment[]>();
+  const out = new Map<number, StoredThread>();
   let last: StoredComment | null = null;
   let lastPost = -1;
   for (const r of rows) {
     const post = Number(r.post_id);
-    if (!out.has(post)) out.set(post, []);
+    if (!out.has(post)) out.set(post, { chosen: [], context: [] });
     if (post !== lastPost || last?.msgId !== Number(r.msg_id)) {
       lastPost = post;
       last = {
@@ -50,7 +57,7 @@ export function judgedComments(setId: Id, postId?: number): Map<number, StoredCo
         sender: r.sender as StoredComment['sender'],
         probabilities: {},
       };
-      out.get(post)!.push(last);
+      out.get(post)![r.context ? 'context' : 'chosen'].push(last);
     }
     if (r.question === null) continue;
     const answer = json<StoredAnswer | null>(r.answer, null);
@@ -105,16 +112,16 @@ export function threadsToJudge(setId: Id, { only, extra }: Asking = {}): (PostTh
   const comments = judgedComments(setId);
   const own: OwnQuestion[] = [...questionsOfSet(setId), ...(extra ? [extra] : [])];
   return postTexts(setId).flatMap(({ postId, text }) => {
-    const stored = comments.get(postId) ?? [];
+    const { chosen, context } = comments.get(postId) ?? { chosen: [], context: [] };
     const asked = new Map<number, string[]>();
-    for (const c of stored) {
+    for (const c of chosen) {
       if (!isAsked(c)) continue;
       const missing = missingOf(c, hasText(text), own).filter((q) => !only || only.includes(q));
       if (missing.length) asked.set(c.msgId, missing);
     }
     if (asked.size === 0) return [];
-    const thread = stored.map((c) => ({ msgId: c.msgId, text: c.words, replyTo: c.replyTo, sender: c.sender }));
-    return [{ postId, postText: hasText(text) ? text : '', comments: thread, asked, own }];
+    const sent = [...chosen, ...context].map((c) => ({ msgId: c.msgId, text: c.words, replyTo: c.replyTo, sender: c.sender }));
+    return [{ postId, postText: hasText(text) ? text : '', comments: sent, asked, own }];
   });
 }
 

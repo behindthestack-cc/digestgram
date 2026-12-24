@@ -66,10 +66,14 @@ export function CommentSetPage({ set, onAsked = () => {} }: { set: CommentSetVie
           · comments
         </p>
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-ink">Comments, {formatDateTime(set.createdAt)}</h1>
-        <p className="mt-1 text-[13px] text-muted">{askedWords(set.settings)}</p>
+        <p className="mt-1 text-[13px] text-muted">
+          {askedWords(set.settings)}
+          {set.extraRequests > 0 ? ` It took ${countWords(set.extraRequests, 'request')} more than planned.` : ''}
+        </p>
         <p className="mt-2 text-[14px] text-ink">
-          <strong>{formatNumber(set.comments)}</strong> of {set.existOpen ? 'at least ' : ''}
-          {countWords(set.exist, 'comment')} under {countWords(listed.length, 'post')} read. These are the commenters under these posts, not people in general.
+          This set has <strong>{formatNumber(set.comments)}</strong> of {set.existOpen ? 'at least ' : ''}
+          {countWords(set.exist, 'comment')} under {countWords(listed.filter((p) => p.state !== 'none').length, 'post')}. These are the commenters under these
+          posts, not people in general.
         </p>
         {judged ? (
           <p className="mt-1 text-[13px] leading-relaxed text-muted">
@@ -122,7 +126,7 @@ export function CommentSetPage({ set, onAsked = () => {} }: { set: CommentSetVie
       <Card>
         <div className="divide-y divide-rule">
           {listed.slice(0, shown).map((p) => (
-            <SetPost key={p.postId} setId={set.id} post={p} questions={set.questions} running={running} />
+            <SetPost key={p.postId} setId={set.id} post={p} way={set.settings.choose} questions={set.questions} running={running} />
           ))}
         </div>
         {listed.length > shown ? (

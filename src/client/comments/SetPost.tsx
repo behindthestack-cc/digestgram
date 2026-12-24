@@ -2,15 +2,26 @@
 
 import React, { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { cx, formatDay, formatNumber } from '../ui';
-import { countWords } from '../../shared/words';
-import type { CommentPostView, ShownBy } from '../../shared/comments';
+import { cx, formatDay } from '../ui';
+import type { CommentPostView, CommentWay, ShownBy } from '../../shared/comments';
 import { CommentList } from './CommentList';
 import { PostReaction } from './PostReaction';
 import type { SetQuestion } from '../../shared/commentQuestions';
-import { shownWords, stateWords } from './words';
+import { countsWords, shownWords, stateWords } from './words';
 
-export function SetPost({ setId, post, questions, running }: { setId: string; post: CommentPostView; questions: SetQuestion[]; running: boolean }) {
+export function SetPost({
+  setId,
+  post,
+  way,
+  questions,
+  running,
+}: {
+  setId: string;
+  post: CommentPostView;
+  way: CommentWay;
+  questions: SetQuestion[];
+  running: boolean;
+}) {
   /** Which comments of the post are shown, if any. */
   const [shown, setShown] = useState<ShownBy | 'all' | null>(null);
   const [jumpTo, setJumpTo] = useState<number | null>(null);
@@ -21,8 +32,7 @@ export function SetPost({ setId, post, questions, running }: { setId: string; po
   };
   const judged = post.reaction.judged > 0;
   const words = stateWords(post, running);
-  const counts =
-    post.read === 0 ? null : post.total !== null && post.total > post.read ? `${formatNumber(post.read)} of ${countWords(post.total, 'comment')}` : countWords(post.read, 'comment');
+  const counts = countsWords(post);
   return (
     <div className="px-4 py-3 sm:px-5">
       <p dir="auto" className="line-clamp-3 text-[13.5px] break-words text-ink [overflow-wrap:anywhere]">
@@ -38,13 +48,13 @@ export function SetPost({ setId, post, questions, running }: { setId: string; po
         </a>
       </p>
       {words ? <p className={cx('mt-1 text-[12.5px]', post.state === 'none' ? 'text-muted' : 'text-warn')}>{words}</p> : null}
-      <PostReaction post={post} questions={questions} shown={shown} onShow={show} />
+      <PostReaction post={post} way={way} questions={questions} shown={shown} onShow={show} />
       {counts ? (
         <button
           type="button"
           aria-expanded={shown === 'all'}
           onClick={() => show('all')}
-          className="mt-1.5 flex cursor-pointer items-center gap-1 text-[13px] font-medium text-accent"
+          className="mt-1.5 flex cursor-pointer items-center gap-1 text-left text-[13px] font-medium text-accent"
         >
           <ChevronRight className={cx('h-4 w-4 transition-transform', shown === 'all' && 'rotate-90')} />
           {judged ? 'All comments' : counts}
@@ -52,6 +62,7 @@ export function SetPost({ setId, post, questions, running }: { setId: string; po
       ) : null}
       {open ? (
         <div className="mt-2 border-t border-rule">
+          {post.whole ? null : <p className="pt-2 text-[12.5px] text-muted">Answers are counted among the comments that were read, so there may be more.</p>}
           {shown !== 'all' ? <p className="mt-2 text-[12.5px] font-semibold text-ink">{shownWords(shown, questions)}</p> : null}
           {/* Loaded again when more of the post has been read or judged. */}
           <CommentList
