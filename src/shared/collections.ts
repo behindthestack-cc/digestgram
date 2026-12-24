@@ -20,6 +20,8 @@ export interface DigestRef {
 
 export interface SelectionSummary {
   id: Id;
+  /** Given or made from what was changed; null for the one a walk made. */
+  name: string | null;
   status: PartState;
   createdAt: string;
   /** The run that made it; null when none did. */

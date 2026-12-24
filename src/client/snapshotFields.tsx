@@ -3,6 +3,7 @@
 import React from 'react';
 import { breakableId } from './ui';
 import { textList, yesNo } from './SnapshotValue';
+import { KIND_WORDS, thresholdWords } from '../shared/selectionSettings';
 
 interface FieldWords {
   label: string;
@@ -19,16 +20,17 @@ export const SNAPSHOT_FIELDS: Record<string, FieldWords> = {
   'thresholds.relevanceThreshold': {
     label: 'Relevance threshold',
     help: 'A post needs at least this score (0 to 1) for how much it is on the topic.',
+    format: thresholdWords,
   },
   'thresholds.minSignal': {
     label: 'Signal threshold',
     help: 'A post needs at least this score (0 to 1) for how much substance it has.',
+    format: thresholdWords,
   },
   'jev.model': { label: 'Model', help: 'Jev, the model that answered about each post.', format: breakableId },
   dropKinds: {
     label: 'Kinds of post dropped',
-    format: (k: string[]) =>
-      k.length ? k.map((x) => (x === 'promotion' ? 'Promotions' : x === 'off_topic' ? 'Off-topic posts' : x)).join(', ') : 'none',
+    format: (kinds: string[]) => (kinds.length ? kinds.map((k) => (KIND_WORDS as Record<string, string>)[k] ?? k).join(', ') : 'none'),
   },
   wording: { label: 'Wording of the questions', help: 'Changes when Jev is asked in other words.' },
   'jev.enabled': { label: 'Jev on', format: yesNo },

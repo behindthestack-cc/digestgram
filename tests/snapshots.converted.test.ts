@@ -58,8 +58,8 @@ const WALK = ['depth', 'postsPerChannel', 'maxSimilarPerChannel', 'maxChannelsTo
 const CONFIG_OF_COLLECTION = ['joinCap', 'gate.expandMinKeptPosts', 'gate.expandMinChannelScore', 'gate.gateSamplePosts'];
 /** What the reader of version 2 says of the collections that a conversion wrote in version 1. */
 const NOT_IN_COLLECTION_V1 = ['walkThresholds.relevanceThreshold', 'walkThresholds.minSignal'];
-/** And of their selections: there was no other wording and no other list of dropped kinds. */
-const SINCE_VERSION_2 = ['wording', 'dropKinds'];
+/** And of their selections: there was no other wording, no other list of dropped kinds, and none started from another. */
+const SINCE_VERSION_2 = ['wording', 'dropKinds', 'startedFrom'];
 const CONFIG_OF_SELECTION = [
   'thresholds.relevanceThreshold',
   'thresholds.minSignal',

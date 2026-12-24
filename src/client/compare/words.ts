@@ -6,8 +6,8 @@ import type { CompareGroup } from '../../shared/postPages';
 
 export const SIDES = ['first', 'second'] as const;
 
-/** A selection has no name of its own yet, so its kind and when it was made. */
-export const comparedName = (s: { runId: string | null; createdAt: string }): string =>
+/** With when it was made: two selections can have the same name. */
+export const comparedName = (s: { name: string | null; runId: string | null; createdAt: string }): string =>
   `${selectionName(s)}, ${formatDateTime(s.createdAt)}`;
 
 /** `narrow` is for a select, which cuts long text off: first or second then stands before the name. */

@@ -10,15 +10,19 @@ import type { Conversion } from './conversions.js';
  * shipped, and what comes later is a new conversion.
  *
  * It only adds columns, so no row of the old database is rewritten. A new column is empty on the old
- * rows, which the app reads as "unknown", and the check insists on it: a ticket whose column gets a
- * value here has to say so in the check.
+ * rows, which the app reads as "unknown", and the check insists on it. A column whose old rows do
+ * have a value names it in `filledWith`, and the check insists on that value instead.
  */
-const ADDED_COLUMNS: { table: string; column: string; definition: string }[] = [
+const ADDED_COLUMNS: { table: string; column: string; definition: string; filledWith?: string }[] = [
   // How many comments a post has: a number, 'none' for a channel without comments, NULL for unknown.
   // NULL beside known reactions: read by 0.5.0 or newer, and Telegram gave no number.
   { table: 'collection_posts', column: 'comments', definition: `INTEGER CHECK (comments = 'none' OR typeof(comments) = 'integer' AND comments >= 0)` },
   // The reactions of a post as JSON, '[]' when there are none, NULL for unknown.
   { table: 'collection_posts', column: 'reactions_json', definition: 'TEXT' },
+  // What a run did (#85). Every run from before version 2 walked; #89 adds 'digest'.
+  { table: 'runs', column: 'kind', definition: `TEXT NOT NULL DEFAULT 'walk' CHECK (kind IN ('walk', 'selection', 'digest'))`, filledWith: 'walk' },
+  // The name of a selection, NULL for one that was never given one, as every old one.
+  { table: 'selections', column: 'name', definition: 'TEXT' },
 ];
 
 const tables = [...new Set(ADDED_COLUMNS.map((c) => c.table))];
@@ -35,9 +39,11 @@ export const conversionTo2: Conversion = {
     const differing = [
       ...tables.filter((table) => rowsOf(d, table) !== rowsBefore.get(d)!.get(table)).map((table) => `the rows of ${table} changed in number`),
       // Nothing is known about the old rows, so nothing may be said about them.
-      ...ADDED_COLUMNS.filter(({ table, column }) => d.prepare(`SELECT 1 FROM ${table} WHERE ${column} IS NOT NULL LIMIT 1`).get()).map(
-        ({ table, column }) => `${table}.${column} holds a value`,
-      ),
+      ...ADDED_COLUMNS.filter(({ table, column, filledWith }) =>
+        d
+          .prepare(`SELECT 1 FROM ${table} WHERE ${column} IS NOT ${filledWith ? `'${filledWith}'` : 'NULL'} LIMIT 1`)
+          .get(),
+      ).map(({ table, column }) => `${table}.${column} holds a value`),
     ];
     if (differing.length > 0) throw new Error(`the converted data is not the data that was there (${differing.join('; ')})`);
   },

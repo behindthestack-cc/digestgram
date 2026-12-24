@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { DROPPED_KINDS } from '../src/server/pipeline/jev.js';
+import {
+  differenceOfSettings,
+  madeName,
+  parseSettings,
+  sameSettings,
+  SWITCHABLE_KINDS,
+  type SelectionSettings,
+} from '../src/shared/selectionSettings.js';
+
+/** What a selection is made with: its check, the difference to another and the words for it (#85). */
+
+const base: SelectionSettings = { relevanceThreshold: 0.55, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] };
+
+describe('what a selection is made with', () => {
+  it('switches the two kinds that the walk drops', () => {
+    expect([...SWITCHABLE_KINDS]).toEqual([...DROPPED_KINDS]);
+  });
+
+  it('takes the base value for what a request leaves out, and keeps the kinds in one order', () => {
+    expect(parseSettings({ relevanceThreshold: 0.4 }, base)).toEqual({ ok: true, settings: { ...base, relevanceThreshold: 0.4 } });
+    expect(parseSettings({ dropKinds: ['off_topic', 'promotion'] }, base)).toEqual({ ok: true, settings: base });
+    expect(parseSettings(undefined, base)).toEqual({ ok: true, settings: base });
+  });
+
+  it.each([
+    [{ relevanceThreshold: 1.1 }],
+    [{ minSignal: -0.1 }],
+    [{ relevanceThreshold: '0.4' }],
+    [{ dropKinds: ['news'] }],
+    [{ dropKinds: ['promotion', 'promotion'] }],
+    [{ treshold: 0.4 }],
+    [null],
+    ['x'],
+  ])('refuses %j', (body) => {
+    expect(parseSettings(body, base).ok).toBe(false);
+  });
+
+  it('is the same whatever order the kinds are listed in', () => {
+    expect(sameSettings(base, { ...base, dropKinds: ['off_topic', 'promotion'] })).toBe(true);
+    expect(sameSettings(base, { ...base, minSignal: 0.36 })).toBe(false);
+  });
+
+  it('says what was changed, and what it was when that is known', () => {
+    const to: SelectionSettings = { relevanceThreshold: 0.4, minSignal: 0.555, dropKinds: ['off_topic'] };
+    const known = { relevanceThreshold: true, minSignal: true, dropKinds: true };
+    expect(differenceOfSettings(base, to, known).map((d) => d.words)).toEqual([
+      'Relevance from 0.40 (was 0.55)',
+      'Signal from 0.555 (was 0.35)',
+      'Promotions kept (were dropped)',
+    ]);
+    expect(madeName(base, to, known)).toBe('Relevance from 0.40 (was 0.55), Signal from 0.555 (was 0.35), Promotions kept (were dropped)');
+    // Nobody knows the old values, so none is named.
+    expect(madeName(base, { ...base, relevanceThreshold: 0.4 }, { ...known, relevanceThreshold: false })).toBe('Relevance from 0.40');
+    expect(madeName(base, base, known)).toBe('Same settings as before');
+    expect(madeName({ ...base, dropKinds: [] }, base, known)).toBe('Promotions dropped (were kept), Off-topic posts dropped (were kept)');
+  });
+});

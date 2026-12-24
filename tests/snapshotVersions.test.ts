@@ -58,6 +58,7 @@ describe('a snapshot of version 1', () => {
       version: 2,
       wording: recorded(1),
       dropKinds: recorded(['promotion', 'off_topic']),
+      startedFrom: recorded(null),
     });
   });
 

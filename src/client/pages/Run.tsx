@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Ban, BookOpen, Filter, GitBranch, ListTree, ScrollText } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../App';
@@ -22,6 +22,8 @@ import { reasonWords } from '../../shared/reasons';
 import { COUNTS_NOTE } from '../PostCounts';
 import type { ChannelRecord, PostRecord, RunEvent, RunPhase, RunSummary } from '../../shared/types';
 import { RunStatus } from './Project';
+import { RunLog } from '../runs/RunLog';
+import { SelectionRunPage } from '../runs/SelectionRun';
 import { PostRow } from '../posts/PostRow';
 
 const PHASES: { id: RunPhase; label: string }[] = [
@@ -58,7 +60,6 @@ export function RunPage({ id }: { id: string }) {
   const [stage, setStage] = useState<'all' | 'prefilter' | 'jev' | 'llm'>('jev');
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const logRef = useRef<HTMLDivElement>(null);
 
   const fetchRun = useCallback(async () => {
     try {
@@ -115,10 +116,6 @@ export function RunPage({ id }: { id: string }) {
     };
   }, [id, tab, stage, run?.status]);
 
-  useEffect(() => {
-    if (tab === 'log' && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [events, tab]);
-
   const cancel = async () => {
     setCancelling(true);
     try {
@@ -142,6 +139,14 @@ export function RunPage({ id }: { id: string }) {
 
   if (error && !run) return <Callout tone="bad">{error}</Callout>;
   if (!run) return <Spinner />;
+  if (run.kind === 'selection') {
+    return (
+      <>
+        {error ? <Callout tone="bad">{error}</Callout> : null}
+        <SelectionRunPage run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
+      </>
+    );
+  }
 
   const f = run.stats.funnel;
   const currentIndex = PHASE_ORDER[run.phase] ?? -1;
@@ -384,33 +389,7 @@ export function RunPage({ id }: { id: string }) {
         </Card>
       ) : null}
 
-      {tab === 'log' ? (
-        <Card>
-          <div ref={logRef} className="thin-scroll max-h-[520px] overflow-y-auto p-4 font-mono text-[12px] leading-relaxed">
-            {events.length === 0 ? (
-              <p className="text-muted">No events yet.</p>
-            ) : (
-              events.map((ev) => (
-                <div key={ev.id} className="flex gap-3 py-0.5">
-                  <span className="shrink-0 text-muted">{new Date(ev.ts).toLocaleTimeString()}</span>
-                  <span
-                    className={cx(
-                      'shrink-0 uppercase',
-                      ev.level === 'error' && 'text-bad',
-                      ev.level === 'warn' && 'text-warn',
-                      ev.level === 'success' && 'text-ok',
-                      ev.level === 'info' && 'text-muted',
-                    )}
-                  >
-                    {ev.type}
-                  </span>
-                  <span className="text-ink/90">{ev.message}</span>
-                </div>
-              ))
-            )}
-          </div>
-        </Card>
-      ) : null}
+      {tab === 'log' ? <RunLog events={events} /> : null}
     </div>
   );
 }

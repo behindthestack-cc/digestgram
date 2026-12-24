@@ -102,6 +102,14 @@ describe('the conversion to version 2', { timeout: 60_000 }, () => {
     ).toBe(0);
   });
 
+  it('says of every old run that it was a walk, and of every old selection that it has no name', async () => {
+    const app = install('kinds', FROZEN_040_SQL);
+    expect((await start(app)).code).toBeNull();
+
+    expect(look(app.file, (d) => d.prepare('SELECT DISTINCT kind FROM runs').all().map((r) => r.kind))).toEqual(['walk']);
+    expect(look(app.file, (d) => d.prepare('SELECT count(*) AS n FROM selections WHERE name IS NOT NULL').get()!.n)).toBe(0);
+  });
+
   it('gives a database of version 0 and one of version 1 the shape of a new one', () => {
     const shapeOf = (name: string, sqlFile?: string) => {
       const d = openUpToDate(install(name, sqlFile).file);

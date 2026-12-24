@@ -44,6 +44,31 @@ export function createRun(projectId: Id, stats: RunStats, snapshots?: RunSnapsho
   return id;
 }
 
+/**
+ * A new run that makes a selection of a collection which is there already. It makes no collection,
+ * and names the one it reads.
+ */
+export function createSelectionRun(job: {
+  projectId: Id;
+  collectionId: Id;
+  stats: RunStats;
+  snapshot?: SelectionSnapshot;
+  name: string;
+}): { runId: Id; selectionId: Id } {
+  const runId = newId('run');
+  const ts = nowIso();
+  return inTransaction(() => {
+    const selectionId = createSelection(job.collectionId, job.snapshot, job.name);
+    getDb()
+      .prepare(
+        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind)
+         VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'selection')`,
+      )
+      .run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, selectionId);
+    return { runId, selectionId };
+  });
+}
+
 /** The collection a run wrote into. A run that does not exist has none: '', which holds nothing. */
 export function collectionOfRun(runId: Id): Id {
   const row = getDb().prepare('SELECT collection_id FROM runs WHERE id = ?').get(runId) as Row | undefined;
@@ -54,6 +79,11 @@ export function collectionOfRun(runId: Id): Id {
 export function selectionOfRun(runId: Id): Id {
   const row = getDb().prepare('SELECT selection_id FROM runs WHERE id = ?').get(runId) as Row | undefined;
   return (row?.selection_id as string | undefined) ?? '';
+}
+
+function kindOfRun(runId: Id): RunSummary['kind'] | null {
+  const row = getDb().prepare('SELECT kind FROM runs WHERE id = ?').get(runId) as Row | undefined;
+  return (row?.kind as RunSummary['kind'] | undefined) ?? null;
 }
 
 /** The runs that are stored as running, oldest first. */
@@ -93,7 +123,8 @@ export function updateRun(
     getDb().prepare(`UPDATE runs SET ${sets.join(', ')} WHERE id = ?`).run(...params);
     // A run that has ended writes no more: what it was still making stays as far as it got.
     if (patch.status && patch.status !== 'running') {
-      close('collection', collectionOfRun(id), 'incomplete');
+      // Only a walk makes a collection; another job reads one.
+      if (kindOfRun(id) === 'walk') close('collection', collectionOfRun(id), 'incomplete');
       close('selection', selectionOfRun(id), 'incomplete');
     }
   });
@@ -110,6 +141,7 @@ function rowToRunSummary(row: Row): RunSummary {
     error: (row.error as string) ?? null,
     digestId: (row.digest_id as string) ?? null,
     createdAt: row.created_at as string,
+    kind: row.kind as RunSummary['kind'],
     collectionId: (row.collection_id as string) ?? null,
     selectionId: (row.selection_id as string) ?? null,
     analysisId: (row.analysis_id as string) ?? null,
@@ -135,6 +167,16 @@ export function listRuns(projectId?: Id): RunSummary[] {
           .prepare('SELECT r.*, p.name AS project_name FROM runs r LEFT JOIN projects p ON p.id = r.project_id ORDER BY r.created_at DESC LIMIT 100')
           .all()
   ) as Row[];
+  return rows.map(rowToRunSummary);
+}
+
+/** The last 100 walks of all projects, newest first, however many other jobs ran since. */
+export function listWalks(): RunSummary[] {
+  const rows = getDb()
+    .prepare(
+      "SELECT r.*, p.name AS project_name FROM runs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.kind = 'walk' ORDER BY r.created_at DESC LIMIT 100",
+    )
+    .all() as Row[];
   return rows.map(rowToRunSummary);
 }
 

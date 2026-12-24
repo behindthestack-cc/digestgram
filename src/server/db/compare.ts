@@ -15,10 +15,11 @@ export function collectionOfSelection(id: Id): Id | null {
 }
 
 function side(id: Id): ComparedSelection {
-  const row = getDb().prepare('SELECT status, created_at FROM selections WHERE id = ?').get(id) as Row;
+  const row = getDb().prepare('SELECT name, status, created_at FROM selections WHERE id = ?').get(id) as Row;
   const run = getDb().prepare('SELECT id FROM runs WHERE selection_id = ?').get(id) as Row | undefined;
   return {
     id,
+    name: (row.name as string | null) ?? null,
     status: (row.status as PartState | null) ?? 'incomplete',
     createdAt: row.created_at as string,
     runId: (run?.id as string) ?? null,

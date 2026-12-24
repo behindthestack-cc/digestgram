@@ -103,7 +103,8 @@ export function ProjectPage({ id }: { id: string }) {
   if (error && !project) return <Callout tone="bad">{error}</Callout>;
   if (!project) return <Spinner />;
 
-  const running = runs.find((r) => r.status === 'running');
+  // Only a walk keeps another one from being started; jobs run beside it.
+  const running = runs.find((r) => r.status === 'running' && r.kind === 'walk');
 
   return (
     <div className="space-y-6">

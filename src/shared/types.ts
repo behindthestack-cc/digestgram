@@ -268,6 +268,7 @@ export type RunPhase =
   | 'write'
   | 'proofread'
   | 'render'
+  | 'select'
   | 'done'
   | 'failed'
   | 'cancelled';
@@ -320,6 +321,8 @@ export interface RunSummary {
   error: string | null;
   digestId: Id | null;
   createdAt: string;
+  /** What the run did: walked and wrote a digest, or made a selection from a collection. */
+  kind: 'walk' | 'selection' | 'digest';
   /** What the run made. */
   collectionId: Id | null;
   selectionId: Id | null;

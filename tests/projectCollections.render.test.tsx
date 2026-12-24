@@ -11,14 +11,14 @@ import { recorded } from '../src/server/snapshot.js';
 const run = (id: string, status: RunSummary['status'], posts = 0): RunSummary => {
   const stats = emptyStats();
   stats.funnel.postsFetched = posts;
-  return { id, projectId: 'prj_1', projectName: 'Rock pools', status, phase: 'done', stats, error: status === 'failed' ? 'No seeds.' : null, digestId: null, createdAt: '2026-03-01T10:00:00.000Z', collectionId: `col_${id}`, selectionId: `sel_${id}`, analysisId: null };
+  return { id, projectId: 'prj_1', projectName: 'Rock pools', status, phase: 'done', stats, error: status === 'failed' ? 'No seeds.' : null, digestId: null, createdAt: '2026-03-01T10:00:00.000Z', collectionId: `col_${id}`, selectionId: `sel_${id}`, analysisId: null, kind: 'walk' };
 };
 
 const collection = (id: string, posts: number, status: CollectionSummary['status'] = 'finished'): CollectionSummary => ({
   id, status, createdAt: '2026-03-01T10:00:00.000Z', runId: id.replace('col_', ''), posts, channelCount: 3,
   window: { hours: recorded(24), sinceUnix: recorded(1) },
   selections: [
-    { id: id.replace('col_', 'sel_'), status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', runId: id.replace('col_', ''), costUsd: 0.02,
+    { id: id.replace('col_', 'sel_'), name: null, status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', runId: id.replace('col_', ''), costUsd: 0.02,
       stages: { read: posts, droppedByPrefilter: 0, withoutAnswer: 0, droppedByJev: 0, kept: posts }, digests: [] },
   ],
 });
@@ -53,6 +53,24 @@ describe('the project page', () => {
   it('lists a digest without a selection with a note that the selection is not known', () => {
     expect(html).toContain('href="#/digest/dig_old"');
     expect(html).toContain('which selection they came from');
+  });
+});
+
+describe('a selection made from another one', () => {
+  const job: RunSummary = { ...run('j', 'done', 120), kind: 'selection' };
+  job.stats.funnel.postsAfterJev = 33;
+  const page = renderToStaticMarkup(
+    <ProjectCollectionsView runs={[job]} data={{ collections: [collection('col_c', 9, 'incomplete')], digestsWithoutSelection: [] }} />,
+  );
+
+  it('is listed as a job, without a walk’s numbers', () => {
+    expect(page).toContain('33 of 120 posts kept');
+    expect(page).not.toContain('in digest');
+    expect(page).not.toContain('0 channels');
+  });
+
+  it('is marked when its collection is incomplete', () => {
+    expect(page).toContain('from an incomplete collection');
   });
 });
 
