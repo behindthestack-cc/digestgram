@@ -3,16 +3,20 @@
 
 import {
   DEFAULT_PAGE_SIZE,
-  POST_STAGES,
+  GROUP_COUNT_KEY,
   STAGE_COUNT_KEY,
+  type CompareGroup,
+  type GroupCounts,
   type PagePost,
   type PostCounts,
   type PostFilter,
   type PostPage,
   type PostScope,
   type PostStage,
+  type PostVerdict,
   type StageCounts,
 } from '../../shared/postPages.js';
+import type { Id } from '../../shared/types.js';
 import { WITHOUT_ANSWER_REASONS } from '../../shared/verdicts.js';
 import type { CommentCount, Reactions } from '../../shared/postCounts.js';
 import type { JevVerdict } from '../../shared/types.js';
@@ -24,68 +28,105 @@ export interface Cursor {
 }
 
 const inList = WITHOUT_ANSWER_REASONS.map((r) => `'${r}'`).join(', ');
-const JEV = 'CASE WHEN json_valid(v.jev_json) THEN v.jev_json END';
-const STAGE = `CASE
-  WHEN v.prefilter = 'drop' THEN 'dropped_prefilter'
-  WHEN (${JEV}) IS NULL OR json_extract(${JEV}, '$.reason') IN (${inList}) THEN 'no_answer'
-  WHEN json_extract(${JEV}, '$.keep') = 1 THEN 'kept'
+const jevOf = (v: string) => `CASE WHEN json_valid(${v}.jev_json) THEN ${v}.jev_json END`;
+/** Where the selection behind the verdict row `v` left a post. */
+const stageOf = (v: string) => `CASE
+  WHEN ${v}.prefilter = 'drop' THEN 'dropped_prefilter'
+  WHEN (${jevOf(v)}) IS NULL OR json_extract(${jevOf(v)}, '$.reason') IN (${inList}) THEN 'no_answer'
+  WHEN json_extract(${jevOf(v)}, '$.keep') = 1 THEN 'kept'
   ELSE 'dropped_jev' END`;
-const REASON = `CASE WHEN v.prefilter = 'drop' THEN v.prefilter_reason ELSE json_extract(${JEV}, '$.reason') END`;
+const reasonOf = (v: string) => `CASE WHEN ${v}.prefilter = 'drop' THEN ${v}.prefilter_reason ELSE json_extract(${jevOf(v)}, '$.reason') END`;
+const GROUP = `CASE
+  WHEN (${stageOf('v')}) = 'no_answer' OR (${stageOf('w')}) = 'no_answer' THEN 'no_answer'
+  WHEN (${stageOf('v')}) = 'kept' AND (${stageOf('w')}) = 'kept' THEN 'both'
+  WHEN (${stageOf('v')}) = 'kept' THEN 'only_first'
+  WHEN (${stageOf('w')}) = 'kept' THEN 'only_second'
+  ELSE 'neither' END`;
+const verdictsOf = (s: string, v: string) => `LEFT JOIN selection_posts ${v} ON ${v}.selection_id = ${s}.id AND ${v}.post_id = p.id`;
 
 interface Source {
   from: string;
-  /** The stage and reason of a post; NULL for a collection. */
-  stage: string;
-  reason: string;
+  /**
+   * The part of the list a post is in: its stage in a selection, its group between two; NULL for a
+   * collection.
+   */
+  part: string;
+  /** The reason of a post, and the second selection's where two are compared. */
+  reasons: [string, string];
+  /** What else to read of each post. */
+  columns: string;
   where: string;
-  id: string;
+  ids: Id[];
 }
 
 function sourceOf(scope: PostScope): Source {
   if ('selectionId' in scope) {
     return {
-      from: `selections s JOIN collection_posts p ON p.collection_id = s.collection_id
-        LEFT JOIN selection_posts v ON v.selection_id = s.id AND v.post_id = p.id`,
-      stage: STAGE,
-      reason: REASON,
+      from: `selections s JOIN collection_posts p ON p.collection_id = s.collection_id ${verdictsOf('s', 'v')}`,
+      part: stageOf('v'),
+      reasons: [reasonOf('v'), 'NULL'],
+      columns: 'v.jev_json',
       where: 's.id = ?',
-      id: scope.selectionId,
+      ids: [scope.selectionId],
     };
   }
-  return { from: 'collection_posts p', stage: 'NULL', reason: 'NULL', where: 'p.collection_id = ?', id: scope.collectionId };
+  if ('compare' in scope) {
+    return {
+      from: `selections s JOIN selections t ON t.collection_id = s.collection_id
+        JOIN collection_posts p ON p.collection_id = s.collection_id ${verdictsOf('s', 'v')} ${verdictsOf('t', 'w')}`,
+      part: GROUP,
+      reasons: [reasonOf('v'), reasonOf('w')],
+      columns: `v.jev_json, w.jev_json AS jev_json_2, ${stageOf('v')} AS stage_1, ${stageOf('w')} AS stage_2`,
+      where: 's.id = ? AND t.id = ?',
+      ids: scope.compare,
+    };
+  }
+  return { from: 'collection_posts p', part: 'NULL', reasons: ['NULL', 'NULL'], columns: 'NULL AS jev_json', where: 'p.collection_id = ?', ids: [scope.collectionId] };
 }
 
 type Params = (string | number)[];
 
 function conditions(source: Source, filter: PostFilter): { where: string; params: Params } {
   const where = [source.where];
-  const params: Params = [source.id];
-  const add = (sql: string, value: string | number) => {
+  const params: Params = [...source.ids];
+  const add = (sql: string, ...values: Params) => {
     where.push(sql);
-    params.push(value);
+    params.push(...values);
   };
-  if (filter.stage) add(`${source.stage} = ?`, filter.stage);
-  if (filter.reason) add(`${source.reason} = ?`, filter.reason);
+  const part = filter.stage ?? filter.group;
+  if (part) add(`${source.part} = ?`, part);
+  if (filter.reason) add(`(${source.reasons[0]} = ? OR ${source.reasons[1]} = ?)`, filter.reason, filter.reason);
   if (filter.channel) add('p.channel_tg_id = ?', filter.channel);
   if (filter.from !== undefined) add('p.date >= ?', filter.from);
   if (filter.to !== undefined) add('p.date <= ?', filter.to);
   return { where: where.join(' AND '), params };
 }
 
+interface Tally {
+  channel: string;
+  part: PostStage | CompareGroup | null;
+  reason: string | null;
+  other: string | null;
+  n: number;
+}
+
 /**
- * How many posts there are of each channel, stage and reason, within every part of the filter that
+ * How many posts there are of each channel, part and reason, within every part of the filter that
  * is not one of these three: the dates, and whatever is added.
  */
-function tally(source: Source, filter: PostFilter): { channel: string; stage: PostStage | null; reason: string | null; n: number }[] {
-  const { stage: _stage, reason: _reason, channel: _channel, ...rest } = filter;
+function tally(source: Source, filter: PostFilter): Tally[] {
+  const { stage: _stage, group: _group, reason: _reason, channel: _channel, ...rest } = filter;
   const { where, params } = conditions(source, rest);
   return getDb()
     .prepare(
-      `SELECT p.channel_tg_id AS channel, ${source.stage} AS stage, ${source.reason} AS reason, count(*) AS n
-       FROM ${source.from} WHERE ${where} GROUP BY 1, 2, 3`,
+      `SELECT p.channel_tg_id AS channel, ${source.part} AS part, ${source.reasons[0]} AS reason, ${source.reasons[1]} AS other,
+         count(*) AS n
+       FROM ${source.from} WHERE ${where} GROUP BY 1, 2, 3, 4`,
     )
-    .all(...params) as unknown as { channel: string; stage: PostStage | null; reason: string | null; n: number }[];
+    .all(...params) as unknown as Tally[];
 }
+
+const emptyGroupCounts = (): GroupCounts => ({ read: 0, both: 0, onlyFirst: 0, onlySecond: 0, withoutAnswer: 0, neither: 0 });
 
 export function emptyStageCounts(): StageCounts {
   return { read: 0, droppedByPrefilter: 0, withoutAnswer: 0, droppedByJev: 0, kept: 0 };
@@ -94,30 +135,42 @@ export function emptyStageCounts(): StageCounts {
 /** Titles of the channels of the collection these posts are of. */
 function channelTitles(scope: PostScope): Map<string, { title: string; username: string | null }> {
   const collectionId = 'collectionId' in scope ? '?' : '(SELECT collection_id FROM selections WHERE id = ?)';
+  const id = 'collectionId' in scope ? scope.collectionId : 'selectionId' in scope ? scope.selectionId : scope.compare[0];
   const rows = getDb()
     .prepare(`SELECT tg_id, title, username FROM collection_channels WHERE collection_id = ${collectionId}`)
-    .all('collectionId' in scope ? scope.collectionId : scope.selectionId) as Row[];
+    .all(id) as Row[];
   return new Map(rows.map((r) => [r.tg_id as string, { title: r.title as string, username: (r.username as string) ?? null }]));
 }
 
 export function postCounts(scope: PostScope, filter: PostFilter): { counts: PostCounts; total: number } {
   const rows = tally(sourceOf(scope), filter);
   const titles = channelTitles(scope);
-  const matches = (row: (typeof rows)[number], ignored?: 'stage' | 'reason' | 'channel') =>
-    (ignored === 'stage' || !filter.stage || row.stage === filter.stage) &&
-    (ignored === 'reason' || !filter.reason || row.reason === filter.reason) &&
+  const part = filter.stage ?? filter.group;
+  const matches = (row: (typeof rows)[number], ignored?: 'part' | 'reason' | 'channel') =>
+    (ignored === 'part' || !part || row.part === part) &&
+    (ignored === 'reason' || !filter.reason || row.reason === filter.reason || row.other === filter.reason) &&
     (ignored === 'channel' || !filter.channel || row.channel === filter.channel);
 
   const stages = 'selectionId' in scope ? emptyStageCounts() : null;
+  const groups = 'compare' in scope ? emptyGroupCounts() : null;
   const reasons = new Map<string, number>();
   const channels = new Map<string, number>();
   let total = 0;
   for (const row of rows) {
-    if (stages && row.stage && matches(row, 'stage')) {
-      stages[STAGE_COUNT_KEY[row.stage]] += row.n;
-      stages.read += row.n;
+    if (row.part && matches(row, 'part')) {
+      if (stages) {
+        stages[STAGE_COUNT_KEY[row.part as PostStage]] += row.n;
+        stages.read += row.n;
+      }
+      if (groups) {
+        groups[GROUP_COUNT_KEY[row.part as CompareGroup]] += row.n;
+        groups.read += row.n;
+      }
     }
-    if (row.reason && matches(row, 'reason')) reasons.set(row.reason, (reasons.get(row.reason) ?? 0) + row.n);
+    // A post that two selections left out for one reason counts once under it.
+    if (matches(row, 'reason')) {
+      for (const reason of new Set([row.reason, row.other])) if (reason) reasons.set(reason, (reasons.get(reason) ?? 0) + row.n);
+    }
     if (matches(row, 'channel')) channels.set(row.channel, (channels.get(row.channel) ?? 0) + row.n);
     if (matches(row)) total += row.n;
   }
@@ -125,6 +178,7 @@ export function postCounts(scope: PostScope, filter: PostFilter): { counts: Post
     total,
     counts: {
       stages,
+      ...(groups ? { groups } : {}),
       reasons: [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)),
       channels: [...channels]
         .map(([tgId, count]) => ({ tgId, title: titles.get(tgId)?.title ?? tgId, count }))
@@ -142,7 +196,7 @@ export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: C
   const rows = getDb()
     .prepare(
       `SELECT p.id, p.channel_tg_id, p.msg_id, p.date, p.text, p.views, p.forwards, p.is_forward, p.comments, p.reactions_json,
-         ${source.stage} AS stage, ${source.reason} AS reason, ${'selectionId' in scope ? 'v.jev_json' : 'NULL'} AS jev_json
+         ${source.part} AS part, ${source.reasons[0]} AS reason, ${source.reasons[1]} AS reason_2, ${source.columns}
        FROM ${source.from} WHERE ${where}${after} ORDER BY p.date DESC, p.id DESC LIMIT ?`,
     )
     .all(...params, limit + 1) as Row[];
@@ -160,7 +214,12 @@ function toPost(r: Row, titles: ReturnType<typeof channelTitles>): PagePost {
   const channelTgId = r.channel_tg_id as string;
   const channel = titles.get(channelTgId);
   const msgId = r.msg_id as number;
-  const stage = r.stage as PostStage | null;
+  const verdict = (stage: unknown, reason: unknown, jev: unknown): PostVerdict => ({
+    stage: stage as PostStage,
+    reason: (reason as string) ?? null,
+    jev: json<JevVerdict | null>(jev, null),
+  });
+  const part = r.part as string | null;
   return {
     channelTgId,
     channelTitle: channel?.title ?? channelTgId,
@@ -175,8 +234,16 @@ function toPost(r: Row, titles: ReturnType<typeof channelTitles>): PagePost {
     url: channel?.username
       ? `https://t.me/${channel.username}/${msgId}`
       : `https://t.me/c/${channelTgId.replace(/^-100/, '')}/${msgId}`,
-    verdict: stage && POST_STAGES.includes(stage)
-      ? { stage, reason: (r.reason as string) ?? null, jev: json<JevVerdict | null>(r.jev_json, null) }
-      : null,
+    // Of two selections, `part` is a group, and each selection's stage is read on its own.
+    verdict: part && !r.stage_1 ? verdict(part, r.reason, r.jev_json) : null,
+    ...(r.stage_1
+      ? {
+          compared: {
+            group: part as CompareGroup,
+            first: verdict(r.stage_1, r.reason, r.jev_json),
+            second: verdict(r.stage_2, r.reason_2, r.jev_json_2),
+          },
+        }
+      : {}),
   };
 }
