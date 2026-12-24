@@ -14,6 +14,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { format, inspect } from 'node:util';
 import type { FastifyInstance } from 'fastify';
 import type { Identity } from './fake-comments-telegram.js';
+import { unzip } from './unzip.js';
 
 export interface Leak {
   /** Where it was found: 'file db.sqlite', 'table comments', 'GET /api/…', 'console', … */
@@ -248,7 +249,13 @@ async function bodyOf(url: string, saysNothing: boolean): Promise<{ status: numb
     }
   }
   stop.abort();
-  return { status: res?.status ?? 0, body: Buffer.concat(chunks).toString('utf8') };
+  const bytes = Buffer.concat(chunks);
+  // Packed bytes hide every name: a ZIP is looked into file by file, with the name it is saved under.
+  if (res?.status === 200 && res.headers.get('content-type')?.startsWith('application/zip')) {
+    const files = Object.entries(unzip(bytes)).map(([name, text]) => `${name}\n${text}`);
+    return { status: res.status, body: [res.headers.get('content-disposition') ?? '', ...files].join('\n') };
+  }
+  return { status: res?.status ?? 0, body: bytes.toString('utf8') };
 }
 
 /** Every GET route of the app, found from the app itself, with every id of the database. */
