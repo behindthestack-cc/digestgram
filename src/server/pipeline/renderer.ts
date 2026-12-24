@@ -170,7 +170,7 @@ export function renderDigestHtml(input: RenderInput): string {
     ? `<ul class="themes">${doc.themes.map((t) => `<li>${inline(t)}</li>`).join('')}</ul>`
     : '';
 
-  const models = [meta.models.writer, meta.models.filter, meta.models.jev].filter(Boolean).join(' · ');
+  const models = [meta.models.writer, meta.models.filter, meta.models.reader, meta.models.jev].filter(Boolean).join(' · ');
 
   return `<!doctype html>
 <html lang="en">

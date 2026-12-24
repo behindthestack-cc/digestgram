@@ -399,7 +399,7 @@ export function SetupPage() {
         <Card>
           <CardHeader
             title="3 · Connect OpenRouter"
-            subtitle="One key covers everything: the planner, the cheap filter, the writer and the Jev classifier."
+            subtitle="One key covers everything: the planner, the readers, the writer and the Jev classifier."
           />
           <div className="space-y-5 p-5">
             <ol className="space-y-2.5 text-[13.5px] text-ink/90">
@@ -498,15 +498,15 @@ export function SetupPage() {
               />
               <Stage
                 n={3}
-                title="Cheap filter model"
-                model={status.openrouter.models.filter}
-                body="Writes a one-line gist per surviving post, tags it and scores importance. Skipped automatically when the corpus is small."
+                title="Readers"
+                model={status.config.llm.readerModel || status.config.llm.filterModel}
+                body="Small models go through every surviving post in parts and write for each a one-line gist, a topic and how important it is."
               />
               <Stage
                 n={4}
                 title="Writer model"
                 model={status.openrouter.models.writer}
-                body="Turns the surviving posts into a structured document, which is validated and rendered to a printable HTML page."
+                body="Gets the most important posts in full and further ones as gists, and turns them into a structured document, which is validated and rendered to a printable HTML page."
               />
             </div>
           </Card>

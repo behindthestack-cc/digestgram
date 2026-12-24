@@ -21,6 +21,8 @@ import { RunStatus } from './Project';
 import { RunLog } from '../runs/RunLog';
 import { PhaseStrip } from '../runs/PhaseStrip';
 import { RunPosts } from '../runs/RunPosts';
+import { digestRows } from '../runs/digestRows';
+import { UnreadNote } from '../runs/UnreadNote';
 import { AfterRun, useMadeSelection } from '../runs/AfterRun';
 import { RunResults } from '../runs/RunResults';
 import { withEvent } from '../runs/runEvents';
@@ -192,6 +194,7 @@ export function RunPage({ id }: { id: string }) {
       {run.error ? <Callout tone="bad">{run.error}</Callout> : null}
 
       <PhaseStrip status={run.status} phase={run.phase} events={events} />
+      <UnreadNote note={run.stats.reading?.note} />
       {made ? <AfterRun selection={made} /> : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -203,13 +206,9 @@ export function RunPage({ id }: { id: string }) {
             {funnelRows(run.stats).map((row) => (
               <FunnelRow key={row.label} label={row.label} value={row.value} max={maxPosts} tone="accent" />
             ))}
-            <FunnelRow
-              label={run.stats.llmFilterUsed ? 'After filter model' : 'Filter model skipped (small corpus)'}
-              value={f.postsAfterLlm}
-              max={maxPosts}
-              tone="accent"
-            />
-            <FunnelRow label="Handed to the writer" value={f.postsInDigest} max={maxPosts} tone="ok" />
+            {digestRows(run.stats).map((row) => (
+              <FunnelRow key={row.label} label={row.label} value={row.value} max={maxPosts} tone={row.writer ? 'ok' : 'accent'} />
+            ))}
             <WalkTopicFunnelNote stats={run.stats} status={run.status} phase={run.phase} deleted={run.deleted} />
           </div>
         </Card>
@@ -335,6 +334,7 @@ export function RunPage({ id }: { id: string }) {
           onStage={setStage}
           selectionId={run.selectionId}
           onCriteria={Boolean(run.stats.walkTopic?.asked)}
+          readers={Boolean(run.stats.reading)}
         />
       ) : null}
 

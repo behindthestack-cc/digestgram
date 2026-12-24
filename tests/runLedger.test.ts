@@ -95,7 +95,7 @@ describe('run ledger (through the temporary SQLite)', () => {
     expect(ch).toHaveLength(1);
     expect(ch[0]!.data).toMatchObject({ tgId: '7', status, title: 'T7', depth: 0, score: rows[0]!.score, reason: rows[0]!.reason });
     expect(ch[0]!.message).toBe(`T7 — ${status}`);
-    expect(ledger.stats.funnel).toEqual({ ...before, ...Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, before[k as keyof RunStats['funnel']] + v])) });
+    expect(ledger.stats.funnel).toEqual({ ...before, ...Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, before[k as keyof RunStats['funnel']]! + v])) });
   });
 
   it('expansionRefused stores gated_out with its reason and does not count as gated out', () => {
@@ -118,13 +118,14 @@ describe('run ledger (through the temporary SQLite)', () => {
     ledger.levelStarted(1);
     ledger.survived(3);
     ledger.survived(4);
-    ledger.digestCorpusSelected(5, { filterModelRan: true });
-    ledger.writerSelection(6);
+    ledger.readingStarted(5, 1, 'test/reader');
+    ledger.writerSelection(4, 2);
     expect(ledger.stats.depthReached).toBe(2);
     expect(ledger.stats.funnel.postsAfterJev).toBe(7);
     expect(ledger.stats.funnel.postsAfterLlm).toBe(5);
-    expect(ledger.stats.llmFilterUsed).toBe(true);
-    expect(ledger.stats.funnel.postsInDigest).toBe(6);
+    expect(ledger.stats.llmFilterUsed).toBe(false);
+    expect(ledger.stats.models.reader).toBe('test/reader');
+    expect(ledger.stats.funnel).toMatchObject({ postsInDigest: 6, postsInFull: 4, postsAsGist: 2 });
   });
 
   it('done sets phase equal to status, stamps finish and duration, emits cost then done', () => {

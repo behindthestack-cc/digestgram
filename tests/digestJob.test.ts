@@ -119,7 +119,7 @@ describe('a digest from a selection with other criteria', () => {
     expect(writer!.user).toContain('What happened | What is next');
     expect(writer!.user).toContain('Source note: Channels of analysts.');
     const everything = promptText([...writerRequests(), ...filterRequests()]);
-    expect(everything).toContain('Exclude: Drop posts about rates.');
+    expect(everything).toContain('"filterRules":["Drop posts about rates."]');
     expect(everything).not.toContain('Money decisions of Beta money');
     expect(everything).not.toContain('1. rates');
     expect(everything).not.toContain('Drop posts that only sell.');
@@ -255,29 +255,20 @@ describe('what shaped a digest', () => {
 
 /** The writer's request from the three snapshots and the stored posts, with nothing of the project or the config. */
 async function rebuild(job: RunSummary) {
-  const { selectDigestCorpus } = await import('../src/server/pipeline/digestCorpus.js');
-  const { replayFilterPort } = await import('../src/server/pipeline/replay.js');
+  const { selectWriterPosts } = await import('../src/server/pipeline/digestCorpus.js');
   const { buildWriterInput, resolveLanguage, systemPrompt, userPrompt } = await import('../src/server/pipeline/writer.js');
   const { formatUtc } = await import('../src/server/util.js');
   const value = <T>(v: { origin: string; recorded?: T; reconstructed?: T }) => (v.recorded ?? v.reconstructed) as T;
 
   const collection = db.collectionSnapshot(job.collectionId!)!;
   const analysis = db.analysisSnapshot(job.analysisId!)!;
+  if (analysis.version !== 3 || analysis.kind !== 'digest') throw new Error('not the snapshot of a digest');
   const limits = analysis.limits;
-  const selected = await selectDigestCorpus(
-    {
-      posts: db.listPosts(job.selectionId!, { stage: 'jev' }),
-      channels: db.listChannels(job.collectionId!),
-      settings: {
-        filterStage: value(limits.filterStage),
-        autoSkipFilterMaxChars: value(limits.autoSkipFilterMaxChars),
-        writerMaxInputChars: value(limits.writerMaxInputChars),
-        maxItemsForWriter: value(limits.maxItemsForWriter),
-        writerPostChars: value(limits.writerPostChars),
-      },
-    },
-    { filter: replayFilterPort(job.selectionId!, job.analysisId!), reporter: { filterStarted() {}, event() {}, onBatch() {}, onBatchError() {} } },
-  );
+  const selected = selectWriterPosts({
+    posts: db.listPosts(job.selectionId!, { stage: 'jev', analysisId: job.analysisId! }),
+    channels: db.listChannels(job.collectionId!),
+    maxInputChars: value(limits.writerMaxInputChars),
+  });
   const input = {
     ...buildWriterInput({
       project: { name: value(analysis.projectName), brief: { description: '', answers: [], keywords: [], topicStatement: '' } },
@@ -292,12 +283,12 @@ async function rebuild(job: RunSummary) {
       windowFrom: formatUtc(new Date(value(collection.window.sinceUnix) * 1000)),
       windowTo: formatUtc(new Date(value(analysis.window.untilUnix) * 1000)),
       channels: selected.channels,
-      posts: selected.selection,
+      posts: selected.full,
+      gists: selected.gists,
     }),
-    writerPostChars: value(limits.writerPostChars),
     sectionIds: value(limits.sectionIds),
   };
-  const ids = new Map(input.posts.map((p, i) => [p.key, `q${i}`]));
+  const ids = new Map([...input.posts, ...(input.gists ?? [])].map((p, i) => [p.key, `q${i}`]));
   return {
     system: systemPrompt(resolveLanguage(input)),
     user: userPrompt(input, ids),
@@ -318,7 +309,7 @@ describe('the job', () => {
     expect(job.stats.cost.totalUsd).toBeLessThan(walk.stats.cost.totalUsd);
     expect(job.stats.funnel).toEqual(walk.stats.funnel);
     const phases = (await events(job.id)).filter((e) => e.type === 'phase').map((e) => e.data?.phase);
-    expect(phases).toEqual(['llm_filter', 'write', 'proofread', 'render']);
+    expect(phases).toEqual(['read', 'write', 'proofread', 'render']);
     const theirs = (await digestOf(walk)).meta;
     const ours = (await digestOf(job)).meta;
     expect(ours).toMatchObject({
