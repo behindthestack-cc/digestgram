@@ -5,6 +5,8 @@ import { Card, CardHeader, Pill, formatNumber } from '../ui';
 import { ChannelStatus } from '../pages/Run';
 import type { ChannelRecord } from '../../shared/types';
 
+const NOT_READ: ChannelRecord['status'][] = ['queued', 'failed', 'skipped'];
+
 export function ChannelList({ channels }: { channels: ChannelRecord[] }) {
   const byDepth = new Map<number, ChannelRecord[]>();
   for (const c of channels) byDepth.set(c.depth, [...(byDepth.get(c.depth) ?? []), c]);
@@ -12,9 +14,9 @@ export function ChannelList({ channels }: { channels: ChannelRecord[] }) {
     <Card>
       <CardHeader
         title={`Channels by depth (${formatNumber(channels.length)})`}
-        subtitle="Depth 0 is the seed channels; depth 1 is what Telegram calls similar to them, and so on. A channel is expanded (its similar channels are asked for) when enough of its posts pass the gate."
+        subtitle="Depth 0 is the seed channels; depth 1 is what Telegram calls similar to them, and so on. A channel is expanded (its similar channels are asked for) when enough of its posts pass the walk's thresholds; if it isn't, the reason stands beside it. A selection has thresholds of its own, so it can keep other posts."
       />
-      {channels.length === 0 ? <p className="px-5 py-6 text-[13px] text-muted">No channels were read.</p> : null}
+      {channels.length === 0 ? <p className="px-5 py-6 text-[13px] text-muted">The walk reached no channel.</p> : null}
       <div className="divide-y divide-rule">
         {[...byDepth].map(([depth, list]) => (
           <details key={depth} open={depth === 0} className="px-5 py-3">
@@ -25,7 +27,7 @@ export function ChannelList({ channels }: { channels: ChannelRecord[] }) {
               {list.map((c) => (
                 <li key={c.tgId} className="py-2">
                   <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
-                    <span className="font-medium break-words text-ink" dir="auto">
+                    <span className="max-w-full min-w-0 font-medium break-words text-ink" dir="auto">
                       {c.title}
                     </span>
                     {c.username ? (
@@ -36,7 +38,9 @@ export function ChannelList({ channels }: { channels: ChannelRecord[] }) {
                     <ChannelStatus status={c.status} />
                   </div>
                   <p className="text-[12.5px] text-muted">
-                    {formatNumber(c.stats.postsFetched)} read, {formatNumber(c.stats.postsAfterJev)} kept
+                    {NOT_READ.includes(c.status)
+                      ? 'not read'
+                      : `${formatNumber(c.stats.postsFetched)} read, ${formatNumber(c.stats.postsAfterJev)} passed the walk's thresholds`}
                     {c.score === null ? '' : ` · channel score ${c.score.toFixed(2)}`}
                     {c.reason ? ` · ${c.reason}` : ''}
                   </p>

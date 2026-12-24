@@ -13,7 +13,8 @@ const HELP: Record<PostStage, string> = {
   kept: 'The posts of this selection.',
 };
 
-export function StageCountsCard({ stages, selectionId }: { stages: StageCounts; selectionId?: string }) {
+/** `beingMade`: a post without an answer may still be waiting for its turn, which is nothing to warn about. */
+export function StageCountsCard({ stages, beingMade, selectionId }: { stages: StageCounts; beingMade: boolean; selectionId?: string }) {
   return (
     <Card>
       <CardHeader title="What happened to the posts" subtitle="Every post read is in exactly one of the four rows below." />
@@ -23,7 +24,7 @@ export function StageCountsCard({ stages, selectionId }: { stages: StageCounts; 
           <Row key={s} label={STAGE_WORDS[s]} value={stages[STAGE_COUNT_KEY[s]]} help={HELP[s]} />
         ))}
       </dl>
-      {stages.withoutAnswer > 0 ? (
+      {stages.withoutAnswer > 0 && !beingMade ? (
         <div className="p-5 pt-3">
           <Callout tone="warn">
             {formatNumber(stages.withoutAnswer)} post(s) have no answer. Filter the list below by "Without an answer" to read them.

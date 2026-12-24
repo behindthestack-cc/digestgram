@@ -247,3 +247,90 @@ describe('the comments and reactions of a post', () => {
     expect(posts.filter((p) => p.comments === 'unknown' && p.reactions === 'unknown')).toHaveLength(posts.length - 1);
   });
 });
+
+describe('a selection that is being made', SLOW, () => {
+  const ONE_DATE = 1_772_000_000;
+  const CHANNELS = ['-1001', '-1002', '-1003'];
+  let selectionId: string;
+  let collectionId: string;
+
+  /** 120 posts, 40 of one date, over three channels; the last ones are not judged yet. */
+  beforeAll(async () => {
+    const db = await import('../src/server/db.js');
+    const runId = db.createRun((await projectIds())[0]!, db.emptyStats());
+    collectionId = db.collectionOfRun(runId);
+    selectionId = db.selectionOfRun(runId);
+    const posts = Array.from({ length: 120 }, (_, i) => ({
+      channelTgId: CHANNELS[i % 3]!, msgId: i, date: ONE_DATE + (i % 3 === i % 4 ? 0 : i % 5), text: i % 10 === 0 ? '\n  ' : `Post ${i}`,
+      views: 0, forwards: 0, isForward: false, hasMedia: false, links: [],
+    }));
+    db.insertPosts(collectionId, posts);
+    const answer = { relevance: 0.5, signal: 0.5, kind: null };
+    for (const p of posts.slice(0, 100)) {
+      const reason = p.text.trim() === '' ? 'no_text' : p.msgId % 7 === 0 ? 'too_short' : null;
+      db.setPrefilterVerdict(selectionId, p.channelTgId, p.msgId, reason ? 'drop' : 'keep', reason);
+      if (reason || p.msgId > 90) continue;
+      const without = p.msgId % 11 === 0 ? 'jev_error' : p.msgId % 13 === 0 ? 'jev_refusal' : null;
+      const dropped = p.msgId % 2 === 0 ? 'jev_off_topic' : null;
+      db.setJevVerdict(selectionId, p.channelTgId, p.msgId, { ...answer, keep: !without && !dropped, reason: without ?? dropped });
+    }
+  });
+
+  it('counts a post that waits for its verdict as without an answer, and the stages still add up', async () => {
+    const { selection } = await get(`/api/selections/${selectionId}`);
+    const { read, droppedByPrefilter, withoutAnswer, droppedByJev, kept } = selection.stages;
+    expect(selection.status).toBe('being_made');
+    expect(read).toBe(120);
+    expect(droppedByPrefilter + withoutAnswer + droppedByJev + kept).toBe(read);
+    const waiting = (await paged(`/api/selections/${selectionId}/posts?stage=no_answer`, 200)).filter((p) => p.verdict.jev === null);
+    expect(waiting.length).toBeGreaterThanOrEqual(20);
+  });
+
+  it('counts anew while verdicts are added, and stays as it is afterwards', async () => {
+    const db = await import('../src/server/db.js');
+    const withoutAnswer = async () => (await get(`/api/selections/${selectionId}`)).selection.stages.withoutAnswer;
+    const before = await withoutAnswer();
+    db.setPrefilterVerdict(selectionId, CHANNELS[119 % 3]!, 119, 'drop', 'too_short');
+    expect(await withoutAnswer()).toBe(before - 1);
+  });
+
+  it('gives with every filter combined the posts that all of them allow, in pages across posts of one date', async () => {
+    const url = `/api/selections/${selectionId}/posts`;
+    const all = await paged(url, 200);
+    expect(all.filter((p) => p.date === ONE_DATE).length).toBeGreaterThan(30);
+    expect((await paged(url, 7)).map(key)).toEqual(all.map(key));
+    let compared = 0;
+    for (const stage of ['dropped_prefilter', 'no_answer', 'dropped_jev', 'kept']) {
+      for (const reason of ['', 'too_short', 'no_text', 'jev_off_topic', 'jev_error', 'jev_refusal']) {
+        for (const channel of ['', ...CHANNELS]) {
+          const q = `stage=${stage}&reason=${reason}&channel=${channel}&from=${ONE_DATE}&to=${ONE_DATE + 2}`;
+          const expected = all.filter(
+            (p) => p.verdict.stage === stage && (!reason || p.verdict.reason === reason) && (!channel || p.channelTgId === channel) && p.date <= ONE_DATE + 2,
+          );
+          expect((await paged(`${url}?${q}`, 2)).map(key), q).toEqual(expected.map(key));
+          expect((await get(`${url}?${q}`)).total, q).toBe(expected.length);
+          if (expected.length > 0) compared++;
+        }
+      }
+    }
+    expect(compared).toBeGreaterThan(20);
+  });
+
+  it('counts a post of nothing but blanks and line breaks as without text, as the prefilter does', async () => {
+    expect((await get(`/api/collections/${collectionId}`)).collection.counts.withoutText).toBe(12);
+  });
+});
+
+describe('a selection made with Jev off', () => {
+  it('has no post that Jev judged', async () => {
+    const [row] = getDb()
+      .prepare(`SELECT s.id, s.collection_id, s.snapshot FROM selections s JOIN selection_posts v ON v.selection_id = s.id WHERE v.jev_json IS NOT NULL AND s.snapshot IS NOT NULL LIMIT 1`)
+      .all() as any[];
+    const judged = async () => (await get(`/api/collections/${row.collection_id}`)).collection.counts.judged;
+    expect(await judged()).toBeGreaterThan(0);
+    const snapshot = JSON.parse(row.snapshot);
+    snapshot.jev.enabled = { origin: 'recorded', recorded: false };
+    getDb().prepare('UPDATE selections SET snapshot = ? WHERE id = ?').run(JSON.stringify(snapshot), row.id);
+    expect(await judged()).toBe(0);
+  });
+});

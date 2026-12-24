@@ -84,3 +84,13 @@ describe('a selection with posts without an answer (#88)', () => {
     expect(html).not.toContain('ask-again');
   });
 });
+
+describe('a run that is going and has read nothing yet', () => {
+  it('is not counted among the walks that read no post', () => {
+    const html = renderToStaticMarkup(
+      <ProjectCollectionsView runs={[run('a', 'running')]} data={{ collections: [collection('col_a', 0, 'being_made')], digestsWithoutSelection: [] }} />,
+    );
+    expect(html).toContain('Running now');
+    expect(html).not.toContain('read no post');
+  });
+});

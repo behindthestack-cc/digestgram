@@ -25,6 +25,7 @@ import { RunPage } from './pages/Run';
 import { CollectionPage } from './pages/Collection';
 import { SelectionPage } from './pages/Selection';
 import { NewSelectionPage } from './pages/NewSelection';
+import { ComparePage } from './pages/Compare';
 import { DigestPage } from './pages/Digest';
 import { LibraryPage } from './pages/Library';
 import { SettingsPage } from './pages/Settings';
@@ -42,6 +43,7 @@ export type Route =
   | { name: 'collection'; id: string }
   | { name: 'selection'; id: string }
   | { name: 'newSelection'; id: string; askAgain: boolean }
+  | { name: 'compare'; a: string; b: string }
   | { name: 'library' };
 
 function parseHash(hash: string): Route {
@@ -63,6 +65,8 @@ function parseHash(hash: string): Route {
     case 'selection':
       if (!id) return { name: 'projects' };
       return sub === 'new' ? { name: 'newSelection', id, askAgain: more === 'ask-again' } : { name: 'selection', id };
+    case 'compare':
+      return id && path[2] ? { name: 'compare', a: id, b: path[2] } : { name: 'projects' };
     case 'digest':
       return id ? { name: 'digest', id } : { name: 'library' };
     case 'library':
@@ -118,7 +122,7 @@ const NAV: NavItem[] = [
     to: 'projects',
     label: 'Projects',
     icon: <FolderKanban className="h-4 w-4 shrink-0" />,
-    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection'].includes(r.name),
+    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'compare'].includes(r.name),
   },
   { to: 'new', label: 'New project', icon: <Plus className="h-4 w-4 shrink-0" />, active: (r) => r.name === 'new' },
   {
@@ -479,6 +483,7 @@ export function App() {
               {route.name === 'collection' ? <CollectionPage id={route.id} /> : null}
               {route.name === 'selection' ? <SelectionPage id={route.id} /> : null}
               {route.name === 'newSelection' ? <NewSelectionPage key={`${route.id} ${route.askAgain}`} id={route.id} askAgain={route.askAgain} /> : null}
+              {route.name === 'compare' ? <ComparePage a={route.a} b={route.b} /> : null}
               {route.name === 'digest' ? <DigestPage id={route.id} /> : null}
               {route.name === 'library' ? <LibraryPage /> : null}
             </div>
