@@ -2,7 +2,7 @@
 // Each has a wording number: raise it when its wording changes, tests/suppliedPrompts.test.ts notices.
 // A supplied question is known by its text (snapshotFor.ts): copies and results keep the text they were made
 // with, so a question that is reworded has to stay known there.
-// The digest (#112) joins this list later.
+// The digest is supplied too but asks no question, so it isn't in this list: shared/digestLength.ts, SUPPLIED_DIGEST.
 
 import type { PromptValues } from '../../shared/prompts.js';
 import { DEFAULT_INSTRUCTIONS } from './prompt.js';

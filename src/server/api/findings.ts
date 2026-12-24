@@ -4,6 +4,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { findingPost, setExcluded } from '../db/findings.js';
 import { analysisView } from '../db/questions.js';
+import { BUSY } from '../questions/job.js';
 import { rewriteCost, startRewriteJob } from '../questions/rewrite.js';
 import { MAX_REASON_LENGTH } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
@@ -13,7 +14,7 @@ function change(reply: FastifyReply, id: Id, body: unknown, excluded: boolean) {
   const view = analysisView(id);
   if (!view) return fail(reply, 'Analysis not found.', 404);
   // While posts are read the numbers move, and an answer that is being written has its findings already.
-  if (view.status === 'running') return fail(reply, 'This question is being worked on right now.', 409);
+  if (view.status === 'running') return fail(reply, BUSY, 409);
   const { numbers, reason } = (body ?? {}) as { numbers?: unknown; reason?: unknown };
   if (!Array.isArray(numbers) || !numbers.every((n) => Number.isInteger(n) && n > 0)) return fail(reply, 'Send the numbers of the findings.');
   if (reason !== undefined && (typeof reason !== 'string' || reason.trim().length > MAX_REASON_LENGTH)) {
