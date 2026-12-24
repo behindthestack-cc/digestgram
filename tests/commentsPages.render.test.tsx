@@ -1,0 +1,157 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { CommentFetchForm } from '../src/client/pages/CommentFetch.js';
+import { CommentSetPage } from '../src/client/pages/Comments.js';
+import { CommentSets } from '../src/client/comments/CommentSetsCard.js';
+import { Comments } from '../src/client/comments/CommentList.js';
+import { MarkPosts } from '../src/client/comments/MarkPosts.js';
+import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
+import type { CommentCandidate, CommentPostView, CommentSetView, CommentView } from '../src/shared/comments.js';
+import type { Deletion } from '../src/shared/deletion.js';
+
+/** The pages of the comments (#119). */
+
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+
+const post = (n: number, over: Partial<CommentPostView> = {}): CommentPostView => ({
+  postId: n, msgId: n, channelTitle: 'Rock pool diary', username: 'rockpool', date: 1_772_000_000, excerpt: `Crab ${n}`, url: `https://t.me/rockpool/${n}`,
+  state: 'read', why: null, read: 3, total: 3, ...over,
+});
+
+const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
+  id: 'cms_1', runId: 'run_1', createdAt: '2026-01-02T10:00:00Z', status: 'finished', selectionId: 'sel_1', projectId: 'prj_1',
+  settings: { version: 1, choose: 'newest', posts: 'all', most: null, marked: 0, perPost: 100, total: 5000 },
+  comments: 103, postsWithComments: 2, exist: 260, existOpen: false, run: null,
+  posts: [post(1, { read: 100, total: 257 }), post(2), post(3, { state: 'no_number', read: 0, total: null })],
+  ...over,
+});
+
+const page = (over: Partial<CommentSetView> = {}) => text(renderToStaticMarkup(<CommentSetPage set={set(over)} />));
+
+describe('the page of a comment set', () => {
+  it('says how many were read of how many exist, and that they are not the public', () => {
+    expect(page()).toContain('103 of 260 comments under 2 posts read.');
+    expect(page({ existOpen: true })).toContain('103 of at least 260 comments');
+    expect(page()).toContain('commenters under these posts');
+    expect(page()).not.toContain('public opinion');
+  });
+
+  it('says what was asked for, and of each post how much of it is here', () => {
+    expect(page()).toContain('at most 100 per post and 5,000 in all, from every kept post.');
+    expect(page()).toContain('100 of 257 comments');
+    expect(page()).toContain('3 comments');
+  });
+
+  it('says once that album parts carry no number, and does not list them', () => {
+    const html = renderToStaticMarkup(<CommentSetPage set={set()} />);
+    expect(text(html)).toContain('1 post carries no number of comments, most likely as further parts of albums');
+    expect(html).not.toContain('Crab 3');
+  });
+
+  it('lists what was left out, and says at the top why a set is incomplete', () => {
+    const left = page({ posts: [post(1, { state: 'partly', why: 'total_limit' }), post(2, { state: 'left_out', read: 0 })] });
+    expect(left).toContain('1 post was left out. 1 post was read only partly.');
+    expect(left).toContain('Left out: the limit for the whole fetch was reached');
+    const failed = page({
+      status: 'incomplete',
+      run: { id: 'run_1', status: 'failed', error: 'The connection to Telegram broke.' },
+      posts: [post(1, { state: 'closed', read: 0 }), post(2, { state: 'private', read: 0 }), post(4, { state: 'not_reached', read: 0 })],
+    });
+    expect(failed).toContain('This fetch didn’t finish');
+    expect(failed).toContain('The connection to Telegram broke.');
+    expect(failed).toContain('Closed or deleted since the walk');
+    expect(failed).toContain('can’t be read without joining it');
+    expect(failed).toContain('Not reached');
+    expect(page({ status: 'incomplete', run: { id: 'run_1', status: 'cancelled', error: null } })).toContain('This fetch was cancelled');
+  });
+
+  it('shows a running set as one, with no way to delete it yet', () => {
+    const running = page({ status: 'being_made', run: { id: 'run_1', status: 'running', error: null } });
+    expect(running).toContain('Still being fetched');
+    expect(running).not.toContain('Delete comment set');
+    expect(page()).toContain('Delete comment set');
+  });
+});
+
+describe('the comments of a post', () => {
+  const comment = (msgId: number, over: Partial<CommentView> = {}): CommentView => ({
+    msgId, date: 1_772_000_000, text: 'نظر من', reactions: 2, who: { kind: 'commenter', number: 17 }, replyTo: null, replies: 0, place: 1,
+    url: `https://t.me/rockpool/1?comment=${msgId}`, ...over,
+  });
+  const html = renderToStaticMarkup(
+    <Comments
+      postId={1}
+      comments={[
+        comment(3, { replyTo: { msgId: 1, read: true, who: { kind: 'channel' }, url: 'https://t.me/rockpool/1?comment=1' } }),
+        comment(2, { who: { kind: 'bot' }, text: '', replyTo: { msgId: 99, read: false, who: null, url: 'https://t.me/rockpool/1?comment=99' } }),
+        comment(1, { who: { kind: 'admin' } }),
+      ]}
+    />,
+  );
+
+  it('shows who wrote each by number or kind, and its text in its own direction', () => {
+    const shown = text(html);
+    for (const words of ['Commenter 17', 'A bot', 'An anonymous admin', 'No text.', '2 reactions']) expect(shown).toContain(words);
+    expect(html).toContain('dir="auto"');
+    expect(html).toContain('href="https://t.me/rockpool/1?comment=3"');
+  });
+
+  it('says which comment one answers, or that it was not read', () => {
+    expect(text(html)).toContain('Answers The channel');
+    expect(text(html)).toContain('Answers a comment that wasn’t read');
+    expect(html).toContain('comment=99');
+  });
+});
+
+describe('asking for comments', () => {
+  const candidates: CommentCandidate[] = [
+    { postId: 1, channelTitle: 'Rock pool diary', date: 1_772_000_000, excerpt: 'Limpets', comments: 2 },
+    { postId: 2, channelTitle: 'Rock pool diary', date: 1_772_100_000, excerpt: 'Anemones', comments: 40 },
+    { postId: 3, channelTitle: 'Tide notes', date: 1_772_200_000, excerpt: 'Kelp', comments: null },
+  ];
+
+  it('says that nothing is joined or sent and no name stored, with both limits filled in', () => {
+    const html = renderToStaticMarkup(<CommentFetchForm selectionId="sel_1" posts={candidates} defaults={{ perPost: 100, total: 5000 }} />);
+    expect(text(html)).toContain('It joins nothing and sends nothing.');
+    expect(text(html)).toContain('All 3 kept posts');
+    expect(html).toContain('value="100"');
+    expect(html).toContain('value="5000"');
+    expect(html).not.toContain('disabled=""');
+  });
+
+  it('lists the posts to mark with the most comments first, and how many are marked', () => {
+    const shown = text(renderToStaticMarkup(<MarkPosts posts={candidates} marked={new Set([2, 3])} onChange={() => {}} />));
+    expect(shown).toContain('2 marked');
+    expect(shown.indexOf('Anemones')).toBeLessThan(shown.indexOf('Limpets'));
+    expect(shown.indexOf('Limpets')).toBeLessThan(shown.indexOf('Kelp'));
+    expect(shown).toContain('40 comments');
+    expect(shown).toContain('number of comments unknown');
+  });
+
+  it('is reached from the sets of the selection, which say when, how many and from how many posts', () => {
+    const html = renderToStaticMarkup(<CommentSets selectionId="sel_1" sets={[{ ...set(), status: 'incomplete' }]} />);
+    expect(html).toContain('href="#/selection/sel_1/comments"');
+    expect(html).toContain('href="#/comments/cms_1"');
+    expect(text(html)).toContain('103 comments under 2 posts');
+    expect(text(html)).toContain('incomplete');
+  });
+});
+
+describe('the dialog of a deletion', () => {
+  const list = { selections: [], runs: [{ id: 'run_1' }], digests: [], posts: 0, collections: 0, otherSelections: 1 };
+  const shown = (over: object) =>
+    text(renderToStaticMarkup(<DeletionDialogBody deletion={{ list: { ...list, ...over } as unknown as Deletion['list'], inUse: null, token: 't' }} />));
+
+  it('of a comment set says what goes, and nothing about digests', () => {
+    const html = shown({ kind: 'comment_set' });
+    expect(html).toContain('This deletes the comments of this set');
+    expect(html).not.toContain('digest');
+    expect(html).toContain('1 run stays');
+  });
+
+  it('of a selection names the comment sets that go with it', () => {
+    const html = shown({ kind: 'selection', commentSets: [{ id: 'cms_1', createdAt: '2026-01-02T10:00:00Z', comments: 103 }] });
+    expect(html).toContain('These comment sets are deleted too');
+    expect(html).toContain('103 comments');
+  });
+});

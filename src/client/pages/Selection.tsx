@@ -15,6 +15,7 @@ import { DigestRow } from '../collections/SelectionRow';
 import { PostList } from '../posts/PostList';
 import { WriteDigest } from '../digests/WriteDigest';
 import { Questions } from '../questions/QuestionList';
+import { CommentSetsCard } from '../comments/CommentSetsCard';
 import type { SelectionDetail } from '../../shared/collections';
 import { valueOf } from '../../shared/snapshotValue';
 import { jevWasOff } from '../../shared/verdicts';
@@ -129,6 +130,7 @@ export function SelectionView({
         </Card>
       ) : null}
       <Questions of="selections" id={s.id} />
+      {s.status === 'finished' ? <CommentSetsCard selectionId={s.id} /> : null}
       <SelectionFacts snapshot={s.snapshot} />
       <Card>
         <CardHeader title="About this selection" />

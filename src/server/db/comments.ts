@@ -11,6 +11,7 @@ import type {
   CommentSetSummary,
   CommentSetView,
   CommentView,
+  CommentWho,
 } from '../../shared/comments.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import type { FetchedComment } from '../comments/port.js';
@@ -269,11 +270,16 @@ export function commentPage(setId: Id, postId: number, before: number | null): C
   const page = rows.slice(0, COMMENT_PAGE);
   const marks = (ids: number[]) => (ids.length === 0 ? 'NULL' : ids.map(() => '?').join(', '));
   const answered = page.flatMap((r) => (r.reply_to === null ? [] : [Number(r.reply_to)]));
-  const there = new Set(
+  const whoOf = (r: Row): CommentWho =>
+    r.sender === 'commenter' ? { kind: 'commenter', number: Number(r.number) } : { kind: r.sender as 'channel' | 'admin' | 'bot' };
+  const there = new Map(
     db
-      .prepare(`SELECT msg_id FROM comments WHERE set_id = ? AND post_id = ? AND msg_id IN (${marks(answered)})`)
+      .prepare(
+        `SELECT c.msg_id, c.sender, m.number FROM comments c LEFT JOIN commenters m ON m.id = c.commenter_id
+         WHERE c.set_id = ? AND c.post_id = ? AND c.msg_id IN (${marks(answered)})`,
+      )
       .all(setId, postId, ...answered)
-      .map((r) => Number((r as Row).msg_id)),
+      .map((r) => [Number((r as Row).msg_id), whoOf(r as Row)]),
   );
   const ids = page.map((r) => Number(r.msg_id));
   const replies = new Map(
@@ -292,8 +298,8 @@ export function commentPage(setId: Id, postId: number, before: number | null): C
       date: Number(r.date),
       text: r.text as string,
       reactions: Number(r.reactions),
-      who: r.sender === 'commenter' ? { kind: 'commenter', number: Number(r.number) } : { kind: r.sender as 'channel' | 'admin' | 'bot' },
-      replyTo: replyTo === null ? null : { msgId: replyTo, read: there.has(replyTo), url: link(replyTo) },
+      who: whoOf(r),
+      replyTo: replyTo === null ? null : { msgId: replyTo, read: there.has(replyTo), who: there.get(replyTo) ?? null, url: link(replyTo) },
       replies: replies.get(msgId) ?? 0,
       place: Number(r.place),
       url: link(msgId),

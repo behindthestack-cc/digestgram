@@ -1,7 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CommentSets } from '../src/client/comments/CommentSetsCard.js';
+import { Comments } from '../src/client/comments/CommentList.js';
+import { MarkPosts } from '../src/client/comments/MarkPosts.js';
+import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
+import { CommentSetPage } from '../src/client/pages/Comments.js';
+import type { CommentPage } from '../src/shared/comments.js';
 import { commentsApp } from './helpers/commentsApp.js';
 import { seedSelection } from './helpers/commentedSelection.js';
 import { answersOf, captureOutput, leaks, type Looked } from './helpers/privacyOracle.js';
@@ -40,12 +48,38 @@ beforeAll(async () => {
 
   const found = await answersOf(t.app, database);
   unreached = found.unreached;
-  looked = { hidden: t.fake.hidden(), folder: t.tmp, database, answers: found.answers, output: output.text() };
+  looked = { hidden: t.fake.hidden(), folder: t.tmp, database, answers: found.answers, output: output.text(), also: await drawnPages() };
 }, 120_000);
 afterAll(async () => {
   output.stop();
   await t.close();
 });
+
+/** The pages of the comments, drawn from what the API answered: what a browser would show. */
+async function drawnPages(): Promise<Record<string, string>> {
+  const get = async (url: string) => (await t.json('GET', url)).body;
+  const pages: Record<string, string> = {};
+  const [selection] = (await get('/api/runs')).runs.filter((r: { kind: string }) => r.kind === 'comments');
+  const selectionId = (await get(`/api/runs/${selection.id}`)).run.selectionId;
+  const { sets } = await get(`/api/selections/${selectionId}/comments`);
+  const draw = (name: string, element: React.ReactElement) => (pages[name] = renderToStaticMarkup(element));
+  draw('page of the sets', createElement(CommentSets, { selectionId, sets }));
+  const { posts } = await get(`/api/selections/${selectionId}/comments/posts`);
+  draw('page of the marks', createElement(MarkPosts, { posts, marked: new Set<number>(), onChange: () => {} }));
+  for (const { id } of sets) {
+    const { set } = await get(`/api/comments/${id}`);
+    draw(`page of ${id}`, createElement(CommentSetPage, { set }));
+    for (const post of set.posts) {
+      for (let before: number | null = null, n = 0; n === 0 || before !== null; n++) {
+        const page: CommentPage = await get(`/api/comments/${id}/posts/${post.postId}${before === null ? '' : `?before=${before}`}`);
+        draw(`comments ${id} ${post.postId} ${n}`, createElement(Comments, { postId: post.postId, comments: page.comments }));
+        before = page.next;
+      }
+    }
+    draw(`deletion of ${id}`, createElement(DeletionDialogBody, { deletion: await get(`/api/comments/${id}/deletion`) }));
+  }
+  return pages;
+}
 
 describe('after a fetch of comments', () => {
   it('has had something to hide, of every kind and place', () => {
@@ -61,6 +95,11 @@ describe('after a fetch of comments', () => {
     expect(urls).toMatch(/\/api\/runs\/run_\w+\/events/);
     expect([...looked.answers].filter(([url]) => url.endsWith('/events')).some(([, body]) => body.includes('comments read'))).toBe(true);
     expect(unreached.filter((route) => /comment|selections|runs|projects|collections/.test(route))).toEqual([]);
+  });
+
+  it('has drawn the pages, with comments on them', () => {
+    expect(Object.values(looked.also!).join('')).toContain('Commenter 1');
+    expect(Object.keys(looked.also!).some((name) => name.startsWith('deletion of'))).toBe(true);
   });
 
   it('holds no name, username or number of anybody, and no key or hash outside the database', () => {

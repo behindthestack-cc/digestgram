@@ -95,7 +95,7 @@ export interface CommentView {
   reactions: number;
   who: CommentWho;
   /** The comment it answers, and whether that one is in this set; null for an answer to the post. */
-  replyTo: { msgId: number; read: boolean; url: string } | null;
+  replyTo: { msgId: number; read: boolean; who: CommentWho | null; url: string } | null;
   /** The answers to it among the comments read. */
   replies: number;
   place: number;

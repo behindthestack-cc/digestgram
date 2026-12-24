@@ -52,7 +52,7 @@ export const paidCost = (err: unknown): number => (err instanceof ApiError ? (er
 export const loadFailure = (err: unknown): string =>
   err instanceof ApiError && err.status === 404 ? `${err.message} It may have been deleted.` : (err as Error).message;
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
     // Only declare JSON when there is a body: Fastify rejects an empty body that claims

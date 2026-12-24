@@ -26,7 +26,9 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
   const runs = list.runs.length;
   return (
     <div className="space-y-3">
-      {list.kind === 'project' ? (
+      {list.kind === 'comment_set' ? (
+        <p>This deletes the comments of this set and, where no other set holds a comment of theirs, their commenters. The posts and the selection stay.</p>
+      ) : list.kind === 'project' ? (
         <>
           <p>
             {list.collections
@@ -59,7 +61,13 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
           ) : null}
         </>
       )}
-      {list.digests.length > 0 ? (
+      {list.kind !== 'comment_set' && list.commentSets?.length ? (
+        <div>
+          <p>These comment sets are deleted too, with their comments:</p>
+          <Items items={list.commentSets.map((c) => ({ key: c.id, name: formatDateTime(c.createdAt), note: countWords(c.comments, 'comment') }))} />
+        </div>
+      ) : null}
+      {list.kind === 'comment_set' ? null : list.digests.length > 0 ? (
         <div>
           <p>These digests are deleted too:</p>
           <Items items={list.digests.map((d) => ({ key: d.id, name: d.title }))} />
