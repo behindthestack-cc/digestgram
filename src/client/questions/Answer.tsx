@@ -5,7 +5,8 @@ import React from 'react';
 import { PenLine } from 'lucide-react';
 import { Button, Callout, Card, CardHeader, Pill, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
-import { ANSWER_FAILED, type FindingGroup, type Statement, type WrittenAnswer } from '../../shared/answers';
+import type { WrittenAnswer } from '../../shared/answers';
+import { answerGroups, channelsOf, emptyAnswerSentence, GROUPS_HINT, MARKED_EXPLANATION, markOf, missingAnswerReason, restsOnSentence } from '../../shared/analysisWords';
 import type { AnalysisView } from '../../shared/questions';
 import type { RunSummary } from '../../shared/types';
 
@@ -37,38 +38,19 @@ function References({ analysisId, findings }: { analysisId: string; findings: nu
   );
 }
 
-const markOf = (s: Statement): string | null => (s.findings.length === 0 ? 'no finding named' : s.takenOut > 0 ? 'a finding taken out' : null);
-
-const channelsOf = (g: FindingGroup): string => {
-  const channels = countWords(g.channels, 'channel');
-  if (g.copying === 0) return channels;
-  if (g.texts === 1) return `${channels}, all with the same text`;
-  if (g.channels - g.copying + 1 === g.texts) return `${channels}, ${formatNumber(g.copying)} of them the same text`;
-  return `${channels}, ${g.copying === g.channels ? 'all' : `${formatNumber(g.copying)} of them`} copying one another`;
-};
-
 export function AnswerCard({ analysis: a, idPrefix = '' }: { analysis: AnalysisView; idPrefix?: string }) {
   const answer: WrittenAnswer = a.answer!;
   if (answer.model === null) {
-    // Verified findings that no model was asked about: they were excluded when it was to be written.
-    if (a.findings > a.unverified) {
-      return (
-        <Card className="p-5 text-[14px] text-ink">There was nothing to write an answer from: every verified finding had been excluded by hand.</Card>
-      );
-    }
-    return (
-      <Card className="p-5 text-[14px] text-ink">
-        The readers found nothing about this question{a.unverified > 0 ? ' that could be checked' : ''}
-        {a.postsRead === a.posts ? '' : ' in the posts that were read'}.
-      </Card>
-    );
+    return <Card className="p-5 text-[14px] text-ink">{emptyAnswerSentence(a)}</Card>;
   }
-  const groups = answer.groups.filter((g) => g.findings.length > 1).sort((x, y) => y.channels - x.channels || y.findings.length - x.findings.length);
+  const groups = answerGroups(answer);
   const marked = answer.sections.some((section) => section.statements.some((s) => markOf(s)));
+  const restsOn = restsOnSentence(answer);
   return (
     <Card>
       <CardHeader title="Answer" subtitle="Written from the verified findings. The numbers in brackets lead to them." />
       <div className="space-y-4 p-5 text-[14px] leading-relaxed break-words text-ink [overflow-wrap:anywhere]">
+        {restsOn ? <p className="text-[13px] text-muted">{restsOn}</p> : null}
         {answer.sections.map((section, i) => (
           <section key={i} className="space-y-2">
             {section.title ? (
@@ -85,9 +67,7 @@ export function AnswerCard({ analysis: a, idPrefix = '' }: { analysis: AnalysisV
           </section>
         ))}
         {marked ? (
-          <p className="text-[12.5px] text-muted">
-            A statement is marked when it names no finding, or named one that doesn’t exist or isn’t verified. Don’t rely on a marked statement.
-          </p>
+          <p className="text-[12.5px] text-muted">{MARKED_EXPLANATION}</p>
         ) : null}
         {groups.length > 0 ? (
           <section className="border-t border-rule pt-4">
@@ -113,10 +93,7 @@ export function AnswerCard({ analysis: a, idPrefix = '' }: { analysis: AnalysisV
                 </li>
               ))}
             </ul>
-            <p className="mt-3 text-[12.5px] text-muted">
-              Texts that differ in a few words count as the same. Only the posts of this selection are counted: repeats that the filter dropped
-              aren’t among them, and where a forward came from isn’t stored.
-            </p>
+            <p className="mt-3 text-[12.5px] text-muted">{GROUPS_HINT}</p>
           </section>
         ) : null}
       </div>
@@ -126,7 +103,7 @@ export function AnswerCard({ analysis: a, idPrefix = '' }: { analysis: AnalysisV
 
 /** `run` is the latest job of the analysis: why it left no answer. */
 export function MissingAnswer({ run, writing, onWrite }: { run: RunSummary | null; writing: boolean; onWrite: () => void }) {
-  const why = run?.status === 'cancelled' ? 'The question was cancelled.' : run?.error?.replace(`${ANSWER_FAILED} `, '');
+  const why = missingAnswerReason(run);
   return (
     <Callout tone="warn" title="The answer isn’t written">
       {why ? <p className="mb-2 break-words [overflow-wrap:anywhere]">{why}</p> : null}

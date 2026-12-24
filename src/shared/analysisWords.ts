@@ -1,0 +1,127 @@
+// The sentences about an analysis that its page and the method note of its export both say.
+
+import { ANSWER_FAILED, type FindingGroup, type Statement, type WrittenAnswer } from './answers.js';
+import type { AnalysisView } from './questions.js';
+import { formatNumber, usdRange } from './format.js';
+import { countWords } from './words.js';
+import type { ResultKind } from './madeFrom.js';
+
+/** The translations of findings and quotes, wherever one is shown or exported. */
+export const TRANSLATIONS_NOTE = 'The translations are the model’s.';
+
+/** How many posts were read and how many gave findings. */
+export function countSentence(a: AnalysisView): string {
+  const read = a.postsRead === a.posts;
+  // Of cited posts, the line about them has said how many.
+  const all = a.only
+    ? a.posts === 1 ? 'The cited post was read.' : 'All the cited posts were read.'
+    : a.posts === 1 ? 'The 1 post the selection kept was read.' : `All ${formatNumber(a.posts)} posts the selection kept were read.`;
+  // Where the answer says that nothing was found, this doesn't say it again.
+  const found =
+    a.findings === 0 && a.answer
+      ? ''
+      : a.findings === 0
+        ? a.status === 'running'
+          ? 'Nothing found yet.'
+          : read
+            ? 'Nothing about this question was found in them.'
+            : a.postsRead > 0
+              ? `Nothing about this question was found in the ${countWords(a.postsRead, 'post')} that ${a.postsRead === 1 ? 'was' : 'were'} read.`
+              : ''
+        : a.postsWithFindings === 0
+          ? `${countWords(a.findings, 'finding')}, but none from a post the reader was given.`
+          : `${formatNumber(a.postsWithFindings)} of ${read ? 'them' : `the ${formatNumber(a.postsRead)} posts read`} gave findings (${countWords(a.findings, 'finding')}).`;
+  return read ? `${all} ${found}`.trim() : found;
+}
+
+/** Said under the posts that weren't read, once the job has ended. */
+export const UNREAD_CONSEQUENCE = 'Neither the answer nor the table has anything from them.';
+
+/** Which posts weren't read and why; null when all were. While it runs, only the parts that failed. */
+export function unreadOf(a: AnalysisView): { title: string; reasons: [why: string, posts: number][]; parts: AnalysisView['parts'] } | null {
+  const running = a.status === 'running';
+  const missing = a.parts.filter((p) => (running ? p.state === 'failed' : p.state !== 'read'));
+  if (missing.length === 0) return null;
+  const notReached =
+    a.reading?.error ?? (a.reading?.status === 'cancelled' ? 'The question was cancelled before their turn came.' : 'Their turn didn’t come.');
+  const posts = new Map<string, number>();
+  for (const piece of missing.flatMap((p) => p.unread ?? [p])) {
+    if (running && piece.error === null) continue;
+    const why = piece.error ?? notReached;
+    posts.set(why, (posts.get(why) ?? 0) + piece.posts);
+  }
+  const total = [...posts.values()].reduce((n, p) => n + p, 0);
+  return {
+    title: `${formatNumber(total)} of ${countWords(a.posts, 'post')} ${total === 1 ? 'wasn’t' : 'weren’t'} read, in ${countWords(missing.length, 'part')}`,
+    reasons: [...posts],
+    parts: missing,
+  };
+}
+
+/** Which prompt it was asked from, after its name: the wording or the day it was saved, and whether it was changed. */
+export function promptDetails(prompt: NonNullable<AnalysisView['prompt']>, dateTime: (iso: string) => string): string {
+  const version = prompt.wording !== null ? `, wording ${prompt.wording}` : prompt.changedAt ? `, as saved ${dateTime(prompt.changedAt)}` : '';
+  return `${version}${prompt.changed ? ' · changed before asking' : ''}`;
+}
+
+/**
+ * How much of what it was written from the answer names; null where it names all, or where that isn't
+ * stored. The answer is short on purpose and chooses (#130).
+ */
+export function restsOnSentence(answer: WrittenAnswer): string | null {
+  if (answer.model === null || answer.from === undefined) return null;
+  const named = new Set(answer.sections.flatMap((section) => section.statements.flatMap((s) => s.findings))).size;
+  return named < answer.from ? `This answer rests on ${formatNumber(named)} of ${countWords(answer.from, 'finding')}; the table has them all.` : null;
+}
+
+/** What was estimated before the start, beside the real cost. */
+export function estimatedWords({ estimate }: AnalysisView): string {
+  if (!estimate) return '';
+  return estimate.costUsd === null ? ' (no estimate: the price wasn’t known)' : ` (estimated ${usdRange(estimate.costUsd, estimate.costHighUsd)})`;
+}
+
+export const excludedSinceSentence = (n: number): string =>
+  `${n === 1 ? '1 finding was' : `${formatNumber(n)} findings were`} excluded since this answer was written; the answer was written with ${n === 1 ? 'it' : 'them'}.`;
+
+export const unverifiedSentence = (n: number): string =>
+  `${n === 1 ? '1 finding is' : `${formatNumber(n)} findings are`} marked “unverified”: the reader didn’t quote the post’s words, or named a post it wasn’t given. Don’t rely on a marked finding.`;
+
+/** The mark of a statement that rests on nothing, or on less than it named. */
+export const markOf = (s: Statement): string | null => (s.findings.length === 0 ? 'no finding named' : s.takenOut > 0 ? 'a finding taken out' : null);
+
+export const MARKED_EXPLANATION =
+  'A statement is marked when it names no finding, or named one that doesn’t exist or isn’t verified. Don’t rely on a marked statement.';
+
+export const GROUPS_HINT =
+  'Texts that differ in a few words count as the same. Only the posts of this selection are counted: repeats that the filter dropped aren’t among them, and where a forward came from isn’t stored.';
+
+export const channelsOf = (g: FindingGroup): string => {
+  const channels = countWords(g.channels, 'channel');
+  if (g.copying === 0) return channels;
+  if (g.texts === 1) return `${channels}, all with the same text`;
+  if (g.channels - g.copying + 1 === g.texts) return `${channels}, ${formatNumber(g.copying)} of them the same text`;
+  return `${channels}, ${g.copying === g.channels ? 'all' : `${formatNumber(g.copying)} of them`} copying one another`;
+};
+
+/** What stands in place of an answer no model was asked to write. */
+export function emptyAnswerSentence(a: AnalysisView): string {
+  // Verified findings that no model was asked about: they were excluded when it was to be written.
+  if (a.findings > a.unverified) return 'There was nothing to write an answer from: every verified finding had been excluded by hand.';
+  return `The readers found nothing about this question${a.unverified > 0 ? ' that could be checked' : ''}${a.postsRead === a.posts ? '' : ' in the posts that were read'}.`;
+}
+
+/** Why there is no answer, from how the latest job ended. */
+export function missingAnswerReason(run: { status: string; error?: string | null } | null): string | undefined {
+  return run?.status === 'cancelled' ? 'The question was cancelled.' : run?.error?.replace(`${ANSWER_FAILED} `, '');
+}
+
+export const answerGroups = (answer: WrittenAnswer): WrittenAnswer['groups'] =>
+  answer.groups.filter((g) => g.findings.length > 1).sort((x, y) => y.channels - x.channels || y.findings.length - x.findings.length);
+
+/** Before the link or name of the result whose cited posts alone were asked. */
+export const onlyPostsWords = (posts: number): string => `Asked of only ${countWords(posts, 'post')}, ${posts === 1 ? 'the one' : 'those'} `;
+export const citedByWords = (kind: ResultKind): string => `cited by ${kind === 'digest' ? 'the digest' : 'the result of'} `;
+export const DELETED_WORDS = ', which was deleted';
+
+export const TAKEN_OVER_FROM = 'The findings were taken over from ';
+export const NO_POST_READ_AGAIN = 'No post was read again.';

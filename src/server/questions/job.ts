@@ -163,6 +163,7 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
   inTransaction(() => {
     saveAnswer(analysisId, {
       ...answer,
+      from: findings.length,
       model: findings.length > 0 ? view.reconciler : null,
       writtenAt: new Date().toISOString(),
       costUsd,

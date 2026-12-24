@@ -64,6 +64,21 @@ const html = (a: AnalysisView, findings: FindingView[]) => renderToStaticMarkup(
 const count = (text: string, part: string) => text.split(part).length - 1;
 
 describe('the page of a question', () => {
+  it('says once how much of its findings the answer rests on, and nothing where it rests on all', () => {
+    const written = (from?: number) => ({
+      sections: [{ title: '', statements: [{ text: 'a', findings: [1, 2], takenOut: 0 }, { text: 'b', findings: [2], takenOut: 0 }] }],
+      groups: [],
+      names: [],
+      model: 'test/reconciler',
+      writtenAt: '2026-01-02T10:05:00.000Z',
+      costUsd: 0.01,
+      from,
+    });
+    const page = html(analysis({ answer: written(191) }), [finding()]);
+    expect(count(page, 'This answer rests on 2 of 191 findings; the table has them all.')).toBe(1);
+    for (const from of [2, undefined]) expect(html(analysis({ answer: written(from) }), [finding()])).not.toContain('rests on');
+  });
+
   it('says that every post was read, and marks an unverified finding with one explanation', () => {
     const page = html(analysis(), [finding(), finding({ id: 2, verified: false, reason: 'not_in_post', values: [{ value: 'unclear', said: 'maybe' }] })]);
     expect(page).toContain('All 40 posts the selection kept were read. 2 of them gave findings (2 findings).');

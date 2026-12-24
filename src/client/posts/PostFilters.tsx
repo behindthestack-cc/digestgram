@@ -4,10 +4,12 @@ import React from 'react';
 import { Button, Field, Input, Select, formatNumber } from '../ui';
 import { reasonWords } from '../../shared/reasons';
 import {
+  CHOSEN_STAGE_WORDS,
   COMPARE_GROUPS,
   GROUP_COUNT_KEY,
   POST_STAGES,
   STAGE_COUNT_KEY,
+  STAGE_WORDS,
   type CompareGroup,
   type FilterCounts,
   type PostFilter,
@@ -16,15 +18,7 @@ import {
 import { groupWords } from '../compare/words';
 import { SearchBox } from './SearchBox';
 
-export const STAGE_WORDS: Record<PostStage, string> = {
-  dropped_prefilter: 'Dropped by the prefilter',
-  no_answer: 'Without an answer',
-  dropped_jev: 'Dropped by Jev',
-  kept: 'Kept',
-};
-
-/** The two groups of a selection chosen from findings (#113). */
-export const CHOSEN_STAGE_WORDS = { kept: 'Chosen from findings', dropped_jev: 'Not among the chosen findings' } as const;
+export { CHOSEN_STAGE_WORDS, STAGE_WORDS };
 
 /**
  * A day of the date inputs as the first or last second of it, in the reader's time. While a year is

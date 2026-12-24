@@ -2,6 +2,7 @@
 
 import React from 'react';
 import type { Value } from '../server/snapshot';
+import { reconstructedWords } from '../shared/snapshotWords';
 
 export function SnapshotValue<T>({ value, format }: { value: Value<T>; format?: (v: T) => React.ReactNode }) {
   if (value.origin === 'unknown') return <span className="text-muted italic">unknown</span>;
@@ -10,7 +11,7 @@ export function SnapshotValue<T>({ value, format }: { value: Value<T>; format?: 
   if (value.origin === 'recorded') return <>{shown}</>;
   return (
     <>
-      {shown} <span className="text-[12px] text-warn">(reconstructed from {value.from})</span>
+      {shown} <span className="text-[12px] text-warn">{reconstructedWords(value.from)}</span>
     </>
   );
 }

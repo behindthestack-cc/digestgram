@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { WriteDigest } from '../src/client/digests/WriteDigest.js';
-import { digestSettings } from '../src/client/digests/digestSettings.js';
+import { digestSettings } from '../src/shared/snapshotWords.js';
 import { MadeFromCard } from '../src/client/digests/MadeFromCard.js';
 import { DigestRun } from '../src/client/runs/DigestRun.js';
 import { SelectionView } from '../src/client/pages/Selection.js';

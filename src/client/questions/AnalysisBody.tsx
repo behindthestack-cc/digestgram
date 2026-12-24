@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Ban, BookOpen } from 'lucide-react';
 import { Button, Callout, Card, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { SaveAsPrompt } from './SaveAsPrompt';
+import { ExportButton } from '../export/ExportButton';
 import { Findings } from './Findings';
 import { FindingFilters } from './FindingFilters';
 import { PostDialog } from './PostDialog';
@@ -20,7 +21,19 @@ import { Counts } from './Counts';
 import { RunLog } from '../runs/RunLog';
 import { costWords } from './EstimateStart';
 import { countWords } from '../../shared/words';
-import { usdRange } from '../selection/words';
+import {
+  countSentence,
+  estimatedWords,
+  excludedSinceSentence,
+  NO_POST_READ_AGAIN,
+  onlyPostsWords,
+  promptDetails,
+  TAKEN_OVER_FROM,
+  UNREAD_CONSEQUENCE,
+  unreadOf,
+  unverifiedSentence,
+} from '../../shared/analysisWords';
+import { usdRange } from '../../shared/format';
 import type { CostRange } from '../../shared/questionForm';
 import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { AnalysisView, FindingView } from '../../shared/questions';
@@ -104,13 +117,13 @@ export function AnalysisBody({
         </h1>
         {a.only ? (
           <p className="mt-1 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
-            Asked of only {countWords(a.only.posts, 'post')}, {a.only.posts === 1 ? 'the one' : 'those'} <CitedBy only={a.only} />.
+            {onlyPostsWords(a.only.posts)}<CitedBy only={a.only} />.
           </p>
         ) : null}
         <MadeFromItList items={a.madeFromIt} className="mt-1" />
         {a.madeFrom ? (
           <p className="mt-1 text-[12.5px] text-muted">
-            The findings were taken over from{' '}
+            {TAKEN_OVER_FROM}
             {a.madeFrom.deleted ? (
               'an analysis, which was deleted.'
             ) : (
@@ -118,7 +131,7 @@ export function AnalysisBody({
                 <a className="text-accent underline" href={`#/analysis/${a.madeFrom.id}`}>
                   the analysis of {formatDateTime(a.madeFrom.createdAt)}
                 </a>
-                . No post was read again.
+                . {NO_POST_READ_AGAIN}
               </>
             )}
           </p>
@@ -126,8 +139,7 @@ export function AnalysisBody({
         {a.prompt ? (
           <p className="mt-1 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
             Prompt: <bdi className="text-ink">{a.prompt.name}</bdi>
-            {a.prompt.wording !== null ? `, wording ${a.prompt.wording}` : a.prompt.changedAt ? `, as saved ${formatDateTime(a.prompt.changedAt)}` : ''}
-            {a.prompt.changed ? ' · changed before asking' : ''}
+            {promptDetails(a.prompt, formatDateTime)}
           </p>
         ) : null}
         <div className="mt-2 space-y-2">
@@ -136,6 +148,7 @@ export function AnalysisBody({
               Ask again with changes
             </a>
           </p>
+          <ExportButton of="analyses" id={a.id} />
           <SaveAsPrompt what={() => ({ fromAnalysis: a.id })} />
         </div>
       </header>
@@ -202,8 +215,7 @@ export function AnalysisBody({
       {a.answer && a.excludedSince > 0 ? (
         <Callout tone="warn">
           <p className="mb-2">
-            {a.excludedSince === 1 ? '1 finding was' : `${formatNumber(a.excludedSince)} findings were`} excluded since this answer was written, so
-            it still rests on {a.excludedSince === 1 ? 'it' : 'them'}.
+            {excludedSinceSentence(a.excludedSince)}
           </p>
           <Button size="sm" onClick={onRewrite} loading={rewriting}>
             Write the answer again
@@ -219,8 +231,7 @@ export function AnalysisBody({
 
       {a.unverified > 0 ? (
         <Callout tone="warn">
-          {a.unverified === 1 ? '1 finding is' : `${formatNumber(a.unverified)} findings are`} marked “unverified”: the reader didn’t quote the
-          post’s words, or named a post it wasn’t given. Don’t rely on a marked finding.
+          {unverifiedSentence(a.unverified)}
         </Callout>
       ) : null}
 
@@ -385,41 +396,11 @@ function Table({
   );
 }
 
-/** What was estimated before the start, beside the real cost. */
-function estimatedWords({ estimate }: AnalysisView): string {
-  if (!estimate) return '';
-  return estimate.costUsd === null ? ' (no estimate: the price wasn’t known)' : ` (estimated ${usdRange(estimate.costUsd, estimate.costHighUsd)})`;
-}
-
 /** What writing the answer again costs, as a part of a sentence. */
 function answerCostWords(cost: CostRange | null): string {
   if (!cost || cost.costUsd === null || cost.costHighUsd === null) return 'the price isn’t known';
   const words = usdRange(cost.costUsd, cost.costHighUsd);
   return `the answer costs ${words.startsWith('under') || words.includes(' to ') ? words : `about ${words}`}`;
-}
-
-function countSentence(a: AnalysisView): string {
-  const read = a.postsRead === a.posts;
-  // Of cited posts, the line above has said how many.
-  const all = a.only
-    ? a.posts === 1 ? 'The cited post was read.' : 'All the cited posts were read.'
-    : a.posts === 1 ? 'The 1 post the selection kept was read.' : `All ${formatNumber(a.posts)} posts the selection kept were read.`;
-  // Where the answer says that nothing was found, this doesn't say it again.
-  const found =
-    a.findings === 0 && a.answer
-      ? ''
-      : a.findings === 0
-      ? a.status === 'running'
-        ? 'Nothing found yet.'
-        : read
-          ? 'Nothing about this question was found in them.'
-          : a.postsRead > 0
-            ? `Nothing about this question was found in the ${countWords(a.postsRead, 'post')} that ${a.postsRead === 1 ? 'was' : 'were'} read.`
-            : ''
-      : a.postsWithFindings === 0
-        ? `${countWords(a.findings, 'finding')}, but none from a post the reader was given.`
-        : `${formatNumber(a.postsWithFindings)} of ${read ? 'them' : `the ${formatNumber(a.postsRead)} posts read`} gave findings (${countWords(a.findings, 'finding')}).`;
-  return read ? `${all} ${found}`.trim() : found;
 }
 
 /** Which posts weren't read, why, and how to have them read. While it runs, only the parts that failed: the others are still to come. */
@@ -435,33 +416,22 @@ function Unread({
   onRead: () => void;
 }) {
   const running = a.status === 'running';
-  const missing = a.parts.filter((p) => (running ? p.state === 'failed' : p.state !== 'read'));
-  if (missing.length === 0) return null;
-  const notReached =
-    a.reading?.error ?? (a.reading?.status === 'cancelled' ? 'The question was cancelled before their turn came.' : 'Their turn didn’t come.');
-  const posts = new Map<string, number>();
-  for (const piece of missing.flatMap((p) => p.unread ?? [p])) {
-    if (running && piece.error === null) continue;
-    const why = piece.error ?? notReached;
-    posts.set(why, (posts.get(why) ?? 0) + piece.posts);
-  }
-  const total = [...posts.values()].reduce((n, p) => n + p, 0);
+  const unread = unreadOf(a);
+  if (!unread) return null;
+  const missing = unread.parts;
   return (
-    <Callout
-      tone="bad"
-      title={`${formatNumber(total)} of ${countWords(a.posts, 'post')} ${total === 1 ? 'wasn’t' : 'weren’t'} read, in ${countWords(missing.length, 'part')}`}
-    >
+    <Callout tone="bad" title={unread.title}>
       <ul className="space-y-1">
-        {[...posts].map(([why, n]) => (
+        {unread.reasons.map(([why, n]) => (
           <li key={why} className="break-words [overflow-wrap:anywhere]">
-            {posts.size > 1 ? `${countWords(n, 'post')}: ` : ''}
+            {unread.reasons.length > 1 ? `${countWords(n, 'post')}: ` : ''}
             {why}
           </li>
         ))}
       </ul>
       {running ? null : (
         <div className="mt-2 space-y-2">
-          <p>Neither the answer nor the table has anything from them.</p>
+          <p>{UNREAD_CONSEQUENCE}</p>
           {a.readerRefused ? (
             <p className="break-words [overflow-wrap:anywhere]">
               To use another reader model than <span className="font-mono">{a.reader}</span>, choose “Ask again with changes” above: the form is

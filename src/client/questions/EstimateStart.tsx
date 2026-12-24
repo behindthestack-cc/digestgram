@@ -4,7 +4,8 @@
 import React, { useState } from 'react';
 import { MessageCircleQuestion } from 'lucide-react';
 import { Button, formatNumber } from '../ui';
-import { timeWords, usdRange } from '../selection/words';
+import { timeWords } from '../selection/words';
+import { usdRange } from '../../shared/format';
 import { countWords } from '../../shared/words';
 import type { QuestionEstimate } from '../../shared/questionForm';
 
