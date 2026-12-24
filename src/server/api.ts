@@ -10,6 +10,7 @@ import { registerPlanner } from './api/planner.js';
 import { registerProjects } from './api/projects.js';
 import { registerRuns } from './api/runs.js';
 import { registerSelections } from './api/selections.js';
+import { registerWalkTopic } from './api/walkTopic.js';
 import { registerSecretsMask, registerSetup } from './api/setup.js';
 import { errorMessage } from './util.js';
 
@@ -40,6 +41,7 @@ export function buildApp(): FastifyInstance {
   registerCollections(app);
   registerSelections(app);
   registerCompare(app);
+  registerWalkTopic(app);
   registerSecretsMask(app);
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {

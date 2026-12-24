@@ -109,14 +109,18 @@ function secondsFor(requests: number): number {
 }
 
 /** What stands in the way of asking; null when nothing does. */
-export function blocker(plan: Plan): string | null {
+export function blocker(plan: Pick<Plan, 'toAsk' | 'jev'>): string | null {
   if (plan.toAsk.length === 0) return null;
   if (!plan.jev.enabled) return 'Jev is switched off in the config file, so no post can be asked.';
   if (!openRouterKey()) return 'No OpenRouter key is set, so Jev can’t be asked. Add one in Setup.';
   return null;
 }
 
-export function estimateAsk(source: Source, plan: Plan, price: Price | null): AskEstimate {
+export function estimateAsk(
+  source: Pick<Source, 'collectionId'>,
+  plan: Pick<Plan, 'toAsk' | 'brief' | 'jev' | 'reused' | 'refusedBefore' | 'why'>,
+  price: Price | null,
+): AskEstimate {
   const requests = requestsOf(plan.toAsk, plan.brief, plan.jev);
   const tokens = requests.tokens * calibration(source.collectionId);
   const cost = price ? (tokens * price.prompt + requests.questions * price.completion) / 1_000_000 : null;
