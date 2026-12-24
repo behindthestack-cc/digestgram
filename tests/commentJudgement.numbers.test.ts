@@ -55,4 +55,13 @@ describe('the numbers of the report', () => {
     expect(report).toContain('| 0.6 | 5 | 3 of 5 | 5 | 3 | 1 |');
     expect(report).toContain('| 0.9 | 2 | 2 of 2 | 2 | 2 | 0 |');
   });
+
+  it('says what the app’s limit does to the comments where Jev takes a side and to the others', () => {
+    // Under 0.6: of Jev's six sides only the one of 0.45, of its two others both.
+    expect(renderReport(stored)).toContain('Under 0.6, where the app says “unsure”, are 1 of the 6 comments where Jev takes a side, and 2 of the 2 others.');
+    expect(renderReport(stored)).not.toContain('probably more for and against');
+    // With the sure ones unrelated instead, the sides are what the limit takes away.
+    const sure = Object.fromEntries(Object.entries(stored.jev).map(([key, v]) => [key, { ...v, stance: v.confidence! < 0.6 ? ('oppose' as const) : ('unrelated' as const) }]));
+    expect(renderReport({ ...stored, jev: sure })).toContain('are 3 of the 3 comments where Jev takes a side, and 0 of the 5 others. So there are probably more for and against than a page shows as sure.');
+  });
 });

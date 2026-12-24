@@ -125,6 +125,21 @@ function sides(pairs: Pair[]) {
 
 const CONFIDENCE_LIMITS = [0, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
 
+/** Under this confidence the app calls a stance "unsure" (#121's constant takes this one's place). */
+const UNSURE_BELOW = 0.6;
+
+/** The share of the sides and of the other stances that the app's limit leaves unsure. */
+function whatTheLimitDoes(stored: Stored): string {
+  const answered = stored.comments.filter((c) => pairOf(stored, c, 'stance'));
+  const of = (side: boolean) => answered.filter((c) => takesSide(stored.jev[keyOf(c)]!.stance!) === side);
+  const unsure = (list: Comment[]) => list.filter((c) => (stored.jev[keyOf(c)]!.confidence ?? 0) < UNSURE_BELOW).length;
+  const sides = of(true);
+  const others = of(false);
+  const said = `Under ${UNSURE_BELOW}, where the app says “unsure”, are ${unsure(sides)} of the ${sides.length} comments where Jev takes a side, and ${unsure(others)} of the ${others.length} others.`;
+  const more = unsure(sides) * others.length > unsure(others) * sides.length;
+  return more ? `${said} So there are probably more for and against than a page shows as sure.` : said;
+}
+
 /** What is left when only the stances count that Jev gave with at least this confidence. */
 function byConfidence(stored: Stored): string {
   const rows = CONFIDENCE_LIMITS.map((limit) => {
@@ -141,6 +156,7 @@ function byConfidence(stored: Stored): string {
       '|---|---|---|---|---|---|',
       ...rows,
     ].join('\n'),
+    whatTheLimitDoes(stored),
   ].join('\n\n');
 }
 

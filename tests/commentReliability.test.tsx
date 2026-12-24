@@ -49,9 +49,12 @@ describe('the sentence about how far the judgement was tried', () => {
     expect(reliabilitySentence([], measured(), asked)).toBeNull();
   });
 
-  it('ships as "not measured" until the measurement ran', () => {
-    // After the measurement the Orchestrator puts its summary.json here, and this states what it is then.
-    expect((measurement as Measurement).measured).toBeTypeOf('boolean');
+  it('ships with the numbers of the run, for the wording and the model the app asks now', () => {
+    const said = reliabilitySentence(['fa', 'ru'], measurement as Measurement, { wording: COMMENTS_WORDING, jevModel: 'typesafe/jev-1.16' });
+    expect(said).toBe(
+      'How well Jev judges comments in Persian and Russian was only tried on a small sample: 200 comments under three posts of two channels in Persian and Russian. ' +
+        'For and against can be mixed up, above all under short or ironic posts, so a share is a hint to read the comments and not a result.',
+    );
   });
 
   it('stands on the page of a set once, and only with numbers to read', () => {
