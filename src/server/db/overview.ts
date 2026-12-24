@@ -10,13 +10,14 @@ import type {
   SelectionSummary,
 } from '../../shared/collections.js';
 import type { DigestMeta, Id, RunCost } from '../../shared/types.js';
+import { jevWasOff } from '../../shared/verdicts.js';
 import { reconstructed, type CollectionSnapshot, type Value } from '../snapshot.js';
 import { getDb, json, type Row } from '../sqlite.js';
 import { collectionSnapshot, listChannels } from './collections.js';
-import { postCounts } from './postPages.js';
+import { stageCounts } from './postPages.js';
 import { selectionSnapshot } from './selections.js';
 
-const count = (sql: string, id: Id): number => Number((getDb().prepare(sql).get(id) as Row).n);
+const count = (sql: string, ...params: string[]): number => Number((getDb().prepare(sql).get(...params) as Row).n);
 const state = (status: unknown): PartState => (status as PartState | null) ?? 'incomplete';
 
 /** The run's cost, as far as it stored one. */
@@ -71,7 +72,7 @@ function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
     status: state(row.status),
     createdAt: row.created_at as string,
     runId: (run?.id as string) ?? null,
-    stages: postCounts({ selectionId: id }, {}).counts.stages!,
+    stages: stageCounts(id),
     costUsd: known(costOf(run?.stats_json).jevCostUsd),
     digests,
   };
@@ -139,6 +140,13 @@ const digestsOfSelection = (selectionId: Id): DigestRef[] =>
 const PROJECT_OF_COLLECTION = `SELECT c.id, c.status, c.created_at, c.project_id, p.name AS project_name
   FROM collections c LEFT JOIN projects p ON p.id = c.project_id WHERE c.id = ?`;
 
+/** What the prefilter takes for blank, which is JavaScript's `trim`; SQLite's own takes off spaces only. */
+const BLANKS = '\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
+
+function judgedByJev({ id, stages }: SelectionSummary): number {
+  return jevWasOff(selectionSnapshot(id)) ? 0 : stages.droppedByJev + stages.kept;
+}
+
 export function collectionDetail(id: Id): CollectionDetail | null {
   const row = getDb().prepare(PROJECT_OF_COLLECTION).get(id) as Row | undefined;
   if (!row) return null;
@@ -151,10 +159,10 @@ export function collectionDetail(id: Id): CollectionDetail | null {
     snapshot: withWalkThresholds(collectionSnapshot(id), summary.selections[0]?.id),
     counts: {
       read: summary.posts,
-      withoutText: count("SELECT count(*) AS n FROM collection_posts WHERE collection_id = ? AND trim(text) = ''", id),
+      withoutText: count("SELECT count(*) AS n FROM collection_posts WHERE collection_id = ? AND trim(text, ?) = ''", id, BLANKS),
       selectionId: walk?.id ?? null,
       droppedByPrefilter: walk?.stages.droppedByPrefilter ?? null,
-      judged: walk ? walk.stages.droppedByJev + walk.stages.kept : null,
+      judged: walk ? judgedByJev(walk) : null,
     },
     channels: listChannels(id),
   };

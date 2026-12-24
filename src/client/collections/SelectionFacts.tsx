@@ -37,7 +37,7 @@ export function SelectionFacts({ snapshot }: { snapshot: SelectionSnapshot | nul
   };
   return (
     <Card>
-      <CardHeader title="Criteria" subtitle="What this selection asked of each post. These values were kept when it was made." />
+      <CardHeader title="Criteria" subtitle="What this selection asked of each post. Kept with the selection: later changes to the project don't change these values." />
       <div className="space-y-4 p-5">
         <dl className="space-y-4">{MAIN.map(fact)}</dl>
         <details>

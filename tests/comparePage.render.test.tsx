@@ -103,6 +103,9 @@ describe('the state of a compared selection', () => {
     const off = structuredClone(snapshot);
     off.jev.enabled = recorded(false);
     expect(withSecond({ snapshot: off })).toContain('Jev was off for the second selection');
+    // The conversion of an old database works it out from the verdicts.
+    off.jev.enabled = reconstructed(false, 'verdicts that all keep the post, and no Jev request');
+    expect(withSecond({ snapshot: off })).toContain('Jev was off for the second selection');
     expect(withSecond({})).not.toContain('Jev was off');
   });
 });
