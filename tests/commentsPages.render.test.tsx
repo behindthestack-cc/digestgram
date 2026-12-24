@@ -242,12 +242,12 @@ describe('the card of what a fetch takes', () => {
     text(renderToStaticMarkup(<FetchTakes estimate={estimate} error={null} cost={cost()} costUnknown={false} {...props} />));
 
   it('says the time and the cost together, and the number of comments once', () => {
-    expect(card()).toContain('About 4 minutes for 50 posts: 4,000 comments, 240 requests to Telegram. Judging them costs about $0.12. It is a rough figure');
+    expect(card()).toContain('About 4 minutes for 50 posts: 4,000 comments, 240 requests to Telegram. Judging the comments costs about $0.12. It is a rough figure');
     expect(card().match(/4,000/g)).toHaveLength(1);
   });
 
   it('says that the cost can’t be said when there is no price or no answer', () => {
-    const words = 'Judging them costs money, but how much can’t be said now; the job shows it.';
+    const words = 'Judging the comments costs money, but how much can’t be said now; the job shows it.';
     expect(card({ cost: cost({ costUsd: null }) })).toContain(words);
     expect(card({ cost: null, costUnknown: true })).toContain(words);
   });

@@ -65,7 +65,7 @@ export function FetchTakes({
   );
 }
 
-const COST_UNKNOWN = 'Judging them costs money, but how much can’t be said now; the job shows it.';
+const COST_UNKNOWN = 'Judging the comments costs money, but how much can’t be said now; the job shows it.';
 
 /** What judging will cost, or why the comments are only fetched. */
 function JudgingLine({ cost }: { cost: JudgingCost }) {
@@ -81,7 +81,7 @@ function JudgingLine({ cost }: { cost: JudgingCost }) {
     <p>
       {cost.costUsd === null
         ? COST_UNKNOWN
-        : `Judging them costs ${costWords(cost.costUsd)}. It is a rough figure, because nobody knows their length yet; the job shows the real one.`}
+        : `Judging the comments costs ${costWords(cost.costUsd)}. It is a rough figure, because nobody knows their length yet; the job shows the real one.`}
     </p>
   );
 }
