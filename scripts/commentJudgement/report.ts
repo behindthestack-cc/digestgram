@@ -5,6 +5,7 @@
 import { STANCES } from '../../src/shared/commentNumbers.js';
 import type { CommentMeasurement, Agreement } from '../../src/shared/commentReliability.js';
 import { keyOf } from './input.js';
+import type { Reference } from './reference.js';
 import { LENGTHS, type Stored } from './store.js';
 
 /** The file names no channel. The sample was taken from one channel for each language (#124). */
@@ -155,7 +156,7 @@ function byConfidence(stored: Stored): string {
   ].join('\n\n');
 }
 
-export function renderReport(stored: Stored): string {
+export function renderReport(stored: Stored, reference?: Reference): string {
   const { comments, posts, languages: by } = summaryOf(stored);
   const channels = Object.values(by).reduce((n, l) => n + l.channels, 0);
   const names = languages(stored);
@@ -196,9 +197,14 @@ export function renderReport(stored: Stored): string {
   const intro = [
     `**This rests on ${comments} comments under ${several(posts, 'post')} of ${several(channels, 'channel')}, one topic each.** It can show whether the judging works at all on such comments. It says nothing about a language.`,
     `**The side a comment takes is the weak point to look at.** Of ${stances.length} comments with a stance from both, both took a side (support or oppose) on ${direction.both}: the same side on ${direction.same}, opposite sides on ${direction.opposite}.`,
-    `Jev (\`${stored.jevModel}\`, wording ${stored.wording} of the questions) and a strong model (\`${stored.judgeModel}\`) judged the same comments. Neither is the truth: the numbers say how often they agree, not which one is right. Jev counts a comment as hostile from a probability of ${stored.hostileFrom}.`,
+    reference
+      ? `Jev (\`${stored.jevModel}\`, wording ${stored.wording} of the questions) is compared with what a strong model said about the same comments in ${several(reference.runs.length, 'earlier run')} (${reference.runs.map((r) => `\`${r.model}\`, wording ${r.wording}`).join('; ')}). ` +
+        `The reference is ${reference.stable} of ${reference.of} comments` +
+        (reference.runs.length > 1 ? ': the stable ones, about whose stance those runs all say the same. What they say of hostility is taken from the first of them.' : '.') +
+        ` It is another model and no person. Jev counts a comment as hostile from a probability of ${stored.hostileFrom}.`
+      : `Jev (\`${stored.jevModel}\`, wording ${stored.wording} of the questions) and a strong model (\`${stored.judgeModel}\`) judged the same comments. Neither is the truth: the numbers say how often they agree, not which one is right. Jev counts a comment as hostile from a probability of ${stored.hostileFrom}.`,
     'Kappa is the agreement beyond chance: 1 when the two always say the same, 0 when they agree no more often than two judges who choose at random, each as often as these do; under 0.4 is weak.',
-    ...(without ? [`${without} of the ${all.length} comments of the sample are not counted: without words, or one of the two models gave no usable answer.`] : []),
+    ...(without ? [`${without} of the ${all.length} comments of the sample are not counted: without words, without a usable answer, or not in the reference.`] : []),
   ];
 
   return `${[...intro, ...questions, byConfidence(stored), differences].join('\n\n')}\n`;
