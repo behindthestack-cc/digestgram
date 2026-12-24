@@ -13,13 +13,12 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import type { AnalysisView } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
 import { estimateOf, pricesOf } from './estimate.js';
-import { NO_KEY, read } from './job.js';
+import { BUSY, NO_KEY, read } from './job.js';
 import type { Work } from './reading.js';
 import { questionParts } from './task.js';
 
 export type StartReadResult = { ok: true; runId: Id } | { ok: false; error: string; status: number };
 
-const BUSY = 'This question is being worked on right now.';
 const FINISHED = 'This analysis is finished and never changes. For another answer, ask the question again.';
 const COMMENTS_GONE = 'The comments of this analysis were deleted, so its missing parts can’t be read. Ask the question again.';
 const OTHER_PARTS =

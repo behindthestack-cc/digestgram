@@ -146,6 +146,17 @@ describe('a digest in a right-to-left script (#134)', () => {
     expect(arabic).toContain('<html lang="ar" dir="rtl">');
   });
 
+  it('keeps the parts of every date, count and English line in their order', () => {
+    const quoting: DigestDoc = { ...persian, sections: [{ id: 'a', heading: 'آنچه رخ داد', blocks: [{ type: 'quote', text: 'دیوار', start: 0, end: 5, postId: '10:5' }] }], notable: [{ postId: '10:5', why: 'نخستین خبر' }] };
+    const html = renderDigestHtml({ doc: quoting, meta: { ...meta, topicStatement: 'The sea wall, and who pays for it.' }, sources });
+    expect(html).toMatch(/<\/a> · <span dir="ltr">\d{4}-\d\d-\d\d \d\d:\d\d UTC<\/span><\/cite>/);
+    expect(html.match(/<span class="meta" dir="ltr">\d{4}-/g)).toHaveLength(2);
+    expect(html).toContain('<p class="excerpt" dir="auto">');
+    expect(html).toContain('<dd><bdi>The sea wall, and who pays for it.</bdi></dd>');
+    expect(html).toMatch(/<dd><bdi>[\d,]+ posts read → [\d,]+ in digest<\/bdi><\/dd>/);
+    expect(html).toContain(`<dd><bdi>${meta.generatedAt}</bdi></dd>`);
+  });
+
   it('leaves a digest in another script as it was', () => {
     const html = renderDigestHtml({ doc, meta, sources });
     expect(html).toContain('<html lang="en">');
