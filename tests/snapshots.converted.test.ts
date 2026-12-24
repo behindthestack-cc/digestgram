@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -185,6 +186,56 @@ describe('the snapshots of converted runs', () => {
     expect(run!.collection.window.hours).toMatchObject({ origin: 'reconstructed', reconstructed: 168 });
   });
 
+  it('works out the gate and the join cap from the reasons it gave its channels', () => {
+    const reasoned = converted(
+      'gate-reasons',
+      `UPDATE run_channels SET status = 'gated_out', reason = 'score 0.2 below 0.35' WHERE tg_id = '-1009000004';
+       UPDATE run_channels SET status = 'gated_out', reason = 'only 1 surviving post(s), needs 2' WHERE tg_id = '-1009000006';
+       UPDATE run_channels SET status = 'gated_out', reason = 'join cap reached' WHERE tg_id = '7003';`,
+    );
+    const [run] = snapshotsOf(reasoned, `p.name = 'Rock pools' AND ${WITH_WINDOW} AND r.digest_id IS NOT NULL`);
+    expect(run!.collection.gate).toMatchObject({
+      expandMinChannelScore: { origin: 'reconstructed', reconstructed: 0.35 },
+      expandMinKeptPosts: { origin: 'reconstructed', reconstructed: 2 },
+      gateSamplePosts: { origin: 'unknown' },
+    });
+    // Two channels were expanded before the cap was reached.
+    expect(run!.collection.joinCap).toMatchObject({ origin: 'reconstructed', reconstructed: 2 });
+  });
+
+  it('are the same in every time zone, also for times that name none', () => {
+    const zone = process.env.TZ;
+    const inZone = (tz: string) => {
+      process.env.TZ = tz;
+      const d = converted(
+        `zone-${tz.replace('/', '-')}`,
+        `UPDATE runs SET stats_json = json_set(stats_json, '$.startedAt', '2025-04-12 09:00:00');
+         UPDATE projects SET updated_at = '2026-01-01';
+         UPDATE digests SET meta_json = json_set(meta_json, '$.windowFrom', '2025-04-05 09:00');`,
+      );
+      return d.prepare('SELECT id, snapshot FROM collections ORDER BY id').all();
+    };
+    try {
+      expect(inZone('Asia/Tokyo')).toEqual(inZone('America/New_York'));
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+
+  it('do not stop the conversion for a stored value of the wrong type', () => {
+    const odd = converted(
+      'wrong-types',
+      `UPDATE projects SET brief_json = '{"topicStatement":"Night trains","filterRules":[5]}' WHERE name = 'Night trains';
+       UPDATE digests SET meta_json = json_set(meta_json, '$.models', 'none');`,
+    );
+    expect(snapshotsOf(odd, "p.name = 'Night trains'")[0]!.selection.criteria.filterRules).toEqual({ origin: 'unknown' });
+    expect(snapshotsOf(odd, `p.name = 'Rock pools' AND r.digest_id IS NOT NULL`)[0]!.selection.jev.enabled).toMatchObject({
+      origin: 'reconstructed',
+      reconstructed: true,
+    });
+  });
+
   it('keeps what is missing or broken unknown', () => {
     const broken = converted(
       'broken',
@@ -203,5 +254,7 @@ describe('the snapshots of converted runs', () => {
     const all = (db: DatabaseSync) =>
       db.prepare('SELECT snapshot FROM collections UNION ALL SELECT snapshot FROM selections ORDER BY 1').all();
     expect(all(converted('again'))).toEqual(all(d));
+    // The conversion is frozen. A new checksum means that a change elsewhere reached into it.
+    expect(createHash('sha256').update(JSON.stringify(all(d))).digest('hex')).toBe('a1b09ce4515f55bda43a11b8958040a015256bfe8abd8a41412232007bfab382');
   });
 });

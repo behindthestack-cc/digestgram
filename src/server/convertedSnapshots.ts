@@ -1,16 +1,16 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { topicForProject, type BriefFields } from './pipeline/brief.js';
+import { z } from 'zod';
 import {
-  parseCollectionSnapshot,
-  parseSelectionSnapshot,
+  collectionV1,
   reconstructed,
   recorded,
+  selectionV1,
   unknown,
-  type CollectionSnapshot,
-  type SelectionSnapshot,
+  type CollectionV1,
+  type SelectionV1,
   type Value,
 } from './snapshot.js';
-import type { ProjectBrief, Seed } from '../shared/types.js';
+import type { Seed } from '../shared/types.js';
 
 /**
  * The snapshots of the runs that releases up to 0.3.1 stored (see conversions.ts). What a run or
@@ -18,12 +18,12 @@ import type { ProjectBrief, Seed } from '../shared/types.js';
  * The project counts as the run's own only if it was not changed since before the run started.
  * The config file as it is now says nothing about an old run, and neither does the clock: nothing
  * here reads either, so converting a database twice gives the same snapshots.
+ *
+ * It is frozen with the conversion: what those releases did is written out here and not taken from
+ * the pipeline, because later versions change theirs and still convert such a database.
  */
 
-/**
- * The numbers and lists in the prefilter of every release up to 0.3.1. Written out here, and not
- * taken from the prefilter, because a later version may change its own.
- */
+/** The numbers and lists in the prefilter of every release up to 0.3.1. */
 const PREFILTER_CODE_UP_TO_0_3_1 = {
   linkOnlyMinLetters: 12,
   scriptMinLetters: 8,
@@ -44,6 +44,8 @@ const FROM_PROJECT = 'the project as it is now, which was changed at or after th
 const FROM_SEED_CHANNELS = 'the channels at depth 0; a seed that could not be resolved is missing';
 const FROM_DIGEST_WINDOW = "the digest's window and the run's start";
 const FROM_START = "the run's start and its window";
+const FROM_GATE_REASON = 'the reason stored with a gated-out channel';
+const FROM_JOIN_CAP_REASON = 'the channels expanded before the join cap was reached';
 
 type Json = Record<string, unknown>;
 
@@ -59,6 +61,16 @@ function object(json: unknown): Json {
 
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const nameOf = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+
+/**
+ * A time as the releases wrote it, in milliseconds: `2025-04-12T09:00:00.000Z`, or
+ * `2025-04-12 09:00 UTC` in a digest. Any other would be read in the time zone of the machine.
+ */
+function utc(text: unknown): number | undefined {
+  const [, day, time] = /^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d(?::\d\d(?:\.\d+)?)?)(?:Z| UTC)$/.exec(String(text)) ?? [];
+  const ms = Date.parse(`${day}T${time}Z`);
+  return isNumber(ms) ? ms : undefined;
+}
 
 interface RunRow {
   id: string;
@@ -84,23 +96,39 @@ function ofProject<T>(project: Old['project'], value: T | undefined): Value<T> {
   return project.unchanged ? recorded(value) : reconstructed(value, FROM_PROJECT);
 }
 
-/** The brief's topic statement, coverage and filter rules, as the stages read them (ADR 0002). */
-function topicOf({ meta, project }: Old) {
-  let brief: BriefFields | undefined;
-  if (Object.keys(project.brief).length > 0) {
-    try {
-      brief = topicForProject({ name: project.name, brief: project.brief as unknown as ProjectBrief });
-    } catch {
-      // A brief with something else than text where text belongs: nobody can say what it asked.
-    }
-  }
+/** The keys of a brief that decide what Jev saw. */
+const oldBrief = z.object({
+  topicStatement: z.string().nullish(),
+  description: z.string().nullish(),
+  coverage: z.array(z.string()).nullish(),
+  filterRules: z.array(z.string()).nullish(),
+  exclusions: z.array(z.string()).nullish(),
+});
+
+/**
+ * The topic statement, coverage and filter rules, as the releases read them from a brief. Undefined
+ * for an empty brief and for one that holds something else than text: nobody can say what it asked.
+ */
+function briefFieldsOf({ name, brief }: Old['project']) {
+  const { data } = oldBrief.safeParse(brief);
+  if (!data || Object.keys(brief).length === 0) return undefined;
+  return {
+    topicStatement: data.topicStatement?.trim() || data.description?.trim() || `Posts from the Telegram bubble "${name}"`,
+    coverage: (data.coverage ?? []).map((item) => item.trim()).filter(Boolean),
+    filterRules: (data.filterRules ?? data.exclusions ?? []).filter(Boolean),
+  };
+}
+
+/** What the walk and the selection of an old run asked for: both were the brief's. */
+function topicOf({ meta, project }: Old): CollectionV1['walkTopic'] {
+  const brief = briefFieldsOf(project);
   const statement = nameOf(meta.topicStatement);
-  return () => ({
+  return {
     // Every release has stored the topic statement it used with its digest.
     topicStatement: statement === null ? ofProject(project, brief?.topicStatement) : recorded(statement),
     coverage: ofProject(project, brief?.coverage),
     filterRules: ofProject(project, brief?.filterRules),
-  });
+  };
 }
 
 function seedsOf(d: DatabaseSync, { run, project }: Old): Value<Seed[]> {
@@ -124,8 +152,8 @@ function seedOf(value: unknown): Seed {
 }
 
 /** The window's length in hours, and its exact start in unix seconds. */
-function windowOf({ run, stats, meta, project }: Old): CollectionSnapshot['window'] {
-  const started = [Date.parse(String(stats.startedAt)), Date.parse(run.created_at)].find(isNumber);
+function windowOf({ run, stats, meta, project }: Old): CollectionV1['window'] {
+  const started = utc(stats.startedAt) ?? utc(run.created_at);
   const hours = hoursOf(stats, meta, project, started);
   const length = hours.origin === 'recorded' ? hours.recorded : hours.origin === 'reconstructed' ? hours.reconstructed : null;
   return {
@@ -139,24 +167,50 @@ function windowOf({ run, stats, meta, project }: Old): CollectionSnapshot['windo
 
 function hoursOf(stats: Json, meta: Json, project: Old['project'], started: number | undefined): Value<number> {
   if (isNumber(stats.lookbackHours)) return recorded(stats.lookbackHours);
+  // A run can have a window of its own since 0.3.0, which has stored the window of every run from
+  // the start. A run without one is older, and older ones always took the project's.
   const own = project.settings.lookbackHours;
   if (project.unchanged && isNumber(own)) return recorded(own);
   // The digest has the start of the window to the minute, and a window is a whole number of hours.
-  const from = Date.parse(String(meta.windowFrom ?? '').replace(' UTC', 'Z').replace(' ', 'T'));
-  const exact = started === undefined ? NaN : (started - from) / 3600_000;
+  const from = utc(meta.windowFrom);
+  const exact = started === undefined || from === undefined ? NaN : (started - from) / 3600_000;
   const whole = Math.round(exact);
   if (whole >= 1 && whole <= 24 * 90 && Math.abs(exact - whole) * 60 <= 1) return reconstructed(whole, FROM_DIGEST_WINDOW);
   return ofProject(project, isNumber(own) ? own : undefined);
 }
 
-function collectionOf(d: DatabaseSync, old: Old): CollectionSnapshot {
+/**
+ * The gate's thresholds and the join cap were only ever in the config file, but a channel that
+ * was not expanded because of one of them says so in its reason. None names the gate sample's size.
+ */
+function limitsOf(d: DatabaseSync, { run }: Old): Pick<CollectionV1, 'joinCap' | 'gate'> {
+  const channels = d.prepare('SELECT status, reason FROM collection_channels WHERE collection_id = ? ORDER BY rowid').all(run.collection_id);
+  const reasons = channels.filter((c) => c.status === 'gated_out').map((c) => String(c.reason));
+  const threshold = (pattern: RegExp): Value<number> => {
+    const named = reasons.map((reason) => Number(pattern.exec(reason)?.[1])).find(isNumber);
+    return named === undefined ? unknown : reconstructed(named, FROM_GATE_REASON);
+  };
+  return {
+    // Every expanded channel counted towards the cap, and nothing else did.
+    joinCap: reasons.includes('join cap reached')
+      ? reconstructed(channels.filter((c) => c.status === 'expanded').length, FROM_JOIN_CAP_REASON)
+      : unknown,
+    gate: {
+      expandMinKeptPosts: threshold(/^only \d+ surviving post\(s\), needs (\S+)$/),
+      expandMinChannelScore: threshold(/^score \S+ below (\S+)$/),
+      gateSamplePosts: unknown,
+    },
+  };
+}
+
+function collectionOf(d: DatabaseSync, old: Old): CollectionV1 {
   const setting = (key: string): Value<number> => {
     const value = old.project.settings[key];
     return ofProject(old.project, isNumber(value) ? value : undefined);
   };
   return {
     version: 1,
-    walkTopic: topicOf(old)(),
+    walkTopic: topicOf(old),
     seeds: seedsOf(d, old),
     window: windowOf(old),
     walk: {
@@ -165,16 +219,15 @@ function collectionOf(d: DatabaseSync, old: Old): CollectionSnapshot {
       maxSimilarPerChannel: setting('maxSimilarPerChannel'),
       maxChannelsTotal: setting('maxChannelsTotal'),
     },
-    // Both were only ever in the config file.
-    joinCap: unknown,
-    gate: { expandMinKeptPosts: unknown, expandMinChannelScore: unknown, gateSamplePosts: unknown },
+    ...limitsOf(d, old),
   };
 }
 
 /** Whether Jev was on: from the digest, or else from what only one of on and off can have left behind. */
 function jevEnabled(d: DatabaseSync, { run, stats, meta }: Old): Value<boolean> {
-  const models = meta.models as Json | undefined;
-  if (models && 'jev' in models) return recorded(models.jev !== null);
+  // Every release has stored Jev's model with the digest, and null when Jev was off.
+  const model = (meta.models as Json | undefined)?.jev;
+  if (model === null || nameOf(model) !== null) return recorded(model !== null);
   const calls = (stats.cost as Json | undefined)?.jevCalls;
   if (isNumber(calls) && calls > 0) return reconstructed(true, "the run's count of Jev requests");
   const verdicts = d
@@ -190,13 +243,13 @@ function jevEnabled(d: DatabaseSync, { run, stats, meta }: Old): Value<boolean> 
   return unknown;
 }
 
-function selectionOf(d: DatabaseSync, old: Old): SelectionSnapshot {
+function selectionOf(d: DatabaseSync, old: Old): SelectionV1 {
   const code = <T>(value: T) => reconstructed(value, FROM_CODE);
   const rules = PREFILTER_CODE_UP_TO_0_3_1;
   const model = nameOf((old.stats.models as Json | undefined)?.jev) ?? nameOf((old.meta.models as Json | undefined)?.jev);
   return {
     version: 1,
-    criteria: topicOf(old)(),
+    criteria: topicOf(old),
     thresholds: { relevanceThreshold: unknown, minSignal: unknown },
     prefilter: {
       minTextLength: unknown,
@@ -267,16 +320,16 @@ export const snapshots = {
   compare(d: DatabaseSync): string[] {
     return (
       [
-        ['collections', parseCollectionSnapshot],
-        ['selections', parseSelectionSnapshot],
+        ['collections', collectionV1],
+        ['selections', selectionV1],
       ] as const
-    ).flatMap(([table, parse]) => {
+    ).flatMap(([table, schema]) => {
       const bad = d
         .prepare(`SELECT id, snapshot FROM ${table} ORDER BY id`)
         .all()
         .filter((row) => {
           try {
-            parse(String(row.snapshot));
+            schema.parse(JSON.parse(String(row.snapshot)));
             return false;
           } catch {
             return true;

@@ -12,6 +12,10 @@ import { z } from 'zod';
  * - `recorded`: the run stored it, or a new run really used it.
  * - `reconstructed`: worked out afterwards, from what `from` says.
  * - `unknown`: nobody knows, and there is no value.
+ *
+ * The schemas are version 1. Once released they stay as they are: stored snapshots are never
+ * changed, and the conversion of databases from before snapshots writes and checks this version
+ * whatever comes later. Another shape is a version 2 beside it, and the readers below take both.
  */
 
 function value<T extends z.ZodType>(of: T) {
@@ -46,7 +50,7 @@ const seed = z.strictObject({
   participants: z.number().nullable().default(null),
 });
 
-const collectionSchema = z.strictObject({
+export const collectionV1 = z.strictObject({
   version: z.literal(1),
   walkTopic: topic,
   seeds: value(z.array(seed)),
@@ -56,7 +60,7 @@ const collectionSchema = z.strictObject({
   gate: z.strictObject({ expandMinKeptPosts: number, expandMinChannelScore: number, gateSamplePosts: number }),
 });
 
-const selectionSchema = z.strictObject({
+export const selectionV1 = z.strictObject({
   version: z.literal(1),
   criteria: topic,
   thresholds: z.strictObject({ relevanceThreshold: number, minSignal: number }),
@@ -87,9 +91,12 @@ const selectionSchema = z.strictObject({
   }),
 });
 
-export type CollectionSnapshot = z.infer<typeof collectionSchema>;
-export type SelectionSnapshot = z.infer<typeof selectionSchema>;
+export type CollectionV1 = z.infer<typeof collectionV1>;
+export type SelectionV1 = z.infer<typeof selectionV1>;
+
+export type CollectionSnapshot = CollectionV1;
+export type SelectionSnapshot = SelectionV1;
 
 /** Throws when the document is not a snapshot. */
-export const parseCollectionSnapshot = (json: string): CollectionSnapshot => collectionSchema.parse(JSON.parse(json));
-export const parseSelectionSnapshot = (json: string): SelectionSnapshot => selectionSchema.parse(JSON.parse(json));
+export const parseCollectionSnapshot = (json: string): CollectionSnapshot => collectionV1.parse(JSON.parse(json));
+export const parseSelectionSnapshot = (json: string): SelectionSnapshot => selectionV1.parse(JSON.parse(json));
