@@ -1,6 +1,7 @@
 // Deleting a project, a collection or a selection: what goes with it, and what keeps it from being deleted.
 
 import type { Id, RunSummary } from './types.js';
+import type { MadeFromIt } from './origins.js';
 
 export type DeletableKind = 'project' | 'collection' | 'selection' | 'analysis';
 
@@ -21,6 +22,8 @@ export interface DeletionList {
   analyses?: { id: Id; question: string; findings: number }[];
   /** For an analysis: how many others were written from its findings. They stay. */
   writtenFromIt?: number;
+  /** Later selections and questions that were made from what goes and stay (#113). */
+  builtOn?: MadeFromIt[];
   /** How many selections of the same collection stay when a selection goes; 0 for a collection. */
   otherSelections: number;
   /** How many posts go; 0 for a selection, whose posts stay in its collection. */

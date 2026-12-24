@@ -13,9 +13,11 @@ import { parseEstimated } from '../questions/request.js';
 import { defaultReader, defaultReconciler, QUESTIONS_OWN, snapshotFor } from '../questions/snapshotFor.js';
 import { suggestColumns } from '../questions/suggest.js';
 import { parseQuestionSnapshot } from '../snapshot.js';
+import { resolveOnly } from '../questions/only.js';
+import type { OnlyRequest } from '../../shared/origins.js';
 import { LANGUAGES, LANGUAGE_CODES } from '../../shared/languages.js';
 import { MAX_QUESTION_LENGTH } from '../../shared/questions.js';
-import type { QuestionFrom } from '../../shared/questionForm.js';
+import type { QuestionAfter, QuestionFrom } from '../../shared/questionForm.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, Project } from '../../shared/types.js';
 import { SOMETHING_TO_SEE } from '../../shared/columnCheck.js';
@@ -50,6 +52,27 @@ function fromAnalysis(id: Id): QuestionFrom | null {
   };
 }
 
+/**
+ * The choice of posts the form offers: those the result of `?after=<kind>:<id>` cites, or else the
+ * same ones as the analysis the form starts from was asked about. Null without either.
+ */
+function afterOf(selectionId: Id, after: string | undefined, fromId: string | undefined): { ok: true; after: QuestionAfter } | { ok: false; error: string } | null {
+  let request: OnlyRequest | null = null;
+  if (after) {
+    const [kind, id] = after.split(':');
+    if ((kind !== 'analysis' && kind !== 'digest') || !id) return { ok: false, error: 'There is no such result.' };
+    request = { kind, id };
+  } else if (fromId && parseQuestionSnapshot(analysisSnapshotJson(fromId)).only) {
+    request = { kind: 'repeat', id: fromId };
+  }
+  if (!request) return null;
+  const resolved = resolveOnly(request, selectionId);
+  if (!resolved.ok) return resolved;
+  const all = db.listPosts(selectionId, { stage: 'jev' }).length;
+  const { from, posts } = resolved.only;
+  return { ok: true, after: { only: request, kind: from.kind, name: from.name, posts: posts.length, all } };
+}
+
 /** Without instructions a prompt is the two line breaks before the fixed part, and that part. */
 const fixedOf = (stage: Stage): string => reconcilerPrompt(stage, '').trimStart();
 
@@ -61,8 +84,12 @@ export function registerQuestionForm(app: FastifyInstance): void {
     const from = fromId ? fromAnalysis(fromId) : null;
     if (fromId && !from) return fail(reply, 'The analysis this form was to start from doesn’t exist any more.', 404);
     const cfg = getConfig();
+    const { id } = req.params as { id: Id };
+    const after = afterOf(id, (req.query as { after?: string }).after, fromId);
+    if (after && !after.ok) return fail(reply, after.error);
     return reply.send({
       form: {
+        ...(after ? { after: after.after } : {}),
         defaults: {
           instructions: { reader: DEFAULT_INSTRUCTIONS, reconciler: RECONCILER_INSTRUCTIONS },
           fixed: {
@@ -84,7 +111,9 @@ export function registerQuestionForm(app: FastifyInstance): void {
     if (!project) return fail(reply, 'Selection not found.', 404);
     const parsed = parseEstimated(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
-    const snapshot = snapshotFor(parsed.question, project);
+    const only = parsed.question.only ? resolveOnly(parsed.question.only, id) : null;
+    if (only && !only.ok) return fail(reply, only.error);
+    const snapshot = snapshotFor(parsed.question, project, only?.only);
     return reply.send({ estimate: estimateQuestion(id, snapshot, await pricesOf(parsed.question.models)) });
   });
 

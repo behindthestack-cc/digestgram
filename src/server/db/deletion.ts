@@ -8,6 +8,8 @@ import { inTransaction } from './parts.js';
 import { madeBy, WALK_SELECTION } from './runs.js';
 import { forgetSelectionCounts } from './postPages.js';
 import { forgetSearchTexts } from './postSearch.js';
+import { chosenFromSelections, madeFromResult } from './madeFrom.js';
+import type { MadeFromIt } from '../../shared/origins.js';
 
 const forgetters: ((collectionId: Id) => void)[] = [];
 
@@ -31,6 +33,8 @@ const SELECTIONS: Record<Exclude<DeletableKind, 'analysis'>, string> = {
   selection: 's.id = ?',
 };
 
+const builtOn = (later: MadeFromIt[]) => (later.length > 0 ? { builtOn: later } : {});
+
 /** A question's analysis with its findings and its runs' records; those written from it stay. */
 function goesWithAnalysis(id: Id): DeletionList | null {
   const d = getDb();
@@ -52,6 +56,7 @@ function goesWithAnalysis(id: Id): DeletionList | null {
     digests: [],
     analyses: [{ id, question: own.question, findings: Number(own.findings) }],
     writtenFromIt: Number(own.written),
+    ...builtOn(madeFromResult('analysis', id)),
     otherSelections: 0,
     posts: 0,
     runs: runs.map((r) => ({ id: r.id as string, kind: r.kind as DeletionList['runs'][number]['kind'], createdAt: r.created_at as string })),
@@ -117,6 +122,8 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
   return {
     kind,
     id,
+    // In a collection or a project the chosen selections go along.
+    ...(kind === 'selection' ? builtOn(chosenFromSelections(ids)) : {}),
     name: (own.name as string | null) ?? null,
     ...(kind === 'project' ? { collections: count('SELECT count(*) AS n FROM collections WHERE project_id = ?', id) } : {}),
     selections,

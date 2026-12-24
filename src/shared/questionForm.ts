@@ -2,6 +2,7 @@
 // and what the estimate says.
 
 import type { Column } from './questions.js';
+import type { OnlyRequest, ResultKind } from './origins.js';
 
 export const MAX_INSTRUCTIONS = 8000;
 export const MAX_MODEL_ID = 200;
@@ -28,6 +29,18 @@ export interface QuestionBody {
   instructions?: Partial<ByRole>;
   models?: Partial<ByRole>;
   partChars?: number;
+  /** Read only the posts a result cites (#113). */
+  only?: OnlyRequest;
+}
+
+/** The posts a result cites, as the form offers them beside all the posts of the selection. */
+export interface QuestionAfter {
+  only: OnlyRequest;
+  kind: ResultKind;
+  /** The question, or the digest's title. */
+  name: string;
+  posts: number;
+  all: number;
 }
 
 /** What the form starts from. */
@@ -43,6 +56,8 @@ export interface QuestionFormData {
   };
   /** The values of the analysis the form was started from, or null. */
   from: QuestionFrom | null;
+  /** Only when the form was opened after a result (#113). */
+  after?: QuestionAfter;
 }
 
 export interface QuestionFrom {

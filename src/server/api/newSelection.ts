@@ -13,6 +13,7 @@ import { sameQuestion, sameSetting, type SelectionSettings } from '../../shared/
 import { SlowPattern } from '../selections/prefiltering.js';
 import type { Id } from '../../shared/types.js';
 import { nameField } from './names.js';
+import { CHOSEN_HAS_NO_THRESHOLDS, fromFindingsOf } from '../../shared/origins.js';
 import { fail } from './shared.js';
 
 const askAgain = z.boolean().optional();
@@ -37,6 +38,7 @@ export function registerNewSelection(app: FastifyInstance): void {
   ): Promise<{ source: Source; settings: SelectionSettings; price: Price | null } | undefined> {
     const source = readSource(id);
     if (!source) return void fail(reply, 'Selection not found.', 404);
+    if (fromFindingsOf(source.snapshot)) return void fail(reply, CHOSEN_HAS_NO_THRESHOLDS);
     const parsed = parseSettings(changes, source.start.settings);
     if (!parsed.ok) return void fail(reply, parsed.error);
     const price = await priceFor(source, parsed.settings, again);

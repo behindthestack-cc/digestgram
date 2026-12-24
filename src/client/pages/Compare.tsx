@@ -5,7 +5,7 @@ import { api, loadFailure } from '../api';
 import { Callout, Card, Pill, Spinner } from '../ui';
 import { PART_STATE_WORDS, selectionName } from '../names';
 import { quietGap } from '../warnings/ofSelection';
-import { valueOf } from '../../shared/snapshotValue';
+import { fromFindingsOf, sourceSelectionId } from '../../shared/origins';
 import { GroupsCard } from '../compare/GroupsCard';
 import { AskAgain } from '../selection/AskAgain';
 import { Differences } from '../compare/Differences';
@@ -46,7 +46,7 @@ const quiet = (s: ComparedSelection): number => (s.stages && quietGap({ ...s, st
 export function CompareView({ comparison: c }: { comparison: Comparison }) {
   // The cards at the top say which is which, with its date; below them the short name is enough.
   const names: [string, string] = [selectionName(c.first), selectionName(c.second)];
-  const related = valueOf(c.second.snapshot?.startedFrom) === c.first.id || valueOf(c.first.snapshot?.startedFrom) === c.second.id;
+  const related = sourceSelectionId(c.second.snapshot) === c.first.id || sourceSelectionId(c.first.snapshot) === c.second.id;
   // What is opened first: the first group with posts, so that a difference is on screen.
   const [shown, setShown] = useState<{ group: CompareGroup; times: number }>(() => ({
     group: COMPARE_GROUPS.find((g) => c.groups[GROUP_COUNT_KEY[g]] > 0) ?? 'only_first',

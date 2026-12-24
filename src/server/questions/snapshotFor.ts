@@ -9,6 +9,7 @@ import { PART_POSTS } from '../readers/limits.js';
 import { recorded, type QuestionSnapshot } from '../snapshot.js';
 import { LANGUAGES, type LanguageCode } from '../../shared/languages.js';
 import type { Project } from '../../shared/types.js';
+import type { OnlyPosts } from '../../shared/origins.js';
 import { DEFAULT_INSTRUCTIONS, READER_TEMPERATURE, READER_WORDING } from './prompt.js';
 import type { QuestionRequest } from './request.js';
 
@@ -44,12 +45,13 @@ export function reconcilerNow(project: Project, model: string | undefined) {
   };
 }
 
-export function snapshotFor(request: QuestionRequest, project: Project): QuestionSnapshot {
+export function snapshotFor(request: QuestionRequest, project: Project, only?: OnlyPosts): QuestionSnapshot {
   const cfg = getConfig();
   const reconciler = reconcilerNow(project, request.models?.reconciler);
   return {
     version: 3,
     kind: 'question',
+    ...(only ? { only } : {}),
     question: recorded(request.question),
     instructions: recorded(request.instructions?.reader ?? DEFAULT_INSTRUCTIONS),
     columns: recorded(request.columns),

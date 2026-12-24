@@ -4,7 +4,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
-import { parseQuestionSnapshot } from '../snapshot.js';
+import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
+import { madeFromResult, resultExists } from './madeFrom.js';
+import type { MadeFromIt, OnlyView } from '../../shared/origins.js';
 import type { PartResult } from '../readers/read.js';
 import type { FindingRow } from '../questions/answer.js';
 import type { AnalysisView, FindingView, QuestionSummary } from '../../shared/questions.js';
@@ -261,7 +263,16 @@ function summaryOf(row: Row): QuestionSummary {
     origin: row.origin_id
       ? { id: row.origin_id as string, createdAt: (row.origin_created_at as string | null) ?? null, deleted: row.origin_created_at === null }
       : null,
+    ...onlyOf(snapshot),
+    ...listed(madeFromResult('analysis', row.id as string)),
   };
+}
+
+const listed = (madeFromIt: MadeFromIt[]) => (madeFromIt.length > 0 ? { madeFromIt } : {});
+
+function onlyOf({ only }: QuestionSnapshot): { only?: OnlyView } {
+  if (!only) return {};
+  return { only: { ...only.from, posts: only.posts.length, deleted: !resultExists(only.from.kind, only.from.id) } };
 }
 
 /** The questions of a selection or of a project, the newest first. */

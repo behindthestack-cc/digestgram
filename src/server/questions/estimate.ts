@@ -5,14 +5,14 @@
 
 import { getConfig } from '../config.js';
 import { readerRequest } from '../readers/read.js';
-import { readerPosts, type ReaderPost } from '../readers/split.js';
+import type { ReaderPost } from '../readers/split.js';
+import { postsAsked } from './posts.js';
 import type { Stage } from '../reconciler/prompt.js';
 import { requestsAtMost, type Evidence, type Request } from '../reconciler/requests.js';
 import { priceOf, tokensBy, type Price, type TokensPerLetter } from '../selections/estimate.js';
 import { LANGUAGES } from '../../shared/languages.js';
 import { UNCLEAR } from '../../shared/questions.js';
 import type { QuestionSnapshot } from '../snapshot.js';
-import * as db from '../db.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { QuestionEstimate } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';
@@ -201,4 +201,4 @@ export function estimateOf(
 }
 
 export const estimateQuestion = (selectionId: Id, snapshot: QuestionSnapshot, prices: Prices): QuestionEstimate =>
-  estimateOf(snapshot, readerPosts(db.listPosts(selectionId, { stage: 'jev' })), prices);
+  estimateOf(snapshot, postsAsked(snapshot, selectionId), prices);

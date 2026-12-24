@@ -16,7 +16,9 @@ import { inTransaction } from '../db/parts.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { readParts } from '../readers/read.js';
-import { readerPosts, type ReaderPost } from '../readers/split.js';
+import type { ReaderPost } from '../readers/split.js';
+import { resolveOnly } from './only.js';
+import { postsAsked } from './posts.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { openRouterKey } from '../secrets.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
@@ -56,11 +58,14 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   const project = db.getProject(selection.projectId);
   if (!project) return fail('Project not found.');
   if (!openRouterKey()) return fail('No OpenRouter key is set, so no reader can be asked. Add one on the Setup page.');
-  const posts = readerPosts(db.listPosts(selectionId, { stage: 'jev' }));
-  if (posts.length === 0) return fail(nothingToRead(selectionId));
-
+  const resolved = request.only ? resolveOnly(request.only, selectionId) : null;
+  if (resolved && !resolved.ok) return fail(resolved.error);
   // Everything that shapes the requests is read here, once: project and config can change meanwhile.
-  const snapshot = snapshotFor(request, project);
+  const snapshot = snapshotFor(request, project, resolved?.only);
+  const posts = postsAsked(snapshot, selectionId);
+  if (posts.length === 0) {
+    return fail(resolved ? `“${resolved.only.from.name}” cites none of the posts, so there is nothing to read.` : nothingToRead(selectionId));
+  }
   const reader = valueOf(snapshot.models.reader)!;
   const parts = questionParts(snapshot, posts);
 
