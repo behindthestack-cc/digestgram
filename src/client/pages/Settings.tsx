@@ -144,6 +144,7 @@ export function SettingsPage() {
                 <Row k="planner" v={status.config.llm.plannerModel} mono />
                 <Row k="filter" v={status.config.llm.filterModel} mono />
                 <Row k="writer" v={status.config.llm.writerModel} mono />
+                <Row k="reader" v={status.config.llm.readerModel || status.config.llm.filterModel} mono />
                 <Row k="writer max tokens" v={status.config.llm.writerMaxTokens} />
                 <Row k="jev" v={status.config.jev.model} mono />
                 <Row k="filter stage" v={status.config.llm.filterStage} />

@@ -26,6 +26,7 @@ import { RunResults } from '../runs/RunResults';
 import { withEvent } from '../runs/runEvents';
 import { SelectionRunPage } from '../runs/SelectionRun';
 import { DigestRun } from '../runs/DigestRun';
+import { QuestionRun } from '../runs/QuestionRun';
 import { countWords } from '../../shared/words';
 import { WalkTopicFunnelNote, funnelRows } from '../walkTopic/runWords';
 
@@ -127,6 +128,10 @@ export function RunPage({ id }: { id: string }) {
         <SelectionRunPage run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
+  }
+
+  if (run.kind === 'question') {
+    return <QuestionRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />;
   }
 
   if (run.kind === 'digest') {

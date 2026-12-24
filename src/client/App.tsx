@@ -25,6 +25,8 @@ import { RunPage } from './pages/Run';
 import { CollectionPage } from './pages/Collection';
 import { SelectionPage } from './pages/Selection';
 import { NewSelectionPage } from './pages/NewSelection';
+import { AskQuestionPage } from './pages/AskQuestion';
+import { AnalysisPage } from './pages/Analysis';
 import { ComparePage } from './pages/Compare';
 import { DigestPage } from './pages/Digest';
 import { LibraryPage } from './pages/Library';
@@ -42,6 +44,8 @@ export type Route =
   | { name: 'digest'; id: string }
   | { name: 'collection'; id: string }
   | { name: 'selection'; id: string }
+  | { name: 'askQuestion'; id: string }
+  | { name: 'analysis'; id: string }
   | { name: 'newSelection'; id: string; askAgain: boolean; step?: 'looser' | 'stricter' }
   | { name: 'compare'; a: string; b: string }
   | { name: 'library' };
@@ -65,9 +69,12 @@ function parseHash(hash: string): Route {
       return id ? { name: 'collection', id } : { name: 'projects' };
     case 'selection':
       if (!id) return { name: 'projects' };
+      if (sub === 'ask') return { name: 'askQuestion', id };
       return sub === 'new'
         ? { name: 'newSelection', id, askAgain: more === 'ask-again', step: more === 'looser' || more === 'stricter' ? more : undefined }
         : { name: 'selection', id };
+    case 'analysis':
+      return id ? { name: 'analysis', id } : { name: 'projects' };
     case 'compare':
       return id && path[2] ? { name: 'compare', a: id, b: path[2] } : { name: 'projects' };
     case 'digest':
@@ -125,7 +132,7 @@ const NAV: NavItem[] = [
     to: 'projects',
     label: 'Projects',
     icon: <FolderKanban className="h-4 w-4 shrink-0" />,
-    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'compare'].includes(r.name),
+    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'compare'].includes(r.name),
   },
   { to: 'new', label: 'New project', icon: <Plus className="h-4 w-4 shrink-0" />, active: (r) => r.name === 'new' },
   {
@@ -486,6 +493,8 @@ export function App() {
               {route.name === 'collection' ? <CollectionPage id={route.id} /> : null}
               {route.name === 'selection' ? <SelectionPage id={route.id} /> : null}
               {route.name === 'newSelection' ? <NewSelectionPage key={`${route.id} ${route.askAgain} ${route.step}`} id={route.id} askAgain={route.askAgain} step={route.step} /> : null}
+              {route.name === 'askQuestion' ? <AskQuestionPage key={route.id} id={route.id} /> : null}
+              {route.name === 'analysis' ? <AnalysisPage key={route.id} id={route.id} /> : null}
               {route.name === 'compare' ? <ComparePage a={route.a} b={route.b} /> : null}
               {route.name === 'digest' ? <DigestPage id={route.id} /> : null}
               {route.name === 'library' ? <LibraryPage /> : null}

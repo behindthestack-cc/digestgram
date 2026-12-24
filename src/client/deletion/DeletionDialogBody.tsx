@@ -67,6 +67,12 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
       ) : (
         <p>There is no digest of it.</p>
       )}
+      {list.analyses?.length ? (
+        <div>
+          <p>These questions are deleted too, with their findings:</p>
+          <Items items={list.analyses.map((a) => ({ key: a.id, name: `${a.question} (${countWords(a.findings, 'finding')})` }))} />
+        </div>
+      ) : null}
       {list.kind === 'project' ? (
         <p className="text-muted">
           {runs > 0 ? `Its ${countWords(runs, 'run')} ${runs === 1 ? 'is' : 'are'} deleted too, with numbers and log. ` : null}

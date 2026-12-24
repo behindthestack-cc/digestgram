@@ -27,6 +27,7 @@ import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy
 import type { ReasoningEffort, RunSummary } from '../../shared/types';
 import type { ProjectCollections } from '../../shared/collections';
 import { ProjectBody } from '../project/ProjectBody';
+import { Questions } from '../questions/QuestionList';
 
 export function ProjectPage({ id }: { id: string }) {
   const { status } = useApp();
@@ -274,6 +275,8 @@ export function ProjectPage({ id }: { id: string }) {
         </Card>
         }
       />
+
+      <Questions of="projects" id={id} />
     </div>
   );
 }

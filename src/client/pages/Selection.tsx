@@ -14,6 +14,7 @@ import { SelectionFacts } from '../collections/SelectionFacts';
 import { DigestRow } from '../collections/SelectionRow';
 import { PostList } from '../posts/PostList';
 import { WriteDigest } from '../digests/WriteDigest';
+import { Questions } from '../questions/QuestionList';
 import type { SelectionDetail } from '../../shared/collections';
 import { valueOf } from '../../shared/snapshotValue';
 import { jevWasOff } from '../../shared/verdicts';
@@ -70,7 +71,7 @@ export function SelectionView({
           <SelectionBadge selection={s} />
         </div>
         {made ? (
-          <div className="mt-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+          <div className="mt-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <div>
               <a
                 href={`#/selection/${s.id}/new`}
@@ -85,6 +86,15 @@ export function SelectionView({
               <p className="mt-1 text-[12.5px] text-muted">Other thresholds are free; other criteria show their cost first.</p>
             </div>
             <WriteDigest selection={s} primary={!newFirst} />
+            <div>
+              <a
+                href={`#/selection/${s.id}/ask`}
+                className="inline-flex rounded-md border border-rule bg-card px-3.5 py-2 text-sm font-medium text-ink hover:bg-[#f3f0e9]"
+              >
+                Ask a question
+              </a>
+              <p className="mt-1 text-[12.5px] text-muted">Every kept post is read; you get a table of quotes. It costs money.</p>
+            </div>
           </div>
         ) : null}
       </header>
@@ -118,6 +128,7 @@ export function SelectionView({
           </div>
         </Card>
       ) : null}
+      <Questions of="selections" id={s.id} />
       <SelectionFacts snapshot={s.snapshot} />
       <Card>
         <CardHeader title="About this selection" />
