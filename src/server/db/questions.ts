@@ -236,7 +236,7 @@ const QUESTIONS = `
     (SELECT COALESCE(sum(CASE state WHEN 'read' THEN posts ELSE read_posts END), 0) FROM analysis_parts WHERE analysis_id = a.id) AS posts_read,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id) AS findings,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id AND verified = 0) AS unverified,
-    (SELECT count(*) FROM findings WHERE analysis_id = a.id AND reader_quote IS NOT NULL) AS corrected,
+    (SELECT count(*) FROM findings WHERE analysis_id = a.id AND reader_quote IS NOT NULL AND verified = 1) AS corrected,
     (SELECT count(DISTINCT post_id) FROM findings WHERE analysis_id = a.id) AS posts_with_findings,
     a.made_from_id, (SELECT o.created_at FROM analyses o WHERE o.id = a.made_from_id) AS made_from_created_at
   FROM analyses a

@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { NO_FILTER, facetsOf, filterFindings } from '../src/shared/findingFilter.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
+import { wholeWords } from './helpers/wholeWords.js';
 
 /**
  * Working with the findings (#108), through the HTTP API with a fake model gateway: excluding by
@@ -34,7 +36,7 @@ let readerCalls: Asked[] = [];
 let reconcilerCalls: Asked[] = [];
 
 const goodReader = (req: Asked) => ({
-  findings: req.posts.map((p: Asked) => ({ post: p.post, quote: p.text.slice(0, 20), translation: `tr ${p.post}`, values: { Side: 'for', Who: 'council' } })),
+  findings: req.posts.map((p: Asked) => ({ post: p.post, quote: wholeWords(p.text, 0, 20), translation: `tr ${p.post}`, values: { Side: 'for', Who: 'council' } })),
 });
 const goodReconciler = (req: Asked) => ({
   sections: [{ title: 'Positions', statements: [{ text: 'They are for it.', findings: req.findings.map((f: Asked) => f.finding) }] }],
@@ -127,7 +129,7 @@ const rowsOf = (id: string) =>
 
 /** Every third finding is made up, so that it is unverified. */
 const partlyMadeUp = (req: Asked) => ({
-  findings: req.posts.map((p: Asked) => ({ post: p.post, quote: p.post % 3 === 0 ? 'never said by anyone' : p.text.slice(0, 20), translation: 't', values: { Side: 'for', Who: 'x' } })),
+  findings: req.posts.map((p: Asked) => ({ post: p.post, quote: p.post % 3 === 0 ? 'never said by anyone' : wholeWords(p.text, 0, 20), translation: 't', values: { Side: 'for', Who: 'x' } })),
 });
 
 describe('excluding a finding by hand', () => {
@@ -250,6 +252,40 @@ describe('writing the answer again', () => {
     expect(nextFindings.map(({ id: _id, ...f }) => f)).toEqual(firstFindings.map(({ id: _id, ...f }) => f));
     const list = await call<{ analyses: { id: string; madeFrom: unknown }[] }>('GET', `/api/selections/${selectionId}/analyses`);
     expect(list.body.analyses.find((a) => a.id === again.body.analysisId)!.madeFrom).toMatchObject({ id: analysisId });
+  });
+
+  it('never counts or sends a finding with the post’s words whose reader had written others (#127)', async () => {
+    // One letter left out of the first post's quote: nearly what the post says, and not what it says.
+    const said = (text: string) => wholeWords(text, 0, 20);
+    reader = (req) => ({
+      findings: req.posts.map((p: Asked) => ({
+        post: p.post,
+        quote: p.text === world.posts.alpha![0]!.text ? said(p.text).replace('Statement', 'Statment') : said(p.text),
+        translation: 't',
+        values: { Side: 'for', Who: 'council' },
+      })),
+    });
+    const { analysisId } = await ask();
+    const findings = await findingsOf(analysisId);
+    const differing = findings.filter((f) => f.reason === 'wording_differs');
+    expect(differing).toHaveLength(1);
+    const [f] = differing;
+    expect(f).toMatchObject({ verified: false, quote: said(world.posts.alpha![0]!.text) });
+    expect(f!.readerQuote).toContain('Statment');
+
+    const columns = (await analysisOf(analysisId)).columns;
+    expect(await analysisOf(analysisId)).toMatchObject({ findings: findings.length, unverified: 1, corrected: 0 });
+    expect(facetsOf(findings, NO_FILTER, columns).verified).toEqual({ yes: findings.length - 1, no: 1 });
+    const numbers = (verified: boolean) => filterFindings(findings, { ...NO_FILTER, verified }, columns).map((x) => x.number);
+    expect(numbers(false)).toEqual([f!.number]);
+    expect(numbers(true)).not.toContain(f!.number);
+
+    reconcilerCalls = [];
+    const again = await rewrite(analysisId);
+    await waitForRun(db, again.body.runId);
+    expect(reconcilerCalls.flatMap((c) => c.findings.map((x: Asked) => x.finding))).toEqual(numbers(true));
+    expect(await analysisOf(again.body.analysisId)).toMatchObject({ unverified: 1, corrected: 0 });
+    expect((await findingsOf(again.body.analysisId)).find((x) => x.number === f!.number)).toMatchObject({ verified: false, reason: 'wording_differs', readerQuote: f!.readerQuote });
   });
 
   it('keeps the prompt it was asked from and the one language of the whole analysis', async () => {

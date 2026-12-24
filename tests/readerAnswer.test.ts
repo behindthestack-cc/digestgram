@@ -56,9 +56,15 @@ describe('a reader’s answer', () => {
       quote: 'harbour union said «we support the new wall»',
       readerQuote: 'harbour union said «we suport the new wall»',
       quoteStart: 4,
-      verified: true,
-      reason: null,
+      verified: false,
+      reason: 'wording_differs',
     });
+  });
+
+  it('verifies a quote that differs in form alone, and keeps what the model wrote', async () => {
+    const [row] = await rows({ findings: [finding({ quote: 'Harbour union said: we support the new wall!' })] });
+    expect(row).toMatchObject({ readerQuote: 'Harbour union said: we support the new wall!', verified: true, reason: null });
+    expect(row!.quote).toBe('harbour union said «we support the new wall»');
   });
 
   it('looks for a near quote only in the post the finding names', async () => {
@@ -73,6 +79,13 @@ describe('a reader’s answer', () => {
       const got = await rows({ findings });
       expect(got).toHaveLength(1);
       expect(got[0]!.readerQuote).toBeNull();
+    }
+    // In another form is closer to the post than nearly right.
+    const formed = finding({ quote: 'Harbour union said «we support the new wall»' });
+    for (const findings of [[formed, slipped], [slipped, formed]]) {
+      const got = await rows({ findings: findings.map((f) => ({ ...f, translation: 't' })) });
+      expect(got).toHaveLength(1);
+      expect(got[0]).toMatchObject({ verified: true });
     }
   });
 

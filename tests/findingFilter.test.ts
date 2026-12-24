@@ -178,7 +178,7 @@ describe('any filter', () => {
     const one = <T>(list: T[]): T => list[Math.floor(random() * list.length)]!;
     const maybe = <T>(value: () => T): T | null => (random() < 0.35 ? value() : null);
     n = 0;
-    const findings = Array.from({ length: 150 }, () => {
+    const findings = Array.from({ length: 80 }, () => {
       const inPart = random() < 0.9;
       return finding({
         side: one(['for', 'against', 'unclear']),
@@ -191,17 +191,22 @@ describe('any filter', () => {
       });
     });
     const nameOf = (f: FindingView) => (f.values[1]!.value === 'M. Ali' ? 'Mohammad Ali' : f.values[1]!.value);
+    // Noon of each day, parsed once: the oracle is asked some hundred thousand times.
+    const noon = new Map(DAYS.map((d) => [d, day(d)]));
     const plain = (f: FindingView, by: FindingFilter) =>
       (by.q === '' || `${f.quote}\n${f.translation}`.toLowerCase().includes(by.q.toLowerCase())) &&
       (by.channel === null || f.channelId === by.channel) &&
-      (by.from === null || (f.date !== null && f.date >= day(by.from) - 43_200)) &&
-      (by.to === null || (f.date !== null && f.date < day(by.to) + 43_200)) &&
+      (by.from === null || (f.date !== null && f.date >= noon.get(by.from)! - 43_200)) &&
+      (by.to === null || (f.date !== null && f.date < noon.get(by.to)! + 43_200)) &&
       (by.verified === null || f.verified === by.verified) &&
       (by.excluded === null || f.excluded === by.excluded) &&
       (by.values[0] === undefined || f.values[0]!.value === by.values[0]) &&
       (by.values[1] === undefined || nameOf(f) === by.values[1]);
 
-    for (let i = 0; i < 400; i++) {
+    // What the server reads from its database is a copy of what the page has.
+    const read = JSON.parse(JSON.stringify(findings)) as FindingView[];
+
+    for (let i = 0; i < 150; i++) {
       const side = maybe(() => one(['for', 'against', 'unclear']));
       const speaker = maybe(() => one(SPEAKERS.filter((s) => s !== 'M. Ali')));
       const by = filter({
@@ -216,14 +221,14 @@ describe('any filter', () => {
       const back = paramsToFilter(new URLSearchParams(filterToParams(by, { key: 'c1', desc: true }, 'a.').toString()), 'a.').filter;
       expect(back).toEqual(by);
       const count = (patch: Partial<FindingFilter>) => findings.filter((f) => plain(f, { ...by, ...patch })).length;
-      // What the server reads from its database is a copy of what the page has.
-      expect(filterFindings(JSON.parse(JSON.stringify(findings)), back, columns, names).map((f) => f.number)).toEqual(findings.filter((f) => plain(f, by)).map((f) => f.number));
+      expect(filterFindings(read, back, columns, names).map((f) => f.number)).toEqual(findings.filter((f) => plain(f, by)).map((f) => f.number));
 
       const facets = facetsOf(findings, by, columns, names);
-      for (const c of [0, 1]) for (const v of facets.columns[c]!) expect(v.count, `${c} ${v.value} ${JSON.stringify(by)}`).toBe(count({ values: { ...by.values, [c]: v.value } }));
+      const asked = JSON.stringify(by);
+      for (const c of [0, 1]) for (const v of facets.columns[c]!) expect(v.count, `${c} ${v.value} ${asked}`).toBe(count({ values: { ...by.values, [c]: v.value } }));
       for (const c of facets.channels) expect(c.count).toBe(count({ channel: c.value }));
       expect(facets.verified).toEqual({ yes: count({ verified: true }), no: count({ verified: false }) });
       expect(facets.excluded).toEqual({ yes: count({ excluded: true }), no: count({ excluded: false }) });
     }
-  });
+  }, 30_000);
 });

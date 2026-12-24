@@ -61,7 +61,7 @@ export function PostBody({
       )}
       {f.readerQuote === null ? null : (
         <p className="break-words [overflow-wrap:anywhere]">
-          Wording corrected: the reader had written “<bdi>{f.readerQuote}</bdi>”.
+          {f.verified ? 'Wording corrected' : 'The reader changed the wording, so its answers may rest on the wrong words'}: the reader had written “<bdi>{f.readerQuote}</bdi>”.
         </p>
       )}
       {said.map((s) => (
