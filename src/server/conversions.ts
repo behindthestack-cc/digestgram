@@ -513,7 +513,8 @@ function refuseRowsOfNothing(d: DatabaseSync): void {
 
 const OLD_VERSION_MESSAGE =
   'This database was made or converted by Digestgram 0.4.0 or newer. Start that version. ' +
-  'To go back after a conversion, use the *.backup.sqlite file next to the database.';
+  'To go back after a conversion, move this database into another folder, together with its -wal and -shm files, ' +
+  'and copy the *.backup.sqlite file to where the database was.';
 
 /**
  * Releases up to 0.3.x know no version numbers. At each start they create whichever of their tables

@@ -185,7 +185,7 @@ describe.concurrent('the start of the server', slow, () => {
     const backupFile = path.join(path.dirname(app.file), backup!);
     expect(result.out).toContain(`Converting the database at ${app.file} from version 0 to 1.`);
     expect(result.out).toContain(backupFile);
-    expect(result.out).toContain(`remove ${app.file}-wal and ${app.file}-shm`);
+    expect(result.out).toContain(`together with ${app.file}-wal and ${app.file}-shm if they are there, copy the backup to ${app.file}`);
     expect(contents(backupFile)).toEqual(original);
     expect(version(backupFile)).toBe(0);
     expect(fs.statSync(backupFile).mode & 0o777).toBe(0o660);
@@ -222,7 +222,11 @@ describe.concurrent('the start of the server', slow, () => {
     leaveChangeInWal(app.file);
     const before = checksum(app.file);
 
-    expectRefusal(await start(app), /has version 99, newer than this Digestgram understands/);
+    const refused = await start(app);
+
+    expectRefusal(refused, /has version 99, newer than this Digestgram understands/);
+    // A backup copied over the database while the old -wal is still there reads like the database it replaced.
+    expect(refused.err).toContain(`together with ${app.file}-wal and ${app.file}-shm if they are there, and copy the backup to ${app.file}`);
 
     expect(checksum(app.file)).toBe(before);
     expect(contents(app.file).posts).toHaveLength(2);
@@ -659,7 +663,7 @@ describe.concurrent('the start of the server', slow, () => {
     const realPath = fs.realpathSync(real);
     const [backup] = fs.readdirSync(path.dirname(real)).filter((name) => name.includes('.backup'));
     expect(fs.statSync(path.join(path.dirname(real), backup!)).mode & 0o777).toBe(0o600);
-    expect(result.out).toContain(`put the backup in place of ${realPath}, remove ${realPath}-wal and ${realPath}-shm`);
+    expect(result.out).toContain(`together with ${realPath}-wal and ${realPath}-shm if they are there, copy the backup to ${realPath}`);
   });
 
   it('converts where a directory cannot be opened', async () => {
@@ -721,7 +725,8 @@ function startOf031(file: string): { code: number | null; err: string } {
 
 const MESSAGE =
   'This database was made or converted by Digestgram 0.4.0 or newer. Start that version. ' +
-  'To go back after a conversion, use the *.backup.sqlite file next to the database.';
+  'To go back after a conversion, move this database into another folder, together with its -wal and -shm files, ' +
+  'and copy the *.backup.sqlite file to where the database was.';
 
 describe.concurrent('versions up to 0.3.x', slow, () => {
   const converted = async () => {
@@ -750,6 +755,36 @@ describe.concurrent('versions up to 0.3.x', slow, () => {
     expect(result.err).toContain(MESSAGE);
     expect(checksum(app.file)).toBe(before);
     expect(schema()).toEqual(shape);
+  });
+
+  it('work again after going back as the console says, and the converted database can be put back', async () => {
+    const app = await converted();
+    const dir = path.dirname(app.file);
+    // Changed by a process that ends without closing, so that the change is only in the -wal file.
+    const change = `new (require('node:sqlite').DatabaseSync)(${JSON.stringify(app.file)}).exec("INSERT INTO settings VALUES ('made', 'later')")`;
+    spawnSync(process.execPath, ['-e', `${change}; process.kill(process.pid, 'SIGKILL')`]);
+    const settings = () => read(app.file, (d) => d.prepare('SELECT * FROM settings').all());
+    expect(settings()).toEqual([{ key: 'made', value: 'later' }]);
+    const original = contents(app.file);
+    const [backupName] = backups(app);
+    const moveDatabase = (from: string, to: string) => {
+      fs.mkdirSync(to, { recursive: true });
+      for (const name of fs.readdirSync(from).filter((n) => n.startsWith('digestgram.sqlite'))) {
+        fs.renameSync(path.join(from, name), path.join(to, name));
+      }
+    };
+
+    moveDatabase(dir, path.join(dir, 'converted'));
+    fs.copyFileSync(path.join(dir, backupName!), app.file);
+    expect(startOf031(app.file)).toEqual({ code: 0, err: '' });
+
+    moveDatabase(dir, path.join(dir, 'old'));
+    moveDatabase(path.join(dir, 'converted'), dir);
+    const result = await start(app);
+    expect(result.code, result.err).toBeNull();
+    expect(result.out).not.toMatch(/convert|backup/i);
+    expect(contents(app.file)).toEqual(original);
+    expect(settings()).toEqual([{ key: 'made', value: 'later' }]);
   });
 
   it.each([

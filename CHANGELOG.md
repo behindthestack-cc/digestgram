@@ -10,13 +10,13 @@ manual steps.
 
 Spec: [#65](https://github.com/behindthestack-cc/digestgram/issues/65), collections, selections and analyses.
 
-**The first start converts your database.** It saves a backup next to it first, and you don't need to do anything. Older versions can't open the database afterwards. The way back is the backup; see "Going back to 0.3.1" in the README. No manual step is needed, so this isn't a breaking change.
+**The first start converts your database.** It saves a backup next to it first, and you don't need to do anything. Older versions can't open the database afterwards. The way back is the backup; "Going back to 0.3.1" in the README has the steps, which delete nothing. No manual step is needed, so this isn't a breaking change.
 
 ### Added
 
 - What a run produces is stored as three separate things that are never overwritten: the collection (the channels and posts a walk read), the selection (one filtering of them) and the digest made from it. Each keeps a record of the settings that shaped it. Later versions will let you reuse them. Pages and digests look as before.
 - The database records its version. An app that is older than the database refuses to open it and says why ([#31](https://github.com/behindthestack-cc/digestgram/issues/31)). 0.3.x stops with a message on a converted database.
-- The command line scripts open the database read-only and say so in one line if it needs converting.
+- The command line scripts open the database read-only, and say in one line if it has to be converted first.
 
 ### Changed
 

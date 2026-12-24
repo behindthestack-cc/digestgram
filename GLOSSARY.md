@@ -275,7 +275,7 @@ _Avoid_: copy edit, second pass, repair round (that is the writer's own second r
 ### The run
 
 **Run**:
-The record of one job: its status, phase, events, cost and models, and the collection, selection and digest it made. Deleting a digest leaves them.
+The record of one job: its status, phase, events, cost and models, and which collection, selection and digest it made. Deleting the digest leaves the run, its collection and its selection.
 _Avoid_: job (alone), crawl
 
 **Incomplete**:

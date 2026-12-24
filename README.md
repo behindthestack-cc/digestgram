@@ -175,6 +175,7 @@ The start stops with a message, and changes nothing, when:
 
 - another program has the database open (a second Digestgram, a database viewer): close it and start again;
 - there is too little free disk space: you need about four times the size of the database plus 16 MB;
+- the backup can't be written, for example because the folder is read-only;
 - the database holds rows that belong to no run or project (only hand editing makes those): the message says how to remove them.
 
 Starting a second time converts nothing and makes no second backup.
@@ -183,18 +184,21 @@ A run that was still running when the server stopped is shown as failed at the n
 
 ### Going back to 0.3.1
 
-There is no way back except the backup. What you did after the update (new projects, runs, digests) is lost when you go back. If you want to keep it, first stop Digestgram and copy the whole `data/` folder somewhere else.
+The way back is the backup: the database as it was before the update. What you did after the update (new projects, runs, digests) isn't in it. That stays in the converted database, which these steps move into a folder of its own. Nothing is deleted, so you can also go forward again.
 
 1. Stop Digestgram, and close anything else that has the database open.
 2. Find the backup in the `data/` folder. Its name is in the `backup` line of the console: `digestgram.v0-<date>.backup.sqlite`. If there are several, take the one from your last update.
-3. Put the backup in place of the database, and remove the two files that belong to the converted one. Put the name of your backup in the last line:
+3. Move the converted database aside and copy the backup into its place. Put the name of your backup in the second line:
 
    ```bash
    cd data
-   rm -f digestgram.sqlite-wal digestgram.sqlite-shm
-   cp -p digestgram.v0-<date>.backup.sqlite digestgram.sqlite
+   backup=digestgram.v0-<date>.backup.sqlite
+   aside=converted-0.4.0
+   ls "$backup" && mkdir "$aside" && mv digestgram.sqlite* "$aside"/ && cp -p "$backup" digestgram.sqlite
    cd ..
    ```
+
+   If the backup's name is wrong or the folder `converted-0.4.0` is already there from an earlier time, you see a message and nothing has changed. Correct the name, or choose another one for the folder, and run the lines again. Don't copy the backup over the database without moving it first, together with its `-wal` file: SQLite would go on showing the converted one.
 
 4. Get the old version and start it:
 
@@ -206,17 +210,36 @@ There is no way back except the backup. What you did after the update (new proje
    npm start
    ```
 
-If you set `storage.dbPath` in `config/config.yaml`, the database, the backup and the two other files are in that folder, under the name you gave.
+   If you installed without git, download the source code of [v0.3.1](https://github.com/behindthestack-cc/digestgram/releases/tag/v0.3.1), unpack it, copy your `data/` folder, `config/config.yaml` and, if you have one, `.env` into it, and run the last three commands there.
 
-**With Docker**, the database is in the volume or folder that you mounted at `/app/data`. Stop the container, then do step 3 in a throwaway container on the same volume or folder, with the image you have (here `<data>` is that volume or folder, `<image>` the image):
+If you set `storage.dbPath` in `config/config.yaml`, the database, the backup and the working files are in that folder. Use the name you gave instead of `digestgram.sqlite` in the commands.
+
+**With Docker**, the database is in the volume or folder that you mounted at `/app/data`. Stop the container, then do step 3 in a throwaway container with the image you have. Here `<data>` is the name of the volume or the full path of the folder, and `<image>` is the image:
 
 ```bash
-docker run --rm -v <data>:/app/data -w /app/data <image> sh -c 'rm -f digestgram.sqlite-wal digestgram.sqlite-shm && cp -p digestgram.v0-<date>.backup.sqlite digestgram.sqlite'
+docker run --rm -v <data>:/app/data -w /app/data <image> sh -c '
+  backup=digestgram.v0-<date>.backup.sqlite
+  aside=converted-0.4.0
+  ls "$backup" && mkdir "$aside" && mv digestgram.sqlite* "$aside"/ && cp -p "$backup" digestgram.sqlite
+'
 ```
 
-Then build the old image (`git checkout v0.3.1`, `docker build -t digestgram .`) and start it the way you did before.
+Then get the old version (`git fetch --tags`, `git checkout v0.3.1`), build its image (`docker build -t <image> .`) and start it the way you did before.
 
-To update again later, run `git checkout main` and start. The database is converted again, with a new backup.
+### Going forward again
+
+Stop Digestgram and get the new version: `git checkout main` and `git pull`, then `npm ci` and `npm run build`, or `docker build -t <image> .` with Docker. There are two ways to go on:
+
+- **With what you have in 0.3.1:** just start the new version. It converts the database again, with a new backup.
+- **With the converted database you moved aside:** put its files back before you start, as below. What you did in 0.3.1 meanwhile is then not in it; it stays in the folder `from-0.3.1`.
+
+  ```bash
+  cd data
+  mkdir from-0.3.1 && mv digestgram.sqlite* from-0.3.1/ && mv converted-0.4.0/digestgram.sqlite* .
+  cd ..
+  ```
+
+  With Docker, run the middle line in a throwaway container, as for the way back. If you gave the folder another name than `converted-0.4.0`, use that one.
 
 ### Copying the database
 
@@ -234,7 +257,7 @@ data/
   telegram.session                           your Telegram login
 ```
 
-Delete the backup when you no longer need the way back; the app never does.
+Delete the backup when you no longer need the way back; the app never does. The same goes for a `converted-0.4.0` folder left from going back.
 
 ## The interview
 
@@ -322,7 +345,7 @@ scripts/                  probe and replay diagnostics, record-answers.ts (write
 ## Tests
 
 ```bash
-npm test          # 1053 tests
+npm test          # 1054 tests
 npm run typecheck
 ```
 
