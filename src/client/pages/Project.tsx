@@ -23,7 +23,7 @@ import {
   formatNumber,
 } from '../ui';
 import { DigestLanguageField } from '../SettingsStepFields';
-import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor } from '../settingsCopy';
+import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor, WRITER_EFFORT_HINT } from '../settingsCopy';
 import type { ReasoningEffort, RunSummary } from '../../shared/types';
 import type { ProjectCollections } from '../../shared/collections';
 import type { ListedPrompt } from '../../shared/prompts';
@@ -270,9 +270,12 @@ export function ProjectPage({ id }: { id: string }) {
               label="Model effort"
               info={SETTINGS_INFO.reasoningEffort}
               hint={
-                project.settings.reasoningEffort
-                  ? undefined
-                  : `Not set for this project — the global default (${status?.config.llm.reasoningEffort ?? 'low'}) applies.`
+                <>
+                  {project.settings.reasoningEffort
+                    ? null
+                    : `Not set for this project — the global default (${status?.config.llm.reasoningEffort ?? 'low'}) applies. `}
+                  {WRITER_EFFORT_HINT}
+                </>
               }
             >
               <Select

@@ -4,7 +4,7 @@ import { api } from '../api';
 import { useApp } from '../App';
 import { Button, Callout, Card, CardHeader, Field, SectionTitle, Select, Spinner } from '../ui';
 import { Thresholds } from '../settings/Thresholds';
-import { GLOBAL_EFFORT_OPTIONS, GLOBAL_INFO } from '../settingsCopy';
+import { GLOBAL_EFFORT_OPTIONS, GLOBAL_INFO, WRITER_EFFORT_HINT } from '../settingsCopy';
 import type { EffortChoice, GlobalSettings } from '../../shared/types';
 
 type Field_ = 'reasoningEffort' | 'plannerReasoningEffort' | 'readerReasoningEffort' | 'reconcilerReasoningEffort';
@@ -80,7 +80,7 @@ export function SettingsPage() {
           }
         />
         <div className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Default effort" info={GLOBAL_INFO.reasoningEffort} hint={hint('reasoningEffort')}>
+          <Field label="Default effort" info={GLOBAL_INFO.reasoningEffort} hint={<>{hint('reasoningEffort')} {WRITER_EFFORT_HINT}</>}>
             <Select
               value={settings.reasoningEffort}
               disabled={busy !== null}
