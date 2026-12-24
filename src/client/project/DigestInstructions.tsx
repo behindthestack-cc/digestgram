@@ -3,15 +3,8 @@
 
 import React, { useState } from 'react';
 import { Button, Card, CardHeader, Textarea } from '../ui';
+import { OriginalAndYours, PromptText } from '../prompts/OriginalAndYours';
 import { DIGEST_LENGTHS, DIGEST_LENGTH_IDS, MAX_DIGEST_INSTRUCTIONS, lengthWords, type DigestPromptView } from '../../shared/digestLength';
-
-function Text({ children }: { children: string }) {
-  return (
-    <p dir="auto" className="max-h-64 overflow-y-auto text-[13px] break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
-      {children || '(empty)'}
-    </p>
-  );
-}
 
 const Fixed = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <section>
@@ -57,21 +50,14 @@ export function DigestInstructions({
         {own ? (
           <details>
             <summary className="cursor-pointer text-[13px] font-medium text-accent">Difference from the original</summary>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {(['original', 'own'] as const).map((side) => (
-                <div key={side} className="rounded-md border border-rule p-2.5">
-                  <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">{side === 'original' ? 'Original' : 'Yours'}</p>
-                  <Text>{side === 'original' ? view.original : view.own!}</Text>
-                </div>
-              ))}
-            </div>
+            <OriginalAndYours className="mt-2" original={view.original} yours={view.own!} />
           </details>
         ) : null}
         <details>
           <summary className="cursor-pointer text-[13px] font-medium text-accent">What the app adds, whatever you write</summary>
           <div className="mt-2 space-y-3">
             <Fixed title="Citing posts and staying with them">
-              <Text>{view.fixed.citing}</Text>
+              <PromptText>{view.fixed.citing}</PromptText>
             </Fixed>
             <Fixed title="Length, chosen when a digest is started">
               <ul className="text-[13px] text-ink">
@@ -83,7 +69,7 @@ export function DigestInstructions({
               </ul>
             </Fixed>
             <Fixed title="The form of the answer">
-              <Text>{view.fixed.form}</Text>
+              <PromptText>{view.fixed.form}</PromptText>
             </Fixed>
           </div>
         </details>
