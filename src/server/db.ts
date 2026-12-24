@@ -22,6 +22,7 @@ import {
 } from './snapshot.js';
 
 import { getDb, json, newId, nowIso, type Row } from './sqlite.js';
+import { withSoleUse } from './upgrade.js';
 
 export { getDb, newId, nowIso };
 export { openDbForScript, openReadOnlyDb } from './sqlite.js';
@@ -219,7 +220,9 @@ export function analysisOfRun(runId: Id): Id {
   return (row?.analysis_id as string | null | undefined) ?? '';
 }
 
+/** All of `work` or nothing of it; inside another transaction it is part of that one. */
 function inTransaction(work: () => void): void {
+  if (getDb().isTransaction) return work();
   getDb().exec('BEGIN');
   try {
     work();
@@ -228,6 +231,20 @@ function inTransaction(work: () => void): void {
     getDb().exec('ROLLBACK');
     throw err;
   }
+}
+
+/**
+ * Run `work` if no other program has the database open, and say whether it ran. Nobody else can
+ * read or write meanwhile.
+ */
+export function withDatabaseToItself(work: () => void): boolean {
+  return withSoleUse(getDb(), work);
+}
+
+/** The runs that are stored as running, oldest first. */
+export function runningRunIds(): Id[] {
+  const rows = getDb().prepare("SELECT id FROM runs WHERE status = 'running' ORDER BY created_at, id").all() as Row[];
+  return rows.map((r) => r.id as string);
 }
 
 export function updateRun(
