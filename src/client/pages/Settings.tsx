@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../App';
-import { Button, Callout, Card, CardHeader, Field, SectionTitle, Select, Spinner } from '../ui';
+import { Button, Callout, Card, CardHeader, Field, SectionTitle, Select, Spinner, formatNumber } from '../ui';
 import { Thresholds } from '../settings/Thresholds';
 import { GLOBAL_EFFORT_OPTIONS, GLOBAL_INFO } from '../settingsCopy';
+import { DIGEST_LENGTHS } from '../../shared/digestLength';
 import type { EffortChoice, GlobalSettings } from '../../shared/types';
 
-type Field_ = 'reasoningEffort' | 'plannerReasoningEffort' | 'readerReasoningEffort';
+type Field_ = 'reasoningEffort' | 'plannerReasoningEffort' | 'readerReasoningEffort' | 'reconcilerReasoningEffort';
 
 export function SettingsPage() {
   const { status, refresh } = useApp();
@@ -73,13 +74,13 @@ export function SettingsPage() {
               icon={<RotateCcw className="h-3.5 w-3.5" />}
               disabled={!fromApp || busy !== null}
               loading={busy === 'reset'}
-              onClick={() => void save({ reasoningEffort: null, plannerReasoningEffort: null, readerReasoningEffort: null }, 'reset')}
+              onClick={() => void save({ reasoningEffort: null, plannerReasoningEffort: null, readerReasoningEffort: null, reconcilerReasoningEffort: null }, 'reset')}
             >
               Back to config.yaml
             </Button>
           }
         />
-        <div className="grid gap-5 p-5 sm:grid-cols-3">
+        <div className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Default effort" info={GLOBAL_INFO.reasoningEffort} hint={hint('reasoningEffort')}>
             <Select
               value={settings.reasoningEffort}
@@ -119,10 +120,23 @@ export function SettingsPage() {
               ))}
             </Select>
           </Field>
+          <Field label="Reconciler effort" info={GLOBAL_INFO.reconcilerReasoningEffort} hint={hint('reconcilerReasoningEffort')}>
+            <Select
+              value={settings.reconcilerReasoningEffort}
+              disabled={busy !== null}
+              onChange={(e) => void save({ reconcilerReasoningEffort: e.target.value as EffortChoice }, 'reconcilerReasoningEffort')}
+            >
+              {GLOBAL_EFFORT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label} — {o.note}
+                </option>
+              ))}
+            </Select>
+          </Field>
         </div>
         <p className="border-t border-rule px-5 py-3 text-[12.5px] leading-relaxed text-muted">
           A project can still pick its own effort under <strong>Walk settings → Model effort</strong>; it overrides the
-          default effort of the writer, the proofreader and the reconciler of your questions. The readers have the
+          default effort of the writer and the proofreader. The readers and the reconciler of your questions have the
           effort set here.
         </p>
       </Card>
@@ -160,6 +174,11 @@ export function SettingsPage() {
                 <Row k="writer max tokens" v={status.config.llm.writerMaxTokens} />
                 <Row k="jev" v={status.config.jev.model} mono />
               </dl>
+              <p className="mt-2 text-[12px] text-muted">
+                A digest’s length goes with <code>llm.writerMaxInputChars</code> and writer max tokens: they are those of a medium digest. A short
+                one reads half as much. A long one reads twice as much and may write {formatNumber(DIGEST_LENGTHS.long.room!)} tokens, or writer max
+                tokens where that is more, because with less it is cut off.
+              </p>
             </div>
           </div>
           <Thresholds walk={status.config.jev} selection={status.config.selection} />

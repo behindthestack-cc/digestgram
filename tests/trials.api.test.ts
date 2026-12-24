@@ -30,6 +30,8 @@ let calls: Request[] = [];
 let breaks: string | null = null;
 /** Every reader's answer is longer than it may be. */
 let tooLong = false;
+/** Every answer about more posts than this is cut off, and every one about a post with this text. */
+let cutOver: { posts: number; text: string } | null = null;
 let during: (() => Promise<void>) | null = null;
 /** Adds a finding that names a post the reader wasn't given. */
 let strayPost = false;
@@ -75,6 +77,9 @@ beforeAll(async () => {
     if (opts.model === 'test/reconciler') return { model: opts.model, usage, text: JSON.stringify({ sections: [] }) };
     if (tooLong) return { model: opts.model!, usage, text: '{"findings":[{"po', cutOff: { maxTokens: opts.maxTokens! } };
     const req = JSON.parse(opts.user) as { posts: { post: number; text: string }[] };
+    if (cutOver && (req.posts.length > cutOver.posts || req.posts.some((p) => p.text === cutOver!.text))) {
+      return { model: opts.model!, usage, text: '{"findings":[{"po', cutOff: { maxTokens: opts.maxTokens! } };
+    }
     const findings = req.posts
       .filter((p) => !silentNumber(p.text))
       .map((p) => ({ post: p.post, quote: slip ? slipped(p.text) : wholeWords(p.text, 0, 40), translation: 'the wall', values: {} }));
@@ -87,6 +92,7 @@ beforeEach(() => {
   calls = [];
   breaks = null;
   tooLong = false;
+  cutOver = null;
   during = null;
   strayPost = false;
   slip = false;
@@ -262,7 +268,35 @@ describe('a trial', () => {
   it('says of an answer that broke off what a full run says', async () => {
     tooLong = true;
     const { trial } = await tryIt(selectionId);
-    expect(trial.unread).toEqual([{ posts: 20, why: 'The reader’s answer was too long and broke off, also with more room.' }]);
+    expect(trial.unread).toEqual([{ posts: 20, why: 'The reader’s answer was too long and broke off.' }]);
+  });
+
+  it('counts the posts of a part that was halved as read where their half was, and shows what they gave', async () => {
+    await tryIt(selectionId, { draw: 4 });
+    const loud = calls.flatMap(requestPosts).find((t) => !silentNumber(t))!;
+    cutOver = { posts: 5, text: loud };
+    const { trial, run } = await tryIt(selectionId, { draw: 4 });
+    expect(run.status).toBe('done');
+    expect(trial.postsRead).toBeGreaterThan(0);
+    expect(trial.unread).toEqual([{ posts: 20 - trial.postsRead, why: 'The reader’s answer was too long and broke off.' }]);
+    expect(trial.postsWithFindings + trial.silent.length).toBe(trial.postsRead);
+    expect(trial.findings).toHaveLength(trial.postsWithFindings);
+    expect(trial.findings.length).toBeGreaterThan(0);
+  });
+
+  it('keeps what a half gave when it is cancelled before the other', async () => {
+    cutOver = { posts: 10, text: '' };
+    let runId = '';
+    during = async () => {
+      if (calls.length === 2) await call('POST', `/api/runs/${runId}/cancel`);
+    };
+    const res = await call<{ runId: string; trialId: string }>('POST', `/api/selections/${selectionId}/trials`, { question: 'q', draw: 1 });
+    runId = res.body.runId;
+    expect((await waitForRun(db, runId)).status).toBe('cancelled');
+    const trial = await view(res.body.trialId);
+    expect(trial.postsRead).toBeGreaterThan(0);
+    expect(trial.findings.length + trial.silent.length).toBe(trial.postsRead);
+    expect(trial.unread).toEqual([{ posts: 20 - trial.postsRead, why: 'The trial was cancelled before their turn came.' }]);
   });
 
   it('says of the posts whose turn hadn’t come that the server stopped', async () => {
@@ -387,5 +421,37 @@ describe('a trial', () => {
     expect(trial!.costUsd!).toBeLessThan(costUsd!);
     const { run } = await tryIt(selectionId);
     expect(run.stats.estimate).toMatchObject({ posts: 20, costUsd: trial!.costUsd });
+  });
+
+  it('narrows the range of the same question to what it found, and of no other question', async () => {
+    const own = await walked();
+    const estimate = async (question: string) =>
+      (await call<{ estimate: QuestionEstimate }>('POST', `/api/selections/${own.selectionId}/question-estimate`, { question, columns: [], draw: 1 })).body.estimate;
+    const before = await estimate('Who speaks about the wall?');
+    expect(before).toMatchObject({ fromTrial: false, assumedFindings: 49, assumedFindingsHigh: 245 });
+
+    const { trial } = await tryIt(own.selectionId);
+    const after = await estimate('Who speaks about the wall?');
+    const each = trial.findings.length / trial.postsRead;
+    expect(after).toMatchObject({ fromTrial: true, assumedFindings: Math.round(70 * each * 0.75), assumedFindingsHigh: Math.round(70 * each * 1.35) });
+    expect(after.costHighUsd! - after.costUsd!).toBeLessThan(before.costHighUsd! - before.costUsd!);
+    expect(await estimate('Who speaks about the pier?')).toMatchObject({ fromTrial: false });
+  });
+
+  it('takes the tokens for a post from the posts that were asked about, also after a cancel', async () => {
+    const own = await walked();
+    calls = [];
+    let runId = '';
+    during = async () => {
+      if (calls.filter((c) => c.model === 'test/reader').length === 8) await call('POST', `/api/runs/${runId}/cancel`);
+    };
+    const res = await call<{ runId: string }>('POST', `/api/selections/${own.selectionId}/trials`, { question: 'q', columns: [], draw: 1, partChars: 1 });
+    runId = res.body.runId;
+    expect((await waitForRun(db, runId)).status).toBe('cancelled');
+    const { measuredByTrial } = await import('../src/server/questions/fromTrial.js');
+    const { parseQuestionSnapshot } = await import('../src/server/snapshot.js');
+    const { snapshot } = db.getDb().prepare('SELECT snapshot FROM trials WHERE run_id = ?').get(runId) as { snapshot: string };
+    // Every request is about one post and is charged 50 tokens.
+    expect(measuredByTrial(own.selectionId, parseQuestionSnapshot(snapshot))).toMatchObject({ outputTokensPerPost: 50 });
   });
 });

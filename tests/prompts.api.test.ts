@@ -8,6 +8,8 @@ import { LANGUAGES, LANGUAGE_CODES } from '../src/shared/languages.js';
 import type { AnalysisView, FindingView, QuestionSummary } from '../src/shared/questions.js';
 import type { PromptEntry, PromptPage, PromptValues } from '../src/shared/prompts.js';
 import { SUPPLIED } from '../src/server/questions/supplied.js';
+import { bodyOf, stateOf } from '../src/client/questions/draft.js';
+import type { QuestionFormData } from '../src/shared/questionForm.js';
 
 /** Saved and supplied prompts (#111), over the HTTP API with a fake model gateway. */
 
@@ -59,7 +61,10 @@ beforeAll(async () => {
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
     if (opts.model === 'test/reconciler') {
       reconcilerCalls.push({ user: JSON.parse(opts.user), system: opts.system! });
-      return { model: opts.model, usage, text: JSON.stringify({ sections: [{ title: '', statements: [{ text: 'A.', findings: namesAll ? (JSON.parse(opts.user).findings ?? []).map((f: { finding: number }) => f.finding) : [] }] }] }) };
+      // Nothing says the same; the request that writes names every finding of its groups where `namesAll`.
+      const asked = JSON.parse(opts.user) as { groups?: { findings: number[] }[] };
+      const findings = namesAll ? (asked.groups ?? []).flatMap((g) => g.findings ?? []) : [];
+      return { model: opts.model, usage, text: JSON.stringify({ groups: [], names: [], sections: [{ title: '', statements: [{ text: 'A.', findings }] }] }) };
     }
     if (opts.model !== 'test/reader') return fallback(opts);
     const user = JSON.parse(opts.user) as Sent;
@@ -181,11 +186,30 @@ describe('the list of prompts', () => {
   });
 });
 
+describe('a supplied prompt’s own instructions for the answer', () => {
+  it('reach the request that writes, from the form and by “Write the answer again”', async () => {
+    const { selectionId } = await walked();
+    const timeline = SUPPLIED.find((p) => p.id === 'timeline')!;
+    const { form } = (await call<{ form: QuestionFormData }>('GET', `/api/selections/${selectionId}/question-form`)).body;
+    // What the form sends once the prompt is chosen.
+    const state = stateOf((await page(timeline.id)).prompt.values, form, { prompt: timeline.id });
+    const id = await ask(selectionId, bodyOf(state, form));
+    const writing = () => reconcilerCalls.filter((c) => 'posts' in c.user).map((c) => c.system);
+    const own = 'Tell the events in the order they happened, by their “when”, and name the day of each.';
+    expect(writing()).toEqual([expect.stringContaining(own)]);
+
+    reconcilerCalls = [];
+    const again = await call<{ runId: string }>('POST', `/api/analyses/${id}/rewrite`);
+    await waitForRun(db, again.body.runId);
+    expect(writing()).toEqual([expect.stringContaining(own)]);
+  });
+});
+
 describe('a result names its prompt and wording', () => {
   it('says the supplied prompt and its wording, and whether the form was changed', async () => {
     const { selectionId, projectId } = await walked();
     const asIs = await ask(selectionId, { ...positions.values, basedOn: { prompt: positions.id } });
-    expect((await analysisOf(asIs)).prompt).toEqual({ id: positions.id, name: positions.name, wording: 1, changedAt: null, changed: false });
+    expect((await analysisOf(asIs)).prompt).toEqual({ id: positions.id, name: positions.name, wording: positions.wording, changedAt: null, changed: false });
     const changed = await ask(selectionId, { ...positions.values, question: 'Who wants the wall?', basedOn: { prompt: positions.id } });
     expect((await analysisOf(changed)).prompt).toMatchObject({ id: positions.id, changed: true });
     const none = await ask(selectionId, MINE);
@@ -223,7 +247,7 @@ describe('a result names its prompt and wording', () => {
     const made = await saved({ name: 'From a result', fromAnalysis: id });
     expect(made.values).toEqual({ question: MINE.question, columns: expect.any(Array), partChars: 900 });
     const fromSupplied = await ask(selectionId, { ...positions.values, basedOn: { prompt: positions.id } });
-    expect((await saved({ name: 'From a supplied result', fromAnalysis: fromSupplied })).copiedFrom).toMatchObject({ id: positions.id, wording: 1 });
+    expect((await saved({ name: 'From a supplied result', fromAnalysis: fromSupplied })).copiedFrom).toMatchObject({ id: positions.id, wording: positions.wording });
   });
 });
 

@@ -1,7 +1,7 @@
 // A trial (#110): the readers and checks of a full run on 20 drawn posts, and no written answer.
 // It is a run of its own kind and no analysis.
 
-import { createTrialRun, saveTrialPart, trialPosts, trialRecord, type TrialPart } from '../db/trials.js';
+import { createTrialRun, readIn, saveTrialPiece, trialPosts, trialRecord } from '../db/trials.js';
 import * as db from '../db.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
@@ -35,7 +35,8 @@ export function startTrialJob(selectionId: Id, request: QuestionRequest & { draw
   stats.appVersion = appVersion();
   stats.models = { planner: '', filter: '', writer: '', jev: '', reader };
   stats.funnel.postsAfterJev = posts.length;
-  stats.estimate = { posts: drawn.length, requests: parts.length, reused: 0, costUsd: trialEstimateOf(snapshot, drawn, prices.reader).costUsd };
+  const { costUsd, costHighUsd } = trialEstimateOf(snapshot, drawn, prices.reader);
+  stats.estimate = { posts: drawn.length, requests: parts.length, reused: 0, costUsd, costHighUsd };
   stats.reading = { posts: drawn.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
   const { runId, trialId } = createTrialRun({
     projectId: project.id,
@@ -52,13 +53,13 @@ export function startTrialJob(selectionId: Id, request: QuestionRequest & { draw
 }
 
 async function read(ledger: RunLedger, trialId: Id, snapshot: QuestionSnapshot, parts: ReaderPost[][]): Promise<void> {
-  const reading = await readInto(ledger, questionTask(snapshot), wholeParts(parts), parts.length, (result) => saveTrialPart(trialId, result));
+  const reading = await readInto(ledger, questionTask(snapshot), wholeParts(parts), parts.length, {
+    piece: (result, { from, to }) => saveTrialPiece(trialId, result, { from, to }),
+  });
   const trial = trialRecord(trialId);
   if (!trial) throw new Error('The selection was deleted while it was read.');
-  if (!endedEarly(ledger, reading, readPosts(trial.parts).length, trial.parts)) ledger.done(null);
+  if (!endedEarly(ledger, reading, trial.parts.flatMap(readIn).length, trial.parts)) ledger.done(null);
 }
-
-const readPosts = (parts: TrialPart[]): number[] => parts.filter((p) => p.state === 'read').flatMap((p) => p.posts);
 
 export function trialView(id: Id): TrialView | null {
   const trial = trialRecord(id);
@@ -92,12 +93,12 @@ export function trialView(id: Id): TrialView | null {
       url: post?.url ?? null,
     };
   });
-  const read = readPosts(trial.parts);
+  const read = trial.parts.flatMap(readIn);
   const found = new Set(rows.map((r) => r.postId));
   const unread = new Map<string, number>();
   for (const part of trial.parts.filter((p) => (running ? p.state === 'failed' : p.state !== 'read'))) {
     const why = part.error ?? (run.status === 'cancelled' ? 'The trial was cancelled before their turn came.' : run.error ?? 'Their turn didn’t come.');
-    unread.set(why, (unread.get(why) ?? 0) + part.posts.length);
+    unread.set(why, (unread.get(why) ?? 0) + part.posts.length - readIn(part).length);
   }
   return {
     id,

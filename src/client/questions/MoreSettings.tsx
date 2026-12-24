@@ -17,11 +17,11 @@ const ROLES: { key: Role; owner: string; does: string }[] = [
 
 /** When the reconciler gets which fixed text, in the order of its requests. */
 const ANSWER_STAGES: [AnswerStage, string][] = [
-  ['answer', 'If all findings fit into one request'],
-  ['group', 'If not: to group findings that say the same'],
-  ['names', '… to put spellings of a name together'],
-  ['merge', '… to compare the groups'],
-  ['write', '… to write the answer from the groups'],
+  ['group', 'To group findings that say the same'],
+  ['names', 'To put spellings of a name together'],
+  ['merge', 'To compare groups made by different requests'],
+  ['check', 'To check every group before it is counted (sent without your instructions)'],
+  ['write', 'To write the answer from the groups'],
 ];
 
 function Problem({ text }: { text: string | null }) {

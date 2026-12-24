@@ -4,6 +4,7 @@ import { api, loadFailure } from '../api';
 import { navigate } from '../App';
 import { Button, Callout, Card, CardHeader, InlineList, SectionTitle, Spinner, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { DigestVersion } from '../DigestVersion';
+import { ExportButton } from '../export/ExportButton';
 import type { Digest } from '../../shared/types';
 import type { MadeFrom } from '../../shared/analyses';
 import { UnreadNote } from '../runs/UnreadNote';
@@ -97,6 +98,7 @@ export function DigestPage({ id }: { id: string }) {
           <h1 className="font-serif text-[26px] leading-tight font-medium text-ink">{digest.title}</h1>
           <p className="mt-1 text-[13px] text-muted">
             {digest.projectName} · {formatDateTime(digest.createdAt)}
+            {digest.length ? ` · ${digest.length} digest` : ''}
             {madeFrom ? (
               <>
                 {' '}
@@ -124,6 +126,7 @@ export function DigestPage({ id }: { id: string }) {
           >
             <ExternalLink className="h-3.5 w-3.5" /> Open standalone
           </a>
+          <ExportButton of="digests" id={digest.id} />
           <Button size="sm" variant="ghost" onClick={remove} icon={<Trash2 className="h-3.5 w-3.5" />}>
             Delete
           </Button>

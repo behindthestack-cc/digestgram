@@ -14,7 +14,7 @@ const data = (patch: Partial<QuestionFormData> = {}): QuestionFormData => ({
     instructions: { reader: 'Note what they say.', reconciler: 'Write the answer.' },
     fixed: {
       reader: 'Answer with JSON only.',
-      reconciler: { answer: 'Rest on the findings.', group: 'Group them.', names: 'Put spellings together.', merge: 'Compare the groups.', write: 'Write from groups.' },
+      reconciler: { group: 'Group them.', names: 'Put spellings together.', merge: 'Compare the groups.', check: 'Check the groups.', write: 'Write from groups.' },
     },
     models: { reader: 'test/reader', reconciler: 'test/reconciler' },
     partChars: 40000,
@@ -39,7 +39,7 @@ describe('the form of a question', () => {
     const places = order.map(at);
     expect(places).toEqual([...places].sort((a, b) => a - b));
     expect(at('Note what they say.')).toBeLessThan(at('Answer with JSON only.'));
-    const fixed = ['Write the answer.', 'Rest on the findings.', 'Group them.', 'Put spellings together.', 'Compare the groups.', 'Write from groups.'].map(at);
+    const fixed = ['Write the answer.', 'Group them.', 'Put spellings together.', 'Compare the groups.', 'Check the groups.', 'Write from groups.'].map(at);
     expect(fixed).toEqual([...fixed].sort((a, b) => a - b));
     expect(page).toContain('Russian (the project’s)');
     expect(page).not.toContain('changed:');
@@ -133,13 +133,22 @@ describe('the draft', () => {
 });
 
 describe('the estimate and the start', () => {
-  const estimate = { posts: 1015, parts: 20, costUsd: 0.06, seconds: 120, unpriced: [], assumedFindings: 508 };
+  const estimate = { posts: 1015, parts: 20, costUsd: 0.06, costHighUsd: 0.06, seconds: 120, unpriced: [], assumedFindings: 508, assumedFindingsHigh: 508, fromTrial: false };
   const show = (shown: EstimateShown) => renderToStaticMarkup(<EstimateStart shown={shown} busy={false} onStart={() => {}} />);
 
   it('says posts, parts, time and on the button the cost', () => {
     const page = show({ estimate, current: true, failed: null });
     expect(page).toContain('1,015 posts in 20 parts, then the written answer, about 2 minutes. The cost assumes about 508 findings.');
     expect(page).toContain('Ask · about $0.06');
+  });
+
+  it('says a range, the findings it assumes and that a trial made it closer', () => {
+    const range = { ...estimate, costUsd: 0.05, costHighUsd: 0.18, assumedFindings: 710, assumedFindingsHigh: 3553 };
+    const page = show({ estimate: range, current: true, failed: null });
+    expect(page).toContain('The cost assumes 710 to 3,553 findings.');
+    expect(page).toContain('Ask · $0.05 to $0.18');
+    expect(page).not.toContain('trial');
+    expect(show({ estimate: { ...range, fromTrial: true }, current: true, failed: null })).toContain('Your trial of this question made it closer.');
   });
 
   it('never shows the cost of an older input as the present one', () => {
@@ -149,7 +158,7 @@ describe('the estimate and the start', () => {
   });
 
   it('says that a price isn’t known, never nothing', () => {
-    const page = show({ estimate: { ...estimate, costUsd: null, unpriced: ['test/reader'] }, current: true, failed: null });
+    const page = show({ estimate: { ...estimate, costUsd: null, costHighUsd: null, unpriced: ['test/reader'] }, current: true, failed: null });
     expect(page).toContain('The price of test/reader isn’t known.');
     expect(page).toContain('Ask · price unknown');
     expect(page).not.toContain('$0');

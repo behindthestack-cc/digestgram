@@ -11,7 +11,7 @@ import type { TrialView } from '../src/shared/trials.js';
 const data: QuestionFormData = {
   defaults: {
     instructions: { reader: 'Note what they say.', reconciler: 'Write the answer.' },
-    fixed: { reader: 'JSON.', reconciler: { answer: 'a', group: 'g', names: 'n', merge: 'm', write: 'w' } },
+    fixed: { reader: 'JSON.', reconciler: { group: 'g', names: 'n', merge: 'm', check: 'c', write: 'w' } },
     models: { reader: 'test/reader', reconciler: 'test/reconciler' },
     partChars: 40000,
     projectLanguage: 'en',

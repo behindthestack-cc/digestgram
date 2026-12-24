@@ -96,6 +96,14 @@ describe('chat', () => {
     warn.mockRestore();
   });
 
+  it('asks for no more than the model writes when it asks again with more room', async () => {
+    const bodies = mockFetch([{ body: emptyBecauseOfReasoning }, { body: goodAnswer }]);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await chat({ model: 'm', user: 'hi', maxTokens: 8000, reasoningEffort: 'low', modelMaxOutput: 10_000 });
+    expect(bodies.map((b) => b.max_tokens)).toEqual([8000, 10_000]);
+    expect(JSON.stringify(bodies)).not.toContain('modelMaxOutput');
+  });
+
   it('grows the budget when the answer itself was cut off', async () => {
     const cutOff = {
       choices: [{ finish_reason: 'length', message: { role: 'assistant', content: '' } }],
@@ -178,6 +186,29 @@ describe('chat', () => {
     mockFetch([{ body: emptyCut }, { body: half('length') }]);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect((await chat({ model: 'm', user: 'hi', maxTokens: 8000 })).cutOff).toEqual({ maxTokens: 16000 });
+  });
+
+  it('asks once, and names the price, when the caller asks for less itself and the answer is empty and full', async () => {
+    noWaiting();
+    const paid = { ...emptyBecauseOfReasoning, usage: { ...emptyBecauseOfReasoning.usage, cost: 0.0123 } };
+    const bodies = mockFetch([{ body: paid }]);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const err = await chat({ model: 'm', user: 'hi', maxTokens: 8000, oneTry: true }).catch((e) => e);
+    expect(bodies).toHaveLength(1);
+    expect(err.cutOff).toEqual({ maxTokens: 8000 });
+    expect(warn.mock.calls.join('\n')).toContain('$0.01230');
+  });
+
+  it('puts a price in the log for every paid answer, so that the log adds up to what was paid', async () => {
+    noWaiting();
+    const empty = { choices: [{ finish_reason: 'stop', message: { content: '' } }], usage: { completion_tokens: 3, cost: 0.002 } };
+    mockFetch([{ body: empty }, { body: empty }, { body: goodAnswer }]);
+    const lines: string[] = [];
+    for (const level of ['info', 'warn'] as const) vi.spyOn(console, level).mockImplementation((...said: unknown[]) => void lines.push(said.join(' ')));
+    const { usage } = await chat({ model: 'm', user: 'hi' });
+    const logged = lines.flatMap((l) => l.match(/\$(\d+\.\d+)/g) ?? []).reduce((sum, price) => sum + Number(price.slice(1)), 0);
+    expect(logged).toBeCloseTo(usage.costUsd, 5);
+    expect(usage.costUsd).toBeCloseTo(0.005, 6);
   });
 
   it('says nothing of a cut when the answer is complete', async () => {

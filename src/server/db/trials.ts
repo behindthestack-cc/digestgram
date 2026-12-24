@@ -18,6 +18,8 @@ export interface TrialPart {
   state: ReadingState;
   error: string | null;
   rows: FindingRow[];
+  /** The posts that were read of a part that was halved and isn't read whole. */
+  read?: number[];
 }
 
 export interface TrialRecord {
@@ -80,12 +82,23 @@ export function trialRecord(id: Id): TrialRecord | null {
   };
 }
 
-export function saveTrialPart(trialId: Id, { number, state, error, rows }: PartResult<FindingRow>): void {
+/** The posts of a part that were read. */
+export const readIn = ({ state, posts, read }: TrialPart): number[] => (state === 'read' ? posts : read ?? []);
+
+/** Stores what one request said of the posts `from` to `to` (excluded) of a part, the whole part or a piece of it. */
+export function saveTrialPiece(trialId: Id, { number, state, error, rows }: PartResult<FindingRow>, { from, to }: { from: number; to: number }): void {
   inTransaction(() => {
     const trial = trialRecord(trialId);
     const part = trial?.parts[number - 1];
     if (!trial || !part) throw new Error('The selection was deleted while it was read.');
-    Object.assign(part, { state, error, rows });
+    part.rows = [...part.rows, ...rows].sort((a, b) => a.position - b.position);
+    const read = [...readIn(part), ...(state === 'read' ? part.posts.slice(from, to) : [])];
+    if (read.length === part.posts.length) Object.assign(part, { state: 'read', error: null, read: undefined });
+    else {
+      if (read.length > 0) part.read = read;
+      // What failed isn't hidden by another piece that was read or wasn't reached.
+      if (state === 'failed' || (state === 'not_reached' && part.state !== 'failed')) Object.assign(part, { state, error });
+    }
     getDb().prepare('UPDATE trials SET parts_json = ? WHERE id = ?').run(JSON.stringify(trial.parts), trialId);
   });
 }
@@ -113,4 +126,16 @@ export function trialPosts(ids: number[]): Map<number, TrialPost> {
       },
     ]),
   );
+}
+
+/** What the trials of a selection asked and got, the newest first; none that is still running. */
+export function finishedTrials(selectionId: Id): { snapshot: string; parts: TrialPart[]; outputTokens: number }[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT t.snapshot, t.parts_json, json_extract(r.stats_json, '$.cost.chatOutputTokens') AS output
+       FROM trials t JOIN runs r ON r.id = t.run_id
+       WHERE t.selection_id = ? AND r.status != 'running' ORDER BY t.created_at DESC, t.rowid DESC`,
+    )
+    .all(selectionId) as Row[];
+  return rows.map((r) => ({ snapshot: r.snapshot as string, parts: json<TrialPart[]>(r.parts_json, []), outputTokens: Number(r.output ?? 0) }));
 }

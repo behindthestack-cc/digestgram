@@ -6,6 +6,7 @@ import { Callout, Spinner } from '../ui';
 import { AnalysisBody } from '../questions/AnalysisBody';
 import { useFindingView } from '../questions/useFindingView';
 import type { ChoiceRequest } from '../../shared/findingChoice';
+import type { CostRange } from '../../shared/questionForm';
 import { navigate } from '../App';
 import { withEvent } from '../runs/runEvents';
 import type { AnalysisView, FindingView } from '../../shared/questions';
@@ -15,14 +16,14 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
   const view = useFindingView(prefix);
   const [choosing, setChoosing] = useState(false);
   const [rewriting, setRewriting] = useState(false);
-  const [rewriteCost, setRewriteCost] = useState<number | null>();
+  const [rewriteCost, setRewriteCost] = useState<CostRange | null>();
   const [shown, setShown] = useState<{ analysis: AnalysisView; findings: FindingView[]; run: RunSummary | null } | null>(null);
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [asking, setAsking] = useState(false);
   const [readingMissing, setReadingMissing] = useState(false);
-  const [readingCost, setReadingCost] = useState<number | null>();
+  const [readingCost, setReadingCost] = useState<CostRange | null>();
 
   // Only its exclusion changes on a finding, so they are fetched again only when there are more or when
   // others are excluded, as from another tab: there can be thousands.
@@ -83,7 +84,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
     let going = true;
     api
       .missingPartsCost(id)
-      .then((r) => going && setReadingCost(r.costUsd))
+      .then((r) => going && setReadingCost(r))
       .catch(() => going && setReadingCost(null));
     return () => {
       going = false;
@@ -99,7 +100,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
     let going = true;
     api
       .rewriteCost(id)
-      .then((r) => going && setRewriteCost(r.costUsd))
+      .then((r) => going && setRewriteCost(r))
       .catch(() => going && setRewriteCost(null));
     return () => {
       going = false;

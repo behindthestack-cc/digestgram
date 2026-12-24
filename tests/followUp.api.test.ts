@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { staged } from './fixtures/staged.js';
 import { wholeWords } from './helpers/wholeWords.js';
 import type { AnalysisView, FindingView, QuestionSummary } from '../src/shared/questions.js';
 import type { ProjectCollections, SelectionDetail } from '../src/shared/collections.js';
@@ -18,7 +19,7 @@ fs.writeFileSync(
   patchedConfig([
     ["readerModel: ''", 'readerModel: test/reader'],
     ["reconcilerModel: ''", 'reconcilerModel: test/reconciler'],
-    ['partChars: 40000', 'partChars: 900'],
+    ['partChars: 12000', 'partChars: 900'],
   ]),
 );
 
@@ -75,7 +76,7 @@ beforeAll(async () => {
       );
       return { model: opts.model, usage, text: JSON.stringify(writerDoc((text) => ids.get(text)!)) };
     }
-    const answer = opts.model === 'test/reader' ? reader : opts.model === 'test/reconciler' ? reconciler : null;
+    const answer = opts.model === 'test/reader' ? reader : opts.model === 'test/reconciler' ? (req: Asked) => staged(req, reconciler) : null;
     if (!answer) return fallback(opts);
     const req = bodyOf(opts.user);
     if (answer === reader) readerCalls.push(req);

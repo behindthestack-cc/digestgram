@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { AnalysisBody } from '../src/client/questions/AnalysisBody.js';
+import { ANSWER_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../src/shared/translationNote.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 import type { RunSummary } from '../src/shared/types.js';
@@ -64,6 +65,38 @@ const html = (a: AnalysisView, findings: FindingView[]) => renderToStaticMarkup(
 const count = (text: string, part: string) => text.split(part).length - 1;
 
 describe('the page of a question', () => {
+  it('says once how much of its findings the answer rests on, and nothing where it rests on all', () => {
+    const written = (from?: number) => ({
+      sections: [{ title: '', statements: [{ text: 'a', findings: [1, 2], takenOut: 0 }, { text: 'b', findings: [2], takenOut: 0 }] }],
+      groups: [],
+      names: [],
+      model: 'test/reconciler',
+      writtenAt: '2026-01-02T10:05:00.000Z',
+      costUsd: 0.01,
+      from,
+    });
+    const page = html(analysis({ answer: written(191) }), [finding()]);
+    expect(count(page, 'This answer rests on 2 of 191 findings; the table has them all.')).toBe(1);
+    for (const from of [2, undefined]) expect(html(analysis({ answer: written(from) }), [finding()])).not.toContain('rests on');
+  });
+
+  it('says once that not all findings could be compared, only where that is so', () => {
+    const said = 'Not all findings could be compared with each other, so the same statement or name may stand here twice.';
+    const written = (uncompared?: true) => ({ sections: [], groups: [], names: [], model: 'test/reconciler', writtenAt: '2026-01-02T10:05:00.000Z', costUsd: 0.01, uncompared });
+    expect(count(html(analysis({ answer: written(true) }), [finding()]), said)).toBe(1);
+    expect(html(analysis({ answer: written() }), [finding()])).not.toContain('could be compared');
+  });
+
+  it('says at the answer, once, that converted dates can be wrong, only where the question has days in it', () => {
+    const answer = { sections: [{ title: '', statements: [{ text: 'a', findings: [1], takenOut: 0 }] }], groups: [], names: [], model: 'test/reconciler', writtenAt: '2026-01-02T10:05:00.000Z', costUsd: 0.01 };
+    const dated = html(analysis({ answer }), [finding({ values: [{ value: '2026-03-04, evening' }] })]);
+    expect(count(dated, ANSWER_TRANSLATION_NOTE)).toBe(1);
+    expect(dated.indexOf(ANSWER_TRANSLATION_NOTE)).toBeLessThan(dated.indexOf('statement-0-0'));
+    // Translations alone: the table says it, the answer doesn't.
+    const translated = html(analysis({ answer }), [finding()]);
+    expect([count(translated, ANSWER_TRANSLATION_NOTE), count(translated, FINDINGS_TRANSLATION_NOTE)]).toEqual([0, 1]);
+  });
+
   it('says that every post was read, and marks an unverified finding with one explanation', () => {
     const page = html(analysis(), [finding(), finding({ id: 2, verified: false, reason: 'not_in_post', values: [{ value: 'unclear', said: 'maybe' }] })]);
     expect(page).toContain('All 40 posts the selection kept were read. 2 of them gave findings (2 findings).');
@@ -244,6 +277,13 @@ describe('the written answer on the page', () => {
     expect(count(page, 'where a forward came from isn’t stored')).toBe(1);
   });
 
+  it('shows with a group who says it: the values its findings have, each pair once', () => {
+    const groups = [{ text: 'We will not bow our heads', findings: [1, 2], channels: 2, copying: 0, texts: 2, forwards: 0, values: [{ column: 'Who', values: ['Anna', '<b>Boris</b>'] }] }];
+    const shown = html(analysis({ columns, answer: written({ groups }) }), three);
+    expect(shown).toContain('We will not bow our heads');
+    expect(shown).toMatch(/Who: <bdi[^>]*>Anna, &lt;b&gt;Boris&lt;\/b&gt;<\/bdi>/);
+  });
+
   it('says in words that hold how channels copy one another', () => {
     const told = (channels: number, copying: number, texts: number) =>
       html(analysis({ columns, answer: written({ groups: [{ text: 'G', findings: [1, 2], channels, copying, texts, forwards: 0 }] }) }), three);
@@ -320,7 +360,7 @@ describe('a question with parts that weren’t read', () => {
     });
 
   it('says how many posts in how many parts, offers to read them and what that costs', () => {
-    const page = renderToStaticMarkup(<AnalysisBody analysis={missing()} findings={[]} readingCost={0.04} />);
+    const page = renderToStaticMarkup(<AnalysisBody analysis={missing()} findings={[]} readingCost={{ costUsd: 0.04, costHighUsd: 0.04 }} />);
     expect(page).toContain('25 of 40 posts weren’t read, in 2 parts');
     expect(page).toContain('Read the missing parts');
     expect(page).toContain('are read in halves');
@@ -358,5 +398,25 @@ describe('a question with parts that weren’t read', () => {
 
   it('offers nothing while the parts are being read', () => {
     expect(html(missing({ status: 'running' }), [])).not.toContain('Read the missing parts');
+  });
+});
+
+describe('the translations', () => {
+  const note = 'Translations and converted dates are made by the model and can be wrong; a verified quote is what the post says.';
+
+  it('are said once, above the table, to be the model’s', () => {
+    const page = html(analysis(), [finding(), finding({ id: 2, number: 2 })]);
+    expect(count(page, note)).toBe(1);
+    expect(page.indexOf(note)).toBeLessThan(page.indexOf('<table'));
+  });
+
+  it('are spoken of, with converted dates, where a value begins with a day', () => {
+    const dated = finding({ translation: finding().quote, values: [{ value: '2031-03-04 (دیروز)' }] });
+    expect(count(html(analysis(), [dated]), note)).toBe(1);
+  });
+
+  it('are not spoken of where there is none', () => {
+    expect(html(analysis({ findings: 0 }), [])).not.toContain(note);
+    expect(html(analysis(), [finding({ translation: finding().quote })])).not.toContain(note);
   });
 });

@@ -26,7 +26,7 @@ describe('what is wrong with each column', () => {
     for (const columns of [
       [col({ name: '' })],
       [col({ name: 'x'.repeat(61) })],
-      [col({ description: 'x'.repeat(501) })],
+      [col({ description: 'x'.repeat(701) })],
       [col({ type: 'list', values: ['x'.repeat(101)] })],
       [col({ type: 'list', values: Array.from({ length: 31 }, (_, i) => `v${i}`) })],
       [col(), col()],

@@ -8,6 +8,9 @@ Hard rules:
 - Never reuse the wording of the brief (what the reader wants, coverage or source note); say it in your own words. The digest must never adopt the stance of the sources: report what a channel claims as its claim, not as fact.
 - Cover the 5-7 most important stories rather than cramming everything in. Choose them by the importance of their posts and the number of channels carrying them.
 - Quote only with the `quote` block and set `postId` to the id of the post you quote. Its `original` is copied exactly from that post, in the post’s language.
+- Keep every refusal, condition and negation as the post has it: what someone will not do, what happens only if something else does, and what is denied must never turn into its opposite or lose the condition.
+- A section named after a group holds only what that group says or what is said about it; everything else goes where its subject fits.
+- In `notable_posts` each quote stands together with a sentence of your own that says what the post is and why it is worth reading. The same goes for `why` in the `notable` list: a quote alone is not enough.
 - Schreibe alles auf Deutsch, so natürlich wie ein muttersprachlicher Journalist.
 - Stay within a length budget: the whole digest is at most ~900 words. At most 5 blocks per section, paragraphs of 2-4 sentences, one line per bullet or numbered item, at most 5 entries in `notable`.
 - Do not repeat the same fact in more than one section; a fact belongs where it matters most.

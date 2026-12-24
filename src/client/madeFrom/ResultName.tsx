@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { shortened } from '../../shared/words';
+import { citedByWords, DELETED_WORDS } from '../../shared/analysisWords';
 import type { OnlyView } from '../../shared/madeFrom';
 
 /** How much of a question names it beside something else. */
@@ -27,9 +28,9 @@ export function ResultName({ name, href }: { name: string; href?: string }) {
 export function CitedBy({ only }: { only: OnlyView }) {
   return (
     <>
-      cited by {only.kind === 'digest' ? 'the digest' : 'the result of'}{' '}
+      {citedByWords(only.kind)}
       <ResultName name={only.name} href={only.deleted ? undefined : `#/${only.kind}/${only.id}`} />
-      {only.deleted ? ', which was deleted' : ''}
+      {only.deleted ? DELETED_WORDS : ''}
     </>
   );
 }

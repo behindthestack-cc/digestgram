@@ -9,7 +9,7 @@ import type { Id, RunSummary } from './types.js';
 export const MAX_QUESTION_LENGTH = 2000;
 export const MAX_COLUMNS = 12;
 export const MAX_COLUMN_NAME = 60;
-export const MAX_COLUMN_DESCRIPTION = 500;
+export const MAX_COLUMN_DESCRIPTION = 700;
 export const MAX_COLUMN_VALUES = 30;
 export const MAX_VALUE_LENGTH = 100;
 /** The reason why a finding was excluded. */
@@ -90,7 +90,7 @@ export interface FindingPost {
 
 export interface AnalysisView extends QuestionSummary {
   /** What was expected before it started (#107); null or absent where nothing was stored. */
-  estimate?: { costUsd: number | null } | null;
+  estimate?: { costUsd: number | null; costHighUsd?: number | null } | null;
   projectId: Id;
   projectName: string;
   collectionId: Id;
