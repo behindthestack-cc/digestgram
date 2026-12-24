@@ -11,7 +11,10 @@ import { SetPost } from '../comments/SetPost';
 import { askedWords } from '../comments/words';
 import { DeleteButton } from '../deletion/DeleteButton';
 import { Button, Callout, Card, Spinner, formatDateTime, formatNumber } from '../ui';
+import { useIncompleteInput } from '../warnings/useIncompleteInput';
+import { Warnings } from '../warnings/Warnings';
 import { countWords } from '../../shared/words';
+import type { Warning } from '../../shared/warnings';
 import type { CommentSetView } from '../../shared/comments';
 
 /** How many posts are drawn at once; a set can have hundreds. */
@@ -37,12 +40,13 @@ export function CommentsPage({ id }: { id: string }) {
     const timer = setInterval(load, 2000);
     return () => clearInterval(timer);
   }, [running, load]);
+  const gap = useIncompleteInput(set?.selectionId);
   if (error && !set) return <Callout tone="bad">{error}</Callout>;
   if (!set) return <Spinner />;
-  return <CommentSetPage set={set} onAsked={load} />;
+  return <CommentSetPage set={set} gap={gap} onAsked={load} />;
 }
 
-export function CommentSetPage({ set, onAsked = () => {} }: { set: CommentSetView; onAsked?: () => void }) {
+export function CommentSetPage({ set, gap = null, onAsked = () => {} }: { set: CommentSetView; gap?: Warning | null; onAsked?: () => void }) {
   const [shown, setShown] = useState(SHOWN);
   const running = set.status === 'being_made';
   const judging = !running && set.judgedBy?.status === 'running';
@@ -85,6 +89,8 @@ export function CommentSetPage({ set, onAsked = () => {} }: { set: CommentSetVie
         {judged && set.reliability ? <p className="mt-1 text-[13px] leading-relaxed text-muted">{set.reliability}</p> : null}
         {set.questions.length > 0 ? <p className="mt-1 text-[13px] leading-relaxed text-muted">{UNMEASURED}</p> : null}
       </header>
+
+      <Warnings warnings={gap ? [gap] : []} selectionId={set.selectionId} />
 
       {running ? (
         <Callout title="Still being fetched">
