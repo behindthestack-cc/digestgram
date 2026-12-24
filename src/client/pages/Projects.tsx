@@ -3,12 +3,15 @@ import { FolderKanban, Plus, Trash2, ArrowRight, AlertTriangle } from 'lucide-re
 import { api } from '../api';
 import type { ProjectSummary } from '../../shared/types';
 import { navigate, useApp } from '../App';
+import { deleteProject } from '../deletion/deleteProject';
 import { Button, Callout, Card, EmptyState, Pill, Spinner, formatRelative } from '../ui';
 
 export function ProjectsPage() {
   const { status } = useApp();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Why a project that was to be deleted is still there. */
+  const [kept, setKept] = useState<{ id: string; notice: React.ReactNode } | null>(null);
 
   useEffect(() => {
     api
@@ -18,9 +21,8 @@ export function ProjectsPage() {
   }, []);
 
   const remove = async (project: ProjectSummary) => {
-    if (!window.confirm(`Delete “${project.name}” with all its runs, collections, selections and digests?`)) return;
-    await api.deleteProject(project.id);
-    setProjects((prev) => (prev ?? []).filter((p) => p.id !== project.id));
+    const gone = () => setProjects((prev) => (prev ?? []).filter((p) => p.id !== project.id));
+    await deleteProject(project, gone, (notice) => setKept({ id: project.id, notice }));
   };
 
   return (
@@ -103,6 +105,7 @@ export function ProjectsPage() {
                   </Button>
                 </div>
               </div>
+              {kept?.id === p.id && kept.notice ? <div className="px-5 pb-5">{kept.notice}</div> : null}
             </Card>
           ))}
         </div>

@@ -126,6 +126,7 @@ describe('deleting a selection', () => {
     expect(list.selections.map((s) => s.id)).toEqual([other.selectionId]);
     expect(list.digests.map((d) => d.id)).toEqual([digest.digestId]);
     expect(list.posts).toBe(0);
+    expect(list.otherSelections).toBe(1);
     expect(list.runs.map((r) => r.id).sort()).toEqual([other.runId, digest.id].sort());
 
     const before = everything();
@@ -136,6 +137,7 @@ describe('deleting a selection', () => {
     expect(everything()).toEqual(without(before, [other.selectionId]));
     expect((await call('GET', `/api/selections/${other.selectionId}`)).status).toBe(404);
     expect((await call('GET', `/api/selections/${first.selectionId}`)).status).toBe(200);
+    expect((await asked('selections', first.selectionId!)).list.otherSelections).toBe(0);
   });
 });
 
@@ -221,6 +223,15 @@ describe('what a running job uses', () => {
     expect(res.body.inUse).toEqual({ runId, kind: job });
     expect(res.body.error).toContain(job);
     expect(there().map((ids) => ids.sort())).toEqual(before.map((ids) => ids.sort()));
+    return res.body.error;
+  }
+
+  /** The same for the project they are in, in the same words. */
+  async function projectRefused(projectId: string, runId: string, job: string, words: string) {
+    const res = await call<Refusal>('DELETE', `/api/projects/${projectId}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body).toEqual({ error: words, inUse: { runId, kind: job } });
+    expect(db.getProject(projectId)).not.toBeNull();
   }
 
   it('is not deleted while a walk writes into it', async () => {
@@ -231,9 +242,14 @@ describe('what a running job uses', () => {
       async (runId) => {
         const run = db.getRun(runId())!;
         await refused('collections', run.collectionId!, run.id, 'walk');
-        await refused('selections', run.selectionId!, run.id, 'walk');
+        const words = await refused('selections', run.selectionId!, run.id, 'walk');
+        await projectRefused(project.id, run.id, 'walk', words);
+        // A job in one project keeps no other from being deleted.
+        expect((await call('DELETE', `/api/projects/${makeProject('Beside Delta').id}`)).status).toBe(200);
       },
     );
+    expect((await call('DELETE', `/api/projects/${project.id}`)).body).toEqual({ ok: true });
+    expect(db.getProject(project.id)).toBeNull();
   });
 
   it('is not deleted while a digest is written from it', async () => {
@@ -244,7 +260,8 @@ describe('what a running job uses', () => {
       async () => (await call<{ runId: string }>('POST', `/api/selections/${done.selectionId}/digests`)).body.runId,
       async (runId) => {
         await refused('selections', done.selectionId!, runId(), 'digest');
-        await refused('collections', done.collectionId!, runId(), 'digest');
+        const words = await refused('collections', done.collectionId!, runId(), 'digest');
+        await projectRefused(project.id, runId(), 'digest', words);
       },
     );
   });
@@ -260,7 +277,8 @@ describe('what a running job uses', () => {
     expect(db.getRun(started.body.runId)!.status).toBe('running');
     await refused('selections', done.selectionId!, started.body.runId, 'selection');
     await refused('selections', started.body.selectionId, started.body.runId, 'selection');
-    await refused('collections', done.collectionId!, started.body.runId, 'selection');
+    const words = await refused('collections', done.collectionId!, started.body.runId, 'selection');
+    await projectRefused(project.id, started.body.runId, 'selection', words);
     hold.until = null;
     release();
     await waitForRun(db, started.body.runId);

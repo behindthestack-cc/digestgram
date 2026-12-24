@@ -20,11 +20,10 @@ export function deletedSentence({ kind, deleted = [] }: RunSummary): string | nu
   ].join(' ');
 }
 
-/** The short label in the list of runs; null when nothing the job had made was deleted. */
+/** The label in the list of runs, which names what was deleted; null when nothing the job had made was. */
 export function deletedLabel({ kind, deleted = [] }: RunSummary): string | null {
   const made = deleted.filter((what) => MADE[kind].includes(what));
-  if (made.length === 0) return null;
-  return made.every((what) => what === 'digest') ? 'digest deleted' : 'result deleted';
+  return made.length === 0 ? null : `${listed(made)} deleted`;
 }
 
 export function RunResults({ run }: { run: RunSummary }) {

@@ -49,12 +49,16 @@ function DeleteDialog({ kind, id, onDeleted, onClose }: Props & { onClose: () =>
       await api.deletePart(kind, id, deletion.token);
       onDeleted();
     } catch (err) {
+      // Somebody deleted it in another window meanwhile.
+      if (err instanceof ApiError && err.status === 404) return onDeleted();
       // A refusal carries the list as it is now.
       const now = err instanceof ApiError ? (err.body as Partial<Deletion> | undefined) : undefined;
       if (now?.list && now.token) setDeletion(now as Deletion);
       // Where a job uses it, the list is replaced by that; no second sentence is needed.
       setMessage(now?.inUse ? null : (err as Error).message);
       setDeleting(false);
+      // To Cancel, so that a key still held down doesn't confirm a list nobody has read.
+      ref.current?.querySelector('button')?.focus();
     }
   };
 
@@ -66,21 +70,29 @@ function DeleteDialog({ kind, id, onDeleted, onClose }: Props & { onClose: () =>
       className="m-auto max-h-[85vh] w-[min(32rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border border-rule bg-card p-0 text-ink backdrop:bg-ink/40"
     >
       <div className="space-y-4 p-5 text-[13px] leading-relaxed">
-        <h2 className="text-[15px] font-semibold break-words" dir="auto">
+        <h2 className="text-[15px] font-semibold break-words">
           Delete this {kind}
-          {deletion?.list.name ? `: ${deletion.list.name}` : ''}?
-        </h2>
-        {message ? <Callout tone="warn">{message}</Callout> : null}
-        {deletion ? <DeletionDialogBody deletion={deletion} /> : message ? null : <Spinner />}
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button onClick={() => ref.current?.close()} autoFocus>
-            {deletion?.inUse ? 'Close' : 'Cancel'}
-          </Button>
-          {deletion && !deletion.inUse ? (
-            <Button variant="danger" onClick={() => void remove()} loading={deleting} icon={<Trash2 className="h-4 w-4" />}>
-              Delete
-            </Button>
+          {deletion?.list.name ? (
+            <>
+              : <bdi>{deletion.list.name}</bdi>
+            </>
           ) : null}
+          ?
+        </h2>
+        {deletion ? <DeletionDialogBody deletion={deletion} /> : message ? null : <Spinner />}
+        {/* Stays in view under a long list, and so does what the server answered. */}
+        <div className="sticky bottom-0 -mx-5 -mb-5 space-y-3 border-t border-rule bg-card px-5 py-4">
+          {message ? <Callout tone="warn">{message}</Callout> : null}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button onClick={() => ref.current?.close()} autoFocus>
+              {deletion?.inUse ? 'Close' : 'Cancel'}
+            </Button>
+            {deletion && !deletion.inUse ? (
+              <Button variant="danger" onClick={(e) => (e.detail > 1 ? undefined : void remove())} loading={deleting} icon={<Trash2 className="h-4 w-4" />}>
+                Delete
+              </Button>
+            ) : null}
+          </div>
         </div>
       </div>
     </dialog>

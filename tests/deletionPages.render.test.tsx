@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
+import { ProjectCollectionsView } from '../src/client/collections/ProjectCollections.js';
 import { CollectionView } from '../src/client/pages/Collection.js';
 import { deletedLabel, RunResults } from '../src/client/runs/RunResults.js';
 import { collectionName } from '../src/client/names.js';
@@ -25,6 +26,7 @@ const deletion = (over: Partial<Deletion['list']> = {}, inUse: Deletion['inUse']
     ],
     digests: [{ id: 'dig_1', title: 'A week of crabs' }],
     posts: 1234,
+    otherSelections: 0,
     runs: [{ id: 'run_1', kind: 'walk', createdAt: at }],
     ...over,
   },
@@ -44,7 +46,18 @@ describe('the dialog', () => {
   it('says for a selection that its posts stay', () => {
     const html = body(deletion({ kind: 'selection', posts: 0, digests: [] }));
     expect(html).toContain('posts stay');
-    expect(html).toContain('No digest');
+    expect(html).toContain('no digest');
+  });
+
+  it('says what else is lost with a selection: Jev’s answers, and with the only one any further selection', () => {
+    const only = body(deletion({ kind: 'selection', posts: 0 }));
+    expect(only).toContain('has to ask Jev again');
+    expect(only).toContain('the only selection of its collection');
+    expect(body(deletion({ kind: 'selection', posts: 0, otherSelections: 2 }))).not.toContain('the only selection');
+  });
+
+  it('counts one post as one', () => {
+    expect(body(deletion({ posts: 1 }))).toContain('1 post and');
   });
 
   it('names the job that is using it and links to it', () => {
@@ -86,11 +99,17 @@ describe('the links of a run to what it made', () => {
 });
 
 describe('the label of a run in the list', () => {
+  it('names what was deleted, so that a collection that is still there isn’t taken for gone', () => {
+    expect(deletedLabel(run({ selectionId: null, deleted: ['selection'] }))).toBe('selection deleted');
+    expect(deletedLabel(run({ selectionId: null, deleted: ['selection', 'digest'] }))).toBe('selection and digest deleted');
+    expect(deletedLabel(run({ collectionId: null, selectionId: null, deleted: ['collection', 'selection', 'digest'] }))).toBe('collection, selection and digest deleted');
+  });
+
   it('speaks of a deleted result only where the job had made it', () => {
     expect(deletedLabel(run({ kind: 'digest', digestId: null, selectionId: null, deleted: ['selection'] }))).toBeNull();
     expect(deletedLabel(run({ kind: 'digest', selectionId: null, deleted: ['selection', 'digest'] }))).toBe('digest deleted');
     expect(deletedLabel(run({ deleted: ['digest'] }))).toBe('digest deleted');
-    expect(deletedLabel(run({ kind: 'selection', digestId: null, selectionId: null, deleted: ['selection'] }))).toBe('result deleted');
+    expect(deletedLabel(run({ kind: 'selection', digestId: null, selectionId: null, deleted: ['selection'] }))).toBe('selection deleted');
   });
 });
 
@@ -108,6 +127,18 @@ describe('a collection whose walk selection was deleted', () => {
     );
     expect(html).not.toContain('There is no selection');
     expect(html).toContain('walk’s own selection was deleted');
+  });
+});
+
+describe('a project whose collections were all deleted', () => {
+  const project = (runs: RunSummary[]) =>
+    renderToStaticMarkup(<ProjectCollectionsView runs={runs} data={{ collections: [], digestsWithoutSelection: [] }} />);
+
+  it('says that, and not that there was none yet', () => {
+    expect(project([])).toContain('No collections yet');
+    const html = project([run({ collectionId: null, selectionId: null, deleted: ['collection', 'selection'] })]);
+    expect(html).not.toContain('No collections yet');
+    expect(html).toContain('The collections of this project were deleted');
   });
 });
 

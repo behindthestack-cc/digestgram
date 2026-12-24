@@ -129,6 +129,20 @@ describe('the texts kept for searching', () => {
   });
 });
 
+describe('what is kept in memory of a project', () => {
+  it('is dropped with the project', async () => {
+    const { project, walk, made } = await setUp();
+    const { stageCounts } = await import('../src/server/db/postPages.js');
+    const { foundPosts } = await import('../src/server/db/postSearch.js');
+    const query = (await import('../src/shared/searchQuery.js')).readQuery('bank');
+    expect(stageCounts(made.selectionId).read).toBeGreaterThan(0);
+    expect(foundPosts(walk.collectionId!, query).length).toBeGreaterThan(0);
+    expect((await call('DELETE', `/api/projects/${project.id}`)).status).toBe(200);
+    expect(stageCounts(made.selectionId).read).toBe(0);
+    expect(foundPosts(walk.collectionId!, query)).toEqual([]);
+  });
+});
+
 describe('a name', () => {
   const rename = (kind: 'collections' | 'selections', id: string, name: string) => call('PATCH', `/api/${kind}/${id}`, { name });
   const listed = async (projectId: string) => (await call<ProjectCollections>('GET', `/api/projects/${projectId}/collections`)).body.collections[0]!;
@@ -169,6 +183,21 @@ describe('a name', () => {
     await waitForRun(db, made.runId);
     await rename('selections', made.selectionId, '');
     expect((await selection(made.selectionId)).name).toContain('0.2');
+  });
+
+  it('is the made one again where nothing of the given one can be seen, and keeps the joiners inside a word', async () => {
+    const { walk, made } = await setUp();
+    const madeName = (await selection(made.selectionId)).name;
+    const unseen = '\u200b\u200e \u2060';
+    await rename('collections', walk.collectionId!, unseen);
+    expect((await collection(walk.collectionId!)).name).toBeNull();
+    await rename('selections', made.selectionId, unseen);
+    expect((await selection(made.selectionId)).name).toBe(madeName);
+    await rename('selections', made.selectionId, 'می\u200cخواهم <b>&amp;');
+    expect((await selection(made.selectionId)).name).toBe('می\u200cخواهم <b>&amp;');
+    const next = (await call<{ runId: string; selectionId: string }>('POST', `/api/selections/${walk.selectionId}/selections`, { relevanceThreshold: 0.2, name: unseen })).body;
+    await waitForRun(db, next.runId);
+    expect((await selection(next.selectionId)).name).toBe(madeName);
   });
 
   it('refuses one that is too long, and what is not there', async () => {

@@ -1,7 +1,7 @@
 // The page of a selection: one filtering of a collection.
 
 import React, { useEffect, useState } from 'react';
-import { api } from '../api';
+import { api, loadFailure } from '../api';
 import { Callout, Card, CardHeader, Pill, Spinner, formatNumber, formatUsd } from '../ui';
 import { PART_STATE_WORDS, collectionName, selectionName } from '../names';
 import { Rename } from '../Rename';
@@ -25,7 +25,7 @@ export function SelectionPage({ id }: { id: string }) {
     api
       .selection(id)
       .then((r) => setSelection(r.selection))
-      .catch((err) => setError((err as Error).message));
+      .catch((err) => setError(loadFailure(err)));
   }, [id]);
   if (error) return <Callout tone="bad">{error}</Callout>;
   if (!selection) return <Spinner />;
@@ -60,7 +60,13 @@ export function SelectionView({
         <p className="mt-1 max-w-2xl text-[13px] text-muted">
           A selection is one filtering of a collection: the posts that met its criteria. It filters{' '}
           <a className="text-accent underline" href={`#/collection/${s.collection.id}`}>
-            the collection of {collectionName(s.collection)}
+            {s.collection.name ? (
+              <>
+                the collection “<bdi>{s.collection.name}</bdi>”
+              </>
+            ) : (
+              <>the collection of {collectionName(s.collection)}</>
+            )}
           </a>
           .
           {s.madeFromDeleted ? (
@@ -98,7 +104,7 @@ export function SelectionView({
             >
               New selection
             </a>
-            <p className="mt-1 text-[12.5px] text-muted">Change the thresholds and see at once what would be kept. It costs nothing.</p>
+            <p className="mt-1 text-[12.5px] text-muted">Change the thresholds and see at once what would be kept, for free. Change the criteria or the model and see the cost before it starts.</p>
           </div>
         )}
         {s.status === 'being_made' ? null : (
@@ -131,7 +137,7 @@ export function SelectionView({
         </Callout>
       ) : null}
 
-      <StageCountsCard stages={s.stages} beingMade={s.status === 'being_made'} />
+      <StageCountsCard stages={s.stages} beingMade={s.status === 'being_made'} selectionId={s.id} />
       {s.digests.length > 0 ? (
         <Card>
           <CardHeader title={`Digests (${formatNumber(s.digests.length)})`} subtitle="Documents written from this selection." />

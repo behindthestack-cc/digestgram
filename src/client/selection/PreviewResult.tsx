@@ -2,29 +2,48 @@
 
 import React from 'react';
 import { Card, CardHeader, Spinner, formatNumber } from '../ui';
+import { countWords } from './words';
 import { reasonWords } from '../../shared/reasons';
 import type { Movable, PreviewPost, SelectionPreview } from '../../shared/newSelection';
 
-const count = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`;
-
-export function PreviewCounts({ preview: p, fromName, stale }: { preview: SelectionPreview; fromName: string; stale: boolean }) {
+export function PreviewCounts({
+  preview: p,
+  fromName,
+  stale,
+  onAskAgain,
+}: {
+  preview: SelectionPreview;
+  fromName: string;
+  stale: boolean;
+  onAskAgain?: () => void;
+}) {
   return (
     <Card>
       <CardHeader title="What it would keep" action={stale ? <Spinner /> : null} />
       <div className="space-y-2 p-5" aria-live="polite">
         <p className="text-[15px] text-ink">
           <span className="text-[22px] font-semibold tabular-nums">{formatNumber(p.posts.kept)}</span> of{' '}
-          {count(p.posts.total, 'post')}, from {formatNumber(p.channels.kept)} of {count(p.channels.total, 'channel')}
+          {countWords(p.posts.total, 'post')}, from {formatNumber(p.channels.kept)} of {countWords(p.channels.total, 'channel')}
         </p>
+        {p.rules && p.rules.wouldAsk > 0 ? (
+          <p className="text-[13px] text-muted">
+            {countWords(p.rules.wouldAsk, 'more post')} would be asked, so the number kept can grow.
+          </p>
+        ) : null}
         <p className="text-[13px] break-words text-muted">
-          Compared with “<span dir="auto">{fromName}</span>” ({count(p.before.posts, 'post')}):{' '}
+          Compared with “<span dir="auto">{fromName}</span>” ({countWords(p.before.posts, 'post')}):{' '}
           {p.added === 0 && p.removed === 0
             ? 'the same posts.'
             : `${formatNumber(p.added)} more, ${formatNumber(p.removed)} fewer.`}
         </p>
         {p.posts.withoutAnswer > 0 ? (
           <p className="text-[13px] text-warn">
-            {count(p.posts.withoutAnswer, 'post has', 'posts have')} no answer from Jev. They are not drops, and no threshold keeps them.
+            {countWords(p.posts.withoutAnswer, 'post has', 'posts have')} no answer from Jev. They are not drops, and no threshold keeps them.{' '}
+            {onAskAgain ? (
+              <button type="button" className="cursor-pointer text-accent underline" onClick={onAskAgain}>
+                Ask again
+              </button>
+            ) : null}
           </p>
         ) : null}
         <details>
@@ -48,13 +67,13 @@ export function PreviewCounts({ preview: p, fromName, stale }: { preview: Select
 }
 
 /** On a phone the counts are below the thresholds, so the result also stays in sight at the bottom while one is moved. */
-export function PreviewLine({ preview: p }: { preview: SelectionPreview }) {
+export function PreviewLine({ preview: p, stale }: { preview: SelectionPreview; stale: boolean }) {
   return (
     <p aria-hidden className="sticky bottom-0 -mx-1 rounded-t-lg border border-rule bg-card px-4 py-2.5 text-[13px] text-ink shadow-md sm:hidden">
-      <span className="font-semibold tabular-nums">{formatNumber(p.posts.kept)}</span> of {count(p.posts.total, 'post')} kept
+      <span className="font-semibold tabular-nums">{formatNumber(p.posts.kept)}</span> of {countWords(p.posts.total, 'post')} kept
       <span className="text-muted">
         {' '}
-        · {formatNumber(p.added)} more, {formatNumber(p.removed)} fewer
+        · {stale ? 'counting again…' : `${formatNumber(p.added)} more, ${formatNumber(p.removed)} fewer`}
       </span>
     </p>
   );

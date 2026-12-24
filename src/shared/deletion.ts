@@ -15,6 +15,8 @@ export interface DeletionList {
   /** The selections that go: a collection's all, or the one that is deleted. */
   selections: { id: Id; name: string | null; runId: Id | null; createdAt: string }[];
   digests: { id: Id; title: string }[];
+  /** How many selections of the same collection stay when a selection goes; 0 for a collection. */
+  otherSelections: number;
   /** How many posts go; 0 for a selection, whose posts stay in its collection. */
   posts: number;
   runs: { id: Id; kind: RunSummary['kind']; createdAt: string }[];
@@ -25,6 +27,15 @@ export interface UsingJob {
   runId: Id;
   kind: RunSummary['kind'];
 }
+
+const JOBS: Record<UsingJob['kind'], string> = {
+  walk: 'A walk',
+  selection: 'A job that makes a selection',
+  digest: 'A job that writes a digest',
+};
+
+/** Why nothing is deleted while this job runs, and what to do. */
+export const inUseWords = (job: UsingJob): string => `${JOBS[job.kind]} is using it. Wait until it is done, or cancel it, and delete then.`;
 
 export interface Deletion {
   list: DeletionList;

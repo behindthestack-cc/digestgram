@@ -108,6 +108,28 @@ function kindOfRun(runId: Id): RunSummary['kind'] | null {
   return (row?.kind as RunSummary['kind'] | undefined) ?? null;
 }
 
+/** The walk of a collection: its selection and the tokens Jev was charged for. Null when there is none. */
+export function walkOfCollection(collectionId: Id): { selectionId: Id; inputTokens: number } | null {
+  const row = getDb()
+    .prepare("SELECT selection_id, stats_json FROM runs WHERE collection_id = ? AND kind = 'walk'")
+    .get(collectionId) as Row | undefined;
+  if (!row?.selection_id) return null;
+  const stats = json<RunStats | null>(row.stats_json, null);
+  return { selectionId: row.selection_id as string, inputTokens: stats?.cost?.jevInputTokens ?? 0 };
+}
+
+/** How long a request to Jev took in the newest job that asked; null when no job has asked yet. */
+export function secondsPerJevRequest(concurrency: number): number | null {
+  const rows = getDb()
+    .prepare("SELECT stats_json FROM runs WHERE kind = 'selection' AND status = 'done' ORDER BY created_at DESC LIMIT 20")
+    .all() as Row[];
+  for (const row of rows) {
+    const stats = json<RunStats | null>(row.stats_json, null);
+    if (stats?.cost.jevCalls && stats.durationMs) return stats.durationMs / 1000 / Math.ceil(stats.cost.jevCalls / concurrency);
+  }
+  return null;
+}
+
 /** The runs that are stored as running, oldest first. */
 export function runningRunIds(): Id[] {
   const rows = getDb().prepare("SELECT id FROM runs WHERE status = 'running' ORDER BY created_at, id").all() as Row[];

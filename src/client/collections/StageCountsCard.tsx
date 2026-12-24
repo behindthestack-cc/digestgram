@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Callout, Card, CardHeader, formatNumber } from '../ui';
+import { AskAgain } from '../selection/AskAgain';
 import { STAGE_WORDS } from '../posts/PostFilters';
 import { POST_STAGES, STAGE_COUNT_KEY, type PostStage, type StageCounts } from '../../shared/postPages';
 
@@ -13,7 +14,7 @@ const HELP: Record<PostStage, string> = {
 };
 
 /** `beingMade`: a post without an answer may still be waiting for its turn, which is nothing to warn about. */
-export function StageCountsCard({ stages, beingMade }: { stages: StageCounts; beingMade: boolean }) {
+export function StageCountsCard({ stages, beingMade, selectionId }: { stages: StageCounts; beingMade: boolean; selectionId?: string }) {
   return (
     <Card>
       <CardHeader title="What happened to the posts" subtitle="Every post read is in exactly one of the four rows below." />
@@ -27,6 +28,12 @@ export function StageCountsCard({ stages, beingMade }: { stages: StageCounts; be
         <div className="p-5 pt-3">
           <Callout tone="warn">
             {formatNumber(stages.withoutAnswer)} post(s) have no answer. Filter the list below by "Without an answer" to read them.
+            {selectionId ? (
+              <>
+                {' '}
+                <AskAgain selectionId={selectionId} /> to get answers for them.
+              </>
+            ) : null}
           </Callout>
         </div>
       ) : null}

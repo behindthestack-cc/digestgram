@@ -1,7 +1,7 @@
 // The page of a collection: what a walk read.
 
 import React, { useEffect, useState } from 'react';
-import { api } from '../api';
+import { api, loadFailure } from '../api';
 import { Callout, Card, CardHeader, Pill, Spinner, Stat, formatNumber } from '../ui';
 import { PART_STATE_WORDS, collectionName, madeCollectionName } from '../names';
 import { Rename } from '../Rename';
@@ -23,7 +23,7 @@ export function CollectionPage({ id }: { id: string }) {
     api
       .collection(id)
       .then((r) => setCollection(r.collection))
-      .catch((err) => setError((err as Error).message));
+      .catch((err) => setError(loadFailure(err)));
   }, [id]);
   if (error) return <Callout tone="bad">{error}</Callout>;
   if (!collection) return <Spinner />;
@@ -103,7 +103,10 @@ export function CollectionView({
       <Card>
         <CardHeader title="Selections" subtitle="Each selection filters these posts by its criteria and keeps its own verdicts." />
         {c.selections.length === 0 ? (
-          <p className="px-5 py-6 text-[13px] text-muted">There is no selection of this collection.</p>
+          <p className="px-5 py-6 text-[13px] text-muted">
+            There is no selection of this collection. A new one is always made from an existing one, so these posts can be read and searched
+            here, but not filtered again. A new walk makes a new collection with a selection.
+          </p>
         ) : (
           <div className="divide-y divide-rule">
             {c.selections.map((s) => (

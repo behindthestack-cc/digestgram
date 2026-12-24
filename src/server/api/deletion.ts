@@ -2,16 +2,11 @@
 
 import type { FastifyInstance } from 'fastify';
 import { deletePart, deletionOf } from '../db/deletion.js';
-import type { DeletableKind, UsingJob } from '../../shared/deletion.js';
+import { inUseWords, type DeletableKind } from '../../shared/deletion.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
 const WORDS: Record<DeletableKind, string> = { collection: 'Collection', selection: 'Selection' };
-const JOB_WORDS: Record<UsingJob['kind'], string> = {
-  walk: 'A walk is using it.',
-  selection: 'A job that makes a selection is using it.',
-  digest: 'A job that writes a digest is using it.',
-};
 
 export function registerDeletion(app: FastifyInstance): void {
   for (const kind of ['collection', 'selection'] as const) {
@@ -29,7 +24,7 @@ export function registerDeletion(app: FastifyInstance): void {
       if (result.reason === 'gone') return fail(reply, `${WORDS[kind]} not found.`, 404);
       const error =
         result.reason === 'in_use'
-          ? `${JOB_WORDS[result.inUse!.kind]} Wait until it is done, or cancel it, and delete then.`
+          ? inUseWords(result.inUse!)
           : 'What goes with it has changed since you opened this. Nothing was deleted; look at the list again.';
       return reply.code(409).send({ error, list: result.list, token: result.token, inUse: result.inUse });
     });

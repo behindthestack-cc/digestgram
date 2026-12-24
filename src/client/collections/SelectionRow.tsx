@@ -3,6 +3,7 @@
 import React from 'react';
 import { BookOpen } from 'lucide-react';
 import { Pill, formatDateTime, formatNumber, formatUsd } from '../ui';
+import { AskAgain } from '../selection/AskAgain';
 import { PART_STATE_WORDS, selectionName } from '../names';
 import type { DigestRef, SelectionSummary } from '../../shared/collections';
 
@@ -55,6 +56,11 @@ export function SelectionRow({
           {selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}
         </span>
       </a>
+      {withoutAnswer > 0 && selection.status !== 'being_made' ? (
+        <span className="mr-3 mt-1 inline-block text-[12.5px]">
+          <AskAgain selectionId={selection.id} />
+        </span>
+      ) : null}
       {offerNew && selection.status !== 'being_made' ? (
         <a href={`#/selection/${selection.id}/new`} className="mt-1 inline-block text-[12.5px] text-accent underline">
           New selection from this one

@@ -1,10 +1,11 @@
 // Two selections of one collection, side by side.
 
 import React, { useEffect, useRef, useState } from 'react';
-import { api } from '../api';
+import { api, loadFailure } from '../api';
 import { Callout, Card, Pill, Spinner } from '../ui';
 import { PART_STATE_WORDS } from '../names';
 import { GroupsCard } from '../compare/GroupsCard';
+import { AskAgain } from '../selection/AskAgain';
 import { Differences } from '../compare/Differences';
 import { SIDES, comparedName } from '../compare/words';
 import { PostList } from '../posts/PostList';
@@ -25,7 +26,7 @@ export function ComparePage({ a, b }: { a: string; b: string }) {
         if (!cancelled) setComparison(r.compare);
       })
       .catch((err) => {
-        if (!cancelled) setError((err as Error).message);
+        if (!cancelled) setError(loadFailure(err));
       });
     return () => {
       cancelled = true;
@@ -104,6 +105,12 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
                 ? 'the filtering is still running, and the numbers are those of the moment you opened this page.'
                 : 'not every post was judged, because the filtering ended early or a request to Jev failed.'}{' '}
               Posts it didn’t judge are without an answer, not dropped.
+              {selection.status === 'incomplete' ? (
+                <>
+                  {' '}
+                  <AskAgain selectionId={selection.id} /> makes a new selection with answers for them.
+                </>
+              ) : null}
             </Callout>
           ) : null}
           {jevWasOff(selection.snapshot) ? (

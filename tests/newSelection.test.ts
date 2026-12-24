@@ -141,20 +141,22 @@ describe('a new selection with unchanged values', () => {
   });
 });
 
+type Thresholds = Pick<SelectionSettings, 'relevanceThreshold' | 'minSignal' | 'dropKinds'>;
+
 /** Fifty pairs of thresholds and kinds, among them stored scores, 0 and 1. */
-function pairs(): SelectionSettings[] {
+function pairs(): Thresholds[] {
   const stored = db.listPosts(source).filter((p) => p.prefilter === 'keep');
   const pick = (values: number[]) => values[Math.floor(next() * values.length)]!;
   const relevances = stored.map((p) => p.jev!.relevance);
   const signals = stored.map((p) => p.jev!.signal);
-  const edges: SelectionSettings[] = [
+  const edges: Thresholds[] = [
     { relevanceThreshold: 0, minSignal: 0, dropKinds: [] },
     { relevanceThreshold: 1, minSignal: 1, dropKinds: ['promotion', 'off_topic'] },
     { relevanceThreshold: relevances[0]!, minSignal: signals[0]!, dropKinds: ['promotion'] },
     { relevanceThreshold: 0.55, minSignal: 0.35, dropKinds: ['off_topic'] },
     { relevanceThreshold: 1, minSignal: 0, dropKinds: [] },
   ];
-  const kinds: SelectionSettings['dropKinds'][] = [[], ['promotion'], ['off_topic'], ['promotion', 'off_topic']];
+  const kinds: Thresholds['dropKinds'][] = [[], ['promotion'], ['off_topic'], ['promotion', 'off_topic']];
   const drawn = Array.from({ length: 50 }, (_, i) => ({
     relevanceThreshold: i % 2 ? pick(relevances) : next(),
     minSignal: i % 3 ? pick(signals) : next(),
@@ -192,8 +194,8 @@ describe('the preview', () => {
     const result = await preview();
 
     expect(count()).toBe(before);
-    expect(result.settings).toEqual({ relevanceThreshold: 0.55, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] });
-    expect(result.origins).toEqual({ relevanceThreshold: 'recorded', minSignal: 'recorded', dropKinds: 'recorded' });
+    expect(result.settings).toMatchObject({ relevanceThreshold: 0.55, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] });
+    expect(result.origins).toMatchObject({ relevanceThreshold: 'recorded', minSignal: 'recorded', dropKinds: 'recorded' });
     expect(result.posts).toMatchObject({ total: 74, withoutAnswer: 0 });
     expect(result.posts.kept).toBe(result.before.posts);
     expect(result.channels.perChannel.reduce((sum, c) => sum + c.kept, 0)).toBe(result.posts.kept);
@@ -283,7 +285,9 @@ describe('a job and the runs', () => {
   it('can be cancelled, and its selection is then incomplete', async () => {
     const { startSelectionJob } = await import('../src/server/selections/job.js');
     const { cancelRun } = await import('../src/server/pipeline/runLedger.js');
-    const job = startSelectionJob(source, { relevanceThreshold: 0.2, minSignal: 0.35, dropKinds: [] });
+    const { readSource } = await import('../src/server/selections/source.js');
+    const settings = { ...readSource(source)!.start.settings, relevanceThreshold: 0.2, dropKinds: [] };
+    const job = startSelectionJob(source, settings);
     if (!job.ok) throw new Error(job.error);
     cancelRun(job.runId);
     expect((await waitForRun(db, job.runId)).status).toBe('cancelled');

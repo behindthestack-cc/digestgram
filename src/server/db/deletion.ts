@@ -1,4 +1,4 @@
-// Deleting a collection or a selection, with everything that was made from it.
+// Deleting a collection, a selection or a project, with everything that was made from it.
 
 import { createHash } from 'node:crypto';
 import type { DeletableKind, Deletion, DeletionList, UsingJob } from '../../shared/deletion.js';
@@ -7,6 +7,18 @@ import { getDb, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
 import { forgetSelectionCounts } from './postPages.js';
 import { forgetSearchTexts } from './postSearch.js';
+
+const forgetters: ((collectionId: Id) => void)[] = [];
+
+/** Has `forget` called for every collection that was deleted: for what is kept in memory of its posts. */
+export function whenCollectionGoes(forget: (collectionId: Id) => void): void {
+  forgetters.push(forget);
+}
+
+function forgetCollection(id: Id): void {
+  forgetSearchTexts(id);
+  for (const forget of forgetters) forget(id);
+}
 
 const marks = (ids: unknown[]) => (ids.length === 0 ? 'NULL' : ids.map(() => '?').join(', '));
 
@@ -39,6 +51,10 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
        ORDER BY r.created_at, r.id`,
     )
     .all(...(kind === 'collection' ? [id] : []), ...ids, ...ids) as { id: string; kind: DeletionList['runs'][number]['kind']; created_at: string }[];
+  const otherSelections =
+    kind === 'collection'
+      ? 0
+      : Number((d.prepare('SELECT count(*) AS n FROM selections WHERE id <> ? AND collection_id = (SELECT collection_id FROM selections WHERE id = ?)').get(id, id) as Row).n);
   const posts =
     kind === 'collection' ? Number((d.prepare('SELECT count(*) AS n FROM collection_posts WHERE collection_id = ?').get(id) as Row).n) : 0;
   return {
@@ -47,6 +63,7 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
     name: (own.name as string | null) ?? null,
     selections,
     digests: digests.map((g) => ({ id: g.id, title: g.title })),
+    otherSelections,
     posts,
     runs: runs.map((r) => ({ id: r.id, kind: r.kind, createdAt: r.created_at })),
   };
@@ -116,7 +133,20 @@ export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteRe
   });
   if (result.ok) {
     forgetSelectionCounts(result.deleted.selections.map((s) => s.id));
-    if (kind === 'collection') forgetSearchTexts(id);
+    if (kind === 'collection') forgetCollection(id);
   }
   return result;
+}
+
+/** Deletes a project with everything in it. Whether a job is running in it is asked before, with `jobGoingIn`. */
+export function deleteProject(id: Id): void {
+  const idsOf = (sql: string) => (getDb().prepare(sql).all(id) as Row[]).map((r) => r.id as string);
+  const { collections, selections } = inTransaction(() => {
+    const collections = idsOf('SELECT id FROM collections WHERE project_id = ?');
+    const selections = idsOf('SELECT s.id FROM selections s JOIN collections c ON c.id = s.collection_id WHERE c.project_id = ?');
+    getDb().prepare('DELETE FROM projects WHERE id = ?').run(id);
+    return { collections, selections };
+  });
+  forgetSelectionCounts(selections);
+  collections.forEach(forgetCollection);
 }

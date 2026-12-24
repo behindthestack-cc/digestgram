@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { afterAll, describe, expect, it } from 'vitest';
+import type { SelectionPreview } from '../src/shared/newSelection.js';
 
 /** The preview at 8,000 posts in 200 channels, on the server's answer as a whole (#85). */
 
@@ -12,6 +13,8 @@ fs.writeFileSync(
   process.env.CONFIG_PATH,
   JSON.stringify({ storage: { dbPath: path.join(tmp, 'test.sqlite'), sessionPath: path.join(tmp, 'telegram.session') } }),
 );
+
+delete process.env.OPENROUTER_API_KEY;
 
 const db = await import('../src/server/db.js');
 const { getConfig } = await import('../src/server/config.js');
@@ -65,27 +68,55 @@ function selection(): string {
   return selectionId;
 }
 
+/** The median processor time of 15 previews in ms: the wall time also measures what else runs on the machine. */
+async function medianCpu(what: string, id: string, body: (i: number) => object, check: (preview: SelectionPreview) => void): Promise<number> {
+  const app = buildApp();
+  await app.ready();
+  const cpu: number[] = [];
+  const wall: number[] = [];
+  for (let i = 0; i < 15; i++) {
+    const before = process.cpuUsage();
+    const start = performance.now();
+    const res = await app.inject({ method: 'POST', url: `/api/selections/${id}/preview`, payload: body(i) });
+    wall.push(performance.now() - start);
+    const used = process.cpuUsage(before);
+    cpu.push((used.user + used.system) / 1000);
+    expect(res.statusCode).toBe(200);
+    check(res.json().preview);
+  }
+  await app.close();
+  const median = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)]!;
+  console.log(`${what}: median CPU ${median(cpu).toFixed(0)} ms, median ${median(wall).toFixed(0)} ms, fastest ${Math.min(...wall).toFixed(0)} ms`);
+  return median(cpu);
+}
+
 describe('the preview of 8,000 posts', () => {
-  it('answers in under 150 ms', async () => {
-    const id = selection();
-    const app = buildApp();
-    await app.ready();
-    const cpu: number[] = [];
-    const wall: number[] = [];
-    for (let i = 0; i < 15; i++) {
-      const before = process.cpuUsage();
-      const start = performance.now();
-      const res = await app.inject({ method: 'POST', url: `/api/selections/${id}/preview`, payload: { relevanceThreshold: 0.3 + i / 100 } });
-      wall.push(performance.now() - start);
-      const used = process.cpuUsage(before);
-      cpu.push((used.user + used.system) / 1000);
-      expect(res.statusCode).toBe(200);
-      expect(res.json().preview.posts.total).toBe(POSTS);
+  const id = selection();
+  const asked = POSTS * 0.8;
+
+  it('answers in under 150 ms when a threshold moves', { timeout: 60_000 }, async () => {
+    const cpu = await medianCpu('a threshold', id, (i) => ({ relevanceThreshold: 0.3 + i / 100 }), (p) => expect(p.posts.total).toBe(POSTS));
+    expect(cpu).toBeLessThan(150);
+  });
+
+  it('answers in under 400 ms when the criteria change, and when the answers are in one of twenty selections (#88)', { timeout: 120_000 }, async () => {
+    const other = await medianCpu('other criteria', id, (i) => ({ criteria: { topicStatement: `Ferries ${i}` } }), (p) => expect(p.ask!.posts).toBe(asked));
+    const { collectionId } = db.selectionRecord(id)!;
+    const rows = db.selectionPostRows(id).map((r) => ({ ...r, verdict: r.jev }));
+    for (let i = 0; i < 20; i++) {
+      const snapshot = structuredClone(db.selectionSnapshot(id)!);
+      snapshot.criteria.topicStatement = { origin: 'recorded', recorded: 'Tides' };
+      const made = db.createSelection(collectionId, snapshot);
+      db.insertSelectionPosts(made, rows);
+      db.finishSelection(made);
     }
-    await app.close();
-    const median = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)]!;
-    console.log(`preview of ${POSTS} posts: median CPU ${median(cpu).toFixed(0)} ms, median ${median(wall).toFixed(0)} ms, fastest ${Math.min(...wall).toFixed(0)} ms`);
-    // Judged by the processor time the answer takes: the wall time also measures what else runs on the machine.
-    expect(median(cpu)).toBeLessThan(150);
-  }, 60_000);
+    const reused = await medianCpu('answers in twenty selections', id, () => ({ criteria: { topicStatement: 'Tides' } }), (p) => expect(p.ask).toMatchObject({ posts: 0, reused: asked }));
+    expect(Math.max(other, reused)).toBeLessThan(400);
+  });
+
+  it('answers a moved threshold in under 150 ms once other rules were applied (#91)', { timeout: 120_000 }, async () => {
+    const prefilter = { minTextLength: 10 };
+    const cpu = await medianCpu('a threshold with other rules', id, (i) => ({ prefilter, relevanceThreshold: 0.3 + i / 100 }), (p) => expect(p.rules).not.toBeNull());
+    expect(cpu).toBeLessThan(150);
+  });
 });

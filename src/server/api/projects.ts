@@ -2,7 +2,9 @@
 
 import type { FastifyInstance } from 'fastify';
 import * as db from '../db.js';
+import { jobGoingIn } from '../pipeline/runLedger.js';
 import { createProjectFrom, patchProject } from '../projects.js';
+import { inUseWords } from '../../shared/deletion.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
@@ -34,7 +36,10 @@ export function registerProjects(app: FastifyInstance): void {
   });
 
   app.delete('/api/projects/:id', async (req, reply) => {
-    db.deleteProject((req.params as { id: Id }).id);
+    const { id } = req.params as { id: Id };
+    const inUse = jobGoingIn(id);
+    if (inUse) return reply.code(409).send({ error: inUseWords(inUse), inUse });
+    db.deleteProject(id);
     return reply.send({ ok: true });
   });
 }
