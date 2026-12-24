@@ -4,11 +4,8 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 
-const CHANNELS = 'tg_id, username, title, about, participants, depth, discovered_via, status, score, reason, stats_json';
 const POSTS =
   'channel_tg_id, msg_id, date, text, views, forwards, is_forward, has_media, links_json, prefilter, prefilter_reason, jev_json, llm_json';
-
-export type StoredTable = 'channels' | 'edges' | 'posts';
 
 /** Whether this database still has the tables of version 0. */
 const isVersion0 = (d: DatabaseSync) => d.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'run_posts'").get() !== undefined;
@@ -36,8 +33,7 @@ export function storedEdges(d: DatabaseSync, runId: string): { from: string; to:
     .map((row) => ({ ...row }) as { from: string; to: string });
 }
 
-/** How many rows of this kind the database holds for these collections. */
-export function countStored(d: DatabaseSync, table: StoredTable, collectionId: string): number {
-  const columns = { channels: CHANNELS, edges: 'from_tg_id', posts: POSTS }[table];
-  return d.prepare(`SELECT ${columns} FROM collection_${table} WHERE collection_id = ?`).all(collectionId).length;
+/** How many rows of this kind a collection holds. */
+export function countStored(d: DatabaseSync, table: 'channels' | 'edges' | 'posts', collectionId: string): number {
+  return d.prepare(`SELECT count(*) AS n FROM collection_${table} WHERE collection_id = ?`).get(collectionId)!.n as number;
 }

@@ -363,8 +363,9 @@ export function listPosts(
     params.push(opts.channelTgId);
   }
   if (opts.limit !== undefined) params.push(opts.limit);
-  // Posts of one date: by message number in one channel's list of all or filtered posts, otherwise the
-  // prefilter's drops first and then as they were read. The indexes of earlier releases gave this order.
+  // Posts of one date: in one channel's list by message number, except at the stages 'prefilter' and
+  // 'jev'. There and in a whole collection the prefilter's drops come first, then the order in which
+  // the posts were read. The indexes of earlier releases gave this order.
   const byMessage = opts.channelTgId && opts.stage !== 'prefilter' && opts.stage !== 'jev';
   const tieBreak = byMessage ? 'p.msg_id' : 'p.prefilter, p.id';
   const rows = getDb()

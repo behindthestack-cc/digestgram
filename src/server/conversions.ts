@@ -105,7 +105,6 @@ const collections: Part = {
       INSERT INTO collections (id, project_id, created_at) SELECT 'col_' || id, project_id, created_at FROM runs;
       UPDATE runs SET collection_id = 'col_' || id;
     `);
-    // A row whose run does not exist has no collection to go to: it is left out, and the comparison names it.
     const copy = (to: string, from: string, columns: string[], ids: [string, string][] = []) => {
       const list = (prefix: string) => columns.map((c) => prefix + c).join(', ');
       d.exec(
@@ -120,8 +119,7 @@ const collections: Part = {
   },
 
   compare(d) {
-    const stored = (table: string, columns: string[], id = '') =>
-      `SELECT r.id AS run_id, ${id}${columns.map((c) => `t.${c}`).join(', ')} FROM ${table} t LEFT JOIN runs r ON r.collection_id = t.collection_id`;
+    const stored = (table: string) => `SELECT r.id AS run_id, t.* FROM ${table} t LEFT JOIN runs r ON r.collection_id = t.collection_id`;
     return [
       differences(d, {
         name: 'runs',
@@ -133,23 +131,23 @@ const collections: Part = {
       }),
       differences(d, {
         name: 'channels',
-        columns: ['run_id', ...CHANNEL_COLUMNS],
+        columns: columnsOf(d, 'run_channels'),
         before: 'SELECT * FROM run_channels',
-        after: stored('collection_channels', CHANNEL_COLUMNS),
+        after: stored('collection_channels'),
         example: `tg_id || ' of run ' || coalesce(run_id, 'none')`,
       }),
       differences(d, {
         name: 'edges',
-        columns: ['run_id', ...EDGE_COLUMNS],
+        columns: columnsOf(d, 'run_edges'),
         before: 'SELECT * FROM run_edges',
-        after: stored('collection_edges', EDGE_COLUMNS),
+        after: stored('collection_edges'),
         example: `from_tg_id || ' to ' || to_tg_id || ' of run ' || coalesce(run_id, 'none')`,
       }),
       differences(d, {
         name: 'posts',
-        columns: ['run_id', 'id', ...POST_COLUMNS],
+        columns: ['id', ...columnsOf(d, 'run_posts')],
         before: 'SELECT rowid AS id, * FROM run_posts',
-        after: stored('collection_posts', POST_COLUMNS, 't.id AS id, '),
+        after: stored('collection_posts'),
         // Never the text of a post: this goes to the console.
         example: `'post ' || id || ' of run ' || coalesce(run_id, 'none')`,
       }),
@@ -169,6 +167,14 @@ interface Compared {
   after: string;
   /** An expression that names one row by its ids. */
   example: string;
+}
+
+/**
+ * The columns that an old table really has. The comparison asks the table and not the lists that the
+ * copy works from, so a column missing from those does not go unnoticed.
+ */
+function columnsOf(d: DatabaseSync, table: string): string[] {
+  return d.prepare('SELECT name FROM pragma_table_info(?)').all(table).map((column) => column.name as string);
 }
 
 /**
@@ -198,6 +204,39 @@ function brokenReferences(d: DatabaseSync): string[] {
   );
 }
 
+// ------------------------------------------------------------------ rows that belong to nothing
+
+const LOST_RUN = 'project_id NOT IN (SELECT id FROM projects)';
+const NOT_OF_A_RUN = 'run_id NOT IN (SELECT id FROM runs WHERE project_id IN (SELECT id FROM projects))';
+
+/**
+ * The rows that would have no collection or no project to go to, in the order in which they can be
+ * deleted. The app cannot make them, only a change by hand can. Events and digests stay with the
+ * run id they have, so an event is in the way only when its run is.
+ */
+const ROWS_OF_NOTHING = [
+  { table: 'run_posts', run: 'run_id', where: NOT_OF_A_RUN },
+  { table: 'run_channels', run: 'run_id', where: NOT_OF_A_RUN },
+  { table: 'run_edges', run: 'run_id', where: NOT_OF_A_RUN },
+  { table: 'run_events', run: 'run_id', where: `run_id IN (SELECT id FROM runs WHERE ${LOST_RUN})` },
+  { table: 'runs', run: 'id', where: LOST_RUN },
+];
+
+/** Dropping such rows silently is not for the app to decide, so it says how to remove them. */
+function refuseRowsOfNothing(d: DatabaseSync): void {
+  const found = ROWS_OF_NOTHING.map(({ table, run, where }) => ({
+    table,
+    where,
+    ...(d.prepare(`SELECT count(*) AS n, min(${run}) AS example FROM ${table} WHERE ${where}`).get() as { n: number; example: string }),
+  })).filter(({ n }) => n > 0);
+  if (found.length === 0) return;
+  throw new Error(
+    `some rows belong to a run or a project that does not exist: ${found.map(({ n, table }) => `${n} in ${table}`).join(', ')} ` +
+      `(for example of run ${found[0]!.example}). No page ever listed them, and they have no place in the new version. To remove them, open the ` +
+      `database in an SQLite tool, run "${found.map(({ table, where }) => `DELETE FROM ${table} WHERE ${where};`).join(' ')}" and start again`,
+  );
+}
+
 // ------------------------------------------------------------------ the list
 
 const parts: Part[] = [collections];
@@ -207,6 +246,7 @@ export const conversions: Conversion[] = [
   // Version 1: collections.
   {
     apply(d) {
+      refuseRowsOfNothing(d);
       brokenBefore.set(d, new Set(brokenReferences(d)));
       for (const part of parts) part.apply(d);
     },

@@ -297,21 +297,61 @@ describe.concurrent('the start of the server', slow, () => {
   });
 
   it.each([
-    ['post', "INSERT INTO run_posts (run_id, channel_tg_id, msg_id, date, text) VALUES ('run_gone', '-1001', 9, 1, 'nobody')", /posts: 1 missing, for example post 3 of run run_gone/],
     [
-      'channel',
-      "INSERT INTO run_channels (run_id, tg_id, title, depth, status, stats_json) VALUES ('run_gone', '-1001', 't', 0, 'queued', '{}')",
-      /channels: 1 missing, for example -1001 of run run_gone/,
+      'a run that is gone',
+      `INSERT INTO run_posts (run_id, channel_tg_id, msg_id, date, text) VALUES ('run_gone', '-1001', 9, 1, 'nobody'), ('run_gone', '-1001', 10, 1, 'nobody');
+       INSERT INTO run_channels (run_id, tg_id, title, depth, status, stats_json) VALUES ('run_gone', '-1001', 't', 0, 'queued', '{}');
+       INSERT INTO run_edges VALUES ('run_gone', '-1001', '-1002');`,
+      '2 in run_posts, 1 in run_channels, 1 in run_edges (for example of run run_gone)',
     ],
-  ])('does not drop a %s whose run is gone: it names it and leaves the database', async (_name, sql, message) => {
+    [
+      'a project that is gone',
+      `INSERT INTO runs VALUES ('run_lost', 'prj_gone', 'done', 'done', '{}', NULL, NULL, '2026-01-03', '2026-01-03');
+       INSERT INTO run_posts (run_id, channel_tg_id, msg_id, date, text) VALUES ('run_lost', '-1001', 9, 1, 'nobody');
+       INSERT INTO run_events (run_id, ts, type, level, message) VALUES ('run_lost', 1, 'log', 'info', 'walked');`,
+      '1 in run_posts, 1 in run_events, 1 in runs (for example of run run_lost)',
+    ],
+  ])('names the rows of %s, and converts everything else once they are removed as it says', async (_name, sql, rows) => {
     const app = withV0Database();
+    // A digest and an event that outlived their run are no such rows.
+    alter(
+      app.file,
+      `PRAGMA foreign_keys = OFF;
+       INSERT INTO digests VALUES ('dig_a', 'prj_a', 'run_deleted', 't', 's', 's', '', '{}', '{}', '2026-01-01');
+       INSERT INTO run_events (run_id, ts, type, level, message) VALUES ('run_deleted', 1, 'log', 'info', 'walked');`,
+    );
+    const digests = (file: string) => read(file, (d) => d.prepare('SELECT * FROM digests').all());
+    const { posts, events } = contents(app.file);
+    const kept = digests(app.file);
     alter(app.file, `PRAGMA foreign_keys = OFF; ${sql}`);
     const before = checksum(app.file);
 
-    expectRefusal(await start(app), message);
+    const refused = await start(app);
 
+    expectRefusal(refused, /belong to a run or a project that does not exist/);
+    expect(refused.err).toContain(rows);
+    expect(refused.err).not.toMatch(/nobody/);
     expect(checksum(app.file)).toBe(before);
     expect(backups(app)).toEqual([]);
+
+    // The command line tool of SQLite does not follow foreign keys, so nothing else is removed along the way.
+    alter(app.file, `PRAGMA foreign_keys = OFF; ${/"(DELETE [^"]+)"/.exec(refused.err)![1]}`);
+    const result = await start(app);
+
+    expect(result.code, result.err).toBeNull();
+    expect(version(app.file)).toBe(1);
+    expect(contents(app.file)).toMatchObject({ posts, events });
+    expect(digests(app.file)).toEqual(kept);
+  });
+
+  it('does not drop a column that it has not copied', async () => {
+    const app = withV0Database();
+    alter(app.file, "ALTER TABLE run_posts ADD COLUMN note TEXT; UPDATE run_posts SET note = 'my own'");
+    const before = checksum(app.file);
+
+    expectRefusal(await start(app), /no such column: note/);
+
+    expect(checksum(app.file)).toBe(before);
   });
 
   it('refuses a conversion that leaves a reference to nothing that was not there before', async () => {
