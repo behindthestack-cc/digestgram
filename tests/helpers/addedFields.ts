@@ -1,0 +1,70 @@
+/**
+ * The fields that existing API answers have gained since tests/recorded/ was made. The recorder
+ * takes exactly these out of today's answers, so that everything else is compared as before, order
+ * and all. A field that isn't listed here makes the comparison fail; never record again for one.
+ */
+
+export interface AddedField {
+  /** The route of the answers it applies to, e.g. '/api/runs/:id/posts'. Any query goes with it. */
+  answers: string;
+  /** Where in the body, e.g. 'posts[].flag' or 'run.stats.flag'; '[].flag' when the body is a list. */
+  at: string;
+  /** Why it was added, in a few words. */
+  why: string;
+}
+
+export const ADDED_FIELDS: AddedField[] = [];
+
+/** Whether an answer, by the url it is recorded under ('GET /api/runs/run_1?x=1'), is one of the entry's. */
+function applies(field: AddedField, url: string): boolean {
+  const parts = url.replace(/^GET /, '').split('?')[0]!.split('/');
+  const route = field.answers.split('/');
+  return route.length === parts.length && route.every((r, i) => r.startsWith(':') || r === parts[i]);
+}
+
+/**
+ * Calls `found` on every object in `body` that has the field at the end of `path`. In a list, an
+ * id that stands for an item written before is passed over.
+ */
+function each(body: unknown, path: string[], found: (holder: Record<string, unknown>, name: string) => void): void {
+  const [step, ...rest] = path;
+  if (step === undefined || body === null || typeof body !== 'object') return;
+  const holder = body as Record<string, unknown>;
+  const name = step.replace(/\[\]$/, '');
+  if (name !== step) {
+    const list = name === '' ? body : holder[name];
+    if (Array.isArray(list)) for (const item of list) each(item, rest, found);
+  } else if (rest.length > 0) each(holder[name], rest, found);
+  else if (Object.hasOwn(holder, name)) found(holder, name);
+}
+
+/** Takes the fields out of answers, and says which entries never found theirs. */
+export function takingOut(fields: AddedField[]) {
+  const matched = new Set<AddedField>();
+  return {
+    /** The body without the added fields; the given one stays as it was. */
+    takeOut(url: string, body: unknown): unknown {
+      const here = fields.filter((f) => applies(f, url));
+      if (here.length === 0 || body === undefined) return body;
+      const copy: unknown = JSON.parse(JSON.stringify(body));
+      for (const field of here) {
+        each(copy, field.at.split('.'), (holder, name) => {
+          delete holder[name];
+          matched.add(field);
+        });
+      }
+      return copy;
+    },
+    unmatched: (): AddedField[] => fields.filter((f) => !matched.has(f)),
+  };
+}
+
+export type TakingOut = ReturnType<typeof takingOut>;
+
+/** The entries that name a field the recording has: it would be taken out, so never compared. */
+export function recordedAlready(fields: AddedField[], recorded: Iterable<[url: string, body: unknown]>): AddedField[] {
+  const list = takingOut(fields);
+  for (const [url, body] of recorded) list.takeOut(url, body);
+  const unmatched = list.unmatched();
+  return fields.filter((f) => !unmatched.includes(f));
+}

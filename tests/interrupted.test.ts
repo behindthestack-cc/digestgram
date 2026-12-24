@@ -254,7 +254,7 @@ describe('the recorded answers after a real start', () => {
     await (await serve(dir)).end();
 
     const out = path.join(dir, 'answers');
-    const recorder = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/record-answers.ts', path.join(dir, 'db.sqlite'), out], { encoding: 'utf8' });
+    const recorder = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/record-answers.ts', path.join(dir, 'db.sqlite'), out, '--without-added-fields'], { encoding: 'utf8' });
     expect(recorder.status, recorder.stderr).toBe(0);
 
     const got = writtenOut(out);
