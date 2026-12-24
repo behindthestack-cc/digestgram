@@ -43,7 +43,8 @@ export type Route =
   | { name: 'library' };
 
 function parseHash(hash: string): Route {
-  const path = hash.replace(/^#\/?/, '').split('/');
+  // What follows a "?" is the page's own, such as a search.
+  const path = hash.replace(/^#\/?/, '').split('?')[0]!.split('/');
   const [head, id] = path;
   switch (head) {
     case 'setup':

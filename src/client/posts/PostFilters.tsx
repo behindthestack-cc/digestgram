@@ -3,6 +3,7 @@
 import React from 'react';
 import { Button, Field, Input, Select, formatNumber } from '../ui';
 import { reasonWords } from '../../shared/reasons';
+import { SearchBox } from './SearchBox';
 import { POST_STAGES, STAGE_COUNT_KEY, type PostCounts, type PostFilter, type PostStage } from '../../shared/postPages';
 
 export const STAGE_WORDS: Record<PostStage, string> = {
@@ -24,6 +25,7 @@ export interface FilterState extends PostFilter {
 }
 
 export const filterOfDays = (f: FilterState): PostFilter => ({
+  q: f.q,
   stage: f.stage,
   reason: f.reason,
   channel: f.channel,
@@ -44,6 +46,9 @@ export function PostFilters({
   const stages = counts?.stages;
   return (
     <div className="grid grid-cols-1 gap-3 border-b border-rule px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="sm:col-span-2 lg:col-span-3">
+        <SearchBox value={filter.q ?? ''} onSearch={(q) => set({ q: q || undefined })} />
+      </div>
       {stages ? (
         <>
           <Field label="Stage">

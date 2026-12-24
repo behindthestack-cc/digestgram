@@ -1,6 +1,6 @@
 // The posts of a collection or a selection: filters, one page at a time from the server, and the pager.
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { Button, Callout, Card, CardHeader, Pill, Spinner, formatNumber } from '../ui';
 import { reasonWords } from '../../shared/reasons';
@@ -9,6 +9,9 @@ import { JevPill } from '../JevPill';
 import { COUNTS_NOTE } from '../PostCounts';
 import { DEFAULT_PAGE_SIZE, type PagePost, type PostPage, type PostScope } from '../../shared/postPages';
 import { PostRow } from './PostRow';
+import { SearchResult } from './SearchResult';
+import { addressWithSearch, searchInAddress } from './searchAddress';
+import { readQuery } from '../../shared/searchQuery';
 import { PostFilters, STAGE_WORDS, filterOfDays, type FilterState } from './PostFilters';
 
 /** Where the selection left the post, and what Jev said about it. */
@@ -29,10 +32,16 @@ function VerdictPills({ verdict }: { verdict: NonNullable<PagePost['verdict']> }
 }
 
 export function PostList({ scope, title, subtitle }: { scope: PostScope; title: string; subtitle: string }) {
-  const [filter, setFilter] = useState<FilterState>({});
+  const [filter, setFilter] = useState<FilterState>(() => ({
+    q: (typeof window !== 'undefined' && searchInAddress(window.location.hash)) || undefined,
+  }));
   // The cursor of each page that was opened, so that "previous" needs no other question.
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
-  const [page, setPage] = useState<PostPage | null>(null);
+  // The shown page with the search it answers, which may be older than what the field holds.
+  const [answer, setAnswer] = useState<{ page: PostPage; q: string } | null>(null);
+  const page = answer?.page ?? null;
+  const query = useMemo(() => readQuery(answer?.q ?? ''), [answer]);
+  const searching = query.terms.length > 0;
   const [error, setError] = useState<string | null>(null);
   const after = cursors[cursors.length - 1];
   const key = JSON.stringify([scope, filter]);
@@ -43,7 +52,7 @@ export function PostList({ scope, title, subtitle }: { scope: PostScope; title: 
     api
       .postPage(scope, filterOfDays(filter), after)
       .then((r) => {
-        if (!cancelled) setPage(r);
+        if (!cancelled) setAnswer({ page: r, q: filter.q ?? '' });
       })
       .catch((err) => {
         if (!cancelled) setError((err as Error).message);
@@ -56,6 +65,8 @@ export function PostList({ scope, title, subtitle }: { scope: PostScope; title: 
 
   const change = (next: FilterState) => {
     setFilter(next);
+    // Into the address without a new entry in the history, so that "back" leaves the page.
+    window.history.replaceState(null, '', addressWithSearch(window.location.hash || '#/', next.q ?? ''));
     setCursors([undefined]);
   };
 
@@ -64,6 +75,7 @@ export function PostList({ scope, title, subtitle }: { scope: PostScope; title: 
     <Card>
       <CardHeader title={title} subtitle={subtitle} />
       <PostFilters filter={filter} counts={page?.counts ?? null} onChange={change} />
+      {searching && !error && page ? <SearchResult total={page.total} counts={page.counts} /> : null}
       {error ? (
         <div className="p-5">
           <Callout tone="bad">{error}</Callout>
@@ -73,12 +85,14 @@ export function PostList({ scope, title, subtitle }: { scope: PostScope; title: 
           <Spinner />
         </div>
       ) : page.posts.length === 0 ? (
-        <p className="px-5 py-8 text-center text-[13px] text-muted">No posts match these filters.</p>
+        <p className="px-5 py-8 text-center text-[13px] text-muted">
+          {searching ? 'No post matches. A search finds what is written: try a shorter part of the word.' : 'No posts match these filters.'}
+        </p>
       ) : (
         <div className="divide-y divide-rule">
           <p className="px-5 py-2 text-[12px] leading-snug text-muted">{COUNTS_NOTE}</p>
           {page.posts.map((p) => (
-            <PostRow key={`${p.channelTgId}:${p.msgId}`} post={p} pills={p.verdict ? <VerdictPills verdict={p.verdict} /> : null} />
+            <PostRow key={`${p.channelTgId}:${p.msgId}`} post={p} pills={p.verdict ? <VerdictPills verdict={p.verdict} /> : null} query={query} />
           ))}
         </div>
       )}
