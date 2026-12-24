@@ -42,7 +42,7 @@ const POST_COLUMNS = [
 
 /**
  * What a run's walk read becomes a collection of its project, one for every run, and the run
- * points at it. A post keeps its number. `status` is not filled yet.
+ * points at it. A post keeps its number. The states part fills `status`.
  */
 const collections: Part = {
   apply(d) {
@@ -172,7 +172,7 @@ const JUDGED = `(o.prefilter <> 'keep' OR o.prefilter_reason IS NOT NULL OR o.je
 
 /**
  * The prefilter's and Jev's verdicts of a run become a selection of its collection, one for every
- * run, and the run points at it. `status` is not filled yet. It needs the
+ * run, and the run points at it. The states part fills `status`. It needs the
  * collections and their posts, so it comes after them.
  */
 const selections: Part = {
@@ -356,6 +356,73 @@ const analyses: Part = {
   oldTables: ['digests_before'],
 };
 
+// ------------------------------------------------------------------ states
+
+/** The phases that a run is in only after its walk. */
+const AFTER_WALK = "('llm_filter', 'write', 'proofread', 'render', 'done')";
+
+/**
+ * Whether something stored shows that the run's walk ran to its end. A cancel request was only ever
+ * honoured during the walk, so a cancelled run never did. Otherwise: the run is done, it is or was
+ * in a phase after the walk, its filter model ran, it failed because no post survived, or it has a
+ * digest. Without any of these nobody knows, and the walk counts as not ended.
+ */
+const WALK_ENDED = `r.status <> 'cancelled' AND (r.status = 'done'
+  OR r.phase IN ${AFTER_WALK}
+  OR EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = r.id AND e.type = 'phase'
+    AND CASE WHEN json_valid(e.data_json) THEN json_extract(e.data_json, '$.phase') IN ${AFTER_WALK} END)
+  OR CASE WHEN json_valid(r.stats_json) THEN json_extract(r.stats_json, '$.llmFilterUsed') END IS 1
+  OR r.error LIKE 'No posts survived filtering%'
+  OR EXISTS (SELECT 1 FROM run_posts o WHERE o.run_id = r.id AND o.llm_json IS NOT NULL)
+  OR EXISTS (SELECT 1 FROM digests_before g WHERE g.run_id = r.id))`;
+
+/**
+ * Whether every post of the run has a prefilter verdict, and Jev's answer if the prefilter kept it.
+ * A post for which Jev's request failed has no answer, only the note of the failure.
+ */
+const ALL_JUDGED = `NOT EXISTS (SELECT 1 FROM collection_posts p
+  LEFT JOIN selection_posts v ON v.selection_id = r.selection_id AND v.post_id = p.id
+  WHERE p.collection_id = r.collection_id AND (v.post_id IS NULL OR v.prefilter = 'keep' AND
+    CASE WHEN json_valid(v.jev_json) THEN json_extract(v.jev_json, '$.reason') IS 'jev_error' ELSE 1 END))`;
+
+const COLLECTION_STATE = `CASE WHEN ${WALK_ENDED} THEN 'finished' ELSE 'incomplete' END`;
+const SELECTION_STATE = `CASE WHEN ${WALK_ENDED} AND ${ALL_JUDGED} THEN 'finished' ELSE 'incomplete' END`;
+
+/**
+ * Each collection and selection becomes finished or incomplete, never more than the stored data
+ * shows. No run can still be writing one: the conversion has the database to itself. It needs the
+ * other parts, and their old tables.
+ */
+const states: Part = {
+  apply(d) {
+    d.exec(`
+      UPDATE collections SET status = (SELECT ${COLLECTION_STATE} FROM runs r WHERE r.collection_id = collections.id);
+      UPDATE selections SET status = (SELECT ${SELECTION_STATE} FROM runs r WHERE r.selection_id = selections.id);
+    `);
+  },
+
+  compare(d) {
+    return [
+      differences(d, {
+        name: 'states of collections',
+        columns: ['id', 'status'],
+        before: `SELECT r.collection_id AS id, ${COLLECTION_STATE} AS status FROM runs r`,
+        after: 'SELECT id, status FROM collections',
+        example: 'id',
+      }),
+      differences(d, {
+        name: 'states of selections',
+        columns: ['id', 'status'],
+        before: `SELECT r.selection_id AS id, ${SELECTION_STATE} AS status FROM runs r`,
+        after: 'SELECT id, status FROM selections',
+        example: 'id',
+      }),
+    ].flat();
+  },
+
+  oldTables: [],
+};
+
 // ------------------------------------------------------------------ comparing
 
 interface Compared {
@@ -467,8 +534,8 @@ const GUARD_FOR_OLD_VERSIONS = `
 
 // ------------------------------------------------------------------ the list
 
-// The snapshots are made from the converted rows, so they come last.
-const parts: Part[] = [collections, selections, analyses, snapshots];
+// The states and the snapshots are made from the converted rows, so they come last.
+const parts: Part[] = [collections, selections, analyses, states, snapshots];
 const brokenBefore = new WeakMap<DatabaseSync, Set<string>>();
 
 export const conversions: Conversion[] = [
