@@ -108,7 +108,7 @@ describe('a comment with answers to the questions', () => {
 
 describe('the form', () => {
   const form = (questions: SetQuestion[] = []) =>
-    renderToStaticMarkup(<CommentFetchForm selectionId="sel_1" posts={[]} defaults={{ perPost: 100, total: 5000 }} questions={questions} />);
+    renderToStaticMarkup(<CommentFetchForm selectionId="sel_1" posts={[{ postId: 1, channelTitle: 'Harbour', date: 1_760_000_000, excerpt: 'The ferry runs again.', comments: 3 }]} defaults={{ perPost: 100, total: 5000 }} questions={questions} />);
 
   it('stays one line without questions, with two examples', () => {
     const shown = text(form());

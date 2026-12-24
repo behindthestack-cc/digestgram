@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commentsApp } from './helpers/commentsApp.js';
 import { answerPlaces, seedSelection } from './helpers/commentedSelection.js';
@@ -7,6 +9,8 @@ import { fakeGateway } from './helpers/fakeGateway.js';
 import { parseCsv } from './helpers/parseCsv.js';
 import { unzip } from './helpers/unzip.js';
 import type { CommentSpec } from './helpers/fake-comments-telegram.js';
+import { QuestionForm } from '../src/client/questions/QuestionForm.js';
+import type { QuestionFormData } from '../src/shared/questionForm.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 
 /** A question asked of posts together with their comments (#125), over the HTTP API with a fake model. */
@@ -175,6 +179,33 @@ describe('a question that reads comments', () => {
     });
     // Nothing tells a model who wrote two comments but within one post.
     for (const call of models.calls as Call[]) expect(call.user).not.toMatch(/commenter (?:[4-9]|\d\d)/i);
+  });
+
+  it('offers and reads the comments of a selection where some posts have no answer from Jev', async () => {
+    const comments: CommentSpec[] = [0, 1].map((i) => ({ sender: 'person', who: i, text: words(1, i) }));
+    const username = `heron${++next}`;
+    const made = await seedSelection(t.fake, [
+      {
+        username,
+        tgId: `${700 + next}`,
+        posts: [
+          { msgId: 1, comments: 2, thread: { comments, size: 2 }, text: 'Post 1 says the pier is closed.' },
+          { msgId: 2, comments: 5, unanswered: true },
+        ],
+      },
+    ]);
+    const { setId } = await t.fetchComments(made.selectionId);
+    expect((await t.json('GET', `/api/selections/${made.selectionId}`)).body.selection.status).toBe('incomplete');
+
+    const { form } = (await t.json<{ form: QuestionFormData }>('GET', `/api/selections/${made.selectionId}/question-form`)).body;
+    expect(form.commentSets).toMatchObject([{ id: setId, comments: 2, posts: 1 }]);
+    const page = renderToStaticMarkup(createElement(QuestionForm, { selectionId: made.selectionId, data: form, fromId: null, onAsk: async () => {} }));
+    expect(page).toContain('Read the comments too');
+
+    const { run, id } = await ask(made.selectionId, { comments: { set: setId } });
+    expect(run.status, run.error).toBe('done');
+    expectComplete(readerCalls(), comments.map((c) => c.text!));
+    expect(await view(id)).toMatchObject({ status: 'finished', posts: 1, findings: 3 });
   });
 
   it('shows the comment behind a finding under its post and the comment it answers, with its writer’s number in that post only', async () => {
