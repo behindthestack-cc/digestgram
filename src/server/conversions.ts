@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { snapshots } from './convertedSnapshots.js';
 
 /**
  * How the stored data gets from one version of the database to the next. The version is SQLite's
@@ -41,7 +42,7 @@ const POST_COLUMNS = [
 
 /**
  * What a run's walk read becomes a collection of its project, one for every run, and the run
- * points at it. A post keeps its number. `status` and `snapshot` are not filled yet.
+ * points at it. A post keeps its number. `status` is not filled yet.
  */
 const collections: Part = {
   apply(d) {
@@ -171,7 +172,7 @@ const JUDGED = `(o.prefilter <> 'keep' OR o.prefilter_reason IS NOT NULL OR o.je
 
 /**
  * The prefilter's and Jev's verdicts of a run become a selection of its collection, one for every
- * run, and the run points at it. `status` and `snapshot` are not filled yet. It needs the
+ * run, and the run points at it. `status` is not filled yet. It needs the
  * collections and their posts, so it comes after them.
  */
 const selections: Part = {
@@ -466,7 +467,8 @@ const GUARD_FOR_OLD_VERSIONS = `
 
 // ------------------------------------------------------------------ the list
 
-const parts: Part[] = [collections, selections, analyses];
+// The snapshots are made from the converted rows, so they come last.
+const parts: Part[] = [collections, selections, analyses, snapshots];
 const brokenBefore = new WeakMap<DatabaseSync, Set<string>>();
 
 export const conversions: Conversion[] = [

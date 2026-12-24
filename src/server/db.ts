@@ -14,6 +14,12 @@ import type {
   RunStats,
   RunSummary,
 } from '../shared/types.js';
+import {
+  parseCollectionSnapshot,
+  parseSelectionSnapshot,
+  type CollectionSnapshot,
+  type SelectionSnapshot,
+} from './snapshot.js';
 
 import { getDb, json, newId, nowIso, type Row } from './sqlite.js';
 
@@ -44,14 +50,22 @@ export function setSetting(key: string, value: string | null): void {
 
 // ------------------------------------------------------------------ runs
 
+/** What shapes the collection and the selection of a new run. */
+export interface RunSnapshots {
+  collection: CollectionSnapshot;
+  selection: SelectionSnapshot;
+}
+
 /** A new run, with the collection its walk will write into and the selection of it that holds its verdicts. */
-export function createRun(projectId: Id, stats: RunStats): Id {
+export function createRun(projectId: Id, stats: RunStats, snapshots?: RunSnapshots): Id {
   const id = newId('run');
   const collectionId = newId('col');
   const ts = nowIso();
   inTransaction(() => {
-    getDb().prepare('INSERT INTO collections (id, project_id, created_at) VALUES (?, ?, ?)').run(collectionId, projectId, ts);
-    const selectionId = createSelection(collectionId);
+    getDb()
+      .prepare('INSERT INTO collections (id, project_id, snapshot, created_at) VALUES (?, ?, ?, ?)')
+      .run(collectionId, projectId, snapshots ? JSON.stringify(snapshots.collection) : null, ts);
+    const selectionId = createSelection(collectionId, snapshots?.selection);
     getDb()
       .prepare(
         `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id)
@@ -75,10 +89,24 @@ export function selectionOfRun(runId: Id): Id {
 }
 
 /** A new selection of a collection, with no verdicts yet. A collection can have any number of them. */
-export function createSelection(collectionId: Id): Id {
+export function createSelection(collectionId: Id, snapshot?: SelectionSnapshot): Id {
   const id = newId('sel');
-  getDb().prepare('INSERT INTO selections (id, collection_id, created_at) VALUES (?, ?, ?)').run(id, collectionId, nowIso());
+  getDb()
+    .prepare('INSERT INTO selections (id, collection_id, snapshot, created_at) VALUES (?, ?, ?, ?)')
+    .run(id, collectionId, snapshot ? JSON.stringify(snapshot) : null, nowIso());
   return id;
+}
+
+/** What shaped a collection; null when there is none or it was made without a snapshot. */
+export function collectionSnapshot(collectionId: Id): CollectionSnapshot | null {
+  const row = getDb().prepare('SELECT snapshot FROM collections WHERE id = ?').get(collectionId) as Row | undefined;
+  return row?.snapshot ? parseCollectionSnapshot(row.snapshot as string) : null;
+}
+
+/** What shaped a selection; null when there is none or it was made without a snapshot. */
+export function selectionSnapshot(selectionId: Id): SelectionSnapshot | null {
+  const row = getDb().prepare('SELECT snapshot FROM selections WHERE id = ?').get(selectionId) as Row | undefined;
+  return row?.snapshot ? parseSelectionSnapshot(row.snapshot as string) : null;
 }
 
 // ------------------------------------------------------------------ analyses

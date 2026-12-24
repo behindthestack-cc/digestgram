@@ -1,4 +1,4 @@
-import { getConfig } from '../config.js';
+import { getConfig, type AppConfig } from '../config.js';
 import type { NewPost } from '../db.js';
 
 export interface PrefilterVerdict {
@@ -39,23 +39,7 @@ function compileAdPattern(pattern: string): RegExp {
   }
 }
 
-/** Crude script-based language guess: enough for an allow-list of ru/en/uk/de. */
-export function detectScript(text: string): 'cyrillic' | 'latin' | 'other' {
-  let cyr = 0;
-  let lat = 0;
-  for (const ch of text) {
-    const code = ch.codePointAt(0) ?? 0;
-    if ((code >= 0x0400 && code <= 0x052f) || (code >= 0x2de0 && code <= 0x2dff)) cyr++;
-    else if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a) || (code >= 0xc0 && code <= 0x24f)) lat++;
-  }
-  const total = cyr + lat;
-  if (total < 8) return 'other';
-  if (cyr / total > 0.6) return 'cyrillic';
-  if (lat / total > 0.6) return 'latin';
-  return 'other';
-}
-
-const LANGUAGE_SCRIPT: Record<string, 'cyrillic' | 'latin'> = {
+const LANGUAGE_SCRIPTS: Record<string, 'cyrillic' | 'latin'> = {
   ru: 'cyrillic',
   uk: 'cyrillic',
   be: 'cyrillic',
@@ -72,6 +56,54 @@ const LANGUAGE_SCRIPT: Record<string, 'cyrillic' | 'latin'> = {
   tr: 'latin',
 };
 
+/**
+ * The numbers and lists the prefilter has in its code. They are part of its rules, and a
+ * selection's snapshot keeps them, so that a later version can change them and old selections
+ * stay explainable.
+ */
+export const PREFILTER_CODE_RULES = {
+  /** A post with a link and fewer letters and digits than this is only the link. */
+  linkOnlyMinLetters: 12,
+  /** With fewer letters than this a post has no script. */
+  scriptMinLetters: 8,
+  /** The share of a script a post needs to count as written in it. */
+  scriptMinShare: 0.6,
+  /** The bits of the hash that near-duplicates are compared by. */
+  simhashBits: 64,
+  /** The hash is over shingles of `size` words for a text of at least `minWords`, else of one word. */
+  shingles: [
+    { minWords: 6, size: 3 },
+    { minWords: 3, size: 2 },
+  ],
+  languageScripts: LANGUAGE_SCRIPTS,
+};
+
+/** Everything the prefilter decides by. */
+export type PrefilterRules = AppConfig['prefilter'] & typeof PREFILTER_CODE_RULES;
+
+export function prefilterRules(config: AppConfig): PrefilterRules {
+  return { ...config.prefilter, ...PREFILTER_CODE_RULES };
+}
+
+/** Crude script-based language guess: enough for an allow-list of ru/en/uk/de. */
+export function detectScript(
+  text: string,
+  rules: Pick<PrefilterRules, 'scriptMinLetters' | 'scriptMinShare'> = PREFILTER_CODE_RULES,
+): 'cyrillic' | 'latin' | 'other' {
+  let cyr = 0;
+  let lat = 0;
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    if ((code >= 0x0400 && code <= 0x052f) || (code >= 0x2de0 && code <= 0x2dff)) cyr++;
+    else if ((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a) || (code >= 0xc0 && code <= 0x24f)) lat++;
+  }
+  const total = cyr + lat;
+  if (total < rules.scriptMinLetters) return 'other';
+  if (cyr / total > rules.scriptMinShare) return 'cyrillic';
+  if (lat / total > rules.scriptMinShare) return 'latin';
+  return 'other';
+}
+
 function fnv1a32(str: string, seed = 0x811c9dc5): number {
   let h = seed >>> 0;
   for (let i = 0; i < str.length; i++) {
@@ -82,10 +114,10 @@ function fnv1a32(str: string, seed = 0x811c9dc5): number {
 }
 
 /** 64-bit simhash over word shingles, returned as two 32-bit halves. */
-export function simhash(text: string): [number, number] {
+export function simhash(text: string, shingleRules = PREFILTER_CODE_RULES.shingles): [number, number] {
   const words = text.split(' ').filter(Boolean);
   if (words.length === 0) return [0, 0];
-  const size = words.length >= 6 ? 3 : words.length >= 3 ? 2 : 1;
+  const size = shingleRules.find((rule) => words.length >= rule.minWords)?.size ?? 1;
   const shingles: string[] = [];
   for (let i = 0; i + size <= words.length; i++) shingles.push(words.slice(i, i + size).join(' '));
   const acc = new Float64Array(64);
@@ -127,8 +159,8 @@ export class Prefilter {
   private seen = new Map<string, [number, number]>();
   private maxDistance: number;
 
-  constructor() {
-    const cfg = getConfig().prefilter;
+  constructor(private rules: PrefilterRules = prefilterRules(getConfig())) {
+    const cfg = rules;
     this.adRegexes = [];
     if (cfg.dropAdPatterns) {
       for (const pattern of cfg.adPatterns) {
@@ -139,7 +171,7 @@ export class Prefilter {
         }
       }
     }
-    this.maxDistance = Math.max(0, Math.round((1 - cfg.nearDuplicateThreshold) * 64));
+    this.maxDistance = Math.max(0, Math.round((1 - cfg.nearDuplicateThreshold) * cfg.simhashBits));
   }
 
   /** Forget everything learned about duplicates (one instance per run). */
@@ -149,7 +181,7 @@ export class Prefilter {
 
   /** Per-post checks that need no cross-post state. */
   private staticCheck(post: NewPost): PrefilterVerdict {
-    const cfg = getConfig().prefilter;
+    const cfg = this.rules;
     const text = post.text ?? '';
     if (text.trim() === '') return { keep: false, reason: 'no_text' };
 
@@ -161,12 +193,12 @@ export class Prefilter {
     if (letters.length === 0) {
       return { keep: false, reason: linked ? 'link_only' : 'emoji_or_punctuation_only' };
     }
-    if (cfg.dropLinkOnly && linked && letters.length < 12) return { keep: false, reason: 'link_only' };
+    if (cfg.dropLinkOnly && linked && letters.length < cfg.linkOnlyMinLetters) return { keep: false, reason: 'link_only' };
     if (letters.length < cfg.minTextLength) return { keep: false, reason: 'too_short' };
 
     if (cfg.languages.length > 0) {
-      const script = detectScript(text);
-      const allowed: string[] = cfg.languages.map((l) => LANGUAGE_SCRIPT[l.toLowerCase()] ?? 'other');
+      const script = detectScript(text, cfg);
+      const allowed: string[] = cfg.languages.map((l) => cfg.languageScripts[l.toLowerCase()] ?? 'other');
       if (!allowed.includes(script)) return { keep: false, reason: 'language' };
     }
 
@@ -186,7 +218,7 @@ export class Prefilter {
     if (!normalized) return { keep: false, reason: 'no_text' };
     const exact = normalized;
     if (this.seen.has(exact)) return { keep: false, reason: 'duplicate' };
-    const hash = simhash(normalized);
+    const hash = simhash(normalized, this.rules.shingles);
     for (const [lo, hi] of this.seen.values()) {
       if (hamming(hash, [lo, hi]) <= this.maxDistance) return { keep: false, reason: 'near_duplicate' };
     }

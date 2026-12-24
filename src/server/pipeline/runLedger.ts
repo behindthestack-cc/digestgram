@@ -69,12 +69,12 @@ export function cancelRun(runId: Id): void {
 }
 
 /** Create the run row with its initial stats (empty stats plus the models). */
-export function createRun(projectId: Id, models: RunStats['models'], lookbackHours?: number): Id {
+export function createRun(projectId: Id, models: RunStats['models'], lookbackHours?: number, snapshots?: db.RunSnapshots): Id {
   const stats = db.emptyStats();
   stats.models = models;
   if (lookbackHours !== undefined) stats.lookbackHours = lookbackHours;
   stats.appVersion = appVersion();
-  return db.createRun(projectId, stats);
+  return db.createRun(projectId, stats, snapshots);
 }
 
 export interface RunLedger {

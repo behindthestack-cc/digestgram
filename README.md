@@ -201,6 +201,8 @@ src/server/
   projects.ts             the project: the one schema for create and patch (patch derived), createProjectFrom, patchProject (validated, return a result), trusted createProject, reads, deleteProject, row mapping with fallbacks; the update is private
   version.ts              appVersion(): package.json's version, resolved from the module's own file (also right in the Docker image); startupLine(host, port)
   db.ts                   SQLite queries; re-exports getDb, newId, nowIso and the project functions
+  snapshot.ts             the snapshot of a collection and of a selection: what shaped it, each value recorded, reconstructed or unknown
+  convertedSnapshots.ts   the snapshots of runs stored by earlier releases, for the database conversion
   telegram.ts             MTProto: auth, search, join, similar channels, posts
   llm.ts                  OpenRouter chat + decisions clients
   structuredChat.ts       parseJsonReply and chatJson: JSON chat calls with repair rounds, next to llm.ts so gateway mocks still reach it; the planner, the filter and the writer call the model only through it
@@ -222,6 +224,7 @@ src/server/
     renderer.ts           document → HTML
     replay.ts             replayWriterInput: a stored run's writer input, for the diagnostic scripts
     runLedger.ts          the run ledger: the run's stats, channel rows, event stream and terminal state; run.ts reports to it
+    runPlan.ts            what shapes a new run, read once from the project and the config, and its snapshots
     run.ts                orchestrator: lookback, walk, digest corpus, writer, proofread, render and store
 src/client/               React UI (setup wizard, project wizard, live run, digest reader); AppVersion.tsx is the navigation sidebar's version footer, DigestVersion.tsx the digest sidebar's version row
 CHANGELOG.md              what changed in each release (Keep a Changelog)

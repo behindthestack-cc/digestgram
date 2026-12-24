@@ -1,5 +1,5 @@
 import * as db from '../db.js';
-import { Prefilter } from './prefilter.js';
+import { Prefilter, type PrefilterRules } from './prefilter.js';
 import { judgeLevel, type GateChannel, type GateConfig, type GateResult } from './expansionGate.js';
 import { postKey } from './digestCorpus.js';
 import type { RunLedger } from './runLedger.js';
@@ -47,6 +47,7 @@ export interface WalkSettings {
   /** How many channels the walk may expand. */
   maxJoinsPerRun: number;
   gate: GateConfig;
+  prefilter: PrefilterRules;
 }
 
 export interface WalkDeps {
@@ -72,7 +73,7 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
   const stats = ledger.stats;
   const collectionId = db.collectionOfRun(runId);
   const selectionId = db.selectionOfRun(runId);
-  const prefilter = new Prefilter();
+  const prefilter = new Prefilter(settings.prefilter);
 
   let joins = 0;
   /** Channels whose posts have been read. */

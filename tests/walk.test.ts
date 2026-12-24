@@ -2,6 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { loadPipeline, type Pipeline } from './fixtures/bubble.js';
 import { createMemoryBubble, type MemoryBubble, type MemoryBubbleChannels, type PortCall } from './fixtures/memoryBubble.js';
 import type { WalkClassify, WalkSeed, WalkSettings } from '../src/server/pipeline/walk.js';
+import { getConfig } from '../src/server/config.js';
+import { prefilterRules } from '../src/server/pipeline/prefilter.js';
 import type { JevVerdict } from '../src/shared/types.js';
 
 // The walk on an in-memory bubble: the real run ledger on the fixture's temporary SQLite,
@@ -76,6 +78,7 @@ describe('walkBubble on an in-memory bubble', () => {
       maxChannelsTotal: 100,
       maxJoinsPerRun: 100,
       gate: { expandMinKeptPosts: 1, expandMinChannelScore: 0.1, gateSamplePosts: 10 },
+      prefilter: prefilterRules(getConfig()),
       ...opts.settings,
     };
     let error: Error | null = null;
