@@ -167,6 +167,29 @@ describe('a question that reads comments', () => {
     for (const call of models.calls as Call[]) expect(call.user).not.toMatch(/commenter (?:[4-9]|\d\d)/i);
   });
 
+  it('shows the comment behind a finding under its post and the comment it answers, with its writer’s number in that post only', async () => {
+    const made = await commented();
+    const { id } = await ask(made.selectionId, { comments: { set: made.setId } });
+    const findings = await findingsOf(id);
+    const of = (text: string) => findings.find((f) => f.quote === text)!;
+    const post = async (number: number) => (await t.json('GET', `/api/analyses/${id}/findings/${number}/post`)).body.post;
+
+    // Comment 8 answers the first comment of its thread, and is by the third person to write there.
+    const shown = await post(of(words(1, 8)).number);
+    expect(shown.text).toBe('Post 1 says the pier is closed.');
+    expect(shown.comment).toMatchObject({ by: 'commenter', commenter: 3, text: words(1, 8), answers: { by: 'commenter', commenter: 1, text: words(1, 0) } });
+    expect(shown.comment.url).toBe(of(words(1, 8)).url);
+    expect((await post(of(words(2, 0)).number)).comment).toMatchObject({ commenter: 1, answers: null });
+    expect((await post(of(words(1, 2)).number)).comment).toMatchObject({ by: 'channel' });
+    expect((await post(of(words(1, 2)).number)).comment.commenter).toBeUndefined();
+    // Of a post there is no comment, and no answer of the API but this one says a number.
+    expect((await post(findings.find((f) => !f.comment)!.number)).comment).toBeUndefined();
+    for (const route of ['', '/findings']) expect(JSON.stringify((await t.json('GET', `/api/analyses/${id}${route}`)).body)).not.toMatch(/"commenter":\d/);
+
+    expect((await remove(`/api/comments/${made.setId}`)).res).toMatchObject({ status: 200 });
+    expect((await post(of(words(1, 8)).number)).comment).toEqual({ deleted: true });
+  });
+
   it('reads all of them when answers are cut off and parts are halved', async () => {
     const made = await commented();
     const answered: Call[] = [];

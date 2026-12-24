@@ -4,9 +4,10 @@ import { AnalysisBody } from '../src/client/questions/AnalysisBody.js';
 import { AnswerCard } from '../src/client/questions/Answer.js';
 import { Counts } from '../src/client/questions/Counts.js';
 import { Findings } from '../src/client/questions/Findings.js';
+import { PostBody } from '../src/client/questions/PostDialog.js';
 import { facetsOf, filterFindings, filterToParams, NO_FILTER, NO_SORT, paramsToFilter } from '../src/shared/findingFilter.js';
 import { filterWords } from '../src/shared/findingChoice.js';
-import type { AnalysisComments, AnalysisView, Column, FindingView } from '../src/shared/questions.js';
+import type { AnalysisComments, AnalysisView, Column, FindingPost, FindingView } from '../src/shared/questions.js';
 
 /** What the page of a question that read comments too shows (#125). Invented data. */
 
@@ -198,5 +199,50 @@ describe('a group of comments in the answer', () => {
     expect(card({ by: 'commenter', comments: 4, posts: 1, commenters: 3 })).toContain('4 comments under 1 post, by 3 commenters');
     expect(card({ by: 'channel', comments: 2, posts: 2 })).toContain('2 comments by the channel under 2 posts');
     expect(card({ by: 'commenter', comments: 12, posts: 5 })).not.toContain('0 channels');
+  });
+});
+
+describe('the dialog of a finding of a comment', () => {
+  const post = (comment: FindingPost['comment']): FindingPost => ({
+    channel: 'Harbour News',
+    date: 1_760_000_000,
+    capturedAt: '2026-01-02T08:00:00.000Z',
+    views: 10,
+    url: 'https://t.me/harbour/1',
+    text: 'The wall goes up.',
+    comment,
+  });
+  const dialog = (comment: FindingPost['comment'], patch: Partial<FindingView> = {}) =>
+    renderToStaticMarkup(
+      <PostBody analysis={analysis()} finding={ofComment(1, 11, { quote: 'too high', quoteStart: 4, quoteEnd: 12, ...patch })} post={post(comment)} onGo={() => {}} />,
+    );
+  const shown: FindingPost['comment'] = {
+    by: 'commenter',
+    commenter: 2,
+    date: 1_760_000_100,
+    url: 'https://t.me/harbour/1?comment=11',
+    text: 'No, too high.',
+    answers: { by: 'commenter', commenter: 1, text: 'Is it high enough?' },
+  };
+
+  it('shows it under its post and the comment it answers, with the quote marked in it', () => {
+    const html = dialog(shown);
+    const text = words(html);
+    const at = (part: string) => text.indexOf(part);
+    expect(at('The wall goes up.')).toBeGreaterThan(-1);
+    expect(at('The wall goes up.')).toBeLessThan(at('Commenter 1'));
+    expect(at('Commenter 1')).toBeLessThan(at('Is it high enough?'));
+    expect(at('Is it high enough?')).toBeLessThan(at('Commenter 2'));
+    expect(html).toContain('No, <mark>too high</mark>.');
+    expect(html).toContain('href="https://t.me/harbour/1?comment=11"');
+  });
+
+  it('says what it can’t show', () => {
+    expect(words(dialog({ ...shown, answers: 'not_read' }))).toContain('It answers a comment that wasn’t read.');
+    expect(words(dialog({ ...shown, answers: 'no_words' }))).toContain('It answers a comment without words.');
+    const gone = words(dialog({ deleted: true }));
+    expect(gone).toContain('The comments were deleted.');
+    expect(gone).toMatch(/The quote: “ ?too high ?”/);
+    expect(gone).not.toContain('isn’t in this text');
   });
 });

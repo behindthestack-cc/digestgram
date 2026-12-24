@@ -36,9 +36,15 @@ const hasWords = (c: SetComment): boolean => c.text.trim() !== '';
  * appear there, so that no request shows that somebody wrote under two posts.
  */
 function writers(comments: SetComment[]): (c: SetComment) => string {
+  const numbers = numbersInPost(comments);
+  return (c) => (c.sender === 'commenter' ? `commenter ${numbers.get(c.commenter!)}` : OTHERS[c.sender]);
+}
+
+/** The numbers of the commenters of one post's comments, which are given in the order of the comments. */
+export function numbersInPost(comments: SetComment[]): Map<number, number> {
   const numbers = new Map<number, number>();
   for (const c of comments) if (c.commenter !== null && !numbers.has(c.commenter)) numbers.set(c.commenter, numbers.size + 1);
-  return (c) => (c.sender === 'commenter' ? `commenter ${numbers.get(c.commenter!)}` : OTHERS[c.sender]);
+  return numbers;
 }
 
 /** What of a comment counts against the room of an entry. */

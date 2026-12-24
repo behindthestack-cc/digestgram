@@ -16,13 +16,13 @@ export function readableSet(setId: Id, selectionId: Id): { settings: CommentSett
 export const commentSetExists = (setId: Id): boolean => getDb().prepare('SELECT 1 FROM comment_sets WHERE id = ?').get(setId) !== undefined;
 
 /** By post: the stored comments of a set, also those that are only there for context. */
-export function setComments(setId: Id): Map<number, SetComment[]> {
+export function setComments(setId: Id, onlyPost?: number): Map<number, SetComment[]> {
   const rows = getDb()
     .prepare(
       `SELECT c.post_id, c.msg_id, c.date, c.text, c.reply_to, c.sender, m.number, c.context
-       FROM comments c LEFT JOIN commenters m ON m.id = c.commenter_id WHERE c.set_id = ? ORDER BY c.post_id, c.msg_id`,
+       FROM comments c LEFT JOIN commenters m ON m.id = c.commenter_id WHERE c.set_id = ? AND (? IS NULL OR c.post_id = ?) ORDER BY c.post_id, c.msg_id`,
     )
-    .all(setId) as Row[];
+    .all(setId, onlyPost ?? null, onlyPost ?? null) as Row[];
   const byPost = new Map<number, SetComment[]>();
   for (const r of rows) {
     const postId = Number(r.post_id);
