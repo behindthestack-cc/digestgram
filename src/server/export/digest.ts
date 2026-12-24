@@ -89,7 +89,8 @@ function digestBlocks(digest: Digest, sources: Map<string, SourceInfo>): Block[]
 const languageName = (v: string) => (isLanguageCode(v) ? LANGUAGES[v].label : v === 'auto' ? DIGEST_LANGUAGE_AUTO : v);
 
 function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
-  const chosen = madeFrom ? Boolean(selectionDetail(madeFrom.selection.id)?.fromFindings) : false;
+  const selection = madeFrom ? selectionDetail(madeFrom.selection.id) : null;
+  const chosen = Boolean(selection?.fromFindings);
   const { meta } = digest;
   const snapshot = madeFrom?.snapshot ?? null;
   const fromProject = valueOf(snapshot?.criteriaFromProject) ?? [];
@@ -101,18 +102,18 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
       quiet: true,
     },
     { p: checked ? 'Every quote of this digest was checked against its post.' : 'The quotes of this digest weren’t checked against the posts.' },
-    ...(meta.note ? [{ p: [{ bold: 'Not every post was read. ' }, meta.note] } satisfies Block] : []),
+    ...(meta.note ? [{ p: [{ bold: 'Not every post was read.' }, ' ', meta.note] } satisfies Block] : []),
     { h: 3, text: 'This digest' },
     {
       facts: [
-        ['Topic', meta.topicStatement || '—'],
+        // What the settings below say isn't said here again.
+        ...(snapshot ? [] : ([['Topic', meta.topicStatement || '—']] as [string, string][])),
         ['Window', `${meta.windowFrom} → ${meta.windowTo}`],
         ['channels read', formatNumber(meta.channelsCount)],
         ['posts read', formatNumber(meta.postsConsidered)],
         ['posts in digest', formatNumber(meta.postsInDigest)],
         ['depth', String(meta.depth)],
-        // A selection chosen from findings was never judged by Jev.
-        ...Object.entries(meta.models).flatMap(([role, id]): [string, string][] => (id && !(chosen && role === 'jev') ? [[`${role} model`, id]] : [])),
+        ...(snapshot ? [] : Object.entries(meta.models).flatMap(([role, id]): [string, string][] => (id && !(chosen && role === 'jev') ? [[`${role} model`, id]] : []))),
         ['Cost', formatUsd(meta.costUsd)],
         ...(meta.appVersion ? [['Version', meta.appVersion] as [string, string]] : []),
         ...(digest.doc.themes.length ? [['Themes', digest.doc.themes.join(', ')] as [string, string]] : []),
@@ -127,14 +128,22 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
     }
     blocks.push({
       facts: [
-        ['Topic', valueText(snapshot.topicStatement)],
-        ['Coverage', valueText(snapshot.coverage, (v) => v)],
-        ['Filter rules', valueText(snapshot.filterRules, (v) => v)],
+        // Where the digest asked what its selection asked, the selection's criteria below say it.
+        ...(!chosen && selection?.snapshot && fromProject.length === 0
+          ? []
+          : ([
+              ['Topic', valueText(snapshot.topicStatement)],
+              ['Coverage', valueText(snapshot.coverage, (v) => v)],
+              ['Filter rules', valueText(snapshot.filterRules, (v) => v)],
+            ] as [string, string | string[]][])),
         ['Sections', valueText(snapshot.sections, (v) => v)],
         ['Source note', valueText(snapshot.sourceNote, (v) => v || 'none')],
         ['Language', valueText(snapshot.language, languageName)],
         ...(snapshot.version === 3 ? [['Instructions to the readers', valueText(snapshot.instructions)] as [string, string | string[]]] : []),
-        ...digestSettings(snapshot).filter((f) => !(chosen && f.label === 'Jev model')).map(({ label, value, format }): [string, string | string[]] => [label, valueText(value, format)]),
+        ...digestSettings(snapshot)
+          // The window is said above.
+          .filter((f) => !f.label.startsWith('Window ') && !(chosen && f.label === 'Jev model'))
+          .map(({ label, value, format }): [string, string | string[]] => [label, valueText(value, format)]),
       ],
     });
   }
@@ -150,7 +159,8 @@ function standalone(html: string, posts: Set<string>, note: Block[]): string {
   return html
     .replace(/<link [^>]*>\n?/g, '')
     .replace(/<a href="(?!#)([^"]*)"[^>]*>([\s\S]*?)<\/a>/g, (all, href: string, label: string) =>
-      posts.has(href) ? all : label,
+      // A channel's name in the other direction would pull the date beside it into its own.
+      posts.has(href) ? all.replace(`>${label}</a>`, `><bdi>${label}</bdi></a>`) : label,
     )
     .replace(/<details>/g, '<details open>')
     .replace('</style>', `${EXPORT_STYLE}\n  p, li, h1, h2, h3, blockquote, dd { unicode-bidi: plaintext; text-align: start; }\n</style>`)

@@ -20,49 +20,49 @@ const linkable = (href: string) => /^#|^https?:\/\//i.test(href);
 
 const lines = (text: string): string[] => text.split(/\r\n|[\r\n\u2028\u2029]/);
 
-/** As text in Markdown, on one line: no character of it can begin markup, HTML or a link. */
-function escapeMd(line: string): string {
-  return (
-    line
-      // Spaces at the start would make a code block.
-      .replace(/^\s+/, '')
-      .replace(/[\\`*_{}[\]<>#|~&]/g, '\\$&')
-      // What is linked without any markup: an address with a scheme, one with www and a mail address.
-      .replace(/:(?=\/\/)/g, '\\:')
-      .replace(/(www)\./gi, '$1\\.')
-      .replace(/@(?=[\p{L}\p{N}_-]+\.)/gu, '\\@')
-      // What would begin a list, a heading or a rule.
-      .replace(/^([-+=])/, '\\$1')
-      .replace(/^(\d+)([.)])/, '$1\\$2')
-  );
+/**
+ * As text in Markdown, on one line: no character of it can begin markup, HTML or a link. `atStart`
+ * says that it begins the line, where a space, a sign or a number would mean something too.
+ */
+function escapeMd(line: string, atStart = true): string {
+  const escaped = line
+    // Spaces at the start would make a code block.
+    .replace(atStart ? /^\s+/ : /(?!)/, '')
+    .replace(/[\\`*_{}[\]<>#|~&]/g, '\\$&')
+    // What is linked without any markup: an address with a scheme, one with www and a mail address.
+    .replace(/:(?=\/\/)/g, '\\:')
+    .replace(/(www)\./gi, '$1\\.')
+    .replace(/@(?=[\p{L}\p{N}_-]+\.)/gu, '\\@');
+  // What would begin a list, a heading or a rule.
+  return atStart ? escaped.replace(/^([-+=])/, '\\$1').replace(/^(\d+)([.)])/, '$1\\$2') : escaped;
 }
 
 /** A text that may have several lines, with the line breaks kept; `indent` is put before each further one. */
-const mdText = (text: string, indent = ''): string =>
+const mdText = (text: string, indent = '', atStart = true): string =>
   lines(text)
-    .map(escapeMd)
+    .map((line, i) => escapeMd(line, atStart || i > 0))
     .join(`\\\n${indent}`)
     .replace(/\\\n(\s*\\\n)+/g, `\n\n${indent}`)
     .replace(/(\\\n\s*)+$/, '');
 
 const mdUrl = (href: string) => encodeURI(decodeURI(href)).replace(/\(/g, '%28').replace(/\)/g, '%29');
 
-function mdInline(part: Inline, indent: string): string {
-  if (typeof part === 'string') return mdText(part, indent);
+function mdInline(part: Inline, indent: string, atStart: boolean): string {
+  if (typeof part === 'string') return mdText(part, indent, atStart);
   if ('href' in part) return linkable(part.href) ? `[${mdText(part.text)}](${part.href.startsWith('#') ? part.href : mdUrl(part.href)})` : mdText(part.text);
   if ('bold' in part) return `**${mdText(part.bold)}**`;
   if ('italic' in part) return `*${mdText(part.italic)}*`;
   return `\`${part.code.replace(/`/g, "'")}\``;
 }
 
-const md = (text: Text, indent = ''): string => (typeof text === 'string' ? mdText(text, indent) : text.map((p) => mdInline(p, indent)).join(''));
+const md = (text: Text, indent = ''): string => (typeof text === 'string' ? mdText(text, indent) : text.map((p, i) => mdInline(p, indent, i === 0)).join(''));
 
 function mdBlock(block: Block): string {
-  if ('h' in block) return `${'#'.repeat(block.h)} ${lines(block.text).map(escapeMd).join(' ')}`;
+  if ('h' in block) return `${'#'.repeat(block.h)} ${lines(block.text).map((l) => escapeMd(l)).join(' ')}`;
   if ('p' in block) return md(block.p);
   if ('list' in block) return block.list.map((item) => `- ${md(item, '  ')}`).join('\n');
   if ('quote' in block) {
-    const all = lines(block.quote).map(escapeMd);
+    const all = lines(block.quote).map((l) => escapeMd(l));
     return all.map((l, i) => `> ${l}${l && all[i + 1] ? '\\' : ''}`.trimEnd()).join('\n');
   }
   return block.facts
@@ -82,7 +82,7 @@ const htmlText = (text: string): string => lines(text).map(escapeHtml).join('<br
 
 function htmlInline(part: Inline): string {
   if (typeof part === 'string') return htmlText(part);
-  if ('href' in part) return linkable(part.href) ? `<a href="${escapeHtml(part.href)}">${escapeHtml(part.text)}</a>` : escapeHtml(part.text);
+  if ('href' in part) return linkable(part.href) ? `<a href="${escapeHtml(part.href)}"><bdi>${escapeHtml(part.text)}</bdi></a>` : escapeHtml(part.text);
   if ('bold' in part) return `<strong>${escapeHtml(part.bold)}</strong>`;
   if ('italic' in part) return `<em>${escapeHtml(part.italic)}</em>`;
   return `<code>${escapeHtml(part.code)}</code>`;
@@ -120,9 +120,10 @@ export const toHtml = (blocks: Block[]): string => blocks.map(htmlBlock).join('\
 /** Styles of what an export adds to a page; they hold no address of anything. */
 export const EXPORT_STYLE = `
   body { overflow-wrap: anywhere; }
-  dl { margin: 0 0 16px; }
-  dt { font-weight: 600; margin-top: 8px; }
+  dl { display: grid; grid-template-columns: minmax(0, 15em) minmax(0, 1fr); gap: 4px 16px; margin: 0 0 16px; }
+  dt { font-weight: 600; }
   dd { margin: 0; }
+  @media (max-width: 560px) { dl { display: block; } dt { margin-top: 8px; } }
   dd ul { margin: 2px 0; }
   .quiet { color: #6b6b74; font-size: .9em; }
   blockquote { margin: 0 0 8px; padding-inline-start: 14px; border-inline-start: 2px solid #e4e1d8; white-space: pre-wrap; }

@@ -124,6 +124,8 @@ describe('the export of a digest', () => {
     expect(md).not.toContain('](http://evil');
     expect(md).not.toMatch(/(^|[^\\]):\/\/evil/);
     expect(md).toContain('https://t.me/quotes/');
+    // The words around bold ones keep their spaces.
+    expect(md).toContain('and **bold** ');
   });
 
   it('shows a translated quote with its original, as the page does', () => {
