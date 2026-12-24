@@ -22,7 +22,8 @@ import type { Comparison } from '../shared/compare';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
 import type { MadeFrom } from '../shared/analyses';
 import type { DeletableKind, Deletion, DeletionList } from '../shared/deletion';
-import type { AnalysisView, Column, FindingView, QuestionSummary } from '../shared/questions';
+import type { AnalysisView, FindingView, QuestionSummary } from '../shared/questions';
+import type { ColumnSuggestion, QuestionBody, QuestionEstimate, QuestionFormData } from '../shared/questionForm';
 import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
 
@@ -176,8 +177,13 @@ export const api = {
 
   // analyses
   writeDigest: (selectionId: Id) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`),
-  askQuestion: (selectionId: Id, body: { question: string; columns: Column[]; language?: string }) =>
-    post<{ runId: Id; analysisId: Id }>(`/api/selections/${selectionId}/analyses`, body),
+  askQuestion: (selectionId: Id, body: QuestionBody) => post<{ runId: Id; analysisId: Id }>(`/api/selections/${selectionId}/analyses`, body),
+  questionForm: (selectionId: Id, from: Id | null) =>
+    request<{ form: QuestionFormData }>(`/api/selections/${selectionId}/question-form${from ? `?from=${encodeURIComponent(from)}` : ''}`),
+  questionEstimate: (selectionId: Id, body: QuestionBody) =>
+    post<{ estimate: QuestionEstimate }>(`/api/selections/${selectionId}/question-estimate`, body),
+  suggestColumns: (selectionId: Id, question: string) =>
+    post<{ suggestion: ColumnSuggestion }>(`/api/selections/${selectionId}/column-suggestion`, { question }),
   writeAnswer: (id: Id) => post<{ runId: Id }>(`/api/analyses/${id}/answer`, {}),
   questions: (of: 'selections' | 'projects', id: Id) => request<{ analyses: QuestionSummary[] }>(`/api/${of}/${id}/analyses`),
   analysis: (id: Id) => request<{ analysis: AnalysisView }>(`/api/analyses/${id}`),

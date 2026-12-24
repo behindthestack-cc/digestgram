@@ -53,6 +53,11 @@ export function AnalysisBody({
         <h1 dir="auto" className="mt-0.5 text-[20px] font-semibold tracking-tight break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
           {a.question}
         </h1>
+        <p className="mt-1">
+          <a className="text-[13px] text-accent underline" href={`#/selection/${a.selectionId}/ask?from=${a.id}`}>
+            Ask again with changes
+          </a>
+        </p>
       </header>
 
       <Unread analysis={a} />
@@ -102,7 +107,7 @@ export function AnalysisBody({
             </>
           ) : null}{' '}
           · in {a.language}
-          {run ? ` · cost ${formatUsd(a.costUsd)}` : ''}
+          {run ? ` · cost ${formatUsd(a.costUsd)}${estimatedWords(a)}` : ''}
           {a.runId ? (
             <>
               {' · '}
@@ -130,6 +135,12 @@ export function AnalysisBody({
       {running ? <RunLog events={events} /> : null}
     </div>
   );
+}
+
+/** What was estimated before the start, beside the real cost. */
+function estimatedWords({ estimate }: AnalysisView): string {
+  if (!estimate) return '';
+  return estimate.costUsd === null ? ' (no estimate: the price wasn’t known)' : ` (estimated ${formatUsd(estimate.costUsd)})`;
 }
 
 function countSentence(a: AnalysisView): string {

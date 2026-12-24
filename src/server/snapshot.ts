@@ -211,6 +211,8 @@ export const analysisV3 = z.strictObject({
    */
   reconciler: z.strictObject({
     instructions: text,
+    /** Whether the user chose the reconciler's model: writing again then keeps it (#107). */
+    ownModel: flag,
     temperature: number,
     reasoningEffort: value(z.enum(['minimal', 'low', 'medium', 'high']).nullable()),
     inputChars: number,

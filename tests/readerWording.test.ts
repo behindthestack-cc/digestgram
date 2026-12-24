@@ -39,6 +39,7 @@ const snapshot: QuestionSnapshot = {
   wording: recorded(READER_WORDING),
   reconciler: {
     instructions: recorded('i'),
+    ownModel: recorded(false),
     temperature: recorded(0.2),
     reasoningEffort: recorded('low'),
     inputChars: recorded(60_000),
