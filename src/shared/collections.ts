@@ -37,6 +37,7 @@ export interface CollectionSummary {
   runId: Id | null;
   /** Posts read. */
   posts: number;
+  /** Channels the walk reached, with those it ended before reading. */
   channelCount: number;
   /** When its window began, and how long it was. */
   window: CollectionSnapshot['window'] | null;
@@ -56,7 +57,7 @@ export interface CollectionCounts {
   /** The selection the next two are of: the one the walk made. Null when the collection has none. */
   selectionId: Id | null;
   droppedByPrefilter: number | null;
-  /** Posts Jev answered about. */
+  /** Posts Jev answered about; 0 when Jev was off. */
   judged: number | null;
 }
 

@@ -1,6 +1,7 @@
 // A page of the posts of a selection, or of a collection without a selection. Newest first; posts of
 // one date by their row number, so the order is total and a cursor of (date, row number) is exact.
 
+import type { DatabaseSync } from 'node:sqlite';
 import {
   DEFAULT_PAGE_SIZE,
   POST_STAGES,
@@ -16,8 +17,9 @@ import {
 import { readQuery } from '../../shared/searchQuery.js';
 import { WITHOUT_ANSWER_REASONS } from '../../shared/verdicts.js';
 import type { CommentCount, Reactions } from '../../shared/postCounts.js';
-import type { JevVerdict } from '../../shared/types.js';
+import type { Id, JevVerdict } from '../../shared/types.js';
 import { getDb, json, type Row } from '../sqlite.js';
+import { selectionStatus } from './parts.js';
 import { foundPosts, prepareSearch } from './postSearch.js';
 
 export interface Cursor {
@@ -26,13 +28,15 @@ export interface Cursor {
 }
 
 const inList = WITHOUT_ANSWER_REASONS.map((r) => `'${r}'`).join(', ');
-const JEV = 'CASE WHEN json_valid(v.jev_json) THEN v.jev_json END';
 const STAGE = `CASE
   WHEN v.prefilter = 'drop' THEN 'dropped_prefilter'
-  WHEN (${JEV}) IS NULL OR json_extract(${JEV}, '$.reason') IN (${inList}) THEN 'no_answer'
-  WHEN json_extract(${JEV}, '$.keep') = 1 THEN 'kept'
+  WHEN json_valid(v.jev_json) IS NOT 1 THEN 'no_answer'
+  WHEN json_extract(v.jev_json, '$.reason') IN (${inList}) THEN 'no_answer'
+  WHEN json_extract(v.jev_json, '$.keep') = 1 THEN 'kept'
   ELSE 'dropped_jev' END`;
-const REASON = `CASE WHEN v.prefilter = 'drop' THEN v.prefilter_reason ELSE json_extract(${JEV}, '$.reason') END`;
+const REASON = `CASE
+  WHEN v.prefilter = 'drop' THEN v.prefilter_reason
+  WHEN json_valid(v.jev_json) THEN json_extract(v.jev_json, '$.reason') END`;
 
 interface Source {
   from: string;
@@ -72,7 +76,7 @@ function collectionOf(scope: PostScope): string {
   return (row?.collection_id as string | undefined) ?? '';
 }
 
-function conditions(source: Source, filter: PostFilter, found: string | undefined): { where: string; params: Params } {
+function conditions(source: Source, filter: PostFilter, found?: string): { where: string; params: Params } {
   const where = [source.where];
   const params: Params = [source.id];
   const add = (sql: string, value: string | number) => {
@@ -107,6 +111,36 @@ export function emptyStageCounts(): StageCounts {
   return { read: 0, droppedByPrefilter: 0, withoutAnswer: 0, droppedByJev: 0, kept: 0 };
 }
 
+function addToStage(counts: StageCounts, stage: PostStage, n: number): void {
+  counts[STAGE_COUNT_KEY[stage]] += n;
+  counts.read += n;
+}
+
+/**
+ * The stage counts of the selections that are made, for each open database. Such a selection never
+ * changes (ADR 0003), and a project page asks for those of all its selections at once.
+ */
+const madeStageCounts = new WeakMap<DatabaseSync, Map<Id, StageCounts>>();
+
+/** All posts of a selection by stage: the same as the `stages` of `postCounts` without a filter. */
+export function stageCounts(selectionId: Id): StageCounts {
+  const made = madeStageCounts.get(getDb()) ?? new Map<Id, StageCounts>();
+  madeStageCounts.set(getDb(), made);
+  const known = made.get(selectionId);
+  if (known) return known;
+
+  const source = sourceOf({ selectionId });
+  const { where, params } = conditions(source, {});
+  const rows = getDb()
+    .prepare(`SELECT ${source.stage} AS stage, count(*) AS n FROM ${source.from} WHERE ${where} GROUP BY 1`)
+    .all(...params) as unknown as { stage: PostStage; n: number }[];
+  const counts = emptyStageCounts();
+  for (const { stage, n } of rows) addToStage(counts, stage, n);
+  const status = selectionStatus(selectionId);
+  if (status === 'finished' || status === 'incomplete') made.set(selectionId, counts);
+  return counts;
+}
+
 /** Titles of the channels of the collection these posts are of. */
 function channelTitles(scope: PostScope): Map<string, { title: string; username: string | null }> {
   const collectionId = 'collectionId' in scope ? '?' : '(SELECT collection_id FROM selections WHERE id = ?)';
@@ -133,10 +167,7 @@ export function postCounts(
   const channels = new Map<string, number>();
   let total = 0;
   for (const row of rows) {
-    if (stages && row.stage && matches(row, 'stage')) {
-      stages[STAGE_COUNT_KEY[row.stage]] += row.n;
-      stages.read += row.n;
-    }
+    if (stages && row.stage && matches(row, 'stage')) addToStage(stages, row.stage, row.n);
     if (row.reason && matches(row, 'reason')) reasons.set(row.reason, (reasons.get(row.reason) ?? 0) + row.n);
     if (matches(row, 'channel')) channels.set(row.channel, (channels.get(row.channel) ?? 0) + row.n);
     if (matches(row)) total += row.n;
