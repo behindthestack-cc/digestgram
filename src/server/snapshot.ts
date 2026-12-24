@@ -120,8 +120,7 @@ export const selectionV2 = selectionV1.extend({
  * read once when the digest was started (#89). Together with the collection's and the selection's
  * snapshot and the stored posts it rebuilds what the writer was asked. There is no version 1.
  *
- * Released with 0.5.0 and frozen: digests keep writing it until #105, which adds its own variant to
- * version 3.
+ * Released with 0.5.0 and frozen. Digests write `digestV3` since 0.6.0.
  */
 export const analysisV2 = z.strictObject({
   version: z.literal(2),

@@ -302,7 +302,7 @@ summary. `reasoning.max_tokens` is silently ignored by this provider and
 If a response still comes back empty, `chat()` retries: it lowers the effort when the budget
 went into reasoning, and grows `max_tokens` when the answer itself was cut off. A JSON answer
 that began and was cut off is asked for once more with the same request and twice the room, up
-to 32,000 tokens. If that is not enough, the run fails and says what to raise. The posts and the
+to 32,000 tokens; a reader's part and the findings to be grouped are halved instead. If that is not enough, the run fails and says what to raise. The posts and the
 selection are kept, so the digest can be written again without walking.
 
 The planner asks for **4–7 seed hubs**; if the model returns fewer, unranked candidates are

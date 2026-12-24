@@ -45,7 +45,7 @@ type Answered = { key: string; estimate?: QuestionEstimate; failed?: string };
 const withoutDraw = (key: string): string => JSON.stringify({ ...(JSON.parse(key) as object), draw: undefined });
 
 /** The estimate for the form as it is now, asked after a pause; the last one stays until the new one is there. */
-function useEstimate(selectionId: string, body: QuestionBody): EstimateShown {
+function useEstimate(selectionId: string, body: QuestionBody, triedId: string | null): EstimateShown {
   const key = JSON.stringify(body);
   const [last, setLast] = useState<Answered | null>(null);
   const [estimate, setEstimate] = useState<QuestionEstimate | null>(null);
@@ -63,7 +63,8 @@ function useEstimate(selectionId: string, body: QuestionBody): EstimateShown {
     () => {},
     PAUSE,
   );
-  useEffect(() => asker.current!.ask(key), [key]);
+  // The numbers of a trial that has ended make the same question's estimate closer.
+  useEffect(() => asker.current!.ask(key), [key, triedId]);
   useEffect(() => () => asker.current!.stop(), []);
   // Another number of the draw changes only the trial's cost a little: the rest still holds.
   const current = last !== null && withoutDraw(last.key) === withoutDraw(key);
@@ -152,7 +153,9 @@ export function QuestionForm({
     () => ({ ...estimateBodyOf(state, data), ...(drawProblem(state.draw) ? {} : { draw: Number(state.draw) }) }),
     [state, data],
   );
-  const shown = useEstimate(selectionId, estimateBody);
+  /** The last trial that has ended. */
+  const [triedId, setTriedId] = useState<string | null>(null);
+  const shown = useEstimate(selectionId, estimateBody, triedId);
 
   /** A trial of the form as it is now, with the number typed, or the one given for other posts. */
   const tryIt = async (others: number | null) => {
@@ -308,6 +311,7 @@ export function QuestionForm({
           draw={state.draw}
           stale={state.trial !== null && state.trial.asked !== trialKey(state)}
           start={tryIt}
+          onEnded={setTriedId}
           onGone={() => change({ trial: null })}
         />
       )}
