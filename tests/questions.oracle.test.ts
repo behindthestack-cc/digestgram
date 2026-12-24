@@ -12,7 +12,10 @@ import type { AnalysisView, FindingView } from '../src/shared/questions.js';
  * reaches the table as something a post says unless the post says it.
  */
 
-fs.writeFileSync(process.env.CONFIG_PATH!, patchedConfig([["readerModel: ''", 'readerModel: test/reader']]));
+fs.writeFileSync(process.env.CONFIG_PATH!, patchedConfig([
+  ["readerModel: ''", 'readerModel: test/reader'],
+  ["reconcilerModel: ''", 'reconcilerModel: test/reconciler'],
+]));
 
 let db: Pipeline['db'];
 let llm: Pipeline['llm'];
@@ -52,6 +55,10 @@ beforeAll(async () => {
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
+    if (opts.model === 'test/reconciler') {
+      // The answer isn't what these tests are about (see answer.api.test.ts): one statement, at no cost.
+      return { model: opts.model, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 }, text: JSON.stringify({ sections: [{ title: '', statements: [{ text: 'A.', findings: [] }] }] }) };
+    }
     if (opts.model !== 'test/reader') return fallback(opts);
     calls.push(opts.user);
     const given = await answer(requestOf(opts.user), calls.length);

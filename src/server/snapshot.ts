@@ -198,10 +198,22 @@ export const analysisV3 = z.strictObject({
   /** The effort sent with every model call; null sends none. */
   reasoningEffort: value(z.enum(['minimal', 'low', 'medium', 'high']).nullable()),
   temperature: number,
-  models: z.strictObject({ reader: text }),
+  models: z.strictObject({ reader: text, reconciler: text }),
   limits: z.strictObject({ partChars: number, partPosts: number }),
   /** The number of the wording of the readers' requests (READER_WORDING). */
   wording: number,
+  /**
+   * What shapes the reconciler's requests, as of the last time it was asked. `inputChars` is what one
+   * request may hold, `maxTokens` what it may answer, `wording` RECONCILER_WORDING.
+   */
+  reconciler: z.strictObject({
+    instructions: text,
+    temperature: number,
+    reasoningEffort: value(z.enum(['minimal', 'low', 'medium', 'high']).nullable()),
+    inputChars: number,
+    maxTokens: number,
+    wording: number,
+  }),
 });
 
 export type QuestionSnapshot = z.infer<typeof analysisV3>;

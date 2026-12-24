@@ -34,9 +34,17 @@ const snapshot: QuestionSnapshot = {
   language: recorded('English'),
   reasoningEffort: recorded('low'),
   temperature: recorded(READER_TEMPERATURE),
-  models: { reader: recorded('m') },
+  models: { reader: recorded('m'), reconciler: recorded('r') },
   limits: { partChars: recorded(40_000), partPosts: recorded(PART_POSTS) },
   wording: recorded(READER_WORDING),
+  reconciler: {
+    instructions: recorded('i'),
+    temperature: recorded(0.2),
+    reasoningEffort: recorded('low'),
+    inputChars: recorded(60_000),
+    maxTokens: recorded(16_000),
+    wording: recorded(1),
+  },
 };
 
 it('what a reader is asked has the number it had when it was last changed', () => {

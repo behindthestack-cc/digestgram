@@ -47,6 +47,7 @@ const PHASE_LABEL: Record<RunPhase, string> = {
   render: 'Rendering the document',
   select: 'Judging the stored posts',
   read: 'Reading the posts',
+  reconcile: 'Writing the answer',
   done: 'Done',
   failed: 'Failed',
   cancelled: 'Cancelled',
@@ -63,7 +64,9 @@ const END_EVENT: Record<
     message: (stats, _error, kind) =>
       kind === 'selection'
         ? `Selection ready: ${stats.funnel.postsAfterJev} of ${stats.funnel.postsFetched} posts kept`
-        : kind === 'question'
+        : kind === 'question' && !stats.reading
+          ? 'The answer is written'
+          : kind === 'question'
           ? `${stats.reading!.postsRead} of ${stats.reading!.posts} posts read, ${stats.reading!.findings} findings`
           : `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
   },
