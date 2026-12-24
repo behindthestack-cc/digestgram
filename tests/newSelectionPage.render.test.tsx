@@ -1,6 +1,8 @@
+import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { NewSelectionForm } from '../src/client/selection/NewSelectionForm.js';
+import { ModelSelect } from '../src/client/selection/ModelField.js';
 import { latestOnly } from '../src/client/selection/latestOnly.js';
 import { SelectionRun } from '../src/client/runs/SelectionRun.js';
 import { SelectionView } from '../src/client/pages/Selection.js';
@@ -17,11 +19,15 @@ const example = (text: string, relevance: number, keep: boolean) => ({
   reason: keep ? null : 'jev_off_topic',
 });
 
+const asked = { criteria: { topicStatement: 'Rock pool news', coverage: [], filterRules: [] }, model: 'typesafe/jev-1.16' };
+
 const preview: SelectionPreview = {
-  settings: { relevanceThreshold: 0.4, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] },
-  start: { relevanceThreshold: 0.55, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] },
-  origins: { relevanceThreshold: 'recorded', minSignal: 'recorded', dropKinds: 'recorded' },
-  known: { relevanceThreshold: true, minSignal: true, dropKinds: true },
+  settings: { ...asked, relevanceThreshold: 0.4, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] },
+  start: { ...asked, relevanceThreshold: 0.55, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] },
+  origins: { relevanceThreshold: 'recorded', minSignal: 'recorded', dropKinds: 'recorded', criteria: 'recorded', model: 'recorded' },
+  known: { relevanceThreshold: true, minSignal: true, dropKinds: true, criteria: true, model: true },
+  ask: null,
+  differences: ['Relevance from 0.40 (was 0.55)'],
   jevOff: false,
   kindsAsked: true,
   collectionStatus: 'finished',
@@ -34,10 +40,10 @@ const preview: SelectionPreview = {
   examples: { above: [example('Crabs moult in spring', 0.41, true)], below: [example('Ferry times change', 0.39, false)] },
 };
 
-const form = (p: SelectionPreview) =>
+const form = (p: SelectionPreview, more: Partial<React.ComponentProps<typeof NewSelectionForm>> = {}) =>
   renderToStaticMarkup(
     <NewSelectionForm preview={p} settings={p.settings} moved="relevanceThreshold" name="" busy={false} fromName="Selection made by the run"
-      onChange={() => {}} onName={() => {}} onMake={() => {}} />,
+      onChange={() => {}} onName={() => {}} onMake={() => {}} {...more} />,
   );
 
 describe('the form for a new selection', () => {
@@ -61,8 +67,8 @@ describe('the form for a new selection', () => {
   it('says that old values are not known, and marks reconstructed ones', () => {
     const old = form({
       ...preview,
-      origins: { relevanceThreshold: 'unknown', minSignal: 'reconstructed', dropKinds: 'recorded' },
-      known: { relevanceThreshold: false, minSignal: true, dropKinds: true },
+      origins: { relevanceThreshold: 'unknown', minSignal: 'reconstructed', dropKinds: 'recorded', criteria: 'recorded', model: 'recorded' },
+      known: { relevanceThreshold: false, minSignal: true, dropKinds: true, criteria: true, model: true },
     });
     expect(old).toContain('aren’t known');
     expect(old).toContain('reconstructed');
@@ -128,6 +134,13 @@ describe('the page of a job that makes a selection', () => {
     for (const walk of ['gated out', 'depth reached', 'Seeds', 'Proofread']) expect(html).not.toContain(walk);
   });
 
+  it('counts the posts without an answer apart from the kept ones, and offers to ask again', () => {
+    const html = renderToStaticMarkup(<SelectionRun run={run('done')} events={[]} onCancel={() => {}} cancelling={false} madeFrom={null} withoutAnswer={1} />);
+    expect(html).toContain('1 post is without an answer');
+    expect(html).toContain('href="#/selection/sel_2/new/ask-again"');
+    expect(render('done')).not.toContain('ask-again');
+  });
+
   it('can be cancelled while it runs', () => {
     expect(render('running')).not.toContain('#/compare/');
     expect(render('running')).toContain('Cancel');
@@ -147,5 +160,52 @@ describe('the selection page', () => {
     const html = renderToStaticMarkup(<SelectionView selection={selection} />);
     expect(html).toContain('href="#/selection/sel_1/new"');
     expect(html).toContain('Wide');
+  });
+});
+
+describe('the form when Jev would be asked (#88)', () => {
+  const ask = { posts: 80, requests: 3, reused: 40, refusedBefore: 2, costUsd: 0.004, seconds: 9, why: null, blocked: null };
+  const asking = { ...preview, ask, differences: ['Topic changed'] };
+
+  it('edits the criteria and the model, and shows the cost and the time instead of counts', () => {
+    const html = form(asking);
+    for (const text of ['Rock pool news', 'project’s brief is not changed', 'typesafe/jev-1.16', '80', '3 requests', 'under 0.01 USD', 'Topic changed', 'refused 2', 'Ask Jev and make this selection']) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toContain('What it would keep');
+    expect(html).not.toContain('Posts near the line');
+  });
+
+  it('never calls an unknown price 0, and says what is missing', () => {
+    const html = form({ ...asking, ask: { ...ask, costUsd: null, blocked: 'No OpenRouter key is set.' } });
+    expect(html).toContain('the price isn’t known');
+    expect(html).toContain('No OpenRouter key is set.');
+    expect(html).not.toContain('0.00 USD');
+  });
+
+  it('says that nothing is asked when the answers are there, and shows the counts', () => {
+    const html = form({ ...preview, ask: { ...ask, posts: 0, requests: 0, costUsd: 0, refusedBefore: 0 } });
+    expect(html).toContain('costs nothing');
+    expect(html).toContain('What it would keep');
+  });
+
+  it('doesn’t start, or say that it costs nothing, while the cost shown is that of another question', () => {
+    const typing = form(preview, { onShowCost: () => {}, stale: true });
+    expect(typing).toContain('Show the cost first');
+    expect(typing).not.toContain('Make this selection');
+    expect(typing).not.toContain('It costs nothing');
+    expect(typing).toContain('disabled=""');
+    // Once the preview has failed, the button works again and asks for it anew.
+    const failed = form(preview, { onShowCost: () => {}, error: 'Topic: Say what the posts should be about.' });
+    expect(failed).toContain('Topic: Say what');
+    expect(failed).not.toContain('disabled=""');
+  });
+
+  it('keeps the model that is chosen while the list loads, when it can’t be loaded, and when it isn’t in it', () => {
+    const select = (models: React.ComponentProps<typeof ModelSelect>['models']) => renderToStaticMarkup(<ModelSelect value="typesafe/old" models={models} onChange={() => {}} />);
+    for (const models of ['loading', null, [], [{ id: 'typesafe/new', name: 'New' }]] as const) expect(select(models as never)).toContain('typesafe/old');
+    expect(select('loading')).not.toContain('couldn’t be loaded');
+    expect(select(null)).toContain('couldn’t be loaded');
+    expect(select([])).toContain('couldn’t be loaded');
   });
 });

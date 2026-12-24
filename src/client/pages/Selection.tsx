@@ -85,7 +85,7 @@ export function SelectionView({ selection: s }: { selection: SelectionDetail }) 
             >
               New selection
             </a>
-            <p className="mt-1 text-[12.5px] text-muted">Change the thresholds and see at once what would be kept. It costs nothing.</p>
+            <p className="mt-1 text-[12.5px] text-muted">Change the thresholds and see at once what would be kept, for free. Change the criteria or the model and see the cost before it starts.</p>
           </div>
         )}
         {s.status === 'being_made' ? null : (
@@ -115,7 +115,7 @@ export function SelectionView({ selection: s }: { selection: SelectionDetail }) 
         </Callout>
       ) : null}
 
-      <StageCountsCard stages={s.stages} beingMade={s.status === 'being_made'} />
+      <StageCountsCard stages={s.stages} beingMade={s.status === 'being_made'} selectionId={s.id} />
       {s.digests.length > 0 ? (
         <Card>
           <CardHeader title={`Digests (${formatNumber(s.digests.length)})`} subtitle="Documents written from this selection." />

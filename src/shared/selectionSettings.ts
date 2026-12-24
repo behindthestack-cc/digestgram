@@ -3,6 +3,7 @@
 // the type here, so that the form, the preview and the name of a selection learn of them in one place.
 
 import { z } from 'zod';
+import { cleaned } from './brief.js';
 import type { SelectionSnapshot, Value } from '../server/snapshot.js';
 import { compareSnapshots } from './snapshotCompare.js';
 import { valueOf } from './snapshotValue.js';
@@ -11,10 +12,21 @@ import { valueOf } from './snapshotValue.js';
 export const SWITCHABLE_KINDS = ['promotion', 'off_topic'] as const;
 export type SwitchableKind = (typeof SWITCHABLE_KINDS)[number];
 
+/** What Jev is asked about each post: changing any of these asks again. */
+export interface Criteria {
+  topicStatement: string;
+  /** Ranked, most important first. */
+  coverage: string[];
+  filterRules: string[];
+}
+
 export interface SelectionSettings {
   relevanceThreshold: number;
   minSignal: number;
   dropKinds: SwitchableKind[];
+  criteria: Criteria;
+  /** The classifier model. */
+  model: string;
 }
 
 export type SettingKey = keyof SelectionSettings;
@@ -25,11 +37,21 @@ export type KnownSettings = Record<SettingKey, boolean>;
 const inOneOrder = (kinds: readonly SwitchableKind[]): SwitchableKind[] => SWITCHABLE_KINDS.filter((k) => kinds.includes(k));
 
 const limit = z.number().min(0).max(1);
+/** The items trimmed, blanks dropped, as the brief saves them. */
+const lines = z.array(z.string().max(2000)).max(50).transform(cleaned);
+const criteria = z
+  .strictObject({ topicStatement: z.string().trim().min(1, 'Say what the posts should be about.').max(4000), coverage: lines, filterRules: lines })
+  .partial();
 const changes = z.strictObject({
   relevanceThreshold: limit,
   minSignal: limit,
   dropKinds: z.array(z.enum(SWITCHABLE_KINDS)).refine((kinds) => new Set(kinds).size === kinds.length, 'A kind is listed twice.'),
+  criteria,
+  model: z.string().trim().min(1, 'Name a model.').max(200),
 }).partial();
+
+/** What the form calls the fields that can be left empty there. */
+const FIELD_NAMES: Record<string, string> = { 'criteria.topicStatement': 'Topic', model: 'Model' };
 
 export type ParsedSettings = { ok: true; settings: SelectionSettings } | { ok: false; error: string };
 
@@ -38,21 +60,44 @@ export function parseSettings(input: unknown, base: SelectionSettings): ParsedSe
   const parsed = changes.safeParse(input === undefined ? {} : input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!;
-    return { ok: false, error: `${issue.path.join('.') || 'The settings'}: ${issue.message}` };
+    const at = issue.path.join('.');
+    return { ok: false, error: `${FIELD_NAMES[at] ?? (at || 'The settings')}: ${issue.message}` };
   }
-  const { dropKinds, ...rest } = parsed.data;
-  return { ok: true, settings: { ...base, ...rest, dropKinds: inOneOrder(dropKinds ?? base.dropKinds) } };
+  const { dropKinds, criteria: asked, ...rest } = parsed.data;
+  const settings = { ...base, ...rest, criteria: { ...base.criteria, ...asked }, dropKinds: inOneOrder(dropKinds ?? base.dropKinds) };
+  // What only lost its blanks stays as Jev was sent it: other blanks would make it another question.
+  if (sameSetting('criteria', base, settings)) settings.criteria = base.criteria;
+  return { ok: true, settings };
 }
 
-/** The settings as a part of a snapshot, so that the function which compares two selections compares them too. */
+/**
+ * The settings as a part of a snapshot, so that the function which compares two selections compares
+ * them too. Blanks at the ends and empty lines, which a form drops, are no difference.
+ */
 const asSnapshot = (s: SelectionSettings): Partial<SelectionSnapshot> => {
   const given = <T>(v: T): Value<T> => ({ origin: 'recorded', recorded: v });
-  return { thresholds: { relevanceThreshold: given(s.relevanceThreshold), minSignal: given(s.minSignal) }, dropKinds: given<string[]>(s.dropKinds) };
+  return {
+    thresholds: { relevanceThreshold: given(s.relevanceThreshold), minSignal: given(s.minSignal) },
+    dropKinds: given<string[]>(s.dropKinds),
+    criteria: {
+      topicStatement: given(s.criteria.topicStatement.trim()),
+      coverage: given(cleaned(s.criteria.coverage)),
+      filterRules: given(cleaned(s.criteria.filterRules)),
+    },
+    jev: { model: given(s.model) } as SelectionSnapshot['jev'],
+  };
 };
-const SNAPSHOT_KEYS: Record<SettingKey, string> = {
-  relevanceThreshold: 'thresholds.relevanceThreshold',
-  minSignal: 'thresholds.minSignal',
-  dropKinds: 'dropKinds',
+const CRITERIA_KEYS = {
+  topicStatement: 'criteria.topicStatement',
+  coverage: 'criteria.coverage',
+  filterRules: 'criteria.filterRules',
+} as const;
+const SNAPSHOT_KEYS: Record<SettingKey, string[]> = {
+  relevanceThreshold: ['thresholds.relevanceThreshold'],
+  minSignal: ['thresholds.minSignal'],
+  dropKinds: ['dropKinds'],
+  criteria: Object.values(CRITERIA_KEYS),
+  model: ['jev.model'],
 };
 
 function changedKeys(from: SelectionSettings, to: SelectionSettings): Set<string> {
@@ -60,9 +105,16 @@ function changedKeys(from: SelectionSettings, to: SelectionSettings): Set<string
   return new Set(fields.filter((f) => f.status === 'different').map((f) => f.key));
 }
 
-export const sameSetting = (key: SettingKey, a: SelectionSettings, b: SelectionSettings): boolean => !changedKeys(a, b).has(SNAPSHOT_KEYS[key]);
+export const sameSetting = (key: SettingKey, a: SelectionSettings, b: SelectionSettings): boolean => {
+  const changed = changedKeys(a, b);
+  return !SNAPSHOT_KEYS[key].some((k) => changed.has(k));
+};
 
 export const sameSettings = (a: SelectionSettings, b: SelectionSettings): boolean => changedKeys(a, b).size === 0;
+
+/** Whether the two ask Jev different things, so that stored answers of one don't answer the other. */
+export const sameQuestion = (a: SelectionSettings, b: SelectionSettings): boolean =>
+  sameSetting('criteria', a, b) && sameSetting('model', a, b);
 
 /** Where a value of a selection's snapshot comes from. */
 export type SettingOrigin = Value<unknown>['origin'];
@@ -76,31 +128,44 @@ export interface SnapshotSettings {
 
 /**
  * What a selection was made with, as far as its snapshot says. A value that nobody knows is taken
- * from `defaults` (the config's thresholds, both kinds dropped) and marked as not known, so that no
- * page or name presents it as the selection's.
+ * from `defaults` (the config's thresholds and model, the project's brief, both kinds dropped) and
+ * marked as not known, so that no page or name presents it as the selection's.
  */
 export function settingsOfSnapshot(
   snapshot: SelectionSnapshot | null,
-  defaults: Pick<SelectionSettings, 'relevanceThreshold' | 'minSignal'>,
+  defaults: Pick<SelectionSettings, 'relevanceThreshold' | 'minSignal'> & Partial<Pick<SelectionSettings, 'criteria' | 'model'>>,
 ): SnapshotSettings {
   const { relevanceThreshold, minSignal } = snapshot?.thresholds ?? {};
   const kinds = valueOf(snapshot?.dropKinds);
+  const { topicStatement, coverage, filterRules } = snapshot?.criteria ?? {};
+  const parts = [topicStatement, coverage, filterRules].map((v) => v?.origin ?? 'unknown');
   const origins: SettingOrigins = {
     relevanceThreshold: relevanceThreshold?.origin ?? 'unknown',
     minSignal: minSignal?.origin ?? 'unknown',
     dropKinds: snapshot?.dropKinds.origin ?? 'unknown',
+    // The weakest of the three parts.
+    criteria: parts.includes('unknown') ? 'unknown' : parts.includes('reconstructed') ? 'reconstructed' : 'recorded',
+    model: snapshot?.jev.model.origin ?? 'unknown',
   };
   return {
     settings: {
       relevanceThreshold: valueOf(relevanceThreshold) ?? defaults.relevanceThreshold,
       minSignal: valueOf(minSignal) ?? defaults.minSignal,
       dropKinds: SWITCHABLE_KINDS.filter((k) => !kinds || kinds.includes(k)),
+      criteria: {
+        topicStatement: valueOf(topicStatement) ?? defaults.criteria?.topicStatement ?? '',
+        coverage: valueOf(coverage) ?? defaults.criteria?.coverage ?? [],
+        filterRules: valueOf(filterRules) ?? defaults.criteria?.filterRules ?? [],
+      },
+      model: valueOf(snapshot?.jev.model) ?? defaults.model ?? '',
     },
     origins,
     known: {
       relevanceThreshold: origins.relevanceThreshold !== 'unknown',
       minSignal: origins.minSignal !== 'unknown',
       dropKinds: origins.dropKinds !== 'unknown',
+      criteria: origins.criteria !== 'unknown',
+      model: origins.model !== 'unknown',
     },
   };
 }
@@ -116,8 +181,19 @@ export interface SettingDifference {
   words: string;
 }
 
+const CRITERIA_WORDS = { topicStatement: 'Topic', coverage: 'Coverage', filterRules: 'Filter rules' } as const;
+
 export function differenceOfSettings(from: SelectionSettings, to: SelectionSettings, known: KnownSettings): SettingDifference[] {
   const differences: SettingDifference[] = [];
+  const changed = changedKeys(from, to);
+  for (const part of ['topicStatement', 'coverage', 'filterRules'] as const) {
+    if (!changed.has(CRITERIA_KEYS[part])) continue;
+    differences.push({ key: 'criteria', words: `${CRITERIA_WORDS[part]} changed` });
+  }
+  if (from.model !== to.model) {
+    const was = known.model ? ` (was ${from.model})` : '';
+    differences.push({ key: 'model', words: `Model ${to.model}${was}` });
+  }
   for (const key of ['relevanceThreshold', 'minSignal'] as const) {
     if (sameSetting(key, from, to)) continue;
     const was = known[key] ? ` (was ${thresholdWords(from[key])})` : '';

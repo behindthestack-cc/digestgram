@@ -1,24 +1,26 @@
-// Making a selection from another one: a job, and so a run. It judges the stored answers, asks no
-// model and needs no Telegram.
+// Making a selection from another one: a job, and so a run. It needs no Telegram. It judges the
+// stored answers, and asks Jev about the posts that none answers for the new question.
 
 import { setImmediate } from 'node:timers/promises';
 import * as db from '../db.js';
-import { openRunLedger } from '../pipeline/runLedger.js';
-import { recorded, type SelectionSnapshot, type Value } from '../snapshot.js';
-import { errorMessage } from '../util.js';
+import { classifyWithJev, JEV_WORDING, judgeAgain } from '../pipeline/jev.js';
+import { runJob } from '../pipeline/runJob.js';
+import type { RunLedger } from '../pipeline/runLedger.js';
+import { recorded, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import type { StartedSelection } from '../../shared/newSelection.js';
 import { sameSetting, type SelectionSettings, type SettingKey } from '../../shared/selectionSettings.js';
-import { valueOf } from '../../shared/snapshotValue.js';
-import type { Id } from '../../shared/types.js';
-import { isChanged, judge, nameFrom } from './judge.js';
+import type { Id, JevVerdict } from '../../shared/types.js';
+import { estimateAsk, blocker, type Price } from './estimate.js';
+import { isChanged, nameFor, type JudgedPost } from './judge.js';
+import { planSelection, type Plan } from './plan.js';
 import { readSource, type Source } from './source.js';
 
-/** How many posts are written before the job looks whether it was cancelled. */
+/** How many posts are written before the server gets to answer other requests. */
 const BATCH = 500;
 
-/** What a new selection is shaped by: what it was started from, with the values that were applied. */
-function snapshotOf(source: Source, settings: SelectionSettings): SelectionSnapshot | undefined {
+/** What a new selection is shaped by when it asks nothing: what it was started from, with the values that were applied. */
+function copiedSnapshot(source: Source, settings: SelectionSettings): SelectionSnapshot | undefined {
   const { snapshot } = source;
   if (!snapshot) return undefined;
   const changed = isChanged(source, settings);
@@ -38,52 +40,146 @@ function snapshotOf(source: Source, settings: SelectionSettings): SelectionSnaps
   };
 }
 
+const UNKNOWN_PREFILTER: SelectionSnapshot['prefilter'] = {
+  minTextLength: unknown,
+  minViews: unknown,
+  dropForwards: unknown,
+  dropLinkOnly: unknown,
+  dropAdPatterns: unknown,
+  adPatterns: unknown,
+  nearDuplicateThreshold: unknown,
+  languages: unknown,
+  linkOnlyMinLetters: unknown,
+  scriptMinLetters: unknown,
+  scriptMinShare: unknown,
+  simhashBits: unknown,
+  shingles: unknown,
+  languageScripts: unknown,
+};
+
+/** Every value of the question is recorded, because it is what is sent now; the posts it came from are those of the source. */
+function askedSnapshot(source: Source, settings: SelectionSettings, plan: Plan): SelectionSnapshot {
+  const { jev } = plan;
+  return {
+    version: 2,
+    criteria: {
+      topicStatement: recorded(settings.criteria.topicStatement),
+      coverage: recorded(settings.criteria.coverage),
+      filterRules: recorded(settings.criteria.filterRules),
+    },
+    thresholds: { relevanceThreshold: recorded(settings.relevanceThreshold), minSignal: recorded(settings.minSignal) },
+    dropKinds: recorded([...settings.dropKinds]),
+    wording: recorded(JEV_WORDING),
+    startedFrom: recorded(source.selectionId),
+    prefilter: source.snapshot?.prefilter ?? UNKNOWN_PREFILTER,
+    jev: {
+      enabled: recorded(true),
+      model: recorded(jev.model),
+      maxCharsPerPost: recorded(jev.maxCharsPerPost),
+      maxPostsPerRequest: recorded(jev.maxPostsPerRequest),
+      maxCharsPerRequest: recorded(jev.maxCharsPerRequest),
+      askKind: recorded(jev.askKind),
+    },
+  };
+}
+
 export type StartResult = ({ ok: true } & StartedSelection) | { ok: false; error: string };
 
-export function startSelectionJob(sourceId: Id, settings: SelectionSettings, name?: string): StartResult {
+export function startSelectionJob(
+  sourceId: Id,
+  settings: SelectionSettings,
+  options: { name?: string; askAgain?: boolean; price?: Price | null } = {},
+): StartResult {
   const source = readSource(sourceId);
   if (!source) return { ok: false, error: 'Selection not found.' };
   if (source.status === 'being_made') return { ok: false, error: 'This selection is still being made. Try again when it is done.' };
+  const plan = planSelection(source, settings, options.askAgain);
+  const blocked = blocker(plan);
+  if (blocked) return { ok: false, error: blocked };
 
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
-  stats.models.jev = valueOf(source.snapshot?.jev.model) ?? '';
+  stats.models.jev = plan.asks ? settings.model : (source.model ?? '');
+  if (plan.asks) {
+    const { posts, requests, reused, costUsd } = estimateAsk(source, plan, options.price ?? null);
+    stats.estimate = { posts, requests, reused, costUsd };
+  }
   const { runId, selectionId } = db.createSelectionRun({
     projectId: source.projectId,
     collectionId: source.collectionId,
     stats,
-    snapshot: snapshotOf(source, settings),
-    name: name?.trim() || nameFrom(source, settings),
+    snapshot: plan.asks ? askedSnapshot(source, settings, plan) : copiedSnapshot(source, settings),
+    name: options.name?.trim() || nameFor(source, settings, plan.asks),
   });
-  void execute(runId, selectionId, source, settings).catch((err) => {
-    console.error(`[run ${runId}] crashed:`, err);
-  });
+  runJob(runId, (ledger) => makeSelection(ledger, selectionId, settings, plan));
   return { ok: true, runId, selectionId };
 }
 
-async function execute(runId: Id, selectionId: Id, source: Source, settings: SelectionSettings): Promise<void> {
-  const ledger = openRunLedger(runId);
-  try {
-    ledger.phase('select');
-    const posts = judge(source, db.selectionPostRows(source.selectionId), settings);
-    for (let at = 0; at < posts.length; at += BATCH) {
-      // Between the batches the server answers other requests, a cancel among them.
-      await setImmediate();
-      if (ledger.cancelRequested()) return ledger.cancelled();
-      db.insertSelectionPosts(selectionId, posts.slice(at, at + BATCH));
-    }
+async function makeSelection(ledger: RunLedger, selectionId: Id, settings: SelectionSettings, plan: Plan): Promise<void> {
+  ledger.phase('select');
+  const { posts } = plan;
+  for (let at = 0; at < posts.length; at += BATCH) {
+    db.insertSelectionPosts(selectionId, posts.slice(at, at + BATCH));
     await setImmediate();
-    if (ledger.cancelRequested()) return ledger.cancelled();
-    ledger.selectionMade({
-      read: posts.length,
-      afterPrefilter: posts.filter((p) => p.prefilter !== 'drop').length,
-      kept: posts.filter((p) => p.kept).length,
-    });
-    db.finishSelection(selectionId);
-    ledger.done(null);
-  } catch (err) {
-    ledger.fail(errorMessage(err));
-  } finally {
-    ledger.release();
   }
+  // Not before every post is written: without the prefilter's verdicts, nobody could ask again from this selection.
+  if (ledger.cancelRequested()) return ledger.cancelled();
+
+  const answered = new Map<number, JevVerdict>();
+  if (plan.toAsk.length > 0) {
+    const failure = await ask(ledger, selectionId, settings, plan, answered);
+    if (ledger.cancelRequested()) return ledger.cancelled();
+    if (failure) return ledger.fail(failure);
+  }
+  ledger.selectionMade({
+    read: posts.length,
+    afterPrefilter: posts.filter((p) => p.prefilter !== 'drop').length,
+    kept: posts.filter((p) => isKept(p, answered)).length,
+  });
+  db.finishSelection(selectionId);
+  ledger.done(null);
+}
+
+const isKept = (post: JudgedPost, answered: Map<number, JevVerdict>) =>
+  post.kept || (post.prefilter !== 'drop' && answered.get(post.postId)?.keep === true);
+
+/** Asks Jev and stores each batch as it comes. Returns why the run has failed when no request got an answer. */
+async function ask(
+  ledger: RunLedger,
+  selectionId: Id,
+  settings: SelectionSettings,
+  plan: Plan,
+  answered: Map<number, JevVerdict>,
+): Promise<string | null> {
+  ledger.phase('jev');
+  ledger.event('log', 'info', `Asking Jev about ${plan.toAsk.length} posts; ${plan.reused} stored answers are used again.`);
+  const store = (verdicts: Map<string, JevVerdict>) => {
+    const judged = [...verdicts].map(([key, v]) => ({ postId: Number(key), verdict: judgeAgain(v, settings) }));
+    for (const j of judged) answered.set(j.postId, j.verdict);
+    db.setJevVerdictsOfPosts(selectionId, judged);
+    ledger.checkpoint();
+  };
+  let reason = '';
+  const outcome = await classifyWithJev(
+    plan.toAsk,
+    plan.brief,
+    {
+      stopped: () => ledger.cancelRequested(),
+      onBatch: ({ batch, total, posts, verdicts, usage }) => {
+        ledger.chargeJev(1, usage);
+        store(verdicts);
+        ledger.event('jev', 'info', `Jev batch ${batch}/${total}: ${posts} posts classified`, { batch, total, posts });
+      },
+      onBatchError: ({ batch, total, error, verdicts }) => {
+        reason = error;
+        store(verdicts);
+        ledger.event('jev', 'warn', `Jev batch ${batch}/${total} failed: ${reason}. Its posts are without an answer.`, { batch, total });
+      },
+    },
+    plan.jev,
+  );
+  if (outcome.calls === 0 && outcome.failures > 0) {
+    return `Jev couldn't be asked: every request failed, because ${reason}. The selection is incomplete. Check the key and the credit in Setup and the model you chose, then use “Ask again”.`;
+  }
+  return null;
 }

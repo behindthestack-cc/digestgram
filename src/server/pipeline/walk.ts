@@ -34,7 +34,7 @@ export interface TelegramPort {
 /** What the walk asks of Jev: the classifier's input, callbacks and the part of its outcome the walk reads. */
 export type WalkClassify = (
   inputs: JevInput[],
-  callbacks: Required<ClassifyOptions>,
+  callbacks: Required<Pick<ClassifyOptions, 'onBatch' | 'onBatchError'>>,
 ) => Promise<Pick<JevOutcome, 'verdicts' | 'usage' | 'calls'>>;
 
 export interface WalkSeed {

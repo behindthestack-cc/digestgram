@@ -1,12 +1,10 @@
 // Writing a digest from a selection: a job, and so a run. It walks nowhere and needs no Telegram.
 
-import { setImmediate } from 'node:timers/promises';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
-import { shapeDigest, windowEndOf, writeDigestFrom, type DigestShape } from '../pipeline/digest.js';
-import { openRunLedger } from '../pipeline/runLedger.js';
+import { shapeDigest, windowEndOf, writeDigestFrom } from '../pipeline/digest.js';
+import { runJob } from '../pipeline/runJob.js';
 import { recorded, reconstructed, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
-import { errorMessage } from '../util.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, RunStats } from '../../shared/types.js';
@@ -69,30 +67,11 @@ export function startDigestJob(selectionId: Id): StartDigestResult {
   stats.appVersion = appVersion();
   stats.models = { planner: '', filter: cfg.llm.filterModel, writer: cfg.llm.writerModel, jev: shape.jevModel ?? '' };
   const runId = db.createDigestRun({ projectId: project.id, collectionId: selection.collectionId, selectionId, stats });
-  void execute(runId, selection.collectionId, selectionId, shape).catch((err) => {
-    console.error(`[run ${runId}] crashed:`, err);
-  });
-  return { ok: true, runId };
-}
-
-async function execute(runId: Id, collectionId: Id, selectionId: Id, shape: DigestShape): Promise<void> {
-  const ledger = openRunLedger(runId);
-  try {
-    // Let the request be answered first, so that a cancel right after it is seen.
-    await setImmediate();
-    const digestId = await writeDigestFrom({
-      runId,
-      collectionId,
-      selectionId,
-      shape,
-      ledger,
-      cancelled: () => ledger.cancelRequested(),
-    });
+  const { collectionId } = selection;
+  runJob(runId, async (ledger) => {
+    const digestId = await writeDigestFrom({ runId, collectionId, selectionId, shape, ledger, cancelled: () => ledger.cancelRequested() });
     if (digestId === null) ledger.cancelled();
     else ledger.done(digestId);
-  } catch (err) {
-    ledger.fail(errorMessage(err));
-  } finally {
-    ledger.release();
-  }
+  });
+  return { ok: true, runId };
 }

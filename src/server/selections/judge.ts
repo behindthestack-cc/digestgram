@@ -31,6 +31,12 @@ export const isChanged = (source: Source, settings: SelectionSettings): boolean 
 export const nameFrom = (source: Source, settings: SelectionSettings): string =>
   madeName(source.start.settings, isChanged(source, settings) ? settings : source.start.settings, source.start.known);
 
+/** The same when Jev is asked again, where every value counts, also for a source Jev was off for. */
+export const nameFor = (source: Source, settings: SelectionSettings, asks: boolean): string => {
+  if (!asks) return nameFrom(source, settings);
+  return sameSettings(source.start.settings, settings) ? 'Asked again' : madeName(source.start.settings, settings, source.start.known);
+};
+
 export function judge(source: Source, rows: SelectionPostRow[], settings: SelectionSettings): JudgedPost[] {
   const again = isChanged(source, settings);
   return rows.map((row) => {

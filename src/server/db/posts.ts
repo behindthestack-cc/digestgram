@@ -76,3 +76,15 @@ export function listPosts(
     .all(...params) as Row[];
   return rows.map(rowToPost);
 }
+
+/** The text and the channel's name of every post of a collection, as they are sent to Jev. */
+export function postTexts(collectionId: Id): Map<number, { channel: string; text: string }> {
+  const rows = getDb()
+    .prepare(
+      `SELECT p.id, p.text, COALESCE(c.title, p.channel_tg_id) AS title FROM collection_posts p
+       LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
+       WHERE p.collection_id = ?`,
+    )
+    .all(collectionId) as Row[];
+  return new Map(rows.map((r) => [Number(r.id), { channel: r.title as string, text: r.text as string }]));
+}

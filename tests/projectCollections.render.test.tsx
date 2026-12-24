@@ -74,6 +74,17 @@ describe('a selection made from another one', () => {
   });
 });
 
+describe('a selection with posts without an answer (#88)', () => {
+  it('offers to ask again where they are counted', () => {
+    const c = collection('col_d', 50);
+    c.selections[0]!.stages.withoutAnswer = 6;
+    const page = renderToStaticMarkup(<ProjectCollectionsView runs={[]} data={{ collections: [c], digestsWithoutSelection: [] }} />);
+    expect(page).toContain('6 without an answer');
+    expect(page).toContain('href="#/selection/sel_d/new/ask-again"');
+    expect(html).not.toContain('ask-again');
+  });
+});
+
 describe('a run that is going and has read nothing yet', () => {
   it('is not counted among the walks that read no post', () => {
     const html = renderToStaticMarkup(

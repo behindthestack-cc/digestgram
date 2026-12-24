@@ -29,6 +29,24 @@ export interface ChannelPreview {
   before: number;
 }
 
+/** What asking Jev will take, when a new selection needs answers. */
+export interface AskEstimate {
+  /** Posts Jev is asked about. */
+  posts: number;
+  requests: number;
+  /** Posts whose stored answer is used again. */
+  reused: number;
+  /** Of those to ask, posts Jev refused before and may refuse again. */
+  refusedBefore: number;
+  /** Null when the model's price isn't known. */
+  costUsd: number | null;
+  seconds: number;
+  /** Why answers that are there can't be used; null otherwise. */
+  why: string | null;
+  /** What stands in the way of asking, such as a missing key; null when nothing does. */
+  blocked: string | null;
+}
+
 export interface SelectionPreview {
   settings: SelectionSettings;
   /** What the form starts with, and which of it is known. A value nobody knows is the config's. */
@@ -44,6 +62,10 @@ export interface SelectionPreview {
   channels: { total: number; kept: number; perChannel: ChannelPreview[] };
   /** The selection that is started from. */
   before: { posts: number; channels: number };
+  /** What Jev would be asked; null when the change needs no question to it. */
+  ask: AskEstimate | null;
+  /** What differs from the selection that is started from, in words. */
+  differences: string[];
   /** Surviving posts that the one started from doesn't have, and those of it that are gone. */
   added: number;
   removed: number;

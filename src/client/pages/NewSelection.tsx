@@ -9,18 +9,21 @@ import { latestOnly } from '../selection/latestOnly';
 import { Callout, Spinner } from '../ui';
 import type { SelectionDetail } from '../../shared/collections';
 import type { Movable, SelectionPreview } from '../../shared/newSelection';
-import type { SelectionSettings } from '../../shared/selectionSettings';
+import { sameQuestion, type SelectionSettings } from '../../shared/selectionSettings';
 
 /** How long after the last move the preview is asked for, in milliseconds. */
 const PAUSE = 250;
 
-export function NewSelectionPage({ id }: { id: string }) {
+export function NewSelectionPage({ id, askAgain: startAskingAgain = false }: { id: string; askAgain?: boolean }) {
   const [from, setFrom] = useState<SelectionDetail | null>(null);
   const [preview, setPreview] = useState<SelectionPreview | null>(null);
   const [settings, setSettings] = useState<SelectionSettings | null>(null);
   /** The value that the shown examples were chosen by. */
   const [moved, setMoved] = useState<Movable>('relevanceThreshold');
   const [stale, setStale] = useState(false);
+  const [askAgain, setAskAgain] = useState(startAskingAgain);
+  /** Whether the shown preview is one of asking again. */
+  const [previewedAgain, setPreviewedAgain] = useState(startAskingAgain);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,13 +31,15 @@ export function NewSelectionPage({ id }: { id: string }) {
   const latest = useMemo(
     () =>
       latestOnly(
-        async (question: Partial<SelectionSettings> & { moved: Movable }) => ({
+        async (question: Partial<SelectionSettings> & { moved: Movable; askAgain?: boolean }) => ({
           answer: (await api.previewSelection(id, question)).preview,
           moved: question.moved,
+          askAgain: Boolean(question.askAgain),
         }),
-        ({ answer, moved: asked }) => {
+        ({ answer, moved: asked, askAgain: again }) => {
           setPreview(answer);
           setMoved(asked);
+          setPreviewedAgain(again);
           setSettings((current) => current ?? answer.settings);
           setStale(false);
           setError(null);
@@ -57,14 +62,21 @@ export function NewSelectionPage({ id }: { id: string }) {
       (r) => setFrom(r.selection),
       (err: Error) => setError(err.message),
     );
-    latest.ask({ moved: 'relevanceThreshold' });
+    latest.ask({ moved: 'relevanceThreshold', askAgain: startAskingAgain });
     return () => latest.stop();
-  }, [id, latest]);
+  }, [id, latest, startAskingAgain]);
 
   const change = (next: SelectionSettings, what: Movable) => {
     setSettings(next);
     setStale(true);
-    latest.ask({ ...next, moved: what });
+    latest.ask({ ...next, moved: what, askAgain });
+  };
+
+  const previewNow = (again: boolean) => {
+    if (!settings) return;
+    setAskAgain(again);
+    setStale(true);
+    latest.ask({ ...settings, moved, askAgain: again });
   };
 
   const make = async () => {
@@ -72,7 +84,7 @@ export function NewSelectionPage({ id }: { id: string }) {
     setBusy(true);
     setError(null);
     try {
-      const made = await api.makeSelection(id, { ...settings, name });
+      const made = await api.makeSelection(id, { ...settings, name, askAgain });
       navigate(`run/${made.runId}`);
     } catch (err) {
       setError((err as Error).message);
@@ -82,6 +94,9 @@ export function NewSelectionPage({ id }: { id: string }) {
   };
 
   if (!from || !preview || !settings) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
+
+  // Until the preview is that of the question in the form, the cost it shows is another one's.
+  const costSeen = previewedAgain === askAgain && sameQuestion(preview.settings, settings);
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -96,7 +111,6 @@ export function NewSelectionPage({ id }: { id: string }) {
           A copy of “<span dir="auto">{selectionName(from)}</span>” in {from.projectName || 'this project'} that you can change.
         </p>
       </header>
-      {error ? <Callout tone="bad">{error}</Callout> : null}
       <NewSelectionForm
         preview={preview}
         settings={settings}
@@ -105,9 +119,12 @@ export function NewSelectionPage({ id }: { id: string }) {
         fromName={selectionName(from)}
         busy={busy}
         stale={stale}
+        error={error}
         onChange={change}
         onName={setName}
         onMake={() => void make()}
+        onShowCost={costSeen ? undefined : () => previewNow(askAgain)}
+        onAskAgain={askAgain ? undefined : () => previewNow(true)}
       />
     </div>
   );

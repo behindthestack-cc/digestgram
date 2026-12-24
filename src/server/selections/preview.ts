@@ -2,16 +2,24 @@
 
 import * as db from '../db.js';
 import type { Movable, PreviewPost, SelectionPreview } from '../../shared/newSelection.js';
-import type { SelectionSettings } from '../../shared/selectionSettings.js';
+import { differenceOfSettings, type SelectionSettings } from '../../shared/selectionSettings.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import { judge, nameFrom, survivedBefore, type JudgedPost } from './judge.js';
+import { estimateAsk, type Price } from './estimate.js';
+import { isChanged, nameFor, survivedBefore, type JudgedPost } from './judge.js';
+import { planSelection } from './plan.js';
 import type { Source } from './source.js';
 
 /** How many posts are shown on each side of the line. */
 const EXAMPLES = 5;
 
-export function previewSelection(source: Source, settings: SelectionSettings, moved: Movable): SelectionPreview {
-  const posts = judge(source, db.selectionPostRows(source.selectionId), settings);
+export function previewSelection(
+  source: Source,
+  settings: SelectionSettings,
+  moved: Movable,
+  options: { askAgain?: boolean; price?: Price | null } = {},
+): SelectionPreview {
+  const plan = planSelection(source, settings, options.askAgain);
+  const { posts } = plan;
   const titles = new Map(db.listChannels(source.collectionId).map((c) => [c.tgId, c.title]));
   const channels = new Map<string, { kept: number; before: number }>();
   const counts = { total: posts.length, kept: 0, withoutAnswer: 0 };
@@ -37,7 +45,8 @@ export function previewSelection(source: Source, settings: SelectionSettings, mo
   const perChannel = [...channels]
     .map(([tgId, n]) => ({ tgId, title: titles.get(tgId) ?? tgId, ...n }))
     .sort((a, b) => b.kept - a.kept || b.before - a.before || a.tgId.localeCompare(b.tgId));
-  const sides = source.jevOff ? { above: [], below: [] } : nearTheLine(posts, settings, moved);
+  // Without the answers of all posts there is no line to stand near.
+  const sides = (source.jevOff && !plan.asks) || plan.toAsk.length > 0 ? { above: [], below: [] } : nearTheLine(posts, settings, moved);
   return {
     settings,
     start: source.start.settings,
@@ -53,9 +62,13 @@ export function previewSelection(source: Source, settings: SelectionSettings, mo
       perChannel,
     },
     before: { posts: before, channels: perChannel.filter((c) => c.before > 0).length },
+    ask: plan.asks ? estimateAsk(source, plan, options.price ?? null) : null,
+    differences: differenceOfSettings(source.start.settings, plan.asks || isChanged(source, settings) ? settings : source.start.settings, source.start.known).map(
+      (d) => d.words,
+    ),
     added,
     removed,
-    madeName: nameFrom(source, settings),
+    madeName: nameFor(source, settings, plan.asks),
     examples: { above: textsOf(source, sides.above), below: textsOf(source, sides.below) },
   };
 }
