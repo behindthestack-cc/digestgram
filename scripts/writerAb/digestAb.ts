@@ -6,8 +6,8 @@
 import { shapeOfSelection } from '../../src/server/analyses/job.js';
 import { getConfig } from '../../src/server/config.js';
 import * as db from '../../src/server/db.js';
-import { selectWriterPosts, standInVerdict } from '../../src/server/pipeline/digestCorpus.js';
-import { digestParts, digestReaderTask } from '../../src/server/pipeline/digestTask.js';
+import { selectWriterPosts } from '../../src/server/pipeline/digestCorpus.js';
+import { digestParts, digestReaderTask, verdictOf } from '../../src/server/pipeline/digestTask.js';
 import { corpusSettings, postKey, selectDigestCorpus, type CorpusSettings } from '../../src/server/pipeline/oldSelection.js';
 import { LINK, proofreadDigest } from '../../src/server/pipeline/proofread.js';
 import { buildWriterInput, resolveLanguage, writeDigest, type WriterInput } from '../../src/server/pipeline/writer.js';
@@ -25,6 +25,8 @@ import { loadSpellChecker } from './spell.js';
 
 /** The writer's answer and the proofreader's are taken as this long in an estimate. */
 const ANSWER_TOKENS = 6000;
+/** What the filter model or a reader answers about one post, as real Russian answers were. */
+const ITEM_TOKENS = 180;
 /** Persian, Arabic and Cyrillic text takes more tokens than English; an estimate is better too high. */
 const CHARS_PER_TOKEN = 3;
 
@@ -35,7 +37,7 @@ export interface DigestRunResult {
   round: number;
   error: string | null;
   doc: DigestDoc | null;
-  language: string;
+  language: string | null;
   /** null where no dictionary covers the language, or no digest was written. */
   spellingErrors: number | null;
   deadLinks: number;
@@ -78,6 +80,8 @@ const writerCommon = (ctx: SelectionContext) => ({
 
 interface Written {
   doc: DigestDoc;
+  /** As it was resolved for the writer, from the posts it got where the project leaves it open. */
+  language: string;
   unknownIds: number;
   postsRead: number;
   postsGiven: number;
@@ -125,6 +129,7 @@ export async function oldDigest(ctx: SelectionContext, old: Omit<CorpusSettings,
   const doc = await proofread(written.doc, input, ctx, charge);
   return {
     doc,
+    language: resolveLanguage(input),
     unknownIds: written.unknownIds ?? 0,
     postsRead: sentToFilter,
     postsGiven: selected.selection.length,
@@ -147,10 +152,7 @@ export async function newDigest(ctx: SelectionContext, charge: (u: Usage) => voi
     done(result, part) {
       const rows = new Map(result.rows.map((r) => [r.postId, r]));
       postsRead += rows.size;
-      for (const { postId } of part) {
-        const row = rows.get(postId);
-        verdicts.set(postId, row ? { keep: true, gist: row.gist, topic: row.topic, importance: row.importance } : standInVerdict(byId.get(postId)!.text));
-      }
+      for (const { postId } of part) verdicts.set(postId, verdictOf(rows.get(postId), byId.get(postId)!.text));
     },
   });
   if (stopped !== null) throw new Error(`Reading stopped: ${stopped}`);
@@ -166,6 +168,7 @@ export async function newDigest(ctx: SelectionContext, charge: (u: Usage) => voi
   const doc = await proofread(written.doc, input, ctx, charge);
   return {
     doc,
+    language: resolveLanguage(input),
     unknownIds: written.unknownIds ?? 0,
     postsRead,
     postsGiven: selected.full.length + selected.gists.length,
@@ -209,11 +212,12 @@ export async function compareDigests(
 ): Promise<DigestAbResult> {
   const ctx = selectionContext(selectionId);
   const digests: DigestRunResult[] = [];
+  const dearest = { old: 0, new: 0 };
   let total = 0;
   let stopped: string | null = null;
   for (let round = 1; round <= options.times && !stopped; round++) {
     for (const way of ['old', 'new'] as const) {
-      const next = options.estimate?.[way] ?? 0;
+      const next = Math.max(options.estimate?.[way] ?? 0, dearest[way]);
       if (total >= options.limitUsd || total + next > options.limitUsd) {
         stopped = `Stopped before ${way} ${round}: ${total.toFixed(4)} USD are spent and the limit is ${options.limitUsd} USD.`;
         break;
@@ -224,16 +228,17 @@ export async function compareDigests(
       const charge = (u: Usage) => {
         usage = addUsage(usage, u);
       };
-      const base = { way, round, language: resolveLanguage({ language: ctx.shape.language, posts: [] } as unknown as WriterInput) };
+      const base = { way, round };
       try {
         const out = way === 'old' ? await oldDigest(ctx, OLD_SETTINGS, charge) : await newDigest(ctx, charge);
-        const checker = await loadSpellChecker(base.language);
+        const checker = await loadSpellChecker(out.language);
         const prose = digestProse(out.doc);
         const { cited, dead } = citationsOf(out.doc, ctx.posts);
         digests.push({
           ...base,
           error: null,
           doc: out.doc,
+          language: out.language,
           spellingErrors: checker ? spellingErrors(prose.strings, checker) : null,
           deadLinks: dead + out.unknownIds,
           cited,
@@ -246,11 +251,12 @@ export async function compareDigests(
         });
       } catch (err) {
         digests.push({
-          ...base, error: errorMessage(err), doc: null, spellingErrors: null, deadLinks: 0, cited: [], words: 0,
+          ...base, error: errorMessage(err), doc: null, language: null, spellingErrors: null, deadLinks: 0, cited: [], words: 0,
           postsRead: 0, postsGiven: 0, givenInFull: 0, costUsd: usage.costUsd, seconds: (Date.now() - started) / 1000,
         });
       }
       total += usage.costUsd;
+      dearest[way] = Math.max(dearest[way], usage.costUsd);
     }
   }
   return { selectionId, posts: ctx.posts, digests, totalUsd: total, stopped };
@@ -283,10 +289,10 @@ export function estimateUsd(ctx: SelectionContext, priceOf: (model: string) => P
   const reader = digestReaderTask(ctx.shape.snapshot).model;
   return {
     old:
-      usd(llm.filterModel, chars(ctx.posts.slice(0, filtered), 1200) + Math.ceil(filtered / 20) * 2000, filtered * 120 + Math.ceil(filtered / 20) * 1000) +
+      usd(llm.filterModel, chars(ctx.posts.slice(0, filtered), 1200) + Math.ceil(filtered / 20) * 2000, filtered * ITEM_TOKENS + Math.ceil(filtered / 20) * 1000) +
       writer(Math.min(llm.writerMaxInputChars, chars(ctx.posts.slice(0, 60), OLD_SETTINGS.writerPostChars))) +
       proofreading,
-    new: usd(reader, chars(ctx.posts) + parts * 2000, n * 120 + parts * 1000) + writer(Math.min(llm.writerMaxInputChars, chars(ctx.posts))) + proofreading,
+    new: usd(reader, chars(ctx.posts) + parts * 2000, n * ITEM_TOKENS + parts * 1000) + writer(Math.min(llm.writerMaxInputChars, chars(ctx.posts))) + proofreading,
     unpriced: [...unpriced],
   };
 }

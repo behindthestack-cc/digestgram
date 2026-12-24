@@ -131,6 +131,8 @@ export function DigestPage({ id }: { id: string }) {
         </div>
       </header>
 
+      <UnreadNote note={m.note} />
+
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
         <div className="min-w-0 overflow-hidden rounded-lg border border-rule bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
           <iframe
@@ -146,7 +148,6 @@ export function DigestPage({ id }: { id: string }) {
 
         <aside className="min-w-0 space-y-4">
           {madeFromError ? <Callout tone="bad" title="Its selection could not be loaded">{madeFromError}</Callout> : null}
-          <UnreadNote note={m.note} />
           {madeFrom === undefined ? null : <MadeFromCard madeFrom={madeFrom} />}
           <Card>
             <CardHeader title="How this was made" />

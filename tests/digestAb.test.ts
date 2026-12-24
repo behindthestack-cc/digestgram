@@ -82,6 +82,21 @@ describe('the comparison', () => {
     expect(result.stopped).toContain('limit');
   });
 
+  it('counts with the dearest digest so far, so that one that costs more than the estimate doesn’t carry the next past the limit', async () => {
+    const one = await ab.compareDigests(selectionId, { times: 1, limitUsd: 1 });
+    // Room for a round and a half; an estimate far too low would let a fourth digest begin.
+    const limitUsd = one.totalUsd * 1.75;
+    const result = await ab.compareDigests(selectionId, { times: 3, limitUsd, estimate: { old: 0, new: 0 } });
+    expect(result.totalUsd).toBeLessThanOrEqual(limitUsd);
+    expect(result.stopped).toContain('limit');
+  });
+
+  it('counts spelling errors in the language of the posts when the project leaves the language open', async () => {
+    const context = ab.selectionContext(selectionId);
+    context.shape.language = 'auto';
+    expect((await ab.newDigest(context)).language).toBe('en');
+  });
+
   it('estimates the cost from the prices of the models before it starts', () => {
     const price = { promptPrice: 1, completionPrice: 2 };
     const estimate = ab.estimateUsd(ab.selectionContext(selectionId), () => price);

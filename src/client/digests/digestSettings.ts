@@ -58,7 +58,7 @@ export function digestSettings(snapshot: AnalysisSnapshot): DigestSetting[] {
     { label: 'Proofreading', value: proofreading, format: yesNo },
     { label: 'Proofreading model', value: models.proofread, format: (v) => (v ? breakableId(v) : 'none') },
     { label: 'Jev model', help: 'Judged the posts of the selection.', value: models.jev, format: (v) => (v ? breakableId(v) : 'Jev was off') },
-    { label: 'Model effort', help: 'How hard the models were asked to think.', value: reasoningEffort, format: (v) => v ?? 'not set' },
+    { label: 'Model effort', help: `How hard the ${snapshot.version === 2 ? 'models' : 'writer and the proofreader'} were asked to think.`, value: reasoningEffort, format: (v) => v ?? 'not set' },
     ...(snapshot.version === 2 ? filterRows(snapshot) : readerRows(snapshot)),
     { label: 'Most channels named to the writer', value: limits.writerMaxChannels },
     { label: 'Longest answer, in tokens', value: limits.writerMaxTokens, format: formatNumber },

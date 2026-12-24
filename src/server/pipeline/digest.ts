@@ -17,11 +17,9 @@ import {
   noSurvivorsMessage,
   postKey,
   selectWriterPosts,
-  standInVerdict,
 } from './digestCorpus.js';
-import { DIGEST_INSTRUCTIONS, digestParts, digestReaderTask } from './digestTask.js';
+import { DIGEST_INSTRUCTIONS, DIGEST_PART_POSTS, digestParts, digestReaderTask, verdictOf } from './digestTask.js';
 import { readParts } from '../readers/read.js';
-import { PART_POSTS } from '../readers/limits.js';
 import { readerPosts } from '../readers/split.js';
 import { countWords } from '../../shared/words.js';
 import { WRITER_MAX_CHANNELS, buildWriterInput, resolveLanguage, sectionIdsOrDefault, writeDigest } from './writer.js';
@@ -122,7 +120,7 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev }: S
     wording: recorded(DIGEST_WORDING),
     limits: {
       partChars: recorded(cfg.analysis.partChars),
-      partPosts: recorded(PART_POSTS),
+      partPosts: recorded(DIGEST_PART_POSTS),
       readerTemperature: recorded(READER_TEMPERATURE),
       writerMaxInputChars: recorded(cfg.llm.writerMaxInputChars),
       fullShare: recorded(FULL_SHARE),
@@ -314,14 +312,17 @@ interface ReadSelection {
 }
 
 /** Why posts weren't read by a reader: the parts that failed and the posts the answers left out. */
-function unreadNote(unread: number, parts: number, failures: string[], leftOut: number): string {
-  const why = [
+function whyUnread(parts: number, failures: string[], leftOut: number): string {
+  return [
     ...(failures.length ? [`${failures.length} of ${countWords(parts, 'part', 'parts')} failed (${failures[0]!.replace(/\.$/, '')})`] : []),
     // A reason alone speaks of all the unread posts; after a failed part it counts its own.
     ...(leftOut > 0 ? [failures.length ? `the answers left out ${leftOut} more` : `the answers left ${leftOut === 1 ? 'it' : 'them'} out`] : []),
-  ];
+  ].join('; ');
+}
+
+function unreadNote(unread: number, why: string): string {
   return (
-    `${countWords(unread, 'post was', 'posts were')} not read by a reader: ${why.join('; ')}. ` +
+    `${countWords(unread, 'post was', 'posts were')} not read by a reader: ${why}. ` +
     `${unread === 1 ? 'It went on with its' : 'They went on with their'} first words as the gist and a middle importance.`
   );
 }
@@ -329,7 +330,8 @@ function unreadNote(unread: number, parts: number, failures: string[], leftOut: 
 /**
  * Every surviving post read by the readers, each with what they said of it. A post that they said
  * nothing of, or whose part failed, goes on with its first words. Null when cancelled. Throws when the
- * key or the credit is refused.
+ * key or the credit is refused, and when no post was read though the writer can't get them all in full:
+ * the readers were to say which ones it gets.
  */
 async function readSelection({ runId, shape, survivors, ledger, cancelled }: ReadSelection): Promise<PostRecord[] | null> {
   const task = digestReaderTask(shape.snapshot);
@@ -360,8 +362,7 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled }: Rea
         for (const { postId } of part) {
           if (result.state === 'not_reached') continue;
           const post = byId.get(postId)!;
-          const row = rows.get(postId);
-          const verdict = row ? { keep: true, gist: row.gist, topic: row.topic, importance: row.importance } : standInVerdict(post.text);
+          const verdict = verdictOf(rows.get(postId), post.text);
           db.setLlmVerdict(analysisId, post.channelTgId, post.msgId, verdict);
           verdicts.set(postId, verdict);
         }
@@ -381,12 +382,21 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled }: Rea
   // A refused key or no credit would fail the writer too: the job ends here, with that reason.
   if (stopped !== null) throw new Error(`Reading stopped: ${stopped}`);
 
+  const read = survivors.map((p) => ({ ...p, llm: verdicts.get(p.id!) ?? null }));
   const unread = survivors.length - ledger.stats.reading!.postsRead;
   if (unread > 0) {
-    const note = unreadNote(unread, parts.length, failures, leftOut);
+    const why = whyUnread(parts.length, failures, leftOut);
+    const inFull = () => selectWriterPosts({ posts: read, channels: [], maxInputChars: shape.cfg.llm.writerMaxInputChars }).full.length;
+    if (unread === survivors.length && inFull() < survivors.length) {
+      throw new Error(
+        `No post was read by a reader: ${why}. No digest was written, but the posts and the selection are kept: ` +
+          `check the readers’ model (${task.model}, llm.readerModel in config.yaml), open the selection and choose “Write digest”; nothing is walked again.`,
+      );
+    }
+    const note = unreadNote(unread, why);
     ledger.unread(note);
     ledger.event('llm', 'warn', note);
     ledger.checkpoint();
   }
-  return survivors.map((p) => ({ ...p, llm: verdicts.get(p.id!) ?? null }));
+  return read;
 }

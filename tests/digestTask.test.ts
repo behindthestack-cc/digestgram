@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DIGEST_INSTRUCTIONS, digestTask } from '../src/server/pipeline/digestTask.js';
+import { DIGEST_INSTRUCTIONS, DIGEST_PART_POSTS, digestTask } from '../src/server/pipeline/digestTask.js';
 import { readerRequest } from '../src/server/readers/read.js';
 import type { ReaderPost } from '../src/server/readers/split.js';
 
@@ -43,9 +43,12 @@ describe('what a reader of a digest is asked', () => {
     });
   });
 
-  it('has room for a line of each post, and no more than 16,000 tokens', () => {
-    expect(task.maxTokens(posts)).toBe(4000 + 3 * 120);
+  it('has room for a Russian gist of each post of the biggest part, and no more than 16,000 tokens', () => {
+    expect(task.maxTokens(posts)).toBe(4000 + 3 * 200);
     expect(task.maxTokens(Array.from({ length: 100 }, () => posts[0]!))).toBe(16_000);
+    // 170 letters of a gist and 17 of a topic at 0.85 tokens each, and 22 for the frame.
+    const needed = DIGEST_PART_POSTS * (Math.ceil(0.85 * (170 + 17)) + 22);
+    expect(task.maxTokens(Array.from({ length: DIGEST_PART_POSTS }, () => posts[0]!))).toBeGreaterThanOrEqual(4000 + needed);
   });
 });
 

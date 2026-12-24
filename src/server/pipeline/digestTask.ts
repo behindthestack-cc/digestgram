@@ -5,6 +5,7 @@
 import type { ReaderTask } from '../readers/read.js';
 import { postEntry, splitParts, type ReaderPost } from '../readers/split.js';
 import type { DigestSnapshot } from '../snapshot.js';
+import type { LlmVerdict } from '../../shared/types.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { truncate } from '../util.js';
 import type { ChatOptions } from '../llm.js';
@@ -48,8 +49,19 @@ export interface DigestRow {
 /** The characters of a topic tag. */
 const TOPIC_CHARS = 60;
 
-/** The output limit of a request: 120 tokens for each post's item and 4,000 for thinking, at most 16,000 (see readers/limits.ts). */
-export const digestMaxTokens = (part: ReaderPost[]): number => Math.min(16_000, 4_000 + part.length * 120);
+/**
+ * The tokens of one post's item: a gist of about 170 letters, as real Russian ones had on average, at
+ * 0.85 tokens each (readers/limits.ts), a topic and the frame make about 180.
+ */
+const ITEM_TOKENS = 200;
+const THINKING_TOKENS = 4_000;
+const MOST_TOKENS = 16_000;
+
+/** The most posts of one part of a digest: every post gets an item, and the answer has to have room for all. */
+export const DIGEST_PART_POSTS = (MOST_TOKENS - THINKING_TOKENS) / ITEM_TOKENS;
+
+/** The output limit of a request; see readers/limits.ts for the room for thinking and the most. */
+export const digestMaxTokens = (part: ReaderPost[]): number => Math.min(MOST_TOKENS, THINKING_TOKENS + part.length * ITEM_TOKENS);
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const textOf = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
@@ -59,6 +71,10 @@ function importanceOf(value: unknown): number {
   if (typeof n !== 'number' || !Number.isFinite(n)) return MIDDLE_IMPORTANCE;
   return Math.min(5, Math.max(1, Math.round(n)));
 }
+
+/** What goes on with a post: what its reader said of it, or its stand-in where no reader did. */
+export const verdictOf = (row: DigestRow | undefined, text: string): LlmVerdict =>
+  row ? { keep: true, gist: row.gist, topic: row.topic, importance: row.importance } : standInVerdict(text);
 
 function check(answer: unknown, part: ReaderPost[]): { ok: true; rows: DigestRow[] } | { ok: false; reason: string } {
   const items = Array.isArray(answer) ? answer : isObject(answer) ? answer.items : undefined;

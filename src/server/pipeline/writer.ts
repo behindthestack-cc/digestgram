@@ -326,8 +326,10 @@ function translateIds(doc: DigestDoc, ids: Map<string, string>, gistOnly: Set<st
         blocks: s.blocks.flatMap((b): DigestBlock[] => {
           if (b.type !== 'quote') return [b];
           const postId = real(b.postId);
-          // The words of a post given as a gist were never given, so a quote of it is invented.
-          return postId !== undefined && gistOnly.has(postId) ? [] : [{ ...b, postId }];
+          // The words of a post given as a gist were never given, so a quote of it is invented; and
+          // among gists, a quote that names no post may be the words of one.
+          const words = gistOnly.size === 0 || (postId !== undefined && !gistOnly.has(postId));
+          return words ? [{ ...b, postId }] : [];
         }),
       }))
       .filter((s) => s.blocks.length > 0),

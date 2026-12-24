@@ -58,7 +58,10 @@ export function replayFilterPort(selectionId: Id, analysisId: Id): FilterPort {
 }
 
 /** A setting that no digest of today reads, so the config takes any value for it. */
-const count = (value: unknown, otherwise: number): number => (typeof value === 'number' ? value : otherwise);
+const count = (value: unknown, otherwise: number): number => {
+  const n = Number(value ?? NaN);
+  return Number.isFinite(n) ? n : otherwise;
+};
 
 export async function replayWriterInput(runId: string, options: { effort?: ReasoningEffort } = {}): Promise<Replay> {
   const run = db.getRun(runId);

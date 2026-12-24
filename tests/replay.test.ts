@@ -124,6 +124,15 @@ describe('replayWriterInput', () => {
     ['all-in-full', [], 'Posts (8):'],
     ['full-and-gists', [['writerMaxInputChars: 60000', 'writerMaxInputChars: 1400']], 'Further posts, as gists'],
   ];
+  it('rebuilds a digest from before the readers with the caps of the config, also when they are quoted there', { timeout: 30_000 }, async () => {
+    const { runId } = await storeRun('quoted-cap', [['\ndigest:\n', '\ndigest:\n  maxItemsForWriter: "3"\n  writerPostChars: "40"\n']]);
+    // Without an analysis of its own the run is one of an older release.
+    pipeline.db.getDb().prepare('UPDATE runs SET analysis_id = NULL WHERE id = ?').run(runId);
+    const { input } = await replayWriterInput(runId);
+    expect(input.posts).toHaveLength(3);
+    expect(Math.max(...input.posts.map((p) => p.text.length))).toBeLessThanOrEqual(40);
+  });
+
   for (const [name, config, holds] of budgets) {
     it(`replays the writer call of the ${name} run`, { timeout: 30_000 }, async () => {
       chatMock.mockClear();

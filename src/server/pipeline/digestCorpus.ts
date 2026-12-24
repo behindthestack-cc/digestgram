@@ -1,6 +1,5 @@
 import { countWords } from '../../shared/words.js';
 import { truncate } from '../util.js';
-import type { Usage } from '../llm.js';
 import type { ChannelRecord, LlmVerdict, PostRecord } from '../../shared/types.js';
 import { fullEntry, gistEntry, type WriterGist, type WriterPost } from './writerEntries.js';
 
@@ -36,8 +35,6 @@ export const GIST_CHARS = 300;
 const CHANNEL_CHARS = 128;
 /** The importance of a post the readers said nothing of. */
 export const MIDDLE_IMPORTANCE = 3;
-
-export const NO_USAGE: Usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
 
 /** The key a post goes by in the writer's input and the stored sources. */
 export function postKey(p: { channelTgId: string; msgId: number }): string {

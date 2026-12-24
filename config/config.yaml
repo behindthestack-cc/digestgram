@@ -142,7 +142,7 @@ llm:
 # Questions asked of a selection
 analysis:
   # Every post is read in parts of about this many characters, one request each. A post is never
-  # cut; a longer one gets a part of its own. A part has at most 100 posts.
+  # cut; a longer one gets a part of its own. A part has at most 100 posts, or 60 for a digest.
   partChars: 40000
 
 digest:

@@ -176,8 +176,8 @@ describe('a call without a limit of its own', () => {
       cancelled: () => false, charge: () => {}, sentAgain: () => {}, done: (result) => errors.push(result.error),
     });
     expect({ limits: limits(), errors }).toEqual({
-      limits: [4120, 8240],
-      errors: ['The answer was longer than the limit of 8,240 tokens (thinking included).'],
+      limits: [4200, 8400],
+      errors: ['The answer was longer than the limit of 8,400 tokens (thinking included).'],
     });
   });
 });

@@ -80,4 +80,12 @@ describe('the writer’s request', () => {
     const written = await writeDigest(input());
     expect(written.doc.sections[0]!.blocks).toEqual([{ type: 'quote', text: 'Full text of one.', postId: 'c:1' }]);
   });
+
+  it('keeps no quote that names no known post when there are gists: it may be the words of one', async () => {
+    const quotes = [{ type: 'quote', text: 'Only a gist of two.' }, { type: 'quote', text: 'Only a gist of two.', postId: 'q9' }];
+    answer = doc([{ type: 'paragraph', text: 'x' }, ...quotes]);
+    expect((await writeDigest(input())).doc.sections[0]!.blocks).toEqual([{ type: 'paragraph', text: 'x' }]);
+    // Without gists nothing changes: every word the writer had was a post's.
+    expect((await writeDigest(input([]))).doc.sections[0]!.blocks).toHaveLength(3);
+  });
 });

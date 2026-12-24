@@ -128,6 +128,32 @@ describe('the readers of a digest', () => {
     expect((await digestOf(done)).meta.note).toBe(done.stats.reading!.note);
   });
 
+  it.each([
+    ['every part failed', '[filter=fail]', '1 of 1 part failed (reader failed on purpose)'],
+    ['every answer left all posts out', '[omit]', 'the answers left them out'],
+  ])('end the job before the writer when %s and the posts don’t all fit in full, with the way out', async (_, mark, why) => {
+    const posts = Array.from({ length: 12 }, () => ({ mark, length: 30 }));
+    configure([['writerMaxInputChars: 60000', 'writerMaxInputChars: 3000']]);
+    const done = await run(corpus(posts), `Nothing read ${mark}`);
+    expect(done.status).toBe('failed');
+    expect(done.error).toContain(`No post was read by a reader: ${why}. No digest was written`);
+    expect(done.error).toContain('choose “Write digest”');
+    expect(done.stats.reading!.note).toBeUndefined();
+    expect(writerRequests()).toEqual([]);
+
+    // Where the writer reads every post itself, the digest is worth its price, and says what is missing.
+    configure();
+    const small = await run(corpus(posts), `Nothing read, all in full ${mark}`);
+    expect(small.status, small.error ?? '').toBe('done');
+    expect(small.stats.funnel).toMatchObject({ postsInFull: 12, postsAsGist: 0 });
+    expect((await digestOf(small)).meta.note).toContain(`12 posts were not read by a reader: ${why}.`);
+  });
+
+  it('name their model in the document, as the filter model was', async () => {
+    const digest = await digestOf(await run(corpus([{}, {}])));
+    expect(digest.html).toMatch(/<dt>Models<\/dt><dd>test\/writer · test\/filter · /);
+  });
+
   it('count the posts that an answer left out', async () => {
     const done = await run(corpus([{}, { mark: '[omit]' }, {}]));
     expect(done.stats.reading).toMatchObject({ posts: 3, postsRead: 2, partsFailed: 0 });
