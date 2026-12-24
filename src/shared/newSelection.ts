@@ -1,6 +1,7 @@
 // What the preview of a new selection answers, and what starting one answers with.
 
 import type { Id } from './types.js';
+import type { WalkTopic } from './walkTopic.js';
 import type { KnownSettings, SelectionSettings, SettingOrigins } from './selectionSettings.js';
 
 /** The value being moved, which the examples are chosen by. */
@@ -58,6 +59,8 @@ export interface SelectionPreview {
   /** False when Jev was asked without the question for the kind of post, so dropping kinds decides nothing. */
   kindsAsked: boolean;
   collectionStatus: 'finished' | 'incomplete' | 'being_made';
+  /** The walk topic of the collection while the criteria differ from it; null when they don't or nobody knows it. */
+  walkTopic: WalkTopic | null;
   posts: { total: number; kept: number; withoutAnswer: number };
   channels: { total: number; kept: number; perChannel: ChannelPreview[] };
   /** The selection that is started from. */

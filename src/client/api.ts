@@ -1,3 +1,5 @@
+import type { InterviewSummary } from '../shared/planner';
+import type { WalkTopic, WalkTopicCost, WalkTopicSuggestion } from '../shared/walkTopic';
 import type { Movable, SelectionPreview, StartedSelection } from '../shared/newSelection';
 import type { SelectionSettings } from '../shared/selectionSettings';
 import type {
@@ -108,6 +110,9 @@ export const api = {
   lookup: (description: string) => post<LookupResult>('/api/planner/lookup', { description }),
   round: (input: RoundRequest) => post<RoundResponse>('/api/planner/round', input),
   sample: (input: SampleRequest) => post<SampleResponse>('/api/planner/sample', input),
+  walkTopicSuggestion: (input: { description: string; lookup: LookupResult; summary: InterviewSummary }) =>
+    post<WalkTopicSuggestion>('/api/planner/walk-topic', input),
+  walkTopicCost: (projectId: Id) => request<{ cost: WalkTopicCost | null }>(`/api/projects/${projectId}/walk-topic-cost`),
   suggestSeeds: (input: {
     description: string;
     topicStatement: string;
@@ -125,9 +130,10 @@ export const api = {
     brief: ProjectBrief;
     seeds: Project['seeds'];
     settings: ProjectSettings;
+    walkTopic?: WalkTopic | null;
   }) => post<{ project: Project }>('/api/projects', input),
   project: (id: Id) => request<{ project: Project; runs: RunSummary[]; digests: DigestSummary[] }>(`/api/projects/${id}`),
-  updateProject: (id: Id, patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>>) =>
+  updateProject: (id: Id, patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>> & { walkTopic?: WalkTopic | null }) =>
     request<{ project: Project }>(`/api/projects/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteProject: (id: Id) => request<{ ok: boolean }>(`/api/projects/${id}`, { method: 'DELETE' }),
 

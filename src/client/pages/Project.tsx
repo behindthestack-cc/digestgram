@@ -4,6 +4,10 @@ import { api } from '../api';
 import type { Project, ProjectBrief } from '../../shared/types';
 import { navigate, useApp } from '../App';
 import { RunNow } from '../RunNow';
+import { ProjectWalkTopic } from '../walkTopic/ProjectWalkTopic';
+import { WalkTopicCostNote } from '../walkTopic/WalkTopicCostNote';
+import { useWalkTopicCost } from '../walkTopic/useWalkTopicCost';
+import type { WalkTopic } from '../../shared/walkTopic';
 import { BriefEditor } from '../BriefEditor';
 import { BriefView } from '../BriefView';
 import {
@@ -35,6 +39,8 @@ export function ProjectPage({ id }: { id: string }) {
   const [saving, setSaving] = useState(false);
   const [savingBrief, setSavingBrief] = useState(false);
   const [editingBrief, setEditingBrief] = useState(false);
+
+  const walkCost = useWalkTopicCost(id, `${project?.updatedAt}/${runs.length}/${runs[0]?.status}`);
 
   const load = useCallback(async () => {
     try {
@@ -93,6 +99,20 @@ export function ProjectPage({ id }: { id: string }) {
     }
   };
 
+  const saveWalkTopic = async (walkTopic: WalkTopic | null) => {
+    if (!project) return;
+    setSaving(true);
+    try {
+      const res = await api.updateProject(project.id, { walkTopic });
+      setProject(res.project);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const remove = async () => {
     if (!project) return;
     if (!window.confirm(`Delete “${project.name}” with all its runs, collections, selections and digests?`)) return;
@@ -143,6 +163,7 @@ export function ProjectPage({ id }: { id: string }) {
           before starting a run.
         </Callout>
       ) : null}
+      {walkCost.cost ? <WalkTopicCostNote cost={walkCost.cost} /> : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -164,6 +185,13 @@ export function ProjectPage({ id }: { id: string }) {
           ) : (
             <div className="space-y-4 p-5">
               <BriefView brief={project.brief} />
+              <ProjectWalkTopic
+                key={JSON.stringify(project.walkTopic ?? null)}
+                saved={project.walkTopic}
+                same={Boolean(project.walkTopic) && walkCost.loaded && !walkCost.cost}
+                saving={saving}
+                onSave={(topic) => void saveWalkTopic(topic)}
+              />
               <div>
                 <SectionTitle>Seed channels ({project.seeds.length})</SectionTitle>
                 <div className="flex flex-wrap gap-1.5">

@@ -21,6 +21,10 @@ import { correctionUsed, recordCorrection, recordRound, seedCoverage, skippedSum
 import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord, SampleResponse } from '../../shared/planner';
 import { LanguageAndLookback } from '../SettingsStepFields';
 import { SamplePanel } from '../SamplePanel';
+import { WalkTopicFields } from '../walkTopic/WalkTopicFields';
+import { WalkTopicOffer } from '../walkTopic/WalkTopicOffer';
+import { useWalkTopicOffer } from '../walkTopic/useWalkTopicOffer';
+import { walkTopicToSave } from '../../shared/walkTopic';
 import { EFFORT_OPTIONS, SETTINGS_INFO } from '../settingsCopy';
 import type {
   ChannelCandidate,
@@ -77,6 +81,8 @@ export function NewProjectPage() {
   /** What the shown sample was written from; Regenerate is enabled again once this no longer matches. */
   const [sampleKey, setSampleKey] = useState<string | null>(null);
 
+  const walk = useWalkTopicOffer((usd) => setSpendUsd((spent) => spent + usd));
+
   const ready = status?.ready ?? false;
 
   // ---------------------------------------------------------------- step 0
@@ -95,6 +101,7 @@ export function NewProjectPage() {
       setBuiltWithoutPlanner(false);
       setRoundError(null);
       setStep(1);
+      walk.reset();
       await callRound(found, [], 'next');
     } catch (err) {
       setPlannerError((err as Error).message);
@@ -116,6 +123,7 @@ export function NewProjectPage() {
     setRoundError(null);
     setSummary(blank);
     setBuiltWithoutPlanner(false);
+    walk.reset();
     setSettings((s) => ({ ...s, language: blank.language }));
     setStep(1);
   };
@@ -133,6 +141,7 @@ export function NewProjectPage() {
         setSummary(res.summary);
         setBuiltWithoutPlanner(res.builtWithoutPlanner);
         setSettings((s) => ({ ...s, language: res.summary.language }));
+        void walk.ask(description, lookup, res.summary);
       }
       setAnswered([...answered, recordCorrection(correction)]);
     } catch (err) {
@@ -160,6 +169,7 @@ export function NewProjectPage() {
         setSummary(res.summary);
         setBuiltWithoutPlanner(res.builtWithoutPlanner);
         setSettings((s) => ({ ...s, language: res.summary.language }));
+        void walk.ask(description, found, res.summary);
       } else {
         setOpen({ round: res.round, questions: res.questions });
       }
@@ -294,6 +304,7 @@ export function NewProjectPage() {
           participants: c.participants,
         })),
         settings,
+        walkTopic: walkTopicToSave(walk.walkTopic),
       });
       navigate(`project/${res.project.id}`);
     } catch (err) {
@@ -395,6 +406,8 @@ export function NewProjectPage() {
             />
           ) : null}
           {roundError && summary ? <Callout tone="bad">{roundError}</Callout> : null}
+          {summary && walk.offer ? <WalkTopicOffer offer={walk.offer} onUse={walk.use} onRefuse={walk.refuse} /> : null}
+          {summary ? <WalkTopicFields value={walk.walkTopic} onChange={walk.setWalkTopic} /> : null}
 
           <div className="flex gap-2">
             <Button onClick={() => setStep(0)} icon={<ArrowLeft className="h-4 w-4" />}>

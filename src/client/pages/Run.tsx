@@ -26,6 +26,7 @@ import { RunLog } from '../runs/RunLog';
 import { SelectionRunPage } from '../runs/SelectionRun';
 import { DigestRun } from '../runs/DigestRun';
 import { PostRow } from '../posts/PostRow';
+import { WalkTopicFunnelNote, funnelRows } from '../walkTopic/runWords';
 
 const PHASES: { id: RunPhase; label: string }[] = [
   { id: 'resolve_seeds', label: 'Seeds' },
@@ -42,6 +43,8 @@ const PHASE_ORDER: Record<string, number> = {
   resolve_seeds: 0,
   crawl: 1,
   jev: 2,
+  // With a walk topic of its own, the criteria are asked after the walk.
+  select: 2,
   llm_filter: 3,
   write: 4,
   proofread: 5,
@@ -237,7 +240,9 @@ export function RunPage({ id }: { id: string }) {
           <div className="space-y-3 p-5">
             <FunnelRow label="Posts read" value={f.postsFetched} max={maxPosts} tone="neutral" />
             <FunnelRow label="After deterministic prefilter" value={f.postsAfterPrefilter} max={maxPosts} tone="neutral" />
-            <FunnelRow label="After Jev classifier" value={f.postsAfterJev} max={maxPosts} tone="accent" />
+            {funnelRows(run.stats).map((row) => (
+              <FunnelRow key={row.label} label={row.label} value={row.value} max={maxPosts} tone="accent" />
+            ))}
             <FunnelRow
               label={run.stats.llmFilterUsed ? 'After filter model' : 'Filter model skipped (small corpus)'}
               value={f.postsAfterLlm}
@@ -245,6 +250,7 @@ export function RunPage({ id }: { id: string }) {
               tone="accent"
             />
             <FunnelRow label="Handed to the writer" value={f.postsInDigest} max={maxPosts} tone="ok" />
+            <WalkTopicFunnelNote stats={run.stats} />
           </div>
         </Card>
 
@@ -289,7 +295,11 @@ export function RunPage({ id }: { id: string }) {
 
       {tab === 'channels' ? (
         <div className="space-y-4">
-          {run.status === 'done' ? <WalkCountsNote channels={channels} surviving={f.postsAfterJev} /> : null}
+          {run.stats.walkTopic ? (
+            <p className="text-[12.5px] leading-relaxed text-muted">The “jev” counts and the scores of the channels go by the walk topic.</p>
+          ) : run.status === 'done' ? (
+            <WalkCountsNote channels={channels} surviving={f.postsAfterJev} />
+          ) : null}
           {byDepth.length === 0 ? (
             <p className="py-8 text-center text-[13px] text-muted">No channels yet.</p>
           ) : (
@@ -348,7 +358,7 @@ export function RunPage({ id }: { id: string }) {
         <Card>
           <CardHeader
             title="Posts"
-            subtitle="Inspect what each stage decided."
+            subtitle={run.stats.walkTopic?.asked ? 'Inspect what each stage decided. Jev’s verdicts are those on your criteria.' : 'Inspect what each stage decided.'}
             action={
               <div className="flex items-center gap-2">
                 <Filter className="h-3.5 w-3.5 text-muted" />

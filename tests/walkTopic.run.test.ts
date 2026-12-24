@@ -275,3 +275,23 @@ describe('a run with a walk topic of its own', () => {
     expect(collection.selections).toHaveLength(2);
   });
 });
+
+describe('the form for a new selection', () => {
+  const walkTopicBeside = async (selectionId: string, body: object = {}) =>
+    ((await app.inject({ method: 'POST', url: `/api/selections/${selectionId}/preview`, payload: body })).json() as { preview: { walkTopic: WalkTopic | null } })
+      .preview.walkTopic;
+
+  it('shows the walk topic of the collection while the criteria differ from it', async () => {
+    const { collectionId, selectionId } = await run(WALK);
+    expect(await walkTopicBeside(selectionId)).toEqual(WALK);
+    const [walk] = (await selectionsOf(collectionId)).selections;
+    expect(await walkTopicBeside(walk!.id)).toBeNull();
+  });
+
+  it('shows it for any collection once other criteria are asked for, whatever its filter rules say', async () => {
+    const { selectionId } = await run();
+    expect(await walkTopicBeside(selectionId)).toBeNull();
+    expect(await walkTopicBeside(selectionId, { criteria: { filterRules: [] } })).toBeNull();
+    expect(await walkTopicBeside(selectionId, { criteria: { topicStatement: 'orchard' } })).toEqual({ topicStatement: CRITERIA, coverage: [] });
+  });
+});
