@@ -27,7 +27,7 @@ Spec: [#67](https://github.com/behindthestack-cc/digestgram/issues/67), ask any 
 
 - A digest comes in **three lengths**, short (about 300 words), medium (about 900, the default) and long (about 2,500), and each project can change the writer's **instructions**. A long one costs and takes more.
 - **Ask a question of a selection:** columns you describe or that are suggested from your question, a table of findings tied to their posts, and a written answer above it. The cost is shown first.
-- Findings that say the same are grouped, and every group is checked before it is counted. A grouping that fails no longer ends the answer; it says so.
+- Findings that say the same are grouped and the spellings of a name put together, and every group is checked before it is counted. Where a grouping or a check gets no usable reply, the answer says so.
 - A **trial** on 20 random posts, to judge a question before paying for all of them.
 - Each finding's quote is checked against its post: verified, wording corrected or unverified. You can **exclude** a finding, take that back, and have the answer written again.
 - Every post the selection kept is read, in parts. Parts that failed are listed with the reason and can be read again.
@@ -42,6 +42,7 @@ Spec: [#67](https://github.com/behindthestack-cc/digestgram/issues/67), ask any 
 - **A digest reads every post** of its selection, in parts, and the writer gets the most important ones in full and more as gists. Before, posts over a limit were never seen.
 - A digest shows only words its post holds; a translation says it is one and has the original a click away, and it opens in print.
 - A Persian, Arabic or Hebrew digest is laid out from the right.
+- The proofreading of a digest thinks no harder than `low`, whatever effort the project or Settings ask for.
 - The readers of posts run twice `llm.maxConcurrency` at once (8 by default), and wait out an endpoint that refuses requests for being too many.
 - A field's “i” no longer takes its name away from the field for a screen reader, and clicking the name goes to the field.
 - New digests say "1 channel" and "1 post", not "1 channels".

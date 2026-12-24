@@ -123,8 +123,8 @@ Jev's answers are stored, so asking the same question about the same post costs 
 | | **Write digest**: the readers, the writer and the proofreading pass |
 | | **Ask a question**, its trial, **Suggest columns** and **Write the answer again** |
 
-A question costs the readers and the writing of the answer, a follow-up the same again; a trial reads 20
-posts only. The form says what a new selection or question will cost before you start it, and the run shows
+A question costs the readers and then the answer's requests, which group, check and write; a follow-up costs
+the same again, and a trial reads 20 posts only. The form says what a new selection or question will cost before you start it, and the run shows
 the real cost afterwards. On a collection of 5,496 posts, other criteria cost $0.08 (193 requests to
 `typesafe/jev-1.16`, $0.08 estimated), and a digest of the 361 posts that were kept cost $0.19 and took
 about nine minutes. Prices are OpenRouter's and change.
@@ -181,11 +181,16 @@ and marks it:
 - **unverified**: the quote isn't in the post, or the post says nearly the same in words that could mean something else, or the reader named a post it wasn't given. It isn't counted and doesn't reach the answer.
 - **excluded**: you took it out, with a reason if you like. You can take it back. An answer already written stays as it was and says so; **Write the answer again** brings it up to date.
 
-**Counts and groups.** A model puts the findings that say the same together, and a request of its own
-then checks every group before anything is counted. A group it doesn't confirm stands apart, so a number of
-channels can be too low, but it doesn't come from a group nobody checked. Under a group stand only the values
-all its findings share. Where a request that groups or checks gets no usable reply, the answer is still written and says
-that the same statement may stand twice. A reading in which no request ever gets a usable reply stops early.
+Translations and converted dates are made by the model and can be wrong (one wrong year did get into a real
+answer): check a date at the post.
+
+**Counts and groups.** The answer is made in steps: a model puts together the findings that say the same, then
+the spellings of a name (column by column; not in columns of sentences, nor for values that begin with a digit),
+compares the groups where it took several requests, checks every group before anything is counted, and writes.
+A step with nothing to do sends nothing, so one finding means one request. A finding the check doesn't confirm
+stands alone, so a number of channels can be too low, but it doesn't come from a group nobody checked. Under a
+group stand only the values all its findings share. Where a request that groups or checks gets no usable reply,
+the answer is still written and says that the same statement may stand twice. A reading in which no request ever gets a usable reply stops early.
 
 "**Every post was read**" means that every post the selection kept went to a reader, in parts. It doesn't
 mean that a model noticed everything in it. Parts that failed are listed with the reason and can be read
@@ -266,12 +271,12 @@ Notable knobs:
 - `selection.relevanceThreshold` / `selection.minSignal` — the keep rule for the posts of a selection, and so of the digest. For each one that is not set: the `jev` value if you changed it from the shipped one, else 0.30 and 0.15 for `typesafe/jev-1.16` (and the `jev` value for another Jev model). The Settings page shows the value and where it comes from. Lower ones keep more posts without walking into more channels. A filter can miss relevant posts, up to half of them when the topic is narrow ([measurement](docs/research/jev-languages.md))
 - `jev.model` — the classifier; a config file that names one keeps it
 - `llm.readerModel` — the model of the readers; empty uses `llm.filterModel`
-- `llm.maxConcurrency` — how many model requests go out at once, 4 by default; the readers have twice as many, unless it is 1. A lower number helps if the endpoint refuses requests for being too many. A refused reader waits and tries again, for up to about five minutes. A question about 1,015 posts takes about 10 minutes (about 14 with 4 readers at once): worked out from measured requests, not timed.
-- `llm.reconcilerModel` — the model that writes a question's answer; empty uses `llm.writerModel`
+- `llm.maxConcurrency` — how many model requests go out at once, 4 by default; the readers have twice as many, unless it is 1. A lower number helps if the endpoint refuses requests for being too many. A refused reader waits and tries again, for up to about five minutes. Reading for a question about 1,015 posts takes about 10 minutes (about 14 with 4 readers at once): worked out from measured requests, not timed.
+- `llm.reconcilerModel` — the model that makes a question's answer (groups, names, check, text); empty uses `llm.writerModel`. The check of the groups has an output limit of its own, 8,000 tokens, or less where `llm.writerMaxTokens` or the model allows less
 - `analysis.partChars` — the characters of posts one reader reads in one request, 12,000 by default
 - `llm.writerMaxInputChars` — how much of the posts the writer gets for a medium digest: most of it for posts in full, the rest for further posts as gists. A short digest gets half of it, a long one twice it
 - `llm.readerReasoningEffort` — effort of every reader, of a question and of a digest, `low` by default: they mostly extract, and more thinking about a big part can run into the output limit
-- `llm.reconcilerReasoningEffort` — effort of the model that groups a question's findings and writes the answer, `low` by default: with more, its thinking can take all the room of a request
+- `llm.reconcilerReasoningEffort` — effort of the model that groups and checks a question's findings and writes the answer, `low` by default: with more, its thinking can take all the room of a request
 - `llm.reasoningEffort` — see below; `minimal` | `low` | `medium` | `high` | `null`. Every project can override it under **Walk settings → Model effort**; the global value preselects the dropdown for new projects.
 - `llm.plannerReasoningEffort` — effort for the planner's lookup, interview rounds and summary, `high` by default: they shape every later stage.
 - `llm.proofread` / `llm.proofreadModel` — the proofreading pass (see below).
@@ -327,10 +332,10 @@ writer, from version 0.6.0, which reads every post of a selection:
 | What | Cost |
 |------|------|
 | A digest of 67, 360 and 1,015 posts | $0.03, $0.18 and $0.22 (0.5.0 read 359 of the 1,015) |
-| A question on 74 posts, two prompts (estimated) | $0.04 to $0.25 each |
-| Writing an answer from about 200 findings | $0.13 to $0.14 |
+| A question on 74 posts (a timeline with four columns, 267 findings), about 6 minutes | $0.23: $0.05 reading, $0.17 the answer (the form had said $0.03 to $0.25) |
+| Writing an answer from about 200 to 270 findings | $0.13 to $0.17 |
 
-A long digest costs and takes more: one of 360 posts, at effort `medium`, cost $0.23 (the app showed $0.10 to $0.42 before the start) and took about nine minutes.
+A long digest costs and takes more: one of 360 posts, at effort `medium`, cost $0.23 (the app showed $0.10 to $0.42 before the start) and took about nine minutes, half of it proofreading, which now thinks no harder than low and so should be faster.
 
 Prices are OpenRouter's and change.
 
@@ -489,7 +494,7 @@ The new-project wizard runs a multi-round interview, modelled on a grilling sess
 
 The digest language is set per project (**auto** or one of es, de, fr, it, pt, pl, nl, tr, ru, uk, en) and is stored only in the project settings. The writer is told it as an instruction sentence written in that language; **auto** detects it from the first 20 posts of the writer selection.
 
-After the writer, a cheap **proofreading pass** fixes only spelling, grammar and glued words in the digest. A string whose numbers, @handles, links or post ids changed, or whose length moved by more than 15 percent, keeps the writer's wording, and a failed pass keeps the digest as written. It runs as its own phase and its cost is part of the run cost. `llm.proofread` (default `true`) switches it off; `llm.proofreadModel` picks the model (empty uses `llm.filterModel`).
+After the writer, a cheap **proofreading pass** fixes only spelling, grammar and glued words in the digest. It never thinks harder than low, whatever the project or Settings say, and less where they ask for less. A string whose numbers, @handles, links or post ids changed, or whose length moved by more than 15 percent, keeps the writer's wording, and a failed pass keeps the digest as written. It runs as its own phase and its cost is part of the run cost. `llm.proofread` (default `true`) switches it off; `llm.proofreadModel` picks the model (empty uses `llm.filterModel`).
 
 ## The window
 

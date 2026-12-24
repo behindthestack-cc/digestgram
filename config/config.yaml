@@ -140,14 +140,16 @@ llm:
   # posts "low" and "medium" found the same; "low" cost about half and was quicker, and with
   # "medium" the thinking about a big part ran into the output limit.
   readerReasoningEffort: low
-  # The reconciler groups the findings of a question and writes the answer. With more than "low"
-  # its thinking took all the room of a request.
+  # The reconciler groups and checks the findings of a question and writes the answer. With more than
+  # "low" its thinking took all the room of a request. The check of the groups has an output limit of
+  # its own, 8,000 tokens (less where writerMaxTokens or the model allows less).
   reconcilerReasoningEffort: low
   # The planner's lookup, interview rounds and summary shape every later stage, so they think harder.
   # All four can be changed at runtime under Settings in the app (stored in SQLite, and
   # overriding the values here without rewriting this file).
   plannerReasoningEffort: high
-  # A cheap pass after the writer that fixes only spelling, grammar and glued words
+  # A cheap pass after the writer that fixes only spelling, grammar and glued words. It never thinks
+  # harder than low, whatever the effort above or a project says.
   proofread: true
   # Model for that pass; empty = the filterModel
   proofreadModel: ''

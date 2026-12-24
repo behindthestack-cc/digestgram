@@ -161,11 +161,11 @@ The cheap model that reads one part of a selection and extracts findings from it
 _Avoid_: agent
 
 **Reconciler**:
-The strong model that merges the readers' findings and writes the analysis's answer from them.
+The strong model that groups the readers' findings, puts spellings of a name together, checks the groups and writes the analysis's answer from them.
 _Avoid_: orchestrator (it does not split the work or start readers), writer (that one writes a digest)
 
 **Group**:
-Findings that say the same, put together by the reconciler and checked by a request of their own before they are counted. It shows only the values all its findings share. An unconfirmed group falls apart into single findings.
+Findings that say the same, put together by the reconciler and checked by a request of their own before they are counted. It shows only the values all its findings share. A finding the check doesn't confirm stands alone.
 _Avoid_: cluster, topic (that is the brief's)
 
 **Scope check**:
@@ -325,7 +325,7 @@ _Avoid_: retry (the gateway retries empty answers and failed requests on its own
 ### After the writer
 
 **Proofreading pass**:
-A cheap model call after the writer that may fix only spelling, grammar and glued words in the digest. A string whose numbers, links or post ids changed keeps its original wording.
+A cheap model call after the writer that may fix only spelling, grammar and glued words in the digest. A string whose numbers, links or post ids changed keeps its original wording. It never thinks harder than low.
 _Avoid_: copy edit, second pass, repair round (that is the writer's own second request)
 
 ### The run
