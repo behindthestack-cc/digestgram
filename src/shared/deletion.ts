@@ -24,6 +24,8 @@ export interface DeletionList {
   writtenFromIt?: number;
   /** Later selections and questions that were made from what goes and stay (#113). */
   builtOn?: MadeFromIt[];
+  /** How many trials of questions go with the selections; absent when there are none. */
+  trials?: number;
   /** How many selections of the same collection stay when a selection goes; 0 for a collection. */
   otherSelections: number;
   /** How many posts go; 0 for a selection, whose posts stay in its collection. */
@@ -43,6 +45,7 @@ const JOBS: Record<UsingJob['kind'], string> = {
   selection: 'A job that makes a selection',
   digest: 'A job that writes a digest',
   question: 'A question about its posts',
+  trial: 'A trial of a question',
 };
 
 /** Why nothing is deleted while this job runs, and what to do. */

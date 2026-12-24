@@ -23,6 +23,8 @@ import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../s
 import type { MadeFrom } from '../shared/analyses';
 import type { DeletableKind, Deletion, DeletionList } from '../shared/deletion';
 import type { AnalysisView, Column, FindingPost, FindingView, QuestionSummary } from '../shared/questions';
+import type { ListedPrompt, PromptEntry, PromptPage } from '../shared/prompts';
+import type { TrialView } from '../shared/trials';
 import type { ColumnSuggestion, QuestionBody, QuestionEstimate, QuestionFormData } from '../shared/questionForm';
 import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
@@ -184,7 +186,10 @@ export const api = {
     const query = new URLSearchParams({ ...(from ? { from } : {}), ...(after ? { after } : {}) }).toString();
     return request<{ form: QuestionFormData }>(`/api/selections/${selectionId}/question-form${query ? `?${query}` : ''}`);
   },
-  questionEstimate: (selectionId: Id, body: QuestionBody) =>
+  startTrial: (selectionId: Id, body: QuestionBody & { draw: number }) =>
+    post<{ runId: Id; trialId: Id }>(`/api/selections/${selectionId}/trials`, body),
+  trial: (id: Id) => request<{ trial: TrialView }>(`/api/trials/${id}`),
+  questionEstimate: (selectionId: Id, body: QuestionBody & { draw?: number }) =>
     post<{ estimate: QuestionEstimate }>(`/api/selections/${selectionId}/question-estimate`, body),
   suggestColumns: (selectionId: Id, question: string) =>
     post<{ suggestion: ColumnSuggestion }>(`/api/selections/${selectionId}/column-suggestion`, { question }),
@@ -202,6 +207,15 @@ export const api = {
   selectionFromFindings: (id: Id, choice: { ids: number[] } | { filter: string }) =>
     post<{ selectionId: Id; posts: number; withoutPost: number; excludedLeftOut: number }>(`/api/analyses/${id}/selection`, choice),
   madeFrom: (digestId: Id) => request<{ madeFrom: MadeFrom | null }>(`/api/digests/${digestId}/made-from`),
+
+  // prompts
+  prompts: () => request<{ prompts: ListedPrompt[] }>('/api/prompts'),
+  prompt: (id: Id) => request<PromptPage>(`/api/prompts/${id}`),
+  savePrompt: (body: { name: string; values?: QuestionBody; fromAnalysis?: Id; copyOf?: Id }) => post<{ prompt: PromptEntry }>('/api/prompts', body),
+  changePrompt: (id: Id, patch: { name?: string; values?: QuestionBody }) =>
+    request<{ prompt: PromptEntry }>(`/api/prompts/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  promptToOriginal: (id: Id) => post<{ prompt: PromptEntry }>(`/api/prompts/${id}/original`, {}),
+  deletePrompt: (id: Id) => request<{ ok: boolean }>(`/api/prompts/${id}`, { method: 'DELETE' }),
 
   // runs
   startRun: (projectId: Id, lookbackHours?: number) =>

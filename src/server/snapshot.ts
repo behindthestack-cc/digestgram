@@ -193,6 +193,16 @@ export const analysisV3 = z.strictObject({
   version: z.literal(3),
   kind: z.literal('question'),
   question: text,
+  /** Which prompt the question was asked from, and which wording of it (#111); absent when it was typed. */
+  prompt: value(
+    z.strictObject({
+      id: z.string(),
+      name: z.string(),
+      wording: z.number().nullable(),
+      changedAt: z.string().nullable(),
+      changed: z.boolean(),
+    }),
+  ).optional(),
   /** The editable part of the readers' instructions. */
   instructions: text,
   columns: value(z.array(column)),

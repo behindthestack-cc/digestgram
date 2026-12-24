@@ -6,18 +6,21 @@
 import { getConfig } from '../config.js';
 import { readerRequest } from '../readers/read.js';
 import type { ReaderPost } from '../readers/split.js';
-import { postsAsked } from './posts.js';
+import { amongAsked } from './posts.js';
 import type { Stage } from '../reconciler/prompt.js';
 import { requestsAtMost, type Evidence, type Request } from '../reconciler/requests.js';
 import { priceOf, tokensBy, type Price, type TokensPerLetter } from '../selections/estimate.js';
 import { LANGUAGES } from '../../shared/languages.js';
 import { UNCLEAR } from '../../shared/questions.js';
 import type { QuestionSnapshot } from '../snapshot.js';
+import { recorded } from '../snapshot.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { QuestionEstimate } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';
 import { asking, must, questionParts, questionTask, reconcilerSettings } from './task.js';
-import { defaultReader, defaultReconciler } from './snapshotFor.js';
+import { defaultReader, defaultReconciler, POSTS_OWN } from './snapshotFor.js';
+import { drawPosts } from './draw.js';
+import { keptOf } from './estimateKept.js';
 
 // The constants marked "measured" come from real readers (minimax-m3.1-flash, #104): one question to 1,015
 // posts in Persian with effort medium, and another six times to 67 posts in Russian, with low and medium.
@@ -95,8 +98,9 @@ const filled = (letters: string, length: number): string => letters.repeat(Math.
  */
 function assumedFinding(snapshot: QuestionSnapshot): (post: ReaderPost, place: number) => Omit<Evidence, 'number'> {
   const { columns, language, question } = asking(snapshot);
-  const letters = Object.values(LANGUAGES).find((l) => l.label === language)?.endonym ?? (question.trim() || 'a');
+  const usual = Object.values(LANGUAGES).find((l) => l.label === language)?.endonym ?? (question.trim() || 'a');
   return (post, place) => {
+    const letters = language.endsWith(POSTS_OWN) ? post.text.trim() || 'a' : usual;
     const quote = post.text.slice(0, QUOTE_CHARS);
     return {
       postId: post.postId,
@@ -166,6 +170,38 @@ function secondsOf(all: Sizes[], { wait, speed }: typeof READER, atOnce: number)
   return Math.ceil(all.length / atOnce) * each;
 }
 
+export interface Answered {
+  stage: Stage;
+  size: Sizes;
+}
+
+/** What the reconciler would get and write. */
+function answerSizes(snapshot: QuestionSnapshot, posts: ReaderPost[]): Answered[] {
+  const findings = assumedCount(posts.length);
+  const limit = must(valueOf(snapshot.reconciler.maxTokens));
+  return answerRequests(snapshot, posts).map((r) => ({ stage: r.stage, size: answerSize(r, findings, limit) }));
+}
+
+/**
+ * The same, kept from one pause in typing to the next: made without the typed question and the
+ * columns' descriptions, whose letters are added to each request after. A question in its own
+ * language is filled in by its first letters, which stay while it is being written.
+ */
+export function keptAnswerSizes(selectionId: Id, snapshot: QuestionSnapshot): Answered[] {
+  const { question, columns, language } = asking(snapshot);
+  const endonym = Object.values(LANGUAGES).some((l) => l.label === language);
+  const sample = endonym ? '' : question.trim().slice(0, 30);
+  const blank: QuestionSnapshot = {
+    ...snapshot,
+    question: recorded(sample),
+    columns: recorded(columns.map((c) => ({ ...c, description: '' }))),
+  };
+  const { posts, answers } = keptOf(selectionId);
+  const made = answers.get(JSON.stringify(blank), () => answerSizes(blank, amongAsked(blank, posts)));
+  const typed = chatTokens(question) - chatTokens(sample) + columns.reduce((n, c) => n + chatTokens(c.description), 0);
+  return made.map(({ stage, size }) => ({ stage, size: { ...size, inputTokens: size.inputTokens + typed } }));
+}
+
 /**
  * The estimate for these posts, readers and answer together. `parts` are the readers' requests, which
  * are fewer where only missing parts are read (#109); the answer is always written from all posts.
@@ -174,12 +210,10 @@ export function estimateOf(
   snapshot: QuestionSnapshot,
   posts: ReaderPost[],
   prices: Prices,
-  parts: ReaderPost[][] = questionParts(snapshot, posts),
+  { parts = questionParts(snapshot, posts), answer = answerSizes(snapshot, posts) }: { parts?: ReaderPost[][]; answer?: Answered[] } = {},
 ): QuestionEstimate {
   const readers = readerSizes(snapshot, parts);
   const findings = assumedCount(posts.length);
-  const limit = must(valueOf(snapshot.reconciler.maxTokens));
-  const answer = answerRequests(snapshot, posts).map((r) => ({ stage: r.stage, size: answerSize(r, findings, limit) }));
   const unpriced = [
     ...(prices.reader ? [] : [must(valueOf(snapshot.models.reader))]),
     ...(prices.reconciler ? [] : [must(valueOf(snapshot.models.reconciler))]),
@@ -200,5 +234,16 @@ export function estimateOf(
   };
 }
 
-export const estimateQuestion = (selectionId: Id, snapshot: QuestionSnapshot, prices: Prices): QuestionEstimate =>
-  estimateOf(snapshot, postsAsked(snapshot, selectionId), prices);
+/** What a trial of these drawn posts costs: its readers alone, with no written answer. */
+export function trialEstimateOf(snapshot: QuestionSnapshot, drawn: ReaderPost[], price: Price | null): { posts: number; costUsd: number | null } {
+  if (drawn.length === 0) return { posts: 0, costUsd: 0 };
+  return { posts: drawn.length, costUsd: price ? costOf(readerSizes(snapshot, questionParts(snapshot, drawn)), price) : null };
+}
+
+export function estimateQuestion(selectionId: Id, snapshot: QuestionSnapshot, prices: Prices, draw: number): QuestionEstimate {
+  const posts = amongAsked(snapshot, keptOf(selectionId).posts);
+  return {
+    ...estimateOf(snapshot, posts, prices, { answer: keptAnswerSizes(selectionId, snapshot) }),
+    trial: trialEstimateOf(snapshot, drawPosts(posts, draw), prices.reader),
+  };
+}

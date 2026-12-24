@@ -124,7 +124,7 @@ describe('the form after a result', () => {
   });
 
   it('offers no choice without a result', () => {
-    expect(form(formData)).not.toContain('Which posts');
+    expect(form(formData)).not.toContain('Which posts are read');
   });
 });
 

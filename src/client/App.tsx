@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
+  Bookmark,
   CheckCircle2,
   FolderKanban,
   Layers,
@@ -31,6 +32,8 @@ import { SideBySidePage } from './pages/SideBySide';
 import { ComparePage } from './pages/Compare';
 import { DigestPage } from './pages/Digest';
 import { LibraryPage } from './pages/Library';
+import { PromptsPage } from './pages/Prompts';
+import { PromptPageView } from './pages/Prompt';
 import { SettingsPage } from './pages/Settings';
 
 // ---------------------------------------------------------------- routing
@@ -50,7 +53,9 @@ export type Route =
   | { name: 'sideBySide'; a: string; b: string }
   | { name: 'newSelection'; id: string; askAgain: boolean; step?: 'looser' | 'stricter' }
   | { name: 'compare'; a: string; b: string }
-  | { name: 'library' };
+  | { name: 'library' }
+  | { name: 'prompts' }
+  | { name: 'prompt'; id: string };
 
 function parseHash(hash: string): Route {
   // What follows a "?" is the page's own, such as a search.
@@ -88,6 +93,8 @@ function parseHash(hash: string): Route {
       return id ? { name: 'digest', id } : { name: 'library' };
     case 'library':
       return { name: 'library' };
+    case 'prompts':
+      return id ? { name: 'prompt', id } : { name: 'prompts' };
     default:
       return { name: 'projects' };
   }
@@ -147,6 +154,12 @@ const NAV: NavItem[] = [
     label: 'Digests',
     icon: <BookOpen className="h-4 w-4 shrink-0" />,
     active: (r) => r.name === 'library' || r.name === 'digest',
+  },
+  {
+    to: 'prompts',
+    label: 'Prompts',
+    icon: <Bookmark className="h-4 w-4 shrink-0" />,
+    active: (r) => r.name === 'prompts' || r.name === 'prompt',
   },
   { to: 'setup', label: 'Setup', icon: <Settings className="h-4 w-4 shrink-0" />, active: (r) => r.name === 'setup' },
   {
@@ -512,6 +525,8 @@ export function App() {
               {route.name === 'compare' ? <ComparePage a={route.a} b={route.b} /> : null}
               {route.name === 'digest' ? <DigestPage id={route.id} /> : null}
               {route.name === 'library' ? <LibraryPage /> : null}
+              {route.name === 'prompts' ? <PromptsPage /> : null}
+              {route.name === 'prompt' ? <PromptPageView key={route.id} id={route.id} /> : null}
             </div>
           )}
         </main>

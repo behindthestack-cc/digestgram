@@ -362,8 +362,8 @@ export interface RunSummary {
   error: string | null;
   digestId: Id | null;
   createdAt: string;
-  /** What the run did: walked and wrote a digest, or made a selection from a collection. */
-  kind: 'walk' | 'selection' | 'digest' | 'question';
+  /** What the run did: walked and wrote a digest, made a selection, wrote a digest, asked a question or tried one. */
+  kind: 'walk' | 'selection' | 'digest' | 'question' | 'trial';
   /** What the run made. */
   collectionId: Id | null;
   selectionId: Id | null;

@@ -9,11 +9,12 @@ import type { Conversion } from './conversions.js';
  * list is what 0.6.0 shipped, and what comes later is a new conversion.
  *
  * It adds what a question of a selection stores, `analysis_parts`, `findings` and an analysis's written
- * answer, and gives a run the kind `question`. No old row changes.
+ * answer, the saved `prompts`, the trials of a question, and gives a run the kinds `question` and
+ * `trial`. No old row changes.
  */
 
 /** The kinds a run can have. SQLite can't change a CHECK, so `runs` is made again when they change. */
-const RUN_KINDS = ['walk', 'selection', 'digest', 'question'];
+const RUN_KINDS = ['walk', 'selection', 'digest', 'question', 'trial'];
 
 const NEW_TABLES = `
   -- What each part of a question's analysis did: written when the analysis starts, as not reached,
@@ -63,6 +64,37 @@ const NEW_TABLES = `
   );
   CREATE INDEX findings_analysis_idx ON findings(analysis_id, part, position);
   CREATE INDEX findings_post_idx ON findings(post_id);
+
+  -- A question saved for reuse (#111), of the app and not of a project. \`values_json\` holds its
+  -- question, columns and whatever was set besides; a value left at the default isn't in it. The
+  -- supplied prompts are code and aren't here.
+  CREATE TABLE prompts (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    -- The name as two prompts may not share it: capitals and the number of spaces don't count.
+    name_key TEXT NOT NULL UNIQUE,
+    values_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    -- The supplied prompt and wording it was copied from.
+    copied_from TEXT,
+    copied_wording INTEGER
+  );
+
+  -- A trial of a question on a few posts (#110). It isn't an analysis, so that no list, count or
+  -- comparison of analyses can take it for one. Its drawn posts, what each part did and its findings
+  -- are small and only read together, so they are JSON. Only the last ones of a selection are kept.
+  CREATE TABLE trials (
+    id TEXT PRIMARY KEY,
+    selection_id TEXT NOT NULL REFERENCES selections(id) ON DELETE CASCADE,
+    run_id TEXT NOT NULL,
+    draw INTEGER NOT NULL,
+    selection_posts INTEGER NOT NULL,
+    snapshot TEXT NOT NULL,
+    parts_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX trials_selection_idx ON trials(selection_id, created_at);
 
   -- A question's written answer with who wrote it, when and at what cost, as JSON.
   ALTER TABLE analyses ADD COLUMN answer TEXT;
