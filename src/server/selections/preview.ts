@@ -4,16 +4,19 @@ import * as db from '../db.js';
 import { cleaned } from '../../shared/brief.js';
 import type { WalkTopic } from '../../shared/walkTopic.js';
 import type { Id } from '../../shared/types.js';
-import type { Movable, PreviewPost, SelectionPreview } from '../../shared/newSelection.js';
+import type { Movable, PreviewPost, RuleEffect, RuleEffects, SelectionPreview } from '../../shared/newSelection.js';
 import { differenceOfSettings, type SelectionSettings } from '../../shared/selectionSettings.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { estimateAsk, type Price } from './estimate.js';
-import { isChanged, nameFor, survivedBefore, type JudgedPost } from './judge.js';
-import { planSelection } from './plan.js';
+import { nameFor, settingsThatCount, survivedBefore, type JudgedPost } from './judge.js';
+import { planSelection, type Plan } from './plan.js';
+import { appliedRules } from './prefiltering.js';
 import type { Source } from './source.js';
 
 /** How many posts are shown on each side of the line. */
 const EXAMPLES = 5;
+/** How many posts are shown for each rule. */
+const RULE_EXAMPLES = 3;
 
 export function previewSelection(
   source: Source,
@@ -26,11 +29,13 @@ export function previewSelection(
   const titles = new Map(db.listChannels(source.collectionId).map((c) => [c.tgId, c.title]));
   const channels = new Map<string, { kept: number; before: number }>();
   const counts = { total: posts.length, kept: 0, withoutAnswer: 0 };
+  // With other rules the posts still to be asked are named apart: they are neither kept nor without an answer.
+  const toAsk = new Set(plan.rules ? plan.toAsk.map((p) => p.postId) : []);
   let before = 0;
   let added = 0;
   let removed = 0;
-  for (const post of posts) {
-    const was = survivedBefore(post);
+  for (const [i, post] of posts.entries()) {
+    const was = survivedBefore(plan.before[i]!);
     const channel = channels.get(post.channelTgId) ?? { kept: 0, before: 0 };
     channels.set(post.channelTgId, channel);
     if (post.kept) {
@@ -43,7 +48,7 @@ export function previewSelection(
       channel.before++;
       if (!post.kept) removed++;
     }
-    if (post.withoutAnswer) counts.withoutAnswer++;
+    if (post.withoutAnswer && !toAsk.has(post.postId)) counts.withoutAnswer++;
   }
   const perChannel = [...channels]
     .map(([tgId, n]) => ({ tgId, title: titles.get(tgId) ?? tgId, ...n }))
@@ -54,6 +59,9 @@ export function previewSelection(
     settings,
     start: source.start.settings,
     origins: source.start.origins,
+    ruleOrigins: source.start.ruleOrigins,
+    ruleNotes: appliedRules(source.snapshot, settings.prefilter).notes,
+    rules: plan.rules ? ruleEffects(source, plan) : null,
     known: source.start.known,
     jevOff: source.jevOff,
     kindsAsked: valueOf(source.snapshot?.jev.askKind) !== false,
@@ -67,9 +75,7 @@ export function previewSelection(
     },
     before: { posts: before, channels: perChannel.filter((c) => c.before > 0).length },
     ask: plan.asks ? estimateAsk(source, plan, options.price ?? null) : null,
-    differences: differenceOfSettings(source.start.settings, plan.asks || isChanged(source, settings) ? settings : source.start.settings, source.start.known).map(
-      (d) => d.words,
-    ),
+    differences: differenceOfSettings(source.start.settings, settingsThatCount(source, settings, plan.asks), source.start.known).map((d) => d.words),
     added,
     removed,
     madeName: nameFor(source, settings, plan.asks),
@@ -85,6 +91,41 @@ function walkTopicBeside(collectionId: Id, { criteria }: SelectionSettings): Wal
   if (topicStatement === undefined || coverage === undefined) return null;
   const said = (statement: string, list: string[]) => JSON.stringify([statement.trim(), cleaned(list)]);
   return said(topicStatement, coverage) === said(criteria.topicStatement, criteria.coverage) ? null : { topicStatement, coverage };
+}
+
+/** What the rules let in and what they drop, each by the rule that decides, with the longest posts as examples. */
+function ruleEffects(source: Source, plan: Plan): RuleEffects {
+  const letIn = new Map<string, JudgedPost[]>();
+  const dropped = new Map<string, JudgedPost[]>();
+  const into = (map: Map<string, JudgedPost[]>, reason: string, post: JudgedPost) => {
+    const list = map.get(reason);
+    if (list) list.push(post);
+    else map.set(reason, [post]);
+  };
+  for (const [i, post] of plan.posts.entries()) {
+    const before = plan.before[i]!;
+    const passed = before.prefilter === 'keep';
+    const passes = post.prefilter === 'keep';
+    if (passed === passes) continue;
+    if (passes) into(letIn, before.prefilterReason ?? 'not_judged', post);
+    else into(dropped, post.prefilterReason ?? 'not_judged', post);
+  }
+  const effects = (map: Map<string, JudgedPost[]>): RuleEffect[] => {
+    const byCount = [...map].sort(([a, x], [b, y]) => y.length - x.length || a.localeCompare(b));
+    const shown = byCount.flatMap(([, list]) => list.slice(0, RULE_EXAMPLES));
+    const stored = new Map(
+      db.listPosts(source.selectionId, { ids: shown.map((p) => p.postId) }).map((p) => [p.id, p]),
+    );
+    return byCount.map(([reason, list]) => ({
+      reason,
+      count: list.length,
+      examples: list.slice(0, RULE_EXAMPLES).map(({ postId }) => {
+        const post = stored.get(postId)!;
+        return { channel: post.channelTitle ?? post.channelTgId, date: post.date, url: post.url, text: post.text };
+      }),
+    }));
+  };
+  return { letIn: effects(letIn), dropped: effects(dropped), wouldAsk: plan.toAsk.length };
 }
 
 /**

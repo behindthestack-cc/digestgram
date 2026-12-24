@@ -113,4 +113,10 @@ describe('the preview of 8,000 posts', () => {
     const reused = await medianCpu('answers in twenty selections', id, () => ({ criteria: { topicStatement: 'Tides' } }), (p) => expect(p.ask).toMatchObject({ posts: 0, reused: asked }));
     expect(Math.max(other, reused)).toBeLessThan(400);
   });
+
+  it('answers a moved threshold in under 150 ms once other rules were applied (#91)', { timeout: 120_000 }, async () => {
+    const prefilter = { minTextLength: 10 };
+    const cpu = await medianCpu('a threshold with other rules', id, (i) => ({ prefilter, relevanceThreshold: 0.3 + i / 100 }), (p) => expect(p.rules).not.toBeNull());
+    expect(cpu).toBeLessThan(150);
+  });
 });

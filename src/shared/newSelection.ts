@@ -2,7 +2,8 @@
 
 import type { Id } from './types.js';
 import type { WalkTopic } from './walkTopic.js';
-import type { KnownSettings, SelectionSettings, SettingOrigins } from './selectionSettings.js';
+import type { KnownSettings, SelectionSettings, SettingOrigin, SettingOrigins } from './selectionSettings.js';
+import type { RuleKey } from './prefilterSettings.js';
 
 /** The value being moved, which the examples are chosen by. */
 export const MOVABLE = ['relevanceThreshold', 'minSignal', 'promotion', 'off_topic'] as const;
@@ -30,6 +31,28 @@ export interface ChannelPreview {
   before: number;
 }
 
+/** A post that a rule lets in or drops. */
+export interface RulePost {
+  channel: string;
+  date: number;
+  url: string;
+  text: string;
+}
+
+export interface RuleEffect {
+  /** The reason of the prefilter: for posts let in the one that dropped them, else the one that drops them now. */
+  reason: string;
+  count: number;
+  examples: RulePost[];
+}
+
+export interface RuleEffects {
+  letIn: RuleEffect[];
+  dropped: RuleEffect[];
+  /** Posts that pass now and have no answer yet: neither kept nor dropped. */
+  wouldAsk: number;
+}
+
 /** What asking Jev will take, when a new selection needs answers. */
 export interface AskEstimate {
   /** Posts Jev is asked about. */
@@ -53,6 +76,11 @@ export interface SelectionPreview {
   /** What the form starts with, and which of it is known. A value nobody knows is the config's. */
   start: SelectionSettings;
   origins: SettingOrigins;
+  ruleOrigins: Record<RuleKey, SettingOrigin>;
+  /** Where today's code can't do what a stored rule of the old selection says. */
+  ruleNotes: string[];
+  /** What other prefilter rules change; null while they are unchanged. */
+  rules: RuleEffects | null;
   known: KnownSettings;
   /** Jev was switched off: every post is kept without having been asked, so no scores mean anything. */
   jevOff: boolean;

@@ -8,10 +8,11 @@ import {
   SWITCHABLE_KINDS,
   type SelectionSettings,
 } from '../src/shared/selectionSettings.js';
+import { DEFAULT_RULES } from '../src/shared/prefilterSettings.js';
 
 /** What a selection is made with: its check, the difference to another and the words for it (#85). */
 
-const asked = { criteria: { topicStatement: 'Rock pool news', coverage: ['tides'], filterRules: [] }, model: 'typesafe/jev-1.16' };
+const asked = { criteria: { topicStatement: 'Rock pool news', coverage: ['tides'], filterRules: [] }, model: 'typesafe/jev-1.16', prefilter: DEFAULT_RULES };
 const base: SelectionSettings = { ...asked, relevanceThreshold: 0.55, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] };
 
 describe('what a selection is made with', () => {
@@ -45,7 +46,7 @@ describe('what a selection is made with', () => {
 
   it('says what was changed, and what it was when that is known', () => {
     const to: SelectionSettings = { ...asked, relevanceThreshold: 0.4, minSignal: 0.555, dropKinds: ['off_topic'] };
-    const known = { relevanceThreshold: true, minSignal: true, dropKinds: true, criteria: true, model: true };
+    const known = { relevanceThreshold: true, minSignal: true, dropKinds: true, criteria: true, model: true, prefilter: true };
     expect(differenceOfSettings(base, to, known).map((d) => d.words)).toEqual([
       'Relevance from 0.40 (was 0.55)',
       'Signal from 0.555 (was 0.35)',
@@ -68,7 +69,7 @@ describe('what a selection is made with', () => {
   });
 
   it('names the parts of the criteria that changed, and the model', () => {
-    const known = { relevanceThreshold: true, minSignal: true, dropKinds: true, criteria: true, model: true };
+    const known = { relevanceThreshold: true, minSignal: true, dropKinds: true, criteria: true, model: true, prefilter: true };
     const to = { ...base, model: 'typesafe/jev-2', criteria: { ...base.criteria, topicStatement: 'Ferries', filterRules: ['no jokes'] } };
     expect(madeName(base, to, known)).toBe('Topic changed, Filter rules changed, Model typesafe/jev-2 (was typesafe/jev-1.16)');
   });

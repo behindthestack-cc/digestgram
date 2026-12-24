@@ -11,6 +11,9 @@ import { recorded } from '../src/server/snapshot.js';
 import type { SelectionPreview } from '../src/shared/newSelection.js';
 import type { SelectionDetail } from '../src/shared/collections.js';
 import type { RunSummary } from '../src/shared/types.js';
+import { RuleFields } from '../src/client/selection/RuleFields.js';
+import { DEFAULT_RULES, refusedPatterns, RULE_KEYS, type RuleKey } from '../src/shared/prefilterSettings.js';
+import type { SettingOrigin } from '../src/shared/selectionSettings.js';
 
 /** The form for a new selection, the page of the job that makes it, and where it is offered (#85). */
 
@@ -19,13 +22,17 @@ const example = (text: string, relevance: number, keep: boolean) => ({
   reason: keep ? null : 'jev_off_topic',
 });
 
-const asked = { criteria: { topicStatement: 'Rock pool news', coverage: [], filterRules: [] }, model: 'typesafe/jev-1.16' };
+const asked = { criteria: { topicStatement: 'Rock pool news', coverage: [], filterRules: [] }, model: 'typesafe/jev-1.16', prefilter: DEFAULT_RULES };
+const ruleOrigins = (origin: SettingOrigin) => Object.fromEntries(RULE_KEYS.map((k) => [k, origin])) as Record<RuleKey, SettingOrigin>;
 
 const preview: SelectionPreview = {
   settings: { ...asked, relevanceThreshold: 0.4, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] },
   start: { ...asked, relevanceThreshold: 0.55, minSignal: 0.35, dropKinds: ['promotion', 'off_topic'] },
-  origins: { relevanceThreshold: 'recorded', minSignal: 'recorded', dropKinds: 'recorded', criteria: 'recorded', model: 'recorded' },
-  known: { relevanceThreshold: true, minSignal: true, dropKinds: true, criteria: true, model: true },
+  origins: { relevanceThreshold: 'recorded', minSignal: 'recorded', dropKinds: 'recorded', criteria: 'recorded', model: 'recorded', prefilter: 'recorded' },
+  known: { relevanceThreshold: true, minSignal: true, dropKinds: true, criteria: true, model: true, prefilter: true },
+  ruleOrigins: ruleOrigins('recorded'),
+  ruleNotes: [],
+  rules: null,
   ask: null,
   differences: ['Relevance from 0.40 (was 0.55)'],
   jevOff: false,
@@ -68,8 +75,8 @@ describe('the form for a new selection', () => {
   it('says that old values are not known, and marks reconstructed ones', () => {
     const old = form({
       ...preview,
-      origins: { relevanceThreshold: 'unknown', minSignal: 'reconstructed', dropKinds: 'recorded', criteria: 'recorded', model: 'recorded' },
-      known: { relevanceThreshold: false, minSignal: true, dropKinds: true, criteria: true, model: true },
+      origins: { relevanceThreshold: 'unknown', minSignal: 'reconstructed', dropKinds: 'recorded', criteria: 'recorded', model: 'recorded', prefilter: 'recorded' },
+      known: { relevanceThreshold: false, minSignal: true, dropKinds: true, criteria: true, model: true, prefilter: true },
     });
     expect(old).toContain('aren’t known');
     expect(old).toContain('reconstructed');
@@ -88,6 +95,60 @@ describe('the form for a new selection', () => {
 
   it('says when the collection is incomplete', () => {
     expect(form({ ...preview, collectionStatus: 'incomplete' })).toContain('incomplete');
+  });
+});
+
+describe('the prefilter’s rules in the form', () => {
+  const rulesHtml = (rules = DEFAULT_RULES, origin: SettingOrigin = 'recorded', startOpen = true, start = DEFAULT_RULES) =>
+    renderToStaticMarkup(
+      <RuleFields rules={rules} start={start} origins={ruleOrigins(origin)} notes={[]} error={null} onChange={() => {}} startOpen={startOpen} />,
+    );
+
+  it('are closed with one line that says what they do', () => {
+    const html = form(preview);
+    expect(html).toContain('at least 40 letters');
+    expect(html).not.toContain('Fewest views');
+  });
+
+  it('explain each rule in a sentence, and say when the old values are unknown', () => {
+    const html = rulesHtml(DEFAULT_RULES, 'unknown');
+    expect(html).toContain('Fewest views');
+    expect(html).toContain('raise it to skip one-liners');
+    expect(html).toContain('old value unknown');
+    expect(html).toContain('only applied when you change one');
+  });
+
+  it('say when they are closed that the config’s stand in for unknown ones', () => {
+    expect(rulesHtml(DEFAULT_RULES, 'unknown', false)).toContain('nobody recorded those of this selection');
+    expect(rulesHtml(DEFAULT_RULES, 'recorded', false)).not.toContain('nobody recorded');
+  });
+
+  it('name a broken pattern with its line, also when they are closed', () => {
+    const broken = { ...DEFAULT_RULES, adPatterns: ['ok', '(unclosed'] };
+    expect(rulesHtml(broken)).toContain('Line 2: Unterminated group');
+    expect(rulesHtml(broken)).toContain('wait until this is fixed');
+    expect(rulesHtml(broken, 'recorded', false)).toContain('An advert pattern is broken');
+  });
+
+  it('don’t hold the preview up for a pattern that was broken in the walk already', () => {
+    const broken = { ...DEFAULT_RULES, adPatterns: ['ok', '(unclosed'] };
+    expect(rulesHtml(broken, 'recorded', true, broken)).toContain('skipped as it was then');
+    expect(refusedPatterns({ ...broken, minViews: 5 }, broken)).toEqual([]);
+    expect(refusedPatterns({ ...broken, adPatterns: ['', ...broken.adPatterns, 'more'] }, broken)).toMatchObject([{ line: 3 }]);
+  });
+
+  it('show what the rules let in and drop, rule by rule', () => {
+    const html = form({
+      ...preview,
+      rules: {
+        letIn: [{ reason: 'too_short', count: 2, examples: [{ channel: 'Rock pool diary', date: 1_772_000_000, url: 'https://t.me/invented/3', text: 'Tide in.' }] }],
+        dropped: [{ reason: 'forward', count: 1, examples: [] }],
+        wouldAsk: 2,
+      },
+    });
+    for (const text of ['let in', 'Were dropped as', 'Too short', 'Tide in.', 'Forwarded from elsewhere', 'would be asked']) {
+      expect(html).toContain(text);
+    }
   });
 });
 

@@ -26,6 +26,8 @@ export async function makeCriteriaSelection(runId: Id, walkSelectionId: Id, plan
     relevanceThreshold: plan.selection.relevanceThreshold,
     minSignal: plan.selection.minSignal,
     dropKinds: SWITCHABLE_KINDS.filter((k) => plan.selection.dropKinds.includes(k)),
+    // The walk's own rules: its prefilter verdicts stand.
+    prefilter: source.start.settings.prefilter,
   };
   const price = await jevPrice(settings.model);
   const asking = planSelection(source, settings);
