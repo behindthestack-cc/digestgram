@@ -61,12 +61,20 @@ export function countStored(d: DatabaseSync, table: 'channels' | 'edges' | 'post
   return d.prepare(`SELECT count(*) AS n FROM collection_${table} WHERE collection_id = ?`).get(collectionId)!.n as number;
 }
 
+export interface StoredAnalysis {
+  id: string;
+  selectionId: string;
+  kind: string;
+  status: string;
+  createdAt: string;
+}
+
 /** Every analysis, in the order it was made. */
-export function storedAnalyses(d: DatabaseSync): { id: string; selectionId: string; kind: string; status: string }[] {
+export function storedAnalyses(d: DatabaseSync): StoredAnalysis[] {
   return d
-    .prepare('SELECT id, selection_id AS selectionId, kind, status FROM analyses ORDER BY rowid')
+    .prepare('SELECT id, selection_id AS selectionId, kind, status, created_at AS createdAt FROM analyses ORDER BY rowid')
     .all()
-    .map((row) => ({ ...row }) as { id: string; selectionId: string; kind: string; status: string });
+    .map((row) => ({ ...row }) as unknown as StoredAnalysis);
 }
 
 /** What each run and digest points at. */

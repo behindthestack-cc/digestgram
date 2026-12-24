@@ -237,28 +237,29 @@ const selections: Part = {
 // ------------------------------------------------------------------ analyses
 
 /** A run that points at a digest that is not there: the digest was deleted. */
-const DIGEST_DELETED = 'r.digest_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM digests g WHERE g.id = r.digest_id)';
+const DIGEST_DELETED = 'r.digest_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM digests_before g WHERE g.id = r.digest_id)';
 
 /**
- * The analyses that stored runs have: one for each digest whose run is still there, and else one for
- * a run that had its digest deleted or whose filter model ran. A digest whose run is gone belongs to
- * no selection and gets none, rather than an invented one. The comparison uses these rules too, so
- * it finds a row that differs from them but not a mistake in them: the tests have to.
+ * The analyses that stored runs have: one for each digest whose run is still there, one for a run that
+ * had its digest deleted, and one for a run that has no digest although its filter model ran. A digest
+ * whose run is gone belongs to no selection and gets none, rather than an invented one. An analysis is
+ * as old as its digest, or else as its run. The comparison of analyses uses these rules too, so it finds
+ * a row that differs from them but not a mistake in them: the tests have to. Digests and filter verdicts
+ * are compared without them.
  */
 const ANALYSES = `
-  SELECT 'ana_' || g.id AS analysis_id, r.id AS run_id, 'done' AS status, g.id AS digest_id, g.created_at AS digest_created_at
-  FROM digests g JOIN runs r ON r.id = g.run_id
+  SELECT 'ana_' || g.id AS analysis_id, r.id AS run_id, 'done' AS status, g.id AS digest_id, g.created_at
+  FROM digests_before g JOIN runs r ON r.id = g.run_id
   UNION ALL
-  SELECT 'ana_' || r.id, r.id, CASE WHEN ${DIGEST_DELETED} THEN 'digest_deleted' ELSE 'unfinished' END, NULL, NULL
+  SELECT 'ana_' || r.id, r.id, CASE WHEN ${DIGEST_DELETED} THEN 'digest_deleted' ELSE 'unfinished' END, r.digest_id, r.created_at
   FROM runs r
-  WHERE NOT EXISTS (SELECT 1 FROM digests g WHERE g.run_id = r.id) AND (
-    (${DIGEST_DELETED})
-    OR EXISTS (SELECT 1 FROM run_posts o WHERE o.run_id = r.id AND o.llm_json IS NOT NULL)
+  WHERE (${DIGEST_DELETED}) OR NOT EXISTS (SELECT 1 FROM digests_before g WHERE g.run_id = r.id) AND (
+    EXISTS (SELECT 1 FROM run_posts o WHERE o.run_id = r.id AND o.llm_json IS NOT NULL)
     OR CASE WHEN json_valid(r.stats_json) THEN json_extract(r.stats_json, '$.llmFilterUsed') END = 1)`;
 
-/** A run's own analysis: of the digest it points at, or else of its newest one. */
+/** A run's own analysis: of the digest it points at, deleted or not, or else of its newest one. */
 const ANALYSIS_OF_RUN = `SELECT e.analysis_id FROM (${ANALYSES}) e WHERE e.run_id = runs.id
-  ORDER BY e.digest_id IS runs.digest_id DESC, e.digest_created_at DESC, e.analysis_id DESC LIMIT 1`;
+  ORDER BY e.digest_id IS runs.digest_id DESC, e.created_at DESC, e.analysis_id DESC LIMIT 1`;
 
 /**
  * The filter model's verdicts move from the posts to an analysis of the run's selection, and a digest
@@ -267,8 +268,10 @@ const ANALYSIS_OF_RUN = `SELECT e.analysis_id FROM (${ANALYSES}) e WHERE e.run_i
 const analyses: Part = {
   apply(d) {
     d.exec(`
-      -- What the digests were, for the comparison.
+      -- What the digests were, for the rules above and the comparison. Each run looks its digests up.
       CREATE TEMP TABLE digests_before AS SELECT * FROM digests;
+      CREATE INDEX temp.digests_before_id_idx ON digests_before(id);
+      CREATE INDEX temp.digests_before_run_idx ON digests_before(run_id);
 
       CREATE TABLE analyses (
         id TEXT PRIMARY KEY,
@@ -289,11 +292,12 @@ const analyses: Part = {
 
       ALTER TABLE runs ADD COLUMN analysis_id TEXT REFERENCES analyses(id);
       CREATE INDEX runs_analysis_idx ON runs(analysis_id);
-      ALTER TABLE digests ADD COLUMN analysis_id TEXT REFERENCES analyses(id) ON DELETE CASCADE;
+      -- A digest goes with its own project, not with the one its run was in.
+      ALTER TABLE digests ADD COLUMN analysis_id TEXT REFERENCES analyses(id) ON DELETE SET NULL;
       CREATE UNIQUE INDEX digests_analysis_idx ON digests(analysis_id);
 
       INSERT INTO analyses (id, selection_id, kind, status, created_at)
-      SELECT e.analysis_id, r.selection_id, 'digest', e.status, r.created_at FROM (${ANALYSES}) e JOIN runs r ON r.id = e.run_id;
+      SELECT e.analysis_id, r.selection_id, 'digest', e.status, e.created_at FROM (${ANALYSES}) e JOIN runs r ON r.id = e.run_id;
       UPDATE runs SET analysis_id = (${ANALYSIS_OF_RUN});
       UPDATE digests SET analysis_id = (SELECT a.id FROM analyses a WHERE a.id = 'ana_' || digests.id);
 
@@ -307,7 +311,7 @@ const analyses: Part = {
       differences(d, {
         name: 'analyses',
         columns: ['analysis_id', 'run_id', 'selection_id', 'kind', 'status', 'created_at'],
-        before: `SELECT e.analysis_id, r.id AS run_id, 'sel_' || r.id AS selection_id, 'digest' AS kind, e.status, r.created_at
+        before: `SELECT e.analysis_id, r.id AS run_id, 'sel_' || r.id AS selection_id, 'digest' AS kind, e.status, e.created_at
                  FROM (${ANALYSES}) e JOIN runs r ON r.id = e.run_id`,
         after: `SELECT a.id AS analysis_id, r.id AS run_id, a.selection_id, a.kind, a.status, a.created_at
                 FROM analyses a LEFT JOIN runs r ON r.selection_id = a.selection_id`,
@@ -410,11 +414,11 @@ const NOT_OF_A_RUN = 'run_id NOT IN (SELECT id FROM runs WHERE project_id IN (SE
  * project is.
  */
 const ROWS_OF_NOTHING = [
-  { table: 'run_posts', example: "'run ' || run_id", where: NOT_OF_A_RUN },
-  { table: 'run_channels', example: "'run ' || run_id", where: NOT_OF_A_RUN },
-  { table: 'run_edges', example: "'run ' || run_id", where: NOT_OF_A_RUN },
-  { table: 'run_events', example: "'run ' || run_id", where: `run_id IN (SELECT id FROM runs WHERE ${NOT_OF_A_PROJECT})` },
-  { table: 'runs', example: "'run ' || id", where: NOT_OF_A_PROJECT },
+  { table: 'run_posts', example: "'of run ' || run_id", where: NOT_OF_A_RUN },
+  { table: 'run_channels', example: "'of run ' || run_id", where: NOT_OF_A_RUN },
+  { table: 'run_edges', example: "'of run ' || run_id", where: NOT_OF_A_RUN },
+  { table: 'run_events', example: "'of run ' || run_id", where: `run_id IN (SELECT id FROM runs WHERE ${NOT_OF_A_PROJECT})` },
+  { table: 'runs', example: "'of run ' || id", where: NOT_OF_A_PROJECT },
   { table: 'digests', example: "'digest ' || id", where: NOT_OF_A_PROJECT },
 ];
 
@@ -428,11 +432,11 @@ function refuseRowsOfNothing(d: DatabaseSync): void {
   if (found.length === 0) return;
   // Unlike the rest, such a digest was in the list of all digests.
   const listed = found.some(({ table }) => table === 'digests')
-    ? 'Only the digests among them were ever listed, so copy what you want to keep of those first; none has a place'
+    ? 'Only digests among them were ever listed, so copy what you want to keep of those first; none has a place'
     : 'No page ever listed them, and they have no place';
   throw new Error(
     `some rows belong to a run or a project that does not exist: ${found.map(({ n, table }) => `${n} in ${table}`).join(', ')} ` +
-      `(for example of ${found[0]!.example}). ${listed} in the new version. To remove them, open the ` +
+      `(for example ${found[0]!.example}). ${listed} in the new version. To remove them, open the ` +
       `database in an SQLite tool, run "${found.map(({ table, where }) => `DELETE FROM ${table} WHERE ${where};`).join(' ')}" and start again`,
   );
 }

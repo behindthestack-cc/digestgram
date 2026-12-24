@@ -379,6 +379,11 @@ describe.concurrent('the start of the server', slow, () => {
        INSERT INTO digests VALUES ('dig_lost', 'prj_gone', 'run_lost', 'nobody', 'nobody', 'nobody', 'nobody', '{}', '{}', '2026-01-03');`,
       '1 in run_posts, 1 in run_events, 1 in runs, 1 in digests (for example of run run_lost)',
     ],
+    [
+      'a project that is gone, whose only trace is a digest',
+      "INSERT INTO digests VALUES ('dig_lost', 'prj_gone', 'run_a', 'nobody', 'nobody', 'nobody', 'nobody', '{}', '{}', '2026-01-03');",
+      '1 in digests (for example digest dig_lost). Only digests among them were ever listed, so copy what you want to keep of those first',
+    ],
   ])('names the rows of %s, and converts everything else once they are removed as it says', async (_name, sql, rows) => {
     const app = withV0Database();
     // A digest and an event that outlived their run are no such rows.
@@ -415,7 +420,8 @@ describe.concurrent('the start of the server', slow, () => {
   /**
    * Runs of every kind, by how far their digest came: stored (run_done), never written although the
    * filter model ran (run_failed), deleted again with and without verdicts (run_deleted, run_bare),
-   * stored just before the process stopped (run_stopped), and two digests of one run (run_twice).
+   * stored just before the process stopped (run_stopped), two digests of one run (run_twice), and two
+   * of which the one the run points at was deleted (run_left).
    * run_a never got as far as the filter. Two digests have no run.
    */
   const WITH_DIGESTS = (() => {
@@ -434,6 +440,7 @@ describe.concurrent('the start of the server', slow, () => {
       run('run_stopped', null), digest('dig_stopped', 'run_stopped'),
       run('run_twice', 'dig_old'), post('run_twice', 41, '{"keep":true}'),
       digest('dig_old', 'run_twice'), digest('dig_new', 'run_twice', '2026-01-05'),
+      run('run_left', 'dig_removed_first'), post('run_left', 51, '{"keep":true}'), digest('dig_left', 'run_left'),
       digest('dig_orphan', 'run_gone'), digest('dig_norun', null),
     ].join('\n');
   })();
@@ -451,15 +458,18 @@ describe.concurrent('the start of the server', slow, () => {
     read(app.file, (d) => {
       expect(storedDigests(d)).toEqual(before);
       expect(storedPosts(d)).toEqual(posts);
-      expect(Object.fromEntries(storedAnalyses(d).map((a) => [a.id, [a.selectionId, a.kind, a.status]]))).toEqual({
-        ana_dig_done: ['sel_run_done', 'digest', 'done'],
-        ana_run_failed: ['sel_run_failed', 'digest', 'unfinished'],
-        ana_run_empty: ['sel_run_empty', 'digest', 'unfinished'],
-        ana_run_deleted: ['sel_run_deleted', 'digest', 'digest_deleted'],
-        ana_run_bare: ['sel_run_bare', 'digest', 'digest_deleted'],
-        ana_dig_stopped: ['sel_run_stopped', 'digest', 'done'],
-        ana_dig_old: ['sel_run_twice', 'digest', 'done'],
-        ana_dig_new: ['sel_run_twice', 'digest', 'done'],
+      // As old as the digest, or else as the run.
+      expect(Object.fromEntries(storedAnalyses(d).map((a) => [a.id, [a.selectionId, a.kind, a.status, a.createdAt]]))).toEqual({
+        ana_dig_done: ['sel_run_done', 'digest', 'done', '2026-01-04'],
+        ana_run_failed: ['sel_run_failed', 'digest', 'unfinished', '2026-01-03'],
+        ana_run_empty: ['sel_run_empty', 'digest', 'unfinished', '2026-01-03'],
+        ana_run_deleted: ['sel_run_deleted', 'digest', 'digest_deleted', '2026-01-03'],
+        ana_run_bare: ['sel_run_bare', 'digest', 'digest_deleted', '2026-01-03'],
+        ana_dig_stopped: ['sel_run_stopped', 'digest', 'done', '2026-01-04'],
+        ana_dig_old: ['sel_run_twice', 'digest', 'done', '2026-01-04'],
+        ana_dig_new: ['sel_run_twice', 'digest', 'done', '2026-01-05'],
+        ana_run_left: ['sel_run_left', 'digest', 'digest_deleted', '2026-01-03'],
+        ana_dig_left: ['sel_run_left', 'digest', 'done', '2026-01-04'],
       });
       expect(storedPointers(d)).toEqual({
         runs: {
@@ -469,11 +479,13 @@ describe.concurrent('the start of the server', slow, () => {
           run_done: 'ana_dig_done',
           run_empty: 'ana_run_empty',
           run_failed: 'ana_run_failed',
+          run_left: 'ana_run_left',
           run_stopped: 'ana_dig_stopped',
           run_twice: 'ana_dig_old',
         },
         digests: {
           dig_done: 'ana_dig_done',
+          dig_left: 'ana_dig_left',
           dig_new: 'ana_dig_new',
           dig_norun: null,
           dig_old: 'ana_dig_old',
@@ -486,6 +498,7 @@ describe.concurrent('the start of the server', slow, () => {
         ['ana_dig_old', 41, '{"keep":true}'],
         ['ana_run_deleted', 31, ''],
         ['ana_run_failed', 21, '{"keep": false}'],
+        ['ana_run_left', 51, '{"keep":true}'],
       ]);
     });
   });

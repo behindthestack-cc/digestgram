@@ -266,6 +266,16 @@ describe('projects through the database facade', () => {
       expect(count('run_events', 'run_id', keptRun)).toBe(1);
     });
 
+    it('leaves a digest of another project that was made from one of its runs', () => {
+      const doomed = db.createProject({ name: 'Doomed run', brief: BRIEF, seeds: SEEDS, settings: SETTINGS });
+      const kept = db.createProject({ name: 'Digest from elsewhere', brief: BRIEF, seeds: SEEDS, settings: SETTINGS });
+      const digest = addDigest(kept.id, 'D', db.createRun(doomed.id, db.emptyStats()));
+
+      db.deleteProject(doomed.id);
+
+      expect(db.listDigests(kept.id).map((d) => d.id)).toEqual([digest.id]);
+    });
+
     it('leaves the collection when a digest of its run is deleted', () => {
       const project = db.createProject({ name: 'Digest gone', brief: BRIEF, seeds: SEEDS, settings: SETTINGS });
       const runId = db.createRun(project.id, db.emptyStats());

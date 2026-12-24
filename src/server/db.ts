@@ -513,7 +513,7 @@ export function createDigest(d: {
   const id = newId('dig');
   const ts = nowIso();
   inTransaction(() => {
-    const analysisId = d.analysisId ?? (selectionOfRun(d.runId ?? '') ? unfinishedAnalysisOfRun(d.runId!) : null);
+    const analysisId = d.analysisId ?? (d.runId === null ? null : unfinishedAnalysisOfRun(d.runId));
     if (analysisId !== null) {
       const { changes } = getDb()
         .prepare("UPDATE analyses SET status = 'done' WHERE id = ? AND status = 'unfinished'")
@@ -542,8 +542,9 @@ export function createDigest(d: {
   return { id, projectId: d.projectId, projectName: '', runId: d.runId ?? '', title: d.title, subtitle: d.subtitle, summary: d.summary, meta: d.meta, createdAt: ts };
 }
 
-/** The analysis a digest of this run is the end of. */
-function unfinishedAnalysisOfRun(runId: Id): Id {
+/** The analysis that a digest of this run finishes; none when the run does not exist. */
+function unfinishedAnalysisOfRun(runId: Id): Id | null {
+  if (selectionOfRun(runId) === '') return null;
   const own = analysisOfRun(runId);
   const waiting = getDb().prepare("SELECT 1 FROM analyses WHERE id = ? AND status = 'unfinished'").get(own);
   return waiting ? own : newRunAnalysis(runId);
