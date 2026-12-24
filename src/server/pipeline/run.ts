@@ -106,7 +106,9 @@ async function execute(runId: Id, project: Project, cfg: AppConfig, plan: RunPla
       windowEnd: windowEndOf(collectionId),
       jev: recorded(plan.jev.enabled ? plan.jev.model : null),
     });
-    ledger.done(await writeDigestFrom({ runId, collectionId, selectionId, shape, ledger }));
+    const digestId = await writeDigestFrom({ runId, collectionId, selectionId, shape, ledger, cancelled: () => ledger.cancelRequested() });
+    if (digestId === null) ledger.cancelled();
+    else ledger.done(digestId);
   } catch (err) {
     const message = errorMessage(err);
     ledger.fail(message);

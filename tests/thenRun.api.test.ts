@@ -243,6 +243,15 @@ describe('a failure or a cancel in what follows the selection', () => {
     expect((await waitForRun(db, again.body.runId)).digestId).not.toBeNull();
   });
 
+  it('cancels the digest while its readers read, as for a digest started by hand', async () => {
+    during = () => cancelRun(db.listRuns().find((r) => r.status === 'running')!.id);
+    const run = await start(oldProject().id);
+    expect(run.status).toBe('cancelled');
+    expect(run.digestId).toBeNull();
+    expect(chatModels()).not.toContain('test/writer');
+    expect((await selectionOf(run)).status).toBe('finished');
+  });
+
   it('of the question’s readers or reconciler fails the question’s run, not the walk', async () => {
     for (const model of ['question-reader', 'reconciler'] as const) {
       failing = model;
