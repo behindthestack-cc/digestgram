@@ -359,7 +359,7 @@ describe('a question that fits, about a few posts of a large selection', () => {
 describe('a check that isn’t sure', () => {
   it('offers the way out of the worse result quietly', async () => {
     const { selectionId } = await walked([...many(30, { match: true }), ...many(20), ...many(30, { ...LEFT, match: true }), ...many(90, LEFT)]);
-    const { checkId, check } = await checked(selectionId, { selected: 20, leftOut: 30 });
+    const { checkId, check } = await checked(selectionId, { selected: 20, leftOut: 30, seed: 7 });
     expect(check.measurement.results.length).toBeGreaterThan(1);
     expect(await wayOut(checkId)).toMatchObject({ way: 'wider', quiet: true });
   });

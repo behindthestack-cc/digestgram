@@ -1,7 +1,7 @@
 // What the pages and the API show of a check: from its stored answers while it runs, from the stored
 // result once it is done.
 
-import { checkPosts, checkRecord, REFUSED, type CheckRecord, type PostRow } from '../db/scopeChecks.js';
+import { checkPosts, checkRecord, drawnBefore, REFUSED, type CheckRecord, type PostRow } from '../db/scopeChecks.js';
 import * as db from '../db.js';
 import type { ScopeCheckView, ScopeMeasurement, ScopeReading } from '../../shared/scopeCheck.js';
 import type { Id } from '../../shared/types.js';
@@ -10,13 +10,14 @@ import { examplesFor, knownPosts, matching, searchView, storedSearch } from './s
 import { stageGroup, type StoredReading } from './reading.js';
 import { bandOf, estimateStages, type StageGroup } from './secondStage.js';
 
-/** The groups of a check as they are answered and read so far. */
-export function countsOf(check: CheckRecord): { selected: StageGroup; leftOut: StageGroup; known: KnownPosts } {
+/** The groups of a check as they are answered and read so far, and whether it is another look after an earlier check. */
+export function countsOf(check: CheckRecord): { selected: StageGroup; leftOut: StageGroup; known: KnownPosts; again: boolean } {
   const rows = checkPosts(check.id);
   return {
     selected: stageGroup(rows, 'selected', check.groups.selected, check.selectedSize),
     leftOut: stageGroup(rows, 'left_out', check.groups.leftOut, check.leftOutSize),
     known: knownPosts(rows, storedSearch(check)?.found ?? []),
+    again: drawnBefore(check),
   };
 }
 
@@ -31,7 +32,7 @@ export function measurementOf(check: CheckRecord, draws?: number): ScopeMeasurem
   if (check.result) return JSON.parse(check.result) as ScopeMeasurement;
   const c = countsOf(check);
   const rows = checkPosts(check.id);
-  const m = estimateStages(c.selected, c.leftOut, check.limits, draws, c.known, check.about === 'criteria');
+  const m = estimateStages(c.selected, c.leftOut, check.limits, draws, c.known, c.again);
   const a = m.selected.point;
   const b = m.leftOut.point;
   const point = a !== null && b !== null && a + b > 0 ? a / (a + b) : null;

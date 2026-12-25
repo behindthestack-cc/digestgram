@@ -14,6 +14,7 @@ import type { KnownPosts } from './estimate.js';
 import { examplesOf } from './examples.js';
 import type { Groups } from './groups.js';
 import type { CheckRequest } from './request.js';
+import { BANDS, bandOf, surelyMatching, type SaidBand } from './secondStage.js';
 import { JEV_LIMIT_USD } from './sizes.js';
 import { askForWords, suggestionUsd, suggestRequest } from './suggest.js';
 import { searchTerm, uniqueWords } from './words.js';
@@ -213,18 +214,29 @@ export async function runSearch(ledger: RunLedger, checkId: Id, collectionId: Id
   return { found: lists, costUsd };
 }
 
-/** What the range of the left-out posts takes from the posts that are known to match. */
-/** Whether a post is known to match: the reader confirmed it, or Jev called it matching and nobody read it (#147). */
+/** Whether a post is known to match: the reader says so, or Jev does and nobody read it (#147). */
 export const matching = (r: Pick<PostRow, 'probability' | 'reader'>): boolean => r.reader ?? (r.probability !== null && isMatch(r.probability));
 
+/** What the range of the left-out posts takes from the posts that are known to match. */
 export function knownPosts(rows: PostRow[], found: number[]): KnownPosts {
   const inSearch = new Set(found);
   const leftOut = rows.filter((r) => r.stratum === 'left_out');
   const known = leftOut.filter(matching);
   const rest = leftOut.filter((r) => r.place !== null && !inSearch.has(r.postId));
   const answered = rest.filter((r) => r.probability !== null);
+  const said = BANDS.map((): SaidBand => ({ read: 0, confirmed: 0, jevYes: 0 }));
+  for (const r of leftOut) {
+    if (r.probability === null) continue;
+    const band = said[bandOf(r.probability)]!;
+    if (r.reader === null) band.jevYes += Number(matching(r));
+    else {
+      band.read++;
+      band.confirmed += Number(r.reader);
+    }
+  }
   return {
     matching: known.length,
+    surely: surelyMatching(said),
     found: inSearch.size,
     foundMatching: known.filter((r) => inSearch.has(r.postId)).length,
     foundOpen: inSearch.size - leftOut.filter((r) => inSearch.has(r.postId) && r.probability !== null).length,

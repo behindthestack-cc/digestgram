@@ -162,7 +162,7 @@ async function read(ledger: RunLedger, checkId: Id, posts: GroupablePost[], ques
   await turn();
   // Nobody asked for it, so it takes half of the app's requests at once.
   const reader = values.reader && { ...values.reader, concurrency: Math.max(1, Math.floor(values.reader.concurrency / 2)) };
-  await readUnclear(ledger, { checkId, posts, question, price, spentUsd: 0, limited: true, limitUsd: values.limitUsd, settings: reader });
+  await readUnclear(ledger, { checkId, posts, question, price, spentUsd: 0, limited: true, limitUsd: values.limitUsd, settings: reader, searched: new Map() });
   if (ledger.cancelRequested()) return ledger.cancelled();
   const check = checkRecord(checkId);
   if (!check) return ledger.fail('The selection was deleted while it was checked.');

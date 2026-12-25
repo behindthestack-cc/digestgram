@@ -33,6 +33,7 @@ const SAFETY = 0.9;
 export const UNPRICED_POSTS = 30;
 
 export interface StoredReading {
+  /** The posts the check was to have read, those read by earlier checks of the pair included. */
   planned: number;
   limited: boolean;
   costKnown: boolean;
@@ -188,7 +189,8 @@ export async function askReader(posts: ReaderPost[], { question, settings, budge
     underWay++;
     const outcome = await readPosts(batch, question, { ...settings, concurrency: 1 });
     underWay--;
-    spent += outcome.usage.costUsd;
+    // A request without an answer may have been paid all the same: it counts as the dearest one.
+    spent += outcome.usage.costUsd || (outcome.requests[0]?.error ? dearest : 0);
     dearest = Math.max(dearest, outcome.usage.costUsd);
     answered += outcome.verdicts.size;
     onRequest(outcome, i + 1, batches.length);
@@ -220,6 +222,11 @@ export interface ReadingJob {
   settings: ReaderSettings | null;
   /** What it is asked about each post; that of the check's question where not said. */
   question?: ReaderQuestion;
+  /**
+   * What the reader said of posts an earlier check read because the search found them. They match more
+   * often than others, so in a sample they only count when the draw chooses them; then they are free.
+   */
+  searched: Map<number, boolean>;
 }
 
 export async function readUnclear(ledger: RunLedger, job: ReadingJob): Promise<void> {
@@ -229,11 +236,15 @@ export async function readUnclear(ledger: RunLedger, job: ReadingJob): Promise<v
   if (!settings) return saveReading(checkId, { planned: 0, limited: false, costKnown: true, note: 'off' } satisfies StoredReading);
   const byId = new Map(job.posts.map((p) => [p.postId, p]));
   const budgetUsd = readingBudget(job.spentUsd, job.limited, limitUsd);
-  const choice = choosePosts(check, checkPosts(checkId), byId, { budgetUsd, price, perRequest: settings.postsPerRequest, effort: settings.effort });
-  const stored: StoredReading = { planned: choice.rows.length, limited: choice.limited, costKnown: price !== null, note: null };
+  const rows = checkPosts(checkId);
+  const before = rows.filter((r) => r.reader !== null).length;
+  const choice = choosePosts(check, rows, byId, { budgetUsd, price, perRequest: settings.postsPerRequest, effort: settings.effort });
+  const stored: StoredReading = { planned: before + choice.rows.length, limited: choice.limited, costKnown: price !== null, note: null };
   saveReading(checkId, stored);
-  if (choice.rows.length === 0) return;
-  const posts: ReaderPost[] = choice.rows.map((r) => ({ key: String(r.postId), channel: byId.get(r.postId)!.channel, text: byId.get(r.postId)!.text }));
+  saveReader(checkId, new Map(choice.rows.flatMap((r) => (job.searched.has(r.postId) ? [[r.postId, job.searched.get(r.postId)!]] : []))));
+  const open = choice.rows.filter((r) => !job.searched.has(r.postId));
+  if (open.length === 0) return;
+  const posts: ReaderPost[] = open.map((r) => ({ key: String(r.postId), channel: byId.get(r.postId)!.channel, text: byId.get(r.postId)!.text }));
   ledger.event('log', 'info', `A second model reads ${countWords(posts.length, 'post')}.`);
   const { answered, stopped } = await askReader(posts, {
     question: job.question ?? readerQuestion(check.postQuestion),

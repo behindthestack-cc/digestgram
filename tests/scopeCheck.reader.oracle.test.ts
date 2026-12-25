@@ -106,13 +106,22 @@ describe('the estimate with a second reader, over made-up collections', () => {
         reader,
         BUDGET,
       );
-      // The range is to hold the true share in 90 of 100 checks. The one named exception, accepted by the
-      // Build lead: the noisy spread with 1,015 selected and everything in holds 87 (it says “not sure”
-      // in every check).
-      expect(truth).toBeGreaterThanOrEqual(85);
+      expect(truth).toBeGreaterThanOrEqual(90);
       expect(other).toBeLessThanOrEqual(5);
       if (share >= 0.94) expect(mayMiss).toBeLessThanOrEqual(5);
     });
+  });
+
+  /** Where the reader's own mistakes weigh most: nearly all posts asked and read, or most of the noise in the selection. */
+  it.each([
+    { name: 'a collection of 300 posts, 50%', posts: 100, matching: 60, leftOut: 200, missed: 60 },
+    { name: 'a collection of 300 posts, 94%', posts: 100, matching: 60, leftOut: 200, missed: 4 },
+    { name: '4,000 of 5,500 selected, 25%', posts: 4000, matching: 400, leftOut: 1500, missed: 1200 },
+    { name: '4,000 of 5,500 selected, 76%', posts: 4000, matching: 400, leftOut: 1500, missed: 126 },
+  ])('holds the true share with a reader as measured: $name', ({ posts, matching, leftOut, missed }) => {
+    const { truth, fits } = run({ name: '', selected: { posts, matching, other: REAL_SELECTED }, leftOut: { posts: leftOut, matching: missed, other: REAL_LEFT } }, 'measured', BUDGET);
+    expect(truth).toBeGreaterThanOrEqual(90);
+    if (matching / (matching + missed) < DEFAULT_LIMITS.fitsShare) expect(fits).toBeLessThanOrEqual(5);
   });
 
   it('says “fits” where everything is in the selection and the reader is right', () => {

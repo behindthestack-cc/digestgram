@@ -230,6 +230,18 @@ export function checkEnded(runId: Id, status: Exclude<ScopeStatus, 'running'>): 
   getDb().prepare("UPDATE scope_checks SET status = ? WHERE run_id = ? AND status = 'running'").run(status, runId);
 }
 
+/** Whether an earlier measured check of the same pair drew other posts than this one, or fewer. */
+export function drawnBefore(check: Pick<CheckRecord, 'id' | 'seed' | 'selectedSize' | 'leftOutSize'>): boolean {
+  const row = getDb()
+    .prepare(
+      `SELECT 1 FROM scope_checks own JOIN scope_checks c ON c.selection_id = own.selection_id AND c.pair_key = own.pair_key
+       WHERE own.id = ? AND c.rowid < own.rowid AND c.status = 'done' AND json_extract(c.result_json, '$.state') = 'measured'
+         AND (c.seed != ? OR c.selected_size < ? OR c.left_out_size < ?) LIMIT 1`,
+    )
+    .get(check.id, check.seed, check.selectedSize, check.leftOutSize);
+  return row !== undefined;
+}
+
 /** The answers that earlier checks of this pair have, by post. */
 export function answersOfPair(selectionId: Id, pairKey: string): Map<number, number> {
   const rows = getDb()
@@ -241,15 +253,24 @@ export function answersOfPair(selectionId: Id, pairKey: string): Map<number, num
   return new Map(rows.map((r) => [Number(r.post_id), Number(r.probability)]));
 }
 
-/** What the stronger model said in earlier checks of this pair, by post: of the same model only. */
-export function readerAnswersOfPair(selectionId: Id, pairKey: string, readerModel: string): Map<number, boolean> {
+/**
+ * What the stronger model said in earlier checks of this pair, by post: of the same model only. Those
+ * it read of a random draw apart from those it read because the search found them (#146): the latter
+ * match more often than the others of their band.
+ */
+export function readerAnswersOfPair(selectionId: Id, pairKey: string, readerModel: string): { drawn: Map<number, boolean>; searched: Map<number, boolean> } {
   const rows = getDb()
     .prepare(
-      `SELECT v.post_id, v.reader FROM scope_check_posts v JOIN scope_checks c ON c.id = v.check_id
+      `SELECT v.post_id, v.reader, v.place FROM scope_check_posts v JOIN scope_checks c ON c.id = v.check_id
        WHERE c.selection_id = ? AND c.pair_key = ? AND c.reader_model = ? AND v.reader IS NOT NULL ORDER BY c.created_at, c.rowid`,
     )
     .all(selectionId, pairKey, readerModel) as Row[];
-  return new Map(rows.map((r) => [Number(r.post_id), r.reader === 1]));
+  const drawn = new Map<number, boolean>();
+  const searched = new Map<number, boolean>();
+  for (const r of rows) (r.place === null ? searched : drawn).set(Number(r.post_id), r.reader === 1);
+  // A post of an earlier draw can stand beside the sample of a later check.
+  for (const id of drawn.keys()) searched.delete(id);
+  return { drawn, searched };
 }
 
 export interface AskedPostRow {

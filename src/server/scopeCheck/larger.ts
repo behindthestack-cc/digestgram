@@ -53,12 +53,12 @@ function readFurther(groups: [StageGroup, StageGroup], budget: number, random: R
 }
 
 export function largerSample(
-  counts: { selected: StageGroup; leftOut: StageGroup; known?: KnownPosts },
+  counts: { selected: StageGroup; leftOut: StageGroup; known?: KnownPosts; again?: boolean },
   limits: ScopeLimits,
   budget: number,
 ): (SampleSizes & { all: boolean }) | null {
-  const { selected, leftOut, known } = counts;
-  const now = estimateStages(selected, leftOut, limits, undefined, known);
+  const { selected, leftOut, known, again } = counts;
+  const now = estimateStages(selected, leftOut, limits, undefined, known, again);
   if (now.state === 'not_measured' || now.results.length === 1) return null;
   // Whether it is read at all says whether the reader is part of the next one.
   const reads = budget > 0 && [...selected.bands, ...leftOut.bands].some((b) => b.read > 0);
@@ -73,7 +73,7 @@ export function largerSample(
     for (let i = 0; i < OUTCOMES; i++) {
       const groups: [StageGroup, StageGroup] = [further(selected, own, random), further(leftOut, other, random)];
       if (reads) readFurther(groups, budget, random);
-      const next = estimateStages(...groups, limits, DRAWS);
+      const next = estimateStages(...groups, limits, DRAWS, undefined, true);
       // The known posts stay known.
       const raised = known ? withKnown(leftOut.posts, next.leftOut, known) : null;
       decided += Number(next.results.length === 1 && !(raised?.missed && next.results[0] === 'fits'));
