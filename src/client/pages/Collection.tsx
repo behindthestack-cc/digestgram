@@ -9,6 +9,7 @@ import { RefreshBox } from '../refresh/CollectionLine';
 import { DeleteButton } from '../deletion/DeleteButton';
 import { navigate } from '../App';
 import { CollectionFacts } from '../collections/CollectionFacts';
+import { SeedLine } from '../seeds/SeedLine';
 import { ChannelList } from '../collections/ChannelList';
 import { SelectionRow } from '../collections/SelectionRow';
 import { PostList } from '../posts/PostList';
@@ -68,6 +69,7 @@ export function CollectionView({
         ) : c.name ? (
           <p className="mt-0.5 text-[12.5px] text-muted">Read {madeCollectionName(c)}</p>
         ) : null}
+        <SeedLine seeds={c.seeds} />
       </header>
 
       <RefreshBox collectionId={c.id} beingMade={c.status === 'being_made'} />

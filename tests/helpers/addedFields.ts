@@ -52,6 +52,8 @@ export const ADDED_FIELDS_050: AddedField[] = [
   { answers: '/api/settings', at: 'reconcilerReasoningEffort', why: 'the reconciler has an effort of its own (#130)' },
   { answers: '/api/settings', at: 'source.reconcilerReasoningEffort', why: 'the reconciler has an effort of its own (#130)' },
   { answers: '/api/settings', at: 'yaml.reconcilerReasoningEffort', why: 'the reconciler has an effort of its own (#130)' },
+  { answers: '/api/collections/:id', at: 'collection.seeds', why: 'a collection says which seed channels it began with (#165)' },
+  { answers: '/api/projects/:id/collections', at: 'collections[].seeds', why: 'a collection says which seed channels it began with (#165)' },
 ];
 
 /** Whether an answer, by the url it is recorded under ('GET /api/runs/run_1?x=1'), is one of the entry's. */

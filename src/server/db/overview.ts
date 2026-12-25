@@ -13,6 +13,7 @@ import type {
 } from '../../shared/collections.js';
 import type { DigestMeta, Id, RunCost, RunStats } from '../../shared/types.js';
 import { valueOf } from '../../shared/snapshotValue.js';
+import { seedsOfCollection } from './seedsOfCollection.js';
 import { jevWasOff } from '../../shared/verdicts.js';
 import { viewOf } from '../combined/view.js';
 import { changesOf, combinationOf, fromFindingsOf, sourceSelectionId, type MadeFromIt } from '../../shared/madeFrom.js';
@@ -133,6 +134,7 @@ function collectionSummary(row: Row, digestsBySelection: (selectionId: Id) => Di
     .all(id) as Row[];
   const names = mergedNames(id);
   const refreshed = refreshOf('collection', id);
+  const seeds = seedsOfCollection(id);
   return {
     id,
     ...(refreshed ? { refreshOf: refreshed.nearest ?? refreshed.id } : {}),
@@ -144,6 +146,7 @@ function collectionSummary(row: Row, digestsBySelection: (selectionId: Id) => Di
     posts: count('SELECT count(*) AS n FROM collection_posts WHERE collection_id = ?', id),
     channelCount: count('SELECT count(*) AS n FROM collection_channels WHERE collection_id = ?', id),
     window: collectionSnapshot(id)?.window ?? null,
+    ...(seeds ? { seeds } : {}),
     selections: selections.map((s) => selectionSummary(s, digestsBySelection(s.id as string))),
   };
 }
