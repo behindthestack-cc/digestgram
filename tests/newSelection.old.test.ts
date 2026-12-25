@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { convertFrozenDb } from './helpers/frozenDb.js';
+import { buildFrozenDb } from './helpers/frozenDb.js';
 
 /** A new selection from a converted run of 0.3.x, whose thresholds are reconstructed or unknown (#85). */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-old-selection-'));
-convertFrozenDb(tmp, 'frozen').close();
+buildFrozenDb(tmp).close();
 process.env.CONFIG_PATH = path.join(tmp, 'config.yaml');
 fs.writeFileSync(
   process.env.CONFIG_PATH,

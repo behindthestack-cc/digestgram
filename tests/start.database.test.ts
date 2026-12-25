@@ -6,7 +6,7 @@ import { backup, DatabaseSync, StatementSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { conversions, type Conversion } from '../src/server/conversions.js';
 import { DatabaseRefusal, openCurrentReadOnly, openUpToDate } from '../src/server/upgrade.js';
-import { checksum, FROZEN_SQL } from './helpers/frozenDb.js';
+import { checksum, FROZEN_VERSION_0_SQL } from './helpers/frozenDb.js';
 import { nodeArgs, stopProcess } from './helpers/serverProcess.js';
 import { storedPosts } from './helpers/storedRows.js';
 import { leaveChangeInWal, makeV0Database, SCHEMA_0_3_1 } from './helpers/v0Database.js';
@@ -171,7 +171,7 @@ describe('the whole way', () => {
   it('brings a database of version 0 to the newest one, with every row and the shape of a new database', () => {
     const file = nowhere();
     fs.mkdirSync(path.dirname(file));
-    alter(file, fs.readFileSync(FROZEN_SQL, 'utf8'));
+    alter(file, fs.readFileSync(FROZEN_VERSION_0_SQL, 'utf8'));
     const before = contents(file);
     // The database isn't empty of anything.
     for (const [what, rows] of Object.entries(before)) expect(rows.length, what).toBeGreaterThan(0);
