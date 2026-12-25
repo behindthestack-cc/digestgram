@@ -110,6 +110,14 @@ describe('a question on a combined selection', () => {
     expect(system).toContain('"sameChannel"');
   });
 
+  it('tells the writer that two kept copies from two collections are one text', async () => {
+    const project = w.project();
+    const select = (channel: string) =>
+      w.select(w.collection(project, { posts: [{ channel, msgId: 1, text: 'The harbour authority closed the northern pier on Monday.' }] }), 'a', { kept: [`${channel}:1`] });
+    await ask((await w.combine(select('7'), select('8'), 'either')).id);
+    expect(writer().user.groups.map((g: any) => [g.findings.length, g.texts])).toEqual([[2, 1]]);
+  });
+
   it('sends no name, number or sentence of an origin anywhere when they are hidden', async () => {
     const id = await ask(await combined(), { hideOrigin: true });
     for (const c of sent()) {
