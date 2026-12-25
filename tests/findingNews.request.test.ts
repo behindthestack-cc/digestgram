@@ -97,6 +97,41 @@ describe('the request of the written answer', () => {
     expect(candidates(input(findings), new Set([1, 2, 3, 4])).map((g) => g.findings)).toEqual([[2, 3]]);
   });
 
+  it('says beside sameAs whether both are of one channel, and never of a comment', () => {
+    const comment = (by: number) => ({ comment: { msgId: by, by: 'commenter' as const, commenter: by }, channelId: 'c1' });
+    const findings = [
+      sent(1, 'now', 'known', 'a', { channelId: 'c1' }),
+      sent(2, 'now', 'new_post', 'b', { channelId: 'c1' }),
+      sent(3, 'now', 'new_post', 'c', { channelId: 'c2' }),
+      sent(4, 'now', 'new_post', 'd', { channelId: 'c1' }),
+      sent(5, 'now', 'known', 'e', comment(7)),
+      sent(6, 'now', 'new_post', 'f', comment(8)),
+      sent(7, 'now', 'new_post', 'g', { channelId: 'c1' }),
+      sent(8, 'now', 'new_post', 'h', comment(9)),
+    ];
+    // Three of one known finding, a comment of a comment, a post of a comment and a comment of a post.
+    const { request } = writeRequest(input(findings), new Map([[2, 1], [3, 1], [4, 1], [6, 5], [7, 5], [8, 1]]));
+    const all = parsed(request).groups.new[0]!.findings as { finding: number; sameAs?: number; sameChannel?: boolean }[];
+    expect(all.map((f) => [f.finding, f.sameAs, f.sameChannel])).toEqual([[2, 1, true], [3, 1, false], [4, 1, true], [6, 5, undefined], [7, 5, undefined], [8, 1, undefined]]);
+    expect(request.system).toContain('that channel repeats what it said');
+    expect(request.system).toContain('there is no "sameChannel"');
+    expect(request.system).not.toContain('new source');
+    expect(request.system).toContain('Channels that post the same text are one source.');
+  });
+
+  it('gives the days on which the posts were read, and says where both are of one reading', () => {
+    const findings = [sent(1, 'now', 'new_post')];
+    expect(JSON.parse(writeRequest(input(findings)).request.user).times).toEqual({ before: '2026-01-01', now: '2026-02-01' });
+    const once = writeRequest({ ...input(findings), oneReading: true }).request;
+    expect(JSON.parse(once.user).times).toMatchObject({ oneReading: true });
+    expect(once.system).toContain('read from Telegram, not the days on which they were analysed');
+    expect(once.system).toContain('"oneReading"');
+  });
+
+  it('tells the writer that the app shows the numbers of the origins', () => {
+    expect(writeRequest(input([sent(1, 'now', 'new_post')])).request.system).toContain('write no statement about them alone');
+  });
+
   it('has a number for its wording', () => {
     expect([CHANGE_WORDING, createHash('sha256').update(`${CHANGE_RULES}\n${CHANGE_COMMENTS_RULE}`).digest('hex').slice(0, 12)]).toMatchSnapshot();
   });

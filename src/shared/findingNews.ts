@@ -162,6 +162,8 @@ export interface NewsAnalysis {
   createdAt: string;
   /** The name of its collection. */
   collection: string;
+  /** The day on which the posts of that collection were read from Telegram. */
+  readOn?: string;
 }
 
 export interface NewsCounts {
@@ -171,6 +173,26 @@ export interface NewsCounts {
   excludedNow: number;
   excludedBefore: number;
 }
+
+/** What the app counts of one of the two analyses; a share is of the posts read. */
+export interface SideNumbers {
+  origin: 'before' | 'now';
+  postsRead: number;
+  channels: number;
+  postsWithFindings: number;
+  channelsWithFindings: number;
+  findings: number;
+  share: string;
+  /** Only where it has findings of comments. */
+  commentFindings?: number;
+}
+
+/** One of the lines the app writes of the two itself, without a model. */
+export const numbersLine = (n: SideNumbers, withComments: boolean): string =>
+  `${n.origin === 'before' ? 'Before' : 'Now'}: ${countWords(n.postsRead, 'post')} read, ${countWords(n.channels, 'channel')}, ${countWords(n.postsWithFindings, 'post')} with a finding (${n.share})${
+    withComments ? `, ${countWords(n.commentFindings ?? 0, 'finding')} of comments` : ''
+  }.`;
+export const NUMBERS_NOTE = 'These count verified findings that aren’t excluded; the groups count all of them. A share can move by the model’s reading alone.';
 
 export interface NewsMark {
   group: NewsGroup;
@@ -186,6 +208,10 @@ export interface NewsView {
   /** The earlier analyses of its line, the nearest first. */
   choices: NewsAnalysis[];
   since: NewsAnalysis;
+  /** Both analyses are of one collection, so its posts were read from Telegram once. */
+  oneReading?: true;
+  /** What the app counts of both itself, before first; absent where nothing is compared. */
+  numbers?: SideNumbers[];
   /** Why nothing is compared, in a sentence; null where it is. */
   notCompared: string | null;
   /** What differs so that every post was read again, although the two can be compared. */
@@ -259,6 +285,7 @@ export interface ChangeAnswer {
   /** The numbers of the groups, as they were when it was written. */
   counts: NewsCounts[];
   left?: LeftOut;
+  oneReading?: true;
   /** The check of new findings against known ones got no usable answer, so some may repeat a known claim. */
   unchecked?: true;
 }
@@ -298,6 +325,14 @@ export const usedWords = (used: NewsUsed, counts: NewsCounts[]): string | null =
 const NOT_WRITTEN = 'What changed couldn’t be written';
 export const notWritten = (why: string | null): string => (why?.startsWith(NOT_WRITTEN) ? why : `${NOT_WRITTEN}${why ? `: ${why}` : '.'}`);
 
+/** The days a written answer may speak of, which would otherwise stand nowhere. */
+export const readDaysWords = ({ since, now, oneReading }: Pick<ChangeAnswer, 'since' | 'now' | 'oneReading'>): string =>
+  !since.readOn || !now.readOn
+    ? ''
+    : oneReading
+      ? `Both are of posts read from Telegram once, on ${now.readOn}.`
+      : `Posts read from Telegram on ${since.readOn} and ${now.readOn}.`;
+
 export const NO_FINDING_NAMED = 'It names no finding. Don’t rely on it.';
 export const takenOutWords = (n: number): string => `${countWords(n, 'number that it wasn’t given was', 'numbers that it wasn’t given were')} taken out.`;
 export const UNCHECKED = 'The check of new findings against known ones got no usable answer, so a new finding may repeat a claim that was made before.';
@@ -328,8 +363,10 @@ export const countLine = (c: NewsCounts): string => {
 /** “before: 2 findings, 2 posts, 1 channel · now: …” */
 export const countedWords = ({ before, now }: ChangeStatement['counts']): string => {
   const of = ({ findings, posts, channels, comments }: Counted) =>
-    [
-      ...(findings > 0 || !comments ? [`${countWords(findings, 'finding')}, ${countWords(posts, 'post')}, ${countWords(channels, 'channel')}`] : []),
+    findings === 0 && !comments
+      ? 'none'
+      : [
+      ...(findings > 0 ? [`${countWords(findings, 'finding')}, ${countWords(posts, 'post')}, ${countWords(channels, 'channel')}`] : []),
       ...(comments ? [`${countWords(comments.comments, 'comment')} under ${countWords(comments.underPosts, 'post')}`] : []),
     ].join(' and ');
   return `before: ${of(before)} · now: ${of(now)}`;

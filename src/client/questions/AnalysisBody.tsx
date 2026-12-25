@@ -20,7 +20,8 @@ import { AnswerCard, MissingAnswer } from './Answer';
 import { OriginTable } from './OriginTable';
 import { TakenOverNote } from '../refresh/TakenOverNote';
 import { Counts } from './Counts';
-import { NewsSection } from '../findingNews/NewsSection';
+import { NewsSection, sectionId } from '../findingNews/NewsSection';
+import { NewsLine } from '../findingNews/NewsLine';
 import { NewsFilter, newsColumn } from '../findingNews/NewsFilter';
 import { useNews } from '../findingNews/useNews';
 import { RunLog } from '../runs/RunLog';
@@ -218,6 +219,9 @@ export function AnalysisBody({
           ) : null}
         </Card>
       ) : null}
+
+      {/* Not beside another analysis, where each column is short of room and a line would stand twice. */}
+      {news && !running && !stacked ? <NewsLine view={news.news} sectionId={sectionId(idPrefix)} /> : null}
 
       <div className="space-y-2">
         <p className="text-[14px] text-ink">{countSentence(a)}</p>

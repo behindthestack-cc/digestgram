@@ -26,8 +26,11 @@ import {
   NEWS_WORDS,
   newsHeadline,
   NO_FINDING_NAMED,
+  numbersLine,
+  NUMBERS_NOTE,
   NO_POST_READ,
   readAgainWords,
+  readDaysWords,
   SAME_RULE,
   takenOutWords,
   UNCHECKED,
@@ -39,6 +42,8 @@ import {
 } from '../../shared/findingNews';
 
 const named = (a: NewsAnalysis) => `${formatDateTime(a.createdAt)} · ${a.collection}`;
+
+export const sectionId = (idPrefix: string): string => `${idPrefix}what-is-new`;
 
 export function NewsSection({
   analysisId,
@@ -58,11 +63,12 @@ export function NewsSection({
 }) {
   return (
     <>
+      <div id={sectionId(idPrefix)} tabIndex={-1}>
       <Card>
         <CardHeader title="What is new" subtitle="Compared with an earlier analysis of the same question." />
         <div className="space-y-3 p-5 text-[13.5px] text-ink">
           {news ? <Comparison view={news} onSince={onSince} /> : <p className="text-muted">The earlier analyses it could be compared with were deleted.</p>}
-          {news && !news.notCompared ? <Ask counts={news.counts} price={price} writing={writing} onWrite={onWrite} /> : null}
+          {news && !news.notCompared ? <Ask counts={news.counts} again={answers.some((a) => a.since.id === news.since.id)} price={price} writing={writing} onWrite={onWrite} /> : null}
           {error ? <Callout tone="warn">{error}</Callout> : null}
           {runs ? (
             <p className="text-[12.5px] text-muted">
@@ -74,6 +80,7 @@ export function NewsSection({
           ) : null}
         </div>
       </Card>
+      </div>
       {answers.map((a) => (
         <Written key={a.since.id} analysisId={analysisId} language={language} answer={a} />
       ))}
@@ -131,6 +138,14 @@ function Comparison({ view, onSince }: { view: NewsView; onSince: (id: string) =
               </tbody>
             </table>
           </div>
+          {view.numbers ? (
+            <div>
+              {view.numbers.map((n) => (
+                <p key={n.origin}>{numbersLine(n, view.comments)}</p>
+              ))}
+              <p className="text-[12.5px] text-muted">{NUMBERS_NOTE}</p>
+            </div>
+          ) : null}
           {view.counts.some((c) => c.group === 'known_edited') ? <p className="text-[12.5px] text-muted">{EDITED_SENTENCE}</p> : null}
           {view.counts.some((c) => c.group === 'new_kept' || c.group === 'gone_not_kept') ? <p className="text-[12.5px] text-muted">{KEPT_SENTENCE}</p> : null}
           {view.counts.some((c) => c.group === 'differently') ? <p className="text-[12.5px] text-muted">{DIFFERENTLY_SENTENCE}</p> : null}
@@ -147,7 +162,7 @@ function Comparison({ view, onSince }: { view: NewsView; onSince: (id: string) =
   );
 }
 
-function Ask({ counts, price, writing, onWrite }: Pick<News, 'price' | 'writing' | 'onWrite'> & Pick<NewsView, 'counts'>) {
+function Ask({ counts, again, price, writing, onWrite }: Pick<News, 'price' | 'writing' | 'onWrite'> & Pick<NewsView, 'counts'> & { again: boolean }) {
   if (price === undefined) return null;
   if (typeof price === 'string') return <p className="border-t border-rule pt-3 text-muted">{price}</p>;
   const cost = price.costUsd === null || price.costHighUsd === null ? 'Its price isn’t known.' : `It costs ${expectedUsd(price.costUsd, price.costHighUsd)}.`;
@@ -155,7 +170,7 @@ function Ask({ counts, price, writing, onWrite }: Pick<News, 'price' | 'writing'
   return (
     <div className="space-y-2 border-t border-rule pt-3">
       <Button variant="primary" size="sm" onClick={onWrite} loading={writing} icon={<PenLine className="h-3.5 w-3.5" />}>
-        {writing ? 'Writing' : 'Write what changed'}
+        {writing ? 'Writing' : again ? 'Write it again' : 'Write what changed'}
       </Button>
       <p className="text-[12.5px] text-muted">
         {cost} {NO_POST_READ}
@@ -182,7 +197,7 @@ export function Written({ analysisId, language, answer: a }: { analysisId: strin
       <CardHeader title="What changed" subtitle="Written from the findings of two analyses. The numbers under each statement are the app’s." />
       <div className="space-y-4 p-5 text-[14px] leading-relaxed break-words text-ink [overflow-wrap:anywhere]">
         <p className="text-[12.5px] text-muted">
-          Compares the analysis of <bdi>{named(a.since)}</bdi> with that of <bdi>{named(a.now)}</bdi>, written {formatDateTime(a.writtenAt)} for {formatUsd(a.costUsd)}.
+          Compares the analysis of <bdi>{named(a.since)}</bdi> with that of <bdi>{named(a.now)}</bdi>, written {formatDateTime(a.writtenAt)} for {formatUsd(a.costUsd)}. {readDaysWords(a)}
           {a.sinceDeleted ? ' The earlier one was deleted since, so its findings can’t be opened.' : ''}
         </p>
         {a.excludedSince > 0 ? (

@@ -38,6 +38,7 @@ it('compares comments by their number under the post, and shows both versions of
 
   const { news } = (await call<{ news: NewsView }>('GET', `/api/analyses/${second}/news`)).body;
   expect(news.counts.map((c) => [c.group, c.now, c.before])).toEqual([['known', 8, 8], ['new_edited', 8, 0], ['gone_edited', 0, 8], ['cant_comment', 8, 8]]);
+  expect(news.numbers!.map((n) => [n.origin, n.commentFindings])).toEqual([['before', 24], ['now', 24]]);
   const [number, mark] = Object.entries(news.marks).find(([, m]) => m.group === 'new_edited')!;
   expect(markWords(mark)).toBe('new, from an edited comment');
   const { status, body } = await call<Record<string, string>>('GET', `/api/analyses/${second}/news/versions?since=${before}&finding=${number}`);

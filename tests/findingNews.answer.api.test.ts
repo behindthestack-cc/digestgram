@@ -1,8 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { app, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
 import { unzip } from './helpers/unzip.js';
-import { ask, ended, forget, message, readers, remove, report, telegram, walk } from './helpers/refreshWorld.js';
+import { ask, ended, forget, job, message, readers, remove, report, telegram, walk } from './helpers/refreshWorld.js';
 import { getDb } from '../src/server/sqlite.js';
+import { setRefreshOf } from '../src/server/db/refreshLine.js';
+import type { RefreshOf } from '../src/shared/refresh.js';
+import type { NewsView } from '../src/shared/findingNews.js';
 import type { AnalysisView } from '../src/shared/questions.js';
 import type { ChangeAnswerView, ChangeRuns } from '../src/shared/findingNews.js';
 
@@ -185,6 +188,81 @@ describe('the written answer to what changed', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('Nothing is new or gone');
     expect(sent).toEqual([]);
+  });
+});
+
+/** As if the posts had been read on this day, which is not the day of any analysis. */
+const readOn = (analysisId: string, day: string) =>
+  getDb()
+    .prepare('UPDATE collections SET read_ended = ? WHERE id = (SELECT s.collection_id FROM analyses a JOIN selections s ON s.id = a.selection_id WHERE a.id = ?)')
+    .run(JSON.stringify({ origin: 'recorded', recorded: `${day}T12:00:00.000Z` }), analysisId);
+const timesAsked = () => (JSON.parse(sent.find((s) => s.system.includes('Two readings'))!.user) as { times: object }).times;
+
+describe('the days of the written answer', () => {
+  it('are those on which the two collections were read, not those of the analyses', async () => {
+    const { first, second } = await chain(changes);
+    readOn(first, '2026-01-05');
+    readOn(second, '2026-02-07');
+    await writeIt(second);
+    expect(timesAsked()).toEqual({ before: '2026-01-05', now: '2026-02-07' });
+    const [answer] = await answers(second);
+    expect(answer).toMatchObject({ since: { readOn: '2026-01-05' }, now: { readOn: '2026-02-07' } });
+    expect(answer!.oneReading).toBeUndefined();
+    const files = unzip((await app.inject({ method: 'GET', url: `/api/analyses/${second}/export` })).rawPayload);
+    expect(files['answer.md']).toContain('Posts read from Telegram on 2026-01-05 and 2026-02-07.');
+  });
+
+  it('are of a merged collection its own, as what changed in the posts shows them', async () => {
+    const one = await walk();
+    const two = await walk(one.projectId);
+    const merge = await call<{ runId: string }>('POST', `/api/projects/${one.projectId}/merge`, {
+      collections: [{ id: one.collectionId, name: 'spring' }, { id: two.collectionId, name: 'summer' }],
+    });
+    const collectionId = (await ended(merge.body.runId)).collectionId!;
+    const { selectionId } = await job<{ selectionId: string }>(`/api/collections/${collectionId}/selections`);
+    const first = await ask(selectionId);
+    changes();
+    const view = await refresh(collectionId);
+    expect(view.state, JSON.stringify(view.steps)).toBe('done');
+    const second = madeOf(view, 'analysis');
+    readOn(first, '2026-01-09');
+    readOn(second, '2026-02-11');
+    sent.length = 0;
+    await writeIt(second);
+    expect(timesAsked()).toEqual({ before: '2026-01-09', now: '2026-02-11' });
+  });
+
+  it('are one day where both analyses are of the same collection, and said to be one reading', async () => {
+    const first = await walk();
+    const second = await job<{ selectionId: string }>(`/api/selections/${first.selectionId}/selections`);
+    // The earlier selection didn't keep one post that the later one keeps.
+    getDb().prepare("UPDATE selection_posts SET prefilter = 'drop' WHERE selection_id = ? AND post_id = (SELECT min(post_id) FROM selection_posts WHERE selection_id = ?)").run(first.selectionId, first.selectionId);
+    const older = await ask(first.selectionId);
+    const newer = await ask(second.selectionId);
+    setRefreshOf('analysis', newer, { id: older } as RefreshOf);
+    readOn(newer, '2026-01-05');
+    sent.length = 0;
+    await writeIt(newer);
+    expect(timesAsked()).toEqual({ before: '2026-01-05', now: '2026-01-05', oneReading: true });
+    const [answer] = await answers(newer);
+    expect(answer).toMatchObject({ oneReading: true });
+    const files = unzip((await app.inject({ method: 'GET', url: `/api/analyses/${newer}/export` })).rawPayload);
+    expect(files['answer.md']).toContain('Both are of posts read from Telegram once, on 2026-01-05.');
+  });
+});
+
+describe('the numbers of the two that the app writes itself', () => {
+  it('are those of the request, on the page and in the method note, without any written answer', async () => {
+    const { second } = await chain(changes);
+    const view = (await call<{ news: NewsView }>('GET', `/api/analyses/${second}/news`)).body.news;
+    expect(sent).toEqual([]);
+    const note = unzip((await app.inject({ method: 'GET', url: `/api/analyses/${second}/export` })).rawPayload)['method.md'];
+    expect(note).toContain('Before: ');
+    expect(note).toContain('A share can move by the model’s reading alone.');
+    await writeIt(second);
+    const request = JSON.parse(sent.find((s) => s.system.includes('Two readings'))!.user) as { origins: object[] };
+    expect(view.numbers).toEqual(request.origins);
+    expect(view.numbers![0]).toMatchObject({ origin: 'before', postsRead: 8, channels: 2, postsWithFindings: 8, share: 'too few to compare' });
   });
 });
 
