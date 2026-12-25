@@ -94,7 +94,7 @@ export function costFunction(collectionId: Id, ordered: Record<SampledGroup, Gro
 }
 
 interface Planned {
-  /** The borders between the results, the most it may cost and the stronger model: the project's or the app's. */
+  /** The borders between the results, the most it may cost and the second model: the project's or the app's. */
   limits: ScopeLimits;
   limitUsd: number;
   reader: ReaderSettings | null;
@@ -118,7 +118,7 @@ interface Planned {
   lost: Map<number, string>;
   /** What the suggestion and the matches will cost at most; null without Jev's price. */
   searchUsd: number | null;
-  /** What the stronger model said of posts of this pair before (#147). */
+  /** What the second model said of posts of this pair before (#147). */
   read: ReturnType<typeof readerAnswersOfPair>;
   readerModel: string;
   readerPrice: Price | null;
@@ -199,7 +199,7 @@ function there(selectionId: Id, key: string, request: CheckRequest): CheckRecord
     checks.find(
       (c) =>
         sameWords(c, request) &&
-        // One whose stronger model couldn't be asked is made again; Jev's answers are there already.
+        // One whose second model couldn't be asked is made again; Jev's answers are there already.
         !(c.reading && (JSON.parse(c.reading) as StoredReading).note === 'failed' && reader()) &&
         c.status === 'done' &&
         isMeasured(c) &&
@@ -271,7 +271,7 @@ export function startScopeCheck(selectionId: Id, request: CheckRequest, price: P
 }
 
 /**
- * How many posts the stronger model reads at most and what that costs: it is known which only once
+ * How many posts the second model reads at most and what that costs: it is known which only once
  * Jev has answered, so as many as fit into what is left, and no more than the samples hold.
  */
 function readingAtMost(p: Planned, spentUsd: number): { posts: number; usd: number | null } {

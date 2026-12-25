@@ -285,7 +285,7 @@ describe('the four results and the one that isn’t sure', () => {
   });
 });
 
-describe('the stronger model that reads after Jev', () => {
+describe('the second model that reads after Jev', () => {
   const postsOf = (selectionId: string, query = '') =>
     checked(selectionId).then(async ({ check }) => ({ check, page: (await call<ScopePostPage>('GET', `/api/scope-checks/${check.id}/posts${query}`)).body }));
   const read = () => reader.asks.flat().map((p) => p.text);

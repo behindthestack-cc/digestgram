@@ -57,7 +57,7 @@ async function expectLine(id: string) {
   const files = await filesOf(id);
   expect(files.md.replaceAll('\\', '').startsWith(`# ${QUESTION}\n\n${line}\n\n`), files.md.slice(0, 400)).toBe(true);
   // A paragraph of its own, which finds its direction from its own words and not from the answer's.
-  expect(files.html).toContain(`>${QUESTION}</h1>\n<p dir="auto">${line.replaceAll('’', '’')}</p>\n`);
+  expect(files.html).toContain(`>${QUESTION}</h1>\n<p dir="auto">${line}</p>\n`);
   expect(files.md.split(AFTER)).toHaveLength(2);
   return files;
 }

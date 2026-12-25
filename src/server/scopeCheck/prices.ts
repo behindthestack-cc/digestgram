@@ -7,7 +7,7 @@ import { jevPrice, priceOf, type Price } from '../selections/estimate.js';
 import type { Id } from '../../shared/types.js';
 import { scopeValues } from './values.js';
 
-/** Jev's price, that of the model that suggests the search words and that of the selection's stronger model. */
+/** Jev's price, that of the model that suggests the search words and that of the selection's second model. */
 export function scopePrices(selectionId: Id): Promise<[Price | null, Price | null, Price | null]> {
   const selection = db.selectionRecord(selectionId);
   const reader = selection && scopeValues(selection.projectId).reader;

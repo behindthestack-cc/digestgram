@@ -13,7 +13,7 @@ export interface ProjectScopeSettings {
   /** The sizes of the two samples. */
   selected?: number;
   leftOut?: number;
-  /** The stronger model that reads the unclear posts. */
+  /** The second model that reads the unclear posts. */
   readerModel?: string;
   /** The most one check costs, in USD. */
   limitUsd?: number;

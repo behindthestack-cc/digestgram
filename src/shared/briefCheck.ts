@@ -89,7 +89,7 @@ function runChecks(brief: ProjectBrief, languageSetting: string): { language: st
 
   // 3. Sections (an absent list is an old brief that uses the config's sections).
   if (brief.sections !== undefined && (sections.length < MIN_SECTIONS || sections.length > MAX_SECTIONS)) {
-    warnings.push(`Sections: ${sections.length} sections; use ${MIN_SECTIONS} to ${MAX_SECTIONS}.`);
+    warnings.push(sections.length === 0 ? `Sections: none yet; add ${MIN_SECTIONS} to ${MAX_SECTIONS}.` : `Sections: ${sections.length} sections; use ${MIN_SECTIONS} to ${MAX_SECTIONS}.`);
   }
 
   // 4. Vague words.

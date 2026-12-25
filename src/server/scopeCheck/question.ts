@@ -67,7 +67,7 @@ export function parseCheckAnswers(answers: Record<string, any>, keys: Map<string
   );
 }
 
-/** The same question and words for the stronger model, which reads the posts in full (#147). */
+/** The same question and words for the second model, which reads the posts in full (#147). */
 export const readerQuestion = (postQuestion: string): ReaderQuestion => ({
   criteria: { post_question: postQuestion },
   question: 'Answer `post_question` for the post.',

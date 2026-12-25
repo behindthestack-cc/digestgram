@@ -224,6 +224,8 @@ export function readingSentence(reading: ScopeReading | null, state?: ScopeMeasu
     reading.limited && reading.costKnown ? 'It read fewer than it would have, because of the cost.' : '',
     reading.costKnown ? '' : 'Its price isn’t known, so it read only a few, and the cost shown may be too low.',
     unanswered > 0 && !reading.limited ? `${countWords(unanswered, 'post')} it was to read got no answer${reading.why ? ` (${reading.why})` : ''}.` : '',
+    // At the limit nobody counts which of the others were asked at all.
+    unanswered > 0 && reading.limited && reading.why ? `Some of its requests failed (${reading.why}).` : '',
     underWords(reading),
   ]
     .filter(Boolean)
