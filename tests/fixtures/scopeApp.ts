@@ -10,6 +10,7 @@ import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeli
 fs.writeFileSync(
   process.env.CONFIG_PATH!,
   patchedConfig([
+    ['automatic: false', 'automatic: true'],
     ["readerModel: ''", 'readerModel: test/reader'],
     ["reconcilerModel: ''", 'reconcilerModel: test/reconciler'],
   ]),
@@ -149,7 +150,7 @@ export async function scopeApp(): Promise<ScopeApp> {
     async settled() {
       for (let i = 0; i < 600; i++) {
         // A run's check may not have started yet.
-        const waiting = getDb().prepare('SELECT 1 FROM run_checks WHERE check_id IS NULL AND why IS NULL').get();
+        const waiting = getDb().prepare('SELECT 1 FROM checks_of_runs WHERE check_id IS NULL AND why IS NULL').get();
         if (!waiting && !db.listRuns().some((r) => r.status === 'running')) return;
         await new Promise((r) => setTimeout(r, 10));
       }

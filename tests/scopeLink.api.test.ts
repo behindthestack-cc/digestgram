@@ -132,7 +132,7 @@ describe('the method note of an export', () => {
     const { selectionId } = await t.walked();
     const res = await ask(selectionId, { question: 'Who speaks of the dredger?' });
     await t.settled();
-    (await import('../src/server/sqlite.js')).getDb().prepare('DELETE FROM run_checks').run();
+    (await import('../src/server/sqlite.js')).getDb().prepare('DELETE FROM checks_of_runs').run();
     expect(await methodOf(res.body.analysisId)).toContain('No check was made: this version of the app didn’t have one.');
   });
 });

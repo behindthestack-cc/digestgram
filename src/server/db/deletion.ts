@@ -7,6 +7,7 @@ import { forgetDays } from '../days/findings.js';
 import { getDb, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
 import { madeBy, WALK_SELECTION } from './runs.js';
+import { forgetChecksOfRuns } from './runChecks.js';
 import { forgetSelectionCounts } from './postPages.js';
 import { forgetSearchTexts } from './postSearch.js';
 import { chosenFromSelections, madeFromResult } from './madeFrom.js';
@@ -202,10 +203,12 @@ function removeListed(list: DeletionList): void {
   const ids = list.selections.map((s) => s.id);
   const run = (sql: string, ...params: string[]) => d.prepare(sql).run(...params);
   if (list.kind === 'analysis') {
+    forgetChecksOfRuns({ analysisId: list.id });
     run('UPDATE runs SET analysis_id = NULL WHERE analysis_id = ?', list.id);
     run('DELETE FROM analyses WHERE id = ?', list.id);
     return;
   }
+  forgetChecksOfRuns({ selectionIds: ids, digestIds: list.digests.map((g) => g.id) });
   const analyses = `SELECT a.id FROM analyses a WHERE a.selection_id IN (${marks(ids)})`;
   run(`UPDATE runs SET analysis_id = NULL WHERE analysis_id IN (${analyses})`, ...ids);
   run(`UPDATE runs SET selection_id = NULL WHERE selection_id IN (${marks(ids)})`, ...ids);

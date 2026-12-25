@@ -69,13 +69,13 @@ const NEW_TABLES = `
   -- snapshot, never into it. check_id: the check of the pair, NULL where none was made; why says why
   -- not. note_json: what the method note needs of the check, kept here once the check has ended, so
   -- that it survives the check.
-  CREATE TABLE run_checks (
+  CREATE TABLE checks_of_runs (
     run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
     check_id TEXT,
     why TEXT,
     note_json TEXT
   ) WITHOUT ROWID;
-  CREATE INDEX run_checks_check_idx ON run_checks(check_id);
+  CREATE INDEX checks_of_runs_check_idx ON checks_of_runs(check_id);
 
   -- What a selection made from a way out of a check was made for, so that the same question can be
   -- asked of it (#149). The check may go with its selection; this stays with the new one.

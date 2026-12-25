@@ -23,26 +23,43 @@ const record = (r: Row): RunCheck => ({
 
 export function insertRunCheck(runId: Id, check: { checkId?: Id; why?: string }): void {
   getDb()
-    .prepare('INSERT OR IGNORE INTO run_checks (run_id, check_id, why) VALUES (?, ?, ?)')
+    .prepare('INSERT OR IGNORE INTO checks_of_runs (run_id, check_id, why) VALUES (?, ?, ?)')
     .run(runId, check.checkId ?? null, check.why ?? null);
 }
 
 export function setRunCheck(runId: Id, check: { checkId?: Id; why?: string }): void {
-  getDb().prepare('UPDATE run_checks SET check_id = ?, why = ? WHERE run_id = ?').run(check.checkId ?? null, check.why ?? null, runId);
+  getDb().prepare('UPDATE checks_of_runs SET check_id = ?, why = ? WHERE run_id = ?').run(check.checkId ?? null, check.why ?? null, runId);
 }
 
 /** Keeps what the note needs with every question and digest that uses this check. */
 export function keepNote(checkId: Id, note: unknown): void {
-  getDb().prepare('UPDATE run_checks SET note_json = ? WHERE check_id = ?').run(JSON.stringify(note), checkId);
+  getDb().prepare('UPDATE checks_of_runs SET note_json = ? WHERE check_id = ?').run(JSON.stringify(note), checkId);
 }
 
 const first = (join: string, where: string, id: Id): RunCheck | null => {
-  const row = getDb().prepare(`SELECT c.* FROM run_checks c ${join} WHERE ${where} ORDER BY c.run_id LIMIT 1`).get(id) as Row | undefined;
+  const row = getDb().prepare(`SELECT c.* FROM checks_of_runs c ${join} WHERE ${where} ORDER BY c.run_id LIMIT 1`).get(id) as Row | undefined;
   return row ? record(row) : null;
 };
 
 export const runCheckOfAnalysis = (analysisId: Id): RunCheck | null => first('JOIN runs r ON r.id = c.run_id', 'r.analysis_id = ?', analysisId);
 export const runCheckOfDigest = (digestId: Id): RunCheck | null => first('JOIN digests d ON d.run_id = c.run_id', 'd.id = ?', digestId);
+
+/**
+ * Forgets what was kept of the checks of an analysis, or of selections and their digests, which are
+ * being deleted: it holds the question's words. The runs stay.
+ */
+export function forgetChecksOfRuns(of: { analysisId: Id } | { selectionIds: Id[]; digestIds: Id[] }): void {
+  const d = getDb();
+  if ('analysisId' in of) {
+    d.prepare('DELETE FROM checks_of_runs WHERE run_id IN (SELECT id FROM runs WHERE analysis_id = ?)').run(of.analysisId);
+    return;
+  }
+  const marks = (ids: Id[]) => ids.map(() => '?').join(', ');
+  d.prepare(
+    `DELETE FROM checks_of_runs WHERE run_id IN (SELECT id FROM runs WHERE selection_id IN (${marks(of.selectionIds)})
+       UNION SELECT run_id FROM digests WHERE id IN (${marks(of.digestIds)}) AND run_id IS NOT NULL)`,
+  ).run(...of.selectionIds, ...of.digestIds);
+}
 
 /** The check a run of kind `scope_check` made. */
 export function checkOfRun(runId: Id): Id | null {

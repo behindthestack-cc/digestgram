@@ -277,7 +277,7 @@ export function unusedAutomatic(selectionId: Id): CheckRecord[] {
   const rows = getDb()
     .prepare(
       `SELECT * FROM scope_checks c WHERE c.selection_id = ? AND c.status = 'running' AND c.auto = 1 AND c.superseded = 0
-         AND NOT EXISTS (SELECT 1 FROM run_checks r WHERE r.check_id = c.id)`,
+         AND NOT EXISTS (SELECT 1 FROM checks_of_runs r WHERE r.check_id = c.id)`,
     )
     .all(selectionId) as Row[];
   return rows.map(record);
