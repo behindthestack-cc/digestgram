@@ -96,7 +96,7 @@ export function postTexts(collectionId: Id): Map<number, { channel: string; text
 
 /**
  * Every post of a collection with what the prefilter looks at, in the order in which it was read: a
- * post's number counts up as the walk stores it, and the conversion kept the numbers of old runs.
+ * post's number counts up as the walk stores it, and the conversion of 0.4.0 kept the numbers of old runs.
  */
 export function postsInReadingOrder(collectionId: Id): ReadPost[] {
   const rows = getDb()

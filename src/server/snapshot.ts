@@ -17,9 +17,8 @@ import { combinationSchema } from './snapshotCombined.js';
  * - `reconstructed`: worked out afterwards, from what `from` says.
  * - `unknown`: nobody knows, and there is no value.
  *
- * Version 1 is released and stays as it is: stored snapshots are never changed, and the conversion
- * of databases from before snapshots writes and checks this version whatever comes later. Version 2
- * stands beside it. New runs write version 2, and the readers below give callers its shape, also
+ * Version 1 is released and stays as it is: stored snapshots are never changed, and databases that
+ * were converted from before snapshots, by releases up to 0.9.0, hold it. Version 2 stands beside it. New runs write version 2, and the readers below give callers its shape, also
  * for a stored document of version 1.
  *
  * Until 0.5.0 is released, a later ticket that needs another field adds it to version 2 and makes
@@ -405,8 +404,8 @@ export const selectionV4 = selectionV3.extend({
 });
 export type SelectionV4 = z.infer<typeof selectionV4>;
 
-export type CollectionV1 = z.infer<typeof collectionV1>;
-export type SelectionV1 = z.infer<typeof selectionV1>;
+type CollectionV1 = z.infer<typeof collectionV1>;
+type SelectionV1 = z.infer<typeof selectionV1>;
 export type CollectionV2 = z.infer<typeof collectionV2>;
 export type SelectionV2 = z.infer<typeof selectionV2>;
 
