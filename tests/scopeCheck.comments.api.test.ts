@@ -113,5 +113,14 @@ describe('a scope check of a selection whose posts have comments', () => {
     expect(with_.measurement.selected.posts).toBe(4);
     expect(with_.measurement.leftOut.posts).toBe(4);
     expect(with_.asked).toBe(8);
+
+    // Deleting the selection takes both, and says so; deleting the comment set leaves the check.
+    const list = async (url: string) => (await t.json<{ list: { scopeChecks?: number; commentSets?: unknown[] }; token: string }>('GET', `${url}/deletion`)).body;
+    expect((await list(`/api/comments/${fetched.setId}`)).list.scopeChecks).toBeUndefined();
+    const all = await list(`/api/selections/${selectionId}`);
+    expect(all.list).toMatchObject({ scopeChecks: 1, commentSets: [expect.anything()] });
+    expect((await t.json('DELETE', `/api/selections/${selectionId}`, { token: all.token })).status).toBe(200);
+    for (const table of ['scope_checks', 'scope_check_posts', 'comment_sets', 'comments'])
+      expect(db.getDb().prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n, table).toBe(0);
   });
 });
