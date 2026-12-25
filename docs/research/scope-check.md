@@ -109,6 +109,32 @@ Someone who judges more strictly than the second model rules out less, and answe
 hides under 5 %. In all these rows no check said "fits" wrongly, and the true result was among those shown
 in 100 of 100.
 
+The other rows, with the first person: the selections of 2,073 and 1,015 posts as they are, and all those
+made for **Other true shares** below, 70 rows of 100 checks. One of them came near a limit set before the
+numbers were known, so it got 200. The selection of 45 posts was not drawn with answers.
+
+- **Without the posts under 5 %** the range held the true share in at least 97 of 100 checks in every row,
+  whatever part of the list was judged, and no check said "fits" wrongly.
+- **With them** it held in at least 83 with all judged, and in at least 69 with none. "Fits" was wrong in 2 of
+  the 200 checks of one row (2,073 posts, the doubtful posts moved first, true share 70 %), judged or not, and
+  in none elsewhere.
+- The true result was among those shown in at least 98 without the posts under 5 % and 95 with them.
+- One clear result stayed rare: in at most 16 of 100, with all judged.
+
+How often "fits" was ruled out, lowest and highest of the five selections with moved posts. "Fits" is right
+from a true share of 80 % on:
+
+| True share | Without the posts under 5 %: none judged | all judged | With them: none judged | all judged |
+|---|---|---|---|---|
+| 25 % | 0 to 64 | 84 to 93 | 0 to 56 | 57 to 88 |
+| 50 % | 0 to 21 | 40 to 46 | 0 to 12 | 4 to 49 |
+| 70 % | 0 to 2 | 6 to 10 | 0 to 2 | 0 to 11 |
+| 80 % | 0 | 0 to 1 | 0 | 0 to 5 |
+| 90 and 95 % | 0 | 0 | 0 | 0 |
+
+So answers help most where a selection misses much. One that holds 70 % still passes as "may fit" nearly
+always.
+
 ## Other true shares
 
 Matching posts, with their answers, were moved between the selection and what it left out, to true shares
