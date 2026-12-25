@@ -13,7 +13,7 @@ Suppose you report on a port town where a new ferry line is planned. The channel
 2. **Select.** A model judges which posts are about the ferry; you say what counts and how strict to be. The result is a **selection**. You see what was left out, and can make another beside it without collecting again.
 3. **Ask.** “What do people expect the ferry to change?” Models read every selected post and give a table, each row with a quote from its post, and a short written answer above it.
 4. **Check.** Code looks for each quote in its post and marks what isn't there. Read the post before you rely on a row: a translation, a date or a “not” can be wrong.
-5. **Combine.** You collected the port town and, later, the town across the water. Put them together, and every post says which of the two it came from: what share of each says the ferry comes too late?
+5. **Combine.** You collected the port town and, later, the town across the water. **Change seed channels** on the project’s page, collect again and put the two together: every post says which of the two it came from: what share of each says the ferry comes too late?
 6. **Repeat.** A month later, **Refresh** collects anew and repeats your selections and questions. The app shows which posts are new or changed, and which findings are.
 
 ## Why?
@@ -340,6 +340,14 @@ posts), limit of cost, second model and search words that always count.
 ## Combining, origins, refreshing and what changed
 
 ### Merging and combining
+
+To study two sides of one subject, keep them in one project, because only collections of one project can be merged:
+
+1. Give the project the channels of one side and press **Run now**.
+2. Under **Seed channels**, choose **Change seed channels**, take out the first side’s, add the other side’s and save. This changes what **Run now** and new collections start from. What was collected stays, a refresh keeps the channels its collection began with, and the brief and the walk topic stay as they are.
+3. Press **Run now** again.
+4. **Merge collections**, give each part a short name such as the side’s, and then **New selection** of the merged collection, or **Make the first selection**.
+5. **Ask a question** of it: every post carries its origin, and the answer can compare the sides.
 
 **Merge collections**, on a project's page, puts two or more of its collections into a new one, such as two
 weeks of the same channels or two towns: each post once, with the later reading of it. **Combine with

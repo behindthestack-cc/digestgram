@@ -44,7 +44,11 @@ describe('a project with a collection', () => {
   it('folds the brief to its topic statement, with the way to the rest', () => {
     expect(html).toContain('Life in rock pools');
     expect(html).toContain('Show all');
-    for (const rest of ['Anemones and their neighbours', 'Drop posts about boats', 'Seed channels']) expect(html).not.toContain(rest);
+    for (const rest of ['Anemones and their neighbours', 'Drop posts about boats']) expect(html).not.toContain(rest);
+  });
+
+  it('never folds away the seed channels, which the next run starts from (#165)', () => {
+    expect(html).toContain('Seed channels');
   });
 
   it('folds away the offer of a walk topic, but never a walk topic it has', () => {

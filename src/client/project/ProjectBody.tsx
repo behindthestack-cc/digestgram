@@ -75,6 +75,8 @@ export function ProjectBody({
               </>
             )}
             {folded && hasWalkTopic ? walkTopic : null}
+            {/* What the next run starts from, and where it is changed (#165): never folded away. */}
+            {folded ? seeds : null}
             {has ? (
               <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="cursor-pointer text-[13px] font-medium text-accent">
                 {all ? 'Show less' : 'Show all'}
