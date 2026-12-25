@@ -14,6 +14,7 @@ import { costWithKnown, pricesOf } from '../questions/estimate.js';
 import { askable, read, startAnswerJob, write } from '../questions/job.js';
 import { startReadJob } from '../questions/missing.js';
 import { postsAsked, withComments } from '../questions/posts.js';
+import { originsToRecord } from '../questions/origins.js';
 import { READER_WORDING } from '../questions/prompt.js';
 import { wholeParts } from '../questions/reading.js';
 import { questionParts } from '../questions/task.js';
@@ -64,10 +65,10 @@ async function checkUsd(selectionId: Id, projectId: Id, s: QuestionSnapshot, ane
 export async function questionCost(oldId: Id, s: QuestionSnapshot, selectionId: Id, projectId: Id, { times, share }: NewPosts, sameWindow: boolean): Promise<Cost & { check: number | null }> {
   const posts = postsAsked(s, selectionId);
   const prices = await pricesFor(s);
-  const allNew = costWithKnown(s, { known: [], posts, read: posts.length }, prices);
+  const allNew = costWithKnown(s, { known: [], posts, of: posts }, prices);
   const check = await checkUsd(selectionId, projectId, s, true);
   // With comments nothing is taken over.
-  const known = s.comments || !sameWindow ? null : costWithKnown(s, { known: evidenceOf(oldId), posts: [], read: posts.length }, prices);
+  const known = s.comments || !sameWindow ? null : costWithKnown(s, { known: evidenceOf(oldId), posts: [], of: posts }, prices);
   const { costUsd: low, costHighUsd: high } = allNew;
   if (low === null || high === null || (known && known.costHighUsd === null)) return { most: null, expected: null, check };
   // The answer is written anew from all findings, of which there can be more than are assumed.
@@ -131,10 +132,11 @@ export async function beginQuestion(chain: Chain, step: StoredStep, spec: SpecOf
   if (!from.ok) return { error: from.error };
 
   const comments = setId ? commentsAsked(setId, selectionId, undefined, onlyPosts) : undefined;
-  const { comments: _old, only: _only, ...rest } = old;
+  const { comments: _old, only: _only, origins: _then, ...rest } = old;
+  const origins = originsToRecord(selectionId, from.posts, old.origins?.hidden ?? false);
   const snapshot: QuestionSnapshot = {
     ...rest,
-    version: comments ? 4 : 3,
+    version: origins ? 5 : comments ? 4 : 3,
     wording: recorded(READER_WORDING),
     reconciler: { ...old.reconciler, wording: recorded(RECONCILER_WORDING) },
     limits: {
@@ -142,6 +144,7 @@ export async function beginQuestion(chain: Chain, step: StoredStep, spec: SpecOf
       partPosts: recorded(Math.min(valueOf(old.limits.partPosts)!, PART_POSTS)),
     },
     ...(comments ? { comments } : {}),
+    ...(origins ? { origins } : {}),
   };
   const { from: sources, taken, why } = takenFor(chain, step, spec, snapshot, from.posts);
   step.notes = why && !comments ? [why] : [];
@@ -149,10 +152,10 @@ export async function beginQuestion(chain: Chain, step: StoredStep, spec: SpecOf
   const posts = from.posts.filter((p) => !taken.has(p.postId));
   const parts = questionParts(snapshot, posts);
   const known = sources.flatMap((s) => {
-    const itsPosts = new Set(s.posts.map((p) => p.oldPostId));
-    return evidenceOf(s.id).filter((f) => itsPosts.has(f.postId));
+    const now = new Map(s.posts.map((p) => [p.oldPostId, p.postId]));
+    return evidenceOf(s.id).flatMap((f) => (now.has(f.postId) ? [{ ...f, postId: now.get(f.postId)! }] : []));
   });
-  const cost = costWithKnown(snapshot, { known, posts, parts, read: from.posts.length }, await pricesFor(snapshot));
+  const cost = costWithKnown(snapshot, { known, posts, parts, of: from.posts }, await pricesFor(snapshot));
   const check = await checkUsd(selectionId, chain.projectId, snapshot, false);
   const now = { nowUsd: plus(cost.costUsd, check), nowHighUsd: plus(cost.costHighUsd, check) };
   const asking = gate(step, now);

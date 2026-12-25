@@ -1,5 +1,6 @@
 // A question asked of a selection, its columns and its findings: what the server and the pages share.
 
+import type { OriginsView } from './origin.js';
 import type { DayMark } from './dayMark.js';
 import type { WrittenAnswer } from './answers.js';
 import type { CommentWay } from './comments.js';
@@ -147,6 +148,8 @@ export interface TakenOver {
 }
 
 export interface AnalysisView extends QuestionSummary {
+  /** Only where the posts have an origin (#162). */
+  origins?: OriginsView;
   /** Only of a question that read comments too. */
   comments?: AnalysisComments;
   /** What was expected before it started (#107); null or absent where nothing was stored. */
@@ -216,4 +219,6 @@ export interface FindingView {
   comment?: { msgId: number; by: CommentAuthor | null };
   /** Of a finding of a comment: the side of the whole comment towards its post, by Jev; absent where it wasn't recorded. */
   commentSide?: Side;
+  /** Where posts have an origin (#162): the places of its post's in `AnalysisView.origins.names`. */
+  origins?: number[];
 }

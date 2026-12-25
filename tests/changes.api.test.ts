@@ -297,5 +297,8 @@ describe('what changed between two collections', () => {
 
     expect(counts(got)).toEqual({ new: 0, edited: 0, gone: 0, same: 5 });
     expect(not(got)).toEqual(['earlier channel_once 3']);
+    // The group of a merged collection says each post's origin, as its own list does (#162).
+    const list = await call<{ page: { posts: { origins?: string[] }[]; origins?: unknown[] } }>('GET', `/api/changes/${merged}/${refreshed}/posts?group=nc-earlier`);
+    expect(list.body.page.posts.map((p) => p.origins)).toEqual([['first'], ['first'], ['first']]);
   });
 });

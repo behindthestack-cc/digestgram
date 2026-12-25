@@ -1,6 +1,7 @@
 // The details of a scope check: the sentence, the two groups, what was not sampled, the question for
 // the posts and every post that was asked.
 
+import { OriginSamplesNote } from './OriginSamplesNote';
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, formatDay, formatDateTime, formatNumber, formatUsd, GrowingTextarea, Select, Spinner } from '../ui';
@@ -282,6 +283,7 @@ export function ScopeCheckDetails({
             <Group name="Selected posts" group={m.selected} seen={done && m.state === 'measured'} read={(m.read ?? 0) > 0} />
             <Group name="Left-out posts" group={m.leftOut} seen={done && m.state === 'measured'} read={(m.read ?? 0) > 0} />
           </div>
+          <OriginSamplesNote origins={check.origins} />
           <p className="text-[12.5px] text-muted">{notSampledWords(check)}</p>
           {check.smaller ? <p className="text-[12.5px] text-muted">{SMALLER_WORDS}</p> : null}
           {ofCriteria ? (

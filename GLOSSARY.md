@@ -109,7 +109,7 @@ A kind of analysis that sums up a selection as a readable document with its sour
 _Avoid_: report, summary
 
 **Origin**:
-The collection or selection a post came from, kept as a label on the post when several are combined, so an analysis can compare them. In a merged collection it is the short name of each part that had the post; an origin belongs to a post and never to a commenter.
+The collection or selection a post came from, kept as a label on the post when several are combined, so an analysis can compare them. In a merged collection it is the short name of each part that had the post, in a combined selection that of each side that kept it; a post can have several, and counts under each, or none. It is worked out by code and belongs to a post, never to a commenter. A question can be asked with the origins hidden from the models.
 _Avoid_: source (that is the post a finding or digest cites), made from (that is said of results, not of posts)
 
 **Made from**:
@@ -123,6 +123,10 @@ _Avoid_: merge (alone, it is ambiguous with merging collections)
 **Side**:
 One of the two selections a combined selection was made from, under its short name. A post's origin there is each side that kept it.
 _Avoid_: part (that is a collection in a merged collection), input
+
+**Taken by a repeat**:
+Said of a post of a merged collection that the prefilter left out as the same text as a post that only another origin has. It is counted for each origin, so that a side doesn't look quieter than it was.
+_Avoid_: duplicate (alone, it says nothing of whose text remained)
 
 **Refresh**:
 Repeating a collection as a new one, with its own recorded settings: its walk (or, for the same channels, a reading of the channels it read before), then the selections and analyses you chose. Nothing that is already known is paid for again, and the old collection stays as it was.

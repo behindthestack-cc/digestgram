@@ -12,6 +12,8 @@ export const MAX_SHORT_NAME = 40;
  */
 export const MIN_SHARED_TIME = 0.8;
 
+export const SHARED_TIME_UNKNOWN = 'The window of one of them wasn’t recorded, so whether they cover the same time can’t be checked.';
+
 /** One collection that is to be merged, as the overlap shows it. */
 export interface MergePartOverview {
   id: Id;

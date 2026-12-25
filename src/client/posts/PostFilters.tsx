@@ -20,6 +20,8 @@ import {
 } from '../../shared/postPages';
 import { groupWords } from '../compare/words';
 import { SearchBox } from './SearchBox';
+import { OriginFilter } from './OriginFilter';
+import { RepeatLines } from './RepeatLines';
 
 export { CHOSEN_STAGE_WORDS, STAGE_WORDS };
 
@@ -49,6 +51,7 @@ export const filterOfDays = (f: FilterState): PostFilter => ({
   group: f.group,
   reason: f.reason,
   channel: f.channel,
+  origin: f.origin,
   from: f.fromDay ? toSeconds(f.fromDay, false) : undefined,
   to: f.toDay ? toSeconds(f.toDay, true) : undefined,
 });
@@ -128,12 +131,18 @@ export function PostFilters({
           ) : null}
         </Select>
       </Field>
+      {counts?.origins ? <OriginFilter value={filter.origin} counts={counts.origins} onChange={(origin) => set({ origin })} /> : null}
       <Field label="From day">
         <Input type="date" max={LAST_DAY} value={filter.fromDay ?? ''} onChange={(e) => set({ fromDay: e.target.value || undefined })} />
       </Field>
       <Field label="To day">
         <Input type="date" max={LAST_DAY} value={filter.toDay ?? ''} onChange={(e) => set({ toDay: e.target.value || undefined })} />
       </Field>
+      {counts?.originRepeats && counts.origins ? (
+        <div className="col-span-full">
+          <RepeatLines names={counts.origins.map((o) => o.name)} repeats={counts.originRepeats} />
+        </div>
+      ) : null}
       {Object.values(filter).some(Boolean) ? (
         <div className="flex items-end">
           <Button size="sm" variant="ghost" onClick={() => onChange({})}>

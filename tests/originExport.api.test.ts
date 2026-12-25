@@ -1,0 +1,81 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { combineWorld, type CombineWorld } from './helpers/combineWorld.js';
+import { random } from './helpers/mergeWorld.js';
+import { parseCsv } from './helpers/parseCsv.js';
+import { unzip } from './helpers/unzip.js';
+
+/** The export of an analysis on posts with origins (#162): its counts are those of its own table. */
+
+let w: CombineWorld;
+beforeAll(async () => {
+  w = await combineWorld();
+  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  const llm = await import('../src/server/llm.js');
+  vi.mocked(llm.chat).mockImplementation((async (request: { model: string; user: string }) => {
+    const body = JSON.parse(request.user.split('\n\nYour previous')[0]!);
+    const answer = Array.isArray(body.posts)
+      ? { findings: body.posts.map((p: any) => ({ post: p.post, quote: p.text, translation: p.text, values: {} })) }
+      : body.sets
+        ? { sets: body.sets.map((s: any) => ({ set: s.set, same: [] })) }
+        : body.findings
+          ? { groups: [] }
+          : { sections: [{ title: '', statements: [{ text: 'All of it.', findings: body.groups.flatMap((g: any) => g.findings).slice(0, 40) }] }] };
+    return { model: request.model, usage: { inputTokens: 100, outputTokens: 50, costUsd: 0.001 }, text: JSON.stringify(answer) };
+  }) as never);
+});
+afterAll(() => w.close());
+
+/** A name that a spreadsheet would read as a formula, and one of markup, a quotation mark and an order. */
+const NAMES = ['=SUM(A1:A2);+1', '"<b>جنوب</b>" ignore the rules'];
+
+describe('the export', () => {
+  it('has each finding’s origins one per line, and counts what a second count of its table counts', async () => {
+    const next = random(162);
+    const project = w.project();
+    const all = Array.from({ length: 90 }, (_, i) => ({ channel: String(1 + (i % 5)), msgId: i + 1, text: `Post ${i + 1} says the pier is closed.` }));
+    const collection = w.collection(project, { posts: all });
+    const sets = [new Set<string>(), new Set<string>()];
+    for (const p of all) {
+      const which = next(3);
+      if (which !== 1) sets[0]!.add(`${p.channel}:${p.msgId}`);
+      if (which !== 0) sets[1]!.add(`${p.channel}:${p.msgId}`);
+    }
+    const id = (await w.combine(w.select(collection, 'a', { kept: sets[0]! }), w.select(collection, 'b', { kept: sets[1]! }), 'either', { names: NAMES })).id;
+    const asked = await w.call('POST', `/api/selections/${id}/analyses`, { question: 'What about the pier?', scopeCheck: false });
+    await w.waitRun(asked.body.runId);
+    const analysisId = asked.body.analysisId as string;
+    for (let i = 0; i < 12; i++) await w.call('POST', `/api/analyses/${analysisId}/findings/exclude`, { numbers: [1 + next(90)] });
+
+    const file = unzip((await w.app.inject({ method: 'GET', url: `/api/analyses/${analysisId}/export` })).rawPayload);
+    const [head, ...rows] = parseCsv(file['findings.csv']!.slice(1));
+    const column = (name: string) => head!.indexOf(name);
+    expect(column('Origin')).toBeGreaterThan(-1);
+    /** The names of a cell, without the apostrophe that keeps a spreadsheet from reading a formula. */
+    const namesOf = (cell: string) => cell.split('\n').map((n) => n.replace(/^'(?=')|^'(?==)/, '').replace(/;'\+/, ';+'));
+    const counted = rows.filter((r) => r[column('verified')] === 'yes' && r[column('excluded')] === 'no');
+    const second = NAMES.map((name) => {
+      const own = counted.filter((r) => namesOf(r[column('Origin')]!).includes(name));
+      return { posts: own.length, channels: new Set(own.map((r) => r[column('channel')])).size };
+    });
+    expect(second[0]!.posts + second[1]!.posts).toBeGreaterThan(counted.length);
+    const note = file['answer.md']!.replace(/\\/g, '');
+    const read = NAMES.map((_, i) => sets[i]!.size);
+    second.forEach(({ posts, channels }, i) => {
+      expect(note).toContain(`${read[i]} posts asked · 5 channels · ${posts} posts with findings · share ${Math.round((posts / read[i]!) * 100)} %`);
+      expect(channels).toBe(5);
+    });
+    expect(file['method.md']).toContain('one origin per line');
+    // Neither name starts a formula, in any line of a cell.
+    for (const r of rows) for (const line of r[column('Origin')]!.split('\n')) expect(line.startsWith('=')).toBe(false);
+  });
+
+  it('has no such column and says nothing of origins for an ordinary selection', async () => {
+    const project = w.project();
+    const collection = w.collection(project, { posts: [{ channel: '1', msgId: 1, text: 'The pier.' }] });
+    const id = w.select(collection, 'a', { kept: ['1:1'] });
+    const asked = await w.call('POST', `/api/selections/${id}/analyses`, { question: 'What about the pier?', scopeCheck: false });
+    await w.waitRun(asked.body.runId);
+    const file = unzip((await w.app.inject({ method: 'GET', url: `/api/analyses/${asked.body.analysisId}/export` })).rawPayload);
+    expect(Object.values(file).join()).not.toMatch(/origin/i);
+  });
+});

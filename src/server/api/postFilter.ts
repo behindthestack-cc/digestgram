@@ -37,6 +37,11 @@ export function parsePostQuery(query: Query, list: 'selection' | 'compare' | 'co
     if (!/^[a-z0-9_]{1,40}$/.test(reason)) return bad('A reason is a code such as "too_short".');
     filter.reason = reason;
   }
+  const origin = given('origin');
+  if (origin) {
+    if (!/^(none|\d{1,3})$/.test(origin)) return bad('An origin is the place of its name, or "none".');
+    filter.origin = origin;
+  }
   const q = given('q');
   if (q) filter.q = q;
   const channel = given('channel');

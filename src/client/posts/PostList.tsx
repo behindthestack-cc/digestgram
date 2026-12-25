@@ -9,7 +9,7 @@ import { PostRow } from './PostRow';
 import { commentsApi } from '../comments/api';
 import { VerdictPills } from './VerdictPills';
 import { SearchResult, matchingPosts } from './SearchResult';
-import { addressWithSearch, searchInAddress } from './searchAddress';
+import { addressWithSearch, originInAddress, searchInAddress } from './searchAddress';
 import { readQuery } from '../../shared/searchQuery';
 import { ComparedVerdicts } from '../compare/ComparedVerdicts';
 import { SideVerdicts } from '../combine/SideVerdicts';
@@ -41,6 +41,7 @@ export function PostList({
   const [filter, setFilter] = useState<FilterState>(() => ({
     ...initialFilter,
     q: (typeof window !== 'undefined' && searchInAddress(window.location.hash)) || undefined,
+    origin: (typeof window !== 'undefined' && originInAddress(window.location.hash)) || undefined,
   }));
   // The cursor of each page that was opened, so that "previous" needs no other question.
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
@@ -84,18 +85,19 @@ export function PostList({
   useEffect(() => {
     const follow = () => {
       const q = searchInAddress(window.location.hash) || undefined;
-      if (q === filter.q) return;
-      setFilter((f) => ({ ...f, q }));
+      const origin = originInAddress(window.location.hash) || undefined;
+      if (q === filter.q && origin === filter.origin) return;
+      setFilter((f) => ({ ...f, q, origin }));
       setCursors([undefined]);
     };
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
-  }, [filter.q]);
+  }, [filter.q, filter.origin]);
 
   const change = (next: FilterState) => {
     setFilter(next);
     // Into the address without a new entry in the history, so that "back" leaves the page.
-    window.history.replaceState(null, '', addressWithSearch(window.location.hash || '#/', next.q ?? ''));
+    window.history.replaceState(null, '', addressWithSearch(window.location.hash || '#/', next.q ?? '', next.origin));
     setCursors([undefined]);
   };
 

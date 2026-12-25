@@ -243,6 +243,6 @@ export const writerTopic = (c: Combination): string =>
 
 export const COMBINED_HAS_NO_CRITERIA =
   'This selection was combined from two others, so it has no criteria or thresholds to change. Change one of the two and combine again.';
-export const COMBINED_NO_CHECK = 'The check isn’t possible for a combined selection yet: it has no criteria of its own to check.';
+export const COMBINED_NO_CHECK = 'This selection was combined, so it has no criteria of its own to check.';
 /** Why a choice that would hold no post can't be started. */
 export const EMPTY_RESULT = 'This would hold no post, so there is nothing to make.';

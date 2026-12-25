@@ -76,11 +76,20 @@ function below(part: StoredPart, parts: StoredPart[]): StoredPart[] {
   return [part, ...parts.filter((p) => p.parentId === part.id).flatMap((p) => below(p, parts))];
 }
 
+/** The parts that were merged, without those inside them. */
+const topsOf = (parts: StoredPart[]): StoredPart[] => parts.filter((p) => p.parentId === null).sort((a, b) => a.place - b.place);
+
+/** How much of the time that these parts cover all of them cover. */
+export function sharedTimeOf(parts: StoredPart[]): Pick<MergedInfo, 'sharedTime' | 'uneven'> {
+  const shared = sharedTime(topsOf(parts).map((part) => walkSpans(below(part, parts))));
+  return { sharedTime: shared, uneven: isUneven(shared) };
+}
+
 /** Null for a collection that wasn't merged. */
 export function mergedInfo(collectionId: Id): MergedInfo | null {
   const parts = partsOf(collectionId);
   if (parts.length === 0) return null;
-  const tops = parts.filter((p) => p.parentId === null).sort((a, b) => a.place - b.place);
+  const tops = topsOf(parts);
   const of = topPartOf(parts);
   const posts = new Map<number, Set<number>>();
   const perPart = new Map<number, number>();
@@ -110,13 +119,11 @@ export function mergedInfo(collectionId: Id): MergedInfo | null {
       inside: parts.filter((p) => p.parentId === part.id).sort((a, b) => a.place - b.place).map((p) => p.shortName),
     };
   });
-  const shared = sharedTime(tops.map((part) => walkSpans(below(part, parts))));
   return {
     parts: listed,
     postsInSeveral: [...posts.values()].filter((s) => s.size > 1).length,
     commentSets: commentSetsOf([...new Set(parts.map((p) => p.sourceId))]),
     editedPosts: count('SELECT count(*) AS n FROM merged_posts m JOIN collection_posts p ON p.id = m.post_id WHERE p.collection_id = ? AND m.edited = 1', collectionId),
-    sharedTime: shared,
-    uneven: isUneven(shared),
+    ...sharedTimeOf(parts),
   };
 }

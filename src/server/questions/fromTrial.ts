@@ -35,7 +35,7 @@ const LEAST_COMMENTS = 30;
 const askedOf = (s: QuestionSnapshot): string =>
   JSON.stringify(
     [s.question, s.columns, s.language, s.instructions, s.models.reader, s.reasoningEffort, s.limits.partChars],
-  ) + JSON.stringify(s.only ?? null) + (s.comments ? s.comments.setId + (s.comments.only ? JSON.stringify(s.comments.only.posts) : '') : '');
+  ) + JSON.stringify(s.only ?? null) + (s.origins?.hidden ? 'hidden' : '') + (s.comments ? s.comments.setId + (s.comments.only ? JSON.stringify(s.comments.only.posts) : '') : '');
 
 /** The findings that a comment under these posts is known to give by its length, on average. */
 function knownPerComment(setId: Id, posts: Set<number>): number {

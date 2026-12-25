@@ -11,6 +11,8 @@ export interface Said {
   unanswered?: Iterable<string>;
   /** The prefilter dropped it. */
   dropped?: Iterable<string>;
+  /** The prefilter dropped it as the same text as another post. */
+  repeats?: Iterable<string>;
   /** Never judged, as after a cancel: the selection is incomplete. */
   unjudged?: Iterable<string>;
 }
@@ -51,14 +53,15 @@ export async function combineWorld() {
     const rows = postsIn(collectionId).flatMap((p) => {
       const k = key(p);
       if (sets.unjudged?.has(k)) return [];
-      const dropped = sets.dropped?.has(k);
+      const repeat = sets.repeats?.has(k);
+      const dropped = repeat || sets.dropped?.has(k);
       const kept = sets.kept?.has(k) ?? false;
       const unanswered = sets.unanswered?.has(k);
       return [{
         postId: p.id,
         channelTgId: p.channel,
         prefilter: dropped ? ('drop' as const) : ('keep' as const),
-        prefilterReason: dropped ? 'too_short' : null,
+        prefilterReason: repeat ? 'duplicate' : dropped ? 'too_short' : null,
         jev: null,
         verdict: dropped
           ? null

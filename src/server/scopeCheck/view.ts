@@ -1,6 +1,7 @@
 // What the pages and the API show of a check: from its stored answers while it runs, from the stored
 // result once it is done.
 
+import { originSamples } from '../db/scopeOrigins.js';
 import { checkPosts, checkRecord, drawnBefore, REFUSED, type CheckRecord, type PostRow } from '../db/scopeChecks.js';
 import * as db from '../db.js';
 import type { ScopeCheckView, ScopeMeasurement, ScopeReading } from '../../shared/scopeCheck.js';
@@ -105,6 +106,7 @@ function buildView(id: Id, check: CheckRecord | null): Omit<ScopeCheckView, 'lar
     costUsd: run.stats.cost.totalUsd,
     createdAt: check.createdAt,
     notSampled: check.groups.notSampled,
+    ...originSamples(check.selectionId, rows),
     smaller: check.smaller,
     asked: rows.length,
     answered: rows.filter((r) => r.probability !== null).length,

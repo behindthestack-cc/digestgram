@@ -1,6 +1,7 @@
 // One post in a list. The pills say what was decided about it; its text is untrusted and may be in any script.
 
 import React, { useMemo, useState } from 'react';
+import { OriginNames } from './OriginNames';
 import { Pill, formatDateTime } from '../ui';
 import { countWords } from '../../shared/words';
 import { markedRanges, type SearchQuery } from '../../shared/searchQuery';
@@ -70,12 +71,12 @@ export function PostRow({
         {post.edited ? <Pill tone="warn">edited</Pill> : null}
         {post.origins?.length ? (
           <span className="max-w-full min-w-0 break-words">
-            {post.parts ? 'from' : 'in'} <bdi>{post.origins.join(', ')}</bdi>
+            {post.parts ? 'from' : 'in'} <OriginNames names={post.origins} />
           </span>
         ) : null}
         {post.parts?.length ? (
           <span className="max-w-full min-w-0 break-words">
-            in the collection <bdi>{post.parts.join(', ')}</bdi>
+            in the collection <OriginNames names={post.parts} />
           </span>
         ) : null}
         {pills}

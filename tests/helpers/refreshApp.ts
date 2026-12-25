@@ -126,10 +126,11 @@ export async function walked(projectId = '') {
   return { projectId: id, collectionId: run.collectionId!, selectionId: run.selectionId! };
 }
 
-export async function asked(selectionId: string) {
+export async function asked(selectionId: string, more: object = {}) {
   const res = await call<{ runId: string; analysisId: string }>('POST', `/api/selections/${selectionId}/analyses`, {
     question: 'What is said about the harbour?',
     columns: [],
+    ...more,
   });
   expect(res.status, JSON.stringify(res.body)).toBe(202);
   const run = await waitForRun(db, res.body.runId);

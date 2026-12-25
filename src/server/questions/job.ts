@@ -41,6 +41,7 @@ import { resolveOnly } from './only.js';
 import { NO_SUCH_SET } from './commentsAsked.js';
 import { readableSet } from '../db/commentEntries.js';
 import { amongAsked, withComments } from './posts.js';
+import { originMaterial, withOrigins } from './origins.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { checkForRun } from '../scopeCheck/attach.js';
 import { openRouterKey } from '../secrets.js';
@@ -96,7 +97,7 @@ export function askable(selectionId: Id, only?: QuestionRequest['only'], comment
   }
   const posts = comments?.onlyPosts ? withComments(comments.set, offered) : offered;
   if (posts.length === 0) return fail(noneWithComments(resolved?.only.madeFrom.name));
-  return { ok: true as const, selection, project, posts, only: resolved?.only };
+  return { ok: true as const, selection, project, posts: withOrigins(selectionId, posts), only: resolved?.only };
 }
 
 /** `prices` are those of the two chosen models. */
@@ -108,7 +109,7 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   // Everything that shapes the requests is read here, once: project and config can change meanwhile.
   const asked = promptRefOf(request, project);
   if (!asked.ok) return fail(asked.error);
-  const snapshot = snapshotFor(request, project, selectionId, asked.prompt, only);
+  const snapshot = snapshotFor(request, project, selectionId, asked.prompt, only, posts);
   const reader = valueOf(snapshot.models.reader)!;
   const parts = questionParts(snapshot, posts);
 
@@ -172,7 +173,7 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
     const written = await reconcile(
       asking(snapshot),
       findings,
-      { read: view.postsRead, ...(view.comments ? { comments: view.comments } : {}) },
+      { read: view.postsRead, ...(view.comments ? { comments: view.comments } : {}), origins: originMaterial(analysisId, snapshot) },
       { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency), mostOutput: await mostOutputOf(settings.model) },
       {
         cancelled: () => ledger.cancelRequested(),

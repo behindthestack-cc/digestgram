@@ -2,6 +2,7 @@
 // method note, with the words and values of the digest's page.
 
 import { isCombinedTopic } from '../../shared/combine.js';
+import { digestOriginWords } from '../../shared/originWords.js';
 import { madeFromOfDigest } from '../db/analyses.js';
 import { selectionDetail } from '../db/overview.js';
 import { sourcesOf } from '../pipeline/sources.js';
@@ -17,7 +18,7 @@ import type { MadeFrom } from '../../shared/analyses.js';
 import { EXPORT_STYLE, toHtml, toMarkdown, type Block, type Inline } from './doc.js';
 import { checkOfDigest } from '../scopeCheck/linked.js';
 import { checkBlocks } from './checkNote.js';
-import { at, originBlocks } from './note.js';
+import { isolated, at, originBlocks } from './note.js';
 
 /** The writer's small inline syntax as the digest's page renders it. Only a link to a post stays one; of any other, the address is text. */
 function writerText(raw: string, posts: Set<string>): Inline[] {
@@ -175,6 +176,10 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
           .map(({ label, value, format }): [string, string | string[]] => [label, valueText(value, format)]),
       ],
     });
+  }
+  if (meta.origins) {
+    const { names, posts } = meta.origins;
+    blocks.push({ h: 3, text: 'Posts of each side' }, { facts: names.map((name, i): [string, string] => [isolated(name), digestOriginWords(posts[i]!)]) });
   }
   return [...blocks, ...checkBlocks(checkOfDigest(digest.id), 'criteria'), ...originBlocks(madeFrom?.selection.id ?? null)];
 }

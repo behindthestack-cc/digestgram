@@ -3,6 +3,8 @@
 // sample of the first stage: both groups are there whole, and the second model reads some of each
 // (#147), with the question Jev was asked and the criteria of the selection's snapshot.
 
+import { COMBINED_NO_CHECK } from '../../shared/combine.js';
+import { combinationOf } from '../../shared/madeFrom.js';
 import { createHash } from 'node:crypto';
 import { setImmediate as turn } from 'node:timers/promises';
 import * as db from '../db.js';
@@ -46,6 +48,7 @@ function criteriaOf(selectionId: Id): Criteria | string {
   const made = unfit(selectionId);
   if (made) return made.error;
   const snapshot = db.selectionSnapshot(selectionId);
+  if (combinationOf(snapshot)) return COMBINED_NO_CHECK;
   if (!snapshot) return UNKNOWN_CRITERIA;
   if (recordedValue(snapshot.jev.enabled) === false) return WITHOUT_JEV;
   const topicStatement = recordedValue(snapshot.criteria.topicStatement);
