@@ -4,14 +4,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button, Callout, Card, CardHeader, Spinner, cx, formatNumber } from '../ui';
 import { CountsNote, countsMissing } from '../PostCounts';
-import { DEFAULT_PAGE_SIZE, type PostPage, type PostScope } from '../../shared/postPages';
+import { DEFAULT_PAGE_SIZE, type PagePost, type PostFilter, type PostPage, type PostScope, type Unjudged } from '../../shared/postPages';
 import { PostRow } from './PostRow';
 import { commentsApi } from '../comments/api';
 import { VerdictPills } from './VerdictPills';
 import { SearchResult, matchingPosts } from './SearchResult';
-import { addressWithSearch, searchInAddress } from './searchAddress';
+import { addressWithSearch, originInAddress, searchInAddress } from './searchAddress';
 import { readQuery } from '../../shared/searchQuery';
 import { ComparedVerdicts } from '../compare/ComparedVerdicts';
+import { SideVerdicts } from '../combine/SideVerdicts';
 import { PostFilters, filterOfDays, type FilterState } from './PostFilters';
 
 export function PostList({
@@ -21,9 +22,15 @@ export function PostList({
   initialFilter = {},
   names,
   chosen,
+  load,
+  body,
 }: {
-  /** Of a selection chosen from findings (#113). */
-  chosen?: boolean;
+  /** Where the pages come from instead of the scope, such as a group of a comparison (#163). */
+  load?: { key: string; page: (filter: PostFilter, after?: string) => Promise<PostPage> };
+  /** What stands in the place of a post's text; undefined shows the text. */
+  body?: (post: PagePost) => React.ReactNode;
+  /** Of a selection chosen from findings (#113) or combined (#160). */
+  chosen?: Unjudged;
   scope: PostScope;
   title: string;
   subtitle: string;
@@ -34,6 +41,7 @@ export function PostList({
   const [filter, setFilter] = useState<FilterState>(() => ({
     ...initialFilter,
     q: (typeof window !== 'undefined' && searchInAddress(window.location.hash)) || undefined,
+    origin: (typeof window !== 'undefined' && originInAddress(window.location.hash)) || undefined,
   }));
   // The cursor of each page that was opened, so that "previous" needs no other question.
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
@@ -50,7 +58,7 @@ export function PostList({
     commentsApi.commentedPosts(selectionId).then((r) => setCommented(new Map(r.posts.map((p) => [`${p.channelId}:${p.msgId}`, p]))), () => {});
   }, [selectionId]);
   const after = cursors[cursors.length - 1];
-  const key = JSON.stringify([scope, filter, after]);
+  const key = JSON.stringify([load?.key ?? scope, filter, after]);
   const page = loaded?.page ?? null;
   const upToDate = loaded?.key === key;
   const query = useMemo(() => readQuery(loaded?.q ?? ''), [loaded]);
@@ -60,8 +68,7 @@ export function PostList({
   useEffect(() => {
     let cancelled = false;
     setError(null);
-    api
-      .postPage(scope, filterOfDays(filter), after)
+    (load ? load.page(filterOfDays(filter), after) : api.postPage(scope, filterOfDays(filter), after))
       .then((r) => {
         if (!cancelled) setLoaded({ page: r, key, start: (cursors.length - 1) * DEFAULT_PAGE_SIZE, q: filter.q ?? '' });
       })
@@ -78,18 +85,19 @@ export function PostList({
   useEffect(() => {
     const follow = () => {
       const q = searchInAddress(window.location.hash) || undefined;
-      if (q === filter.q) return;
-      setFilter((f) => ({ ...f, q }));
+      const origin = originInAddress(window.location.hash) || undefined;
+      if (q === filter.q && origin === filter.origin) return;
+      setFilter((f) => ({ ...f, q, origin }));
       setCursors([undefined]);
     };
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
-  }, [filter.q]);
+  }, [filter.q, filter.origin]);
 
   const change = (next: FilterState) => {
     setFilter(next);
     // Into the address without a new entry in the history, so that "back" leaves the page.
-    window.history.replaceState(null, '', addressWithSearch(window.location.hash || '#/', next.q ?? ''));
+    window.history.replaceState(null, '', addressWithSearch(window.location.hash || '#/', next.q ?? '', next.origin));
     setCursors([undefined]);
   };
 
@@ -130,8 +138,10 @@ export function PostList({
               query={query}
               withoutCounts={withoutCounts}
               commentsIn={commented.get(`${p.channelTgId}:${p.msgId}`)}
+              body={body?.(p)}
             >
               {p.compared && names ? <ComparedVerdicts compared={p.compared} /> : null}
+              {p.sides ? <SideVerdicts sides={p.sides} /> : null}
             </PostRow>
           ))}
         </div>

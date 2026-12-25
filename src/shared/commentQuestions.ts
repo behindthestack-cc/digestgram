@@ -46,13 +46,13 @@ export function valuesOf(question: QuestionDraft): QuestionValue[] {
 }
 
 /** Marks that nobody sees, of writing direction above all. Not the joiners, which change words of Persian. */
-const UNSEEN = /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
+export const UNSEEN = /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
 
 /** Words that look the same come out the same, and words that show nothing come out empty. */
-const plain = (s: string) => s.replace(UNSEEN, '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+export const plain = (s: string) => s.replace(UNSEEN, '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** The form shows an option on a line of its own, so a line break in one would make two of it. */
-const inOneLine = (s: string) => s.trim().replace(/\s*[\r\n\u2028\u2029]\s*/g, ' ');
+export const inOneLine = (s: string) => s.trim().replace(/\s*[\r\n\u2028\u2029]\s*/g, ' ');
 
 /** Whether asking `b` would ask what `a` asks: the order of the options doesn't count. */
 export function sameQuestion(a: QuestionDraft, b: QuestionDraft): boolean {

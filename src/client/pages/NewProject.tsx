@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Search, Sparkles, X, Star } from 'lucide-react';
-import { api, paidCost, type SeedCandidate } from '../api';
+import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { api, paidCost } from '../api';
 import { navigate, useApp } from '../App';
 import {
   Button,
@@ -8,9 +8,7 @@ import {
   Card,
   CardHeader,
   Field,
-  InfoTip,
   Input,
-  Pill,
   SectionTitle,
   Select,
   Stepper,
@@ -21,6 +19,7 @@ import { correctionUsed, recordCorrection, recordRound, seedTopic, skippedSummar
 import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundRecord, SampleResponse } from '../../shared/planner';
 import { LanguageAndLookback } from '../SettingsStepFields';
 import { SamplePanel } from '../SamplePanel';
+import { SeedPicker, SetupIncomplete, SuggestButton, useSeedPicker } from '../seeds/SeedPicker';
 import { WalkTopicFields } from '../walkTopic/WalkTopicFields';
 import { WalkTopicLater } from '../walkTopic/WalkTopicLater';
 import { WalkTopicOffer } from '../walkTopic/WalkTopicOffer';
@@ -31,7 +30,6 @@ import { SeedsFromCheck } from '../scopeCheck/SeedsFromCheck';
 import type { SeedWithMatches } from '../../shared/wayOut';
 import { EFFORT_OPTIONS, SETTINGS_INFO, WRITER_EFFORT_HINT } from '../settingsCopy';
 import type {
-  ChannelCandidate,
   ProjectSettings,
   ReasoningEffort,
 } from '../../shared/types';
@@ -62,11 +60,8 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
   const [retry, setRetry] = useState<{ rounds: RoundRecord[]; action: RoundAction } | null>(null);
 
   // step 2
-  const [suggestions, setSuggestions] = useState<SeedCandidate[]>([]);
-  const [searchResults, setSearchResults] = useState<ChannelCandidate[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selected, setSelected] = useState<Map<string, ChannelCandidate>>(new Map());
-  const [seedNote, setSeedNote] = useState<string | null>(null);
+  const picker = useSeedPicker();
+  const { selected, setSelected } = picker;
 
   // step 3
   const [settings, setSettings] = useState<ProjectSettings>({
@@ -221,66 +216,18 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
   };
 
   // ---------------------------------------------------------------- step 2
-  const suggest = async () => {
-    setSeedNote(null);
-    setBusy('suggest');
-    try {
-      const topic = summary ? seedTopic(summary, walk.walkTopic) : null;
-      const res = await api.suggestSeeds({
+  const suggest = () => {
+    const topic = summary ? seedTopic(summary, walk.walkTopic) : null;
+    void picker.suggest(
+      {
         description,
         topicStatement: topic?.topicStatement || description,
         keywords: summary?.keywords ?? [],
         coverage: topic?.coverage,
         channels: lookup?.channels,
-        limit: 24,
-      });
-      setSuggestions(res.candidates);
-      if (res.candidates.length === 0) {
-        setSeedNote('Telegram search found nothing for these keywords. Try the manual search below.');
-      } else {
-        // The planner returns 4-7 hubs; select all of them, keeping anything already picked.
-        const recommended = res.candidates.filter((c) => c.recommended);
-        if (recommended.length) {
-          const next = new Map(selected);
-          for (const c of recommended) next.set(c.tgId, c);
-          setSelected(next);
-          setSeedNote(
-            `Selected ${recommended.length} suggested hub${recommended.length === 1 ? '' : 's'} — add or remove freely.`,
-          );
-        } else {
-          setSeedNote('No clear hubs among these results. Pick the seeds yourself or search manually.');
-        }
-      }
-    } catch (err) {
-      setSeedNote((err as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const search = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (searchQuery.trim().length < 2) return;
-    setBusy('search');
-    try {
-      const res = await api.searchChannels(searchQuery.trim(), 20);
-      setSearchResults(res.results);
-      if (res.results.length === 0) setSeedNote(`No public channels found for “${searchQuery}”.`);
-      else setSeedNote(null);
-    } catch (err) {
-      setSeedNote((err as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const toggle = (c: ChannelCandidate) => {
-    setSelected((prev) => {
-      const next = new Map(prev);
-      if (next.has(c.tgId)) next.delete(c.tgId);
-      else next.set(c.tgId, c);
-      return next;
-    });
+      },
+      true,
+    );
   };
 
   // ---------------------------------------------------------------- step 3
@@ -371,14 +318,7 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
 
       {fromCheck && step < 3 ? <SeedsFromCheck seeds={fromCheck} /> : null}
 
-      {!ready ? (
-        <Callout tone="warn" title="Setup is incomplete">
-          The interview and the channel search need Telegram and OpenRouter.{' '}
-          <a className="text-accent underline" href="#/setup">
-            Finish setup
-          </a>{' '}
-        </Callout>
-      ) : null}
+      {!ready ? <SetupIncomplete /> : null}
 
       {/* ---------------------------------------------------------- step 0 */}
       {step === 0 ? (
@@ -457,73 +397,12 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
             <CardHeader
               title="Seed channels"
               subtitle="Where the walk starts."
-              action={
-                <Button size="sm" onClick={suggest} loading={busy === 'suggest'} icon={<Sparkles className="h-3.5 w-3.5" />}>
-                  Suggest from the brief
-                </Button>
-              }
+              action={<SuggestButton picker={picker} onClick={suggest} />}
             />
             <div className="space-y-4 p-5">
-              <form onSubmit={search} className="flex gap-2">
-                <Input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search Telegram for a channel name or topic…"
-                  aria-label="Search Telegram for a channel"
-                />
-                <Button type="submit" loading={busy === 'search'} icon={<Search className="h-4 w-4" />}>
-                  Search
-                </Button>
-              </form>
-              <p className="flex items-start gap-1.5 text-[12.5px] leading-relaxed text-muted">
-                <InfoTip text={SETTINGS_INFO.seeds} label="Seed channels" />
-                {SETTINGS_INFO.seeds}
-              </p>
+              <SeedPicker picker={picker} />
 
-              {seedNote ? <Callout tone="warn">{seedNote}</Callout> : null}
-
-              {selected.size > 0 ? (
-                <div>
-                  <SectionTitle>Selected ({selected.size})</SectionTitle>
-                  <div className="flex flex-wrap gap-1.5">
-                    {[...selected.values()].map((c) => (
-                      <span
-                        key={c.tgId}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-accent bg-accent-soft px-2.5 py-1 text-[12.5px] text-accent"
-                      >
-                        {c.username ? `@${c.username}` : c.title}
-                        <button type="button" className="cursor-pointer hover:text-bad" onClick={() => toggle(c)}>
-                          <X className="h-3 w-3" />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              {suggestions.length > 0 ? (
-                <div>
-                  <SectionTitle>Suggested from your keywords</SectionTitle>
-                  <div className="grid gap-2">
-                    {suggestions.map((c) => (
-                      <ChannelRow key={c.tgId} channel={c} selected={selected.has(c.tgId)} onToggle={() => toggle(c)} />
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              {searchResults.length > 0 ? (
-                <div>
-                  <SectionTitle>Search results</SectionTitle>
-                  <div className="grid gap-2">
-                    {searchResults.map((c) => (
-                      <ChannelRow key={c.tgId} channel={c} selected={selected.has(c.tgId)} onToggle={() => toggle(c)} />
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              {suggestions.length === 0 && searchResults.length === 0 ? (
+              {picker.suggestions.length === 0 && picker.results.length === 0 ? (
                 <p className="py-6 text-center text-[13px] text-muted">
                   Nothing here yet. Use “Suggest from the brief” or search manually.
                 </p>
@@ -679,50 +558,5 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
         </div>
       ) : null}
     </div>
-  );
-}
-
-function ChannelRow({
-  channel,
-  selected,
-  onToggle,
-}: {
-  channel: ChannelCandidate & { recommended?: boolean; reason?: string };
-  selected: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      className={`flex w-full cursor-pointer items-start gap-3 rounded-md border p-3 text-left transition ${
-        selected ? 'border-accent bg-accent-soft/60' : 'border-rule bg-card hover:border-[#cfcabd]'
-      }`}
-    >
-      <span
-        className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-          selected ? 'border-accent bg-accent text-white' : 'border-rule'
-        }`}
-      >
-        {selected ? <Check className="h-3 w-3" /> : null}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="text-[14px] font-medium text-ink">{channel.title}</span>
-          {channel.username ? <span className="font-mono text-[12px] text-muted">@{channel.username}</span> : null}
-          {channel.verified ? <Pill tone="ok">verified</Pill> : null}
-          {channel.recommended ? (
-            <Pill tone="accent">
-              <Star className="h-3 w-3" /> suggested
-            </Pill>
-          ) : null}
-        </span>
-        {channel.about ? <span className="mt-1 line-clamp-2 block text-[12.5px] text-muted">{channel.about}</span> : null}
-        {channel.reason ? <span className="mt-1 block text-[12.5px] text-accent">{channel.reason}</span> : null}
-      </span>
-      <span className="shrink-0 text-right text-[12px] text-muted tabular-nums">
-        {channel.participants ? `${formatNumber(channel.participants)} subs` : ''}
-      </span>
-    </button>
   );
 }

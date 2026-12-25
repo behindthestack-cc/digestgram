@@ -3,7 +3,7 @@
 import React from 'react';
 import { Card, formatNumber } from '../ui';
 import { CHOSEN_STAGE_WORDS, STAGE_WORDS } from '../posts/PostFilters';
-import { POST_STAGES, STAGE_COUNT_KEY, type PostStage, type StageCounts } from '../../shared/postPages';
+import { CHANGES_STAGE_WORDS, COMBINED_STAGE_WORDS, POST_STAGES, STAGE_COUNT_KEY, type PostStage, type StageCounts, type Unjudged } from '../../shared/postPages';
 
 const HELP: Record<PostStage, string> = {
   dropped_prefilter: 'Fixed rules (too short, adverts, repeats) before Jev saw it.',
@@ -12,14 +12,15 @@ const HELP: Record<PostStage, string> = {
   kept: 'The posts of this selection.',
 };
 
-export function StageCountsCard({ stages, chosen = false }: { stages: StageCounts; /** Chosen from findings (#113): nothing judged the posts. */ chosen?: boolean }) {
+export function StageCountsCard({ stages, chosen = false }: { stages: StageCounts; /** Nothing judged the posts (#113, #160). */ chosen?: Unjudged }) {
   if (chosen) {
+    const words = chosen === 'combined' ? COMBINED_STAGE_WORDS : chosen === 'changes' ? CHANGES_STAGE_WORDS : CHOSEN_STAGE_WORDS;
     return (
       <Card>
         <dl className="grid grid-cols-3 gap-x-4 px-5 py-3.5">
           <Count label="Posts read" value={stages.read} />
-          <Count label={CHOSEN_STAGE_WORDS.kept} value={stages.kept} />
-          <Count label={CHOSEN_STAGE_WORDS.dropped_jev} value={stages.droppedByJev} />
+          <Count label={words.kept} value={stages.kept} />
+          <Count label={words.dropped_jev} value={stages.droppedByJev} />
         </dl>
       </Card>
     );

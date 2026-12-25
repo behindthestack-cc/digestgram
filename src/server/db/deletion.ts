@@ -7,12 +7,16 @@ import { forgetDays } from '../days/findings.js';
 import { getDb, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
 import { madeBy, WALK_SELECTION } from './runs.js';
+import { refreshesMadeOf } from './refreshLine.js';
+import { tookOverFrom } from './takenOver.js';
+import { answersOfAndSince } from './changeAnswers.js';
+import { madeFromCollection } from './merged.js';
 import { forgetChecksOfRuns, namedJob } from './runChecks.js';
 import { forgetSelectionCounts } from './postPages.js';
 import { forgetSearchTexts } from './postSearch.js';
-import { chosenFromSelections, madeFromResult } from './madeFrom.js';
+import { chosenFromComparisons, chosenFromSelections, combinedFromSelections, madeFromResult } from './madeFrom.js';
 import { selectionSnapshot } from './selections.js';
-import { fromFindingsOf, type MadeFromIt } from '../../shared/madeFrom.js';
+import { changesOf, combinationOf, fromFindingsOf, hasNoCriteria, type MadeFromIt } from '../../shared/madeFrom.js';
 
 const forgetters: ((collectionId: Id) => void)[] = [];
 
@@ -52,12 +56,19 @@ const SELECTIONS: Record<Exclude<DeletableKind, 'analysis'>, string> = {
 
 const builtOn = (later: MadeFromIt[]) => (later.length > 0 ? { builtOn: later } : {});
 
-/** Whether the selection, or all that stay without it, were chosen from findings. */
-function chosenOnes(id: Id, others: Id[]): Pick<DeletionList, 'chosenFromFindings' | 'onlyChosenStay'> {
-  const isChosen = (selectionId: Id) => fromFindingsOf(selectionSnapshot(selectionId)) !== null;
-  if (isChosen(id)) return { chosenFromFindings: true };
-  return others.length > 0 && others.every(isChosen) ? { onlyChosenStay: true } : {};
+/** Whether the selection, or all that stay without it, have no criteria: chosen from findings (#113) or combined (#160). */
+function chosenOnes(id: Id, others: Id[]): Pick<DeletionList, 'chosenFromFindings' | 'combinedSelection' | 'comparisonGroup' | 'onlyChosenStay' | 'someCombinedStay'> {
+  const own = selectionSnapshot(id);
+  if (fromFindingsOf(own)) return { chosenFromFindings: true };
+  if (combinationOf(own)) return { combinedSelection: true };
+  if (changesOf(own)) return { comparisonGroup: true };
+  const rest = others.map(selectionSnapshot);
+  if (rest.length === 0 || !rest.every(hasNoCriteria)) return {};
+  return { onlyChosenStay: true, ...(rest.some((s) => combinationOf(s) ?? changesOf(s)) ? { someCombinedStay: true } : {}) };
 }
+
+/** The later selections that stay and were made from these: chosen from their findings, or combined from them. */
+const madeFromSelections = (ids: Id[]): MadeFromIt[] => [...chosenFromSelections(ids), ...combinedFromSelections(ids)];
 
 /** The trials that read a comment set, and so hold quotes of its comments. */
 const trialsOfSet = (setId: Id): { id: string; run_id: string }[] =>
@@ -66,6 +77,17 @@ const trialsOfSet = (setId: Id): { id: string; run_id: string }[] =>
 /** The comment set that an analysis read, or null. */
 const setOfAnalysis = (id: Id): Id | null =>
   ((getDb().prepare("SELECT json_extract(snapshot, '$.comments.setId') AS set_id FROM analyses WHERE id = ?").get(id) as Row | undefined)?.set_id as Id | null) ?? null;
+
+/** What goes and stays of lines, of findings taken over (#161) and of written answers to what changed (#164): only where there is something. */
+function continued(
+  kind: 'collection' | 'selection' | 'analysis',
+  id: Id,
+  analysisIds: Id[],
+): Pick<DeletionList, 'refreshes' | 'tookOver' | 'changeAnswers' | 'comparedWith'> {
+  const answers = answersOfAndSince(analysisIds);
+  const counts = { refreshes: refreshesMadeOf(kind, id).length, tookOver: tookOverFrom(analysisIds), changeAnswers: answers.of, comparedWith: answers.since };
+  return Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0));
+}
 
 /** A question's analysis with its findings and its runs' records; those written from it stay. */
 function goesWithAnalysis(id: Id): DeletionList | null {
@@ -92,6 +114,7 @@ function goesWithAnalysis(id: Id): DeletionList | null {
     analyses: [{ id, question: own.question, findings: Number(own.findings) }],
     writtenFromIt: Number(own.written),
     ...builtOn(madeFromResult('analysis', id)),
+    ...continued('analysis', id, [id]),
     otherSelections: 0,
     posts: 0,
     runs: runs.map((r) => ({ id: r.id as string, kind: r.kind as DeletionList['runs'][number]['kind'], createdAt: r.created_at as string })),
@@ -175,12 +198,17 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
           .all(id) as { id: string; question: string }[])
       : [];
   const scopeChecks = count(`SELECT count(*) AS n FROM scope_checks WHERE selection_id IN (${marks(ids)})`, ...ids);
+  const mergedInto = kind === 'collection' ? madeFromCollection(id) : [];
   return {
     kind,
     id,
     // In a collection or a project the chosen selections go along.
-    ...(kind === 'selection' ? { ...builtOn(chosenFromSelections(ids)), ...chosenOnes(id, others.map((s) => s.id as string)) } : {}),
+    ...(kind === 'selection' ? { ...builtOn(madeFromSelections(ids)), ...chosenOnes(id, others.map((s) => s.id as string)) } : {}),
+    ...(kind === 'collection' ? builtOn([...combinedFromSelections(ids), ...chosenFromComparisons(id, ids)]) : {}),
+    // A project takes its lines and its findings with it.
+    ...(kind === 'collection' || kind === 'selection' ? continued(kind, id, analyses.map((a) => a.id)) : {}),
     name: (own.name as string | null) ?? null,
+    ...(mergedInto.length > 0 ? { mergedInto } : {}),
     ...(kind === 'project' ? { collections: count('SELECT count(*) AS n FROM collections WHERE project_id = ?', id) } : {}),
     selections,
     digests: digests.map((g) => ({ id: g.id, title: g.title })),
@@ -222,7 +250,27 @@ function jobUsing(list: DeletionList): UsingJob | null {
       .get(list.id) as Row | undefined;
     return job ? { runId: job.id as string, kind: job.kind as UsingJob['kind'] } : null;
   }
+  // A merge reads its collections for as long as it runs.
+  if (list.kind === 'collection') {
+    const merging = getDb()
+      .prepare(
+        `SELECT id, kind FROM runs WHERE status = 'running' AND kind = 'merge'
+           AND EXISTS (SELECT 1 FROM json_each(stats_json, '$.merge.sources') WHERE value = ?) ORDER BY created_at, id LIMIT 1`,
+      )
+      .get(list.id) as Row | undefined;
+    if (merging) return { runId: merging.id as string, kind: 'merge' };
+  }
   const ids = list.selections.map((s) => s.id);
+  // A combination reads its two selections and their collections for as long as it runs (#160).
+  const combining = getDb()
+    .prepare(
+      `SELECT id, kind FROM runs WHERE status = 'running' AND kind = 'combine' AND (
+         EXISTS (SELECT 1 FROM json_each(stats_json, '$.combine.sides') WHERE value IN (${marks(ids)}))
+         OR EXISTS (SELECT 1 FROM json_each(stats_json, '$.combine.collections') WHERE value = ?))
+       ORDER BY created_at, id LIMIT 1`,
+    )
+    .get(...ids, list.kind === 'collection' ? list.id : '') as Row | undefined;
+  if (combining) return { runId: combining.id as string, kind: 'combine' };
   const collection = list.kind === 'collection' ? 'collection_id = ? OR ' : '';
   const row = getDb()
     .prepare(

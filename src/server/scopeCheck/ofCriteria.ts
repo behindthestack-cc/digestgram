@@ -3,6 +3,8 @@
 // sample of the first stage: both groups are there whole, and the second model reads some of each
 // (#147), with the question Jev was asked and the criteria of the selection's snapshot.
 
+import { COMBINED_NO_CHECK } from '../../shared/combine.js';
+import { combinationOf } from '../../shared/madeFrom.js';
 import { createHash } from 'node:crypto';
 import { setImmediate as turn } from 'node:timers/promises';
 import * as db from '../db.js';
@@ -49,6 +51,7 @@ function criteriaOf(selectionId: Id): Criteria | string {
   const made = unfit(selectionId);
   if (made) return made.error;
   const snapshot = db.selectionSnapshot(selectionId);
+  if (combinationOf(snapshot)) return COMBINED_NO_CHECK;
   if (!snapshot) return UNKNOWN_CRITERIA;
   if (recordedValue(snapshot.jev.enabled) === false) return WITHOUT_JEV;
   const topicStatement = recordedValue(snapshot.criteria.topicStatement);
@@ -80,9 +83,9 @@ function standing(selectionId: Id, criteria: Criteria, again: boolean): CheckRec
   return has.find((c) => c.status === 'running') ?? has.find((c) => c.status === 'done' && !(again && unread(c)));
 }
 
-async function link(runId: Id, selectionId: Id): Promise<void> {
+/** What decides whether a digest of a selection gets a check, and the one it has. */
+function situation(selectionId: Id) {
   const project = db.getProject(db.selectionRecord(selectionId)!.projectId)!;
-  const none = (why: string) => setRunCheck(runId, { why });
   const off = switchedOff(project);
   const byItself = digestStartsByItself(project);
   const values = scopeValues(project.id);
@@ -94,6 +97,24 @@ async function link(runId: Id, selectionId: Id): Promise<void> {
     const has = standing(selectionId, criteria, byItself && values.reader !== null);
     return has ?? (off || !byItself ? undefined : checksOf(selectionId, pairKey(criteria)).filter(stands).find((c) => c.status === 'cancelled'));
   };
+  return { off, byItself, values, criteria, existing };
+}
+
+/**
+ * The most that a check costs which starts beside a digest of this selection. `anew` is for a digest of
+ * its refresh (#161), which has no check yet and always says by which criteria it was made. Nothing where
+ * a digest's check waits for its button (#151). Null when the price of its model is unknown.
+ */
+export async function digestCheckUsd(selectionId: Id, anew = false): Promise<number | null> {
+  const { byItself, values, criteria, existing } = situation(selectionId);
+  if (!byItself || !values.reader || !openRouterKey() || criteria === WITHOUT_JEV) return 0;
+  if (!anew && (typeof criteria === 'string' || existing())) return 0;
+  return (await priceOf(values.reader.model, 'chat')) && values.limitUsd;
+}
+
+async function link(runId: Id, selectionId: Id): Promise<void> {
+  const none = (why: string) => setRunCheck(runId, { why });
+  const { off, byItself, values, criteria, existing } = situation(selectionId);
   const before = existing();
   if (before) return use(runId, before.id);
   if (off) return none(OFF[off]);

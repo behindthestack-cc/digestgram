@@ -1,3 +1,4 @@
+import { criteriaOfSelection } from '../combined/criteria.js';
 import { getConfig } from '../config.js';
 import { effectiveEffort } from '../appSettings.js';
 import { formatUtc } from '../util.js';
@@ -150,9 +151,7 @@ export async function replayWriterInput(runId: string, options: { effort?: Reaso
   const reasoningEffort = options.effort ?? project.settings.reasoningEffort;
   const effortSource = options.effort ? SOURCES.caller : project.settings.reasoningEffort ? SOURCES.project : SOURCES.settingsOrConfig;
   // Only a digest written from a selection had criteria of its own; a run's were the project's.
-  const criteria = run.kind === 'digest' ? db.selectionSnapshot(selectionId)?.criteria : undefined;
-  const topicStatement = valueOf(criteria?.topicStatement);
-  const coverage = valueOf(criteria?.coverage);
+  const { topicStatement, coverage } = run.kind === 'digest' ? criteriaOfSelection(db.selectionSnapshot(selectionId)) : {};
   const named = { name: projectName, brief: project.brief };
   const own = topicForProject(named);
   const input = buildWriterInput({

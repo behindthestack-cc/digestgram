@@ -10,6 +10,7 @@ import { estimateAsk, type Price } from './estimate.js';
 import { nameFor, settingsThatCount, survivedBefore, type JudgedPost } from './judge.js';
 import { planSelection, type Plan } from './plan.js';
 import { appliedRules } from './prefiltering.js';
+import { incompletePartsOf, postsOfCollection } from '../db/merged.js';
 import type { Source } from './source.js';
 
 /** How many posts are shown on each side of the line. */
@@ -57,6 +58,7 @@ export function previewSelection(
   const sides = (source.jevOff && !plan.asks) || plan.toAsk.length > 0 ? { above: [], below: [] } : nearTheLine(posts, settings, moved);
   return {
     settings,
+    ...(source.fresh ? { template: source.fresh } : {}),
     start: source.start.settings,
     origins: source.start.origins,
     ruleOrigins: source.start.ruleOrigins,
@@ -66,6 +68,7 @@ export function previewSelection(
     jevOff: source.jevOff,
     kindsAsked: valueOf(source.snapshot?.jev.askKind) !== false,
     collectionStatus: db.collectionStatus(source.collectionId) ?? 'incomplete',
+    ...(incompletePartsOf(source.collectionId).length ? { incompleteParts: incompletePartsOf(source.collectionId) } : {}),
     walkTopic: walkTopicBeside(source.collectionId, settings),
     posts: counts,
     channels: {
@@ -95,6 +98,10 @@ function walkTopicBeside(collectionId: Id, { criteria }: SelectionSettings): Sel
   return { topicStatement, coverage, ...(reconstructed ? { reconstructed } : {}) };
 }
 
+/** The texts of posts, as the examples show them. */
+const shownPosts = (source: Source, ids: number[]) =>
+  source.fresh ? postsOfCollection(source.collectionId, ids) : db.listPosts(source.selectionId, { ids });
+
 /** What the rules let in and what they drop, each by the rule that decides, with the longest posts as examples. */
 function ruleEffects(source: Source, plan: Plan): RuleEffects {
   const letIn = new Map<string, JudgedPost[]>();
@@ -116,7 +123,7 @@ function ruleEffects(source: Source, plan: Plan): RuleEffects {
     const byCount = [...map].sort(([a, x], [b, y]) => y.length - x.length || a.localeCompare(b));
     const shown = byCount.flatMap(([, list]) => list.slice(0, RULE_EXAMPLES));
     const stored = new Map(
-      db.listPosts(source.selectionId, { ids: shown.map((p) => p.postId) }).map((p) => [p.id, p]),
+      shownPosts(source, shown.map((p) => p.postId)).map((p) => [p.id, p]),
     );
     return byCount.map(([reason, list]) => ({
       reason,
@@ -162,7 +169,7 @@ function nearTheLine(posts: JudgedPost[], settings: SelectionSettings, moved: Mo
 
 function textsOf(source: Source, posts: JudgedPost[]): PreviewPost[] {
   if (posts.length === 0) return [];
-  const stored = new Map(db.listPosts(source.selectionId, { ids: posts.map((p) => p.postId) }).map((p) => [p.id, p]));
+  const stored = new Map(shownPosts(source, posts.map((p) => p.postId)).map((p) => [p.id, p]));
   return posts.map(({ postId, verdict }) => {
     const post = stored.get(postId)!;
     return {

@@ -5,6 +5,7 @@ import * as db from '../db.js';
 import { topicForProject } from '../pipeline/brief.js';
 import type { SelectionSnapshot } from '../snapshot.js';
 import type { PartState } from '../../shared/collections.js';
+import type { Template } from '../../shared/merge.js';
 import type { Id } from '../../shared/types.js';
 import { settingsOfSnapshot, type SnapshotSettings } from '../../shared/selectionSettings.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -21,6 +22,11 @@ export interface Source {
   start: SnapshotSettings;
   /** Jev was switched off when the posts were selected, so they have no scores to judge. */
   jevOff: boolean;
+  /**
+   * Set for the first selection of a merged collection (#159): `snapshot` and `start` are a
+   * template only, `selectionId` may be '', and no post has a verdict yet.
+   */
+  fresh?: Template;
   /** The values of the form are applied even where they equal `start` (#149). */
   apply?: boolean;
   /** The snapshot's model, when it says one. */
@@ -28,7 +34,7 @@ export interface Source {
 }
 
 /** What stands in for values that nobody knows: the config's thresholds and model, and the project's brief. */
-function defaultsFor(projectId: Id) {
+export function defaultsFor(projectId: Id) {
   const config = getConfig();
   const project = db.getProject(projectId);
   const brief = project ? topicForProject(project) : null;

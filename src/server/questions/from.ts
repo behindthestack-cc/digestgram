@@ -39,5 +39,6 @@ export function fromAnalysis(id: Id): QuestionFrom | null {
     partChars: valueOf(snapshot.limits.partChars) ?? getConfig().analysis.partChars,
     ...(prompt ? { prompt } : {}),
     ...(comments ? { commentSet: comments.setId, ...chosen } : {}),
+    ...(snapshot.origins?.hidden ? { hideOrigin: true } : {}),
   };
 }

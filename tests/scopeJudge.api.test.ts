@@ -90,6 +90,15 @@ describe('a person’s answers on the left-out posts of a check', () => {
     expect((await view(checkId)).measurement).toEqual(before.measurement);
   });
 
+  it('are no part of a refresh, and it says so where there are some (#165)', async () => {
+    const { selectionId, checkId, before } = await fresh();
+    const collectionId = (await t.call('GET', `/api/selections/${selectionId}`)).body.selection.collection.id;
+    const missing = async () => (await t.call('POST', `/api/collections/${collectionId}/refresh/preview`, {})).body.missing as string[];
+    expect(await missing()).toEqual([]);
+    await answer(checkId, before.toJudge![0]!.postId, false);
+    expect(await missing()).toEqual([expect.stringContaining('aren’t taken over')]);
+  });
+
   it('are refused while a check runs', async () => {
     const { selectionId, before } = await fresh();
     const release = t.gate.hold();

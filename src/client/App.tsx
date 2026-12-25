@@ -24,10 +24,17 @@ import { ProjectsPage } from './pages/Projects';
 import { ProjectPage } from './pages/Project';
 import { RunPage } from './pages/Run';
 import { CollectionPage } from './pages/Collection';
+import { MergePage } from './merge/MergePage';
+import { CombinePage } from './combine/CombinePage';
+import { COMBINE_OPERATIONS, type CombineOperation } from '../shared/combine';
+import { FirstSelectionPage } from './merge/FirstSelection';
 import { SelectionPage } from './pages/Selection';
 import { LibraryPage } from './pages/Library';
 
 // The pages that few visits need are loaded when they are first opened, so that the first one stays small.
+const RefreshPlanPage = lazy(() => import('./refresh/RefreshPlanPage').then((m) => ({ default: m.RefreshPlanPage })));
+const ChangesPage = lazy(() => import('./changes/ChangesPage').then((m) => ({ default: m.ChangesPage })));
+const RefreshPage = lazy(() => import('./refresh/RefreshPage').then((m) => ({ default: m.RefreshPage })));
 const SetupPage = lazy(() => import('./pages/Setup').then((m) => ({ default: m.SetupPage })));
 const NewProjectPage = lazy(() => import('./pages/NewProject').then((m) => ({ default: m.NewProjectPage })));
 const NewSelectionPage = lazy(() => import('./pages/NewSelection').then((m) => ({ default: m.NewSelectionPage })));
@@ -53,6 +60,11 @@ export type Route =
   | { name: 'run'; id: string }
   | { name: 'digest'; id: string }
   | { name: 'collection'; id: string }
+  | { name: 'refreshPlan'; id: string }
+  | { name: 'refresh'; id: string }
+  | { name: 'changes'; a: string; b?: string }
+  | { name: 'firstSelection'; id: string }
+  | { name: 'merge'; id: string }
   | { name: 'selection'; id: string }
   | { name: 'askQuestion'; id: string; from: string | null; after: string | null; question: string; made: boolean }
   | { name: 'analysis'; id: string; finding?: number }
@@ -62,11 +74,12 @@ export type Route =
   | { name: 'sideBySide'; a: string; b: string }
   | { name: 'newSelection'; id: string; askAgain: boolean; step?: 'looser' | 'stricter'; check?: string }
   | { name: 'compare'; a: string; b: string }
+  | { name: 'combine'; a: string; b?: string; group?: CombineOperation }
   | { name: 'library' }
   | { name: 'prompts' }
   | { name: 'prompt'; id: string };
 
-function parseHash(hash: string): Route {
+export function parseHash(hash: string): Route {
   // What follows a "?" is the page's own, such as a search.
   const path = hash.replace(/^#\/?/, '').split('?')[0]!.split('/');
   const [head, id, sub, more] = path;
@@ -79,11 +92,18 @@ function parseHash(hash: string): Route {
     case 'new':
       return { name: 'new', check: query.get('check') ?? undefined };
     case 'project':
+      if (id && sub === 'merge') return { name: 'merge', id };
       return id ? { name: 'project', id } : { name: 'projects' };
     case 'run':
       return id ? { name: 'run', id } : { name: 'projects' };
     case 'collection':
+      if (id && sub === 'new') return { name: 'firstSelection', id };
+      if (id && sub === 'refresh') return { name: 'refreshPlan', id };
       return id ? { name: 'collection', id } : { name: 'projects' };
+    case 'changes':
+      return id ? { name: 'changes', a: id, b: path[2] } : { name: 'projects' };
+    case 'refresh':
+      return id ? { name: 'refresh', id } : { name: 'projects' };
     case 'selection':
       if (!id) return { name: 'projects' };
       if (sub === 'comments') return { name: 'commentFetch', id };
@@ -101,6 +121,8 @@ function parseHash(hash: string): Route {
       return id ? { name: 'comments', id } : { name: 'projects' };
     case 'analyses':
       return id && path[2] ? { name: 'sideBySide', a: id, b: path[2] } : { name: 'projects' };
+    case 'combine':
+      return id ? { name: 'combine', a: id, b: path[2], group: COMBINE_OPERATIONS.find((o) => o === path[3]) } : { name: 'projects' };
     case 'compare':
       return id && path[2] ? { name: 'compare', a: id, b: path[2] } : { name: 'projects' };
     case 'digest':
@@ -160,7 +182,7 @@ const NAV: NavItem[] = [
     to: 'projects',
     label: 'Projects',
     icon: <FolderKanban className="h-4 w-4 shrink-0" />,
-    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'scopeCheck', 'sideBySide', 'compare', 'commentFetch', 'comments'].includes(r.name),
+    active: (r) => ['projects', 'project', 'merge', 'collection', 'firstSelection', 'refreshPlan', 'refresh', 'changes', 'selection', 'newSelection', 'askQuestion', 'analysis', 'scopeCheck', 'sideBySide', 'compare', 'combine', 'commentFetch', 'comments'].includes(r.name),
   },
   { to: 'new', label: 'New project', icon: <Plus className="h-4 w-4 shrink-0" />, active: (r) => r.name === 'new' },
   {
@@ -527,6 +549,11 @@ export function App() {
               {route.name === 'project' ? <ProjectPage id={route.id} /> : null}
               {route.name === 'run' ? <RunPage id={route.id} /> : null}
               {route.name === 'collection' ? <CollectionPage id={route.id} /> : null}
+              {route.name === 'refreshPlan' ? <RefreshPlanPage key={route.id} id={route.id} /> : null}
+              {route.name === 'changes' ? <ChangesPage key={`${route.a} ${route.b}`} a={route.a} b={route.b} /> : null}
+              {route.name === 'refresh' ? <RefreshPage key={route.id} id={route.id} /> : null}
+              {route.name === 'merge' ? <MergePage key={route.id} projectId={route.id} /> : null}
+              {route.name === 'firstSelection' ? <FirstSelectionPage key={route.id} collectionId={route.id} /> : null}
               {route.name === 'selection' ? <SelectionPage id={route.id} /> : null}
               {route.name === 'newSelection' ? <NewSelectionPage key={`${route.id} ${route.askAgain} ${route.step} ${route.check}`} id={route.id} askAgain={route.askAgain} step={route.step} check={route.check} /> : null}
               {route.name === 'askQuestion' ? <AskQuestionPage
@@ -543,6 +570,7 @@ export function App() {
               {route.name === 'comments' ? <CommentsPage key={route.id} id={route.id} /> : null}
               {route.name === 'sideBySide' ? <SideBySidePage key={`${route.a} ${route.b}`} a={route.a} b={route.b} /> : null}
               {route.name === 'compare' ? <ComparePage a={route.a} b={route.b} /> : null}
+              {route.name === 'combine' ? <CombinePage key={route.a} first={route.a} second={route.b} group={route.group} /> : null}
               {route.name === 'digest' ? <DigestPage id={route.id} /> : null}
               {route.name === 'library' ? <LibraryPage /> : null}
               {route.name === 'prompts' ? <PromptsPage /> : null}

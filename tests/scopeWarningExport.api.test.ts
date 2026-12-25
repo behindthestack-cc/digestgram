@@ -92,6 +92,25 @@ describe('the answer’s files and a check that found a problem', () => {
   });
 });
 
+describe('the files of a repeated analysis whose check found a problem (#70)', () => {
+  it('warn under the title, say what changed after the answer, and have both in the method note', async () => {
+    const { selectionId } = await t.walked(MAY_MISS);
+    const first = await asked(selectionId);
+    const second = await asked(selectionId);
+    const { setRefreshOf } = await import('../src/server/db/refreshLine.js');
+    const { saveChangeAnswer } = await import('../src/server/db/changeAnswers.js');
+    const at = '2026-03-01T10:00:00.000Z';
+    setRefreshOf('analysis', second, { id: first, name: null, createdAt: at });
+    const of = (id: string) => ({ id, createdAt: at, collection: 'Harbour', readOn: '2026-03-01' });
+    saveChangeAnswer(second, { since: of(first), now: of(second), writtenAt: at, findingsAt: at, model: 'test/writer', costUsd: 0.01, counts: [], sections: [] });
+
+    const { md } = await expectLine(second);
+    const places = [AFTER, '\n## What changed since the earlier analysis\n', '\n## Method note\n', '\n### What is new\n', '\n### Does the question fit the selection'].map((words) => md.indexOf(words));
+    expect(places, md).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+  });
+});
+
 describe('the answer’s files without such a warning', () => {
   const unchanged = async (id: string) => {
     const files = await filesOf(id);

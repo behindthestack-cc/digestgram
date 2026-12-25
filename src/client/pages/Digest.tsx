@@ -1,9 +1,10 @@
 import { ResultCheck } from '../scopeCheck/ResultCheck';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ExternalLink, Printer, Trash2, ArrowLeft } from 'lucide-react';
 import { api, loadFailure } from '../api';
 import { navigate } from '../App';
 import { Button, Callout, Card, CardHeader, InlineList, SectionTitle, Spinner, formatDateTime, formatNumber, formatUsd } from '../ui';
+import { DigestOrigins } from '../digests/DigestOrigins';
 import { DigestVersion } from '../DigestVersion';
 import { ExportButton } from '../export/ExportButton';
 import type { Digest } from '../../shared/types';
@@ -16,6 +17,9 @@ import { MadeFromItList } from '../madeFrom/MadeFromIt';
 import { QuestionBox } from '../questions/QuestionBox';
 import { Warnings } from '../warnings/Warnings';
 import { useIncompleteInput } from '../warnings/useIncompleteInput';
+import { DigestChanges } from '../findingNews/DigestChanges';
+import { modelTextDirection } from '../../shared/textDirection';
+import { withDirections } from '../../shared/storedDigest';
 
 export function DigestPage({ id }: { id: string }) {
   const [digest, setDigest] = useState<Digest | null>(null);
@@ -61,12 +65,13 @@ export function DigestPage({ id }: { id: string }) {
   }, [id]);
 
   const gap = useIncompleteInput(madeFrom?.selection.id);
+  const html = useMemo(() => withDirections(digest?.html ?? ''), [digest]);
 
   if (error) return <Callout tone="bad">{error}</Callout>;
   if (!digest) return <Spinner />;
 
   const download = () => {
-    const blob = new Blob([digest.html], { type: 'text/html;charset=utf-8' });
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -101,7 +106,9 @@ export function DigestPage({ id }: { id: string }) {
           >
             <ArrowLeft className="h-3.5 w-3.5" /> all digests
           </button>
-          <h1 className="font-serif text-[26px] leading-tight font-medium text-ink">{digest.title}</h1>
+          <h1 dir={modelTextDirection(digest.title)} className="font-serif text-[26px] leading-tight font-medium text-ink">
+            {digest.title}
+          </h1>
           <p className="mt-1 text-[13px] text-muted">
             {digest.projectName} · {formatDateTime(digest.createdAt)}
             {digest.length ? ` · ${digest.length} digest` : ''}
@@ -142,6 +149,8 @@ export function DigestPage({ id }: { id: string }) {
       {/* The key: which warnings were closed is read when it is mounted, and the selection is known only later. */}
       <Warnings key={madeFrom?.selection.id} warnings={gap ? [gap] : []} selectionId={madeFrom?.selection.id} />
 
+      <DigestChanges digestId={digest.id} />
+
       <UnreadNote note={m.note} />
       <ResultCheck of="digests" id={digest.id} />
 
@@ -151,7 +160,7 @@ export function DigestPage({ id }: { id: string }) {
             id="digest-frame"
             ref={frame}
             title={digest.title}
-            srcDoc={digest.html}
+            srcDoc={html}
             onLoad={follow}
             style={{ height: frameHeight }}
             className="block w-full border-0"
@@ -183,6 +192,7 @@ export function DigestPage({ id }: { id: string }) {
                   <Row k="depth" v={m.depth} />
                 </dl>
               </div>
+              <DigestOrigins origins={m.origins} />
               <div>
                 <SectionTitle>Models</SectionTitle>
                 <div className="space-y-1">
@@ -200,7 +210,7 @@ export function DigestPage({ id }: { id: string }) {
               {digest.doc.themes.length > 0 ? (
                 <div>
                   <SectionTitle>Themes</SectionTitle>
-                  <InlineList items={digest.doc.themes} />
+                  <InlineList items={digest.doc.themes} dirOf={modelTextDirection} />
                 </div>
               ) : null}
               <a className="block text-accent underline" href={`#/run/${digest.runId}`}>

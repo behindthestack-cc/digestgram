@@ -9,6 +9,7 @@ import { countWords } from '../../shared/words';
 import { trialWarning, unverifiedWarning } from '../../shared/warnings';
 import { Warnings } from '../warnings/Warnings';
 import { TRIAL_POSTS, type TrialPost, type TrialView } from '../../shared/trials';
+import { OriginNames } from '../posts/OriginNames';
 import { Findings } from './Findings';
 
 const POLL_MS = 1000;
@@ -102,6 +103,12 @@ function SilentPost({ post }: { post: TrialPost }) {
     <li className="space-y-1 p-3">
       <p className="text-[12px] text-muted">
         <bdi>{post.channel}</bdi> · {formatDay(post.date)}
+        {post.origins?.length ? (
+          <>
+            {' · from '}
+            <OriginNames names={post.origins} />
+          </>
+        ) : null}
         {post.url ? (
           <>
             {' · '}
@@ -142,7 +149,7 @@ function countSentence({ posts, postsRead, postsWithFindings, comments }: TrialV
   return `${gave}. ${countWords(comments.read, 'comment')} under them ${comments.read === 1 ? 'was' : 'were'} read.`;
 }
 
-export function TrialResult({ trial: t, stale, cancelling, onCancel }: { trial: TrialView; stale: boolean; cancelling: boolean; onCancel: () => void }) {
+export function TrialResult({ trial: t, stale, cancelling, onCancel, language }: { trial: TrialView; stale: boolean; cancelling: boolean; onCancel: () => void; language?: string }) {
   const running = t.status === 'running';
   const missing = t.unread.reduce((n, u) => n + u.posts, 0);
   const share = trialWarning({ postsRead: t.postsRead, postsWithFindings: t.postsWithFindings, running, comments: t.comments });
@@ -181,7 +188,7 @@ export function TrialResult({ trial: t, stale, cancelling, onCancel }: { trial: 
         <p className="text-[13.5px] text-ink">{sentence}</p>
       ) : null}
       <Warnings key={t.id} warnings={warnings} />
-      {t.findings.length > 0 ? <Findings columns={t.columns} findings={t.findings} withComments={!!t.comments} /> : null}
+      {t.findings.length > 0 ? <Findings columns={t.columns} findings={t.findings} origins={t.origins} withComments={!!t.comments} language={language} /> : null}
       {t.silent.length > 0 ? (
         <div className="space-y-2">
           <h3 className="text-[13px] font-medium text-ink">{t.comments ? 'Posts without a finding, also in their comments' : 'Posts that gave no finding'}</h3>
@@ -210,6 +217,7 @@ export function TrialSection({
   all,
   draw,
   stale,
+  language,
   start,
   onEnded,
   onGone,
@@ -220,6 +228,8 @@ export function TrialSection({
   all: boolean;
   draw: string;
   stale: boolean;
+  /** The language that the form asks for. */
+  language?: string;
   /** Starts a trial of the form as it is now with the number given; throws why it can't. */
   start: (draw: number | null) => Promise<void>;
   /** Called with the trial's id once it no longer runs. */
@@ -273,7 +283,7 @@ export function TrialSection({
       />
       {error ? <Callout tone="bad">{error}</Callout> : null}
       {failed ? <Callout tone="bad">The result of the trial couldn’t be loaded: {failed}</Callout> : null}
-      {trial ? <TrialResult trial={trial} stale={stale} cancelling={cancelling} onCancel={cancel} /> : null}
+      {trial ? <TrialResult trial={trial} language={language} stale={stale} cancelling={cancelling} onCancel={cancel} /> : null}
     </div>
   );
 }

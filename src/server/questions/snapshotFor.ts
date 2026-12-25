@@ -14,6 +14,8 @@ import { SUPPLIED } from './supplied.js';
 import { keptOf, postsLanguage } from './estimateKept.js';
 import { mostWrittenIn } from './postsLanguage.js';
 import { amongAsked } from './posts.js';
+import { originsToRecord, withOrigins } from './origins.js';
+import type { ReaderPost } from '../readers/split.js';
 import { commentsAsked } from './commentsAsked.js';
 import type { OnlyPosts } from '../../shared/madeFrom.js';
 import { DEFAULT_INSTRUCTIONS, READER_TEMPERATURE, READER_WORDING } from './prompt.js';
@@ -65,12 +67,13 @@ export function reconcilerNow(model: string | undefined) {
   };
 }
 
-export function snapshotFor(request: QuestionRequest, project: Project, selectionId: Id, prompt: PromptRef | null = null, only?: OnlyPosts): QuestionSnapshot {
+export function snapshotFor(request: QuestionRequest, project: Project, selectionId: Id, prompt: PromptRef | null = null, only?: OnlyPosts, posts?: ReaderPost[]): QuestionSnapshot {
   const cfg = getConfig();
   const reconciler = reconcilerNow(request.models?.reconciler);
   const comments = request.comments && commentsAsked(request.comments.set, selectionId, only, request.comments.onlyPosts);
+  const origins = originsToRecord(selectionId, posts ?? amongAsked({ only, comments }, withOrigins(selectionId, keptOf(selectionId).posts)), request.hideOrigin === true);
   return {
-    version: comments ? 4 : 3,
+    version: origins ? 5 : comments ? 4 : 3,
     kind: 'question',
     ...(only ? { only } : {}),
     question: recorded(request.question),
@@ -84,6 +87,7 @@ export function snapshotFor(request: QuestionRequest, project: Project, selectio
     limits: { partChars: recorded(request.partChars ?? cfg.analysis.partChars), partPosts: recorded(PART_POSTS) },
     wording: recorded(READER_WORDING),
     ...(comments ? { comments } : {}),
+    ...(origins ? { origins } : {}),
     reconciler: {
       instructions: recorded(request.instructions?.reconciler ?? RECONCILER_INSTRUCTIONS),
       ownModel: recorded(request.models?.reconciler !== undefined),

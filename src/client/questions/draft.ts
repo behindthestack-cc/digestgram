@@ -27,6 +27,8 @@ export interface FormState {
   comments?: string;
   /** Whether only the posts with these comments are read, as the user clicked it; the chosen prompt says while they didn't. */
   onlyPosts?: boolean;
+  /** No request says anything of the posts' origins (#162). */
+  hideOrigin?: boolean;
   /** The number the posts of the next trial are drawn with, as typed (#110). */
   draw: string;
   /** The last trial, with what it was asked (`trialKey`), so that a later change is seen. */
@@ -52,6 +54,7 @@ export function trialKey(state: FormState): string {
     state.columns.map(columnOf),
     state.instructions.reader.trim(),
     ...(state.cited ? ['cited'] : []),
+    ...(state.hideOrigin ? ['hideOrigin'] : []),
     ...(state.comments ? [state.comments, ...(state.onlyPosts ? ['only'] : [])] : []),
   ]);
 }
@@ -68,6 +71,7 @@ export function startingState({ defaults, from, after, commentSets, prompts }: Q
   return {
     ...(commentSets?.some((s) => s.id === from?.commentSet) ? { comments: from!.commentSet } : {}),
     ...(onlyPosts === undefined ? {} : { onlyPosts }),
+    ...(from?.hideOrigin ? { hideOrigin: true } : {}),
     question: question || (from?.question ?? ''),
     // Asked again from an analysis of cited posts, the same posts are read unless the user says otherwise.
     ...(after?.only.kind === 'repeat' ? { cited: true } : {}),
@@ -104,6 +108,7 @@ export const filledWith = (state: FormState, next: FormState): FormState => ({
   ...(state.cited === undefined ? {} : { cited: state.cited }),
   ...(state.comments === undefined ? {} : { comments: state.comments }),
   ...(state.onlyPosts === undefined ? {} : { onlyPosts: state.onlyPosts }),
+  ...(state.hideOrigin === undefined ? {} : { hideOrigin: state.hideOrigin }),
   draw: state.draw,
   trial: state.trial,
 });
@@ -117,7 +122,7 @@ export function withoutMissingPrompt(state: FormState, prompts: PromptEntry[]): 
 /** Whether two states would ask the same; where the form was filled from doesn't count. */
 export function sameAsked(a: FormState, b: FormState, data: QuestionFormData): boolean {
   // Which posts are read is chosen beside the prompt, not part of it.
-  const asked = (s: FormState) => JSON.stringify({ ...bodyOf(s, data), basedOn: undefined, only: undefined, comments: undefined });
+  const asked = (s: FormState) => JSON.stringify({ ...bodyOf(s, data), basedOn: undefined, only: undefined, comments: undefined, hideOrigin: undefined });
   return asked(a) === asked(b);
 }
 
@@ -172,6 +177,7 @@ export function bodyOf(state: FormState, data: QuestionFormData): QuestionBody {
     ...(models.length > 0 ? { models: only(state.models, models) } : {}),
     ...(state.partChars.trim() !== String(defaults.partChars) ? { partChars: Number(state.partChars) } : {}),
     ...(state.basedOn ? { basedOn: state.basedOn } : {}),
+    ...(data.origins && state.hideOrigin ? { hideOrigin: true } : {}),
   };
 }
 
@@ -199,6 +205,7 @@ type Draft = Pick<FormState, 'question' | 'columns' | 'language'> & {
   cited?: boolean;
   comments?: string;
   onlyPosts?: boolean;
+  hideOrigin?: boolean;
   basedOn?: BasedOn;
   draw?: string;
   trial?: FormState['trial'];
@@ -258,6 +265,7 @@ export function loadDraft(selectionId: string, from: string | null, { defaults }
       ...(typeof stored.cited === 'boolean' ? { cited: stored.cited } : {}),
       ...(typeof stored.comments === 'string' ? { comments: stored.comments } : {}),
       ...(typeof stored.onlyPosts === 'boolean' ? { onlyPosts: stored.onlyPosts } : {}),
+      ...(typeof stored.hideOrigin === 'boolean' ? { hideOrigin: stored.hideOrigin } : {}),
       ...(isBasedOn(stored.basedOn) ? { basedOn: stored.basedOn } : {}),
       draw: stored.draw ?? firstDraw(),
       trial: stored.trial ?? null,
@@ -278,6 +286,7 @@ export function saveDraft(selectionId: string, from: string | null, state: FormS
     ...(state.cited === undefined ? {} : { cited: state.cited }),
     ...(state.comments === undefined ? {} : { comments: state.comments }),
     ...(state.onlyPosts === undefined ? {} : { onlyPosts: state.onlyPosts }),
+    ...(state.hideOrigin === undefined ? {} : { hideOrigin: state.hideOrigin }),
     ...(state.basedOn ? { basedOn: state.basedOn } : {}),
     draw: state.draw,
     trial: state.trial,

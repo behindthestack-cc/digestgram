@@ -1,3 +1,4 @@
+import type { DigestOriginCounts } from './origin.js';
 // Shared domain types (server + client). No runtime imports here.
 
 import type { ProjectScopeSettings } from './scopeSettings.js';
@@ -307,6 +308,8 @@ export type RunPhase =
   | 'select'
   | 'read'
   | 'reconcile'
+  | 'merge'
+  | 'combine'
   | 'done'
   | 'failed'
   | 'cancelled';
@@ -373,6 +376,8 @@ export interface RunStats {
   reading?: { posts: number; postsRead: number; parts: number; partsFailed: number; findings: number; note?: string };
   /** A job that only writes a question's answer again: it reads no post. */
   writingOnly?: boolean;
+  /** A job that writes what changed since an earlier analysis (#164): no job of the analysis' own reading or answer. */
+  changeAnswer?: true;
   /**
    * How far a fetch of comments got: its posts, those it is done with, the comments it has, and the posts they are under.
    * `requests`: how often it asked Telegram, for the numbers of comments too; absent on runs stored before it was counted.
@@ -388,6 +393,13 @@ export interface RunStats {
   promptId?: string;
   /** Only for a walk with a walk topic of its own; see the type. */
   walkTopic?: WalkTopicStats;
+  /** Only of a merge (#159): the collections it puts together, their short names, and what it made. */
+  merge?: { sources: Id[]; names: string[]; posts?: number; channels?: number };
+  /**
+   * Only of a combination of two selections (#160): the two and their collections, the operation,
+   * their short names, those of the collections where a merge is needed, and what it made.
+   */
+  combine?: { sides: Id[]; collections: Id[]; operation: string; names: string[]; collectionNames?: string[]; name?: string; posts?: number };
 }
 
 export type RunResult = 'collection' | 'selection' | 'walk_selection' | 'digest' | 'analysis' | 'comment_set';
@@ -403,7 +415,7 @@ export interface RunSummary {
   digestId: Id | null;
   createdAt: string;
   /** What the run did: walked and wrote a digest, made a selection, wrote a digest, asked a question, tried one or fetched comments. */
-  kind: 'walk' | 'selection' | 'digest' | 'question' | 'trial' | 'comments' | 'scope_check';
+  kind: 'walk' | 'selection' | 'digest' | 'question' | 'trial' | 'comments' | 'scope_check' | 'merge' | 'combine';
   /** What the run made. */
   collectionId: Id | null;
   selectionId: Id | null;
@@ -488,6 +500,8 @@ export interface DigestMeta {
   costUsd: number;
   generatedAt: string;
   depth: number;
+  /** Of a combined selection only (#162): what the writer had of each side, and cited. */
+  origins?: { names: string[]; posts: DigestOriginCounts[] };
   /** The app version that wrote this digest. Absent on digests stored before the stamp. */
   appVersion?: string;
 }

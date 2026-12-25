@@ -37,6 +37,8 @@ export interface QuestionBody {
   comments?: { set: string; onlyPosts?: boolean };
   /** The prompt the form was filled from, or the earlier analysis whose prompt it keeps. */
   basedOn?: BasedOn;
+  /** No request says anything of the posts' origins (#162). */
+  hideOrigin?: boolean;
   /** False switches the scope check off for this one question (#148). */
   scopeCheck?: boolean;
 }
@@ -68,6 +70,8 @@ export interface QuestionFormData {
   };
   /** The values of the analysis the form was started from, or null. */
   from: QuestionFrom | null;
+  /** The names of the origins the selection's posts have (#162); absent when they have none. */
+  origins?: string[];
   /** Only when the form was opened after a result (#113). */
   after?: QuestionAfter;
   /** The supplied and the saved prompts, to choose from. */
@@ -106,6 +110,8 @@ export interface QuestionFrom {
   /** The comment set it read (#125), and whether only the posts with these comments; absent where every post had some. */
   commentSet?: string;
   onlyCommented?: boolean;
+  /** Whether it hid the posts' origins from the models (#162). */
+  hideOrigin?: boolean;
 }
 
 /** The low and the high end of an expected cost; null when a price isn't known. */

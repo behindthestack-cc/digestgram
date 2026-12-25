@@ -3,7 +3,7 @@
 import React from 'react';
 import { Pill } from '../ui';
 import { JevPill } from '../JevPill';
-import { isChosenReason, reasonWords } from '../../shared/reasons';
+import { isUnjudgedReason, reasonWords } from '../../shared/reasons';
 import { isWithoutAnswer } from '../../shared/verdicts';
 import type { PostVerdict } from '../../shared/postPages';
 import { STAGE_WORDS } from './PostFilters';
@@ -11,8 +11,8 @@ import { STAGE_WORDS } from './PostFilters';
 /** Where the selection left the post, and what Jev said about it. */
 export function VerdictPills({ verdict }: { verdict: PostVerdict }) {
   const { stage, reason, jev } = verdict;
-  // Chosen from findings: nothing judged it, so there is no score to show.
-  if (jev && isChosenReason(jev.reason)) {
+  // Chosen from findings or combined: nothing judged it, so there is no score to show.
+  if (jev && isUnjudgedReason(jev.reason)) {
     return (
       <Pill tone={jev.keep ? 'ok' : 'neutral'} wrap>
         {reasonWords(jev.reason!)}

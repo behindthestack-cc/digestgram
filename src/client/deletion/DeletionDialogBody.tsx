@@ -4,10 +4,12 @@ import React from 'react';
 import { Callout, formatDateTime, formatNumber } from '../ui';
 import { selectionName } from '../names';
 import { countWords, shortened } from '../../shared/words';
+import { mergedName } from '../../shared/merge';
 import { NAME_CHARS } from '../madeFrom/ResultName';
 import { InUse } from './InUse';
 import type { Deletion } from '../../shared/deletion';
 import type { MadeFromIt } from '../../shared/madeFrom';
+import { modelTextDirection, type Direction } from '../../shared/textDirection';
 
 /** The heading of the dialog. A question can be long, and what will be deleted has to stay in sight. */
 export function DeletionTitle({ word, name }: { word: string; name?: string | null }) {
@@ -26,12 +28,12 @@ export function DeletionTitle({ word, name }: { word: string; name?: string | nu
   );
 }
 
-function Items({ items }: { items: { key: string; name: string; note?: string }[] }) {
+function Items({ items }: { items: { key: string; name: string; note?: string; dir?: Direction }[] }) {
   return (
     <ul className="mt-1 list-disc space-y-0.5 pl-5">
       {items.map((i) => (
         <li key={i.key} className="break-words">
-          <bdi>{i.name}</bdi>
+          <bdi dir={i.dir}>{i.name}</bdi>
           {i.note ? ` (${i.note})` : null}
         </li>
       ))}
@@ -42,11 +44,47 @@ function Items({ items }: { items: { key: string; name: string; note?: string }[
 /** What was made from what goes and stays behind (#113). */
 function BuiltOn({ items }: { items?: MadeFromIt[] }) {
   if (!items?.length) return null;
+  const selections = items.filter((i) => i.kind === 'selection').length;
+  const questions = items.length - selections;
+  const what = [selections ? countWords(selections, 'selection') : '', questions ? countWords(questions, 'question') : ''].filter(Boolean).join(' and ');
   return (
     <div>
-      <p>These were made from it. They stay, and will say that it was deleted:</p>
+      <p>
+        {what} {items.length === 1 ? 'was made from it. It stays' : 'were made from it. They stay'}, and will say that it was deleted:
+      </p>
       <Items items={items.map((i) => ({ key: i.id, name: shortened(i.name, NAME_CHARS), note: i.kind === 'selection' ? 'selection' : 'question' }))} />
     </div>
+  );
+}
+
+/** The refreshes of it and the analyses that took its findings over stay (#161); of written answers, some go (#164). */
+function Continued({ list }: { list: Deletion['list'] }) {
+  const { refreshes, tookOver, changeAnswers, comparedWith, kind } = list;
+  const one = refreshes === 1;
+  return (
+    <>
+      {refreshes ? (
+        <p>
+          {one ? '1 refresh of it stays' : `${formatNumber(refreshes)} refreshes of it stay`}
+          .{kind === 'collection' ? ` What changed between ${one ? 'the two' : 'it and them'} can’t be shown any more.` : ''}
+        </p>
+      ) : null}
+      {tookOver ? (
+        <p>
+          {tookOver === 1 ? '1 analysis' : `${formatNumber(tookOver)} analyses`} took findings over from {kind === 'analysis' ? 'it' : 'its questions'}.{' '}
+          {tookOver === 1 ? 'It keeps' : 'They keep'} them, with their quotes.
+        </p>
+      ) : null}
+      {changeAnswers ? (
+        <p>{changeAnswers === 1 ? '1 written answer to what changed is' : `${formatNumber(changeAnswers)} written answers to what changed are`} deleted too.</p>
+      ) : null}
+      {comparedWith ? (
+        <p>
+          {comparedWith === 1 ? '1 written answer to what changed compares a newer analysis' : `${formatNumber(comparedWith)} written answers to what changed compare newer analyses`} with{' '}
+          {kind === 'analysis' ? 'it' : comparedWith === 1 ? 'one of its questions' : 'its questions'}. {comparedWith === 1 ? 'It stays, and says' : 'They stay, and say'} that the earlier one was deleted.
+        </p>
+      ) : null}
+    </>
   );
 }
 
@@ -85,6 +123,7 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
             {written === 1 ? 'says' : 'say'} that this one was deleted.
           </p>
         ) : null}
+        <Continued list={list} />
         <BuiltOn items={list.builtOn} />
         <p className="text-muted">
           {runs === 1 ? '1 run stays' : `${formatNumber(runs)} runs stay`} in the list of runs, with numbers and log. This can't be undone.
@@ -120,10 +159,16 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
       ) : (
         <>
           <p>
-            This deletes the selection: {list.chosenFromFindings ? 'which posts were chosen from findings' : 'which posts it kept, which it dropped, and why'}.
+            This deletes the selection: {list.chosenFromFindings
+              ? 'which posts were chosen from findings'
+              : list.combinedSelection
+                ? 'which posts were in the combination, and what both sides said of them'
+                : list.comparisonGroup
+                  ? 'which posts of the comparison it holds'
+                : 'which posts it kept, which it dropped, and why'}.
             The posts stay in the collection.
           </p>
-          {list.chosenFromFindings ? null : (
+          {list.chosenFromFindings || list.combinedSelection || list.comparisonGroup ? null : (
             <p>
               Jev’s answers go with it. A later selection that needs them has to ask Jev again, which costs money, unless another selection
               holds the same answers.
@@ -131,10 +176,10 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
           )}
           {list.onlyChosenStay ? (
             <Callout tone="warn" title="It is the only selection that was made with criteria">
-              The others were chosen from findings, and those have no criteria to change. Without this one, the collection can’t be filtered again.
+              {list.someCombinedStay ? 'The others were chosen from findings, combined or made of a comparison' : 'The others were chosen from findings'}, and those have no criteria to change. Without this one, the collection can’t be filtered again.
             </Callout>
           ) : null}
-          {list.otherSelections === 0 && !list.chosenFromFindings ? (
+          {list.otherSelections === 0 && !list.chosenFromFindings && !list.combinedSelection && !list.comparisonGroup ? (
             <Callout tone="warn" title="It is the only selection of its collection">
               A new selection is always made from an existing one. Without this one, the collection can still be read and searched, but not
               filtered again.
@@ -151,7 +196,7 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
       {list.kind === 'comment_set' ? null : list.digests.length > 0 ? (
         <div>
           <p>These digests are deleted too:</p>
-          <Items items={list.digests.map((d) => ({ key: d.id, name: d.title }))} />
+          <Items items={list.digests.map((d) => ({ key: d.id, name: d.title, dir: modelTextDirection(d.title) }))} />
         </div>
       ) : (
         <p>There is no digest of it.</p>
@@ -164,6 +209,16 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
       ) : null}
       {list.trials ? <TrialsGo trials={list.trials} /> : null}
       {list.scopeChecks ? <p>{list.scopeChecks === 1 ? '1 scope check is' : `${formatNumber(list.scopeChecks)} scope checks are`} deleted too.</p> : null}
+      {list.mergedInto?.length ? (
+        <div>
+          <p>
+            {countWords(list.mergedInto.length, 'merged collection')}{' '}
+            {list.mergedInto.length === 1 ? 'was made from it. It stays' : 'were made from it. They stay'} whole, and will say that it was deleted:
+          </p>
+          <Items items={list.mergedInto.map((m) => ({ key: m.id, name: shortened(mergedName(m.names), NAME_CHARS) }))} />
+        </div>
+      ) : null}
+      <Continued list={list} />
       <BuiltOn items={list.builtOn} />
       {list.kind === 'project' ? (
         <p className="text-muted">

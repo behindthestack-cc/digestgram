@@ -34,6 +34,7 @@ import {
 import { costLabel, EstimateStart, type EstimateShown } from './EstimateStart';
 import { TrialSection } from './Trial';
 import { ScopeCheckSection } from '../scopeCheck/ScopeCheckSection';
+import { OriginChoice } from './OriginChoice';
 import { WhichPosts } from './WhichPosts';
 import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
 import { PromptChoice } from './PromptChoice';
@@ -289,7 +290,7 @@ export function QuestionForm({
             onChange={(e) => change({ question: e.target.value })}
           />
         </Field>
-        <SuggestColumns selectionId={selectionId} question={state.question} columns={state.columns} onChange={(columns) => change({ columns })} onBusy={setSuggesting} />
+        <SuggestColumns selectionId={selectionId} question={state.question} hideOrigin={state.hideOrigin} columns={state.columns} onChange={(columns) => change({ columns })} onBusy={setSuggesting} />
       </div>
       <div>
         <p className="text-[13px] font-medium text-ink">Columns (optional)</p>
@@ -330,6 +331,7 @@ export function QuestionForm({
         onOnly={(onlyPosts) => change({ onlyPosts })}
         goneOnly={from?.onlyCommented}
       />
+      {data.origins ? <OriginChoice names={data.origins} hidden={state.hideOrigin ?? false} onChange={(hideOrigin) => change({ hideOrigin })} /> : null}
       <ScopeCheckSection
         selectionId={selectionId}
         question={state.question}
@@ -350,6 +352,7 @@ export function QuestionForm({
           all={selected !== undefined && selected <= TRIAL_POSTS}
           draw={state.draw}
           stale={state.trial !== null && state.trial.asked !== asking}
+          language={state.language || data.defaults.projectLanguage}
           start={tryIt}
           onEnded={setTriedId}
           onGone={() => change({ trial: null })}

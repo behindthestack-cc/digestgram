@@ -48,3 +48,27 @@ export function chosenFromSelections(selectionIds: Id[]): MadeFromIt[] {
 export function resultExists(kind: ResultKind, id: Id): boolean {
   return getDb().prepare(`SELECT 1 FROM ${kind === 'analysis' ? 'analyses' : 'digests'} WHERE id = ?`).get(id) !== undefined;
 }
+
+/** The combined selections (#160) that have one of these as a side and aren't among them. */
+export function combinedFromSelections(selectionIds: Id[]): MadeFromIt[] {
+  const list = JSON.stringify(selectionIds);
+  const side = (n: number) => `json_extract(snapshot, '$.startedFrom.recorded.sides[${n}].id') IN (SELECT value FROM json_each(?1))`;
+  return (
+    getDb()
+      .prepare(`SELECT id, name FROM selections WHERE (${side(0)} OR ${side(1)}) AND id NOT IN (SELECT value FROM json_each(?1)) ORDER BY created_at, rowid`)
+      .all(list) as Row[]
+  ).map((s) => ({ kind: 'selection', id: s.id as string, name: (s.name as string | null) ?? 'Selection' }));
+}
+
+/** The selections made of a comparison (#163) with one of the collections on a side, without those named. */
+export function chosenFromComparisons(collectionId: Id, without: Id[]): MadeFromIt[] {
+  const side = (name: 'earlier' | 'later') => `json_extract(snapshot, '$.startedFrom.recorded.${name}.id') = ?1`;
+  return (
+    getDb()
+      .prepare(
+        `SELECT id, name FROM selections WHERE json_extract(snapshot, '$.startedFrom.recorded.kind') = 'changes'
+           AND (${side('earlier')} OR ${side('later')}) AND id NOT IN (SELECT value FROM json_each(?2)) ORDER BY created_at, rowid`,
+      )
+      .all(collectionId, JSON.stringify(without)) as Row[]
+  ).map((s) => ({ kind: 'selection', id: s.id as string, name: (s.name as string | null) ?? 'Selection' }));
+}

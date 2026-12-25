@@ -8,6 +8,26 @@ manual steps.
 
 ## [Unreleased]
 
+Spec: [#70](https://github.com/behindthestack-cc/digestgram/issues/70), combine collections and selections, refresh them, and see what changed.
+
+**What an existing install sees:**
+
+- **The first start converts your database** to version 6, once, and saves a backup next to it first. You don't run a command. From 0.7.x or 0.8.x no old row changes. Older versions can't open the database afterwards. "Going back to the version before" in the README has the steps, also the ones back to 0.8.0, which delete nothing.
+- **What costs money:** nothing new by itself. Merging collections, combining selections and seeing what changed ask no model. A refresh and the written answer to what changed show their price first and start when you say so. The scope check still starts by itself beside a question, now also beside one on a combined selection and one that a refresh repeats; the refresh's price has it.
+- **Refreshing a collection made with 0.3.x or older:** those versions didn't record every setting. Before the start, the page names each one that is missing and what is used instead, from the project, the config file or the app as they are now. Jev may be asked about all of its posts again, because the app can't tell that the old answers were to the same question.
+- **No new settings**, and nothing has to be edited. Your `config.yaml`, `.env`, Telegram session and stored digests work as they are.
+
+### Added
+
+- **What is new in the findings**: a repeated analysis marks each finding as known (and whether its post was edited since, with both versions), new (with why), gone (with why), read differently by the model or not comparable, with a table of the gone ones, the numbers and the export; a written answer to what changed can be asked for, with its price before, from the stored findings and without reading a post again ([#164](https://github.com/behindthestack-cc/digestgram/issues/164)).
+- **What changed**: two collections of a line can be compared: new and edited posts with the words that differ marked, posts Telegram no longer returns, channels that are new or gone, and what two selections newly kept; a post that only fell under a limit, outside the time or in an unread channel is listed as not comparable, never as a change ([#163](https://github.com/behindthestack-cc/digestgram/issues/163)).
+- The **origin** of each post in merged collections and combined selections: lists, findings and exports show it and filter by it, a question tells the models where each post came from (or not, if you say so) and counts each side by code under every statement, and both say what the removal of repeated texts took from each side. The scope check of a question now works for combined selections ([#162](https://github.com/behindthestack-cc/digestgram/issues/162)).
+- **Combined selections**: two selections, also of different collections, can be made into a new one that holds what either kept, what both kept, what one kept and the other didn't, or a group of the compare page; the sizes are seen before, each post keeps what both said of it, and it says what it was combined from after they are deleted ([#160](https://github.com/behindthestack-cc/digestgram/issues/160)).
+- **Merged collections**: two or more collections of a project can be put together into a new one, after seeing what they share; each post is in it once and keeps which parts had it, the originals stay as they are, and Jev's stored answers are used again ([#159](https://github.com/behindthestack-cc/digestgram/issues/159)).
+- **Refresh a collection**: one button repeats it with today’s posts, or with the same channels, and then its selections, questions and digests, with its own recorded settings; every step shows its time and price before the start, Jev’s stored answers are used again, and the findings of unchanged posts are taken over instead of read again ([#161](https://github.com/behindthestack-cc/digestgram/issues/161)).
+- **Change seed channels** on a project’s page, so that one project can collect two sides of a subject and merge them; earlier collections keep theirs and say which they began with ([#165](https://github.com/behindthestack-cc/digestgram/issues/165)).
+- **Warnings** where a comparison would mislead: the parts or sides cover clearly different times or differ more than tenfold in size, a combination is nearly its original, or a collection that is compared or refreshed is incomplete. The dialog of a deletion also says what stays: merged collections, refreshes, combined selections, questions that took findings over and written answers to what changed ([#165](https://github.com/behindthestack-cc/digestgram/issues/165)).
+
 ## [0.8.0] - 2026-12-25
 
 Spec: [#68](https://github.com/behindthestack-cc/digestgram/issues/68), the scope check: does the question fit the selection?

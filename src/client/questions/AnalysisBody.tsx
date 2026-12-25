@@ -17,7 +17,13 @@ import { facetsOf, filterFindings, isFiltered, NO_FILTER, NO_SORT, sortFindings 
 import { DeleteButton } from '../deletion/DeleteButton';
 import type { FindingViewState } from './useFindingView';
 import { AnswerCard, MissingAnswer } from './Answer';
+import { OriginTable } from './OriginTable';
+import { TakenOverNote } from '../refresh/TakenOverNote';
 import { Counts } from './Counts';
+import { NewsSection, sectionId } from '../findingNews/NewsSection';
+import { NewsLine } from '../findingNews/NewsLine';
+import { NewsFilter, newsColumn } from '../findingNews/NewsFilter';
+import { useNews } from '../findingNews/useNews';
 import { RunLog } from '../runs/RunLog';
 import { costWords, expectedUsd } from './EstimateStart';
 import { countWords } from '../../shared/words';
@@ -44,6 +50,7 @@ import { unverifiedWarning, type Warning } from '../../shared/warnings';
 import { Warnings } from '../warnings/Warnings';
 import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { AnalysisView, FindingView } from '../../shared/questions';
+import type { NewsView } from '../../shared/findingNews';
 import type { RunEvent, RunSummary } from '../../shared/types';
 
 export function AnalysisBody({
@@ -109,6 +116,7 @@ export function AnalysisBody({
   /** Beside another analysis: narrow, so cards. */
   stacked?: boolean;
 }) {
+  const news = useNews(a);
   const running = a.status === 'running';
   const writingNow = running && (run?.phase === 'reconcile' || run?.stats.writingOnly === true);
   const takenBack = a.takenBackSince ?? 0;
@@ -168,7 +176,7 @@ export function AnalysisBody({
               Ask again with changes
             </a>
           </p>
-          <ExportButton of="analyses" id={a.id} />
+          <ExportButton of="analyses" id={a.id} since={news?.news?.since.id} />
           <SaveAsPrompt what={() => ({ fromAnalysis: a.id })} />
         </div>
       </header>
@@ -212,6 +220,9 @@ export function AnalysisBody({
         </Card>
       ) : null}
 
+      {/* Not beside another analysis, where each column is short of room and a line would stand twice. */}
+      {news && !running && !stacked ? <NewsLine view={news.news} sectionId={sectionId(idPrefix)} /> : null}
+
       <div className="space-y-2">
         <p className="text-[14px] text-ink">{countSentence(a)}</p>
         {a.comments ? (
@@ -241,6 +252,7 @@ export function AnalysisBody({
         </p>
       </div>
 
+      {a.takenOver ? <TakenOverNote analysis={a} /> : null}
       {a.answer && (a.excludedSince > 0 || takenBack > 0 || beforeDays) ? (
         <Callout tone="warn">
           {beforeDays ? <p className="mb-2">{ANSWER_BEFORE_DAYS}</p> : null}
@@ -262,7 +274,7 @@ export function AnalysisBody({
         </Callout>
       ) : null}
 
-      {a.answer ? <AnswerCard analysis={a} idPrefix={idPrefix} dated={findings.some(isDated)} /> : running || a.postsRead === 0 ? null : uncountable ? (
+      {a.answer ? <AnswerCard analysis={a} idPrefix={idPrefix} dated={findings.some(isDated)} findings={findings} /> : running || a.postsRead === 0 ? null : uncountable ? (
         <Callout tone="warn" title="The answer isn’t written">
           {NOT_COUNTABLE}
         </Callout>
@@ -278,13 +290,18 @@ export function AnalysisBody({
 
       {daysMarked > 0 ? <Callout tone="warn">{dayMarkSentence(findings, a.answer?.daysChecked === true)}</Callout> : null}
 
-      <Counts columns={a.columns} findings={findings} names={a.answer?.names} withComments={!!a.comments} comments={a.comments} />
+      {news ? <NewsSection analysisId={a.id} language={a.language} idPrefix={idPrefix} stacked={stacked} news={news} /> : null}
+
+      <OriginTable analysis={a} findings={findings} />
+
+      <Counts language={a.language} columns={a.columns} findings={findings} names={a.answer?.names} withComments={!!a.comments} comments={a.comments} />
 
       {findings.length > 0 ? (
         <Table
           analysis={a}
           findings={findings}
           focus={focus}
+          news={news?.news && !news.news.notCompared ? news.news : undefined}
           view={view}
           onExclude={onExclude}
           onInclude={onInclude}
@@ -320,7 +337,9 @@ function Table({
   onChoose,
   stacked,
   idPrefix,
+  news,
 }: {
+  news?: NewsView;
   choosing: boolean;
   /** Undefined while the findings can still change. */
   onChoose?: (request: ChoiceRequest) => void;
@@ -336,17 +355,19 @@ function Table({
   const view: FindingViewState = fromAddress ?? { filter: NO_FILTER, sort: NO_SORT, onChange: () => {} };
   const { filter, sort } = view;
   const names = a.answer?.names;
+  const group = view.news ?? '';
   // The filter is made anew at every render; what it says is what has to be computed again.
   const asked = JSON.stringify([filter, sort]);
+  const among = useMemo(() => (news && group ? findings.filter((f) => news.marks[f.number]?.group === group) : findings), [findings, news, group]);
   const { shown, facets } = useMemo(
-    () => ({ shown: sortFindings(filterFindings(findings, filter, a.columns, names), sort), facets: facetsOf(findings, filter, a.columns, names) }),
-    [findings, asked, a.columns, names],
+    () => ({ shown: sortFindings(filterFindings(among, filter, a.columns, names), sort), facets: facetsOf(among, filter, a.columns, names) }),
+    [among, asked, a.columns, names],
   );
   const [columnView, setColumnView] = useState(() => readColumnView(a.id));
   const [open, setOpen] = useState<number | null>(null);
   /** The findings excluded together a moment ago, to take back. */
   const [bulk, setBulk] = useState<number[] | null>(null);
-  useEffect(() => setBulk(null), [asked]);
+  useEffect(() => setBulk(null), [asked, group]);
   const [marked, setMarked] = useState<ReadonlySet<number>>(new Set());
   const mark = (id: number, on: boolean) =>
     setMarked((old) => {
@@ -355,15 +376,18 @@ function Table({
       else next.delete(id);
       return next;
     });
-  const filtered = isFiltered(filter);
+  const filtered = isFiltered(filter) || Boolean(news && group);
   // The server refuses it while a job runs: numbers move while posts are read, and an answer being written has its findings already.
   const changeable = a.status !== 'running';
   const excludable = filtered && changeable ? shown.filter((f) => !f.excluded) : [];
   const opened = open === null ? undefined : findings.find((f) => f.number === open);
   return (
     <div className="space-y-3">
+      {news ? <NewsFilter view={news} value={group} onChange={(g) => view.onNews?.(g)} /> : null}
       <FindingFilters
         columns={a.columns}
+        language={a.language}
+        origins={a.origins?.names}
         days={holdsDays(findings)}
         facets={facets}
         view={view}
@@ -381,7 +405,7 @@ function Table({
               <span className="text-ink">
                 {formatNumber(shown.length)} of {countWords(findings.length, 'finding')}
               </span>
-              <button type="button" className="cursor-pointer text-accent underline" onClick={() => view.onChange(NO_FILTER, sort)}>
+              <button type="button" className="cursor-pointer text-accent underline" onClick={() => (view.onNews?.(''), view.onChange(NO_FILTER, sort))}>
                 Clear filters
               </button>
               {excludable.length > 0 ? (
@@ -412,6 +436,7 @@ function Table({
           filter={filter}
           columns={a.columns}
           names={names}
+          among={among === findings ? undefined : among}
           busy={choosing}
           onChoose={onChoose}
           onClear={() => setMarked(new Set())}
@@ -420,12 +445,15 @@ function Table({
       {shown.length > 0 ? (
         <Findings
           // A new filter or order starts at the top again.
-          key={asked}
+          key={`${asked}${group}`}
           columns={a.columns}
+          language={a.language}
+          origins={a.origins?.names}
           withComments={!!a.comments}
           shownColumns={columnsShown(a.columns.length, columnView)}
           findings={shown}
           names={names}
+          marks={news ? newsColumn(a.id, news) : undefined}
           focus={focus}
           stacked={stacked}
           idPrefix={idPrefix}

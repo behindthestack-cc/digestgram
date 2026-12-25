@@ -1,6 +1,8 @@
 // The files of a digest's export: its stored HTML made to stand alone, the same as Markdown, and the
 // method note, with the words and values of the digest's page.
 
+import { isCombinedTopic } from '../../shared/combine.js';
+import { digestOriginWords } from '../../shared/originWords.js';
 import { madeFromOfDigest } from '../db/analyses.js';
 import { selectionDetail } from '../db/overview.js';
 import { sourcesOf } from '../pipeline/sources.js';
@@ -8,6 +10,7 @@ import { shortenUrl, type SourceInfo } from '../pipeline/renderer.js';
 import { countWords } from '../../shared/words.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { isLanguageCode, LANGUAGES } from '../../shared/languages.js';
+import { withDirections } from '../../shared/storedDigest.js';
 import { CRITERIA_FIELD_WORDS, DIGEST_LANGUAGE_AUTO, digestSettings, utcTime, valueText } from '../../shared/snapshotWords.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { DIGEST_TRANSLATION_NOTE } from '../../shared/translationNote.js';
@@ -16,7 +19,7 @@ import type { MadeFrom } from '../../shared/analyses.js';
 import { EXPORT_STYLE, toHtml, toMarkdown, type Block, type Inline } from './doc.js';
 import { checkOfDigest } from '../scopeCheck/linked.js';
 import { checkBlocks } from './checkNote.js';
-import { at, originBlocks } from './note.js';
+import { isolated, at, originBlocks } from './note.js';
 
 /** The writer's small inline syntax as the digest's page renders it. Only a link to a post stays one; of any other, the address is text. */
 function writerText(raw: string, posts: Set<string>): Inline[] {
@@ -112,7 +115,9 @@ const languageName = (v: string) => (isLanguageCode(v) ? LANGUAGES[v].label : v 
 
 function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
   const selection = madeFrom ? selectionDetail(madeFrom.selection.id) : null;
-  const chosen = Boolean(selection?.fromFindings);
+  // Nothing but the two sides' criteria shaped what a combined selection holds (#160).
+  const combined = Boolean(selection?.combination) || isCombinedTopic(valueOf(madeFrom?.snapshot?.topicStatement) ?? '');
+  const chosen = Boolean(selection?.fromFindings) || Boolean(selection?.fromChanges) || combined;
   const { meta } = digest;
   const snapshot = madeFrom?.snapshot ?? null;
   const fromProject = valueOf(snapshot?.criteriaFromProject) ?? [];
@@ -154,8 +159,13 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
           ? []
           : ([
               ['Topic', valueText(snapshot.topicStatement)],
-              ['Coverage', valueText(snapshot.coverage, (v) => v)],
-              ['Filter rules', valueText(snapshot.filterRules, (v) => v)],
+              // A combined selection's topic holds both sides' own, and it has no lists beside them.
+              ...(combined
+                ? []
+                : [
+                    ['Coverage', valueText(snapshot.coverage, (v) => v)],
+                    ['Filter rules', valueText(snapshot.filterRules, (v) => v)],
+                  ]),
             ] as [string, string | string[]][])),
         ['Sections', valueText(snapshot.sections, (v) => v)],
         ['Source note', valueText(snapshot.sourceNote, (v) => v || 'none')],
@@ -168,6 +178,10 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
       ],
     });
   }
+  if (meta.origins) {
+    const { names, posts } = meta.origins;
+    blocks.push({ h: 3, text: 'Posts of each side' }, { facts: names.map((name, i): [string, string] => [isolated(name), digestOriginWords(posts[i]!)]) });
+  }
   return [...blocks, ...checkBlocks(checkOfDigest(digest.id), 'criteria'), ...originBlocks(madeFrom?.selection.id ?? null)];
 }
 
@@ -179,7 +193,7 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
  * What is put in is given by functions: in a plain text `replace` would read a `$` of a name or topic.
  */
 function standalone(digest: Digest, posts: Set<string>, note: Block[]): string {
-  return digest.html
+  return withDirections(digest.html)
     .replace(/<link [^>]*>\n?/g, '')
     .replace(/<a href="(?!#)([^"]*)"[^>]*>([\s\S]*?)<\/a>/g, (all, href: string, label: string) => {
       // A channel's name in the other direction would pull the date beside it into its own.
@@ -188,7 +202,7 @@ function standalone(digest: Digest, posts: Set<string>, note: Block[]): string {
       return label === shortenUrl(href) ? href : `${label} (${href})`;
     })
     .replace(/<details>/g, '<details open>')
-    .replace('</style>', () => `${EXPORT_STYLE}\n  p, li, h1, h2, h3, blockquote, dd { unicode-bidi: plaintext; text-align: start; }\n</style>`)
+    .replace('</style>', () => `${EXPORT_STYLE}\n  :is(blockquote, dd, .excerpt, ol.notable li, ol.sources li, figure.quote p, #method-note p, #method-note li):not([dir="ltr"], [dir="rtl"]) { unicode-bidi: plaintext; text-align: start; }\n</style>`)
     .replace('</header>', () => `</header>\n${toHtml(unreadBlocks(digest))}`)
     .replace('\n</article>', () => `\n<section id="method-note">\n${toHtml(note)}\n</section>\n</article>`);
 }

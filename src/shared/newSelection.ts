@@ -5,6 +5,7 @@ import type { Id } from './types.js';
 import type { WalkTopic } from './walkTopic.js';
 import type { KnownSettings, SelectionSettings, SettingOrigin, SettingOrigins } from './selectionSettings.js';
 import type { RuleKey } from './prefilterSettings.js';
+import type { Template } from './merge.js';
 
 /** The value being moved, which the examples are chosen by. */
 export const MOVABLE = ['relevanceThreshold', 'minSignal', 'promotion', 'off_topic'] as const;
@@ -88,6 +89,8 @@ export interface SelectionPreview {
   /** False when Jev was asked without the question for the kind of post, so dropping kinds decides nothing. */
   kindsAsked: boolean;
   collectionStatus: PartState;
+  /** Of a merged collection: the parts that were incomplete when merged (#159). */
+  incompleteParts?: string[];
   /**
    * The walk topic of the collection while the criteria differ from it; null when they don't or
    * nobody knows it. `reconstructed` when a part of it was worked out later and not recorded.
@@ -101,6 +104,8 @@ export interface SelectionPreview {
   ask: AskEstimate | null;
   /** What differs from the selection that is started from, in words. */
   differences: string[];
+  /** Only of the first selection of a merged collection, which starts from a part's settings (#159). */
+  template?: Template;
   /** Surviving posts that the one started from doesn't have, and those of it that are gone. */
   added: number;
   removed: number;

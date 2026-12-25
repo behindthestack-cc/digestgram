@@ -5,6 +5,9 @@ import { Button, Field, Input, Select, formatNumber } from '../ui';
 import { reasonWords } from '../../shared/reasons';
 import {
   CHOSEN_STAGE_WORDS,
+  COMBINED_STAGE_WORDS,
+  type Unjudged,
+  CHANGES_STAGE_WORDS,
   COMPARE_GROUPS,
   GROUP_COUNT_KEY,
   POST_STAGES,
@@ -17,6 +20,8 @@ import {
 } from '../../shared/postPages';
 import { groupWords } from '../compare/words';
 import { SearchBox } from './SearchBox';
+import { OriginFilter } from './OriginFilter';
+import { RepeatLines } from './RepeatLines';
 
 export { CHOSEN_STAGE_WORDS, STAGE_WORDS };
 
@@ -46,6 +51,7 @@ export const filterOfDays = (f: FilterState): PostFilter => ({
   group: f.group,
   reason: f.reason,
   channel: f.channel,
+  origin: f.origin,
   from: f.fromDay ? toSeconds(f.fromDay, false) : undefined,
   to: f.toDay ? toSeconds(f.toDay, true) : undefined,
 });
@@ -57,8 +63,8 @@ export function PostFilters({
   chosen = false,
   onChange,
 }: {
-  /** Of a selection chosen from findings (#113). */
-  chosen?: boolean;
+  /** Of a selection chosen from findings (#113) or combined (#160). */
+  chosen?: Unjudged;
   filter: FilterState;
   counts: FilterCounts | null;
   names?: [string, string];
@@ -90,7 +96,7 @@ export function PostFilters({
             <option value="">all posts ({formatNumber(stages.read)})</option>
             {(chosen ? (['kept', 'dropped_jev'] as const) : POST_STAGES).map((s) => (
               <option key={s} value={s}>
-                {chosen ? CHOSEN_STAGE_WORDS[s as 'kept'] : STAGE_WORDS[s]} ({formatNumber(stages[STAGE_COUNT_KEY[s]])})
+                {chosen ? (chosen === 'combined' ? COMBINED_STAGE_WORDS : chosen === 'changes' ? CHANGES_STAGE_WORDS : CHOSEN_STAGE_WORDS)[s as 'kept'] : STAGE_WORDS[s]} ({formatNumber(stages[STAGE_COUNT_KEY[s]])})
               </option>
             ))}
           </Select>
@@ -125,12 +131,18 @@ export function PostFilters({
           ) : null}
         </Select>
       </Field>
+      {counts?.origins ? <OriginFilter value={filter.origin} counts={counts.origins} onChange={(origin) => set({ origin })} /> : null}
       <Field label="From day">
         <Input type="date" max={LAST_DAY} value={filter.fromDay ?? ''} onChange={(e) => set({ fromDay: e.target.value || undefined })} />
       </Field>
       <Field label="To day">
         <Input type="date" max={LAST_DAY} value={filter.toDay ?? ''} onChange={(e) => set({ toDay: e.target.value || undefined })} />
       </Field>
+      {counts?.originRepeats && counts.origins ? (
+        <div className="col-span-full">
+          <RepeatLines names={counts.origins.map((o) => o.name)} repeats={counts.originRepeats} />
+        </div>
+      ) : null}
       {Object.values(filter).some(Boolean) ? (
         <div className="flex items-end">
           <Button size="sm" variant="ghost" onClick={() => onChange({})}>

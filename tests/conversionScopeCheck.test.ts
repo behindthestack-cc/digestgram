@@ -59,7 +59,7 @@ describe('the conversion that brings the scope check', () => {
     openUpToDate(file).close();
     expect(look(file, (d) => rowsOf(d, names))).toEqual(before);
     expect(look(file, tables)).toEqual(expect.arrayContaining(NEW_TABLES));
-    expect(look(file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(5);
+    expect(look(file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(6);
     expect(fs.readdirSync(path.dirname(file)).filter((f) => f.includes('.backup'))).toHaveLength(1);
   });
 
@@ -102,7 +102,7 @@ describe('the conversion that brings the scope check', () => {
       "trials WHERE json_extract(snapshot, '$.comments') IS NOT NULL",
     ]) expect(look(file, (d) => Number(d.prepare(`SELECT count(*) AS n FROM ${one}`).get()!.n)), one).toBeGreaterThan(0);
     openUpToDate(file).close();
-    expect(look(file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(5);
+    expect(look(file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(6);
     expect(look(file, (d) => rowsOf(d, names))).toEqual(before);
     for (const t of NEW_TABLES) expect(look(file, (d) => d.prepare(`SELECT count(*) AS n FROM ${t}`).get()!.n), t).toBe(0);
     const backups = () => fs.readdirSync(path.dirname(file)).filter((f) => f.includes('.backup'));
@@ -119,11 +119,11 @@ describe('the conversion that brings the scope check', () => {
     ['0.4.0', FROZEN_040_SQL],
     ['0.5.0', FROZEN_050_SQL],
     ['0.6.0', FROZEN_060_SQL],
-  ])('brings a database of %s to version 5 and leaves it alone at the next start', (name, sql) => {
+  ])('brings a database of %s to the newest version and leaves it alone at the next start', (name, sql) => {
     const file = frozen(`to-5-${name}`, sql);
     openUpToDate(file).close();
     const after = look(file, (d) => ({ version: d.prepare('PRAGMA user_version').get()!.user_version, shape: shape(d), rows: rowsOf(d, tables(d)) }));
-    expect(after.version).toBe(5);
+    expect(after.version).toBe(6);
     openUpToDate(file).close();
     expect(look(file, (d) => ({ version: d.prepare('PRAGMA user_version').get()!.user_version, shape: shape(d), rows: rowsOf(d, tables(d)) }))).toEqual(after);
   });

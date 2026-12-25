@@ -7,9 +7,13 @@ import { registerCommentExport } from './api/commentExport.js';
 import { registerCommentFinding } from './api/commentFinding.js';
 import { registerCommentJudging } from './api/commentJudging.js';
 import { registerComments } from './api/comments.js';
+import { registerChanges } from './api/changes.js';
+import { registerCombine } from './api/combine.js';
 import { registerCompare } from './api/compare.js';
 import { registerDeletion } from './api/deletion.js';
 import { registerNames } from './api/names.js';
+import { registerMerge } from './api/merge.js';
+import { registerFindingNews } from './api/findingNews.js';
 import { registerFindings } from './api/findings.js';
 import { registerDigestPrompt } from './api/digestPrompt.js';
 import { registerDigests } from './api/digests.js';
@@ -22,6 +26,7 @@ import { registerPrompts } from './api/prompts.js';
 import { registerMissingParts } from './api/missingParts.js';
 import { registerQuestionForm } from './api/questionForm.js';
 import { registerQuestions } from './api/questions.js';
+import { registerRefresh } from './api/refresh.js';
 import { registerRuns } from './api/runs.js';
 import { registerScopeChecks } from './api/scopeChecks.js';
 import { registerWayOut } from './api/wayOut.js';
@@ -82,6 +87,10 @@ export function buildApp(): FastifyInstance {
   registerCollections(app);
   registerSelections(app);
   registerCompare(app);
+  registerCombine(app);
+  registerChanges(app);
+  registerFindingNews(app);
+  registerMerge(app);
   registerWalkTopic(app);
   registerDeletion(app);
   registerComments(app);
@@ -89,6 +98,7 @@ export function buildApp(): FastifyInstance {
   registerCommentExport(app);
   registerCommentJudging(app);
   registerNames(app);
+  registerRefresh(app);
   registerSecretsMask(app);
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {

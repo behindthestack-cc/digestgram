@@ -1,11 +1,13 @@
 // Questions asked of a selection: their analyses, parts and findings.
 
+import { originsView, withFindingOrigins } from '../questions/origins.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
 import { commentSetExists, commentUrl, setComments } from './commentEntries.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
+import { takenOverSummary } from './takenOver.js';
 import { checkedForRequest, dayMarks, daysSource, type DaysSource } from '../days/findings.js';
 import { madeFromResult, resultExists } from './madeFrom.js';
 import type { MadeFromIt, OnlyView } from '../../shared/madeFrom.js';
@@ -252,14 +254,18 @@ export function selectionOfAnalysis(analysisId: Id): Id {
   return getDb().prepare('SELECT selection_id FROM analyses WHERE id = ?').get(analysisId)!.selection_id as string;
 }
 
+/** A run that wrote what changed since an earlier analysis (#164) says nothing of the analysis itself: not its state, its answer or its cost. */
+const OF_ITS_OWN = (run: string) => `json_extract(${run}.stats_json, '$.changeAnswer') IS NULL`;
+
 /** A question's analysis with its counts. `running` is what only its run knows. */
 const QUESTIONS = `
   SELECT a.id, a.selection_id, a.status, a.snapshot, a.created_at, s.collection_id, s.name AS selection_name, c.project_id,
     p.name AS project_name,
-    (SELECT r.id FROM runs r WHERE r.analysis_id = a.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS run_id,
-    EXISTS (SELECT 1 FROM runs r WHERE r.analysis_id = a.id AND r.status = 'running') AS running,
-    (SELECT COALESCE(sum(posts), 0) FROM analysis_parts WHERE analysis_id = a.id) AS posts,
-    (SELECT COALESCE(sum(CASE state WHEN 'read' THEN posts ELSE read_posts END), 0) FROM analysis_parts WHERE analysis_id = a.id) AS posts_read,
+    (SELECT r.id FROM runs r WHERE r.analysis_id = a.id AND ${OF_ITS_OWN('r')} ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS run_id,
+    EXISTS (SELECT 1 FROM runs r WHERE r.analysis_id = a.id AND r.status = 'running' AND ${OF_ITS_OWN('r')}) AS running,
+    (SELECT COALESCE(sum(posts), 0) FROM analysis_parts WHERE analysis_id = a.id) + (SELECT count(*) FROM taken_over_posts WHERE analysis_id = a.id) AS posts,
+    (SELECT COALESCE(sum(CASE state WHEN 'read' THEN posts ELSE read_posts END), 0) FROM analysis_parts WHERE analysis_id = a.id)
+      + (SELECT count(*) FROM taken_over_posts WHERE analysis_id = a.id) AS posts_read,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id) AS findings,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id AND verified = 0) AS unverified,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id AND reader_quote IS NOT NULL AND verified = 1) AS corrected,
@@ -289,6 +295,15 @@ const entriesOfParts = (analysisId: Id): PostsOfPart[] =>
   }));
 
 const readPieces = ({ ids, pieces, read }: PostsOfPart): boolean[] => ids.map((_, at) => read || pieces.some((p) => p.state === 'read' && at >= p.from && at < p.to));
+
+/** Of an analysis that stored its parts' posts, those that were read in every entry (#162); null of one that didn't. */
+export function readPostIds(analysisId: Id): Set<number> | null {
+  const parts = entriesOfParts(analysisId);
+  if (parts.every((p) => p.ids.length === 0)) return null;
+  const read = new Set(parts.flatMap((p) => p.ids));
+  for (const part of parts) readPieces(part).forEach((done, at) => done || read.delete(part.ids[at]!));
+  return read;
+}
 
 /**
  * A post counts once, and as read only when every entry of it was; a comment is asked about in one entry.
@@ -322,7 +337,12 @@ function postCounts(analysisId: Id, sides?: Record<string, string>): { posts: nu
 
 /** Whether any request of the analysis was answered, so that there may be something to write from. */
 export const anythingRead = (analysisId: Id): boolean =>
-  getDb().prepare("SELECT 1 FROM analysis_parts WHERE analysis_id = ? AND (state = 'read' OR read_posts > 0)").get(analysisId) !== undefined;
+  getDb()
+    .prepare(
+      `SELECT 1 FROM analysis_parts WHERE analysis_id = ? AND (state = 'read' OR read_posts > 0)
+       UNION ALL SELECT 1 FROM taken_over_posts WHERE analysis_id = ?`,
+    )
+    .get(analysisId, analysisId) !== undefined;
 
 function summaryOf(row: Row): QuestionSummary {
   const snapshot = parseQuestionSnapshot(row.snapshot as string);
@@ -398,7 +418,7 @@ export function analysisView(analysisId: Id): AnalysisView | null {
          -- In this order the answer is read once, and not for every finding.
          (SELECT count(*) FROM json_each(a.answer, '$.heldBack') h CROSS JOIN findings f
             WHERE f.analysis_id = a.id AND f.number = h.value AND f.excluded = 0 AND f.verified = 1) AS taken_back_since,
-         (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs WHERE analysis_id = a.id) AS cost
+         (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs r WHERE r.analysis_id = a.id AND ${OF_ITS_OWN('r')}) AS cost
        FROM analyses a WHERE a.id = ?`,
     )
     .get(analysisId) as Row;
@@ -411,9 +431,13 @@ export function analysisView(analysisId: Id): AnalysisView | null {
   const first = getDb()
     .prepare("SELECT json_extract(stats_json, '$.estimate') AS estimate FROM runs WHERE analysis_id = ? ORDER BY created_at, rowid LIMIT 1")
     .get(analysisId) as Row | undefined;
+  const takenOver = takenOverSummary(analysisId);
+  const summary = summaryOf(row);
   return {
-    ...summaryOf(row),
+    ...(takenOver.length ? { takenOver } : {}),
+    ...summary,
     ...commentsView(analysisId, snapshot),
+    ...originsView(analysisId, snapshot, { complete: row.status === 'done', posts: summary.posts }),
     estimate: json<AnalysisView['estimate']>(first?.estimate ?? null, null),
     projectId: row.project_id as string,
     projectName: row.project_name as string,
@@ -451,6 +475,12 @@ function commentsView(analysisId: Id, { comments }: QuestionSnapshot): Pick<Anal
   };
 }
 
+/** Whether a question's analysis is there and no job of its own works on it: what its view would say, without making one. */
+export const isAtRest = (analysisId: Id): boolean =>
+  getDb()
+    .prepare(`SELECT 1 FROM analyses a WHERE id = ? AND kind = 'question' AND (status = 'done' OR NOT EXISTS (SELECT 1 FROM runs r WHERE r.analysis_id = a.id AND r.status = 'running' AND ${OF_ITS_OWN('r')}))`)
+    .get(analysisId) !== undefined;
+
 /** The findings of an analysis, in their order: by part, and in it by post and place in the answer. */
 export function findingsOf(analysisId: Id): FindingView[] {
   const rows = getDb()
@@ -466,7 +496,7 @@ export function findingsOf(analysisId: Id): FindingView[] {
        WHERE f.analysis_id = ? ORDER BY f.part, f.position`,
     )
     .all(analysisId) as Row[];
-  return rows.map((r) => withDayMarks(sourceOfDays(r), {
+  const findings = rows.map((r) => withDayMarks(sourceOfDays(r), {
     id: Number(r.id),
     number: Number(r.number),
     part: Number(r.part),
@@ -485,6 +515,7 @@ export function findingsOf(analysisId: Id): FindingView[] {
     channel: r.post_id === null ? null : ((r.channel_title as string | null) ?? (r.channel_tg_id as string)),
     ...placeOfFinding(r),
   }));
+  return rows.length > 0 ? withFindingOrigins(selectionOfAnalysis(analysisId), parseQuestionSnapshot(analysisSnapshotJson(analysisId)), findings) : findings;
 }
 
 /** What the days of a stored finding are compared with. */

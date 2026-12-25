@@ -64,6 +64,8 @@ export function buildWriterInput(args: {
   instructions?: string | null;
   maxTokens?: number;
   modelMaxOutput?: number;
+  /** The sections where the project names none; the config's when absent. */
+  sectionIds?: string[];
 }): WriterInput {
   const { project, ...rest } = args;
   const fields = args.fields ?? topicForProject(project);
@@ -84,6 +86,7 @@ export function buildWriterInput(args: {
     ...(rest.instructions == null ? {} : { instructions: rest.instructions }),
     ...(rest.maxTokens ? { maxTokens: rest.maxTokens } : {}),
     ...(rest.modelMaxOutput ? { modelMaxOutput: rest.modelMaxOutput } : {}),
+    ...(rest.sectionIds ? { sectionIds: rest.sectionIds } : {}),
   };
 }
 
@@ -394,9 +397,10 @@ function translateIds(doc: DigestDoc, ids: Map<string, string>, gistOnly: Set<st
   return { doc: translated, ...(unknownIds > 0 ? { unknownIds } : {}) };
 }
 
-/** What a caller may change for one call: the model, and the prompt pair (the writer A/B script runs the frozen old prompt). */
+/** What a caller may change for one call: the model, the temperature, and the prompt pair (the writer A/B script runs the frozen old prompt). */
 export interface WriteDigestOptions {
   model?: string;
+  temperature?: number;
   prompts?: { system: string; user: string };
 }
 
@@ -414,7 +418,7 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
       model: options.model ?? cfg.llm.writerModel,
       system,
       user,
-      temperature: cfg.llm.temperature,
+      temperature: options.temperature ?? cfg.llm.temperature,
       reasoningEffort: input.reasoningEffort,
       ...(input.modelMaxOutput ? { modelMaxOutput: input.modelMaxOutput } : {}),
     },

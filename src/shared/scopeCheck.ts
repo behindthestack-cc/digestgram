@@ -100,6 +100,14 @@ export interface LargerSample {
   costUsd: number | null;
 }
 
+/** A selected post of both origins counts under each; the left-out posts are of none. */
+export interface OriginSamples {
+  names: string[];
+  selected: number[];
+  both: number;
+  leftOut: number;
+}
+
 export interface ScopeCheckView {
   id: string;
   runId: string;
@@ -121,6 +129,8 @@ export interface ScopeCheckView {
   costUsd: number;
   createdAt: string;
   notSampled: NotSampled;
+  /** Of a combined selection (#162): how the drawn samples divide among its origins. */
+  origins?: OriginSamples;
   /** Smaller than the default, because of the cost. */
   smaller: boolean;
   /** How far it is while it runs. */

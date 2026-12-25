@@ -1,6 +1,7 @@
 // The scope checks (#145) and the posts they asked. A check is no analysis: it stands beside the
 // analyses of its selection and goes with it.
 
+import { withSidesOfCombined } from './scopeOrigins.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
 import { carryJudged } from './scopeJudged.js';
@@ -12,6 +13,8 @@ import type { Id, JevVerdict, RunStats } from '../../shared/types.js';
 
 /** A post of a selection's collection as a check sorts it into its groups. */
 export interface GroupablePost {
+  /** Of a combined selection (#162): the places of the sides that kept it, such as `0,1`; empty of one it doesn't hold. */
+  origins?: string;
   postId: number;
   channelTgId: string;
   msgId: number;
@@ -34,7 +37,7 @@ export function postsOfSelection(selectionId: Id): GroupablePost[] {
        WHERE s.id = ? ORDER BY p.id`,
     )
     .all(selectionId) as Row[];
-  return rows.map((r) => ({
+  return withSidesOfCombined(selectionId, rows.map((r) => ({
     postId: Number(r.id),
     channelTgId: r.channel_tg_id as string,
     msgId: Number(r.msg_id),
@@ -43,7 +46,7 @@ export function postsOfSelection(selectionId: Id): GroupablePost[] {
     prefilter: (r.prefilter as 'keep' | 'drop' | null) ?? null,
     prefilterReason: (r.prefilter_reason as string | null) ?? null,
     jev: json<JevVerdict | null>(r.jev_json, null),
-  }));
+  })));
 }
 
 export interface GroupCountsStored {

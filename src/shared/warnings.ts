@@ -33,6 +33,12 @@ export const LIMITS = {
    * words say that it can be right.
    */
   trialAllShare: 0.95,
+  /** Under this share of the time that any part covers being covered by all, a comparison of them is lopsided (#159). */
+  sharedTimeShare: 0.8,
+  /** Over this many times the posts of another, one part or side is far larger (#165). */
+  sizeTimes: 10,
+  /** From this share of the posts of both being the same, a combination is nearly its original (#165). */
+  nearlySameShare: 0.95,
 } as const;
 
 export interface AnswerCounts {
@@ -46,6 +52,8 @@ export interface WarningInput extends AnswerCounts {
   /** The filtering didn't run to its end: cancelled, failed or stopped. */
   brokeOff: boolean;
   collectionIncomplete: boolean;
+  /** Of a merged collection that is incomplete (#159): the short names of the parts that were. */
+  incompleteParts?: string[];
   /** Jev was off, so thresholds change nothing. */
   jevOff?: boolean;
   /** Where it is known: at 0 there is nothing left to lower. */
@@ -98,6 +106,13 @@ function loosening(s: WarningInput): Pick<Warning, 'step' | 'tryThis' | 'button'
   }
   return { step: 'looser', tryThis: 'Lower the relevance threshold and read the posts near the line.', button: 'Lower the threshold' };
 }
+
+/** Where a merged collection's parts aren't named: its row in the project's table (#162). */
+export const MERGED_OF_INCOMPLETE = 'The merging is finished, but a part it was made of was incomplete.';
+
+/** Why a merged collection is incomplete (#159): which of its parts were. */
+export const incompletePartsWords = (names: string[]): string =>
+  `The merging is finished, but ${names.length === 1 ? 'the part' : 'the parts'} ${names.map((n) => `“${n}”`).join(' and ')} ${names.length === 1 ? 'was' : 'were'} incomplete when merged: ${names.length === 1 ? 'its walk' : 'their walks'} ended before ${names.length === 1 ? 'it was' : 'they were'} done (cancelled, failed or interrupted).`;
 
 export function warningsFor(s: WarningInput): Warning[] {
   const warnings: Warning[] = [];
@@ -162,9 +177,11 @@ export function warningsFor(s: WarningInput): Warning[] {
       kind: 'incomplete_collection',
       step: 'walk_again',
       title: 'The collection is incomplete',
-      unusual: 'The walk ended before it was done: it was cancelled, failed or interrupted.',
+      unusual: s.incompleteParts?.length ? incompletePartsWords(s.incompleteParts) : 'The walk ended before it was done: it was cancelled, failed or interrupted.',
       meaning: 'There may be posts and channels it never read, so nothing here says they don’t exist.',
-      tryThis: 'Walk again from the project. Its settings are filled in already.',
+      tryThis: s.incompleteParts?.length
+        ? 'Walk the project again with the settings of that part, then merge the new collection with the others.'
+        : 'Walk again from the project. Its settings are filled in already.',
       button: 'Open the project',
     });
   }

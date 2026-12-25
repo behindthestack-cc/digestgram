@@ -53,8 +53,20 @@ _Avoid_: time window (it is never part of the brief), period
 ### The dataset
 
 **Collection**:
-The channels a walk reached and every post it read there, kept or not, frozen as they were read. One collection can have many selections.
+The channels a walk reached and every post it read there, kept or not, frozen as they were read. A merge of collections makes one too, and a refresh. One collection can have many selections.
 _Avoid_: dataset (alone, it is ambiguous with a selection), crawl, corpus
+
+**Merged collection**:
+A collection made from two or more collections of one project, its parts, and not by a walk. It holds each post once, with the later reading of it, and remembers which parts had it. The parts stay as they are, and can be deleted without changing it.
+_Avoid_: combined collection, union, combined selection (that is made of selections)
+
+**Part**:
+One of the collections a merged collection was made from. A post can be in several parts and is held once.
+_Avoid_: side (that is a selection in a combined selection), reading part
+
+**Short name**:
+The name under which a part or a side stands beside posts, findings and counts. The user types it, the app suggests it, and no two of one merge or combination are alike.
+_Avoid_: label, alias
 
 **Walk topic**:
 The broad topic that decides which channels a walk explores: a topic statement and coverage, without filter rules. It shapes the collection, not which of its posts are used. A project has one of its own only where it asks Jev something else than the brief does; otherwise the criteria are used for both.
@@ -125,7 +137,7 @@ A kind of analysis that sums up a selection as a readable document with its sour
 _Avoid_: report, summary
 
 **Origin**:
-The collection or selection a post came from, kept as a label on the post when several are combined, so an analysis can compare them.
+The collection or selection a post came from, kept as a label on the post when several are combined, so an analysis can compare them. In a merged collection it is the short name of each part that had the post, in a combined selection that of each side that kept it; a post can have several, and counts under each, or none. It is worked out by code and belongs to a post, never to a commenter. A question can be asked with the origins hidden from the models.
 _Avoid_: source (that is the post a finding or digest cites), made from (that is said of results, not of posts)
 
 **Made from**:
@@ -133,12 +145,52 @@ Said of a selection or an analysis that started from an earlier result: a select
 _Avoid_: origin (that is a post's label), parent
 
 **Combined selection**:
-A selection made from two others: the posts in either, in both, or in the first but not the second.
+A selection made from two others: the posts in either, in both, or in the first but not the second of what each kept, or one group of their comparison. It has no criteria or thresholds of its own; it says what was combined and keeps what each of the two said of every post, also after they are deleted.
 _Avoid_: merge (alone, it is ambiguous with merging collections)
 
+**Side**:
+One of the two selections a combined selection was made from, under its short name. A post's origin there is each side that kept it.
+_Avoid_: part (that is a collection in a merged collection), input
+
+**Taken by a repeat**:
+Said of a post of a merged collection that the prefilter left out as the same text as a post that only another origin has. It is counted for each origin, so that a side doesn't look quieter than it was.
+_Avoid_: duplicate (alone, it says nothing of whose text remained)
+
 **Refresh**:
-Repeating a collection's walk with the same settings as a new collection, then reapplying its selection criteria and prompts to show what changed.
+Repeating a collection as a new one, with its own recorded settings: its walk (or, for the same channels, a reading of the channels it read before), then the selections and analyses you chose. Nothing that is already known is paid for again, and the old collection stays as it was.
 _Avoid_: update (the old collection stays as it was), rerun
+
+**Line**:
+What one collection, selection or analysis and its refreshes make together, the newest first. Each remembers what it is a refresh of, also after that was deleted.
+_Avoid_: history, version chain
+
+**What changed**:
+The comparison of two collections of a line. A post is **new** (published after the earlier reading of its channel, and only the later one has it), **edited** (both have it and its text differs), **no longer returned by Telegram** (published before the earlier reading, in the time and channel both covered, and only the earlier one has it), **unchanged** or not comparable. It also says which channels were read both times. The earlier reading always stands first. Comments aren't compared one by one.
+_Avoid_: diff, deleted post (the app can't know why Telegram no longer returns it)
+
+**Covered**:
+What one reading could have seen of a channel: from the start of its time window to when the channel was read, but only as far back as it really read. A walk records whether it reached the start of the window or was cut by its limit.
+_Avoid_: searched, complete
+
+**Not comparable**:
+A post that only one of two readings has, where the other couldn't have seen it or nobody knows. It is counted with its reason and is never a change.
+_Avoid_: missing, unknown post
+
+**What is new**:
+Said of a repeated analysis: every finding of it and of an earlier one of its line in one group, decided by code. **Known** (the same finding: same post or comment, same fixed values, overlapping quotes), **known, its post edited since**, **new** (from a new or edited post, or one kept only now), **gone** (its post outside the window, not kept, no longer returned, or edited), **read differently**, or **can't be compared**. In an edited post two findings aren't the same where a number in one quote stands nowhere in the other version of the text: the old one is gone and the new one new. Two analyses with another question, other columns or another language aren't compared.
+_Avoid_: deleted finding, changed finding
+
+**Read differently**:
+Said of a finding on one side only, although its words were in the post both times and the post was read twice. A model reads otherwise each time, so it is never new or gone.
+_Avoid_: false news, lost finding
+
+**Change answer**:
+The written answer to what changed, made from the stored findings of two analyses without reading a post again, with the app's numbers for before and now under each statement. It is kept beside the analysis' answer, also after the earlier analysis is deleted.
+_Avoid_: delta report, changelog
+
+**Taken-over finding**:
+A finding of a refreshed analysis that was copied from the analysis before it, because the post's text and what the reader is asked are unchanged. It says from which analysis it comes and when the post was read.
+_Avoid_: cached finding, imported finding
 
 **Saved prompt**:
 A question with its columns and its settings, kept for reuse in any project. A user's own is saved; the digest is one of the prompts supplied with the app.
@@ -180,9 +232,9 @@ _Avoid_: true finding, confirmed (the code checks the words, not the claim)
 One post in full with some of its comments, as a reader is given it. A post whose comments don't fit in one entry has several; it is counted once and is read only when all of them were.
 _Avoid_: chunk, piece
 
-**Part**:
-One piece of a selection that one request to a reader reads: whole posts or entries, up to a number of characters. Failed or unread parts can be read again.
-_Avoid_: batch, chunk
+**Reading part**:
+One piece of a selection that one request to a reader reads: whole posts or entries, up to a number of characters. Failed or unread ones can be read again. Where the pages speak of a question's or a digest's reading, they call it a part.
+_Avoid_: batch, chunk, part (alone, outside a reading: that is a collection in a merged one)
 
 **Digest length**:
 Short, medium or long: what decides a digest's words, how many posts the writer gets in full and how much it may write. The project keeps the last choice.

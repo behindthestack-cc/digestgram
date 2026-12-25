@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AnalysisBody } from '../src/client/questions/AnalysisBody.js';
+import * as newsOfPage from '../src/client/findingNews/useNews.js';
 import { incompleteWarning } from '../src/shared/selectionWarnings.js';
 import { ANSWER_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../src/shared/translationNote.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
@@ -257,11 +258,11 @@ describe('the written answer on the page', () => {
     expect(page).toContain('id="finding-2"');
   });
 
-  it('shows the model’s text as text, in its own direction', () => {
+  it('shows the model’s text as text, in the direction of its letters where the answer isn’t in its language', () => {
     expect(page).toContain('&lt;img src=x onerror=alert(1)&gt; [here](https://evil.example) **now**');
     expect(page).not.toContain('<img');
     expect(page).not.toContain('href="https://evil.example');
-    expect(page).toMatch(/<div dir="auto"[^>]*>(<[^>]+>)?دیوار لازم است/);
+    expect(page).toMatch(/<div dir="rtl"[^>]*>(<[^>]+>)?دیوار لازم است/);
   });
 
   it('marks what has no finding or had one taken out, and explains the marks once', () => {
@@ -302,7 +303,7 @@ describe('the written answer on the page', () => {
 
   it('shows a unified name beside the original, which stays', () => {
     expect(page).toContain('the council');
-    expect(page).toContain('same as <bdi>Harbour Council</bdi>');
+    expect(page).toContain('same as <bdi dir="ltr">Harbour Council</bdi>');
   });
 
   it('counts the values of the fixed columns from the verified findings that aren’t excluded', () => {
@@ -316,7 +317,7 @@ describe('the written answer on the page', () => {
 
   it('counts the names as the answer puts their spellings together', () => {
     expect(page).toContain('Who, spellings put together by the model');
-    expect(page).toContain('<bdi>Harbour Council</bdi></dt><dd>3 findings</dd>');
+    expect(page).toContain('<bdi dir="ltr">Harbour Council</bdi></dt><dd>3 findings</dd>');
   });
 
   it('says that the answer is missing and offers to write it, apart from parts that weren’t read', () => {
@@ -442,6 +443,18 @@ describe('the warnings on the page of a question', () => {
     expect(count(page, 'Posts may be missing from this result')).toBe(1);
     expect(page).toContain('href="#/selection/sel_1"');
     expect(page.indexOf('Posts may be missing')).toBeLessThan(page.indexOf('دیوار'));
+  });
+
+  it('comes before the way to what is new in a repeated analysis', () => {
+    const since = { id: 'ana_0', createdAt: '2026-01-01T10:00:00.000Z', collection: 'Harbour' };
+    const news = { choices: [since], since, notCompared: null, readAgain: [], counts: [], marks: {}, only: [], columns: [], comments: false };
+    const loaded = vi.spyOn(newsOfPage, 'useNews').mockReturnValue({ news, answers: [], runs: null, price: undefined, writing: false, error: null, onSince() {}, onWrite() {} });
+    const page = renderToStaticMarkup(<AnalysisBody analysis={analysis()} findings={[finding()]} check={<p>the check’s warning</p>} />);
+    loaded.mockRestore();
+    const [warning, way, quote] = ['the check’s warning', 'Go to “What is new”', 'دیوار'].map((words) => page.indexOf(words));
+    expect(warning).toBeGreaterThan(-1);
+    expect(way).toBeGreaterThan(warning!);
+    expect(quote).toBeGreaterThan(way!);
   });
 });
 

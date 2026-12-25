@@ -2,6 +2,7 @@
 
 import type { Id, RunSummary } from './types.js';
 import type { MadeFromIt } from './madeFrom.js';
+import type { MadeMerged } from './merge.js';
 
 export type DeletableKind = 'project' | 'collection' | 'selection' | 'analysis' | 'comment_set';
 
@@ -29,10 +30,26 @@ export interface DeletionList {
   commentSets?: { id: Id; createdAt: string; comments: number }[];
   /** For an analysis: how many others were written from its findings. They stay. */
   writtenFromIt?: number;
+  /** How many refreshes of what is deleted stay, also one of a deleted refresh between the two (#161). */
+  refreshes?: number;
+  /** How many analyses that stay took findings over from what goes (#161). */
+  tookOver?: number;
+  /** How many written answers to what changed go with the analyses that are deleted (#164). */
+  changeAnswers?: number;
+  /** How many of analyses that stay were compared with one that goes; they stay. */
+  comparedWith?: number;
+  /** Merged collections that were made from what goes and stay (#159). */
+  mergedInto?: MadeMerged[];
   /** Later selections and questions that were made from what goes and stay (#113). */
   builtOn?: MadeFromIt[];
   /** Set for a selection chosen from findings, which holds no answers of Jev (#113). */
   chosenFromFindings?: true;
+  /** Set for a combined selection, which holds no answers of Jev of its own (#160). */
+  combinedSelection?: true;
+  /** Set for a group of a comparison, which holds no answers of Jev (#163). */
+  comparisonGroup?: true;
+  /** Set when a selection that stays without it is combined: see `onlyChosenStay`. */
+  someCombinedStay?: true;
   /** Set when the selections that stay in the collection were all chosen from findings: none of them can be filtered again. */
   onlyChosenStay?: true;
   /**
@@ -68,6 +85,8 @@ const JOBS: Record<UsingJob['kind'], string> = {
   comments: 'A job that fetches or judges comments',
   trial: 'A trial of a question',
   scope_check: 'A scope check',
+  merge: 'A merge of collections',
+  combine: 'A combination of two selections',
 };
 
 /** Why nothing is deleted while this job runs, and what to do. */

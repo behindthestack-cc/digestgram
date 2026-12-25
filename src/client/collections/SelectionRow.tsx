@@ -1,5 +1,6 @@
 // A selection with its size, cost and digests, as the collection and the project pages list it.
 
+import { fromChangesWords } from '../../shared/changes';
 import React from 'react';
 import { BookOpen } from 'lucide-react';
 import { Pill, formatDateTime, formatNumber, formatUsd } from '../ui';
@@ -9,8 +10,10 @@ import { ResultName } from '../madeFrom/ResultName';
 import { PART_STATE_WORDS, selectionName } from '../names';
 import { quietGap } from '../warnings/ofSelection';
 import type { DigestRef, SelectionSummary } from '../../shared/collections';
+import { formula, COMBINED_OF_INCOMPLETE, hasIncompleteSide } from '../../shared/combine';
 import { countWords } from '../../shared/words';
 import { lengthLabel } from '../../shared/digestLength';
+import { modelTextDirection } from '../../shared/textDirection';
 
 export function digestCost(d: DigestRef): string {
   if (d.costUsd !== null) return `writing cost ${formatUsd(d.costUsd)}`;
@@ -23,7 +26,7 @@ export function DigestRow({ digest }: { digest: DigestRef }) {
       <a href={`#/digest/${digest.id}`} className="flex items-start gap-2 py-1.5 text-[13px] hover:text-accent">
         <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" />
         <span className="min-w-0">
-          <span className="break-words text-ink" dir="auto">
+          <span className="break-words text-ink" dir={modelTextDirection(digest.title)}>
             {digest.title}
           </span>
           <span className="block text-[12px] text-muted">
@@ -75,16 +78,25 @@ export function SelectionRow({
         <span className="block text-[12.5px] text-muted">
           kept {formatNumber(kept)} of {countWords(read, 'post')}
           {withoutAnswer > 0 ? ` · ${formatNumber(withoutAnswer)} without an answer${selection.status === 'being_made' ? ' so far' : ''}` : ''}
-          {selection.fromFindings ? '' : ` · ${selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}`}
+          {selection.fromFindings || selection.combination || selection.fromChanges ? '' : ` · ${selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}`}
         </span>
       </a>
       {selection.fromFindings ? <ChosenFrom from={selection.fromFindings} /> : null}
+      {selection.fromChanges ? (
+        <p className="mt-0.5 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">{fromChangesWords(selection.fromChanges)}</p>
+      ) : null}
+      {selection.combination ? (
+        <p className="mt-0.5 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
+          Combined: {formula(selection.combination)}
+        </p>
+      ) : null}
+      {selection.combination && hasIncompleteSide(selection.combination) ? <p className="mt-0.5 text-[12.5px] text-warn">{COMBINED_OF_INCOMPLETE}, so posts may be missing.</p> : null}
       {withoutAnswer > 0 && selection.status !== 'being_made' ? (
         <span className="mr-3 mt-1 inline-block text-[12.5px]">
           <AskAgain selectionId={selection.id} />
         </span>
       ) : null}
-      {offerNew && selection.status !== 'being_made' && !selection.fromFindings ? (
+      {offerNew && selection.status !== 'being_made' && !selection.fromFindings && !selection.combination && !selection.fromChanges ? (
         <a href={`#/selection/${selection.id}/new`} className="mt-1 inline-block text-[12.5px] text-accent underline">
           New selection from this one
         </a>

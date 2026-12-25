@@ -6,14 +6,18 @@ import { Button, InfoTip, Input, Pill, cx, formatDay, formatNumber } from '../ui
 import { MAX_REASON_LENGTH, type Column, type FindingView } from '../../shared/questions';
 import type { UnifiedName } from '../../shared/answers';
 import { DayMarkCell } from './DayMarkText';
+import { NO_ORIGIN, originColumnName } from '../../shared/origin';
+import { OriginNames } from '../posts/OriginNames';
 import { SIDE_HINT, sideWords } from '../../shared/commentSide';
 import { saidInWords } from '../../shared/analysisWords';
 import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote';
+import { modelTextDirection } from '../../shared/textDirection';
 
 /** Rows at a time: making them is what a filter or a sorting mostly takes. */
 const PAGE = 100;
 const LABEL = 'block text-[11px] font-semibold tracking-wide text-muted uppercase';
 const STRUCK = 'line-through decoration-muted/60';
+const SINCE = 'Since the earlier one';
 
 /** A quote that is already in the language of the translations comes back as it was. */
 const isTranslated = (f: FindingView): boolean => f.translation !== f.quote && f.translation !== f.readerQuote;
@@ -27,7 +31,10 @@ export function Findings({
   findings,
   names = [],
   withComments,
+  language,
+  origins,
   focus,
+  marks,
   stacked = false,
   idPrefix = '',
   marked,
@@ -42,10 +49,16 @@ export function Findings({
   findings: FindingView[];
   /** Spellings that the answer takes for the same; the table keeps the original. */
   names?: UnifiedName[];
+  /** The names of the origins, where posts have one (#162): a column of the app's own. */
+  origins?: string[];
   /** Comments were read too, so each finding says whether a post or a comment says it. */
   withComments?: boolean;
+  /** The language of the translations and of free text values, where it is known. */
+  language?: string;
   /** The number of the finding to show. */
   focus?: number;
+  /** What each finding is since an earlier analysis (#164), by number: a column of the app's own. */
+  marks?: Record<number, { words: string; href?: string; more?: React.ReactNode }>;
   /** Cards also on a wide screen. */
   stacked?: boolean;
   idPrefix?: string;
@@ -77,6 +90,7 @@ export function Findings({
           <thead className={cx('hidden', wide('lg:table-header-group'))}>
             <tr className="text-left">
               <th className="px-3 py-2.5 font-semibold">Quote</th>
+              {marks ? <th className="min-w-32 px-3 py-2.5 font-semibold">{SINCE}</th> : null}
               {order.map((i) => (
                 <th key={i} className="min-w-28 px-3 py-2.5 font-semibold">
                   <span className="inline-flex items-center gap-1">
@@ -93,6 +107,7 @@ export function Findings({
                   </span>
                 </th>
               ) : null}
+              {origins ? <th className="px-3 py-2.5 font-semibold">{originColumnName(columns)}</th> : null}
               <th className="px-3 py-2.5 font-semibold">{comments ? 'From' : 'Post'}</th>
             </tr>
           </thead>
@@ -140,16 +155,28 @@ export function Findings({
                   {isTranslated(f) ? (
                     <>
                       <span className={`${LABEL} mt-2`}>Translation</span>
-                      <p dir="auto" className={cx('break-words [overflow-wrap:anywhere]', f.excluded ? STRUCK : 'text-ink/80')}>
+                      <p dir={modelTextDirection(f.translation, language)} className={cx('break-words [overflow-wrap:anywhere]', f.excluded ? STRUCK : 'text-ink/80')}>
                         {f.translation}
                       </p>
                     </>
                   ) : null}
                 </td>
+                {marks ? (
+                  <td className={cell}>
+                    <span className={cx(LABEL, wide('lg:hidden'))}>{SINCE}</span>
+                    <span className="block">{marks[f.number]?.words ?? '—'}</span>
+                    {marks[f.number]?.href ? (
+                      <a className="text-[12.5px] text-accent underline" href={marks[f.number]!.href}>
+                        In the earlier analysis
+                      </a>
+                    ) : null}
+                    {marks[f.number]?.more}
+                  </td>
+                ) : null}
                 {order.map((i) => (
                   <td key={i} className={cell}>
                     <bdi className={cx(LABEL, wide('lg:hidden'))}>{columns[i]!.name}</bdi>
-                    <span dir="auto" className={cx('block', f.excluded && STRUCK)}>
+                    <span dir={columns[i]!.type === 'text' ? modelTextDirection(f.values[i]?.value ?? '', language) : 'auto'} className={cx('block', f.excluded && STRUCK)}>
                       {f.values[i]?.value || '—'}
                     </span>
                     {f.dayMarks?.filter((m) => m.column === i).map((m) => <DayMarkCell key={m.column} mark={m} />)}
@@ -157,7 +184,7 @@ export function Findings({
                       .filter((n) => n.column === columns[i]!.name && n.value === f.values[i]?.value)
                       .map((n) => (
                         <span key={n.shownAs} className="block text-[12px] text-muted">
-                          same as <bdi>{n.shownAs}</bdi>
+                          same as <bdi dir={modelTextDirection(n.shownAs, language)}>{n.shownAs}</bdi>
                         </span>
                       ))}
                     {f.values[i]?.said ? (
@@ -171,6 +198,24 @@ export function Findings({
                   <td className={cx(cell, !f.comment && wide('max-lg:hidden'))}>
                     <span className={cx(LABEL, wide('lg:hidden'))}>The comment</span>
                     <span className={cx('block', f.excluded && STRUCK)}>{f.comment ? sideWords(f.commentSide) : '—'}</span>
+                  </td>
+                ) : null}
+                {origins ? (
+                  <td className={cell}>
+                    <span className={cx(LABEL, wide('lg:hidden'))}>{originColumnName(columns)}</span>
+                    <span className={cx('block', f.excluded && STRUCK)}>
+                      {f.origins?.length ? (
+                        <>
+                          {/* A comment's origin is its post's. */}
+                          {f.comment ? 'under a post of ' : null}
+                          <OriginNames names={f.origins.map((place) => origins[place]!)} />
+                        </>
+                      ) : f.origins ? (
+                        NO_ORIGIN
+                      ) : (
+                        '—'
+                      )}
+                    </span>
                   </td>
                 ) : null}
                 <td className={cx('block align-top text-[12.5px] text-muted', wide('lg:table-cell lg:px-3 lg:py-3'))}>

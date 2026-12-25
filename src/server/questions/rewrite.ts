@@ -9,6 +9,7 @@ import { openRouterKey } from '../secrets.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';
 import { answerCost, pricesOf } from './estimate.js';
+import { originMaterial } from './origins.js';
 import { BUSY, NO_KEY, toWriteWith, write } from './job.js';
 
 /** What writing the answer again costs, by the reconciler's requests for the findings that are sent. */
@@ -19,7 +20,7 @@ export async function rewriteCost(
   if (!view || !db.getProject(view.projectId)) return { ok: false };
   const { snapshot } = toWriteWith(madeFromId);
   const { reconciler } = await pricesOf({ reconciler: valueOf(snapshot.models.reconciler) });
-  const { low, high } = answerCost(snapshot, evidenceOf(madeFromId), view.postsRead, reconciler);
+  const { low, high } = answerCost(snapshot, evidenceOf(madeFromId), view.postsRead, reconciler, originMaterial(madeFromId, snapshot));
   return { ok: true, costUsd: low, costHighUsd: high };
 }
 

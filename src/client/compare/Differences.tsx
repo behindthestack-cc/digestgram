@@ -30,8 +30,12 @@ export function Differences({ fields, related }: { fields: FieldComparison[]; re
         </p>
       ) : open.length > 0 ? (
         <p className="border-b border-rule px-5 py-4 text-[13.5px] text-ink">
-          {missingIn.length === 1 ? `The ${missingIn[0]} selection didn’t record these` : 'Each selection has values here that the other didn’t record'}, so this
-          page can’t say for sure what differs.
+          {missingIn.length === 1
+            ? `The ${missingIn[0]} selection didn’t record these`
+            : missingIn.length === 2
+              ? 'Each selection has values here that the other didn’t record'
+              : 'These weren’t recorded, only worked out later'}
+          , so this page can’t say for sure what differs.
         </p>
       ) : different.length === 0 ? (
         <p className="px-5 py-4 text-[13.5px] text-ink">Nothing that is known differs.</p>

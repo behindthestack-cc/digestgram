@@ -196,8 +196,8 @@ export const api = {
   trial: (id: Id) => request<{ trial: TrialView }>(`/api/trials/${id}`),
   questionEstimate: (selectionId: Id, body: QuestionBody & { draw?: number }) =>
     post<{ estimate: QuestionEstimate }>(`/api/selections/${selectionId}/question-estimate`, body),
-  suggestColumns: (selectionId: Id, question: string) =>
-    post<{ suggestion: ColumnSuggestion }>(`/api/selections/${selectionId}/column-suggestion`, { question }),
+  suggestColumns: (selectionId: Id, question: string, hideOrigin: boolean) =>
+    post<{ suggestion: ColumnSuggestion }>(`/api/selections/${selectionId}/column-suggestion`, { question, ...(hideOrigin ? { hideOrigin } : {}) }),
   writeAnswer: (id: Id) => post<{ runId: Id }>(`/api/analyses/${id}/answer`, {}),
   missingPartsCost: (id: Id) => request<CostRange>(`/api/analyses/${id}/missing-parts`),
   readMissingParts: (id: Id) => post<{ runId: Id }>(`/api/analyses/${id}/missing-parts`, {}),

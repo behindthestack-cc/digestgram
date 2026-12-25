@@ -1,5 +1,6 @@
 // Which selection a digest was made from, and what shaped it. Outside the stored document.
 
+import { isCombinedTopic } from '../../shared/combine';
 import React from 'react';
 import { Card, CardHeader } from '../ui';
 import { Fact, SnapshotValue, textList } from '../SnapshotValue';
@@ -46,12 +47,17 @@ export function MadeFromCard({ madeFrom }: { madeFrom: MadeFrom | null }) {
               <Fact label="Topic">
                 <SnapshotValue value={snapshot.topicStatement} format={(v) => <span dir="auto">{v}</span>} />
               </Fact>
-              <Fact label="Coverage">
-                <SnapshotValue value={snapshot.coverage} format={textList} />
-              </Fact>
-              <Fact label="Filter rules" help="Posts to leave out.">
-                <SnapshotValue value={snapshot.filterRules} format={textList} />
-              </Fact>
+              {/* A combined selection's topic holds both sides' own, and it has no lists beside them. */}
+              {isCombinedTopic(valueOf(snapshot.topicStatement) ?? '') ? null : (
+                <>
+                  <Fact label="Coverage">
+                    <SnapshotValue value={snapshot.coverage} format={textList} />
+                  </Fact>
+                  <Fact label="Filter rules" help="Posts to leave out.">
+                    <SnapshotValue value={snapshot.filterRules} format={textList} />
+                  </Fact>
+                </>
+              )}
               <Fact label="Sections">
                 <SnapshotValue value={snapshot.sections} format={textList} />
               </Fact>

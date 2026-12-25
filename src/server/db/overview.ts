@@ -1,5 +1,6 @@
 // The collections of a project, each with its selections and digests, and one of either in detail.
 
+import { refreshOf } from './refreshLine.js';
 import type { DigestLength } from '../../shared/digestLength.js';
 import type {
   CollectionDetail,
@@ -12,8 +13,10 @@ import type {
 } from '../../shared/collections.js';
 import type { DigestMeta, Id, RunCost, RunStats } from '../../shared/types.js';
 import { valueOf } from '../../shared/snapshotValue.js';
+import { seedsOfCollection } from './seedsOfCollection.js';
 import { jevWasOff } from '../../shared/verdicts.js';
-import { fromFindingsOf, sourceSelectionId, type MadeFromIt } from '../../shared/madeFrom.js';
+import { viewOf } from '../combined/view.js';
+import { changesOf, combinationOf, fromFindingsOf, sourceSelectionId, type MadeFromIt } from '../../shared/madeFrom.js';
 import { madeFromResult, resultExists } from './madeFrom.js';
 import { compareSnapshots, type FieldComparison } from '../../shared/snapshotCompare.js';
 import { reconstructed, type CollectionSnapshot, type SelectionSnapshot, type Value } from '../snapshot.js';
@@ -21,6 +24,8 @@ import { BLANKS, getDb, json, type Row } from '../sqlite.js';
 import { collectionSnapshot, listChannels } from './collections.js';
 import { brokeOff } from './parts.js';
 import { madeBy } from './runs.js';
+import { incompletePartsOf, madeFromCollection, mergedNames } from './merged.js';
+import { mergedInfo } from '../combine/overview.js';
 import { stageCounts } from './postPages.js';
 import { selectionSnapshot } from './selections.js';
 
@@ -91,7 +96,11 @@ function jevCostOf(run: Row | undefined, selectionId: Id): number | null {
 function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
   const id = row.id as string;
   const run = getDb().prepare(`SELECT id, kind, status, stats_json, collection_id, selection_id FROM runs WHERE ${madeBy('?')}`).get(id, id) as Row | undefined;
-  const found = fromFindingsOf(selectionSnapshot(id));
+  const snapshot = selectionSnapshot(id);
+  const found = fromFindingsOf(snapshot);
+  const combination = combinationOf(snapshot);
+  const changes = changesOf(snapshot);
+  const gone = (collectionId: Id) => getDb().prepare('SELECT 1 FROM collections WHERE id = ?').get(collectionId) === undefined;
   return {
     id,
     name: (row.name as string | null) ?? null,
@@ -102,28 +111,42 @@ function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
     createdAt: row.created_at as string,
     runId: (run?.id as string) ?? null,
     stages: stageCounts(id),
-    // Choosing from findings asked no model.
-    costUsd: found ? 0 : jevCostOf(run, id),
+    ...(combination ? { combination: viewOf(combination) } : {}),
+    ...(changes ? { fromChanges: { ...changes, deleted: { earlier: gone(changes.earlier.id), later: gone(changes.later.id) } } } : {}),
+    // Choosing from findings, combining or comparing asked no model.
+    costUsd: found || combination || changes ? 0 : jevCostOf(run, id),
     digests,
   };
 }
 
 function collectionSummary(row: Row, digestsBySelection: (selectionId: Id) => DigestRef[]): CollectionSummary {
   const id = row.id as string;
-  // Jobs on a collection are runs too; the one that made it is its walk.
-  const run = getDb().prepare("SELECT id FROM runs WHERE collection_id = ? AND kind = 'walk'").get(id) as Row | undefined;
+  // Jobs on a collection are runs too; the one that made it is its walk or merge. A combination that
+  // had to merge made it as well (#160): one started before the collection was there.
+  const run = getDb()
+    .prepare(
+      `SELECT id FROM runs WHERE collection_id = ?1 AND (kind IN ('walk', 'merge') OR (kind = 'combine' AND created_at <= ?2))
+       ORDER BY kind = 'combine', created_at, rowid LIMIT 1`,
+    )
+    .get(id, row.created_at as string) as Row | undefined;
   const selections = getDb()
     .prepare('SELECT id, status, created_at, name FROM selections WHERE collection_id = ? ORDER BY created_at, id')
     .all(id) as Row[];
+  const names = mergedNames(id);
+  const refreshed = refreshOf('collection', id);
+  const seeds = seedsOfCollection(id);
   return {
     id,
+    ...(refreshed ? { refreshOf: refreshed.nearest ?? refreshed.id } : {}),
     name: (row.name as string | null) ?? null,
+    ...(names ? { mergedOf: names } : {}),
     status: state(row.status),
     createdAt: row.created_at as string,
     runId: (run?.id as string) ?? null,
     posts: count('SELECT count(*) AS n FROM collection_posts WHERE collection_id = ?', id),
     channelCount: count('SELECT count(*) AS n FROM collection_channels WHERE collection_id = ?', id),
     window: collectionSnapshot(id)?.window ?? null,
+    ...(seeds ? { seeds } : {}),
     selections: selections.map((s) => selectionSummary(s, digestsBySelection(s.id as string))),
   };
 }
@@ -182,8 +205,12 @@ export function collectionDetail(id: Id): CollectionDetail | null {
   if (!row) return null;
   const summary = collectionSummary(row, digestsOfSelection);
   const walk = summary.selections.find((s) => s.runId !== null && s.runId === summary.runId);
+  const merged = mergedInfo(id);
+  const mergedInto = madeFromCollection(id);
   return {
     ...summary,
+    ...(merged ? { merged } : {}),
+    ...(mergedInto.length ? { mergedInto } : {}),
     projectId: row.project_id as string,
     projectName: (row.project_name as string) ?? '',
     snapshot: withWalkThresholds(collectionSnapshot(id), walk?.id),
@@ -212,10 +239,13 @@ export function selectionDetail(id: Id): SelectionDetail | null {
       status: state(collection.status),
       createdAt: collection.created_at as string,
       window: collectionSnapshot(collection.id as string)?.window ?? null,
+      ...(mergedNames(collection.id as string) ? { mergedOf: mergedNames(collection.id as string)! } : {}),
+      ...(incompletePartsOf(collection.id as string).length ? { incompleteParts: incompletePartsOf(collection.id as string) } : {}),
     },
     snapshot: selectionSnapshot(id),
     madeFromDeleted: sourceWasDeleted(selectionSnapshot(id)),
     changed: changedFromSource(selectionSnapshot(id)),
+    ...(startedElsewhere(selectionSnapshot(id), collection.id as string) ? { startedElsewhere: true as const } : {}),
   };
 }
 
@@ -228,6 +258,14 @@ function changedFromSource(snapshot: SelectionSnapshot | null): FieldComparison[
 function sourceWasDeleted(snapshot: SelectionSnapshot | null): boolean {
   const from = sourceSelectionId(snapshot);
   return from !== null && !selectionExists(from);
+}
+
+/** Whether it started with the settings of a selection of another collection, as a merged one's first does (#159). */
+function startedElsewhere(snapshot: SelectionSnapshot | null, collectionId: Id): boolean {
+  const from = sourceSelectionId(snapshot);
+  if (from === null) return false;
+  const of = getDb().prepare('SELECT collection_id FROM selections WHERE id = ?').get(from) as { collection_id: Id } | undefined;
+  return of !== undefined && of.collection_id !== collectionId;
 }
 
 export function collectionExists(id: Id): boolean {

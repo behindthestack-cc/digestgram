@@ -308,3 +308,7 @@ export const DELETED_WORDS = ', which was deleted';
 
 export const TAKEN_OVER_FROM = 'The findings were taken over from ';
 export const NO_POST_READ_AGAIN = 'No post was read again.';
+
+/** What a refreshed analysis says of the findings it didn't read itself (#161). */
+export const takenOverSentence = ({ posts, from, readAt }: { posts: number; from: string; readAt: string }): string =>
+  `The findings of ${posts.toLocaleString('en-US')} ${posts === 1 ? 'post' : 'posts'} were taken over from ${from}, read on ${readAt.slice(0, 10)}: ${posts === 1 ? 'its text is' : 'their texts are'} the same, so no reader read ${posts === 1 ? 'it' : 'them'} again.`;

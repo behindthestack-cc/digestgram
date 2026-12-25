@@ -2,6 +2,8 @@
 
 import type { CommentCount, Reactions } from './postCounts.js';
 import type { Id, JevVerdict } from './types.js';
+import type { SideVerdict } from './combine.js';
+import type { OriginCount, OriginRepeats } from './origin.js';
 
 /** Where a selection left a post. Each post of the collection is in exactly one of these. */
 export const POST_STAGES = ['dropped_prefilter', 'no_answer', 'dropped_jev', 'kept'] as const;
@@ -17,6 +19,15 @@ export const STAGE_WORDS: Record<PostStage, string> = {
 
 /** The two groups of a selection chosen from findings (#113). */
 export const CHOSEN_STAGE_WORDS = { kept: 'Chosen from findings', dropped_jev: 'Not among the chosen findings' } as const;
+
+/** The two groups of a combined selection (#160): nothing judged the posts again. */
+export const COMBINED_STAGE_WORDS = { kept: 'In the combination', dropped_jev: 'Not in the combination' } as const;
+
+/** The two groups of a selection made of a group of two collections compared (#163). */
+export const CHANGES_STAGE_WORDS = { kept: 'In the group', dropped_jev: 'Not in the group' } as const;
+
+/** A selection whose posts were not judged: chosen from findings (#113), combined (#160) or a group of a comparison (#163). */
+export type Unjudged = boolean | 'combined' | 'changes';
 
 /** The page size of a list, and the most one request may ask for. */
 export const DEFAULT_PAGE_SIZE = 50;
@@ -43,6 +54,8 @@ export interface PostFilter {
   to?: number;
   /** What was typed into the search field. */
   q?: string;
+  /** The place of an origin, or `none` (#162): of a combined selection or a merged collection. */
+  origin?: string;
 }
 
 /** What the posts of the collection are, at each stage. `read` is the sum of the other four. */
@@ -95,6 +108,10 @@ export interface PostOutcomes {
  */
 export interface FilterCounts extends PostOutcomes {
   channels: { tgId: string; title: string; count: number }[];
+  /** Only where posts have an origin (#162). A post counts under each of its origins. */
+  origins?: OriginCount[];
+  /** Of a selection of a merged collection only (#162). */
+  originRepeats?: OriginRepeats;
   /**
    * All posts that match the search, the channel and the dates, whatever stage, group and reason are
    * chosen. Null without a search, and for a collection.
@@ -121,6 +138,14 @@ export interface PagePost {
   comments: CommentCount;
   reactions: Reactions;
   url: string;
+  /** Of a post of a merged collection: the parts that had it (#159). */
+  origins?: string[];
+  /** Of a post of a combined selection (#160): what each of the two said of it. `origins` are then those that kept it. */
+  sides?: SideVerdict[];
+  /** Of such a post in a merged collection: the parts that had it. */
+  parts?: string[];
+  /** Of such a post: the texts that were read of it differ. */
+  edited?: true;
   /** Null in a collection's list, and where two selections are compared. */
   verdict: PostVerdict | null;
   /** Only where two selections are compared. */
@@ -137,4 +162,4 @@ export interface PostPage {
 }
 
 /** What a list of posts is of: a selection, two selections of one collection, or a collection without verdicts. */
-export type PostScope = { selectionId: Id } | { compare: [Id, Id] } | { collectionId: Id };
+export type PostScope = { selectionId: Id } | { compare: [Id, Id] } | { collectionId: Id; /** Only these of its posts, by row: a group of two collections compared (#163). */ only?: number[] };

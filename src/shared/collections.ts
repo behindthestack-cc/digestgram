@@ -1,11 +1,15 @@
 // What the pages of projects, collections and selections ask for.
 
+import type { FromChanges } from './changes.js';
+import type { CombinationView } from './combine.js';
 import type { DigestLength } from './digestLength.js';
 import type { CollectionSnapshot, SelectionSnapshot } from '../server/snapshot.js';
 import type { ChannelRecord, Id } from './types.js';
+import type { Seed } from './seeds.js';
 import type { StageCounts } from './postPages.js';
 import type { FromFindings, MadeFromIt } from './madeFrom.js';
 import type { FieldComparison } from './snapshotCompare.js';
+import type { MadeMerged, MergedInfo } from './merge.js';
 
 /** `being_made` while it is written; `incomplete` when the making ended before everything was in it. */
 export type PartState = 'being_made' | 'finished' | 'incomplete';
@@ -43,12 +47,20 @@ export interface SelectionSummary {
   digests: DigestRef[];
   /** Of one that was chosen from findings (#113). */
   fromFindings?: FromFindings & { deleted: boolean };
+  /** Of one combined from two others (#160). */
+  combination?: CombinationView;
+  /** Of one made of a group of two collections compared (#163), with whether they are still there. */
+  fromChanges?: FromChanges & { deleted: { earlier: boolean; later: boolean } };
 }
 
 export interface CollectionSummary {
   id: Id;
   /** Given by the user; null for the made name, which is its date and window. */
   name: string | null;
+  /** The short names of the parts of a merged collection (#159). */
+  mergedOf?: string[];
+  /** The collection this one is the refresh of, or the nearest before that one if it was deleted (#161). */
+  refreshOf?: Id;
   status: PartState;
   createdAt: string;
   runId: Id | null;
@@ -58,6 +70,8 @@ export interface CollectionSummary {
   channelCount: number;
   /** When its window began, and how long it was. */
   window: CollectionSnapshot['window'] | null;
+  /** The seed channels its walk began with, of a merged one those of its walks (#165); absent when unknown. */
+  seeds?: Seed[];
   selections: SelectionSummary[];
 }
 
@@ -84,15 +98,21 @@ export interface CollectionDetail extends CollectionSummary {
   snapshot: CollectionSnapshot | null;
   counts: CollectionCounts;
   channels: ChannelRecord[];
+  /** What a merged collection was made from (#159). */
+  merged?: MergedInfo;
+  /** The merged collections that were made from this one. */
+  mergedInto?: MadeMerged[];
 }
 
 export interface SelectionDetail extends SelectionSummary {
   projectId: Id;
   projectName: string;
-  collection: { id: Id; name: string | null; status: PartState; createdAt: string; window: CollectionSnapshot['window'] | null };
+  collection: { id: Id; name: string | null; mergedOf?: string[]; incompleteParts?: string[]; status: PartState; createdAt: string; window: CollectionSnapshot['window'] | null };
   snapshot: SelectionSnapshot | null;
   /** The snapshot names the selection this one was made from, and that one was deleted. */
   madeFromDeleted: boolean;
+  /** It started with the settings of a selection of another collection (#159), so the two can't be compared. */
+  startedElsewhere?: true;
   /** What it asked otherwise than the selection it was made from; none when that one isn't there. */
   changed?: FieldComparison[];
 }

@@ -21,6 +21,7 @@ export function ProjectBody({
   settings,
   onEdit,
   onRefresh,
+  onMerge,
 }: {
   brief: ProjectBrief;
   /** Null while it loads. */
@@ -35,11 +36,12 @@ export function ProjectBody({
   settings: React.ReactNode;
   onEdit?: () => void;
   onRefresh?: () => void;
+  onMerge?: () => void;
 }) {
   const has = data !== null && shownCollections(data).length > 0;
   const [all, setAll] = useState(false);
   const folded = has && !all;
-  const collections = data ? <ProjectCollectionsView runs={runs} data={data} onRefresh={onRefresh} /> : <Spinner />;
+  const collections = data ? <ProjectCollectionsView runs={runs} data={data} onRefresh={onRefresh} onMerge={onMerge} /> : <Spinner />;
   const cards = (
     <div className="grid items-start gap-4 lg:grid-cols-3">
       <Card className="lg:col-span-2">
@@ -54,32 +56,28 @@ export function ProjectBody({
             )
           }
         />
-        {editing ? (
-          <div className="p-5">{briefEditor}</div>
-        ) : (
-          <div className="space-y-4 p-5">
-            {folded ? (
-              <div>
-                <SectionTitle>Topic statement</SectionTitle>
-                <p className="text-[13.5px] text-ink/90" dir="auto">
-                  {brief.topicStatement || '—'}
-                </p>
-              </div>
-            ) : (
-              <>
-                <BriefView brief={brief} />
-                {walkTopic}
-                {seeds}
-              </>
-            )}
-            {folded && hasWalkTopic ? walkTopic : null}
-            {has ? (
-              <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="cursor-pointer text-[13px] font-medium text-accent">
-                {all ? 'Show less' : 'Show all'}
-              </button>
-            ) : null}
-          </div>
-        )}
+        <div className="space-y-4 p-5">
+          {editing ? (
+            briefEditor
+          ) : folded ? (
+            <div>
+              <SectionTitle>Topic statement</SectionTitle>
+              <p className="text-[13.5px] text-ink/90" dir="auto">
+                {brief.topicStatement || '—'}
+              </p>
+            </div>
+          ) : (
+            <BriefView brief={brief} />
+          )}
+          {editing || (folded && !hasWalkTopic) ? null : walkTopic}
+          {/* What the next run starts from (#165). Always in this one place: an open change of it is lost where it moves. */}
+          {seeds}
+          {has && !editing ? (
+            <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="cursor-pointer text-[13px] font-medium text-accent">
+              {all ? 'Show less' : 'Show all'}
+            </button>
+          ) : null}
+        </div>
       </Card>
       {settings}
     </div>

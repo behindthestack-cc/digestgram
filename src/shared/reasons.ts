@@ -22,10 +22,17 @@ export const REASON_WORDS: Record<string, string> = {
   // a selection chosen from findings
   from_findings: 'Chosen from findings',
   not_in_findings: 'Not among the chosen findings',
+  // a group of two collections compared
+  from_changes: 'In the group of the comparison',
+  not_in_changes: 'Not in the group of the comparison',
+  // a combined selection
+  combined: 'In the combination',
+  not_combined: 'Not in the combination',
 };
 
-/** The verdicts of a selection that was chosen from findings: no model judged anything. */
-export const isChosenReason = (reason: string | null | undefined): boolean => reason === 'from_findings' || reason === 'not_in_findings';
+/** The verdicts of a selection that was chosen from findings, combined or made of a group of a comparison: no model judged anything. */
+export const isUnjudgedReason = (reason: string | null | undefined): boolean =>
+  ['from_findings', 'not_in_findings', 'combined', 'not_combined', 'from_changes', 'not_in_changes'].includes(reason ?? '');
 
 /** A reason as a reader sees it. One that isn't listed is shown as it was stored. */
 export const reasonWords = (reason: string): string => REASON_WORDS[reason] ?? reason;

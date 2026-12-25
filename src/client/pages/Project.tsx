@@ -1,7 +1,7 @@
 import { ProjectScopeCard } from '../settings/ProjectScope';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { api } from '../api';
+import { api, loadFailure } from '../api';
 import type { Project, ProjectBrief } from '../../shared/types';
 import { navigate, useApp } from '../App';
 import { DeleteButton } from '../deletion/DeleteButton';
@@ -18,10 +18,8 @@ import {
   Field,
   Input,
   Pill,
-  SectionTitle,
   Select,
   Spinner,
-  formatNumber,
 } from '../ui';
 import { DigestLanguageField } from '../SettingsStepFields';
 import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor, WRITER_EFFORT_HINT } from '../settingsCopy';
@@ -29,6 +27,8 @@ import type { ReasoningEffort, RunSummary } from '../../shared/types';
 import type { ProjectCollections } from '../../shared/collections';
 import type { ListedPrompt } from '../../shared/prompts';
 import { ProjectBody } from '../project/ProjectBody';
+import { ProjectSeeds } from '../seeds/ProjectSeeds';
+import { earlierSeeds } from '../../shared/seeds';
 import { Questions } from '../questions/QuestionList';
 import { DigestInstructions } from '../project/DigestInstructions';
 import type { DigestLength, DigestPromptView } from '../../shared/digestLength';
@@ -56,7 +56,7 @@ export function ProjectPage({ id }: { id: string }) {
       setCollections(held);
       setError(null);
     } catch (err) {
-      setError((err as Error).message);
+      setError(loadFailure(err));
     }
   }, [id]);
 
@@ -107,6 +107,17 @@ export function ProjectPage({ id }: { id: string }) {
       return (err as Error).message;
     } finally {
       setSaving(false);
+    }
+  };
+
+  /** Why they couldn't be saved; null when they were. */
+  const saveSeeds = async (seeds: Project['seeds']): Promise<string | null> => {
+    try {
+      const res = await api.updateProject(id, { seeds });
+      setProject(res.project);
+      return null;
+    } catch (err) {
+      return (err as Error).message;
     }
   };
 
@@ -197,6 +208,7 @@ export function ProjectPage({ id }: { id: string }) {
         }
         onEdit={() => setEditingBrief(true)}
         onRefresh={() => void load()}
+        onMerge={() => navigate(`project/${id}/merge`)}
         walkTopic={
           <ProjectWalkTopic
             key={JSON.stringify(project.walkTopic ?? null)}
@@ -209,23 +221,16 @@ export function ProjectPage({ id }: { id: string }) {
         }
         hasWalkTopic={Boolean(project.walkTopic)}
         seeds={
-              <div>
-                <SectionTitle>Seed channels ({project.seeds.length})</SectionTitle>
-                <div className="flex flex-wrap gap-1.5">
-                  {project.seeds.map((s) => (
-                    <a
-                      key={s.tgId}
-                      href={s.username ? `https://t.me/${s.username}` : undefined}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rounded border border-rule bg-[#f7f5ef] px-2 py-1 text-[12.5px] text-ink hover:border-accent"
-                    >
-                      {s.username ? `@${s.username}` : s.title}
-                      {s.participants ? <span className="ml-1.5 text-muted">{formatNumber(s.participants)}</span> : null}
-                    </a>
-                  ))}
-                </div>
-              </div>
+          <ProjectSeeds
+            saved={project.seeds}
+            earlier={earlierSeeds(collections?.collections.map((c) => c.seeds) ?? [])}
+            ready={status?.ready ?? true}
+            hasWalkTopic={Boolean(project.walkTopic)}
+            description={project.brief.description}
+            topic={project.walkTopic ?? { topicStatement: project.brief.topicStatement, coverage: project.brief.coverage ?? [] }}
+            keywords={project.brief.keywords}
+            save={saveSeeds}
+          />
         }
         settings={
         <>
