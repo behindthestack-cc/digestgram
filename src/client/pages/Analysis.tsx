@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Callout, Spinner } from '../ui';
+import { ResultCheck } from '../scopeCheck/ResultCheck';
 import { AnalysisBody } from '../questions/AnalysisBody';
 import { useFindingView } from '../questions/useFindingView';
 import { analysisOverTable } from '../questions/overTable';
@@ -195,6 +196,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
   return (
     <>
       {error ? <Callout tone="bad">{error}</Callout> : null}
+      <ResultCheck of="analyses" id={id} />
       <AnalysisBody
         gap={gap}
         {...shown}

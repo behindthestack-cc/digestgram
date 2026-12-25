@@ -14,6 +14,8 @@ import { DIGEST_TRANSLATION_NOTE } from '../../shared/translationNote.js';
 import type { Digest, DigestBlock } from '../../shared/types.js';
 import type { MadeFrom } from '../../shared/analyses.js';
 import { EXPORT_STYLE, toHtml, toMarkdown, type Block, type Inline } from './doc.js';
+import { checkOfDigest } from '../scopeCheck/linked.js';
+import { checkBlocks } from './checkNote.js';
 import { at, originBlocks } from './note.js';
 
 /** The writer's small inline syntax as the digest's page renders it. Only a link to a post stays one; of any other, the address is text. */
@@ -166,7 +168,7 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
       ],
     });
   }
-  return [...blocks, ...originBlocks(madeFrom?.selection.id ?? null)];
+  return [...blocks, ...checkBlocks(checkOfDigest(digest.id)), ...originBlocks(madeFrom?.selection.id ?? null)];
 }
 
 /**

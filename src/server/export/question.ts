@@ -35,6 +35,8 @@ import { countWords } from '../../shared/words.js';
 import type { AnalysisState, AnalysisView, FindingView, UnverifiedReason } from '../../shared/questions.js';
 import { csv, CSV_RULE } from './csv.js';
 import { toMarkdown, htmlPage, type Block, type Inline, type Text } from './doc.js';
+import { checkOfAnalysis } from '../scopeCheck/linked.js';
+import { checkBlocks } from './checkNote.js';
 import { at, originBlocks } from './note.js';
 
 const NOT_VERIFIED: Record<UnverifiedReason, string> = {
@@ -261,6 +263,7 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
       : []),
     ...findingBlocks(a, findings),
     ...settingsBlocks(a, snapshot),
+    ...checkBlocks(checkOfAnalysis(a.id)),
     ...originBlocks(a.selectionId),
   ];
 }

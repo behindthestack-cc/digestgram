@@ -2,6 +2,7 @@
 // link stands beside the snapshot, and the analysis never waits for it.
 
 import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
+import { unzip } from './helpers/unzip.js';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 let t: ScopeApp;
@@ -109,5 +110,29 @@ describe('a question that starts', () => {
     expect((await linked(res.body.analysisId)).check).toMatchObject({ status: 'failed', error: expect.stringMatching(/server stopped/) });
     release();
     await new Promise((r) => setTimeout(r, 200));
+  });
+});
+
+describe('the method note of an export', () => {
+  const methodOf = async (analysisId: string) => {
+    const res = await t.app.inject({ method: 'GET', url: `/api/analyses/${analysisId}/export` });
+    return unzip(res.rawPayload)['method.md']!.replaceAll('\\', '');
+  };
+
+  it('says what the check found', async () => {
+    const { selectionId } = await t.walked();
+    const res = await ask(selectionId, { question: 'Who speaks of the bridge?' });
+    await t.settled();
+    const note = await methodOf(res.body.analysisId);
+    expect(note).toContain('Does the question fit the selection');
+    expect(note).toContain('The question fits this selection.');
+  });
+
+  it('says that none was made for an analysis of a version without the check', async () => {
+    const { selectionId } = await t.walked();
+    const res = await ask(selectionId, { question: 'Who speaks of the dredger?' });
+    await t.settled();
+    (await import('../src/server/sqlite.js')).getDb().prepare('DELETE FROM run_checks').run();
+    expect(await methodOf(res.body.analysisId)).toContain('No check was made: this version of the app didn’t have one.');
   });
 });
