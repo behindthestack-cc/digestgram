@@ -254,7 +254,7 @@ export function ScopeCheckDetails({
               Check again
             </Button>
           ) : null}
-          {done ? <WayOut key={check.toJudge?.map((p) => p.matters).join()} checkId={check.id} /> : null}
+          {done ? <WayOut checkId={check.id} answers={check.toJudge?.map((p) => p.matters).join()} /> : null}
           {error ? <Callout tone="bad">{error}</Callout> : null}
         </div>
       </Card>

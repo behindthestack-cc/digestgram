@@ -102,7 +102,7 @@ export function ScopeCheckCard({
             Each post was asked a sentence you wrote: <bdi>{check.postQuestion}</bdi>
           </p>
         ) : null}
-        <WayOut key={check.toJudge?.map((p) => p.matters).join()} checkId={check.id} />
+        <WayOut checkId={check.id} answers={check.toJudge?.map((p) => p.matters).join()} />
         <p>
           <a className="text-accent underline" href={`#/scope-check/${check.id}`}>
             Details of the check{check.larger ? ', and a larger sample' : ''}

@@ -36,19 +36,20 @@ export function WayOutView({ checkId, wayOut }: { checkId: string; wayOut: Out }
   );
 }
 
-export function WayOut({ checkId }: { checkId: string }) {
-  const [wayOut, setWayOut] = useState<Out | null>(null);
+/** `answers`: a person's answers on the check's posts (#167); another way can follow from them. */
+export function WayOut({ checkId, answers }: { checkId: string; answers?: string }) {
+  const [found, setFound] = useState<{ checkId: string; wayOut: Out } | null>(null);
   useEffect(() => {
     let over = false;
-    setWayOut(null);
     // A way out that can't be worked out leaves the result as it is.
     scopeApi.wayOut(checkId).then(
-      (r) => !over && setWayOut(r.wayOut),
+      (r) => !over && setFound({ checkId, wayOut: r.wayOut }),
       () => {},
     );
     return () => {
       over = true;
     };
-  }, [checkId]);
-  return wayOut ? <WayOutView checkId={checkId} wayOut={wayOut} /> : null;
+  }, [checkId, answers]);
+  // After an answer the old one stays until the new one is there: nothing below it jumps.
+  return found?.checkId === checkId ? <WayOutView checkId={checkId} wayOut={found.wayOut} /> : null;
 }
