@@ -117,6 +117,9 @@ export function checkRecord(id: Id): CheckRecord | null {
   return row ? record(row) : null;
 }
 
+/** Whether a check stands for its question: one that a newer question ended is as if it had never been asked. */
+export const stands = (check: CheckRecord): boolean => !check.superseded || check.status === 'done';
+
 /** The checks of a selection, the newest first; only those of one pair when its key is given. */
 export function checksOf(selectionId: Id, pairKey?: string): CheckRecord[] {
   const rows = getDb()

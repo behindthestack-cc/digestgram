@@ -10,10 +10,12 @@ import { postsOfSelection } from '../db/scopeChecks.js';
 import { jevSettings } from '../pipeline/jev.js';
 import { getConfig } from '../config.js';
 import { MAX_DRAW } from '../../shared/trials.js';
+import { calibration } from '../selections/estimate.js';
 import type { Id } from '../../shared/types.js';
 import { drawOrder } from './draw.js';
 import { groupsOf, type Groups } from './groups.js';
 import { postCost } from './postCost.js';
+import { postTokens } from './reading.js';
 import { allPosts } from './search.js';
 
 /** How many selections are kept at once. */
@@ -22,7 +24,6 @@ const KEPT = 3;
 const SLICE = 500;
 
 export interface Facts {
-  collectionId: Id;
   groups: Groups;
   /** The draw of every estimate for a question not yet checked: any draw costs about the same. */
   seed: number;
@@ -31,15 +32,12 @@ export interface Facts {
 const kept = new Map<Id, Facts>();
 const warming = new Map<Id, Promise<void>>();
 
-db.whenCollectionGoes((collectionId) => {
-  for (const [id, facts] of kept) if (facts.collectionId === collectionId) kept.delete(id);
-});
+db.whenSelectionGoes((id) => kept.delete(id));
 
 export function factsOf(selectionId: Id): Facts {
   const has = kept.get(selectionId);
   if (has) return has;
-  const { collectionId } = db.selectionRecord(selectionId)!;
-  const facts = { collectionId, groups: groupsOf(postsOfSelection(selectionId)), seed: randomInt(1, MAX_DRAW) };
+  const facts = { groups: groupsOf(postsOfSelection(selectionId)), seed: randomInt(1, MAX_DRAW) };
   keep(selectionId, facts);
   return facts;
 }
@@ -61,16 +59,21 @@ export function warm(selectionId: Id): Promise<void> {
 }
 
 async function slices(selectionId: Id): Promise<void> {
+  await setImmediate();
   const selection = db.selectionRecord(selectionId);
   if (!selection || selection.status === 'being_made') return;
-  await setImmediate();
   const facts = factsOf(selectionId);
   const cfg = jevSettings(getConfig());
   const posts = [...facts.groups.selected, ...facts.groups.leftOut];
   for (let i = 0; i < posts.length; i += SLICE) {
     await setImmediate();
-    for (const post of posts.slice(i, i + SLICE)) postCost(post, cfg);
+    for (const post of posts.slice(i, i + SLICE)) {
+      postCost(post, cfg);
+      postTokens(post);
+    }
   }
+  await setImmediate();
+  calibration(selection.collectionId);
   for (const [group, list] of [['selected', facts.groups.selected], ['left_out', facts.groups.leftOut], ['piece', allPosts(facts.groups)]] as const) {
     await setImmediate();
     drawOrder(list, facts.seed, group);

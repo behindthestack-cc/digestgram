@@ -22,14 +22,25 @@ const record = (r: Row): RunCheck => ({
   note: (r.note_json as string | null) ?? null,
 });
 
-export function insertRunCheck(runId: Id, check: { checkId?: Id; why?: string }): void {
-  getDb()
-    .prepare('INSERT OR IGNORE INTO checks_of_runs (run_id, check_id, why) VALUES (?, ?, ?)')
-    .run(runId, check.checkId ?? null, check.why ?? null);
+/** A run that is to have a check, before it is known which or why none. */
+export function insertRunCheck(runId: Id): void {
+  getDb().prepare('INSERT OR IGNORE INTO checks_of_runs (run_id) VALUES (?)').run(runId);
 }
 
+/** Whether a run still wants its check: what it made can be deleted before the check starts. */
+export const wantsCheck = (runId: Id): boolean => getDb().prepare('SELECT 1 FROM checks_of_runs WHERE run_id = ?').get(runId) !== undefined;
+
+/** Nothing where the row is gone. */
 export function setRunCheck(runId: Id, check: { checkId?: Id; why?: string }): void {
   getDb().prepare('UPDATE checks_of_runs SET check_id = ?, why = ? WHERE run_id = ?').run(check.checkId ?? null, check.why ?? null, runId);
+}
+
+const OPEN = 'check_id IS NULL AND why IS NULL';
+/** Whether a run waits for a check that hasn't started. */
+export const checksToStart = (): boolean => getDb().prepare(`SELECT 1 FROM checks_of_runs WHERE ${OPEN} LIMIT 1`).get() !== undefined;
+/** After a restart nothing starts them any more. */
+export function closeChecksToStart(why: string): void {
+  getDb().prepare(`UPDATE checks_of_runs SET why = ? WHERE ${OPEN}`).run(why);
 }
 
 /** Keeps what the note needs with every question and digest that uses this check. */

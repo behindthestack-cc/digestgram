@@ -2,7 +2,7 @@
 // it is switched off.
 
 import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let t: ScopeApp;
 beforeAll(async () => {
@@ -92,6 +92,32 @@ describe('a question that has a check', () => {
     await t.settled();
   });
 
+  it('is asked again at once where the one it cancelled still waits for its first request', async () => {
+    const { selectionId } = await t.walked();
+    const release = t.gate.hold();
+    const first = await auto(selectionId, 'Who speaks of the dredger?');
+    await auto(selectionId, 'Who speaks of the lamp?');
+    const back = await auto(selectionId, 'Who speaks of the dredger?');
+    expect(back.body.state).toBe('started');
+    release();
+    await t.settled();
+    expect((await checkView(first.body.checkId!)).status).toBe('cancelled');
+    expect((await checkView(back.body.checkId!)).status).toBe('done');
+    // What the page shows beside the question is the one that went on.
+    const { check } = (await t.call('POST', `/api/selections/${selectionId}/scope-checks/find`, asked('Who speaks of the dredger?'))).body;
+    expect(check.id).toBe(back.body.checkId);
+  });
+
+  it('isn’t asked again where the user wrote the sentence for the posts', async () => {
+    const { selectionId } = await t.walked();
+    const own = await t.call('POST', `/api/selections/${selectionId}/scope-checks`, { ...asked('Who speaks of the rope?'), postQuestion: 'Is a rope named?' });
+    await t.settled();
+    t.gate.reset();
+    expect((await auto(selectionId, 'Who speaks of the rope?')).body).toEqual({ state: 'known', checkId: own.body.checkId });
+    await t.settled();
+    expect(t.gate.asks).toEqual([]);
+  });
+
   it('gets one check from two tabs', async () => {
     const { selectionId } = await t.walked();
     const [a, b] = await Promise.all([auto(selectionId, 'Who speaks of the quay?'), auto(selectionId, 'Who speaks of the quay?')]);
@@ -135,6 +161,11 @@ describe('what the form is told about the check', () => {
 });
 
 describe('a project’s own values', () => {
+  let project = '';
+  beforeAll(async () => {
+    project = (await t.walked()).projectId;
+  });
+
   it('are kept with the check: the borders, the sizes of the samples and the words that always count', async () => {
     const own = { fitsShare: 0.99, mayMissShare: 0.3, tooLittle: 5, selected: 10, leftOut: 12, words: ['lantern'] };
     const { selectionId } = await t.walked({}, { scopeCheck: own });
@@ -147,16 +178,47 @@ describe('a project’s own values', () => {
     expect(view.search.words.map((w: { word: string }) => w.word)).toEqual(expect.arrayContaining(['lantern', 'harbour']));
   });
 
-  it('refuses borders that are upside down', async () => {
-    const { projectId } = await t.walked();
-    const { settings } = (await t.call('GET', `/api/projects/${projectId}`)).body.project;
-    const res = await t.call('PATCH', `/api/projects/${projectId}`, { settings: { ...settings, scopeCheck: { fitsShare: 0.4 } } });
+  it.each([
+    [{ fitsShare: 0.4 }, '“Fits from” has to be above “May miss from”.'],
+    // What a page sends for a field with text in it.
+    [{ mayMissShare: null }, '“May miss from” is a share from 0 to 1.'],
+    [{ tooLittle: null }, '“Too little under” is a whole number.'],
+    [{ selected: 0 }, 'The sample of selected posts is a whole number between 1 and 100,000.'],
+    [{ leftOut: 200_000 }, 'The sample of left-out posts is a whole number between 1 and 100,000.'],
+    [{ limitUsd: 0 }, 'The most one check costs is above 0 and at most 1 USD.'],
+    [{ limitUsd: 50 }, 'The most one check costs is above 0 and at most 1 USD.'],
+    [{ words: Array(200).fill('pier') }, /At most \d+ search words\./],
+  ])('refuses %j in words of the page', async (scopeCheck, why) => {
+    const { settings, ...rest } = t.db.getProject(project)!;
+    const res = await t.call('PATCH', `/api/projects/${project}`, { settings: { ...settings, scopeCheck } });
     expect(res.status).toBe(400);
-    expect(res.body.error).toContain('above');
+    expect(res.body.error).toMatch(why);
+    expect(t.db.getProject(project)).toEqual({ settings, ...rest });
+  });
+
+  it('take words with signs of a regular expression as they are', async () => {
+    const { selectionId } = await t.walked({}, { scopeCheck: { words: ['wall (north', 'har.our', '[match]'] } });
+    const res = await auto(selectionId, 'Who?');
+    await t.settled();
+    const { words } = (await checkView(res.body.checkId!)).search;
+    expect(words.map((w: { word: string; selected: number }) => [w.word, w.selected > 0]).slice(0, 2)).toEqual([['wall (north', false], ['har.our', false]]);
   });
 });
 
-describe('a project’s stronger model and limit', () => {
+describe('a project’s own words', () => {
+  it('are searched where the model gives none, and the check says so', async () => {
+    const { selectionId } = await t.walked({}, { scopeCheck: { words: ['harbour'] } });
+    const llm = await import('../src/server/llm.js');
+    vi.mocked(llm.chat).mockRejectedValueOnce(new llm.LlmError('refused on purpose', 400));
+    const { checkId } = (await auto(selectionId, 'Who speaks of the storm?')).body;
+    await t.settled();
+    const { search } = await checkView(checkId!);
+    expect(search.words.map((w: { word: string }) => w.word)).toEqual(['harbour']);
+    expect(search.note).toContain('so only the project’s own words were searched');
+  });
+});
+
+describe('a project’s second model and limit', () => {
   it('are what its checks read with and stop at', async () => {
     const { selectionId } = await t.walked({}, { scopeCheck: { readerModel: 'test/reader', limitUsd: 0.01 } });
     await t.call('POST', `/api/selections/${selectionId}/scope-checks/auto`, { question: 'Who speaks of the wall?', columns: [] });
@@ -170,7 +232,20 @@ describe('a project’s stronger model and limit', () => {
     const { selectionId } = await t.walked({}, { scopeCheck: { limitUsd: 0.000001 } });
     await t.call('POST', `/api/selections/${selectionId}/scope-checks/auto`, { question: 'Who speaks of the pier?', columns: [] });
     await t.settled();
-    expect(t.gate.asks.filter((a) => a.kind === 'reader')).toEqual([]);
+    // Not even search words, which are asked for before Jev.
+    expect(t.gate.asks).toEqual([]);
+  });
+});
+
+describe('a refusal that every further request would get', () => {
+  it.each([401, 402])('ends the check at its first request to Jev (status %i)', async (status) => {
+    const { selectionId } = await t.walked({ kept: 100, matching: 50, dropped: 200, missed: 3 });
+    t.gate.reset();
+    t.gate.jevStatus = status;
+    const res = await t.call('POST', `/api/selections/${selectionId}/scope-checks/auto`, { ...asked('Who?'), words: ['harbour'] });
+    await t.settled();
+    expect(t.gate.asks.map((a) => a.kind)).toEqual(['jev']);
+    expect(await checkView(res.body.checkId)).toMatchObject({ status: 'failed', costUsd: 0 });
   });
 });
 

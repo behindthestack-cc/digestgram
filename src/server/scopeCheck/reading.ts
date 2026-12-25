@@ -1,5 +1,5 @@
-// The second stage of a scope check (#147): the stronger model reads a random draw of each band of
-// Jev's probability, within what is left of the check's 0.03 USD. What it says is stored beside Jev's
+// The second stage of a scope check (#147): the second model reads a random draw of each band of
+// Jev's probability, within what is left of the check's limit. What it says is stored beside Jev's
 // answer on the post. Without it the check ends with what Jev said.
 
 import { hash } from 'node:crypto';
@@ -38,6 +38,8 @@ export interface StoredReading {
   limited: boolean;
   costKnown: boolean;
   note: 'off' | 'failed' | null;
+  /** Why a request of it failed; the last one's words. */
+  why?: string;
 }
 
 /** The model that reads and how, `own` being a project's model; null when none does. */
@@ -55,7 +57,7 @@ const usdOf = (inputTokens: number, posts: number, price: Price, effort: ReaderS
 
 /** A post in a request, which holds no words of the question. Kept, for the form asks at each pause (#148). */
 const counted = new WeakMap<object, number>();
-function postTokens(post: Pick<GroupablePost, 'channel' | 'text'>): number {
+export function postTokens(post: Pick<GroupablePost, 'channel' | 'text'>): number {
   let n = counted.get(post);
   if (n === undefined) {
     n = roughTokens(readerPrompt([{ key: '', channel: post.channel, text: post.text }], readerQuestion('')).user);
@@ -175,15 +177,17 @@ export interface Asking {
  * Asks about the posts, and after each request compares what was really charged with what is left.
  * The first request goes alone: nothing is charged before it, so nothing says what one costs.
  */
-export async function askReader(posts: ReaderPost[], { question, settings, budgetUsd, cancelled, onRequest }: Asking): Promise<{ answered: number; stopped: boolean }> {
+export async function askReader(posts: ReaderPost[], { question, settings, budgetUsd, cancelled, onRequest }: Asking): Promise<{ answered: number; stopped: boolean; why?: string }> {
   const batches = chunk(posts, settings.postsPerRequest);
   let spent = 0;
   let underWay = 0;
   let dearest = 0;
   let answered = 0;
   let stopped = false;
+  let refused = false;
+  let why: string | undefined;
   const ask = async (batch: ReaderPost[], i: number) => {
-    if (cancelled()) return;
+    if (cancelled() || refused) return;
     stopped ||= budgetUsd <= 0 || spent + (underWay + 1) * dearest > budgetUsd;
     if (stopped) return;
     underWay++;
@@ -193,11 +197,13 @@ export async function askReader(posts: ReaderPost[], { question, settings, budge
     spent += outcome.usage.costUsd || (outcome.requests[0]?.error ? dearest : 0);
     dearest = Math.max(dearest, outcome.usage.costUsd);
     answered += outcome.verdicts.size;
+    why = outcome.requests[0]?.why ?? why;
+    refused ||= outcome.requests[0]?.stopsAll === true;
     onRequest(outcome, i + 1, batches.length);
   };
   if (batches.length > 0) await ask(batches[0]!, 0);
   await mapPool(batches.slice(1), settings.concurrency, (batch, i) => ask(batch, i + 1));
-  return { answered, stopped };
+  return { answered, stopped, why };
 }
 
 /** About how many posts the reading of a check may hold, at the price of an average post of it. */
@@ -246,7 +252,7 @@ export async function readUnclear(ledger: RunLedger, job: ReadingJob): Promise<v
   if (open.length === 0) return;
   const posts: ReaderPost[] = open.map((r) => ({ key: String(r.postId), channel: byId.get(r.postId)!.channel, text: byId.get(r.postId)!.text }));
   ledger.event('log', 'info', `A second model reads ${countWords(posts.length, 'post')}.`);
-  const { answered, stopped } = await askReader(posts, {
+  const { answered, stopped, why } = await askReader(posts, {
     question: job.question ?? readerQuestion(check.postQuestion),
     settings,
     budgetUsd,
@@ -260,5 +266,5 @@ export async function readUnclear(ledger: RunLedger, job: ReadingJob): Promise<v
     },
   });
   if (stopped) ledger.event('jev', 'warn', `The second model stopped reading before the check cost more than ${limitUsd} USD.`);
-  if (stopped || answered === 0) saveReading(checkId, { ...stored, limited: stored.limited || stopped, note: !stopped && answered === 0 ? 'failed' : null } satisfies StoredReading);
+  if (stopped || why) saveReading(checkId, { ...stored, limited: stored.limited || stopped, note: !stopped && answered === 0 ? 'failed' : null, ...(why ? { why } : {}) } satisfies StoredReading);
 }

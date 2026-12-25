@@ -61,7 +61,8 @@ export type WarningKind =
   | 'incomplete_input'
   | 'many_unverified'
   | 'trial_nothing'
-  | 'trial_all' | 'scope_bad';
+  | 'trial_all'
+  | 'scope_bad';
 /** What the warning's button does. */
 export type WarningStep = 'ask_again' | 'looser' | 'stricter' | 'new_selection' | 'walk_again' | 'open_selection';
 

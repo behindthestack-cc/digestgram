@@ -1,7 +1,7 @@
 import { keepNoteOfRun } from '../scopeCheck/linked.js';
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import * as db from '../db.js';
-import { namedJob } from '../db/runChecks.js';
+import { checksToStart, closeChecksToStart, namedJob } from '../db/runChecks.js';
 import { publish } from '../events.js';
 import { formatUsd } from '../util.js';
 import { appVersion } from '../version.js';
@@ -117,9 +117,12 @@ export const INTERRUPTED_MESSAGE = 'The server stopped during this run.';
  * program has the database open, it may be that of a living server, and nothing is changed.
  */
 export function failInterruptedRuns(): void {
-  if (db.runningRunIds().length === 0) return;
+  if (db.runningRunIds().length === 0 && !checksToStart()) return;
   // Asked again inside: only now can no other server add or finish a run.
-  const alone = db.withDatabaseToItself(() => db.runningRunIds().forEach(markInterrupted));
+  const alone = db.withDatabaseToItself(() => {
+    db.runningRunIds().forEach(markInterrupted);
+    closeChecksToStart('The server stopped before the check could start.');
+  });
   if (!alone) {
     console.log(
       'Another program has the database open, so runs that say they are running were left as they are. ' +

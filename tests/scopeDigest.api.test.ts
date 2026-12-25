@@ -36,7 +36,7 @@ async function digest(selectionId: string): Promise<string> {
 }
 
 describe('a digest', { timeout: 30_000 }, () => {
-  it('gets the check of its selection’s criteria: nothing is asked of Jev, and the stronger model reads', async () => {
+  it('gets the check of its selection’s criteria: nothing is asked of Jev, and the second model reads', async () => {
     const { selectionId } = await t.walked();
     t.gate.reset();
     const after = await linked(await digest(selectionId));
@@ -100,6 +100,7 @@ describe('a digest', { timeout: 30_000 }, () => {
     expect((await linked(id)).ownWriter).toBe(true);
     const res = await t.app.inject({ method: 'GET', url: `/api/digests/${id}/export` });
     const note = unzip(res.rawPayload)['method.md']!.replaceAll('\\', '');
+    expect(note).toContain('Did the filter keep what its criteria ask for');
     expect(note).toContain('The filter kept what its criteria ask for.');
     expect(note).toContain('This check is about the selection’s criteria, not about the instructions you gave the writer.');
   });
@@ -116,7 +117,11 @@ describe('a digest', { timeout: 30_000 }, () => {
     expect((await linked(id)).known).toBe(false);
   });
 
-  it.each([401, 402, 429])('stands on Jev’s answers where the second model is refused with status %i, and the next digest has it read again', async (status) => {
+  it.each([
+    [401, 'OpenRouter refused the key'],
+    [402, 'the OpenRouter account has no credit'],
+    [429, 'OpenRouter says there are too many requests'],
+  ])('stands on Jev’s answers where the second model is refused with status %i, and the next digest has it read again', async (status, why) => {
     const { selectionId } = await t.walked();
     t.gate.reset();
     t.gate.readerStatus = status;
@@ -125,7 +130,11 @@ describe('a digest', { timeout: 30_000 }, () => {
       return (await t.call('GET', `/api/scope-checks/${check.id}`)).body.check;
     };
     const first = await read();
-    expect(first).toMatchObject({ status: 'done', reading: { read: 0, note: 'failed' }, measurement: { state: 'measured' } });
+    expect(first).toMatchObject({ status: 'done', reading: { read: 0, note: 'failed', why }, measurement: { state: 'measured' } });
+    // No further request is sent where each would be refused.
+    const refused = t.gate.asks.filter((a) => a.kind === 'reader').length;
+    if (status === 429) expect(refused).toBeGreaterThan(1);
+    else expect(refused).toBe(1);
     t.gate.readerStatus = null;
     const next = await read();
     expect(next.id).not.toBe(first.id);
@@ -149,6 +158,55 @@ describe('a digest', { timeout: 30_000 }, () => {
     const next = (await linked(await digest(selectionId))).check;
     expect(next).toMatchObject({ status: 'done' });
     expect(next.id).not.toBe(stopped.id);
+  });
+
+  it('counts no post as answered that Jev gave no answer for', async () => {
+    const { selectionId } = await t.walked();
+    const { getDb } = await import('../src/server/sqlite.js');
+    const lost = (reason: string, posts: number) =>
+      getDb()
+        .prepare(
+          `UPDATE selection_posts SET jev_json = json_object('relevance', 0, 'signal', 0, 'kind', NULL, 'keep', json('false'), 'reason', ?)
+           WHERE selection_id = ? AND post_id IN (SELECT post_id FROM selection_posts WHERE selection_id = ? AND json_extract(jev_json, '$.keep') = 0
+             AND json_extract(jev_json, '$.reason') NOT IN ('jev_error', 'jev_refusal') LIMIT ?)`,
+        )
+        .run(reason, selectionId, selectionId, posts);
+    lost('jev_error', 5);
+    lost('jev_refusal', 3);
+    const { leftOut } = (await linked(await digest(selectionId))).check.measurement;
+    expect([leftOut.posts, leftOut.answered, leftOut.refused]).toEqual([40, 32, 3]);
+  });
+
+  it('doesn’t name a model where nobody knows which one judged', async () => {
+    const { selectionId } = await t.walked();
+    const { getDb } = await import('../src/server/sqlite.js');
+    getDb().prepare(`UPDATE selections SET snapshot = json_set(snapshot, '$.jev.model', json('{"origin":"unknown"}')) WHERE id = ?`).run(selectionId);
+    expect((await linked(await digest(selectionId))).check.model).toBe('Jev');
+  });
+
+  it('pays for no post a second time when its check is made again', async () => {
+    const { selectionId } = await t.walked();
+    const { check } = await linked(await digest(selectionId));
+    const { getDb } = await import('../src/server/sqlite.js');
+    getDb().prepare("UPDATE scope_checks SET status = 'failed', result_json = NULL WHERE id = ?").run(check.id);
+    t.gate.reset();
+    const again = (await linked(await digest(selectionId))).check;
+    expect(again).toMatchObject({ status: 'done', measurement: { read: check.measurement.read } });
+    expect(again.id).not.toBe(check.id);
+    expect(t.gate.asks).toEqual([]);
+  });
+
+  it('two at once have one check', async () => {
+    const { selectionId } = await t.walked();
+    const { checkForDigest } = await import('../src/server/scopeCheck/ofCriteria.js');
+    const ids = [await digest(selectionId), await digest(selectionId)];
+    const { getDb } = await import('../src/server/sqlite.js');
+    getDb().prepare('DELETE FROM checks_of_runs').run();
+    getDb().prepare('DELETE FROM scope_checks').run();
+    for (const id of ids) checkForDigest(t.db.listRuns().find((r) => r.digestId === id)!.id, selectionId);
+    await t.settled();
+    const [a, b] = [await linked(ids[0]!), await linked(ids[1]!)];
+    expect(a.check.id).toBe(b.check.id);
   });
 
   it('is never the check of a question, however close it is', async () => {

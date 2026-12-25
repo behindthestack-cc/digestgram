@@ -21,6 +21,18 @@ export function whenCollectionGoes(forget: (collectionId: Id) => void): void {
   forgetters.push(forget);
 }
 
+const selectionForgetters: ((selectionId: Id) => void)[] = [];
+
+/** The same for every selection that was deleted, by itself or with its collection or project. */
+export function whenSelectionGoes(forget: (selectionId: Id) => void): void {
+  selectionForgetters.push(forget);
+}
+
+function forgetSelections(ids: Id[]): void {
+  forgetSelectionCounts(ids);
+  for (const forget of selectionForgetters) ids.forEach(forget);
+}
+
 function forgetCollection(id: Id): void {
   forgetSearchTexts(id);
   forgetDays();
@@ -253,7 +265,7 @@ export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteRe
   // A project's deletion has forgotten what it held itself.
   if (result.ok && result.deleted.commentSets) emptyLog();
   if (result.ok && kind !== 'project') {
-    forgetSelectionCounts(result.deleted.selections.map((s) => s.id));
+    forgetSelections(result.deleted.selections.map((s) => s.id));
     if (kind === 'collection') forgetCollection(id);
   }
   return result;
@@ -277,6 +289,6 @@ export function deleteProject(id: Id): void {
   });
   // Inside a transaction, the caller empties the log after it.
   if (hadComments && !getDb().isTransaction) emptyLog();
-  forgetSelectionCounts(selections);
+  forgetSelections(selections);
   collections.forEach(forgetCollection);
 }

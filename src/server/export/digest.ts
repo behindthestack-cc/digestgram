@@ -168,7 +168,7 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
       ],
     });
   }
-  return [...blocks, ...checkBlocks(checkOfDigest(digest.id)), ...originBlocks(madeFrom?.selection.id ?? null)];
+  return [...blocks, ...checkBlocks(checkOfDigest(digest.id), 'criteria'), ...originBlocks(madeFrom?.selection.id ?? null)];
 }
 
 /**

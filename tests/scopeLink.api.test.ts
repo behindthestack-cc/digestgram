@@ -52,14 +52,12 @@ describe('a question that starts', () => {
     expect((await t.call('GET', `/api/scope-checks/${first.body.checkId}`)).body.check.status).toBe('done');
   });
 
-  it.each([
-    ['switched off on the form', { question: 'Who?', scopeCheck: false }, /switched off for this question/],
-  ])('%s: not a single request, and the reason is kept', async (_, body, why) => {
+  it('switched off on the form: not a single request, and the reason is kept', async () => {
     const { selectionId } = await t.walked();
-    const res = await ask(selectionId, body);
+    const res = await ask(selectionId, { question: 'Who?', scopeCheck: false });
     await t.settled();
-    expect(await linked(res.body.analysisId)).toMatchObject({ check: null, why: expect.stringMatching(why) });
-    expect(t.gate.asks.filter((a) => a.kind === 'jev')).toEqual([]);
+    expect(await linked(res.body.analysisId)).toMatchObject({ check: null, why: 'The check was switched off for this question.' });
+    expect(t.gate.asks).toEqual([]);
     expect(checks().filter((r) => r.selectionId === selectionId)).toEqual([]);
   });
 
@@ -68,6 +66,69 @@ describe('a question that starts', () => {
     const res = await ask(selectionId, { question: 'Who?' });
     await t.settled();
     expect((await linked(res.body.analysisId)).why).toBe('The check is switched off for this project.');
+  });
+
+  it('says what a check found that is there already, also where it is switched off now', async () => {
+    const { selectionId } = await t.walked({}, { scopeCheck: { automatic: false } });
+    const byHand = await t.call('POST', `/api/selections/${selectionId}/scope-checks`, { question: 'Who speaks of the wall?', columns: [], postQuestion: 'Is a wall named?' });
+    await t.settled();
+    t.gate.reset();
+    for (const scopeCheck of [true, false]) {
+      const res = await ask(selectionId, { question: 'Who speaks of the wall?', scopeCheck });
+      await t.settled();
+      expect(await linked(res.body.analysisId)).toMatchObject({ why: null, check: { id: byHand.body.checkId, status: 'done' } });
+    }
+    expect(t.gate.asks).toEqual([]);
+  });
+
+  it('starts its own check where a newer question of the form cancelled the one of its pair', async () => {
+    const { selectionId } = await t.walked();
+    const release = t.gate.hold();
+    const auto = (question: string) => t.call('POST', `/api/selections/${selectionId}/scope-checks/auto`, { question, columns: [] });
+    const first = await auto('Who speaks of the lamp?');
+    await auto('Who speaks of the crane?');
+    const res = await ask(selectionId, { question: 'Who speaks of the lamp?' });
+    release();
+    await t.settled();
+    const { check } = await linked(res.body.analysisId);
+    expect(check.status).toBe('done');
+    expect(check.id).not.toBe(first.body.checkId);
+  });
+
+  it('says why where its check can’t be started, and is answered', async () => {
+    const { selectionId } = await t.walked();
+    const { getDb } = await import('../src/server/sqlite.js');
+    getDb().exec("CREATE TRIGGER broken BEFORE INSERT ON scope_checks BEGIN SELECT RAISE(ABORT, 'broken on purpose'); END");
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    const res = await ask(selectionId, { question: 'Who speaks of the wall?' });
+    await t.settled();
+    getDb().exec('DROP TRIGGER broken');
+    expect(await linked(res.body.analysisId)).toMatchObject({ check: null, why: 'The check couldn’t be started.' });
+    expect(t.db.getRun(res.body.runId)!.status).toBe('done');
+  });
+
+  it('starts none for a question that is deleted before its check begins', async () => {
+    const { selectionId } = await t.walked();
+    const { runId } = (await ask(selectionId, { question: 'Who speaks of the net?', scopeCheck: false })).body;
+    await t.settled();
+    const { getDb } = await import('../src/server/sqlite.js');
+    const forget = () => getDb().prepare('DELETE FROM checks_of_runs WHERE run_id = ?').run(runId);
+    forget();
+    const before = checks().length;
+    (await import('../src/server/scopeCheck/attach.js')).checkForRun(runId, selectionId, { question: 'Who speaks of the net?', columns: [], cited: false, off: false });
+    forget(); // as the deletion of its analysis does
+    await new Promise((r) => setTimeout(r, 100));
+    expect(checks()).toHaveLength(before);
+    expect(getDb().prepare('SELECT 1 FROM checks_of_runs WHERE run_id = ?').get(runId)).toBeUndefined();
+  });
+
+  it('after a server that stopped before the check could start says so', async () => {
+    const { selectionId } = await t.walked();
+    const res = await ask(selectionId, { question: 'Who?', scopeCheck: false });
+    await t.settled();
+    (await import('../src/server/sqlite.js')).getDb().prepare('UPDATE checks_of_runs SET why = NULL WHERE run_id = ?').run(res.body.runId);
+    (await import('../src/server/pipeline/runLedger.js')).failInterruptedRuns();
+    expect((await linked(res.body.analysisId)).why).toBe('The server stopped before the check could start.');
   });
 
   it('keeps a failed check as a note, and the question is answered', async () => {
@@ -191,7 +252,7 @@ describe('the method note of an export', () => {
     const res = await ask(selectionId, { question: 'Who speaks of the dredger?' });
     await t.settled();
     (await import('../src/server/sqlite.js')).getDb().prepare('DELETE FROM checks_of_runs').run();
-    expect(await methodOf(res.body.analysisId)).toContain('No check was made: this version of the app didn’t have one.');
+    expect(await methodOf(res.body.analysisId)).toContain('No check was made: the version of the app that made this result didn’t have one.');
   });
 });
 

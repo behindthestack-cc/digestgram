@@ -58,6 +58,8 @@ export interface PublicConfig {
     minSignal: number;
     maxPostsPerRequest: number;
   };
+  /** The second model of the scope check. */
+  scopeCheck: { readerModel: string };
   /** The thresholds of a new selection, and where each comes from; `jev` holds the walk's. */
   selection: {
     relevanceThreshold: number;

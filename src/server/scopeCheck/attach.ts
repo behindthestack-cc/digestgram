@@ -1,22 +1,23 @@
 // The check of a question that starts (#148), however it starts: the form, a saved prompt or "Run
-// now". It takes the check of its pair or starts one beside itself, and says why where none is made.
-// Nothing here is waited for and nothing fails the run.
+// now". It takes the check of its question or starts one beside itself, and says why where none is
+// made. Nothing here is waited for and nothing fails the run.
 
 import * as db from '../db.js';
-import { checkRecord, checksOf } from '../db/scopeChecks.js';
-import { insertRunCheck, keepNote, setRunCheck } from '../db/runChecks.js';
+import { checkRecord } from '../db/scopeChecks.js';
+import { insertRunCheck, keepNote, setRunCheck, wantsCheck } from '../db/runChecks.js';
 import { errorMessage } from '../util.js';
 import type { Column } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
-import { pairOf, startScopeCheck } from './job.js';
+import { checkFor, startScopeCheck } from './job.js';
 import { warm } from './facts.js';
 import { noteOf } from './linked.js';
 import { scopePrices } from './prices.js';
 import { switchedOff } from './switches.js';
 
-export const OFF_ONCE = 'The check was switched off for this question.';
+const OFF_ONCE = 'The check was switched off for this question.';
 export const OFF = { app: 'The check is switched off in the app.', project: 'The check is switched off for this project.' };
-export const CITED = 'This question reads only the posts a result cites, whatever the selection left out.';
+const CITED = 'This question reads only the posts a result cites, whatever the selection left out.';
+const NOT_STARTED = 'The check couldn’t be started.';
 
 export interface Asked {
   question: string;
@@ -27,42 +28,38 @@ export interface Asked {
   off: boolean;
 }
 
-export function checkForRun(runId: Id, selectionId: Id, asked: Asked): void {
-  try {
-    link(runId, selectionId, asked);
-  } catch (err) {
+/** Has `link` find or start the check of a run: whatever goes wrong with it is said there, and only there. */
+export function beside(runId: Id, link: () => Promise<void>): void {
+  insertRunCheck(runId);
+  link().catch((err) => {
     console.error(`[run ${runId}] its scope check:`, errorMessage(err));
-  }
+    setRunCheck(runId, { why: NOT_STARTED });
+  });
 }
 
-function link(runId: Id, selectionId: Id, { question, columns, cited, off }: Asked): void {
-  const selection = db.selectionRecord(selectionId);
-  const project = selection && db.getProject(selection.projectId);
-  if (!project) return;
-  const none = (why: string) => insertRunCheck(runId, { why });
+export const checkForRun = (runId: Id, selectionId: Id, asked: Asked): void => beside(runId, () => link(runId, selectionId, asked));
+
+async function link(runId: Id, selectionId: Id, { question, columns, cited, off }: Asked): Promise<void> {
+  const project = db.getProject(db.selectionRecord(selectionId)!.projectId)!;
+  const none = (why: string) => setRunCheck(runId, { why });
   if (cited) return none(CITED);
+  const request = { question, columns };
+  const has = checkFor(selectionId, request);
+  // What a check found is told however the switches stand now: they are about starting one.
+  if (has?.status === 'done' || has?.status === 'running') return use(runId, has.id);
   if (off) return none(OFF_ONCE);
   const by = switchedOff(project);
   if (by) return none(OFF[by]);
-  const request = { question, columns };
-  const has = checksOf(selectionId, pairOf(request)).filter((c) => !c.superseded);
-  const check = has.find((c) => c.status === 'done' || c.status === 'running') ?? has[0];
-  if (check) return use(runId, check.id);
-  insertRunCheck(runId, {});
-  void Promise.all([scopePrices(selectionId), warm(selectionId)])
-    .then(([prices]) => {
-      // The run can be gone by now, with its selection or its project.
-      if (!db.getRun(runId)) return;
-      const started = startScopeCheck(selectionId, request, ...prices, true);
-      if (started.ok) use(runId, started.checkId);
-      else setRunCheck(runId, { why: started.error });
-    })
-    .catch((err) => console.error(`[run ${runId}] its scope check:`, errorMessage(err)));
+  if (has) return use(runId, has.id);
+  const [prices] = await Promise.all([scopePrices(selectionId), warm(selectionId)]);
+  if (!wantsCheck(runId)) return;
+  const started = startScopeCheck(selectionId, request, ...prices, true);
+  if (started.ok) use(runId, started.checkId);
+  else none(started.error);
 }
 
 /** Links a run to a check, and keeps what the note needs where that has ended already. */
 export function use(runId: Id, checkId: Id): void {
-  insertRunCheck(runId, {});
   setRunCheck(runId, { checkId });
   if (checkRecord(checkId)?.status !== 'running') {
     const note = noteOf(checkId);

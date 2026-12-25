@@ -40,7 +40,7 @@ async function withLarger(view: Omit<ScopeCheckView, 'larger'>): Promise<ScopeCh
   if (view.status !== 'done' || view.about === 'criteria' || view.measurement.results.length === 1) return { ...view, larger: null };
   const check = checkRecord(view.id)!;
   const all = await scopePrices(view.selectionId);
-  const offer = offerFor(check, all[2]);
+  const offer = await offerFor(check, all[2]);
   // Nothing larger is there when every post was asked already.
   if (!offer || (offer.selected <= check.selectedSize && offer.leftOut <= check.leftOutSize)) return { ...view, larger: null };
   return { ...view, larger: { ...offer, costUsd: costOfLarger(check, offer, ...all) } };
@@ -67,8 +67,9 @@ export function registerScopeChecks(app: FastifyInstance): void {
   app.post('/api/selections/:id/scope-checks', async (req, reply) => {
     const parsed = parseCheck(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
-    await warm((req.params as { id: Id }).id);
-    const started = startScopeCheck((req.params as { id: Id }).id, parsed.request, ...(await scopePrices((req.params as { id: Id }).id)));
+    const { id } = req.params as { id: Id };
+    await warm(id);
+    const started = startScopeCheck(id, parsed.request, ...(await scopePrices(id)));
     if (!started.ok) return refused(reply, started);
     return reply.code(started.existing ? 200 : 202).send({ runId: started.runId, checkId: started.checkId });
   });
@@ -76,16 +77,18 @@ export function registerScopeChecks(app: FastifyInstance): void {
   app.post('/api/selections/:id/scope-checks/auto', async (req, reply) => {
     const parsed = parseCheck(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
-    await warm((req.params as { id: Id }).id);
-    const made = startByItself((req.params as { id: Id }).id, parsed.request, await scopePrices((req.params as { id: Id }).id));
+    const { id } = req.params as { id: Id };
+    await warm(id);
+    const made = startByItself(id, parsed.request, await scopePrices(id));
     return made.ok ? reply.send(made.auto) : refused(reply, made);
   });
 
   app.post('/api/selections/:id/scope-checks/estimate', async (req, reply) => {
     const parsed = parseCheck(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
-    await warm((req.params as { id: Id }).id);
-    const made = estimateScopeCheck((req.params as { id: Id }).id, parsed.request, ...(await scopePrices((req.params as { id: Id }).id)));
+    const { id } = req.params as { id: Id };
+    await warm(id);
+    const made = estimateScopeCheck(id, parsed.request, ...(await scopePrices(id)));
     if (!made.ok) return refused(reply, made);
     return reply.send({ estimate: made.estimate });
   });

@@ -18,12 +18,13 @@ const check = (results: ScopeResult[], over: Partial<CheckNote> = {}) =>
     ...over,
   }) as CheckNote;
 
-const html = (of: Partial<LinkedCheck>) => renderToStaticMarkup(<ResultCheckView linked={{ known: true, check: null, why: null, ...of }} />);
+const html = (of: Partial<LinkedCheck>, on: 'analyses' | 'digests' = 'analyses') => renderToStaticMarkup(<ResultCheckView of={on} linked={{ known: true, check: null, why: null, ...of }} />);
 
 describe('above a result', () => {
   it('says that the check is still running', () => {
     expect(html({ check: check(['fits'], { status: 'running' }) })).toContain('Still checking whether the question fits the selection');
-    expect(html({})).toContain('Still checking');
+    expect(html({})).toContain('Still checking whether the question fits');
+    expect(html({}, 'digests')).toContain('Still checking whether the filter kept what its criteria ask for');
   });
 
   it('says a good result quietly, with its number and a link to the check', () => {
@@ -45,5 +46,10 @@ describe('above a result', () => {
     expect(html({ why: 'The check is switched off in the app.' })).toContain('The check is switched off in the app.');
     expect(html({ check: check(['fits'], { status: 'failed', error: 'No credit.' }) })).toContain('The check failed: No credit.');
     expect(html({ known: false })).toBe('');
+  });
+
+  it('says what a check without a result cost', () => {
+    expect(html({ check: check([], { status: 'cancelled', costUsd: 0.02 }) })).toContain('The check cost $0.02.');
+    expect(html({ check: check([], { status: 'cancelled', costUsd: 0 }) })).not.toContain('cost');
   });
 });

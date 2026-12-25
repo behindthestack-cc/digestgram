@@ -4,7 +4,7 @@ import type { ScopeCheckView } from './scopeCheck.js';
 
 export type CheckNote = Pick<
   ScopeCheckView,
-  'id' | 'runId' | 'status' | 'about' | 'error' | 'postQuestion' | 'ownQuestion' | 'model' | 'limits' | 'costUsd' | 'createdAt' | 'measurement' | 'smaller'
+  'id' | 'runId' | 'status' | 'about' | 'error' | 'postQuestion' | 'ownQuestion' | 'model' | 'limits' | 'costUsd' | 'createdAt' | 'measurement' | 'reading' | 'smaller'
 >;
 
 export interface LinkedCheck {

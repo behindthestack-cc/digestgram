@@ -9,8 +9,8 @@ import { scopeView } from './view.js';
 export function noteOf(checkId: Id): CheckNote | null {
   const view = scopeView(checkId);
   if (!view) return null;
-  const { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, smaller } = view;
-  return { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, smaller };
+  const { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, reading, smaller } = view;
+  return { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, reading, smaller };
 }
 
 /** When the run of a check has ended. */

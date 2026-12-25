@@ -107,7 +107,7 @@ const schema = z.object({
     .prefault({}),
   /**
    * The scope check. `automatic`: it starts by itself (#148); the Settings page wins over this. Its
-   * second reader is the stronger model that reads the posts Jev is unsure about (#147).
+   * `secondReader` is the second model, which reads the posts Jev is unsure about (#147).
    */
   scopeCheck: z
     .object({
@@ -286,6 +286,7 @@ export function publicConfig(cfg: AppConfig = getConfig()): PublicConfig {
       minSignal: cfg.jev.minSignal,
       maxPostsPerRequest: cfg.jev.maxPostsPerRequest,
     },
+    scopeCheck: { readerModel: cfg.scopeCheck.readerModel },
     selection: {
       relevanceThreshold: cfg.selection.relevanceThreshold,
       minSignal: cfg.selection.minSignal,

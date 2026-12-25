@@ -17,7 +17,7 @@ fs.writeFileSync(
 );
 
 export interface ScopeAsk {
-  /** `chat`: for search words; `reader`: the stronger model. */
+  /** `chat`: for search words; `reader`: the second model. */
   kind: 'jev' | 'chat' | 'reader';
   /** The question for the posts of a Jev request of a check; '' of another request. */
   question: string;
@@ -31,8 +31,10 @@ export interface Gate {
   hold(): () => void;
   /** Requests whose question holds this text fail. */
   fails: string | null;
-  /** The stronger model's requests are refused with this status. */
+  /** The second model's requests are refused with this status. */
   readerStatus: number | null;
+  /** Jev's requests of a check are refused with this status. */
+  jevStatus: number | null;
   /** The most Jev requests that were on their way at once. */
   atOnce: number;
   reset(): void;
@@ -88,6 +90,7 @@ export async function scopeApp(): Promise<ScopeApp> {
     asks: [],
     fails: null,
     readerStatus: null,
+    jevStatus: null,
     atOnce: 0,
     hold() {
       let release!: () => void;
@@ -101,6 +104,7 @@ export async function scopeApp(): Promise<ScopeApp> {
       this.asks = [];
       this.fails = null;
       this.readerStatus = null;
+      this.jevStatus = null;
       this.atOnce = 0;
       held = null;
     },
@@ -113,28 +117,29 @@ export async function scopeApp(): Promise<ScopeApp> {
     await held;
     await new Promise((r) => setTimeout(r, 5));
     underWay--;
+    if (gate.jevStatus) throw new llm.LlmError('refused on purpose', gate.jevStatus);
     if (gate.fails && opts.state.post_question.includes(gate.fails)) throw new Error('refused on purpose');
     const answers = Object.fromEntries(opts.state.posts.map((p: any) => [`help_${p.id}`, { type: 'noul', noul: p.text.includes('[match]') ? 0.9 : 0.1 }]));
     return { answers, model: 'typesafe/jev-1.14', usage: { inputTokens: 400, outputTokens: 10, costUsd: 0.0001 } };
   });
   const writing = vi.mocked(llm.chat).getMockImplementation()!;
   vi.spyOn(llm, 'chat').mockImplementation(async (opts: any) => {
-    // A digest is written and read as in every test; only the readers of a question find nothing.
+    // A digest is written and read as in every test.
     if (opts.model === 'test/writer' || opts.model === 'test/filter' || String(opts.system).startsWith('You are the filtering editor')) return writing(opts);
-    // The readers of a question find nothing here; only the requests for search words are a check's.
     if (String(opts.system).includes('a first filter was not sure about')) {
       gate.asks.push({ kind: 'reader', question: '', posts: [] });
       await held;
-      if (gate.readerStatus) throw Object.assign(new Error('OpenRouter refused the request'), { status: gate.readerStatus });
+      if (gate.readerStatus) throw new llm.LlmError('The account has no credit', gate.readerStatus);
       const verdicts = Object.fromEntries((JSON.parse(opts.user) as { id: string; text: string }[]).map((p) => [p.id, p.text.includes('[match]')]));
       return { text: JSON.stringify(verdicts), usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.0001 }, model: opts.model } as never;
     }
-    const words = String(opts.system).includes('search words');
-    if (words) {
+    // The readers of a question find nothing here.
+    const forWords = String(opts.system).includes('search words');
+    if (forWords) {
       gate.asks.push({ kind: 'chat', question: '', posts: [] });
       await held;
     }
-    const content = words ? '{"words":["harbour"]}' : '{"findings":[]}';
+    const content = forWords ? '{"words":["harbour"]}' : '{"findings":[]}';
     return { text: content, usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.0001 }, model: 'test/reader' } as never;
   });
 

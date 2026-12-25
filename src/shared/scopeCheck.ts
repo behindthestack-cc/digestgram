@@ -68,6 +68,8 @@ export interface ScopeReading {
   planned: number;
   /** Why it read nothing: it is switched off, or it couldn't be asked. */
   note: 'off' | 'failed' | null;
+  /** Why a request of it failed, where one did. */
+  why?: string;
   /** Fewer than it would have read, because of the cost. */
   limited: boolean;
   /** False when its price isn't known, so that only a few were read. */
@@ -101,8 +103,6 @@ export interface ScopeCheckView {
   runId: string;
   selectionId: string;
   status: ScopeStatus;
-  /** Cancelled because a newer question took its place (#148). */
-  superseded?: boolean;
   /** A question of the user's, or the selection's own criteria, which a digest's check is of (#148). */
   about: CheckAbout;
   /** Why it failed; null otherwise. */

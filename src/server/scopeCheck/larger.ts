@@ -3,6 +3,7 @@
 // posts and the reader's answers. A size is offered only when at least two thirds of the likely
 // outcomes would decide.
 
+import { setImmediate } from 'node:timers/promises';
 import type { ScopeLimits } from '../../shared/scopeCheck.js';
 import { withKnown, type KnownPosts } from './estimate.js';
 import { BANDS, estimateStages, planReading, randoms, type StageGroup } from './secondStage.js';
@@ -52,13 +53,14 @@ function readFurther(groups: [StageGroup, StageGroup], budget: number, random: R
   );
 }
 
-export function largerSample(
+/** Lets other requests have their turn between two simulated checks. */
+export async function largerSample(
   counts: { selected: StageGroup; leftOut: StageGroup; known?: KnownPosts; again?: boolean },
   limits: ScopeLimits,
   budget: number,
-): (SampleSizes & { all: boolean }) | null {
+): Promise<(SampleSizes & { all: boolean }) | null> {
   const { selected, leftOut, known, again } = counts;
-  const now = estimateStages(selected, leftOut, limits, undefined, known, again);
+  const now = estimateStages(selected, leftOut, limits, undefined, known, { again });
   if (now.state === 'not_measured' || now.results.length === 1) return null;
   // Whether it is read at all says whether the reader is part of the next one.
   const reads = budget > 0 && [...selected.bands, ...leftOut.bands].some((b) => b.read > 0);
@@ -71,9 +73,10 @@ export function largerSample(
     const random = randoms(SEED);
     let decided = 0;
     for (let i = 0; i < OUTCOMES; i++) {
+      await setImmediate();
       const groups: [StageGroup, StageGroup] = [further(selected, own, random), further(leftOut, other, random)];
       if (reads) readFurther(groups, budget, random);
-      const next = estimateStages(...groups, limits, DRAWS, undefined, true);
+      const next = estimateStages(...groups, limits, DRAWS, undefined, { again: true });
       // The known posts stay known.
       const raised = known ? withKnown(leftOut.posts, next.leftOut, known) : null;
       decided += Number(next.results.length === 1 && !(raised?.missed && next.results[0] === 'fits'));

@@ -2,6 +2,7 @@
 
 import { NOTE_HEADING, noteParagraph } from '../../shared/checkWords.js';
 import type { LinkedCheck } from '../../shared/linkedCheck.js';
+import type { CheckAbout } from '../../shared/wayOut.js';
 import type { Block } from './doc.js';
 
-export const checkBlocks = (of: LinkedCheck): Block[] => [{ h: 3, text: NOTE_HEADING }, ...noteParagraph(of).map((p): Block => ({ p }))];
+export const checkBlocks = (of: LinkedCheck, about: CheckAbout): Block[] => [{ h: 3, text: NOTE_HEADING[about] }, ...noteParagraph(of).map((p): Block => ({ p }))];

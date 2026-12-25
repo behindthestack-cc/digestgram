@@ -2,25 +2,27 @@
 
 import { z } from 'zod';
 import { DEFAULT_LIMITS, MAX_SAMPLE } from '../../shared/scopeCheck.js';
-import { MAX_OWN_WORDS, MAX_WORD_LENGTH } from '../../shared/scopeSearch.js';
 import { MAX_MODEL_ID } from '../../shared/questionForm.js';
+import { whole, words } from './request.js';
 
 /** The dearest a project can let one check be. */
 export const MAX_LIMIT_USD = 1;
 
-const share = (what: string) => z.number().min(0, `${what} is a share from 0 to 1.`).max(1, `${what} is a share from 0 to 1.`);
-const size = (what: string) => z.number().int(`${what} is a whole number.`).min(0, `${what} is 0 or more.`).max(MAX_SAMPLE, `${what} is at most ${MAX_SAMPLE.toLocaleString('en-US')}.`);
+// Said for every refusal: a page sends null for a field with text in it.
+const between = (what: string, from: number, to: number) => z.number({ error: what }).min(from, what).max(to, what);
+const share = (field: string) => between(`${field} is a share from 0 to 1.`, 0, 1);
+const LIMIT = `The most one check costs is above 0 and at most ${MAX_LIMIT_USD} USD.`;
 
 export const scopeSettingsSchema = z
   .object({
     automatic: z.boolean().optional(),
     fitsShare: share('“Fits from”').optional(),
     mayMissShare: share('“May miss from”').optional(),
-    tooLittle: z.number().int('“Too little under” is a whole number.').min(0).max(MAX_SAMPLE).optional(),
-    selected: size('The sample of selected posts').optional(),
-    leftOut: size('The sample of left-out posts').optional(),
+    tooLittle: whole('“Too little under”', 0, MAX_SAMPLE).optional(),
+    selected: whole('The sample of selected posts', 1, MAX_SAMPLE).optional(),
+    leftOut: whole('The sample of left-out posts', 1, MAX_SAMPLE).optional(),
     readerModel: z.string().trim().max(MAX_MODEL_ID).optional(),
-    limitUsd: z.number().positive('The limit is above 0 USD.').max(MAX_LIMIT_USD, `The limit is at most ${MAX_LIMIT_USD} USD.`).optional(),
-    words: z.array(z.string().max(MAX_WORD_LENGTH)).max(MAX_OWN_WORDS, `At most ${MAX_OWN_WORDS} search words.`).optional(),
+    limitUsd: between(LIMIT, 0, MAX_LIMIT_USD).positive(LIMIT).optional(),
+    words: words.optional(),
   })
   .refine((s) => (s.fitsShare ?? DEFAULT_LIMITS.fitsShare) > (s.mayMissShare ?? DEFAULT_LIMITS.mayMissShare), '“Fits from” has to be above “May miss from”.');

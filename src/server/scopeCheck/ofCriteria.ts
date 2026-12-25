@@ -1,15 +1,13 @@
 // The check of a selection's own criteria (#148), which a digest has. Jev answered them for every
 // post past the prefilter when the selection was made, so nothing is asked of Jev and there is no
-// sample of the first stage: both groups are there whole, and the stronger model reads some of each
+// sample of the first stage: both groups are there whole, and the second model reads some of each
 // (#147), with the question Jev was asked and the criteria of the selection's snapshot.
 
 import { createHash } from 'node:crypto';
 import { setImmediate as turn } from 'node:timers/promises';
 import * as db from '../db.js';
-import { checkPosts, checkRecord, checksOf, createCheckRun, REFUSED, saveResult, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
-import { insertRunCheck, setRunCheck } from '../db/runChecks.js';
-import { getConfig } from '../config.js';
-import { jevSettings } from '../pipeline/jev.js';
+import { checkPosts, checkRecord, checksOf, createCheckRun, readerAnswersOfPair, REFUSED, saveResult, stands, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
+import { setRunCheck, wantsCheck } from '../db/runChecks.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { questionFromBrief, type ReaderQuestion } from '../pipeline/secondReader.js';
@@ -17,11 +15,11 @@ import type { FilterBrief } from '../pipeline/brief.js';
 import { openRouterKey } from '../secrets.js';
 import { priceOf, type Price } from '../selections/estimate.js';
 import { appVersion } from '../version.js';
-import { errorMessage } from '../util.js';
 import type { valueOf } from '../../shared/snapshotValue.js';
 import { countWords } from '../../shared/words.js';
+import { isWithoutAnswer } from '../../shared/verdicts.js';
 import type { Id } from '../../shared/types.js';
-import { OFF, use } from './attach.js';
+import { beside, OFF, use } from './attach.js';
 import { drawOrder } from './draw.js';
 import { factsOf, warm } from './facts.js';
 import { unfit, NO_KEY } from './job.js';
@@ -31,27 +29,29 @@ import { switchedOff } from './switches.js';
 import { scopeValues, type ScopeValues } from './values.js';
 import { measurementOf } from './view.js';
 
-export const UNKNOWN_CRITERIA = 'This selection doesn’t say by which criteria Jev judged it, so there is nothing to check it against.';
-export const WITHOUT_JEV = 'Jev was switched off when this selection was made, so no criteria decided what it keeps.';
+const UNKNOWN_CRITERIA = 'This selection doesn’t say by which criteria Jev judged it, so there is nothing to check it against.';
+const WITHOUT_JEV = 'Jev was switched off when this selection was made, so no criteria decided what it keeps.';
 
 /** What the snapshot itself says, not what stands in for it. */
 const recordedValue = <T>(v: Parameters<typeof valueOf<T>>[0]): T | undefined => (v?.origin === 'recorded' ? v.recorded : undefined);
 
 interface Criteria {
   brief: FilterBrief;
-  /** The model that judged by them. */
+  /** The model that judged by them, or its kind where the snapshot doesn't say which. */
   model: string;
 }
 
-/** The criteria a selection was made by, or why nobody can say. */
+/** The criteria a selection was made by, or why there is no check of them. */
 function criteriaOf(selectionId: Id): Criteria | string {
+  const made = unfit(selectionId);
+  if (made) return made.error;
   const snapshot = db.selectionSnapshot(selectionId);
   if (!snapshot) return UNKNOWN_CRITERIA;
   if (recordedValue(snapshot.jev.enabled) === false) return WITHOUT_JEV;
   const topicStatement = recordedValue(snapshot.criteria.topicStatement);
   const coverage = recordedValue(snapshot.criteria.coverage);
   const filterRules = recordedValue(snapshot.criteria.filterRules);
-  const model = recordedValue(snapshot.jev.model) ?? jevSettings(getConfig()).model;
+  const model = recordedValue(snapshot.jev.model) ?? 'Jev';
   if (topicStatement === undefined || coverage === undefined || filterRules === undefined) return UNKNOWN_CRITERIA;
   return { brief: { topicStatement, coverage, filterRules }, model };
 }
@@ -61,66 +61,63 @@ const pairKey = ({ brief, model }: Criteria): string =>
 
 /** The criteria in words, as the page and the method note say what each post was judged by. */
 const inWords = ({ topicStatement, coverage, filterRules }: FilterBrief): string =>
-  [topicStatement, coverage.length > 0 ? `Covered: ${coverage.join('; ')}.` : '', filterRules.length > 0 ? `Rules: ${filterRules.join('; ')}.` : '']
+  [topicStatement && !/[.!?؟。]$/.test(topicStatement) ? `${topicStatement}.` : topicStatement, coverage.length > 0 ? `Covered: ${coverage.join('; ')}.` : '', filterRules.length > 0 ? `Rules: ${filterRules.join('; ')}.` : '']
     .filter(Boolean)
     .join(' ');
 
 /** Takes the check of the selection's criteria or starts one beside the digest. Nothing here is waited for. */
-export function checkForDigest(runId: Id, selectionId: Id): void {
-  try {
-    link(runId, selectionId);
-  } catch (err) {
-    console.error(`[run ${runId}] its scope check:`, errorMessage(err));
-  }
-}
+export const checkForDigest = (runId: Id, selectionId: Id): void => beside(runId, () => link(runId, selectionId));
 
-function link(runId: Id, selectionId: Id): void {
-  const selection = db.selectionRecord(selectionId);
-  const project = selection && db.getProject(selection.projectId);
-  if (!project) return;
-  const none = (why: string) => insertRunCheck(runId, { why });
-  const by = switchedOff(project);
-  if (by) return none(OFF[by]);
-  const made = unfit(selectionId);
-  if (made) return none(made.error);
-  const criteria = criteriaOf(selectionId);
-  if (typeof criteria === 'string') return none(criteria);
-  const has = checksOf(selectionId, pairKey(criteria));
+/** A check whose second model couldn't be asked. */
+const unread = (c: CheckRecord): boolean => !!c.reading && (JSON.parse(c.reading) as StoredReading).note === 'failed';
+
+async function link(runId: Id, selectionId: Id): Promise<void> {
+  const project = db.getProject(db.selectionRecord(selectionId)!.projectId)!;
+  const none = (why: string) => setRunCheck(runId, { why });
+  const off = switchedOff(project);
   const values = scopeValues(project.id);
-  // One that failed, or whose second model couldn't be asked, is made again: the page has no other way
-  // to. One the user cancelled stays.
-  const unread = (c: CheckRecord) => !!values.reader && !!c.reading && (JSON.parse(c.reading) as StoredReading).note === 'failed';
-  const check =
-    has.find((c) => c.status === 'running') ?? has.find((c) => c.status === 'done' && !unread(c)) ?? has.find((c) => c.status === 'cancelled');
-  if (check) return use(runId, check.id);
+  const criteria = criteriaOf(selectionId);
+  const existing = () => {
+    if (typeof criteria === 'string') return undefined;
+    const has = checksOf(selectionId, pairKey(criteria)).filter(stands);
+    // One that failed, or whose second model couldn't be asked, is made again: the page has no other
+    // way to. One the user cancelled stays.
+    const again = !off && values.reader !== null;
+    return has.find((c) => c.status === 'running') ?? has.find((c) => c.status === 'done' && !(again && unread(c))) ?? (off ? undefined : has.find((c) => c.status === 'cancelled'));
+  };
+  const before = existing();
+  if (before) return use(runId, before.id);
+  if (off) return none(OFF[off]);
+  if (typeof criteria === 'string') return none(criteria);
   if (!openRouterKey()) return none(NO_KEY);
-  insertRunCheck(runId, {});
-  void Promise.all([values.reader ? priceOf(values.reader.model, 'chat') : null, warm(selectionId)])
-    .then(([price]) => {
-      // The run can be gone by now, with its selection or its project.
-      if (!db.getRun(runId)) return;
-      // Another digest of the selection can have started it in between.
-      const now = checksOf(selectionId, pairKey(criteria)).find((c) => c.status === 'running');
-      use(runId, now?.id ?? start(selectionId, criteria, values, price));
-    })
-    .catch((err) => {
-      console.error(`[run ${runId}] its scope check:`, errorMessage(err));
-      setRunCheck(runId, { why: 'The check couldn’t be started.' });
-    });
+  const [price] = await Promise.all([values.reader ? priceOf(values.reader.model, 'chat') : null, warm(selectionId)]);
+  // Not in one go with what the digest does.
+  await turn();
+  if (!wantsCheck(runId)) return;
+  // Another digest of the selection can have started one in between.
+  use(runId, existing()?.id ?? start(selectionId, criteria, values, price));
 }
 
 function start(selectionId: Id, criteria: Criteria, values: ScopeValues, price: Price | null): Id {
   const selection = db.selectionRecord(selectionId)!;
-  const { groups, seed } = factsOf(selectionId);
+  const { groups, seed: fresh } = factsOf(selectionId);
+  const key = pairKey(criteria);
+  // Made again, it draws and reads as before: no second look with other posts, and nothing paid twice.
+  const seed = checksOf(selectionId, key)[0]?.seed ?? fresh;
+  const said = readerAnswersOfPair(selectionId, key, values.reader?.model ?? '').drawn;
   const rows = (posts: GroupablePost[], stratum: 'selected' | 'left_out') =>
-    drawOrder(posts, seed, stratum).map((post, place) => ({
-      postId: post.postId,
-      stratum,
-      place,
-      probability: post.jev?.relevance ?? null,
-      failure: post.jev ? null : REFUSED,
-      reader: null,
-    }));
+    drawOrder(posts, seed, stratum).map((post, place) => {
+      // A post without an answer has a verdict all the same, with a probability of 0.
+      const lost = post.jev ? isWithoutAnswer(post.jev.reason) : true;
+      return {
+        postId: post.postId,
+        stratum,
+        place,
+        probability: lost ? null : post.jev!.relevance,
+        failure: lost ? (post.jev?.reason ?? REFUSED) : null,
+        reader: said.get(post.postId) ?? null,
+      };
+    });
   const posts = [...rows(groups.selected, 'selected'), ...rows(groups.leftOut, 'left_out')];
   const readerModel = values.reader?.model ?? '';
   const stats = db.emptyStats();
@@ -141,7 +138,7 @@ function start(selectionId: Id, criteria: Criteria, values: ScopeValues, price: 
       columns: [],
       madeQuestion: words,
       postQuestion: words,
-      pairKey: pairKey(criteria),
+      pairKey: key,
       seed,
       selectedSize: groups.selected.length,
       leftOutSize: groups.leftOut.length,

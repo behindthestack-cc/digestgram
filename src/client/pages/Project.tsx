@@ -91,16 +91,20 @@ export function ProjectPage({ id }: { id: string }) {
     }
   };
 
-  const patchSettings = async (patch: Partial<Project['settings']>) => {
-    if (!project) return;
+  /** Why it couldn't be saved; null when it was. */
+  const patchSettings = async (patch: Partial<Project['settings']>): Promise<string | null> => {
+    if (!project) return null;
     setSaving(true);
     try {
       // The settings are replaced whole, and another tab may have saved instructions since this one loaded.
       const { project: stored } = await api.project(project.id);
       const res = await api.updateProject(project.id, { settings: { ...stored.settings, ...patch } });
       setProject(res.project);
+      setError(null);
+      return null;
     } catch (err) {
       setError((err as Error).message);
+      return (err as Error).message;
     } finally {
       setSaving(false);
     }
@@ -311,9 +315,9 @@ export function ProjectPage({ id }: { id: string }) {
         <ProjectScopeCard
           key={JSON.stringify(project.settings.scopeCheck ?? {})}
           own={project.settings.scopeCheck ?? {}}
-          app={{ readerModel: status?.config.llm.readerModel || status?.config.llm.filterModel || '' }}
+          app={{ readerModel: status?.config.scopeCheck.readerModel ?? '' }}
           saving={saving}
-          onSave={(scopeCheck) => void patchSettings({ scopeCheck })}
+          onSave={(scopeCheck) => patchSettings({ scopeCheck })}
         />
         </>
         }

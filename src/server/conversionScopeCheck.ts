@@ -52,8 +52,9 @@ const NEW_TABLES = `
     created_at TEXT NOT NULL
   );
   CREATE INDEX scope_checks_selection_idx ON scope_checks(selection_id, created_at);
-  -- Two starts at once for the same pair give one check.
-  CREATE UNIQUE INDEX scope_checks_running_idx ON scope_checks(selection_id, pair_key) WHERE status = 'running';
+  -- Two starts at once for the same pair give one check. One that a newer question ended may still
+  -- wait for its last answer when its pair is asked again.
+  CREATE UNIQUE INDEX scope_checks_running_idx ON scope_checks(selection_id, pair_key) WHERE status = 'running' AND superseded = 0;
 
   -- A post a check asked. place: where it stands in the draw of its group, from 0; NULL for a post
   -- that was asked for another reason than the sample. probability: Jev's "yes", NULL while it isn't

@@ -135,11 +135,10 @@ export function ScopeCheckSection({
   useEffect(() => {
     if (wanted) asker.current!.ask(key);
   }, [key, wanted, again, automatic]);
-  const [superseded, setSuperseded] = useState(0);
   useEffect(() => {
     if (wanted && automatic && !suggesting) starter.current!.ask(key);
     else starter.current!.stop();
-  }, [key, wanted, automatic, suggesting, superseded]);
+  }, [key, wanted, automatic, suggesting]);
   useEffect(
     () => () => {
       asker.current!.stop();
@@ -153,11 +152,7 @@ export function ScopeCheckSection({
     if (!running) return;
     const timer = setInterval(() => {
       scopeApi.check(check.id).then(
-        (r) => {
-          setFound((f) => (f && f.check?.id === r.check.id ? { ...f, check: r.check } : f));
-          // Cancelled for a newer question, and this one is wanted after all.
-          if (r.check.superseded && r.check.status === 'cancelled') setSuperseded((n) => n + 1);
-        },
+        (r) => setFound((f) => (f && f.check?.id === r.check.id ? { ...f, check: r.check } : f)),
         () => {},
       );
     }, POLL_MS);
@@ -190,11 +185,16 @@ export function ScopeCheckSection({
       setError(err.message);
     });
   };
+  const toggle = (to: boolean) => {
+    onToggle(to);
+    // Nobody waits any more for what it would still ask.
+    if (!to && running && matches) cancel();
+  };
   // A finished check for this question needs no button; a failed or cancelled one is tried again.
   const offer = !(matches && (running || (check?.status === 'done' && check.measurement.state === 'measured')));
   return (
     <div className="space-y-2" data-scope-check>
-      {switches.automatic ? <CheckBox on={on} onToggle={onToggle} /> : null}
+      {switches.automatic ? <CheckBox on={on} onToggle={toggle} /> : null}
       {check ? <ScopeCheckCard check={check} matches={matches} cancelling={cancelling} onCancel={cancel} /> : null}
       {running ? <p className="text-[12.5px] text-muted">{TIME_WORDS}</p> : null}
       {offer && found ? <StartButton estimate={current ? found.estimate : null} atMost={automatic ? undefined : switches.limitUsd} again={check !== null} busy={busy} onStart={() => void start()} /> : null}

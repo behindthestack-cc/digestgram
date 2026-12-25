@@ -4,10 +4,10 @@
 
 import React, { useEffect, useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
-import { Callout, formatUsd } from '../ui';
+import { Callout } from '../ui';
 import { numbersSentence, resultSentence } from '../../shared/scopeCheckWords';
 import { scopeWarning } from '../../shared/warnings';
-import { OWN_WRITER } from '../../shared/checkWords';
+import { costSentence, OWN_WRITER } from '../../shared/checkWords';
 import type { LinkedCheck } from '../../shared/linkedCheck';
 import { scopeApi } from './api';
 
@@ -19,13 +19,15 @@ const linkTo = (id: string) => (
   </a>
 );
 
-export function ResultCheckView({ linked: { known, check, why, ownWriter } }: { linked: LinkedCheck }) {
+type Of = 'analyses' | 'digests';
+
+export function ResultCheckView({ of, linked: { known, check, why, ownWriter } }: { of: Of; linked: LinkedCheck }) {
   if (!known) return null;
   if (why) return <p className="text-[13px] text-muted">No scope check was made. {why}</p>;
   if (!check || check.status === 'running') {
     return (
       <p role="status" className="text-[13px] text-muted">
-        Still checking whether the question fits the selection … {check ? linkTo(check.id) : null}
+        {of === 'digests' ? 'Still checking whether the filter kept what its criteria ask for' : 'Still checking whether the question fits the selection'} … {check ? linkTo(check.id) : null}
       </p>
     );
   }
@@ -33,6 +35,7 @@ export function ResultCheckView({ linked: { known, check, why, ownWriter } }: { 
     return (
       <p className="text-[13px] break-words text-muted">
         {check.status === 'cancelled' ? 'The scope check was cancelled.' : `The check failed: ${check.error ?? 'no reason was recorded.'}`}
+        {check.costUsd > 0 ? ` ${costSentence(check.costUsd)}` : ''} {linkTo(check.id)}
       </p>
     );
   }
@@ -47,19 +50,20 @@ export function ResultCheckView({ linked: { known, check, why, ownWriter } }: { 
           {warning.unusual} {numbers}
         </p>
         <p className="mt-1">
-          {warning.tryThis} The check cost {formatUsd(check.costUsd)}. {linkTo(check.id)}
+          {warning.tryThis} {costSentence(check.costUsd)} {linkTo(check.id)}
         </p>
       </Callout>
     );
   }
   return (
     <p className="text-[13px] break-words text-muted">
-      {resultSentence(check.measurement, check.about)} {numbers} {ownWriter ? `${OWN_WRITER} ` : ''}The check cost {formatUsd(check.costUsd)}. {linkTo(check.id)}
+      {resultSentence(check.measurement, check.about)} {numbers} {ownWriter ? `${OWN_WRITER} ` : ''}
+      {costSentence(check.costUsd)} {linkTo(check.id)}
     </p>
   );
 }
 
-export function ResultCheck({ of, id }: { of: 'analyses' | 'digests'; id: string }) {
+export function ResultCheck({ of, id }: { of: Of; id: string }) {
   const [linked, setLinked] = useState<LinkedCheck | null>(null);
   const running = linked !== null && linked.known && !linked.why && (!linked.check || linked.check.status === 'running');
   useEffect(() => {
@@ -81,5 +85,5 @@ export function ResultCheck({ of, id }: { of: 'analyses' | 'digests'; id: string
     const timer = setInterval(() => scopeApi.linked(of, id).then(setLinked, () => {}), POLL_MS);
     return () => clearInterval(timer);
   }, [running, of, id]);
-  return linked ? <ResultCheckView linked={linked} /> : null;
+  return linked ? <ResultCheckView of={of} linked={linked} /> : null;
 }

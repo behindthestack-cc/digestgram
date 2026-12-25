@@ -263,7 +263,7 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
       : []),
     ...findingBlocks(a, findings),
     ...settingsBlocks(a, snapshot),
-    ...checkBlocks(checkOfAnalysis(a.id)),
+    ...checkBlocks(checkOfAnalysis(a.id), 'question'),
     ...originBlocks(a.selectionId),
   ];
 }

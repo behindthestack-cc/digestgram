@@ -4,7 +4,9 @@ import type { ReasoningEffort } from '../../shared/types.js';
 import { addUsage, paidUsage, zeroUsage, type Usage } from '../usage.js';
 import { chunk, mapPool, truncate } from '../util.js';
 import type { FilterBrief } from './brief.js';
-import { buildRequest } from './jev.js';
+import { stopsAll } from '../failureWords.js';
+import type { LlmError } from '../llm.js';
+import { buildRequest, failureWords } from './jev.js';
 
 /**
  * A chat model that reads the posts Jev is unsure about, in full and several in one request
@@ -95,6 +97,10 @@ export interface ReaderRequest {
   ms: number;
   usage: Usage;
   error: string | null;
+  /** Why there is no answer, in the app's words. */
+  why: string | null;
+  /** The key is refused or the account has no credit: every further request fails too. */
+  stopsAll: boolean;
 }
 
 export interface ReaderOutcome {
@@ -121,6 +127,8 @@ export async function readPosts(
     let found = new Map<string, boolean>();
     let spent = zeroUsage;
     let error: string | null = null;
+    let why: string | null = null;
+    let status: number | undefined;
     try {
       const res = await chatJson(
         { model: settings.model, ...readerPrompt(batch, question), temperature: 0, maxTokens: MAX_TOKENS, ...(settings.effort === 'none' ? { noThinking: true } : { reasoningEffort: settings.effort }) },
@@ -128,14 +136,16 @@ export async function readPosts(
       );
       spent = res.usage;
       if (res.ok) found = readReply(res.data, batch);
-      else error = 'unreadable answer';
+      else error = why = 'unreadable answer';
     } catch (err) {
       spent = paidUsage(err) ?? zeroUsage;
       error = err instanceof Error ? err.message : String(err);
+      why = failureWords(err);
+      status = (err as LlmError).status;
     }
     for (const [key, verdict] of found) verdicts.set(key, verdict);
     usage = addUsage(usage, spent);
-    const request = { posts: batch.length, answered: found.size, ms: Date.now() - started, usage: spent, error };
+    const request = { posts: batch.length, answered: found.size, ms: Date.now() - started, usage: spent, error, why, stopsAll: stopsAll(status) };
     requests.push(request);
     onRequest?.(request, found);
   });
