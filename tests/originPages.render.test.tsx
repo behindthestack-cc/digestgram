@@ -9,6 +9,7 @@ import { OriginTable } from '../src/client/questions/OriginTable.js';
 import { Findings } from '../src/client/questions/Findings.js';
 import { facetsOf, filterFindings, filterToParams, paramsToFilter, NO_FILTER, NO_SORT } from '../src/shared/findingFilter.js';
 import { filterWords } from '../src/shared/findingChoice.js';
+import { OriginSamplesNote } from '../src/client/scopeCheck/OriginSamplesNote.js';
 import { OriginChoice } from '../src/client/questions/OriginChoice.js';
 import { bodyOf, startingState, trialKey } from '../src/client/questions/draft.js';
 import type { QuestionFormData } from '../src/shared/questionForm.js';
@@ -148,5 +149,14 @@ describe('the form of a question on posts with origins', () => {
     const state = startingState({ ...data, from: { columns: [], instructions: data.defaults.instructions, models: data.defaults.models, partChars: 1000, question: 'q', hideOrigin: true } as never });
     expect(state.hideOrigin).toBe(true);
     expect(bodyOf(state, { ...data, origins: undefined }).hideOrigin).toBeUndefined();
+  });
+});
+
+describe('the page of a check of a combined selection', () => {
+  it('says how many posts of each sample are of which origin', () => {
+    const html = text(renderToStaticMarkup(<OriginSamplesNote origins={{ names: ['شمال', 'South'], selected: [8, 4], both: 2, leftOut: 5 }} />));
+    expect(html).toContain('Of the selected posts that were asked: شمال 8, South 4. 2 of them are of several origins and count under each.');
+    expect(html).toContain('The 5 left-out posts that were asked have the origin none: no side kept them.');
+    expect(renderToStaticMarkup(<OriginSamplesNote origins={undefined} />)).toBe('');
   });
 });

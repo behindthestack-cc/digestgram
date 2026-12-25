@@ -3,6 +3,7 @@
 // of the chosen models. What the readers will find isn't known before: made-up findings stand for it, and
 // what the models write rests on the constants below, a low and a high one of each.
 
+import { mixingOf } from './origins.js';
 import { getConfig } from '../config.js';
 import { readersAtOnce } from '../readers/limits.js';
 import { MOST_HALVINGS, readerRequest } from '../readers/read.js';
@@ -434,6 +435,6 @@ export function estimateQuestion(selectionId: Id, snapshot: QuestionSnapshot, pr
     ...(without && !snapshot.comments!.only ? { without: { costUsd: without.costUsd, costHighUsd: without.costHighUsd } } : {}),
     ...(snapshot.comments ? { commented: commentedOf(selectionId, snapshot) } : {}),
     ...estimateOf(snapshot, posts, prices, { measured, answer: keptAnswerSizes(selectionId, snapshot, measured) }),
-    trial: trialEstimateOf(snapshot, drawPosts(posts, draw), prices.reader),
+    trial: trialEstimateOf(snapshot, drawPosts(posts, draw, mixingOf(selectionId)), prices.reader),
   };
 }

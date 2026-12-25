@@ -91,3 +91,8 @@ export function withFindingOrigins(analysisId: Id, snapshot: QuestionSnapshot, f
   const of = originsOfSelection(selectionOfAnalysis(analysisId), findings.flatMap((f) => f.postId ?? []));
   return findings.map((f) => (f.postId === null ? f : { ...f, origins: (of.get(f.postId)?.names ?? []).map((n) => origins.names.indexOf(n)) }));
 }
+
+/** How a trial's draw of a combined selection is mixed (#162); undefined for every other selection. */
+export function mixingOf(selectionId: Id): ((post: ReaderPost) => string | undefined) | undefined {
+  return originsOfASelection(selectionId)?.of === 'sides' ? (post) => post.origin?.join('\n') : undefined;
+}
