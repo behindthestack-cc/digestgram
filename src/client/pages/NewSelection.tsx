@@ -11,7 +11,12 @@ import type { SelectionDetail } from '../../shared/collections';
 import type { Movable, SelectionPreview } from '../../shared/newSelection';
 import { shifted } from '../../shared/warnings';
 import { refusedPatterns } from '../../shared/prefilterSettings';
-import { sameQuestion, sameSetting, type SelectionSettings } from '../../shared/selectionSettings';
+import { sameQuestion, sameSetting, type Criteria, type SelectionSettings } from '../../shared/selectionSettings';
+import { FromCheckView } from '../scopeCheck/FromCheck';
+import { scopeApi } from '../scopeCheck/api';
+import { criteriaWith } from '../scopeCheck/suggested';
+import { askedDraft } from '../questions/draft';
+import type { CriteriaSuggestion, SelectionPrefill } from '../../shared/wayOut';
 
 /** How long after the last move the preview is asked for, in milliseconds. */
 const PAUSE = 250;
@@ -20,11 +25,14 @@ export function NewSelectionPage({
   id,
   askAgain: startAskingAgain = false,
   step,
+  check,
 }: {
   id: string;
   askAgain?: boolean;
   /** A warning's button asked for the threshold to be moved already. */
   step?: 'looser' | 'stricter';
+  /** A way out of this scope check fills the form in (#149). */
+  check?: string;
 }) {
   const [from, setFrom] = useState<SelectionDetail | null>(null);
   const { status } = useApp();
@@ -41,11 +49,20 @@ export function NewSelectionPage({
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [prefill, setPrefill] = useState<SelectionPrefill | null>(null);
+  const [added, setAdded] = useState<string[]>([]);
+  const [note, setNote] = useState<string | null>(null);
+  /** What all suggestions cost together; null before one was asked for. */
+  const [suggestedUsd, setSuggestedUsd] = useState<number | null>(null);
+  /** The criteria that the check or its last suggestion filled in. */
+  const filledCriteria = useRef<Criteria | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
+  const apply = prefill?.apply ?? false;
 
   const latest = useMemo(
     () =>
       latestOnly(
-        async (question: Partial<SelectionSettings> & { moved: Movable; askAgain?: boolean }) => ({
+        async (question: Partial<SelectionSettings> & { moved: Movable; askAgain?: boolean; apply?: boolean }) => ({
           answer: (await api.previewSelection(id, question)).preview,
           moved: question.moved,
           askAgain: Boolean(question.askAgain),
@@ -77,16 +94,35 @@ export function NewSelectionPage({
       (r) => setFrom(r.selection),
       (err: Error) => setError(loadFailure(err)),
     );
-    latest.ask({ moved: 'relevanceThreshold', askAgain: startAskingAgain });
-    return () => latest.stop();
-  }, [id, latest, startAskingAgain]);
+    let over = false;
+    const plain = () => latest.ask({ moved: 'relevanceThreshold', askAgain: startAskingAgain });
+    if (!check) plain();
+    else
+      scopeApi.prefill(check).then(
+        ({ prefill: filled }) => {
+          if (over) return;
+          if (filled.way === 'collection' || filled.selectionId !== id) return plain();
+          setPrefill(filled);
+          setAdded(filled.added);
+          setNote(filled.note);
+          filledCriteria.current = filled.settings.criteria;
+          latest.ask({ ...filled.settings, moved: 'relevanceThreshold', ...(filled.apply ? { apply: true } : {}) });
+        },
+        // The check is gone: the form opens as it always does.
+        () => !over && plain(),
+      );
+    return () => {
+      over = true;
+      latest.stop();
+    };
+  }, [id, latest, startAskingAgain, check]);
 
   const change = (next: SelectionSettings, what: Movable) => {
     setSettings(next);
     // A broken pattern is named under its field; the preview keeps what it showed.
     if (preview && refusedPatterns(next.prefilter, preview.start.prefilter).length > 0) return;
     setStale(true);
-    latest.ask({ ...next, moved: what, askAgain });
+    latest.ask({ ...next, moved: what, askAgain, ...(apply ? { apply } : {}) });
   };
 
   const stepped = useRef(false);
@@ -100,7 +136,7 @@ export function NewSelectionPage({
     if (!settings) return;
     setAskAgain(again);
     setStale(true);
-    latest.ask({ ...settings, moved, askAgain: again });
+    latest.ask({ ...settings, moved, askAgain: again, ...(apply ? { apply } : {}) });
   };
 
   const make = async () => {
@@ -108,7 +144,8 @@ export function NewSelectionPage({
     setBusy(true);
     setError(null);
     try {
-      const made = await api.makeSelection(id, { ...settings, name, askAgain, shownPosts: preview?.ask?.posts ?? 0 });
+      const madeFor = check && prefill ? { checkId: check, ...askedDraft(id, prefill.question) } : undefined;
+      const made = await api.makeSelection(id, { ...settings, name, askAgain, shownPosts: preview?.ask?.posts ?? 0, ...(apply ? { apply } : {}), ...(madeFor ? { madeFor } : {}) });
       navigate(`run/${made.runId}`);
     } catch (err) {
       setCostsMore(err instanceof ApiError && err.status === 409);
@@ -116,6 +153,29 @@ export function NewSelectionPage({
     } finally {
       setBusy(false);
     }
+  };
+
+  // The answer comes seconds after the click, and the user may have changed the form meanwhile.
+  const take = useRef<(suggestion: CriteriaSuggestion) => void>(() => {});
+  take.current = (suggestion) => {
+    setAdded(suggestion.added);
+    setNote(suggestion.note);
+    setSuggestedUsd((usd) => (usd ?? 0) + suggestion.costUsd);
+    if (!settings) return;
+    const criteria = criteriaWith(settings.criteria, filledCriteria.current ?? settings.criteria, suggestion);
+    filledCriteria.current = suggestion.criteria;
+    change({ ...settings, criteria }, moved);
+  };
+  const suggest = () => {
+    if (!check) return;
+    setSuggesting(true);
+    scopeApi
+      .criteria(check)
+      .then(
+        ({ suggestion }) => take.current(suggestion),
+        (err: Error) => setNote(err.message),
+      )
+      .finally(() => setSuggesting(false));
   };
 
   if (!from || !preview || !settings) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
@@ -140,6 +200,7 @@ export function NewSelectionPage({
           A copy of “<span dir="auto">{selectionName(from)}</span>” in {from.projectName || 'this project'} that you can change.
         </p>
       </header>
+      {prefill ? <FromCheckView prefill={prefill} added={added} note={note} costUsd={suggestedUsd} busy={suggesting} onSuggest={suggest} /> : null}
       <NewSelectionForm
         preview={preview}
         settings={settings}
@@ -156,6 +217,7 @@ export function NewSelectionPage({
         onAskAgain={askAgain ? undefined : () => previewNow(true)}
         projectId={from.projectId}
         newRun={status?.config.selection}
+        applied={apply}
       />
     </div>
   );

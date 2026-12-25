@@ -167,9 +167,9 @@ export const api = {
     return request<PostPage>(`${base}/posts?${query}`);
   },
 
-  previewSelection: (from: Id, changes: Partial<SelectionSettings> & { moved?: Movable; askAgain?: boolean }) =>
+  previewSelection: (from: Id, changes: Partial<SelectionSettings> & { moved?: Movable; askAgain?: boolean; apply?: boolean }) =>
     post<{ preview: SelectionPreview }>(`/api/selections/${from}/preview`, changes),
-  makeSelection: (from: Id, changes: SelectionSettings & { name?: string; askAgain?: boolean; shownPosts?: number }) =>
+  makeSelection: (from: Id, changes: SelectionSettings & { name?: string; askAgain?: boolean; shownPosts?: number; apply?: boolean; madeFor?: { checkId: string; language?: string; models?: object } }) =>
     post<StartedSelection>(`/api/selections/${from}/selections`, changes),
 
   // names and deleting
@@ -183,8 +183,8 @@ export const api = {
   writeDigest: (selectionId: Id, length?: DigestLength) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`, { length }),
   digestPrompt: (of: 'projects' | 'selections', id: Id) => request<DigestPromptView>(`/api/${of}/${id}/digest-prompt`),
   askQuestion: (selectionId: Id, body: QuestionBody) => post<{ runId: Id; analysisId: Id }>(`/api/selections/${selectionId}/analyses`, body),
-  questionForm: (selectionId: Id, from: Id | null, after: string | null = null) => {
-    const query = new URLSearchParams({ ...(from ? { from } : {}), ...(after ? { after } : {}) }).toString();
+  questionForm: (selectionId: Id, from: Id | null, after: string | null = null, made = false) => {
+    const query = new URLSearchParams({ ...(from ? { from } : {}), ...(after ? { after } : {}), ...(made ? { made: '1' } : {}) }).toString();
     return request<{ form: QuestionFormData }>(`/api/selections/${selectionId}/question-form${query ? `?${query}` : ''}`);
   },
   startTrial: (selectionId: Id, body: QuestionBody & { draw: number }) =>

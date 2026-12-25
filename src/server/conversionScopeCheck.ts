@@ -8,8 +8,8 @@ import type { Conversion } from './conversions.js';
  * **Open until the release that has it is out, frozen afterwards.** Until then a later ticket of the
  * spec changes this file and makes no conversion of its own.
  *
- * It adds the scope checks with the posts they asked, and lets a run be a scope check. No old row
- * changes.
+ * It adds the scope checks with the posts they asked and what a selection was made for, and lets a
+ * run be a scope check. No old row changes.
  */
 
 const NEW_TABLES = `
@@ -39,6 +39,8 @@ const NEW_TABLES = `
     result_json TEXT,
     -- The search words of the check and what they found (#146); NULL before there are any.
     search_json TEXT,
+    -- What the question is: the user's own, or the selection's criteria asked as a question (#149).
+    about TEXT NOT NULL DEFAULT 'question' CHECK (about IN ('question', 'criteria')),
     -- The stronger model of the check (#147), '' when none reads, and what it was to read
     -- (scopeCheck/reading.ts); NULL until the reading starts.
     reader_model TEXT NOT NULL DEFAULT '',
@@ -64,6 +66,18 @@ const NEW_TABLES = `
     PRIMARY KEY (check_id, post_id)
   ) WITHOUT ROWID;
   CREATE INDEX scope_check_posts_post_idx ON scope_check_posts(post_id);
+
+  -- What a selection made from a way out of a check was made for, so that the same question can be
+  -- asked of it (#149). The check may go with its selection; this stays with the new one.
+  CREATE TABLE selection_made_for (
+    selection_id TEXT PRIMARY KEY REFERENCES selections(id) ON DELETE CASCADE,
+    source_selection_id TEXT NOT NULL,
+    question TEXT NOT NULL,
+    columns_json TEXT NOT NULL,
+    post_question TEXT,
+    language TEXT,
+    models_json TEXT
+  ) WITHOUT ROWID;
 `;
 
 /** `runs` again with the same rows and a CHECK that also lets a run be a scope check. SQLite can't change a CHECK. */

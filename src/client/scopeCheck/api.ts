@@ -1,6 +1,7 @@
 import { request } from '../api';
 import type { Column } from '../../shared/questions';
 import type { ScopeCheckView, ScopeEstimate, ScopeGroup, ScopePostPage } from '../../shared/scopeCheck';
+import type { CriteriaSuggestion, MadeFor, NewCollectionPrefill, SelectionPrefill, WayOut } from '../../shared/wayOut';
 
 export interface CheckBody {
   question: string;
@@ -21,6 +22,10 @@ export const scopeApi = {
   find: (selectionId: string, body: CheckBody) =>
     post<{ check: ScopeCheckView | null; matches: boolean }>(`/api/selections/${selectionId}/scope-checks/find`, body),
   check: (id: string) => request<{ check: ScopeCheckView }>(`/api/scope-checks/${id}`),
+  wayOut: (checkId: string) => request<{ wayOut: WayOut }>(`/api/scope-checks/${checkId}/way-out`),
+  prefill: (checkId: string) => request<{ prefill: SelectionPrefill | NewCollectionPrefill }>(`/api/scope-checks/${checkId}/prefill`),
+  criteria: (checkId: string) => request<{ suggestion: CriteriaSuggestion }>(`/api/scope-checks/${checkId}/criteria`, { method: 'POST' }),
+  madeFor: (selectionId: string) => request<{ madeFor: MadeFor | null }>(`/api/selections/${selectionId}/made-for`),
   posts: (id: string, filter: { group?: ScopeGroup; match?: 'yes' | 'no' | 'none' | 'differ'; page: number }) => {
     const query = new URLSearchParams({ page: String(filter.page), ...(filter.group ? { group: filter.group } : {}), ...(filter.match ? { match: filter.match } : {}) });
     return request<ScopePostPage>(`/api/scope-checks/${id}/posts?${query}`);

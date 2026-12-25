@@ -300,6 +300,20 @@ describe('the stronger model that reads after Jev', () => {
     expect(new Set(read()).size).toBe(read().length);
   });
 
+  it('gives the ways out the same verdict, each post standing for its band', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 60, missed: 0, unsure: 20 });
+    reader.says = (text) => text.includes('[unsure]');
+    const { check } = await checked(selectionId);
+    const { foundPosts } = await import('../src/server/scopeCheck/found.js');
+    const { checkRecord } = await import('../src/server/db/scopeChecks.js');
+    const found = foundPosts(checkRecord(check.id)!);
+    // Jev’s own threshold would find none of the twenty, and the second model refuses what Jev was sure of.
+    expect(found.filter((f) => f.group === 'left_out')).toHaveLength(20);
+    const stands = (group: string) => found.filter((f) => f.group === group).reduce((n, f) => n + f.stands, 0);
+    expect(stands('left_out')).toBeCloseTo(check.measurement.leftOut.point!, 5);
+    expect(stands('selected')).toBe(0);
+  });
+
   it('reads fewer when it is dear, and never goes over the limit of a check', async () => {
     const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 200, missed: 0, unsure: 60 });
     reader.charge = 0.012;

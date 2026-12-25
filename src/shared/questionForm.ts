@@ -80,6 +80,10 @@ export interface QuestionFrom {
   partChars: number;
   /** The prompt that analysis was asked from. */
   prompt?: PromptRef;
+  /** That analysis, where the form wasn't opened with its id (#149). */
+  analysis?: string;
+  /** The question for the posts of the check a selection was made for, where the user changed it (#149). */
+  postQuestion?: string;
 }
 
 /** The low and the high end of an expected cost; null when a price isn't known. */
