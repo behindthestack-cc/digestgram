@@ -9,6 +9,7 @@ import { countWords } from '../../shared/words';
 import { trialWarning, unverifiedWarning } from '../../shared/warnings';
 import { Warnings } from '../warnings/Warnings';
 import { TRIAL_POSTS, type TrialPost, type TrialView } from '../../shared/trials';
+import { OriginNames } from '../posts/OriginNames';
 import { Findings } from './Findings';
 
 const POLL_MS = 1000;
@@ -102,6 +103,12 @@ function SilentPost({ post }: { post: TrialPost }) {
     <li className="space-y-1 p-3">
       <p className="text-[12px] text-muted">
         <bdi>{post.channel}</bdi> · {formatDay(post.date)}
+        {post.origins?.length ? (
+          <>
+            {' · from '}
+            <OriginNames names={post.origins} />
+          </>
+        ) : null}
         {post.url ? (
           <>
             {' · '}
@@ -181,7 +188,7 @@ export function TrialResult({ trial: t, stale, cancelling, onCancel, language }:
         <p className="text-[13.5px] text-ink">{sentence}</p>
       ) : null}
       <Warnings key={t.id} warnings={warnings} />
-      {t.findings.length > 0 ? <Findings columns={t.columns} findings={t.findings} withComments={!!t.comments} language={language} /> : null}
+      {t.findings.length > 0 ? <Findings columns={t.columns} findings={t.findings} origins={t.origins} withComments={!!t.comments} language={language} /> : null}
       {t.silent.length > 0 ? (
         <div className="space-y-2">
           <h3 className="text-[13px] font-medium text-ink">{t.comments ? 'Posts without a finding, also in their comments' : 'Posts that gave no finding'}</h3>

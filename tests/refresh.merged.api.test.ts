@@ -6,6 +6,7 @@ import type { RefreshPreview } from '../src/shared/refresh.js';
 /** Refreshing a merged collection (#161): every part is walked again and merged again, also a deleted one. */
 
 const OTHER = 'The fish market moves to the eastern pier next week, the harbour master said on Tuesday.';
+const NEW = 'A second ferry starts in May, and the shipping line looks for sailors who know the route to the islands.';
 
 async function merged() {
   const one = await walked();
@@ -52,6 +53,25 @@ describe('refreshing a merged collection', () => {
     expect(seen.readers).toEqual([]);
     const after = await messages(madeOf(view, 'analysis'));
     expect(after.findings).toHaveLength(before.findings.length);
+  });
+
+  it('asks Jev once about a new post that the walks of several parts read', async () => {
+    const m = await merged();
+    const next = world();
+    next.posts.beta = [post(OTHER)];
+    next.posts.alpha.push(post(NEW));
+    setWorld(next);
+    vi.mocked(llm.decide).mockClear();
+
+    const view = await refresh(m.collectionId);
+
+    expect(view.state, JSON.stringify(view.steps)).toBe('done');
+    const asked = vi.mocked(llm.decide).mock.calls.flatMap(([o]) => (o.state as { posts: { text: string }[] }).posts.map((p) => p.text));
+    expect(asked).toEqual([NEW]);
+    for (const { result } of view.steps.slice(0, 2)) {
+      const { selections } = (await call<{ collection: { selections: { stages: { read: number; kept: number } }[] } }>('GET', `/api/collections/${result!.id}`)).body.collection;
+      expect(selections[0]!.stages).toMatchObject({ read: 4, kept: 4 });
+    }
   });
 
   it('walks a deleted part from what is stored, and says what is missing', async () => {

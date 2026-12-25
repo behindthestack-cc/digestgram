@@ -1,8 +1,7 @@
 // What a combined selection records (#160): the operation and each side with all that is needed to
-// say what it was, when it is gone. Its criteria, thresholds and filter settings are unknown.
+// say what it was, when it is gone.
 
 import { type Combination, type CombineOperation, type CombinedSideRecord } from '../../shared/combine.js';
-import { recorded, unknown, type SelectionSnapshot } from '../snapshot.js';
 import { keyOf, type SidePost } from '../db/combined.js';
 import { getDb } from '../db.js';
 import type { Id } from '../../shared/types.js';
@@ -40,21 +39,4 @@ export function keptKeys(collectionId: Id, keeps: (key: string) => boolean): Set
     msg_id: number;
   }[];
   return new Set(rows.map((r) => keyOf(r.channel_tg_id, Number(r.msg_id))).filter(keeps));
-}
-
-export function snapshotOf(combination: Combination): SelectionSnapshot {
-  const nothing = <K extends object>(keys: (keyof K)[]) => Object.fromEntries(keys.map((k) => [k, unknown])) as unknown as K;
-  return {
-    version: 4,
-    criteria: { topicStatement: unknown, coverage: unknown, filterRules: unknown },
-    thresholds: { relevanceThreshold: unknown, minSignal: unknown },
-    dropKinds: unknown,
-    wording: unknown,
-    startedFrom: recorded(combination),
-    prefilter: nothing<SelectionSnapshot['prefilter']>([
-      'minTextLength', 'minViews', 'dropForwards', 'dropLinkOnly', 'dropAdPatterns', 'adPatterns', 'nearDuplicateThreshold',
-      'languages', 'linkOnlyMinLetters', 'scriptMinLetters', 'scriptMinShare', 'simhashBits', 'shingles', 'languageScripts',
-    ]),
-    jev: nothing<SelectionSnapshot['jev']>(['enabled', 'model', 'maxCharsPerPost', 'maxPostsPerRequest', 'maxCharsPerRequest', 'askKind']),
-  };
 }

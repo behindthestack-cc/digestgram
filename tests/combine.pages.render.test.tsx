@@ -20,11 +20,10 @@ import type { CombinePreview } from '../src/shared/combinePreview.js';
 
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const side = (id: string, shortName: string) => ({
-  id, name: `The ${shortName} selection`, shortName, collection: { id: `col_${id}`, name: `walk ${shortName}` }, posts: 100, kept: 40, unanswered: 0, incomplete: false, commentSets: 0,
+  id, name: `The ${shortName} selection`, shortName, collection: { id: `col_${id}`, name: `walk ${shortName}` }, kept: 40, unanswered: 0, incomplete: false, commentSets: 0,
 });
 const preview: CombinePreview = {
   sides: [{ ...side('a', 'fuel'), unanswered: 3, incomplete: true }, { ...side('b', 'ships'), commentSets: 1 }],
-  sameCollection: false,
   merge: { needed: true, held: false, shortNames: ['north', 'south'], uneven: true, sharedTime: 0.4 },
   sizes: { either: 61, both: 0, first_not_second: 40, only_first: 0, only_second: 0, no_answer: 3, neither: 0 },
   overlap: { onlyFirst: 40, both: 0, onlySecond: 21 },
@@ -88,6 +87,11 @@ const record = (id: string, shortName: string, exists: boolean) => ({
     jevModel: { origin: 'recorded' as const, recorded: 'jev' },
   },
 });
+
+const fromChanges = {
+  kind: 'changes' as const, group: 'new', posts: 2,
+  earlier: { id: 'col_1', name: 'March walk', readAt: '2026-03-01T08:00:00.000Z' }, later: { id: 'col_2', name: 'April walk', readAt: '2026-04-01T08:00:00.000Z' },
+};
 
 describe('what a combined selection says of itself', () => {
   const c: CombinationView = { operation: 'first_not_second', sides: [record('a', 'fuel', true), record('b', 'ships', false)] };
@@ -216,6 +220,15 @@ describe('the pages around a combined selection', () => {
     expect(page(null, combined)).toContain('The second selection was combined from two others, so there');
     expect(page(combined, fromFindings)).toContain('The first selection was combined from two others and the second was chosen from findings, so there');
     expect(page(combined, combined)).toContain('Both selections were combined from two others, so there');
+    expect(page(null, fromChanges)).toContain('The second selection was made from a comparison of two collections, so there');
+  });
+
+  it('say of a group of a comparison that nothing filtered or judged it (#163)', () => {
+    const { combination: _, ...own } = selection(combination('either', record('a', 'fuel', true), chosen));
+    const page = text(renderToStaticMarkup(<SelectionView selection={{ ...own, fromChanges: { ...fromChanges, deleted: { earlier: false, later: false } }, costUsd: 0 }} />));
+    expect(page).toContain('No model was asked; it cost nothing.');
+    expect(page).not.toContain('Jev cost');
+    expect(page).not.toContain('A filter can miss relevant posts');
   });
 
   it('say on the page of a run that ended after its merge that the merged collection is kept', () => {

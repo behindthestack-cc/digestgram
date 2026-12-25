@@ -27,9 +27,8 @@ export interface Node {
   shortName: string;
   status: PartState;
   snapshot: string | null;
-  /** When its walk ended, as an ISO time; `readFrom` says where it came from when nobody noted it. */
+  /** When its walk ended, as an ISO time. */
   readAt: string;
-  readFrom: string | null;
   createdAt: string;
   parts: Node[];
   /** Only of one without parts. */
@@ -80,13 +79,7 @@ export function collectionRow(id: Id): CollectionRow | null {
 }
 
 /** When the reading of a collection ended: what was noted, else the end of its run, else when it was made. */
-export function readAtOf(row: CollectionRow): { readAt: string; readFrom: string | null } {
-  const stored = db.readEndedOf(row.id);
-  if (stored.origin === 'recorded') return { readAt: stored.recorded, readFrom: null };
-  if (stored.origin === 'reconstructed') return { readAt: stored.reconstructed, readFrom: stored.from };
-  const finished = db.walkFinishedAt(row.id);
-  return finished ? { readAt: finished, readFrom: 'the end of the run that read the collection' } : { readAt: row.createdAt, readFrom: 'when the collection was made' };
-}
+export const readAtOf = (row: CollectionRow): string => valueOf(db.readEndedOf(row.id)) ?? db.walkFinishedAt(row.id) ?? row.createdAt;
 
 /** The unix seconds when the window of a part began; null when nobody knows. */
 export function sinceOf(snapshot: string | null): number | null {
@@ -112,7 +105,6 @@ function partNodes(collectionId: Id): { top: Node[]; byId: Map<number, Node> } {
       status: p.status,
       snapshot: p.snapshot,
       readAt: p.readAt,
-      readFrom: p.readFrom,
       createdAt: p.sourceCreatedAt,
       parts: [],
       walk: null,
@@ -171,7 +163,7 @@ export async function readForMerge(row: CollectionRow, shortName: string): Promi
     shortName,
     status: row.status,
     snapshot: row.snapshot,
-    ...readAtOf(row),
+    readAt: readAtOf(row),
     createdAt: row.createdAt,
     parts: top,
     walk: top.length ? null : walkOf(row.id),
