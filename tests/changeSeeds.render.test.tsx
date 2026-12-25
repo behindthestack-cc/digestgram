@@ -107,6 +107,7 @@ describe('the channels of earlier collections', () => {
 describe('the sentences of the editor', () => {
   it.each([false, true])('keep the space between their words (walk topic: %s)', (hasWalkTopic) => {
     expect(editor({ hasWalkTopic }).replace(/<[^>]+>/g, '')).toContain('other channels. To study two sides');
+    expect(editor({ hasWalkTopic }).replace(/<[^>]+>/g, '')).toContain('channels it began with. The brief');
   });
 });
 
