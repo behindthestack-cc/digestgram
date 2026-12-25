@@ -80,3 +80,13 @@ export function originNumbers(findings: readonly Counted[], place: number) {
     underPosts: new Set(comments.map((f) => f.postId)).size,
   };
 }
+
+/** What a digest of a combined selection says of one side's posts. */
+export interface DigestOriginCounts {
+  full: number;
+  gists: number;
+  leftOut: number;
+  /** Posts that no reader read, and the writer therefore didn't have. */
+  unread: number;
+  cited: number;
+}

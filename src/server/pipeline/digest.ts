@@ -19,8 +19,10 @@ import {
   GIST_CHARS,
   MECHANICAL_GIST_CHARS,
   noSurvivorsMessage,
+  postKey,
   selectWriterPosts,
 } from './digestCorpus.js';
+import { digestOriginRecord } from './digestOrigins.js';
 import { DIGEST_INSTRUCTIONS, DIGEST_PART_POSTS, digestParts, digestReaderTask, verdictOf } from './digestTask.js';
 import { readersAtOnce } from '../readers/limits.js';
 import { readParts, TOO_MANY_REQUESTS } from '../readers/read.js';
@@ -316,6 +318,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
       jev: shape.jevModel,
     },
     ...(stats.reading?.note ? { note: stats.reading.note } : {}),
+    ...digestOriginRecord(selectionId, survivors, { read: read.map(postKey), full: writerPosts.map((p) => p.key), gists: gists.map((g) => g.key) }, doc),
     ...(shape.length !== DEFAULT_LENGTH ? { length: shape.length } : {}),
     costUsd: stats.cost.totalUsd,
     generatedAt: formatUtc(new Date()),

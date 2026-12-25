@@ -40,12 +40,8 @@ function citedByAnalysis(id: Id, selectionId: Id): Cited | null {
   return { name: own.question as string, posts: kept(selectionId, new Set(posts)) };
 }
 
-function citedByDigest(id: Id, selectionId: Id): Cited | null {
-  const own = getDb()
-    .prepare('SELECT d.title, d.doc_json FROM digests d JOIN analyses a ON a.id = d.analysis_id WHERE d.id = ? AND a.selection_id = ?')
-    .get(id, selectionId) as Row | undefined;
-  if (!own) return null;
-  const doc = json<DigestDoc | null>(own.doc_json, null);
+/** The keys and links of the posts that a digest's document quotes, lists or links to. */
+export function citedKeys(doc: DigestDoc | null): { keys: Set<string>; links: Set<string> } {
   const keys = new Set<string>();
   const links = new Set<string>();
   const walk = (node: unknown, name?: string): void => {
@@ -56,6 +52,15 @@ function citedByDigest(id: Id, selectionId: Id): Cited | null {
     else if (node && typeof node === 'object') for (const [key, child] of Object.entries(node)) walk(child, key);
   };
   walk(doc);
+  return { keys, links };
+}
+
+function citedByDigest(id: Id, selectionId: Id): Cited | null {
+  const own = getDb()
+    .prepare('SELECT d.title, d.doc_json FROM digests d JOIN analyses a ON a.id = d.analysis_id WHERE d.id = ? AND a.selection_id = ?')
+    .get(id, selectionId) as Row | undefined;
+  if (!own) return null;
+  const { keys, links } = citedKeys(json<DigestDoc | null>(own.doc_json, null));
   const posts = listPosts(selectionId, { stage: 'jev' }).filter((p) => keys.has(postKey(p)) || links.has(p.url));
   return { name: own.title as string, posts: posts.map((p) => p.id!) };
 }

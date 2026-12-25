@@ -1,7 +1,7 @@
 // What an analysis says of the origins of its posts (#162), the same on its page and in its export.
 
 import { formatNumber } from './format.js';
-import { originNumbers, shareWords, TOO_FEW, type Counted, type OriginRepeats, type OriginsView } from './origin.js';
+import { originNumbers, shareWords, TOO_FEW, type Counted, type DigestOriginCounts, type OriginRepeats, type OriginsView } from './origin.js';
 import { countWords } from './words.js';
 
 export const NOT_TOLD_WORDS = 'The models weren’t told where the posts came from. The counts are made by the app.';
@@ -56,3 +56,13 @@ export function originRowWords(origins: OriginsView, findings: readonly Counted[
     ...(n.comments > 0 ? [`${countWords(n.comments, 'comment')} with findings under ${countWords(n.underPosts, 'post')}`] : []),
   ].join(' · ');
 }
+
+/** What a digest says of one side's posts. */
+export const digestOriginWords = (c: DigestOriginCounts): string =>
+  [
+    `${countWords(c.full, 'post')} in full`,
+    c.gists === 1 ? '1 as a gist' : `${formatNumber(c.gists)} as gists`,
+    `${formatNumber(c.leftOut)} left out for room`,
+    ...(c.unread > 0 ? [`${formatNumber(c.unread)} not read`] : []),
+    `${formatNumber(c.cited)} cited`,
+  ].join(' · ');
