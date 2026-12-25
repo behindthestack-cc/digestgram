@@ -19,6 +19,7 @@ import {
 } from '../../shared/postPages';
 import { groupWords } from '../compare/words';
 import { SearchBox } from './SearchBox';
+import { OriginFilter } from './OriginFilter';
 
 export { CHOSEN_STAGE_WORDS, STAGE_WORDS };
 
@@ -48,6 +49,7 @@ export const filterOfDays = (f: FilterState): PostFilter => ({
   group: f.group,
   reason: f.reason,
   channel: f.channel,
+  origin: f.origin,
   from: f.fromDay ? toSeconds(f.fromDay, false) : undefined,
   to: f.toDay ? toSeconds(f.toDay, true) : undefined,
 });
@@ -127,6 +129,7 @@ export function PostFilters({
           ) : null}
         </Select>
       </Field>
+      {counts?.origins ? <OriginFilter value={filter.origin} counts={counts.origins} onChange={(origin) => set({ origin })} /> : null}
       <Field label="From day">
         <Input type="date" max={LAST_DAY} value={filter.fromDay ?? ''} onChange={(e) => set({ fromDay: e.target.value || undefined })} />
       </Field>
