@@ -56,7 +56,7 @@ describe('the check of a selection’s own criteria', () => {
 /**
  * A digest as large and as spread over Jev's bands as the one measured (#151): 1,015 of 5,496 selected,
  * 200 read. The second model's rates are those of one more question, drawn from the spread between the
- * measured ones, or those of the other made-up checks. Seeds that found nothing.
+ * measured ones, or those of the other made-up checks. No seed from 501 on was used to find the rates.
  */
 describe('a digest like the one measured', () => {
   const SELECTED = [0, 0, 0, 0, 355, 462, 198];

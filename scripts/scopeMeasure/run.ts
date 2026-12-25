@@ -4,7 +4,7 @@ import { withKept, type Inputs, type Selection } from './inputs.js';
 import { lowYesOf, perturbedOf, rowOf, seen, type Line } from './checks.js';
 import { measured, replayCheck, type ReplayInput, type Step } from './replay.js';
 import type { Prices } from './asking.js';
-import type { NamedRow, Row } from './summary.js';
+import { judge, type NamedRow, type Row } from './summary.js';
 import { chance, fullAnswers, LOW, truthOf, variant, type GroupOf, type Matching, type Probabilities, type Truth, type Unread, type Way } from './world.js';
 
 /** Which of the unread posts under 0.05 match differs between so many made worlds. */
@@ -90,6 +90,12 @@ function inputFor(a: Answered, prices: Prices, question: string, collectionId: s
 
 const keptOf = (posts: Selection['posts']) => new Set(posts.filter((p) => p.jev?.keep === true).map((p) => p.postId));
 
+/** What the second model says, or would, in each made world: the replay answers from these. */
+const worldsOf = (a: Answered, unread: Unread): Matching[] =>
+  Array.from({ length: unread === 'drawn' ? WORLDS : 1 }, (_, w) => fullAnswers(a.probabilities, a.verdicts, w + 1, unread, a.random, a.groupOf, a.hand));
+/** The truth: with the band also what the person found there, which the model may never have said. */
+const trueOf = (a: Answered, model: Matching, unread: Unread): Matching => (unread === 'drawn' ? new Map([...model, ...[...a.hand].map((id) => [id, true] as const)]) : model);
+
 /** The larger samples after a first check, while the app offers one and isn't sure. */
 async function takeLarger(input: ReplayInput, seed: number, first: Step): Promise<Step[]> {
   const samples: Step[] = [];
@@ -166,21 +172,16 @@ export async function runReplay(inputs: Inputs, q1: Answered, q2: Answered, pric
   ];
   for (const c of cases) {
     const kept = keptOf(c.posts);
-    const { probabilities, verdicts, random, groupOf, hand } = c.answers;
+    const { probabilities, verdicts } = c.answers;
     const lowFound = [...verdicts].find(([id, yes]) => yes && (probabilities.get(id) ?? 1) < LOW)?.[0];
-    /** What the second model says, or would: the replay answers from this. */
-    const answers = (unread: Unread, world: number) => fullAnswers(probabilities, verdicts, world, unread, random, groupOf, hand);
-    const worlds = (unread: Unread) => Array.from({ length: unread === 'drawn' ? WORLDS : 1 }, (_, w) => answers(unread, w + 1));
-    /** The truth: with the band also what the person found there, which the model may never have said. */
-    const trueOf = (model: Matching, unread: Unread): Matching => (unread === 'drawn' ? new Map([...model, ...[...hand].map((id) => [id, true] as const)]) : model);
     const input = (posts: Selection['posts'], matching: Matching) => inputFor(c.answers, prices, c.question, c.collectionId, posts, matching);
 
     for (const unread of ['drawn', 'none'] as const) {
       tasks.push((out) => asItIs(out, unread));
     }
     async function asItIs(out: ReplayReport, unread: Unread) {
-      const matchings = worlds(unread);
-      const truths = matchings.map((m) => truthOf(kept, c.ids, trueOf(m, unread), DEFAULT_LIMITS));
+      const matchings = worldsOf(c.answers, unread);
+      const truths = matchings.map((m) => truthOf(kept, c.ids, trueOf(c.answers, m, unread), DEFAULT_LIMITS));
       const { list, add } = lines();
       for (const seed of seeds) {
         const w = seed % matchings.length;
@@ -212,11 +213,11 @@ export async function runReplay(inputs: Inputs, q1: Answered, q2: Answered, pric
     }
     if (!c.made) continue;
 
-    const model = answers('drawn', 1);
+    const model = worldsOf(c.answers, 'drawn')[0]!;
     tasks.push(async (out) => {
       const seed = inputs.plan.question.seed;
       const step = await replayCheck(input(c.posts, model), seed);
-      const truth = truthOf(kept, c.ids, trueOf(model, 'drawn'), DEFAULT_LIMITS);
+      const truth = truthOf(kept, c.ids, trueOf(c.answers, model, 'drawn'), DEFAULT_LIMITS);
       lines().add({ selection: c.label, unread: 'drawn', way: 'real', target: null, kind: 'first', seed, variant: 1, larger: 0, truth }, step);
       out.first.push({ label: c.label, measurement: step.measurement, truth });
     });
@@ -224,8 +225,8 @@ export async function runReplay(inputs: Inputs, q1: Answered, q2: Answered, pric
     const ways: Way[] = c.label === options.main ? ['move', 'move_low', 'leave'] : ['move'];
     const both = c.answers.extra;
     for (const unread of both ? (['drawn', 'none'] as const) : (['drawn'] as const)) {
-      const said = answers(unread, 1);
-      const matching = trueOf(said, unread);
+      const said = worldsOf(c.answers, unread)[0]!;
+      const matching = trueOf(c.answers, said, unread);
       const from = { posts: c.ids, kept, matching, probabilities };
       for (const way of unread === 'none' ? (['move'] as const) : ways) {
         for (const target of SHARES) {
@@ -297,8 +298,8 @@ export async function runLarger(inputs: Inputs, q1: Answered, prices: Prices, op
   for (const s of inputs.selections) {
     const kept = keptOf(s.posts);
     for (const unread of ['drawn', 'none'] as const) {
-      const worlds = Array.from({ length: unread === 'drawn' ? WORLDS : 1 }, (_, w) => fullAnswers(q1.probabilities, q1.verdicts, w + 1, unread, q1.random, q1.groupOf, q1.hand));
-      const truths = worlds.map((m) => truthOf(kept, ids, unread === 'drawn' ? new Map([...m, ...[...q1.hand].map((id) => [id, true] as const)]) : m, DEFAULT_LIMITS));
+      const worlds = worldsOf(q1, unread);
+      const truths = worlds.map((m) => truthOf(kept, ids, trueOf(q1, m, unread), DEFAULT_LIMITS));
       const sums = () => ({ held: 0, cannotTell: 0, clear: 0, wrongFits: 0, asked: 0, read: 0, usd: 0 });
       const seen = { first: sums(), offered: sums(), every: sums() };
       let offered = 0;
@@ -312,14 +313,15 @@ export async function runLarger(inputs: Inputs, q1: Answered, prices: Prices, op
         const groups = { selected: first.measurement.selected.posts, leftOut: first.measurement.leftOut.posts };
         const every = await replayCheck(input, seed, groups, first);
         for (const [which, steps] of [['first', [first]], ['offered', [first, ...larger]], ['every', [first, every]]] as const) {
-          const { share, results } = steps.at(-1)!.measurement;
-          const truth = truths[w]!;
+          const { measurement } = steps.at(-1)!;
+          const { results } = measurement;
+          const judged = judge(measurement, truths[w]!);
           const sum = seen[which];
           const cost = price([...steps]);
-          sum.held += Number(truth.share === null || (share !== null && truth.share >= share.low - 1e-9 && truth.share <= share.high + 1e-9));
+          sum.held += Number(judged.share);
           sum.cannotTell += Number((['fits', 'may_miss', 'other'] as const).every((r) => results.includes(r)));
           sum.clear += Number(results.length === 1);
-          sum.wrongFits += Number(results.length === 1 && results[0] === 'fits' && truth.share !== null && truth.share < DEFAULT_LIMITS.fitsShare);
+          sum.wrongFits += Number(judged.wrong === 'fits');
           sum.asked += cost.asked;
           sum.read += cost.read;
           sum.usd += cost.usd;
