@@ -238,25 +238,25 @@ describe('the four results and the one that isn’t sure', () => {
   });
 
   it('does not know when the range crosses a border, offers a larger sample and takes over the answers', async () => {
-    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 200, missed: 20 });
-    const small = await checked(selectionId, { selected: 40, leftOut: 100, seed: 7 });
+    const { selectionId } = await walked({ kept: 60, matching: 50, dropped: 200, missed: 2 });
+    const small = await checked(selectionId, { selected: 20, leftOut: 20, seed: 7 });
     expect(small.check.measurement.results.length).toBeGreaterThan(1);
     expect(small.check.larger).toMatchObject({ leftOut: expect.any(Number), costUsd: expect.any(Number) });
-    expect(small.check.larger!.leftOut).toBeGreaterThan(100);
+    expect(small.check.larger!.leftOut).toBeGreaterThan(20);
     asks = [];
-    const larger = await checked(selectionId, { selected: 40, leftOut: 200 });
+    const larger = await checked(selectionId, { selected: 60, leftOut: 200 });
     expect(larger.check.seed).toBe(7);
     // Only the posts that the smaller one didn't have.
     const further = larger.check.asked - small.check.asked;
     expect(further).toBeGreaterThan(60);
     expect(asks.flatMap((a) => a.state.posts)).toHaveLength(further);
     expect(larger.run.stats.estimate).toMatchObject({ posts: further, reused: small.check.asked });
-    expect(larger.check.measurement.results).toEqual(['may_miss']);
+    expect(larger.check.measurement.results).toEqual(['fits']);
     // The finished smaller one didn't change.
     expect((await view(small.checkId)).measurement).toEqual(small.check.measurement);
     // The same small sizes are now answered by the larger one.
     asks = [];
-    expect((await start(selectionId, { leftOut: 30 })).status).toBe(200);
+    expect((await start(selectionId, { leftOut: 15 })).status).toBe(200);
     expect(asks).toEqual([]);
   });
 
@@ -347,6 +347,28 @@ describe('the stronger model that reads after Jev', () => {
     const withIt = again.check.measurement;
     expect(withIt.leftOut.point).toBe(20);
     expect(without.share!.high - without.share!.low).toBeGreaterThan(withIt.share!.high - withIt.share!.low);
+  });
+
+  it('keeps what was read when half of its requests fail, and says how many got no answer', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 200, missed: 0, unsure: 60 });
+    let requests = 0;
+    reader.fails = () => ++requests % 2 === 0;
+    const { run, check } = await checked(selectionId);
+    expect(run.status).toBe('done');
+    expect(check.reading).toMatchObject({ note: null, limited: false });
+    expect(check.reading!.read).toBeGreaterThan(0);
+    expect(check.reading!.read).toBeLessThan(check.reading!.planned);
+    // A larger sample or the same again asks only about what has no answer.
+    const had = new Set(reader.asks.flat().map((p) => p.text));
+    expect(had.size).toBe(check.reading!.planned);
+  });
+
+  it('says why no second model read when Jev alone took all of the limit', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 200, missed: 0 });
+    charge = CHECK_LIMIT_USD;
+    const { check } = await checked(selectionId);
+    expect(reader.asks).toEqual([]);
+    expect(check.reading).toMatchObject({ read: 0, limited: true, note: null });
   });
 
   it('is left out when it is switched off', async () => {

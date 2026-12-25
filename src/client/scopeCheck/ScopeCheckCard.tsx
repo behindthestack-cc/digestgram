@@ -53,7 +53,7 @@ export function ScopeCheckCard({
   const wide = check.status === 'done' ? wideSentence(m) : null;
   const rare = check.status === 'done' ? rareSentence(m) : null;
   // A short form here; the whole of it is on the page of the check.
-  const second = check.status !== 'done' ? null : check.reading?.note ? readingSentence(check.reading) : check.reading?.read ? 'These counts are what a second model says match: they can be a third too high or too low.' : null;
+  const second = check.status !== 'done' ? null : check.reading?.read ? 'These counts are what a second model says match: they can be a third too high or too low.' : readingSentence(check.reading);
   const heading = exampleHeading(check.examples.slice(0, CARD_EXAMPLES));
   const fits = check.status === 'done' && m.results.length === 1 && m.results[0] === 'fits';
   return (

@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PostRow } from '../src/server/db/scopeChecks.js';
-import { choosePosts, readingUsd, type Readable } from '../src/server/scopeCheck/reading.js';
+import { askReader, choosePosts, readingUsd, type Readable } from '../src/server/scopeCheck/reading.js';
 import { bandOf } from '../src/server/scopeCheck/secondStage.js';
+
+vi.mock('../src/server/llm.js', async (original) => ({ ...(await original<typeof import('../src/server/llm.js')>()), chat: vi.fn() }));
 
 /** What the reading of a scope check is expected to cost, and in which order it reads (#147). */
 
@@ -48,5 +50,30 @@ describe('the order posts are read in', () => {
     }
     // Each request is mixed.
     expect(new Set(chosen.slice(0, 10).map((r) => r.stratum)).size).toBe(2);
+  });
+});
+
+describe('the limit of a reading', () => {
+  const posts = Array.from({ length: 100 }, (_, i) => ({ key: String(i), channel: 'Alpha', text: `harbour ${i}` }));
+  const settings = { model: 'test/reader', effort: 'low' as const, postsPerRequest: 10, concurrency: 1 };
+  const read = async (budgetUsd: number) => {
+    let spent = 0;
+    const { answered, stopped } = await askReader(posts, { question: { criteria: {}, question: 'q?', yes: 'y', no: 'n' }, settings, budgetUsd, cancelled: () => false, onRequest: (o) => (spent += o.usage.costUsd) });
+    return { answered, stopped, spent };
+  };
+  const reply = { model: 'test/reader', text: JSON.stringify(Object.fromEntries(posts.slice(0, 10).map((_, i) => [`p${i}`, true]))), usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001 } };
+
+  it('starts no request that could take it over', async () => {
+    const { chat } = await import('../src/server/llm.js');
+    vi.mocked(chat).mockReset().mockResolvedValue(reply);
+    expect(await read(0.0045)).toMatchObject({ answered: 40, stopped: true });
+    expect(await read(0)).toMatchObject({ answered: 0, stopped: true, spent: 0 });
+  });
+
+  it('counts a request that got no answer as paid: it may have been', async () => {
+    const { chat } = await import('../src/server/llm.js');
+    vi.mocked(chat).mockReset().mockResolvedValueOnce(reply).mockRejectedValue(new Error('no answer in time'));
+    expect(await read(0.0045)).toMatchObject({ answered: 10, stopped: true });
+    expect(vi.mocked(chat)).toHaveBeenCalledTimes(4);
   });
 });

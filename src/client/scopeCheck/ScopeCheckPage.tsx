@@ -17,8 +17,10 @@ const POLL_MS = 1000;
 const FOLDED = 280;
 
 function Group({ name, group, seen, read }: { name: string; group: GroupView; seen: boolean; read: boolean }) {
+  const range = `between ${formatNumber(group.low)} and ${formatNumber(group.high)}`;
+  // Where the search knows of more than the sample gives, the sample's own number would mislead.
   const about =
-    group.low === group.high ? formatNumber(group.low) : knownLeads(group) ? `at least ${formatNumber(group.known!)}` : group.point === null ? '—' : formatNumber(Math.round(group.point));
+    group.low === group.high ? formatNumber(group.low) : knownLeads(group) ? range : `${group.point === null ? '—' : formatNumber(Math.round(group.point))} (${range})`;
   return (
     <div className="min-w-0">
       <h3 className="text-[13px] font-medium text-ink">{name}</h3>
@@ -29,8 +31,7 @@ function Group({ name, group, seen, read }: { name: string; group: GroupView; se
       </p>
       {seen && group.posts > 0 ? (
         <p className="mt-1 text-[13.5px] text-ink">
-          {read ? 'The models say' : 'Jev says'} {formatNumber(group.matching)} of them match. Posts that matter: {about}
-          {group.low === group.high ? '' : ` (between ${formatNumber(group.low)} and ${formatNumber(group.high)})`}.
+          {read ? 'The models say' : 'Jev says'} {formatNumber(group.matching)} of them match. Posts that matter: {about}.
         </p>
       ) : null}
     </div>

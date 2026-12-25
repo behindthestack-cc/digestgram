@@ -27,7 +27,7 @@ import { buildCheckRequest, makePostQuestion, parseCheckAnswers, SCOPE_WORDING }
 import type { CheckRequest } from './request.js';
 import { JEV_LIMIT_USD, sampleSizes } from './sizes.js';
 import { measurementOf } from './view.js';
-import { readerSettings, readingBudget, readingUsd, readUnclear, UNPRICED_POSTS } from './reading.js';
+import { readerSettings, readingBudget, readingUsd, readUnclear, UNPRICED_POSTS, type StoredReading } from './reading.js';
 
 export const NO_KEY = 'No OpenRouter key is set, so Jev can’t be asked. Add one in Setup.';
 const BY_HAND = 'This selection was chosen from findings, so it left nothing out by Jev that a check could ask about. Make a check of the selection the findings came from.';
@@ -109,7 +109,7 @@ interface Planned {
   /** What the suggestion and the matches will cost at most; null without Jev's price. */
   searchUsd: number | null;
   /** What the stronger model said of posts of this pair before (#147). */
-  read: Map<number, boolean>;
+  read: ReturnType<typeof readerAnswersOfPair>;
   readerModel: string;
   readerPrice: Price | null;
 }
@@ -182,7 +182,7 @@ function there(selectionId: Id, key: string, request: CheckRequest): CheckRecord
       (c) =>
         sameWords(c, request) &&
         // One whose stronger model couldn't be asked is made again; Jev's answers are there already.
-        !(c.reading && (JSON.parse(c.reading) as { note: string | null }).note === 'failed' && readerSettings()) &&
+        !(c.reading && (JSON.parse(c.reading) as StoredReading).note === 'failed' && readerSettings()) &&
         c.status === 'done' &&
         measurementOf(c).state === 'measured' &&
         (request.seed === undefined || request.seed === c.seed) &&
@@ -214,7 +214,7 @@ export function startScopeCheck(selectionId: Id, request: CheckRequest, price: P
       place,
       probability: p.known.get(post.postId) ?? null,
       failure: p.lost.get(post.postId) ?? null,
-      reader: p.read.get(post.postId) ?? null,
+      reader: p.read.drawn.get(post.postId) ?? null,
     })),
   );
   const asked = p.requests.requests(p.sizes.selected, p.sizes.leftOut);
@@ -257,7 +257,10 @@ export function startScopeCheck(selectionId: Id, request: CheckRequest, price: P
  */
 function readingAtMost(p: Planned, spentUsd: number): { posts: number; usd: number | null } {
   const settings = readerSettings();
-  const sampled = [...p.ordered.selected.slice(0, p.sizes.selected), ...p.ordered.left_out.slice(0, p.sizes.leftOut)].filter((post) => !p.read.has(post.postId));
+  // Neither what it read before nor what Jev refused is read.
+  const sampled = [...p.ordered.selected.slice(0, p.sizes.selected), ...p.ordered.left_out.slice(0, p.sizes.leftOut)].filter(
+    ({ postId }) => !p.read.drawn.has(postId) && !p.read.searched.has(postId) && !p.lost.has(postId),
+  );
   if (!settings || sampled.length === 0) return { posts: 0, usd: 0 };
   if (!p.readerPrice) return { posts: Math.min(sampled.length, UNPRICED_POSTS), usd: null };
   const all = readingUsd(sampled, p.postQuestion, p.readerPrice, settings.postsPerRequest, settings.effort);
@@ -325,7 +328,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
   // Every answer the pair has about a left-out post goes with the check: what is known to match stays known.
   const earlier = p.groups.leftOut.filter(({ postId }) => !sampled.has(postId) && (p.known.has(postId) || p.lost.has(postId)));
   addMatchPosts(checkId, [
-    ...earlier.map(({ postId }) => ({ postId, probability: p.known.get(postId) ?? null, failure: p.lost.get(postId) ?? null, reader: p.read.get(postId) ?? null })),
+    ...earlier.map(({ postId }) => ({ postId, probability: p.known.get(postId) ?? null, failure: p.lost.get(postId) ?? null, reader: p.read.drawn.get(postId) ?? p.read.searched.get(postId) ?? null })),
     ...matches.map((postId) => ({ postId, probability: null, failure: null, reader: null })),
   ]);
   const byPost = new Map([...p.groups.selected, ...p.groups.leftOut].map((post) => [post.postId, post]));
@@ -386,7 +389,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
   if (calls === 0 && failures > 0) {
     return ledger.fail(`Jev couldn’t be asked: every request failed, because ${why}. Check the key and the credit in Setup.`);
   }
-  await readUnclear(ledger, { checkId, posts: [...byPost.values()], price: p.readerPrice, spentUsd, limited: p.limited });
+  await readUnclear(ledger, { checkId, posts: [...byPost.values()], price: p.readerPrice, spentUsd, limited: p.limited, searched: p.read.searched });
   if (ledger.cancelRequested()) return ledger.cancelled();
   const check = checkRecord(checkId);
   if (!check) return ledger.fail('The selection was deleted while it was checked.');

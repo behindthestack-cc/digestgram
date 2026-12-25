@@ -79,9 +79,9 @@ export function numbersSentence(m: ScopeMeasurement): string | null {
   const those = selected.low === 1 && selected.high === 1 ? 'post that matters' : 'posts that matter';
   if (leftOut.posts === 0) return `No post was left out by Jev; ${kept} ${those}.`;
   if (knownLeads(leftOut)) {
-    const known = leftOut.known!;
-    const range = leftOut.high > known ? ` (between ${formatNumber(known)} and ${formatNumber(leftOut.high)})` : '';
-    return `At least ${countWords(known, 'post that matters was', 'posts that matter were')} left out${range}; ${kept}.`;
+    // What a model says of single posts is no lower end: some of them may not match.
+    const range = exact(leftOut) ? '' : ` (between ${formatNumber(leftOut.low)} and ${formatNumber(leftOut.high)} may matter)`;
+    return `${m.read ? 'The models say' : 'Jev says'} that ${countWords(leftOut.known!, 'left-out post matches', 'left-out posts match')}${range}; ${kept}.`;
   }
   if (leftOut.matching === 0 && leftOut.high > 0) {
     const none = m.read ? `None of the ${formatNumber(leftOut.answered)} left-out posts asked was found to match` : `Jev found none among ${countWords(leftOut.answered, 'left-out post')}`;
@@ -104,7 +104,7 @@ export function rangeMeans(m: ScopeMeasurement): string | null {
   const groups = [m.selected, m.leftOut];
   const refused = m.selected.refused + m.leftOut.refused;
   const words = [
-    groups.some((g) => g.answered + g.refused < g.posts)
+    groups.some((g) => g.answered + g.refused < g.posts || ((m.read ?? 0) > 0 && !exact(g)))
       ? 'A number with a range is worked out from a random sample: the true number lies inside the range in about 9 of 10 checks.'
       : '',
     refused > 0 ? `Jev refused ${countWords(refused, 'post')}. All of them may matter or none, and the ranges hold both.` : '',
@@ -135,12 +135,14 @@ const underWords = ({ underPosts, underRead }: ScopeReading): string => {
 export function readingSentence(reading: ScopeReading | null): string | null {
   if (!reading) return null;
   if (reading.note === 'off') return 'No second model reads after Jev here (it is switched off), so the ranges are wide.';
-  if (reading.note === 'failed') return 'The second model couldn’t be asked, so the numbers rest on Jev’s answers alone and the ranges are wide.';
-  if (reading.read === 0) return null;
+  if (reading.note === 'failed' && reading.read === 0) return 'The second model couldn’t be asked, so the numbers rest on Jev’s answers alone and the ranges are wide.';
+  if (reading.read === 0) {
+    return reading.limited ? 'The check reached the limit of what it may cost before a second model could read, so the numbers rest on Jev’s answers alone and the ranges are wide.' : null;
+  }
   const unanswered = reading.planned - reading.read;
   return [
-    `A second model read ${formatNumber(reading.read)} of the sampled posts. The counts are what it says match: it is often wrong about a single post, and a count can be a third too high or too low.`,
-    reading.limited && reading.costKnown ? `It read fewer than it would have, to keep the check under ${CHECK_LIMIT_USD} USD.` : '',
+    `A second model read ${formatNumber(reading.read)} of the posts that were asked. The counts are what it says match: it is often wrong about a single post, and a count can be a third too high or too low.`,
+    reading.limited && reading.costKnown ? 'It read fewer than it would have, because of the cost.' : '',
     reading.costKnown ? '' : 'Its price isn’t known, so it read only a few, and the cost shown may be too low.',
     unanswered > 0 && !reading.limited ? `${countWords(unanswered, 'post')} it was to read got no answer.` : '',
     underWords(reading),

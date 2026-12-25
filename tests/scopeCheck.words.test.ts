@@ -48,6 +48,8 @@ describe('the words of a check', () => {
     expect(rangeMeans(measurement([360, 300, 180], [5000, 1200, 50]))).toContain('9 of 10');
     const exact = measurement([20, 20, 18], [40, 40, 2]);
     expect(rangeMeans(exact)).toBeNull();
+    // Every post was asked, but the second model read some of them only.
+    expect(rangeMeans({ ...exact, read: 12, leftOut: { ...exact.leftOut, high: 5 } })).toContain('9 of 10');
     const refused = { ...exact, leftOut: { ...exact.leftOut, answered: 37, refused: 3, high: 5 } };
     expect(rangeMeans(refused)).toBe('Jev refused 3 posts. All of them may matter or none, and the ranges hold both.');
   });
@@ -76,9 +78,9 @@ describe('the words about what the search knows (#146)', () => {
   };
 
   it('says that the subject is rare when the sample held none and the search found some', () => {
-    const m = known([74, 74, 2], [5500, 1200, 0], 6, false, [6, 12]);
+    const m = known([74, 74, 2], [5500, 1200, 0], 6, false, [2, 12]);
     expect(rareSentence(m)).toBe('This subject is rare: the random sample of the left-out posts held none of it, and only the search found these 6. The estimate can’t say exactly how many there are.');
-    expect(numbersSentence(m)).toBe('At least 6 posts that matter were left out (between 6 and 12); the selection has 2.');
+    expect(numbersSentence(m)).toBe('Jev says that 6 left-out posts match (between 2 and 12 may matter); the selection has 2.');
     expect(resultSentence(m)).not.toContain('Jev found no post');
   });
 
@@ -86,9 +88,9 @@ describe('the words about what the search knows (#146)', () => {
     expect(rareSentence(known([74, 74, 2], [5500, 0, 0], 6, false, [6, 5500]))).toBeNull();
   });
 
-  it('leads with “at least” when the sample was shown to be too low', () => {
-    const m = known([74, 74, 2], [5500, 1200, 1], 40, true, [40, 62]);
-    expect(numbersSentence(m)).toMatch(/^At least 40 posts that matter were left out \(between 40 and 62\)/);
+  it('leads with what the models say when the sample was shown to be too low, and never as certain', () => {
+    const m = { ...known([74, 74, 2], [5500, 1200, 1], 40, true, [31, 62]), read: 50 };
+    expect(numbersSentence(m)).toMatch(/^The models say that 40 left-out posts match \(between 31 and 62 may matter\)/);
     expect(rareSentence(m)).toBe('The random sample of the left-out posts held only 1 of them, so the estimate is too low: the search found more than it allows for.');
   });
 
@@ -114,12 +116,12 @@ describe('what a check says of its second model', () => {
 
   it('says how many it read, once, and how far to trust its counts', () => {
     expect(readingSentence(reading())).toBe(
-      'A second model read 110 of the sampled posts. The counts are what it says match: it is often wrong about a single post, and a count can be a third too high or too low.',
+      'A second model read 110 of the posts that were asked. The counts are what it says match: it is often wrong about a single post, and a count can be a third too high or too low.',
     );
   });
 
   it('says why it read fewer', () => {
-    expect(readingSentence(reading({ limited: true }))).toContain('It read fewer than it would have, to keep the check under 0.03 USD.');
+    expect(readingSentence(reading({ limited: true }))).toContain('It read fewer than it would have, because of the cost.');
     expect(readingSentence(reading({ limited: true, costKnown: false }))).toContain('Its price isn’t known, so it read only a few');
     expect(readingSentence(reading({ read: 100 }))).toContain('10 posts it was to read got no answer.');
   });
@@ -127,7 +129,14 @@ describe('what a check says of its second model', () => {
   it('says that the numbers rest on Jev alone where it read nothing', () => {
     expect(readingSentence(reading({ read: 0, note: 'failed' }))).toBe('The second model couldn’t be asked, so the numbers rest on Jev’s answers alone and the ranges are wide.');
     expect(readingSentence(reading({ read: 0, planned: 0, note: 'off' }))).toBe('No second model reads after Jev here (it is switched off), so the ranges are wide.');
+    expect(readingSentence(reading({ read: 0, planned: 0, limited: true }))).toContain('reached the limit of what it may cost before a second model could read');
     expect(readingSentence(null)).toBeNull();
+  });
+
+  it('keeps to what earlier checks had read when it couldn’t be asked about more', () => {
+    const words = readingSentence(reading({ read: 80, note: 'failed' }))!;
+    expect(words).toContain('A second model read 80 of the posts');
+    expect(words).toContain('30 posts it was to read got no answer.');
   });
 
   it('says how many of the posts Jev called under 5% were looked at', () => {

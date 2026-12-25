@@ -37,6 +37,8 @@ export interface GroupCounts {
  */
 export interface KnownPosts {
   matching: number;
+  /** How many of them surely match, where the models that say so can be wrong (#147); all when it isn't given. */
+  surely?: number;
   /** The posts the search found, those of them that match and those without an answer. */
   found: number;
   foundMatching: number;
@@ -109,18 +111,19 @@ export function groupEstimate(N: number, n: number, x: number, refused = 0): Gro
 }
 
 /**
- * The range of a group of `N` posts with what is known to match in it. It can't begin below that.
- * Where the sample's upper end holds it, the upper end stays. Where it doesn't, the sample was wrong:
- * the upper end is then worked out anew, from the posts the search didn't find and those it found
- * and nobody has an answer about.
+ * The range of a group of `N` posts with what is known to match in it. It can't begin below what
+ * surely matches. Where the sample's upper end holds what is known, the upper end stays. Where it
+ * doesn't, it is worked out anew, from the posts the search didn't find and those it found and nobody
+ * has an answer about; the sample was only wrong (`missed`) when more surely match than it allows for.
  */
 export function withKnown(N: number, sample: Range, known: KnownPosts): Range & { missed: boolean } {
-  if (known.matching <= sample.high) return { low: Math.max(sample.low, known.matching), high: sample.high, missed: false };
+  const surely = known.surely ?? known.matching;
+  if (known.matching <= sample.high) return { low: Math.max(sample.low, surely), high: sample.high, missed: false };
   const { answered, matching, refused } = known.rest;
   const rest = groupEstimate(N - known.found, answered, matching, refused).high;
   // What is known outside the search may be more than the sample gives the rest.
   const high = known.foundMatching + Math.max(rest, known.matching - known.foundMatching) + known.foundOpen;
-  return { low: known.matching, high: Math.min(N, high), missed: true };
+  return { low: Math.max(sample.low, surely), high: Math.min(N, high), missed: surely > sample.high };
 }
 
 /** The share of the matching posts that the selection has, from the corners; null when nothing matches. */
