@@ -7,6 +7,7 @@ import type { CheckSwitch } from '../../shared/linkedCheck.js';
 import { askedPosts, checkRecord, type CheckRecord } from '../db/scopeChecks.js';
 import type { Price } from '../selections/estimate.js';
 import { checkOfAnalysis, checkOfDigest } from '../scopeCheck/linked.js';
+import { offerOfDigest, startForDigest } from '../scopeCheck/ofCriteria.js';
 import { scopePrices } from '../scopeCheck/prices.js';
 import { startByItself } from '../scopeCheck/auto.js';
 import { appScopeSettings, saveAppScopeSettings, switchedOff } from '../scopeCheck/switches.js';
@@ -65,9 +66,10 @@ export function registerScopeChecks(app: FastifyInstance): void {
   app.get('/api/scope-check/settings', async (_req, reply) => reply.send(appScopeSettings()));
 
   app.post('/api/scope-check/settings', async (req, reply) => {
-    const automatic = (req.body as { automatic?: unknown } | null)?.automatic;
-    if (automatic !== null && typeof automatic !== 'boolean') return fail(reply, 'Say whether the check starts by itself.');
-    return reply.send(saveAppScopeSettings(automatic));
+    const body = (req.body ?? {}) as { automatic?: unknown; automaticDigest?: unknown };
+    const said = [body.automatic, body.automaticDigest].filter((v) => v !== undefined);
+    if (said.length === 0 || said.some((v) => v !== null && typeof v !== 'boolean')) return fail(reply, 'Say whether the check starts by itself.');
+    return reply.send(saveAppScopeSettings(body as { automatic?: boolean | null; automaticDigest?: boolean | null }));
   });
 
   app.get('/api/selections/:id/scope-check-switch', async (req, reply) => {
@@ -118,7 +120,15 @@ export function registerScopeChecks(app: FastifyInstance): void {
   });
 
   app.get('/api/analyses/:id/scope-check', async (req, reply) => reply.send(checkOfAnalysis((req.params as { id: Id }).id)));
-  app.get('/api/digests/:id/scope-check', async (req, reply) => reply.send(checkOfDigest((req.params as { id: Id }).id)));
+  app.get('/api/digests/:id/scope-check', async (req, reply) => {
+    const { id } = req.params as { id: Id };
+    const offer = offerOfDigest(id);
+    return reply.send({ ...checkOfDigest(id), ...(offer ? { offer } : {}) });
+  });
+  app.post('/api/digests/:id/scope-check', async (req, reply) => {
+    const started = await startForDigest((req.params as { id: Id }).id);
+    return started.ok ? reply.code(202).send({ checkId: started.checkId }) : refused(reply, started);
+  });
 
   app.get('/api/scope-checks/:id', async (req, reply) => {
     const view = scopeView((req.params as { id: Id }).id);

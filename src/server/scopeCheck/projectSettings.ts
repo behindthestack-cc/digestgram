@@ -16,6 +16,7 @@ const LIMIT = `The most one check costs is above 0 and at most ${MAX_LIMIT_USD} 
 export const scopeSettingsSchema = z
   .object({
     automatic: z.boolean().optional(),
+    automaticDigest: z.boolean().optional(),
     fitsShare: share('“Fits from”').optional(),
     mayMissShare: share('“May miss from”').optional(),
     tooLittle: whole('“Too little under”', 0, MAX_SAMPLE).optional(),

@@ -12,9 +12,10 @@ Spec: [#68](https://github.com/behindthestack-cc/digestgram/issues/68), the scop
 
 **What an existing install sees:**
 
-- **The scope check is on and starts by itself**, beside every question and every digest. It makes model requests nobody asked for by hand, at most 0.03 USD for each check. Switch it off under **Settings**, or with `scopeCheck.automatic: false` in `config.yaml`, or for one project or one question.
+- **The scope check is on and starts by itself beside every question.** It makes model requests nobody asked for by hand, at most 0.03 USD for each check. Switch it off under **Settings**, or with `scopeCheck.automatic: false` in `config.yaml`, or for one project or one question.
+- **A digest has a new button**, also a digest written before: it checks whether the filter left out posts that matter, at most 0.03 USD. Nothing is checked until you press it.
 - **The first start converts your database** to version 5, once, and saves a backup next to it first. You don't run a command and no old row changes. Older versions can't open the database afterwards. "Going back to the version before" in the README has the steps, also the ones back to 0.7.0, which delete nothing.
-- **New settings**, none of which you have to set: `scopeCheck` with `automatic` (true), `secondReader` (true), `readerModel`, `readerEffort` (low) and `postsPerRequest` (10).
+- **New settings**, none of which you have to set: `scopeCheck` with `automatic` (true), `automaticDigest` (false), `secondReader` (true), `readerModel`, `readerEffort` (low) and `postsPerRequest` (10).
 - **Nothing has to be edited.** Your `config.yaml`, `.env`, Telegram session and stored digests work as they are.
 
 ### Added
@@ -23,7 +24,7 @@ Spec: [#68](https://github.com/behindthestack-cc/digestgram/issues/68), the scop
 - It **searches** the left-out posts for words that a model suggests or you write, so that a rare subject isn't missed ([#146](https://github.com/behindthestack-cc/digestgram/issues/146)).
 - A **second model** reads the posts that Jev is unsure about, within the same limit of cost ([#147](https://github.com/behindthestack-cc/digestgram/issues/147)).
 - Next to a bad result stands **one way out** that opens the right form, filled in: lower thresholds, a wider or narrower selection, or a new collection ([#149](https://github.com/behindthestack-cc/digestgram/issues/149)).
-- The check of a digest's selection, against its own criteria. Its result stands above the digest and the answer, and in the method note of an export ([#148](https://github.com/behindthestack-cc/digestgram/issues/148)).
+- The check of a digest's selection, against its own criteria, started by a button on the digest's page. Its result stands above the digest and the answer, and in the method note of an export ([#148](https://github.com/behindthestack-cc/digestgram/issues/148)).
 - A project can set the borders of the results, the sizes of the samples, its limit of cost, the second model and words that are always searched ([#148](https://github.com/behindthestack-cc/digestgram/issues/148)).
 - A day in a finding that doesn't fit its post, or for a finding from a comment the comment, is marked, also in analyses made before, with a filter and a CSV column ([#150](https://github.com/behindthestack-cc/digestgram/issues/150)).
 

@@ -62,3 +62,26 @@ describe('above a result', () => {
     expect(html({ check: check([], { status: 'cancelled', costUsd: 0 }) })).not.toContain('cost');
   });
 });
+
+describe('a digest without its check', () => {
+  const sentence = 'It reads some of the kept and left-out posts and says roughly how many that matter the filter left out; often it can only give a wide range.';
+
+  it('has the button with its price and one sentence, and no reason why none was made', () => {
+    for (const linked of [{ why: 'not started', offer: { limitUsd: 0.03 } }, { known: false, offer: { limitUsd: 0.03 } }]) {
+      const out = html(linked, 'digests');
+      expect(out).toContain('Check what the filter left out · at most $0.03');
+      expect(out).toContain(sentence);
+      expect(out).not.toContain('No scope check was made');
+    }
+  });
+
+  it('keeps what a failed check says, with the button to try again', () => {
+    const out = html({ check: check([], { status: 'failed', error: 'Refused.' }), offer: { limitUsd: 0.03 } }, 'digests');
+    expect(out).toContain('The check failed: Refused.');
+    expect(out).toContain('Check what the filter left out');
+  });
+
+  it('has no button where none is offered', () => {
+    expect(html({ why: 'Jev was switched off.' }, 'digests')).not.toContain('Check what the filter left out');
+  });
+});

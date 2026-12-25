@@ -160,7 +160,7 @@ Jev's answers are stored, so asking the same question about the same post costs 
 | | **Fetch comments**: Jev judges every comment with text (without a key the fetch is free) |
 | | **Ask a question**, its trial, **Suggest columns** and **Write the answer again** |
 | | **Add a question** to a comment set: Jev is asked it about every comment |
-| | **The scope check**, which starts by itself beside questions and digests: at most 0.03 USD each |
+| | **The scope check**, which starts by itself beside a question, and on a digest’s page by its button: at most 0.03 USD each |
 
 A question costs the readers and then the answer's requests, which group, check and write; a follow-up costs
 the same again, and a trial reads 20 posts only. The range the form shows for a question is wide on purpose, and
@@ -262,17 +262,24 @@ behind what you rely on.
 ## The scope check
 
 A few seconds after you write a question, the app starts a **scope check**: does the selection hold the
-posts your question is about? It also runs beside each digest, where it checks whether the filter kept
-what the selection's own criteria ask for. It takes about a minute, and you don't have to wait for it.
+posts your question is about? It takes about a minute, and you don't have to wait for it.
+
+**A digest's check waits for you.** On a digest's page, a button with its price starts it. It reads some
+of the kept and left-out posts and says roughly how many that matter the filter left out; often it can
+only give a wide range. There is one check for one selection, shown by every digest of it, and digests
+written before have the button too. **Run now** of a schedule starts none. Until you press it, the method
+note of the digest says that nothing was checked; afterwards it says what the check found.
 
 **What it costs.** Usually about a cent, and at most 0.03 USD for one check (a project can set another
-limit). It runs once per question and selection, and what it cost is shown with its result. It spends
-this by itself, so you may want to switch it off.
+limit). It runs once per question and selection, and what it cost is shown with its result. A question's
+check spends this by itself, so you may want to switch it off.
 
 **How to switch it off.** For one question: untick **Check whether the question fits** on the form. For a
 project: in the project's settings, under **Scope check**. For everything: under **Settings**, or
 `scopeCheck.automatic: false` in `config/config.yaml` (the switch in the app wins over the file). With
-the automatic start off, the form still has a button to check by hand.
+the automatic start off, there is still a button to check by hand. The same two places in the app can
+make a digest's check start by itself again, as can `scopeCheck.automaticDigest: true`; with `automatic`
+off it doesn't.
 
 **How it looks.** It asks Jev about a random sample of the posts the selection kept and of those Jev
 left out, and searches the left-out ones for words that match your question. A **second model** then
@@ -308,7 +315,7 @@ with comments are read, the check is still about all posts of the selection.
 question or digest, never inside its stored result, and they go when you delete the selection. The
 method note in an export always says what the check found, or why there is none.
 
-**Settings.** `scopeCheck` in `config/config.yaml`: `automatic`, `secondReader` (false: no second model,
+**Settings.** `scopeCheck` in `config/config.yaml`: `automatic`, `automaticDigest`, `secondReader` (false: no second model,
 with wider ranges), `readerModel`, `readerEffort`, `postsPerRequest`. A project can also set its own
 borders between the results, sizes of the samples (300 selected and 1,200 left-out posts), limit of cost,
 second model and search words that always count.

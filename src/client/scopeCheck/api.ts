@@ -25,6 +25,7 @@ export const scopeApi = {
   switch: (selectionId: string) => request<CheckSwitch>(`/api/selections/${selectionId}/scope-check-switch`),
   auto: (selectionId: string, body: CheckBody) => post<{ state: string; checkId: string | null }>(`/api/selections/${selectionId}/scope-checks/auto`, body),
   linked: (of: 'analyses' | 'digests', id: string) => request<LinkedCheck>(`/api/${of}/${id}/scope-check`),
+  startDigest: (id: string) => post<{ checkId: string }>(`/api/digests/${id}/scope-check`, {}),
   check: (id: string) => request<{ check: ScopeCheckView }>(`/api/scope-checks/${id}`),
   wayOut: (checkId: string) => request<{ wayOut: WayOut }>(`/api/scope-checks/${checkId}/way-out`),
   prefill: (checkId: string) => request<{ prefill: SelectionPrefill | NewCollectionPrefill }>(`/api/scope-checks/${checkId}/prefill`),

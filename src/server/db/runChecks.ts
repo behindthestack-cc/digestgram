@@ -32,7 +32,7 @@ export const wantsCheck = (runId: Id): boolean => getDb().prepare('SELECT 1 FROM
 
 /** Nothing where the row is gone. */
 export function setRunCheck(runId: Id, check: { checkId?: Id; why?: string }): void {
-  getDb().prepare('UPDATE checks_of_runs SET check_id = ?, why = ? WHERE run_id = ?').run(check.checkId ?? null, check.why ?? null, runId);
+  getDb().prepare('UPDATE checks_of_runs SET check_id = ?, why = ?, note_json = NULL WHERE run_id = ?').run(check.checkId ?? null, check.why ?? null, runId);
 }
 
 const OPEN = 'check_id IS NULL AND why IS NULL';
@@ -71,6 +71,16 @@ export function forgetChecksOfRuns(of: { analysisId: Id } | { selectionIds: Id[]
     `DELETE FROM checks_of_runs WHERE run_id IN (SELECT id FROM runs WHERE selection_id IN (${marks(of.selectionIds)})
        UNION SELECT run_id FROM digests WHERE id IN (${marks(of.digestIds)}) AND run_id IS NOT NULL)`,
   ).run(...of.selectionIds, ...of.digestIds);
+}
+
+/** The runs that wrote the digests of a selection. */
+export const digestRuns = (selectionId: Id): Id[] =>
+  (getDb().prepare('SELECT d.run_id FROM digests d JOIN runs r ON r.id = d.run_id WHERE r.selection_id = ?').all(selectionId) as Row[]).map((r) => r.run_id as Id);
+
+/** The selection a digest was written from. */
+export function selectionOfDigest(digestId: Id): Id | null {
+  const row = getDb().prepare('SELECT r.selection_id FROM digests d JOIN runs r ON r.id = d.run_id WHERE d.id = ?').get(digestId) as Row | undefined;
+  return (row?.selection_id as Id | null) ?? null;
 }
 
 /** The check a run of kind `scope_check` made. */

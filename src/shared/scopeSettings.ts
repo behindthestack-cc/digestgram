@@ -4,6 +4,8 @@
 export interface ProjectScopeSettings {
   /** False: no check of this project starts by itself. */
   automatic?: boolean;
+  /** Whether a digest’s check of this project starts by itself; left out, as the app has it. */
+  automaticDigest?: boolean;
   /** The borders between the results, as shares of the matching posts and a number of posts. */
   fitsShare?: number;
   mayMissShare?: number;
@@ -22,6 +24,7 @@ export interface ProjectScopeSettings {
 export interface ScopeAppSettings {
   automatic: boolean;
   source: 'app' | 'yaml';
+  automaticDigest: boolean;
 }
 
 /** How long the form of a question waits after the last change before the check starts by itself. */

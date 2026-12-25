@@ -10,7 +10,8 @@ import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeli
 fs.writeFileSync(
   process.env.CONFIG_PATH!,
   patchedConfig([
-    ['automatic: false', 'automatic: true'],
+    // A digest’s check waits for its button; the tests of #148 have it start by itself.
+    ['automatic: false', 'automatic: true\n  automaticDigest: true'],
     ["readerModel: ''", 'readerModel: test/reader'],
     ["reconcilerModel: ''", 'reconcilerModel: test/reconciler'],
   ]),

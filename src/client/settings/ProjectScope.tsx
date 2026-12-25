@@ -2,7 +2,7 @@
 // behind an "i" and the app's value as its placeholder. An empty field keeps the app's.
 
 import React, { useState } from 'react';
-import { Button, Callout, Card, Field, Input, Textarea } from '../ui';
+import { Button, Callout, Card, Field, Input, Select, Textarea } from '../ui';
 import { CHECK_LIMIT_USD, DEFAULT_LIMITS, DEFAULT_SIZES } from '../../shared/scopeCheck';
 import type { ProjectScopeSettings } from '../../shared/scopeSettings';
 
@@ -16,11 +16,12 @@ const NUMBERS = [
 ] as const;
 
 type NumberKey = (typeof NUMBERS)[number][0];
-export type Typed = Record<NumberKey | 'readerModel' | 'words', string> & { off: boolean };
+/** `digest`: whether a digest’s check starts by itself; '' as the app has it. */
+export type Typed = Record<NumberKey | 'readerModel' | 'words', string> & { off: boolean; digest: '' | 'yes' | 'no' };
 
 export function typedFrom(own: ProjectScopeSettings): Typed {
   const numbers = Object.fromEntries(NUMBERS.map(([key]) => [key, own[key] === undefined ? '' : String(own[key])])) as Record<NumberKey, string>;
-  return { ...numbers, readerModel: own.readerModel ?? '', words: (own.words ?? []).join('\n'), off: own.automatic === false };
+  return { ...numbers, readerModel: own.readerModel ?? '', words: (own.words ?? []).join('\n'), off: own.automatic === false, digest: own.automaticDigest === undefined ? '' : own.automaticDigest ? 'yes' : 'no' };
 }
 
 export function settingsFrom(typed: Typed): ProjectScopeSettings {
@@ -28,6 +29,7 @@ export function settingsFrom(typed: Typed): ProjectScopeSettings {
   const words = typed.words.split('\n').map((w) => w.trim()).filter(Boolean);
   return {
     ...(typed.off ? { automatic: false } : {}),
+    ...(typed.digest ? { automaticDigest: typed.digest === 'yes' } : {}),
     ...numbers,
     ...(typed.readerModel.trim() ? { readerModel: typed.readerModel.trim() } : {}),
     ...(words.length > 0 ? { words } : {}),
@@ -60,8 +62,15 @@ export function ProjectScopeCard({
           <p className="text-[13px] text-muted">Whether a selection holds the posts a question is about. An empty field keeps the app’s value.</p>
           <label className="flex items-start gap-2 text-[13px] text-ink">
             <input type="checkbox" className="mt-0.5" checked={!typed.off} onChange={(e) => change({ off: !e.target.checked })} />
-            Start a check by itself for this project’s questions and digests
+            Start a check by itself for this project’s questions
           </label>
+          <Field label="A digest’s check" info="It can often only give a wide range, so by default it waits for its button. With the box above unticked it never starts by itself.">
+            <Select value={typed.digest} onChange={(e) => change({ digest: e.target.value as Typed['digest'] })}>
+              <option value="">As the app has it</option>
+              <option value="yes">Starts by itself</option>
+              <option value="no">Waits for its button</option>
+            </Select>
+          </Field>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {NUMBERS.map(([key, label, app_, info]) => (
               <Field key={key} label={label} info={info}>

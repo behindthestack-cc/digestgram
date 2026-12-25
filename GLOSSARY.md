@@ -77,7 +77,7 @@ One prompt run on one selection, with its result. A selection can have many anal
 _Avoid_: query, report
 
 **Scope check**:
-A measurement of whether a question fits a selection, made before the analysis: random samples of the selected and the left-out posts are asked the question for the posts, and code estimates how many matching posts each group has, with a range. It looks at posts, never at their comments. It starts by itself unless switched off, changes nothing and holds nothing up. A digest's check is of its selection's criteria, asked as the question.
+A measurement of whether a question fits a selection, made before the analysis: random samples of the selected and the left-out posts are asked the question for the posts, and code estimates how many matching posts each group has, with a range. It looks at posts, never at their comments. A question's check starts by itself unless switched off. A digest's check is of its selection's criteria, asked as the question, and waits for a button unless the user says otherwise. No check changes anything or holds anything up.
 _Avoid_: coverage check (coverage is the brief's list of topics), validation, brief check (that one reads the brief, not the posts)
 
 **Search words**:

@@ -36,6 +36,10 @@ export const NONE_FOR_COMMENTS = 'This question is about the comments, and a che
 /** Whether a question left posts out because they have no comments; its check is about all of them. */
 export const readsOnlyCommented = ({ posts, onlyCommented }: { posts: number; onlyCommented?: number }): boolean => onlyCommented !== undefined && posts < onlyCommented;
 
+/** Beside the button of a digest’s check (#151): what it can tell. */
+export const DIGEST_CHECK_CAN_TELL =
+  'It reads some of the kept and left-out posts and says roughly how many that matter the filter left out; often it can only give a wide range.';
+
 export const OWN_WRITER = 'This check is about the selection’s criteria, not about the instructions you gave the writer.';
 
 /** The paragraph of the method note; the question as the check asked it is part of it. */
