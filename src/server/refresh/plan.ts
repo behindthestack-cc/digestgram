@@ -137,6 +137,8 @@ function collectionSteps(row: CollectionRow, project: Project, choice: RefreshCh
   const parts = partsOf(row.id);
   const add = (one: OneWalk): number => {
     const { plan, assumed } = planWalk(one.old, project, choice.window, now);
+    // What any part of a merged collection was told about a post is known for every part of its refresh.
+    const also = parts.length ? [row.id] : [];
     built.assumed.push(...one.assumed, ...assumed.map((a) => (parts.length ? { ...a, what: `${one.label}: ${a.what}` } : a)));
     const length = (valueOf(one.old.snapshot?.window.hours) ?? plan.lookbackHours) * 3600_000;
     const share = choice.window === 'since' ? 1 : Math.min(1, Math.max(0, (now - one.old.endedMs) / length));
@@ -157,7 +159,7 @@ function collectionSteps(row: CollectionRow, project: Project, choice: RefreshCh
         one.label,
         {
           kind: 'walk',
-          of: { ...one.of, ...(choice.channels === 'same' ? { sameChannels: true } : {}) },
+          of: { ...one.of, ...(choice.channels === 'same' ? { sameChannels: true } : {}), ...(also.length ? { also } : {}) },
           plan,
           channels: choice.channels === 'same' ? { list: one.channels, edges: one.edges } : null,
           walkSelectionId: one.walkSelectionId,

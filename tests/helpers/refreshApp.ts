@@ -56,12 +56,12 @@ beforeAll(async () => {
       await broken.during?.('digest-reader');
       if (broken.at === 'digest-reader') throw new Error('the reader broke on purpose');
     }
-    if (opts.model === 'test/reconciler') {
+    if (opts.model.endsWith('/reconciler')) {
       await broken.during?.('reconciler');
       if (broken.at === 'reconciler') throw new Error('the reconciler broke on purpose');
       return { model: opts.model, usage, text: JSON.stringify({ sections: [{ title: '', statements: [{ text: 'A.', findings: [] }] }] }) };
     }
-    if (opts.model === 'test/reader' && !opts.system?.startsWith('You are the filtering editor')) {
+    if (opts.model.endsWith('/reader') && !opts.system?.startsWith('You are the filtering editor')) {
       const { posts } = JSON.parse(opts.user) as { posts: { post: number; text: string }[] };
       seen.readers.push(posts.map((p) => p.text));
       await broken.during?.('reader');
