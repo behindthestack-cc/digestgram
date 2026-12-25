@@ -1,3 +1,4 @@
+import { ProjectScopeCard } from '../settings/ProjectScope';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { api } from '../api';
@@ -307,6 +308,13 @@ export function ProjectPage({ id }: { id: string }) {
           // Keyed by the stored text, so that saving another setting keeps what is being typed.
           <DigestInstructions key={JSON.stringify(digest.own)} view={digest} saving={saving} onSave={(digestInstructions) => void patchSettings({ digestInstructions })} />
         ) : null}
+        <ProjectScopeCard
+          key={JSON.stringify(project.settings.scopeCheck ?? {})}
+          own={project.settings.scopeCheck ?? {}}
+          app={{ readerModel: status?.config.llm.readerModel || status?.config.llm.filterModel || '' }}
+          saving={saving}
+          onSave={(scopeCheck) => void patchSettings({ scopeCheck })}
+        />
         </>
         }
       />
