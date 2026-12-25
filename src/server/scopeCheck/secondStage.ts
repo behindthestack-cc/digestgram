@@ -8,7 +8,7 @@
 // how far the reader itself is off, which is one number for both groups and so largely cancels in the
 // share. The draws have a fixed seed: the same check always gives the same numbers.
 
-import { MATCHES_FROM, type ScopeLimits, type ScopeResult } from '../../shared/scopeCheck.js';
+import { DEFAULT_SIZES, MATCHES_FROM, type ScopeLimits, type ScopeResult } from '../../shared/scopeCheck.js';
 import { withKnown, type GroupEstimate, type KnownPosts, type Range } from './estimate.js';
 
 /** Where the bands of Jev's probability begin. */
@@ -70,6 +70,12 @@ const UNSEEN = 0.1;
 
 /** What is left outside the range on each side: a little under 5%, for the simulation isn’t exact. */
 const TAIL = 0.04;
+/**
+ * And for a check with more posts than the usual sizes. Such a one is mostly taken because the usual
+ * check wasn't sure, and a user who goes on until it is stops at ranges that happen to be narrow:
+ * with the same tail the last range held the truth in 81 to 83 of 100 at the worst, under the 85 that #145 asks for.
+ */
+const LARGER_TAIL = 0.015;
 export const DRAWS = 4000;
 const SEED = 68;
 
@@ -275,7 +281,9 @@ export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits
   const groups = [selected, leftOut];
   const measured = groups.every((g) => g.posts === 0 || g.bands.reduce((n, b) => n + b.answered, 0) * 2 >= g.asked);
   const nothingRead = groups.every((g) => g.bands.every((b) => b.read === 0));
-  const { ranges, share, total } = simulated(selected, leftOut, nothingRead, draws);
+  const usual = DEFAULT_SIZES.leftOut + Math.max(0, DEFAULT_SIZES.selected - selected.posts);
+  const larger = selected.asked > DEFAULT_SIZES.selected || leftOut.asked > usual;
+  const { ranges, share, total } = simulated(selected, leftOut, nothingRead, draws, larger ? LARGER_TAIL : TAIL);
   const [a, sampled] = groups.map((g, i): GroupEstimate => {
     const point = pointOf(g, nothingRead);
     // By the measured shares it can lie a little outside what Jev's own answers allow.
@@ -305,7 +313,7 @@ interface Ranges {
   total: Range;
 }
 
-function simulated(selected: StageGroup, leftOut: StageGroup, nothingRead: boolean, draws: number): Ranges {
+function simulated(selected: StageGroup, leftOut: StageGroup, nothingRead: boolean, draws: number, tail: number): Ranges {
   const random = randoms(SEED);
   const counts: { low: number[]; high: number[] }[] = [{ low: [], high: [] }, { low: [], high: [] }];
   const shares = { low: [] as number[], high: [] as number[] };
@@ -335,10 +343,10 @@ function simulated(selected: StageGroup, leftOut: StageGroup, nothingRead: boole
       shares.high.push(a.count + a.refused + b.fewer > 0 ? (a.count + a.refused) / (a.count + a.refused + b.fewer) : 0);
     }
   }
-  const range = (of: { low: number[]; high: number[] }): Range => ({ low: at(sorted(of.low), TAIL), high: at(sorted(of.high), 1 - TAIL) });
+  const range = (of: { low: number[]; high: number[] }): Range => ({ low: at(sorted(of.low), tail), high: at(sorted(of.high), 1 - tail) });
   return {
     ranges: [range(counts[0]!), range(counts[1]!)],
-    share: shares.low.length > 0 ? { low: at(sorted(shares.low), TAIL), high: at(sorted(shares.high), 1 - TAIL) } : null,
+    share: shares.low.length > 0 ? { low: at(sorted(shares.low), tail), high: at(sorted(shares.high), 1 - tail) } : null,
     total: range(totals),
   };
 }
