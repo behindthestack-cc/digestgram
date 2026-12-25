@@ -33,8 +33,24 @@ async function merge(ledger: RunLedger, projectId: Id, runId: Id, sources: Merge
   ledger.done(null);
 }
 
-/** Reads the sources and writes the merged collection; null when the job was cancelled. The combination of selections (#160) merges with it too. */
-export async function mergeInto(ledger: RunLedger, projectId: Id, runId: Id, sources: MergeSource[]): Promise<Id | null> {
+/** Merges under way by the collections they put together, whichever job makes them. */
+const underWay = new Map<string, Promise<Id | null>>();
+const keyOf = (collectionIds: Id[]) => [...collectionIds].sort().join(' ');
+
+/** The merge of exactly these collections that is being made right now. */
+export const mergeUnderWay = (collectionIds: Id[]): Promise<Id | null> | undefined => underWay.get(keyOf(collectionIds));
+
+/** Makes the merged collection; null when the job was cancelled. The combination of selections (#160) merges with it too. */
+export function mergeInto(ledger: RunLedger, projectId: Id, runId: Id, sources: MergeSource[]): Promise<Id | null> {
+  const key = keyOf(sources.map((s) => s.row.id));
+  const made = readAndWrite(ledger, projectId, runId, sources);
+  const forget = () => void (underWay.get(key) === made && underWay.delete(key));
+  made.then(forget, forget);
+  underWay.set(key, made);
+  return made;
+}
+
+async function readAndWrite(ledger: RunLedger, projectId: Id, runId: Id, sources: MergeSource[]): Promise<Id | null> {
   const reads: Read[] = [];
   for (const { row, shortName } of sources) {
     ledger.event('log', 'info', `Reading the posts of “${shortName}” (${reads.length + 1} of ${sources.length})`);

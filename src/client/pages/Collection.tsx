@@ -129,8 +129,8 @@ export function CollectionView({
             {c.selections.map((s) => (
               <SelectionRow key={s.id} selection={s} incompleteCollection={c.status === 'incomplete'} offerNew />
             ))}
-            {/* Combined ones have no criteria to start from, so a merged collection still offers its first (#160). */}
-            {merged && c.selections.every((s) => s.combination) ? (
+            {/* Without a selection that has criteria to start from, a merged collection still offers its first (#160). */}
+            {merged && c.selections.every((s) => s.combination || s.fromFindings) ? (
               <p className="px-5 py-3 text-[12.5px] text-muted">
                 <a className="text-accent underline" href={`#/collection/${c.id}/new`}>
                   Make a selection by criteria

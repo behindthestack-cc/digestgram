@@ -158,7 +158,7 @@ export function SelectionView({
 
       {combined && hasIncompleteSide(combined) ? (
         <Callout tone="warn" title="Posts may be missing">
-          A selection that was combined was incomplete: its filtering didn’t run to its end.
+          A selection that was combined was incomplete: its filtering ended early or a request to Jev failed.
         </Callout>
       ) : null}
       {combined?.sides.some((x) => x.commentSets > 0) ? (
@@ -270,25 +270,30 @@ export function SelectionView({
 /** A combined selection has no criteria to change: those of its sides are, where they are still there. */
 function SideForms({ combination: c }: { combination: NonNullable<SelectionDetail['combination']> }) {
   const there = c.sides.filter((s) => s.exists);
+  const withCriteria = there.filter((s) => s.madeBy.kind === 'criteria');
+  const without = there.filter((s) => s.madeBy.kind !== 'criteria');
+  const links = (sides: typeof there, joined: string, address: (id: string) => string) =>
+    sides.map((s, i) => (
+      <React.Fragment key={s.id}>
+        {i > 0 ? joined : ''}
+        <a className="text-accent underline break-words" href={address(s.id)}>
+          “<bdi>{s.shortName}</bdi>”
+        </a>
+      </React.Fragment>
+    ));
   return (
     <p className="text-[12.5px] text-muted">
       Combined from two selections, so it has no criteria to change.{' '}
-      {there.length === 0 ? (
-        'Both were deleted.'
-      ) : (
+      {there.length === 0 ? 'Both were deleted.' : null}
+      {withCriteria.length > 0 ? (
+        <>To change one side, make a new selection from {links(withCriteria, ' or ', (id) => `#/selection/${id}/new`)} and combine again. </>
+      ) : null}
+      {without.length > 0 ? (
         <>
-          To change one side, make a new selection from{' '}
-          {there.map((s, i) => (
-            <React.Fragment key={s.id}>
-              {i > 0 ? ' or ' : ''}
-              <a className="text-accent underline break-words" href={`#/selection/${s.id}/new`}>
-                “<bdi>{s.shortName}</bdi>”
-              </a>
-            </React.Fragment>
-          ))}{' '}
-          and combine again.
+          {links(without, ' and ', (id) => `#/selection/${id}`)}{' '}
+          {without.length === 1 ? 'has no criteria either; its page says what it was made from.' : 'have no criteria either; their pages say what they were made from.'}
         </>
-      )}
+      ) : null}
     </p>
   );
 }

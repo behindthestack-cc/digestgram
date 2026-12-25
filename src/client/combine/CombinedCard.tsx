@@ -1,9 +1,9 @@
 // What a combined selection was made of, as it was recorded: it stays when the two are deleted (#160).
 
 import React from 'react';
-import { Card, CardHeader, formatNumber } from '../ui';
+import { Card, CardHeader } from '../ui';
 import { SnapshotValue } from '../SnapshotValue';
-import { formula, holdsSentence, type CombinationView, type CombinedSideRecord, type SideMadeBy } from '../../shared/combine';
+import { formula, holdsSentence, JEV_WAS_OFF, jevWasOffFor, neverHadWords, type CombinationView, type CombinedSideRecord, type SideMadeBy } from '../../shared/combine';
 import { countWords } from '../../shared/words';
 
 export function CombinedCard({ combination: c }: { combination: CombinationView }) {
@@ -12,7 +12,6 @@ export function CombinedCard({ combination: c }: { combination: CombinationView 
       <CardHeader title="What was combined" subtitle={holdsSentence(c)} />
       <div className="space-y-4 px-5 py-4 text-[13px]">
         <p className="font-medium break-words text-ink">{formula(c)}</p>
-        <p className="text-muted">A post without an answer in one of the two doesn’t count as kept there.</p>
         {c.sides.map((side) => (
           <Side key={side.id} side={side} exists={side.exists} />
         ))}
@@ -40,9 +39,11 @@ function Side({ side, exists }: { side: CombinedSideRecord; exists?: boolean }) 
         )}
         , of the collection <bdi>{side.collection.name}</bdi>
       </p>
-      <p className="text-muted">It kept {countWords(side.kept, 'post')}.</p>
-      {side.unanswered ? <p className="text-muted">{formatNumber(side.unanswered)} without an answer.</p> : null}
-      {side.neverHad ? <p className="text-muted">{countWords(side.neverHad, 'post')} of the new selection its collection never had.</p> : null}
+      <p className="text-muted">
+        It kept {countWords(side.kept, 'post')}
+        {side.unanswered ? ` and has no answer for ${countWords(side.unanswered, 'post')}` : ''}.
+      </p>
+      {side.neverHad ? <p className="text-muted">{neverHadWords(side)}</p> : null}
       {side.incomplete ? <p className="text-warn">It was incomplete, so posts may be missing.</p> : null}
       <details className="mt-1">
         <summary className="cursor-pointer font-medium text-accent">How it chose its posts</summary>
@@ -73,7 +74,6 @@ function MadeBy({ by }: { by: SideMadeBy }) {
     );
   }
   const list = (items: string[]) => (items.length ? items.map((t, i) => <span key={i} dir="auto" className="block">{t}</span>) : 'none');
-  const jevOff = by.jevEnabled.origin === 'recorded' && !by.jevEnabled.recorded;
   return (
     <dl className="mt-2 space-y-2">
       <Fact label="Topic">
@@ -85,8 +85,8 @@ function MadeBy({ by }: { by: SideMadeBy }) {
       <Fact label="Posts to leave out">
         <SnapshotValue value={by.filterRules} format={list} />
       </Fact>
-      {jevOff ? (
-        <Fact label="Jev">was off</Fact>
+      {jevWasOffFor(by) ? (
+        <p className="text-muted">{JEV_WAS_OFF}</p>
       ) : (
         <>
           <Fact label="Relevance from">

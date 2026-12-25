@@ -5,7 +5,7 @@ import { api, loadFailure } from '../api';
 import { Callout, Card, Pill, Spinner } from '../ui';
 import { PART_STATE_WORDS, selectionName } from '../names';
 import { quietGap } from '../warnings/ofSelection';
-import { hasNoCriteria, sourceSelectionId } from '../../shared/madeFrom';
+import { combinationOf, hasNoCriteria, sourceSelectionId } from '../../shared/madeFrom';
 import { GroupsCard } from '../compare/GroupsCard';
 import { AskAgain } from '../selection/AskAgain';
 import { Differences } from '../compare/Differences';
@@ -43,8 +43,18 @@ export function ComparePage({ a, b }: { a: string; b: string }) {
 /** How many posts have no answer, when that is all that is missing; 0 otherwise. */
 const quiet = (s: ComparedSelection): number => (s.stages && quietGap({ ...s, stages: s.stages }) ? s.stages.withoutAnswer : 0);
 
+/** Which of the two asked nothing itself, and what it was made from. */
+function withoutCriteriaWords(c: Comparison): string {
+  const [first, second] = [c.first, c.second].map((s) =>
+    hasNoCriteria(s.snapshot) ? (combinationOf(s.snapshot) ? 'combined from two others' : 'chosen from findings') : null,
+  );
+  if (first && first === second) return `Both selections were ${first}`;
+  if (first && second) return `The ${SIDES[0]} selection was ${first} and the ${SIDES[1]} was ${second}`;
+  return first ? `The ${SIDES[0]} selection was ${first}` : `The ${SIDES[1]} selection was ${second}`;
+}
+
 export function CompareView({ comparison: c }: { comparison: Comparison }) {
-  // One chosen from findings has only its posts to compare (#113).
+  // One chosen from findings (#113) or combined (#160) has only its posts to compare.
   const chosen = [c.first, c.second].filter((s) => hasNoCriteria(s.snapshot));
   // The cards at the top say which is which, with its date; below them the short name is enough.
   const names: [string, string] = [selectionName(c.first), selectionName(c.second)];
@@ -126,12 +136,13 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
         groups={c.groups}
         names={names}
         combine={c.first.status !== 'being_made' && c.second.status !== 'being_made' ? [c.first.id, c.second.id] : undefined}
-        differencesBelow={chosen.length === 0} onShow={show} />
+        differencesBelow={chosen.length === 0}
+        onShow={show}
+      />
 
       {chosen.length > 0 ? (
         <Callout tone="accent">
-          {chosen.length === 2 ? 'Both selections were' : `The ${chosen[0] === c.first ? SIDES[0] : SIDES[1]} selection was`} chosen from findings or combined, so
-          there are no criteria or thresholds to compare.
+          {withoutCriteriaWords(c)}, so there are no criteria or thresholds to compare.
         </Callout>
       ) : null}
 

@@ -5,6 +5,7 @@ import { at, key, random, type SeedPost, type Spec } from './helpers/mergeWorld.
 /** Combined selections against plain sets of post keys (#160). */
 
 let w: CombineWorld;
+let originsOfSelection: typeof import('../src/server/db/combined.js').originsOfSelection;
 const requests: string[] = [];
 
 beforeAll(async () => {
@@ -13,6 +14,7 @@ beforeAll(async () => {
     throw new Error('combining asks nothing outside');
   });
   w = await combineWorld();
+  ({ originsOfSelection } = await import('../src/server/db/combined.js'));
 });
 afterAll(() => w.close());
 
@@ -67,10 +69,14 @@ async function oracle(a: { id: string; truth: Truth }, b: { id: string; truth: T
     } else {
       const made = await w.combine(a.id, b.id, op);
       expect(await w.keptKeys(made.id), op).toEqual(want);
-      for (const post of await w.selectionPosts(made.id, 'kept')) {
+      const kept = await w.selectionPosts(made.id, 'kept');
+      const numbers = new Map(w.postsIn(made.collectionId).map((p) => [key(p), p.id]));
+      const origins = originsOfSelection(made.id, [...numbers.values()]);
+      for (const post of kept) {
         const k = keyOfPost(post);
-        const origins = [...(a.truth.kept.has(k) ? ['A'] : []), ...(op !== 'first_not_second' && b.truth.kept.has(k) ? ['B'] : [])];
-        expect(post.origins, `origins of ${k} in ${op}`).toEqual(origins);
+        expect(origins.get(numbers.get(k)!)!.names).toEqual(post.origins);
+        const wanted = [...(a.truth.kept.has(k) ? ['A'] : []), ...(op !== 'first_not_second' && b.truth.kept.has(k) ? ['B'] : [])];
+        expect(post.origins, `origins of ${k} in ${op}`).toEqual(wanted);
       }
     }
     sizes[op] = want.length;
@@ -162,6 +168,28 @@ describe('two selections of different collections', () => {
     const { project, a, b } = pair();
     const [x, y] = await Promise.all([w.combine(a.id, b.id, 'either'), w.combine(a.id, b.id, 'either')]);
     expect(x.collectionId).toBe(y.collectionId);
+    expect(merges(project)).toBe(1);
+  });
+
+  it('wait for a merge of the same two that was started by hand, and use it', async () => {
+    const { project, a, b } = pair();
+    const byHand = w.merge(project, [[b.collection, 'south'], [a.collection, 'north']]);
+    const made = await w.combine(a.id, b.id, 'either');
+    expect(made.collectionId).toBe(await byHand);
+    expect(merges(project)).toBe(1);
+  });
+
+  it('keep the merged collection when the run is cancelled after the merge, name it, and use it when tried again', async () => {
+    const { subscribe } = await import('../src/server/events.js');
+    const { cancelRun } = await import('../src/server/pipeline/runLedger.js');
+    const { project, a, b } = pair();
+    const { body } = await w.start(a.id, b.id, 'either');
+    subscribe(body.runId, (e) => {
+      if (e.data?.phase === 'combine') cancelRun(body.runId);
+    });
+    const run = await w.waitRun(body.runId);
+    expect(run).toMatchObject({ status: 'cancelled', selectionId: null, collectionId: expect.any(String) });
+    expect((await w.combine(a.id, b.id, 'either')).collectionId).toBe(run.collectionId);
     expect(merges(project)).toBe(1);
   });
 

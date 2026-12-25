@@ -26,7 +26,7 @@ import type { SideVerdict } from '../../shared/combine.js';
 import { getDb, json, type Row } from '../sqlite.js';
 import { selectionStatus } from './parts.js';
 import { isMerged, originsOfPosts } from './merged.js';
-import { sidesOfPosts } from './combined.js';
+import { originOfSides, sidesOfPosts } from './combined.js';
 import { foundPosts, prepareSearch } from './postSearch.js';
 import { postUrl } from './posts.js';
 import { selectionRecord } from './selections.js';
@@ -364,11 +364,11 @@ function originsOfPage(scope: PostScope, collectionId: Id, page: Row[]): (r: Row
   return (r) => {
     const part = parts?.get(Number(r.id));
     const said = sides.get(Number(r.id));
-    const edited = Boolean(part?.edited) || Boolean(said?.some((s) => s.otherText));
-    const extra = edited ? { edited: true as const } : {};
+    const own = said ? originOfSides(said) : part;
+    const extra = part?.edited || own?.edited ? { edited: true as const } : {};
     if (!said) return part ? { origins: part.names, ...extra } : {};
     // Only a post of the combination has origins; what each side said of it stands beside every post.
-    const kept = r.part === 'kept' ? said.filter((s) => s.state === 'kept').map((s) => s.name) : [];
+    const kept = r.part === 'kept' ? own!.names : [];
     return { ...(kept.length ? { origins: kept } : {}), sides: said, ...(part ? { parts: part.names } : {}), ...extra };
   };
 }

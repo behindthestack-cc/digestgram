@@ -396,7 +396,7 @@ export interface RunStats {
    * Only of a combination of two selections (#160): the two and their collections, the operation,
    * their short names, those of the collections where a merge is needed, and what it made.
    */
-  combine?: { sides: Id[]; collections: Id[]; operation: string; names: string[]; collectionNames?: string[]; name?: string; posts?: number; merged?: boolean };
+  combine?: { sides: Id[]; collections: Id[]; operation: string; names: string[]; collectionNames?: string[]; name?: string; posts?: number };
 }
 
 export type RunResult = 'collection' | 'selection' | 'walk_selection' | 'digest' | 'analysis' | 'comment_set';

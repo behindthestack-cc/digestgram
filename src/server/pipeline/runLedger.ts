@@ -203,7 +203,7 @@ export interface RunLedger {
   /** What a merge made. Sets `stats.merge`. */
   merged(posts: number, channels: number): void;
   /** What a combination of two selections made (#160). */
-  combined(made: { posts?: number; kept?: number; merged?: boolean }): void;
+  combined(posts: number, kept: number): void;
 
   /** The counts of a job that made a selection: the posts it read, those past the prefilter, and those it kept. */
   selectionMade(counts: { read: number; afterPrefilter: number; kept: number }): void;
@@ -328,9 +328,7 @@ export function openRunLedger(runId: Id): RunLedger {
     merged(posts, channels) {
       if (stats.merge) stats.merge = { ...stats.merge, posts, channels };
     },
-    combined({ posts, kept, merged }) {
-      if (merged !== undefined) stats.combine = { ...stats.combine!, merged };
-      if (posts === undefined || kept === undefined) return;
+    combined(posts, kept) {
       stats.combine = { ...stats.combine!, posts: kept };
       Object.assign(stats.funnel, { postsFetched: posts, postsAfterPrefilter: posts, postsAfterJev: kept });
     },

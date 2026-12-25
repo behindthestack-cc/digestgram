@@ -1,13 +1,10 @@
 // What a combined selection records (#160): the operation and each side with all that is needed to
 // say what it was, when it is gone. Its criteria, thresholds and filter settings are unknown.
 
-import { holdsSentence, formula, type Combination, type CombineOperation, type CombinedSideRecord } from '../../shared/combine.js';
-import { unknown, type SelectionSnapshot } from '../snapshot.js';
-import { recorded } from '../snapshot.js';
-import type { SidePost } from '../db/combined.js';
-import { keyOf } from '../db/combined.js';
+import { type Combination, type CombineOperation, type CombinedSideRecord } from '../../shared/combine.js';
+import { recorded, unknown, type SelectionSnapshot } from '../snapshot.js';
+import { keyOf, type SidePost } from '../db/combined.js';
 import { getDb } from '../db.js';
-import { shortened } from '../../shared/words.js';
 import type { Id } from '../../shared/types.js';
 import { collectionCalled, madeByOf, type SideRow } from './sides.js';
 
@@ -61,6 +58,3 @@ export function snapshotOf(combination: Combination): SelectionSnapshot {
     jev: nothing<SelectionSnapshot['jev']>(['enabled', 'model', 'maxCharsPerPost', 'maxPostsPerRequest', 'maxCharsPerRequest', 'askKind']),
   };
 }
-
-/** The name of a combined selection that the user didn't name. */
-export const madeName = (c: Combination): string => shortened(formula(c), 120) || shortened(holdsSentence(c), 120);

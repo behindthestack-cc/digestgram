@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { combineWorld, keyOfPost, snapshotAbout, type CombineWorld } from './helpers/combineWorld.js';
+import { combineWorld, keyOfPost, rec, snapshotAbout, type CombineWorld } from './helpers/combineWorld.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
 import { unzip } from './helpers/unzip.js';
 
@@ -46,10 +46,10 @@ describe('what can’t be combined', () => {
     }
     expect((await w.start(a.prices, a.fuel, 'first_not_second')).body.error).toMatch(/no post/);
     expect((await w.start(a.fuel, a.ships, 'either', { names: ['x', 'X'] })).body.error).toMatch(/different short name/);
-    expect((await w.start(a.fuel, a.ships, 'either', { names: ['', 'X'] })).body.error).toMatch(/short name/);
+    expect((await w.start(a.fuel, a.ships, 'either', { names: ['', 'X'] })).body.error).toBe('Give each selection a short name.');
     const other = three(a.project);
     expect((await w.start(a.fuel, other.fuel, 'only_first')).body.error).toMatch(/one collection/);
-    expect((await w.start(a.fuel, other.fuel, 'either', { collectionNames: ['a', 'A'] })).body.error).toMatch(/collections/);
+    expect((await w.start(a.fuel, other.fuel, 'either', { collectionNames: ['a', 'A'] })).body.error).toMatch(/each collection a different short name/);
   });
 });
 
@@ -101,7 +101,7 @@ describe('what a combined selection records', () => {
     const { fuel, ships } = three();
     const made = await w.combine(fuel, ships, 'first_not_second', { names: ['fuel', 'ships'] });
     const s = await detail(made.id);
-    expect(s.name).toBe('“fuel”, but not “ships”');
+    expect(s.name).toBe('In “fuel”, but not “ships”');
     expect(s.costUsd).toBe(0);
     expect(s.snapshot.criteria.topicStatement).toEqual({ origin: 'unknown' });
     expect(s.combination.sides.map((x: any) => [x.shortName, x.kept, x.unanswered, x.neverHad, x.exists, x.madeBy.kind])).toEqual([
@@ -116,6 +116,16 @@ describe('what a combined selection records', () => {
     expect(by.get('1:1').sides.map((x: any) => [x.name, x.state, x.reason])).toEqual([['fuel', 'kept', null], ['ships', 'left_out', 'jev_off_topic']]);
     expect(by.get('1:4').sides.map((x: any) => x.state)).toEqual(['left_out', 'unanswered']);
     expect(by.get('1:2').origins).toBeUndefined();
+  });
+
+  it('shows no score of a side for which Jev was off, because nobody gave one', async () => {
+    const collection = w.collection(w.project(), { posts: posts('1', 1, 2) });
+    const off = { ...snapshotAbout('Fuel.'), jev: { ...snapshotAbout('').jev, enabled: rec(false) } };
+    const all = w.select(collection, 'all', { kept: ['1:1', '1:2'] }, off);
+    const some = w.select(collection, 'some', { kept: ['1:1'] });
+    const made = await w.combine(all, some, 'both');
+    const [post] = await w.selectionPosts(made.id, 'kept');
+    expect(post.sides.map((x: any) => [x.state, x.jev])).toEqual([['kept', null], ['kept', { relevance: 0.9, signal: 0.8 }]]);
   });
 
   it('keeps what both sides of a combined side said, after all three are deleted', async () => {
@@ -144,7 +154,7 @@ describe('what goes on working with a combined selection', () => {
   it('is said to stay in the dialog of a side and of its collection, and has no verdicts of Jev to lose', async () => {
     const { fuel, id } = await made();
     const side = (await w.call('GET', `/api/selections/${fuel}/deletion`)).body.list;
-    expect(side.builtOn).toEqual([{ kind: 'selection', id, name: '“fuel” or “ships”' }]);
+    expect(side.builtOn).toEqual([{ kind: 'selection', id, name: 'In “fuel” or “ships”' }]);
     expect((await w.call('GET', `/api/selections/${id}/deletion`)).body.list.combinedSelection).toBe(true);
   });
 
@@ -178,6 +188,10 @@ describe('what goes on working with a combined selection', () => {
     const method = file['method.md']!;
     for (const words of ['combined', '“fuel” or “ships”', 'Fuel in the harbour.', 'Ships that arrive.', 'without an answer', '2 posts']) expect(method).toContain(words);
     expect(method).not.toMatch(/reconstructed|Taken from the project/);
+    vi.mocked(llm.chat).mockClear();
+    await w.call('POST', `/api/selections/${id}/column-suggestion`, { question: 'Who speaks of the pier?' });
+    const asksForColumns = JSON.stringify(vi.mocked(llm.chat).mock.calls[0]);
+    for (const words of ['Fuel in the harbour.', 'Ships that arrive.']) expect(asksForColumns).toContain(words);
     const estimate = await w.call('POST', `/api/selections/${id}/question-estimate`, { question: 'Who speaks of the pier?' });
     expect(estimate.status, estimate.body.error).toBe(200);
     const asked = await w.call('POST', `/api/selections/${id}/analyses`, { question: 'Who speaks of the pier?' });

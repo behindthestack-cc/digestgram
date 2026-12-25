@@ -35,15 +35,15 @@ export function registerCombine(app: FastifyInstance): void {
     const found = sidesOf(first, second);
     if (!found.ok) return fail(reply, found.error, found.status);
     const names = body.data.names.map(tidyShortName) as [string, string];
-    const unusable = shortNamesProblem(names);
+    const unusable = shortNamesProblem(names, 'selection');
     if (unusable) return fail(reply, unusable);
     const preview = combinePreview(...found.sides);
     const why = choiceProblem(operation, found.sides, preview.sizes);
     if (why) return fail(reply, why);
     const collectionNames = (body.data.collectionNames?.map(tidyShortName) ?? preview.merge?.shortNames ?? ['', '']) as [string, string];
     if (preview.merge?.needed) {
-      const problem = shortNamesProblem(collectionNames);
-      if (problem) return fail(reply, `The collections: ${problem}`);
+      const problem = shortNamesProblem(collectionNames, 'collection');
+      if (problem) return fail(reply, problem);
     }
     return reply.code(202).send({ runId: startCombine({ sides: found.sides, operation, names, collectionNames, name }) });
   });

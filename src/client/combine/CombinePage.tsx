@@ -181,8 +181,7 @@ export function CombineForm({ preview: p, group }: { preview: CombinePreview; gr
             {p.merge.needed ? (
               <>
                 <p>
-                  The two collections are merged into a new one first, each post once, and the combined selection belongs to that. No model is
-                  asked and Telegram isn’t used.
+                  The two collections are merged into a new one first, each post once, and the combined selection belongs to that.
                 </p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {p.sides.map((side, i) => (
@@ -265,7 +264,12 @@ function Notes({ preview: p, names }: { preview: CombinePreview; names: [string,
   const lines: string[] = [];
   p.sides.forEach((_, i) => {
     const other = names[1 - i]!;
-    if (p.unanswered[i]!) lines.push(`“${names[i]}” has no answer for ${countWords(p.unanswered[i]!, 'post')}. They don’t count as kept there.`);
+    if (p.unanswered[i]!) {
+      const also = p.unansweredInOther[i]!;
+      lines.push(
+        `“${names[i]}” has no answer for ${countWords(p.unanswered[i]!, 'post')}, which ${p.unanswered[i] === 1 ? 'doesn’t' : 'don’t'} count as kept there.${also ? ` “${other}” kept ${formatNumber(also)} of them.` : ''}`,
+      );
+    }
     if (p.neverInOther[i]!) {
       lines.push(`${countWords(p.neverInOther[i]!, 'post')} that “${other}” kept ${p.neverInOther[i] === 1 ? 'was' : 'were'} never in the collection of “${names[i]}”, so nobody judged ${p.neverInOther[i] === 1 ? 'it' : 'them'} there.`);
     }
@@ -276,7 +280,7 @@ function Notes({ preview: p, names }: { preview: CombinePreview; names: [string,
     <>
       {incomplete.length > 0 ? (
         <Callout tone="warn" title={`${incomplete.join(' and ')} ${incomplete.length === 1 ? 'is' : 'are'} incomplete`}>
-          Its filtering didn’t run to its end, so posts may be missing from the new selection. You can combine anyway.
+          The filtering ended early or a request to Jev failed, so posts may be missing from the new selection. You can combine anyway.
         </Callout>
       ) : null}
       {lines.length > 0 ? (

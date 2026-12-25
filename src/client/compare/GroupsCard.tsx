@@ -38,24 +38,24 @@ export function GroupsCard({
       <div className="divide-y divide-rule">
         {COMPARE_GROUPS.map((g) => (
           <div key={g}>
-          <button
-            type="button"
-            onClick={() => onShow(g)}
-            className="flex w-full cursor-pointer items-start justify-between gap-4 px-5 py-2.5 text-left hover:bg-[#f7f5ef]"
-          >
-            <span className="min-w-0">
-              <span className="block text-[13.5px] break-words text-ink">{groupWords(g, names)}</span>
-              <span className="block text-[12px] leading-snug text-muted">{HELP[g]}</span>
-            </span>
-            <span className="text-[15px] font-semibold text-ink tabular-nums">{formatNumber(groups[GROUP_COUNT_KEY[g]])}</span>
-          </button>
-          {combine && groups[GROUP_COUNT_KEY[g]] > 0 ? (
-            <p className="px-5 pb-2 text-[12px]">
-              <a className="text-accent underline" href={`#/combine/${combine[0]}/${combine[1]}/${g}`}>
-                Make a selection of {countWords(groups[GROUP_COUNT_KEY[g]], 'post')}
-              </a>
-            </p>
-          ) : null}
+            <button
+              type="button"
+              onClick={() => onShow(g)}
+              className="flex w-full cursor-pointer items-start justify-between gap-4 px-5 py-2.5 text-left hover:bg-[#f7f5ef]"
+            >
+              <span className="min-w-0">
+                <span className="block text-[13.5px] break-words text-ink">{groupWords(g, names)}</span>
+                <span className="block text-[12px] leading-snug text-muted">{HELP[g]}</span>
+              </span>
+              <span className="text-[15px] font-semibold text-ink tabular-nums">{formatNumber(groups[GROUP_COUNT_KEY[g]])}</span>
+            </button>
+            {combine && groups[GROUP_COUNT_KEY[g]] > 0 ? (
+              <p className="px-5 pb-2 text-[12px]">
+                <a className="text-accent underline" href={`#/combine/${combine[0]}/${combine[1]}/${g}`}>
+                  Make a selection of {countWords(groups[GROUP_COUNT_KEY[g]], 'post')}
+                </a>
+              </p>
+            ) : null}
           </div>
         ))}
         <div className="flex items-start justify-between gap-4 px-5 py-2.5">

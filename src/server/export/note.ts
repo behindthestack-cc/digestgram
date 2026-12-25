@@ -19,9 +19,9 @@ import {
 import { selectionWarnings } from '../../shared/selectionWarnings.js';
 import { jevWasOff } from '../../shared/verdicts.js';
 import { chosenFromWords, leftOutWords, NOTHING_ASKED, sourceSelectionId } from '../../shared/madeFrom.js';
-import { formula, hasIncompleteSide, holdsSentence, sideWords } from '../../shared/combine.js';
+import { formula, hasIncompleteSide, holdsSentence, neverHadWords, sideWords } from '../../shared/combine.js';
 import { DELETED_WORDS } from '../../shared/analysisWords.js';
-import { CHOSEN_STAGE_WORDS, POST_STAGES, STAGE_COUNT_KEY, STAGE_WORDS } from '../../shared/postPages.js';
+import { CHOSEN_STAGE_WORDS, COMBINED_STAGE_WORDS, POST_STAGES, STAGE_COUNT_KEY, STAGE_WORDS } from '../../shared/postPages.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { countWords } from '../../shared/words.js';
 import type { Block } from './doc.js';
@@ -130,10 +130,9 @@ function combinedBlocks(s: SelectionDetail, c: NonNullable<SelectionDetail['comb
       ],
     },
     { p: `It was combined from two selections, without a model: ${formula(c)}. ${holdsSentence(c)}` },
-    { p: 'A post without an answer in one of the two doesn’t count as kept there.' },
     ...c.sides.flatMap((side): Block[] => [
       { p: sideWords(side) },
-      ...(side.neverHad ? [{ p: `${countWords(side.neverHad, 'post')} here the collection of “${side.shortName}” never had, so nobody judged them there.` }] : []),
+      ...(side.neverHad ? [{ p: neverHadWords(side)! }] : []),
     ]),
     ...(hasIncompleteSide(c) ? [{ p: 'A selection that was combined was incomplete, so posts may be missing.' } satisfies Block] : []),
     ...warningBlocks(s),
@@ -141,8 +140,8 @@ function combinedBlocks(s: SelectionDetail, c: NonNullable<SelectionDetail['comb
     {
       facts: [
         ['Posts read', formatNumber(s.stages.read)],
-        ['In the combination', formatNumber(s.stages.kept)],
-        ['Not in it', formatNumber(s.stages.droppedByJev)],
+        [COMBINED_STAGE_WORDS.kept, formatNumber(s.stages.kept)],
+        [COMBINED_STAGE_WORDS.dropped_jev, formatNumber(s.stages.droppedByJev)],
       ],
     },
   ];

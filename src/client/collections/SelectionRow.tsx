@@ -82,7 +82,7 @@ export function SelectionRow({
       {selection.fromFindings ? <ChosenFrom from={selection.fromFindings} /> : null}
       {selection.combination ? (
         <p className="mt-0.5 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
-          Combined: <bdi>{formula(selection.combination)}</bdi>
+          Combined: {formula(selection.combination)}
         </p>
       ) : null}
       {withoutAnswer > 0 && selection.status !== 'being_made' ? (

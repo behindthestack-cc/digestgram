@@ -1,9 +1,10 @@
 // The posts of the two sides of a combination and what they said of them (#160).
 
 import { setImmediate } from 'node:timers/promises';
-import { isIn, type CombineOperation, type SideState, type SideVerdict } from '../../shared/combine.js';
+import { isIn, jevWasOffFor, type CombineOperation, type SideState, type SideVerdict } from '../../shared/combine.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 import { combinationOf } from '../../shared/madeFrom.js';
+import { isUnjudgedReason } from '../../shared/reasons.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { close, inTransaction, mustStillExist } from './parts.js';
 import { originsOfPosts, isMerged, type PostOrigin } from './merged.js';
@@ -84,7 +85,7 @@ const BATCH = 500;
 export interface CombinedWrite {
   runId: Id;
   collectionId: Id;
-  /** The two sides, which have to be there still when the selection is made. */
+  /** The two sides: they and the collection have to be there still when the selection is made. */
   sides: [Id, Id];
   operation: CombineOperation;
   snapshot: SelectionSnapshot;
@@ -136,6 +137,7 @@ export async function writeCombined(write: CombinedWrite): Promise<{ selectionId
     }
     const selectionId = inTransaction(() => {
       for (const side of write.sides) mustStillExist('selection', side);
+      mustStillExist('collection', write.collectionId);
       const id = createSelection(write.collectionId, write.snapshot, write.name, write.madeName);
       const verdict = (keep: 0 | 1, reason: string) => JSON.stringify({ relevance: keep, signal: keep, kind: null, keep: keep === 1, reason });
       d.prepare(
@@ -190,8 +192,8 @@ export function sidesOfPosts(selectionId: Id, postIds: number[]): Map<number, Si
         name: side.shortName,
         state: r.state as SideState,
         reason,
-        // A side that was chosen from findings or combined has no scores of its own.
-        jev: jev && !['combined', 'not_combined', 'from_findings', 'not_in_findings'].includes(jev.reason ?? '') ? { relevance: jev.relevance, signal: jev.signal } : null,
+        // Where nothing was judged, the stored numbers are no scores.
+        jev: jev && !isUnjudgedReason(jev.reason) && !jevWasOffFor(side.madeBy) ? { relevance: jev.relevance, signal: jev.signal } : null,
         ...(r.other_text ? { otherText: true as const } : {}),
         ...(below ? { sides: below } : {}),
       };
@@ -200,15 +202,19 @@ export function sidesOfPosts(selectionId: Id, postIds: number[]): Map<number, Si
   return found;
 }
 
+/** The origin of a post by what the sides said of it: those that kept it. */
+export const originOfSides = (said: SideVerdict[]): PostOrigin => ({
+  names: said.filter((s) => s.state === 'kept').map((s) => s.name),
+  edited: said.some((s) => s.otherText === true),
+});
+
 /**
- * The origins of posts of a selection, by their numbers: of a combined selection the sides that kept
- * the post, and else, of a merged collection, its parts. #162 uses it for both.
+ * The origins of posts that a selection holds, by their numbers: of a combined selection the sides
+ * that kept the post, and else, of a merged collection, its parts. #162 uses it for both.
  */
 export function originsOfSelection(selectionId: Id, postIds: number[]): Map<number, PostOrigin> {
   const sides = sidesOfPosts(selectionId, postIds);
-  if (sides.size > 0) {
-    return new Map([...sides].map(([id, s]) => [id, { names: s.filter((v) => v.state === 'kept').map((v) => v.name), edited: s.some((v) => v.otherText === true) }]));
-  }
+  if (sides.size > 0) return new Map([...sides].map(([id, said]) => [id, originOfSides(said)]));
   const collectionId = selectionRecord(selectionId)?.collectionId;
   return collectionId && isMerged(collectionId) ? originsOfPosts(collectionId, postIds) : new Map();
 }

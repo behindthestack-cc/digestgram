@@ -1,7 +1,9 @@
 // Combining two selections (#160): what can be made of them, what is recorded of it, and the words for it.
 
 import type { Value } from '../server/snapshot.js';
+import { countWords } from './words.js';
 import type { FromFindings } from './madeFrom.js';
+import { valueOf } from './snapshotValue.js';
 import type { Id } from './types.js';
 
 /**
@@ -52,6 +54,9 @@ export type SideMadeBy =
   | { kind: 'findings'; from: FromFindings }
   | { kind: 'combined'; combination: Combination };
 
+/** Whether Jev was off for a side: every post its prefilter kept has a score of 1.00 that nobody gave. */
+export const jevWasOffFor = (by: SideMadeBy): boolean => by.kind === 'criteria' && valueOf(by.jevEnabled) === false;
+
 export interface CombinedSideRecord {
   id: Id;
   name: string;
@@ -101,7 +106,11 @@ export interface SideVerdict {
 
 const quoted = (name: string) => `“${name}”`;
 
-/** “(A or B), but not C”: the names of the sides, and of the sides of a combined side in brackets. */
+/**
+ * “(A or B), but not C”: the names of the sides, and of the sides of a combined side in brackets. It
+ * can begin with a name, so it stands behind a word: a line that begins with a Persian name runs from
+ * the right, and “A”, but not “B” would be read as the opposite.
+ */
 export function formula(c: Combination): string {
   const [a, b] = c.sides.map((s) => (s.madeBy.kind === 'combined' ? `(${formula(s.madeBy.combination)})` : quoted(s.shortName)));
   switch (c.operation) {
@@ -112,14 +121,20 @@ export function formula(c: Combination): string {
     case 'first_not_second':
       return `${a}, but not ${b}`;
     case 'only_first':
-      return `${a} kept it and ${b} left it out`;
+      return `kept by ${a}, left out by ${b}`;
     case 'only_second':
-      return `${b} kept it and ${a} left it out`;
+      return `kept by ${b}, left out by ${a}`;
     case 'no_answer':
       return `without an answer in ${a} or ${b}`;
     case 'neither':
-      return `neither ${a} nor ${b}`;
+      return `left out by both ${a} and ${b}`;
   }
+}
+
+/** The name of a combined selection that the user didn't name. */
+export function madeName(c: Combination): string {
+  const words = formula(c);
+  return (OPERATIONS as readonly string[]).includes(c.operation) ? `In ${words}` : words[0]!.toUpperCase() + words.slice(1);
 }
 
 /** The sentence of each choice, with the two short names. */
@@ -152,14 +167,16 @@ export const EXAMPLE: Record<CombineOperation, string> = {
   neither: 'Posts both left out, to check what the two filters miss.',
 };
 
+const NO_ANSWER_ISNT_KEPT = 'A post without an answer in one of the two doesn’t count as kept there.';
+
 /** What each holds, when the result is made or described: what counts and what doesn't. */
 export function holdsSentence(c: Combination): string {
   const [a, b] = c.sides.map((s) => quoted(s.shortName));
   switch (c.operation) {
     case 'either':
-      return `The posts that ${a} or ${b} kept.`;
+      return `The posts that ${a} or ${b} kept. ${NO_ANSWER_ISNT_KEPT}`;
     case 'both':
-      return `The posts that ${a} and ${b} both kept.`;
+      return `The posts that ${a} and ${b} both kept. ${NO_ANSWER_ISNT_KEPT}`;
     case 'first_not_second':
       return `The posts that ${a} kept and ${b} didn’t. A post that ${b} has no answer for doesn’t count as kept there, so it is in.`;
     case 'only_first':
@@ -169,7 +186,7 @@ export function holdsSentence(c: Combination): string {
     case 'no_answer':
       return `The posts that ${a} or ${b} has no answer for. Nobody can say whether the two agree on them.`;
     case 'neither':
-      return `The posts that ${a} and ${b} both left out.`;
+      return `The posts that ${a} and ${b} both left out. Posts without an answer in one of the two are not in.`;
   }
 }
 
@@ -179,20 +196,34 @@ const said = <T>(v: Value<T>, words: (t: T) => string): string =>
 
 const list = (items: string[]) => (items.length ? items.join('; ') : 'none');
 const limit = (n: number) => n.toFixed(2);
+/** A text the user wrote, so that a sentence can follow it. */
+const ended = (text: string) => (/[.!?…؟]$/u.test(text.trim()) ? text.trim() : `${text.trim()}.`);
 
-/** What one side was made by, in one paragraph. */
-export function madeByWords(by: SideMadeBy): string {
-  if (by.kind === 'findings') return `chosen from ${by.from.findings} findings of the question “${by.from.question}”`;
-  if (by.kind === 'combined') return `itself combined: ${formula(by.combination)}. ${by.combination.sides.map(sideWords).join(' ')}`;
-  const jev =
-    by.jevEnabled.origin === 'recorded' && !by.jevEnabled.recorded
-      ? 'Jev was off'
-      : `relevance from ${said(by.relevanceThreshold, limit)}, signal from ${said(by.minSignal, limit)}`;
-  return `topic: ${said(by.topicStatement, (t) => t)} Coverage: ${said(by.coverage, list)}. Posts to leave out: ${said(by.filterRules, list)}. Thresholds: ${jev}`;
+export const JEV_WAS_OFF = 'Jev was off: every post that passed the prefilter was kept without being judged.';
+
+/** What one side was made by, in sentences. */
+function madeByWords(by: SideMadeBy): string {
+  if (by.kind === 'findings') return `Chosen from ${countWords(by.from.findings, 'finding')} of the question “${by.from.question}”.`;
+  if (by.kind === 'combined') return `Combined itself: ${formula(by.combination)}. ${by.combination.sides.map(sideWords).join(' ')}`;
+  return [
+    `Topic: ${ended(said(by.topicStatement, (t) => t))}`,
+    `Coverage: ${ended(said(by.coverage, list))}`,
+    `Posts to leave out: ${ended(said(by.filterRules, list))}`,
+    jevWasOffFor(by) ? JEV_WAS_OFF : `Relevance from ${said(by.relevanceThreshold, limit)}, signal from ${said(by.minSignal, limit)}.`,
+  ].join(' ');
 }
 
+/** A side with its numbers and what it was made by. */
 export const sideWords = (s: CombinedSideRecord): string =>
-  `${quoted(s.shortName)} (${s.name}, of the collection ${s.collection.name}; it kept ${s.kept} posts, ${s.unanswered} without an answer): ${madeByWords(s.madeBy)}`;
+  `${quoted(s.shortName)} is the selection ${quoted(s.name)} of the collection ${quoted(s.collection.name)}. It kept ${countWords(s.kept, 'post')}${
+    s.unanswered ? ` and has no answer for ${countWords(s.unanswered, 'post')}` : ''
+  }. ${madeByWords(s.madeBy)}`;
+
+/** Which posts of the combination a side can't have left out, because its collection never had them; null when there are none. */
+export const neverHadWords = (s: CombinedSideRecord): string | null =>
+  s.neverHad
+    ? `The collection of ${quoted(s.shortName)} never had ${countWords(s.neverHad, 'post')} of this combination, so nobody judged ${s.neverHad === 1 ? 'it' : 'them'} there.`
+    : null;
 
 const WRITER_TOPIC_START = 'Posts combined from two selections of the same project: ';
 
@@ -205,7 +236,7 @@ export const hasIncompleteSide = (c: Combination): boolean =>
 
 /** What the writer of a digest is told the posts are about: the operation and each side's own criteria. */
 export const writerTopic = (c: Combination): string =>
-  `${WRITER_TOPIC_START}${formula(c)}. ${holdsSentence(c)} What the two asked of the posts: ${c.sides.map(sideWords).join(' ')}`;
+  [`${WRITER_TOPIC_START}${formula(c)}.`, holdsSentence(c), ...c.sides.flatMap((s) => [sideWords(s), neverHadWords(s)])].filter(Boolean).join(' ');
 
 export const COMBINED_HAS_NO_CRITERIA =
   'This selection was combined from two others, so it has no criteria or thresholds to change. Change one of the two and combine again.';
