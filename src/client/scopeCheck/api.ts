@@ -27,6 +27,7 @@ export const scopeApi = {
   linked: (of: 'analyses' | 'digests', id: string) => request<LinkedCheck>(`/api/${of}/${id}/scope-check`),
   startDigest: (id: string) => post<{ checkId: string }>(`/api/digests/${id}/scope-check`, {}),
   check: (id: string) => request<{ check: ScopeCheckView }>(`/api/scope-checks/${id}`),
+  answer: (checkId: string, postId: number, matters: boolean | null) => post<{ check: ScopeCheckView }>(`/api/scope-checks/${checkId}/posts/${postId}/answer`, { matters }),
   wayOut: (checkId: string) => request<{ wayOut: WayOut }>(`/api/scope-checks/${checkId}/way-out`),
   prefill: (checkId: string) => request<{ prefill: SelectionPrefill | NewCollectionPrefill }>(`/api/scope-checks/${checkId}/prefill`),
   criteria: (checkId: string) => request<{ suggestion: CriteriaSuggestion }>(`/api/scope-checks/${checkId}/criteria`, { method: 'POST' }),

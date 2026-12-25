@@ -5,18 +5,20 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, formatDay, formatDateTime, formatNumber, formatUsd, GrowingTextarea, Select, Spinner } from '../ui';
 import { countWords } from '../../shared/words';
-import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readThemWords, readingSentence, resultSentence, SMALLER_WORDS, wideSentence, wontSettleWords } from '../../shared/scopeCheckWords';
+import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, SMALLER_WORDS, wideSentence, wontSettleWords } from '../../shared/scopeCheckWords';
 import { MATCHES_FROM, SCOPE_PAGE_SIZE, type GroupView, type ScopeAskedPost, type ScopeCheckView, type ScopeGroup, type ScopePostPage } from '../../shared/scopeCheck';
 import { scopeApi } from './api';
 import { costWords, runningWords } from './words';
 import { Examples } from './Examples';
+import { JudgeList } from './JudgeList';
+import { PostText } from './PostText';
+import { judgeWords, youWords } from '../../shared/scopeJudgeWords';
 import { SearchWords } from './SearchWords';
 import { WayOut } from './WayOut';
 
 const POLL_MS = 1000;
-const FOLDED = 280;
 
-function Group({ name, group, seen, read }: { name: string; group: GroupView; seen: boolean; read: boolean }) {
+function Group({ name, group, seen, read, judged }: { name: string; group: GroupView; seen: boolean; read: boolean; judged?: boolean }) {
   const range = `between ${formatNumber(group.low)} and ${formatNumber(group.high)}`;
   // Where the search knows of more than the sample gives, the sample's own number would mislead.
   const about =
@@ -32,7 +34,7 @@ function Group({ name, group, seen, read }: { name: string; group: GroupView; se
       {seen && group.posts > 0 ? (
         <p className="mt-1 text-[13.5px] text-ink">
           {/* Where every post was asked and the estimate is the count, it is said once. */}
-          {group.asked === group.posts && Math.round(group.point ?? -1) === group.matching ? null : `${read ? 'The models say' : 'Jev says'} ${formatNumber(group.matching)} of them match. `}Posts that matter: {about}.
+          {group.asked === group.posts && Math.round(group.point ?? -1) === group.matching ? null : `${judged ? 'With your answers,' : read ? 'The models say' : 'Jev says'} ${formatNumber(group.matching)} of them match. `}Posts that matter: {about}.
         </p>
       ) : null}
     </div>
@@ -40,8 +42,6 @@ function Group({ name, group, seen, read }: { name: string; group: GroupView; se
 }
 
 function Post({ post }: { post: ScopeAskedPost }) {
-  const long = [...post.text].length > FOLDED;
-  const text = 'break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]';
   return (
     <li className="space-y-1 p-3">
       <p className="text-[12px] text-muted">
@@ -52,6 +52,12 @@ function Post({ post }: { post: ScopeAskedPost }) {
           <>
             {' · '}
             <span className="font-medium text-ink">second model: {post.reader ? 'matches' : 'doesn’t match'}</span>
+          </>
+        )}
+        {post.judged === null ? null : (
+          <>
+            {' · '}
+            <span className="font-medium text-ink">you: {post.judged ? 'matters' : 'doesn’t matter'}</span>
           </>
         )}
         {' · '}
@@ -65,24 +71,7 @@ function Post({ post }: { post: ScopeAskedPost }) {
           </>
         ) : null}
       </p>
-      {long ? (
-        <details className="group text-[13px]">
-          <summary className="cursor-pointer list-none">
-            <span dir="auto" className={`block group-open:hidden ${text}`}>
-              {[...post.text].slice(0, FOLDED).join('')}…
-            </span>
-            <span className="text-accent underline group-open:hidden">Show all</span>
-            <span className="hidden text-accent underline group-open:inline">Show less</span>
-          </summary>
-          <p dir="auto" className={text}>
-            {post.text}
-          </p>
-        </details>
-      ) : (
-        <p dir="auto" className={`text-[13px] ${text}`}>
-          {post.text}
-        </p>
-      )}
+      <PostText text={post.text} />
     </li>
   );
 }
@@ -91,6 +80,7 @@ function AskedPosts({ check }: { check: ScopeCheckView }) {
   const [group, setGroup] = useState<ScopeGroup | ''>('');
   const [match, setMatch] = useState<'yes' | 'no' | 'none' | 'differ' | ''>('');
   const read = (check.reading?.read ?? 0) > 0;
+  const answers = check.toJudge?.map((p) => p.matters).join();
   const [page, setPage] = useState(1);
   const [found, setFound] = useState<ScopePostPage | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -103,7 +93,7 @@ function AskedPosts({ check }: { check: ScopeCheckView }) {
     return () => {
       over = true;
     };
-  }, [check.id, check.status, check.answered, group, match, page]);
+  }, [check.id, check.status, check.answered, answers, group, match, page]);
   const pages = found ? Math.max(1, Math.ceil(found.total / SCOPE_PAGE_SIZE)) : 1;
   return (
     <Card>
@@ -163,8 +153,10 @@ export function ScopeCheckDetails({
   onStart,
   onCancel,
   cancelling,
+  onJudged = () => {},
   posts = true,
 }: {
+  onJudged?: (check: ScopeCheckView) => void;
   check: ScopeCheckView;
   busy: boolean;
   error: string | null;
@@ -184,7 +176,8 @@ export function ScopeCheckDetails({
   const rare = done ? rareSentence(m) : null;
   const reading = done ? readingSentence(check.reading, m.state) : null;
   const heading = exampleHeading(check.examples);
-  const readThem = done ? readThemWords(m, check.examples) : null;
+  const toJudge = done ? judgeWords(check) : null;
+  const you = done ? youWords(m) : null;
   const larger = check.larger;
   const ofCriteria = check.about === 'criteria';
   // This check's own words: another tab may have searched others since.
@@ -232,7 +225,8 @@ export function ScopeCheckDetails({
           ) : (
             <Callout tone="bad">{check.status === 'cancelled' ? 'The check was cancelled.' : (check.error ?? 'The check failed.')}</Callout>
           )}
-          {readThem ? <p className="text-[13.5px] text-ink">{readThem}</p> : null}
+          {toJudge ? <p className="text-[13.5px] text-ink">{toJudge}</p> : null}
+          {you ? <p className="text-[13.5px] text-ink">{you}</p> : null}
           {numbers ? <p className="text-[13.5px] text-ink">{numbers}</p> : null}
           {wide ? <p className="text-[13px] text-muted">{wide}</p> : null}
           {rare ? <p className="text-[13.5px] text-ink">{rare}</p> : null}
@@ -260,12 +254,19 @@ export function ScopeCheckDetails({
               Check again
             </Button>
           ) : null}
-          {done ? <WayOut checkId={check.id} /> : null}
+          {done ? <WayOut key={check.toJudge?.map((p) => p.matters).join()} checkId={check.id} /> : null}
           {error ? <Callout tone="bad">{error}</Callout> : null}
         </div>
       </Card>
 
-      {check.examples.length > 0 ? (
+      {toJudge ? (
+        <Card>
+          <CardHeader title="Left-out posts to judge" subtitle="From the random sample and from the search, in no order of how likely they are." />
+          <div className="p-5">
+            <JudgeList check={check} onJudged={onJudged} />
+          </div>
+        </Card>
+      ) : check.examples.length > 0 ? (
         <Card>
           <CardHeader title={heading.title} subtitle={`${ofCriteria ? 'The best of them.' : 'The best of the sample and of the search.'}${heading.note ? ` ${heading.note}` : ''}`} />
           <div className="p-5">
@@ -283,7 +284,7 @@ export function ScopeCheckDetails({
         <div className="space-y-4 p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Group name="Selected posts" group={m.selected} seen={done && m.state === 'measured'} read={(m.read ?? 0) > 0} />
-            <Group name="Left-out posts" group={m.leftOut} seen={done && m.state === 'measured'} read={(m.read ?? 0) > 0} />
+            <Group name="Left-out posts" group={m.leftOut} seen={done && m.state === 'measured'} read={(m.read ?? 0) > 0} judged={(m.judged ?? 0) > 0} />
           </div>
           <p className="text-[12.5px] text-muted">{notSampledWords(check)}</p>
           {done ? <p className="text-[12.5px] text-muted">{ABOUT_ALL_POSTS}</p> : null}
@@ -357,6 +358,7 @@ export function ScopeCheckPage({ id }: { id: string }) {
       busy={busy}
       error={error ?? failed}
       cancelling={cancelling}
+      onJudged={setCheck}
       onCancel={() => {
         setCancelling(true);
         api.cancelRun(check.runId).then(load, (err: Error) => (setError(err.message), setCancelling(false)));

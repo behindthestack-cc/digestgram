@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { measure } from '../src/server/scopeCheck/estimate.js';
 import { measurementOf } from '../src/server/scopeCheck/view.js';
-import { exampleHeading, numbersSentence, rangeMeans, rareSentence, readThemWords, readingSentence, resultSentence, wideSentence } from '../src/shared/scopeCheckWords.js';
+import { exampleHeading, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, wideSentence } from '../src/shared/scopeCheckWords.js';
 import { DEFAULT_LIMITS, type GroupView, type ScopeMeasurement, type ScopeReading } from '../src/shared/scopeCheck.js';
 
 /** What a check says (#145), from its numbers. */
@@ -41,15 +41,6 @@ describe('the words of a check', () => {
     const poor: ScopeMeasurement = { ...open, results: ['may_miss', 'other', 'too_little'] };
     expect(resultSentence(poor)).toBe('This check can’t tell which it is: the selection misses posts that matter, or the collection has too little on this.');
     expect(resultSentence(poor, 'criteria')).toBe('This check can’t tell which it is: the filter left out posts that matter, or the collection has too few of them.');
-  });
-
-  it('leads to the left-out posts the second model calls matching, only where it can’t tell and there are some', () => {
-    const m = measurement([360, 300, 180], [5000, 1200, 50]);
-    const open: ScopeMeasurement = { ...m, results: ['fits', 'may_miss', 'other'] };
-    expect(readThemWords(open, [{ second: true }, { second: false }])).toBe('These left-out posts look as if they matter; read them yourself.');
-    expect(readThemWords(open, [{ second: false }])).toBeNull();
-    expect(readThemWords(open, [])).toBeNull();
-    expect(readThemWords({ ...open, results: ['may_miss', 'other'] }, [{ second: true }])).toBeNull();
   });
 
   it('says what is sure when nothing was found anywhere', () => {

@@ -10,6 +10,7 @@ import { scopeWarning } from '../../shared/warnings';
 import { costSentence, DIGEST_CHECK_CAN_TELL, OWN_WRITER } from '../../shared/checkWords';
 import type { LinkedCheck } from '../../shared/linkedCheck';
 import { scopeApi } from './api';
+import { youWords } from '../../shared/scopeJudgeWords';
 
 const POLL_MS = 1500;
 
@@ -69,6 +70,7 @@ export function ResultCheckView({ of, linked, onlyCommented, busy, error, onStar
     );
   }
   const numbers = numbersSentence(check.measurement);
+  const byHand = youWords(check.measurement);
   const warning = scopeWarning(check);
   if (warning) {
     return (
@@ -77,7 +79,7 @@ export function ResultCheckView({ of, linked, onlyCommented, busy, error, onStar
         {onlyCommented ? <p className="mb-1">{ABOUT_ALL_POSTS}</p> : null}
         <p className="break-words">
           <TriangleAlert className="mr-1 inline h-4 w-4" aria-hidden />
-          {warning.unusual} {numbers}
+          {warning.unusual} {numbers} {byHand}
         </p>
         <p className="mt-1">
           {warning.tryThis} {costSentence(check.costUsd)} {linkTo(check.id)}
@@ -87,7 +89,8 @@ export function ResultCheckView({ of, linked, onlyCommented, busy, error, onStar
   }
   return (
     <p className="text-[13px] break-words text-muted">
-      {resultSentence(check.measurement, check.about)} {numbers} {ownWriter ? `${OWN_WRITER} ` : ''}
+      {resultSentence(check.measurement, check.about)} {numbers} {byHand ? `${byHand} ` : ''}
+      {ownWriter ? `${OWN_WRITER} ` : ''}
       {onlyCommented ? `${ABOUT_ALL_POSTS} ` : ''}
       {costSentence(check.costUsd)} {linkTo(check.id)}
     </p>

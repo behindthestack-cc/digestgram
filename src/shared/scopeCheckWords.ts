@@ -90,10 +90,6 @@ export function resultSentence(m: ScopeMeasurement, about: CheckAbout = 'questio
   return `${part} of the posts that matter are in the selection. ${options}`;
 }
 
-/** What a check that can’t tell still gives (#151): the left-out posts the second model calls matching, to be read. */
-export const readThemWords = (m: ScopeMeasurement, examples: Pick<ScopeExample, 'second'>[]): string | null =>
-  cantTell(m) && examples.some((e) => e.second) ? 'These left-out posts look as if they matter; read them yourself.' : null;
-
 const nothingFound = (m: ScopeMeasurement): boolean => m.results.length > 1 && m.selected.matching === 0 && m.leftOut.matching === 0 && !m.leftOut.known;
 
 /** Whether what is known to match says more about the left-out posts than the sample's own number. */
@@ -131,7 +127,8 @@ export function numbersSentence(m: ScopeMeasurement): string | null {
   if (knownLeads(leftOut)) {
     // What a model says of single posts is no lower end: some of them may not match.
     const range = exact(leftOut) ? '' : ` (between ${formatNumber(leftOut.low)} and ${formatNumber(leftOut.high)} may matter)`;
-    return `${m.read ? 'The models say' : 'Jev says'} that ${countWords(leftOut.known!, 'left-out post matches', 'left-out posts match')}${range}; ${whole}.`;
+    const who = m.judged ? 'By the models and the answers given by hand,' : m.read ? 'The models say that' : 'Jev says that';
+    return `${who} ${countWords(leftOut.known!, 'left-out post matches', 'left-out posts match')}${range}; ${whole}.`;
   }
   if (leftOut.matching === 0 && leftOut.high > 0) {
     const none = m.read ? `None of the ${formatNumber(leftOut.answered)} left-out posts asked was found to match` : `Jev found none among ${countWords(leftOut.answered, 'left-out post')}`;

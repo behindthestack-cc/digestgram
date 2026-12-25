@@ -202,7 +202,7 @@ export function ScopeCheckSection({
   return (
     <div className="space-y-2" data-scope-check>
       {!switches.automatic ? null : aboutComments ? <p className="text-[12.5px] text-muted">{NONE_FOR_COMMENTS}</p> : <CheckBox on={on} onToggle={toggle} />}
-      {check ? <ScopeCheckCard check={check} matches={matches} cancelling={cancelling} onCancel={cancel} onlyCommented={onlyCommented} /> : null}
+      {check ? <ScopeCheckCard check={check} matches={matches} cancelling={cancelling} onCancel={cancel} onlyCommented={onlyCommented} onJudged={(judged) => setFound((f) => (f && f.check?.id === judged.id ? { ...f, check: judged } : f))} /> : null}
       {running ? <p className="text-[12.5px] text-muted">{TIME_WORDS}</p> : null}
       {offer && found ? <StartButton estimate={current ? found.estimate : null} atMost={automatic ? undefined : switches.limitUsd} again={check !== null} busy={busy} onStart={() => void start()} /> : null}
       {error ? <p className="text-[12.5px] break-words text-muted">{error}</p> : null}
