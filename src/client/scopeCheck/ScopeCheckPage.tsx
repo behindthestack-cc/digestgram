@@ -11,6 +11,7 @@ import { scopeApi } from './api';
 import { costWords } from './words';
 import { Examples } from './Examples';
 import { SearchWords } from './SearchWords';
+import { WayOut } from './WayOut';
 
 const POLL_MS = 1000;
 const FOLDED = 280;
@@ -236,6 +237,7 @@ export function ScopeCheckDetails({
               Check again
             </Button>
           ) : null}
+          {done ? <WayOut checkId={check.id} /> : null}
           {error ? <Callout tone="bad">{error}</Callout> : null}
         </div>
       </Card>

@@ -16,6 +16,7 @@ import { PostList } from '../posts/PostList';
 import { WriteDigest } from '../digests/WriteDigest';
 import { Questions } from '../questions/QuestionList';
 import { CommentSetsCard } from '../comments/CommentSetsCard';
+import { MadeFor } from '../scopeCheck/MadeFor';
 import type { SelectionDetail } from '../../shared/collections';
 import { NOTHING_ASKED, sourceSelectionId } from '../../shared/madeFrom';
 import { FromFindingsCard } from '../collections/FromFindingsCard';
@@ -124,6 +125,7 @@ export function SelectionView({
         ) : null}
       </header>
 
+      <MadeFor selectionId={s.id} ready={made} />
       {s.status === 'finished' ? <CommentSetsCard selectionId={s.id} /> : null}
 
       {!made ? (

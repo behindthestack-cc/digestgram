@@ -23,6 +23,7 @@ import { registerQuestionForm } from './api/questionForm.js';
 import { registerQuestions } from './api/questions.js';
 import { registerRuns } from './api/runs.js';
 import { registerScopeChecks } from './api/scopeChecks.js';
+import { registerWayOut } from './api/wayOut.js';
 import { registerSelections } from './api/selections.js';
 import { registerTrials } from './api/trials.js';
 import { registerWalkTopic } from './api/walkTopic.js';
@@ -68,6 +69,7 @@ export function buildApp(): FastifyInstance {
   registerPrompts(app);
   registerTrials(app);
   registerScopeChecks(app);
+  registerWayOut(app);
   registerDigests(app);
   registerDigestPrompt(app);
   registerExport(app);

@@ -26,6 +26,9 @@ import { WalkTopicLater } from '../walkTopic/WalkTopicLater';
 import { WalkTopicOffer } from '../walkTopic/WalkTopicOffer';
 import { useWalkTopicOffer } from '../walkTopic/useWalkTopicOffer';
 import { walkTopicToSave } from '../../shared/walkTopic';
+import { scopeApi } from '../scopeCheck/api';
+import { SeedsFromCheck } from '../scopeCheck/SeedsFromCheck';
+import type { SeedWithMatches } from '../../shared/wayOut';
 import { EFFORT_OPTIONS, SETTINGS_INFO, WRITER_EFFORT_HINT } from '../settingsCopy';
 import type {
   ChannelCandidate,
@@ -35,7 +38,7 @@ import type {
 
 const STEPS = ['Describe', 'Interview', 'Seeds', 'Settings & sample'];
 
-export function NewProjectPage() {
+export function NewProjectPage({ check }: { /** A scope check found too little: its question fills the start in (#149). */ check?: string }) {
   const { status } = useApp();
   const [step, setStep] = useState(0);
 
@@ -83,6 +86,30 @@ export function NewProjectPage() {
   const [sampleKey, setSampleKey] = useState<string | null>(null);
 
   const walk = useWalkTopicOffer((usd) => setSpendUsd((spent) => spent + usd));
+
+  const [fromCheck, setFromCheck] = useState<SeedWithMatches[] | null>(null);
+  useEffect(() => {
+    if (!check) return;
+    let over = false;
+    scopeApi.prefill(check).then(
+      ({ prefill }) => {
+        if (over || prefill.way !== 'collection') return;
+        const made = skippedSummary(prefill.topicStatement);
+        setName(prefill.name);
+        setDescription(prefill.question);
+        setSummary(made);
+        setSettings((s) => ({ ...s, language: made.language }));
+        setSelected(new Map(prefill.seeds.map(({ matching: _, ...c }) => [c.tgId, { ...c, verified: false }])));
+        setFromCheck(prefill.seeds);
+        setStep(1);
+      },
+      // The check is gone: the start is empty, as it always is.
+      () => {},
+    );
+    return () => {
+      over = true;
+    };
+  }, [check]);
 
   const ready = status?.ready ?? false;
 
@@ -341,6 +368,8 @@ export function NewProjectPage() {
       </header>
 
       <Stepper steps={STEPS} current={step} />
+
+      {fromCheck && step < 3 ? <SeedsFromCheck seeds={fromCheck} /> : null}
 
       {!ready ? (
         <Callout tone="warn" title="Setup is incomplete">

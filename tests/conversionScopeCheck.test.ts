@@ -13,7 +13,7 @@ import { buildFrozenDb, FROZEN_050_SQL, FROZEN_SQL } from './helpers/frozenDb.js
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-scope-conversion-'));
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const NEW_TABLES = ['scope_check_posts', 'scope_checks'];
+const NEW_TABLES = ['scope_check_posts', 'scope_checks', 'selection_made_for'];
 
 function frozen(name: string, sqlFile: string): string {
   const home = path.join(dir, name);

@@ -13,6 +13,7 @@ manual steps.
 - A **scope check** on the form of a question: before you ask, Jev is asked about random samples of the selected and the left-out posts, and the app says how many posts that matter the selection has and how many it left out ([#145](https://github.com/behindthestack-cc/digestgram/issues/145)).
 - The scope check also **searches** the left-out posts for words that a model suggests or you write, asks Jev about those that hold one, and shows the best of them; a rare subject that a random sample misses is found this way ([#146](https://github.com/behindthestack-cc/digestgram/issues/146)).
 - A day in a finding that doesn't fit its post is marked, also in analyses made before, and doesn't reach a written answer ([#150](https://github.com/behindthestack-cc/digestgram/issues/150)).
+- Next to the result of a scope check stands **one way out** that opens the right form, filled in: lower thresholds, a wider or a narrower selection, or a new collection; nothing is asked, made or saved by opening it ([#149](https://github.com/behindthestack-cc/digestgram/issues/149)).
 
 ## [0.6.0] - 2026-12-24
 

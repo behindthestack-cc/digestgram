@@ -70,6 +70,7 @@ export function NewSelectionForm({
   onAskAgain,
   projectId,
   newRun,
+  applied = false,
 }: {
   preview: SelectionPreview;
   settings: SelectionSettings;
@@ -94,6 +95,8 @@ export function NewSelectionForm({
   projectId?: string;
   /** What a new run would use; the form starts with the values of the selection it is made from. */
   newRun?: PublicConfig['selection'];
+  /** The values are applied even unchanged: they were worked out for a selection that doesn’t know its own (#149). */
+  applied?: boolean;
 }) {
   // What Jev would have to be asked first: until then there is nothing to count.
   const toAsk = preview.ask?.posts ?? 0;
@@ -105,9 +108,15 @@ export function NewSelectionForm({
     <div className="space-y-5">
       {unknown && !preview.jevOff ? (
         <Callout tone="warn" title="Some old values aren’t known">
-          This selection comes from an older version that didn’t keep all of its values. The form starts with the config’s values and the
-          project’s brief. Unchanged, the new selection is a copy. Once you change a threshold, a switch or a rule, those shown here are applied and
-          recorded; the topic and the model are only once Jev is asked.
+          {applied ? (
+            <>This selection comes from an older version that didn’t keep all of its values. The thresholds below were worked out from Jev’s stored scores.</>
+          ) : (
+            <>
+              This selection comes from an older version that didn’t keep all of its values. The form starts with the config’s values and the
+              project’s brief. Unchanged, the new selection is a copy. Once you change a threshold, a switch or a rule, those shown here are applied and
+              recorded; the topic and the model are only once Jev is asked.
+            </>
+          )}
         </Callout>
       ) : null}
 
