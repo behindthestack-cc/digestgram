@@ -19,6 +19,7 @@ import { countedStance, ownTally, ownValue, reactionOf, standingOf, type Countin
 import { YES_FROM, type QuestionDraft } from '../../shared/commentQuestions.js';
 import { languagesOfComments } from '../../shared/commentReliability.js';
 import { commentsBehind, hasText, judgedComments, waitingAmong, type StoredComment } from './commentAnswers.js';
+import { commentUrl } from './commentEntries.js';
 import { insertQuestions, questionsOfSet, rememberQuestions } from './commentQuestions.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import type { FetchedComment } from '../comments/port.js';
@@ -398,7 +399,7 @@ export function commentPage(setId: Id, postId: number, before: number | null, sh
     .get(setId, postId) as Row | undefined;
   if (!post) return null;
   const url = postUrl((post.username as string | null) ?? null, post.channel_tg_id as string, Number(post.msg_id));
-  const link = (msgId: number) => `${url}?comment=${msgId}`;
+  const link = (msgId: number) => commentUrl(url, msgId);
   const settings = json<CommentSettings>(post.settings, {} as CommentSettings);
   const rules = rulesOf(settings, post.text as string);
   const yesFrom = settings.yesFrom ?? YES_FROM;

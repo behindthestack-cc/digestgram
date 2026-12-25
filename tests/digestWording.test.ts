@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import { expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { ChatOptions } from '../src/server/llm.js';
 import type { ChannelRecord, PostRecord } from '../src/shared/types.js';
 
@@ -8,6 +11,15 @@ import type { ChannelRecord, PostRecord } from '../src/shared/types.js';
  * The snapshot of an analysis records it, because the texts and numbers in the code aren't in the
  * snapshot. This test notices when they change and the number doesn't.
  */
+
+// A database of its own: asking looks for the key, which would open and convert the one of this checkout.
+let dir: string;
+beforeAll(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digest-wording-'));
+  process.env.CONFIG_PATH = path.join(dir, 'config.yaml');
+  fs.writeFileSync(process.env.CONFIG_PATH, JSON.stringify({ storage: { dbPath: path.join(dir, 'app.sqlite') } }));
+});
+afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const asked: ChatOptions[] = [];
 vi.mock('../src/server/llm.js', async (importOriginal) => ({

@@ -1,6 +1,6 @@
 // The comments of a set as an analysis reads them (#125).
 
-import { getDb, json, type Row } from '../sqlite.js';
+import { BLANKS, getDb, json, type Row } from '../sqlite.js';
 import type { SetComment } from '../readers/entries.js';
 import type { CommentSettings } from '../../shared/comments.js';
 import type { FormCommentSet } from '../../shared/questionForm.js';
@@ -19,14 +19,14 @@ export function readableSets(selectionId: Id): FormCommentSet[] {
   const rows = getDb()
     .prepare(
       `SELECT s.id, s.created_at, s.settings, count(*) AS comments, count(DISTINCT c.post_id) AS posts,
-         sum(c.sender = 'commenter' AND trim(p.text) <> '') AS judgeable,
-         sum(c.sender = 'commenter' AND trim(p.text) <> '' AND NOT EXISTS (SELECT 1 FROM comment_answers a
+         sum(c.sender = 'commenter' AND trim(p.text, @blanks) <> '') AS judgeable,
+         sum(c.sender = 'commenter' AND trim(p.text, @blanks) <> '' AND NOT EXISTS (SELECT 1 FROM comment_answers a
            WHERE a.set_id = c.set_id AND a.post_id = c.post_id AND a.msg_id = c.msg_id AND a.question = 'stance' AND a.answer IS NOT NULL)) AS unjudged
-       FROM comment_sets s JOIN comments c ON c.set_id = s.id AND c.context = 0 AND trim(c.text) <> ''
+       FROM comment_sets s JOIN comments c ON c.set_id = s.id AND c.context = 0 AND trim(c.text, @blanks) <> ''
        JOIN collection_posts p ON p.id = c.post_id
-       WHERE s.selection_id = ? AND s.status = 'finished' GROUP BY s.id ORDER BY s.created_at DESC, s.id DESC`,
+       WHERE s.selection_id = @selection AND s.status = 'finished' GROUP BY s.id ORDER BY s.created_at DESC, s.id DESC`,
     )
-    .all(selectionId) as Row[];
+    .all({ selection: selectionId, blanks: BLANKS }) as Row[];
   return rows.map((r) => ({
     id: r.id as Id,
     createdAt: r.created_at as string,
