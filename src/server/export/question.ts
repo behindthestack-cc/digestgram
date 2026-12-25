@@ -42,6 +42,8 @@ import { formatNumber, formatUsd } from '../../shared/format.js';
 import { valueText } from '../../shared/snapshotWords.js';
 import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote.js';
 import { countWords } from '../../shared/words.js';
+import type { LinkedCheck } from '../../shared/linkedCheck.js';
+import { scopeWarning } from '../../shared/warnings.js';
 import type { Statement } from '../../shared/answers.js';
 import type { AnalysisState, AnalysisView, FindingView, UnverifiedReason } from '../../shared/questions.js';
 import { csv, CSV_RULE, isoDate } from './csv.js';
@@ -291,7 +293,7 @@ const HOW_IT_WORKS =
   'Models called readers read the posts in parts and noted findings, each with a quote. Code, not a model, then looked for every quote in its post and marked a finding as unverified where it isn’t there.';
 const HOW_IT_WAS_ANSWERED = 'The reconciler, a model too, wrote the answer from the findings alone, without unverified and excluded ones.';
 
-export function questionNote(a: AnalysisView, findings: FindingView[], news: News | null = null): Block[] {
+export function questionNote(a: AnalysisView, findings: FindingView[], check: LinkedCheck, news: News | null = null): Block[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(a.id));
   const unread = unreadOf(a);
   const from: Block[] = [
@@ -329,9 +331,15 @@ export function questionNote(a: AnalysisView, findings: FindingView[], news: New
     ...(news ? newsNote(news) : []),
     ...originNote(a),
     ...settingsBlocks(a, snapshot),
-    ...checkBlocks(checkOfAnalysis(a.id), 'question', readsOnlyCommented(a)),
+    ...checkBlocks(check, 'question', readsOnlyCommented(a)),
     ...originBlocks(a.selectionId),
   ];
+}
+
+/** Where the page warns above the answer about its check, the files say it under their title: the note with the numbers is far below. */
+function warningBlocks({ check }: LinkedCheck): Block[] {
+  const warning = check && scopeWarning(check);
+  return warning ? [{ p: `${warning.unusual} The method note below has the numbers.` }] : [];
 }
 
 export function questionFiles(
@@ -340,8 +348,10 @@ export function questionFiles(
   run: { status: string; error?: string | null } | null,
   { news = null, changes = [] }: { news?: News | null; changes?: ChangeAnswerView[] } = {},
 ) {
-  const answer = [...answerBlocks(a, findings, run), ...changeAnswerBlocks(changes, a.language)];
-  const note = questionNote(a, findings, news);
+  const check = checkOfAnalysis(a.id);
+  const [title, ...rest] = answerBlocks(a, findings, run);
+  const answer = [title!, ...warningBlocks(check), ...rest, ...changeAnswerBlocks(changes, a.language)];
+  const note = questionNote(a, findings, check, news);
   const whole = [...answer, ...note];
   return {
     'findings.csv': findingsCsv(a, findings, news),

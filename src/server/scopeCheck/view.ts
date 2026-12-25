@@ -56,7 +56,7 @@ function measure(check: CheckRecord, rows: PostRow[], judged: number, draws?: nu
   };
 }
 
-/** What the stronger model did, from what was stored and the answers on the posts. */
+/** What the second model did, from what was stored and the answers on the posts. */
 function readingOf(check: CheckRecord, rows: PostRow[]): ScopeReading | null {
   if (!check.reading) return null;
   const { planned, limited, costKnown, note, why } = JSON.parse(check.reading) as StoredReading;

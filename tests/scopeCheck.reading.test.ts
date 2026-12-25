@@ -58,8 +58,8 @@ describe('the limit of a reading', () => {
   const settings = { model: 'test/reader', effort: 'low' as const, postsPerRequest: 10, concurrency: 1 };
   const read = async (budgetUsd: number) => {
     let spent = 0;
-    const { answered, stopped } = await askReader(posts, { question: { criteria: {}, question: 'q?', yes: 'y', no: 'n' }, settings, budgetUsd, cancelled: () => false, onRequest: (o) => (spent += o.usage.costUsd) });
-    return { answered, stopped, spent };
+    const { answered, stopped, why } = await askReader(posts, { question: { criteria: {}, question: 'q?', yes: 'y', no: 'n' }, settings, budgetUsd, cancelled: () => false, onRequest: (o) => (spent += o.usage.costUsd) });
+    return { answered, stopped, spent, why };
   };
   const reply = { model: 'test/reader', text: JSON.stringify(Object.fromEntries(posts.slice(0, 10).map((_, i) => [`p${i}`, true]))), usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001 } };
 
@@ -75,5 +75,12 @@ describe('the limit of a reading', () => {
     vi.mocked(chat).mockReset().mockResolvedValueOnce(reply).mockRejectedValue(new Error('no answer in time'));
     expect(await read(0.0045)).toMatchObject({ answered: 10, stopped: true });
     expect(vi.mocked(chat)).toHaveBeenCalledTimes(4);
+  });
+
+  it('counts a refused request as free, and says why it was refused, not that the limit was reached', async () => {
+    const { chat, LlmError } = await import('../src/server/llm.js');
+    vi.mocked(chat).mockReset().mockResolvedValueOnce(reply).mockRejectedValue(new LlmError('refused on purpose', 429));
+    expect(await read(0.0045)).toMatchObject({ answered: 10, stopped: false, why: 'OpenRouter says there are too many requests' });
+    expect(vi.mocked(chat)).toHaveBeenCalledTimes(10);
   });
 });

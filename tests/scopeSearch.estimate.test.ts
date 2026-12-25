@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { drawOrder } from '../src/server/scopeCheck/draw.js';
-import { groupEstimate, measure, withKnown, type KnownPosts } from '../src/server/scopeCheck/estimate.js';
-import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
+import { groupEstimate, withKnown, type KnownPosts } from '../src/server/scopeCheck/estimate.js';
 
 /**
  * What the posts a check knows to match do to the range of the left-out posts (#146). The search's
@@ -48,8 +47,10 @@ function made(seed: number, options: { posts: number; truth: number; asked: numb
   };
 }
 
-const measured = ({ posts, sample, known }: Made, withSearch: boolean) =>
-  measure({ selected: { posts: 100, asked: 100, answered: 100, matching: 50, refused: 0 }, leftOut: { posts, ...sample, ...(withSearch ? { known } : {}) } }, DEFAULT_LIMITS);
+const measured = ({ posts, sample, known }: Made, withSearch: boolean) => {
+  const sampled = { ...groupEstimate(posts, sample.answered, sample.matching, sample.refused), missed: false };
+  return withSearch ? { ...sampled, ...withKnown(posts, sampled, known) } : sampled;
+};
 
 describe('the range with the posts known to match', () => {
   it('keeps estimate and upper end where the sample’s upper end holds what is known, and raises the lower one', () => {
@@ -59,8 +60,8 @@ describe('the range with the posts known to match', () => {
       const next = random(seed * 7919);
       const posts = 1 + Math.floor(next() * 3000);
       const c = made(seed, { posts, truth: Math.floor(next() ** 3 * posts), asked: Math.floor(next() * Math.min(posts, 800)), finds: next(), wrong: next() * 0.05, places: 100 });
-      const without = measured(c, false).leftOut;
-      const after = measured(c, true).leftOut;
+      const without = measured(c, false);
+      const after = measured(c, true);
       expect(after.point).toBe(without.point);
       expect(after.low).toBe(Math.max(without.low, c.known.matching));
       expect(after.low).toBeLessThanOrEqual(after.high);
@@ -93,7 +94,7 @@ describe('the range with the posts known to match', () => {
     for (let seed = 1; seed <= 200; seed++) {
       const truth = 5 + (seed % 60);
       const c = made(seed, { posts: 5000, truth, asked: 1200, finds: 0.95, wrong: 0.01, places: 100 });
-      const { low, high } = measured(c, true).leftOut;
+      const { low, high } = measured(c, true);
       if (low <= truth && truth <= high) held++;
     }
     expect(held).toBeGreaterThanOrEqual(170);

@@ -9,7 +9,7 @@ import { countWords } from '../../shared/words';
 import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, shownExamples, SMALLER_WORDS, wideSentence, WONT_SETTLE_WORDS } from '../../shared/scopeCheckWords';
 import { MATCHES_FROM, SCOPE_PAGE_SIZE, type GroupView, type ScopeAskedPost, type ScopeCheckView, type ScopeGroup, type ScopePostPage } from '../../shared/scopeCheck';
 import { scopeApi } from './api';
-import { costWords, runningWords } from './words';
+import { costWords, runningWords, wantsAgain } from './words';
 import { Examples } from './Examples';
 import { JudgeList } from './JudgeList';
 import { PostText } from './PostText';
@@ -252,8 +252,9 @@ export function ScopeCheckDetails({
                 Ask {formatNumber(larger.selected)} selected and {formatNumber(larger.leftOut)} left-out posts · {costWords(larger)}
               </Button>
             </div>
-          ) : !ofCriteria && !running && (!done || m.state === 'not_measured') ? (
-            <Button variant="primary" loading={busy} onClick={() => onStart({ postQuestion: check.postQuestion, ...sameWords })}>
+          ) : null}
+          {!ofCriteria && wantsAgain(check) ? (
+            <Button variant={larger ? 'secondary' : 'primary'} loading={busy} onClick={() => onStart({ postQuestion: check.postQuestion, ...sameWords })}>
               Check again
             </Button>
           ) : null}

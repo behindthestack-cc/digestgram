@@ -274,8 +274,9 @@ written before have the button too. A digest that **Run now** writes waits for i
 it, the method note of the digest says that no check was made; afterwards it says what the check found.
 
 **What it costs.** Usually about a cent, and at most 0.03 USD for one check (a project can set another
-limit). It runs once per question and selection, and what it cost is shown with its result. A question's
-check spends this by itself, so you may want to switch it off.
+limit). A larger sample, which only you can start, may cost more: its button says how much. A check runs once
+per question and selection, and what it cost is shown with its result. A question's check spends this by
+itself, so you may want to switch it off.
 
 **How to switch it off.** For one question: untick **Check whether the question fits** on the form. For a
 project: in the project's settings, under **Scope check**. For everything: under **Settings**, or
@@ -287,8 +288,8 @@ questions do.
 **How it looks.** It asks Jev about a random sample of the posts the selection kept and of those Jev
 left out, and searches the left-out ones for words that match your question. A **second model** then
 reads some of the posts that Jev is unsure about. From this, code works out how many posts that matter
-you have and how many were left out. No model decides on the result. A digest's check asks Jev and searches
-nothing: it uses the answers Jev gave when the selection was made.
+you have and how many were left out. No model decides on the result. A digest's check doesn't ask Jev again
+and searches nothing: it uses the answers Jev gave when the selection was made.
 
 **Expect it to leave questions open.** A check says which of these results are still possible, and often
 two or more are; with a rare subject it can't tell without you, and reading the left-out posts it shows
@@ -306,23 +307,31 @@ largest and in none of the smaller ones.
 Beside a bad result stands one way out: lower thresholds, a wider or narrower selection, or a new
 collection. It opens a filled-in form; opening it asks and costs nothing. Nothing is changed for you.
 
-**You can settle what it couldn't.** Beside each left-out post that the second model calls matching
+**You can help where it isn't sure.** Beside each left-out post that the second model calls matching
 stand **Matters** and **Doesn't matter**. Judging asks no model and costs nothing: the result is worked
 out again at once from your answers, some or all of them, and the method note says how many posts were
 judged by hand. The answers are kept with the check and used by a later check of the same question;
 press an answer again to take it back. The result allows for about one wrong answer in twenty, which is
 an assumption; leave a post open when you are unsure.
 
+Judging helps, but it is no cure. On three selections that held less than half of the posts that matter,
+the check alone almost never ruled out "The question fits". With all the listed posts judged (4 to 6), it
+ruled it out in 68 to 95 of 100 checks (less often if you are stricter than the second model), and still
+named one clear result in only 7 to 12. The answers in that measurement were made up from the models' own
+answers: no human has judged any list.
+
 **What a result can't tell you.** The numbers are estimates, so look at the range and not only at the
-number in front of it. A large selection with only a few posts that matter is the hardest case. If posts
-that matter get under 5% from Jev, the check misses them, and its range is then too favourable for the
-selection, in up to about a third of the checks, and in more than half where every post of such a
-selection was asked. This should be rare: two stronger models found no matching post among those they
-read there (156 and 201). No human has checked it. The second model is often wrong about a single post.
-The check knows only posts the walk collected, never comments, and it can't tell whether your question is
-a good one. Words of one language are sometimes not suggested when that language is only a very small
-share of the posts, so add names and local words yourself. How the check did on real posts is in [the
-measurement](docs/research/scope-check.md).
+number in front of it. A large selection with only a few posts that matter is the hardest case. If
+posts that matter get under 5% from Jev, the check misses them, and its range is then too favourable
+for the selection, in up to about a third of the checks, and in more than half where every post of such
+a selection was asked. Judging the listed posts doesn't repair this: if you are stricter than the
+second model about what matters, the range can be too favourable in up to about 6 of 10 such checks.
+This should be rare: two stronger models found no matching post among those they read there (156 and
+201). No human has checked it. The second model is often wrong about a single post. The check knows
+only posts the walk collected, never comments, and it can't tell whether your question is a good one.
+Words of one language are sometimes not suggested when that language is only a very small share of the
+posts, so add names and local words yourself. How the check did on real posts is in
+[the measurement](docs/research/scope-check.md).
 
 **What it skips.** A selection you chose by hand from findings. A question that reads comments gets no
 check by itself, and a question of only the posts a result cites gets none at all. Where only the posts
@@ -738,6 +747,7 @@ src/server/
   scopeCheck/             whether a question fits its selection, before it is asked
   readers/                going through every post of a selection in parts, whatever for: the split, the limits, the requests side by side, finding a quote in its post
   questions/              asking a question of a selection: what the readers are told, checking their answer into findings, the job, the requests rebuilt from the snapshot
+  scopeCheck/             the scope check: the draw, the search, the second model's reading, the estimate, the result and the way out; ADR 0006
   comments/               fetching the comments under a selection’s posts (a port of its own, which joins nothing) and Jev’s judgement of them
   export/                 the ZIP of a result: CSV, Markdown, HTML and the method note
   version.ts              appVersion(): package.json's version; startupLine(host, port)
@@ -754,6 +764,7 @@ src/server/
   pipeline/
     prefilter.ts          stage 1
     jev.ts                stage 2
+    secondReader.ts       the scope check's second model: several posts in one request, a yes or no for each
     digestTask.ts         stage 3: what a digest’s reader is asked, and what code makes of its answer
     expansionGate.ts      the expansion gate: judgeLevel decides which channels get expanded
     digestCorpus.ts       digest corpus selection: selectDigestCorpus, behind a filter port and a reporter

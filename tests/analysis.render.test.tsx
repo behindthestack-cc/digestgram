@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AnalysisBody } from '../src/client/questions/AnalysisBody.js';
+import * as newsOfPage from '../src/client/findingNews/useNews.js';
 import { incompleteWarning } from '../src/shared/selectionWarnings.js';
 import { ANSWER_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../src/shared/translationNote.js';
 import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
@@ -442,6 +443,18 @@ describe('the warnings on the page of a question', () => {
     expect(count(page, 'Posts may be missing from this result')).toBe(1);
     expect(page).toContain('href="#/selection/sel_1"');
     expect(page.indexOf('Posts may be missing')).toBeLessThan(page.indexOf('دیوار'));
+  });
+
+  it('comes before the way to what is new in a repeated analysis', () => {
+    const since = { id: 'ana_0', createdAt: '2026-01-01T10:00:00.000Z', collection: 'Harbour' };
+    const news = { choices: [since], since, notCompared: null, readAgain: [], counts: [], marks: {}, only: [], columns: [], comments: false };
+    const loaded = vi.spyOn(newsOfPage, 'useNews').mockReturnValue({ news, answers: [], runs: null, price: undefined, writing: false, error: null, onSince() {}, onWrite() {} });
+    const page = renderToStaticMarkup(<AnalysisBody analysis={analysis()} findings={[finding()]} check={<p>the check’s warning</p>} />);
+    loaded.mockRestore();
+    const [warning, way, quote] = ['the check’s warning', 'Go to “What is new”', 'دیوار'].map((words) => page.indexOf(words));
+    expect(warning).toBeGreaterThan(-1);
+    expect(way).toBeGreaterThan(warning!);
+    expect(quote).toBeGreaterThan(way!);
   });
 });
 

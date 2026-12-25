@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ScopeCheckCard } from '../src/client/scopeCheck/ScopeCheckCard.js';
 import { ScopeCheckDetails } from '../src/client/scopeCheck/ScopeCheckPage.js';
+import { wantsAgain } from '../src/client/scopeCheck/words.js';
 import { StartButton } from '../src/client/scopeCheck/ScopeCheckSection.js';
 import type { ScopeCheckView, ScopeMeasurement, ScopeResult } from '../src/shared/scopeCheck.js';
 
@@ -51,6 +52,12 @@ describe('the card on the form', () => {
     expect(card(view([], { status: 'running' }), false)).toContain('Checking your earlier question');
   });
 
+  it('says what the check cost, as a digest and an answer do, also when it failed', () => {
+    expect(card(view(['fits']))).toContain('The check cost $0.01.');
+    expect(card(view([], { status: 'failed', error: 'The server stopped during this run.' }))).toContain('The check cost $0.01.');
+    expect(card(view([], { status: 'cancelled', costUsd: 0 }))).not.toContain('The check cost');
+  });
+
   it('says so when each post was asked a sentence of the user’s own', () => {
     const own = 'Is this post about the sea?';
     expect(card(view(['fits'], { ownQuestion: true, postQuestion: own }))).toContain(`a sentence you wrote: <bdi>${own}</bdi>`);
@@ -82,13 +89,13 @@ describe('the page of a check', () => {
 });
 
 describe('a check that a larger sample wouldn’t settle', () => {
-  const sentence = 'Reading more posts wouldn’t settle it: the second model is too often wrong about posts like these.';
+  const sentence = 'A larger sample wouldn’t settle it: the second model is too often wrong about posts like these.';
   const reading = { model: 'm', read: 40, planned: 40, note: null, limited: false, costKnown: true, underPosts: 0, underRead: 0 };
 
   it('says so on its page, and offers none', () => {
     const html = details(view(['fits', 'may_miss', 'other'], { reading, moreWontSettle: true }, { read: 40 }));
     expect(html).toContain(sentence);
-    expect(html).not.toContain('A larger sample would');
+    expect(html).not.toContain('A larger sample would probably');
     expect(details(view(['fits', 'may_miss', 'other'], { reading }))).not.toContain(sentence);
   });
 });
@@ -130,6 +137,16 @@ describe('the button', () => {
 });
 
 describe('the details page', () => {
+  it('offers the check again where the second model couldn’t be asked, as a digest’s does, and not after a reading', () => {
+    const reading = { model: 'test/reader', read: 0, planned: 90, note: 'failed' as const, why: 'the OpenRouter account has no credit', limited: false, costKnown: true, underPosts: 0, underRead: 0 };
+    const larger = { selected: 360, leftOut: 3000, all: false, costUsd: 0.06 };
+    expect(details(view(['fits', 'may_miss'], { reading }))).toContain('Check again');
+    expect(details(view(['fits', 'may_miss'], { reading, larger }))).toContain('Check again');
+    expect(wantsAgain(view(['fits', 'may_miss'], { reading }))).toBe(true);
+    expect(details(view(['fits', 'may_miss'], { reading: { ...reading, read: 90, note: null } }))).not.toContain('Check again');
+    expect(details(view(['fits', 'may_miss'], { about: 'criteria', reading }))).not.toContain('Check again');
+  });
+
   it('gives no estimate for a check that was not measured', () => {
     expect(details(view([], {}, { state: 'not_measured', share: null }))).not.toContain('Posts that matter');
   });
