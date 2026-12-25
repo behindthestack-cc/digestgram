@@ -16,3 +16,16 @@ export const originValue = (place: number): string => String(place);
 /** Whether a post with these places has the origin that a filter asks for. */
 export const hasOrigin = (places: readonly number[], value: string): boolean =>
   value === NO_ORIGIN ? places.length === 0 : places.includes(Number(value));
+
+/** A share of an origin's own posts is shown from this many of them on; below it the counts stand alone. */
+export const SHARE_FROM = 20;
+export const TOO_FEW = 'too few to compare';
+export const shareWords = (part: number, whole: number): string => (whole < SHARE_FROM ? TOO_FEW : `${Math.round((part / whole) * 100)} %`);
+
+/** What one origin had of the posts a question asked. */
+export interface OriginAsked {
+  posts: number;
+  channels: number;
+  /** How many of its posts have another origin too. */
+  shared: number;
+}

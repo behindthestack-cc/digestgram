@@ -114,11 +114,11 @@ const readingOrder = (a: Grouped, b: Grouped) => a.findings[0]! - b.findings[0]!
 export async function reconcile(
   asking: Asking,
   findings: Evidence[],
-  { read, comments }: { read: number; comments?: Material['comments'] },
+  { read, comments, origins }: { read: number; comments?: Material['comments']; origins?: Material['origins'] },
   settings: ReconcilerSettings,
   hooks: ReconcileHooks,
 ): Promise<ReconcileResult> {
-  const from: Material = { asking, findings, read, settings, ...(comments ? { comments } : {}) };
+  const from: Material = { asking, findings, read, settings, ...(comments ? { comments } : {}), ...(origins ? { origins } : {}) };
   const { columns } = asking;
   const byNumber = new Map(findings.map((f) => [f.number, f]));
   const all = new Set(byNumber.keys());

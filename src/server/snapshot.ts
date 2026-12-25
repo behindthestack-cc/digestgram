@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { originsAsked, type OriginsSnapshot } from './snapshotOrigins.js';
 import { combinationSchema } from './snapshotCombined.js';
 
 /**
@@ -295,8 +296,18 @@ export const analysisV4 = analysisV3.extend({
 
 export type CommentsAsked = z.infer<typeof analysisV4>['comments'];
 
-/** The snapshot of a question, of version 3 or 4. */
-export type QuestionSnapshot = Omit<z.infer<typeof analysisV3>, 'version'> & { version: 3 | 4; comments?: CommentsAsked };
+/**
+ * Version 5 of an analysis's snapshot, of a question on posts that have an origin (#162): everything of
+ * version 3, of version 4 where comments are read, and what was asked of the origins.
+ */
+export const analysisV5 = analysisV3.extend({
+  version: z.literal(5),
+  comments: analysisV4.shape.comments.optional(),
+  origins: originsAsked,
+});
+
+/** The snapshot of a question, of version 3, 4 or 5. */
+export type QuestionSnapshot = Omit<z.infer<typeof analysisV3>, 'version'> & { version: 3 | 4 | 5; comments?: CommentsAsked; origins?: OriginsSnapshot };
 
 /**
  * Version 3 of the snapshot of a digest (#105): every selected post is read in parts, and the writer
@@ -352,7 +363,7 @@ export function parseQuestionSnapshot(json: string): QuestionSnapshot {
   return anyQuestion.parse(JSON.parse(json));
 }
 
-const anyQuestion = z.discriminatedUnion('version', [analysisV3, analysisV4]);
+const anyQuestion = z.discriminatedUnion('version', [analysisV3, analysisV4, analysisV5]);
 
 const anyDigest = z.discriminatedUnion('version', [analysisV2, digestV3]);
 

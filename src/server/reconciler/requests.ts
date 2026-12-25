@@ -28,6 +28,7 @@ import { beforeLastLine } from '../readers/beforeLastLine.js';
 import { commentFindings, countCommentColumns, countCommentDays, countCommentNames, postFindings, tallyComments } from '../../shared/commentFindingCounts.js';
 import { countSides, SIDES, type Side, type SideCounts } from '../../shared/commentSide.js';
 import { sourcesOf, type Sourced } from './sources.js';
+import { toldOfOrigins, type OriginMaterial } from './origins.js';
 
 /** A finding that the answer may rest on: verified, not excluded. */
 export interface Evidence extends Countable, SentFinding, Sourced {
@@ -42,6 +43,8 @@ export interface Material {
   read: number;
   /** Where comments were read too (#125): how many of how many. */
   comments?: { read: number; exist: number; existOpen: boolean; onlyOf?: number; sides?: SideCounts };
+  /** Where the posts have an origin (#162). */
+  origins?: OriginMaterial;
   settings: {
     instructions: string;
     /** The most characters of a request whose answer grows with it. */
@@ -400,7 +403,8 @@ export function lastRequest(from: Material, groups: Grouped[], names: UnifiedNam
   /** The posts that groups of commenters stand under, by their number in this request. */
   const underPost = new Map<number, number>();
   const several = inSeveral(groups, byNumber);
-  const entries = groups.map((g): WriteEntry | CommentWriteEntry => {
+  const origins = from.origins && toldOfOrigins(from.origins, findings, groups);
+  const bare = groups.map((g): WriteEntry | CommentWriteEntry => {
     const { channels, copying, texts = 0, by, comments, posts, commenters } = sourcesOf(g.findings.map((n) => byNumber.get(n)!), settings.nearDistance);
     if (by) {
       return {
@@ -424,6 +428,7 @@ export function lastRequest(from: Material, groups: Grouped[], names: UnifiedNam
       findings: g.findings,
     };
   });
+  const entries = origins ? bare.map((e, i) => ({ ...e, ...origins.ofGroup(groups[i]!) })) : bare;
   // The counts of channels, days and names are of what posts say; comments are counted by themselves.
   const counts = countFindings(postFindings(findings), asking.columns);
   const perName = countNames(postFindings(findings), asking.columns, names);
@@ -439,8 +444,10 @@ export function lastRequest(from: Material, groups: Grouped[], names: UnifiedNam
   };
   // Of comments alone the counts of posts are a list of zeros, so they aren't sent.
   const onlyComments = from.comments !== undefined && postFindings(findings).length === 0;
-  const written = (of: typeof entries) =>
-    request(from, 'write', writeUser(asking, postsOf(from), onlyComments ? null : counts, perName, of, comments), ...(onlyComments ? [NO_COUNTS_OF_POSTS] : []));
+  const written = (of: typeof entries): Request => {
+    const made = request(from, 'write', writeUser(asking, postsOf(from), onlyComments ? null : counts, perName, of, comments, origins?.whole), ...(onlyComments ? [NO_COUNTS_OF_POSTS] : []));
+    return origins?.rules.length ? { ...made, system: beforeLastLine(made.system, origins.rules.join('\n')) } : made;
+  };
   const all = written(entries);
   if (charsOf(all) <= WIDE * settings.inputChars) return { request: all, fits: true };
   return { request: written(entries.map((e) => ({ ...e, text: cut(e.text, CUT_TEXT) }))), fits: false };

@@ -221,12 +221,15 @@ export const writeUser = (
   groups: (WriteEntry | CommentWriteEntry)[],
   /** Where comments were read: how many, and what code counted of their findings. */
   comments?: { read: object; sides?: object; counts: { perName: { name: string; values: object[] }[] } & object },
+  /** Where the posts have an origin (#162): the numbers of each. */
+  origins?: object[],
 ): string =>
   JSON.stringify({
     ...head(asking),
     posts,
     ...(comments ? { comments: comments.read } : {}),
     ...(comments?.sides ? { commentSides: comments.sides } : {}),
+    ...(origins ? { origins } : {}),
     ...(counts ? { counts: { ...countsEntry(counts), perName: perName.map(({ name, values }) => ({ name, values: values.slice(0, COUNTED_NAMES) })) } } : {}),
     ...(comments ? { commentCounts: { ...comments.counts, perName: comments.counts.perName.map(({ name, values }) => ({ name, values: values.slice(0, COUNTED_NAMES) })) } } : {}),
     groups,

@@ -290,6 +290,15 @@ const entriesOfParts = (analysisId: Id): PostsOfPart[] =>
 
 const readPieces = ({ ids, pieces, read }: PostsOfPart): boolean[] => ids.map((_, at) => read || pieces.some((p) => p.state === 'read' && at >= p.from && at < p.to));
 
+/** Of an analysis that stored its parts' posts, those that were read in every entry (#162); null of one that didn't. */
+export function readPostIds(analysisId: Id): Set<number> | null {
+  const parts = entriesOfParts(analysisId);
+  if (parts.every((p) => p.ids.length === 0)) return null;
+  const read = new Set(parts.flatMap((p) => p.ids));
+  for (const part of parts) readPieces(part).forEach((done, at) => done || read.delete(part.ids[at]!));
+  return read;
+}
+
 /**
  * A post counts once, and as read only when every entry of it was; a comment is asked about in one entry.
  * The entries of a post take its comments in the order they were written, so their sides are a run of `sides`.

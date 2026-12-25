@@ -8,6 +8,7 @@ import { readerPosts, type ReaderPost } from '../readers/split.js';
 import { Kept } from '../selections/kept.js';
 import type { Id } from '../../shared/types.js';
 import { mostWrittenIn } from './postsLanguage.js';
+import { withOrigins } from './origins.js';
 import type { AnswerSizes } from './estimate.js';
 
 interface KeptSelection {
@@ -30,7 +31,7 @@ export function postsLanguage(selectionId: Id): string | null {
 export const keptOf = (selectionId: Id): KeptSelection =>
   selections.get(
     selectionId,
-    () => ({ posts: readerPosts(db.listPosts(selectionId, { stage: 'jev' })), answers: new Kept(1) }),
+    () => ({ posts: withOrigins(selectionId, readerPosts(db.listPosts(selectionId, { stage: 'jev' }))), answers: new Kept(1) }),
     // While it is still being made, its posts change.
     db.selectionRecord(selectionId)?.status !== 'being_made',
   );

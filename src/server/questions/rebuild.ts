@@ -6,6 +6,7 @@ import { listPosts } from '../db/posts.js';
 import { parseQuestionSnapshot } from '../snapshot.js';
 import type { Id } from '../../shared/types.js';
 import { postsAsked } from './posts.js';
+import { originMaterial } from './origins.js';
 import { readerRequest } from '../readers/read.js';
 import { asking, questionParts, questionTask, reconcilerSettings } from './task.js';
 
@@ -25,7 +26,7 @@ export function rebuildRequests(analysisId: Id): ReturnType<typeof readerRequest
 export function rebuildReconcilerRequests(analysisId: Id): Request[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
   const { postsRead: read, answer, comments } = analysisView(analysisId)!;
-  const from: Material = { asking: asking(snapshot), findings: evidenceOf(analysisId), read, settings: reconcilerSettings(snapshot), ...(comments ? { comments } : {}) };
+  const from: Material = { asking: asking(snapshot), findings: evidenceOf(analysisId), read, settings: reconcilerSettings(snapshot), ...(comments ? { comments } : {}), origins: originMaterial(analysisId, snapshot) };
   if (from.findings.length === 0) return [];
   const first = firstRequests(from);
   const grouping = [...first.groups, ...first.names].map((run) => run.request);

@@ -6,6 +6,7 @@ import { listPosts } from '../db/posts.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
 import { entriesOf } from '../readers/entries.js';
 import { withSides } from './sides.js';
+import { withOrigins } from './origins.js';
 import { setComments } from '../db/commentEntries.js';
 import type { QuestionSnapshot } from '../snapshot.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -30,10 +31,12 @@ export function withComments<T extends { postId: number }>(setId: Id, posts: T[]
 }
 
 export const postsAsked = (snapshot: Narrowing, selectionId: Id): ReaderPost[] =>
-  amongAsked(snapshot, readerPosts(listPosts(selectionId, { stage: 'jev' })));
+  withOrigins(selectionId, amongAsked(snapshot, readerPosts(listPosts(selectionId, { stage: 'jev' }))));
 
 /** These posts as the readers get them: with comments, each in one entry or several (#125). */
-export function entriesFor({ comments, limits }: Pick<QuestionSnapshot, 'comments' | 'limits'>, posts: ReaderPost[]): ReaderPost[] {
+export function entriesFor({ comments, limits, origins }: Pick<QuestionSnapshot, 'comments' | 'limits' | 'origins'>, all: ReaderPost[]): ReaderPost[] {
+  // An origin goes to a model only where the snapshot says so.
+  const posts = origins && !origins.hidden ? all : all.map(({ origin: _, ...post }) => post);
   if (!comments) return posts;
   const stored = setComments(comments.setId);
   const entries = entriesOf(posts, stored, {
