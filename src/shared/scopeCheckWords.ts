@@ -185,7 +185,7 @@ export function rangeMeans(m: ScopeMeasurement): string | null {
 }
 
 /** Why no larger sample is offered to a check that isn’t sure (#151). */
-export const WONT_SETTLE_WORDS = 'Reading more posts wouldn’t settle it: the second model is too often wrong about posts like these.';
+export const WONT_SETTLE_WORDS = 'A larger sample wouldn’t settle it: the second model is too often wrong about posts like these.';
 
 export const SMALLER_WORDS = 'The samples are smaller than usual, to keep the check under the most it may cost.';
 

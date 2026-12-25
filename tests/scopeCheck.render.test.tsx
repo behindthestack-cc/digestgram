@@ -82,13 +82,13 @@ describe('the page of a check', () => {
 });
 
 describe('a check that a larger sample wouldn’t settle', () => {
-  const sentence = 'Reading more posts wouldn’t settle it: the second model is too often wrong about posts like these.';
+  const sentence = 'A larger sample wouldn’t settle it: the second model is too often wrong about posts like these.';
   const reading = { model: 'm', read: 40, planned: 40, note: null, limited: false, costKnown: true, underPosts: 0, underRead: 0 };
 
   it('says so on its page, and offers none', () => {
     const html = details(view(['fits', 'may_miss', 'other'], { reading, moreWontSettle: true }, { read: 40 }));
     expect(html).toContain(sentence);
-    expect(html).not.toContain('A larger sample would');
+    expect(html).not.toContain('A larger sample would probably');
     expect(details(view(['fits', 'may_miss', 'other'], { reading }))).not.toContain(sentence);
   });
 });
