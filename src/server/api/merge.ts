@@ -4,6 +4,14 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import * as db from '../db.js';
 import { startMerge } from '../combine/job.js';
+import { templateSource } from '../combine/template.js';
+import { jevPrice } from '../selections/estimate.js';
+import { previewSelection } from '../selections/preview.js';
+import { startSelection } from '../selections/job.js';
+import { parseSettings } from '../selections/requestedSettings.js';
+import { SlowPattern } from '../selections/prefiltering.js';
+import { MOVABLE } from '../../shared/newSelection.js';
+import { nameField } from './names.js';
 import { mergePreview } from '../combine/overview.js';
 import { collectionRow, type CollectionRow } from '../combine/read.js';
 import { MAX_SHORT_NAME } from '../../shared/merge.js';
@@ -39,7 +47,55 @@ function badNames(names: string[]): string | null {
   return null;
 }
 
+const askedBody = z.looseObject({
+  from: z.string().optional(),
+  moved: z.enum(MOVABLE).default('relevanceThreshold'),
+  askAgain: z.boolean().optional(),
+  name: nameField.optional(),
+  shownPosts: z.number().int().min(0).optional(),
+});
+
 export function registerMerge(app: FastifyInstance): void {
+  /** The template of a merged collection's first selection, the settings asked for and the price of asking. */
+  async function read(id: Id, body: unknown, reply: FastifyReply) {
+    const parsed = askedBody.safeParse(body ?? {});
+    if (!parsed.success) return void fail(reply, parsed.error.issues[0]!.message);
+    const { from, moved, askAgain, name, shownPosts, ...changes } = parsed.data;
+    const template = templateSource(id, from);
+    if (!template.ok) return void fail(reply, template.error, template.status);
+    const settings = parseSettings(changes, template.source.start.settings);
+    if (!settings.ok) return void fail(reply, settings.error);
+    return { source: template.source, settings: settings.settings, moved, askAgain, name, shownPosts, price: await jevPrice(settings.settings.model) };
+  }
+
+  /** Runs `work`; an advert pattern that takes too long is told about. */
+  async function guarded(reply: FastifyReply, work: () => FastifyReply): Promise<FastifyReply> {
+    try {
+      return work();
+    } catch (err) {
+      if (!(err instanceof SlowPattern)) throw err;
+      return fail(reply, `Advert pattern “${err.pattern}” takes too long on these posts, so it can’t be used. Simplify it or remove it.`);
+    }
+  }
+
+  app.post('/api/collections/:id/preview', async (req, reply) => {
+    const asked = await read((req.params as { id: Id }).id, req.body, reply);
+    if (!asked) return reply;
+    const { source, settings, moved, askAgain, price } = asked;
+    return guarded(reply, () => reply.send({ preview: previewSelection(source, settings, moved, { askAgain, price }) }));
+  });
+
+  app.post('/api/collections/:id/selections', async (req, reply) => {
+    const asked = await read((req.params as { id: Id }).id, req.body, reply);
+    if (!asked) return reply;
+    const { source, settings, name, askAgain, shownPosts, price } = asked;
+    return guarded(reply, () => {
+      const started = startSelection(source, settings, { name, askAgain, shownPosts, price });
+      if (!started.ok) return fail(reply, started.error, started.costsMore ? 409 : 400);
+      return reply.code(202).send({ runId: started.runId, selectionId: started.selectionId });
+    });
+  });
+
   app.post('/api/projects/:id/merge/preview', async (req, reply) => {
     const body = previewBody.safeParse(req.body ?? {});
     if (!body.success) return fail(reply, body.error.issues[0]!.message);

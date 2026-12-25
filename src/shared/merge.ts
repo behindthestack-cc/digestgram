@@ -82,3 +82,19 @@ export interface MadeMerged {
 
 /** The name of a merged collection that the user didn't name. */
 export const mergedName = (names: string[]): string => `Merged: ${names.join(' + ')}`;
+
+/** A selection of a part that the first selection of a merged collection can start from. */
+export interface TemplateChoice {
+  selectionId: Id;
+  /** The part's short name. */
+  part: string;
+  name: string;
+  createdAt: string;
+}
+
+/** Where the settings of such a form come from; null when the project's present criteria stand in. */
+export interface Template {
+  from: Id | null;
+  part: string | null;
+  choices: TemplateChoice[];
+}

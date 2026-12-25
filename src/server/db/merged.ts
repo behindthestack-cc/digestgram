@@ -2,8 +2,9 @@
 
 import type { PartState } from '../../shared/collections.js';
 import type { MadeMerged } from '../../shared/merge.js';
-import type { Id } from '../../shared/types.js';
-import { getDb, type Row } from '../sqlite.js';
+import type { Id, JevVerdict } from '../../shared/types.js';
+import { getDb, json, type Row } from '../sqlite.js';
+import { postUrl } from './posts.js';
 
 export interface StoredPart {
   id: number;
@@ -128,4 +129,41 @@ export function originsOfPosts(collectionId: Id, postIds: number[]): Map<number,
   }
   const names = new Map(parts.filter((p) => p.parentId === null).map((p) => [p.place, p.shortName]));
   return new Map([...found].map(([id, o]) => [id, { names: [...o.places].sort((a, b) => a - b).map((p) => names.get(p)!), edited: o.edited }]));
+}
+
+/**
+ * The answers of a selection of another collection to the posts that `collectionId` has too, by
+ * that collection's post numbers, with the text the answer was given to.
+ */
+export function answersElsewhere(selectionId: Id, collectionId: Id): { postId: number; text: string; jev: JevVerdict }[] {
+  return (
+    getDb()
+      .prepare(
+        `SELECT mine.id AS post_id, theirs.text, v.jev_json FROM selection_posts v
+         JOIN collection_posts theirs ON theirs.id = v.post_id
+         JOIN collection_posts mine ON mine.collection_id = ? AND mine.channel_tg_id = theirs.channel_tg_id AND mine.msg_id = theirs.msg_id
+         WHERE v.selection_id = ? AND v.jev_json IS NOT NULL`,
+      )
+      .all(collectionId, selectionId) as Row[]
+  ).map((r) => ({ postId: Number(r.post_id), text: r.text as string, jev: json<JevVerdict | null>(r.jev_json, null)! }));
+}
+
+/** What the examples of a preview show of posts of a collection that has no verdicts to show them by. */
+export function postsOfCollection(collectionId: Id, ids: number[]): { id: number; channelTgId: string; channelTitle: string | undefined; date: number; text: string; url: string }[] {
+  return (
+    getDb()
+      .prepare(
+        `SELECT p.id, p.channel_tg_id, p.msg_id, p.date, p.text, c.title, c.username FROM collection_posts p
+         LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
+         WHERE p.collection_id = ? AND p.id IN (SELECT value FROM json_each(?))`,
+      )
+      .all(collectionId, JSON.stringify(ids)) as Row[]
+  ).map((r) => ({
+    id: Number(r.id),
+    channelTgId: r.channel_tg_id as string,
+    channelTitle: (r.title as string | null) ?? undefined,
+    date: r.date as number,
+    text: r.text as string,
+    url: postUrl(r.username as string | null, r.channel_tg_id as string, r.msg_id as number),
+  }));
 }

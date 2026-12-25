@@ -5,6 +5,7 @@ import type { Id } from './types.js';
 import type { WalkTopic } from './walkTopic.js';
 import type { KnownSettings, SelectionSettings, SettingOrigin, SettingOrigins } from './selectionSettings.js';
 import type { RuleKey } from './prefilterSettings.js';
+import type { Template } from './merge.js';
 
 /** The value being moved, which the examples are chosen by. */
 export const MOVABLE = ['relevanceThreshold', 'minSignal', 'promotion', 'off_topic'] as const;
@@ -101,6 +102,8 @@ export interface SelectionPreview {
   ask: AskEstimate | null;
   /** What differs from the selection that is started from, in words. */
   differences: string[];
+  /** Only of the first selection of a merged collection, which starts from a part's settings (#159). */
+  template?: Template;
   /** Surviving posts that the one started from doesn't have, and those of it that are gone. */
   added: number;
   removed: number;

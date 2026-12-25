@@ -92,12 +92,13 @@ export function createSelectionRun(job: {
   name: string;
   /** The name the app made, where `name` is the user's own. */
   madeName?: string;
-  fromSelectionId: Id;
+  /** Null for the first selection of a merged collection that starts from no selection (#159). */
+  fromSelectionId: Id | null;
 }): { runId: Id; selectionId: Id } {
   const runId = newId('run');
   const ts = nowIso();
   return inTransaction(() => {
-    mustStillExist('selection', job.fromSelectionId);
+    if (job.fromSelectionId) mustStillExist('selection', job.fromSelectionId);
     const selectionId = createSelection(job.collectionId, job.snapshot, job.name, job.madeName);
     getDb()
       .prepare(

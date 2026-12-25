@@ -12,6 +12,7 @@ import type { PrefilterRules, PrefilterVerdict } from '../pipeline/prefilter.js'
 import type { Id, JevVerdict } from '../../shared/types.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';
 import { judge, type JudgedPost } from './judge.js';
+import { answersElsewhere, collectionsWhoseAnswersCount } from '../db/merged.js';
 import { askedNow, questionOf, recordedContext, requestSettings, type AskContext } from './question.js';
 import type { Source } from './source.js';
 
@@ -54,24 +55,28 @@ const filterAgain = (rows: db.SelectionPostRow[], verdicts: Map<number, Prefilte
     return { ...row, prefilter: keep ? 'keep' : 'drop', prefilterReason: reason, jev: keep ? row.jev : null };
   });
 
+/** Every post of a collection, none of them judged. */
+const unjudged = (collectionId: Id): db.SelectionPostRow[] =>
+  db.postsInReadingOrder(collectionId).map((p) => ({ postId: p.id, channelTgId: p.channelTgId, prefilter: null, prefilterReason: null, jev: null }));
+
 export function planSelection(source: Source, settings: SelectionSettings, askAgain = false): Plan {
-  const rows = db.selectionPostRows(source.selectionId);
+  const rows = source.fresh ? unjudged(source.collectionId) : db.selectionPostRows(source.selectionId);
   const jev = requestSettings(source.snapshot, settings);
   const brief = settings.criteria;
   const questionChanged = !sameQuestion(source.start.settings, settings);
-  const rulesChanged = !sameSetting('prefilter', source.start.settings, settings);
+  const rulesChanged = source.fresh !== undefined || !sameSetting('prefilter', source.start.settings, settings);
   const rules = rulesChanged ? appliedRules(source.snapshot, settings.prefilter).rules : null;
   const filtered = rules ? filterAgain(rows, prefilterStored(source.collectionId, rules)) : rows;
   const passed = new Set(rows.filter((r) => r.prefilter === 'keep').map((r) => r.postId));
   const passing = filtered.filter((r) => r.prefilter === 'keep');
-  const asks = questionChanged || passing.some((r) => !passed.has(r.postId)) || (askAgain && passing.some(unanswered));
+  const asks = source.fresh !== undefined || questionChanged || passing.some((r) => !passed.has(r.postId)) || (askAgain && passing.some(unanswered));
   if (!asks) {
     return { posts: judge(source, filtered, settings), before: rows, rules, asks, toAsk: [], reused: 0, refusedBefore: 0, brief, jev, why: null };
   }
   /** With Jev off, then and now, every post that passes is kept unasked. */
   const off = source.jevOff && !jev.enabled;
   /** The source asked the same, so a post it got no answer for isn't asked again unless the user says so. */
-  const askedSame = !questionChanged && !askAgain && recordedContext(source.snapshot) !== null;
+  const askedSame = !source.fresh && !questionChanged && !askAgain && recordedContext(source.snapshot) !== null;
 
   const context = askedNow({ brief, model: jev.model, askKind: jev.askKind, maxCharsPerPost: jev.maxCharsPerPost });
   const texts = textsOfCollection(source.collectionId);
@@ -100,7 +105,7 @@ export function planSelection(source: Source, settings: SelectionSettings, askAg
     const withoutAnswer = row.prefilter !== 'drop' && (!verdict || isWithoutAnswer(verdict.reason));
     return { ...row, verdict, kept, withoutAnswer };
   });
-  const unrecorded = recordedContext(source.snapshot) === null && !source.jevOff && toAsk.length > 0;
+  const unrecorded = !source.fresh && recordedContext(source.snapshot) === null && !source.jevOff && toAsk.length > 0;
   return {
     posts,
     before: rows,
@@ -128,7 +133,14 @@ function storedAnswers(
   texts: Map<number, { channel: string; text: string }>,
   needed: Set<number>,
 ): Map<number, JevVerdict> {
-  const ids: Id[] = [source.selectionId, ...db.selectionIdsOfCollection(source.collectionId).filter((id) => id !== source.selectionId)];
+  // Of a merged collection also the selections of what it was made from, which judged other posts with other numbers.
+  const [own, ...others] = collectionsWhoseAnswersCount(source.collectionId);
+  const ids: { id: Id; of: Id }[] = [
+    ...[source.selectionId, ...db.selectionIdsOfCollection(own!).filter((id) => id !== source.selectionId)]
+      .filter((id) => id !== '')
+      .map((id) => ({ id, of: db.selectionRecord(id)?.collectionId ?? own! })),
+    ...others.flatMap((of) => db.selectionIdsOfCollection(of).map((id) => ({ id, of }))),
+  ];
   const wanted = new Map<number, string>();
   const question = (postId: number) => {
     let q = wanted.get(postId);
@@ -137,14 +149,25 @@ function storedAnswers(
   };
   const same = questionOf({ channel: '', text: '' }, context);
   const answers = new Map<number, JevVerdict>();
-  for (const id of ids) {
+  for (const { id, of } of ids) {
     if (answers.size === needed.size) break;
     const theirs = recordedContext(db.selectionSnapshot(id));
     // The parts that don't depend on the post are compared once; a selection that asked otherwise is skipped.
     if (!theirs || questionOf({ channel: '', text: '' }, theirs) !== same) continue;
-    for (const row of db.selectionPostRows(id)) {
-      if (!needed.has(row.postId) || answers.has(row.postId) || !row.jev || isWithoutAnswer(row.jev.reason)) continue;
-      if (questionOf(texts.get(row.postId)!, theirs) === question(row.postId)) answers.set(row.postId, row.jev);
+    if (of === source.collectionId) {
+      for (const row of db.selectionPostRows(id)) {
+        if (!needed.has(row.postId) || answers.has(row.postId) || !row.jev || isWithoutAnswer(row.jev.reason)) continue;
+        if (questionOf(texts.get(row.postId)!, theirs) === question(row.postId)) answers.set(row.postId, row.jev);
+      }
+      continue;
+    }
+    // The same post by channel and message number; its channel's title may have changed since.
+    for (const row of answersElsewhere(id, source.collectionId)) {
+      if (!needed.has(row.postId) || answers.has(row.postId) || isWithoutAnswer(row.jev.reason)) continue;
+      const mine = texts.get(row.postId)!;
+      if (questionOf({ channel: '', text: row.text }, theirs) === questionOf({ channel: '', text: mine.text }, context)) {
+        answers.set(row.postId, row.jev);
+      }
     }
   }
   return answers;
