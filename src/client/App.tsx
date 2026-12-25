@@ -540,6 +540,8 @@ export function App() {
               {route.name === 'project' ? <ProjectPage id={route.id} /> : null}
               {route.name === 'run' ? <RunPage id={route.id} /> : null}
               {route.name === 'collection' ? <CollectionPage id={route.id} /> : null}
+              {route.name === 'refreshPlan' ? <RefreshPlanPage key={route.id} id={route.id} /> : null}
+              {route.name === 'refresh' ? <RefreshPage key={route.id} id={route.id} /> : null}
               {route.name === 'merge' ? <MergePage key={route.id} projectId={route.id} /> : null}
               {route.name === 'firstSelection' ? <FirstSelectionPage key={route.id} collectionId={route.id} /> : null}
               {route.name === 'selection' ? <SelectionPage id={route.id} /> : null}
