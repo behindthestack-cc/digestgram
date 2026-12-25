@@ -24,6 +24,7 @@ import { CHECK_LIMIT_USD, type ScopeLimits, type ScopeResult } from '../../src/s
 import { MAX_MATCHES } from '../../src/shared/scopeSearch.js';
 import type { Column } from '../../src/shared/questions.js';
 import type { Id } from '../../src/shared/types.js';
+import type { Given } from './checks.js';
 
 export interface ReplayInput {
   /** All posts of the collection, each with whether this selection keeps it. */
@@ -57,6 +58,8 @@ export interface Step {
   /** The left-out posts the search found, and whether this was another look: what the estimate takes besides the rows. */
   found: number[];
   again: boolean;
+  /** All that the estimate was given. */
+  given: Given;
   /** The second model stopped before it had read all it was to read, because of the cost. */
   stopped: boolean;
   /** The larger sample the app offers for this one; null when it offers none. */
@@ -163,7 +166,7 @@ export function replayCheck(input: ReplayInput, seed: number, size?: { selected:
     const offer = largerSample(counts, input.limits, budget);
     if (offer && (offer.selected > selectedSize || offer.leftOut > leftOutSize)) larger = offer;
   }
-  return { rows, selectedSize, leftOutSize, found: foundIds, again, stopped, measurement, larger };
+  return { rows, selectedSize, leftOutSize, found: foundIds, again, given: counts, stopped, measurement, larger };
 }
 
 /** What the app shows of these answers: `scopeCheck/view.ts` without the database. */
@@ -188,14 +191,19 @@ export function measured(
     const answered = list.filter((r) => r.probability !== null);
     return { answered: answered.length, matching: answered.filter(matching).length, refused: list.filter((r) => r.failure === REFUSED).length };
   };
-  const [a, b] = [m.selected.point, m.leftOut.point];
-  const measurement: Step['measurement'] = {
+  const measurement = withPoint({
     state: m.state,
     selected: { posts: counts.selected.posts, asked: counts.selected.asked, ...sampleOf('selected'), ...m.selected },
     leftOut: { posts: counts.leftOut.posts, asked: counts.leftOut.asked, ...sampleOf('left_out'), ...m.leftOut, known: counts.known.matching },
-    share: m.share && { ...m.share, point: a !== null && b !== null && a + b > 0 ? a / (a + b) : null },
+    share: m.share && { ...m.share, point: null },
     results: m.results,
-  };
+  });
 
   return { counts, measurement };
+}
+
+/** The share the app shows as the likely one comes from the likely numbers of both groups. */
+export function withPoint(measurement: Step['measurement']): Step['measurement'] {
+  const [a, b] = [measurement.selected.point, measurement.leftOut.point];
+  return { ...measurement, share: measurement.share && { ...measurement.share, point: a !== null && b !== null && a + b > 0 ? a / (a + b) : null } };
 }

@@ -129,4 +129,34 @@ describe('the replay', () => {
     expect(real.reading!.read).toBeLessThan(real.reading!.planned);
     expect(numbers(step.measurement)).toEqual(numbers(real.measurement));
   });
+
+  it('writes down checks that give the stored tables back unchanged when they are estimated anew, from the first seed asked for', async () => {
+    const { runReplay, merged } = await import('../scripts/scopeMeasure/run.js');
+    const { reread } = await import('../scripts/scopeMeasure/checks.js');
+    const collectionId = db.selectionRecord(selectionId)!.collectionId;
+    const posts = scopeDb.postsOfSelection(selectionId);
+    const past = new Map(posts.map((p) => [p.postId, p]));
+    const question = { question: QUESTION.question, columns: [], seed: 5 };
+    const selection = { label: 'a', posts };
+    const answered = {
+      probabilities: new Map(posts.map((p) => [p.postId, jevSays(p.text)])),
+      verdicts: new Map(posts.filter((p) => jevSays(p.text) >= 0.05 || p.postId % 7 === 0).map((p) => [p.postId, readerSays(p.text)])),
+      words: ['ferry', 'crane'],
+      random: new Set(posts.filter((p) => jevSays(p.text) < 0.05 && p.postId % 7 === 0).map((p) => p.postId)),
+      groupOf: () => 'all',
+      hand: new Set<number>(),
+      extra: false,
+      jevUsdPerPost: 0.000001,
+      wordsUsd: 0.00001,
+      readingUsdPerPost: [0.000001],
+    };
+    const inputs = { selections: [selection], small: { ...selection, label: 'small', collectionId, past }, past, collectionId, plan: { question, question2: question } };
+    const lines: import('../scripts/scopeMeasure/checks.js').Line[] = [];
+    const parts = runReplay(inputs as never, answered, answered, PRICES, { seeds: 2, firstSeed: 501, main: 'a', write: (l) => lines.push(l) });
+    const report = merged([parts], 2);
+
+    expect([...new Set(lines.filter((l) => l.kind !== 'first').map((l) => l.seed))].sort()).toEqual([501, 502]);
+    expect(JSON.stringify(reread(report, JSON.parse(JSON.stringify(lines))))).toBe(JSON.stringify(report));
+    expect(JSON.stringify(lines)).not.toMatch(/Statement|postId/);
+  });
 });

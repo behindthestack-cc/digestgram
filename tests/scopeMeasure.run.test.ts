@@ -10,7 +10,7 @@ describe('a check with one reading changed', () => {
     const rows = [row(9, 'left_out', null, false), row(1, 'left_out', 0, false), row(2, 'left_out', 1, false), row(3, 'selected', 0, true), row(4, 'selected', 1, true)];
     const size = { selectedSize: 2, leftOutSize: 2 };
     const { measurement } = measured(DEFAULT_LIMITS, { selected: 40, leftOut: 40 }, size, rows, [9], false);
-    const step: Step = { rows, ...size, found: [9], again: false, stopped: false, measurement, larger: null };
+    const step: Step = { rows, ...size, found: [9], again: false, stopped: false, given: {} as never, measurement, larger: null };
     expect(flipped(step, 'left_out', false)!.leftOut).toMatchObject({ matching: 1, known: 1 });
     expect(flipped(step, 'selected', true)!.selected.matching).toBe(1);
     expect(flipped(step, 'selected', false)).toBeNull();

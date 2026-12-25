@@ -2,7 +2,7 @@
  * Does the scope check tell the truth? (#151) The check's samples are compared with asking the same
  * two models about every post, and the check is replayed from those answers many times.
  *
- * Steps, each started on its own: plan, words, jev, read, criteria, blind, score, replay, report.
+ * Steps, each started on its own: plan, words, jev, read, criteria, blind, score, replay, recount, report.
  * words, jev, read and criteria make live OpenRouter calls; --estimate prints what they would cost.
  * Everything paid is in <out>/store.jsonl and never paid twice; --max-usd limits all of it together.
  * The database named in the plan is opened read-only: name a converted COPY. --out holds texts
@@ -24,19 +24,22 @@ import { handOfBand, parseVerdicts, pickLow, questionWords, scoreBlind, unjudged
 import { compare, criteriaCheck, judgedVerdicts } from './scopeMeasure/criteria.js';
 import { openInputs, searchPosts } from './scopeMeasure/inputs.js';
 import { report, RULES } from './scopeMeasure/report.js';
+import { reread, type Line } from './scopeMeasure/checks.js';
 import { merged, runReplay, type ReplayReport } from './scopeMeasure/run.js';
 import { importFirst } from './scopeMeasure/first.js';
 import { holdStore, openStore, RESERVE } from './scopeMeasure/store.js';
 import { blindDraw, LOW, lowDraw, moreUnder, toRead } from './scopeMeasure/world.js';
 
-const HELP = `Usage: npx tsx scripts/scope-check.ts <plan|words|jev|read|criteria|blind|score|replay|report> --plan <plan.json> --out <folder>
+const HELP = `Usage: npx tsx scripts/scope-check.ts <plan|words|jev|read|criteria|blind|score|replay|recount|report> --plan <plan.json> --out <folder>
 
   --question 1|2     for words, jev and read (default 1)
   --max-usd <n>      limit for everything paid, earlier starts included (default 0.115)
   --more-low         "read" 100 further posts under 0.05, when the draw or your list of them asks for it
   --estimate         print what the step would cost and stop
   --seeds <n>        replays of each selection (default 500)
+  --first-seed <n>   the seed of the first replay (default 1); from another one the files are named ".from<n>"
   --jobs <n>         processes that share the replays (default 3)
+                     "recount" estimates the checks in <out>/replay-seeds.*.jsonl anew and says whether the tables stay
   --report-file <p>  where "report" writes (default docs/research/scope-check.md)
   --after-148        "criteria" runs only with this, once #148 is merged
 `;
@@ -44,14 +47,17 @@ const HELP = `Usage: npx tsx scripts/scope-check.ts <plan|words|jev|read|criteri
 const text = { type: 'string' } as const;
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { plan: text, out: text, question: text, 'max-usd': text, seeds: text, 'report-file': text, estimate: { type: 'boolean' }, 'after-148': { type: 'boolean' }, 'more-low': { type: 'boolean' }, part: text, jobs: text, help: { type: 'boolean' } },
+  options: { plan: text, out: text, question: text, 'max-usd': text, seeds: text, 'first-seed': text, 'report-file': text, estimate: { type: 'boolean' }, 'after-148': { type: 'boolean' }, 'more-low': { type: 'boolean' }, part: text, jobs: text, help: { type: 'boolean' } },
 });
 const step = positionals[0];
 const maxUsd = Number(values['max-usd'] ?? 0.115);
 const seeds = Number(values.seeds ?? 500);
+const firstSeed = Number(values['first-seed'] ?? 1);
+/** Replays from another first seed keep their own files. */
+const fromSeed = firstSeed === 1 ? '' : `.from${firstSeed}`;
 const q = values.question === '2' ? 'q2' : 'q1';
-const STEPS = ['plan', 'words', 'jev', 'read', 'criteria', 'blind', 'score', 'replay', 'report'];
-if (values.help || !step || !STEPS.includes(step) || !values.plan || !values.out || !(maxUsd > 0) || !(seeds > 0)) {
+const STEPS = ['plan', 'words', 'jev', 'read', 'criteria', 'blind', 'score', 'replay', 'recount', 'report'];
+if (values.help || !step || !STEPS.includes(step) || !values.plan || !values.out || !(maxUsd > 0) || !(seeds > 0) || !(firstSeed > 0)) {
   console.log(HELP);
   process.exit(values.help ? 0 : 2);
 }
@@ -113,6 +119,12 @@ const randomOf = (of: 'q1' | 'q2') =>
 
 const firstKept = new Set(inputs.selections[0]!.posts.filter((p) => p.jev?.keep === true).map((p) => p.postId));
 const groupOf = (of: 'q1' | 'q2') => (id: number) => (of === 'q2' ? 'all' : firstKept.has(id) ? 'selected' : 'left out');
+
+/** The stored checks of the replays from this first seed. */
+function checkFiles(): string[] {
+  const name = new RegExp(`^replay-seeds${fromSeed.replace('.', '\\.')}\\.\\d+\\.jsonl$`);
+  return fs.readdirSync(values.out!).filter((file) => name.test(file)).sort();
+}
 
 /** A person's list, with the numbers that still have no verdict; null before the step "blind". */
 function filledIn<K>(folder: string, entriesOf: (key: K) => { number: number }[]) {
@@ -270,7 +282,10 @@ if (step === 'plan') {
   const a = answered();
   if (values.part) {
     const [part, of] = values.part.split('/').map(Number);
-    fs.writeFileSync(out(`replay.${part}.json`), JSON.stringify(runReplay(inputs, a.q1, a.q2, a.p, { seeds, main, log }, part, of)));
+    const checks = out(`replay-seeds${fromSeed}.${part}.jsonl`);
+    fs.writeFileSync(checks, '');
+    const write = (line: Line) => fs.appendFileSync(checks, `${JSON.stringify(line)}\n`);
+    fs.writeFileSync(out(`replay.${part}.json`), JSON.stringify(runReplay(inputs, a.q1, a.q2, a.p, { seeds, firstSeed, main, log, write }, part, of)));
   } else {
     // The replays are many and independent: several processes of this script share them.
     const jobs = Math.max(1, Number(values.jobs ?? 3));
@@ -286,13 +301,21 @@ if (step === 'plan') {
       throw err;
     });
     const parts = Array.from({ length: jobs }, (_, i) => JSON.parse(fs.readFileSync(out(`replay.${i}.json`), 'utf8')));
-    fs.writeFileSync(out('replay.json'), JSON.stringify(merged(parts, seeds), null, 1));
+    // Lines of an earlier start with more parts would be counted again.
+    for (const file of checkFiles()) if (Number(file.split('.').at(-2)) >= jobs) fs.rmSync(out(file));
+    fs.writeFileSync(out(`replay${fromSeed}.json`), JSON.stringify(merged(parts, seeds), null, 1));
     parts.forEach((_, i) => fs.rmSync(out(`replay.${i}.json`)));
-    console.log(`Replayed; ${out('replay.json')}`);
+    console.log(`Replayed; ${out(`replay${fromSeed}.json`)}`);
   }
+} else if (step === 'recount') {
+  const stored = JSON.parse(fs.readFileSync(out(`replay${fromSeed}.json`), 'utf8')) as ReplayReport;
+  const lines = checkFiles().flatMap((file) => fs.readFileSync(out(file), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Line));
+  const again = reread(stored, lines);
+  fs.writeFileSync(out(`replay${fromSeed}.recounted.json`), JSON.stringify(again, null, 1));
+  console.log(`${lines.length} checks estimated anew: the tables are ${JSON.stringify(again) === JSON.stringify(stored) ? 'the same as' : 'not the same as'} the stored ones.`);
 } else {
   const a = answered();
-  const replay = JSON.parse(fs.readFileSync(out('replay.json'), 'utf8')) as ReplayReport;
+  const replay = JSON.parse(fs.readFileSync(out(`replay${fromSeed}.json`), 'utf8')) as ReplayReport;
   let criteria = null;
   if (store.answers('read', 'criteria').size) {
     const base = inputs.plan.selections.find((s) => s.label === '1,015')!.id!;
