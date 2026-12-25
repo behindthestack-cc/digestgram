@@ -1,5 +1,6 @@
 // The collections of a project, each with its selections and digests, and one of either in detail.
 
+import { refreshOfCollection } from './refreshLine.js';
 import type { DigestLength } from '../../shared/digestLength.js';
 import type {
   CollectionDetail,
@@ -118,8 +119,10 @@ function collectionSummary(row: Row, digestsBySelection: (selectionId: Id) => Di
     .prepare('SELECT id, status, created_at, name FROM selections WHERE collection_id = ? ORDER BY created_at, id')
     .all(id) as Row[];
   const names = mergedNames(id);
+  const refreshed = refreshOfCollection(id);
   return {
     id,
+    ...(refreshed ? { refreshOf: refreshed.id } : {}),
     name: (row.name as string | null) ?? null,
     ...(names ? { mergedOf: names } : {}),
     status: state(row.status),

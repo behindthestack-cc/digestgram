@@ -70,6 +70,13 @@ export type Begun =
   | { ask: { nowUsd: number | null; nowHighUsd: number | null } }
   | { error: string };
 
+/** The name of the collection of an old selection, or else the day it was read. */
+function collectionLabel(selectionId: Id): string {
+  const id = db.selectionRecord(selectionId)?.collectionId;
+  const row = id ? collectionRow(id) : null;
+  return row?.name ?? (row ? `the collection of ${row.createdAt.slice(0, 10)}` : 'an earlier collection');
+}
+
 const project = (id: Id): Project => {
   const found = db.getProject(id);
   if (!found) throw new Error('Project not found.');
@@ -273,7 +280,7 @@ async function beginQuestion(chain: Chain, step: StoredStep): Promise<Begun> {
     },
     ...(comments ? { comments } : {}),
   };
-  const taken = takeoverFrom(spec.of.id, snapshot, from.posts, spec.of.name ?? '');
+  const taken = takeoverFrom(spec.of.id, snapshot, from.posts, collectionLabel(spec.oldSelectionId));
   const takenIds = new Set(taken.posts.map((p) => p.postId));
   const posts = from.posts.filter((p) => !takenIds.has(p.postId));
   step.notes = taken.differs.length ? [`Every post is read: what differs is ${taken.differs.join(', ')}.`] : [];

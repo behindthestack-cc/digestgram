@@ -23,6 +23,14 @@ export function takenPosts(analysisId: Id): Map<number, Omit<TakenPost, 'oldPost
   );
 }
 
+/** Of how many posts the findings were taken over, by where and when they were really read. */
+export function takenOverSummary(analysisId: Id): { posts: number; from: string; readAt: string }[] {
+  const rows = getDb()
+    .prepare('SELECT count(*) AS n, from_name, read_at FROM taken_over_posts WHERE analysis_id = ? GROUP BY from_analysis_id ORDER BY read_at')
+    .all(analysisId) as Row[];
+  return rows.map((r) => ({ posts: Number(r.n), from: r.from_name as string, readAt: r.read_at as string }));
+}
+
 /**
  * Stores what an analysis takes over, with the findings of these posts and their exclusions.
  * `withoutPost` also takes the findings that name no post, which is right only when everything the

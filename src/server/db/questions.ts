@@ -6,6 +6,7 @@ import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
 import { commentSetExists, commentUrl, setComments } from './commentEntries.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
+import { takenOverSummary } from './takenOver.js';
 import { checkedForRequest, dayMarks, daysSource, type DaysSource } from '../days/findings.js';
 import { madeFromResult, resultExists } from './madeFrom.js';
 import type { MadeFromIt, OnlyView } from '../../shared/madeFrom.js';
@@ -417,7 +418,9 @@ export function analysisView(analysisId: Id): AnalysisView | null {
   const first = getDb()
     .prepare("SELECT json_extract(stats_json, '$.estimate') AS estimate FROM runs WHERE analysis_id = ? ORDER BY created_at, rowid LIMIT 1")
     .get(analysisId) as Row | undefined;
+  const takenOver = takenOverSummary(analysisId);
   return {
+    ...(takenOver.length ? { takenOver } : {}),
     ...summaryOf(row),
     ...commentsView(analysisId, snapshot),
     estimate: json<AnalysisView['estimate']>(first?.estimate ?? null, null),

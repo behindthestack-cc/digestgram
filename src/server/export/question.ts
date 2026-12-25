@@ -16,6 +16,7 @@ import {
   emptyAnswerSentence,
   estimatedWords,
   excludedSinceSentence,
+  takenOverSentence,
   takenBackSentence,
   GROUPS_HINT,
   MARKED_EXPLANATION,
@@ -123,6 +124,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
     return blocks;
   }
   if (a.excludedSince > 0) blocks.push({ p: excludedSinceSentence(a.excludedSince) });
+  for (const taken of a.takenOver ?? []) blocks.push({ p: takenOverSentence(taken) });
   if (a.takenBackSince) blocks.push({ p: takenBackSentence(a.takenBackSince) });
   if (writtenBeforeDays(answer, findings)) blocks.push({ p: ANSWER_BEFORE_DAYS });
   if (answer.model === null) return [...blocks, { p: emptyAnswerSentence(a) }];
