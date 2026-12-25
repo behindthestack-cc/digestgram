@@ -3,7 +3,7 @@
 
 import * as db from '../db.js';
 import { collectionsWhoseAnswersCount, partsOf, type StoredPart } from '../db/merged.js';
-import { oldRun, partWalk, selectionAsOf, type WalkedChannel } from '../db/refresh.js';
+import { inReadingOrder, oldRun, partWalk, selectionAsOf, type WalkedChannel } from '../db/refresh.js';
 import { lineBefore } from '../db/refreshLine.js';
 import { collectionRow, type CollectionRow } from '../combine/read.js';
 import { parseCollectionSnapshot } from '../snapshot.js';
@@ -62,7 +62,7 @@ function walkOf(of: RefreshOf, snapshot: string | null, part: StoredPart | null)
       criteriaSelection: snapshotOf(selections.criteriaSelection),
       startedMs: Date.parse(of.createdAt),
     },
-    channels: channelsOf(stored.channels),
+    channels: inReadingOrder(channelsOf(stored.channels), there || !part ? { collectionId: of.id } : { partId: part.id }),
     edges: stored.edges,
     ...selections,
     there,

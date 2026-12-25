@@ -82,6 +82,48 @@ describe('a merged collection', () => {
   });
 });
 
+describe('a text that two channels posted', () => {
+  /** Two channels found at once, the one with the higher number first; it is the one whose copy is kept. */
+  const reposted = () => {
+    const [alpha, beta] = telegram.channels;
+    alpha!.similar = ['gamma', 'beta'];
+    const gamma = { tgId: '13', username: 'gamma', title: 'Gamma', similar: [], posts: [message(1, report(9)), message(2, 'too short')] };
+    beta!.posts.push(message(9, report(9)));
+    telegram.channels.push(gamma);
+  };
+  const keptOf = (selectionId: string) => db.listPosts(selectionId, { stage: 'jev' }).map((p) => `${p.channelTgId}:${p.msgId}`).sort();
+
+  it('is kept from the same channel when the same channels are read again', async () => {
+    reposted();
+    const w = await walk();
+    expect(keptOf(w.selectionId)).toContain('13:1');
+    expect(keptOf(w.selectionId)).not.toContain('12:9');
+    await ask(w.selectionId);
+    forget();
+
+    const view = await refresh(w.collectionId, { channels: 'same' });
+
+    expect(view.state, JSON.stringify(view.steps)).toBe('done');
+    expect(keptOf(madeOf(view, 'selection'))).toEqual(keptOf(w.selectionId));
+    expect(jev.texts).toEqual([]);
+    expect(readers.texts).toEqual([]);
+  });
+
+  it('also where the collection was deleted and only a merged one has its channels', async () => {
+    reposted();
+    const w = await walk();
+    const { run } = await job(`/api/projects/${w.projectId}/merge`, { collections: [{ id: w.collectionId, name: 'spring' }, { id: (await walk(w.projectId)).collectionId, name: 'summer' }] });
+    const kept = keptOf(w.selectionId);
+    await remove('collections', w.collectionId);
+
+    const view = await refresh(run.collectionId!, { channels: 'same' });
+
+    expect(view.state, JSON.stringify(view.steps)).toBe('done');
+    const walked = view.steps.filter((s) => s.kind === 'walk').map((s) => rows<{ selection_id: string }>('SELECT selection_id FROM runs WHERE id = ?', s.runId!)[0]!.selection_id);
+    expect(walked.map(keptOf)).toEqual([kept, kept]);
+  });
+});
+
 describe('something deleted in the middle', () => {
   it('says that the new collection is gone, instead of going on with another', async () => {
     const w = await walk();

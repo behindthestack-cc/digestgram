@@ -104,6 +104,21 @@ export function partWalk(partId: number): { channels: WalkedChannel[]; edges: { 
   };
 }
 
+/**
+ * The channels in the order in which the walk read them. Of a text that several channels posted the
+ * first one read is kept, so another order would leave out other posts. It is the order of the posts,
+ * also in a merged collection; those without a post come last.
+ */
+export function inReadingOrder<C extends { tgId: string }>(channels: C[], from: { collectionId: Id } | { partId: number }): C[] {
+  const [sql, id] =
+    'partId' in from
+      ? ['SELECT p.channel_tg_id AS channel, min(p.id) AS first FROM post_origins o JOIN collection_posts p ON p.id = o.post_id WHERE o.part_id = ? GROUP BY 1', from.partId]
+      : ['SELECT channel_tg_id AS channel, min(id) AS first FROM collection_posts WHERE collection_id = ? GROUP BY 1', from.collectionId];
+  const first = new Map((getDb().prepare(sql).all(id) as Row[]).map((r) => [r.channel as string, Number(r.first)]));
+  const placeOf = (c: C) => first.get(c.tgId) ?? Number.MAX_SAFE_INTEGER;
+  return [...channels].sort((a, b) => placeOf(a) - placeOf(b));
+}
+
 export interface OldRun {
   /** The seconds it took; null when unknown. */
   seconds: number | null;
