@@ -95,7 +95,9 @@ describe('a digest', { timeout: 30_000 }, () => {
   });
 
   it('writes in the method note what was found, and that it isn’t about the writer’s own instructions', async () => {
-    const { selectionId } = await t.walked({}, { digestInstructions: 'Write it as a short letter.' });
+    // Everything the criteria ask for was kept, and every kept post matches: “fits” whatever the seed of the
+    // app's own draw picks to be read. With a few that don't, or a few left out, the seed decides.
+    const { selectionId } = await t.walked({ matching: 70, missed: 0 }, { digestInstructions: 'Write it as a short letter.' });
     const id = await digest(selectionId);
     expect((await linked(id)).ownWriter).toBe(true);
     const res = await t.app.inject({ method: 'GET', url: `/api/digests/${id}/export` });
