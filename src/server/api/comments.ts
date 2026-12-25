@@ -7,7 +7,8 @@ import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { candidates, commentPage, commentSetsOfSelection, commentSetView, keptPosts } from '../db/comments.js';
 import { estimate } from '../comments/estimate.js';
-import { reliabilityIn } from '../comments/reliability.js';
+import { reliabilityOf } from '../comments/reliability.js';
+import { askedWith } from '../db/commentAnswers.js';
 import { startCommentFetch } from '../comments/job.js';
 import { questionsOfSet, rememberedQuestions } from '../db/commentQuestions.js';
 import { checkQuestions, type QuestionDraft } from '../../shared/commentQuestions.js';
@@ -100,7 +101,9 @@ export function registerComments(app: FastifyInstance): void {
     const { languages, ...set } = found;
     // The set's page asks every two seconds while a run goes, and most answers hold nothing new: the
     // browser keeps the last one and is told that it still stands.
-    const body = JSON.stringify({ set: { ...set, reliability: reliabilityIn(languages) } });
+    // Tried only as far as the model and the wording of the answers that are there, as the export says it.
+    const asked = askedWith(set.id).filter((a) => !a.own);
+    const body = JSON.stringify({ set: { ...set, reliability: reliabilityOf(languages, asked) } });
     const tag = `W/"${createHash('sha256').update(body).digest('base64url')}"`;
     reply.header('etag', tag).header('cache-control', 'no-cache');
     if (req.headers['if-none-match'] === tag) return reply.code(304).send();
