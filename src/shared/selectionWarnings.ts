@@ -47,12 +47,15 @@ export function incompleteWarning(s: Warned, collection: PartState): Warning | n
     // One that broke off after every post was judged lacks none.
     .filter((w) => w.kind !== 'broke_off' || s.stages.withoutAnswer > 0)
     .flatMap((w) => (w.kind === 'incomplete_collection' && s.collection?.incompleteParts?.length ? 'a part that was merged was incomplete' : (GAP_WORDS[w.kind] ?? [])));
-  if (s.combination && hasIncompleteSide(s.combination)) gaps.push('one of those it was combined from was incomplete');
-  if (gaps.length === 0) return null;
+  const combined = Boolean(s.combination && hasIncompleteSide(s.combination));
+  if (gaps.length === 0 && !combined) return null;
+  const behind = 'one of the two it was combined from was incomplete';
   return {
     kind: 'incomplete_input',
     title: 'Posts may be missing from this result',
-    unusual: `It was made from a selection where ${gaps.join(' and ')}.`,
+    unusual: gaps.length
+      ? `It was made from a selection where ${gaps.join(' and ')}.${combined ? ` It is a combined one, and ${behind}.` : ''}`
+      : `It was made from a combined selection, and ${behind}.`,
     meaning: 'What isn’t here wasn’t read, so it can’t be said that nobody wrote it.',
     tryThis: 'The selection’s page says how to get them; then make this result again from the new selection.',
     button: 'Open the selection',

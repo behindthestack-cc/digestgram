@@ -254,12 +254,15 @@ export function selectionOfAnalysis(analysisId: Id): Id {
   return getDb().prepare('SELECT selection_id FROM analyses WHERE id = ?').get(analysisId)!.selection_id as string;
 }
 
+/** A run that wrote what changed since an earlier analysis (#164) says nothing of the analysis itself: not its state, its answer or its cost. */
+const OF_ITS_OWN = (run: string) => `json_extract(${run}.stats_json, '$.changeAnswer') IS NULL`;
+
 /** A question's analysis with its counts. `running` is what only its run knows. */
 const QUESTIONS = `
   SELECT a.id, a.selection_id, a.status, a.snapshot, a.created_at, s.collection_id, s.name AS selection_name, c.project_id,
     p.name AS project_name,
-    (SELECT r.id FROM runs r WHERE r.analysis_id = a.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS run_id,
-    EXISTS (SELECT 1 FROM runs r WHERE r.analysis_id = a.id AND r.status = 'running') AS running,
+    (SELECT r.id FROM runs r WHERE r.analysis_id = a.id AND ${OF_ITS_OWN('r')} ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS run_id,
+    EXISTS (SELECT 1 FROM runs r WHERE r.analysis_id = a.id AND r.status = 'running' AND ${OF_ITS_OWN('r')}) AS running,
     (SELECT COALESCE(sum(posts), 0) FROM analysis_parts WHERE analysis_id = a.id) + (SELECT count(*) FROM taken_over_posts WHERE analysis_id = a.id) AS posts,
     (SELECT COALESCE(sum(CASE state WHEN 'read' THEN posts ELSE read_posts END), 0) FROM analysis_parts WHERE analysis_id = a.id)
       + (SELECT count(*) FROM taken_over_posts WHERE analysis_id = a.id) AS posts_read,
@@ -415,7 +418,7 @@ export function analysisView(analysisId: Id): AnalysisView | null {
          -- In this order the answer is read once, and not for every finding.
          (SELECT count(*) FROM json_each(a.answer, '$.heldBack') h CROSS JOIN findings f
             WHERE f.analysis_id = a.id AND f.number = h.value AND f.excluded = 0 AND f.verified = 1) AS taken_back_since,
-         (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs WHERE analysis_id = a.id) AS cost
+         (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs r WHERE r.analysis_id = a.id AND ${OF_ITS_OWN('r')}) AS cost
        FROM analyses a WHERE a.id = ?`,
     )
     .get(analysisId) as Row;
@@ -471,6 +474,12 @@ function commentsView(analysisId: Id, { comments }: QuestionSnapshot): Pick<Anal
     },
   };
 }
+
+/** Whether a question's analysis is there and no job of its own works on it: what its view would say, without making one. */
+export const isAtRest = (analysisId: Id): boolean =>
+  getDb()
+    .prepare(`SELECT 1 FROM analyses a WHERE id = ? AND kind = 'question' AND (status = 'done' OR NOT EXISTS (SELECT 1 FROM runs r WHERE r.analysis_id = a.id AND r.status = 'running' AND ${OF_ITS_OWN('r')}))`)
+    .get(analysisId) !== undefined;
 
 /** The findings of an analysis, in their order: by part, and in it by post and place in the answer. */
 export function findingsOf(analysisId: Id): FindingView[] {

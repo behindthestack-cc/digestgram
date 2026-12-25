@@ -10,6 +10,8 @@ import { CommentsCompared } from './CommentsCompared';
 import {
   KEPT_GROUPS,
   OTHERWISE_WORDS,
+  askedWordsOf,
+  type Asked,
   groupTitle,
   recordedPairs,
   type ComparedPick,
@@ -29,6 +31,16 @@ function Picker({ label, picks, value, onChange }: { label: string; picks: Compa
         ))}
       </select>
     </label>
+  );
+}
+
+/** Why nothing is said to be new among the kept posts. */
+export function NotGrouped({ asked, below }: { asked: Exclude<Asked, 'same'>; below: boolean }) {
+  const { title, text } = askedWordsOf(asked, below);
+  return (
+    <Callout tone="warn" title={title}>
+      {text}
+    </Callout>
   );
 }
 
@@ -97,10 +109,7 @@ export function SelectionsSection({ earlier, later, choices, open, onOpen }: {
                   ))}
                 </div>
               ) : (
-                <Callout tone="warn" title="The two didn’t ask the same">
-                  So the app says nothing about what is new among the kept posts.
-                  {got.differs.length ? ' What differs is below.' : ' How they were asked wasn’t recorded, or they have no criteria of their own.'}
-                </Callout>
+                <NotGrouped asked={got.asked as Exclude<Asked, 'same'>} below={got.differs.length > 0} />
               )}
             </>
           ) : null}

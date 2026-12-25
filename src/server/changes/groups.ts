@@ -1,9 +1,9 @@
 // The posts of one group of a comparison (#163): which collection holds them, and which rows.
 
-import { splitGroup, sideOfGroup, type KeptGroup, type SideName } from '../../shared/changes.js';
+import { askedWordsOf, splitGroup, sideOfGroup, type KeptGroup, type SideName } from '../../shared/changes.js';
 import type { Id } from '../../shared/types.js';
 import type { Compared } from './compare.js';
-import { areOf, askedTheSame, keptPosts } from './selections.js';
+import { areOf, askedBy, keptPosts } from './selections.js';
 
 export interface Group {
   side: SideName;
@@ -34,6 +34,10 @@ export function groupOf(compared: Compared, key: string, pair?: [Id, Id]): Group
       return made([...groups.notComparable[side]].filter(([, why]) => !reason || why === reason).map(([id]) => id));
   }
   if (!pair || !areOf(compared, ...pair)) return { ok: false, error: 'Choose one selection of each of the two collections.' };
-  if (!askedTheSame(...pair)) return { ok: false, error: 'The two selections didn’t ask the same, so nothing is said to be new among what they kept.' };
+  const asked = askedBy(...pair);
+  if (asked !== 'same') {
+    const { title, text } = askedWordsOf(asked, false);
+    return { ok: false, error: `${title}. ${text}` };
+  }
   return made(keptPosts(compared, ...pair).groups[group as KeptGroup]);
 }

@@ -7,11 +7,14 @@ import { forgetDays } from '../days/findings.js';
 import { getDb, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
 import { madeBy, WALK_SELECTION } from './runs.js';
+import { refreshesMadeOf } from './refreshLine.js';
+import { tookOverFrom } from './takenOver.js';
+import { answersOfAndSince } from './changeAnswers.js';
 import { madeFromCollection } from './merged.js';
 import { forgetChecksOfRuns, namedJob } from './runChecks.js';
 import { forgetSelectionCounts } from './postPages.js';
 import { forgetSearchTexts } from './postSearch.js';
-import { chosenFromSelections, combinedFromSelections, madeFromResult } from './madeFrom.js';
+import { chosenFromComparisons, chosenFromSelections, combinedFromSelections, madeFromResult } from './madeFrom.js';
 import { selectionSnapshot } from './selections.js';
 import { changesOf, combinationOf, fromFindingsOf, hasNoCriteria, type MadeFromIt } from '../../shared/madeFrom.js';
 
@@ -75,6 +78,17 @@ const trialsOfSet = (setId: Id): { id: string; run_id: string }[] =>
 const setOfAnalysis = (id: Id): Id | null =>
   ((getDb().prepare("SELECT json_extract(snapshot, '$.comments.setId') AS set_id FROM analyses WHERE id = ?").get(id) as Row | undefined)?.set_id as Id | null) ?? null;
 
+/** What goes and stays of lines, of findings taken over (#161) and of written answers to what changed (#164): only where there is something. */
+function continued(
+  kind: 'collection' | 'selection' | 'analysis',
+  id: Id,
+  analysisIds: Id[],
+): Pick<DeletionList, 'refreshes' | 'tookOver' | 'changeAnswers' | 'comparedWith'> {
+  const answers = answersOfAndSince(analysisIds);
+  const counts = { refreshes: refreshesMadeOf(kind, id).length, tookOver: tookOverFrom(analysisIds), changeAnswers: answers.of, comparedWith: answers.since };
+  return Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0));
+}
+
 /** A question's analysis with its findings and its runs' records; those written from it stay. */
 function goesWithAnalysis(id: Id): DeletionList | null {
   const d = getDb();
@@ -100,6 +114,7 @@ function goesWithAnalysis(id: Id): DeletionList | null {
     analyses: [{ id, question: own.question, findings: Number(own.findings) }],
     writtenFromIt: Number(own.written),
     ...builtOn(madeFromResult('analysis', id)),
+    ...continued('analysis', id, [id]),
     otherSelections: 0,
     posts: 0,
     runs: runs.map((r) => ({ id: r.id as string, kind: r.kind as DeletionList['runs'][number]['kind'], createdAt: r.created_at as string })),
@@ -189,7 +204,9 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
     id,
     // In a collection or a project the chosen selections go along.
     ...(kind === 'selection' ? { ...builtOn(madeFromSelections(ids)), ...chosenOnes(id, others.map((s) => s.id as string)) } : {}),
-    ...(kind === 'collection' ? builtOn(combinedFromSelections(ids)) : {}),
+    ...(kind === 'collection' ? builtOn([...combinedFromSelections(ids), ...chosenFromComparisons(id, ids)]) : {}),
+    // A project takes its lines and its findings with it.
+    ...(kind === 'collection' || kind === 'selection' ? continued(kind, id, analyses.map((a) => a.id)) : {}),
     name: (own.name as string | null) ?? null,
     ...(mergedInto.length > 0 ? { mergedInto } : {}),
     ...(kind === 'project' ? { collections: count('SELECT count(*) AS n FROM collections WHERE project_id = ?', id) } : {}),

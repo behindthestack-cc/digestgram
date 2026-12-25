@@ -43,7 +43,7 @@ export function originsToRecord(selectionId: Id, posts: ReaderPost[], hidden: bo
 }
 
 /** The posts of an analysis that were read, every entry of them. A page asks while it runs, so the selection's posts are kept. */
-function postsRead(analysisId: Id, snapshot: QuestionSnapshot): ReaderPost[] {
+export function postsRead(analysisId: Id, snapshot: QuestionSnapshot): ReaderPost[] {
   const posts = amongAsked(snapshot, keptOf(selectionOfAnalysis(analysisId)).posts);
   let ids = readPostIds(analysisId);
   if (!ids) {

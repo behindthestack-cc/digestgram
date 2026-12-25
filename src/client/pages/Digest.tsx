@@ -17,6 +17,7 @@ import { MadeFromItList } from '../madeFrom/MadeFromIt';
 import { QuestionBox } from '../questions/QuestionBox';
 import { Warnings } from '../warnings/Warnings';
 import { useIncompleteInput } from '../warnings/useIncompleteInput';
+import { DigestChanges } from '../findingNews/DigestChanges';
 import { modelTextDirection } from '../../shared/textDirection';
 import { withDirections } from '../../shared/storedDigest';
 
@@ -147,6 +148,8 @@ export function DigestPage({ id }: { id: string }) {
 
       {/* The key: which warnings were closed is read when it is mounted, and the selection is known only later. */}
       <Warnings key={madeFrom?.selection.id} warnings={gap ? [gap] : []} selectionId={madeFrom?.selection.id} />
+
+      <DigestChanges digestId={digest.id} />
 
       <UnreadNote note={m.note} />
       <ResultCheck of="digests" id={digest.id} />

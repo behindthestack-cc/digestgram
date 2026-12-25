@@ -6,6 +6,8 @@ import { navigate } from '../App';
 import { selectionName, collectionName, PART_STATE_WORDS } from '../names';
 import { Button, Callout, Card, CardHeader, Input, Select, Spinner, formatNumber } from '../ui';
 import { SharedTime } from '../merge/words';
+import { NoticeBox } from '../warnings/NoticeBox';
+import { nearlySame, unevenSize } from '../../shared/combineWarnings';
 import { SizesPicture } from './SizesPicture';
 import { combineApi } from './api';
 import { EMPTY_RESULT, EXAMPLE, OPERATIONS, operationSentence, type CombineOperation } from '../../shared/combine';
@@ -117,13 +119,13 @@ export function CombinePage({ first, second, group }: { first: string; second?: 
       {!second || error ? null : preview?.of !== key ? (
         <Spinner />
       ) : (
-        <CombineForm key={key} preview={preview.preview} group={group} />
+        <CombineForm key={key} preview={preview.preview} group={group} projectId={start.projectId} />
       )}
     </div>
   );
 }
 
-export function CombineForm({ preview: p, group }: { preview: CombinePreview; group?: CombineOperation }) {
+export function CombineForm({ preview: p, group, projectId }: { preview: CombinePreview; group?: CombineOperation; projectId?: string }) {
   const [a, b] = p.sides;
   const choices: CombineOperation[] = group ? [group] : [...OPERATIONS];
   const [picked, setPicked] = useState<CombineOperation | null>(() => choices.find((o) => p.sizes[o] > 0) ?? null);
@@ -203,7 +205,7 @@ export function CombineForm({ preview: p, group }: { preview: CombinePreview; gr
             ) : (
               <p>A merged collection of exactly these two exists already. It is used and nothing is merged again.</p>
             )}
-            {p.merge.held ? null : <SharedTime sharedTime={p.merge.sharedTime} uneven={p.merge.uneven} />}
+            {p.merge.held ? null : <SharedTime sharedTime={p.merge.sharedTime} uneven={p.merge.uneven} projectId={projectId} />}
           </div>
         </Card>
       ) : null}
@@ -244,6 +246,15 @@ export function CombineForm({ preview: p, group }: { preview: CombinePreview; gr
         )}
       </Card>
 
+      <NoticeBox notice={unevenSize(p.sides.map((side, i) => ({ name: shown[i]!, posts: side.kept })))} />
+      {picked ? (
+        <NoticeBox
+          notice={nearlySame(picked, p.sizes[picked], [
+            { id: a.id, name: shown[0], kept: a.kept, exists: true },
+            { id: b.id, name: shown[1], kept: b.kept, exists: true },
+          ])}
+        />
+      ) : null}
       <Notes preview={p} names={shown} />
       {commentSets > 0 ? (
         <p className="text-[13px] text-muted">

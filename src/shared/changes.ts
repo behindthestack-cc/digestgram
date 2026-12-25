@@ -2,6 +2,8 @@
 // one isn't comparable, and the words for them. The earlier reading is always the first side.
 
 import type { Id } from './types.js';
+import type { SelectionSnapshot, Value } from '../server/snapshot.js';
+import { hasNoCriteria } from './madeFrom.js';
 import { countWords } from './words.js';
 import { utcTime } from './snapshotWords.js';
 import type { FieldComparison } from './snapshotCompare.js';
@@ -236,10 +238,55 @@ export interface CommentsSide {
   counts: { support: number; oppose: number; mixed: number; unrelated: number; unsure: number; hostile: number; hostileOf: number };
 }
 
+/**
+ * What two selections asked. `differently`: a value of the question that both recorded differs.
+ * `unknown`: none does, and something wasn't recorded. `no_criteria` and `jev_off`: there is nothing
+ * to compare, which is known. Only of `same` is anything said to be new among the kept posts.
+ */
+export type Asked = 'same' | 'differently' | 'unknown' | 'no_criteria' | 'jev_off';
+
+/** The values of a snapshot that make the question Jev was asked about a post. */
+export const QUESTION_FIELDS = ['criteria.topicStatement', 'criteria.coverage', 'criteria.filterRules', 'jev.enabled', 'jev.model', 'wording', 'jev.askKind', 'jev.maxCharsPerPost'] as const;
+
+/** The value where it was recorded, as text to compare; undefined for a reconstructed or unknown one. */
+export function recordedText(snapshot: SelectionSnapshot | null, key: (typeof QUESTION_FIELDS)[number]): string | undefined {
+  const value = key.split('.').reduce<unknown>((node, name) => (node as Record<string, unknown> | undefined)?.[name], snapshot) as Value<unknown> | undefined;
+  return value?.origin === 'recorded' ? JSON.stringify(value.recorded) : undefined;
+}
+
+export function askedOf(first: SelectionSnapshot | null, second: SelectionSnapshot | null): Asked {
+  if (hasNoCriteria(first) || hasNoCriteria(second)) return 'no_criteria';
+  if (recordedText(first, 'jev.enabled') === 'false' && recordedText(second, 'jev.enabled') === 'false') return 'jev_off';
+  let all = true;
+  for (const key of QUESTION_FIELDS) {
+    const [a, b] = [recordedText(first, key), recordedText(second, key)];
+    if (a === undefined || b === undefined) all = false;
+    else if (a !== b) return 'differently';
+  }
+  return all ? 'same' : 'unknown';
+}
+
+/** Why nothing is grouped as new among the kept posts; `below` where the differences stand under it. */
+export function askedWordsOf(asked: Exclude<Asked, 'same'>, below: boolean): { title: string; text: string } {
+  const nothing = 'So the app says nothing about what is new among the kept posts.';
+  switch (asked) {
+    case 'differently':
+      return { title: 'The two didn’t ask the same', text: below ? `${nothing} What differs is below.` : nothing };
+    case 'unknown':
+      return { title: 'It isn’t known whether the two asked the same', text: below ? `${nothing} What isn’t recorded is below.` : nothing };
+    case 'no_criteria':
+      return { title: 'There are no two questions to compare', text: `${nothing} A selection that was combined, chosen from findings or made of a comparison has no criteria of its own.` };
+    case 'jev_off':
+      return { title: 'There are no two questions to compare', text: `${nothing} Jev was off for both, so neither asked a question.` };
+  }
+}
+
 export interface SelectionChanges {
   first: ComparedPick;
   second: ComparedPick;
   sameQuestion: boolean;
+  /** The same in full. */
+  asked: Asked;
   /** What differs between the two: what they asked, or, where that is the same, thresholds and filters. */
   differs: FieldComparison[];
   keptFirst: number;

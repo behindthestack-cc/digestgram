@@ -44,11 +44,49 @@ function Items({ items }: { items: { key: string; name: string; note?: string; d
 /** What was made from what goes and stays behind (#113). */
 function BuiltOn({ items }: { items?: MadeFromIt[] }) {
   if (!items?.length) return null;
+  const selections = items.filter((i) => i.kind === 'selection').length;
+  const questions = items.length - selections;
+  const what = [selections ? countWords(selections, 'selection') : '', questions ? countWords(questions, 'question') : ''].filter(Boolean).join(' and ');
   return (
     <div>
-      <p>These were made from it. They stay, and will say that it was deleted:</p>
+      <p>
+        {what} {items.length === 1 ? 'was made from it. It stays' : 'were made from it. They stay'}, and will say that it was deleted:
+      </p>
       <Items items={items.map((i) => ({ key: i.id, name: shortened(i.name, NAME_CHARS), note: i.kind === 'selection' ? 'selection' : 'question' }))} />
     </div>
+  );
+}
+
+/** The refreshes of it and the analyses that took its findings over stay (#161); of written answers, some go (#164). */
+function Continued({ list }: { list: Deletion['list'] }) {
+  const { refreshes, tookOver, changeAnswers, comparedWith, kind } = list;
+  const one = refreshes === 1;
+  return (
+    <>
+      {refreshes ? (
+        <p>
+          {one ? '1 refresh of it stays' : `${formatNumber(refreshes)} refreshes of it stay`}
+          {kind === 'collection'
+            ? `, and ${one ? 'its' : 'their'} line goes on. ${one ? 'It keeps this one’s name and says' : 'They keep this one’s name and say'} that it was deleted.`
+            : ` in ${one ? 'its' : 'their'} line.`}
+        </p>
+      ) : null}
+      {tookOver ? (
+        <p>
+          {tookOver === 1 ? '1 analysis' : `${formatNumber(tookOver)} analyses`} took findings over from {kind === 'analysis' ? 'it' : 'its questions'}.{' '}
+          {tookOver === 1 ? 'It keeps' : 'They keep'} them, with their quotes.
+        </p>
+      ) : null}
+      {changeAnswers ? (
+        <p>{changeAnswers === 1 ? '1 written answer to what changed is' : `${formatNumber(changeAnswers)} written answers to what changed are`} deleted too.</p>
+      ) : null}
+      {comparedWith ? (
+        <p>
+          {comparedWith === 1 ? '1 written answer to what changed was' : `${formatNumber(comparedWith)} written answers to what changed were`} compared with{' '}
+          {kind === 'analysis' ? 'it' : 'its questions'}. {comparedWith === 1 ? 'It stays, and says' : 'They stay, and say'} that the earlier one was deleted.
+        </p>
+      ) : null}
+    </>
   );
 }
 
@@ -87,6 +125,7 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
             {written === 1 ? 'says' : 'say'} that this one was deleted.
           </p>
         ) : null}
+        <Continued list={list} />
         <BuiltOn items={list.builtOn} />
         <p className="text-muted">
           {runs === 1 ? '1 run stays' : `${formatNumber(runs)} runs stay`} in the list of runs, with numbers and log. This can't be undone.
@@ -174,10 +213,14 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
       {list.scopeChecks ? <p>{list.scopeChecks === 1 ? '1 scope check is' : `${formatNumber(list.scopeChecks)} scope checks are`} deleted too.</p> : null}
       {list.mergedInto?.length ? (
         <div>
-          <p>Merged collections were made from it. They stay whole, and will say that it was deleted:</p>
+          <p>
+            {countWords(list.mergedInto.length, 'merged collection')}{' '}
+            {list.mergedInto.length === 1 ? 'was made from it. It stays' : 'were made from it. They stay'} whole, and will say that it was deleted:
+          </p>
           <Items items={list.mergedInto.map((m) => ({ key: m.id, name: shortened(mergedName(m.names), NAME_CHARS) }))} />
         </div>
       ) : null}
+      <Continued list={list} />
       <BuiltOn items={list.builtOn} />
       {list.kind === 'project' ? (
         <p className="text-muted">
