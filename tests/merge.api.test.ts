@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { warningsFor } from '../src/shared/warnings.js';
 import { at, mergeWorld, type MergeWorld, type Spec } from './helpers/mergeWorld.js';
 
 /** Merging through the API: what is refused, what the overlap says, and what a merged collection holds (#159). */
@@ -139,6 +140,12 @@ describe('a merged collection', () => {
     const c = await w.detail(merged);
     expect(c.status).toBe('incomplete');
     expect(c.merged.parts.map((p: any) => p.status)).toEqual(['finished', 'incomplete']);
+
+    const { preview } = (await w.call('POST', `/api/collections/${merged}/preview`, {})).body;
+    expect(preview.incompleteParts).toEqual(['b']);
+    const warning = warningsFor({ ...preview, collectionIncomplete: true, brokeOff: false, kept: 1, read: 2, droppedByPrefilter: 0, withoutAnswer: 0 }).find((x) => x.kind === 'incomplete_collection')!;
+    expect(warning.unusual).toMatch(/^The part “b” was incomplete when merged/);
+    expect(warning.tryThis).toMatch(/then merge/);
   });
 
   it('says what it was made from, and the original what was made from it, also in its deletion list', async () => {

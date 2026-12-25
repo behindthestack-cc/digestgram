@@ -10,7 +10,7 @@ import { estimateAsk, type Price } from './estimate.js';
 import { nameFor, settingsThatCount, survivedBefore, type JudgedPost } from './judge.js';
 import { planSelection, type Plan } from './plan.js';
 import { appliedRules } from './prefiltering.js';
-import { postsOfCollection } from '../db/merged.js';
+import { incompletePartsOf, postsOfCollection } from '../db/merged.js';
 import type { Source } from './source.js';
 
 /** How many posts are shown on each side of the line. */
@@ -68,6 +68,7 @@ export function previewSelection(
     jevOff: source.jevOff,
     kindsAsked: valueOf(source.snapshot?.jev.askKind) !== false,
     collectionStatus: db.collectionStatus(source.collectionId) ?? 'incomplete',
+    ...(incompletePartsOf(source.collectionId).length ? { incompleteParts: incompletePartsOf(source.collectionId) } : {}),
     walkTopic: walkTopicBeside(source.collectionId, settings),
     posts: counts,
     channels: {

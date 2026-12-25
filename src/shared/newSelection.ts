@@ -89,6 +89,8 @@ export interface SelectionPreview {
   /** False when Jev was asked without the question for the kind of post, so dropping kinds decides nothing. */
   kindsAsked: boolean;
   collectionStatus: PartState;
+  /** Of a merged collection: the parts that were incomplete when merged (#159). */
+  incompleteParts?: string[];
   /**
    * The walk topic of the collection while the criteria differ from it; null when they don't or
    * nobody knows it. `reconstructed` when a part of it was worked out later and not recorded.

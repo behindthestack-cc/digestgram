@@ -167,3 +167,10 @@ export function postsOfCollection(collectionId: Id, ids: number[]): { id: number
     url: postUrl(r.username as string | null, r.channel_tg_id as string, r.msg_id as number),
   }));
 }
+
+/** The short names of the parts of a merged collection that were incomplete when merged. */
+export function incompletePartsOf(collectionId: Id): string[] {
+  return (getDb().prepare("SELECT short_name FROM collection_parts WHERE collection_id = ? AND parent_id IS NULL AND status = 'incomplete' ORDER BY place").all(collectionId) as Row[]).map(
+    (r) => r.short_name as string,
+  );
+}

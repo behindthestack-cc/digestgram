@@ -49,6 +49,7 @@ function previewWarnings(p: SelectionPreview, toAsk: number): Warning[] {
     withoutAnswer: toAsk > 0 ? 0 : p.posts.withoutAnswer,
     brokeOff: false,
     collectionIncomplete: p.collectionStatus === 'incomplete',
+    incompleteParts: p.incompleteParts,
     jevOff: p.jevOff,
     relevanceThreshold: p.settings.relevanceThreshold,
   });

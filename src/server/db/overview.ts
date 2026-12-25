@@ -21,7 +21,7 @@ import { BLANKS, getDb, json, type Row } from '../sqlite.js';
 import { collectionSnapshot, listChannels } from './collections.js';
 import { brokeOff } from './parts.js';
 import { madeBy } from './runs.js';
-import { madeFromCollection, mergedNames } from './merged.js';
+import { incompletePartsOf, madeFromCollection, mergedNames } from './merged.js';
 import { mergedInfo } from '../combine/overview.js';
 import { stageCounts } from './postPages.js';
 import { selectionSnapshot } from './selections.js';
@@ -221,6 +221,7 @@ export function selectionDetail(id: Id): SelectionDetail | null {
       createdAt: collection.created_at as string,
       window: collectionSnapshot(collection.id as string)?.window ?? null,
       ...(mergedNames(collection.id as string) ? { mergedOf: mergedNames(collection.id as string)! } : {}),
+      ...(incompletePartsOf(collection.id as string).length ? { incompleteParts: incompletePartsOf(collection.id as string) } : {}),
     },
     snapshot: selectionSnapshot(id),
     madeFromDeleted: sourceWasDeleted(selectionSnapshot(id)),

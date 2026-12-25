@@ -96,7 +96,7 @@ export interface CollectionDetail extends CollectionSummary {
 export interface SelectionDetail extends SelectionSummary {
   projectId: Id;
   projectName: string;
-  collection: { id: Id; name: string | null; mergedOf?: string[]; status: PartState; createdAt: string; window: CollectionSnapshot['window'] | null };
+  collection: { id: Id; name: string | null; mergedOf?: string[]; incompleteParts?: string[]; status: PartState; createdAt: string; window: CollectionSnapshot['window'] | null };
   snapshot: SelectionSnapshot | null;
   /** The snapshot names the selection this one was made from, and that one was deleted. */
   madeFromDeleted: boolean;
