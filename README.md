@@ -346,7 +346,7 @@ To study two sides of one subject, keep them in one project, because only collec
 1. Give the project the channels of one side and press **Run now**.
 2. Under **Seed channels**, choose **Change seed channels**, take out the first side’s, add the other side’s and save. This changes what **Run now** and new collections start from. What was collected stays, a refresh keeps the channels its collection began with, and the brief and the walk topic stay as they are.
 3. Press **Run now** again.
-4. **Merge collections**, give each part a short name such as the side’s, and then **New selection** of the merged collection, or **Make the first selection**.
+4. **Merge collections**, give each part a short name such as the side’s, and then press **Make a selection** on the merged collection’s page.
 5. **Ask a question** of it: every post carries its origin, and the answer can compare the sides.
 
 **Merge collections**, on a project's page, puts two or more of its collections into a new one, such as two
