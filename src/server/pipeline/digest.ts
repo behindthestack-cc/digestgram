@@ -333,7 +333,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
     appVersion: appVersion(),
   };
 
-  const html = renderDigestHtml({ doc, meta, sources });
+  const html = renderDigestHtml({ doc, meta, sources, language: shape.language });
   const digest = db.createDigest({
     projectId: project.id,
     runId,

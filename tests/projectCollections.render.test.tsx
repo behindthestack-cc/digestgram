@@ -94,3 +94,13 @@ describe('a run that is going and has read nothing yet', () => {
     expect(html).not.toContain('read no post');
   });
 });
+
+describe('a merged collection with an incomplete part (#162)', () => {
+  const merged = (status: CollectionSummary['status']) =>
+    renderToStaticMarkup(<ProjectCollectionsView runs={[]} data={{ collections: [{ ...collection('col_m', 9, status), mergedOf: ['north', 'south'] }], digestsWithoutSelection: [] }} />);
+
+  it('says that the merging is finished and a part it was made of wasn’t', () => {
+    expect(merged('incomplete')).toContain('The merging is finished, but a part it was made of was incomplete.');
+    expect(merged('finished')).not.toContain('incomplete');
+  });
+});

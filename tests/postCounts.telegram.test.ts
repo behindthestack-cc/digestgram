@@ -137,9 +137,10 @@ describe('how far a reading of a channel reached (#163)', () => {
   });
 
   const service = (id: number) => new Api.MessageService({ id, peerId: new Api.PeerChannel({ channelId: bigInt(5) }), date: 50, action: new Api.MessageActionPinMessage(), post: true });
-  const answer = (...messages: object[]) => new Api.messages.ChannelMessages({ pts: 1, count: messages.length, messages, topics: [], chats: [withoutGroup], users: [] });
+  const answer = (count: number, ...messages: object[]) => new Api.messages.ChannelMessages({ pts: 1, count, messages, topics: [], chats: [withoutGroup], users: [] });
 
-  async function read(messages: object[], opts: { limit: number; sinceUnix: number }) {
+  /** `has`: how many messages Telegram says the channel has. */
+  async function read(messages: object[], { has = messages.length, ...opts }: { limit: number; sinceUnix: number; has?: number }) {
     const config = path.join(dir, 'config.yaml');
     fs.writeFileSync(config, JSON.stringify({ storage: { dbPath: path.join(dir, 'db.sqlite'), sessionPath: path.join(dir, 'telegram.session') } }));
     vi.stubEnv('CONFIG_PATH', config);
@@ -148,9 +149,9 @@ describe('how far a reading of a channel reached (#163)', () => {
     vi.spyOn(TelegramClient.prototype, 'connect').mockResolvedValue(true);
     let answered = false;
     vi.spyOn(TelegramClient.prototype, 'invoke').mockImplementation(async () => {
-      if (answered) return answer();
+      if (answered) return answer(has);
       answered = true;
-      return answer(...messages);
+      return answer(has, ...messages);
     });
     const { fetchPosts } = await import('../src/server/telegram.js');
     const posts = await fetchPosts({ tgId: '5', username: 'tide_notes', title: 'Tide notes', participants: 1, verified: false, about: null, entity: withoutGroup }, opts);
@@ -173,5 +174,16 @@ describe('how far a reading of a channel reached (#163)', () => {
 
   it('is whole when the first post of the channel is reached', async () => {
     expect((await read([post({ id: 2, date: 100 }), post({ id: 1, date: 100 })], { limit: 10, sinceUnix: 0 })).reach).toBe('whole');
+    expect(await read([], { limit: 10, sinceUnix: 0 })).toEqual({ ids: [], reach: 'whole' });
+  });
+
+  it('is cut when Telegram answers with fewer messages than the channel has', async () => {
+    const got = await read([post({ id: 9, date: 100 }), post({ id: 8, date: 100 })], { limit: 10, sinceUnix: 0, has: 7 });
+    expect(got).toEqual({ ids: [9, 8], reach: 'cut' });
+  });
+
+  it('is cut when a channel has exactly as many messages as the limit, and when it met only service messages', async () => {
+    expect((await read([post({ id: 3, date: 100 }), service(2), post({ id: 1, date: 100 })], { limit: 3, sinceUnix: 0 })).reach).toBe('cut');
+    expect(await read([service(3), service(2)], { limit: 2, sinceUnix: 0 })).toEqual({ ids: [], reach: 'cut' });
   });
 });

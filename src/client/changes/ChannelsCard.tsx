@@ -39,6 +39,13 @@ export function ChannelsCard({ changes }: { changes: Changes }) {
   const { channels, seeds } = changes;
   const both = channels.filter((c) => c.state === 'both');
   const renamed = both.filter((c) => c.renamed);
+  if (channels.length > 0 && both.length === channels.length && !renamed.length && !seeds.added.length && !seeds.removed.length) {
+    return (
+      <Card>
+        <CardHeader title="Channels" subtitle={`The same ${countWords(both.length, 'channel')} read both times.`} />
+      </Card>
+    );
+  }
   return (
     <Card>
       <CardHeader title="Channels" subtitle={`${countWords(both.length, 'channel')} read both times.`} />
@@ -71,9 +78,6 @@ export function ChannelsCard({ changes }: { changes: Changes }) {
             The seeds changed.{seeds.added.length ? ` Added: ${seeds.added.join(', ')}.` : ''}
             {seeds.removed.length ? ` Removed: ${seeds.removed.join(', ')}.` : ''}
           </p>
-        ) : null}
-        {both.length === channels.length && !renamed.length && !seeds.added.length && !seeds.removed.length ? (
-          <p className="text-muted">The same channels were read both times.</p>
         ) : null}
       </div>
     </Card>

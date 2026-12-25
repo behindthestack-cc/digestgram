@@ -10,6 +10,7 @@ import { shortenUrl, type SourceInfo } from '../pipeline/renderer.js';
 import { countWords } from '../../shared/words.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { isLanguageCode, LANGUAGES } from '../../shared/languages.js';
+import { withDirections } from '../../shared/storedDigest.js';
 import { CRITERIA_FIELD_WORDS, DIGEST_LANGUAGE_AUTO, digestSettings, utcTime, valueText } from '../../shared/snapshotWords.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { DIGEST_TRANSLATION_NOTE } from '../../shared/translationNote.js';
@@ -192,7 +193,7 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
  * What is put in is given by functions: in a plain text `replace` would read a `$` of a name or topic.
  */
 function standalone(digest: Digest, posts: Set<string>, note: Block[]): string {
-  return digest.html
+  return withDirections(digest.html)
     .replace(/<link [^>]*>\n?/g, '')
     .replace(/<a href="(?!#)([^"]*)"[^>]*>([\s\S]*?)<\/a>/g, (all, href: string, label: string) => {
       // A channel's name in the other direction would pull the date beside it into its own.
@@ -201,7 +202,7 @@ function standalone(digest: Digest, posts: Set<string>, note: Block[]): string {
       return label === shortenUrl(href) ? href : `${label} (${href})`;
     })
     .replace(/<details>/g, '<details open>')
-    .replace('</style>', () => `${EXPORT_STYLE}\n  p, li, h1, h2, h3, blockquote, dd { unicode-bidi: plaintext; text-align: start; }\n</style>`)
+    .replace('</style>', () => `${EXPORT_STYLE}\n  :is(blockquote, dd, .excerpt, ol.notable li, ol.sources li, figure.quote p, #method-note p, #method-note li):not([dir="ltr"], [dir="rtl"]) { unicode-bidi: plaintext; text-align: start; }\n</style>`)
     .replace('</header>', () => `</header>\n${toHtml(unreadBlocks(digest))}`)
     .replace('\n</article>', () => `\n<section id="method-note">\n${toHtml(note)}\n</section>\n</article>`);
 }

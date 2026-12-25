@@ -3,6 +3,7 @@
 
 import type { Id } from './types.js';
 import { countWords } from './words.js';
+import { utcTime } from './snapshotWords.js';
 import type { FieldComparison } from './snapshotCompare.js';
 
 /** Why the app can't say whether a post changed. */
@@ -40,13 +41,14 @@ export type ChannelState = 'both' | 'new' | 'gone';
 
 /**
  * Why a channel is new or gone: what is known. `read_now`: the earlier walk found it and didn't read
- * it. `unreadable`, `not_reached`: the later walk couldn't read it, or didn't get to it. The rest say
- * why it took another way.
+ * it. `unreadable`, `seed_not_found`, `not_reached`: the later walk couldn't read it, didn't find the
+ * seed by its public name, or broke off before it got to it. The rest say why it took another way.
  */
 export type ChannelWhy =
   | 'came'
   | 'read_now'
   | 'unreadable'
+  | 'seed_not_found'
   | 'not_reached'
   | 'not_in_seeds'
   | 'over_limit'
@@ -80,7 +82,10 @@ export interface Changes {
 export const notComparableCount = (p: PostChanges, side?: SideName): number =>
   p.notComparable.reduce((n, c) => n + (!side || c.side === side ? c.count : 0), 0);
 
-/** One sentence a journalist understands. "Nothing changed" only where everything was comparable. */
+/**
+ * One sentence a journalist understands. "Nothing changed" only where everything was comparable, and
+ * nothing of the kind where not one post or channel was seen both times.
+ */
 export function headlineOf(posts: PostChanges, channels: ChannelChange[]): string {
   const parts = [
     ...(posts.new ? [countWords(posts.new, 'new post')] : []),
@@ -88,14 +93,17 @@ export function headlineOf(posts: PostChanges, channels: ChannelChange[]): strin
     ...(posts.gone ? [`${posts.gone.toLocaleString('en-US')} no longer returned by Telegram`] : []),
   ];
   if (parts.length) return parts.join(', ');
-  const all = notComparableCount(posts) === 0 && channels.every((c) => c.state === 'both');
+  const readTwice = channels.some((c) => c.state === 'both');
+  const missed = notComparableCount(posts) > 0;
+  if (!readTwice || (missed && posts.same === 0)) return 'Nothing could be compared';
+  const all = !missed && channels.every((c) => c.state === 'both');
   return all ? 'Nothing changed' : 'Nothing changed in what could be compared';
 }
 
 export const REASON_TITLE: Record<Reason, string> = {
   channel_once: 'The channel was read only once',
-  older: 'Older than what the other reading covers',
-  limit: 'Under the limit of posts per channel',
+  older: 'Older than what the other reading covers for sure',
+  limit: 'Too far back for the other reading',
   window: 'Outside the time the other reading covers',
   unknown: 'Nobody knows how far the other reading reached',
   not_returned: 'Telegram didn’t return it the earlier time',
@@ -103,12 +111,12 @@ export const REASON_TITLE: Record<Reason, string> = {
 
 export const REASON_WORDS: Record<Reason, string> = {
   channel_once: 'Its channel was new, gone or couldn’t be read one of the two times, so nobody can say whether the post is new or missing.',
-  older: 'The other reading didn’t record how far it went, so it counts only from the oldest post it kept on.',
-  limit: 'The other reading stopped at the limit of messages per channel before it got to this post.',
-  window: 'The other reading only looked at a later time span.',
-  unknown: 'The other reading kept no post of this channel and didn’t record how far it went.',
+  older: 'The other reading didn’t record how far back it went, so only the time since the oldest post it kept is sure.',
+  limit: 'A reading takes only so many of the newest messages of a channel. The other one ended before it got back to this post.',
+  window: 'A reading looks at a span of time, such as the last 30 days. This post isn’t from the span of the other one.',
+  unknown: 'The other reading kept no post of this channel and didn’t record how far back it went.',
   not_returned:
-    'The earlier reading covered its time and didn’t have it, though it has later posts of the channel. The app can’t know why: it may have come back, or Telegram didn’t return it then.',
+    'It was published before the earlier reading, which covered its time and didn’t get it. The app can’t know why: it may have been hidden then and have come back.',
 };
 
 export const GONE_WORDS = 'The app can’t know why: deleted, hidden or a fault.';
@@ -117,11 +125,12 @@ export const CHANNEL_WHY: Record<ChannelWhy, string> = {
   came: 'The walk came to it this time.',
   read_now: 'The earlier walk found it but didn’t read it.',
   unreadable: 'It couldn’t be read.',
-  not_reached: 'The later reading didn’t get to it.',
+  seed_not_found: 'It is a seed, but it couldn’t be found by its public name this time.',
+  not_reached: 'The later reading ended before it got to it.',
   not_in_seeds: 'It isn’t one of the seeds any more.',
   over_limit: 'It was recommended, but the walk had reached its limit of channels.',
-  led_gated_out: 'The channel that recommended it didn’t pass the expansion gate this time.',
-  not_recommended: 'No channel that was read recommended it this time.',
+  led_gated_out: 'The walk didn’t go on from the channel that had recommended it.',
+  not_recommended: 'None of the channels the walk went on from recommended it this time.',
 };
 
 // ---------------------------------------------------------------- groups that open as lists
@@ -157,7 +166,7 @@ const GROUP_TITLE: Record<string, string> = {
 
 export const isGroup = (key: string): boolean => {
   const { group, reason } = splitGroup(key);
-  return group in GROUP_TITLE && (reason === null || group === 'nc-earlier' || group === 'nc-later');
+  return Object.hasOwn(GROUP_TITLE, group) && (reason === null || group === 'nc-earlier' || group === 'nc-later');
 };
 
 export function groupTitle(key: string): string {
@@ -177,11 +186,18 @@ export interface FromChanges {
 /** In which of the two a selection of this group lives: the one that holds its posts. */
 export const sideOfGroup = (key: string): SideName => (key === 'gone' || key.startsWith('lost-') || key.startsWith('nc-earlier') ? 'earlier' : 'later');
 
-const day = (iso: string) => iso.slice(0, 10);
+/** With the time, because both may bear the same name. */
+const readingWords = ({ name, readAt }: FromChanges['earlier']) => `“${name}” (read ${utcTime(Date.parse(readAt) / 1000)})`;
 
-/** What a selection made of a group holds, in sentences. */
+/** What a selection made of a group holds, in a sentence. */
 export const fromChangesWords = (from: FromChanges): string =>
-  `${groupTitle(from.group)}: ${countWords(from.posts, 'post')} of the comparison of “${from.earlier.name}” (read ${day(from.earlier.readAt)}) with “${from.later.name}” (read ${day(from.later.readAt)}).`;
+  `${groupTitle(from.group)}: ${countWords(from.posts, 'post')} of the comparison of ${readingWords(from.earlier)} with ${readingWords(from.later)}.`;
+
+/** Which of the two collections were deleted since; null when both are there. */
+export function deletedWords({ earlier, later }: { earlier: boolean; later: boolean }): string | null {
+  if (earlier && later) return 'Both collections were deleted since.';
+  return earlier || later ? `The ${earlier ? 'earlier' : 'later'} collection was deleted since.` : null;
+}
 
 export const FROM_CHANGES_HAS_NO_CRITERIA =
   'This selection is a group of a comparison of two collections, so it has no criteria or thresholds to change.';
@@ -224,7 +240,7 @@ export interface SelectionChanges {
   first: ComparedPick;
   second: ComparedPick;
   sameQuestion: boolean;
-  /** What differs between what the two asked, where they didn't ask the same. */
+  /** What differs between the two: what they asked, or, where that is the same, thresholds and filters. */
   differs: FieldComparison[];
   keptFirst: number;
   keptSecond: number;

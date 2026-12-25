@@ -80,6 +80,9 @@ export function SelectionsSection({ earlier, later, choices, open, onOpen }: {
               <p className="text-[13px] text-muted">
                 Kept: {formatNumber(got.keptFirst)} before, {formatNumber(got.keptSecond)} now.
               </p>
+              {got.groups && got.differs.length ? (
+                <Callout tone="warn">Both asked the same, but with other thresholds or filters, which are below. That alone can change what is kept.</Callout>
+              ) : null}
               {got.groups ? (
                 <div className="divide-y divide-rule">
                   {KEPT_GROUPS.map((g) => (
@@ -103,7 +106,7 @@ export function SelectionsSection({ earlier, later, choices, open, onOpen }: {
           ) : null}
         </div>
       </Card>
-      {got && !got.groups && got.differs.length ? <Differences fields={got.differs} related={false} /> : null}
+      {got?.differs.length ? <Differences fields={got.differs} related={false} /> : null}
       {got ? <CommentsCompared sides={got.comments} /> : null}
     </>
   );

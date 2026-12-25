@@ -65,6 +65,15 @@ describe('the export', () => {
       expect(channels).toBe(5);
     });
     expect(file['method.md']).toContain('one origin per line');
+    // Under the statement, which of the findings it names are whose: those of the table that count.
+    const cited = new Set([...note.split('All of it.')[1]!.split('\n')[0]!.matchAll(/\[(\d+)\]\(#finding-/g)].map((m) => m[1]));
+    NAMES.forEach((name, i) => {
+      const own = counted.filter((r) => namesOf(r[column('Origin')]!).includes(name) && cited.has(r[0]!)).map((r) => r[0]);
+      const line = note.split('\n').filter((l) => / posts? read ·/.test(l))[i]!;
+      expect([...line.matchAll(/\[(\d+)\]\(#finding-/g)].map((m) => m[1])).toEqual(own);
+    });
+    // In the app's own English, also where the name begins with a letter from the right.
+    expect([...file['answer.html']!.matchAll(/<li dir="(\w+)">(?=[^<]*(?:<(?!\/li)[^<]*)*? posts? read)/g)].map((m) => m[1])).toEqual(['ltr', 'ltr']);
     // Neither name starts a formula, in any line of a cell.
     for (const r of rows) for (const line of r[column('Origin')]!.split('\n')) expect(line.startsWith('=')).toBe(false);
   });

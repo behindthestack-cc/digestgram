@@ -87,7 +87,7 @@ describe('what changed between two collections', () => {
     of('alpha').posts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => msg('alpha', n));
     const first = await walk(await portProject({ postsPerChannel: 10 }));
     // Two new messages of which one is no post: the limit of ten now reaches back to number 3 only.
-    of('alpha').posts.push(msg('alpha', 11, 1), service(12, 0));
+    of('alpha').posts.push(msg('alpha', 11, 0), service(12, 0));
 
     const got = await changes(first.collectionId, await again(first.collectionId));
 
@@ -197,6 +197,33 @@ describe('what changed between two collections', () => {
 
     expect(counts(got)).toEqual({ new: 0, edited: 0, gone: 0, same: 8 });
     expect(got.channels.find((c) => c.tgId === '12')).toMatchObject({ state: 'both', renamed: { title: ['Beta', 'Beta Port'], username: ['beta', 'beta_port'] } });
+  });
+
+  it('says of a seed that its public name leads nowhere now, not that nobody recommended it', async () => {
+    const projectId = await portProject();
+    const seed = (tgId: string, username: string) => ({ tgId, username, title: username, participants: 5000 });
+    await app.inject({ method: 'PATCH', url: `/api/projects/${projectId}`, payload: { seeds: [seed('11', 'alpha'), seed('12', 'beta')] } });
+    const first = await walk(projectId);
+    of('alpha').similar = [];
+    of('beta').username = 'beta_moved';
+
+    const got = await changes(first.collectionId, await again(first.collectionId));
+
+    expect(got.channels.find((c) => c.tgId === '12')).toMatchObject({ state: 'gone', why: 'seed_not_found' });
+    expect(not(got)).toEqual(['earlier channel_once 3']);
+  });
+
+  it('neither offers nor compares a collection that is still being made', async () => {
+    const first = await walk();
+    const second = await again(first.collectionId);
+    getDb().prepare("UPDATE collections SET status = 'being_made' WHERE id = ?").run(second);
+
+    const no = await call('GET', `/api/changes/${first.collectionId}/${second}`);
+    expect(no.status).toBe(400);
+    expect(no.body.error).toContain('still being made');
+    const line = await call<{ collections: unknown[] }>('GET', `/api/collections/${first.collectionId}/changes`);
+    expect(line.body.collections).toEqual([]);
+    getDb().prepare("UPDATE collections SET status = 'finished' WHERE id = ?").run(second);
   });
 
   it('names a new recommendation as new and one that is gone as not recommended', async () => {

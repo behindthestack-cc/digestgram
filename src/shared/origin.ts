@@ -78,9 +78,12 @@ export interface Counted {
   excluded: boolean;
 }
 
+/** Whether an answer may rest on it. */
+const counts = (f: Counted): boolean => f.verified && !f.excluded && f.postId !== null;
+
 /** The findings of one origin that an answer may rest on; a finding of a post with several counts under each. */
 export function originNumbers(findings: readonly Counted[], place: number) {
-  const own = findings.filter((f) => f.verified && !f.excluded && f.postId !== null && f.origins?.includes(place));
+  const own = findings.filter((f) => counts(f) && f.origins?.includes(place));
   const posts = own.filter((f) => !f.comment);
   const comments = own.filter((f) => f.comment);
   return {
@@ -90,6 +93,16 @@ export function originNumbers(findings: readonly Counted[], place: number) {
     comments: new Set(comments.map((f) => `${f.postId}:${f.comment!.msgId}`)).size,
     underPosts: new Set(comments.map((f) => f.postId)).size,
   };
+}
+
+/**
+ * The numbers of the findings of one origin that a statement rests on, where a part of it may rest on
+ * one origin alone; none where all its findings are of the same, for the counts say that already.
+ */
+export function ownNumbers(cited: readonly (Counted & { number: number })[], place: number): number[] {
+  const all = cited.filter(counts);
+  if (new Set(all.map((f) => String(f.origins))).size < 2) return [];
+  return all.filter((f) => f.origins?.includes(place)).map((f) => f.number);
 }
 
 /** What a digest of a combined selection says of one side's posts. */

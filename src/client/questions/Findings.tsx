@@ -11,6 +11,7 @@ import { OriginNames } from '../posts/OriginNames';
 import { SIDE_HINT, sideWords } from '../../shared/commentSide';
 import { saidInWords } from '../../shared/analysisWords';
 import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote';
+import { modelTextDirection } from '../../shared/textDirection';
 
 /** Rows at a time: making them is what a filter or a sorting mostly takes. */
 const PAGE = 100;
@@ -30,6 +31,7 @@ export function Findings({
   findings,
   names = [],
   withComments,
+  language,
   origins,
   focus,
   marks,
@@ -51,6 +53,8 @@ export function Findings({
   origins?: string[];
   /** Comments were read too, so each finding says whether a post or a comment says it. */
   withComments?: boolean;
+  /** The language of the translations and of free text values, where it is known. */
+  language?: string;
   /** The number of the finding to show. */
   focus?: number;
   /** What each finding is since an earlier analysis (#164), by number: a column of the app's own. */
@@ -151,7 +155,7 @@ export function Findings({
                   {isTranslated(f) ? (
                     <>
                       <span className={`${LABEL} mt-2`}>Translation</span>
-                      <p dir="auto" className={cx('break-words [overflow-wrap:anywhere]', f.excluded ? STRUCK : 'text-ink/80')}>
+                      <p dir={modelTextDirection(f.translation, language)} className={cx('break-words [overflow-wrap:anywhere]', f.excluded ? STRUCK : 'text-ink/80')}>
                         {f.translation}
                       </p>
                     </>
@@ -160,7 +164,7 @@ export function Findings({
                 {order.map((i) => (
                   <td key={i} className={cell}>
                     <bdi className={cx(LABEL, wide('lg:hidden'))}>{columns[i]!.name}</bdi>
-                    <span dir="auto" className={cx('block', f.excluded && STRUCK)}>
+                    <span dir={columns[i]!.type === 'text' ? modelTextDirection(f.values[i]?.value ?? '', language) : 'auto'} className={cx('block', f.excluded && STRUCK)}>
                       {f.values[i]?.value || '—'}
                     </span>
                     {f.dayMarks?.filter((m) => m.column === i).map((m) => <DayMarkCell key={m.column} mark={m} />)}
@@ -168,7 +172,7 @@ export function Findings({
                       .filter((n) => n.column === columns[i]!.name && n.value === f.values[i]?.value)
                       .map((n) => (
                         <span key={n.shownAs} className="block text-[12px] text-muted">
-                          same as <bdi>{n.shownAs}</bdi>
+                          same as <bdi dir={modelTextDirection(n.shownAs, language)}>{n.shownAs}</bdi>
                         </span>
                       ))}
                     {f.values[i]?.said ? (

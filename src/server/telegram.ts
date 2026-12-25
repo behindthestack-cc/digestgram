@@ -523,10 +523,10 @@ function extractLinks(msg: Any): string[] {
   return [...links].slice(0, 12);
 }
 
-/** Newest posts of a channel inside the lookback window. */
 /** Whether a reading reached the start of its window or the first post, or a limit cut it (#163). */
 export type Reach = 'whole' | 'cut';
 
+/** Newest posts of a channel inside the lookback window. */
 export async function fetchPosts(ch: TgChannel, opts: { limit: number; sinceUnix: number }): Promise<NewPost[]> {
   const c = await ensureClient();
   const collect = async (): Promise<NewPost[]> => {
@@ -536,9 +536,11 @@ export async function fetchPosts(ch: TgChannel, opts: { limit: number; sinceUnix
     // Service messages count towards the limit of the request, so a reading can be cut with fewer
     // posts than the limit (#163).
     let messages = 0;
+    let lowest = Infinity;
     let windowDone = false;
     for await (const msg of iterator as AsyncIterable<Any>) {
       messages++;
+      lowest = Math.min(lowest, msg?.id ?? Infinity);
       if (!msg || msg.action) continue; // skip service messages
       const date = typeof msg.date === 'number' ? msg.date : 0;
       if (date > 0 && date < opts.sinceUnix) {
@@ -560,7 +562,11 @@ export async function fetchPosts(ch: TgChannel, opts: { limit: number; sinceUnix
       });
       if (posts.length >= opts.limit) break;
     }
-    const reach: Reach = windowDone || (messages < atMost && posts.length < opts.limit) ? 'whole' : 'cut';
+    // Telegram may answer with fewer messages than there are, such as where some can't be shown in a
+    // country, and the client then takes that for the end. A channel's first message is number 1.
+    const total = (iterator as Any).total as number | undefined;
+    const firstPost = messages < atMost && posts.length < opts.limit && (lowest === 1 || total === undefined || messages >= total);
+    const reach: Reach = windowDone || firstPost ? 'whole' : 'cut';
     return Object.assign(posts, { reach });
   };
   return withTimeout(collect(), 120_000, `reading posts of ${ch.username ?? ch.title}`);

@@ -13,6 +13,8 @@ export interface ChannelSide {
   /** The ids of the channels any walk read. */
   read: Set<string>;
   posts: Map<string, number>;
+  /** Whether its walks were done; one that broke off may not have got to a channel. */
+  finished: boolean;
 }
 
 /** Why a channel that was read before wasn't read this time: what is known. */
@@ -21,8 +23,10 @@ function whyGone(tgId: string, before: ChannelSide, after: ChannelSide): { why: 
   if (listed?.status === 'failed') return { why: 'unreadable', ...(listed.reason ? { detail: listed.reason } : {}) };
   if (listed) return { why: 'not_reached' };
   if (before.seeds?.has(tgId) && after.seeds && !after.seeds.has(tgId)) return { why: 'not_in_seeds' };
+  if (after.seeds?.has(tgId)) return { why: 'seed_not_found' };
   // An edge is stored for every recommendation, also for one over the limit of channels.
   if (after.edges.some((e) => e.to === tgId)) return { why: 'over_limit' };
+  if (!after.finished) return { why: 'not_reached' };
   const asked = before.edges.filter((e) => e.to === tgId).map((e) => after.channels.find((c) => c.tgId === e.from));
   if (asked.some((c) => c?.status === 'gated_out')) return { why: 'led_gated_out' };
   return { why: 'not_recommended' };

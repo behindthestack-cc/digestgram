@@ -50,6 +50,7 @@ export async function readSameChannels(
       const node = { channel: old, depth, discoveredVia: old.discoveredVia };
       ledger.discovered(node);
       let posts: db.NewPost[];
+      const readAt = db.nowIso();
       try {
         if (!old.username) throw new Error(NO_PUBLIC_NAME);
         const channel = await telegram.resolveSeed(old.username);
@@ -68,7 +69,7 @@ export async function readSameChannels(
       }
       readAny = true;
       db.insertPosts(collectionId, posts);
-      db.noteReading(collectionId, old.tgId, posts);
+      db.noteReading(collectionId, old.tgId, readAt, posts);
       let kept = 0;
       for (const { post, verdict } of prefilter.apply(posts)) {
         db.setPrefilterVerdict(selectionId, post.channelTgId, post.msgId, verdict.keep ? 'keep' : 'drop', verdict.reason);

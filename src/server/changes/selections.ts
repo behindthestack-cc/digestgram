@@ -9,6 +9,7 @@ import { selectionRecord, selectionSnapshot } from '../db/selections.js';
 import { sideRow } from '../combined/sides.js';
 import { recordedContext } from '../selections/question.js';
 import { compareSnapshots } from '../../shared/snapshotCompare.js';
+import { hasNoCriteria } from '../../shared/madeFrom.js';
 import { addReactions } from '../../shared/commentNumbers.js';
 import { askedWords } from '../../shared/commentSetWords.js';
 import { KEPT_GROUPS, type CommentsSide, type ComparedPick, type KeptGroup, type SelectionChanges, type SelectionChoices } from '../../shared/changes.js';
@@ -99,6 +100,13 @@ function commentsOf(selectionId: Id): CommentsSide | null {
   };
 }
 
+/** What differs between the settings of the two; nothing where one has no criteria to compare. */
+function differences(first: Id, second: Id, same: boolean): SelectionChanges['differs'] {
+  const [a, b] = [selectionSnapshot(first), selectionSnapshot(second)];
+  if (hasNoCriteria(a) || hasNoCriteria(b)) return [];
+  return compareSnapshots(a, b).filter((f) => f.status === 'different' || (!same && f.status === 'unknown'));
+}
+
 export async function selectionChanges(compared: Compared, first: Id, second: Id): Promise<SelectionChanges> {
   const same = askedTheSame(first, second);
   const kept = keptPosts(compared, first, second);
@@ -108,7 +116,7 @@ export async function selectionChanges(compared: Compared, first: Id, second: Id
     first: pick(first),
     second: pick(second),
     sameQuestion: same,
-    differs: same ? [] : compareSnapshots(selectionSnapshot(first), selectionSnapshot(second)).filter((f) => f.status !== 'same'),
+    differs: differences(first, second, same),
     keptFirst: kept.keptFirst,
     keptSecond: kept.keptSecond,
     groups: same ? (Object.fromEntries(KEPT_GROUPS.map((g) => [g, kept.groups[g].length])) as Record<KeptGroup, number>) : null,

@@ -3,7 +3,7 @@
 // have seen it.
 
 import type { Reason } from '../../shared/changes.js';
-import { coveredUpTo, missed, readBy, type Dated, type WalkCoverage } from './coverage.js';
+import { whyNotGone, whyNotNew, type Dated, type WalkCoverage } from './coverage.js';
 
 export interface StoredPost extends Dated {
   /** Its row. */
@@ -32,8 +32,6 @@ const keyOf = (p: StoredPost) => `${p.channel}:${p.msgId}`;
 export function classify(earlier: Reading, later: Reading): Classified {
   const found: Classified = { new: [], edited: [], same: [], gone: [], notComparable: { earlier: new Map(), later: new Map() } };
   const before = new Map(earlier.posts.map((p) => [keyOf(p), p]));
-  const highest = new Map<string, number>();
-  for (const p of earlier.posts) highest.set(p.channel, Math.max(highest.get(p.channel) ?? 0, p.msgId));
   const inLater = new Set<number>();
 
   for (const post of later.posts) {
@@ -43,27 +41,16 @@ export function classify(earlier: Reading, later: Reading): Classified {
       (known.text === post.text ? found.same : found.edited).push([known.id, post.id]);
       continue;
     }
-    const why = newness(earlier.walks, post, highest.get(post.channel));
+    const why = whyNotNew(earlier.walks, post);
     if (why === null) found.new.push(post.id);
     else found.notComparable.later.set(post.id, why);
   }
 
   for (const post of earlier.posts) {
     if (inLater.has(post.id)) continue;
-    const why = readBy(later.walks, post.channel) ? missed(later.walks, post) : 'channel_once';
+    const why = whyNotGone(later.walks, post);
     if (why === null) found.gone.push(post.id);
     else found.notComparable.earlier.set(post.id, why);
   }
   return found;
-}
-
-/** Null when a post that only the later collection has is new. */
-function newness(walks: WalkCoverage[], post: StoredPost, highest: number | undefined): Reason | null {
-  if (!readBy(walks, post.channel)) return 'channel_once';
-  if (highest !== undefined && post.msgId > highest) return null;
-  if (highest === undefined) {
-    const upTo = coveredUpTo(walks, post.channel);
-    if (upTo !== null && post.date > upTo) return null;
-  }
-  return missed(walks, post) ?? 'not_returned';
 }

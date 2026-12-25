@@ -10,12 +10,13 @@ import type { Column } from '../../shared/questions';
 import { NOT_RECORDED, SIDE_WORDS } from '../../shared/commentSide';
 import { originColumnName } from '../../shared/origin';
 import type { FindingViewState } from './useFindingView';
+import { modelTextDirection, type Direction } from '../../shared/textDirection';
 
 /** More channels or names than this are folded away: there can be thousands. */
 const SHOWN = 12;
 const MORE = 100;
 
-function Chip({ label, count, on, onClick }: { label: string; count: number; on: boolean; onClick: () => void }) {
+function Chip({ label, count, on, onClick, dir }: { label: string; count: number; on: boolean; onClick: () => void; dir?: Direction }) {
   return (
     <button
       type="button"
@@ -26,20 +27,20 @@ function Chip({ label, count, on, onClick }: { label: string; count: number; on:
         on ? 'border-accent bg-accent-soft font-medium text-accent' : 'border-rule bg-card text-ink hover:bg-[#f3f0e9]',
       )}
     >
-      <bdi>{label || '—'}</bdi> <span className="text-muted tabular-nums">{formatNumber(count)}</span>
+      <bdi dir={dir}>{label || '—'}</bdi> <span className="text-muted tabular-nums">{formatNumber(count)}</span>
     </button>
   );
 }
 
 /** The values to filter by, the most frequent first; the one that is filtered by is always among those shown. */
-function Chips({ values, on, onClick }: { values: (ValueCount & { label?: string })[]; on: string | null; onClick: (value: string) => void }) {
+function Chips({ values, on, onClick, dirOf }: { values: (ValueCount & { label?: string })[]; on: string | null; onClick: (value: string) => void; dirOf?: (value: string) => Direction }) {
   const [limit, setLimit] = useState(SHOWN);
   const shown = values.filter((v, i) => i < limit || v.value === on);
   const link = 'cursor-pointer text-[12.5px] text-accent underline';
   return (
     <>
       {shown.map((v) => (
-        <Chip key={v.value} label={v.label ?? v.value} count={v.count} on={v.value === on} onClick={() => onClick(v.value)} />
+        <Chip key={v.value} label={v.label ?? v.value} dir={dirOf?.(v.value)} count={v.count} on={v.value === on} onClick={() => onClick(v.value)} />
       ))}
       {values.length > shown.length ? (
         <button type="button" className={link} onClick={() => setLimit(limit + MORE)}>
@@ -81,6 +82,7 @@ function sortOptions(columns: Column[]): [SortKey, string][] {
 
 export function FindingFilters({
   columns,
+  language,
   origins,
   facets,
   view: { filter, sort, onChange },
@@ -90,6 +92,8 @@ export function FindingFilters({
   days = false,
 }: {
   columns: Column[];
+  /** That of free text values, where it is known. */
+  language?: string;
   /** The names of the origins (#162). */
   origins?: string[];
   facets: Facets;
@@ -180,7 +184,7 @@ export function FindingFilters({
                   <Group key={c.name} label={c.name}>
                     {c.type === 'list'
                       ? values?.map((v) => <Chip key={v.value} label={v.value} count={v.count} on={filter.values[i] === v.value} onClick={() => toggled(i, v.value)} />)
-                      : values && <Chips values={values} on={filter.values[i] ?? null} onClick={(value) => toggled(i, value)} />}
+                      : values && <Chips values={values} dirOf={(value) => modelTextDirection(value, language)} on={filter.values[i] ?? null} onClick={(value) => toggled(i, value)} />}
                     {c.type === 'text' ? (
                       <Input
                         type="search"

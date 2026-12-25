@@ -6,7 +6,7 @@ import React from 'react';
 import { PenLine } from 'lucide-react';
 import { Button, Callout, Card, CardHeader, formatDateTime, formatNumber, formatUsd, Select } from '../ui';
 import { expectedUsd } from '../questions/EstimateStart';
-import { References } from '../questions/Answer';
+import { References } from '../questions/References';
 import { Findings } from '../questions/Findings';
 import type { News } from './useNews';
 import {

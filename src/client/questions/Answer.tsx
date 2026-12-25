@@ -10,36 +10,9 @@ import type { WrittenAnswer } from '../../shared/answers';
 import { answerGroups, channelsOf, COUNTED_EXPLANATION, ofOnePerson, saidByWords, statementOfOnePerson, warns, emptyAnswerSentence, GROUPS_HINT, MARKED_EXPLANATION, markOf, missingAnswerReason, restsOnSentence, uncomparedSentence } from '../../shared/analysisWords';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import { OriginLines } from './OriginLines';
+import { References } from './References';
 import type { RunSummary } from '../../shared/types';
-
-/** More numbers than this are folded away. */
-const SHOWN_REFERENCES = 12;
-
-/** Links to findings of an analysis; many are folded. */
-export function References({ analysisId, findings }: { analysisId: string; findings: number[] }) {
-  const link = (n: number) => (
-    <a
-      key={n}
-      href={`#/analysis/${analysisId}/${n}`}
-      // The page goes to a finding when the address changes; the same number again doesn't change it.
-      onClick={() => document.getElementById(`finding-${n}`)?.scrollIntoView({ block: 'center' })}
-      aria-label={`Finding ${n}`}
-      className="me-1 inline-block text-[12px] text-accent underline tabular-nums"
-    >
-      [{n}]
-    </a>
-  );
-  if (findings.length <= SHOWN_REFERENCES) return <>{findings.map(link)}</>;
-  return (
-    <>
-      {findings.slice(0, SHOWN_REFERENCES).map(link)}
-      <details className="inline">
-        <summary className="inline cursor-pointer text-[12px] text-accent underline">and {formatNumber(findings.length - SHOWN_REFERENCES)} more</summary>{' '}
-        {findings.slice(SHOWN_REFERENCES).map(link)}
-      </details>
-    </>
-  );
-}
+import { modelTextDirection } from '../../shared/textDirection';
 
 /** How many say what a statement about comments rests on; of one person it is marked. In English also beneath a statement from the right. */
 const SaidBy = ({ words, onePerson }: { words: string; onePerson: boolean }) => {
@@ -68,16 +41,16 @@ export function AnswerCard({ analysis: a, idPrefix = '', dated = false, findings
         {answer.sections.map((section, i) => (
           <section key={i} className="space-y-2">
             {section.title ? (
-              <h3 dir="auto" className="font-semibold">
+              <h3 dir={modelTextDirection(section.title, a.language)} className="font-semibold">
                 {section.title}
               </h3>
             ) : null}
             {section.statements.map((s, j) => (
-              <div key={j} dir="auto" id={`${idPrefix}statement-${i}-${j}`}>
+              <div key={j} dir={modelTextDirection(s.text, a.language)} id={`${idPrefix}statement-${i}-${j}`}>
                 {s.text} <References analysisId={a.id} findings={s.findings} />
                 {markOf(s) ? <Pill tone={warns(s) ? 'warn' : 'neutral'}>{markOf(s)}</Pill> : null}
                 {s.said ? <SaidBy words={saidByWords(s)!} onePerson={statementOfOnePerson(s.said.comments)} /> : null}
-                {a.origins ? <OriginLines origins={a.origins} findings={findings} cited={s.findings} /> : null}
+                {a.origins ? <OriginLines analysisId={a.id} origins={a.origins} findings={findings} cited={s.findings} /> : null}
               </div>
             ))}
           </section>
@@ -92,13 +65,13 @@ export function AnswerCard({ analysis: a, idPrefix = '', dated = false, findings
             <ul className="mt-2 space-y-3">
               {groups.map((g, i) => (
                 <li key={i} id={`${idPrefix}group-${answer.groups.indexOf(g)}`}>
-                  <p dir="auto">{g.text}</p>
+                  <p dir={modelTextDirection(g.text, a.language)}>{g.text}</p>
                   {g.values?.length ? (
                     <p className="text-[13px] text-muted">
                       {g.values.map((v, k) => (
                         <React.Fragment key={v.column}>
                           {k > 0 ? ' · ' : ''}
-                          {v.column}: <bdi>{v.values.join(', ')}</bdi>
+                          {v.column}: <bdi dir={modelTextDirection(v.values.join(', '), a.language)}>{v.values.join(', ')}</bdi>
                         </React.Fragment>
                       ))}
                     </p>

@@ -2,19 +2,22 @@
 
 import React from 'react';
 import { Card, CardHeader, formatDateTime, formatNumber } from '../ui';
-import { MIN_FOR_SHARE } from '../../shared/commentNumbers';
+import { MIN_FOR_SHARE, STANCES, shares } from '../../shared/commentNumbers';
+import { STANCE_WORDS } from '../comments/words';
 import { COMMENTS_DIFFER, type CommentsSide, type SelectionChanges } from '../../shared/changes';
 import { countWords } from '../../shared/words';
 
-const SHARES = [
-  ['support', 'support'],
-  ['oppose', 'oppose'],
-  ['mixed', 'mixed'],
-  ['unrelated', 'unrelated'],
-  ['unsure', 'unsure'],
-] as const;
+const KEYS = [...STANCES, 'unsure'] as const;
 
-const percent = (n: number, of: number) => (of ? `${Math.round((100 * n) / of)} %` : '—');
+/** Each stance's share of the comments judged for one, and the hostile ones' of those asked that, as the comments' own page counts them; null under 20. */
+function sharesOf({ counts }: CommentsSide) {
+  const stances = shares(KEYS.map((k) => counts[k]));
+  return stances && counts.hostileOf >= MIN_FOR_SHARE ? [...stances, Math.round((counts.hostile * 100) / counts.hostileOf)] : stances;
+}
+
+function ShareCell({ percent, count }: { percent: number | undefined; count: number }) {
+  return <td className="py-1 pl-3 whitespace-nowrap">{percent === undefined ? '—' : `${percent === 0 && count > 0 ? 'under 1' : percent}% (${formatNumber(count)})`}</td>;
+}
 
 function Side({ label, side }: { label: string; side: CommentsSide | null }) {
   return (
@@ -42,7 +45,7 @@ function Side({ label, side }: { label: string; side: CommentsSide | null }) {
 
 export function CommentsCompared({ sides: [a, b] }: { sides: SelectionChanges['comments'] }) {
   if (!a && !b) return null;
-  const shares = a && b && a.judged >= MIN_FOR_SHARE && b.judged >= MIN_FOR_SHARE;
+  const [first, second] = [a && sharesOf(a), b && sharesOf(b)];
   return (
     <Card>
       <CardHeader title="Comments" subtitle={COMMENTS_DIFFER} />
@@ -51,30 +54,25 @@ export function CommentsCompared({ sides: [a, b] }: { sides: SelectionChanges['c
           <Side label="Earlier" side={a} />
           <Side label="Later" side={b} />
         </div>
-        {shares ? (
+        {a && b && first && second ? (
           <>
             <p className="text-[12.5px] text-muted">Shares of judged comments. Different comments were read, so a difference of shares may come from the choice.</p>
             <table className="w-full max-w-md text-[13px] text-ink">
               <thead>
                 <tr className="text-left text-muted">
                   <th className="py-1 font-normal">Stance</th>
-                  <th className="py-1 font-normal">Earlier</th>
-                  <th className="py-1 font-normal">Later</th>
+                  <th className="py-1 pl-3 font-normal">Earlier</th>
+                  <th className="py-1 pl-3 font-normal">Later</th>
                 </tr>
               </thead>
               <tbody>
-                {SHARES.map(([key, label]) => (
+                {[...KEYS, 'hostile' as const].map((key, i) => (
                   <tr key={key} className="border-t border-rule">
-                    <td className="py-1">{label}</td>
-                    <td className="py-1">{percent(a.counts[key], a.judged)}</td>
-                    <td className="py-1">{percent(b.counts[key], b.judged)}</td>
+                    <td className="py-1">{key === 'hostile' ? 'Hostile or hateful' : STANCE_WORDS[key]}</td>
+                    <ShareCell percent={first[i]} count={a.counts[key]} />
+                    <ShareCell percent={second[i]} count={b.counts[key]} />
                   </tr>
                 ))}
-                <tr className="border-t border-rule">
-                  <td className="py-1">hostile</td>
-                  <td className="py-1">{percent(a.counts.hostile, a.counts.hostileOf)}</td>
-                  <td className="py-1">{percent(b.counts.hostile, b.counts.hostileOf)}</td>
-                </tr>
               </tbody>
             </table>
           </>

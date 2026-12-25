@@ -1,7 +1,7 @@
 // What the method notes of a question and of a digest share: how their selection and collection
 // were made. Everything is read from the stored snapshots with what the pages use to show them.
 
-import { fromChangesWords, GONE_WORDS } from '../../shared/changes.js';
+import { deletedWords, fromChangesWords, GONE_WORDS } from '../../shared/changes.js';
 import { CHANGES_STAGE_WORDS } from '../../shared/postPages.js';
 import { collectionDetail, selectionDetail } from '../db/overview.js';
 import type { CollectionDetail, SelectionDetail } from '../../shared/collections.js';
@@ -21,7 +21,7 @@ import {
 import { selectionWarnings } from '../../shared/selectionWarnings.js';
 import { jevWasOff } from '../../shared/verdicts.js';
 import { chosenFromWords, leftOutWords, NOTHING_ASKED, sourceSelectionId } from '../../shared/madeFrom.js';
-import { formula, hasIncompleteSide, holdsSentence, neverHadWords, sideWords } from '../../shared/combine.js';
+import { COMBINED_OF_INCOMPLETE, formula, hasIncompleteSide, holdsSentence, neverHadWords, sideWords } from '../../shared/combine.js';
 import { DELETED_WORDS } from '../../shared/analysisWords.js';
 import { CHOSEN_STAGE_WORDS, COMBINED_STAGE_WORDS, POST_STAGES, STAGE_COUNT_KEY, STAGE_WORDS } from '../../shared/postPages.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
@@ -123,7 +123,7 @@ function selectionBlocks(s: SelectionDetail): Block[] {
 
 /** A group of two collections compared (#163): nothing judged the posts, so it says which group of which two. */
 function changesBlocks(s: SelectionDetail, from: NonNullable<SelectionDetail['fromChanges']>): Block[] {
-  const deleted = [...(from.deleted.earlier ? [from.earlier.name] : []), ...(from.deleted.later ? [from.later.name] : [])];
+  const deleted = deletedWords(from.deleted);
   return [
     { h: 3, text: 'The selection' },
     {
@@ -135,7 +135,7 @@ function changesBlocks(s: SelectionDetail, from: NonNullable<SelectionDetail['fr
     },
     { p: fromChangesWords(from) },
     ...(from.group === 'gone' ? [{ p: GONE_WORDS } satisfies Block] : []),
-    ...(deleted.length ? [{ p: `Since deleted: ${deleted.map((n) => `“${n}”`).join(' and ')}.` } satisfies Block] : []),
+    ...(deleted ? [{ p: deleted } satisfies Block] : []),
     { p: NOTHING_ASKED },
     ...warningBlocks(s),
     { h: 4, text: 'Posts at each stage' },
@@ -165,7 +165,7 @@ function combinedBlocks(s: SelectionDetail, c: NonNullable<SelectionDetail['comb
       { p: sideWords(side) },
       ...(side.neverHad ? [{ p: neverHadWords(side)! }] : []),
     ]),
-    ...(hasIncompleteSide(c) ? [{ p: 'A selection that was combined was incomplete, so posts may be missing.' } satisfies Block] : []),
+    ...(hasIncompleteSide(c) ? [{ p: `${COMBINED_OF_INCOMPLETE}, so posts may be missing.` } satisfies Block] : []),
     ...warningBlocks(s),
     { h: 4, text: 'Posts at each stage' },
     {

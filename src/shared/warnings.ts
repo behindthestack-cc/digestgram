@@ -101,9 +101,12 @@ function loosening(s: WarningInput): Pick<Warning, 'step' | 'tryThis' | 'button'
   return { step: 'looser', tryThis: 'Lower the relevance threshold and read the posts near the line.', button: 'Lower the threshold' };
 }
 
+/** Where a merged collection's parts aren't named: its row in the project's table (#162). */
+export const MERGED_OF_INCOMPLETE = 'The merging is finished, but a part it was made of was incomplete.';
+
 /** Why a merged collection is incomplete (#159): which of its parts were. */
 export const incompletePartsWords = (names: string[]): string =>
-  `${names.length === 1 ? 'The part' : 'The parts'} ${names.map((n) => `“${n}”`).join(' and ')} ${names.length === 1 ? 'was' : 'were'} incomplete when merged: ${names.length === 1 ? 'its walk' : 'their walks'} ended before ${names.length === 1 ? 'it was' : 'they were'} done (cancelled, failed or interrupted).`;
+  `The merging is finished, but ${names.length === 1 ? 'the part' : 'the parts'} ${names.map((n) => `“${n}”`).join(' and ')} ${names.length === 1 ? 'was' : 'were'} incomplete when merged: ${names.length === 1 ? 'its walk' : 'their walks'} ended before ${names.length === 1 ? 'it was' : 'they were'} done (cancelled, failed or interrupted).`;
 
 export function warningsFor(s: WarningInput): Warning[] {
   const warnings: Warning[] = [];

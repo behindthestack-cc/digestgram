@@ -6,8 +6,17 @@ export interface Piece {
   changed: boolean;
 }
 
-/** Words, spaces and punctuation each on their own, so that a comma added marks only the comma. */
-const tokens = (text: string): string[] => text.match(/\s+|[\p{L}\p{M}\p{N}‌]+|./gu) ?? [];
+/**
+ * Words, spaces and punctuation each on their own, so that a comma added marks only the comma. The
+ * joiners of Persian and other scripts (U+200C, U+200D) stand inside words.
+ */
+const tokens = (text: string): string[] => text.match(/\s+|[\p{L}\p{M}\p{N}\u200c\u200d]+|./gu) ?? [];
+
+/** A text without what nobody sees: how its letters are composed, invisible signs, kinds of space. */
+const seen = (text: string): string => text.normalize('NFC').replace(/\p{Cf}/gu, '').replace(/\s+/g, ' ').trim();
+
+/** Whether a reader would find no difference between two versions that differ. */
+export const looksTheSame = (before: string, after: string): boolean => seen(before) === seen(after);
 
 /** A post has at most a few thousand characters; beyond this many words the two are marked whole. */
 const MOST = 3000;

@@ -201,9 +201,8 @@ export function captureOutput({ quiet = false } = {}): { text(): string; stop():
 /** Which ids can stand for a parameter of a route, by the word before it. */
 const TABLE_OF_SEGMENT: Record<string, string> = {
   projects: 'projects',
-  // Both sides of a comparison, `/api/changes/:a/:b` (#163): without these every id would be tried for both.
+  // Both sides of a comparison, `/api/changes/:a/:b` (#163): without this every id would be tried for both.
   changes: 'collections',
-  ':a': 'collections',
   runs: 'runs',
   collections: 'collections',
   selections: 'selections',
@@ -224,7 +223,8 @@ export function urlsOf(route: string, ids: (table: string) => string[]): string[
     const part = parts[i]!;
     let choices = [part];
     if (part.startsWith(':')) {
-      const table = TABLE_OF_SEGMENT[parts[i - 1]!];
+      // The second of a pair is of the same kind as the first.
+      const table = TABLE_OF_SEGMENT[parts[i - 1] === ':a' ? parts[i - 2]! : parts[i - 1]!];
       choices = table ? ids(table) : Object.values(TABLE_OF_SEGMENT).flatMap(ids);
     }
     urls = urls.flatMap((url) => choices.map((c) => `${url}/${c}`));

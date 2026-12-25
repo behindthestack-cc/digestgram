@@ -18,9 +18,11 @@ export function sameLine(a: Id, b: Id): boolean {
   return chainOf(b).some((id) => chain.has(id));
 }
 
-/** The other collections of a collection's line that still exist, the oldest first. */
+/** The other collections of a collection's line that can be compared with it, the oldest first. */
 export function lineCollections(id: Id): Id[] {
-  const rows = getDb().prepare('SELECT id FROM collections WHERE project_id = (SELECT project_id FROM collections WHERE id = ?) ORDER BY created_at, rowid').all(id) as Row[];
+  const rows = getDb()
+    .prepare("SELECT id FROM collections WHERE project_id = (SELECT project_id FROM collections WHERE id = ?) AND status IS NOT 'being_made' ORDER BY created_at, rowid")
+    .all(id) as Row[];
   return rows.map((r) => r.id as string).filter((other) => other !== id && sameLine(id, other));
 }
 
@@ -40,6 +42,7 @@ export async function compareCollections(a: Id, b: Id): Promise<CompareResult> {
   const rows = [collectionRow(a), collectionRow(b)];
   if (rows.some((r) => !r)) return no('Collection not found.', 404);
   if (a === b) return no('Choose two different collections.');
+  if (rows.some((r) => r!.status === 'being_made')) return no('One of the two collections is still being made. Compare them when it is done.');
   if (!sameLine(a, b)) return no('These two collections aren’t of one line: neither is a refresh of the other. Combine them instead.');
   const loaded = [await loadSide(a), await loadSide(b)];
   if (loaded.some((s) => !s)) return no('Collection not found.', 404);
