@@ -98,12 +98,12 @@ describe('the conversion to version 3', { timeout: 90_000 }, () => {
     const first = await start(app);
 
     expect(first.code, first.err).toBeNull();
-    expect(first.out).toContain(`Converting the database at ${app.file} from version ${from} to 3.`);
+    expect(first.out).toContain(`Converting the database at ${app.file} from version ${from} to 4.`);
     const [backup, ...more] = backupsOf(app.file);
     expect(more).toEqual([]);
     expect(backup).toMatch(new RegExp(`^digestgram\\.v${from}-\\d{8}T\\d{6}Z\\.backup\\.sqlite$`));
     expect(look(path.join(path.dirname(app.file), backup!), rows)).toEqual(original);
-    expect(version(app.file)).toBe(3);
+    expect(version(app.file)).toBe(4);
 
     expect(look(app.file, (d) => d.prepare('SELECT count(*) AS n FROM findings').get()!.n)).toBe(0);
     expect(look(app.file, (d) => d.prepare('SELECT count(*) AS n FROM analysis_parts').get()!.n)).toBe(0);
@@ -121,7 +121,7 @@ describe('the conversion to version 3', { timeout: 90_000 }, () => {
     const rows = rowsOf(look(file, columnsOf));
     const original = look(file, rows);
     openUpToDate(file).close();
-    expect(version(file)).toBe(3);
+    expect(version(file)).toBe(4);
     expect(look(file, rows)).toEqual(original);
   });
 

@@ -3,6 +3,10 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { registerAnalyses } from './api/analyses.js';
 import { registerCollections } from './api/collections.js';
+import { registerCommentExport } from './api/commentExport.js';
+import { registerCommentFinding } from './api/commentFinding.js';
+import { registerCommentJudging } from './api/commentJudging.js';
+import { registerComments } from './api/comments.js';
 import { registerCompare } from './api/compare.js';
 import { registerDeletion } from './api/deletion.js';
 import { registerNames } from './api/names.js';
@@ -25,8 +29,21 @@ import { registerWalkTopic } from './api/walkTopic.js';
 import { registerSecretsMask, registerSetup } from './api/setup.js';
 import { errorMessage } from './util.js';
 
+/** The routes of each app that was built, for what has to know all of them, such as a test that looks into every answer. */
+export const routesOf = new WeakMap<FastifyInstance, { method: string; url: string }[]>();
+
 export function buildApp(): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 2 * 1024 * 1024 });
+  const routes: { method: string; url: string }[] = [];
+  routesOf.set(app, routes);
+  app.addHook('onRoute', (route) => {
+    for (const method of [route.method].flat()) routes.push({ method, url: route.url });
+  });
+
+  // Answers hold people's comments, and a copy on the browser's disk would outlast their deletion.
+  app.addHook('onRequest', async (req, reply) => {
+    if (req.url.startsWith('/api/')) reply.header('cache-control', 'no-store');
+  });
 
   // A bodyless POST is legitimate here ("start run", "cancel", "verify", "logout"). Fastify's
   // default JSON parser rejects an empty body with a 400, so treat it as an empty object.
@@ -63,6 +80,10 @@ export function buildApp(): FastifyInstance {
   registerCompare(app);
   registerWalkTopic(app);
   registerDeletion(app);
+  registerComments(app);
+  registerCommentFinding(app);
+  registerCommentExport(app);
+  registerCommentJudging(app);
   registerNames(app);
   registerSecretsMask(app);
 

@@ -289,6 +289,8 @@ export interface ProjectSettings {
 // ---------------------------------------------------------------- runs
 
 export type RunPhase =
+  | 'comments'
+  | 'judge'
   | 'queued'
   | 'resolve_seeds'
   | 'crawl'
@@ -362,6 +364,13 @@ export interface RunStats {
   reading?: { posts: number; postsRead: number; parts: number; partsFailed: number; findings: number; note?: string };
   /** A job that only writes a question's answer again: it reads no post. */
   writingOnly?: boolean;
+  /**
+   * How far a fetch of comments got: its posts, those it is done with, the comments it has, and the posts they are under.
+   * `requests`: how often it asked Telegram, for the numbers of comments too; absent on runs stored before it was counted.
+   */
+  comments?: { posts: number; done: number; read: number; postsWithComments: number; requests?: number };
+  /** How far Jev is with comments: those to ask about, those asked, and those of them without an answer. */
+  judging?: { comments: number; done: number; without: number };
   /** What “Run now” runs on the selection; absent for the digest (#114). */
   thenRun?: RunThen;
   /** The length of the digest this run wrote, when it isn't medium (#112). */
@@ -372,7 +381,7 @@ export interface RunStats {
   walkTopic?: WalkTopicStats;
 }
 
-export type RunResult = 'collection' | 'selection' | 'walk_selection' | 'digest' | 'analysis';
+export type RunResult = 'collection' | 'selection' | 'walk_selection' | 'digest' | 'analysis' | 'comment_set';
 
 export interface RunSummary {
   id: Id;
@@ -384,12 +393,14 @@ export interface RunSummary {
   error: string | null;
   digestId: Id | null;
   createdAt: string;
-  /** What the run did: walked and wrote a digest, made a selection, wrote a digest, asked a question or tried one. */
-  kind: 'walk' | 'selection' | 'digest' | 'question' | 'trial';
+  /** What the run did: walked and wrote a digest, made a selection, wrote a digest, asked a question, tried one or fetched comments. */
+  kind: 'walk' | 'selection' | 'digest' | 'question' | 'trial' | 'comments';
   /** What the run made. */
   collectionId: Id | null;
   selectionId: Id | null;
   analysisId: Id | null;
+  /** The comment set a fetch of comments made. */
+  commentSetId?: Id;
   /** What this run made or read and was deleted since. Absent ids alone don't tell that for a digest. */
   deleted?: RunResult[];
 }

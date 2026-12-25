@@ -7,6 +7,7 @@ import { Button, Input, Select, cx, formatNumber } from '../ui';
 import type { Facets, FindingFilter, FindingSort, SortKey, ValueCount } from '../../shared/findingFilter';
 import { columnOrder, hideColumn, moveColumn, ORIGINAL, type ColumnView } from './columnView';
 import type { Column } from '../../shared/questions';
+import { NOT_RECORDED, SIDE_WORDS } from '../../shared/commentSide';
 import type { FindingViewState } from './useFindingView';
 
 /** More channels or names than this are folded away: there can be thousands. */
@@ -105,6 +106,8 @@ export function FindingFilters({
   };
   const count =
     [filter.channel, filter.from, filter.to, filter.verified, filter.excluded].filter((v) => v !== null).length +
+    (filter.kind ? 1 : 0) +
+    (filter.side ? 1 : 0) +
     Object.keys(filter.values).length +
     Object.values(filter.texts).filter((t) => t.trim()).length;
 
@@ -188,10 +191,29 @@ export function FindingFilters({
                   </Group>
                 );
               })}
+              {facets.kinds ? (
+                <Group label="Said in">
+                  <Chip label="a post" count={facets.kinds.post} on={filter.kind === 'post'} onClick={() => set({ kind: filter.kind === 'post' ? undefined : 'post' })} />
+                  <Chip label="a comment" count={facets.kinds.comment} on={filter.kind === 'comment'} onClick={() => set({ kind: filter.kind === 'comment' ? undefined : 'comment' })} />
+                </Group>
+              ) : null}
+              {facets.sides ? (
+                <Group label="The comment">
+                  {facets.sides.map((v) => (
+                    <Chip
+                      key={v.value}
+                      label={v.value === 'unrecorded' ? NOT_RECORDED : SIDE_WORDS[v.value]}
+                      count={v.count}
+                      on={filter.side === v.value}
+                      onClick={() => set({ side: filter.side === v.value ? undefined : v.value })}
+                    />
+                  ))}
+                </Group>
+              ) : null}
               <Group label="Channel">
                 <Chips values={facets.channels} on={filter.channel} onClick={(value) => set({ channel: filter.channel === value ? null : value })} />
               </Group>
-              <Group label="Day of the post (UTC)">
+              <Group label={facets.kinds ? 'Day of the post or comment (UTC)' : 'Day of the post (UTC)'}>
                 <Input type="date" aria-label="From day" className="!w-40 !py-1" value={filter.from ?? ''} onChange={(e) => set({ from: e.target.value || null }, true)} />
                 <span className="text-[12.5px] text-muted">to</span>
                 <Input type="date" aria-label="To day" className="!w-40 !py-1" value={filter.to ?? ''} onChange={(e) => set({ to: e.target.value || null }, true)} />

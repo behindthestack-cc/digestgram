@@ -3,7 +3,7 @@
 
 import * as db from '../db.js';
 import { createRewriteRun } from '../db/findings.js';
-import { analysisView, evidenceOf } from '../db/questions.js';
+import { analysisView, cannotCount, evidenceOf } from '../db/questions.js';
 import { runJob } from '../pipeline/runJob.js';
 import { openRouterKey } from '../secrets.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -31,6 +31,8 @@ export function startRewriteJob(madeFromId: Id): StartRewriteResult {
   if (!view) return refuse('Analysis not found.', 404);
   if (view.status === 'running') return refuse(BUSY, 409);
   if (!view.answer) return refuse('It has no answer yet. Write the answer first.', 409);
+  const gone = cannotCount(madeFromId);
+  if (gone) return refuse(gone);
   const project = db.getProject(view.projectId);
   if (!project) return refuse('Project not found.', 404);
   if (evidenceOf(madeFromId).length > 0 && !openRouterKey()) return refuse(NO_KEY);

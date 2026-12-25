@@ -23,8 +23,8 @@ export function rebuildRequests(analysisId: Id): ReturnType<typeof readerRequest
  */
 export function rebuildReconcilerRequests(analysisId: Id): Request[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
-  const { postsRead: read, answer } = analysisView(analysisId)!;
-  const from: Material = { asking: asking(snapshot), findings: evidenceOf(analysisId), read, settings: reconcilerSettings(snapshot) };
+  const { postsRead: read, answer, comments } = analysisView(analysisId)!;
+  const from: Material = { asking: asking(snapshot), findings: evidenceOf(analysisId), read, settings: reconcilerSettings(snapshot), ...(comments ? { comments } : {}) };
   if (from.findings.length === 0) return [];
   const first = firstRequests(from);
   const grouping = [...first.groups, ...first.names].map((run) => run.request);

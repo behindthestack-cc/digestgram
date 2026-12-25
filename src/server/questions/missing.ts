@@ -2,13 +2,14 @@
 // job on the same analysis: the posts are split as the first time, and only what wasn't read is asked.
 
 import * as db from '../db.js';
-import { analysisSnapshotJson, analysisView, createReadRun, storedParts, type Piece } from '../db/questions.js';
+import { analysisSnapshotJson, analysisView, commentsDeleted, createReadRun, storedParts, type Piece } from '../db/questions.js';
 import { runJob } from '../pipeline/runJob.js';
 import { halfway, type ReaderPost } from '../readers/split.js';
 import { postsAsked } from './posts.js';
 import { openRouterKey } from '../secrets.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
+import { MISSING_PARTS_GONE } from '../../shared/analysisWords.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { AnalysisView } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
@@ -62,6 +63,7 @@ function missing(analysisId: Id): { ok: true; missing: Missing; view: AnalysisVi
   if (!view) return refuse('Analysis not found.', 404);
   if (view.status === 'running') return refuse(BUSY, 409);
   if (view.status === 'finished') return refuse(FINISHED, 409);
+  if (commentsDeleted(analysisId)) return refuse(MISSING_PARTS_GONE);
   const found = missingOf(analysisId, view.selectionId);
   if (!found) return refuse(OTHER_PARTS);
   if (found.parts.length === 0) return refuse('Every post was read. Only the answer can still be written.');
@@ -75,7 +77,8 @@ export function startReadJob(analysisId: Id): StartReadResult {
   const { view } = got;
   const { snapshot, parts } = got.missing;
   const work = workOf(got.missing);
-  const posts = work.reduce((n, w) => n + w.to - w.from, 0);
+  // With comments a post stands in the work once for each of its entries.
+  const posts = new Set(work.flatMap((w) => w.all.slice(w.from, w.to).map((entry) => entry.postId))).size;
 
   const stats = db.emptyStats();
   stats.appVersion = appVersion();

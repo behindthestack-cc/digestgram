@@ -5,7 +5,8 @@
  * event, so nobody would notice. onlyThisMachine.setup.ts loads it for all tests and fails those that tried.
  *
  * Every TCP connection of Node (fetch, http, tls, Telegram's library) is opened by `Socket.connect`, so
- * that is the one place to stand, before a name is looked up.
+ * that is the one place to stand, before a name is looked up. A worker thread has a `Socket` of its own and isn't
+ * covered; no test starts one.
  *
  * Plain JavaScript, because started processes load it: a TypeScript file would make Node print a
  * warning there, and tests compare what the program prints.
@@ -16,6 +17,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 
 /** The file the attempts are written to; a started process gets the one of the test that started it. */
 const LOG = 'TEST_OUTSIDE_ATTEMPTS';
@@ -46,10 +48,13 @@ net.Socket.prototype.connect = function (...args) {
 const guard = `--import=${import.meta.url}`;
 const withGuard = (options = '') => (options.includes(guard) ? options : `${options} ${guard}`.trim());
 process.env.NODE_OPTIONS = withGuard(process.env.NODE_OPTIONS);
-for (const name of ['spawn', 'spawnSync']) {
+const guarded = (start) => (...args) =>
+  start(...args.map((arg) => (arg?.env ? { ...arg, env: { ...arg.env, NODE_OPTIONS: withGuard(arg.env.NODE_OPTIONS), [LOG]: log } } : arg)));
+for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) {
   const start = childProcess[name];
-  childProcess[name] = (...args) =>
-    start(...args.map((arg) => (arg?.env ? { ...arg, env: { ...arg.env, NODE_OPTIONS: withGuard(arg.env.NODE_OPTIONS), [LOG]: log } } : arg)));
+  childProcess[name] = guarded(start);
+  // `exec` and `execFile` bring their own way of being a promise.
+  if (start[promisify.custom]) childProcess[name][promisify.custom] = guarded(start[promisify.custom]);
 }
 syncBuiltinESMExports();
 

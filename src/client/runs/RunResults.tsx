@@ -3,7 +3,7 @@
 import React from 'react';
 import type { RunResult, RunSummary } from '../../shared/types';
 
-const WORDS: Record<RunResult, string> = { collection: 'collection', selection: 'selection', walk_selection: 'walk topic’s selection', digest: 'digest', analysis: 'question' };
+const WORDS: Record<RunResult, string> = { collection: 'collection', selection: 'selection', walk_selection: 'walk topic’s selection', digest: 'digest', analysis: 'question', comment_set: 'comment set' };
 
 const listed = (results: RunResult[]) => {
   const words = results.map((what) => WORDS[what]);
@@ -11,7 +11,7 @@ const listed = (results: RunResult[]) => {
 };
 
 /** What a job of each kind made; anything else of it is something it only read. */
-const MADE: Record<RunSummary['kind'], RunResult[]> = { walk: ['collection', 'selection', 'walk_selection', 'digest'], selection: ['selection'], digest: ['digest'], question: ['analysis'], trial: [] };
+const MADE: Record<RunSummary['kind'], RunResult[]> = { walk: ['collection', 'selection', 'walk_selection', 'digest'], selection: ['selection'], digest: ['digest'], question: ['analysis'], trial: [], comments: ['comment_set'] };
 
 export function deletedSentence({ kind, deleted = [] }: RunSummary): string | null {
   if (deleted.length === 0) return null;
@@ -37,6 +37,7 @@ export function RunResults({ run }: { run: RunSummary }) {
     ['collection', run.collectionId],
     ['selection', run.selectionId],
     ['digest', run.digestId],
+    ['comment_set', run.commentSetId ?? null],
   ];
   const sentence = deletedSentence(run);
   return (
@@ -45,8 +46,8 @@ export function RunResults({ run }: { run: RunSummary }) {
         {links
           .filter(([what, id]) => id && !deleted.includes(what))
           .map(([what, id]) => (
-            <a key={what} className="text-accent underline" href={`#/${what}/${id}`}>
-              Its {what}
+            <a key={what} className="text-accent underline" href={`#/${what === 'comment_set' ? 'comments' : what}/${id}`}>
+              Its {what === 'comment_set' ? 'comments' : what}
             </a>
           ))}
       </p>

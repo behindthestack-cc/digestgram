@@ -5,7 +5,7 @@ import { Trash2 } from 'lucide-react';
 import { ApiError, api } from '../api';
 import { Button, Callout, Spinner } from '../ui';
 import { DeletionDialogBody, DeletionTitle } from './DeletionDialogBody';
-import type { DeletableKind, Deletion } from '../../shared/deletion';
+import { DELETABLE_WORDS, type DeletableKind, type Deletion } from '../../shared/deletion';
 import type { Id } from '../../shared/types';
 
 interface Props {
@@ -22,7 +22,7 @@ export function DeleteButton(props: Props) {
   return (
     <>
       <Button variant="ghost" size="sm" onClick={() => setOpen(true)} icon={<Trash2 className="h-4 w-4" />}>
-        {props.label ?? `Delete ${props.kind === 'analysis' ? 'question' : props.kind}`}
+        {props.label ?? `Delete ${DELETABLE_WORDS[props.kind]}`}
       </Button>
       {open ? <DeleteDialog {...props} onClose={() => setOpen(false)} /> : null}
     </>
@@ -32,7 +32,7 @@ export function DeleteButton(props: Props) {
 function DeleteDialog({ kind, id, onDeleted, onClose }: Props & { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   // As the lists name it.
-  const word = kind === 'analysis' ? 'question' : kind;
+  const word = DELETABLE_WORDS[kind];
   const [deletion, setDeletion] = useState<Deletion | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);

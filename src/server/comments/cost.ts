@@ -1,0 +1,95 @@
+// What judging comments costs: rough before a fetch, when nobody knows their texts yet, and from
+// the requests themselves for comments that are stored.
+
+import { getConfig } from '../config.js';
+import { keptPosts } from '../db/comments.js';
+import * as db from '../db.js';
+import { costOfRequests, jevPrice, roughTokens } from '../selections/estimate.js';
+import { textsOfCollection } from '../selections/kept.js';
+import { sentText } from '../pipeline/jev.js';
+import type { CommentChoice, JudgingCost } from '../../shared/comments.js';
+import type { Id } from '../../shared/types.js';
+import { commentsToRead } from './estimate.js';
+import { commentsIn, judgingBlocker, requestsOfSet } from './judge.js';
+import { commentRequests, COMMENTS_PER_REQUEST, QUESTION_TOKENS_PER_REQUEST, QUESTIONS_PER_REQUEST } from './question.js';
+import type { Asking } from '../db/commentAnswers.js';
+import type { OwnQuestion } from '../../shared/commentQuestions.js';
+
+/** The length a comment is taken to have, in characters. */
+const TYPICAL_CHARS = 100;
+
+/**
+ * What judging what a fetch with this choice reads will cost: from the number of comments, a typical
+ * length and the letters the posts are written in.
+ */
+export async function costOfFetch(selectionId: Id, choice: CommentChoice): Promise<JudgingCost> {
+  const { maxCharsPerPost, maxCharsPerRequest, model } = getConfig().jev;
+  const { collectionId } = db.selectionRecord(selectionId)!;
+  const texts = textsOfCollection(collectionId);
+  const posts = commentsToRead(keptPosts(selectionId), choice).map((p) => ({ ...p, text: sentText(texts.get(p.postId)!.text, maxCharsPerPost) }));
+  const sample = posts.map((p) => p.text).join('');
+  const perChar = sample ? roughTokens(sample) / sample.length : roughTokens('a');
+
+  const tokensOf = (request: { state: unknown; questions: unknown }) => roughTokens(JSON.stringify(request.state) + JSON.stringify(request.questions));
+  const own: OwnQuestion[] = (choice.questions ?? []).map((q, i) => ({ ...q, id: `new${i}` }));
+  // The app's questions and the user's go in requests of their own, each with the post and the comments.
+  const groupsOf = (text: string) => [text.trim() ? ['stance', 'hostile'] : ['hostile'], ...(own.length ? [own.map((q) => q.id)] : [])];
+  let tokens = 0;
+  let requests = 0;
+  let questions = 0;
+  let comments = 0;
+  for (const { text, comments: ofPost } of posts) {
+    comments += ofPost;
+    for (const asked of groupsOf(text)) {
+      // One request with one comment and one with two show what each comment and the rest of a request take.
+      // The second one answers the first, as most comments answer another; its question says more then.
+      const requestOf = (n: number) =>
+        commentRequests(
+          {
+            postText: text,
+            comments: Array.from({ length: n }, (_, i) => ({ msgId: i + 1, text: 'x', replyTo: i === 0 ? null : 1, sender: 'commenter' as const })),
+            asked: new Map(Array.from({ length: n }, (_, i) => [i + 1, asked] as const)),
+            own,
+          },
+          // Never split here: what one comment more takes is the difference of the two.
+          { maxCharsPerPost, maxCharsPerRequest: Infinity, maxQuestions: Infinity, maxQuestionTokens: Infinity },
+        )[0]!;
+      const of = (n: number) => tokensOf(requestOf(n));
+      const each = of(2) - of(1);
+      const fixed = of(1) - each;
+      // With questions of the user a request holds fewer comments, as commentRequests splits them.
+      const questionTokens = roughTokens(JSON.stringify(requestOf(2).questions)) - roughTokens(JSON.stringify(requestOf(1).questions));
+      const ofUser = own.some((q) => q.id === asked[0]);
+      const byQuestions = ofUser ? Math.min(QUESTIONS_PER_REQUEST / asked.length, QUESTION_TOKENS_PER_REQUEST / questionTokens) : Infinity;
+      const perRequest = Math.max(1, Math.floor(Math.min(COMMENTS_PER_REQUEST, byQuestions, (maxCharsPerRequest - text.length) / TYPICAL_CHARS)));
+      const n = Math.ceil(ofPost / perRequest);
+      requests += n;
+      questions += ofPost * asked.length;
+      tokens += n * fixed + ofPost * (each + TYPICAL_CHARS * perChar);
+    }
+  }
+  return priced(collectionId, model, { comments, requests }, tokens, questions);
+}
+
+/** What asking about the comments of a set that have no answer will cost. */
+export async function costOfSet(setId: Id, collectionId: Id, asking?: Asking): Promise<JudgingCost> {
+  const requests = requestsOfSet(setId, asking);
+  const tokens = requests.reduce((n, r) => n + roughTokens(JSON.stringify(r.state) + JSON.stringify(r.questions)), 0);
+  const comments = commentsIn(requests);
+  const questions = requests.reduce((n, r) => n + r.index.size, 0);
+  return priced(collectionId, getConfig().jev.model, { comments, requests: requests.length }, tokens, questions);
+}
+
+async function priced(
+  collectionId: Id,
+  model: string,
+  counts: { comments: number; requests: number },
+  tokens: number,
+  questions: number,
+): Promise<JudgingCost> {
+  const blocked = judgingBlocker();
+  // Without a key the price isn't to be had.
+  const price = blocked || counts.requests === 0 ? null : await jevPrice(model);
+  const costUsd = counts.requests === 0 ? 0 : costOfRequests(collectionId, tokens, questions, price);
+  return { ...counts, costUsd, blocked };
+}

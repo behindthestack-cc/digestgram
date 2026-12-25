@@ -160,6 +160,15 @@ const schema = z.object({
       partChars: z.coerce.number().int('analysis.partChars is a whole number').min(1, 'analysis.partChars is at least 1').default(12000),
     })
     .prefault({}),
+  /** How many comments a fetch reads at most, as the form proposes. */
+  comments: z
+    .object({
+      perPost: z.coerce.number().int('comments.perPost is a whole number').min(1, 'comments.perPost is at least 1').default(100),
+      total: z.coerce.number().int('comments.total is a whole number').min(1, 'comments.total is at least 1').default(5000),
+      /** From which probability on a comment counts as hostile or hateful. */
+      hostileFrom: z.coerce.number().min(0, 'comments.hostileFrom is between 0 and 1').max(1, 'comments.hostileFrom is between 0 and 1').default(0.5),
+    })
+    .prefault({}),
   digest: z
     .object({
       language: z.string().default('auto'),

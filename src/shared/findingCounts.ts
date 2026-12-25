@@ -92,6 +92,7 @@ export function countNames(findings: Countable[], columns: Column[], names: Unif
 export const countableFindings = (findings: FindingView[]): Countable[] =>
   findings.flatMap((f) =>
     f.verified && !f.excluded && f.postId !== null
-      ? [{ postId: f.postId, channelId: f.channelId!, channel: f.channel!, date: f.date!, values: f.values }]
+      ? // A deleted comment has no day any more; its post and values still count.
+        [{ postId: f.postId, channelId: f.channelId!, channel: f.channel!, date: f.date!, values: f.values, ...(f.comment && { comment: f.comment }) }]
       : [],
   );

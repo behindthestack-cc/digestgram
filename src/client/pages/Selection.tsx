@@ -15,6 +15,7 @@ import { DigestRow } from '../collections/SelectionRow';
 import { PostList } from '../posts/PostList';
 import { WriteDigest } from '../digests/WriteDigest';
 import { Questions } from '../questions/QuestionList';
+import { CommentSetsCard } from '../comments/CommentSetsCard';
 import type { SelectionDetail } from '../../shared/collections';
 import { NOTHING_ASKED, sourceSelectionId } from '../../shared/madeFrom';
 import { FromFindingsCard } from '../collections/FromFindingsCard';
@@ -73,7 +74,7 @@ export function SelectionView({
           <SelectionBadge selection={s} />
         </div>
         {made ? (
-          <div className="mt-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {found ? (
               <p className="text-[12.5px] text-muted">
                 These posts were chosen from findings, so there are no thresholds or criteria to change.{' '}
@@ -110,9 +111,20 @@ export function SelectionView({
               </a>
               <p className="mt-1 text-[12.5px] text-muted">Every kept post is read; you get a table of quotes. It costs money.</p>
             </div>
+            <div>
+              <a
+                href={`#/selection/${s.id}/comments`}
+                className="inline-flex rounded-md border border-rule bg-card px-3.5 py-2 text-sm font-medium text-ink hover:bg-[#f3f0e9]"
+              >
+                Fetch comments
+              </a>
+              <p className="mt-1 text-[12.5px] text-muted">Comments under these posts, without names. Jev then judges them, which costs money.</p>
+            </div>
           </div>
         ) : null}
       </header>
+
+      {made ? <CommentSetsCard selectionId={s.id} /> : null}
 
       {!made ? (
         <Callout tone="accent" title="This selection is still being made">

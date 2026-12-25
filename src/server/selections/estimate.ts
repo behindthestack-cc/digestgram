@@ -131,6 +131,11 @@ export function calibration(collectionId: Id): number {
   return factor;
 }
 
+/** Dollars for requests that hold these tokens by `roughTokens` and these questions; null without a price. */
+export function costOfRequests(collectionId: Id, roughly: number, questions: number, price: Price | null): number | null {
+  return price ? (roughly * calibration(collectionId) * price.prompt + questions * price.completion) / 1_000_000 : null;
+}
+
 const DEFAULT_SECONDS_PER_REQUEST = 3;
 
 function secondsFor(requests: number): number {
@@ -153,8 +158,7 @@ export function estimateAsk(
   price: Price | null,
 ): AskEstimate {
   const requests = sizeOf(source.collectionId, plan);
-  const tokens = requests.tokens * calibration(source.collectionId);
-  const cost = price ? (tokens * price.prompt + requests.questions * price.completion) / 1_000_000 : null;
+  const cost = costOfRequests(source.collectionId, requests.tokens, requests.questions, price);
   return {
     posts: plan.toAsk.length,
     requests: requests.count,

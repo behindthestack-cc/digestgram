@@ -35,7 +35,7 @@ export interface Cursor {
 
 const inList = WITHOUT_ANSWER_REASONS.map((r) => `'${r}'`).join(', ');
 /** Where the selection behind the verdict row `v` left a post. */
-const stageOf = (v: string) => `CASE
+export const stageOf = (v: string) => `CASE
   WHEN ${v}.prefilter = 'drop' THEN 'dropped_prefilter'
   WHEN json_valid(${v}.jev_json) IS NOT 1 THEN 'no_answer'
   WHEN json_extract(${v}.jev_json, '$.reason') IN (${inList}) THEN 'no_answer'

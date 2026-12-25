@@ -285,6 +285,8 @@ export interface ChatOptions {
   reasoningEffort?: ReasoningEffort | null;
   /** Let the model search the web (OpenRouter's `openrouter:web_search` server tool). */
   webSearch?: boolean;
+  /** How often it is asked in all while the answer is empty; 3 when left out. With 1 it costs at most what one answer does. */
+  attempts?: number;
   /**
    * The caller asks again in its own way when the answer didn't fit, with less to do: an answer
    * that was cut off, or empty because all its room went into thinking, isn't asked for again here
@@ -340,7 +342,7 @@ function providerError(error: any): string | null {
   return Number.isInteger(code) && code >= 100 && code < 600 ? `provider error, status ${code}` : 'provider error';
 }
 
-/** Asks up to three times while the answer is empty. An error it throws carries what the attempts cost (`paidUsage`). */
+/** Asks again while the answer is empty, up to `attempts`. An error it throws carries what the attempts cost (`paidUsage`). */
 export async function chat(opts: ChatOptions, patience?: Patience): Promise<ChatResult> {
   const cfg = getConfig();
   const messages: { role: string; content: string }[] = [];
@@ -372,7 +374,8 @@ export async function chat(opts: ChatOptions, patience?: Patience): Promise<Chat
   let spent = zeroUsage;
   let searches = 0;
   let cutOff: CutOff | undefined;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  const attempts = opts.attempts ?? 3;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     const started = Date.now();
     const maxTokens = typeof body.max_tokens === 'number' ? body.max_tokens : null;
     const limit = opts.timeoutMs === undefined ? limitFor(maxTokens) : { ms: opts.timeoutMs };
@@ -423,14 +426,14 @@ export async function chat(opts: ChatOptions, patience?: Patience): Promise<Chat
       .join(', ');
     // What an empty answer cost, too, so that the prices in the log add up to what was paid.
     const price = Number(usage.cost) > 0 ? `, $${Number(usage.cost).toFixed(5)}` : '';
-    console.warn(`[llm] ${opts.model} returned an empty response (attempt ${attempt}/3): ${diagnostic}${price}`);
+    console.warn(`[llm] ${opts.model} returned an empty response (attempt ${attempt}/${attempts}): ${diagnostic}${price}`);
     // All the room went into thinking, or the answer broke off before its first letter.
     const full = cutOff !== undefined || (maxTokens !== null && completionTokens >= maxTokens * 0.9 && reasoningTokens >= completionTokens * 0.8);
     if (opts.oneTry && full) {
       cutOff ??= { maxTokens };
       break;
     }
-    if (attempt === 3) break;
+    if (attempt === attempts) break;
 
     if (reasoningTokens > 0 && reasoningTokens >= completionTokens * 0.8) {
       // The budget went into thinking. Shrinking the effort fixes it; growing max_tokens

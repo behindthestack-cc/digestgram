@@ -35,7 +35,7 @@ export const WALK_SELECTION = "json_extract(stats_json, '$.walkTopic.selectionId
  * one it points at, or the walk's where it has a walk topic of its own.
  */
 export const madeBy = (id: string): string =>
-  `kind NOT IN ('digest', 'question', 'trial') AND (selection_id = ${id} OR ${WALK_SELECTION} = ${id})`;
+  `kind NOT IN ('digest', 'question', 'trial', 'comments') AND (selection_id = ${id} OR ${WALK_SELECTION} = ${id})`;
 
 /** The name of the selection that holds a walk's own answers, beside the one made with the criteria. */
 export const WALK_SELECTION_NAME = 'Walk topic';
@@ -124,6 +124,12 @@ export function createDigestRun(job: { projectId: Id; collectionId: Id; selectio
   return runId;
 }
 
+/** The comment set a run made; '' when it made none. */
+function commentSetOfRun(runId: Id): Id {
+  const row = getDb().prepare('SELECT comment_set_id FROM runs WHERE id = ?').get(runId) as Row | undefined;
+  return (row?.comment_set_id as string | null | undefined) ?? '';
+}
+
 /** The collection a run wrote into. A run that does not exist has none: '', which holds nothing. */
 export function collectionOfRun(runId: Id): Id {
   const row = getDb().prepare('SELECT collection_id FROM runs WHERE id = ?').get(runId) as Row | undefined;
@@ -209,6 +215,7 @@ export function updateRun(
       // Only a walk makes a collection; another job reads one.
       if (kindOfRun(id) === 'walk') close('collection', collectionOfRun(id), 'incomplete');
       close('selection', selectionOfRun(id), 'incomplete');
+      close('comment_set', commentSetOfRun(id), 'incomplete');
     }
   });
 }
@@ -229,7 +236,8 @@ function deletedOf(row: Row, { walkTopic }: RunStats): RunResult[] {
     // Until the criteria are asked, the walk's selection is the one the run points at.
     ...(walkTopic?.asked && !row.walk_selection_there ? (['walk_selection'] as const) : []),
     ...(row.digest_id && !row.digest_there ? (['digest'] as const) : []),
-    // A question's analysis deleted on its own: with its selection, the selection says it already.
+    // A comment set or a question's analysis deleted on its own: with its selection, the selection says it already.
+    ...(row.kind === 'comments' && row.selection_id && !row.comment_set_id ? (['comment_set'] as const) : []),
     ...(row.kind === 'question' && row.selection_id && !row.analysis_id ? (['analysis'] as const) : []),
   ];
 }
@@ -251,6 +259,8 @@ function rowToRunSummary(row: Row): RunSummary {
     selectionId: (row.selection_id as string) ?? null,
     analysisId: (row.analysis_id as string) ?? null,
     deleted: deletedOf(row, stats),
+    // Only a fetch of comments has it, so no other answer gains a field.
+    ...(row.comment_set_id ? { commentSetId: row.comment_set_id as string } : {}),
   };
 }
 

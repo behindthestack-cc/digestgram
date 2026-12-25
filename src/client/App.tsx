@@ -32,6 +32,8 @@ const NewProjectPage = lazy(() => import('./pages/NewProject').then((m) => ({ de
 const NewSelectionPage = lazy(() => import('./pages/NewSelection').then((m) => ({ default: m.NewSelectionPage })));
 const AskQuestionPage = lazy(() => import('./pages/AskQuestion').then((m) => ({ default: m.AskQuestionPage })));
 const AnalysisPage = lazy(() => import('./pages/Analysis').then((m) => ({ default: m.AnalysisPage })));
+const CommentFetchPage = lazy(() => import('./pages/CommentFetch').then((m) => ({ default: m.CommentFetchPage })));
+const CommentsPage = lazy(() => import('./pages/Comments').then((m) => ({ default: m.CommentsPage })));
 const SideBySidePage = lazy(() => import('./pages/SideBySide').then((m) => ({ default: m.SideBySidePage })));
 const ComparePage = lazy(() => import('./pages/Compare').then((m) => ({ default: m.ComparePage })));
 const DigestPage = lazy(() => import('./pages/Digest').then((m) => ({ default: m.DigestPage })));
@@ -53,6 +55,8 @@ export type Route =
   | { name: 'selection'; id: string }
   | { name: 'askQuestion'; id: string; from: string | null; after: string | null; question: string }
   | { name: 'analysis'; id: string; finding?: number }
+  | { name: 'commentFetch'; id: string }
+  | { name: 'comments'; id: string }
   | { name: 'sideBySide'; a: string; b: string }
   | { name: 'newSelection'; id: string; askAgain: boolean; step?: 'looser' | 'stricter' }
   | { name: 'compare'; a: string; b: string }
@@ -79,6 +83,7 @@ function parseHash(hash: string): Route {
       return id ? { name: 'collection', id } : { name: 'projects' };
     case 'selection':
       if (!id) return { name: 'projects' };
+      if (sub === 'comments') return { name: 'commentFetch', id };
       if (sub === 'ask') {
         const query = new URLSearchParams(hash.split('?')[1] ?? '');
         return { name: 'askQuestion', id, from: query.get('from'), after: query.get('after'), question: query.get('q') ?? '' };
@@ -88,6 +93,8 @@ function parseHash(hash: string): Route {
         : { name: 'selection', id };
     case 'analysis':
       return id ? { name: 'analysis', id, finding: sub ? Number(sub) : undefined } : { name: 'projects' };
+    case 'comments':
+      return id ? { name: 'comments', id } : { name: 'projects' };
     case 'analyses':
       return id && path[2] ? { name: 'sideBySide', a: id, b: path[2] } : { name: 'projects' };
     case 'compare':
@@ -149,7 +156,7 @@ const NAV: NavItem[] = [
     to: 'projects',
     label: 'Projects',
     icon: <FolderKanban className="h-4 w-4 shrink-0" />,
-    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'sideBySide', 'compare'].includes(r.name),
+    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'sideBySide', 'compare', 'commentFetch', 'comments'].includes(r.name),
   },
   { to: 'new', label: 'New project', icon: <Plus className="h-4 w-4 shrink-0" />, active: (r) => r.name === 'new' },
   {
@@ -526,6 +533,8 @@ export function App() {
                   question={route.question}
                 /> : null}
               {route.name === 'analysis' ? <AnalysisPage key={route.id} id={route.id} finding={route.finding} /> : null}
+              {route.name === 'commentFetch' ? <CommentFetchPage key={route.id} id={route.id} /> : null}
+              {route.name === 'comments' ? <CommentsPage key={route.id} id={route.id} /> : null}
               {route.name === 'sideBySide' ? <SideBySidePage key={`${route.a} ${route.b}`} a={route.a} b={route.b} /> : null}
               {route.name === 'compare' ? <ComparePage a={route.a} b={route.b} /> : null}
               {route.name === 'digest' ? <DigestPage id={route.id} /> : null}

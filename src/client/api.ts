@@ -23,7 +23,7 @@ import type { Comparison } from '../shared/compare';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
 import type { MadeFrom } from '../shared/analyses';
 import type { ChoiceRequest } from '../shared/findingChoice';
-import type { DeletableKind, Deletion, DeletionList } from '../shared/deletion';
+import { DELETABLE_PATHS, type DeletableKind, type Deletion, type DeletionList } from '../shared/deletion';
 import type { AnalysisView, Column, FindingPost, FindingView, QuestionSummary } from '../shared/questions';
 import type { ListedPrompt, PromptEntry, PromptPage } from '../shared/prompts';
 import type { TrialView } from '../shared/trials';
@@ -56,13 +56,17 @@ export const paidCost = (err: unknown): number => (err instanceof ApiError ? (er
 export const loadFailure = (err: unknown): string =>
   err instanceof ApiError && err.status === 404 ? `${err.message} It may have been deleted.` : (err as Error).message;
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  return answerOf<T>(path, await fetch(path, {
     ...init,
     // Only declare JSON when there is a body: Fastify rejects an empty body that claims
     // to be JSON, which would break bodyless POSTs such as "start run" and "cancel".
     headers: init?.body === undefined ? undefined : { 'Content-Type': 'application/json' },
-  });
+  }));
+}
+
+/** What an answer holds; a refusal is thrown. */
+export async function answerOf<T>(path: string, res: Response): Promise<T> {
   const text = await res.text();
   let data: unknown = {};
   if (text) {
@@ -81,8 +85,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 const post = <T>(path: string, body?: unknown) =>
   request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
-
-const plural = (kind: DeletableKind) => (kind === 'analysis' ? 'analyses' : `${kind}s`);
 
 export const api = {
   status: () => request<SetupStatus>('/api/status'),
@@ -175,11 +177,11 @@ export const api = {
     post<StartedSelection>(`/api/selections/${from}/selections`, changes),
 
   // names and deleting
-  rename: (kind: Exclude<DeletableKind, 'analysis'>, id: Id, name: string) =>
-    request<{ ok: boolean }>(`/api/${kind}s/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
-  deletion: (kind: DeletableKind, id: Id) => request<Deletion>(`/api/${plural(kind)}/${id}/deletion`),
+  rename: (kind: Exclude<DeletableKind, 'analysis' | 'comment_set'>, id: Id, name: string) =>
+    request<{ ok: boolean }>(`/api/${DELETABLE_PATHS[kind]}/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  deletion: (kind: DeletableKind, id: Id) => request<Deletion>(`/api/${DELETABLE_PATHS[kind]}/${id}/deletion`),
   deletePart: (kind: DeletableKind, id: Id, token: string) =>
-    request<{ deleted: DeletionList }>(`/api/${plural(kind)}/${id}`, { method: 'DELETE', body: JSON.stringify({ token }) }),
+    request<{ deleted: DeletionList }>(`/api/${DELETABLE_PATHS[kind]}/${id}`, { method: 'DELETE', body: JSON.stringify({ token }) }),
 
   // analyses
   writeDigest: (selectionId: Id, length?: DigestLength) => post<{ runId: Id }>(`/api/selections/${selectionId}/digests`, { length }),

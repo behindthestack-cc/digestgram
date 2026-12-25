@@ -163,6 +163,15 @@ analysis:
   # Small on purpose: with 40,000 characters most answers of dense posts were cut off and paid for twice.
   partChars: 12000
 
+# Comments of the posts of a selection, fetched when you ask for them
+comments:
+  # At most this many comments per post; the form says how they are chosen
+  perPost: 100
+  # At most this many in one fetch
+  total: 5000
+  # From which probability on Jev's answer counts a comment as hostile or hateful
+  hostileFrom: 0.5
+
 digest:
   # auto | en | ru | de | ...
   language: auto

@@ -6,6 +6,7 @@ import { Button, Callout, Card, CardHeader, Spinner, cx, formatNumber } from '..
 import { CountsNote, countsMissing } from '../PostCounts';
 import { DEFAULT_PAGE_SIZE, type PostPage, type PostScope } from '../../shared/postPages';
 import { PostRow } from './PostRow';
+import { commentsApi } from '../comments/api';
 import { VerdictPills } from './VerdictPills';
 import { SearchResult, matchingPosts } from './SearchResult';
 import { addressWithSearch, searchInAddress } from './searchAddress';
@@ -40,6 +41,14 @@ export function PostList({
   const [loaded, setLoaded] = useState<{ page: PostPage; key: string; start: number; q: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
+  // Which posts of a selection have comments read, for their links (#123).
+  const selectionId = 'selectionId' in scope ? scope.selectionId : null;
+  const [commented, setCommented] = useState(new Map<string, { postId: number; setId: string }>());
+  useEffect(() => {
+    if (selectionId === null) return;
+    // Without them the list still shows the posts.
+    commentsApi.commentedPosts(selectionId).then((r) => setCommented(new Map(r.posts.map((p) => [`${p.channelId}:${p.msgId}`, p]))), () => {});
+  }, [selectionId]);
   const after = cursors[cursors.length - 1];
   const key = JSON.stringify([scope, filter, after]);
   const page = loaded?.page ?? null;
@@ -120,6 +129,7 @@ export function PostList({
               pills={p.verdict ? <VerdictPills verdict={p.verdict} /> : null}
               query={query}
               withoutCounts={withoutCounts}
+              commentsIn={commented.get(`${p.channelTgId}:${p.msgId}`)}
             >
               {p.compared && names ? <ComparedVerdicts compared={p.compared} /> : null}
             </PostRow>

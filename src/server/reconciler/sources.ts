@@ -4,8 +4,22 @@
 
 import { hamming, normalizeText, simhash } from '../pipeline/prefilter.js';
 import type { FindingGroup } from '../../shared/answers.js';
+import type { Side } from '../../shared/commentSide.js';
+import type { CommentAuthor } from '../../shared/questions.js';
+
+/** Of a finding of a comment (#125): the commenter is the collection's number, which no request gets. */
+export interface EvidenceComment {
+  msgId: number;
+  by: CommentAuthor | null;
+  commenter: number | null;
+  /** Its side towards its post, by Jev. */
+  side?: Side;
+  /** The commenter's number within the post, as the reader had it: the only number of one a request gets. */
+  voice?: number;
+}
 
 export interface Sourced {
+  comment?: EvidenceComment;
   postId: number;
   channelId: string;
   /** The stored text of its post. */
@@ -31,7 +45,12 @@ function postsByText(findings: Sourced[], nearDistance: number): { posts: Source
   return { posts, textOf: posts.map((_, i) => rootOf(i)) };
 }
 
-export function sourcesOf(findings: Sourced[], nearDistance: number): Pick<FindingGroup, 'channels' | 'copying' | 'texts' | 'forwards'> {
+/** A group is of posts or of comments, never of both. No channel said what a comment says. */
+export function sourcesOf(
+  findings: Sourced[],
+  nearDistance: number,
+): Pick<FindingGroup, 'channels' | 'copying' | 'texts' | 'forwards' | 'by' | 'comments' | 'posts' | 'commenters'> {
+  if (findings[0]?.comment) return commentSourcesOf(findings);
   const { posts, textOf } = postsByText(findings, nearDistance);
   const channelsOfText = new Map<number, Set<string>>();
   posts.forEach((post, i) => channelsOfText.set(textOf[i]!, (channelsOfText.get(textOf[i]!) ?? new Set()).add(post.channelId)));
@@ -42,4 +61,19 @@ export function sourcesOf(findings: Sourced[], nearDistance: number): Pick<Findi
     texts: channelsOfText.size,
     forwards: posts.filter((p) => p.isForward).length,
   };
+}
+
+/** How many commenters these comments are by: under one post only, over several it would follow people from post to post. */
+export function commentersOf(findings: Sourced[]): { commenters?: number } {
+  const own = findings.filter((f) => (f.comment!.by ?? 'commenter') === 'commenter').map((f) => f.comment!.commenter);
+  // Of comments whose commenter isn't known nobody knows whether they are by one.
+  if (own.length === 0 || own.includes(null) || new Set(findings.map((f) => f.postId)).size > 1) return {};
+  return { commenters: new Set(own).size };
+}
+
+function commentSourcesOf(findings: Sourced[]) {
+  const comments = new Set(findings.map((f) => `${f.postId}:${f.comment!.msgId}`)).size;
+  const posts = new Set(findings.map((f) => f.postId)).size;
+  const by = findings[0]!.comment!.by ?? 'commenter';
+  return { channels: 0, copying: 0, texts: 0, forwards: 0, by, comments, posts, ...commentersOf(findings) };
 }

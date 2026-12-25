@@ -13,7 +13,7 @@ import { fail } from './shared.js';
 /** Control characters that a model wrote make a file unreadable for other programs: Python takes no CSV with a NUL. */
 const printable = (text: string): string => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '\ufffd');
 
-async function send(reply: FastifyReply, name: string, files: Record<string, string>, createdAt: string) {
+export async function sendZip(reply: FastifyReply, name: string, files: Record<string, string>, createdAt: string) {
   const zip = await makeZip(
     Object.entries(files).map(([file, text]) => ({ name: file, data: Buffer.from(printable(text), 'utf8') })),
     new Date(createdAt),
@@ -27,12 +27,12 @@ export function registerExport(app: FastifyInstance): void {
     const analysis = analysisView(id);
     if (!analysis) return fail(reply, 'Analysis not found.', 404);
     const run = analysis.runId ? db.getRun(analysis.runId) : null;
-    return send(reply, exportName(analysis.question, analysis.createdAt, 'question'), questionFiles(analysis, findingsOf(id), run), analysis.createdAt);
+    return sendZip(reply, exportName(analysis.question, analysis.createdAt, 'question'), questionFiles(analysis, findingsOf(id), run), analysis.createdAt);
   });
 
   app.get('/api/digests/:id/export', async (req, reply) => {
     const digest = db.getDigest((req.params as { id: Id }).id);
     if (!digest) return fail(reply, 'Digest not found.', 404);
-    return send(reply, exportName(digest.projectName, digest.createdAt, 'digest'), digestFiles(digest), digest.createdAt);
+    return sendZip(reply, exportName(digest.projectName, digest.createdAt, 'digest'), digestFiles(digest), digest.createdAt);
   });
 }

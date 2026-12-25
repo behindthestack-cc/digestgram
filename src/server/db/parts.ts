@@ -12,7 +12,7 @@ import { commitOrRollBack, withSoleUse } from '../upgrade.js';
  */
 export const PART_STATUSES = ['being_made', 'finished', 'incomplete'] as const satisfies PartState[];
 
-const TABLE_OF_PART = { collection: 'collections', selection: 'selections' } as const;
+const TABLE_OF_PART = { collection: 'collections', selection: 'selections', comment_set: 'comment_sets' } as const;
 type Part = keyof typeof TABLE_OF_PART;
 
 function partStatus(part: Part, id: Id): PartState | null {
@@ -25,7 +25,7 @@ export class DeletedMeanwhile extends Error {
   readonly statusCode = 409;
 }
 
-/** Throws when the collection or selection was deleted. Called where a job starts, in the same transaction. */
+/** Throws when what a job starts from was deleted. Called where a job starts, in the same transaction. */
 export function mustStillExist(part: Part, id: Id): void {
   if (partStatus(part, id) === null) throw new DeletedMeanwhile(`The ${part} this job would use was deleted. Nothing was started.`);
 }

@@ -169,28 +169,29 @@ export function warningsFor(s: WarningInput): Warning[] {
 }
 
 /** `inForm` where the form of the question stands above it, as a trial's does. */
-export function unverifiedWarning({ findings, unverified }: { findings: number; unverified: number }, inForm = false): Advice | null {
+export function unverifiedWarning({ findings, unverified, comments }: { findings: number; unverified: number; comments?: object }, inForm = false): Advice | null {
   if (unverified < LIMITS.unverifiedFew || unverified / findings <= LIMITS.unverifiedShare) return null;
   return {
     kind: 'many_unverified',
     title: 'Many findings are unverified',
-    unusual: `${unverified.toLocaleString('en-US')} of ${countWords(findings, 'finding')} are marked “unverified”: the reader didn’t quote the post’s words, or named a post it wasn’t given.`,
+    unusual: `${unverified.toLocaleString('en-US')} of ${countWords(findings, 'finding')} are marked “unverified”: the reader didn’t quote the ${comments ? 'words of the post or comment it named' : 'post’s words'}, or named a post it wasn’t given.`,
     tryThis: `Don’t rely on a marked finding. Another reader model may quote better: ${inForm ? 'choose one under “More” and try again' : 'choose “Ask again with changes”, the model is under “More”'}.`,
   };
 }
 
-export function trialWarning({ postsRead, postsWithFindings, running }: { postsRead: number; postsWithFindings: number; running: boolean }): Advice | null {
+export function trialWarning({ postsRead, postsWithFindings, running, comments }: { postsRead: number; postsWithFindings: number; running: boolean; comments?: object }): Advice | null {
   if (running || postsRead < LIMITS.trialPosts) return null;
   const read = `the ${countWords(postsRead, 'post')} read`;
   if (postsWithFindings === 0) {
     return {
       kind: 'trial_nothing',
       title: 'The trial found nothing',
-      unusual: `None of ${read} gave a finding.`,
+      unusual: `None of ${read} gave a finding${comments ? ', nor did a comment under them' : ''}.`,
       tryThis: 'Widen the question or its columns, or try 20 other posts; if the posts are about something else, make a selection for this topic.',
     };
   }
-  if (postsWithFindings / postsRead < LIMITS.trialAllShare) return null;
+  // With its comments a post has many texts, so that nearly every one gives a finding says nothing.
+  if (comments || postsWithFindings / postsRead < LIMITS.trialAllShare) return null;
   return {
     kind: 'trial_all',
     title: 'Almost every post gives a finding',

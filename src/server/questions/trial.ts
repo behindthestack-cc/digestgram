@@ -5,11 +5,12 @@ import { createTrialRun, readIn, saveTrialPiece, trialPosts, trialRecord } from 
 import * as db from '../db.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
-import type { ReaderPost } from '../readers/split.js';
+import { askedComments, type ReaderPost } from '../readers/split.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import type { FindingView } from '../../shared/questions.js';
+import type { CommentAuthor, FindingView } from '../../shared/questions.js';
+import { commentsByMsg, commentUrl } from '../db/commentEntries.js';
 import type { TrialStatus, TrialView } from '../../shared/trials.js';
 import type { Id } from '../../shared/types.js';
 import { drawPosts, otherDraw } from './draw.js';
@@ -23,7 +24,7 @@ import { questionParts, questionTask } from './task.js';
 export type StartTrialResult = { ok: true; runId: Id; trialId: Id } | { ok: false; error: string };
 
 export function startTrialJob(selectionId: Id, request: QuestionRequest & { draw: number }, prices: Prices): StartTrialResult {
-  const from = askable(selectionId, request.only);
+  const from = askable(selectionId, request.only, request.comments);
   if (!from.ok) return from;
   const { selection, project, posts, only } = from;
   const snapshot = snapshotFor(request, project, selectionId, null, only);
@@ -47,6 +48,7 @@ export function startTrialJob(selectionId: Id, request: QuestionRequest & { draw
     draw: request.draw,
     selectionPosts: posts.length,
     parts: parts.map((p) => p.map((post) => post.postId)),
+    ...(snapshot.comments ? { comments: parts.map((p) => p.map(askedComments)) } : {}),
   });
   runJob(runId, (ledger) => read(ledger, trialId, snapshot, parts));
   return { ok: true, runId, trialId };
@@ -67,8 +69,11 @@ export function trialView(id: Id): TrialView | null {
   if (!trial || !run) return null;
   const snapshot = parseQuestionSnapshot(trial.snapshot);
   const running = run.status === 'running';
-  const drawn = trial.parts.flatMap((p) => p.posts);
+  // With comments a post stands in the parts once for each of its entries.
+  const entries = trial.parts.flatMap((p) => p.posts);
+  const drawn = [...new Set(entries)];
   const posts = trialPosts(drawn);
+  const comments = snapshot.comments ? commentsByMsg(snapshot.comments.setId, drawn) : new Map<string, never>();
   const rows = trial.parts.flatMap((p, i) => p.rows.map((row) => ({ ...row, part: i + 1 })));
   const findings: FindingView[] = rows.map((r, i) => {
     const post = r.postId === null ? undefined : posts.get(r.postId);
@@ -91,14 +96,26 @@ export function trialView(id: Id): TrialView | null {
       channel: post?.channel ?? null,
       date: post?.date ?? null,
       url: post?.url ?? null,
+      ...(r.commentMsgId === undefined || !post ? {} : ofComment(post.url, r.commentMsgId, comments.get(`${post.postId}:${r.commentMsgId}`))),
+      ...(r.side === undefined ? {} : { commentSide: r.side }),
     };
   });
-  const read = trial.parts.flatMap(readIn);
+  const unreadEntries = trial.parts.flatMap((p) => {
+    const left = [...readIn(p)];
+    return p.posts.filter((id) => {
+      const at = left.indexOf(id);
+      if (at >= 0) left.splice(at, 1);
+      return at < 0;
+    });
+  });
+  const notRead = new Set(unreadEntries);
+  const read = drawn.filter((id) => !notRead.has(id));
   const found = new Set(rows.map((r) => r.postId));
-  const unread = new Map<string, number>();
+  const unread = new Map<string, Set<number>>();
   for (const part of trial.parts.filter((p) => (running ? p.state === 'failed' : p.state !== 'read'))) {
     const why = part.error ?? (run.status === 'cancelled' ? 'The trial was cancelled before their turn came.' : run.error ?? 'Their turn didn’t come.');
-    unread.set(why, (unread.get(why) ?? 0) + part.posts.length - readIn(part).length);
+    const of = unread.get(why) ?? unread.set(why, new Set()).get(why)!;
+    for (const id of part.posts) if (notRead.has(id)) of.add(id);
   }
   return {
     id,
@@ -114,7 +131,14 @@ export function trialView(id: Id): TrialView | null {
     columns: valueOf(snapshot.columns) ?? [],
     findings,
     silent: read.filter((p) => !found.has(p)).map((p) => posts.get(p)!),
-    unread: [...unread].map(([why, n]) => ({ why, posts: n })),
+    unread: [...unread].map(([why, of]) => ({ why, posts: of.size })),
     costUsd: run.stats.cost.totalUsd,
+    ...(snapshot.comments ? { comments: { read: trial.parts.reduce((n, p) => n + (p.comments?.read ?? 0), 0) } } : {}),
   };
 }
+
+const ofComment = (postLink: string | null, msgId: number, stored?: { sender: CommentAuthor; date: number }): Pick<FindingView, 'date' | 'url' | 'comment'> => ({
+  date: stored?.date ?? null,
+  url: postLink === null ? null : commentUrl(postLink, msgId),
+  comment: { msgId, by: stored?.sender ?? null },
+});

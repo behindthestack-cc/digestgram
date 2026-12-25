@@ -3,7 +3,12 @@
 import type { Id, RunSummary } from './types.js';
 import type { MadeFromIt } from './madeFrom.js';
 
-export type DeletableKind = 'project' | 'collection' | 'selection' | 'analysis';
+export type DeletableKind = 'project' | 'collection' | 'selection' | 'analysis' | 'comment_set';
+
+/** Where the API has each kind: its list of what goes, and its deletion. */
+export const DELETABLE_PATHS: Record<DeletableKind, string> = { project: 'projects', collection: 'collections', selection: 'selections', analysis: 'analyses', comment_set: 'comments' };
+/** What each kind is called. */
+export const DELETABLE_WORDS: Record<DeletableKind, string> = { project: 'project', collection: 'collection', selection: 'selection', analysis: 'question', comment_set: 'comment set' };
 
 /**
  * Everything a deletion removes, and the runs that stay as a record. The dialog asks with exactly
@@ -20,6 +25,8 @@ export interface DeletionList {
   digests: { id: Id; title: string }[];
   /** The questions asked of the selections that go, with their findings; absent when there are none. */
   analyses?: { id: Id; question: string; findings: number }[];
+  /** The comment sets that go, with their comments; absent when there are none. */
+  commentSets?: { id: Id; createdAt: string; comments: number }[];
   /** For an analysis: how many others were written from its findings. They stay. */
   writtenFromIt?: number;
   /** Later selections and questions that were made from what goes and stay (#113). */
@@ -28,8 +35,13 @@ export interface DeletionList {
   chosenFromFindings?: true;
   /** Set when the selections that stay in the collection were all chosen from findings: none of them can be filtered again. */
   onlyChosenStay?: true;
-  /** How many trials of questions go with the selections; absent when there are none. */
+  /**
+   * How many trials of questions go: those of the selections, or those that read the comment set of
+   * what is deleted and so hold its quotes (#125); absent when there are none.
+   */
   trials?: number;
+  /** Of a comment set: the analyses that read it and stay, with their quotes; absent when there are none. */
+  quotedBy?: { id: Id; question: string }[];
   /** How many selections of the same collection stay when a selection goes; 0 for a collection. */
   otherSelections: number;
   /** How many posts go; 0 for a selection, whose posts stay in its collection. */
@@ -49,6 +61,7 @@ const JOBS: Record<UsingJob['kind'], string> = {
   selection: 'A job that makes a selection',
   digest: 'A job that writes a digest',
   question: 'A question about its posts',
+  comments: 'A job that fetches or judges comments',
   trial: 'A trial of a question',
 };
 

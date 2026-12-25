@@ -31,6 +31,7 @@ import { withEvent } from '../runs/runEvents';
 import { SelectionRunPage } from '../runs/SelectionRun';
 import { DigestRun } from '../runs/DigestRun';
 import { QuestionRun } from '../runs/QuestionRun';
+import { CommentsRun } from '../runs/CommentsRun';
 import { TrialRun } from '../runs/TrialRun';
 import { countWords } from '../../shared/words';
 import { WalkTopicFunnelNote, funnelRows } from '../walkTopic/runWords';
@@ -131,6 +132,15 @@ export function RunPage({ id }: { id: string }) {
       <>
         {error ? <Callout tone="bad">{error}</Callout> : null}
         <SelectionRunPage run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
+      </>
+    );
+  }
+
+  if (run.kind === 'comments') {
+    return (
+      <>
+        {error ? <Callout tone="bad">{error}</Callout> : null}
+        <CommentsRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
   }
