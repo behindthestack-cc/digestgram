@@ -188,6 +188,16 @@ describe('the first selection of a merged collection', () => {
     expect(p.ask.why).toMatch(/didn’t record everything Jev was asked/);
   });
 
+  it('doesn’t say that a part whose Jev was off failed to record what it was asked', async () => {
+    const { project, a, b } = await walkedTwice();
+    db.getDb()
+      .prepare(`UPDATE selections SET snapshot = json_set(snapshot, '$.jev.enabled', json('{"origin":"recorded","recorded":false}')) WHERE id IN (?, ?)`)
+      .run(a.selectionId!, b.selectionId!);
+    const merged = await merge(project, [[a.collectionId!, 'east'], [b.collectionId!, 'west']]);
+    const { preview: p } = await preview(merged);
+    expect([p.ask.posts, p.ask.reused, p.ask.why]).toEqual([7, 0, null]);
+  });
+
   it('is offered only for a merged collection', async () => {
     const { a } = await walkedTwice();
     expect((await call('POST', `/api/collections/${a.collectionId}/preview`, {})).status).toBe(400);

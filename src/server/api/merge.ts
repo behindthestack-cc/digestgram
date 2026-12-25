@@ -14,7 +14,7 @@ import { MOVABLE } from '../../shared/newSelection.js';
 import { nameField } from './names.js';
 import { mergePreview } from '../combine/overview.js';
 import { collectionRow, type CollectionRow } from '../combine/read.js';
-import { MAX_SHORT_NAME } from '../../shared/merge.js';
+import { shortNamesProblem, tidyShortName } from '../../shared/shortNames.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
@@ -37,14 +37,6 @@ function sourcesOf(projectId: Id, ids: Id[], reply: FastifyReply): CollectionRow
     rows.push(row);
   }
   return rows;
-}
-
-/** Why the short names can't be used; null when they can. */
-function badNames(names: string[]): string | null {
-  if (names.some((n) => n === '')) return 'Give each part a short name.';
-  if (names.some((n) => [...n].length > MAX_SHORT_NAME)) return `A short name can have at most ${MAX_SHORT_NAME} characters.`;
-  if (new Set(names.map((n) => n.toLowerCase())).size < names.length) return 'Give each part a different short name; capitals don’t make them different.';
-  return null;
 }
 
 const askedBody = z.looseObject({
@@ -109,8 +101,8 @@ export function registerMerge(app: FastifyInstance): void {
     const { id } = req.params as { id: Id };
     const rows = sourcesOf(id, body.data.collections.map((c) => c.id), reply);
     if (!rows) return reply;
-    const names = body.data.collections.map((c) => c.name.trim());
-    const why = badNames(names);
+    const names = body.data.collections.map((c) => tidyShortName(c.name));
+    const why = shortNamesProblem(names);
     if (why) return fail(reply, why);
     return reply.code(202).send({ runId: startMerge(id, rows.map((row, i) => ({ row, shortName: names[i]! }))) });
   });

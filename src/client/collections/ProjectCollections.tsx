@@ -155,7 +155,7 @@ function RunRow({ run: r }: { run: RunSummary }) {
         <p className="mt-1 text-[12.5px] text-muted">
           {r.kind === 'merge' ? (
             <>
-              Merge of collections{r.stats.merge ? `: ${r.stats.merge.names.join(' + ')}` : ''}
+              Merge of collections{r.stats.merge ? <>: <bdi>{r.stats.merge.names.join(' + ')}</bdi></> : null}
               {r.stats.merge?.posts === undefined ? '' : ` · ${countWords(r.stats.merge.posts, 'post')}`}
             </>
           ) : r.kind === 'question' || r.kind === 'trial' ? (

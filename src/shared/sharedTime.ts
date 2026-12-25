@@ -2,22 +2,28 @@
 
 import { MIN_SHARED_TIME } from './merge.js';
 
-export interface Covered {
+/** The time one walk covers, in unix seconds; `from` is null when its window wasn't recorded. */
+export interface Span {
   from: number | null;
   to: number;
 }
 
-/** The time all of them cover, divided by the time any of them covers; null when a start is unknown. */
-export function sharedTime(parts: Covered[]): number | null {
-  if (parts.some((p) => p.from === null)) return null;
-  const spans = parts.map((p) => [p.from!, p.to] as const).sort((a, b) => a[0] - b[0]);
-  const all = Math.max(0, Math.min(...spans.map((s) => s[1])) - Math.max(...spans.map((s) => s[0])));
+/**
+ * The time all parts cover, divided by the time any of them covers; null when a start is unknown. A
+ * part that was itself merged has a span for each walk in it, and covers nothing between them.
+ */
+export function sharedTime(parts: Span[][]): number | null {
+  if (parts.flat().some((s) => s.from === null)) return null;
+  const known = parts as { from: number; to: number }[][];
+  const edges = [...new Set(known.flat().flatMap((s) => [s.from, s.to]))].sort((a, b) => a - b);
+  let all = 0;
   let any = 0;
-  let end = -Infinity;
-  for (const [from, to] of spans) {
-    any += Math.max(0, to - Math.max(from, end));
-    end = Math.max(end, to);
-  }
+  edges.slice(1).forEach((end, i) => {
+    const start = edges[i]!;
+    const covering = known.filter((spans) => spans.some((s) => s.from <= start && s.to >= end)).length;
+    if (covering > 0) any += end - start;
+    if (covering === parts.length) all += end - start;
+  });
   return any === 0 ? null : all / any;
 }
 

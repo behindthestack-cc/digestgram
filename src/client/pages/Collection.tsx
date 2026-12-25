@@ -82,8 +82,8 @@ export function CollectionView({
           <div className="grid grid-cols-2 gap-x-5 gap-y-3 px-5 py-4 lg:grid-cols-4">
             <Stat label="Posts" value={formatNumber(c.counts.read)} hint={`${countWords(c.channelCount, 'channel')}, each post once`} />
             <Stat label="Without text" value={formatNumber(c.counts.withoutText)} hint="Posts without text (only a picture, video or file). No text tool can see what is in them." />
-            <Stat label="In several parts" value={formatNumber(merged.postsInSeveral)} />
-            <Stat label="Edited" value={formatNumber(merged.editedPosts)} hint="Posts whose text differs between parts." />
+            <Stat label="In several parts" value={formatNumber(merged.postsInSeveral)} hint="Posts that more than one part had." />
+            <Stat label="Edited" value={formatNumber(merged.editedPosts)} hint="Posts whose text differs between parts. The list marks them." />
           </div>
         </Card>
       ) : null}

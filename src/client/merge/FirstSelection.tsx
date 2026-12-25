@@ -158,7 +158,7 @@ export function TemplateCard({ template, onChoose }: { template: Template; onCho
           <>
             <p>
               A selection of the part “<bdi>{template.part}</bdi>”. Jev’s stored answers of all parts are used again where the question is the
-              same, so only posts that no part judged are asked about.
+              same.
             </p>
             {template.choices.length > 1 ? (
               <Field label="Start from the settings of">

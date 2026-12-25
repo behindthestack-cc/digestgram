@@ -7,7 +7,7 @@ import { navigate } from '../App';
 import { PART_STATE_WORDS, collectionName } from '../names';
 import { mergeable, shownCollections } from '../collections/ProjectCollections';
 import { Button, Callout, Card, CardHeader, Input, Pill, Spinner, formatNumber } from '../ui';
-import { MAX_SHORT_NAME, mergedName, type MergePreview, type Overlap } from '../../shared/merge';
+import { mergedName, type MergePreview, type Overlap } from '../../shared/merge';
 import { countWords } from '../../shared/words';
 import type { CollectionSummary } from '../../shared/collections';
 import { mergeApi } from './api';
@@ -160,7 +160,6 @@ export function Seen({
     return c ? collectionName(c) : 'collection';
   };
   const incomplete = p.parts.filter((x) => x.status === 'incomplete');
-  const commentSets = p.parts.reduce((n, x) => n + x.commentSets, 0);
   return (
     <>
       {p.sameParts.map((same) => (
@@ -191,11 +190,11 @@ export function Seen({
                 {nameOf(part.id)}
               </p>
               <p className="text-[12.5px] text-muted">
-                {countWords(part.posts, 'post')} · {countWords(part.channels, 'channel')} · covers {coversWords(part.from, part.to)}
+                {countWords(part.posts, 'post')} · {countWords(part.channels, 'channel')} · {coversWords(part.from, part.to)}
               </p>
               <label className="block text-[12.5px] text-muted">
                 Short name
-                <Input value={names[part.id] ?? part.shortName} maxLength={MAX_SHORT_NAME} onChange={(e) => onName(part.id, e.target.value)} dir="auto" />
+                <Input value={names[part.id] ?? part.shortName} onChange={(e) => onName(part.id, e.target.value)} dir="auto" />
               </label>
             </div>
           ))}
@@ -208,9 +207,9 @@ export function Seen({
           incomplete too.
         </Callout>
       ) : null}
-      {commentSets > 0 ? (
+      {p.commentSets > 0 ? (
         <p className="text-[12.5px] text-muted">
-          These have {countWords(commentSets, 'comment set')}. Comments stay with their collections: none goes into the new one, and new ones
+          These have {countWords(p.commentSets, 'comment set')}. Comments stay with their collections: none goes into the new one, and new ones
           can be fetched for a selection of it.
         </p>
       ) : null}

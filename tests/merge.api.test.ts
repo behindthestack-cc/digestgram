@@ -47,11 +47,24 @@ describe('what can be merged', () => {
     [['  ', 'b'], /Give each part a short name/],
     [['x'.repeat(41), 'b'], /at most 40/],
     [['North', ' north '], /different short name/],
+    [['North', 'No\u200brth\u200f'], /different short name/],
+    [['Caf\u00e9', 'Cafe\u0301'], /different short name/],
+    [['\u200d', 'b'], /Give each part a short name/],
+    [['👩‍👩‍👧‍👦'.repeat(41), 'b'], /at most 40/],
   ])('refuses the short names %j', async (names, reason) => {
     const { project, a, b } = two();
     const res = await start(project, [{ id: a, name: names[0]! }, { id: b, name: names[1]! }]);
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(reason);
+  });
+});
+
+describe('a short name', () => {
+  it('counts characters as they are seen, and is kept in one line without marks of writing direction', async () => {
+    const { project, a, b } = two();
+    const families = '👩‍👩‍👧‍👦'.repeat(40);
+    const merged = await w.merge(project, [[a, families], [b, ' شمال\n\u202eغرب\u2069 ']]);
+    expect((await w.detail(merged)).mergedOf).toEqual([families, 'شمال غرب']);
   });
 });
 
@@ -69,10 +82,10 @@ describe('the overlap seen before merging', () => {
 
   it('starts the short names different from each other', async () => {
     const project = w.project();
-    const ids = [1, 2, 3].map(() => w.collection(project, { posts: posts('1', 1), name: 'n'.repeat(60) }));
+    const ids = ['n'.repeat(60), 'N'.repeat(60), 'n\u200b'.repeat(60), '🇩🇪'.repeat(60)].map((name) => w.collection(project, { posts: posts('1', 1), name }));
     const names = (await preview(project, ids)).body.preview.parts.map((p: any) => p.shortName);
-    expect(new Set(names).size).toBe(3);
-    for (const name of names) expect([...name].length).toBeLessThanOrEqual(40);
+    expect(names).toEqual(['n'.repeat(40), `${'N'.repeat(38)} 2`, `${'n'.repeat(38)} 3`, '🇩🇪'.repeat(40)]);
+    expect((await start(project, ids.map((id, i) => ({ id, name: names[i] })))).status).toBe(202);
   });
 
   it.each([
@@ -86,6 +99,17 @@ describe('the overlap seen before merging', () => {
     const b = w.collection(project, { posts: posts('1', 2), readAt: at(days), hours });
     const { preview: p } = (await preview(project, [a, b])).body;
     expect(p.uneven).toBe(uneven);
+  });
+
+  it('sees the time between the parts of a part that was itself merged', async () => {
+    const project = w.project();
+    const day = (days: number, hours = 24) => w.collection(project, { posts: posts('1', 1), readAt: at(days), hours });
+    const apart = await w.merge(project, [[day(0), 'first'], [day(9), 'last']]);
+    const all = day(9, 240);
+    const { preview: p } = (await preview(project, [apart, all])).body;
+    expect([p.sharedTime, p.uneven]).toEqual([0.2, true]);
+    const merged = (await w.detail(await w.merge(project, [[apart, 'ends'], [all, 'all']]))).merged;
+    expect([merged.sharedTime, merged.uneven]).toEqual([0.2, true]);
   });
 
   it('gives no warning where a window is unknown', async () => {
@@ -105,7 +129,7 @@ describe('the overlap seen before merging', () => {
 });
 
 describe('the channels of a merged collection', () => {
-  const states = ['expanded', 'gated_out', 'fetched', 'failed', 'queued'] as const;
+  const states = ['expanded', 'gated_out', 'fetched', 'failed', 'skipped', 'joined', 'queued'] as const;
   const read = new Set(['expanded', 'gated_out', 'fetched']);
 
   it.each(states.flatMap((x) => states.map((y) => [x, y] as const)))('is read when any part read it: %s and %s', async (x, y) => {
@@ -121,6 +145,22 @@ describe('the channels of a merged collection', () => {
     // Nobody loses a channel that no part read, with its reason.
     if (!read.has(x) && !read.has(y)) expect(channel.reason).toBe(`was ${channel.status}`);
     expect(channel.depth).toBe(x === y ? 2 : 1);
+  });
+
+  it('gives a username that has moved on to the channel that had it last, so that no post links to another channel', async () => {
+    const project = w.project();
+    const read = (channels: Record<string, string>, readAt: string) => {
+      const id = w.collection(project, { posts: Object.keys(channels).flatMap((c) => posts(c, 1)), readAt });
+      for (const [c, username] of Object.entries(channels)) {
+        w.db.getDb().prepare('UPDATE collection_channels SET username = ? WHERE collection_id = ? AND tg_id = ?').run(username, id, c);
+      }
+      return id;
+    };
+    const early = read({ '-1001': 'harbour_news', '-1002': 'tides' }, at(0));
+    const late = read({ '-1003': 'Harbour_News' }, at(1));
+    const merged = await w.merge(project, [[late, 'late'], [early, 'early']]);
+    const links = Object.fromEntries((await w.postsOf(merged)).map((p) => [p.channelTgId, p.url]));
+    expect(links).toEqual({ '-1001': 'https://t.me/c/1/1', '-1002': 'https://t.me/tides/1', '-1003': 'https://t.me/Harbour_News/1' });
   });
 
   it('takes title and about of the later reading that has them', async () => {
@@ -180,9 +220,12 @@ describe('a merged collection', () => {
     d.prepare('INSERT INTO commenters (collection_id, hash, number) VALUES (?, ?, 1)').run(a, Buffer.from('h'.repeat(32)));
     d.prepare("INSERT INTO comment_sets (id, selection_id, status, settings, created_at) VALUES ('set_1', ?, 'finished', '{}', '')").run(selection);
     const { preview: p } = (await preview(project, [a, b])).body;
-    expect(p.parts.map((x: any) => x.commentSets)).toEqual([1, 0]);
+    expect(p.commentSets).toBe(1);
     const merged = await w.merge(project, [[a, 'a'], [b, 'b']]);
-    expect((await w.detail(merged)).merged.parts.map((x: any) => x.commentSets)).toEqual([1, 0]);
+    expect((await w.detail(merged)).merged.commentSets).toBe(1);
+    // A next to the merge that holds A: its set is one set.
+    expect((await preview(project, [a, merged])).body.preview.commentSets).toBe(1);
+    expect((await w.detail(await w.merge(project, [[a, 'a'], [merged, 'both']]))).merged.commentSets).toBe(1);
     for (const table of ['collection_keys', 'commenters']) {
       expect(d.prepare(`SELECT count(*) AS n FROM ${table} WHERE collection_id = ?`).get(merged), table).toEqual({ n: 0 });
     }

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
+import type { ChannelRecord } from '../../src/shared/types.js';
 import { patchedConfig } from '../fixtures/bubble.js';
 
 export interface SeedPost {
@@ -19,7 +20,7 @@ export interface Spec {
   /** Channels read, by id, with their posts. */
   posts: SeedPost[];
   /** Channels without posts, or with another state or title than 'fetched' and `Channel <id>`. */
-  channels?: { id: string; title?: string; depth?: number; status?: 'fetched' | 'failed' | 'gated_out' | 'expanded' | 'queued'; reason?: string }[];
+  channels?: { id: string; title?: string; depth?: number; status?: ChannelRecord['status']; reason?: string }[];
   /** When the reading ended, ISO; the window began `hours` before it. */
   readAt?: string;
   hours?: number;

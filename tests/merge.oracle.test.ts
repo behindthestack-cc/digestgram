@@ -28,13 +28,13 @@ function generate(next: (n: number) => number, side: number, pool = 6): Spec {
 }
 
 interface Truth {
-  /** Each key with its origins' short names and the texts that were read of it. */
-  posts: Map<string, { origins: Set<string>; texts: Set<string>; readAt: string; text: string }>;
+  /** Each key with its origins' short names, the texts that were read of it, and those of its latest reading. */
+  posts: Map<string, { origins: Set<string>; texts: Set<string>; readAt: string; latest: Set<string> }>;
   channels: Set<string>;
 }
 
 const truthOf = (spec: Spec, name: string): Truth => ({
-  posts: new Map(spec.posts.map((p) => [key(p), { origins: new Set([name]), texts: new Set([p.text]), readAt: spec.readAt!, text: p.text }])),
+  posts: new Map(spec.posts.map((p) => [key(p), { origins: new Set([name]), texts: new Set([p.text]), readAt: spec.readAt!, latest: new Set([p.text]) }])),
   channels: new Set(spec.posts.map((p) => p.channel)),
 });
 
@@ -44,11 +44,12 @@ function union(parts: { truth: Truth; name: string }[]): Truth {
     for (const c of truth.channels) out.channels.add(c);
     for (const [k, p] of truth.posts) {
       const known = out.posts.get(k);
-      if (!known) out.posts.set(k, { origins: new Set([name]), texts: new Set(p.texts), readAt: p.readAt, text: p.text });
+      if (!known) out.posts.set(k, { origins: new Set([name]), texts: new Set(p.texts), readAt: p.readAt, latest: new Set(p.latest) });
       else {
         known.origins.add(name);
         p.texts.forEach((t) => known.texts.add(t));
-        if (p.readAt > known.readAt) Object.assign(known, { readAt: p.readAt, text: p.text });
+        if (p.readAt > known.readAt) Object.assign(known, { readAt: p.readAt, latest: new Set(p.latest) });
+        else if (p.readAt === known.readAt) p.latest.forEach((t) => known.latest.add(t));
       }
     }
   }
@@ -62,8 +63,8 @@ async function holds(id: string, truth: Truth) {
     const t = truth.posts.get(key(post))!;
     expect(post.origins.sort(), key(post)).toEqual([...t.origins].sort());
     expect(Boolean(post.edited), `edited ${key(post)}`).toBe(t.texts.size > 1);
-    // Equal times have a fixed order, which the test doesn't know; unequal ones it does.
-    if (t.texts.size === 1) expect(post.text).toBe(t.text);
+    // Two walks that ended at the same time: either text may stand.
+    expect(t.latest, `text ${key(post)}`).toContain(post.text);
   }
   expect((await w.channelsOf(id)).map((c) => c.tgId).sort()).toEqual([...truth.channels].sort());
 }

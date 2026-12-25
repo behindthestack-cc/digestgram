@@ -10,7 +10,7 @@ import { sameQuestion, sameSetting, type SelectionSettings } from '../../shared/
 import { appliedRules, prefilterStored } from './prefiltering.js';
 import type { PrefilterRules, PrefilterVerdict } from '../pipeline/prefilter.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
-import { isWithoutAnswer } from '../../shared/verdicts.js';
+import { isWithoutAnswer, jevWasOff } from '../../shared/verdicts.js';
 import { judge, type JudgedPost } from './judge.js';
 import { answersElsewhere, collectionsWhoseAnswersCount } from '../db/merged.js';
 import { askedNow, questionOf, recordedContext, requestSettings, type AskContext } from './question.js';
@@ -106,7 +106,7 @@ export function planSelection(source: Source, settings: SelectionSettings, askAg
     return { ...row, verdict, kept, withoutAnswer };
   });
   // Of a merged collection's first selection (#159) only where there is a selection to start from and nothing at all could be used.
-  const couldTell = source.fresh ? source.selectionId !== '' && reused === 0 : true;
+  const couldTell = source.fresh ? source.selectionId !== '' && reused === 0 && !jevWasOff(source.snapshot) : true;
   const unrecorded = couldTell && recordedContext(source.snapshot) === null && !source.jevOff && toAsk.length > 0;
   return {
     posts,

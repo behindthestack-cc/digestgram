@@ -37,18 +37,16 @@ export async function writeMerged({ projectId, runId, sources, merged, status, s
     const addPost = d.prepare(`INSERT INTO ${posts} VALUES (?, ?, ?, ?)`);
     const addOrigin = d.prepare(`INSERT INTO ${origins} VALUES (?, ?)`);
     for (let at = 0; at < merged.posts.length; at += BATCH) {
-      d.exec('BEGIN');
-      merged.posts.slice(at, at + BATCH).forEach((p, i) => {
-        addPost.run(at + i, p.sourcePostId, number.get(p.version)!, p.edited ? 1 : 0);
-        for (const origin of p.origins) addOrigin.run(at + i, number.get(origin)!);
-      });
-      d.exec('COMMIT');
+      inTransaction(() =>
+        merged.posts.slice(at, at + BATCH).forEach((p, i) => {
+          addPost.run(at + i, p.sourcePostId, number.get(p.version)!, p.edited ? 1 : 0);
+          for (const origin of p.origins) addOrigin.run(at + i, number.get(origin)!);
+        }),
+      );
       await setImmediate();
     }
     return inTransaction(() => {
-      for (const source of sources) {
-        mustStillExist('collection', source.node.sourceId);
-      }
+      for (const source of sources) mustStillExist('collection', source.node.sourceId);
       const id = newId('col');
       d.prepare('INSERT INTO collections (id, project_id, status, snapshot, created_at, read_ended) VALUES (?, ?, ?, ?, ?, ?)').run(
         id,

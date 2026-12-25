@@ -25,7 +25,6 @@ export interface MergePartOverview {
   /** The time it covers in unix seconds; `from` is null when the window wasn't recorded. */
   from: number | null;
   to: number;
-  commentSets: number;
 }
 
 export interface Overlap {
@@ -43,6 +42,8 @@ export interface MergePreview {
   sharedTime: number | null;
   /** Under `MIN_SHARED_TIME`. */
   uneven: boolean;
+  /** Comment sets of all of them and of what they were made from, each once. */
+  commentSets: number;
   /** Merged collections that were made of exactly these, with their names. */
   sameParts: { id: Id; names: string[] }[];
 }
@@ -59,8 +60,6 @@ export interface MergedPart {
   channels: number;
   from: number | null;
   to: number;
-  /** Comment sets of the source and of what it was made from, that are still there. */
-  commentSets: number;
   /** The short names of the parts of a part that was itself merged. */
   inside: string[];
 }
@@ -71,6 +70,8 @@ export interface MergedInfo {
   editedPosts: number;
   sharedTime: number | null;
   uneven: boolean;
+  /** Comment sets of the parts and of what they were made from, that are still there, each once. */
+  commentSets: number;
 }
 
 /** A collection that was made from one, as its page lists it. */

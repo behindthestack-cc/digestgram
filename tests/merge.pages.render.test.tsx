@@ -2,21 +2,24 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { Seen } from '../src/client/merge/MergePage.js';
 import { MadeFrom } from '../src/client/merge/MergedFacts.js';
+import { CollectionView } from '../src/client/pages/Collection.js';
 import { PostRow } from '../src/client/posts/PostRow.js';
+import type { CollectionDetail } from '../src/shared/collections.js';
 import type { MergePreview, MergedInfo } from '../src/shared/merge.js';
 
 /** What the pages of merging say (#159). */
 
-const part = { status: 'finished' as const, channels: 3, from: 1_772_000_000, to: 1_772_086_400, commentSets: 0 };
+const part = { status: 'finished' as const, channels: 3, from: 1_772_000_000, to: 1_772_086_400 };
 const preview: MergePreview = {
   parts: [
     { ...part, id: 'col_a', name: '', shortName: 'east', posts: 120 },
-    { ...part, id: 'col_b', name: '', shortName: 'west', posts: 80, commentSets: 2, status: 'incomplete' },
+    { ...part, id: 'col_b', name: '', shortName: 'west', posts: 80, status: 'incomplete' },
   ],
   posts: { total: 190, inSeveral: 10, inAll: 10 },
   channels: { total: 5, inSeveral: 1, inAll: 1 },
   sharedTime: 0.5,
   uneven: true,
+  commentSets: 2,
   sameParts: [{ id: 'col_m', names: ['east', 'west'] }],
 };
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
@@ -45,25 +48,40 @@ describe('the merge page', () => {
 
 const info: MergedInfo = {
   parts: [
-    { sourceId: 'col_a', name: '', shortName: 'east', status: 'finished', exists: true, posts: 120, channels: 3, from: 1_772_000_000, to: 1_772_086_400, commentSets: 0, inside: [] },
-    { sourceId: 'col_b', name: 'Western shore', shortName: 'west', status: 'finished', exists: false, posts: 80, channels: 3, from: null, to: 1_772_086_400, commentSets: 1, inside: ['north', 'south'] },
+    { sourceId: 'col_a', name: '', shortName: 'east', status: 'finished', exists: true, posts: 120, channels: 3, from: 1_772_000_000, to: 1_772_086_400, inside: [] },
+    { sourceId: 'col_b', name: 'Western shore', shortName: 'west', status: 'finished', exists: false, posts: 80, channels: 3, from: null, to: 1_772_086_400, inside: ['north', 'south'] },
   ],
   postsInSeveral: 10,
   editedPosts: 1,
   sharedTime: null,
   uneven: false,
+  commentSets: 1,
 };
 
 describe('a merged collection’s page', () => {
   it('says what it was made from, with what was deleted and what was itself merged', () => {
     const page = text(renderToStaticMarkup(<MadeFrom merged={info} />));
     expect(page).toContain('“Western shore” was deleted');
-    expect(page).toContain('Itself merged from north and south');
-    expect(page).toContain('10 posts are in more than one part');
-    expect(page).toContain('1 post has a text that differs');
+    expect(page).toContain('Itself merged from north + south');
     expect(page).toContain('1 comment set');
-    expect(page).toContain('window wasn’t recorded');
+    expect(page).toMatch(/3 channels · read [^;]+; its window wasn’t recorded/);
     expect(page).not.toMatch(/\bwalk ended\b/);
+  });
+
+  it('says each number once, with its state by the part, and nothing of a walk of its own', () => {
+    const unread = { selectionId: null, droppedByPrefilter: null, judged: null };
+    const collection = {
+      id: 'col_m', projectId: 'prj_1', projectName: 'Harbour', name: null, mergedOf: ['east', 'west'], status: 'incomplete', createdAt: '2026-03-01T10:00:00.000Z',
+      runId: 'run_m', posts: 190, channelCount: 5, window: null, selections: [], snapshot: null, counts: { read: 190, withoutText: 0, ...unread }, channels: [],
+      merged: { ...info, parts: [info.parts[0]!, { ...info.parts[1]!, status: 'incomplete' }] },
+    } as CollectionDetail;
+    const page = text(renderToStaticMarkup(<CollectionView collection={collection} />));
+    expect(page).toContain('Merged: east + west');
+    expect(page).toContain('The part “west” was incomplete when merged');
+    expect(page).toContain('In several parts 10');
+    expect(page.match(/more than one part/g)).toHaveLength(1);
+    expect(page).toContain('Make a selection');
+    expect(page).not.toMatch(/What the walk asked for|The walk (ended|reached)|passed the walk/);
   });
 
   it('marks a post with where it was and whether it was edited', () => {
