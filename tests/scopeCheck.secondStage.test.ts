@@ -77,6 +77,19 @@ describe('the range of the second stage', () => {
     expect(share!.high - share!.low).toBeGreaterThan(0.1);
   });
 
+  it('is no result when fewer than half of a sample got an answer', () => {
+    const answered = (n: number) => estimateStages(SELECTED, { ...group(5140, [n, 0, 0, 0, 0, 0, 0], [10]), asked: 1200 }, DEFAULT_LIMITS, 200);
+    expect(answered(599)).toMatchObject({ state: 'not_measured', share: null, results: [] });
+    expect(answered(600).state).toBe('measured');
+  });
+
+  it('does not say that the question fits when Jev refused as many posts as would change that', () => {
+    const selected = group(300, [0, 0, 0, 0, 0, 0, 300], [0, 0, 0, 0, 0, 0, 60], [0, 0, 0, 0, 0, 0, 60]);
+    const refusing = (refused: number) => estimate(selected, { ...group(400, [400 - refused, 0, 0, 0, 0, 0, 0], [20]), asked: 400, refused }).results;
+    expect(refusing(0)).toEqual(['fits']);
+    expect(refusing(150)).toEqual(['fits', 'may_miss']);
+  });
+
   it('knows nothing for certain when the reader says yes to what never was relevant', () => {
     const yes = (g: StageGroup): StageGroup => ({ ...g, bands: g.bands.map((b) => ({ ...b, confirmed: b.read })) });
     const { results, share } = estimate(yes(SELECTED), yes(LEFT));

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { estimateStages, planReading, type StageGroup } from '../src/server/scopeCheck/secondStage.js';
-import { measure } from '../src/server/scopeCheck/estimate.js';
+import { groupEstimate } from '../src/server/scopeCheck/estimate.js';
 import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
 import { FAR, NEAR, REAL_LEFT, REAL_SELECTED, madeGroup, randomFrom, seen, usualSizes, type MadeGroup, type MadePost, type Reader } from './helpers/madeUpChecks.js';
 
@@ -215,12 +215,10 @@ describe('the estimate with a second reader, over made-up collections', () => {
     let held = 0;
     for (let i = 0; i < CHECKS; i++) {
       const posts: [MadePost[], MadePost[]] = [madeGroup(c.selected, 'right', random), madeGroup(c.leftOut, 'right', random)];
-      const groups = seen(posts, usualSizes(c.selected.posts), null).map((g) => {
-        const answered = g.bands.reduce((n, b) => n + b.answered, 0);
-        return { posts: g.posts, asked: g.asked, answered, matching: g.bands.slice(4).reduce((n, b) => n + b.answered, 0), refused: 0 };
-      });
-      const m = measure({ selected: groups[0]!, leftOut: groups[1]! }, DEFAULT_LIMITS);
-      held += Number(m.leftOut.low <= c.leftOut.matching && c.leftOut.matching <= m.leftOut.high);
+      const g = seen(posts, usualSizes(c.selected.posts), null)[1]!;
+      const answered = g.bands.reduce((n, b) => n + b.answered, 0);
+      const { low, high } = groupEstimate(g.posts, answered, g.bands.slice(4).reduce((n, b) => n + b.answered, 0));
+      held += Number(low <= c.leftOut.matching && c.leftOut.matching <= high);
     }
     expect(held).toBeLessThan(85);
   });

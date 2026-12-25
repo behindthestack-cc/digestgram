@@ -199,12 +199,13 @@ export async function askReader(posts: ReaderPost[], { question, settings, budge
     underWay++;
     const outcome = await readPosts(batch, question, { ...settings, concurrency: 1 });
     underWay--;
-    // A request without an answer may have been paid all the same: it counts as the dearest one.
-    spent += outcome.usage.costUsd || (outcome.requests[0]?.error ? dearest : 0);
+    const request = outcome.requests[0];
+    // A request without an answer may have been paid all the same: it counts as the dearest one, unless it was refused.
+    spent += outcome.usage.costUsd || (request?.error && !request.unpaid ? dearest : 0);
     dearest = Math.max(dearest, outcome.usage.costUsd);
     answered += outcome.verdicts.size;
-    why = outcome.requests[0]?.why ?? why;
-    refused ||= outcome.requests[0]?.stopsAll === true;
+    why = request?.why ?? why;
+    refused ||= request?.stopsAll === true;
     onRequest(outcome, i + 1, batches.length);
   };
   if (batches.length > 0) await ask(batches[0]!, 0);
@@ -229,7 +230,7 @@ export interface ReadingJob {
   /** What the check cost so far, and whether the app chose its sizes. */
   spentUsd: number;
   limited: boolean;
-  /** The most it may cost, and the stronger model; null when none reads. */
+  /** The most it may cost, and the second model; null when none reads. */
   limitUsd: number;
   settings: ReaderSettings | null;
   /** What it is asked about each post; that of the check's question where not said. */

@@ -32,7 +32,7 @@ Spec: [#68](https://github.com/behindthestack-cc/digestgram/issues/68), the scop
 ### Changed
 
 - A marked day doesn't reach a written answer: the answer is given the words of the post instead ([#150](https://github.com/behindthestack-cc/digestgram/issues/150)).
-- The method note of every export says what the scope check found, or why none was made ([#148](https://github.com/behindthestack-cc/digestgram/issues/148)).
+- The method note of every export says what the scope check found, or why none was made ([#148](https://github.com/behindthestack-cc/digestgram/issues/148)). Where the check found a problem, the exported answer says so in one line under its title too ([#167](https://github.com/behindthestack-cc/digestgram/issues/167)).
 
 ### Fixed
 

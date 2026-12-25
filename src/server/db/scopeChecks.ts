@@ -75,7 +75,7 @@ export interface CheckRecord {
   pairKey: string;
   /** The search words and what they found, as scopeCheck/search.ts stores them. */
   search: string | null;
-  /** The stronger model of the check, '' when none reads. */
+  /** The second model of the check, '' when none reads. */
   readerModel: string;
   /** What it was to read, as scopeCheck/reading.ts stores it. */
   reading: string | null;
@@ -138,7 +138,7 @@ export interface PostRow {
   place: number | null;
   probability: number | null;
   failure: string | null;
-  /** What the stronger model says of it (#147); null when it didn't read it. */
+  /** What the second model says of it (#147); null when it didn't read it. */
   reader: boolean | null;
   /** What a person says of it (#167); it takes the model's place. */
   judged?: boolean | null;
@@ -221,7 +221,7 @@ export function saveResult(checkId: Id, result: unknown): void {
   getDb().prepare("UPDATE scope_checks SET result_json = ? WHERE id = ? AND status = 'running'").run(JSON.stringify(result), checkId);
 }
 
-/** What the stronger model was to read, and what it says of a post, while the check runs (#147). */
+/** What the second model was to read, and what it says of a post, while the check runs (#147). */
 export function saveReading(checkId: Id, reading: unknown): void {
   getDb().prepare("UPDATE scope_checks SET reading_json = ? WHERE id = ? AND status = 'running'").run(JSON.stringify(reading), checkId);
 }
@@ -263,7 +263,7 @@ export function answersOfPair(selectionId: Id, pairKey: string): Map<number, num
 }
 
 /**
- * What the stronger model said in earlier checks of this pair, by post: of the same model only. Those
+ * What the second model said in earlier checks of this pair, by post: of the same model only. Those
  * it read of a random draw apart from those it read because the search found them (#146): the latter
  * match more often than the others of their band.
  */
@@ -295,7 +295,7 @@ export interface AskedPostRow {
   judged: boolean | null;
 }
 
-/** Whether a post matches: what a person says, else the stronger model where it read it, else Jev's answer (one parameter: the threshold). */
+/** Whether a post matches: what a person says, else the second model where it read it, else Jev's answer (one parameter: the threshold). */
 const MATCHING = 'COALESCE(v.judged, v.reader, v.probability >= ?)';
 
 /** The posts of a check, most probable first and those without an answer last. */
