@@ -1,0 +1,197 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { combineWorld, keyOfPost, snapshotAbout, type CombineWorld } from './helpers/combineWorld.js';
+import { fakeGateway } from './helpers/fakeGateway.js';
+import { unzip } from './helpers/unzip.js';
+
+/** Combining two selections through the API: what is refused, what is recorded and what goes on working (#160). */
+
+let w: CombineWorld;
+const gateway = fakeGateway();
+
+beforeAll(async () => {
+  gateway.install();
+  w = await combineWorld();
+});
+afterAll(() => w.close());
+
+const posts = (channel: string, ...ids: number[]) => ids.map((msgId) => ({ channel, msgId, text: `Post ${channel}/${msgId} about the harbour.` }));
+const ALL = ['1:1', '1:2', '1:3', '1:4'];
+
+/** A collection with three selections: fuel keeps 1 and 2, ships 2 and 3, prices 2. */
+function three(project = w.project()) {
+  const collection = w.collection(project, { posts: posts('1', 1, 2, 3, 4) });
+  const fuel = w.select(collection, 'fuel', { kept: ['1:1', '1:2'] }, snapshotAbout('Fuel in the harbour.', ['fuel', 'queues'], ['Drop posts that advertise.'], 0.6));
+  const ships = w.select(collection, 'ships', { kept: ['1:2', '1:3'], unanswered: ['1:4'] }, snapshotAbout('Ships that arrive.'));
+  const prices = w.select(collection, 'prices', { kept: ['1:2'] }, snapshotAbout('Prices at the quay.'));
+  return { project, collection, fuel, ships, prices };
+}
+
+const detail = async (id: string) => (await w.call('GET', `/api/selections/${id}`)).body.selection;
+
+describe('what can’t be combined', () => {
+  it('refuses the same twice, another project’s, one being made, an empty result and unusable names, with the reason', async () => {
+    const a = three();
+    const b = three();
+    const running = w.db.createRun(a.project, w.db.emptyStats());
+    const beingMade = w.db.selectionOfRun(running);
+    for (const [first, second, reason, status] of [
+      [a.fuel, a.fuel, /same selection/, 400],
+      [a.fuel, b.fuel, /one project/, 400],
+      [a.fuel, beingMade, /still being made/, 400],
+      [a.fuel, 'none', /not found/, 404],
+    ] as const) {
+      for (const res of [await w.call('POST', '/api/combine/preview', { first, second }), await w.start(first, second, 'either')]) {
+        expect([res.status, res.body.error]).toEqual([status, expect.stringMatching(reason)]);
+      }
+    }
+    expect((await w.start(a.prices, a.fuel, 'first_not_second')).body.error).toMatch(/no post/);
+    expect((await w.start(a.fuel, a.ships, 'either', { names: ['x', 'X'] })).body.error).toMatch(/different short name/);
+    expect((await w.start(a.fuel, a.ships, 'either', { names: ['', 'X'] })).body.error).toMatch(/short name/);
+    const other = three(a.project);
+    expect((await w.start(a.fuel, other.fuel, 'only_first')).body.error).toMatch(/one collection/);
+    expect((await w.start(a.fuel, other.fuel, 'either', { collectionNames: ['a', 'A'] })).body.error).toMatch(/collections/);
+  });
+});
+
+describe('what is seen before', () => {
+  it('counts the sizes, the unanswered, the never judged and the edited, without making anything', async () => {
+    const project = w.project();
+    const one = w.collection(project, { posts: posts('1', 1, 2, 3) });
+    const two = w.collection(project, { posts: [...posts('1', 2), { channel: '1', msgId: 3, text: 'Another text.' }, ...posts('2', 9)] });
+    const a = w.select(one, 'north', { kept: ['1:1', '1:2', '1:3'] });
+    const b = w.select(two, 'south', { kept: ['1:2', '2:9'], unanswered: ['1:3'] });
+    const { preview } = await w.preview(a, b);
+    expect(preview.sizes).toMatchObject({ either: 4, both: 1, first_not_second: 2 });
+    expect(preview.overlap).toEqual({ onlyFirst: 2, both: 1, onlySecond: 1 });
+    expect(preview.unanswered).toEqual([0, 1]);
+    // Of the first's kept posts, the second's collection never had 1/1; of the second's, the first's never had 2/9.
+    expect(preview.neverInOther).toEqual([1, 1]);
+    expect(preview.unansweredInOther).toEqual([0, 1]);
+    expect(preview.edited).toBe(1);
+    expect(preview.merge).toMatchObject({ needed: true, held: false });
+    expect(preview.sides.map((s: any) => s.shortName)).toEqual(['north', 'south']);
+    expect(w.db.getDb().prepare('SELECT count(*) AS n FROM collections WHERE project_id = ?').get(project)).toEqual({ n: 2 });
+  });
+});
+
+describe('the groups of the compare page', () => {
+  it('make exactly the posts and the number the page shows, and record the group', async () => {
+    const { fuel, ships, collection } = three();
+    const groups = (await w.call('GET', `/api/compare/${fuel}/${ships}`)).body.compare.groups;
+    for (const [group, count] of [
+      ['only_first', groups.onlyFirst],
+      ['only_second', groups.onlySecond],
+      ['both', groups.both],
+      ['neither', groups.neither],
+      ['no_answer', groups.withoutAnswer],
+    ] as const) {
+      const listed = (await w.call('GET', `/api/compare/${fuel}/${ships}/posts?group=${group}`)).body.posts.map(keyOfPost).sort();
+      expect((await w.preview(fuel, ships)).preview.sizes[group], group).toBe(count);
+      if (!count) continue;
+      const made = await w.combine(fuel, ships, group);
+      expect(await w.keptKeys(made.id), group).toEqual(listed);
+      expect((await detail(made.id)).combination.operation, group).toBe(group);
+      expect(made.collectionId).toBe(collection);
+    }
+  });
+});
+
+describe('what a combined selection records', () => {
+  it('keeps both sides’ criteria, numbers and verdicts, and no criteria of its own', async () => {
+    const { fuel, ships } = three();
+    const made = await w.combine(fuel, ships, 'first_not_second', { names: ['fuel', 'ships'] });
+    const s = await detail(made.id);
+    expect(s.name).toBe('“fuel”, but not “ships”');
+    expect(s.costUsd).toBe(0);
+    expect(s.snapshot.criteria.topicStatement).toEqual({ origin: 'unknown' });
+    expect(s.combination.sides.map((x: any) => [x.shortName, x.kept, x.unanswered, x.neverHad, x.exists, x.madeBy.kind])).toEqual([
+      ['fuel', 2, 0, 0, true, 'criteria'],
+      ['ships', 2, 1, 0, true, 'criteria'],
+    ]);
+    expect(s.combination.sides[0].madeBy.filterRules).toEqual({ origin: 'recorded', recorded: ['Drop posts that advertise.'] });
+    const listed = await w.selectionPosts(made.id);
+    const by = new Map(listed.map((p) => [keyOfPost(p), p]));
+    expect(listed.map(keyOfPost).sort()).toEqual(ALL);
+    expect(by.get('1:1').origins).toEqual(['fuel']);
+    expect(by.get('1:1').sides.map((x: any) => [x.name, x.state, x.reason])).toEqual([['fuel', 'kept', null], ['ships', 'left_out', 'jev_off_topic']]);
+    expect(by.get('1:4').sides.map((x: any) => x.state)).toEqual(['left_out', 'unanswered']);
+    expect(by.get('1:2').origins).toBeUndefined();
+  });
+
+  it('keeps what both sides of a combined side said, after all three are deleted', async () => {
+    const { project, fuel, ships, prices } = three();
+    const either = await w.combine(fuel, ships, 'either', { names: ['fuel', 'ships'] });
+    const made = await w.combine(either.id, prices, 'first_not_second', { names: ['harbour', 'prices'] });
+    for (const id of [fuel, ships, prices, either.id]) await w.remove('selections', id);
+    const s = await detail(made.id);
+    expect(s.combination.sides[0].exists).toBe(false);
+    expect(s.combination.sides[0].madeBy.combination.sides.map((x: any) => x.shortName)).toEqual(['fuel', 'ships']);
+    const post = (await w.selectionPosts(made.id, 'kept')).find((p) => keyOfPost(p) === '1:1');
+    expect(post.sides[0]).toMatchObject({ name: 'harbour', state: 'kept' });
+    expect(post.sides[0].sides.map((x: any) => [x.name, x.state])).toEqual([['fuel', 'kept'], ['ships', 'left_out']]);
+    const project_ = (await w.call('GET', `/api/projects/${project}/collections`)).body;
+    expect(JSON.stringify(project_)).toContain('harbour');
+  });
+});
+
+describe('what goes on working with a combined selection', () => {
+  const made = async () => {
+    const t = three();
+    const c = await w.combine(t.fuel, t.ships, 'either', { names: ['fuel', 'ships'] });
+    return { ...t, id: c.id, runId: c.runId };
+  };
+
+  it('is said to stay in the dialog of a side and of its collection, and has no verdicts of Jev to lose', async () => {
+    const { fuel, id } = await made();
+    const side = (await w.call('GET', `/api/selections/${fuel}/deletion`)).body.list;
+    expect(side.builtOn).toEqual([{ kind: 'selection', id, name: '“fuel” or “ships”' }]);
+    expect((await w.call('GET', `/api/selections/${id}/deletion`)).body.list.combinedSelection).toBe(true);
+  });
+
+  it('isn’t offered other criteria, and no scope check is made of it', async () => {
+    const { id } = await made();
+    for (const url of [`/api/selections/${id}/preview`, `/api/selections/${id}/selections`]) {
+      expect((await w.call('POST', url, {})).body.error).toMatch(/combined from two others/);
+    }
+    for (const [url, body] of [
+      [`/api/selections/${id}/scope-checks/estimate`, { question: 'Who?', columns: [] }],
+      [`/api/selections/${id}/scope-checks`, { question: 'Who?', columns: [] }],
+    ] as const) {
+      expect((await w.call('POST', url, body)).body.error).toMatch(/combined selection/);
+    }
+    await w.call('POST', '/api/scope-check/settings', { automatic: true });
+    expect((await w.call('POST', `/api/selections/${id}/scope-checks/auto`, { question: 'Who?', columns: [] })).body.state).toBe('refused');
+  });
+
+  it('gives a digest and a question, with the sides and their criteria said, after the originals are deleted', async () => {
+    const { fuel, ships, collection, id } = await made();
+    await w.remove('selections', fuel);
+    await w.remove('selections', ships);
+    const started = await w.call('POST', `/api/selections/${id}/digests`, {});
+    expect(started.status, started.body.error).toBe(202);
+    const run = await w.waitRun(started.body.runId);
+    expect(run.status, run.error ?? '').toBe('done');
+    const llm = await import('../src/server/llm.js');
+    const writer = vi.mocked(llm.chat).mock.calls.map(([c]) => c).find((c) => c.system?.startsWith('You are the editor-in-chief'))!.user;
+    for (const words of ['“fuel” or “ships”', 'Fuel in the harbour.', 'Ships that arrive.', 'Drop posts that advertise.']) expect(writer).toContain(words);
+    const file = unzip((await w.app.inject({ method: 'GET', url: `/api/digests/${run.digestId}/export` })).rawPayload);
+    const method = file['method.md']!;
+    for (const words of ['combined', '“fuel” or “ships”', 'Fuel in the harbour.', 'Ships that arrive.', 'without an answer', '2 posts']) expect(method).toContain(words);
+    expect(method).not.toMatch(/reconstructed|Taken from the project/);
+    const estimate = await w.call('POST', `/api/selections/${id}/question-estimate`, { question: 'Who speaks of the pier?' });
+    expect(estimate.status, estimate.body.error).toBe(200);
+    expect((await w.call('GET', `/api/collections/${collection}`)).status).toBe(200);
+  });
+
+  it('can’t be deleted from under a running combination', async () => {
+    const t = three();
+    const other = w.collection(t.project, { posts: posts('9', 1) });
+    const b = w.select(other, 'other', { kept: ['9:1'] });
+    const { body } = await w.start(t.fuel, b, 'either');
+    const res = (await w.call('GET', `/api/selections/${t.fuel}/deletion`)).body;
+    expect(res.inUse).toMatchObject({ kind: 'combine', runId: body.runId });
+    expect((await w.call('GET', `/api/collections/${other}/deletion`)).body.inUse).toMatchObject({ kind: 'combine' });
+    await w.waitRun(body.runId);
+    expect((await w.call('GET', `/api/selections/${t.fuel}/deletion`)).body.inUse).toBeNull();
+  });
+});

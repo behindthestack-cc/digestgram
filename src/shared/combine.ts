@@ -194,9 +194,18 @@ export function madeByWords(by: SideMadeBy): string {
 export const sideWords = (s: CombinedSideRecord): string =>
   `${quoted(s.shortName)} (${s.name}, of the collection ${s.collection.name}; it kept ${s.kept} posts, ${s.unanswered} without an answer): ${madeByWords(s.madeBy)}`;
 
+const WRITER_TOPIC_START = 'Posts combined from two selections of the same project: ';
+
+/** Whether a digest was written of a combined selection: its stored topic is then all the criteria it has. */
+export const isCombinedTopic = (topic: string): boolean => topic.startsWith(WRITER_TOPIC_START);
+
+/** Whether a selection that went into this one, at any depth, was incomplete. */
+export const hasIncompleteSide = (c: Combination): boolean =>
+  c.sides.some((s) => s.incomplete || (s.madeBy.kind === 'combined' && hasIncompleteSide(s.madeBy.combination)));
+
 /** What the writer of a digest is told the posts are about: the operation and each side's own criteria. */
 export const writerTopic = (c: Combination): string =>
-  `Posts combined from two selections of the same project: ${formula(c)}. ${holdsSentence(c)} What the two asked of the posts: ${c.sides.map(sideWords).join(' ')}`;
+  `${WRITER_TOPIC_START}${formula(c)}. ${holdsSentence(c)} What the two asked of the posts: ${c.sides.map(sideWords).join(' ')}`;
 
 export const COMBINED_HAS_NO_CRITERIA =
   'This selection was combined from two others, so it has no criteria or thresholds to change. Change one of the two and combine again.';

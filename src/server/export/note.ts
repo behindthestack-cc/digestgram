@@ -19,6 +19,7 @@ import {
 import { selectionWarnings } from '../../shared/selectionWarnings.js';
 import { jevWasOff } from '../../shared/verdicts.js';
 import { chosenFromWords, leftOutWords, NOTHING_ASKED, sourceSelectionId } from '../../shared/madeFrom.js';
+import { formula, hasIncompleteSide, holdsSentence, sideWords } from '../../shared/combine.js';
 import { DELETED_WORDS } from '../../shared/analysisWords.js';
 import { CHOSEN_STAGE_WORDS, POST_STAGES, STAGE_COUNT_KEY, STAGE_WORDS } from '../../shared/postPages.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
@@ -76,6 +77,7 @@ function chosenBlocks(s: SelectionDetail, from: NonNullable<SelectionDetail['fro
 
 function selectionBlocks(s: SelectionDetail): Block[] {
   if (s.fromFindings) return chosenBlocks(s, s.fromFindings);
+  if (s.combination) return combinedBlocks(s, s.combination);
   const blocks: Block[] = [{ h: 3, text: 'The selection' }];
   const from = sourceSelectionId(s.snapshot);
   blocks.push({
@@ -114,6 +116,36 @@ function selectionBlocks(s: SelectionDetail): Block[] {
     });
   }
   return blocks;
+}
+
+/** A combined selection: nothing judged the posts again, so it says what was combined and how (#160). */
+function combinedBlocks(s: SelectionDetail, c: NonNullable<SelectionDetail['combination']>): Block[] {
+  return [
+    { h: 3, text: 'The selection' },
+    {
+      facts: [
+        ['Name', selectionName(s)],
+        ['Made', at(s.createdAt)],
+        ['State', PART_STATE_WORDS[s.status]],
+      ],
+    },
+    { p: `It was combined from two selections, without a model: ${formula(c)}. ${holdsSentence(c)}` },
+    { p: 'A post without an answer in one of the two doesn’t count as kept there.' },
+    ...c.sides.flatMap((side): Block[] => [
+      { p: sideWords(side) },
+      ...(side.neverHad ? [{ p: `${countWords(side.neverHad, 'post')} here the collection of “${side.shortName}” never had, so nobody judged them there.` }] : []),
+    ]),
+    ...(hasIncompleteSide(c) ? [{ p: 'A selection that was combined was incomplete, so posts may be missing.' } satisfies Block] : []),
+    ...warningBlocks(s),
+    { h: 4, text: 'Posts at each stage' },
+    {
+      facts: [
+        ['Posts read', formatNumber(s.stages.read)],
+        ['In the combination', formatNumber(s.stages.kept)],
+        ['Not in it', formatNumber(s.stages.droppedByJev)],
+      ],
+    },
+  ];
 }
 
 /** A merged collection walked nowhere: what it was made from stands in the walk's place (#159). */

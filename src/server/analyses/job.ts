@@ -1,5 +1,7 @@
 // Writing a digest from a selection: a job, and so a run. It walks nowhere and needs no Telegram.
 
+import { writerTopic } from '../../shared/combine.js';
+import { combinationOf } from '../../shared/madeFrom.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { shapeDigest, windowEndOf, writeDigestFrom } from '../pipeline/digest.js';
@@ -55,14 +57,18 @@ export function shapeOfSelection(
 ) {
   const snapshot = db.selectionSnapshot(selectionId);
   const collection = db.collectionSnapshot(selection.collectionId);
+  const combination = combinationOf(snapshot);
   return shapeDigest({
     project,
     cfg: getConfig(),
-    criteria: {
-      topicStatement: valueOf(snapshot?.criteria.topicStatement),
-      coverage: valueOf(snapshot?.criteria.coverage),
-      filterRules: valueOf(snapshot?.criteria.filterRules),
-    },
+    // A combined selection has no criteria of its own: the writer is told the operation and both sides'.
+    criteria: combination
+      ? { topicStatement: writerTopic(combination), coverage: [], filterRules: [] }
+      : {
+          topicStatement: valueOf(snapshot?.criteria.topicStatement),
+          coverage: valueOf(snapshot?.criteria.coverage),
+          filterRules: valueOf(snapshot?.criteria.filterRules),
+        },
     since: collection?.window.sinceUnix ?? unknown,
     windowEnd: windowEndOf(selection.collectionId),
     jev: snapshot ? jevModelOf(snapshot.jev) : unknown,

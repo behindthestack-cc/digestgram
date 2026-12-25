@@ -1,5 +1,6 @@
 // What the pages of projects, collections and selections ask for.
 
+import type { CombinationView } from './combine.js';
 import type { DigestLength } from './digestLength.js';
 import type { CollectionSnapshot, SelectionSnapshot } from '../server/snapshot.js';
 import type { ChannelRecord, Id } from './types.js';
@@ -44,6 +45,8 @@ export interface SelectionSummary {
   digests: DigestRef[];
   /** Of one that was chosen from findings (#113). */
   fromFindings?: FromFindings & { deleted: boolean };
+  /** Of one combined from two others (#160). */
+  combination?: CombinationView;
 }
 
 export interface CollectionSummary {
