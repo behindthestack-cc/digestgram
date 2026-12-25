@@ -304,8 +304,8 @@ collection. It opens a filled-in form; opening it asks and costs nothing. Nothin
 stand **Matters** and **Doesn't matter**. Judging asks no model and costs nothing: the result is worked
 out again at once from your answers, some or all of them, and the method note says how many posts were
 judged by hand. The answers are kept with the check and used by a later check of the same question;
-press an answer again to take it back. Your
-answers are taken as right, so leave a post open when you are unsure.
+press an answer again to take it back. About one
+answer in twenty is allowed to be a slip; leave a post open when you are unsure.
 
 **What a result can't tell you.** The numbers are estimates, so look at the range and not only at the
 number in front of it. A large selection with only a few posts that matter is the hardest case. If posts

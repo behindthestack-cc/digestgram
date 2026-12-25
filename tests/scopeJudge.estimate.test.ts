@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateStages, surelyMatching, type SaidBand, type StageGroup } from '../src/server/scopeCheck/secondStage.js';
+import { BANDS, estimateStages, randoms, surelyMatching, type SaidBand, type StageGroup } from '../src/server/scopeCheck/secondStage.js';
 import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
 
 /** What a person says of a left-out post, as the estimate takes it (#167). */
@@ -95,5 +95,63 @@ describe('a “matters” of the search, and of the sample, among what surely ma
     // All three judged: no allowance is left, and the three are the person’s.
     expect(surelyMatching(band(5, 3, 3), 3)).toBe(3);
     expect(surelyMatching(band(5, 3, 3), 0)).toBe(0);
+  });
+});
+
+describe('the allowance for a person’s slips', () => {
+  /** A made check with answers, and what the estimate is given of them. */
+  function table(seed: number) {
+    const { uniform } = randoms(seed);
+    const upTo = (n: number) => Math.floor(uniform() * (n + 1));
+    const answers: { matters: boolean; band: number | null }[] = [];
+    const made = (posts: number, judge: number) => {
+      const bands = BANDS.map((_, h) => {
+        const answered = h === 0 ? 100 + upTo(400) : upTo(40);
+        const read = Math.min(answered, h === 0 ? upTo(20) : upTo(20));
+        const confirmed = upTo(Math.ceil(read / (h === 0 ? 8 : 1.5)));
+        const of = Math.min(confirmed, upTo(Math.ceil(confirmed * judge)));
+        const no = upTo(of);
+        for (let i = 0; i < of; i++) answers.push({ matters: i >= no, band: h });
+        return { answered, read, confirmed, ...(of ? { judged: { of, change: -no || 0 } } : {}) };
+      });
+      const asked = bands.reduce((n, b) => n + b.answered, 0);
+      return { posts: asked + upTo(posts), asked, refused: 0, bands };
+    };
+    const selected = made(300, 0);
+    const leftOut = made(3000, uniform() < 0.3 ? 0.3 : 1);
+    // Posts of the search alone, answered too.
+    for (let i = upTo(3); i > 0; i--) answers.push({ matters: uniform() < 0.5, band: null });
+    const byHand = answers.filter((a) => a.matters).length;
+    const matching = byHand + upTo(10);
+    const known = { matching, surely: byHand + upTo(matching - byHand), ...(byHand ? { byHand } : {}), found: matching + 20, foundMatching: matching, foundOpen: 5, rest: { answered: 100, matching: upTo(5), refused: 0 } };
+    return { selected, leftOut, known, answers };
+  }
+
+  it('only widens: no lower end higher, no upper end lower, no result lost', () => {
+    for (let seed = 1; seed <= 150; seed++) {
+      const { selected, leftOut, known, answers } = table(seed);
+      const without = estimateStages(selected, leftOut, DEFAULT_LIMITS, 300, known);
+      const allowed = estimateStages(selected, leftOut, DEFAULT_LIMITS, 300, known, { answers });
+      const at = `seed ${seed}`;
+      for (const of of ['selected', 'leftOut'] as const) {
+        expect(allowed[of].low, at).toBeLessThanOrEqual(without[of].low);
+        expect(allowed[of].high, at).toBeGreaterThanOrEqual(without[of].high);
+      }
+      expect(allowed.share!.low, at).toBeLessThanOrEqual(without.share!.low + 1e-12);
+      expect(allowed.share!.high, at).toBeGreaterThanOrEqual(without.share!.high - 1e-12);
+      expect(allowed.results, at).toEqual(expect.arrayContaining(without.results));
+      expect(estimateStages(selected, leftOut, DEFAULT_LIMITS, 300, known, { answers })).toEqual(allowed);
+    }
+  }, 60_000);
+
+  it('keeps most of several “matters” certain, and not one beside twelve “doesn’t matter”', () => {
+    const left = (yes: number, no: number) => {
+      const answers = [...Array<boolean>(yes).fill(true), ...Array<boolean>(no).fill(false)].map((matters) => ({ matters, band: null }));
+      const known = { matching: yes, surely: yes, byHand: yes, found: 20, foundMatching: yes, foundOpen: 0, rest: { answered: 900, matching: 0, refused: 0 } };
+      const nothing = group(3000, [1000, 0, 0, 0, 0, 0, 0], [], []);
+      return estimateStages(group(400, [200, 0, 0, 0, 0, 0, 0], [10], [0]), nothing, DEFAULT_LIMITS, 2000, known, { answers }).leftOut.low;
+    };
+    expect(left(6, 0)).toBeGreaterThanOrEqual(4);
+    expect(left(1, 12)).toBe(0);
   });
 });

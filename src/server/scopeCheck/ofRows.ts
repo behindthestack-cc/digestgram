@@ -7,7 +7,7 @@ import type { ScopeLimits } from '../../shared/scopeCheck.js';
 import type { KnownPosts } from './estimate.js';
 import { stageGroup } from './reading.js';
 import { knownPosts, matching } from './search.js';
-import { estimateStages, type StageEstimate, type StageGroup } from './secondStage.js';
+import { bandOf, estimateStages, type StageEstimate, type StageGroup } from './secondStage.js';
 
 export interface OfCheck {
   /** All posts of each group, and how many of them the sample was to hold. */
@@ -39,6 +39,9 @@ export function estimateOfRows(rows: PostRow[], of: OfCheck, limits: ScopeLimits
   // “Doesn’t matter” takes posts away from the left-out ones alone, so it never makes the share lower than the other answers do.
   const dismissed = rows.some((r) => r.stratum === 'left_out' && r.judged === false);
   const shareFrom = dismissed ? estimateOfRows(rows.map((r) => (r.judged === false ? { ...r, judged: null } : r)), of, limits, draws).estimate.share?.low : undefined;
-  const estimate = estimateStages(selected, leftOut, limits, draws, beside, { again: of.again, byJev: of.byJev, shareFrom });
+  const answers = rows
+    .filter((r) => r.stratum === 'left_out' && r.judged != null)
+    .map((r) => ({ matters: r.judged!, band: r.place !== null && r.reader !== null && r.probability !== null ? bandOf(r.probability) : null }));
+  const estimate = estimateStages(selected, leftOut, limits, draws, beside, { again: of.again, byJev: of.byJev, shareFrom, answers });
   return { selected, leftOut, known, estimate };
 }

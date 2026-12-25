@@ -95,7 +95,7 @@ export function JudgeList({ check, onJudged, boxed }: { check: ScopeCheckView; o
           </li>
         ))}
       </ul>
-      <p className="text-[12px] text-muted">Your answers are taken as right, so leave a post open when you are unsure. Press the chosen answer again to take it back.</p>
+      <p className="text-[12px] text-muted">Some slips are allowed for; leave a post open when you are unsure. Press the chosen answer again to take it back.</p>
       {/* The buttons' scroll margin keeps one that gets the focus above this. */}
       <div role="status" className="sticky bottom-0">
         {failed ? (

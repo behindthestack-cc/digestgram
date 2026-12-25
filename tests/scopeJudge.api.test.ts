@@ -173,7 +173,8 @@ describe('the answers beside what else a check knows', () => {
     for (const post of before.toJudge!) await answer(checkId, post.postId, true);
     const after = (await view(checkId)).measurement;
     expect(after.leftOut.matching).toBe(6);
-    expect(after.leftOut.low).toBeGreaterThanOrEqual(6);
+    // One of the six may be a slip; the others stay certain.
+    expect(after.leftOut.low).toBeGreaterThanOrEqual(5);
   });
 
   it('are estimated by the replay of the measurement as by the app, also where every left-out post was asked', async () => {

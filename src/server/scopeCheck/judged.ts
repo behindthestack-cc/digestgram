@@ -1,7 +1,7 @@
 // How the estimate of a check takes what a person says of a left-out post (#167). The answer replaces
 // the second model's, in the band the post stands in, and the allowance for its wrong “yes” counts only
 // for the part of its “yes” that nobody judged: with all judged there is none. What it may have missed,
-// and chance in the sample, stay allowed for. Without an answer nothing here changes a number. Pure
+// and chance in the sample, stay allowed for, and a slip or two of the person. Without an answer nothing here changes a number. Pure
 // numbers.
 
 /** Of the posts the second model read in a band: what a person said of them. */
@@ -52,4 +52,41 @@ export function unjudged<T extends Said>(band: T): T {
   if (judged === 0) return band;
   // The wrong “yes” can only be among those left open: so is their share of the read posts.
   return { ...band, read: (read * (confirmed - judged)) / confirmed, confirmed: confirmed - judged };
+}
+
+/**
+ * How often an answer is a slip: 1 in 20. An assumption, not measured. Slips are single and independent,
+ * unlike the model's wrong “yes”, which is one rate for all posts: among several “Matters” most stay.
+ */
+export const SLIP = 0.05;
+
+/** One answer on a left-out post, and the band it stands in where the estimate of the sample counts it. */
+export interface Answer {
+  matters: boolean;
+  band: number | null;
+}
+
+/** The slips of one simulated collection. */
+export interface Slips {
+  /** By band, and last for the posts in no band: the “Matters” taken as wrong, for the ends that say fewer. */
+  fewer: number[];
+  /** The same of the “Doesn’t matter”, for the ends that say more. */
+  more: number[];
+  /** How many “Matters” are left. */
+  left: number;
+}
+
+/** So many of these answers, chosen by chance, counted by band. */
+function chosen(of: Answer[], n: number, bands: number, uniform: () => number): number[] {
+  const counts = new Array<number>(bands + 1).fill(0);
+  const rest = [...of];
+  for (let i = 0; i < n; i++) counts[rest.splice(Math.floor(uniform() * rest.length), 1)[0]!.band ?? bands]!++;
+  return counts;
+}
+
+export function slipsOf(answers: Answer[], bands: number, uniform: () => number): Slips {
+  const slips = answers.filter(() => uniform() < SLIP).length;
+  const [yes, no] = [answers.filter((a) => a.matters), answers.filter((a) => !a.matters)];
+  const taken = Math.min(slips, yes.length);
+  return { fewer: chosen(yes, taken, bands, uniform), more: chosen(no, Math.min(slips, no.length), bands, uniform), left: yes.length - taken };
 }
