@@ -455,17 +455,16 @@ describe('the job', () => {
 
 describe('a digest of a collection from before reading ends were kept', () => {
   it('asks the writer what the run did, apart from the end of the window, which was worked out', async () => {
-    const { readEndedOfOldRun } = await import('../src/server/convertedResults.js');
     const project = makeProject('Lambda money');
     vi.mocked(llm.chat).mockClear();
     const walk = await runNow(project.id);
     const [theirs] = writerRequests();
-    // What the conversion says of such a run, an hour earlier so that the difference is sure to show.
-    const old = readEndedOfOldRun(db.getDb(), walk.id)!;
-    const earlier = new Date(Date.parse(old.at) - 3600_000).toISOString();
+    // As the conversion of such a run left it, an hour earlier so that the difference is sure to show.
+    const from = "the run's first event after its walk";
+    const earlier = new Date(Date.now() - 3600_000).toISOString();
     db.getDb()
       .prepare('UPDATE collections SET read_ended = ? WHERE id = ?')
-      .run(JSON.stringify({ origin: 'reconstructed', reconstructed: earlier, from: old.from }), walk.collectionId!);
+      .run(JSON.stringify({ origin: 'reconstructed', reconstructed: earlier, from }), walk.collectionId!);
 
     vi.mocked(llm.chat).mockClear();
     const job = await writeFrom(walk.selectionId!);
@@ -475,7 +474,7 @@ describe('a digest of a collection from before reading ends were kept', () => {
     expect(ours!.user).not.toBe(theirs!.user);
     expect(endless(ours!.user)).toBe(endless(theirs!.user));
     expect({ ...ours, user: '' }).toEqual({ ...theirs, user: '' });
-    expect((await madeFrom(job.digestId!))!.snapshot!.window.untilUnix).toMatchObject({ origin: 'reconstructed', from: old.from });
+    expect((await madeFrom(job.digestId!))!.snapshot!.window.untilUnix).toMatchObject({ origin: 'reconstructed', from });
   });
 });
 

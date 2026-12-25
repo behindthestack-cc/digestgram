@@ -3,12 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { convertFrozenDb } from './helpers/frozenDb.js';
+import { buildFrozenDb } from './helpers/frozenDb.js';
 
 /** What the pages of collections and selections ask for, answered on the frozen database (#83). */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-collections-api-'));
-convertFrozenDb(tmp, 'frozen').close();
+buildFrozenDb(tmp).close();
 process.env.CONFIG_PATH = path.join(tmp, 'config.yaml');
 fs.writeFileSync(
   process.env.CONFIG_PATH,

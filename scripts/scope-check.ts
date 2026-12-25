@@ -5,8 +5,8 @@
  * Steps, each started on its own: plan, words, jev, read, criteria, blind, score, replay, recount, larger, report.
  * words, jev, read and criteria make live OpenRouter calls; --estimate prints what they would cost.
  * Everything paid is in <out>/store.jsonl and never paid twice; --max-usd limits all of it together.
- * The database named in the plan is opened read-only: name a converted COPY. --out holds texts
- * (blind/) and ids: keep it out of the repository.
+ * The database named in the plan is opened read-only: name a COPY that is at this version. --out
+ * holds texts (blind/) and ids: keep it out of the repository.
  * Usage: npx tsx scripts/scope-check.ts <step> --plan <plan.json> --out <folder> [--question 2] [--max-usd 0.115]
  */
 import 'dotenv/config';

@@ -211,7 +211,11 @@ describe('the measurement of comments', () => {
     vi.resetModules();
     const { run: anew } = await import('../scripts/commentJudgement/command.js');
     expect(await anew(['--in', t.input, '--out', t.out], (line) => t.said.push(line))).toBe(2);
-    expect(t.said.join('\n')).toContain('has not been converted yet');
+    expect(t.said.join('\n')).toContain(
+      `The database at ${database} has version 0. This Digestgram can only open databases from version 6 on. The database was not changed. ` +
+        'Start Digestgram 0.9.0 once with it: that version saves a backup and converts the database to version 6. Then start this version again. ' +
+        'The steps are in the README under "Coming from a version before 0.9.0".',
+    );
     expect(checksum(database)).toBe(before);
     expect(fs.readdirSync(dir).filter((name) => name.includes('backup'))).toEqual([]);
     expect(gateway.asked.length + gateway.chatted.length).toBe(0);

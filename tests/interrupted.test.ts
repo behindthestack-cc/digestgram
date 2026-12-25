@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
-import { openUpToDate, withSoleUse } from '../src/server/upgrade.js';
+import { openUpToDate } from '../src/server/db/open.js';
+import { withSoleUse } from '../src/server/db/transactions.js';
 import { buildFrozenDb, readTree } from './helpers/frozenDb.js';
 import { freePort, nodeArgs, stopProcess } from './helpers/serverProcess.js';
 import { storedStates } from './helpers/storedRows.js';
@@ -237,7 +238,7 @@ describe('sole use of the database', () => {
   });
 });
 
-/** The three runs of the frozen database that say "running"; see scripts/make-frozen-db.ts. */
+/** The three runs of the frozen database that say "running". */
 const INTERRUPTED = ['run_m9jpaqo0q52b36po', 'run_m9s9xuo0p4mjph0z', 'run_m9tpdpc0fbxq55cq'];
 const RECORDED = path.join(root, 'tests', 'recorded', 'api');
 

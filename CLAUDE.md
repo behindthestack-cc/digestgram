@@ -19,3 +19,7 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 ### Releasing
 
 One version in `package.json`, a `CHANGELOG.md` entry per release, tags `vX.Y.Z` and GitHub releases. See `docs/agents/releasing.md`.
+
+### Coding standards
+
+Which tests stay. See `docs/coding-standards.md`.

@@ -8,8 +8,8 @@ import { parseQuestionSnapshot } from '../src/server/snapshot.js';
 /**
  * Two analyses are said not to have asked the same (#164). Nobody could say so of something that isn't
  * recorded, but a question's snapshot always has everything: questions came with release 0.6.0, which
- * wrote every field as recorded, as every version since; a refresh copies them. The conversions of
- * older databases made only analyses of digests, and those are in no line of a question.
+ * wrote every field as recorded, as every version since; a refresh copies them. The conversions up to
+ * 0.5.0 made only analyses of digests, and those are in no line of a question.
  */
 
 type Known = { origin?: string };

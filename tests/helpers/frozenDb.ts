@@ -2,14 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
-import { openUpToDate } from '../../src/server/upgrade.js';
 
-/** The database as 0.3.1 left it, version 0. */
+/*
+ * The frozen databases, of version 6: what 0.9.0 makes of the databases that 0.3.1, 0.4.0 and 0.5.0
+ * left. The header of each says how it was made. They are frozen: never made again or edited.
+ */
+
+/** The data as 0.3.1 left it. */
 export const FROZEN_SQL = path.join(process.cwd(), 'tests', 'fixtures', 'frozen', 'database.sql');
-/** The database as 0.4.0 left it, version 1; see scripts/make-frozen-db-0.4.0.ts. */
+/** The data as 0.4.0 left it. */
 export const FROZEN_040_SQL = path.join(process.cwd(), 'tests', 'fixtures', 'frozen', 'database-0.4.0.sql');
-
-/** The database as 0.5.0 left it, version 2; see scripts/make-frozen-db-0.5.0.ts. */
+/** The data as 0.5.0 left it. */
 export const FROZEN_050_SQL = path.join(process.cwd(), 'tests', 'fixtures', 'frozen', 'database-0.5.0.sql');
 
 /**
@@ -23,15 +26,6 @@ export function buildFrozenDb(dir: string, sqlFile = FROZEN_SQL): { file: string
   db.exec('PRAGMA wal_autocheckpoint = 0');
   db.exec(fs.readFileSync(sqlFile, 'utf8'));
   return { file, close: () => db.close() };
-}
-
-/** The frozen database, converted, as `<name>.sqlite` in `dir`. The caller closes it. */
-export function convertFrozenDb(dir: string, name: string): DatabaseSync {
-  const file = path.join(dir, `${name}.sqlite`);
-  const old = new DatabaseSync(file);
-  old.exec(fs.readFileSync(FROZEN_SQL, 'utf8'));
-  old.close();
-  return openUpToDate(file);
 }
 
 export const checksum = (file: string): string => createHash('sha256').update(fs.readFileSync(file)).digest('hex');

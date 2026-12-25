@@ -1,7 +1,7 @@
 /**
- * What the measurement works from, all of it named in one file of the run folder: a converted copy of
- * a database, the selections, the questions and the answers of an earlier first try. Database ids,
- * questions and texts stay in that folder.
+ * What the measurement works from, all of it named in one file of the run folder: a copy of a
+ * database at this version, the selections, the questions and the answers of an earlier first try.
+ * Database ids, questions and texts stay in that folder.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +14,7 @@ import { makePostQuestion } from '../../src/server/scopeCheck/question.js';
 import { chance } from './world.js';
 
 export interface Plan {
-  /** A converted copy, opened read-only. Its posts are those every selection is made of. */
+  /** A copy at this version, opened read-only. Its posts are those every selection is made of. */
   db: string;
   /** A selection of the collection all others are read from. */
   base: string;

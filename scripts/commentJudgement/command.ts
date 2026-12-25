@@ -8,11 +8,10 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { COMMENTS_WORDING } from '../../src/server/comments/question.js';
 import { absolutePath, getConfig } from '../../src/server/config.js';
-import { openReadOnlyDb } from '../../src/server/db.js';
+import { DatabaseRefusal, openReadOnlyDb } from '../../src/server/db.js';
 import { chat, decide, listModels, LlmError } from '../../src/server/llm.js';
 import { openRouterKey } from '../../src/server/secrets.js';
 import { roughTokens } from '../../src/server/selections/estimate.js';
-import { DatabaseRefusal } from '../../src/server/upgrade.js';
 import { paidUsage, type Usage } from '../../src/server/usage.js';
 import { DEFAULT_JUDGE } from '../jevLanguages/measure.js';
 import { JUDGE_MAX_TOKENS, JUDGE_PER_REQUEST, judgePrompt, openQuestions, readJev, readJudge, requestsFor, type Request } from './ask.js';
@@ -245,7 +244,7 @@ async function judge(args: Args, say: (line: string) => void): Promise<void> {
   if (!args.estimate && inRepository(args.out)) throw new Refused('--out is inside a git repository, and the check file holds texts. Take a folder outside of it.');
   if (!fs.existsSync(args.in)) throw new Refused(`No file at ${args.in}.`);
   const sample = parseSample(fs.readFileSync(args.in, 'utf8'));
-  // The key may be in the app's database. Read-only, or looking for it would convert the database.
+  // The key may be in the app's database. Read-only, or looking for it could convert the database.
   const database = absolutePath(getConfig().storage.dbPath);
   if (fs.existsSync(database)) openReadOnlyDb(database);
   if (!openRouterKey()) throw new Refused('No OpenRouter key is set: put OPENROUTER_API_KEY into the environment or .env.');

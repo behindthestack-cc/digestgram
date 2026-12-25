@@ -1,29 +1,5 @@
-/**
- * The one place where tests read the stored channels, edges, posts and verdicts with SQL. The rows come back
- * with the columns they had when they were stored under the run.
- */
+/** The one place where tests read the stored channels, edges, posts and verdicts with SQL. */
 import type { DatabaseSync } from 'node:sqlite';
-
-const POSTS =
-  'channel_tg_id, msg_id, date, text, views, forwards, is_forward, has_media, links_json, prefilter, prefilter_reason, jev_json, llm_json';
-
-/** Whether this database still has the tables of version 0. */
-const isVersion0 = (d: DatabaseSync) => d.prepare("SELECT 1 FROM pragma_table_info('run_posts') WHERE name = 'msg_id'").get() !== undefined;
-
-/** Every post, by its number: of a database before or after the conversion. */
-export function storedPosts(d: DatabaseSync): Record<string, unknown>[] {
-  return d
-    .prepare(
-      isVersion0(d)
-        ? `SELECT rowid, run_id, ${POSTS} FROM run_posts ORDER BY rowid`
-        : `SELECT p.id AS rowid, r.id AS run_id, ${POSTS.replace('prefilter,', "COALESCE(v.prefilter, 'keep') AS prefilter,")}
-           FROM collection_posts p
-           LEFT JOIN runs r ON r.collection_id = p.collection_id
-           LEFT JOIN selection_posts v ON v.selection_id = r.selection_id AND v.post_id = p.id
-           LEFT JOIN filter_verdicts f ON f.analysis_id = r.analysis_id AND f.post_id = p.id ORDER BY p.id`,
-    )
-    .all();
-}
 
 /** A run's edges, in the order they were written. */
 export function storedEdges(d: DatabaseSync, runId: string): { from: string; to: string }[] {
