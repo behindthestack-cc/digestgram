@@ -87,9 +87,13 @@ jev:
 # The scope check, which measures whether a selection holds the posts a question is about.
 # Its stronger model reads in full the posts Jev is unsure about; a check costs at most 0.03 USD.
 scopeCheck:
-  # It starts by itself once a question is written, and beside every question and digest. false: only
-  # by its button. Also under Settings in the app, which wins, and for each project.
+  # A question's check starts by itself once the question is written. false: only by its button, and
+  # no digest's check starts by itself either. Also under Settings in the app, which wins, and for each
+  # project.
   automatic: true
+  # A digest's check waits for the button on the digest's page. true: it starts beside every digest.
+  # The same two places in the app win over this line.
+  # automaticDigest: false
   secondReader: true
   readerModel: deepseek/deepseek-v4.1-flash-1214
   readerEffort: low

@@ -28,7 +28,7 @@ export function WayOutView({ checkId, wayOut }: { checkId: string; wayOut: Out }
           className={quiet ? 'text-accent underline' : 'inline-block max-w-full rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white hover:bg-[#9d3923]'}
           href={hrefOf(way, selectionId, checkId)}
         >
-          {quiet ? `Or: ${label.charAt(0).toLowerCase()}${label.slice(1)} now` : label}
+          {quiet ? `You can still ${label.charAt(0).toLowerCase()}${label.slice(1)}` : label}
         </a>
       </p>
       {quiet ? null : <p className="text-[12.5px] text-muted">Opens a filled-in form. Pressing this makes nothing and costs nothing.</p>}
