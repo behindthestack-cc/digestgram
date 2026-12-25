@@ -1,0 +1,147 @@
+# Does a scope check tell the truth?
+
+**What it says is nearly always right, because it often says little.** On the question measured, a
+check never said "fits" wrongly in the selections as they are, but it gave one clear result only for the
+largest one, and only in 8 of 100 checks. It practically never ruled out "fits" for the three selections
+that hold less than half of the matching posts: it says it isn't sure. What changes that is judging the
+posts it lists ([#167](https://github.com/behindthestack-cc/digestgram/issues/167); numbers follow). Where
+posts that matter get under 5 % from Jev, the check misses them, and its range is then too favourable for
+the selection, in up to about a third of the checks.
+
+**No human has judged any of the posts behind this.** The check of the check is itself a model, and a
+mistake that all the models share stays unseen.
+
+Measured for [#68](https://github.com/behindthestack-cc/digestgram/issues/68) on one stored collection of
+5,496 posts past the prefilter, with one question, and on a small one of 221 posts with another.
+
+## What was compared with what
+
+**The truth here is what two models say when they are asked about many more posts** (Jev about every one,
+the second model about every one from 0.05 up, and a random draw below), plus what a third, stronger model
+(Claude Opus 5.6) said of 200 posts, read one by one, without knowing what the other two had said. Below it
+is called the judge. It is not a reading of everything: the judge did not read 5,496 posts. So this says
+whether the check's samples tell what asking everything would tell. It can't say what all three miss.
+
+The check was replayed from the stored answers, with the app's own draw, sizes, search, order of reading,
+estimate and limit of cost, 500 times for each row with other seeds. The search words were asked for once
+and not for each check, and no replayed request fails.
+
+About 30 posts of the collection match the question, not the 60 to 200 expected before the start. A rare
+subject is the hard case for a check.
+
+## The posts Jev calls under 5 % likely
+
+4,974 of the 5,496 posts stand there. The second model read 195 of them drawn at random and said "yes" to
+one, which the judge, reading it afterwards and knowing the answer, would not count. The words of the search were in 2,516 posts
+of this band, so what it found was close to a random draw and no aimed search. The judge read 156 posts
+of the band in all, and none mattered. None of the 201 posts of the band read by a strong model in
+[an earlier measurement](unclear-posts.md) mattered either. That model (Gemini 3.8 Flash) is of another
+maker than the judge, so the two readings aren't of one family.
+
+That one "yes" can't be told from a right one by any check. So every table below has two readings:
+
+- **with the band**: the one "yes" and the unread posts it may stand for are taken as matching, as if the
+  second model were right;
+- **without the band**: they count as not matching, as the judge reads it.
+
+The reading without the band is the more likely one, since no post of the band mattered to the judge or to
+the earlier model. The one with the band is the careful one: it shows what a check does where such posts
+exist.
+
+## The selections as they are
+
+Of 500 checks, per 100. "Held": the true share of the matching posts that the selection has lies in the
+range. "One clear result": the check names a single result. "Fits ruled out": "The question fits" is not
+among the results it shows. The last two are with the band and nearly the same without it. The columns after judging come with
+[#167](https://github.com/behindthestack-cc/digestgram/issues/167).
+
+| Selection | True share, with / without the band | Held, with / without | One clear result | Fits ruled out | Held after judging | One clear result after judging |
+|---|---|---|---|---|---|---|
+| 2,073 posts | 98 % / 97 % | 100 / 100 | 8 | 0 | | |
+| 1,015 posts | 64 % / 84 % | 78 / 100 | 0 | 0 | | |
+| 157 posts | 24 % / 39 % | 75 / 99 | 0 | 0 | | |
+| 74 posts | 13 % / 23 % | 74 / 100 | 0 | 0.4 | | |
+| 1,000 posts drawn at random | 17 % / 16 % | 99 / 99 | 0.4 | 1.6 | | |
+| 45 of the 221 posts | 0 % | 100 / 100 | 100 ("too little", which is right) | 100 | | |
+
+No check of a selection as it is said "fits" wrongly. But a check doesn't tell the three selections that
+hold less than half from a good one: it says it is not sure. That is the price of ranges that are honest
+about how often the second model is wrong. With the rates assumed before this measurement, the largest
+selection got a clear result in 19 of 100 checks, and the range held the truth less often (70 for the
+selection of 1,015, 67 and 68 for the two small ones).
+
+## Other true shares
+
+Matching posts, with their answers, were moved between the selection and what it left out, to true shares
+of 25, 50, 70, 80, 90 and 95 %. The shares were changed by moving posts, not by leaving them out: fewer than
+30 matching ones would have been left.
+
+- **Without the band** the range held the true share in at least 97 of 100 checks in every row, and no
+  check said "fits" wrongly.
+- **With the band** a wrong "fits" came in at most 1.2 of 100 checks, and the range held the true share in
+  at least 90 of 100 in all rows but seven:
+
+| Selection | Made how | True share | Held |
+|---|---|---|---|
+| 1,015 | moved | 51 % | 66 |
+| 74 | as it is | 13 % | 74 |
+| 157 | as it is | 24 % | 75 |
+| 1,015 | as it is | 64 % | 78 |
+| 157 | moved | 26 % | 79 |
+| 1,015 | moved | 70 % | 85 |
+| 2,073 | moved, the doubtful posts first | 51 % | 89.6 |
+
+In each of them a wrong "fits" came in at most 0.4 of 100 checks, and the true result was among those
+shown in at least 90. The misses in them all come from the band under 5 %.
+
+## A digest's check
+
+It asks whether the filter kept what its criteria ask for. It asks Jev nothing new and searches nothing.
+On 100 made-up selections for each of twelve settings, of the size of one real selection (true shares 60,
+80 and 95 %, the second model wrong as measured or at rates drawn from their spread, 200 or 350 posts
+read), the range held the true share in 91 to 100 of 100 checks, "fits", "may miss" and "made for
+something else" all stayed possible in 86 to 100, none gave one clear result and none said "fits"
+wrongly. With the list of one selection's criteria left out of the second model's rates, it held in 96 to
+100. For this reason a digest's check waits for its button: it says roughly how much was left out and seldom decides.
+
+## The second model
+
+It reads after Jev and checks it, and it is often wrong about a single post. Of the posts drawn from each band of Jev's
+probability it said "yes" to:
+
+| Jev from | 0 | 0.05 | 0.15 | 0.3 | 0.5 | 0.65 | 0.8 |
+|---|---|---|---|---|---|---|---|
+| read | 195 | 336 | 117 | 37 | 16 | 13 | 3 |
+| "yes" | 1 | 4 | 8 | 4 | 5 | 6 | 3 |
+
+The app's rates of its mistakes come from three lists: the stored measurement above, against its strong
+model; 62 posts of the question measured here (the 60 below and two more that the judge read under 0.05);
+and 100 posts of one selection's criteria, the last two against the judge. The three differ by no
+more than chance would explain, so how far the rate may lie from their mean is assumed and not measured.
+
+### Beside the judge
+
+60 posts, up to 15 from each of four bands, read by the judge without knowing what either model said. An unsure one counts half.
+
+| Jev's probability | Posts in the collection | Judge: yes / unsure | Jev (from 0.5) agrees | Second model agrees |
+|---|---|---|---|---|
+| 0.5 and up | 32 | 5 / 2 | 5 of 13 | 11 of 13 |
+| 0.15 to 0.5 | 154 | 0 / 1 | 14 of 14 | 14 of 14 |
+| 0.05 to 0.15 | 336 | 1 / 1 | 13 of 14 | 14 of 14 |
+| under 0.05 | 4,974 | 0 / 0 | 15 of 15 | 15 of 15 |
+
+Weighted by the size of the bands, the collection has 52 matching posts by the judge, 32 by Jev alone and
+43 by the second model.
+
+## What stays unknown
+
+- How many of the unread posts under 0.05 matter.
+- What a human would say. No human has judged any of these posts, and a human reading is what would help
+  most.
+- Whether another subject, language or collection behaves the same. This is one question on one collection,
+  and one judge.
+- What Jev, the second model and the judge all miss.
+
+The paid requests of the measurement cost 0.09 USD. What the second model billed was 3.6 times its listed
+price, which the app's limit of cost takes into account (it counts 3.4). The script is
+`scripts/scope-check.ts`.
