@@ -1,29 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { conversionTo2 } from './conversionTo2.js';
-import { conversionTo3 } from './conversionTo3.js';
-import { conversionComments } from './conversionComments.js';
-import { conversionScopeCheck } from './conversionScopeCheck.js';
-import { conversionCombine } from './conversionCombine.js';
 import { snapshots } from './convertedSnapshots.js';
-
-/**
- * How the stored data gets from one version of the database to the next. The version is SQLite's
- * `user_version`; a database without one is version 0, which covers every release up to 0.3.x.
- *
- * `conversions[n]` turns version n into version n + 1, so the version of this app is the length of
- * the list. Nothing here opens, backs up or commits: `upgrade.ts` does that, and runs every missing
- * conversion in one transaction, with foreign keys off.
- *
- * A new install runs the whole list on the empty tables of version 0, so it cannot differ in shape
- * from a converted database. An entry that a release has shipped stays as it is; what comes later is
- * a new entry.
- */
-export interface Conversion {
-  /** Change the shape and move the data. */
-  apply(d: DatabaseSync): void;
-  /** Runs after `apply`, before anything is committed. Throw to leave the database as it was. */
-  check?(d: DatabaseSync): void;
-}
+import type { Conversion } from './db/conversions.js';
 
 /**
  * One subject of the conversion to version 1: it makes its new tables and copies the old rows,
@@ -539,45 +516,14 @@ const GUARD_FOR_OLD_VERSIONS = `
   ALTER TABLE run_posts ADD COLUMN prefilter GENERATED ALWAYS AS (json_extract('{}', '${OLD_VERSION_MESSAGE}')) VIRTUAL;
 `;
 
-// ------------------------------------------------------------------ the list
+// ------------------------------------------------------------------ the conversion
 
 // The states and the snapshots are made from the converted rows, so they come last.
 const parts: Part[] = [collections, selections, analyses, states, snapshots];
 const brokenBefore = new WeakMap<DatabaseSync, Set<string>>();
 
-export const conversions: Conversion[] = [
-  // Version 1: collections, selections and analyses.
-  {
-    apply(d) {
-      refuseRowsOfNothing(d);
-      brokenBefore.set(d, new Set(brokenReferences(d)));
-      for (const part of parts) part.apply(d);
-    },
-    check(d) {
-      const differing = parts.flatMap((part) => part.compare(d));
-      if (differing.length > 0) throw new Error(`the converted data is not the data that was there (${differing.join('; ')})`);
-      for (const table of parts.flatMap((part) => part.oldTables)) d.exec(`DROP TABLE ${table}`);
-      d.exec(GUARD_FOR_OLD_VERSIONS);
-      const broken = brokenReferences(d).filter((reference) => !brokenBefore.get(d)!.has(reference));
-      if (broken.length > 0) {
-        throw new Error(`the conversion left ${broken.length} reference(s) to nothing, for example ${broken[0]}`);
-      }
-    },
-  },
-  // Version 2: what spec #66 adds.
-  conversionTo2,
-  // Version 3: what spec #67 adds.
-  conversionTo3,
-  // What spec #69 adds: the comments.
-  conversionComments,
-  // What spec #68 adds: the scope check.
-  conversionScopeCheck,
-  // Version 6: what spec #70 adds, combining and refreshing. Open until its release.
-  conversionCombine,
-];
-
 /** The tables of version 0. Frozen: later shapes are made by conversions. */
-export const VERSION_0_SCHEMA = `
+const VERSION_0_SCHEMA = `
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
@@ -673,3 +619,24 @@ export const VERSION_0_SCHEMA = `
     );
     CREATE INDEX IF NOT EXISTS digests_project_idx ON digests(project_id, created_at DESC);
 `;
+
+/** Version 1: collections, selections and analyses. */
+export const conversionTo1: Conversion = {
+  apply(d) {
+    // Releases from before versions may lack a table.
+    d.exec(VERSION_0_SCHEMA);
+    refuseRowsOfNothing(d);
+    brokenBefore.set(d, new Set(brokenReferences(d)));
+    for (const part of parts) part.apply(d);
+  },
+  check(d) {
+    const differing = parts.flatMap((part) => part.compare(d));
+    if (differing.length > 0) throw new Error(`the converted data is not the data that was there (${differing.join('; ')})`);
+    for (const table of parts.flatMap((part) => part.oldTables)) d.exec(`DROP TABLE ${table}`);
+    d.exec(GUARD_FOR_OLD_VERSIONS);
+    const broken = brokenReferences(d).filter((reference) => !brokenBefore.get(d)!.has(reference));
+    if (broken.length > 0) {
+      throw new Error(`the conversion left ${broken.length} reference(s) to nothing, for example ${broken[0]}`);
+    }
+  },
+};

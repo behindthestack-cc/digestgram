@@ -3,7 +3,7 @@
 import type { PartState } from '../../shared/collections.js';
 import type { Id } from '../../shared/types.js';
 import { getDb, type Row } from '../sqlite.js';
-import { commitOrRollBack, withSoleUse } from '../upgrade.js';
+import { commitOrRollBack, withSoleUse } from './transactions.js';
 
 /**
  * What a collection or a selection can be. `being_made` while it is written; `finished` once

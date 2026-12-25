@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { absolutePath, getConfig } from './config.js';
-import { DatabaseRefusal, openCurrentReadOnly, openUpToDate } from './upgrade.js';
+import { openCurrentReadOnly, openUpToDate } from './db/open.js';
+import { DatabaseRefusal } from './db/refusal.js';
 import type { Id } from '../shared/types.js';
 
 let db: DatabaseSync | null = null;

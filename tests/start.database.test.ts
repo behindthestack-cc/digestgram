@@ -4,8 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { backup, DatabaseSync, StatementSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { conversions, type Conversion } from '../src/server/conversions.js';
-import { DatabaseRefusal, openCurrentReadOnly, openUpToDate } from '../src/server/upgrade.js';
+import { conversions, type Conversion } from '../src/server/db/conversions.js';
+import { openCurrentReadOnly, openUpToDate } from '../src/server/db/open.js';
+import { DatabaseRefusal } from '../src/server/db/refusal.js';
 import { databaseShape } from './helpers/databaseShape.js';
 import { buildFrozenDb, checksum, FROZEN_040_SQL, FROZEN_050_SQL, FROZEN_SQL, FROZEN_VERSION_0_SQL } from './helpers/frozenDb.js';
 import { nodeArgs, stopProcess } from './helpers/serverProcess.js';
@@ -163,7 +164,11 @@ describe('a new install', () => {
   });
 
   it('says so when the disk is full', () => {
-    instead(FULL_DISK);
+    const exec = DatabaseSync.prototype.exec;
+    vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, text) {
+      if (text === 'BEGIN EXCLUSIVE') exec.call(this, 'PRAGMA max_page_count = 10');
+      exec.call(this, text);
+    });
     expect(refusal(() => openUpToDate(nowhere()))).toMatch(/Could not open the database.*database or disk is full/);
   });
 });

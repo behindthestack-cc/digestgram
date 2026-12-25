@@ -18,7 +18,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import * as db from '../src/server/db.js';
 import { listModels } from '../src/server/llm.js';
-import { openUpToDate } from '../src/server/upgrade.js';
+import { openUpToDate } from '../src/server/db/open.js';
 import { amount, compareDigests, estimateUsd, renderDigestAb, selectionContext, storedDigest, type SelectionContext, type Thresholds } from './writerAb/digestAb.js';
 
 const USAGE = `Usage: npx tsx scripts/digest-ab.ts --db <path> --list

@@ -1,9 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Conversion } from './conversions.js';
+import type { Conversion } from './db/conversions.js';
 
 /**
  * The conversion of spec #69, comments. It doesn't know its number: that is its place in the list
- * of `conversions.ts`, and another spec may reach main first.
+ * of `db/conversions.ts`, and another spec may reach main first.
  *
  * **Open until the release that has it is out, frozen afterwards.** Until then a later ticket of the
  * spec changes this file and makes no conversion of its own.

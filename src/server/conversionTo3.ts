@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Conversion } from './conversions.js';
+import type { Conversion } from './db/conversions.js';
 
 /**
  * The conversion to version 3, the database of release 0.6.0 (spec #67).
