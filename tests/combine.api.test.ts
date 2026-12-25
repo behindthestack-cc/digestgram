@@ -180,6 +180,12 @@ describe('what goes on working with a combined selection', () => {
     expect(method).not.toMatch(/reconstructed|Taken from the project/);
     const estimate = await w.call('POST', `/api/selections/${id}/question-estimate`, { question: 'Who speaks of the pier?' });
     expect(estimate.status, estimate.body.error).toBe(200);
+    const asked = await w.call('POST', `/api/selections/${id}/analyses`, { question: 'Who speaks of the pier?' });
+    expect(asked.status, asked.body.error).toBe(202);
+    await w.waitRun(asked.body.runId);
+    const answer = unzip((await w.app.inject({ method: 'GET', url: `/api/analyses/${asked.body.analysisId}/export` })).rawPayload);
+    for (const words of ['It was combined from two selections', '“fuel” or “ships”', 'Fuel in the harbour.', 'Ships that arrive.']) expect(answer['method.md']).toContain(words);
+    expect(answer['method.md']).not.toMatch(/reconstructed|Jev was off/);
     expect((await w.call('GET', `/api/collections/${collection}`)).status).toBe(200);
   });
 

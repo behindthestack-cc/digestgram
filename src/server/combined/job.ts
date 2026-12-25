@@ -78,7 +78,7 @@ async function combine(ledger: RunLedger, runId: Id, request: CombineRequest): P
   const collectionId = await collectionFor(ledger, runId, request);
   if (collectionId === null) return ledger.cancelled();
   try {
-    ledger.phase('select');
+    ledger.phase('combine');
     ledger.combined({ merged: !wasThere });
     await setImmediate();
     if (ledger.cancelRequested()) return ledger.cancelled();

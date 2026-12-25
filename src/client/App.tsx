@@ -556,6 +556,7 @@ export function App() {
               {route.name === 'comments' ? <CommentsPage key={route.id} id={route.id} /> : null}
               {route.name === 'sideBySide' ? <SideBySidePage key={`${route.a} ${route.b}`} a={route.a} b={route.b} /> : null}
               {route.name === 'compare' ? <ComparePage a={route.a} b={route.b} /> : null}
+              {route.name === 'combine' ? <CombinePage key={route.a} first={route.a} second={route.b} group={route.group} /> : null}
               {route.name === 'digest' ? <DigestPage id={route.id} /> : null}
               {route.name === 'library' ? <LibraryPage /> : null}
               {route.name === 'prompts' ? <PromptsPage /> : null}
