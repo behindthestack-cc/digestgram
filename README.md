@@ -589,7 +589,7 @@ npm ci
 npm run build
 ```
 
-If your file names another Jev model than the shipped one (`model` under `jev`), it stays. `typesafe/jev-1.16` misses fewer relevant posts than `jev-1.14` and costs half as much.
+Your file then still names the model it named before (`model` under `jev`). To use the new default, write `typesafe/jev-1.16` there: it misses fewer relevant posts than `jev-1.14` and costs half as much.
 
 With Docker, get the new version the same way, build the image (`docker build -t <image> .`) and start it as before.
 
@@ -597,7 +597,7 @@ With Docker, get the new version the same way, build the image (`docker build -t
 
 This version opens databases from version 6 on, which is what Digestgram 0.9.0 stores. 0.9.0 is the last release that converts older databases, and it saves a backup first. So start 0.9.0 once, and then get the new version.
 
-This is for you if your last version was older than 0.9.0. It is also for you if you already got the new version and it stopped with a message that names this section: nothing was changed, so begin at the same place. An old backup (`digestgram.v0-…` to `digestgram.v5-…`) that you put back goes the same way.
+This is for you if your last version was older than 0.9.0. It is also for you if you already got the new version and it stopped with a message that names this section: nothing was changed, so begin at the same place. An old backup (`digestgram.v0-…` to `digestgram.v5-…`) goes the same way; put it in place with the lines under [Going back to the version before](#going-back-to-the-version-before), never by copying it over the database.
 
 The shipped `config/` is the same in 0.9.0 and in this version.
 
@@ -627,7 +627,7 @@ cp config.yaml.mine config/config.yaml
 npm start
 ```
 
-**Without git.** Download the source code of [release v0.9.0](https://github.com/behindthestack-cc/digestgram/releases/tag/v0.9.0) and unpack it. Copy your `data/` folder, `config/config.yaml` and, if you have one, `.env` into it. Run `npm ci`, `npm run build` and `npm start` there, wait for the line above and stop it. Then do the same with the new release and the `data/` folder of the 0.9.0 one.
+**Without git.** Stop Digestgram. Download the source code of [release v0.9.0](https://github.com/behindthestack-cc/digestgram/releases/tag/v0.9.0) and unpack it. Copy your `data/` folder, `config/config.yaml` and, if you have one, `.env` into it. Run `npm ci`, `npm run build` and `npm start` there, wait for the line above and stop it. Then do the same with the new release and the `data/` folder of the 0.9.0 one.
 
 **With Docker.** Stop the container. Get the source of 0.9.0 (with git, the first block above up to `git checkout v0.9.0`, then `cp config.yaml.mine config/config.yaml`), build its image (`docker build -t <image> .`) and start it once the way you always do. Look for `Converted the database to version 6.` in `docker logs <container>`, then stop it. Then do the same with the new version.
 
@@ -648,10 +648,10 @@ Converted the database to version 6.
 
 Before changing anything, the app copies the database to the **backup** file, next to the database, with the same file permissions. It can hold your API keys, so keep it as private as the database. The conversion is all or nothing: if anything fails, your database stays as it was.
 
-The start stops with a message, and changes nothing, when:
+A database that has to be converted stays as it was, and the start stops with a message, when:
 
 - another program has the database open (a second Digestgram, a database viewer): close it and start again;
-- there is too little free disk space for a conversion: you need about four times the size of the database plus 16 MB;
+- there is too little free disk space: you need about four times the size of the database plus 16 MB;
 - the backup can't be written, for example because the folder is read-only.
 
 Starting a second time converts nothing and makes no second backup.
@@ -673,7 +673,7 @@ cp config.yaml.mine config/config.yaml
 npm start
 ```
 
-With Docker, build the image from that source and start it the way you did before. Without git, download the source code of [release v0.9.0](https://github.com/behindthestack-cc/digestgram/releases/tag/v0.9.0) and copy your `data/` folder, `config/config.yaml` and `.env` into it.
+With Docker, build the image from that source and start it the way you did before. Without git, download the source code of [release v0.9.0](https://github.com/behindthestack-cc/digestgram/releases/tag/v0.9.0) copy your `data/` folder, `config/config.yaml` and, if you have one, `.env` into it, and run `npm ci`, `npm run build` and `npm start` there.
 
 **Further back than 0.9.0**, you need a backup, because those versions stored data differently: see [Going back to the version before in 0.9.0](https://github.com/behindthestack-cc/digestgram/blob/v0.9.0/README.md#going-back-to-the-version-before).
 
@@ -687,7 +687,7 @@ ls "$backup" && mkdir "$aside" && mv digestgram.sqlite* "$aside"/ && cp -p "$bac
 cd ..
 ```
 
-If the name is wrong or the folder `converted` is already there, you see a message and nothing has changed. Don't copy the backup over the database without moving it first, together with its `-wal` file: SQLite would go on showing the converted one. Then get the version you came from, as above, and start it.
+If the name is wrong or the folder `converted` is already there, you see a message and nothing has changed. Don't copy the backup over the database without moving it first, together with its `-wal` file: SQLite would go on showing the converted one. Then get the version you came from and start it, as above with its tag instead of `v0.9.0`.
 
 If you set `storage.dbPath` in `config/config.yaml`, the database, the backup and the working files are in that folder. Use the name you gave instead of `digestgram.sqlite` in the commands.
 
@@ -703,9 +703,9 @@ docker run --rm -v <data>:/app/data -w /app/data <image> sh -c '
 
 ### Going forward again
 
-Stop Digestgram and get the new version as in [Getting the new version](#getting-the-new-version), with `git checkout main` just before `git pull`. If you put a backup of a version before 0.9.0 in place, follow [Coming from a version before 0.9.0](#coming-from-a-version-before-090) instead.
+Stop Digestgram and get the new version as in [Getting the new version](#getting-the-new-version), with `git checkout main` just before `git pull`. If you only went back to the code of 0.9.0, that is all.
 
-If you moved a converted database aside, the new version converts your old one again, with a new backup. Or put the converted one back before you start; what you did in the old version meanwhile then stays in the folder `from-old`:
+If you put a backup in place, there are two ways to go on. With what you have in the old version: start the new one, which converts it again, with a new backup; a database from before 0.9.0 has to go [through 0.9.0](#coming-from-a-version-before-090) first. Or with the converted database that you moved aside: put it back before you start, and what you did in the old version meanwhile stays in the folder `from-old`:
 
 ```bash
 cd data
@@ -780,7 +780,7 @@ src/server/
   sqlite.ts               the SQLite connection: getDb and the read-only one for the scripts
   db/open.ts, db/convert.ts  opening the database (version check, the refusals and their messages) and converting it (backup, all or nothing)
   db/schema.ts            every table and index, what a new database is made from
-  db/conversions.ts       the list of conversions, one for each database version from 6 on; it is empty
+  db/conversions.ts       the list of conversions, from version 6 on; empty for now
   db/refusal.ts, db/transactions.ts   the message of a refused database; transactions and sole use of the file
   projects.ts             the project: the one schema for create and patch, reads and deletion (ADR 0001)
   selections/             making a selection from another one: the preview, the cost estimate, reused answers, the prefilter replayed over a collection, the job
@@ -788,7 +788,6 @@ src/server/
   combine/, combined/     merging collections; a selection from two others
   refresh/                repeating a collection with its selections, questions and digests
   changes/, findingNews/  what changed between two collections and what is new in the findings
-  scopeCheck/             whether a question fits its selection, before it is asked
   readers/                going through every post of a selection in parts, whatever for: the split, the limits, the requests side by side, finding a quote in its post
   questions/              asking a question of a selection: what the readers are told, checking their answer into findings, the job, the requests rebuilt from the snapshot
   scopeCheck/             the scope check: the draw, the search, the second model's reading, the estimate, the result and the way out; ADR 0006
@@ -835,7 +834,7 @@ tests/                    unit tests + a full pipeline integration test with moc
   recorded/               frozen: what 0.3.1 and 0.5.0 answered on their frozen databases, compared by recorded.test.ts and recorded.0.5.0.test.ts, and what 0.3.1 printed at its start
   fixtures/               frozen/ (databases of version 6, with invented data, as SQL: what 0.9.0 makes of those that 0.3.1, 0.4.0 and 0.5.0 left), stored-snapshots.json (the snapshots that 0.6.0 to 0.8.0 stored, one of each shape), days-0.6.0-requests.json and writerAb050/ (what earlier releases sent and wrote), bubble.ts (the shared bubble with its Telegram and model fakes), memoryBubble.ts (the in-memory bubble for the walk's unit tests), staged.ts and scopeApp.ts (set up whole cases for tests), real-projects.json (the two real local project rows, exactly as stored)
   helpers/                shared test helpers (frozenDb.ts: builds a frozen database; databaseShape.ts: the shape of a database, to compare two; v0Database.ts: the smallest database of version 0, for the refusals; hangingConversion.ts: a conversion that a test kills in the middle; storedRows.ts: the SQL with which tests read stored channels, posts and verdicts; serverProcess.ts and the preload*.ts files: the real server as a process, with fakes loaded first; runLedgerOracle.ts: the run ledger oracle's scenarios and normalisation; walkOracle.ts: the walk oracle's scenarios and recorder; structuredChatOracle.ts: the structured chat oracle's fetch recorder, reply builders, console capture and normalisation; realProjectsOracle.ts: the real-projects oracles' throwaway config, project loader, fixed posts and golden comparison)
-  golden/                 the frozen golden oracles: the expansion gate's scenario files at its root, golden/digest-readers/ and golden/digest-readers-run/ for the requests to a digest's readers and writer, golden/run-ledger/ for the run row, golden/walk/ for the walk's Telegram calls, golden/structured-chat/ for the structured chat call sites, golden/real-projects/ for the two real projects' Jev request, filter prompts, writer input and prompts and the gateway request bodies
+  golden/                 the frozen golden oracles: the expansion gate's scenario files at its root, golden/digest-readers/ for the requests to a digest's readers and writer, golden/digest-readers-run/ for the run stats and events of the same runs, golden/run-ledger/ for the run row, golden/walk/ for the walk's Telegram calls, golden/structured-chat/ for the structured chat call sites, golden/real-projects/ for the two real projects' Jev request, filter prompts, writer input and prompts and the gateway request bodies
 scripts/                  probe and replay diagnostics, record-answers.ts (writes down what the app answers on a database, to compare two versions), capture-golden.ts (captures all golden sets), writer-ab.ts (the writer A/B script: old vs new prompt, two models, proofread, Markdown report; needs live OpenRouter calls and reads `--db` read-only, so point it at a copy), writerAb/ (the frozen old writer prompt and the script's metrics), jev-languages.ts (measures how well the decision model judges posts in one language; live OpenRouter calls, `--db` read-only, results in docs/research/jev-languages.md), jevLanguages/ (its sample, questions, metrics and report), comment-judgement.ts (how often Jev and a strong model agree about stored comments; live OpenRouter calls, results in docs/research/comment-judgement.md), commentJudgement/ (its sample, requests and report), digest-ab.ts (the digest of release 0.5.0 beside today's), cheap-judge.ts and cheapJudge/ (a cheaper model beside Jev on the same posts), scope-check.ts and scopeMeasure/ (how the scope check does on real posts; results in docs/research/scope-check.md)
 ```
 
@@ -854,7 +853,7 @@ responses and asserts the walk, the gate, the funnel, the cost ledger and the st
 `tests/run.ledger.golden.test.ts` replays the run scenarios (the full walk, cancel requests at each stage, expansion refused, a failing writer or render) and records the run row phase by phase, the channel rows and the event stream against the frozen goldens in `tests/golden/run-ledger/`; `tests/run.ledger.render.golden.test.ts` does the same for the one scenario with a failing digest renderer (its own file because the mock is per file). `tests/walk.golden.test.ts` replays 13 walk scenarios (seeds, failures, caps, already-read and already-queued candidates) and records the ordered log of Telegram calls and pauses, the run row, events, channel rows, stored posts with their prefilter and Jev verdicts and the bubble edges in insertion order against the frozen goldens in `tests/golden/walk/` (recorder in `tests/helpers/walkOracle.ts`). `tests/walk.test.ts` covers `walkBubble` on its own, one small bubble at a time, with no module mocks: it runs on the in-memory bubble (`tests/fixtures/memoryBubble.ts`, a set of channels with their posts and similar channels that implements the Telegram port and records every port call in order), the real run ledger on the temporary SQLite, a stub `classify` and a recording `pause`. It covers breadth-first order, diamonds and cycles, depth 0 and the depth limit, the gate, the three expansion refusals, the channel cap, seeds, failed reads, the 250 ms pauses, the prefilter's hand-off to `classify` and cancel requests. `tests/structuredChat.golden.test.ts` calls the structured chat call sites through their public functions: the lookup (`lookupBubble`), the interview's round and summary (`runInterviewRound`, in the suites `round`, `round-followup`, `round-localized`, `summary`, `summary-correction` and `summary-fallback`), `suggestSeeds`, one reader request and `writeDigest`, against the real model gateway with a stubbed `fetch`, one upstream reply per case (valid, fenced, in prose, malformed, schema-breaking, no JSON, empty, HTTP 500 then success, HTTP 400; `round-localized`, `summary-correction` and `summary-fallback` run two cases each) plus the writer's reply sequences, and records the ordered requests, the result or exact error and the console lines against the frozen goldens in `tests/golden/structured-chat/` (recorder in `tests/helpers/structuredChatOracle.ts`). `tests/structuredChat.test.ts` covers `parseJsonReply` and `chatJson` on their own against a mocked gateway `chat` (failure kinds, normalise-before-validate, `json: true`, repair sequencing, summed usage, last model, `repaired`, errors escaping as the same object with the cost of the answers before them). `tests/run.failedCalls.test.ts` checks that a run is charged for writer, filter and proofreading calls that failed after paid attempts. `tests/largeRun.test.ts` runs a bubble of about 7,000 posts whose best posts are the oldest and checks that none is lost: not for the writer, not among the digest's sources, not in the replay. `tests/runLedger.test.ts` covers the ledger on its own through the temporary SQLite (rows and mirroring events, funnel counts, cost total, phase, terminal states, cancel requests).
 `tests/realProjects.oracle.test.ts`, `tests/writer.oracle.test.ts` and `tests/gateway.oracle.test.ts` pin the behaviour for the two real local projects ("AI и технологии (live check)" and "PHP news", rows in `tests/fixtures/real-projects.json`, taken from a copy of the database and read back through the project module) against the frozen goldens in `tests/golden/real-projects/` (loader and golden comparison in `tests/helpers/realProjectsOracle.ts`): Jev's request for a fixed batch of posts, a digest reader's system and user prompts and the writer input (the test's frozen mirror of the input the run built before #44, which is no longer what the writer receives, and the input `buildWriterInput` builds since) and the live writer prompts (captured at the mocked gateway), and the exact request bodies `chat` and `chatJson` send without web search. `scripts/writerAb/oldWriterPrompt.ts` is the frozen old writer prompt and topic pair for the writer A/B script; its output for both projects is pinned too (`writer-old-prompt.*`) and never re-recorded. `scripts/digest-ab.ts` writes the digest of release 0.5.0 (kept in `scripts/writerAb/old050/`) and today's from the same posts of a copy of a database, with `--list` to find a selection and `--limit` in USD; `--new-only` puts only new ones beside the newest stored digest, and `--relevance` with `--signal` compares a stricter selection made from the stored answers. A missing golden fails; only `scripts/capture-golden.ts` writes one.
 
-**Conversions of the database.** There are none right now: this version opens version 6 and newer, and the list in `conversions.ts` is empty. How a conversion runs is tested once, for all versions, in `tests/start.database.test.ts`, with made-up conversions: the backup before it, all or nothing, going back after a failure or a kill, no second conversion, the refusals, sole use of the file, and that 0.3.x stops on a converted database. "A new database has the shape of the frozen one" runs the list on the frozen databases of version 6 and compares every row, and the shape with that of a new database. A new version takes part in all of this by being in the list. `tests/recorded-start.test.ts` starts the real server on a new and on an existing data directory.
+**Conversions of the database.** There are none right now: this version opens only databases of version 6, and the list in `conversions.ts` is empty. How a conversion runs is tested once, for all versions, in `tests/start.database.test.ts`, with made-up conversions: the backup before it, all or nothing, going back after a failure or a kill, no second conversion, the refusals, sole use of the file, and that 0.3.x stops on a converted database. "A new database has the shape of the frozen one" runs the list on the frozen databases of version 6 and compares every row, and the shape with that of a new database. A new version takes part in all of this by being in the list. `tests/recorded-start.test.ts` starts the real server on a new and on an existing data directory.
 
 What a single conversion does with old rows is a test of its own. A change that adds a database version brings one, of its own step only, on a few rows that matter to that step: made in the test, on the version before. It is removed once the installs are converted, because a released conversion is never edited. No release needs a frozen database of its own. Where a new version of a snapshot or another stored value comes, a test reads the old one too: rows stay as they were written.
 
