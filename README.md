@@ -306,7 +306,9 @@ posts, outside the time or in a channel that wasn't read is **not comparable**, 
 returned” doesn't mean deleted: it may be hidden, and the app can't know why. Comments aren't compared one by
 one.
 
-A repeated question also says for each finding whether it is **known**, **new**, **gone**, **read
+A repeated analysis says near its top how many findings are new, with a link to **What is new**, which shows
+the posts read, channels and shares before and now without a model. A new finding that repeats a known one is
+told as repeated by the same channel, or as a further source from another. It also says for each finding whether it is **known**, **new**, **gone**, **read
 differently** or can't be compared, and why; code decides this. A model reads a post differently each time,
 so a finding on one side only, of words that stood in the post both times, is read differently and never
 news. A finding that is only kept now, or outside the new window, is not news from Telegram. A changed number
