@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, Pill, Spinner, formatDateTime } from '../ui';
 import { refreshApi } from './api';
-import { money } from './words';
+import { prices } from './words';
 import type { RefreshStepView, RefreshView, StepState } from '../../shared/refresh';
 
 const WORDS: Record<StepState, [string, 'ok' | 'warn' | 'neutral' | 'accent' | 'bad']> = {
@@ -82,8 +82,8 @@ export function RefreshPage({ id }: { id: string }) {
       {view.state === 'asking' && open?.price ? (
         <Callout tone="warn" title={`${open.label} costs more than was shown`}>
           <p>
-            Before the start it said at most {money(open.price.shownUsd)}. Now it is at most {money(open.price.nowHighUsd)}. Nothing of this step was
-            spent yet.
+            The most it could cost was {prices(open.price.shownUsd, open.price.nowHighUsd)[0]} before the start and is{' '}
+            {prices(open.price.shownUsd, open.price.nowHighUsd)[1]} now. Nothing of this step was spent yet.
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             <Button variant="primary" onClick={() => void act(() => refreshApi.goOn(id))}>

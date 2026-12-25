@@ -7,7 +7,7 @@ import { loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, Spinner, formatDateTime, formatDuration } from '../ui';
 import { navigate } from '../App';
 import { refreshApi } from './api';
-import { money } from './words';
+import { atMost, money } from './words';
 import type { RefreshChoice, RefreshPreview } from '../../shared/refresh';
 
 const DEFAULT: RefreshChoice = { channels: 'again', window: 'same' };
@@ -78,7 +78,7 @@ export function RefreshPlanPage({ id }: { id: string }) {
                 {line.label}
               </p>
               <p className="text-[12.5px] text-muted">
-                at most {money(line.cost.most)}
+                {atMost(line.cost.most)}
                 {line.cost.expected !== null && line.cost.expected !== line.cost.most ? ` · expected ${money(line.cost.expected)}` : ''}
                 {line.seconds === null ? ' · time unknown' : ` · about ${formatDuration(line.seconds * 1000)}`}
                 {line.telegram ? ` · Telegram: ${line.telegram}` : ''}
@@ -88,7 +88,7 @@ export function RefreshPlanPage({ id }: { id: string }) {
         </div>
         <div className="border-t border-rule px-5 py-3">
           <p className="text-[13.5px] font-semibold text-ink">
-            In all at most {money(preview.total.most)}
+            In all {atMost(preview.total.most)}
             {preview.total.expected !== null && preview.total.expected !== preview.total.most ? `, expected ${money(preview.total.expected)}` : ''}
           </p>
           <p className="text-[12.5px] text-muted">

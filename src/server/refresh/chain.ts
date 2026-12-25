@@ -42,9 +42,8 @@ export function stateOf(refresh: Refresh): RefreshState {
 
 function ended(step: StoredStep, run: RunSummary | null): void {
   if (run?.status === 'done') {
-    completeStep(step, run);
-    step.state = 'done';
-    step.error = null;
+    step.error = completeStep(step, run);
+    step.state = step.error ? 'failed' : 'done';
     return;
   }
   step.state = run?.status === 'cancelled' ? 'cancelled' : 'failed';

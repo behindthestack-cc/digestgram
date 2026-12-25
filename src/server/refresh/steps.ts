@@ -114,8 +114,8 @@ export async function beginStep(chain: Chain, step: StoredStep): Promise<Begun> 
   }
 }
 
-/** Reads from the run of a step that ended well what it made. */
-export function completeStep(step: StoredStep, run: RunSummary): void {
+/** Reads from the run of a step that ended well what it made; says why where that isn’t whole. */
+export function completeStep(step: StoredStep, run: RunSummary): string | null {
   const spec = step.spec;
   if (spec.kind === 'walk') completeWalk(step, run.collectionId!, run.selectionId);
   else if (spec.kind === 'merge') {
@@ -128,6 +128,11 @@ export function completeStep(step: StoredStep, run: RunSummary): void {
     step.result = { kind: 'digest', id: run.digestId! };
     if (run.analysisId) setRefreshOf('analysis', run.analysisId, spec.of);
   }
+  // A run whose readers failed in some parts ends well, and its question is still open.
+  if (spec.kind === 'question' && analysisView(run.analysisId!)?.status !== 'finished') {
+    return 'Part of the selection wasn’t read. Going on reads what is missing.';
+  }
+  return null;
 }
 
 /** Takes a walk's collection into the chain, also one that broke off. */

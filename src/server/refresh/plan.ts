@@ -323,7 +323,7 @@ export async function planRefresh(collectionId: Id, choice: RefreshChoice): Prom
       selections,
       lines,
       total: { most: sum((c) => c.most), expected: sum((c) => c.expected) },
-      basis: `The most: every post is new, and there are as many as last time. Expected: ${choice.window === 'since' ? 'the same, since all of this time is new' : `${Math.round(share * 100)} % of it, the share of the window that has passed since the last reading`}. The old walk read ${built.channels} channels.`,
+      basis: `The most: every post is new, and there are as many as last time. Expected: ${choice.window === 'since' ? 'the same, since all of this time is new' : `${share > 0 && share < 0.01 ? 'under 1' : Math.round(share * 100)} % of it, the share of the window that has passed since the last reading`}. The old walk read ${built.channels} channels.`,
       window: { fromMs: built.from, untilMs: now },
       assumed,
       blocked: going ? 'This collection is being refreshed already.' : null,

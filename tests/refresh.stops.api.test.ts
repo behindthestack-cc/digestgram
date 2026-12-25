@@ -80,6 +80,35 @@ describe('a refresh that stops', () => {
     if (kind === 'digest') expect(seen.digestReaders).toHaveLength(read);
   });
 
+  it('stops at a question of which only a part was read, and going on reads what is missing', async () => {
+    const first = await walked();
+    await asked(first.selectionId);
+    const more = world();
+    const second = 'The ferry to the islands will sail twice a day from May, the harbour office said on Friday.';
+    more.posts.beta!.push(post(NEW), post(second));
+    setWorld(more);
+    seen.readers = [];
+    // One post to a part, and the part with the crane fails.
+    const { analysis } = (await import('../src/server/config.js')).getConfig();
+    const partChars = analysis.partChars;
+    analysis.partChars = 100;
+    broken.during = (what) => {
+      if (what === 'reader' && seen.readers.at(-1)!.includes(NEW)) throw new Error('this part broke on purpose');
+    };
+
+    let view = await refresh(first.collectionId);
+    if (view.state === 'asking') view = await goOn(view);
+    expect(view.state, JSON.stringify(view.steps)).toBe('stopped');
+    expect(failedAt(view)).toMatchObject({ kind: 'question', state: 'failed', error: expect.stringContaining('wasn’t read') });
+
+    broken.during = null;
+    seen.readers = [];
+    view = await goOn(view);
+    analysis.partChars = partChars;
+    expect(view.state, JSON.stringify(view.steps)).toBe('done');
+    expect(seen.readers).toEqual([[NEW]]);
+  });
+
   it('goes on with the incomplete collection of a walk that broke off', async () => {
     const first = await investigation();
     vi.mocked(tg.resolveChannel).mockRejectedValueOnce(new Error('Telegram is away'));
