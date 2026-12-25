@@ -156,7 +156,7 @@ export function createCheckRun(job: {
   collectionId: Id;
   selectionId: Id;
   stats: RunStats;
-  check: Omit<CheckRecord, 'id' | 'runId' | 'selectionId' | 'status' | 'result' | 'search' | 'reading' | 'about' | 'superseded' | 'createdAt'>;
+  check: Omit<CheckRecord, 'id' | 'runId' | 'selectionId' | 'status' | 'result' | 'search' | 'reading' | 'about' | 'superseded' | 'createdAt'> & { about?: CheckAbout };
   posts: PostRow[];
 }): { runId: Id; checkId: Id } {
   const runId = newId('run');
@@ -172,12 +172,12 @@ export function createCheckRun(job: {
     ).run(runId, job.projectId, JSON.stringify({ ...job.stats, scopeCheckId: checkId }), ts, ts, job.collectionId, job.selectionId);
     d.prepare(
       `INSERT INTO scope_checks (id, selection_id, run_id, status, question, columns_json, made_question, post_question,
-         pair_key, seed, selected_size, left_out_size, smaller, model, wording, limits_json, groups_json, auto, created_at, reader_model)
-       VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         pair_key, seed, selected_size, left_out_size, smaller, model, wording, limits_json, groups_json, auto, created_at, reader_model, about)
+       VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       checkId, job.selectionId, runId, check.question, JSON.stringify(check.columns), check.madeQuestion, check.postQuestion,
       check.pairKey, check.seed, check.selectedSize, check.leftOutSize, check.smaller ? 1 : 0, check.model, check.wording,
-      JSON.stringify(check.limits), JSON.stringify(check.groups), check.auto ? 1 : 0, ts, check.readerModel,
+      JSON.stringify(check.limits), JSON.stringify(check.groups), check.auto ? 1 : 0, ts, check.readerModel, check.about ?? 'question',
     );
     const insert = d.prepare('INSERT INTO scope_check_posts (check_id, post_id, stratum, place, probability, failure, reader) VALUES (?, ?, ?, ?, ?, ?, ?)');
     for (const p of job.posts) insert.run(checkId, p.postId, p.stratum, p.place, p.probability, p.failure, p.reader === null ? null : Number(p.reader));

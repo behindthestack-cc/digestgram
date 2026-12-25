@@ -4,7 +4,7 @@ import type { ScopeCheckView } from './scopeCheck.js';
 
 export type CheckNote = Pick<
   ScopeCheckView,
-  'id' | 'runId' | 'status' | 'error' | 'postQuestion' | 'ownQuestion' | 'model' | 'limits' | 'costUsd' | 'createdAt' | 'measurement' | 'smaller'
+  'id' | 'runId' | 'status' | 'about' | 'error' | 'postQuestion' | 'ownQuestion' | 'model' | 'limits' | 'costUsd' | 'createdAt' | 'measurement' | 'smaller'
 >;
 
 export interface LinkedCheck {
@@ -13,6 +13,8 @@ export interface LinkedCheck {
   check: CheckNote | null;
   /** Why none was made. */
   why: string | null;
+  /** Of a digest written with the user's own instructions, which the check isn't about. */
+  ownWriter?: true;
 }
 
 /** What the form of a question is told about the check of its selection. */

@@ -7,6 +7,7 @@ import { TriangleAlert } from 'lucide-react';
 import { Callout, formatUsd } from '../ui';
 import { numbersSentence, resultSentence } from '../../shared/scopeCheckWords';
 import { scopeWarning } from '../../shared/warnings';
+import { OWN_WRITER } from '../../shared/checkWords';
 import type { LinkedCheck } from '../../shared/linkedCheck';
 import { scopeApi } from './api';
 
@@ -18,7 +19,7 @@ const linkTo = (id: string) => (
   </a>
 );
 
-export function ResultCheckView({ linked: { known, check, why } }: { linked: LinkedCheck }) {
+export function ResultCheckView({ linked: { known, check, why, ownWriter } }: { linked: LinkedCheck }) {
   if (!known) return null;
   if (why) return <p className="text-[13px] text-muted">No scope check was made. {why}</p>;
   if (!check || check.status === 'running') {
@@ -40,6 +41,7 @@ export function ResultCheckView({ linked: { known, check, why } }: { linked: Lin
   if (warning) {
     return (
       <Callout tone="warn" title={warning.title}>
+        {ownWriter ? <p className="mb-1">{OWN_WRITER}</p> : null}
         <p className="break-words">
           <TriangleAlert className="mr-1 inline h-4 w-4" aria-hidden />
           {warning.unusual} {numbers}
@@ -52,7 +54,7 @@ export function ResultCheckView({ linked: { known, check, why } }: { linked: Lin
   }
   return (
     <p className="text-[13px] break-words text-muted">
-      {resultSentence(check.measurement)} {numbers} The check cost {formatUsd(check.costUsd)}. {linkTo(check.id)}
+      {resultSentence(check.measurement, check.about)} {numbers} {ownWriter ? `${OWN_WRITER} ` : ''}The check cost {formatUsd(check.costUsd)}. {linkTo(check.id)}
     </p>
   );
 }

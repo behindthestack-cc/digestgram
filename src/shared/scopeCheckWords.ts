@@ -4,6 +4,7 @@ import { formatNumber } from './format.js';
 import { countWords } from './words.js';
 import { CHECK_LIMIT_USD, type GroupView, type ScopeCheckView, type ScopeMeasurement, type ScopeReading, type ScopeResult } from './scopeCheck.js';
 import type { ScopeExample } from './scopeSearch.js';
+import type { CheckAbout } from './wayOut.js';
 
 const HEADLINES: Record<ScopeResult, string> = {
   fits: 'The question fits this selection.',
@@ -20,6 +21,21 @@ const POSSIBLE: Record<ScopeResult, string> = {
   too_little: 'the collection has too little on this',
 };
 
+/** The same results of a selection's own criteria, which a digest's check is of (#148). */
+const CRITERIA_HEADLINES: Record<ScopeResult, string> = {
+  fits: 'The filter kept what its criteria ask for.',
+  may_miss: 'The filter may have left out some posts that its criteria ask for.',
+  other: 'The filter left out most of the posts that its criteria ask for.',
+  too_little: 'The collection has too little that the criteria ask for. A filter can’t help, but another walk might.',
+};
+
+const CRITERIA_POSSIBLE: Record<ScopeResult, string> = {
+  fits: 'the filter kept what the criteria ask for',
+  may_miss: 'it may have left out some of it',
+  other: 'it left out most of it',
+  too_little: 'the collection has too little of it',
+};
+
 const listed = (words: string[]): string => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`);
 
 /** Rounded so that the range never looks narrower than it is. */
@@ -29,10 +45,12 @@ const percentTo = (share: number) => Math.ceil(share * 100 - 1e-9);
 const found = (g: GroupView, what: string): string => `${formatNumber(g.matching)} among ${formatNumber(g.answered)} ${what} ${g.answered === 1 ? 'post' : 'posts'}`;
 
 /** The result in one plain sentence; when the check isn't sure, the range first and then what is left. */
-export function resultSentence(m: ScopeMeasurement): string {
+export function resultSentence(m: ScopeMeasurement, about: CheckAbout = 'question'): string {
+  const headlines = about === 'criteria' ? CRITERIA_HEADLINES : HEADLINES;
+  const possible = about === 'criteria' ? CRITERIA_POSSIBLE : POSSIBLE;
   if (m.state === 'not_measured') return 'Not measured: too few of the asked posts got an answer from Jev.';
-  if (m.results.length === 1) return HEADLINES[m.results[0]!];
-  const options = `So either ${listed(m.results.map((r) => POSSIBLE[r]))}.`;
+  if (m.results.length === 1) return headlines[m.results[0]!];
+  const options = `So either ${listed(m.results.map((r) => possible[r]))}.`;
   if (nothingFound(m)) {
     const groups = [
       { group: m.selected, what: 'selected' },

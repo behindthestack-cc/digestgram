@@ -15,7 +15,7 @@ import { scopePrices } from './prices.js';
 import { switchedOff } from './switches.js';
 
 export const OFF_ONCE = 'The check was switched off for this question.';
-const OFF = { app: 'The check is switched off in the app.', project: 'The check is switched off for this project.' };
+export const OFF = { app: 'The check is switched off in the app.', project: 'The check is switched off for this project.' };
 export const CITED = 'This question reads only the posts a result cites, whatever the selection left out.';
 
 export interface Asked {
@@ -60,7 +60,8 @@ function link(runId: Id, selectionId: Id, { question, columns, cited, off }: Ask
     .catch((err) => console.error(`[run ${runId}] its scope check:`, errorMessage(err)));
 }
 
-function use(runId: Id, checkId: Id): void {
+/** Links a run to a check, and keeps what the note needs where that has ended already. */
+export function use(runId: Id, checkId: Id): void {
   insertRunCheck(runId, {});
   setRunCheck(runId, { checkId });
   if (checkRecord(checkId)?.status !== 'running') {

@@ -12,6 +12,7 @@ const check = (results: ScopeResult[], over: Partial<CheckNote> = {}) =>
   ({
     id: 'chk_1',
     status: 'done',
+    about: 'question',
     error: null,
     measurement: { state: 'measured', selected: group(5, 100), leftOut: group(80, 500), share: { low: 0.05, high: 0.07, point: 0.06 }, results },
     ...over,

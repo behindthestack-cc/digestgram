@@ -11,6 +11,7 @@ const check = (results: ScopeResult[], over: Partial<CheckNote> = {}): CheckNote
   id: 'chk_1',
   runId: 'run_1',
   status: 'done',
+  about: 'question',
   error: null,
   postQuestion: 'Would this post help to answer the question “Who?”?',
   ownQuestion: false,

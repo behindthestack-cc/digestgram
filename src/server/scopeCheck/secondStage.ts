@@ -277,12 +277,20 @@ function pointOf(group: StageGroup, nothingRead: boolean): number | null {
 const sorted = (values: number[]) => Float64Array.from(values).sort();
 const at = (values: Float64Array, p: number): number => values[Math.min(values.length - 1, Math.max(0, Math.round(p * (values.length - 1))))]!;
 
-export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits: ScopeLimits, draws = DRAWS, known?: KnownPosts): StageEstimate {
+export function estimateStages(
+  selected: StageGroup,
+  leftOut: StageGroup,
+  limits: ScopeLimits,
+  draws = DRAWS,
+  known?: KnownPosts,
+  /** A large check that isn't a second look at the same question, as that of criteria is (#148). */
+  oneLook = false,
+): StageEstimate {
   const groups = [selected, leftOut];
   const measured = groups.every((g) => g.posts === 0 || g.bands.reduce((n, b) => n + b.answered, 0) * 2 >= g.asked);
   const nothingRead = groups.every((g) => g.bands.every((b) => b.read === 0));
   const usual = DEFAULT_SIZES.leftOut + Math.max(0, DEFAULT_SIZES.selected - selected.posts);
-  const larger = selected.asked > DEFAULT_SIZES.selected || leftOut.asked > usual;
+  const larger = !oneLook && (selected.asked > DEFAULT_SIZES.selected || leftOut.asked > usual);
   const { ranges, share, total } = simulated(selected, leftOut, nothingRead, draws, larger ? LARGER_TAIL : TAIL);
   const [a, sampled] = groups.map((g, i): GroupEstimate => {
     const point = pointOf(g, nothingRead);

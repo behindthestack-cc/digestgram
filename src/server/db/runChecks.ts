@@ -73,3 +73,16 @@ export function namedJob(job: UsingJob): UsingJob {
   const own = job.kind === 'scope_check' && getDb().prepare('SELECT 1 FROM scope_checks WHERE run_id = ? AND auto = 1').get(job.runId);
   return own ? { ...job, byItself: true } : job;
 }
+
+/** Whether the digest was written with the user's own instructions, as its snapshot says. */
+export const writtenToOwnInstructions = (digestId: Id): boolean =>
+  Boolean(
+    getDb()
+      .prepare("SELECT 1 FROM digests d JOIN analyses a ON a.id = d.analysis_id WHERE d.id = ? AND json_extract(a.snapshot, '$.ownInstructions.recorded') = 1")
+      .get(digestId),
+  );
+
+/** With a digest that is deleted: what was kept of its check. */
+export function forgetCheckOfDigest(digestId: Id): void {
+  getDb().prepare('DELETE FROM checks_of_runs WHERE run_id = (SELECT run_id FROM digests WHERE id = ?)').run(digestId);
+}

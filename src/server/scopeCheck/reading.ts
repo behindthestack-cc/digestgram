@@ -207,6 +207,8 @@ export interface ReadingJob {
   /** The most it may cost, and the stronger model; null when none reads. */
   limitUsd: number;
   settings: ReaderSettings | null;
+  /** What it is asked about each post; that of the check's question where not said. */
+  question?: ReaderQuestion;
 }
 
 export async function readUnclear(ledger: RunLedger, job: ReadingJob): Promise<void> {
@@ -223,7 +225,7 @@ export async function readUnclear(ledger: RunLedger, job: ReadingJob): Promise<v
   const posts: ReaderPost[] = choice.rows.map((r) => ({ key: String(r.postId), channel: byId.get(r.postId)!.channel, text: byId.get(r.postId)!.text }));
   ledger.event('log', 'info', `A second model reads ${countWords(posts.length, 'post')}.`);
   const { answered, stopped } = await askReader(posts, {
-    question: readerQuestion(check.postQuestion),
+    question: job.question ?? readerQuestion(check.postQuestion),
     settings,
     budgetUsd,
     cancelled: ledger.cancelRequested,

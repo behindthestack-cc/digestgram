@@ -330,7 +330,8 @@ const toShow = (checks: CheckRecord[]): CheckRecord | null =>
 export function findCheck(selectionId: Id, request: CheckRequest): { ok: true; check: CheckRecord | null; matches: boolean } | Refusal {
   if (!db.selectionRecord(selectionId)) return refuse('Selection not found.', 404);
   const made = makePostQuestion(request.question, request.columns);
-  const all = checksOf(selectionId);
+  // A check of the selection's criteria is of a digest, never of a question however close.
+  const all = checksOf(selectionId).filter((c) => c.about === 'question');
   const own = all.filter((c) => (request.postQuestion ? c.postQuestion === request.postQuestion : c.postQuestion === made || c.madeQuestion === made));
   return { ok: true, check: toShow(own) ?? toShow(all), matches: own.length > 0 };
 }

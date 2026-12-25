@@ -113,7 +113,10 @@ export async function scopeApp(): Promise<ScopeApp> {
     const answers = Object.fromEntries(opts.state.posts.map((p: any) => [`help_${p.id}`, { type: 'noul', noul: p.text.includes('[match]') ? 0.9 : 0.1 }]));
     return { answers, model: 'typesafe/jev-1.14', usage: { inputTokens: 400, outputTokens: 10, costUsd: 0.0001 } };
   });
+  const writing = vi.mocked(llm.chat).getMockImplementation()!;
   vi.spyOn(llm, 'chat').mockImplementation(async (opts: any) => {
+    // A digest is written and read as in every test; only the readers of a question find nothing.
+    if (opts.model === 'test/writer' || opts.model === 'test/filter' || String(opts.system).startsWith('You are the filtering editor')) return writing(opts);
     // The readers of a question find nothing here; only the requests for search words are a check's.
     if (String(opts.system).includes('a first filter was not sure about')) {
       gate.asks.push({ kind: 'reader', question: '', posts: [] });

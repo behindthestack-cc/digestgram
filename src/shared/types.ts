@@ -351,6 +351,8 @@ export interface WalkTopicStats {
 export interface RunStats {
   /** The scope check that a run of that kind made. */
   scopeCheckId?: Id;
+  /** Of a scope check of a selection's criteria (#148). */
+  scopeCheckAbout?: 'criteria';
   funnel: RunFunnel;
   cost: RunCost;
   depthReached: number;

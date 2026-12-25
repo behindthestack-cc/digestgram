@@ -1,6 +1,7 @@
 // The scope check (#145): what the server and the pages share. No model decides on a result: it is
 // worked out from numbers.
 
+import type { CheckAbout } from './wayOut.js';
 import type { ScopeExample, SearchView } from './scopeSearch.js';
 
 /** A post matches when Jev's probability is at least this. */
@@ -102,6 +103,8 @@ export interface ScopeCheckView {
   status: ScopeStatus;
   /** Cancelled because a newer question took its place (#148). */
   superseded?: boolean;
+  /** A question of the user's, or the selection's own criteria, which a digest's check is of (#148). */
+  about: CheckAbout;
   /** Why it failed; null otherwise. */
   error: string | null;
   question: string;

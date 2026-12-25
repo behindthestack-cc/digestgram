@@ -31,7 +31,7 @@ export function measurementOf(check: CheckRecord, draws?: number): ScopeMeasurem
   if (check.result) return JSON.parse(check.result) as ScopeMeasurement;
   const c = countsOf(check);
   const rows = checkPosts(check.id);
-  const m = estimateStages(c.selected, c.leftOut, check.limits, draws, c.known);
+  const m = estimateStages(c.selected, c.leftOut, check.limits, draws, c.known, check.about === 'criteria');
   const a = m.selected.point;
   const b = m.leftOut.point;
   const point = a !== null && b !== null && a + b > 0 ? a / (a + b) : null;
@@ -90,6 +90,7 @@ function buildView(id: Id, check: CheckRecord | null): Omit<ScopeCheckView, 'lar
     runId: check.runId,
     selectionId: check.selectionId,
     status: check.status,
+    about: check.about,
     superseded: check.superseded,
     error: run.error,
     question: check.question,

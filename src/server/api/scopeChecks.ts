@@ -36,7 +36,8 @@ function offerFor(check: CheckRecord, price: Price | null): ReturnType<typeof la
 
 /** With the larger sample that would probably decide it, when it is done and undecided. */
 async function withLarger(view: Omit<ScopeCheckView, 'larger'>): Promise<ScopeCheckView> {
-  if (view.status !== 'done' || view.measurement.results.length === 1) return { ...view, larger: null };
+  // A check of criteria has every post already.
+  if (view.status !== 'done' || view.about === 'criteria' || view.measurement.results.length === 1) return { ...view, larger: null };
   const check = checkRecord(view.id)!;
   const all = await scopePrices(view.selectionId);
   const offer = offerFor(check, all[2]);

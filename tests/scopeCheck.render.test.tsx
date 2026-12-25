@@ -12,7 +12,7 @@ const group = (posts: number, asked: number, matching: number, low: number, high
 
 function view(results: ScopeResult[], extra: Partial<ScopeCheckView> = {}, m: Partial<ScopeMeasurement> = {}): ScopeCheckView {
   return {
-    id: 'chk_1', runId: 'run_1', selectionId: 'sel_1', status: 'done', error: null, question: 'Who speaks about the wall?', columns: [],
+    id: 'chk_1', runId: 'run_1', selectionId: 'sel_1', status: 'done', about: 'question', error: null, question: 'Who speaks about the wall?', columns: [],
     postQuestion: 'Would this post help to answer the question “Who speaks about the wall?”?', ownQuestion: false, seed: 7, model: 'jev-x', wording: 1,
     limits: { fitsShare: 0.8, mayMissShare: 0.5, tooLittle: 20 }, costUsd: 0.012, createdAt: '2026-12-24T10:00:00Z',
     notSampled: { total: 12, nearDuplicates: 8, noText: 1, other: 3 }, smaller: false, asked: 1200, answered: 1200, larger: null, search: null, examples: [], reading: null,

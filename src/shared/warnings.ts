@@ -182,13 +182,13 @@ export function unverifiedWarning({ findings, unverified }: { findings: number; 
 }
 
 /** A check that says the selection isn't right for the question (#148); one that fits or isn't sure is quiet. */
-export function scopeWarning({ status, measurement }: Pick<CheckNote, 'status' | 'measurement'>): Advice | null {
+export function scopeWarning({ status, about, measurement }: Pick<CheckNote, 'status' | 'about' | 'measurement'>): Advice | null {
   const { results } = measurement;
   if (status !== 'done' || results.length !== 1 || results[0] === 'fits') return null;
   return {
     kind: 'scope_bad',
-    title: 'The question doesn’t fit the selection well',
-    unusual: resultSentence(measurement),
+    title: about === 'criteria' ? 'The filter may not have kept what its criteria ask for' : 'The question doesn’t fit the selection well',
+    unusual: resultSentence(measurement, about),
     tryThis: 'Look at the check: it shows the posts that were left out and how to make a better selection.',
   };
 }
