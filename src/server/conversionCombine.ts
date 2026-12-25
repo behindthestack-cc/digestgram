@@ -10,7 +10,8 @@ import type { Conversion } from './conversions.js';
  *
  * It adds what a merged collection was made from (#159), what each side of a combined selection said
  * of its posts (#160), and lets a run be a merge or a combination, and it adds what a refresh needs
- * (#161), and how far a walk read each channel (#163). No old row changes.
+ * (#161), how far a walk read each channel (#163), and the written answers to what changed (#164).
+ * No old row changes.
  */
 
 const NEW_TABLES = `
@@ -190,6 +191,20 @@ function addReadings(d: DatabaseSync): void {
   `);
 }
 
+/** The written answers to what changed (#164). since_id has no foreign key: the answer stays when the older analysis is deleted. */
+function addChangeAnswers(d: DatabaseSync): void {
+  d.exec(`
+    CREATE TABLE change_answers (
+      id INTEGER PRIMARY KEY,
+      analysis_id TEXT NOT NULL REFERENCES analyses(id) ON DELETE CASCADE,
+      since_id TEXT NOT NULL,
+      answer TEXT NOT NULL,
+      written_at TEXT NOT NULL
+    );
+    CREATE INDEX change_answers_analysis_idx ON change_answers(analysis_id);
+  `);
+}
+
 export const conversionCombine: Conversion = {
   apply(d) {
     remakeRuns(d);
@@ -197,5 +212,6 @@ export const conversionCombine: Conversion = {
     addCombinedSides(d);
     addRefresh(d);
     addReadings(d);
+    addChangeAnswers(d);
   },
 };

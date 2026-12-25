@@ -1,0 +1,115 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { call, llm, madeOf, refresh } from './helpers/refreshApp.js';
+import { ask, ended, forget, message, readers, remove, report, telegram, walk } from './helpers/refreshWorld.js';
+import type { ChangeAnswerView } from '../src/shared/findingNews.js';
+
+/** The written answer to what changed (#164), over the HTTP API: the request is read by the test. */
+
+const usage = { inputTokens: 100, outputTokens: 30, costUsd: 0.002 };
+type Sent = { finding: number; text: string; channel: string; sameAs?: number; quote: string; labels?: string[] };
+type Request = { groups: Record<'new' | 'gone', { why: string; count: number; findings: Sent[] }[]> & { known: { count: number; examples: Sent[] } }; origins: { origin: string; findings: number; postsRead: number }[]; question: string };
+const sent: { system: string; user: string }[] = [];
+
+beforeAll(() => {
+  const chat = vi.mocked(llm.chat).getMockImplementation()!;
+  vi.mocked(llm.chat).mockImplementation(async (o) => {
+    // A reader that quotes whole posts, so that every finding is verified.
+    if (o.model === 'test/reader' && !o.system?.startsWith('You are the filtering editor')) {
+      const { posts } = JSON.parse(o.user) as { posts: { post: number; text: string }[] };
+      readers.texts.push(...posts.map((p) => p.text));
+      return { model: o.model, usage, text: JSON.stringify({ findings: posts.map((p) => ({ post: p.post, quote: p.text, translation: 'T', values: {} })) }) };
+    }
+    if (o.system?.includes('Two readings of the same question')) {
+      sent.push({ system: o.system, user: o.user });
+      const { groups } = JSON.parse(o.user) as Request;
+      const findings = [...groups.new, ...groups.gone].flatMap((g) => g.findings.map((f) => f.finding));
+      return { model: o.model, usage, text: JSON.stringify({ sections: [{ title: 'News', statements: [{ text: 'Something changed.', findings: [...findings, 999] }] }] }) };
+    }
+    if (o.system?.startsWith('You check sets') && o.model === 'test/reconciler') {
+      sent.push({ system: o.system, user: o.user });
+      const { sets } = JSON.parse(o.user) as { sets: { set: number; findings: { finding: number }[] }[] };
+      return { model: o.model, usage, text: JSON.stringify({ sets: sets.map((s) => ({ set: s.set, same: s.findings.slice(1).map((f) => f.finding) })) }) };
+    }
+    return chat(o);
+  });
+});
+
+async function chain(change: () => void) {
+  const first = await walk();
+  const analysisId = await ask(first.selectionId);
+  change();
+  const view = await refresh(first.collectionId);
+  expect(view.state, JSON.stringify(view.steps)).toBe('done');
+  sent.length = 0;
+  forget();
+  return { first: analysisId, second: madeOf(view, 'analysis') };
+}
+
+const changes = () => {
+  const [alpha, beta] = telegram.channels as [(typeof telegram.channels)[0], (typeof telegram.channels)[0]];
+  alpha.posts.splice(2, 1);
+  beta.posts.push(message(9, report(9), 0));
+};
+
+const answers = async (id: string) => (await call<{ answers: ChangeAnswerView[] }>('GET', `/api/analyses/${id}/news`)).body.answers;
+
+async function writeIt(id: string) {
+  const res = await call<{ runId: string }>('POST', `/api/analyses/${id}/news/answer`, {});
+  expect(res.status, JSON.stringify(res.body)).toBe(202);
+  const run = await ended(res.body.runId);
+  expect(run.status, run.error ?? '').toBe('done');
+  return run;
+}
+
+describe('the written answer to what changed', () => {
+  it('has a price before, is one writing request with every new and gone finding, and asks no reader', async () => {
+    const { first, second } = await chain(changes);
+    const price = await call<{ costUsd: number; costHighUsd: number }>('GET', `/api/analyses/${second}/news/answer`);
+    expect(price.status, JSON.stringify(price.body)).toBe(200);
+    expect(price.body.costUsd).toBeGreaterThan(0);
+    expect(price.body.costHighUsd).toBeGreaterThanOrEqual(price.body.costUsd);
+    expect(sent).toEqual([]);
+
+    const run = await writeIt(second);
+
+    const writes = sent.filter((s) => s.system.includes('Two readings'));
+    expect(writes).toHaveLength(1);
+    expect(readers.texts).toEqual([]);
+    expect(writes[0]!.system).toContain('no longer returned');
+    expect(writes[0]!.system).toContain('never that it was “deleted”');
+    const request = JSON.parse(writes[0]!.user) as Request;
+    expect(request.groups.new.map((g) => g.count)).toEqual([1]);
+    expect(request.groups.gone.map((g) => [g.why, g.findings.length])).toEqual([['gone, because its post is no longer returned by Telegram', 1]]);
+    expect(request.groups.known.count).toBe(7);
+    expect(request.origins.map((o) => [o.origin, o.findings])).toEqual([['before', 8], ['now', 8]]);
+    expect(run.stats.cost.totalUsd).toBeGreaterThan(0);
+
+    const [answer] = await answers(second);
+    expect(answer).toMatchObject({ since: { id: first }, sinceDeleted: false, excludedSince: 0 });
+    const statement = answer!.sections[0]!.statements[0]!;
+    expect(statement.takenOut).toBe(1);
+    expect(statement.counts.now).toEqual({ findings: 1, posts: 1, channels: 1 });
+    expect(statement.counts.before).toEqual({ findings: 1, posts: 1, channels: 1 });
+    const analysis = (await call<{ analysis: { answer: unknown } }>('GET', `/api/analyses/${second}`)).body.analysis;
+    expect(analysis.answer).toBeTruthy();
+  });
+
+  it('keeps the answer when the older analysis is deleted, and says so, and counts exclusions made since', async () => {
+    const { first, second } = await chain(changes);
+    await writeIt(second);
+    await call('POST', `/api/analyses/${second}/findings/exclude`, { numbers: [1] });
+    expect((await answers(second))[0]).toMatchObject({ excludedSince: 1, sinceDeleted: false });
+    await remove('analyses', first);
+    const [answer] = await answers(second);
+    expect(answer).toMatchObject({ sinceDeleted: true, since: { id: first } });
+    expect((await call<{ news: unknown }>('GET', `/api/analyses/${second}/news`)).body.news).toBeNull();
+  });
+
+  it('is refused where nothing is new or gone', async () => {
+    const { second } = await chain(() => {});
+    const res = await call('POST', `/api/analyses/${second}/news/answer`, {});
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('Nothing is new or gone');
+    expect(sent).toEqual([]);
+  });
+});

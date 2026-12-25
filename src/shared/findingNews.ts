@@ -176,3 +176,55 @@ export const excludedWords = (c: NewsCounts): string =>
 export const NOT_COMPARED = 'Nothing is compared: the two analyses didn’t ask the same.';
 export const readAgainWords = (differs: string[]): string =>
   `Every post was read again, because ${differs.join(', ')} ${differs.length === 1 ? 'differs' : 'differ'}. Most of the differences below are likely the model’s own.`;
+
+// ---------------------------------------------------------------- the written answer
+
+/** Counted by code of the findings a statement names, of one of the two analyses. */
+export interface Counted {
+  findings: number;
+  posts: number;
+  channels: number;
+}
+
+export interface ChangeStatement {
+  text: string;
+  /** Numbers of findings of each analysis. A known finding stands on both sides. */
+  now: number[];
+  before: number[];
+  counts: { now: Counted; before: Counted };
+  /** How many numbers it named that it wasn't given. */
+  takenOut: number;
+}
+
+export interface LeftOut {
+  new: number;
+  ofNew: number;
+  gone: number;
+  ofGone: number;
+}
+
+export interface ChangeAnswer {
+  /** With their names and times, which it keeps when the older one is deleted. */
+  since: NewsAnalysis;
+  now: NewsAnalysis;
+  writtenAt: string;
+  model: string;
+  costUsd: number;
+  sections: { title: string; statements: ChangeStatement[] }[];
+  /** The numbers of the groups, as they were when it was written. */
+  counts: NewsCounts[];
+  left?: LeftOut;
+  /** The check of new findings against known ones got no usable answer, so some may repeat a known claim. */
+  unchecked?: true;
+}
+
+export interface ChangeAnswerView extends ChangeAnswer {
+  sinceDeleted: boolean;
+  /** Findings of either analysis that were excluded after it was written. */
+  excludedSince: number;
+}
+
+export const leftOutWords = (l: LeftOut): string =>
+  `Left out, because the request has a size limit: ${l.new} of ${l.ofNew} new and ${l.gone} of ${l.ofGone} gone findings. The same share of each side is left out, those of the oldest posts first.`;
+
+export const NO_POST_READ = 'One request writes it from the stored findings of both analyses. No post is read again. A check of new findings against known ones, a few small requests, is part of the price.';

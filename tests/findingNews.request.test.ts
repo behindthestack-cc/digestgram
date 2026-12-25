@@ -1,0 +1,63 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { candidates, CHANGE_RULES, CHANGE_WORDING, KNOWN_EXAMPLES, writeRequest, type Input, type Sent } from '../src/server/findingNews/request.js';
+import type { NewsGroup } from '../src/shared/findingNews.js';
+
+const sent = (number: number, when: 'before' | 'now', group: NewsGroup, text = `word${number} harbour claim`, more: Partial<Sent> = {}): Sent => ({
+  number, when, own: number, group, postId: number, channelId: `c${number % 3}`, channel: `Channel ${number % 3}`, date: 1_700_000_000 + number * 1000, quote: text, translation: '', values: [], text, isForward: false, ...more,
+});
+const input = (findings: Sent[], inputChars = 100_000): Input => ({
+  instructions: 'Answer.', inputChars, nearDistance: 3, question: 'What?', language: 'English', columns: [],
+  before: { date: '2026-01-01', postsRead: 40, channels: 3 }, now: { date: '2026-02-01', postsRead: 50, channels: 3 }, findings,
+});
+type Groups = { new: { count: number; findings: unknown[] }[]; gone: { count: number; findings: unknown[] }[]; known: { count: number; examples: unknown[] }; readDifferently: { when: string; count: number; examples: unknown[] }[] };
+const parsed = (request: { user: string }) => JSON.parse(request.user) as { groups: Groups; leftOut?: unknown };
+const many = (from: number, n: number, when: 'before' | 'now', group: NewsGroup) => Array.from({ length: n }, (_, i) => sent(from + i, when, group));
+
+describe('the request of the written answer', () => {
+  it('has every new and gone finding, and of the rest numbers with a few examples', () => {
+    const findings = [...many(1, 20, 'now', 'new_post'), ...many(100, 10, 'before', 'gone_window'), ...many(200, 30, 'now', 'known'), ...many(300, 9, 'now', 'differently')];
+    const { request, left, named } = writeRequest(input(findings));
+    const { groups } = parsed(request);
+    expect(left).toBeUndefined();
+    expect(groups.new[0]!.findings).toHaveLength(20);
+    expect(groups.gone[0]!.findings).toHaveLength(10);
+    expect(groups.known).toMatchObject({ count: 30 });
+    expect(groups.known.examples).toHaveLength(KNOWN_EXAMPLES);
+    expect(groups.readDifferently[1]).toMatchObject({ count: 9 });
+    expect(named.size).toBe(20 + 10 + KNOWN_EXAMPLES + 3);
+  });
+
+  it('leaves out the same share of new and gone ones where it would be too long, the oldest first, and says how many', () => {
+    const findings = [...many(1, 200, 'now', 'new_post'), ...many(1000, 50, 'before', 'gone_window')];
+    const { request, left, named } = writeRequest(input(findings, 2_000));
+    expect(request.system.length + request.user.length).toBeLessThanOrEqual(8_000);
+    expect(left).toMatchObject({ ofNew: 200, ofGone: 50 });
+    expect(left!.new).toBeGreaterThan(0);
+    expect(left!.gone).toBeGreaterThan(0);
+    expect(Math.abs(left!.new / 200 - left!.gone / 50)).toBeLessThan(0.03);
+    expect(parsed(request).leftOut).toEqual(left);
+    expect(named.has(200)).toBe(true);
+    expect(named.has(1)).toBe(false);
+  });
+
+  it('keeps the user’s labels apart from the time of a reading', () => {
+    const { request } = writeRequest(input([sent(1, 'now', 'new_post', 'x harbour', { labels: ['before', 'now'] })]));
+    expect(parsed(request).groups.new[0]!.findings[0]).toMatchObject({ labels: ['before', 'now'] });
+    expect(request.system).toContain('are not the time of a reading');
+  });
+
+  it('proposes for a new finding the known one of another post that shares most words', () => {
+    const findings = [
+      sent(1, 'now', 'known', 'the minister resigned yesterday'),
+      sent(2, 'now', 'known', 'the ferry runs again'),
+      sent(3, 'now', 'new_post', 'ferry service runs again'),
+      sent(4, 'now', 'new_post', 'entirely other'),
+    ];
+    expect(candidates(input(findings), new Set([1, 2, 3, 4])).map((g) => g.findings)).toEqual([[2, 3]]);
+  });
+
+  it('has a number for its wording', () => {
+    expect([CHANGE_WORDING, createHash('sha256').update(CHANGE_RULES).digest('hex').slice(0, 12)]).toMatchSnapshot();
+  });
+});
