@@ -1,7 +1,11 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { exec, execFile, execFileSync, execSync, fork, spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import tls from 'node:tls';
+import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { takeAttempts } from './helpers/onlyThisMachine.mjs';
 import { nodeArgs } from './helpers/serverProcess.js';
@@ -32,6 +36,28 @@ describe('a connection to another machine', () => {
       await new Promise((resolve) => child.once('close', resolve));
       expect(takeAttempts()).toEqual(Array(2).fill(tried(NOBODY)));
     }
+  });
+
+  it('is refused in one with an environment of its own, whatever starts it', async () => {
+    const script = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-outside-')), 'tries.mjs');
+    fs.writeFileSync(script, code);
+    const line = `"${process.execPath}" "${script}"`;
+    const options = { env: { PATH: process.env.PATH }, encoding: 'utf8', stdio: 'pipe' } as const;
+    const ended = (child: NodeJS.EventEmitter) => new Promise((resolve) => child.once('close', resolve));
+    const starts: Record<string, () => unknown> = {
+      exec: () => ended(exec(line, options)),
+      'exec as a promise': () => promisify(exec)(line, options),
+      execSync: () => execSync(line, options),
+      execFile: () => ended(execFile(process.execPath, [script], options)),
+      'execFile as a promise': () => promisify(execFile)(process.execPath, [script], options),
+      execFileSync: () => execFileSync(process.execPath, [script], options),
+      fork: () => ended(fork(script, [], { env: options.env, silent: true })),
+    };
+    for (const [name, start] of Object.entries(starts)) {
+      await start();
+      expect(takeAttempts(), name).toEqual([tried(NOBODY)]);
+    }
+    fs.rmSync(path.dirname(script), { recursive: true });
   });
 
   it('is refused in the command line that starts the real program', () => {

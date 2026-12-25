@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { COMMENTS_WORDING } from '../src/server/comments/question.js';
 import { run } from '../scripts/commentJudgement/command.js';
 import { fakeGateway, type ChatRequest } from './helpers/fakeGateway.js';
-import { sampleFile, strongModel } from './helpers/commentSample.js';
+import { configIn, sampleFile, strongModel } from './helpers/commentSample.js';
 
 const gateway = fakeGateway();
 let root: string;
@@ -31,7 +31,7 @@ const byTheMarks = (request: ChatRequest) => {
 
 beforeAll(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'comment-reference-'));
-  process.env.CONFIG_PATH = path.join(root, 'no-config.yaml');
+  configIn(root);
   gateway.install();
   vi.spyOn(console, 'info').mockImplementation(() => {});
   input = path.join(root, 'sample.jsonl');

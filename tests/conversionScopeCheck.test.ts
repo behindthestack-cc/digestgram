@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { conversionComments } from '../src/server/conversionComments.js';
 import { conversionTo3 } from '../src/server/conversionTo3.js';
 import { openUpToDate } from '../src/server/upgrade.js';
-import { buildFrozenDb, FROZEN_050_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
+import { buildFrozenDb, FROZEN_040_SQL, FROZEN_050_SQL, FROZEN_060_SQL, FROZEN_070_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
 
 /** The conversion that brings the scope check (#145), from the version before it. */
 
@@ -78,5 +78,53 @@ describe('the conversion that brings the scope check', () => {
     expect(shapeOf(versionFour('shape-4'))).toEqual(fresh);
     expect(shapeOf(frozen('shape-031', FROZEN_SQL))).toEqual(fresh);
     expect(shapeOf(frozen('shape-050', FROZEN_050_SQL))).toEqual(fresh);
+    expect(shapeOf(frozen('shape-040', FROZEN_040_SQL))).toEqual(fresh);
+    expect(shapeOf(frozen('shape-060', FROZEN_060_SQL))).toEqual(fresh);
+    expect(shapeOf(frozen('shape-070', FROZEN_070_SQL))).toEqual(fresh);
+  });
+
+  it('keeps everything that 0.7.0 stored, the comments among it, and a second start changes nothing', () => {
+    const file = frozen('stored-0.7.0', FROZEN_070_SQL);
+    expect(look(file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(4);
+    const names = look(file, tables);
+    const before = look(file, (d) => rowsOf(d, names));
+    // What a user of 0.7.0 can have of comments: the fixture isn't empty of any of it.
+    for (const one of [
+      'comment_sets',
+      'comments',
+      'commenters',
+      'comment_posts',
+      'comment_questions',
+      "comment_answers WHERE question = 'stance'",
+      'findings WHERE comment_msg_id IS NOT NULL',
+      'findings WHERE excluded = 1',
+      "analyses WHERE json_extract(snapshot, '$.comments.only') IS NOT NULL",
+      "trials WHERE json_extract(snapshot, '$.comments') IS NOT NULL",
+    ]) expect(look(file, (d) => Number(d.prepare(`SELECT count(*) AS n FROM ${one}`).get()!.n)), one).toBeGreaterThan(0);
+    openUpToDate(file).close();
+    expect(look(file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(5);
+    expect(look(file, (d) => rowsOf(d, names))).toEqual(before);
+    for (const t of NEW_TABLES) expect(look(file, (d) => d.prepare(`SELECT count(*) AS n FROM ${t}`).get()!.n), t).toBe(0);
+    const backups = () => fs.readdirSync(path.dirname(file)).filter((f) => f.includes('.backup'));
+    expect(backups()).toEqual([expect.stringMatching(/\.v4-\d{8}T\d{6}Z\.backup\.sqlite$/)]);
+
+    const after = look(file, (d) => ({ shape: shape(d), rows: rowsOf(d, tables(d)) }));
+    openUpToDate(file).close();
+    expect(look(file, (d) => ({ shape: shape(d), rows: rowsOf(d, tables(d)) }))).toEqual(after);
+    expect(backups()).toHaveLength(1);
+  });
+
+  it.each([
+    ['0.3.1', FROZEN_SQL],
+    ['0.4.0', FROZEN_040_SQL],
+    ['0.5.0', FROZEN_050_SQL],
+    ['0.6.0', FROZEN_060_SQL],
+  ])('brings a database of %s to version 5 and leaves it alone at the next start', (name, sql) => {
+    const file = frozen(`to-5-${name}`, sql);
+    openUpToDate(file).close();
+    const after = look(file, (d) => ({ version: d.prepare('PRAGMA user_version').get()!.user_version, shape: shape(d), rows: rowsOf(d, tables(d)) }));
+    expect(after.version).toBe(5);
+    openUpToDate(file).close();
+    expect(look(file, (d) => ({ version: d.prepare('PRAGMA user_version').get()!.user_version, shape: shape(d), rows: rowsOf(d, tables(d)) }))).toEqual(after);
   });
 });

@@ -14,8 +14,9 @@ import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import type { Answer, AnswerSection, UnifiedName } from '../../shared/answers.js';
 import { checkNames, checkSchema, checkSections, groupSchema, mergeSchema, namesSchema, partition, writeSchema, type Grouped } from './check.js';
 import { CHECK_TEMPERATURE, saidIn, type Asking, type Stage } from './prompt.js';
-import { alone, CHECK_MAX_TOKENS, checkRequests, firstRequests, lastRequest, mergeRequests, sharedValues, sideOf, type Evidence, type Material, type Request, type Run } from './requests.js';
+import { alone, CHECK_MAX_TOKENS, checkRequests, firstRequests, lastRequest, mergeRequests, sharedValues, sideOf, voiceOf, type Evidence, type Material, type Request, type Run } from './requests.js';
 import { sourcesOf } from './sources.js';
+import { countsIn, withFacts } from './statements.js';
 
 export type { Evidence };
 
@@ -113,11 +114,11 @@ const readingOrder = (a: Grouped, b: Grouped) => a.findings[0]! - b.findings[0]!
 export async function reconcile(
   asking: Asking,
   findings: Evidence[],
-  { read }: { read: number },
+  { read, comments }: { read: number; comments?: Material['comments'] },
   settings: ReconcilerSettings,
   hooks: ReconcileHooks,
 ): Promise<ReconcileResult> {
-  const from: Material = { asking, findings, read, settings };
+  const from: Material = { asking, findings, read, settings, ...(comments ? { comments } : {}) };
   const { columns } = asking;
   const byNumber = new Map(findings.map((f) => [f.number, f]));
   const all = new Set(byNumber.keys());
@@ -278,13 +279,13 @@ export async function reconcile(
     return [...sides.values()];
   };
 
-  /** Two findings of one post never say the same: the later one goes on alone. */
+  /** Two findings of one post, or of one comment, never say the same: the later one goes on alone. */
   const apartByPost = <T>(members: T[], findings: (m: T) => number[]): T[][] => {
-    const posts = new Set<number>();
+    const posts = new Set<string>();
     const kept: T[] = [];
     const out: T[][] = [];
     for (const m of members) {
-      const own = findings(m).map((n) => byNumber.get(n)!.postId);
+      const own = findings(m).map((n) => voiceOf(byNumber.get(n)!));
       if (own.some((p) => posts.has(p))) out.push([m]);
       else kept.push(m), own.forEach((p) => posts.add(p));
     }
@@ -434,7 +435,9 @@ export async function reconcile(
     const groups = await confirmed(proposed);
     const last = lastRequest(from, groups, names).request;
     const given = await ask(() => sendLast(last, writeSchema));
-    return finish(checkSections(given.sections, all), groups, names);
+    const sections = checkSections(given.sections, all);
+    // Without comments an answer is stored as it was before them.
+    return finish(comments ? withFacts(sections, byNumber, countsIn(JSON.parse(last.user))) : sections, groups, names);
   };
 
   try {

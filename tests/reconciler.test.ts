@@ -565,7 +565,7 @@ describe('which values are asked about as names', () => {
     expect(await sentToName([['Arne Keller', '3 May'], ['5 June', '4 May']])).toEqual([]);
   });
 
-  it.each([[60, true], [61, false]])('with %i letters in the middle of a column: asked about it %s', async (letters, isAsked) => {
+  it.each([[50, true], [51, false], [59, false]])('with %i letters in the middle of a column: asked about it %s', async (letters, isAsked) => {
     const who = ['Arne Keller', 'K'.repeat(letters), 'L'.repeat(90)];
     expect(await sentToName(who.map((w) => [w, '']))).toEqual(isAsked ? [['Who', [...who].sort()]] : []);
   });

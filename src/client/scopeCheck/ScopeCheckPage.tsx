@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, formatDay, formatDateTime, formatNumber, formatUsd, GrowingTextarea, Select, Spinner } from '../ui';
 import { countWords } from '../../shared/words';
-import { exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, SMALLER_WORDS, wideSentence } from '../../shared/scopeCheckWords';
+import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, SMALLER_WORDS, wideSentence } from '../../shared/scopeCheckWords';
 import { MATCHES_FROM, SCOPE_PAGE_SIZE, type GroupView, type ScopeAskedPost, type ScopeCheckView, type ScopeGroup, type ScopePostPage } from '../../shared/scopeCheck';
 import { scopeApi } from './api';
 import { costWords, runningWords } from './words';
@@ -224,6 +224,7 @@ export function ScopeCheckDetails({
             <Callout tone="bad">{check.status === 'cancelled' ? 'The check was cancelled.' : (check.error ?? 'The check failed.')}</Callout>
           )}
           {numbers ? <p className="text-[13.5px] text-ink">{numbers}</p> : null}
+          {done ? <p className="text-[12.5px] text-muted">{ABOUT_ALL_POSTS}</p> : null}
           {wide ? <p className="text-[13px] text-muted">{wide}</p> : null}
           {rare ? <p className="text-[13.5px] text-ink">{rare}</p> : null}
           {range ? <p className="text-[12.5px] text-muted">{range}</p> : null}

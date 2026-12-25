@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { COMMENTS_WORDING } from '../src/server/comments/question.js';
 import { run } from '../scripts/commentJudgement/command.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
-import { comments, POSTS, sampleFile, strongModel } from './helpers/commentSample.js';
+import { comments, configIn, POSTS, sampleFile, strongModel } from './helpers/commentSample.js';
 
 const gateway = fakeGateway();
 let root: string;
@@ -19,7 +19,7 @@ const read = (name: string) => fs.readFileSync(path.join(out, name), 'utf8');
 
 beforeAll(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'comment-report-'));
-  process.env.CONFIG_PATH = path.join(root, 'no-config.yaml');
+  configIn(root);
   gateway.install();
   gateway.chat = strongModel;
   for (const level of ['info', 'warn', 'log', 'error'] as const) vi.spyOn(console, level).mockImplementation((...args) => void said.push(args.join(' ')));

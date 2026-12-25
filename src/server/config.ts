@@ -126,7 +126,7 @@ const schema = z.object({
       apiKey: optString,
       plannerModel: z.string().default('minimax/minimax-m4'),
       filterModel: z.string().default('minimax/minimax-m3.1-flash'),
-      /** The model that reads the posts for a question; empty means the filter model. */
+      /** The model that reads the posts for a question or a digest; empty means the filter model. */
       readerModel: z.string().default(''),
       /** The model that writes a question's answer from its findings; empty means the writer model. */
       reconcilerModel: z.string().default(''),

@@ -6,7 +6,9 @@ import { Button, InfoTip, Input, Pill, cx, formatDay, formatNumber } from '../ui
 import { MAX_REASON_LENGTH, type Column, type FindingView } from '../../shared/questions';
 import type { UnifiedName } from '../../shared/answers';
 import { DayMarkCell } from './DayMarkText';
-import { FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote';
+import { SIDE_HINT, sideWords } from '../../shared/commentSide';
+import { saidInWords } from '../../shared/analysisWords';
+import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote';
 
 /** Rows at a time: making them is what a filter or a sorting mostly takes. */
 const PAGE = 100;
@@ -24,6 +26,7 @@ export function Findings({
   shownColumns,
   findings,
   names = [],
+  withComments,
   focus,
   stacked = false,
   idPrefix = '',
@@ -39,6 +42,8 @@ export function Findings({
   findings: FindingView[];
   /** Spellings that the answer takes for the same; the table keeps the original. */
   names?: UnifiedName[];
+  /** Comments were read too, so each finding says whether a post or a comment says it. */
+  withComments?: boolean;
   /** The number of the finding to show. */
   focus?: number;
   /** Cards also on a wide screen. */
@@ -61,11 +66,12 @@ export function Findings({
     if (focus !== undefined) document.getElementById(`${idPrefix}finding-${focus}`)?.scrollIntoView({ block: 'center' });
   }, [focus, at >= 0]);
   const wide = (classes: string) => (stacked ? '' : classes);
+  const comments = withComments ?? findings.some((f) => f.comment);
   const order = shownColumns ?? columns.map((_, i) => i);
   const cell = cx('block align-top break-words [overflow-wrap:anywhere]', wide('lg:table-cell lg:max-w-56 lg:px-3 lg:py-3'));
   return (
     <div className="space-y-3">
-      {findings.some((f) => isTranslated(f) || isDated(f)) ? <p className="text-[12.5px] text-muted">{FINDINGS_TRANSLATION_NOTE}</p> : null}
+      {findings.some((f) => isTranslated(f) || isDated(f)) ? <p className="text-[12.5px] text-muted">{comments ? COMMENT_FINDINGS_TRANSLATION_NOTE : FINDINGS_TRANSLATION_NOTE}</p> : null}
       <div className="overflow-x-auto rounded-lg border border-rule bg-card">
         <table className={cx('block w-full text-[13px]', wide('lg:table'))}>
           <thead className={cx('hidden', wide('lg:table-header-group'))}>
@@ -79,7 +85,15 @@ export function Findings({
                   </span>
                 </th>
               ))}
-              <th className="px-3 py-2.5 font-semibold">Post</th>
+              {comments ? (
+                <th className="px-3 py-2.5 font-semibold">
+                  <span className="inline-flex items-center gap-1">
+                    The comment
+                    <InfoTip text={SIDE_HINT} label="The comment" />
+                  </span>
+                </th>
+              ) : null}
+              <th className="px-3 py-2.5 font-semibold">{comments ? 'From' : 'Post'}</th>
             </tr>
           </thead>
           <tbody className={cx('block', wide('lg:table-row-group'))}>
@@ -122,7 +136,7 @@ export function Findings({
                   <blockquote dir="auto" className={cx('break-words whitespace-pre-wrap [overflow-wrap:anywhere]', f.excluded ? STRUCK : 'text-ink')}>
                     {f.quote}
                   </blockquote>
-                  {f.readerQuote === null ? null : <ReaderVersion wrote={f.readerQuote} verified={f.verified} />}
+                  {f.readerQuote === null ? null : <ReaderVersion wrote={f.readerQuote} verified={f.verified} of={f.comment ? 'comment' : 'post'} />}
                   {isTranslated(f) ? (
                     <>
                       <span className={`${LABEL} mt-2`}>Translation</span>
@@ -153,21 +167,30 @@ export function Findings({
                     ) : null}
                   </td>
                 ))}
+                {comments ? (
+                  <td className={cx(cell, !f.comment && wide('max-lg:hidden'))}>
+                    <span className={cx(LABEL, wide('lg:hidden'))}>The comment</span>
+                    <span className={cx('block', f.excluded && STRUCK)}>{f.comment ? sideWords(f.commentSide) : '—'}</span>
+                  </td>
+                ) : null}
                 <td className={cx('block align-top text-[12.5px] text-muted', wide('lg:table-cell lg:px-3 lg:py-3'))}>
                   {f.postId === null ? (
                     'The reader named a post it wasn’t given.'
                   ) : (
                     <>
                       <span className={cx('block break-words', !f.excluded && 'text-ink')}>
+                        {comments ? saidInWords(f) : null}
                         <bdi>{f.channel}</bdi>
                       </span>
-                      <span dir="auto" className={cx('block', wide('lg:whitespace-nowrap'))}>
-                        {formatDay(f.date!)}
-                      </span>
+                      {f.date === null ? null : (
+                        <span dir="auto" className={cx('block', wide('lg:whitespace-nowrap'))}>
+                          {formatDay(f.date)}
+                        </span>
+                      )}
                       <span className="flex flex-wrap gap-x-3">
                         {onOpen ? (
                           <button type="button" className="cursor-pointer text-accent underline" onClick={() => onOpen(f.number)}>
-                            Stored post
+                            {f.comment ? 'Stored comment' : 'Stored post'}
                           </button>
                         ) : null}
                         {f.url ? (
@@ -263,13 +286,13 @@ function Exclusion({
  * and the reader's version behind it. A difference in form alone (#127) is a small mark; any other is
  * why the finding is unverified.
  */
-function ReaderVersion({ wrote, verified }: { wrote: string; verified: boolean }) {
+function ReaderVersion({ wrote, verified, of }: { wrote: string; verified: boolean; of: 'post' | 'comment' }) {
   return (
     <details className={cx('mt-1 text-[12px]', verified ? 'text-muted' : 'text-ink')}>
       <summary className="cursor-pointer underline decoration-dotted underline-offset-2 hover:text-accent">
         {verified ? 'wording corrected' : 'The reader changed the wording, so its answers may rest on the wrong words'}
       </summary>
-      <p className="mt-1">These are the post’s own words. The reader had written this, and the translation and the columns follow it:</p>
+      <p className="mt-1">These are the {of}’s own words. The reader had written this, and the translation and the columns follow it:</p>
       <p dir="auto" className="mt-1 break-words [overflow-wrap:anywhere]">
         {wrote}
       </p>

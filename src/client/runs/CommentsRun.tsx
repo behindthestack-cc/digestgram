@@ -36,6 +36,7 @@ export function CommentsRun(props: JobProps) {
             <>
               <Stat label="Posts done" value={`${formatNumber(progress.done)} of ${formatNumber(progress.posts)}`} />
               <Stat label="Comments read" value={formatNumber(progress.read)} />
+              {progress.requests === undefined ? null : <Stat label="Requests to Telegram" value={formatNumber(progress.requests)} />}
             </>
           ) : null}
           {judging ? (

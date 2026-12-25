@@ -66,7 +66,8 @@ export interface Found<P> {
   left: { post: P; why: LeftWhy }[];
 }
 
-const stanceJudged = (r: Reaction) => r.support + r.oppose + r.mixed + r.unrelated + r.unsure;
+/** The comments that a share of a stance rests on. */
+export const stanceJudged = (r: Reaction) => r.support + r.oppose + r.mixed + r.unrelated + r.unsure;
 const commentsOf = (p: Findable) => p.total ?? p.read;
 
 /** How many comments a measure of a post rests on, how many of them it counts, and the share as the post shows it. */

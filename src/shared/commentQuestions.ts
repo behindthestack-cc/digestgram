@@ -33,6 +33,9 @@ export const MAX_OPTION_WORDS = 100;
 /** Always a value of a choice, added by the app and not counted among the options. */
 export const NONE_WORDS = 'None of these';
 
+/** Said where a question of the user is asked or its numbers are told. */
+export const UNMEASURED = 'How well Jev answers your own questions hasn’t been measured.';
+
 /** From which probability on the answer to a yes/no question counts as yes. */
 export const YES_FROM = 0.5;
 

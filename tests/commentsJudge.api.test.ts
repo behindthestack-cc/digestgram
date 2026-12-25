@@ -83,6 +83,15 @@ describe('a fetch with a key', () => {
     expect(english).not.toHaveProperty('languages');
   });
 
+  it('goes by the model that gave the answers, not by the one the app asks today', async () => {
+    const { selectionId } = await selection([{ msgId: 1, comments: 1, thread: thread([person('Да, это хорошая затея')]) }]);
+    const { setId } = await t.fetchComments(selectionId);
+    const d = new DatabaseSync(path.join(t.tmp, 'db.sqlite'));
+    d.prepare("UPDATE comment_answers SET model = 'another/jev' WHERE set_id = ?").run(setId);
+    d.close();
+    expect((await setOf(setId)).reliability).toBe('How well Jev judges comments in Russian has not been measured.');
+  });
+
   it('shows the comments behind a number, and only those', async () => {
     const texts = ['[oppose] a [hateful]', '[support] b', '[oppose] c', 'd [hateful]'];
     const { selectionId, postId } = await selection([{ msgId: 1, comments: 4, thread: thread(texts.map((x) => person(x))) }]);
