@@ -68,6 +68,7 @@ export async function readSameChannels(
       }
       readAny = true;
       db.insertPosts(collectionId, posts);
+      db.noteReading(collectionId, old.tgId, posts);
       let kept = 0;
       for (const { post, verdict } of prefilter.apply(posts)) {
         db.setPrefilterVerdict(selectionId, post.channelTgId, post.msgId, verdict.keep ? 'keep' : 'drop', verdict.reason);

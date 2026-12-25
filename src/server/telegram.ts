@@ -524,15 +524,27 @@ function extractLinks(msg: Any): string[] {
 }
 
 /** Newest posts of a channel inside the lookback window. */
+/** Whether a reading reached the start of its window or the first post, or a limit cut it (#163). */
+export type Reach = 'whole' | 'cut';
+
 export async function fetchPosts(ch: TgChannel, opts: { limit: number; sinceUnix: number }): Promise<NewPost[]> {
   const c = await ensureClient();
   const collect = async (): Promise<NewPost[]> => {
     const posts: NewPost[] = [];
-    const iterator = c.iterMessages(ch.entity, { limit: Math.min(Math.max(opts.limit, 1), 400) });
+    const atMost = Math.min(Math.max(opts.limit, 1), 400);
+    const iterator = c.iterMessages(ch.entity, { limit: atMost });
+    // Service messages count towards the limit of the request, so a reading can be cut with fewer
+    // posts than the limit (#163).
+    let messages = 0;
+    let windowDone = false;
     for await (const msg of iterator as AsyncIterable<Any>) {
+      messages++;
       if (!msg || msg.action) continue; // skip service messages
       const date = typeof msg.date === 'number' ? msg.date : 0;
-      if (date > 0 && date < opts.sinceUnix) break;
+      if (date > 0 && date < opts.sinceUnix) {
+        windowDone = true;
+        break;
+      }
       const text = (msg.message ?? '').trim();
       posts.push({
         channelTgId: ch.tgId,
@@ -548,7 +560,8 @@ export async function fetchPosts(ch: TgChannel, opts: { limit: number; sinceUnix
       });
       if (posts.length >= opts.limit) break;
     }
-    return posts;
+    const reach: Reach = windowDone || (messages < atMost && posts.length < opts.limit) ? 'whole' : 'cut';
+    return Object.assign(posts, { reach });
   };
   return withTimeout(collect(), 120_000, `reading posts of ${ch.username ?? ch.title}`);
 }

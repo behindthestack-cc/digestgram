@@ -11,6 +11,8 @@ export interface Message {
   text: string;
   /** Unix seconds. */
   date: number;
+  /** A service message: no post, but it counts towards the limit of a reading. */
+  service?: true;
 }
 
 export interface Channel {
@@ -56,13 +58,24 @@ beforeAll(() => {
     telegram.asked.push(`similar ${c.username}`);
     return byId(c.tgId).similar.slice(0, limit).map((name) => resolved(telegram.channels.find((x) => x.username === name)!)) as never;
   });
+  // As the real fetchPosts: the newest messages first, service messages use up the limit, and it says
+  // whether it got to the start of the window or the first post, or was cut.
   vi.mocked(tg.fetchPosts).mockImplementation(async (c, { limit, sinceUnix }) => {
     telegram.asked.push(`posts ${c.username}`);
-    return [...byId(c.tgId).posts]
-      .sort((a, b) => b.id - a.id)
-      .filter((p) => p.date >= sinceUnix)
-      .slice(0, limit)
-      .map((p) => ({ channelTgId: c.tgId, msgId: p.id, date: p.date, text: p.text, views: 100, forwards: 0, comments: 1, isForward: false, hasMedia: false, links: [] })) as never;
+    const posts: object[] = [];
+    let messages = 0;
+    let windowDone = false;
+    const all = [...byId(c.tgId).posts].sort((a, b) => b.id - a.id);
+    for (const p of all.slice(0, limit)) {
+      messages++;
+      if (p.service) continue;
+      if (p.date < sinceUnix) {
+        windowDone = true;
+        break;
+      }
+      posts.push({ channelTgId: c.tgId, msgId: p.id, date: p.date, text: p.text, views: 100, forwards: 0, comments: 1, isForward: false, hasMedia: false, links: [] });
+    }
+    return Object.assign(posts, { reach: windowDone || messages < limit ? 'whole' : 'cut' }) as never;
   });
   const chat = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (o) => {

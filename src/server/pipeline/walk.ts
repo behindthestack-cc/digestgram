@@ -136,6 +136,7 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
       }
 
       db.insertPosts(collectionId, posts);
+      db.noteReading(collectionId, node.channel.tgId, posts);
       const results = prefilter.apply(posts);
       let kept = 0;
       for (const { post, verdict } of results) {

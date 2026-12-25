@@ -127,3 +127,51 @@ describe('reading the posts of a channel', () => {
     expect(invoke.mock.calls.map(([request]) => (request as { className: string }).className)).toEqual(['messages.GetHistory']);
   });
 });
+
+describe('how far a reading of a channel reached (#163)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-reach-'));
+  afterAll(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const service = (id: number) => new Api.MessageService({ id, peerId: new Api.PeerChannel({ channelId: bigInt(5) }), date: 50, action: new Api.MessageActionPinMessage(), post: true });
+  const answer = (...messages: object[]) => new Api.messages.ChannelMessages({ pts: 1, count: messages.length, messages, topics: [], chats: [withoutGroup], users: [] });
+
+  async function read(messages: object[], opts: { limit: number; sinceUnix: number }) {
+    const config = path.join(dir, 'config.yaml');
+    fs.writeFileSync(config, JSON.stringify({ storage: { dbPath: path.join(dir, 'db.sqlite'), sessionPath: path.join(dir, 'telegram.session') } }));
+    vi.stubEnv('CONFIG_PATH', config);
+    vi.stubEnv('TELEGRAM_API_ID', '1');
+    vi.stubEnv('TELEGRAM_API_HASH', 'invented');
+    vi.spyOn(TelegramClient.prototype, 'connect').mockResolvedValue(true);
+    let answered = false;
+    vi.spyOn(TelegramClient.prototype, 'invoke').mockImplementation(async () => {
+      if (answered) return answer();
+      answered = true;
+      return answer(...messages);
+    });
+    const { fetchPosts } = await import('../src/server/telegram.js');
+    const posts = await fetchPosts({ tgId: '5', username: 'tide_notes', title: 'Tide notes', participants: 1, verified: false, about: null, entity: withoutGroup }, opts);
+    return { ids: posts.map((p) => p.msgId), reach: (posts as { reach?: string }).reach };
+  }
+
+  it('is cut when service messages used up the limit, with fewer posts than the limit', async () => {
+    const got = await read([post({ id: 5, date: 100 }), service(4), post({ id: 3, date: 100 })], { limit: 3, sinceUnix: 0 });
+    expect(got).toEqual({ ids: [5, 3], reach: 'cut' });
+  });
+
+  it('is cut when the limit of posts is reached', async () => {
+    expect((await read([post({ id: 2, date: 100 }), post({ id: 1, date: 100 })], { limit: 2, sinceUnix: 0 })).reach).toBe('cut');
+  });
+
+  it('is whole when a message before the window is met', async () => {
+    const got = await read([post({ id: 3, date: 100 }), post({ id: 2, date: 10 })], { limit: 10, sinceUnix: 50 });
+    expect(got).toEqual({ ids: [3], reach: 'whole' });
+  });
+
+  it('is whole when the first post of the channel is reached', async () => {
+    expect((await read([post({ id: 2, date: 100 }), post({ id: 1, date: 100 })], { limit: 10, sinceUnix: 0 })).reach).toBe('whole');
+  });
+});
