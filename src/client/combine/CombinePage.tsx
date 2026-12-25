@@ -23,7 +23,7 @@ const addressOf = (first: string, second?: string, group?: CombineOperation): st
   ['combine', first, second, group].filter(Boolean).join('/');
 
 export function CombinePage({ first, second, group }: { first: string; second?: string; group?: CombineOperation }) {
-  const [start, setStart] = useState<{ projectId: string; name: string; collections: CollectionSummary[] } | null>(null);
+  const [start, setStart] = useState<{ projectId: string; projectName: string; name: string; collections: CollectionSummary[] } | null>(null);
   const [preview, setPreview] = useState<{ of: string; preview: CombinePreview } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,7 +35,7 @@ export function CombinePage({ first, second, group }: { first: string; second?: 
       .selection(first)
       .then(async ({ selection }) => {
         const { collections } = await api.projectCollections(selection.projectId);
-        if (!over) setStart({ projectId: selection.projectId, name: selectionName(selection), collections });
+        if (!over) setStart({ projectId: selection.projectId, projectName: selection.projectName, name: selectionName(selection), collections });
       })
       .catch((err) => !over && setError(loadFailure(err)));
     return () => {
@@ -67,7 +67,7 @@ export function CombinePage({ first, second, group }: { first: string; second?: 
       <header>
         <p className="text-[11.5px] font-semibold tracking-wider text-muted uppercase">
           <a className="hover:text-accent" href={`#/project/${start.projectId}`}>
-            project
+            {start.projectName || 'project'}
           </a>{' '}
           ·{' '}
           <a className="hover:text-accent" href={`#/selection/${first}`}>
