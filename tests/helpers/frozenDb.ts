@@ -15,9 +15,6 @@ export const FROZEN_040_SQL = path.join(process.cwd(), 'tests', 'fixtures', 'fro
 /** The data as 0.5.0 left it. */
 export const FROZEN_050_SQL = path.join(process.cwd(), 'tests', 'fixtures', 'frozen', 'database-0.5.0.sql');
 
-/** The database as 0.3.1 left it, version 0, for the tests that need one to convert. */
-export const FROZEN_VERSION_0_SQL = path.join(process.cwd(), 'tests', 'fixtures', 'frozen', 'database-version-0.sql');
-
 /**
  * Builds the frozen database in `dir`. The writer stays open until `close` is called, so that
  * rows are still in the -wal file, as they are beside a server that is running.

@@ -19,6 +19,7 @@ import { parseArgs } from 'node:util';
 import * as db from '../src/server/db.js';
 import { listModels } from '../src/server/llm.js';
 import { openUpToDate } from '../src/server/db/open.js';
+import { DatabaseRefusal } from '../src/server/db/refusal.js';
 import { amount, compareDigests, estimateUsd, renderDigestAb, selectionContext, storedDigest, type SelectionContext, type Thresholds } from './writerAb/digestAb.js';
 
 const USAGE = `Usage: npx tsx scripts/digest-ab.ts --db <path> --list
@@ -66,7 +67,7 @@ if (!values.list) {
   if (thresholds && newOnly) stop('A stricter selection has no stored digest, so --new-only can’t be used with --relevance and --signal.');
 }
 
-// An older database is converted by opening it, so that is done to a copy.
+// Opening a database can write to it, and converts one that is older than this code, so that is done to a copy.
 const work = fs.mkdtempSync(path.join(path.dirname(given), '.digest-ab-'));
 process.on('exit', () => fs.rmSync(work, { recursive: true, force: true }));
 const copy = path.join(work, path.basename(given));
@@ -75,8 +76,15 @@ for (const suffix of ['', '-wal', '-shm']) {
   fs.copyFileSync(given + suffix, copy + suffix);
   fs.chmodSync(copy + suffix, 0o600); // a copy kept read-only is still to be converted
 }
-openUpToDate(copy).close();
-db.openReadOnlyDb(copy);
+try {
+  openUpToDate(copy).close();
+  db.openReadOnlyDb(copy);
+} catch (err) {
+  if (!(err instanceof DatabaseRefusal)) throw err;
+  // The user knows their own file, not the copy. The copy goes when the process exits.
+  console.error(err.message.replaceAll(copy, given));
+  process.exit(1);
+}
 
 if (values.list) {
   console.log('selection                 posts kept   made');
