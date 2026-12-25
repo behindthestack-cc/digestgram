@@ -78,4 +78,6 @@ export interface WrittenAnswer extends Answer {
   from?: number;
   /** The verified findings that were excluded when it was written, by number (#129). */
   heldBack?: number[];
+  /** Its requests held no day that code had marked (#150); not in an answer that was stored before. */
+  daysChecked?: boolean;
 }

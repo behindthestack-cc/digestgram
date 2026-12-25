@@ -3,9 +3,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Callout, Spinner } from '../ui';
+import { ResultCheck } from '../scopeCheck/ResultCheck';
+import { readsOnlyCommented } from '../../shared/checkWords';
 import { AnalysisBody } from '../questions/AnalysisBody';
 import { useFindingView } from '../questions/useFindingView';
 import { analysisOverTable } from '../questions/overTable';
+import { writtenBeforeDays } from '../../shared/dayMark';
 import { useIncompleteInput } from '../warnings/useIncompleteInput';
 import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { CostRange } from '../../shared/questionForm';
@@ -95,10 +98,11 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
 
   // Asked for while the page offers to write the answer again.
   const since = (shown?.analysis.excludedSince ?? 0) + (shown?.analysis.takenBackSince ?? 0);
+  const beforeDays = shown ? writtenBeforeDays(shown.analysis.answer, shown.findings) : false;
   const excluded = shown?.analysis.excluded ?? 0;
   useEffect(() => {
     setRewriteCost(undefined);
-    if (since === 0) return;
+    if (since === 0 && !beforeDays) return;
     let going = true;
     api
       .rewriteCost(id)
@@ -107,7 +111,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
     return () => {
       going = false;
     };
-  }, [id, since, excluded]);
+  }, [id, since, beforeDays, excluded]);
 
   // Two analyses side by side are of one selection: it is said over the first of them only.
   const gap = useIncompleteInput(!stacked || prefix === 'a.' ? shown?.analysis.selectionId : null);
@@ -194,6 +198,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
     <>
       {error ? <Callout tone="bad">{error}</Callout> : null}
       <AnalysisBody
+        check={<ResultCheck of="analyses" id={id} onlyCommented={shown ? readsOnlyCommented(shown.analysis) : false} />}
         gap={gap}
         {...shown}
         events={events}

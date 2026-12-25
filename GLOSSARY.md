@@ -76,6 +76,50 @@ _Avoid_: project settings (those can change afterwards), backup
 One prompt run on one selection, with its result. A selection can have many analyses. One that isn't the digest is a **question** on the pages.
 _Avoid_: query, report
 
+**Scope check**:
+A measurement of whether a question fits a selection, made before the analysis: random samples of the selected and the left-out posts are asked the question for the posts, and code estimates how many matching posts each group has, with a range. It looks at posts, never at their comments. A question's check starts by itself unless switched off. A digest's check is of its selection's criteria, asked as the question, and waits for a button unless the user says otherwise. No check changes anything or holds anything up.
+_Avoid_: coverage check (coverage is the brief's list of topics), validation, brief check (that one reads the brief, not the posts)
+
+**Search words**:
+The words and parts of words a scope check looks for in all posts of the collection, suggested by the cheap reader model or written by the user. Left-out posts that hold one are the check's **matches by search**; they are counted apart from the random sample.
+_Avoid_: keywords (those find a project's channels)
+
+**Second model**:
+The chat model that reads, after Jev, a random draw of the posts of a scope check by how sure Jev was, so that Jev's misses and wrong answers are allowed for. It is often wrong about a single post; what it counts is used, not what it says of one.
+_Avoid_: stronger model, confirmed (nothing it says is certain), reader (those of an analysis)
+
+**Question for the posts**:
+The one yes-or-no sentence a scope check asks about each post, made from the analysis's question and what its columns ask for. The user can change it.
+_Avoid_: selection criteria (those filter a selection)
+
+**Left out**:
+Said of a post that passed the prefilter and that the selection didn't keep, also one that Jev gave no answer for. Posts that the prefilter dropped, near-duplicates and posts without text are neither: they are **not sampled**.
+_Avoid_: rejected, dropped (that is the prefilter's)
+
+**Matching**:
+Said of a post that helps to answer the question of a scope check: the second model says so, or, where it didn't read the post, Jev's probability is at least one half.
+_Avoid_: relevant (that is said of a post and the selection criteria)
+
+**Judged by hand**:
+Said of a left-out post of a scope check that a person has called **matters** or **doesn't matter**. The answer takes the place of the second model's, for this check and later ones of the same question; the result is worked out again and no model is asked.
+_Avoid_: confirmed (nothing a model said is)
+
+**Result** (of a scope check):
+One of **fits**, **may miss some**, **made for something else** and **too little**, decided by code from the ranges. **Not sure** is said where the range covers more than one; with three or more left the check says that it **can't tell**, and gives no share; **not measured** where too few posts got an answer.
+_Avoid_: verdict (that is Jev's or a digest's filter's), score
+
+**Way out**:
+The one button beside a result that opens a filled-in form: lower thresholds, a wider or narrower selection, or a new collection. Opening it asks, makes and saves nothing.
+_Avoid_: fix, repair
+
+**Unclear**:
+Said of a post about which Jev's probability is neither clearly yes nor clearly no, so that the second model reads it.
+_Avoid_: unsure (that is the check's result and a stance of a comment)
+
+**Marked day**:
+A full day in a column that code compared with the post, or comment, it is from and found not to fit. The day stays as the model wrote it; it doesn't reach a written answer. An unmarked day isn't confirmed.
+_Avoid_: wrong date, corrected date
+
 **Digest**:
 A kind of analysis that sums up a selection as a readable document with its sources. It is one kind among several, not the purpose of a project.
 _Avoid_: report, summary
@@ -171,10 +215,6 @@ _Avoid_: orchestrator (it does not split the work or start readers), writer (tha
 **Group**:
 Findings that say the same, put together by the reconciler and checked by a request of their own before they are counted. It shows only the values all its findings share. A finding the check doesn't confirm stands alone.
 _Avoid_: cluster, topic (that is the brief's)
-
-**Scope check**:
-The measurement before an analysis of how much its question misses: a search and a sample of the posts the selection left out. It suggests a wider selection or a new walk and never changes anything itself.
-_Avoid_: validation, brief check (that one reads the brief, not the posts)
 
 **Comment**:
 A public reply under a channel's post. Comments are fetched for the posts of a selection, never during the walk.

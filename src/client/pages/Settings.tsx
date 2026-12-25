@@ -1,3 +1,4 @@
+import { AppScopeCard } from '../settings/AppScope';
 import React, { useCallback, useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { api } from '../api';
@@ -140,6 +141,8 @@ export function SettingsPage() {
           effort set here.
         </p>
       </Card>
+
+      <AppScopeCard />
 
       {status ? (
         <Card>

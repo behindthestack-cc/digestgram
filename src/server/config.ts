@@ -106,6 +106,23 @@ const schema = z.object({
     })
     .prefault({}),
   /**
+   * The scope check. `automatic`: it starts by itself (#148, a digest’s
+   * only with `automaticDigest`); the Settings page wins over this. Its
+   * `secondReader` is the second model, which reads the posts Jev is unsure about (#147).
+   */
+  scopeCheck: z
+    .object({
+      automatic: z.boolean().default(true),
+      /** A digest’s check too; left out, it is as `DIGEST_CHECK_STARTS_BY_ITSELF` says. */
+      automaticDigest: z.boolean().optional(),
+      secondReader: z.coerce.boolean().default(true),
+      /** Measured choice: docs/research/unclear-posts.md. */
+      readerModel: z.string().default('deepseek/deepseek-v4.1-flash-1214'),
+      readerEffort: z.enum(['none', 'minimal', 'low', 'medium', 'high']).nullable().default('low'),
+      postsPerRequest: z.coerce.number().int('scopeCheck.postsPerRequest is a whole number').min(1, 'scopeCheck.postsPerRequest is at least 1').default(10),
+    })
+    .prefault({}),
+  /**
    * The thresholds of a selection, which decide what reaches a digest. What a left-out one takes is
    * said by `selectionThreshold`.
    */
@@ -272,6 +289,7 @@ export function publicConfig(cfg: AppConfig = getConfig()): PublicConfig {
       minSignal: cfg.jev.minSignal,
       maxPostsPerRequest: cfg.jev.maxPostsPerRequest,
     },
+    scopeCheck: { readerModel: cfg.scopeCheck.readerModel },
     selection: {
       relevanceThreshold: cfg.selection.relevanceThreshold,
       minSignal: cfg.selection.minSignal,

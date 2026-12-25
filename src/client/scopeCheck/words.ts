@@ -1,0 +1,23 @@
+import { formatNumber, formatUsd } from '../../shared/format';
+import type { ScopeCheckView, ScopeEstimate } from '../../shared/scopeCheck';
+import { countWords } from '../../shared/words';
+
+/** What starting costs, in words. */
+export function costWords(estimate: (Pick<ScopeEstimate, 'costUsd'> & { readsUpTo?: number }) | null): string {
+  if (!estimate) return 'working out the cost…';
+  if (estimate.costUsd === null) return 'cost unknown';
+  const cost = formatUsd(estimate.costUsd);
+  // With a reading after Jev the figure is the most it takes: it reads no more than that pays for.
+  return /^\d|^\$/.test(cost) ? `${estimate.readsUpTo ? 'at most' : 'about'} ${cost}` : cost;
+}
+
+/** Whether a check that ended is worth starting anew: it has no result, or the second model couldn’t be asked. */
+export const wantsAgain = ({ status, measurement, reading }: ScopeCheckView): boolean =>
+  status !== 'running' && (status !== 'done' || measurement.state === 'not_measured' || reading?.note === 'failed');
+
+/** Where a running check is: Jev first, then the second model. */
+export function runningWords({ answered, asked }: Pick<ScopeCheckView, 'answered' | 'asked'>): string {
+  return asked > 0 && answered >= asked
+    ? 'Jev has answered; a second model is reading the unclear posts.'
+    : `Asking Jev: ${formatNumber(answered)} of ${countWords(asked, 'post')} answered so far.`;
+}

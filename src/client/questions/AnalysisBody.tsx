@@ -38,6 +38,7 @@ import {
   unreadOf,
   unverifiedSentence,
 } from '../../shared/analysisWords';
+import { ANSWER_BEFORE_DAYS, dayMarkSentence, holdsDays, isDayMarked, writtenBeforeDays } from '../../shared/dayMark';
 import type { CostRange } from '../../shared/questionForm';
 import { unverifiedWarning, type Warning } from '../../shared/warnings';
 import { Warnings } from '../warnings/Warnings';
@@ -69,9 +70,12 @@ export function AnalysisBody({
   choosing = false,
   onChoose = () => {},
   gap = null,
+  check = null,
 }: {
   /** Why posts may be missing from what it was made from (#116). */
   gap?: Warning | null;
+  /** What the scope check of the question says, under the header. */
+  check?: React.ReactNode;
   /** Set while a selection is being made from findings. */
   choosing?: boolean;
   onChoose?: (request: ChoiceRequest) => void;
@@ -108,6 +112,8 @@ export function AnalysisBody({
   const running = a.status === 'running';
   const writingNow = running && (run?.phase === 'reconcile' || run?.stats.writingOnly === true);
   const takenBack = a.takenBackSince ?? 0;
+  const daysMarked = findings.filter(isDayMarked).length;
+  const beforeDays = writtenBeforeDays(a.answer, findings);
   // Those who wrote the comments can't be counted once they are deleted, so no answer is written anew.
   const uncountable = !!a.comments?.deleted && findings.some((f) => f.comment);
   const idPrefix = stacked ? `${a.id}-` : '';
@@ -168,6 +174,7 @@ export function AnalysisBody({
       </header>
 
       <Warnings warnings={gap ? [gap] : []} selectionId={a.selectionId} />
+      {check}
 
       <Unread analysis={a} busy={reading} cost={readingCost} onRead={onReadMissing} />
 
@@ -234,8 +241,9 @@ export function AnalysisBody({
         </p>
       </div>
 
-      {a.answer && (a.excludedSince > 0 || takenBack > 0) ? (
+      {a.answer && (a.excludedSince > 0 || takenBack > 0 || beforeDays) ? (
         <Callout tone="warn">
+          {beforeDays ? <p className="mb-2">{ANSWER_BEFORE_DAYS}</p> : null}
           {a.excludedSince > 0 ? <p className="mb-2">{excludedSinceSentence(a.excludedSince)}</p> : null}
           {takenBack > 0 ? <p className="mb-2">{takenBackSentence(takenBack)}</p> : null}
           {uncountable ? (
@@ -267,6 +275,8 @@ export function AnalysisBody({
       ) : a.unverified > 0 ? (
         <Callout tone="warn">{unverifiedSentence(a.unverified, !!a.comments)}</Callout>
       ) : null}
+
+      {daysMarked > 0 ? <Callout tone="warn">{dayMarkSentence(findings, a.answer?.daysChecked === true)}</Callout> : null}
 
       <Counts columns={a.columns} findings={findings} names={a.answer?.names} withComments={!!a.comments} comments={a.comments} />
 
@@ -354,6 +364,7 @@ function Table({
     <div className="space-y-3">
       <FindingFilters
         columns={a.columns}
+        days={holdsDays(findings)}
         facets={facets}
         view={view}
         columnView={columnView}

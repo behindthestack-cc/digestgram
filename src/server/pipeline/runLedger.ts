@@ -1,5 +1,7 @@
+import { keepNoteOfRun } from '../scopeCheck/linked.js';
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import * as db from '../db.js';
+import { checksToStart, closeChecksToStart, namedJob } from '../db/runChecks.js';
 import { publish } from '../events.js';
 import { formatUsd } from '../util.js';
 import { appVersion } from '../version.js';
@@ -82,6 +84,8 @@ const END_EVENT: Record<
           ? `${stats.reading!.postsRead} of ${stats.reading!.posts} posts read, ${stats.reading!.findings} findings`
           : kind === 'comments'
           ? commentsDone(stats)
+          : kind === 'scope_check'
+          ? 'The scope check is done'
           : `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
   },
   failed: { type: 'error', level: 'error', message: (_stats, error) => error ?? 'Run failed' },
@@ -100,7 +104,7 @@ const going = new Set<Id>();
 export function jobGoingIn(projectId: Id): UsingJob | null {
   for (const runId of going) {
     const run = db.getRun(runId);
-    if (run?.projectId === projectId && run.status === 'running') return { runId, kind: run.kind };
+    if (run?.projectId === projectId && run.status === 'running') return namedJob({ runId, kind: run.kind });
   }
   return null;
 }
@@ -113,9 +117,12 @@ export const INTERRUPTED_MESSAGE = 'The server stopped during this run.';
  * program has the database open, it may be that of a living server, and nothing is changed.
  */
 export function failInterruptedRuns(): void {
-  if (db.runningRunIds().length === 0) return;
+  if (db.runningRunIds().length === 0 && !checksToStart()) return;
   // Asked again inside: only now can no other server add or finish a run.
-  const alone = db.withDatabaseToItself(() => db.runningRunIds().forEach(markInterrupted));
+  const alone = db.withDatabaseToItself(() => {
+    db.runningRunIds().forEach(markInterrupted);
+    closeChecksToStart('The server stopped before the check could start.');
+  });
   if (!alone) {
     console.log(
       'Another program has the database open, so runs that say they are running were left as they are. ' +
@@ -133,6 +140,8 @@ function markInterrupted(runId: Id): void {
 }
 
 function publishEnd(runId: Id, status: keyof typeof END_EVENT, stats: RunStats, error: string | null, digestId: Id | null): void {
+  // What a question or a digest needs of its check stays with it (#148).
+  if (stats.scopeCheckId) keepNoteOfRun(runId);
   const end = END_EVENT[status];
   const kind = db.getRun(runId)?.kind ?? 'walk';
   publish(runId, { type: end.type, level: end.level, message: end.message(stats, error, kind), data: { digestId, stats } });

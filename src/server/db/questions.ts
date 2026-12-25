@@ -6,6 +6,7 @@ import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
 import { commentSetExists, commentUrl, setComments } from './commentEntries.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
+import { checkedForRequest, dayMarks, daysSource, type DaysSource } from '../days/findings.js';
 import { madeFromResult, resultExists } from './madeFrom.js';
 import type { MadeFromIt, OnlyView } from '../../shared/madeFrom.js';
 import type { PartResult } from '../readers/read.js';
@@ -454,16 +455,18 @@ function commentsView(analysisId: Id, { comments }: QuestionSnapshot): Pick<Anal
 export function findingsOf(analysisId: Id): FindingView[] {
   const rows = getDb()
     .prepare(
-      `SELECT f.*, p.msg_id, p.date, p.channel_tg_id, c.title AS channel_title, c.username, cm.sender, cm.date AS comment_date
+      `SELECT f.*, p.msg_id, p.date, p.text, p.channel_tg_id, c.title AS channel_title, c.username, cm.sender, cm.date AS comment_date, cm.text AS comment_text,
+         answered.text AS answered_text, answered.date AS answered_date
        FROM findings f
        JOIN analyses a ON a.id = f.analysis_id
        LEFT JOIN comments cm ON cm.set_id = json_extract(a.snapshot, '$.comments.setId') AND cm.post_id = f.post_id AND cm.msg_id = f.comment_msg_id
+       LEFT JOIN comments answered ON answered.set_id = cm.set_id AND answered.post_id = cm.post_id AND answered.msg_id = cm.reply_to
        LEFT JOIN collection_posts p ON p.id = f.post_id
        LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
        WHERE f.analysis_id = ? ORDER BY f.part, f.position`,
     )
     .all(analysisId) as Row[];
-  return rows.map((r) => ({
+  return rows.map((r) => withDayMarks(sourceOfDays(r), {
     id: Number(r.id),
     number: Number(r.number),
     part: Number(r.part),
@@ -482,6 +485,23 @@ export function findingsOf(analysisId: Id): FindingView[] {
     channel: r.post_id === null ? null : ((r.channel_title as string | null) ?? (r.channel_tg_id as string)),
     ...placeOfFinding(r),
   }));
+}
+
+/** What the days of a stored finding are compared with. */
+function sourceOfDays(r: Row): DaysSource {
+  const textOf = (text: unknown, date: unknown) => (text === null ? null : { text: text as string, date: Number(date) });
+  return daysSource(
+    (r.unverified_reason as FindingView['reason'] | undefined) ?? null,
+    textOf(r.text, r.date),
+    r.comment_msg_id === null ? undefined : textOf(r.comment_text, r.comment_date),
+    textOf(r.answered_text, r.answered_date),
+  );
+}
+
+/** A finding with the marks of its days, where it has any. */
+export function withDayMarks(source: DaysSource, finding: FindingView): FindingView {
+  const marks = dayMarks(finding.values, { source, quote: finding.quote, verified: finding.verified });
+  return marks.length > 0 ? { ...finding, dayMarks: marks } : finding;
 }
 
 /** When a finding was said and where it is found: its post's, or its comment's. */
@@ -507,10 +527,12 @@ export function evidenceOf(analysisId: Id): Evidence[] {
   const rows = getDb()
     .prepare(
       `SELECT f.number, f.post_id, f.quote, f.reader_quote, f.translation, f.values_json, p.channel_tg_id, p.date, p.text, p.is_forward, c.title,
-         f.comment_msg_id, f.comment_side, cm.sender, cm.date AS comment_date, m.number AS commenter, json_extract(a.snapshot, '$.comments.setId') AS set_id
+         f.comment_msg_id, f.comment_side, cm.sender, cm.date AS comment_date, cm.text AS comment_text,
+         answered.text AS answered_text, answered.date AS answered_date, m.number AS commenter, json_extract(a.snapshot, '$.comments.setId') AS set_id
        FROM findings f
        JOIN analyses a ON a.id = f.analysis_id
        LEFT JOIN comments cm ON cm.set_id = json_extract(a.snapshot, '$.comments.setId') AND cm.post_id = f.post_id AND cm.msg_id = f.comment_msg_id
+       LEFT JOIN comments answered ON answered.set_id = cm.set_id AND answered.post_id = cm.post_id AND answered.msg_id = cm.reply_to
        LEFT JOIN commenters m ON m.id = cm.commenter_id
        JOIN collection_posts p ON p.id = f.post_id
        LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
@@ -531,9 +553,13 @@ export function evidenceOf(analysisId: Id): Evidence[] {
     channel: (r.title as string | null) ?? (r.channel_tg_id as string),
     date: Number(r.date),
     quote: r.quote as string,
-    // The translation of a corrected quote is of what the reader wrote; the post's own words stand for themselves.
-    translation: r.reader_quote === null ? (r.translation as string) : '',
-    values: json<Evidence['values']>(r.values_json, []),
+    // A day that doesn't fit its post never reaches the written answer (#150).
+    ...checkedForRequest(
+      json<Evidence['values']>(r.values_json, []),
+      // The translation of a corrected quote is of what the reader wrote; the post's own words stand for themselves.
+      r.reader_quote === null ? (r.translation as string) : '',
+      { quote: r.quote as string, verified: true, source: sourceOfDays(r) },
+    ),
     text: r.text as string,
     isForward: Boolean(r.is_forward),
     ...(r.comment_msg_id === null

@@ -40,6 +40,8 @@ export interface DeletionList {
    * what is deleted and so hold its quotes (#125); absent when there are none.
    */
   trials?: number;
+  /** How many scope checks go with them; absent when there are none. */
+  scopeChecks?: number;
   /** Of a comment set: the analyses that read it and stay, with their quotes; absent when there are none. */
   quotedBy?: { id: Id; question: string }[];
   /** How many selections of the same collection stay when a selection goes; 0 for a collection. */
@@ -54,6 +56,8 @@ export interface DeletionList {
 export interface UsingJob {
   runId: Id;
   kind: RunSummary['kind'];
+  /** A scope check that nobody started (#148). */
+  byItself?: true;
 }
 
 const JOBS: Record<UsingJob['kind'], string> = {
@@ -63,10 +67,14 @@ const JOBS: Record<UsingJob['kind'], string> = {
   question: 'A question about its posts',
   comments: 'A job that fetches or judges comments',
   trial: 'A trial of a question',
+  scope_check: 'A scope check',
 };
 
 /** Why nothing is deleted while this job runs, and what to do. */
-export const inUseWords = (job: UsingJob): string => `${JOBS[job.kind]} is using it. Wait until it is done, or cancel it, and delete then.`;
+export const inUseWords = (job: UsingJob): string =>
+  job.byItself
+    ? 'A scope check that started by itself is using it. It ends in about a minute: wait for it, or open the job and cancel it, and delete then.'
+    : `${JOBS[job.kind]} is using it. Wait until it is done, or cancel it, and delete then.`;
 
 export interface Deletion {
   list: DeletionList;

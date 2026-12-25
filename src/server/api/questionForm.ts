@@ -19,6 +19,7 @@ import { MAX_QUESTION_LENGTH } from '../../shared/questions.js';
 import type { Id, Project } from '../../shared/types.js';
 import { SOMETHING_TO_SEE } from '../../shared/columnCheck.js';
 import { fail } from './shared.js';
+import { formFromMadeFor } from '../scopeCheck/madeFor.js';
 
 /** A selection and its project, or null. */
 function selectionProject(id: Id): Project | null {
@@ -34,6 +35,7 @@ export function registerQuestionForm(app: FastifyInstance): void {
     const from = fromId ? fromAnalysis(fromId) : null;
     if (fromId && !from) return fail(reply, 'The analysis this form was to start from doesn’t exist any more.', 404);
     const { id } = req.params as { id: Id };
+    const made = (req.query as { made?: string }).made ? formFromMadeFor(id) : null;
     const after = afterOf(id, (req.query as { after?: string }).after, fromId);
     if (after && !after.ok) return fail(reply, after.error);
     const commentSets = readableSets(id);
@@ -41,7 +43,7 @@ export function registerQuestionForm(app: FastifyInstance): void {
       form: {
         ...(after ? { after: after.after } : {}),
         defaults: formDefaults(project.settings.language),
-        from,
+        from: made ?? from,
         prompts: allPrompts(),
         ...(commentSets.length > 0 ? { commentSets } : {}),
       },

@@ -1,5 +1,6 @@
 // A question asked of a selection, its columns and its findings: what the server and the pages share.
 
+import type { DayMark } from './dayMark.js';
 import type { WrittenAnswer } from './answers.js';
 import type { CommentWay } from './comments.js';
 import type { Side, SideCounts } from './commentSide.js';
@@ -200,6 +201,8 @@ export interface FindingView {
   date: number | null;
   /** To the post, or to the comment. */
   url: string | null;
+  /** The days that don't fit the post (#150); absent where code marked none. */
+  dayMarks?: DayMark[];
   /** Of a finding of a comment (#125); absent for one of a post. `by` is null once the comments were deleted. */
   comment?: { msgId: number; by: CommentAuthor | null };
   /** Of a finding of a comment: the side of the whole comment towards its post, by Jev; absent where it wasn't recorded. */

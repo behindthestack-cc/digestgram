@@ -1,0 +1,156 @@
+// One line above an answer or a digest about its scope check (#148): the result, its number and a
+// link; a result that says the selection isn't right as a warning. It follows a running check without
+// a reload and holds nothing up.
+
+import React, { useEffect, useState } from 'react';
+import { TriangleAlert } from 'lucide-react';
+import { Button, Callout, formatUsd } from '../ui';
+import { ABOUT_ALL_POSTS, numbersSentence, readingSentence, resultSentence } from '../../shared/scopeCheckWords';
+import { scopeWarning } from '../../shared/warnings';
+import { costSentence, DIGEST_CHECK_CAN_TELL, DIGEST_CHECK_UNREAD, OWN_WRITER, toReadWords } from '../../shared/checkWords';
+import type { LinkedCheck } from '../../shared/linkedCheck';
+import { scopeApi } from './api';
+import { youWords } from '../../shared/scopeJudgeWords';
+
+const POLL_MS = 1500;
+
+const linkTo = (id: string) => (
+  <a className="text-accent underline" href={`#/scope-check/${id}`}>
+    Details of the check
+  </a>
+);
+
+type Of = 'analyses' | 'digests';
+
+/** The button of a digest’s check, which waits for it (#151). */
+function Offer({ limitUsd, busy, error, onStart }: { limitUsd: number; busy?: boolean; error?: string | null; onStart?: () => void }) {
+  return (
+    <div className="space-y-1">
+      <Button type="button" className="max-w-full text-left whitespace-normal!" loading={busy} onClick={onStart}>
+        Check what the filter left out · {limitUsd > 0 ? `at most ${formatUsd(limitUsd)}` : 'free'}
+      </Button>
+      <p className="text-[12.5px] text-muted">{limitUsd > 0 ? DIGEST_CHECK_CAN_TELL : DIGEST_CHECK_UNREAD}</p>
+      {error ? <p className="text-[12.5px] break-words text-muted">{error}</p> : null}
+    </div>
+  );
+}
+
+interface ViewProps {
+  of: Of;
+  linked: LinkedCheck;
+  onlyCommented?: boolean;
+  busy?: boolean;
+  error?: string | null;
+  onStart?: () => void;
+}
+
+export function ResultCheckView({ of, linked, onlyCommented, busy, error, onStart }: ViewProps) {
+  const { known, check, why, ownWriter, offer } = linked;
+  const button = offer ? <Offer limitUsd={offer.limitUsd} busy={busy} error={error} onStart={onStart} /> : null;
+  // Where the button is, the reason that none was made goes without saying.
+  if (offer && !check) return button;
+  if (why) return <p className="text-[13px] text-muted">No scope check was made. {why}</p>;
+  if (!known) return null;
+  if (!check || check.status === 'running') {
+    return (
+      <p role="status" className="text-[13px] text-muted">
+        {of === 'digests' ? 'Still checking whether the filter kept what its criteria ask for' : 'Still checking whether the question fits the selection'} … {check ? linkTo(check.id) : null}
+      </p>
+    );
+  }
+  if (check.status !== 'done') {
+    return (
+      <div className="space-y-2">
+        <p className="text-[13px] break-words text-muted">
+          {check.status === 'cancelled' ? 'The scope check was cancelled.' : `The check failed: ${check.error ?? 'no reason was recorded.'}`}
+          {check.costUsd > 0 ? ` ${costSentence(check.costUsd)}` : ''} {linkTo(check.id)}
+        </p>
+        {button}
+      </div>
+    );
+  }
+  const numbers = numbersSentence(check.measurement);
+  const byHand = youWords(check.measurement);
+  const warning = scopeWarning(check);
+  if (warning) {
+    return (
+      <Callout tone="warn" title={warning.title}>
+        {ownWriter ? <p className="mb-1">{OWN_WRITER}</p> : null}
+        {onlyCommented ? <p className="mb-1">{ABOUT_ALL_POSTS}</p> : null}
+        <p className="break-words">
+          <TriangleAlert className="mr-1 inline h-4 w-4" aria-hidden />
+          {warning.unusual} {numbers} {byHand}
+        </p>
+        <p className="mt-1">
+          {warning.tryThis} {costSentence(check.costUsd)} {linkTo(check.id)}
+        </p>
+      </Callout>
+    );
+  }
+  const [posts, there] = check.toRead ? toReadWords(check.toRead) : [];
+  const line = (
+    <p className="text-[13px] break-words text-muted">
+      {resultSentence(check.measurement, check.about)}{' '}
+      {posts ? (
+        <>
+          {posts}
+          <a className="text-accent underline" href={`#/scope-check/${check.id}?posts`}>
+            {there}
+          </a>
+          .{' '}
+        </>
+      ) : null}
+      {numbers} {byHand ? `${byHand} ` : ''}
+      {ownWriter ? `${OWN_WRITER} ` : ''}
+      {onlyCommented ? `${ABOUT_ALL_POSTS} ` : ''}
+      {costSentence(check.costUsd)} {linkTo(check.id)}
+    </p>
+  );
+  // One whose second model couldn’t be asked can be made again: that is said right above the button.
+  return button ? (
+    <div className="space-y-2">
+      {line}
+      <p className="text-[13px] break-words text-muted">{readingSentence(check.reading)}</p>
+      {button}
+    </div>
+  ) : (
+    line
+  );
+}
+
+export function ResultCheck({ of, id, onlyCommented }: { of: Of; id: string; onlyCommented?: boolean }) {
+  const [linked, setLinked] = useState<LinkedCheck | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const running = linked !== null && linked.known && !linked.why && (!linked.check || linked.check.status === 'running');
+  useEffect(() => {
+    let over = false;
+    setLinked(null);
+    const read = () =>
+      scopeApi.linked(of, id).then(
+        (r) => !over && setLinked(r),
+        // A check that can't be read leaves the result as it is.
+        () => {},
+      );
+    void read();
+    return () => {
+      over = true;
+    };
+  }, [of, id]);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => scopeApi.linked(of, id).then(setLinked, () => {}), POLL_MS);
+    return () => clearInterval(timer);
+  }, [running, of, id]);
+  if (!linked) return null;
+  const start = () => {
+    setBusy(true);
+    setError(null);
+    scopeApi
+      .startDigest(id)
+      .then(() => scopeApi.linked(of, id).then(setLinked))
+      .catch((err: Error) => setError(err.message))
+      .finally(() => setBusy(false));
+  };
+  return <ResultCheckView of={of} linked={linked} onlyCommented={onlyCommented} busy={busy} error={error} onStart={start} />;
+}

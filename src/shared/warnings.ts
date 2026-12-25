@@ -1,5 +1,7 @@
 // Which warnings hold for a selection, and what they say. Every limit is here.
 
+import type { CheckNote } from './linkedCheck.js';
+import { resultSentence } from './scopeCheckWords.js';
 import { countWords } from './words.js';
 
 export const LIMITS = {
@@ -59,7 +61,8 @@ export type WarningKind =
   | 'incomplete_input'
   | 'many_unverified'
   | 'trial_nothing'
-  | 'trial_all';
+  | 'trial_all'
+  | 'scope_bad';
 /** What the warning's button does. */
 export type WarningStep = 'ask_again' | 'looser' | 'stricter' | 'new_selection' | 'walk_again' | 'open_selection';
 
@@ -176,6 +179,21 @@ export function unverifiedWarning({ findings, unverified, comments }: { findings
     title: 'Many findings are unverified',
     unusual: `${unverified.toLocaleString('en-US')} of ${countWords(findings, 'finding')} are marked “unverified”: the reader didn’t quote the ${comments ? 'words of the post or comment it named' : 'post’s words'}, or named a post it wasn’t given.`,
     tryThis: `Don’t rely on a marked finding. Another reader model may quote better: ${inForm ? 'choose one under “More” and try again' : 'choose “Ask again with changes”, the model is under “More”'}.`,
+  };
+}
+
+/** A check that says the selection isn't right for the question (#148); one that fits or isn't sure is quiet. */
+export function scopeWarning({ status, about, measurement }: Pick<CheckNote, 'status' | 'about' | 'measurement'>): Advice | null {
+  const { results } = measurement;
+  if (status !== 'done' || results.length !== 1 || results[0] === 'fits') return null;
+  return {
+    kind: 'scope_bad',
+    title: 'The scope check found a problem',
+    unusual: resultSentence(measurement, about),
+    tryThis:
+      results[0] === 'too_little'
+        ? 'Look at the check: it shows what was found and how to collect new posts.'
+        : 'Look at the check: it shows the posts that were left out and how to make a better selection.',
   };
 }
 

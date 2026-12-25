@@ -5,6 +5,7 @@ import type { UnifiedName } from './answers.js';
 import { NOT_RECORDED, SIDE_WORDS } from './commentSide.js';
 import { filterFindings, type FindingFilter } from './findingFilter.js';
 import type { Column, FindingView } from './questions.js';
+import { markName } from './dayMark.js';
 
 /** What is chosen: the marked findings by their ids, or all under a filter as the page's address has it. */
 export type ChoiceRequest = { ids: number[] } | { filter: string };
@@ -40,6 +41,7 @@ export function filterWords(filter: FindingFilter, columns: Column[], findings: 
   if (filter.kind) words.push(filter.kind === 'post' ? 'posts only' : 'comments only');
   if (filter.side) words.push(`the comment: ${filter.side === 'unrecorded' ? NOT_RECORDED : SIDE_WORDS[filter.side]}`);
   if (filter.excluded !== null) words.push(filter.excluded ? 'excluded only' : 'not excluded');
+  if (filter.day !== null) words.push(filter.day ? `a ${markName(findings)}` : 'no day marked');
   for (const [i, value] of Object.entries(filter.values)) words.push(`${column(i)}: ${value}`);
   for (const [i, text] of Object.entries(filter.texts)) if (text.trim() !== '') words.push(`${column(i)} contains “${text.trim()}”`);
   return words.join(' · ');

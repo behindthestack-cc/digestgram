@@ -4,6 +4,7 @@
 
 import { SIDES, type Side } from './commentSide.js';
 import type { UnifiedName } from './answers.js';
+import { isDayMarked } from './dayMark.js';
 import { dayOf } from './findingCounts.js';
 import { normalise } from './normalise.js';
 import { UNCLEAR, type Column, type FindingView } from './questions.js';
@@ -19,6 +20,8 @@ export interface FindingFilter {
   to: string | null;
   verified: boolean | null;
   excluded: boolean | null;
+  /** Whether a day of it was marked as not fitting its post (#150). */
+  day: boolean | null;
   /** Findings of posts or of comments (#125); absent means both. */
   kind?: 'post' | 'comment';
   /** Comments of this side towards their post (#125); absent means all. */
@@ -29,7 +32,7 @@ export interface FindingFilter {
   texts: Record<number, string>;
 }
 
-export const NO_FILTER: FindingFilter = { q: '', channel: null, from: null, to: null, verified: null, excluded: null, values: {}, texts: {} };
+export const NO_FILTER: FindingFilter = { q: '', channel: null, from: null, to: null, verified: null, excluded: null, day: null, values: {}, texts: {} };
 
 export type SortKey = 'number' | 'date' | 'channel' | 'quote' | 'translation' | 'verified' | 'excluded' | `c${number}`;
 
@@ -47,6 +50,7 @@ export const isFiltered = (f: FindingFilter): boolean =>
   f.to !== null ||
   f.verified !== null ||
   f.excluded !== null ||
+  f.day !== null ||
   f.kind !== undefined ||
   f.side !== undefined ||
   Object.keys(f.values).length > 0 ||
@@ -87,6 +91,7 @@ function testsOf(filter: FindingFilter, shownAs: ShownAs): Test[] {
   if (filter.to !== null) add('to', (f) => f.date !== null && dayOf(f.date) <= filter.to!);
   if (filter.verified !== null) add('verified', (f) => f.verified === filter.verified);
   if (filter.excluded !== null) add('excluded', (f) => f.excluded === filter.excluded);
+  if (filter.day !== null) add('day', (f) => isDayMarked(f) === filter.day);
   if (filter.kind) add('kind', (f) => kindOf(f) === filter.kind);
   if (filter.side) add('side', (f) => sideOf(f) === filter.side);
   for (const [key, value] of Object.entries(filter.values)) {
@@ -132,6 +137,7 @@ export interface Facets {
   channels: (ValueCount & { label: string })[];
   verified: { yes: number; no: number };
   excluded: { yes: number; no: number };
+  day: { marked: number; unmarked: number };
   /** Only where some findings are of comments. */
   kinds?: { post: number; comment: number };
   /** Only where some findings are of comments: the sides that occur. */
@@ -147,6 +153,7 @@ export function facetsOf(findings: FindingView[], filter: FindingFilter, columns
   const channels = new Map<string, { label: string; count: number }>();
   const verified = { yes: 0, no: 0 };
   const excluded = { yes: 0, no: 0 };
+  const day = { marked: 0, unmarked: 0 };
   const kinds = filter.kind || findings.some((f) => f.comment) ? { post: 0, comment: 0 } : undefined;
   const sides = new Map<string, number>();
   const count = (map: Map<string, number>, value: string) => map.set(value, (map.get(value) ?? 0) + 1);
@@ -169,6 +176,7 @@ export function facetsOf(findings: FindingView[], filter: FindingFilter, columns
     }
     if (counts('verified')) verified[f.verified ? 'yes' : 'no']++;
     if (counts('excluded')) excluded[f.excluded ? 'yes' : 'no']++;
+    if (counts('day')) day[isDayMarked(f) ? 'marked' : 'unmarked']++;
     if (kinds && counts('kind')) kinds[kindOf(f)]++;
     const side = sideOf(f);
     if (side && counts('side')) count(sides, side);
@@ -200,6 +208,7 @@ export function facetsOf(findings: FindingView[], filter: FindingFilter, columns
     channels: [...channels].map(([value, c]) => ({ value, ...c })).sort(byCount),
     verified,
     excluded,
+    day,
     ...(kinds && { kinds }),
     ...(kinds && { sides: [...SIDES, 'unrecorded' as const].filter((s) => sides.has(s) || filter.side === s).map((value) => ({ value, count: sides.get(value) ?? 0 })) }),
   };
@@ -276,6 +285,7 @@ export function filterToParams(filter: FindingFilter, sort: FindingSort, prefix 
   if (filter.to !== null) add('to', filter.to);
   if (filter.verified !== null) add('v', filter.verified ? 'yes' : 'no');
   if (filter.excluded !== null) add('x', filter.excluded ? 'yes' : 'no');
+  if (filter.day !== null) add('d', filter.day ? 'yes' : 'no');
   if (filter.kind) add('in', filter.kind);
   if (filter.side) add('side', filter.side);
   for (const [i, value] of Object.entries(filter.values)) add(`c${i}`, value);
@@ -306,7 +316,7 @@ export function paramsToFilter(params: URLSearchParams, prefix = ''): { filter: 
   const kind = get('in');
   const side = [...SIDES, 'unrecorded' as const].find((s) => s === get('side'));
   return {
-    filter: { q: get('q') ?? '', channel: get('ch'), from: day('from'), to: day('to'), verified: yesNo('v'), excluded: yesNo('x'), ...(kind === 'post' || kind === 'comment' ? { kind } : {}), ...(side ? { side } : {}), values, texts },
+    filter: { q: get('q') ?? '', channel: get('ch'), from: day('from'), to: day('to'), verified: yesNo('v'), excluded: yesNo('x'), day: yesNo('d'), ...(kind === 'post' || kind === 'comment' ? { kind } : {}), ...(side ? { side } : {}), values, texts },
     sort: { key: key !== null && SORT_KEYS.test(key) ? (key as SortKey) : NO_SORT.key, desc: get('dir') === 'desc' },
   };
 }

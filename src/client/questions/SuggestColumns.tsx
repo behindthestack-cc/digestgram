@@ -23,13 +23,20 @@ export function SuggestColumns({
   question,
   columns,
   onChange,
+  onBusy,
 }: {
   selectionId: string;
   question: string;
   columns: ColumnDraft[];
   onChange: (columns: ColumnDraft[]) => void;
+  /** Told while columns are being suggested. */
+  onBusy?: (busy: boolean) => void;
 }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusyState] = useState(false);
+  const setBusy = (now: boolean) => {
+    setBusyState(now);
+    onBusy?.(now);
+  };
   const [offer, setOffer] = useState<Column[] | null>(null);
   const [before, setBefore] = useState<ColumnDraft[] | null>(null);
   const [note, setNote] = useState<string | null>(null);

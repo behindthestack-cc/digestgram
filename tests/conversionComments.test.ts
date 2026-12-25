@@ -98,7 +98,7 @@ describe('the conversion that brings the comments', () => {
     ]) expect(count(one), one).toBe(1);
     expect(count("analyses WHERE kind = 'question' AND answer IS NOT NULL")).toBe(3);
     openUpToDate(file).close();
-    expect(look(file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(4);
+    expect(look(file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(5);
     expect(TABLES.map(count)).toEqual(stored);
     const [backup] = fs.readdirSync(path.dirname(file)).filter((f) => f.includes('.backup'));
     expect(backup).toMatch(/\.v3-\d{8}T\d{6}Z\.backup\.sqlite$/);

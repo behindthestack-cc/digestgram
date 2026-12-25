@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { QuestionForm } from '../src/client/questions/QuestionForm.js';
 import { EstimateStart } from '../src/client/questions/EstimateStart.js';
 import { CommentsChoice } from '../src/client/questions/CommentsChoice.js';
@@ -10,6 +10,11 @@ import { bodyOf, filledWith, onlyPostsOf, sameAsked, startingState, stateOf, tri
 import type { QuestionEstimate, QuestionFormData } from '../src/shared/questionForm.js';
 
 /** Asking with the comments (#125): the form and its estimate. */
+
+// The section shows nothing before the server has answered; here it shows what the form tells it.
+vi.mock('../src/client/scopeCheck/ScopeCheckSection.js', () => ({
+  ScopeCheckSection: ({ onlyCommented }: { onlyCommented?: boolean }) => <i data-only-commented={String(onlyCommented)} />,
+}));
 
 const data = (patch: Partial<QuestionFormData> = {}): QuestionFormData => ({
   defaults: {
@@ -210,6 +215,24 @@ describe('the choice of only the posts with these comments', () => {
     expect(bodyOf(startingState(data({ commentSets: sets, from })), data({ commentSets: sets })).comments).toEqual({ set: 'cms_1', onlyPosts: true });
     expect(words(form(data({ from })))).toContain('The earlier question read comments that have been deleted, and only the posts that had them.');
     expect(words(form(data({ from: { ...from, onlyCommented: false } })))).not.toContain('only the posts that had them');
+  });
+
+  it('says of a selection made for an earlier question that its comments are of the other selection, not that they are deleted (#149)', () => {
+    const from = { question: 'Old?', columns: [], language: null, languageName: 'English', instructions: { reader: 'r', reconciler: 'w' }, models: { reader: 'a', reconciler: 'b' }, partChars: 40000, analysis: 'ana_1', commentSet: 'cms_other', onlyCommented: true };
+    const text = words(form(data({ from })));
+    expect(text).toContain('The earlier question also read comments, and only the posts that had them. They were fetched for the other selection.');
+    expect(text).toContain('No comments have been fetched for this selection.');
+    expect(text).not.toContain('deleted');
+  });
+
+  it('tells the scope check only where that leaves posts out (#68)', () => {
+    const told = (patch: object, kept?: number) =>
+      renderToStaticMarkup(<QuestionForm selectionId="sel_1" data={d} fromId={null} kept={kept} initial={withPrompt(patch)} onAsk={async () => {}} />).includes('data-only-commented="true"');
+    expect(told({}, 1015)).toBe(true);
+    expect(told({ onlyPosts: false }, 1015)).toBe(false);
+    expect(told({ comments: undefined }, 1015)).toBe(false);
+    // Every post has comments: all are read.
+    expect(told({}, 4)).toBe(false);
   });
 });
 

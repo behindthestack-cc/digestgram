@@ -21,7 +21,7 @@ import {
   filledWith,
   forgetDraft,
   loadDraft,
-  onlyPostsOf,
+  needsComments, onlyPostsOf,
   partCharsProblem,
   sameAsked,
   saveDraft,
@@ -33,6 +33,7 @@ import {
 } from './draft';
 import { costLabel, EstimateStart, type EstimateShown } from './EstimateStart';
 import { TrialSection } from './Trial';
+import { ScopeCheckSection } from '../scopeCheck/ScopeCheckSection';
 import { WhichPosts } from './WhichPosts';
 import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
 import { PromptChoice } from './PromptChoice';
@@ -134,13 +135,16 @@ export function QuestionForm({
   /** The form as it was opened: an earlier question keeps the prompt it was asked from. */
   const opened = (): FormState => ({
     ...startingState(data, question),
-    ...(fromId && data.from?.prompt ? { basedOn: { analysis: fromId } } : {}),
+    ...(fromId && data.from?.prompt ? { basedOn: { analysis: data.from.analysis ?? fromId } } : {}),
   });
   const [state, setState] = useState<FormState>(() => withoutMissingPrompt(initial ?? loadDraft(selectionId, draft, data) ?? opened(), prompts));
   const [pending, setPending] = useState<{ name: string | null; state: FormState } | null>(null);
   const [models, setModels] = useState<ModelList>('loading');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  // For this one question only: it is kept neither with the draft nor anywhere else.
+  const [checkOn, setCheckOn] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const started = useRef(false);
   const change = (patch: Partial<FormState>) => setState((s) => ({ ...s, ...patch }));
@@ -197,7 +201,7 @@ export function QuestionForm({
     setBusy(true);
     try {
       started.current = true;
-      await onAsk(bodyOf(state, data));
+      await onAsk({ ...bodyOf(state, data), ...(checkOn ? {} : { scopeCheck: false }) });
       forgetDraft(selectionId, draft);
     } catch (err) {
       started.current = false;
@@ -285,7 +289,7 @@ export function QuestionForm({
             onChange={(e) => change({ question: e.target.value })}
           />
         </Field>
-        <SuggestColumns selectionId={selectionId} question={state.question} columns={state.columns} onChange={(columns) => change({ columns })} />
+        <SuggestColumns selectionId={selectionId} question={state.question} columns={state.columns} onChange={(columns) => change({ columns })} onBusy={setSuggesting} />
       </div>
       <div>
         <p className="text-[13px] font-medium text-ink">Columns (optional)</p>
@@ -318,7 +322,7 @@ export function QuestionForm({
         selectionId={selectionId}
         sets={data.commentSets ?? []}
         chosen={state.comments}
-        gone={Boolean(from?.commentSet) && !data.commentSets?.some((s) => s.id === from?.commentSet)}
+        gone={Boolean(from?.commentSet) && !data.commentSets?.some((s) => s.id === from?.commentSet) && (from?.analysis ? 'elsewhere' : true)}
         needed={Boolean(chosen?.needsComments)}
         onChange={(comments) => change({ comments })}
         commented={commented}
@@ -326,7 +330,18 @@ export function QuestionForm({
         onOnly={(onlyPosts) => change({ onlyPosts })}
         goneOnly={from?.onlyCommented}
       />
-      {/* The scope check goes here. */}
+      <ScopeCheckSection
+        selectionId={selectionId}
+        question={state.question}
+        columns={estimateBody.columns}
+        suggesting={suggesting}
+        cited={state.cited ?? false}
+        aboutComments={needsComments(state, data)}
+        on={checkOn}
+        onToggle={setCheckOn}
+        postQuestion={data.from?.postQuestion && data.from.question === state.question ? data.from.postQuestion : undefined}
+        onlyCommented={commentSet !== undefined && onlyPosts && commented !== undefined && commented.posts < commented.of}
+      />
       {selected === 0 ? null : (
         <TrialSection
           trialId={state.trial?.id ?? null}

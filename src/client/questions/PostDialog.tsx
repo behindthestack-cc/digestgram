@@ -6,6 +6,7 @@ import { SIDE_HINT, sideWords, type Side } from '../../shared/commentSide';
 import { api } from '../api';
 import { Button, Callout, Pill, Spinner, formatDateTime, formatDay, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
+import { DayMarkLong } from './DayMarkText';
 import type { AnalysisView, CommentWriter, FindingPost, FindingView } from '../../shared/questions';
 import { COMMENTS_DELETED } from '../../shared/analysisWords';
 
@@ -132,6 +133,11 @@ export function PostBody({
           {f.verified ? 'Wording corrected' : 'The reader changed the wording, so its answers may rest on the wrong words'}: the reader had written “<bdi>{f.readerQuote}</bdi>”.
         </p>
       )}
+      {f.dayMarks?.map((m) => (
+        <p key={m.column} className="break-words [overflow-wrap:anywhere]">
+          For <bdi>{a.columns[m.column]?.name ?? ''}</bdi>: <DayMarkLong mark={m} />
+        </p>
+      ))}
       {said.map((s) => (
         <p key={s.column} className="break-words [overflow-wrap:anywhere]">
           For <bdi>{s.column}</bdi> the model said “<bdi>{s.said}</bdi>”, which isn’t in the list.

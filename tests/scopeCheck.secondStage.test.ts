@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import { estimateStages, planReading, surelyMatching, type SaidBand, type StageGroup } from '../src/server/scopeCheck/secondStage.js';
+import { withKnown, type KnownPosts } from '../src/server/scopeCheck/estimate.js';
+import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
+
+/** The numbers of a check's second stage (#147), one rule at a time; the oracle has them all together. */
+
+const group = (posts: number, answered: number[], read: number[] = [], confirmed: number[] = []): StageGroup => ({
+  posts,
+  asked: answered.reduce((a, b) => a + b, 0),
+  refused: 0,
+  bands: answered.map((n, h) => ({ answered: n, read: read[h] ?? 0, confirmed: confirmed[h] ?? 0 })),
+});
+const unread = (g: StageGroup, ...bands: number[]): StageGroup => ({ ...g, bands: g.bands.map((b, h) => (bands.includes(h) ? { ...b, read: 0, confirmed: 0 } : b)) });
+const estimate = (a: StageGroup, b: StageGroup, again = false) => estimateStages(a, b, DEFAULT_LIMITS, 2000, undefined, { again });
+
+// A noisy subject: many left-out posts look as if they might match, and none does.
+const SELECTED = group(360, [45, 30, 45, 50, 40, 40, 50], [10, 30, 45, 50, 40, 40, 20], [0, 5, 25, 35, 32, 33, 19]);
+const LEFT = group(5140, [1010, 110, 36, 20, 10, 6, 8], [10, 30, 36, 20, 10, 6, 8], [0, 0, 1, 1, 1, 0, 1]);
+
+describe('the plan of a reading', () => {
+  const total = (plan: number[][]) => plan.flat().reduce((a, b) => a + b, 0);
+
+  it('gives out the whole budget and never more', () => {
+    for (let budget = 0; budget <= 420; budget += 7) {
+      const plan = planReading(group(1015, [90, 70, 60, 40, 20, 10, 10]), group(4485, [400, 280, 240, 160, 80, 25, 15]), budget);
+      expect(total(plan)).toBe(budget);
+    }
+  });
+});
+
+describe('the range of the second stage', () => {
+  it('gets wider and never surely wrong where a band was not read', () => {
+    const all = estimate(SELECTED, LEFT).share!;
+    for (const h of [2, 3, 4, 5, 6]) {
+      const without = estimate(unread(SELECTED, h), unread(LEFT, h)).share!;
+      expect(without.high, `band ${h}`).toBeGreaterThanOrEqual(all.high - 0.01);
+      expect(without.low, `band ${h}`).toBeLessThanOrEqual(all.low + 0.01);
+    }
+  });
+
+  it('says nothing for certain after the first request', () => {
+    const one = (g: StageGroup): StageGroup => ({ ...g, bands: g.bands.map((b, h) => ({ ...b, read: h % 2, confirmed: 0 })) });
+    const { results } = estimate(one(SELECTED), one(LEFT));
+    expect(results.length).toBeGreaterThan(1);
+    expect(results).toContain('fits');
+  });
+
+  it('allows for the reader’s wrong “yes” among the selected posts too', () => {
+    // 4,000 selected posts, most of them off the subject: what is confirmed there may be the reader’s mistake.
+    const selected = group(4000, [225, 30, 15, 12, 6, 5, 7], [10, 30, 15, 12, 6, 5, 7], [0, 1, 2, 3, 2, 2, 5]);
+    const leftOut = group(1500, [1110, 40, 20, 12, 8, 5, 5], [10, 30, 20, 12, 8, 5, 5], [0, 0, 3, 8, 7, 5, 5]);
+    const { share } = estimate(selected, leftOut);
+    const counted = (13 / 300) * 4000 / ((13 / 300) * 4000 + (28 / 1200) * 1500);
+    expect(share!.low).toBeLessThan(counted - 0.15);
+  });
+
+  it('takes one yes under 0.05 for the post it was said of, not for its whole band', () => {
+    // 1,015 selected posts, most of them off the subject, and a share that is far from good.
+    const selected = (low: number) => group(1015, [200, 40, 20, 12, 10, 8, 10], [10, 30, 20, 12, 10, 8, 10], [low, 0, 2, 3, 5, 5, 9]);
+    const leftOut = (low: number) => group(4457, [1080, 60, 25, 15, 10, 5, 5], [10, 30, 25, 15, 10, 5, 5], [low, 0, 2, 3, 5, 3, 4]);
+    const none = estimate(selected(0), leftOut(0));
+    const among = { selected: estimate(selected(1), leftOut(0)), leftOut: estimate(selected(0), leftOut(1)) };
+    // It stands for about 70 selected posts at the upper ends alone, and for 400 left-out ones.
+    expect(among.selected.selected.low).toBeLessThanOrEqual(none.selected.low + 2);
+    expect(among.selected.selected.high).toBeGreaterThan(none.selected.high + 50);
+    expect(among.selected.share!.low).toBeLessThan(none.share!.low + 0.02);
+    expect(among.selected.results).toEqual(expect.arrayContaining(none.results));
+    expect(among.leftOut.leftOut.low).toBeLessThanOrEqual(none.leftOut.low + 2);
+    expect(among.leftOut.share!.high).toBeGreaterThan(none.share!.high - 0.02);
+    expect(among.leftOut.share!.low).toBeLessThan(none.share!.low - 0.05);
+  });
+
+  it('knows that the reader is wrong by chance, also where every post was asked and read', () => {
+    const all = (posts: number, yes: number) => group(posts, [0, 0, 0, 0, 0, posts, 0], [0, 0, 0, 0, 0, posts, 0], [0, 0, 0, 0, 0, yes, 0]);
+    const { share } = estimate(all(100, 60), all(60, 30));
+    expect(share!.high - share!.low).toBeGreaterThan(0.1);
+  });
+
+  it('is no result when fewer than half of a sample got an answer', () => {
+    const answered = (n: number) => estimateStages(SELECTED, { ...group(5140, [n, 0, 0, 0, 0, 0, 0], [10]), asked: 1200 }, DEFAULT_LIMITS, 200);
+    expect(answered(599)).toMatchObject({ state: 'not_measured', share: null, results: [] });
+    expect(answered(600).state).toBe('measured');
+  });
+
+  it('does not say that the question fits when Jev refused as many posts as would change that', () => {
+    const selected = group(300, [0, 0, 0, 0, 0, 0, 300], [0, 0, 0, 0, 0, 0, 60], [0, 0, 0, 0, 0, 0, 60]);
+    const refusing = (refused: number) => estimate(selected, { ...group(400, [400 - refused, 0, 0, 0, 0, 0, 0], [20]), asked: 400, refused }).results;
+    expect(refusing(0)).toEqual(['fits']);
+    expect(refusing(150)).toEqual(['fits', 'may_miss']);
+  });
+
+  it('knows nothing for certain when the reader says yes to what never was relevant', () => {
+    const yes = (g: StageGroup): StageGroup => ({ ...g, bands: g.bands.map((b) => ({ ...b, confirmed: b.read })) });
+    const { results, share } = estimate(yes(SELECTED), yes(LEFT));
+    expect(results.length).toBeGreaterThan(1);
+    expect(share).toEqual({ low: 0, high: 1 });
+  });
+
+  it('doesn’t surely find too little when the reader says no to every post Jev is sure of', () => {
+    const no = (g: StageGroup): StageGroup => ({ ...g, bands: g.bands.map((b) => ({ ...b, confirmed: 0 })) });
+    const small = group(74, [30, 4, 5, 8, 7, 6, 14], [10, 4, 5, 8, 7, 6, 14]);
+    const { selected, results } = estimate(small, no(LEFT));
+    expect(selected.high).toBeGreaterThanOrEqual(14);
+    expect(results).toContain('fits');
+    expect(results).toContain('too_little');
+    // One or two such posts are a mistake of Jev's as it makes them.
+    const off = group(74, [60, 6, 3, 1, 1, 1, 2], [10, 6, 3, 1, 1, 1, 2]);
+    expect(estimate(off, group(700, [690, 8, 1, 1, 0, 0, 0], [10, 8, 1, 1, 0, 0, 0])).results).toEqual(['too_little']);
+  });
+
+  it('keeps more outside only for another look, not for a large first one', () => {
+    const large = (g: StageGroup, times: number): StageGroup => ({ ...g, asked: g.asked * times, bands: g.bands.map((b) => ({ ...b, answered: b.answered * times })) });
+    const [a, b] = [large({ ...SELECTED, posts: 1015 }, 3), large(LEFT, 4)];
+    const first = estimate(a, b).share!;
+    const again = estimate(a, b, true).share!;
+    expect(again.low).toBeLessThan(first.low);
+    expect(again.high).toBeGreaterThanOrEqual(first.high);
+    // The tail follows from what is given alone: without `again` it is the usual one at any size.
+    expect(estimateStages(a, b, DEFAULT_LIMITS, 2000).share).toEqual(first);
+  });
+});
+
+describe('what is known to match when models can be wrong', () => {
+  const said = (bands: Partial<Record<number, SaidBand>>): SaidBand[] => Array.from({ length: 7 }, (_, h) => bands[h] ?? { read: 0, confirmed: 0, jevYes: 0 });
+
+  it('takes a few yes among many posts read for none', () => {
+    expect(surelyMatching(said({ 2: { read: 60, confirmed: 7, jevYes: 0 }, 3: { read: 40, confirmed: 5, jevYes: 0 } }))).toBe(0);
+    expect(surelyMatching(said({ 3: { read: 1, confirmed: 1, jevYes: 0 } }))).toBe(0);
+  });
+
+  it('takes many for a find, and never for more than was said', () => {
+    const many = surelyMatching(said({ 3: { read: 40, confirmed: 35, jevYes: 0 }, 6: { read: 0, confirmed: 0, jevYes: 20 } }));
+    expect(many).toBeGreaterThan(30);
+    expect(many).toBeLessThan(55);
+  });
+
+  const known = (matching: number, surely: number): KnownPosts => ({ matching, surely, found: 100, foundMatching: matching, foundOpen: 0, rest: { answered: 1100, matching: 0, refused: 0 } });
+
+  it('calls the sample wrong only when more surely match than it allows for', () => {
+    expect(withKnown(3423, { low: 0, high: 11 }, known(13, 1))).toMatchObject({ low: 1, missed: false });
+    expect(withKnown(3423, { low: 0, high: 11 }, known(13, 1)).high).toBeGreaterThanOrEqual(13);
+    expect(withKnown(3423, { low: 0, high: 11 }, known(40, 30))).toMatchObject({ low: 30, missed: true });
+  });
+
+  // With the rates measured in #151 the real try itself may also miss some; the range isn't shaped around it.
+  it('lets a few wrong yes of a search change nothing on the real try', () => {
+    const selected = group(2073, [237, 36, 14, 3, 4, 5, 1], [10, 30, 14, 3, 4, 5, 1], [0, 0, 1, 2, 1, 3, 1]);
+    const leftOut = group(3423, [1167, 25, 7, 1, 0, 0, 0], [10, 25, 7, 1, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0]);
+    const few = surelyMatching(said({ 1: { read: 25, confirmed: 1, jevYes: 0 }, 2: { read: 60, confirmed: 7, jevYes: 0 }, 3: { read: 35, confirmed: 5, jevYes: 0 } }));
+    expect(few).toBeLessThanOrEqual(11);
+    expect(estimateStages(selected, leftOut, DEFAULT_LIMITS, undefined, known(13, few)).results).toEqual(estimateStages(selected, leftOut, DEFAULT_LIMITS).results);
+  });
+});

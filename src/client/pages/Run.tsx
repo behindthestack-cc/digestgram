@@ -33,6 +33,7 @@ import { DigestRun } from '../runs/DigestRun';
 import { QuestionRun } from '../runs/QuestionRun';
 import { CommentsRun } from '../runs/CommentsRun';
 import { TrialRun } from '../runs/TrialRun';
+import { ScopeCheckRun } from '../scopeCheck/ScopeCheckRun';
 import { countWords } from '../../shared/words';
 import { WalkTopicFunnelNote, funnelRows } from '../walkTopic/runWords';
 
@@ -141,6 +142,15 @@ export function RunPage({ id }: { id: string }) {
       <>
         {error ? <Callout tone="bad">{error}</Callout> : null}
         <CommentsRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
+      </>
+    );
+  }
+
+  if (run.kind === 'scope_check') {
+    return (
+      <>
+        {error ? <Callout tone="bad">{error}</Callout> : null}
+        <ScopeCheckRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
   }

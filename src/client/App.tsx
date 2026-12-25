@@ -1,4 +1,5 @@
 import React, { Suspense, createContext, lazy, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { ScopeCheckPage } from './scopeCheck/ScopeCheckPage';
 import {
   BookOpen,
   Bookmark,
@@ -47,18 +48,19 @@ export type Route =
   | { name: 'setup' }
   | { name: 'settings' }
   | { name: 'projects' }
-  | { name: 'new' }
+  | { name: 'new'; check?: string }
   | { name: 'project'; id: string }
   | { name: 'run'; id: string }
   | { name: 'digest'; id: string }
   | { name: 'collection'; id: string }
   | { name: 'selection'; id: string }
-  | { name: 'askQuestion'; id: string; from: string | null; after: string | null; question: string }
+  | { name: 'askQuestion'; id: string; from: string | null; after: string | null; question: string; made: boolean }
   | { name: 'analysis'; id: string; finding?: number }
+  | { name: 'scopeCheck'; id: string }
   | { name: 'commentFetch'; id: string }
   | { name: 'comments'; id: string }
   | { name: 'sideBySide'; a: string; b: string }
-  | { name: 'newSelection'; id: string; askAgain: boolean; step?: 'looser' | 'stricter' }
+  | { name: 'newSelection'; id: string; askAgain: boolean; step?: 'looser' | 'stricter'; check?: string }
   | { name: 'compare'; a: string; b: string }
   | { name: 'library' }
   | { name: 'prompts' }
@@ -68,13 +70,14 @@ function parseHash(hash: string): Route {
   // What follows a "?" is the page's own, such as a search.
   const path = hash.replace(/^#\/?/, '').split('?')[0]!.split('/');
   const [head, id, sub, more] = path;
+  const query = new URLSearchParams(hash.split('?')[1] ?? '');
   switch (head) {
     case 'setup':
       return { name: 'setup' };
     case 'settings':
       return { name: 'settings' };
     case 'new':
-      return { name: 'new' };
+      return { name: 'new', check: query.get('check') ?? undefined };
     case 'project':
       return id ? { name: 'project', id } : { name: 'projects' };
     case 'run':
@@ -85,12 +88,13 @@ function parseHash(hash: string): Route {
       if (!id) return { name: 'projects' };
       if (sub === 'comments') return { name: 'commentFetch', id };
       if (sub === 'ask') {
-        const query = new URLSearchParams(hash.split('?')[1] ?? '');
-        return { name: 'askQuestion', id, from: query.get('from'), after: query.get('after'), question: query.get('q') ?? '' };
+        return { name: 'askQuestion', id, from: query.get('from'), after: query.get('after'), question: query.get('q') ?? '', made: query.has('made') };
       }
       return sub === 'new'
-        ? { name: 'newSelection', id, askAgain: more === 'ask-again', step: more === 'looser' || more === 'stricter' ? more : undefined }
+        ? { name: 'newSelection', id, askAgain: more === 'ask-again', step: more === 'looser' || more === 'stricter' ? more : undefined, check: query.get('check') ?? undefined }
         : { name: 'selection', id };
+    case 'scope-check':
+      return id ? { name: 'scopeCheck', id } : { name: 'projects' };
     case 'analysis':
       return id ? { name: 'analysis', id, finding: sub ? Number(sub) : undefined } : { name: 'projects' };
     case 'comments':
@@ -156,7 +160,7 @@ const NAV: NavItem[] = [
     to: 'projects',
     label: 'Projects',
     icon: <FolderKanban className="h-4 w-4 shrink-0" />,
-    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'sideBySide', 'compare', 'commentFetch', 'comments'].includes(r.name),
+    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'scopeCheck', 'sideBySide', 'compare', 'commentFetch', 'comments'].includes(r.name),
   },
   { to: 'new', label: 'New project', icon: <Plus className="h-4 w-4 shrink-0" />, active: (r) => r.name === 'new' },
   {
@@ -519,19 +523,21 @@ export function App() {
               {route.name === 'setup' ? <SetupPage /> : null}
               {route.name === 'settings' ? <SettingsPage /> : null}
               {route.name === 'projects' ? <ProjectsPage /> : null}
-              {route.name === 'new' ? <NewProjectPage /> : null}
+              {route.name === 'new' ? <NewProjectPage key={route.check ?? ''} check={route.check} /> : null}
               {route.name === 'project' ? <ProjectPage id={route.id} /> : null}
               {route.name === 'run' ? <RunPage id={route.id} /> : null}
               {route.name === 'collection' ? <CollectionPage id={route.id} /> : null}
               {route.name === 'selection' ? <SelectionPage id={route.id} /> : null}
-              {route.name === 'newSelection' ? <NewSelectionPage key={`${route.id} ${route.askAgain} ${route.step}`} id={route.id} askAgain={route.askAgain} step={route.step} /> : null}
+              {route.name === 'newSelection' ? <NewSelectionPage key={`${route.id} ${route.askAgain} ${route.step} ${route.check}`} id={route.id} askAgain={route.askAgain} step={route.step} check={route.check} /> : null}
               {route.name === 'askQuestion' ? <AskQuestionPage
-                  key={`${route.id} ${route.from ?? ''} ${route.after ?? ''} ${route.question}`}
+                  key={`${route.id} ${route.from ?? ''} ${route.after ?? ''} ${route.question} ${route.made}`}
                   id={route.id}
                   from={route.from}
                   after={route.after}
                   question={route.question}
+                  made={route.made}
                 /> : null}
+              {route.name === 'scopeCheck' ? <ScopeCheckPage key={route.id} id={route.id} /> : null}
               {route.name === 'analysis' ? <AnalysisPage key={route.id} id={route.id} finding={route.finding} /> : null}
               {route.name === 'commentFetch' ? <CommentFetchPage key={route.id} id={route.id} /> : null}
               {route.name === 'comments' ? <CommentsPage key={route.id} id={route.id} /> : null}

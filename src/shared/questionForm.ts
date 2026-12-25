@@ -37,6 +37,8 @@ export interface QuestionBody {
   comments?: { set: string; onlyPosts?: boolean };
   /** The prompt the form was filled from, or the earlier analysis whose prompt it keeps. */
   basedOn?: BasedOn;
+  /** False switches the scope check off for this one question (#148). */
+  scopeCheck?: boolean;
 }
 
 /** The posts a result cites, as the form offers them beside all the posts of the selection. */
@@ -97,6 +99,10 @@ export interface QuestionFrom {
   partChars: number;
   /** The prompt that analysis was asked from. */
   prompt?: PromptRef;
+  /** That analysis, where the form wasn't opened with its id (#149). */
+  analysis?: string;
+  /** The question for the posts of the check a selection was made for, where the user changed it (#149). */
+  postQuestion?: string;
   /** The comment set it read (#125), and whether only the posts with these comments; absent where every post had some. */
   commentSet?: string;
   onlyCommented?: boolean;

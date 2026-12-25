@@ -34,16 +34,22 @@ import {
   UNREAD_CONSEQUENCE,
   unverifiedSentence,
 } from '../../shared/analysisWords.js';
+import { ANSWER_BEFORE_DAYS, holdsDays, isDayMarked, markName, writtenBeforeDays } from '../../shared/dayMark.js';
 import { sideWords } from '../../shared/commentSide.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { valueText } from '../../shared/snapshotWords.js';
 import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote.js';
 import { countWords } from '../../shared/words.js';
+import type { LinkedCheck } from '../../shared/linkedCheck.js';
+import { scopeWarning } from '../../shared/warnings.js';
 import type { Statement } from '../../shared/answers.js';
 import type { AnalysisState, AnalysisView, FindingView, UnverifiedReason } from '../../shared/questions.js';
 import { csv, CSV_RULE, isoDate } from './csv.js';
 import { commentBlocks, HOW_COMMENTS_WERE_READ } from './analysisComments.js';
 import { toMarkdown, htmlPage, type Block, type Inline, type Text } from './doc.js';
+import { checkOfAnalysis } from '../scopeCheck/linked.js';
+import { checkBlocks } from './checkNote.js';
+import { readsOnlyCommented } from '../../shared/checkWords.js';
 import { at, isolated, originBlocks } from './note.js';
 
 const NOT_VERIFIED: Record<UnverifiedReason, string> = {
@@ -70,8 +76,10 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
       const said = f.values[i] && of(name, f.values[i]);
       return said ? [`${name}: ${said}`] : [];
     }).join('\n');
+  // Only where a column holds full days.
+  const days = holdsDays(findings);
   return csv([
-    header,
+    days ? [...header, markName(findings)] : header,
     ...findings.map((f) => [
       String(f.number),
       f.quote,
@@ -95,6 +103,7 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
       beside(f, (_, v) => v.said),
       // Spellings that the answer takes for the same.
       beside(f, (column, v) => names.find((n) => n.column === column && n.value === v.value)?.shownAs),
+      ...(days ? [(f.dayMarks ?? []).map((m) => `${a.columns[m.column]!.name}: ${m.long}`).join('\n')] : []),
     ]),
   ]);
 }
@@ -117,6 +126,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
   }
   if (a.excludedSince > 0) blocks.push({ p: excludedSinceSentence(a.excludedSince) });
   if (a.takenBackSince) blocks.push({ p: takenBackSentence(a.takenBackSince) });
+  if (writtenBeforeDays(answer, findings)) blocks.push({ p: ANSWER_BEFORE_DAYS });
   if (answer.model === null) return [...blocks, { p: emptyAnswerSentence(a) }];
   const named = new Set<number>();
   const statement = (s: Statement): Text => {
@@ -161,6 +171,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
     for (const f of cited) {
       blocks.push({ h: 3, text: `Finding ${f.number}`, id: `finding-${f.number}` }, { quote: f.quote });
       if (f.translation && f.translation !== f.quote && f.translation !== f.readerQuote) blocks.push({ p: ['Translation: ', f.translation] });
+      for (const m of f.dayMarks ?? []) blocks.push({ p: `${a.columns[m.column]!.name}: ${m.long}` });
       blocks.push({
         p: [
           ...(f.excluded ? ['excluded · '] : []),
@@ -247,6 +258,7 @@ function findingBlocks(a: AnalysisView, findings: FindingView[]): Block[] {
         ['Unverified', unverified.length > 0 ? unverified : '0'],
         [`Wording corrected (the ${a.comments ? 'words of the post or comment' : 'post’s words'} are shown for what the reader wrote)`, marked(findings.filter((f) => f.verified && f.readerQuote !== null))],
         ['Excluded by hand', marked(excluded)],
+        ...(holdsDays(findings) ? ([[`Marked: a ${markName(findings)}`, marked(findings.filter(isDayMarked))]] as [string, string][]) : []),
         ...excluded.flatMap((f): [string, string][] => (f.excludedReason ? [[`Why #${f.number} was excluded`, f.excludedReason]] : [])),
       ],
     },
@@ -259,7 +271,7 @@ const HOW_IT_WORKS =
   'Models called readers read the posts in parts and noted findings, each with a quote. Code, not a model, then looked for every quote in its post and marked a finding as unverified where it isn’t there.';
 const HOW_IT_WAS_ANSWERED = 'The reconciler, a model too, wrote the answer from the findings alone, without unverified and excluded ones.';
 
-export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] {
+export function questionNote(a: AnalysisView, findings: FindingView[], check: LinkedCheck): Block[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(a.id));
   const unread = unreadOf(a);
   const from: Block[] = [
@@ -294,13 +306,22 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
       : []),
     ...findingBlocks(a, findings),
     ...settingsBlocks(a, snapshot),
+    ...checkBlocks(check, 'question', readsOnlyCommented(a)),
     ...originBlocks(a.selectionId),
   ];
 }
 
+/** Where the page warns above the answer about its check, the files say it under their title: the note with the numbers is far below. */
+function warningBlocks({ check }: LinkedCheck): Block[] {
+  const warning = check && scopeWarning(check);
+  return warning ? [{ p: `${warning.unusual} The method note below has the numbers.` }] : [];
+}
+
 export function questionFiles(a: AnalysisView, findings: FindingView[], run: { status: string; error?: string | null } | null) {
-  const answer = answerBlocks(a, findings, run);
-  const note = questionNote(a, findings);
+  const check = checkOfAnalysis(a.id);
+  const [title, ...rest] = answerBlocks(a, findings, run);
+  const answer = [title!, ...warningBlocks(check), ...rest];
+  const note = questionNote(a, findings, check);
   const whole = [...answer, ...note];
   return {
     'findings.csv': findingsCsv(a, findings),

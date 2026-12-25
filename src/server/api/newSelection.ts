@@ -15,12 +15,16 @@ import type { Id } from '../../shared/types.js';
 import { nameField } from './names.js';
 import { CHOSEN_HAS_NO_THRESHOLDS, fromFindingsOf } from '../../shared/madeFrom.js';
 import { fail } from './shared.js';
+import { madeForSchema, saveMadeFor } from '../scopeCheck/madeFor.js';
 
 const askAgain = z.boolean().optional();
-const previewBody = z.looseObject({ moved: z.enum(MOVABLE).default('relevanceThreshold'), askAgain });
+const apply = z.boolean().optional();
+const previewBody = z.looseObject({ moved: z.enum(MOVABLE).default('relevanceThreshold'), askAgain, apply });
 const startBody = z.looseObject({
   name: nameField.optional(),
   askAgain,
+  apply,
+  madeFor: madeForSchema.optional(),
   /** How many posts the user was told Jev would be asked about. */
   shownPosts: z.number().int().min(0).optional(),
 });
@@ -34,6 +38,7 @@ export function registerNewSelection(app: FastifyInstance): void {
     id: Id,
     changes: object,
     again: boolean | undefined,
+    applied: boolean | undefined,
     reply: FastifyReply,
   ): Promise<{ source: Source; settings: SelectionSettings; price: Price | null } | undefined> {
     const source = readSource(id);
@@ -44,6 +49,7 @@ export function registerNewSelection(app: FastifyInstance): void {
     const price = await priceFor(source, parsed.settings, again);
     // It may have been deleted while the price was looked up.
     if (db.selectionStatus(id) === null) return void fail(reply, 'Selection not found.', 404);
+    if (applied) source.apply = true;
     return { source, settings: parsed.settings, price };
   }
 
@@ -69,8 +75,8 @@ export function registerNewSelection(app: FastifyInstance): void {
   app.post('/api/selections/:id/preview', async (req, reply) => {
     const body = previewBody.safeParse(req.body ?? {});
     if (!body.success) return fail(reply, body.error.issues[0]!.message);
-    const { moved, askAgain, ...changes } = body.data;
-    const asked = await read((req.params as { id: Id }).id, changes, askAgain, reply);
+    const { moved, askAgain, apply: applied, ...changes } = body.data;
+    const asked = await read((req.params as { id: Id }).id, changes, askAgain, applied, reply);
     if (!asked) return reply;
     const { source, settings, price } = asked;
     return guarded(reply, changes, () => reply.send({ preview: previewSelection(source, settings, moved, { askAgain, price }) }));
@@ -79,13 +85,14 @@ export function registerNewSelection(app: FastifyInstance): void {
   app.post('/api/selections/:id/selections', async (req, reply) => {
     const body = startBody.safeParse(req.body ?? {});
     if (!body.success) return fail(reply, body.error.issues[0]!.message);
-    const { name, askAgain, shownPosts, ...changes } = body.data;
+    const { name, askAgain, shownPosts, apply: applied, madeFor, ...changes } = body.data;
     const { id } = req.params as { id: Id };
-    const asked = await read(id, changes, askAgain, reply);
+    const asked = await read(id, changes, askAgain, applied, reply);
     if (!asked) return reply;
     return guarded(reply, changes, () => {
-      const started = startSelectionJob(id, asked.settings, { name, askAgain, price: asked.price, shownPosts });
+      const started = startSelectionJob(id, asked.settings, { name, askAgain, price: asked.price, shownPosts, apply: applied });
       if (!started.ok) return fail(reply, started.error, started.costsMore ? 409 : 400);
+      if (madeFor) saveMadeFor(started.selectionId, id, madeFor);
       return reply.code(202).send({ runId: started.runId, selectionId: started.selectionId });
     });
   });

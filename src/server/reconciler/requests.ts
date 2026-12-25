@@ -1,6 +1,7 @@
 // Which requests the reconciler sends for some findings. Everything here is made from what is given
 // and from answers already checked, so that requests can be built again (#106) and estimated (#107).
 
+import type { SentValue } from '../days/findings.js';
 import { UNCLEAR, type Column } from '../../shared/questions.js';
 import type { UnifiedName } from '../../shared/answers.js';
 import { countFindings, countNames, dayOf, type Countable } from '../../shared/findingCounts.js';
@@ -179,7 +180,8 @@ function byShared(values: string[]): string[] {
 const spellingsOf = ({ asking, findings }: Material): Spelling[][] =>
   asking.columns.flatMap(({ name, type }, i) => {
     if (type !== 'text') return [];
-    const all = [...new Set(findings.map((f) => f.values[i]?.value ?? ''))].filter((v) => v !== '' && v !== UNCLEAR);
+    // The post's words for a day that was marked are a time, not a name.
+    const all = [...new Set(findings.map((f) => ((f.values[i] as SentValue | undefined)?.postsWords ? '' : (f.values[i]?.value ?? ''))))].filter((v) => v !== '' && v !== UNCLEAR);
     const lengths = all.map((v) => v.length).sort((a, b) => a - b);
     if ((lengths[Math.floor(lengths.length / 2)] ?? 0) > SENTENCES_MEDIAN) return [];
     const values = all.filter((v) => v.length <= LONGEST_NAME && !NO_NAME.test(v));

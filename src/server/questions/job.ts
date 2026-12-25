@@ -42,6 +42,7 @@ import { NO_SUCH_SET } from './commentsAsked.js';
 import { readableSet } from '../db/commentEntries.js';
 import { amongAsked, withComments } from './posts.js';
 import { reconcile } from '../reconciler/reconcile.js';
+import { checkForRun } from '../scopeCheck/attach.js';
 import { openRouterKey } from '../secrets.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
@@ -51,7 +52,7 @@ import type { Id, RunStats } from '../../shared/types.js';
 import { ANSWER_FAILED, type Answer } from '../../shared/answers.js';
 import { estimateOf, keptAnswerSizes, type Prices } from './estimate.js';
 import { measuredByTrial } from './fromTrial.js';
-import { promptRefOf } from './prompts.js';
+import { promptById, promptRefOf } from './prompts.js';
 import type { QuestionRequest } from './request.js';
 import { reconcilerNow, snapshotFor } from './snapshotFor.js';
 import { asking, questionParts, questionTask, reconcilerSettings } from './task.js';
@@ -129,6 +130,7 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
     parts: parts.map((p) => p.length),
     ...(snapshot.comments ? { entries: parts.map((p) => p.map((entry) => ({ postId: entry.postId, comments: askedComments(entry) }))) } : {}),
   });
+  checkForRun(runId, selectionId, { question: request.question, columns: request.columns, cited: only !== undefined, off: request.scopeCheck === false, aboutComments: Boolean(asked.prompt && promptById(asked.prompt.id)?.needsComments) });
   runJob(runId, (ledger) => read(ledger, analysisId, snapshot, wholeParts(parts)));
   return { ok: true, runId, analysisId };
 }
@@ -200,6 +202,7 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
       ...answer,
       from: findings.length,
       heldBack: heldBackOf(analysisId),
+      daysChecked: true,
       model: findings.length > 0 ? view.reconciler : null,
       writtenAt: new Date().toISOString(),
       costUsd,

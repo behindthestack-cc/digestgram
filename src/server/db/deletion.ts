@@ -3,9 +3,11 @@
 import { createHash } from 'node:crypto';
 import type { DeletableKind, Deletion, DeletionList, UsingJob } from '../../shared/deletion.js';
 import type { Id } from '../../shared/types.js';
+import { forgetDays } from '../days/findings.js';
 import { getDb, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
 import { madeBy, WALK_SELECTION } from './runs.js';
+import { forgetChecksOfRuns, namedJob } from './runChecks.js';
 import { forgetSelectionCounts } from './postPages.js';
 import { forgetSearchTexts } from './postSearch.js';
 import { chosenFromSelections, madeFromResult } from './madeFrom.js';
@@ -19,8 +21,21 @@ export function whenCollectionGoes(forget: (collectionId: Id) => void): void {
   forgetters.push(forget);
 }
 
+const selectionForgetters: ((selectionId: Id) => void)[] = [];
+
+/** The same for every selection that was deleted, by itself or with its collection or project. */
+export function whenSelectionGoes(forget: (selectionId: Id) => void): void {
+  selectionForgetters.push(forget);
+}
+
+function forgetSelections(ids: Id[]): void {
+  forgetSelectionCounts(ids);
+  for (const forget of selectionForgetters) ids.forEach(forget);
+}
+
 function forgetCollection(id: Id): void {
   forgetSearchTexts(id);
+  forgetDays();
   for (const forget of forgetters) forget(id);
 }
 
@@ -159,6 +174,7 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
           )
           .all(id) as { id: string; question: string }[])
       : [];
+  const scopeChecks = count(`SELECT count(*) AS n FROM scope_checks WHERE selection_id IN (${marks(ids)})`, ...ids);
   return {
     kind,
     id,
@@ -171,6 +187,7 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
     ...(analyses.length > 0 ? { analyses: analyses.map((a) => ({ id: a.id, question: a.question, findings: Number(a.findings) })) } : {}),
     ...(commentSets.length > 0 ? { commentSets: commentSets.map((c) => ({ id: c.id, createdAt: c.created_at, comments: Number(c.comments) })) } : {}),
     ...(trials > 0 ? { trials } : {}),
+    ...(scopeChecks > 0 ? { scopeChecks } : {}),
     ...(quotedBy.length > 0 ? { quotedBy: quotedBy.map((a) => ({ id: a.id, question: a.question })) } : {}),
     otherSelections: others.length,
     posts,
@@ -214,7 +231,7 @@ function jobUsing(list: DeletionList): UsingJob | null {
        ORDER BY created_at, id LIMIT 1`,
     )
     .get(...(collection ? [list.id] : []), ...ids, ...ids) as Row | undefined;
-  return row ? { runId: row.id as string, kind: row.kind as UsingJob['kind'] } : null;
+  return row ? namedJob({ runId: row.id as string, kind: row.kind as UsingJob['kind'] }) : null;
 }
 
 const tokenOf = (list: DeletionList) => createHash('sha256').update(JSON.stringify(list)).digest('hex');
@@ -235,11 +252,13 @@ function removeListed(list: DeletionList): void {
     if (setId !== null) run("DELETE FROM trials WHERE json_extract(snapshot, '$.comments.setId') = ?", setId);
   };
   if (list.kind === 'analysis') {
+    forgetChecksOfRuns({ analysisId: list.id });
     forgetTrials(setOfAnalysis(list.id));
     run('UPDATE runs SET analysis_id = NULL WHERE analysis_id = ?', list.id);
     run('DELETE FROM analyses WHERE id = ?', list.id);
     return;
   }
+  forgetChecksOfRuns({ selectionIds: ids, digestIds: list.digests.map((g) => g.id) });
   const analyses = `SELECT a.id FROM analyses a WHERE a.selection_id IN (${marks(ids)})`;
   run(`UPDATE runs SET analysis_id = NULL WHERE analysis_id IN (${analyses})`, ...ids);
   run(`UPDATE runs SET selection_id = NULL WHERE selection_id IN (${marks(ids)})`, ...ids);
@@ -294,9 +313,12 @@ export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteRe
     else removeListed(now.list);
     return { ok: true, deleted: now.list };
   });
-  if (result.ok && hadComments) emptyLog();
+  if (result.ok && hadComments) {
+    emptyLog();
+    forgetDays();
+  }
   if (result.ok && kind !== 'project') {
-    forgetSelectionCounts(result.deleted.selections.map((s) => s.id));
+    forgetSelections(result.deleted.selections.map((s) => s.id));
     if (kind === 'collection') forgetCollection(id);
   }
   return result;
@@ -314,6 +336,6 @@ export function deleteProject(id: Id): void {
   });
   // Inside a transaction, the caller empties the log after it.
   if (hadComments && !getDb().isTransaction) emptyLog();
-  forgetSelectionCounts(selections);
+  forgetSelections(selections);
   collections.forEach(forgetCollection);
 }
