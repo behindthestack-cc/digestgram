@@ -179,6 +179,7 @@ export async function planRefresh(collectionId: Id, choice: RefreshChoice): Prom
       missing,
       assumed,
       blocked: going ? 'This collection is being refreshed already.' : null,
+      ...(row.status === 'incomplete' ? { incompleteOf: row.projectId } : {}),
     },
   };
 }

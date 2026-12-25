@@ -6,12 +6,6 @@ import type { Id } from './types.js';
 /** The longest short name a part can have. */
 export const MAX_SHORT_NAME = 40;
 
-/**
- * Two collections are warned about when the time all of them cover is less than this share of the
- * time that any of them covers: a comparison of them would be lopsided.
- */
-export const MIN_SHARED_TIME = 0.8;
-
 export const SHARED_TIME_UNKNOWN = 'The window of one of them wasn’t recorded, so whether they cover the same time can’t be checked.';
 
 /** One collection that is to be merged, as the overlap shows it. */
@@ -42,7 +36,7 @@ export interface MergePreview {
   channels: Overlap;
   /** The share of the time any part covers that all cover; null when a window is unknown. */
   sharedTime: number | null;
-  /** Under `MIN_SHARED_TIME`. */
+  /** Under `LIMITS.sharedTimeShare`. */
   uneven: boolean;
   /** Comment sets of all of them and of what they were made from, each once. */
   commentSets: number;

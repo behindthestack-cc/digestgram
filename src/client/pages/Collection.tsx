@@ -90,7 +90,7 @@ export function CollectionView({
           </div>
         </Card>
       ) : null}
-      {merged ? <MadeFrom merged={merged} /> : null}
+      {merged ? <MadeFrom merged={merged} projectId={c.projectId} /> : null}
 
       {merged ? null : (
       <Card>

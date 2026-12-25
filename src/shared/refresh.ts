@@ -102,6 +102,8 @@ export interface RefreshPreview {
   /** Values the old collection didn't record, with what is used instead. */
   assumed: Assumed[];
   blocked: string | null;
+  /** The project of the collection, where its walk, or a part's, didn't finish: it is warned about (#165). */
+  incompleteOf?: Id;
 }
 
 export interface RefreshStepView {

@@ -33,6 +33,12 @@ export const LIMITS = {
    * words say that it can be right.
    */
   trialAllShare: 0.95,
+  /** Under this share of the time that any part covers being covered by all, a comparison of them is lopsided (#159). */
+  sharedTimeShare: 0.8,
+  /** Over this many times the posts of another, one part or side is far larger (#165). */
+  sizeTimes: 10,
+  /** From this share of the posts of both being the same, a combination is nearly its original (#165). */
+  nearlySameShare: 0.95,
 } as const;
 
 export interface AnswerCounts {

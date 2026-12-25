@@ -6,7 +6,7 @@ import { mergedName, type MadeMerged, type MergedInfo } from '../../shared/merge
 import { countWords } from '../../shared/words';
 import { SharedTime, coversWords } from './words';
 
-export function MadeFrom({ merged: m }: { merged: MergedInfo }) {
+export function MadeFrom({ merged: m, projectId }: { merged: MergedInfo; projectId?: string }) {
   return (
     <Card>
       <CardHeader
@@ -44,7 +44,7 @@ export function MadeFrom({ merged: m }: { merged: MergedInfo }) {
       </div>
       {m.uneven || m.sharedTime === null || m.commentSets > 0 ? (
         <div className="space-y-3 border-t border-rule px-5 py-4 text-[13px] text-ink/90">
-          <SharedTime sharedTime={m.sharedTime} uneven={m.uneven} />
+          <SharedTime sharedTime={m.sharedTime} uneven={m.uneven} projectId={projectId} />
           {m.commentSets > 0 ? (
             <p className="text-muted">
               The parts have {countWords(m.commentSets, 'comment set')}. None is in this collection; new ones can be fetched for a selection of it.

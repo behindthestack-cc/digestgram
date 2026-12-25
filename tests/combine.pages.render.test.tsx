@@ -166,9 +166,26 @@ describe('the pages around a combined selection', () => {
     const said = 'The combining is finished, but a selection it was made of was incomplete';
     const c = selection(combination('either', { ...record('a', 'fuel', true), incomplete: true }, record('b', 'ships', true)));
     for (const page of [<SelectionView selection={c} />, <SelectionRow selection={c} />]) expect(text(renderToStaticMarkup(page))).toContain(said);
-    expect(incompleteWarning(c, 'finished')!.unusual).toBe('It was made from a selection where one of those it was combined from was incomplete.');
+    expect(incompleteWarning(c, 'finished')!.unusual).toBe('It was made from a combined selection, and one of the two it was combined from was incomplete.');
+    expect(incompleteWarning(c, 'incomplete')!.unusual).toBe(
+      'It was made from a selection where the walk that read the posts didn’t finish. It is a combined one, and one of the two it was combined from was incomplete.',
+    );
     const whole = selection(combination('either', record('a', 'fuel', true), record('b', 'ships', true)));
     expect(text(renderToStaticMarkup(<SelectionRow selection={whole} />))).not.toContain('incomplete');
+  });
+
+  it('warn that it is nearly one of its originals, before it is made and on its page, and name the far larger one (#165)', () => {
+    const near: CombinePreview = { ...preview, sides: [{ ...side('a', 'fuel'), kept: 61 }, { ...side('b', 'ships'), kept: 6 }] };
+    const form = text(renderToStaticMarkup(<CombineForm preview={near} projectId="pro_1" />));
+    expect(form.split('Nearly the same as “fuel”')).toHaveLength(2);
+    expect(form.split('One is far larger than the other')).toHaveLength(2);
+    expect(renderToStaticMarkup(<CombineForm preview={near} projectId="pro_1" />)).toContain('href="#/project/pro_1"');
+    const made = { ...selection(combination('either', record('a', 'fuel', true), { ...record('b', 'ships', true), kept: 1 })), stages: { read: 40, droppedByPrefilter: 0, withoutAnswer: 0, droppedByJev: 36, kept: 4 } };
+    const page = renderToStaticMarkup(<SelectionView selection={made} />);
+    expect(text(page)).toContain('Nearly the same as “fuel”');
+    expect(page).toContain('href="#/selection/a"');
+    const gone = { ...made, combination: combination('either', record('a', 'fuel', false), { ...record('b', 'ships', true), kept: 1 }) };
+    expect(text(renderToStaticMarkup(<SelectionView selection={gone} />))).not.toContain('Nearly the same');
   });
 
   it('offer the form of a side that has criteria, and the page of one that has none', () => {

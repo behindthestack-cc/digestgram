@@ -24,9 +24,15 @@ import { FromFindingsCard } from '../collections/FromFindingsCard';
 import { jevWasOff } from '../../shared/verdicts';
 import { COMBINED_OF_INCOMPLETE, hasIncompleteSide } from '../../shared/combine';
 import { CombinedCard } from '../combine/CombinedCard';
+import { NoticeBox } from '../warnings/NoticeBox';
+import { nearlySame, type Original } from '../../shared/combineWarnings';
+import type { CombinationView } from '../../shared/combine';
 import { SnapshotValue } from '../SnapshotValue';
 import { fieldWords } from '../snapshotFields';
 import type { FieldComparison } from '../../shared/snapshotCompare';
+
+const sideOriginals = ({ sides }: CombinationView) =>
+  sides.map((s): Original => ({ id: s.id, name: s.shortName, kept: s.kept, exists: s.exists })) as [Original, Original];
 
 export function SelectionPage({ id }: { id: string }) {
   const [selection, setSelection] = useState<SelectionDetail | null>(null);
@@ -161,6 +167,7 @@ export function SelectionView({
       ) : null}
       <Warnings warnings={selectionWarnings(s, s.collection.status)} selectionId={s.id} projectId={s.projectId} />
       <QuietGap selection={s} />
+      {made && combined ? <NoticeBox notice={nearlySame(combined.operation, s.stages.kept, sideOriginals(combined))} /> : null}
       {jevWasOff(s.snapshot) ? (
         <Callout tone="warn" title="Jev was off">
           Every post that passed the prefilter was kept without being judged, so its scores of 1.00 say nothing.

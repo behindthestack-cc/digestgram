@@ -1,6 +1,6 @@
 // How much of the time that collections cover they cover together.
 
-import { MIN_SHARED_TIME } from './merge.js';
+import { LIMITS } from './warnings.js';
 
 /** The time one walk covers, in unix seconds; `from` is null when its window wasn't recorded. */
 export interface Span {
@@ -27,4 +27,4 @@ export function sharedTime(parts: Span[][]): number | null {
   return any === 0 ? null : all / any;
 }
 
-export const isUneven = (share: number | null): boolean => share !== null && share < MIN_SHARED_TIME;
+export const isUneven = (share: number | null): boolean => share !== null && share < LIMITS.sharedTimeShare;

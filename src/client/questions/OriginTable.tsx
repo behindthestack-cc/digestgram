@@ -4,10 +4,12 @@
 import React from 'react';
 import { Card, CardHeader } from '../ui';
 import { originColumnName } from '../../shared/origin';
-import { noneWords, NOT_TOLD_WORDS, originRowWords, QUIETER_WORDS, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS } from '../../shared/originWords';
+import { noneWords, NOT_TOLD_WORDS, originRowWords, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS } from '../../shared/originWords';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import { SharedTime } from '../merge/words';
 import { RepeatLines } from '../posts/RepeatLines';
+import { NoticeBox } from '../warnings/NoticeBox';
+import { unevenSize } from '../../shared/combineWarnings';
 
 export function OriginTable({ analysis, findings }: { analysis: AnalysisView; findings: FindingView[] }) {
   const origins = analysis.origins;
@@ -17,8 +19,8 @@ export function OriginTable({ analysis, findings }: { analysis: AnalysisView; fi
       <CardHeader title={originColumnName(analysis.columns)} subtitle={origins.of === 'sides' ? 'The two selections that were combined, side by side.' : 'The collections that were merged, side by side.'} />
       <div className="space-y-3 p-5 text-[13.5px] break-words text-ink [overflow-wrap:anywhere]">
         {origins.hidden ? <p className="text-[12.5px] text-muted">{NOT_TOLD_WORDS}</p> : null}
-        {origins.sharedTime !== undefined ? <SharedTime sharedTime={origins.sharedTime} uneven={origins.uneven ?? false} /> : null}
-        {origins.uneven ? <p className="text-[13px]">{QUIETER_WORDS}</p> : null}
+        {origins.sharedTime !== undefined ? <SharedTime sharedTime={origins.sharedTime} uneven={origins.uneven ?? false} projectId={analysis.projectId} /> : null}
+        <NoticeBox notice={unevenSize(origins.names.map((name, place) => ({ name, posts: origins.asked[place]!.posts })))} />
         <ul className="space-y-2">
           {origins.names.map((name, place) => (
             <li key={place}>
