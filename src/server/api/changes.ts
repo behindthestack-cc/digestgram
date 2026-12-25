@@ -23,7 +23,7 @@ export function registerChanges(app: FastifyInstance): void {
     const { id } = req.params as { id: Id };
     const row = collectionRow(id);
     if (!row) return fail(reply, 'Collection not found.', 404);
-    const named = (other: Id) => ({ id: other, name: collectionCalled(other), readAt: readAtOf(collectionRow(other)!).readAt });
+    const named = (other: Id) => ({ id: other, name: collectionCalled(other), readAt: readAtOf(collectionRow(other)!) });
     return reply.send({ projectId: row.projectId, self: named(id), collections: lineCollections(id).map(named) });
   });
 

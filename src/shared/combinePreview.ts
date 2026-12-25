@@ -9,8 +9,6 @@ export interface PreviewSide {
   /** To start with, different from the other's. */
   shortName: string;
   collection: { id: Id; name: string };
-  /** The posts of its collection. */
-  posts: number;
   kept: number;
   unanswered: number;
   incomplete: boolean;
@@ -19,8 +17,7 @@ export interface PreviewSide {
 
 export type CombinePreview = Sizes & {
   sides: [PreviewSide, PreviewSide];
-  sameCollection: boolean;
-  /** Only of two different collections. */
+  /** Null for two selections of one collection. */
   merge: null | {
     /** A new merged collection would be made first. */
     needed: boolean;

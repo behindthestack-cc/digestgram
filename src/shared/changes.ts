@@ -137,8 +137,6 @@ export const CHANNEL_WHY: Record<ChannelWhy, string> = {
 
 // ---------------------------------------------------------------- groups that open as lists
 
-/** The groups of posts of two collections. */
-export const POST_GROUPS = ['new', 'edited', 'gone', 'same', 'nc-earlier', 'nc-later'] as const;
 /** The groups of what one of two selections kept and the other didn't. */
 export const KEPT_GROUPS = ['now-new', 'now-edited', 'now-uncomparable', 'now-otherwise', 'lost-gone', 'lost-edited', 'lost-uncomparable', 'lost-otherwise'] as const;
 export type KeptGroup = (typeof KEPT_GROUPS)[number];

@@ -6,8 +6,8 @@ import { getDb, type Row } from '../sqlite.js';
 
 export function saveChangeAnswer(analysisId: Id, answer: ChangeAnswer): void {
   getDb()
-    .prepare('INSERT INTO change_answers (analysis_id, since_id, answer, written_at) VALUES (?, ?, ?, ?)')
-    .run(analysisId, answer.since.id, JSON.stringify(answer), answer.writtenAt);
+    .prepare('INSERT INTO change_answers (analysis_id, since_id, answer) VALUES (?, ?, ?)')
+    .run(analysisId, answer.since.id, JSON.stringify(answer));
 }
 
 /** The newest one for each earlier analysis. */

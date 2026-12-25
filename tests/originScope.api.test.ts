@@ -90,4 +90,21 @@ describe('the check of a question on a combined selection', () => {
     const texts = JSON.parse(sent.at(-1)!).posts.map((p: any) => p.text) as string[];
     expect(channelsIn(texts)).toEqual({ '1': 12, '2': 4, '3': 4 });
   });
+
+  it('says the origins of the posts a trial read, with a finding or without', async () => {
+    const llm = await import('../src/server/llm.js');
+    // One finding: of the first post that both sides kept.
+    vi.mocked(llm.chat).mockImplementationOnce(async (opts: any) => {
+      const both = JSON.parse(opts.user).posts.find((p: any) => p.text.startsWith('c2'));
+      return { text: JSON.stringify({ findings: [{ post: both.post, quote: both.text, translation: both.text, values: {} }] }), usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.0001 }, model: opts.model } as never;
+    });
+    const res = await w.call('POST', `/api/selections/${await combined()}/trials`, { question: 'Who?', columns: [], draw: 3 });
+    await w.waitRun(res.body.runId);
+    const { trial } = (await w.call('GET', `/api/trials/${res.body.trialId}`)).body;
+    expect(trial.origins).toEqual(['A', 'B']);
+    expect(trial.findings.map((f: any) => f.origins)).toEqual([[0, 1]]);
+    const said: Record<string, string[]> = { '1': ['A'], '2': ['A', 'B'], '3': ['B'] };
+    expect(trial.silent).toHaveLength(19);
+    for (const post of trial.silent) expect(post.origins, post.text).toEqual(said[post.text[1]]);
+  });
 });

@@ -146,7 +146,7 @@ export interface News {
 export type NewsResult = { ok: true; news: News | null } | { ok: false; error: string; status: number };
 
 /** The day on which reading its posts from Telegram ended, of a merged one the last of its parts: as what changed in the posts shows it. */
-export const readOn = (collectionId: Id): string => readAtOf(collectionRow(collectionId)!).readAt.slice(0, 10);
+export const readOn = (collectionId: Id): string => readAtOf(collectionRow(collectionId)!).slice(0, 10);
 
 /** Null where the analysis has no line, or is still being read. */
 export async function newsOf(analysisId: Id, since?: Id): Promise<NewsResult> {

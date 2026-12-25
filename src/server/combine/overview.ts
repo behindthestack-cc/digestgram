@@ -57,7 +57,7 @@ export function mergePreview(rows: CollectionRow[]): MergePreview {
     posts: count('SELECT count(*) AS n FROM collection_posts WHERE collection_id = ?', row.id),
     channels: count('SELECT count(*) AS n FROM collection_channels WHERE collection_id = ?', row.id),
     from: sinceOf(row.snapshot),
-    to: unix(readAtOf(row).readAt),
+    to: unix(readAtOf(row)),
   }));
   const shared = sharedTime(parts.map(({ id, from, to }) => (mergedNames(id) ? walkSpans(partsOf(id)) : [{ from, to }])));
   return {

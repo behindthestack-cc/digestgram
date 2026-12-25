@@ -87,6 +87,15 @@ describe('the result of a trial', () => {
     expect(page).toContain('3 of the 12 posts read gave findings');
   });
 
+  it('says where the posts of a combined selection come from, with a finding or without (#162)', () => {
+    const [finding] = trial().findings;
+    const [silent] = trial().silent;
+    const page = result(trial({ origins: ['Harbour <b>', 'بندر'], findings: [{ ...finding!, origins: [0, 1] }], silent: [{ ...silent!, origins: ['بندر'] }] }));
+    expect(page).toContain('<bdi>Harbour &lt;b&gt;</bdi>, <bdi>بندر</bdi>');
+    expect(page).toContain(' · from <bdi>بندر</bdi>');
+    expect(result(trial())).not.toContain(' · from ');
+  });
+
   it('marks a result of an earlier question', () => {
     expect(result(trial(), true)).toContain('earlier question');
   });
