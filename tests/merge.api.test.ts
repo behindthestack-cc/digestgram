@@ -165,6 +165,23 @@ describe('a merged collection', () => {
     expect((await w.call('GET', `/api/runs/${c.runId}`)).body.run.deleted).toEqual(['collection']);
   });
 
+  it('has no comment set, commenter or key of an original, and says how many sets the parts have', async () => {
+    const { project, a, b } = two();
+    const d = w.db.getDb();
+    const selection = d.prepare('SELECT id FROM selections WHERE collection_id = ?').get(a)!.id as string;
+    d.prepare('INSERT INTO collection_keys (collection_id, key) VALUES (?, ?)').run(a, Buffer.from('k'.repeat(32)));
+    d.prepare('INSERT INTO commenters (collection_id, hash, number) VALUES (?, ?, 1)').run(a, Buffer.from('h'.repeat(32)));
+    d.prepare("INSERT INTO comment_sets (id, selection_id, status, settings, created_at) VALUES ('set_1', ?, 'finished', '{}', '')").run(selection);
+    const { preview: p } = (await preview(project, [a, b])).body;
+    expect(p.parts.map((x: any) => x.commentSets)).toEqual([1, 0]);
+    const merged = await w.merge(project, [[a, 'a'], [b, 'b']]);
+    expect((await w.detail(merged)).merged.parts.map((x: any) => x.commentSets)).toEqual([1, 0]);
+    for (const table of ['collection_keys', 'commenters']) {
+      expect(d.prepare(`SELECT count(*) AS n FROM ${table} WHERE collection_id = ?`).get(merged), table).toEqual({ n: 0 });
+    }
+    expect(d.prepare('SELECT count(*) AS n FROM comment_sets c JOIN selections s ON s.id = c.selection_id WHERE s.collection_id = ?').get(merged)).toEqual({ n: 0 });
+  });
+
   it('leaves no half collection when the writing fails, and its sources aren’t deleted meanwhile', async () => {
     const { project, a, b } = two();
     const d = w.db.getDb();
