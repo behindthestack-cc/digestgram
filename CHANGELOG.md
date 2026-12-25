@@ -14,6 +14,9 @@ manual steps.
 - The scope check also **searches** the left-out posts for words that a model suggests or you write, asks Jev about those that hold one, and shows the best of them; a rare subject that a random sample misses is found this way ([#146](https://github.com/behindthestack-cc/digestgram/issues/146)).
 - A day in a finding that doesn't fit its post is marked, also in analyses made before, and doesn't reach a written answer ([#150](https://github.com/behindthestack-cc/digestgram/issues/150)).
 - Next to the result of a scope check stands **one way out** that opens the right form, filled in: lower thresholds, a wider or a narrower selection, or a new collection; nothing is asked, made or saved by opening it ([#149](https://github.com/behindthestack-cc/digestgram/issues/149)).
+- The scope check **starts by itself**: a few seconds after a question is written, and beside every question. It never holds anything up, the method note always says what it found or why there is none, and it can be switched off for one question, for a project and for the app. A project can set the borders of the results, the sizes of the samples and its own search words ([#148](https://github.com/behindthestack-cc/digestgram/issues/148)).
+
+**What an existing install sees:** the check is **on**. It makes model requests nobody asked for by hand, at most 0.03 USD each; `scopeCheck.automatic: false` in `config.yaml`, or the switch under Settings, stops that.
 
 ## [0.6.0] - 2026-12-24
 
