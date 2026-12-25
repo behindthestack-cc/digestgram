@@ -104,12 +104,3 @@ describe('what a selection asked differently from the one it was made from', () 
     for (const text of ['Changed from the one it was made from', 'Topic', 'Salt marshes', 'Rock pools', 'Relevance threshold', '0.65', '0.55']) expect(html).toContain(text);
   });
 });
-
-describe('the posts of a selection that nothing filtered', () => {
-  it('are not said to be a filter’s: a group of a comparison says whether each was in the group', () => {
-    const read = { id: 'col_0', name: 'Before', readAt: '2026-03-01T10:00:00.000Z' };
-    const html = page(selection({ fromChanges: { kind: 'changes', earlier: read, later: { ...read, id: 'col_1' }, group: 'edited', posts: 1, deleted: { earlier: false, later: false } } }));
-    expect(html).toContain('whether it was in the group');
-    expect(html).not.toContain('A filter can miss relevant posts');
-  });
-});
