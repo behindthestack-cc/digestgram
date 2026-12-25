@@ -160,6 +160,7 @@ Jev's answers are stored, so asking the same question about the same post costs 
 | | **Fetch comments**: Jev judges every comment with text (without a key the fetch is free) |
 | | **Ask a question**, its trial, **Suggest columns** and **Write the answer again** |
 | | **Add a question** to a comment set: Jev is asked it about every comment |
+| | **The scope check**, which starts by itself beside a question, and on a digest’s page by its button: at most 0.03 USD each |
 
 A question costs the readers and then the answer's requests, which group, check and write; a follow-up costs
 the same again, and a trial reads 20 posts only. The range the form shows for a question is wide on purpose, and
@@ -205,6 +206,10 @@ ask your own, such as who says what about something, or what happened and when. 
 a list of values), or let the app **Suggest columns** from your question, usually for less than a cent (it
 sends your question and the selection's criteria, no posts). Values of a list are shown as you typed them,
 whatever the language of the answer.
+
+**Does the question fit?** A selection holds what its criteria asked for. Ask it about something else
+and most of what was written may be missing, so the app checks this for you (see **The scope check**
+below).
 
 **Try it first.** A trial reads 20 random posts of the selection and shows the rows they give, without a
 written answer, usually for less than a cent. Change the question or a column and try again before you pay
@@ -253,6 +258,81 @@ the CSV, an apostrophe stands before whatever a spreadsheet would read as a form
 translation can be wrong, a date can be converted wrongly, a "not" can get lost, one source can be counted
 twice, a topic can be left out, and the language named above a quote is guessed by code. Read the posts
 behind what you rely on.
+
+## The scope check
+
+A few seconds after you write a question, the app starts a **scope check**: does the selection hold the
+posts your question is about? It takes about a minute, and you don't have to wait for it.
+
+**A digest's check waits for you.** On a digest's page, a button with its price starts it. It reads some
+of the kept and left-out posts and says roughly how many that matter the filter left out; often it can
+only give a wide range. There is one check for one selection, shown by every digest of it, and digests
+written before have the button too. A digest that **Run now** writes waits for it as well. Until you press
+it, the method note of the digest says that no check was made; afterwards it says what the check found.
+
+**What it costs.** Usually about a cent, and at most 0.03 USD for one check (a project can set another
+limit). It runs once per question and selection, and what it cost is shown with its result. A question's
+check spends this by itself, so you may want to switch it off.
+
+**How to switch it off.** For one question: untick **Check whether the question fits** on the form. For a
+project: in the project's settings, under **Scope check**. For everything: under **Settings**, or
+`scopeCheck.automatic: false` in `config/config.yaml` (the switch in the app wins over the file). With
+the automatic start off, there is still a button to check by hand. The same two places in the app, or
+`scopeCheck.automaticDigest: true`, make a digest's check start by itself too, but only while the checks of
+questions do.
+
+**How it looks.** It asks Jev about a random sample of the posts the selection kept and of those Jev
+left out, and searches the left-out ones for words that match your question. A **second model** then
+reads some of the posts that Jev is unsure about. From this, code works out how many posts that matter
+you have and how many were left out. No model decides on the result. A digest's check asks Jev and searches
+nothing: it uses the answers Jev gave when the selection was made.
+
+**Expect it to leave questions open.** A check says which of these results are still possible, and often
+two or more are; with a rare subject it can't tell without you, and reading the left-out posts it shows
+helps most. On one real question with four selections, one clear result came in 8 of 100 checks of the
+largest and in none of the smaller ones.
+
+| Result | What it means |
+|---|---|
+| The question fits | The selection holds at least 80% of the posts that matter. It says so only if the whole range does. |
+| May miss some | It holds 50% to 80% of them. |
+| Made for something else | It holds less than half. |
+| Too little in the collection | There are fewer than 20 posts that matter in everything that was walked. A filter won't help; another walk might. |
+| Not sure | The range covers two of these, and it says which. Where three or more are left it says that it can't tell, gives no share and shows the left-out posts the second model calls matching, for you to judge. It offers a larger sample where one could settle it. |
+
+Beside a bad result stands one way out: lower thresholds, a wider or narrower selection, or a new
+collection. It opens a filled-in form; opening it asks and costs nothing. Nothing is changed for you.
+
+**You can settle what it couldn't.** Beside each left-out post that the second model calls matching
+stand **Matters** and **Doesn't matter**. Judging asks no model and costs nothing: the result is worked
+out again at once from your answers, some or all of them, and the method note says how many posts were
+judged by hand. The answers are kept with the check and used by a later check of the same question;
+press an answer again to take it back. The result allows for about one wrong answer in twenty, which is
+an assumption; leave a post open when you are unsure.
+
+**What a result can't tell you.** The numbers are estimates, so look at the range and not only at the
+number in front of it. A large selection with only a few posts that matter is the hardest case. If posts
+that matter get under 5% from Jev, the check misses them, and its range is then too favourable for the
+selection, in up to about a third of the checks, and in more than half where every post of such a
+selection was asked. This should be rare: two stronger models found no matching post among those they
+read there (156 and 201). No human has checked it. The second model is often wrong about a single post.
+The check knows only posts the walk collected, never comments, and it can't tell whether your question is
+a good one. Words of one language are sometimes not suggested when that language is only a very small
+share of the posts, so add names and local words yourself. How the check did on real posts is in [the
+measurement](docs/research/scope-check.md).
+
+**What it skips.** A selection you chose by hand from findings. A question that reads comments gets no
+check by itself, and a question of only the posts a result cites gets none at all. Where only the posts
+with comments are read, the check is still about all posts of the selection.
+
+**What is kept.** The check, its answers per post and its cost are stored in the database beside the
+question or digest, never inside its stored result, and they go when you delete the selection. The
+method note in an export always says what the check found, or why there is none.
+
+**Settings.** `scopeCheck` in `config/config.yaml`: `automatic`, `automaticDigest`, `secondReader`
+(false: no second model, with wider ranges), `readerModel`, `readerEffort`, `postsPerRequest`. A project
+can also set its own borders between the results, sizes of the samples (300 selected and 1,200 left-out
+posts), limit of cost, second model and search words that always count.
 
 ## Requirements
 
@@ -326,6 +406,8 @@ Notable knobs:
 - `crawl.lookbackHours` — the lookback new projects start with; 168 hours (7 days).
 - `comments.perPost` / `comments.total` — how many comments a fetch reads at most per post (100) and in all (5,000), unless the form says otherwise.
 - `comments.hostileFrom` — from which of Jev’s probabilities on a comment counts as hostile or hateful (0.5); a set keeps the value it was fetched with
+
+- `scopeCheck.*` — the scope check (see **The scope check**)
 
 The four efforts can be changed at runtime on the **Settings** page. The app stores the change in
 SQLite and it wins over `config/config.yaml`, so the file (comments included) is never rewritten;
@@ -419,16 +501,16 @@ With Docker, get the new version the same way, build the image (`docker build -t
 
 ### The first start after updating
 
-Coming from an older version, the first start of the new version **converts your database**. You don't run a command and you don't change your config. The console says what happens (from 0.6.x the first line says `from version 3 to 4`, from 0.5.x `from version 2 to 4`, from 0.4.x `from version 1 to 4`, from 0.3.x or older `from version 0 to 4`):
+Coming from an older version, the first start of the new version **converts your database**. You don't run a command and you don't change your config. The console says what happens (from 0.7.x the first line says `from version 4 to 5`, from 0.6.x `from version 3 to 5`, from 0.5.x `from version 2 to 5`, from 0.4.x `from version 1 to 5`, from 0.3.x or older `from version 0 to 5`):
 
 ```
-Converting the database at /path/to/data/digestgram.sqlite from version 3 to 4.
-  backup     : /path/to/data/digestgram.v3-20260101T120000Z.backup.sqlite
+Converting the database at /path/to/data/digestgram.sqlite from version 4 to 5.
+  backup     : /path/to/data/digestgram.v4-20260101T120000Z.backup.sqlite
   to go back : ...
-Converted the database to version 4.
+Converted the database to version 5.
 ```
 
-Version 4 adds what comments store: comment sets, comments, commenters and your own questions about them. From 0.6.x no old row changes. From 0.5.x or older it also stores what questions need (version 3: parts, findings, answers and saved prompts). From 0.4.x or older it also stores what selections need (version 2: the numbers of comments and reactions of new posts, the walk's thresholds, names and more). From 0.3.x or older, the conversion also splits each stored run into what it read, how it was filtered and the digest (see [`GLOSSARY.md`](GLOSSARY.md): collection, selection, analysis). Your pages and digests look as before. **After it, the older version can't open the database any more**: it stops at the start with a message.
+Version 5 adds what the scope check stores: the checks with the posts they asked, and what a selection was made for. No old row changes. Version 4 adds what comments store: comment sets, comments, commenters and your own questions about them; from 0.6.x no old row changes there either. From 0.5.x or older it also stores what questions need (version 3: parts, findings, answers and saved prompts). From 0.4.x or older it also stores what selections need (version 2: the numbers of comments and reactions of new posts, the walk's thresholds, names and more). From 0.3.x or older, the conversion also splits each stored run into what it read, how it was filtered and the digest (see [`GLOSSARY.md`](GLOSSARY.md): collection, selection, analysis). Your pages and digests look as before. **After it, the older version can't open the database any more**: it stops at the start with a message.
 
 Before changing anything, the app copies the database to the **backup** file, next to the database, with the same file permissions. It can hold your API keys, so keep it as private as the database. The conversion is all or nothing: it checks that every channel, post, verdict and digest arrived, and if anything fails your database stays as it was.
 
@@ -447,15 +529,15 @@ A run that was still running when the server stopped is shown as failed at the n
 
 The way back is the backup: the database as it was before the update. What you did after the update (new projects, runs, selections, digests) isn't in it. That stays in the converted database, which these steps move into a folder of its own. Nothing is deleted, so you can also go forward again.
 
-The backup's name says which version you came from: `digestgram.v3-…` is from 0.6.x, `digestgram.v2-…` from 0.5.x, `digestgram.v1-…` from 0.4.x, `digestgram.v0-…` from 0.3.x or older. Below, `<old>` is `v0.6.0` for a `v3` backup, `v0.5.0` for a `v2` backup, `v0.4.0` for a `v1` backup and `v0.3.1` for a `v0` backup.
+The backup's name says which version you came from: `digestgram.v4-…` is from 0.7.x, `digestgram.v3-…` is from 0.6.x, `digestgram.v2-…` from 0.5.x, `digestgram.v1-…` from 0.4.x, `digestgram.v0-…` from 0.3.x or older. Below, `<old>` is `v0.7.0` for a `v4` backup, `v0.6.0` for a `v3` backup, `v0.5.0` for a `v2` backup, `v0.4.0` for a `v1` backup and `v0.3.1` for a `v0` backup.
 
 1. Stop Digestgram, and close anything else that has the database open.
-2. Find the backup in the `data/` folder. Its name is in the `backup` line of the console: `digestgram.v3-<date>.backup.sqlite`. If there are several, take the one from your last update.
+2. Find the backup in the `data/` folder. Its name is in the `backup` line of the console, such as `digestgram.v4-<date>.backup.sqlite`. If there are several, take the one from your last update.
 3. Move the converted database aside and copy the backup into its place. Put the name of your backup in the second line:
 
    ```bash
    cd data
-   backup=digestgram.v3-<date>.backup.sqlite
+   backup=digestgram.v4-<date>.backup.sqlite
    aside=converted
    ls "$backup" && mkdir "$aside" && mv digestgram.sqlite* "$aside"/ && cp -p "$backup" digestgram.sqlite
    cd ..
@@ -484,7 +566,7 @@ If you set `storage.dbPath` in `config/config.yaml`, the database, the backup an
 
 ```bash
 docker run --rm -v <data>:/app/data -w /app/data <image> sh -c '
-  backup=digestgram.v3-<date>.backup.sqlite
+  backup=digestgram.v4-<date>.backup.sqlite
   aside=converted
   ls "$backup" && mkdir "$aside" && mv digestgram.sqlite* "$aside"/ && cp -p "$backup" digestgram.sqlite
 '
@@ -517,7 +599,7 @@ Everything lives in `data/` (or where `storage.dbPath` and `storage.sessionPath`
 
 ```
 data/
-  digestgram.sqlite                          projects, runs, collections, selections, digests, comments, and keys entered in the wizard
+  digestgram.sqlite                          projects, runs, collections, selections, digests, comments, scope checks, and keys entered in the wizard
   digestgram.sqlite-wal, digestgram.sqlite-shm   SQLite's working files; they belong to the database
   digestgram.v<n>-<date>.backup.sqlite          the database as it was before a conversion
   telegram.session                           your Telegram login

@@ -81,7 +81,7 @@ One prompt run on one selection, with its result. A selection can have many anal
 _Avoid_: query, report
 
 **Scope check**:
-A measurement of whether a question fits a selection, made before the analysis: random samples of the selected and the left-out posts are asked the question for the posts, and code estimates how many matching posts each group has, with a range. It looks at posts, never at their comments. It changes nothing and holds nothing up.
+A measurement of whether a question fits a selection, made before the analysis: random samples of the selected and the left-out posts are asked the question for the posts, and code estimates how many matching posts each group has, with a range. It looks at posts, never at their comments. A question's check starts by itself unless switched off. A digest's check is of its selection's criteria, asked as the question, and waits for a button unless the user says otherwise. No check changes anything or holds anything up.
 _Avoid_: coverage check (coverage is the brief's list of topics), validation, brief check (that one reads the brief, not the posts)
 
 **Search words**:
@@ -103,6 +103,26 @@ _Avoid_: rejected, dropped (that is the prefilter's)
 **Matching**:
 Said of a post that helps to answer the question of a scope check: the second model says so, or, where it didn't read the post, Jev's probability is at least one half.
 _Avoid_: relevant (that is said of a post and the selection criteria)
+
+**Judged by hand**:
+Said of a left-out post of a scope check that a person has called **matters** or **doesn't matter**. The answer takes the place of the second model's, for this check and later ones of the same question; the result is worked out again and no model is asked.
+_Avoid_: confirmed (nothing a model said is)
+
+**Result** (of a scope check):
+One of **fits**, **may miss some**, **made for something else** and **too little**, decided by code from the ranges. **Not sure** is said where the range covers more than one; with three or more left the check says that it **can't tell**, and gives no share; **not measured** where too few posts got an answer.
+_Avoid_: verdict (that is Jev's or a digest's filter's), score
+
+**Way out**:
+The one button beside a result that opens a filled-in form: lower thresholds, a wider or narrower selection, or a new collection. Opening it asks, makes and saves nothing.
+_Avoid_: fix, repair
+
+**Unclear**:
+Said of a post about which Jev's probability is neither clearly yes nor clearly no, so that the second model reads it.
+_Avoid_: unsure (that is the check's result and a stance of a comment)
+
+**Marked day**:
+A full day in a column that code compared with the post, or comment, it is from and found not to fit. The day stays as the model wrote it; it doesn't reach a written answer. An unmarked day isn't confirmed.
+_Avoid_: wrong date, corrected date
 
 **Digest**:
 A kind of analysis that sums up a selection as a readable document with its sources. It is one kind among several, not the purpose of a project.

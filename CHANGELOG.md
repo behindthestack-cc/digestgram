@@ -8,6 +8,16 @@ manual steps.
 
 ## [Unreleased]
 
+Spec: [#68](https://github.com/behindthestack-cc/digestgram/issues/68), the scope check: does the question fit the selection?
+
+**What an existing install sees:**
+
+- **The scope check is on and starts by itself beside every question.** It makes model requests nobody asked for by hand, at most 0.03 USD for each check. Switch it off under **Settings**, or with `scopeCheck.automatic: false` in `config.yaml`, or for one project or one question.
+- **A digest has a new button**, also a digest written before: it checks whether the filter left out posts that matter, at most 0.03 USD. Nothing is checked until you press it.
+- **The first start converts your database** to version 5, once, and saves a backup next to it first. You don't run a command and no old row changes. Older versions can't open the database afterwards. "Going back to the version before" in the README has the steps, also the ones back to 0.7.0, which delete nothing.
+- **New settings**, none of which you have to set: `scopeCheck` with `automatic` (true), `automaticDigest` (false), `secondReader` (true), `readerModel`, `readerEffort` (low) and `postsPerRequest` (10).
+- **Nothing has to be edited.** Your `config.yaml`, `.env`, Telegram session and stored digests work as they are.
+
 ### Added
 
 - **What changed**: two collections of a line can be compared: new and edited posts with the words that differ marked, posts Telegram no longer returns, channels that are new or gone, and what two selections newly kept; a post that only fell under a limit, outside the time or in an unread channel is listed as not comparable, never as a change ([#163](https://github.com/behindthestack-cc/digestgram/issues/163)).
@@ -15,14 +25,23 @@ manual steps.
 - **Combined selections**: two selections, also of different collections, can be made into a new one that holds what either kept, what both kept, what one kept and the other didn't, or a group of the compare page; the sizes are seen before, each post keeps what both said of it, and it says what it was combined from after they are deleted ([#160](https://github.com/behindthestack-cc/digestgram/issues/160)).
 - **Merged collections**: two or more collections of a project can be put together into a new one, after seeing what they share; each post is in it once and keeps which parts had it, the originals stay as they are, and Jev's stored answers are used again ([#159](https://github.com/behindthestack-cc/digestgram/issues/159)).
 - **Refresh a collection**: one button repeats it with today’s posts, or with the same channels, and then its selections, questions and digests, with its own recorded settings; every step shows its time and price before the start, Jev’s stored answers are used again, and the findings of unchanged posts are taken over instead of read again ([#161](https://github.com/behindthestack-cc/digestgram/issues/161)).
-- A **scope check** on the form of a question: before you ask, Jev is asked about random samples of the selected and the left-out posts, and the app says how many posts that matter the selection has and how many it left out ([#145](https://github.com/behindthestack-cc/digestgram/issues/145)).
-- The scope check also **searches** the left-out posts for words that a model suggests or you write, asks Jev about those that hold one, and shows the best of them; a rare subject that a random sample misses is found this way ([#146](https://github.com/behindthestack-cc/digestgram/issues/146)).
-- After Jev, a **second model** reads the posts of the scope check that Jev is unsure about, within the same 0.03 USD, so that posts Jev misses are counted and its wrong yes answers are taken out; where it can't be asked, the check says so and its ranges are wider ([#147](https://github.com/behindthestack-cc/digestgram/issues/147)).
-- A day in a finding that doesn't fit its post, or for a finding from a comment the comment, is marked, also in analyses made before, and doesn't reach a written answer ([#150](https://github.com/behindthestack-cc/digestgram/issues/150)).
-- Next to the result of a scope check stands **one way out** that opens the right form, filled in: lower thresholds, a wider or a narrower selection, or a new collection; nothing is asked, made or saved by opening it ([#149](https://github.com/behindthestack-cc/digestgram/issues/149)).
-- The scope check **starts by itself**: a few seconds after a question is written, beside every question and beside every digest, where it checks whether the filter kept what the selection’s criteria ask for. It never holds anything up, the method note always says what it found or why there is none, and it can be switched off for one question, for a project and for the app. A project can set the borders of the results, the sizes of the samples and its own search words ([#148](https://github.com/behindthestack-cc/digestgram/issues/148)).
+- The **scope check**: it says how many posts that matter a selection has and how many it left out, with ranges, and which results are still possible: the question fits, the selection may miss some, it was made for something else, or the collection has too little. Often two or more stay open, and with a rare subject it can't tell without you: on one real question with four selections, one clear result came in 8 of 100 checks of the largest and in none of the smaller ones. It offers a larger sample where one could settle it. See "The scope check" in the README, which also says what a result can't tell you ([#145](https://github.com/behindthestack-cc/digestgram/issues/145)).
+- It **searches** the left-out posts for words that a model suggests or you write, so that a rare subject isn't missed ([#146](https://github.com/behindthestack-cc/digestgram/issues/146)).
+- A **second model** reads the posts that Jev is unsure about, within the same limit of cost ([#147](https://github.com/behindthestack-cc/digestgram/issues/147)).
+- Next to a bad result stands **one way out** that opens the right form, filled in: lower thresholds, a wider or narrower selection, or a new collection ([#149](https://github.com/behindthestack-cc/digestgram/issues/149)).
+- The check of a digest's selection, against its own criteria, started by a button on the digest's page. Its result stands above the digest and the answer, and in the method note of an export ([#148](https://github.com/behindthestack-cc/digestgram/issues/148)).
+- On the result of a check you can say of each left-out post that the second model calls matching whether it matters. The result is worked out again at once, without asking a model, and the method note says how many posts were judged by hand ([#167](https://github.com/behindthestack-cc/digestgram/issues/167)).
+- A project can set the borders of the results, the sizes of the samples, its limit of cost, the second model and words that are always searched ([#148](https://github.com/behindthestack-cc/digestgram/issues/148)).
+- A day in a finding that doesn't fit its post, or for a finding from a comment the comment, is marked, also in analyses made before, with a filter and a CSV column ([#150](https://github.com/behindthestack-cc/digestgram/issues/150)).
 
-**What an existing install sees:** the check is **on**. It makes model requests nobody asked for by hand, at most 0.03 USD each; `scopeCheck.automatic: false` in `config.yaml`, or the switch under Settings, stops that.
+### Changed
+
+- A marked day doesn't reach a written answer: the answer is given the words of the post instead ([#150](https://github.com/behindthestack-cc/digestgram/issues/150)).
+- The method note of every export says what the scope check found, or why none was made ([#148](https://github.com/behindthestack-cc/digestgram/issues/148)).
+
+### Fixed
+
+- A long word or link typed into a text field no longer makes the page scroll sideways on a narrow screen ([#146](https://github.com/behindthestack-cc/digestgram/issues/146)).
 
 ## [0.7.0] - 2026-12-25
 

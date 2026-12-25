@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { setImmediate as turn } from 'node:timers/promises';
 import * as db from '../db.js';
 import { checkPosts, checkRecord, checksOf, createCheckRun, readerAnswersOfPair, REFUSED, saveResult, stands, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
-import { setRunCheck, wantsCheck } from '../db/runChecks.js';
+import { digestRuns, insertRunCheck, runCheckOfDigest, selectionOfDigest, setRunCheck, wantsCheck } from '../db/runChecks.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { questionFromBrief, type ReaderQuestion } from '../pipeline/secondReader.js';
@@ -24,14 +24,17 @@ import type { Id } from '../../shared/types.js';
 import { beside, OFF, use } from './attach.js';
 import { drawOrder } from './draw.js';
 import { factsOf, warm } from './facts.js';
-import { unfit, NO_KEY } from './job.js';
+import { unfit, type Refusal } from './job.js';
 import { SCOPE_WORDING } from './question.js';
 import { readUnclear, type StoredReading } from './reading.js';
-import { switchedOff } from './switches.js';
+import { digestStartsByItself, switchedOff } from './switches.js';
 import { scopeValues, type ScopeValues } from './values.js';
-import { measurementOf } from './view.js';
+import { unjudgedMeasurement } from './view.js';
 
 const UNKNOWN_CRITERIA = 'This selection doesn’t say by which criteria Jev judged it, so there is nothing to check it against.';
+const NO_SELECTION = 'The selection of this digest isn’t there any more, so there is nothing to check.';
+const NO_KEY = 'No OpenRouter key is set, so the second model can’t be asked. Add one in Setup.';
+const NOT_BY_ITSELF = 'A digest’s check is started by hand, and none was started.';
 const WITHOUT_JEV = 'Jev was switched off when this selection was made, so no criteria decided what it keeps.';
 
 /** What the snapshot itself says, not what stands in for it. */
@@ -74,52 +77,107 @@ export const checkForDigest = (runId: Id, selectionId: Id): void => beside(runId
 /** A check whose second model couldn't be asked. */
 const unread = (c: CheckRecord): boolean => !!c.reading && (JSON.parse(c.reading) as StoredReading).note === 'failed';
 
+/** The check there is of these criteria that a digest of the selection shows; `again`: one the page would make anew doesn't count. */
+function standing(selectionId: Id, criteria: Criteria, again: boolean): CheckRecord | undefined {
+  const has = checksOf(selectionId, pairKey(criteria)).filter(stands);
+  return has.find((c) => c.status === 'running') ?? has.find((c) => c.status === 'done' && !(again && unread(c)));
+}
+
 /** What decides whether a digest of a selection gets a check, and the one it has. */
 function situation(selectionId: Id) {
   const project = db.getProject(db.selectionRecord(selectionId)!.projectId)!;
   const off = switchedOff(project);
+  const byItself = digestStartsByItself(project);
   const values = scopeValues(project.id);
   const criteria = criteriaOf(selectionId);
   const existing = () => {
     if (typeof criteria === 'string') return undefined;
-    const has = checksOf(selectionId, pairKey(criteria)).filter(stands);
-    // One that failed, or whose second model couldn't be asked, is made again: the page has no other
-    // way to. One the user cancelled stays.
-    const again = !off && values.reader !== null;
-    return has.find((c) => c.status === 'running') ?? has.find((c) => c.status === 'done' && !(again && unread(c))) ?? (off ? undefined : has.find((c) => c.status === 'cancelled'));
+    // Where the next digest starts one, a check that failed or whose second model couldn't be asked is
+    // made again. One the user cancelled stays.
+    const has = standing(selectionId, criteria, byItself && values.reader !== null);
+    return has ?? (off || !byItself ? undefined : checksOf(selectionId, pairKey(criteria)).filter(stands).find((c) => c.status === 'cancelled'));
   };
-  return { off, values, criteria, existing };
+  return { off, byItself, values, criteria, existing };
 }
 
 /**
  * The most that a check costs which starts beside a digest of this selection. `anew` is for a digest of
- * its refresh (#161), which has no check yet and always says by which criteria it was made. Null when
- * the price of its model is unknown.
+ * its refresh (#161), which has no check yet and always says by which criteria it was made. Nothing where
+ * a digest's check waits for its button (#151). Null when the price of its model is unknown.
  */
 export async function digestCheckUsd(selectionId: Id, anew = false): Promise<number | null> {
-  const { off, values, criteria, existing } = situation(selectionId);
-  if (off || !values.reader || !openRouterKey() || criteria === WITHOUT_JEV) return 0;
+  const { byItself, values, criteria, existing } = situation(selectionId);
+  if (!byItself || !values.reader || !openRouterKey() || criteria === WITHOUT_JEV) return 0;
   if (!anew && (typeof criteria === 'string' || existing())) return 0;
   return (await priceOf(values.reader.model, 'chat')) && values.limitUsd;
 }
 
 async function link(runId: Id, selectionId: Id): Promise<void> {
   const none = (why: string) => setRunCheck(runId, { why });
-  const { off, values, criteria, existing } = situation(selectionId);
+  const { off, byItself, values, criteria, existing } = situation(selectionId);
   const before = existing();
   if (before) return use(runId, before.id);
   if (off) return none(OFF[off]);
   if (typeof criteria === 'string') return none(criteria);
+  if (!byItself) return none(NOT_BY_ITSELF);
   if (!openRouterKey()) return none(NO_KEY);
+  const price = await readerPrice(selectionId, values);
+  if (!wantsCheck(runId)) return;
+  // Another digest of the selection can have started one in between.
+  use(runId, existing()?.id ?? start(selectionId, criteria, values, price, true));
+}
+
+async function readerPrice(selectionId: Id, values: ScopeValues): Promise<Price | null> {
   const [price] = await Promise.all([values.reader ? priceOf(values.reader.model, 'chat') : null, warm(selectionId)]);
   // Not in one go with what the digest does.
   await turn();
-  if (!wantsCheck(runId)) return;
-  // Another digest of the selection can have started one in between.
-  use(runId, existing()?.id ?? start(selectionId, criteria, values, price));
+  return price;
 }
 
-function start(selectionId: Id, criteria: Criteria, values: ScopeValues, price: Price | null): Id {
+/** What a digest’s check is made from, or why none can be. */
+function checkable(digestId: Id): { ok: true; selectionId: Id; projectId: Id; criteria: Criteria } | Refusal {
+  const selectionId = selectionOfDigest(digestId);
+  const selection = selectionId && db.selectionRecord(selectionId);
+  if (!selection) return { ok: false, error: NO_SELECTION, status: 404 };
+  const criteria = criteriaOf(selectionId);
+  if (typeof criteria === 'string') return { ok: false, error: criteria, status: 400 };
+  if (!openRouterKey()) return { ok: false, error: NO_KEY, status: 400 };
+  return { ok: true, selectionId, projectId: selection.projectId, criteria };
+}
+
+/**
+ * The button of a digest’s check: with what limit it is there, or why no check can be made. Neither
+ * where one is running or done; one whose second model couldn’t be asked can be made again.
+ */
+export function buttonOfDigest(digestId: Id): { offer?: { limitUsd: number }; why?: string } {
+  const linked = runCheckOfDigest(digestId);
+  // One is about to start by itself.
+  if (linked && !linked.checkId && !linked.why) return {};
+  const shown = linked?.checkId ? checkRecord(linked.checkId) : null;
+  const of = checkable(digestId);
+  if (!of.ok) return linked?.checkId ? {} : { why: of.error };
+  const { reader, limitUsd } = scopeValues(of.projectId);
+  if (shown?.status === 'running' || (shown?.status === 'done' && !(reader && unread(shown)))) return {};
+  return { offer: { limitUsd: reader ? limitUsd : 0 } };
+}
+
+/** The button of a digest: the check of its selection, which every digest of the selection then shows. */
+export async function startForDigest(digestId: Id): Promise<{ ok: true; checkId: Id } | Refusal> {
+  const of = checkable(digestId);
+  if (!of.ok) return of;
+  const { selectionId, criteria } = of;
+  const values = scopeValues(of.projectId);
+  const price = await readerPrice(selectionId, values);
+  // Pressed twice, or from two digests, it is one check.
+  const checkId = standing(selectionId, criteria, values.reader !== null)?.id ?? start(selectionId, criteria, values, price, false);
+  for (const runId of digestRuns(selectionId)) {
+    insertRunCheck(runId);
+    use(runId, checkId);
+  }
+  return { ok: true, checkId };
+}
+
+function start(selectionId: Id, criteria: Criteria, values: ScopeValues, price: Price | null, auto: boolean): Id {
   const selection = db.selectionRecord(selectionId)!;
   const { groups, seed: fresh } = factsOf(selectionId);
   const key = pairKey(criteria);
@@ -169,7 +227,7 @@ function start(selectionId: Id, criteria: Criteria, values: ScopeValues, price: 
       readerModel,
       limits: values.limits,
       groups: { selected: groups.selected.length, leftOut: groups.leftOut.length, notSampled: groups.notSampled },
-      auto: true,
+      auto,
     },
     posts,
   });
@@ -182,14 +240,14 @@ async function read(ledger: RunLedger, checkId: Id, posts: GroupablePost[], ques
   ledger.phase('jev');
   ledger.event('log', 'info', `Jev’s stored answers on ${countWords(checkPosts(checkId).length, 'post')} are used; it isn’t asked again.`);
   await turn();
-  // Nobody asked for it, so it takes half of the app's requests at once.
+  // Beside a digest it takes half of the app's requests at once, so that the next one isn't slowed.
   const reader = values.reader && { ...values.reader, concurrency: Math.max(1, Math.floor(values.reader.concurrency / 2)) };
   await readUnclear(ledger, { checkId, posts, question, price, spentUsd: 0, limited: true, limitUsd: values.limitUsd, settings: reader, searched: new Map() });
   if (ledger.cancelRequested()) return ledger.cancelled();
   const check = checkRecord(checkId);
   if (!check) return ledger.fail('The selection was deleted while it was checked.');
   await turn();
-  saveResult(checkId, measurementOf({ ...check, result: null }));
+  saveResult(checkId, unjudgedMeasurement(check));
   await turn();
   ledger.done(null);
 }

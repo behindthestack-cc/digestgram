@@ -68,6 +68,8 @@ const NEW_TABLES = `
     -- What the stronger model says of the post (#147): 1 matching, 0 not; NULL when it didn't read it.
     reader INTEGER CHECK (reader IN (0, 1)),
     failure TEXT,
+    -- What a person says of a left-out post (#167): 1 it matters, 0 it doesn't; NULL when they haven't.
+    judged INTEGER CHECK (judged IN (0, 1)),
     PRIMARY KEY (check_id, post_id)
   ) WITHOUT ROWID;
   CREATE INDEX scope_check_posts_post_idx ON scope_check_posts(post_id);

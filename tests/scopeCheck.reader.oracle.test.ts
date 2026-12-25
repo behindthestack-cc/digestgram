@@ -188,10 +188,13 @@ describe('the estimate with a second reader, over made-up collections', () => {
   });
 
   /**
-   * The real try on the owner's collection, read by hand: “fits” is right. One “yes” among 43 left-out
-   * posts read is not “the selection misses something”.
+   * The real try on the owner's collection, its posts judged by a third model (Claude Opus 5.6): “fits” is right. One “yes” among 43 left-out
+   * posts read is not “the selection misses something”. With the rates measured in #151 the second
+   * model's “yes” may be wrong often enough among the few selected ones that the lower end of the share
+   * stands just under 80%: the check is no longer sure, and still never calls the selection poor.
+   * It was said before the measurement that the range isn't shaped around this one case.
    */
-  it('says “fits” of exactly what the real try saw', () => {
+  it('still allows “fits”, and nothing poor, of exactly what the real try saw', () => {
     const group = (posts: number, answered: number[], read: number[], confirmed: number[]): StageGroup => ({
       posts,
       asked: answered.reduce((a, b) => a + b, 0),
@@ -201,8 +204,8 @@ describe('the estimate with a second reader, over made-up collections', () => {
     const selected = group(2073, [237, 36, 14, 3, 4, 5, 1], [10, 30, 14, 3, 4, 5, 1], [0, 0, 1, 2, 1, 3, 1]);
     const leftOut = group(3423, [1167, 25, 7, 1, 0, 0, 0], [10, 25, 7, 1, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0]);
     const m = estimateStages(selected, leftOut, DEFAULT_LIMITS);
-    expect(m.results).toEqual(['fits']);
-    expect(m.share!.low).toBeGreaterThan(0.8);
+    expect(m.results).toEqual(['fits', 'may_miss']);
+    expect(m.share!.low).toBeGreaterThan(0.75);
   });
 
   /** The first criterion of the ticket: without the second stage, Jev’s misses are not in the range. */

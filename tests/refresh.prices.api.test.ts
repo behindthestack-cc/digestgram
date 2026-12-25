@@ -13,7 +13,7 @@ const flood = () => {
 };
 const checksOf = (selectionId: string) => rows('SELECT id, status FROM scope_checks WHERE selection_id = ?', selectionId);
 const switchCheck = (automatic: boolean) => call('POST', '/api/scope-check/settings', { automatic });
-afterEach(() => switchCheck(false));
+afterEach(() => call('POST', '/api/scope-check/settings', { automatic: false, automaticDigest: null }));
 
 describe('the price of a refresh', () => {
   it('has a line for each step with its time, and the sum is that of the lines', async () => {
@@ -110,6 +110,10 @@ describe('the price of a refresh', () => {
     const without = await steps();
     expect(without.map((l) => l.checkUsd)).toEqual([undefined, undefined]);
     expect((await switchCheck(true)).status).toBe(200);
+    // A digest's check waits for its button (#151), so a refresh neither makes nor counts one ...
+    expect((await steps()).map((l) => [l.kind, l.checkUsd])).toEqual([['digest', undefined], ['question', 0.03]]);
+    // ... unless the user lets it start by itself.
+    expect((await call('POST', '/api/scope-check/settings', { automaticDigest: true })).status).toBe(200);
     const withChecks = await steps();
     expect(withChecks.map((l) => l.checkUsd)).toEqual([0.03, 0.03]);
     withChecks.forEach((l, i) => expect(l.cost.most! - without[i]!.cost.most!).toBeCloseTo(0.03, 10));
