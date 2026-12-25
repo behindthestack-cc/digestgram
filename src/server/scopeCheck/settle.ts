@@ -1,21 +1,23 @@
-// Whether a larger sample could still change what a check says (#151): the range is worked out as if the
-// larger sample, and the reading of it, held the same shares by band. Where fits, may miss and other are
-// all still possible then, more posts wouldn't tell which: what keeps the range wide is how often the
-// second model is wrong, or what Jev alone can't tell.
+// Why a check that isn't sure stays so (#151). Whether a larger sample is offered is `larger.ts`'s to
+// say; this only tells whether the second model's mistakes are the reason that none is: the range is
+// worked out as if every post were asked and read by it, with the same shares by band. What is open
+// even then no further reading settles.
 
 import type { ScopeLimits } from '../../shared/scopeCheck.js';
-import type { KnownPosts } from './estimate.js';
-import { DRAWS, estimateStages, type StageGroup } from './secondStage.js';
+import { BANDS, DRAWS, estimateStages, type StageGroup } from './secondStage.js';
 
-/** The group with `size` of its posts asked, in the same shares. */
-function grown(g: StageGroup, size: number): StageGroup {
+/** The group with every post asked and read; in a band nobody read as many match as Jev's probability says. */
+function allRead(g: StageGroup): StageGroup {
   const answered = g.bands.reduce((n, b) => n + b.answered, 0);
-  const factor = answered === 0 ? 1 : Math.max(1, Math.min(g.posts, size) / answered);
-  const times = (n: number) => Math.round(n * factor);
-  return { ...g, asked: Math.max(g.asked, Math.min(g.posts, size)), bands: g.bands.map((b) => ({ ...b, answered: times(b.answered), read: times(b.read), confirmed: times(b.confirmed) })) };
+  const factor = answered === 0 ? 1 : g.posts / answered;
+  const bands = g.bands.map((b, h) => {
+    const posts = Math.round(b.answered * factor);
+    const share = b.read > 0 ? b.confirmed / b.read : h === 0 ? 0 : (BANDS[h]! + (BANDS[h + 1] ?? 1)) / 2;
+    return { ...b, answered: posts, read: posts, confirmed: Math.round(posts * share) };
+  });
+  return { ...g, asked: g.posts, refused: 0, bands };
 }
 
-export function staysOpen(selected: StageGroup, leftOut: StageGroup, limits: ScopeLimits, size: { selected: number; leftOut: number }, known?: KnownPosts): boolean {
-  const { results } = estimateStages(grown(selected, size.selected), grown(leftOut, size.leftOut), limits, DRAWS, known, { again: true });
-  return (['fits', 'may_miss', 'other'] as const).every((r) => results.includes(r));
-}
+/** `byJev`: Jev's own answers made the groups, as in a check of a selection's criteria. */
+export const staysOpen = (selected: StageGroup, leftOut: StageGroup, limits: ScopeLimits, byJev: boolean): boolean =>
+  estimateStages(allRead(selected), allRead(leftOut), limits, DRAWS, undefined, { byJev }).results.length > 1;

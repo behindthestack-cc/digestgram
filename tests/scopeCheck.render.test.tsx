@@ -94,20 +94,30 @@ describe('a check that a larger sample wouldn’t settle', () => {
 });
 
 describe('a check that can’t tell', () => {
+  const sentence = 'This left-out post looks as if it matters; read it yourself';
   const reading = { model: 'm', read: 40, planned: 40, note: null, limited: false, costKnown: true, underPosts: 0, underRead: 0 };
+  const post = { postId: 'p1', channel: 'Alpha', date: 1_700_000_000, url: null, parts: [{ text: 'An example.', mark: false }], cutBefore: false, cutAfter: false };
   const nothing = { share: { low: 0, high: 1, point: null } };
 
-  // The posts it leads to, and the sentence before them: scopeJudge.render.test.tsx.
   for (const [name, show, about] of [
     ['the form of a question', card, 'question'],
     ['the page of a question’s check', details, 'question'],
     ['the page of a digest’s check', details, 'criteria'],
   ] as const) {
-    it(`gives no share on ${name}`, () => {
-      const html = show(view(['fits', 'may_miss', 'other'], { about, reading }, { ...nothing, read: 40 }));
+    it(`gives no share on ${name}, and leads from the result to the posts`, () => {
+      const open = (examples: unknown[]) => show(view(['fits', 'may_miss', 'other'], { about, reading, examples: examples as never }, { ...nothing, read: 40 }));
+      const html = open([{ ...post, second: true }]);
       expect(html).toContain('This check can’t tell whether');
       expect(html).not.toMatch(/\d+% (and|of)|somewhere between/);
+      // Once, right above the posts, and nothing of how it was worked out before them.
+      expect(html.split(sentence)).toHaveLength(2);
+      expect(html.indexOf('This check can’t tell')).toBeLessThan(html.indexOf(sentence));
+      expect(html.indexOf('posts that matter were left out')).toBeLessThan(html.indexOf(sentence));
+      expect(html.indexOf('An example.')).toBeGreaterThan(html.indexOf(sentence));
+      for (const later of ['about 9 of 10 checks', 'A second model read 40']) if (html.includes(later)) expect(html.indexOf(later)).toBeGreaterThan(html.indexOf('An example.'));
       expect(html).not.toContain('confirmed');
+      expect(open([])).not.toContain(sentence);
+      expect(open([post])).not.toContain(sentence);
     });
   }
 });

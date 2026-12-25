@@ -4,13 +4,16 @@
 import { checkOfRun, keepNote, runCheckOfAnalysis, runCheckOfDigest, writtenToOwnInstructions, type RunCheck } from '../db/runChecks.js';
 import type { CheckNote, LinkedCheck } from '../../shared/linkedCheck.js';
 import type { Id } from '../../shared/types.js';
+import { postsToRead } from '../../shared/scopeCheckWords.js';
 import { scopeView } from './view.js';
 
 export function noteOf(checkId: Id): CheckNote | null {
   const view = scopeView(checkId);
   if (!view) return null;
-  const { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, reading, smaller } = view;
-  return { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, reading, smaller };
+  const { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, reading, smaller, toJudge = [] } = view;
+  // The posts the list on the page holds (#167), without those a person has said don't matter.
+  const toRead = status === 'done' && postsToRead(measurement, toJudge.filter((p) => p.matters !== false).map(() => ({ second: true })));
+  return { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, reading, smaller, ...(toRead ? { toRead } : {}) };
 }
 
 /** When the run of a check has ended. */

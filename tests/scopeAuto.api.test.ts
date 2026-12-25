@@ -3,6 +3,7 @@
 
 import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { numbersSentence, rareSentence } from '../src/shared/scopeCheckWords.js';
 
 let t: ScopeApp;
 beforeAll(async () => {
@@ -267,5 +268,24 @@ describe('a selection that a running check keeps from being deleted', () => {
       'A scope check that started by itself is using it. It ends in about a minute: wait for it, or open the job and cancel it, and delete then.',
     );
     expect(await refused('scope-checks', 'Who speaks of the pier?')).toBe('A scope check is using it. Wait until it is done, or cancel it, and delete then.');
+  });
+});
+
+describe('a check that asked every left-out post', () => {
+  it('says one number of them, not what the second model says beside what Jev says of those it didn’t read', { timeout: 20_000 }, async () => {
+    // Jev says “yes” to all left-out posts, and the second model “no” to all of them that it reads.
+    const { selectionId } = await t.walked({ kept: 70, matching: 66, dropped: 150, missed: 150 });
+    t.gate.readerSays = (text) => !text.includes('[rel=0.05]');
+    const { checkId } = (await auto(selectionId, 'What is said about the wall?')).body;
+    await t.settled();
+    const { measurement: m } = await checkView(checkId!);
+    expect(m.leftOut.asked).toBe(m.leftOut.posts);
+    expect(m.leftOut.known).toBeGreaterThan(100);
+    // Nothing is known that the sample didn’t hold, so it can’t have been wrong about it.
+    expect(m.leftOut.missed).toBeUndefined();
+    expect(rareSentence(m)).toBeNull();
+    expect(numbersSentence(m)).not.toContain('The models say');
+    // The numbers beside the result don’t rule it out.
+    expect(m.selected.high / (m.selected.high + m.leftOut.low)).toBeGreaterThanOrEqual(m.share.high - 0.01);
   });
 });

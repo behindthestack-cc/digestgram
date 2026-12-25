@@ -41,7 +41,12 @@ function measure(check: CheckRecord, rows: PostRow[], judged: number, draws?: nu
   // The stored result is the one without a person's answers: with any, it is worked out from the posts (#167).
   if (check.result && judged === 0) return JSON.parse(check.result) as ScopeMeasurement;
   const c = countsOf(check, rows);
-  const m = estimateStages(c.selected, c.leftOut, check.limits, draws, c.known, { again: c.again, byJev: check.about === 'criteria' });
+  // With every left-out post in the sample nothing is known that it didn’t hold: the estimate has it all (#151).
+  // What a person says matters is known all the same, and the range doesn’t end below it (#167).
+  const matters = rows.filter((r) => r.stratum === 'left_out' && r.judged === true).length;
+  const theirs = matters > 0 ? { matching: matters, surely: matters, found: 0, foundMatching: 0, foundOpen: 0, rest: sampleOf(rows, 'left_out') } : undefined;
+  const beside = c.leftOut.asked < c.leftOut.posts ? c.known : theirs;
+  const m = estimateStages(c.selected, c.leftOut, check.limits, draws, beside, { again: c.again, byJev: check.about === 'criteria' });
   const a = m.selected.point;
   const b = m.leftOut.point;
   const point = a !== null && b !== null && a + b > 0 ? a / (a + b) : null;

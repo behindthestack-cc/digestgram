@@ -7,7 +7,7 @@ import type { CheckSwitch } from '../../shared/linkedCheck.js';
 import { askedPosts, checkRecord, type CheckRecord } from '../db/scopeChecks.js';
 import type { Price } from '../selections/estimate.js';
 import { checkOfAnalysis, checkOfDigest } from '../scopeCheck/linked.js';
-import { offerOfDigest, startForDigest } from '../scopeCheck/ofCriteria.js';
+import { buttonOfDigest, startForDigest } from '../scopeCheck/ofCriteria.js';
 import { scopePrices } from '../scopeCheck/prices.js';
 import { startByItself } from '../scopeCheck/auto.js';
 import { appScopeSettings, saveAppScopeSettings, switchedOff } from '../scopeCheck/switches.js';
@@ -37,35 +37,37 @@ function offerFor(check: CheckRecord, price: Price | null): ReturnType<typeof la
   return offers.get(key)!;
 }
 
-/** A finished check never changes: worked out once, with the offer of its size. */
+/** A finished check never changes: worked out once. */
 const open = new Map<string, boolean>();
+function openFor(check: CheckRecord): boolean {
+  const key = `${check.id}:`;
+  if (!open.has(key)) {
+    const { selected, leftOut } = countsOf(check);
+    open.set(key, staysOpen(selected, leftOut, check.limits, check.about === 'criteria'));
+  }
+  return open.get(key)!;
+}
 
 /** Both rest on the counts of the check, which a person's answer changes (#167). */
 const forgetOffers = (checkId: Id): void => {
   for (const kept of [offers, open]) for (const key of kept.keys()) if (key.startsWith(`${checkId}:`)) kept.delete(key);
 };
 
-/** With the larger sample that would probably decide it, when it is done and undecided, or that none would. */
+/** With the larger sample that would probably decide it, when it is done and undecided, or that the second model's mistakes keep it open. */
 async function withLarger(view: Omit<ScopeCheckView, 'larger'>): Promise<ScopeCheckView> {
   const { results, read = 0 } = view.measurement;
   if (view.status !== 'done' || results.length < 2) return { ...view, larger: null };
-  // A check of criteria has every post already.
-  if (view.about === 'criteria') return { ...view, larger: null, moreWontSettle: read > 0 };
   const check = checkRecord(view.id)!;
-  const all = await scopePrices(view.selectionId);
-  const offer = await offerFor(check, all[2]);
-  // Nothing larger is there when every post was asked already.
-  const larger = offer && (offer.selected > check.selectedSize || offer.leftOut > check.leftOutSize) ? offer : null;
-  if (['fits', 'may_miss', 'other'].every((r) => results.includes(r as never))) {
-    const size = larger ?? { selected: check.groups.selected, leftOut: check.groups.leftOut };
-    const key = `${check.id}:${size.selected}:${size.leftOut}`;
-    if (!open.has(key)) {
-      const { selected, leftOut, known } = countsOf(check);
-      open.set(key, staysOpen(selected, leftOut, check.limits, size, known));
+  // A check of criteria has every post already.
+  if (check.about !== 'criteria') {
+    const all = await scopePrices(view.selectionId);
+    const offer = await offerFor(check, all[2]);
+    // Nothing larger is there when every post was asked already.
+    if (offer && (offer.selected > check.selectedSize || offer.leftOut > check.leftOutSize)) {
+      return { ...view, larger: { ...offer, costUsd: costOfLarger(check, offer, ...all) } };
     }
-    if (open.get(key)) return { ...view, larger: null, moreWontSettle: true };
   }
-  return { ...view, larger: larger && { ...larger, costUsd: costOfLarger(check, larger, ...all) } };
+  return { ...view, larger: null, moreWontSettle: read > 0 && openFor(check) };
 }
 
 export function registerScopeChecks(app: FastifyInstance): void {
@@ -129,8 +131,7 @@ export function registerScopeChecks(app: FastifyInstance): void {
   app.get('/api/analyses/:id/scope-check', async (req, reply) => reply.send(checkOfAnalysis((req.params as { id: Id }).id)));
   app.get('/api/digests/:id/scope-check', async (req, reply) => {
     const { id } = req.params as { id: Id };
-    const offer = offerOfDigest(id);
-    return reply.send({ ...checkOfDigest(id), ...(offer ? { offer } : {}) });
+    return reply.send({ ...checkOfDigest(id), ...buttonOfDigest(id) });
   });
   app.post('/api/digests/:id/scope-check', async (req, reply) => {
     const started = await startForDigest((req.params as { id: Id }).id);

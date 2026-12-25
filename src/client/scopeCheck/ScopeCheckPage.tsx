@@ -1,11 +1,11 @@
-// The details of a scope check: the sentence, the two groups, what was not sampled, the question for
-// the posts and every post that was asked.
+// The page of a scope check, for a beginner from the top: the result and what to do, the left-out posts to
+// read, the search words, how it was worked out, and every post that was asked.
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, formatDay, formatDateTime, formatNumber, formatUsd, GrowingTextarea, Select, Spinner } from '../ui';
 import { countWords } from '../../shared/words';
-import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, SMALLER_WORDS, wideSentence, wontSettleWords } from '../../shared/scopeCheckWords';
+import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, shownExamples, SMALLER_WORDS, wideSentence, WONT_SETTLE_WORDS } from '../../shared/scopeCheckWords';
 import { MATCHES_FROM, SCOPE_PAGE_SIZE, type GroupView, type ScopeAskedPost, type ScopeCheckView, type ScopeGroup, type ScopePostPage } from '../../shared/scopeCheck';
 import { scopeApi } from './api';
 import { costWords, runningWords } from './words';
@@ -17,6 +17,8 @@ import { SearchWords } from './SearchWords';
 import { WayOut } from './WayOut';
 
 const POLL_MS = 1000;
+/** Where `#/scope-check/<id>?posts` leads. */
+const POSTS_ID = 'left-out-posts';
 
 function Group({ name, group, seen, read, judged }: { name: string; group: GroupView; seen: boolean; read: boolean; judged?: boolean }) {
   const range = `between ${formatNumber(group.low)} and ${formatNumber(group.high)}`;
@@ -175,7 +177,10 @@ export function ScopeCheckDetails({
   const range = done ? rangeMeans(m) : null;
   const rare = done ? rareSentence(m) : null;
   const reading = done ? readingSentence(check.reading, m.state) : null;
-  const heading = exampleHeading(check.examples);
+  // Why nothing was read stands with the result; what was read is part of how it was worked out.
+  const readAny = (check.reading?.read ?? 0) > 0 && m.state === 'measured';
+  const examples = shownExamples(m, check.examples);
+  const heading = exampleHeading(examples, m);
   const toJudge = done ? judgeWords(check) : null;
   const you = done ? youWords(m) : null;
   const larger = check.larger;
@@ -225,14 +230,11 @@ export function ScopeCheckDetails({
           ) : (
             <Callout tone="bad">{check.status === 'cancelled' ? 'The check was cancelled.' : (check.error ?? 'The check failed.')}</Callout>
           )}
-          {toJudge ? <p className="text-[13.5px] text-ink">{toJudge}</p> : null}
           {you ? <p className="text-[13.5px] text-ink">{you}</p> : null}
           {numbers ? <p className="text-[13.5px] text-ink">{numbers}</p> : null}
-          {wide ? <p className="text-[13px] text-muted">{wide}</p> : null}
           {rare ? <p className="text-[13.5px] text-ink">{rare}</p> : null}
-          {range ? <p className="text-[12.5px] text-muted">{range}</p> : null}
-          {reading ? <p className="text-[12.5px] text-muted">{reading}</p> : null}
-          {check.moreWontSettle ? <p className="text-[13px] text-ink">{wontSettleWords((m.read ?? 0) > 0)}</p> : null}
+          {reading && !readAny ? <p className="text-[13px] text-ink">{reading}</p> : null}
+          {check.moreWontSettle ? <p className="text-[13px] text-ink">{WONT_SETTLE_WORDS}</p> : null}
           {larger ? (
             <div className="space-y-1">
               <p className="text-[13px] text-ink">
@@ -260,19 +262,23 @@ export function ScopeCheckDetails({
       </Card>
 
       {toJudge ? (
-        <Card>
-          <CardHeader title="Left-out posts to judge" subtitle="From the random sample and from the search, in no order of how likely they are." />
-          <div className="p-5">
-            <JudgeList check={check} onJudged={onJudged} />
-          </div>
-        </Card>
-      ) : check.examples.length > 0 ? (
-        <Card>
-          <CardHeader title={heading.title} subtitle={`${ofCriteria ? 'The best of them.' : 'The best of the sample and of the search.'}${heading.note ? ` ${heading.note}` : ''}`} />
-          <div className="p-5">
-            <Examples examples={check.examples} />
-          </div>
-        </Card>
+        <div id={POSTS_ID} className="scroll-mt-16">
+          <Card>
+            <CardHeader title={toJudge} subtitle="From the random sample and from the search, in no order of how likely they are." />
+            <div className="p-5">
+              <JudgeList check={check} onJudged={onJudged} />
+            </div>
+          </Card>
+        </div>
+      ) : examples.length > 0 ? (
+        <div id={POSTS_ID} className="scroll-mt-16">
+          <Card>
+            <CardHeader title={heading.title} subtitle={`${ofCriteria ? 'The best of them.' : 'The best of the sample and of the search.'}${heading.note ? ` ${heading.note}` : ''}`} />
+            <div className="p-5">
+              <Examples examples={examples} />
+            </div>
+          </Card>
+        </div>
       ) : null}
 
       {ofCriteria ? null : (
@@ -280,7 +286,7 @@ export function ScopeCheckDetails({
       )}
 
       <Card>
-        <CardHeader title={ofCriteria ? 'What was judged' : 'What was asked'} />
+        <CardHeader title="How this was worked out" />
         <div className="space-y-4 p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Group name="Selected posts" group={m.selected} seen={done && m.state === 'measured'} read={(m.read ?? 0) > 0} />
@@ -289,6 +295,9 @@ export function ScopeCheckDetails({
           <p className="text-[12.5px] text-muted">{notSampledWords(check)}</p>
           {done ? <p className="text-[12.5px] text-muted">{ABOUT_ALL_POSTS}</p> : null}
           {check.smaller ? <p className="text-[12.5px] text-muted">{SMALLER_WORDS}</p> : null}
+          {wide ? <p className="text-[12.5px] text-muted">{wide}</p> : null}
+          {range ? <p className="text-[12.5px] text-muted">{range}</p> : null}
+          {reading && readAny ? <p className="text-[12.5px] text-muted">{reading}</p> : null}
           {ofCriteria ? (
             <p className="text-[12.5px] break-words text-muted">Jev judged each post by the criteria above when the selection was made. It wasn’t asked again.</p>
           ) : (
@@ -350,6 +359,10 @@ export function ScopeCheckPage({ id }: { id: string }) {
     const timer = setInterval(() => void load(), POLL_MS);
     return () => clearInterval(timer);
   }, [check?.status, load]);
+  const shown = check !== null;
+  useEffect(() => {
+    if (shown && window.location.hash.endsWith('?posts')) document.getElementById(POSTS_ID)?.scrollIntoView();
+  }, [shown, id]);
   if (failed && !check) return <Callout tone="bad">{failed}</Callout>;
   if (!check) return <Spinner />;
   return (

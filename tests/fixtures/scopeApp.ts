@@ -34,6 +34,8 @@ export interface Gate {
   fails: string | null;
   /** The second model's requests are refused with this status. */
   readerStatus: number | null;
+  /** Whether the second model says that a text matches; null: where it holds “[match]”, as Jev. */
+  readerSays: ((text: string) => boolean) | null;
   /** Jev's requests of a check are refused with this status. */
   jevStatus: number | null;
   /** The most Jev requests that were on their way at once. */
@@ -91,6 +93,7 @@ export async function scopeApp(): Promise<ScopeApp> {
     asks: [],
     fails: null,
     readerStatus: null,
+    readerSays: null,
     jevStatus: null,
     atOnce: 0,
     hold() {
@@ -105,6 +108,7 @@ export async function scopeApp(): Promise<ScopeApp> {
       this.asks = [];
       this.fails = null;
       this.readerStatus = null;
+      this.readerSays = null;
       this.jevStatus = null;
       this.atOnce = 0;
       held = null;
@@ -131,7 +135,8 @@ export async function scopeApp(): Promise<ScopeApp> {
       gate.asks.push({ kind: 'reader', question: '', posts: [] });
       await held;
       if (gate.readerStatus) throw new llm.LlmError('The account has no credit', gate.readerStatus);
-      const verdicts = Object.fromEntries((JSON.parse(opts.user) as { id: string; text: string }[]).map((p) => [p.id, p.text.includes('[match]')]));
+      const says = gate.readerSays ?? ((text: string) => text.includes('[match]'));
+      const verdicts = Object.fromEntries((JSON.parse(opts.user) as { id: string; text: string }[]).map((p) => [p.id, says(p.text)]));
       return { text: JSON.stringify(verdicts), usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.0001 }, model: opts.model } as never;
     }
     // The readers of a question find nothing here.

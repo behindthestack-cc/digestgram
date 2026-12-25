@@ -153,3 +153,27 @@ describe('a person’s answers on the left-out posts of a check', () => {
     expect((await t.call('GET', `/api/digests/${ids[0]}/scope-check`)).body.check.measurement).toEqual(before.measurement);
   });
 });
+
+describe('the answers beside what else a check knows', () => {
+  it('count where every left-out post is in the sample', async () => {
+    const { checkId, before } = await fresh();
+    expect(before.measurement.leftOut.asked).toBe(before.measurement.leftOut.posts);
+    for (const post of before.toJudge!) await answer(checkId, post.postId, true);
+    const after = (await view(checkId)).measurement;
+    expect(after.leftOut.matching).toBe(6);
+    expect(after.leftOut.low).toBeGreaterThanOrEqual(6);
+  });
+
+  it('make the number of posts a digest is told to read, where its check can’t tell', async () => {
+    const { selectionId } = await t.walked({ kept: 80, matching: 10, dropped: 80, missed: 10 });
+    const res = await t.call<{ runId: string }>('POST', `/api/selections/${selectionId}/digests`, {});
+    await t.settled();
+    const digestId = t.db.getRun(res.body.runId)!.digestId!;
+    const linked = async () => (await t.call('GET', `/api/digests/${digestId}/scope-check`)).body.check;
+    const check = await linked();
+    const listed = (await view(check.id)).toJudge!;
+    expect(check.toRead).toBe(listed.length);
+    for (const post of listed) await answer(check.id, post.postId, false);
+    expect((await linked()).toRead).toBeUndefined();
+  });
+});

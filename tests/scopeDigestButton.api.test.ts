@@ -100,6 +100,45 @@ describe('a digest’s check', () => {
     expect((await linked(id)).check).toMatchObject({ id: next.body.checkId, status: 'done' });
   });
 
+  it('can be made again where the second model couldn’t be asked, and says so in each note', async () => {
+    const { selectionId } = await t.walked();
+    const id = await digest(selectionId);
+    t.gate.readerStatus = 402;
+    await press(id);
+    await t.settled();
+    expect(await linked(id)).toMatchObject({ check: { status: 'done', reading: { note: 'failed' } }, offer: { limitUsd: 0.03 } });
+    expect(await note(id)).toContain('The second model couldn’t be asked');
+    t.gate.reset();
+    await press(id);
+    await t.settled();
+    const after = await linked(id);
+    expect(after.offer).toBeUndefined();
+    expect(after.check.reading.read).toBeGreaterThan(0);
+    expect(await note(id)).not.toContain('couldn’t be asked');
+  });
+
+  it('says that the key is missing, and offers a free check where no second model reads', async () => {
+    const { selectionId } = await t.walked();
+    const id = await digest(selectionId);
+    t.secrets.setSecret('llm.apiKey', null);
+    const without = await linked(id);
+    t.secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+    expect(without.offer).toBeUndefined();
+    expect(without.why).toMatch(/OpenRouter/);
+    const { getConfig } = await import('../src/server/config.js');
+    getConfig().scopeCheck.secondReader = false;
+    try {
+      expect((await linked(id)).offer).toEqual({ limitUsd: 0 });
+      t.gate.reset();
+      await press(id);
+      await t.settled();
+      expect(t.gate.asks).toEqual([]);
+      expect((await linked(id)).check).toMatchObject({ status: 'done', costUsd: 0 });
+    } finally {
+      getConfig().scopeCheck.secondReader = true;
+    }
+  });
+
   it('has no button where none is possible, and says why', async () => {
     const { selectionId } = await t.walked();
     const { getDb } = await import('../src/server/sqlite.js');
@@ -109,6 +148,9 @@ describe('a digest’s check', () => {
     expect(after.offer).toBeUndefined();
     expect(after.why).toContain('Jev was switched off');
     expect((await press(id)).status).toBe(400);
+    // Also of a digest from before the check.
+    getDb().prepare('DELETE FROM checks_of_runs').run();
+    expect((await linked(id)).why).toContain('Jev was switched off');
   });
 
   it('starts by itself where the user says so: Settings or the project, and never where the check is off', async () => {

@@ -66,6 +66,15 @@ for (const [name, show, about] of [
       expect(out).not.toContain('confirmed');
       // The list replaces the examples: each post is shown once.
       expect(out).not.toContain('An example.');
+      // The sentence is the heading of the list, once, right above it.
+      expect(out.split('These 3 left-out posts')).toHaveLength(2);
+      expect(out.indexOf('These 3 left-out posts')).toBeGreaterThan(out.indexOf('posts that matter were left out'));
+    });
+
+    it('is where the link to the left-out posts leads', () => {
+      const out = html();
+      if (name.startsWith('the page')) expect(out.indexOf('id="left-out-posts"')).toBeLessThan(out.indexOf('Channel 1'));
+      if (name.startsWith('the page')) expect(out).toContain('id="left-out-posts"');
     });
 
     it('has both buttons for each, the chosen one marked, in words a screen reader can tell apart', () => {

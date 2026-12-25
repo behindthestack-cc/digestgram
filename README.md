@@ -267,8 +267,8 @@ posts your question is about? It takes about a minute, and you don't have to wai
 **A digest's check waits for you.** On a digest's page, a button with its price starts it. It reads some
 of the kept and left-out posts and says roughly how many that matter the filter left out; often it can
 only give a wide range. There is one check for one selection, shown by every digest of it, and digests
-written before have the button too. **Run now** of a schedule starts none. Until you press it, the method
-note of the digest says that nothing was checked; afterwards it says what the check found.
+written before have the button too. A digest that **Run now** writes waits for it as well. Until you press
+it, the method note of the digest says that no check was made; afterwards it says what the check found.
 
 **What it costs.** Usually about a cent, and at most 0.03 USD for one check (a project can set another
 limit). It runs once per question and selection, and what it cost is shown with its result. A question's
@@ -277,14 +277,15 @@ check spends this by itself, so you may want to switch it off.
 **How to switch it off.** For one question: untick **Check whether the question fits** on the form. For a
 project: in the project's settings, under **Scope check**. For everything: under **Settings**, or
 `scopeCheck.automatic: false` in `config/config.yaml` (the switch in the app wins over the file). With
-the automatic start off, there is still a button to check by hand. The same two places in the app can
-make a digest's check start by itself again, as can `scopeCheck.automaticDigest: true`; with `automatic`
-off it doesn't.
+the automatic start off, there is still a button to check by hand. The same two places in the app, or
+`scopeCheck.automaticDigest: true`, make a digest's check start by itself too, but only while the checks of
+questions do.
 
 **How it looks.** It asks Jev about a random sample of the posts the selection kept and of those Jev
 left out, and searches the left-out ones for words that match your question. A **second model** then
 reads some of the posts that Jev is unsure about. From this, code works out how many posts that matter
-you have and how many were left out. No model decides on the result.
+you have and how many were left out. No model decides on the result. A digest's check asks Jev and searches
+nothing: it uses the answers Jev gave when the selection was made.
 
 | Result | What it means |
 |---|---|
@@ -304,14 +305,13 @@ judged by hand. The answers are kept with the check and used by a later check of
 press an answer again to take it back.
 
 **What a result can't tell you.** The numbers are estimates, so look at the range and not only at the
-number in front of it. A large selection with only a few posts that matter is the hardest case. Where
-the check can't tell which result it is, it says so.
-A post that Jev is almost sure doesn't matter (under 5% likely) can be missed by the check: it counts as
-not matching unless the second model finds it, so there can be more than a range says. The second model is often wrong about a single post. The
-check knows only posts the walk collected, never comments, and it can't tell whether your question is
-a good one ([measurement](docs/research/scope-check.md)). Words of one language are sometimes not
-suggested when that language is only a very small share of the posts, so add names and local words
-yourself.
+number in front of it. A large selection with only a few posts that matter is the hardest case. A post
+that Jev is almost sure doesn't matter (under 5% likely) can be missed by the check: it counts as not
+matching unless the second model finds it, so there can be more than a range says. The second model is
+often wrong about a single post. The check knows only posts the walk collected, never comments, and it
+can't tell whether your question is a good one. Words of one language are sometimes not suggested when
+that language is only a very small share of the posts, so add names and local words yourself. How the
+check did on real posts is in [the measurement](docs/research/scope-check.md).
 
 **What it skips.** A selection you chose by hand from findings. A question that reads comments gets no
 check by itself, and a question of only the posts a result cites gets none at all. Where only the posts
@@ -321,10 +321,10 @@ with comments are read, the check is still about all posts of the selection.
 question or digest, never inside its stored result, and they go when you delete the selection. The
 method note in an export always says what the check found, or why there is none.
 
-**Settings.** `scopeCheck` in `config/config.yaml`: `automatic`, `automaticDigest`, `secondReader` (false: no second model,
-with wider ranges), `readerModel`, `readerEffort`, `postsPerRequest`. A project can also set its own
-borders between the results, sizes of the samples (300 selected and 1,200 left-out posts), limit of cost,
-second model and search words that always count.
+**Settings.** `scopeCheck` in `config/config.yaml`: `automatic`, `automaticDigest`, `secondReader`
+(false: no second model, with wider ranges), `readerModel`, `readerEffort`, `postsPerRequest`. A project
+can also set its own borders between the results, sizes of the samples (300 selected and 1,200 left-out
+posts), limit of cost, second model and search words that always count.
 
 ## Requirements
 

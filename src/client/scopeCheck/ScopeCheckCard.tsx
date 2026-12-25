@@ -4,7 +4,7 @@
 import React from 'react';
 import { Ban } from 'lucide-react';
 import { Button, Callout } from '../ui';
-import { ABOUT_ALL_POSTS, exampleHeading, numbersSentence, rareSentence, readingSentence, resultSentence, wideSentence } from '../../shared/scopeCheckWords';
+import { ABOUT_ALL_POSTS, exampleHeading, numbersSentence, rareSentence, readingSentence, resultSentence, shownExamples, wideSentence } from '../../shared/scopeCheckWords';
 import type { ScopeCheckView } from '../../shared/scopeCheck';
 import { CARD_EXAMPLES } from '../../shared/scopeSearch';
 import { Examples } from './Examples';
@@ -74,14 +74,13 @@ export function ScopeCheckCard({
   // Where a person's answers made it fit, the list stays, so that they can be taken back.
   const toJudge = fits && !m.judged ? null : judgeWords(check);
   // The list shows the posts in place of the examples.
-  const examples = fits || toJudge ? [] : check.examples.slice(0, CARD_EXAMPLES);
-  const heading = exampleHeading(examples);
+  const examples = fits || toJudge ? [] : shownExamples(m, check.examples).slice(0, CARD_EXAMPLES);
+  const heading = exampleHeading(examples, m);
   const you = youWords(m);
   return (
     <Callout tone={fits ? 'ok' : 'warn'}>
       <div className="space-y-1 break-words" data-scope-card>
         <p className="font-medium text-ink">{resultSentence(m)}</p>
-        {toJudge ? <p>{toJudge}</p> : null}
         {you ? <p>{you}</p> : null}
         {onlyCommented ? <p>{ABOUT_ALL_POSTS}</p> : null}
         {numbers ? <p>{numbers}</p> : null}
@@ -96,7 +95,12 @@ export function ScopeCheckCard({
             <Examples examples={examples} />
           </div>
         ) : null}
-        {toJudge ? <JudgeList check={check} onJudged={onJudged} boxed /> : null}
+        {toJudge ? (
+          <div className="space-y-1">
+            <p className="font-medium text-ink">{toJudge}</p>
+            <JudgeList check={check} onJudged={onJudged} boxed />
+          </div>
+        ) : null}
         {check.ownQuestion ? (
           <p className="line-clamp-3">
             Each post was asked a sentence you wrote: <bdi>{check.postQuestion}</bdi>

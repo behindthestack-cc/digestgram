@@ -81,7 +81,32 @@ describe('a digest without its check', () => {
     expect(out).toContain('Check what the filter left out');
   });
 
-  it('has no button where none is offered', () => {
-    expect(html({ why: 'Jev was switched off.' }, 'digests')).not.toContain('Check what the filter left out');
+  it('says why where none is offered, also of a digest from before the check', () => {
+    for (const known of [true, false]) {
+      const out = html({ known, why: 'Jev was switched off.' }, 'digests');
+      expect(out).not.toContain('Check what the filter left out');
+      expect(out).toContain('No scope check was made. Jev was switched off.');
+    }
+  });
+
+  it('says that it is free and reads nothing where no second model reads', () => {
+    const out = html({ offer: { limitUsd: 0 } }, 'digests');
+    expect(out).toContain('Check what the filter left out · free');
+    expect(out).toContain('the second model is switched off');
+    expect(out).not.toContain('It reads some');
+  });
+
+  it('says why a finished check can be made again', () => {
+    const reading = { model: 'm', read: 0, planned: 9, note: 'failed' as const, why: 'no credit', limited: false, costKnown: true, underPosts: 0, underRead: 0 };
+    const out = html({ check: check(['fits', 'may_miss'], { about: 'criteria', reading }), offer: { limitUsd: 0.03 } }, 'digests');
+    expect(out).toContain('The second model couldn’t be asked (no credit)');
+    expect(out.indexOf('couldn’t be asked')).toBeLessThan(out.indexOf('Check what the filter left out'));
+  });
+
+  it('leads from a check that can’t tell to the posts it found', () => {
+    const out = html({ check: check(['fits', 'may_miss', 'other'], { about: 'criteria', toRead: 3 }) }, 'digests');
+    expect(out).toContain('3 left-out posts look as if they matter; <a');
+    expect(out).toContain('href="#/scope-check/chk_1?posts"');
+    expect(html({ check: check(['fits', 'may_miss', 'other']) })).not.toContain('look as if');
   });
 });
