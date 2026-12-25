@@ -1,10 +1,15 @@
+import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { reactionOf, type CountedComment } from '../src/shared/commentNumbers.js';
 import { CommentFetchForm } from '../src/client/pages/CommentFetch.js';
 import { CommentSetPage } from '../src/client/pages/Comments.js';
 import { readUntil } from '../src/client/comments/api.js';
-import { CommentSets } from '../src/client/comments/CommentSetsCard.js';
+import { CommentSets, CommentSetsCard } from '../src/client/comments/CommentSetsCard.js';
+import { SelectionView } from '../src/client/pages/Selection.js';
+import type { PartState, SelectionDetail } from '../src/shared/collections.js';
+import { CommentsRun } from '../src/client/runs/CommentsRun.js';
+import type { RunSummary } from '../src/shared/types.js';
 import { Comments } from '../src/client/comments/CommentList.js';
 import { FetchTakes } from '../src/client/comments/FetchEstimate.js';
 import { estimateWords } from '../src/client/comments/words.js';
@@ -34,14 +39,67 @@ const set = (over: Partial<CommentSetView> = {}): CommentSetView => ({
 
 const page = (over: Partial<CommentSetView> = {}) => text(renderToStaticMarkup(<CommentSetPage set={set(over)} />));
 
+describe('the page of a fetch', () => {
+  it('says once how often it asked Telegram, beside what was read', () => {
+    const run = { id: 'run_1', status: 'cancelled', phase: 'cancelled', createdAt: '2026-01-02T10:00:00Z', commentSetId: 'cms_1', error: null, deleted: [],
+      stats: { comments: { posts: 2, done: 1, read: 100, postsWithComments: 1, requests: 7 }, cost: { totalUsd: 0 } } } as unknown as RunSummary;
+    const shown = text(renderToStaticMarkup(<CommentsRun run={run} events={[]} cancelling={false} onCancel={() => {}} />));
+    expect(shown).toContain('Comments read 100 Requests to Telegram 7');
+    expect(shown.match(/Requests to Telegram/g)).toHaveLength(1);
+  });
+});
+
+describe('the page of a selection', () => {
+  const selection = (status: PartState): SelectionDetail => ({ id: 'sel_1', status, stages: { read: 3, droppedByPrefilter: 0, withoutAnswer: 1, droppedByJev: 0, kept: 2 } }) as SelectionDetail;
+  /** Whether the page holds the card of the comment sets, which loads them itself and so renders nothing here. */
+  const holds = (node: React.ReactNode): boolean =>
+    React.Children.toArray(node).some((c) => React.isValidElement<{ children?: React.ReactNode }>(c) && (c.type === CommentSetsCard || holds(c.props.children)));
+
+  it.each(['finished', 'incomplete'] as const)('shows its comment sets when it is %s', (status) => {
+    const incomplete = { ...selection(status), collection: { id: 'col_1', status: 'finished' }, digests: [], snapshot: null } as unknown as SelectionDetail;
+    expect(holds(SelectionView({ selection: incomplete }))).toBe(true);
+  });
+});
+
 describe('the page of a comment set', () => {
   it('says how many it has of how many exist, and that they are not the public', () => {
-    expect(page()).toContain('This set has 103 of 260 comments under 2 posts.');
+    expect(page()).toContain('This set has 103 comments. The 2 posts with comments have 260 in all.');
     // A post without comments has none under it.
-    expect(page({ posts: [...set().posts, post(4, { state: 'none', read: 0, total: 0 })] })).toContain('260 comments under 2 posts.');
-    expect(page({ existOpen: true })).toContain('103 of at least 260 comments');
+    expect(page({ posts: [...set().posts, post(4, { state: 'none', read: 0, total: 0 })] })).toContain('The 2 posts with comments have 260 in all.');
+    const unknown = post(5, { state: 'private', read: 0, total: null });
+    expect(page({ existOpen: true, posts: [...set().posts, unknown] })).toContain('The 3 posts with comments have at least 260 in all.');
+    expect(page({ comments: 260 })).toContain('This set has all 260 comments under 2 posts.');
+    expect(page({ comments: 0, exist: 0, posts: [post(1, { state: 'none', read: 0, total: 0 })] })).toContain('None of these posts has a comment.');
     expect(page()).toContain('commenters under these posts');
     expect(page()).not.toContain('public opinion');
+  });
+
+  it('says that nobody knows how many there are where no post has a number, and speaks of no commenters where there are none', () => {
+    const unknown = { comments: 0, exist: 0, existOpen: true, posts: [post(1, { state: 'private', read: 0, total: null })] };
+    expect(page(unknown)).toContain('This set has 0 comments. How many the post has isn’t known.');
+    expect(page({ ...unknown, posts: [...unknown.posts, post(2, { state: 'not_reached', read: 0, total: null })] })).toContain('How many the 2 posts have isn’t known.');
+    expect(page(unknown)).not.toContain('at least 0');
+    expect(page(unknown)).not.toContain('These are the commenters');
+  });
+
+  it('has all comments also where parts of albums, which it says it didn’t ask about, carry no number', () => {
+    expect(page({ comments: 260, existOpen: true })).toContain('This set has all 260 comments under 2 posts.');
+    const albumOnly = page({ comments: 0, exist: 0, existOpen: true, posts: [post(3, { state: 'no_number', read: 0, total: null })] });
+    expect(albumOnly).not.toContain('at least');
+    expect(albumOnly).not.toContain('0 posts');
+    expect(albumOnly).not.toContain('None of these posts has a comment');
+  });
+
+  it('offers no filter and no sorting where the set holds no comment', () => {
+    const none = { comments: 0, postsWithComments: 0, posts: [post(1, { state: 'not_reached', read: 0, total: 5 }), post(2, { state: 'not_reached', read: 0, total: 9 })] };
+    expect(page()).toContain('Sort by');
+    expect(page(none)).not.toContain('Sort by');
+    expect(page(none)).not.toContain('A filter of your own');
+  });
+
+  it('says first that a fetch was cancelled, before what can be done with the comments', () => {
+    const shown = page({ status: 'incomplete', posts: [post(1, { waiting: 3 })], run: { id: 'run_1', status: 'cancelled', error: null } as CommentSetView['run'] });
+    expect(shown.indexOf('This fetch was cancelled')).toBeLessThan(shown.indexOf('Jev hasn’t judged'));
   });
 
   it('warns once, above the posts, that posts may be missing from a selection that was not finished (#116)', () => {
@@ -167,6 +225,39 @@ describe('asking for comments', () => {
     expect(html).not.toContain('disabled=""');
   });
 
+  it('says how many posts have no answer from Jev, what a new selection starts without, and offers to ask again', () => {
+    const form = (withoutAnswer: number) =>
+      renderToStaticMarkup(
+        <CommentFetchForm selectionId="sel_1" posts={candidates} defaults={{ perPost: 100, total: 5000 }} selection={{ status: 'incomplete', withoutAnswer }} />,
+      );
+    expect(text(form(4))).toContain('4 posts have no answer from Jev and so aren’t among these.');
+    expect(text(form(4))).toContain('a new selection, which starts without the comments fetched for this one');
+    expect(form(4)).toContain('href="#/selection/sel_1/new/ask-again"');
+    expect(text(form(1))).toContain('1 post has no answer from Jev and so isn’t among these.');
+    expect(form(0)).not.toContain('no answer from Jev');
+    expect(form(0)).not.toContain('ask-again');
+  });
+
+  it('is not offered for a selection that is still being made, before anything is pressed', () => {
+    const html = renderToStaticMarkup(
+      <CommentFetchForm selectionId="sel_1" posts={candidates} defaults={{ perPost: 100, total: 5000 }} selection={{ status: 'being_made', withoutAnswer: 3 }} />,
+    );
+    expect(text(html)).toContain('This selection is still being made. Fetch its comments when that is done.');
+    // There are no fields below for a sentence to point at.
+    expect(text(html)).not.toContain('below');
+    expect(html).not.toContain('<button');
+    expect(html).not.toContain('<form');
+  });
+
+  it('offers a way out in its place where no post was kept, since such a fetch would be refused', () => {
+    const page = (withoutAnswer: number) =>
+      renderToStaticMarkup(<CommentFetchForm selectionId="sel_1" posts={[]} defaults={{ perPost: 100, total: 5000 }} selection={{ status: 'incomplete', withoutAnswer }} />);
+    expect(text(page(3))).toContain('This selection kept no posts, so there are no comments to fetch. 3 posts have no answer from Jev: Ask again');
+    expect(page(3)).toContain('href="#/selection/sel_1/new/ask-again"');
+    expect(text(page(0))).toContain('Make a new selection with lower thresholds or other criteria.');
+    for (const html of [page(3), page(0)]) expect(html).not.toContain('<form');
+  });
+
   it('lists the posts to mark with the most comments first, and how many are marked', () => {
     const shown = text(renderToStaticMarkup(<MarkPosts posts={candidates} marked={new Set([2, 3])} onChange={() => {}} />));
     expect(shown).toContain('2 marked');
@@ -216,7 +307,7 @@ describe('the dialog of a deletion', () => {
 });
 
 describe('choosing which comments', () => {
-  const form = () => renderToStaticMarkup(<CommentFetchForm selectionId="sel_1" posts={[]} defaults={{ perPost: 100, total: 5000 }} />);
+  const form = () => renderToStaticMarkup(<CommentFetchForm selectionId="sel_1" posts={[{ postId: 1, channelTitle: 'Harbour', date: 1_760_000_000, excerpt: 'The ferry runs again.', comments: 3 }]} defaults={{ perPost: 100, total: 5000 }} />);
 
   it('has the spread chosen, and says of each way what it shows and what it leaves out', () => {
     const shown = text(form());
@@ -235,6 +326,15 @@ describe('what a fetch takes', () => {
     );
     expect(estimateWords({ posts: 1, requests: 2, seconds: 2, comments: 1, atMost: false })).toBe('Less than a minute for 1 post: 1 comment, 2 requests to Telegram.');
     expect(estimateWords({ posts: 900, requests: 9000, seconds: 9000, comments: 5000, atMost: false })).toContain('About 2 hours 30 minutes');
+  });
+
+  it('says why there is nothing to read, and which posts can’t be read at all', () => {
+    const none = { posts: 2, requests: 0, seconds: 0, comments: 0, atMost: false };
+    expect(estimateWords(none)).toBe('There is nothing to read: none of these posts has a comment.');
+    expect(estimateWords({ ...none, unnamed: 2 })).toBe('There is nothing to read: the channels of 2 posts have no public name, so their comments can’t be read.');
+    expect(estimateWords({ posts: 3, requests: 2, seconds: 2, comments: 40, atMost: false, unnamed: 1 })).toBe(
+      'Less than a minute for 3 posts: 40 comments, 2 requests to Telegram. The channel of 1 post has no public name, so its comments can’t be read.',
+    );
   });
 
   it('is said as “at most” where numbers of comments are missing', () => {

@@ -1,15 +1,18 @@
 /**
  * The measurement of comments (#124): a strong model and Jev judge the same stored comments, and the
- * answers are kept without any text. It opens no database and calls no Telegram.
+ * answers are kept without any text. It calls no Telegram, and reads nothing but the OpenRouter key out
+ * of the app's database.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { COMMENTS_WORDING } from '../../src/server/comments/question.js';
-import { getConfig } from '../../src/server/config.js';
+import { absolutePath, getConfig } from '../../src/server/config.js';
+import { openReadOnlyDb } from '../../src/server/db.js';
 import { chat, decide, listModels, LlmError } from '../../src/server/llm.js';
 import { openRouterKey } from '../../src/server/secrets.js';
 import { roughTokens } from '../../src/server/selections/estimate.js';
+import { DatabaseRefusal } from '../../src/server/upgrade.js';
 import { paidUsage, type Usage } from '../../src/server/usage.js';
 import { DEFAULT_JUDGE } from '../jevLanguages/measure.js';
 import { JUDGE_MAX_TOKENS, JUDGE_PER_REQUEST, judgePrompt, openQuestions, readJev, readJudge, requestsFor, type Request } from './ask.js';
@@ -242,6 +245,9 @@ async function judge(args: Args, say: (line: string) => void): Promise<void> {
   if (!args.estimate && inRepository(args.out)) throw new Refused('--out is inside a git repository, and the check file holds texts. Take a folder outside of it.');
   if (!fs.existsSync(args.in)) throw new Refused(`No file at ${args.in}.`);
   const sample = parseSample(fs.readFileSync(args.in, 'utf8'));
+  // The key may be in the app's database. Read-only, or looking for it would convert the database.
+  const database = absolutePath(getConfig().storage.dbPath);
+  if (fs.existsSync(database)) openReadOnlyDb(database);
   if (!openRouterKey()) throw new Refused('No OpenRouter key is set: put OPENROUTER_API_KEY into the environment or .env.');
   if (args.estimate) return ask(args, sample, say);
   const leaveFolder = takeFolder(args.out);
@@ -317,7 +323,7 @@ export async function run(argv: string[], say: (line: string) => void): Promise<
     }
     return 0;
   } catch (err) {
-    if (err instanceof Refused || err instanceof BadLine || err instanceof NoReference) {
+    if (err instanceof Refused || err instanceof BadLine || err instanceof NoReference || err instanceof DatabaseRefusal) {
       say(err.message);
       return 2;
     }

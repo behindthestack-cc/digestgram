@@ -3,7 +3,8 @@
 Builds LLM-written digests of Telegram channel "bubbles" by walking Telegram's own
 similar-channels graph, filtering aggressively at every step, and storing the result as a
 rich HTML document you can reopen any time. You can also ask any question of the same posts and
-get a table of what they say, with a written answer on top of it.
+get a table of what they say, with a written answer on top of it, and fetch the comments under them to
+see how people react.
 
 ```
 seeds ──▶ walk similar channels ──▶ deterministic prefilter ──▶ Jev classifier
@@ -112,30 +113,38 @@ while the brief decides which posts are kept (see The interview).
 
 ### Comments
 
-A finished selection can fetch the comments under its posts: choose **Fetch comments** on its page, then all kept posts, the ones
-with the most comments, or posts you mark, how their comments are chosen and how many at most per post (also as a share of a
-post's comments) and in all. **Spread** (the default) takes groups of comments at even distances from the first to the last, evenly
-by number and not by time. **Newest** takes the last ones. **Most reactions or replies** ranks the oldest 1,000 comments of a thread.
-The form says beforehand about how long the fetch takes and what judging costs. It reads with your Telegram account, which joins
-nothing and sends nothing. A comment that wasn't chosen is stored only when a chosen one answers it, to show what is answered; it is
-never judged or counted. The result is a comment set, on a page of its own.
-Names and account numbers are not stored: a writer is “Commenter 17”, the same one within a collection. The text is stored as
-written, also when it names someone, and every comment links to Telegram, where the author can be seen; so treat the database as
-personal data. The numbers describe the commenters under those posts, not what the public thinks. A group that can only be read
-by joining it is skipped, with the reason. Deleting a comment set, its selection, collection or project deletes its comments;
-backups made before still hold them.
+The comments under a post show how people react to it, which can be the opposite of what the post says. They are never read during a walk: you fetch them for the posts a selection kept, when you want them. One fetch makes a **comment set**, with a page of its own.
 
-After the fetch, Jev judges every comment together with its post and the comment it answers: does it support the post, oppose
-it, both, or does it take no side, and is it hostile or hateful (insults, threats or contempt for groups of people; sharp
-criticism alone is not). A stance Jev wasn’t sure enough of is shown as unsure. Jev gets the texts and whether the channel
-itself wrote one, and no commenter’s number, date, link or name. Comments without text and those of the channel, of anonymous
-admins and of bots are not asked about. Under each post the page shows the shares of the stances and of the unsure ones, and the
-share of hostile ones, both among the judged comments, as percentages from 20 comments on and as counts below; a number opens
-the comments behind it. Comments without an answer can be asked about again. Judging costs money, shown roughly before the start
-and exactly with the run; without an OpenRouter key, or with Jev switched off, the comments are only fetched. In Persian and Russian
-the judgement was only tried on 200 comments ([measurement](docs/research/comment-judgement.md)): for and against can be
-mixed up, above all under short or ironic posts, so a share is a hint to read the comments and not a result. In other
-languages it has not been measured.
+**1. Fetch.** Open a selection and choose **Fetch comments**. Say which posts (all kept ones, those with the most comments, or posts you mark) and which comments of each: **spread** from the first to the last (the default; evenly by number, not by time), **the newest**, or those with **the most reactions or replies** among the oldest 1,000. Set a limit per post (also as a share of a post’s comments) and one for the whole fetch. The form says how long it takes and what judging costs. Your Telegram account only reads: it joins nothing and sends nothing, so a discussion group that can only be read by joining it is skipped, with the reason. A selection that has posts without an answer from Jev can fetch too.
+
+**2. Read.** Jev judges each comment with its post and the comment it answers: does it **support** the post, **oppose** it, **both**, or take **no side**, and is it **hostile or hateful** (insults, threats or contempt for groups of people; sharp criticism alone is not). Where Jev wasn’t sure enough it says **unsure**. Each post shows these as shares from 20 judged comments on, as counts below that, and a number opens the comments behind it. Comments without text and those of the channel, of anonymous admins and of bots are not judged. Without an OpenRouter key, or with Jev switched off, the comments are only fetched. A share is a hint to read the comments and not a result: in Persian and Russian the judgement was only tried on 200 comments, and for and against can be mixed up, above all under short or ironic posts ([measurement](docs/research/comment-judgement.md)). In other languages it has not been measured. A comment of nothing but emoji is judged like any other; that was tried on two only.
+
+**3. Ask your own questions.** In the fetch form, or later on the set’s page with **Add a question**, ask Jev about every comment: a yes/no question such as “Does the comment ask for proof?”, or a choice from a list such as “What is it about?” with the values *price*, *quality* and *delivery* (“none of these” is added). Up to 10 questions, up to 12 values each. How well Jev answers your own questions hasn’t been measured.
+
+**4. Find and compare.** The set’s page can filter and sort its posts, such as *More against than for* or *Many hostile comments*, or by a share of one of your values (“at least 60 % say price”). It shows example comments for, against, both and hostile, chosen by a stated rule, and, for two posts or more, all posts together and each channel.
+
+**5. Ask a question about them.** When you **Ask a question** of the selection, tick **Read the comments too**, pick the set, and, if you like, read **only the posts with these comments**. The supplied prompt **Reaction in the comments** asks whom or what each comment is aimed at, with which argument and in what tone. In the result:
+
+- Whether a comment is **for, against, no side, unsure or not judged** comes from Jev and never from the reader, and belongs to the whole comment, not to the quoted words. The page gives the numbers together.
+- The line under a statement (how many comments, under how many posts) is counted by the app; the sentence above it is written by the model.
+- In the CSV, `a comment, not known which` under *said in* means that the reader named a comment it wasn’t given; such a finding is unverified.
+
+**6. Export.** The set’s page exports the whole set as one ZIP, however you have filtered it: `posts.csv` (a row per post with all counts and shares), `comments.csv` (a row per chosen comment with its text and what Jev said) and a method note. Commenters are numbered within one post only, so the files don’t say who wrote under several posts. A share is empty below 20 comments; the count stays. An empty cell isn’t a 0, and the column `not asked yet` counts the comments Jev hasn’t been asked about; the method note says how to read the numbers.
+
+#### What is protected, and what isn’t
+
+A commenter is stored as a number that holds within one collection (“Commenter 17”). So that the same account gets the same number again, a keyed hash of it (a code made with a secret key) is stored beside it. The app stores no commenter’s name, username, account number or picture. That protects screens, exports and analyses, and not more. Whoever has the database, with its keys, and a list of account numbers can match them. Every comment links to Telegram, where the author’s name is. A person can name themselves or others in a text, and texts are stored and exported as written. So treat the database as personal data.
+
+No page, filter or search lists what one commenter wrote under several posts, and analyses and exports count commenters within one post only. The page of a comment set keeps one number from post to post, so a reader can notice the same number twice, and it says when few accounts wrote much of the set. The numbers describe the commenters under those posts, not what the public thinks.
+
+**Where texts go.** No text goes to Telegram. The models are asked through OpenRouter:
+
+- **Jev**, for its judgement and for your own questions about comments, gets each comment with its post and the comment it answers. The app adds no commenter’s number, date or link, and says of an answered comment only whether the channel itself wrote it.
+- **The reader’s model**, for a question with comments, its trial and a follow-up that reads them, gets the comments with their post and their dates. Commenters are numbered anew under each post. It also makes the translations.
+- **The model that makes the answer** gets what the reader noted (quotes or their translations, days and the values of your columns), and which of it the same commenter wrote under one post.
+- A digest and **Suggest columns** send no comments.
+
+**What deleting removes.** Deleting a comment set, or its selection, collection or project, deletes its comments. The quotes in a question that read the set stay until you delete the question too, which happens by itself when its selection, collection or project goes. Files you exported and backups made before still hold what they held.
 
 ### What costs money
 
@@ -143,16 +152,18 @@ Jev's answers are stored, so asking the same question about the same post costs 
 
 | Free | Costs model calls |
 |---|---|
-| Reading posts and comments, searching, filtering the list, comparing, deleting | A walk: Jev judges every post that passes the prefilter |
+| Reading posts and comments, searching, filtering the list, comparing, exporting, deleting | A walk: Jev judges every post that passes the prefilter |
 | Moving a threshold, in the preview and in a new selection | A new topic, coverage, filter rules or model: Jev is asked about every post that passed the prefilter (unless that question was asked before) |
 | Stricter prefilter rules that let no new post through | Prefilter rules that let posts through that Jev has no answer for (see below) |
 | | **Ask again**: only the posts without an answer |
 | | **Write digest**: the readers, the writer and the proofreading pass |
 | | **Fetch comments**: Jev judges every comment with text (without a key the fetch is free) |
 | | **Ask a question**, its trial, **Suggest columns** and **Write the answer again** |
+| | **Add a question** to a comment set: Jev is asked it about every comment |
 
 A question costs the readers and then the answer's requests, which group, check and write; a follow-up costs
-the same again, and a trial reads 20 posts only. The form says what a new selection or question will cost before you start it, and the run shows
+the same again, and a trial reads 20 posts only. The range the form shows for a question is wide on purpose, and
+it can still be passed: the endpoint that answers can charge more than the listed price ([#156](https://github.com/behindthestack-cc/digestgram/issues/156)). The form says what a new selection or question will cost before you start it, and the run shows
 the real cost afterwards. On a collection of 5,496 posts, other criteria cost $0.08 (193 requests to
 `typesafe/jev-1.16`, $0.08 estimated), and a digest of the 361 posts that were kept cost $0.19 and took
 about nine minutes. Prices are OpenRouter's and change.
@@ -210,10 +221,10 @@ and marks it:
 - **excluded**: you took it out, with a reason if you like. You can take it back. An answer already written stays as it was and says so; **Write the answer again** brings it up to date.
 
 Translations and converted dates are made by the model and can be wrong. Where a column holds a full day
-(YYYY-MM-DD), code compares it with what the post says (a day of the Iranian calendar, a day without a year, a
-weekday) and marks **the day doesn't fit the post**, with a filter, a CSV column and a line in the method note; the
-answer is then given the post's own words instead. It marks only what it can tell for certain, so an unmarked day
-isn't confirmed: check a date at the post.
+(YYYY-MM-DD), code compares it with what the post, or the comment it is from, says (a day of the Iranian calendar, a
+day without a year, a weekday) and marks **the day doesn't fit the post**, with a filter, a CSV column and a line in
+the method note; the answer is then given the post's own words instead. It marks only what it can tell for certain,
+so an unmarked day isn't confirmed: check a date at the post.
 
 **Counts and groups.** The answer is made in steps: a model puts together the findings that say the same, then
 the spellings of a name (column by column; not in columns of sentences, nor for values that begin with a digit),
@@ -335,7 +346,7 @@ summary. `reasoning.max_tokens` is silently ignored by this provider and
 If a response still comes back empty, `chat()` retries: it lowers the effort when the budget
 went into reasoning, and grows `max_tokens` when the answer itself was cut off. A JSON answer
 that began and was cut off is asked for once more with the same request and twice the room, up
-to 32,000 tokens. If that is not enough, the run fails and says what to raise. The posts and the
+to 32,000 tokens; a reader's part and the findings to be grouped are halved instead. If that is not enough, the run fails and says what to raise. The posts and the
 selection are kept, so the digest can be written again without walking.
 
 The planner asks for **4–7 seed hubs**; if the model returns fewer, unranked candidates are
@@ -368,6 +379,15 @@ writer, from version 0.6.0, which reads every post of a selection:
 | A question on 74 posts (a timeline with four columns, 267 findings), about 6 minutes | $0.23: $0.05 reading, $0.17 the answer (the form had said $0.03 to $0.25) |
 | Writing an answer from about 200 to 270 findings | $0.13 to $0.17 |
 
+Measured with the same two models on a question that reads comments, 74 comments under 3 posts read in 3 parts:
+
+| What | Cost |
+|------|------|
+| The question, asked twice | $0.031 and $0.049: the second time the model thought longer |
+| Its trial, asked twice | $0.008 and $0.012 |
+
+These are two runs, not a promise. What reading comments needs is in [Reading the comments of public channels](docs/research/telegram-comments.md).
+
 A long digest costs and takes more: one of 360 posts, at effort `medium`, cost $0.23 (the app showed $0.10 to $0.42 before the start) and took about nine minutes, half of it proofreading, which now thinks no harder than low and so should be faster.
 
 Prices are OpenRouter's and change.
@@ -399,16 +419,16 @@ With Docker, get the new version the same way, build the image (`docker build -t
 
 ### The first start after updating
 
-Coming from an older version, the first start of the new version **converts your database**. You don't run a command and you don't change your config. The console says what happens (from 0.5.x the first line says `from version 2 to 3`, from 0.4.x `from version 1 to 3`, from 0.3.x or older `from version 0 to 3`):
+Coming from an older version, the first start of the new version **converts your database**. You don't run a command and you don't change your config. The console says what happens (from 0.6.x the first line says `from version 3 to 4`, from 0.5.x `from version 2 to 4`, from 0.4.x `from version 1 to 4`, from 0.3.x or older `from version 0 to 4`):
 
 ```
-Converting the database at /path/to/data/digestgram.sqlite from version 2 to 3.
-  backup     : /path/to/data/digestgram.v2-20260101T120000Z.backup.sqlite
+Converting the database at /path/to/data/digestgram.sqlite from version 3 to 4.
+  backup     : /path/to/data/digestgram.v3-20260101T120000Z.backup.sqlite
   to go back : ...
-Converted the database to version 3.
+Converted the database to version 4.
 ```
 
-Version 3 adds what questions store: parts, findings, answers and saved prompts. From 0.5.x no old row changes. From 0.4.x or older it also stores what selections need (version 2: the numbers of comments and reactions of new posts, the walk's thresholds, names and more). From 0.3.x or older, the conversion also splits each stored run into what it read, how it was filtered and the digest (see [`GLOSSARY.md`](GLOSSARY.md): collection, selection, analysis). Your pages and digests look as before. **After it, the older version can't open the database any more**: it stops at the start with a message.
+Version 4 adds what comments store: comment sets, comments, commenters and your own questions about them. From 0.6.x no old row changes. From 0.5.x or older it also stores what questions need (version 3: parts, findings, answers and saved prompts). From 0.4.x or older it also stores what selections need (version 2: the numbers of comments and reactions of new posts, the walk's thresholds, names and more). From 0.3.x or older, the conversion also splits each stored run into what it read, how it was filtered and the digest (see [`GLOSSARY.md`](GLOSSARY.md): collection, selection, analysis). Your pages and digests look as before. **After it, the older version can't open the database any more**: it stops at the start with a message.
 
 Before changing anything, the app copies the database to the **backup** file, next to the database, with the same file permissions. It can hold your API keys, so keep it as private as the database. The conversion is all or nothing: it checks that every channel, post, verdict and digest arrived, and if anything fails your database stays as it was.
 
@@ -427,21 +447,21 @@ A run that was still running when the server stopped is shown as failed at the n
 
 The way back is the backup: the database as it was before the update. What you did after the update (new projects, runs, selections, digests) isn't in it. That stays in the converted database, which these steps move into a folder of its own. Nothing is deleted, so you can also go forward again.
 
-The backup's name says which version you came from: `digestgram.v2-…` is from 0.5.x, `digestgram.v1-…` from 0.4.x, `digestgram.v0-…` from 0.3.x or older. Below, `<old>` is `v0.5.0` for a `v2` backup, `v0.4.0` for a `v1` backup and `v0.3.1` for a `v0` backup.
+The backup's name says which version you came from: `digestgram.v3-…` is from 0.6.x, `digestgram.v2-…` from 0.5.x, `digestgram.v1-…` from 0.4.x, `digestgram.v0-…` from 0.3.x or older. Below, `<old>` is `v0.6.0` for a `v3` backup, `v0.5.0` for a `v2` backup, `v0.4.0` for a `v1` backup and `v0.3.1` for a `v0` backup.
 
 1. Stop Digestgram, and close anything else that has the database open.
-2. Find the backup in the `data/` folder. Its name is in the `backup` line of the console: `digestgram.v2-<date>.backup.sqlite`. If there are several, take the one from your last update.
+2. Find the backup in the `data/` folder. Its name is in the `backup` line of the console: `digestgram.v3-<date>.backup.sqlite`. If there are several, take the one from your last update.
 3. Move the converted database aside and copy the backup into its place. Put the name of your backup in the second line:
 
    ```bash
    cd data
-   backup=digestgram.v2-<date>.backup.sqlite
-   aside=converted-0.6.0
+   backup=digestgram.v3-<date>.backup.sqlite
+   aside=converted
    ls "$backup" && mkdir "$aside" && mv digestgram.sqlite* "$aside"/ && cp -p "$backup" digestgram.sqlite
    cd ..
    ```
 
-   If the backup's name is wrong or the folder `converted-0.6.0` is already there from an earlier time, you see a message and nothing has changed. Correct the name, or choose another one for the folder, and run the lines again. Don't copy the backup over the database without moving it first, together with its `-wal` file: SQLite would go on showing the converted one.
+   If the backup's name is wrong or the folder `converted` is already there from an earlier time, you see a message and nothing has changed. Correct the name, or choose another one for the folder, and run the lines again. Don't copy the backup over the database without moving it first, together with its `-wal` file: SQLite would go on showing the converted one.
 
 4. Get the old version and start it, with `<old>` as above. Git doesn't switch versions over a `config/config.yaml` that you changed, so the first two lines put your file aside and take the shipped one back:
 
@@ -464,8 +484,8 @@ If you set `storage.dbPath` in `config/config.yaml`, the database, the backup an
 
 ```bash
 docker run --rm -v <data>:/app/data -w /app/data <image> sh -c '
-  backup=digestgram.v2-<date>.backup.sqlite
-  aside=converted-0.6.0
+  backup=digestgram.v3-<date>.backup.sqlite
+  aside=converted
   ls "$backup" && mkdir "$aside" && mv digestgram.sqlite* "$aside"/ && cp -p "$backup" digestgram.sqlite
 '
 ```
@@ -481,11 +501,11 @@ Stop Digestgram. Put your `config/config.yaml` aside as in step 4, run `git chec
 
   ```bash
   cd data
-  mkdir from-old && mv digestgram.sqlite* from-old/ && mv converted-0.6.0/digestgram.sqlite* .
+  mkdir from-old && mv digestgram.sqlite* from-old/ && mv converted/digestgram.sqlite* .
   cd ..
   ```
 
-  With Docker, run the middle line in a throwaway container, as for the way back. If you gave the folder another name than `converted-0.6.0`, use that one.
+  With Docker, run the middle line in a throwaway container, as for the way back. If you gave the folder another name than `converted`, use that one.
 
 ### Copying the database
 
@@ -503,7 +523,7 @@ data/
   telegram.session                           your Telegram login
 ```
 
-Delete the backup when you no longer need the way back; the app never does. The same goes for a `converted-0.6.0` folder left from going back.
+Delete the backup when you no longer need the way back; the app never does. The same goes for a `converted` folder left from going back.
 
 ## The interview
 
@@ -557,6 +577,7 @@ src/server/
   analyses/               writing a digest from a selection, as a job
   readers/                going through every post of a selection in parts, whatever for: the split, the limits, the requests side by side, finding a quote in its post
   questions/              asking a question of a selection: what the readers are told, checking their answer into findings, the job, the requests rebuilt from the snapshot
+  comments/               fetching the comments under a selection’s posts (a port of its own, which joins nothing) and Jev’s judgement of them
   export/                 the ZIP of a result: CSV, Markdown, HTML and the method note
   version.ts              appVersion(): package.json's version; startupLine(host, port)
   snapshot.ts             the snapshot of a collection, a selection and a question: what shaped it, each value recorded, reconstructed or unknown

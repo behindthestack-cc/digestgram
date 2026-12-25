@@ -35,10 +35,15 @@ export interface DeletionList {
   chosenFromFindings?: true;
   /** Set when the selections that stay in the collection were all chosen from findings: none of them can be filtered again. */
   onlyChosenStay?: true;
-  /** How many trials of questions go with the selections; absent when there are none. */
+  /**
+   * How many trials of questions go: those of the selections, or those that read the comment set of
+   * what is deleted and so hold its quotes (#125); absent when there are none.
+   */
   trials?: number;
   /** How many scope checks go with them; absent when there are none. */
   scopeChecks?: number;
+  /** Of a comment set: the analyses that read it and stay, with their quotes; absent when there are none. */
+  quotedBy?: { id: Id; question: string }[];
   /** How many selections of the same collection stay when a selection goes; 0 for a collection. */
   otherSelections: number;
   /** How many posts go; 0 for a selection, whose posts stay in its collection. */
@@ -51,6 +56,8 @@ export interface DeletionList {
 export interface UsingJob {
   runId: Id;
   kind: RunSummary['kind'];
+  /** A scope check that nobody started (#148). */
+  byItself?: true;
 }
 
 const JOBS: Record<UsingJob['kind'], string> = {
@@ -64,7 +71,10 @@ const JOBS: Record<UsingJob['kind'], string> = {
 };
 
 /** Why nothing is deleted while this job runs, and what to do. */
-export const inUseWords = (job: UsingJob): string => `${JOBS[job.kind]} is using it. Wait until it is done, or cancel it, and delete then.`;
+export const inUseWords = (job: UsingJob): string =>
+  job.byItself
+    ? 'A scope check that started by itself is using it. It ends in about a minute: wait for it, or open the job and cancel it, and delete then.'
+    : `${JOBS[job.kind]} is using it. Wait until it is done, or cancel it, and delete then.`;
 
 export interface Deletion {
   list: DeletionList;

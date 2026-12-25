@@ -5,7 +5,7 @@ import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
 import type { PartResult } from '../readers/read.js';
-import type { FindingRow } from '../questions/answer.js';
+import { passageKey, type FindingRow } from '../questions/answer.js';
 import type { ReadingState } from '../../shared/reading.js';
 import type { TrialPost } from '../../shared/trials.js';
 import type { Id, RunStats } from '../../shared/types.js';
@@ -20,6 +20,8 @@ export interface TrialPart {
   rows: FindingRow[];
   /** The posts that were read of a part that was halved and isn't read whole. */
   read?: number[];
+  /** Where each of `posts` is an entry with comments: how many it asks about, and how many of the part were read. */
+  comments?: { asked: number[]; read: number };
 }
 
 export interface TrialRecord {
@@ -43,6 +45,8 @@ export function createTrialRun(job: {
   selectionPosts: number;
   /** The posts of each part. */
   parts: number[][];
+  /** With comments, how many each of those asks about. */
+  comments?: number[][];
 }): { runId: Id; trialId: Id } {
   const runId = newId('run');
   const trialId = newId('try');
@@ -54,7 +58,13 @@ export function createTrialRun(job: {
       `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind)
        VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'trial')`,
     ).run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, job.selectionId);
-    const parts: TrialPart[] = job.parts.map((posts) => ({ posts, state: 'not_reached', error: null, rows: [] }));
+    const parts: TrialPart[] = job.parts.map((posts, i) => ({
+      posts,
+      state: 'not_reached',
+      error: null,
+      rows: [],
+      ...(job.comments ? { comments: { asked: job.comments[i]!, read: 0 } } : {}),
+    }));
     d.prepare(
       'INSERT INTO trials (id, selection_id, run_id, draw, selection_posts, snapshot, parts_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     ).run(trialId, job.selectionId, runId, job.draw, job.selectionPosts, JSON.stringify(job.snapshot), JSON.stringify(parts), ts);
@@ -91,7 +101,10 @@ export function saveTrialPiece(trialId: Id, { number, state, error, rows }: Part
     const trial = trialRecord(trialId);
     const part = trial?.parts[number - 1];
     if (!trial || !part) throw new Error('The selection was deleted while it was read.');
-    part.rows = [...part.rows, ...rows].sort((a, b) => a.position - b.position);
+    // A post or a comment that stands in several entries is read as often: what one said of a passage stays.
+    const said = new Set(trial.parts.flatMap((p) => p.rows).map(passageKey));
+    if (part.comments && state === 'read') part.comments.read += part.comments.asked.slice(from, to).reduce((a, b) => a + b, 0);
+    part.rows = [...part.rows, ...(part.comments ? rows.filter((r) => !said.has(passageKey(r))) : rows)].sort((a, b) => a.position - b.position);
     const read = [...readIn(part), ...(state === 'read' ? part.posts.slice(from, to) : [])];
     if (read.length === part.posts.length) Object.assign(part, { state: 'read', error: null, read: undefined });
     else {
@@ -129,13 +142,14 @@ export function trialPosts(ids: number[]): Map<number, TrialPost> {
 }
 
 /** What the trials of a selection asked and got, the newest first; none that is still running. */
-export function finishedTrials(selectionId: Id): { snapshot: string; parts: TrialPart[]; outputTokens: number }[] {
+export function finishedTrials(selectionId: Id): { snapshot: string; parts: TrialPart[]; inputTokens: number; outputTokens: number }[] {
   const rows = getDb()
     .prepare(
-      `SELECT t.snapshot, t.parts_json, json_extract(r.stats_json, '$.cost.chatOutputTokens') AS output
+      `SELECT t.snapshot, t.parts_json, json_extract(r.stats_json, '$.cost.chatOutputTokens') AS output,
+              json_extract(r.stats_json, '$.cost.chatInputTokens') AS input
        FROM trials t JOIN runs r ON r.id = t.run_id
        WHERE t.selection_id = ? AND r.status != 'running' ORDER BY t.created_at DESC, t.rowid DESC`,
     )
     .all(selectionId) as Row[];
-  return rows.map((r) => ({ snapshot: r.snapshot as string, parts: json<TrialPart[]>(r.parts_json, []), outputTokens: Number(r.output ?? 0) }));
+  return rows.map((r) => ({ snapshot: r.snapshot as string, parts: json<TrialPart[]>(r.parts_json, []), inputTokens: Number(r.input ?? 0), outputTokens: Number(r.output ?? 0) }));
 }

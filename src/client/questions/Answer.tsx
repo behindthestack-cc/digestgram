@@ -7,7 +7,7 @@ import { Button, Callout, Card, CardHeader, Pill, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
 import { ANSWER_TRANSLATION_NOTE } from '../../shared/translationNote';
 import type { WrittenAnswer } from '../../shared/answers';
-import { answerGroups, channelsOf, emptyAnswerSentence, GROUPS_HINT, MARKED_EXPLANATION, markOf, missingAnswerReason, restsOnSentence, uncomparedSentence } from '../../shared/analysisWords';
+import { answerGroups, channelsOf, COUNTED_EXPLANATION, ofOnePerson, saidByWords, statementOfOnePerson, warns, emptyAnswerSentence, GROUPS_HINT, MARKED_EXPLANATION, markOf, missingAnswerReason, restsOnSentence, uncomparedSentence } from '../../shared/analysisWords';
 import type { AnalysisView } from '../../shared/questions';
 import type { RunSummary } from '../../shared/types';
 
@@ -39,6 +39,12 @@ function References({ analysisId, findings }: { analysisId: string; findings: nu
   );
 }
 
+/** How many say what a statement about comments rests on; of one person it is marked. In English also beneath a statement from the right. */
+const SaidBy = ({ words, onePerson }: { words: string; onePerson: boolean }) => {
+  const line = <bdi dir="ltr">{words}</bdi>;
+  return onePerson ? <Pill tone="warn" wrap>{line}</Pill> : <span className="block text-[12.5px] text-muted">{line}</span>;
+};
+
 /** `dated`: whether findings have days, which the model may have converted. */
 export function AnswerCard({ analysis: a, idPrefix = '', dated = false }: { analysis: AnalysisView; idPrefix?: string; dated?: boolean }) {
   const answer: WrittenAnswer = a.answer!;
@@ -46,7 +52,8 @@ export function AnswerCard({ analysis: a, idPrefix = '', dated = false }: { anal
     return <Card className="p-5 text-[14px] text-ink">{emptyAnswerSentence(a)}</Card>;
   }
   const groups = answerGroups(answer);
-  const marked = answer.sections.some((section) => section.statements.some((s) => markOf(s)));
+  const marked = answer.sections.some((section) => section.statements.some(warns));
+  const counted = answer.sections.some((section) => section.statements.some((s) => s.counted));
   const restsOn = restsOnSentence(answer);
   const uncompared = uncomparedSentence(answer);
   return (
@@ -66,7 +73,8 @@ export function AnswerCard({ analysis: a, idPrefix = '', dated = false }: { anal
             {section.statements.map((s, j) => (
               <div key={j} dir="auto" id={`${idPrefix}statement-${i}-${j}`}>
                 {s.text} <References analysisId={a.id} findings={s.findings} />
-                {markOf(s) ? <Pill tone="warn">{markOf(s)}</Pill> : null}
+                {markOf(s) ? <Pill tone={warns(s) ? 'warn' : 'neutral'}>{markOf(s)}</Pill> : null}
+                {s.said ? <SaidBy words={saidByWords(s)!} onePerson={statementOfOnePerson(s.said.comments)} /> : null}
               </div>
             ))}
           </section>
@@ -74,6 +82,7 @@ export function AnswerCard({ analysis: a, idPrefix = '', dated = false }: { anal
         {marked ? (
           <p className="text-[12.5px] text-muted">{MARKED_EXPLANATION}</p>
         ) : null}
+        {counted ? <p className="text-[12.5px] text-muted">{COUNTED_EXPLANATION}</p> : null}
         {groups.length > 0 ? (
           <section className="border-t border-rule pt-4">
             <h3 className="font-semibold">Findings that say the same</h3>
@@ -92,7 +101,7 @@ export function AnswerCard({ analysis: a, idPrefix = '', dated = false }: { anal
                     </p>
                   ) : null}
                   <div className="text-[12.5px] text-muted">
-                    {channelsOf(g)}
+                    {ofOnePerson(g) ? <Pill tone="warn" wrap>{channelsOf(g)}</Pill> : channelsOf(g)}
                     {g.forwards > 0 ? ` · ${countWords(g.forwards, 'forwarded post')}` : ''} · <References analysisId={a.id} findings={g.findings} />
                   </div>
                 </li>

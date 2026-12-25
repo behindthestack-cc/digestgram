@@ -12,7 +12,7 @@ const group = (posts: number, asked: number, matching: number, low: number, high
 
 function view(results: ScopeResult[], extra: Partial<ScopeCheckView> = {}, m: Partial<ScopeMeasurement> = {}): ScopeCheckView {
   return {
-    id: 'chk_1', runId: 'run_1', selectionId: 'sel_1', status: 'done', error: null, question: 'Who speaks about the wall?', columns: [],
+    id: 'chk_1', runId: 'run_1', selectionId: 'sel_1', status: 'done', about: 'question', error: null, question: 'Who speaks about the wall?', columns: [],
     postQuestion: 'Would this post help to answer the question “Who speaks about the wall?”?', ownQuestion: false, seed: 7, model: 'jev-x', wording: 1,
     limits: { fitsShare: 0.8, mayMissShare: 0.5, tooLittle: 20 }, costUsd: 0.012, createdAt: '2026-12-24T10:00:00Z',
     notSampled: { total: 12, nearDuplicates: 8, noText: 1, other: 3 }, smaller: false, asked: 1200, answered: 1200, larger: null, search: null, examples: [], reading: null,
@@ -131,5 +131,42 @@ describe('the search on the pages (#146)', () => {
     const none = view(['fits'], { search: { words: [], commonToo: [], note: 'The model suggested no usable search words, so the check went without the search.', found: 0, answered: 0 } });
     expect(card(none)).toContain('went without the search');
     expect(details(none)).toContain('went without the search');
+  });
+});
+
+describe('the page of a check of a selection’s criteria', () => {
+  const criteria = { about: 'criteria' as const, question: 'harbour life', postQuestion: 'harbour life Covered: walls.' };
+
+  it('speaks of the criteria and offers nothing that would ask them as a question', () => {
+    const html = details(view(['may_miss'], criteria));
+    expect(html).toContain('Did the filter keep what its criteria ask for?');
+    expect(html).toContain('The filter may have left out some posts that its criteria ask for.');
+    expect(html).toContain('harbour life Covered: walls.');
+    expect(html).not.toContain('Back to the question');
+    expect(html).not.toContain('The question each post was asked');
+    expect(html).not.toContain('Does this question fit');
+  });
+
+  it('offers no other check where it failed', () => {
+    expect(details(view([], { ...criteria, status: 'failed', error: 'no key' }))).not.toContain('Check again');
+  });
+});
+
+describe('a question of only the posts with comments', () => {
+  const SENTENCE = 'This is about all posts of the selection, also where a question reads only those with comments.';
+  const onCard = (check: ScopeCheckView, matches = true) =>
+    renderToStaticMarkup(<ScopeCheckCard check={check} matches={matches} cancelling={false} onCancel={() => {}} onlyCommented />);
+
+  it('is told on the form that the check is about all posts, once and beside a result', () => {
+    expect(onCard(view(['fits'])).split(SENTENCE)).toHaveLength(2);
+    expect(card(view(['fits']))).not.toContain(SENTENCE);
+    expect(onCard(view([], { status: 'failed', error: 'x' }))).not.toContain(SENTENCE);
+    expect(onCard(view(['fits']), false)).not.toContain(SENTENCE);
+  });
+
+  it('is told the same on the check’s page, which many questions can lead to and so says it of any', () => {
+    expect(details(view(['fits'])).split(SENTENCE)).toHaveLength(2);
+    expect(details(view([], { status: 'failed', error: 'x' }))).not.toContain(SENTENCE);
+    expect(onCard(view(['fits']))).toContain('href="#/scope-check/chk_1"');
   });
 });

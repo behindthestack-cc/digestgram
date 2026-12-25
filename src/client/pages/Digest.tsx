@@ -1,3 +1,4 @@
+import { ResultCheck } from '../scopeCheck/ResultCheck';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, ExternalLink, Printer, Trash2, ArrowLeft } from 'lucide-react';
 import { api, loadFailure } from '../api';
@@ -138,9 +139,11 @@ export function DigestPage({ id }: { id: string }) {
         </div>
       </header>
 
-      <Warnings warnings={gap ? [gap] : []} selectionId={madeFrom?.selection.id} />
+      {/* The key: which warnings were closed is read when it is mounted, and the selection is known only later. */}
+      <Warnings key={madeFrom?.selection.id} warnings={gap ? [gap] : []} selectionId={madeFrom?.selection.id} />
 
       <UnreadNote note={m.note} />
+      <ResultCheck of="digests" id={digest.id} />
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
         <div className="min-w-0 overflow-hidden rounded-lg border border-rule bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]">

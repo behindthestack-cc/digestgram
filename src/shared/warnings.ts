@@ -1,5 +1,7 @@
 // Which warnings hold for a selection, and what they say. Every limit is here.
 
+import type { CheckNote } from './linkedCheck.js';
+import { resultSentence } from './scopeCheckWords.js';
 import { countWords } from './words.js';
 
 export const LIMITS = {
@@ -59,7 +61,8 @@ export type WarningKind =
   | 'incomplete_input'
   | 'many_unverified'
   | 'trial_nothing'
-  | 'trial_all';
+  | 'trial_all'
+  | 'scope_bad';
 /** What the warning's button does. */
 export type WarningStep = 'ask_again' | 'looser' | 'stricter' | 'new_selection' | 'walk_again' | 'open_selection';
 
@@ -169,28 +172,41 @@ export function warningsFor(s: WarningInput): Warning[] {
 }
 
 /** `inForm` where the form of the question stands above it, as a trial's does. */
-export function unverifiedWarning({ findings, unverified }: { findings: number; unverified: number }, inForm = false): Advice | null {
+export function unverifiedWarning({ findings, unverified, comments }: { findings: number; unverified: number; comments?: object }, inForm = false): Advice | null {
   if (unverified < LIMITS.unverifiedFew || unverified / findings <= LIMITS.unverifiedShare) return null;
   return {
     kind: 'many_unverified',
     title: 'Many findings are unverified',
-    unusual: `${unverified.toLocaleString('en-US')} of ${countWords(findings, 'finding')} are marked “unverified”: the reader didn’t quote the post’s words, or named a post it wasn’t given.`,
+    unusual: `${unverified.toLocaleString('en-US')} of ${countWords(findings, 'finding')} are marked “unverified”: the reader didn’t quote the ${comments ? 'words of the post or comment it named' : 'post’s words'}, or named a post it wasn’t given.`,
     tryThis: `Don’t rely on a marked finding. Another reader model may quote better: ${inForm ? 'choose one under “More” and try again' : 'choose “Ask again with changes”, the model is under “More”'}.`,
   };
 }
 
-export function trialWarning({ postsRead, postsWithFindings, running }: { postsRead: number; postsWithFindings: number; running: boolean }): Advice | null {
+/** A check that says the selection isn't right for the question (#148); one that fits or isn't sure is quiet. */
+export function scopeWarning({ status, about, measurement }: Pick<CheckNote, 'status' | 'about' | 'measurement'>): Advice | null {
+  const { results } = measurement;
+  if (status !== 'done' || results.length !== 1 || results[0] === 'fits') return null;
+  return {
+    kind: 'scope_bad',
+    title: about === 'criteria' ? 'The filter may not have kept what its criteria ask for' : 'The question doesn’t fit the selection well',
+    unusual: resultSentence(measurement, about),
+    tryThis: 'Look at the check: it shows the posts that were left out and how to make a better selection.',
+  };
+}
+
+export function trialWarning({ postsRead, postsWithFindings, running, comments }: { postsRead: number; postsWithFindings: number; running: boolean; comments?: object }): Advice | null {
   if (running || postsRead < LIMITS.trialPosts) return null;
   const read = `the ${countWords(postsRead, 'post')} read`;
   if (postsWithFindings === 0) {
     return {
       kind: 'trial_nothing',
       title: 'The trial found nothing',
-      unusual: `None of ${read} gave a finding.`,
+      unusual: `None of ${read} gave a finding${comments ? ', nor did a comment under them' : ''}.`,
       tryThis: 'Widen the question or its columns, or try 20 other posts; if the posts are about something else, make a selection for this topic.',
     };
   }
-  if (postsWithFindings / postsRead < LIMITS.trialAllShare) return null;
+  // With its comments a post has many texts, so that nearly every one gives a finding says nothing.
+  if (comments || postsWithFindings / postsRead < LIMITS.trialAllShare) return null;
   return {
     kind: 'trial_all',
     title: 'Almost every post gives a finding',

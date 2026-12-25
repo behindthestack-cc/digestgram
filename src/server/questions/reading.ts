@@ -31,7 +31,7 @@ export const wholeParts = (parts: ReaderPost[][]): Work[] => parts.map((all, i) 
  */
 const placed = (rows: FindingRow[], { all, from }: Work): FindingRow[] =>
   rows.map((r) => {
-    const at = r.postId === null ? all.length + from : all.findIndex((p) => p.postId === r.postId);
+    const at = r.postId === null ? all.length + from : all.findIndex((p, i) => i >= from && p.postId === r.postId);
     return { ...r, position: at * 100_000 + r.position };
   });
 
@@ -49,7 +49,7 @@ export interface Store {
   /** A piece is asked as two halves from `at`, a place in the whole part, on. */
   halved?(piece: Work, at: number): void;
   /** What one request said of a piece, with the rows' places within the whole part. */
-  piece(result: PartResult<FindingRow>, piece: Work): void;
+  piece(result: PartResult<FindingRow>, piece: Work): number | void;
 }
 
 /**
@@ -59,7 +59,17 @@ export interface Store {
  */
 export async function readInto(ledger: RunLedger, task: ReaderTask<FindingRow>, work: Work[], of: number, store: Store): Promise<Reading> {
   const groups = work.map((w) => w.all.slice(w.from, w.to));
-  const total = groups.reduce((n, p) => n + p.length, 0);
+  // A post with many comments is asked in several entries: it counts once, and as read when all of them were.
+  const total = new Set(groups.flat().map((p) => p.postId)).size;
+  const unread = new Map<number, number>();
+  for (const { postId } of groups.flat()) unread.set(postId, (unread.get(postId) ?? 0) + 1);
+  /** Marks these entries as read; how many posts they completed. */
+  const completed = (entries: ReaderPost[]): number =>
+    entries.reduce((n, { postId }) => {
+      const left = unread.get(postId)! - 1;
+      unread.set(postId, left);
+      return n + (left === 0 ? 1 : 0);
+    }, 0);
   /** The piece of the part that a span of a request's posts is. */
   const within = (w: Work, { from, to }: Span): Work => ({ ...w, from: w.from + from, to: w.from + to });
   const name = (w: Work) => {
@@ -95,10 +105,10 @@ export async function readInto(ledger: RunLedger, task: ReaderTask<FindingRow>, 
       const error = result.cutOff ? TOO_LONG : result.error;
       // The piece, its findings and its cost are stored together, so a stopped server loses at most what was on its way.
       inTransaction(() => {
-        store.piece({ ...result, error, number: w.part, rows }, w);
+        const added = store.piece({ ...result, error, number: w.part, rows }, w);
         const failed = result.state === 'failed' && !failedParts.has(result.number);
         if (failed) failedParts.add(result.number);
-        ledger.partRead(result.state === 'read' ? posts.length : 0, failed ? 1 : 0, result.rows.length);
+        ledger.partRead(result.state === 'read' ? completed(posts) : 0, failed ? 1 : 0, added ?? result.rows.length);
         ledger.checkpoint();
       });
       if (result.state === 'read') {

@@ -2,6 +2,7 @@
 
 import type { Digest, DigestDoc, DigestMeta, DigestSummary, Id } from '../../shared/types.js';
 import type { AnalysisSnapshot } from '../snapshot.js';
+import { forgetCheckOfDigest } from './runChecks.js';
 import type { DigestLength } from '../../shared/digestLength.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { analysisOfRun, createRunAnalysis } from './analyses.js';
@@ -111,6 +112,7 @@ export function listDigests(projectId?: Id): DigestSummary[] {
 /** The digest goes. Its analysis stays with the filter verdicts, and says that the digest was deleted. */
 export function deleteDigest(id: Id): void {
   inTransaction(() => {
+    forgetCheckOfDigest(id);
     getDb().prepare("UPDATE analyses SET status = 'digest_deleted' WHERE id = (SELECT analysis_id FROM digests WHERE id = ?)").run(id);
     getDb().prepare('DELETE FROM digests WHERE id = ?').run(id);
   });

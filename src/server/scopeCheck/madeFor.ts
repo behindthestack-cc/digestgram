@@ -33,6 +33,7 @@ export function saveMadeFor(selectionId: Id, sourceSelectionId: Id, asked: z.inf
     postQuestion: check.postQuestion === check.madeQuestion ? null : check.postQuestion,
     language: earlier?.language || asked.language || null,
     models: earlier?.models ?? asked.models ?? null,
+    about: check.about,
   });
 }
 
@@ -45,6 +46,7 @@ export function madeForOf(selectionId: Id): MadeFor | null {
     ...(r.postQuestion ? { postQuestion: r.postQuestion } : {}),
     ...(r.language ? { language: r.language } : {}),
     ...(r.models ? { models: r.models } : {}),
+    ...(r.about === 'criteria' ? { about: r.about } : {}),
   };
 }
 
@@ -61,7 +63,8 @@ function askedBefore(r: Pick<MadeForRecord, 'sourceSelectionId' | 'question' | '
 
 export function formFromMadeFor(selectionId: Id): QuestionFrom | null {
   const r = madeForRecord(selectionId);
-  if (!r) return null;
+  // The criteria of a selection are no question to ask.
+  if (!r || r.about === 'criteria') return null;
   const posts = r.postQuestion ? { postQuestion: r.postQuestion } : {};
   const earlier = askedBefore(r);
   if (earlier) return { ...earlier, ...posts };

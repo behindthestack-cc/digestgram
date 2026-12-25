@@ -2,6 +2,8 @@
 
 import type { DayMark } from './dayMark.js';
 import type { WrittenAnswer } from './answers.js';
+import type { CommentWay } from './comments.js';
+import type { Side, SideCounts } from './commentSide.js';
 import type { PromptRef } from './prompts.js';
 import type { PartView } from './reading.js';
 import type { MadeFromIt, OnlyView } from './madeFrom.js';
@@ -39,12 +41,14 @@ export interface FieldValue {
  * Why a finding is unverified: its quote isn't in its post, its post wasn't in the reader's part, or
  * the post says nearly the same in other words than the reader wrote, which the finding then shows.
  */
-export type UnverifiedReason = 'not_in_post' | 'not_in_part' | 'wording_differs';
+export type UnverifiedReason = 'not_in_post' | 'not_in_part' | 'wording_differs' | 'not_in_comment' | 'no_such_comment';
 
 export type AnalysisState = 'running' | 'finished' | 'incomplete';
 
 /** A question of a selection as a list shows it. */
 export interface QuestionSummary {
+  /** Only of a question that read just the posts with the comments of a set (#125): of how many posts. */
+  onlyCommented?: number;
   id: Id;
   selectionId: Id;
   runId: Id | null;
@@ -87,9 +91,57 @@ export interface FindingPost {
   views: number;
   url: string;
   text: string;
+  /** Of a finding of a comment (#125): the comment the quote is from. */
+  comment?: CommentBesidePost | { deleted: true };
+}
+
+/** What a comment's writer is called beside its own text, and only there: a number counts within that post. */
+export interface CommentWriter {
+  by: CommentAuthor;
+  /** Of a commenter: 1, 2, 3 in the order they first wrote under this post. */
+  commenter?: number;
+}
+
+export interface CommentBesidePost extends CommentWriter {
+  /** Unix seconds. */
+  date: number;
+  url: string;
+  text: string;
+  /** The comment it answers; null for an answer to the post, 'not_read' and 'no_words' where there is none to show. */
+  answers: (CommentWriter & { text: string }) | 'not_read' | 'no_words' | null;
+  /** The side of the comment towards the post, where it was recorded. */
+  side?: Side;
+}
+
+/** Which comments an analysis read (#125): how the set was chosen, and its numbers for the posts asked. */
+export interface AnalysisComments {
+  setId: Id;
+  /** When the set was fetched. */
+  fetchedAt: string;
+  way: CommentWay;
+  share: number | null;
+  posts: 'all' | 'most' | 'marked';
+  perPost: number;
+  total: number;
+  /** Chosen comments with words; of them, those that were read so far, and under how many posts. */
+  chosen: number;
+  read: number;
+  postsWithComments: number;
+  /** Chosen ones without words; how many comments all the posts asked have (`existOpen`: at least). */
+  withoutWords: number;
+  /** Only where just the posts with these comments were asked: of how many posts. */
+  onlyOf?: number;
+  exist: number;
+  existOpen: boolean;
+  /** The set was deleted: the quotes stay, nothing around them does. */
+  deleted: boolean;
+  /** The sides of the comments that were read towards their posts, by Jev; absent where they weren't recorded. */
+  sides?: SideCounts;
 }
 
 export interface AnalysisView extends QuestionSummary {
+  /** Only of a question that read comments too. */
+  comments?: AnalysisComments;
   /** What was expected before it started (#107); null or absent where nothing was stored. */
   estimate?: { costUsd: number | null; costHighUsd?: number | null } | null;
   projectId: Id;
@@ -118,6 +170,9 @@ export interface AnalysisView extends QuestionSummary {
   reading: { status: RunSummary['status']; error: string | null } | null;
 }
 
+/** What wrote a comment, by kind alone: no number, so that no table or file lists by commenter. */
+export type CommentAuthor = 'commenter' | 'channel' | 'admin' | 'bot';
+
 /** One row of the table. `values` are in the order of the columns. */
 export interface FindingView {
   id: number;
@@ -140,9 +195,16 @@ export interface FindingView {
   verified: boolean;
   reason: UnverifiedReason | null;
   values: FieldValue[];
+  /** Of a finding of a comment: the channel is that of the post it stands under. */
   channel: string | null;
+  /** Of the post, or of the comment; null for a comment that was deleted since. */
   date: number | null;
+  /** To the post, or to the comment. */
   url: string | null;
   /** The days that don't fit the post (#150); absent where code marked none. */
   dayMarks?: DayMark[];
+  /** Of a finding of a comment (#125); absent for one of a post. `by` is null once the comments were deleted. */
+  comment?: { msgId: number; by: CommentAuthor | null };
+  /** Of a finding of a comment: the side of the whole comment towards its post, by Jev; absent where it wasn't recorded. */
+  commentSide?: Side;
 }

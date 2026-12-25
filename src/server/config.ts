@@ -105,9 +105,13 @@ const schema = z.object({
       requestTimeoutMs: num(60000),
     })
     .prefault({}),
-  /** The scope check; its second reader is the stronger model that reads the posts Jev is unsure about (#147). */
+  /**
+   * The scope check. `automatic`: it starts by itself (#148); the Settings page wins over this. Its
+   * `secondReader` is the second model, which reads the posts Jev is unsure about (#147).
+   */
   scopeCheck: z
     .object({
+      automatic: z.boolean().default(true),
       secondReader: z.coerce.boolean().default(true),
       /** Measured choice: docs/research/unclear-posts.md. */
       readerModel: z.string().default('deepseek/deepseek-v4.1-flash-1214'),
@@ -126,7 +130,7 @@ const schema = z.object({
       apiKey: optString,
       plannerModel: z.string().default('minimax/minimax-m4'),
       filterModel: z.string().default('minimax/minimax-m3.1-flash'),
-      /** The model that reads the posts for a question; empty means the filter model. */
+      /** The model that reads the posts for a question or a digest; empty means the filter model. */
       readerModel: z.string().default(''),
       /** The model that writes a question's answer from its findings; empty means the writer model. */
       reconcilerModel: z.string().default(''),
@@ -282,6 +286,7 @@ export function publicConfig(cfg: AppConfig = getConfig()): PublicConfig {
       minSignal: cfg.jev.minSignal,
       maxPostsPerRequest: cfg.jev.maxPostsPerRequest,
     },
+    scopeCheck: { readerModel: cfg.scopeCheck.readerModel },
     selection: {
       relevanceThreshold: cfg.selection.relevanceThreshold,
       minSignal: cfg.selection.minSignal,

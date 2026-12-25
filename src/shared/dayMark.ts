@@ -19,7 +19,10 @@ export interface DayMark {
   long: string;
 }
 
-export const MARK_NAME = 'day doesn’t fit the post';
+/** What a day is compared with, in words: where some findings are of comments (#125), not only posts. */
+const sources = (findings: { comment?: unknown }[]): string => (findings.some((f) => f.comment) ? 'post or comment' : 'post');
+
+export const markName = (findings: { comment?: unknown }[]): string => `day doesn’t fit the ${sources(findings)}`;
 
 const BRACKETS = /\((?:[^()]|\([^()]*\))*\)|（[^（）]*）/g;
 const A_DAY = /(?<![\d-])\d{4}-\d{2}-\d{2}(?![\d-])/g;
@@ -41,11 +44,12 @@ export const holdsDays = (findings: { values: { value: string }[] }[]): boolean 
 export const isDayMarked = (f: { dayMarks?: DayMark[] }): boolean => (f.dayMarks?.length ?? 0) > 0;
 
 /** Beside the count of the unverified findings. `kept`: the answer was written without the marked days. */
-export function dayMarkSentence(findings: number, kept: boolean): string {
+export function dayMarkSentence(all: { comment?: unknown; dayMarks?: DayMark[] }[], kept: boolean): string {
+  const findings = all.filter(isDayMarked).length;
   const one = findings === 1;
   const where = one ? '1 finding' : `${findings.toLocaleString('en-US')} findings`;
   const without = kept ? ` The answer isn’t given ${one ? 'that day' : 'those days'}.` : '';
-  return `In ${where} a day doesn’t fit its post. ${one ? 'It is' : 'They are'} marked in the table.${without}`;
+  return `In ${where} a day doesn’t fit its ${sources(all)}. ${one ? 'It is' : 'They are'} marked in the table.${without}`;
 }
 
 /**
@@ -59,4 +63,4 @@ export const writtenBeforeDays = (
   answer !== null && answer.model !== null && !answer.daysChecked && findings.some((f) => f.verified && isDayMarked(f) && !answer.heldBack?.includes(f.number));
 
 export const ANSWER_BEFORE_DAYS =
-  'This answer was written before days were checked against their posts, so it may name a day that is marked here.';
+  'This answer was written before days were checked, so it may name a day that is marked here.';

@@ -1,10 +1,10 @@
 // The page of a comment set: what was asked for, how much was read, and the posts with their comments.
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { loadFailure } from '../api';
 import { navigate } from '../App';
 import { AddQuestionCard } from '../comments/AddQuestionCard';
-import { commentsApi } from '../comments/api';
+import { commentsApi, type HeldSet } from '../comments/api';
 import { HowToRead } from '../comments/HowToRead';
 import { JudgeCard } from '../comments/JudgeCard';
 import { SetPost } from '../comments/SetPost';
@@ -13,6 +13,7 @@ import { SetReaction } from '../comments/SetReaction';
 import { useFind } from '../comments/useFind';
 import { askedWords, leftWords } from '../comments/words';
 import { DeleteButton } from '../deletion/DeleteButton';
+import { ExportButton } from '../export/ExportButton';
 import { Button, Callout, Card, Spinner, formatDateTime, formatNumber } from '../ui';
 import { useIncompleteInput } from '../warnings/useIncompleteInput';
 import { Warnings } from '../warnings/Warnings';
@@ -28,9 +29,11 @@ export function CommentsPage({ id }: { id: string }) {
   const [set, setSet] = useState<CommentSetView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { find, onFind } = useFind();
+  const held = useRef<HeldSet | null>(null);
   const load = useCallback(() => {
-    commentsApi.set(id).then(
+    commentsApi.set(id, held.current).then(
       (r) => {
+        held.current = r;
         setSet(r.set);
         setError(null);
       },
@@ -49,6 +52,41 @@ export function CommentsPage({ id }: { id: string }) {
   if (error && !set) return <Callout tone="bad">{error}</Callout>;
   if (!set) return <Spinner />;
   return <CommentSetPage set={set} gap={gap} onAsked={load} find={find} onFind={onFind} />;
+}
+
+/** How many comments the set holds, of how many its listed posts have; parts of albums have a sentence of their own. */
+function SetSize({ set, listed }: { set: CommentSetView; listed: CommentSetView['posts'] }) {
+  const withComments = listed.filter((p) => p.state !== 'none');
+  const one = withComments.length === 1;
+  const posts = countWords(withComments.length, 'post');
+  const unknown = withComments.some((p) => p.total === null);
+  const comments = (
+    <>
+      <strong>{formatNumber(set.comments)}</strong> {set.comments === 1 ? 'comment' : 'comments'}
+    </>
+  );
+  if (listed.length === 0) return <>This set has {comments}.</>;
+  if (set.exist === 0) {
+    if (!unknown) return <>None of these posts has a comment.</>;
+    return (
+      <>
+        This set has {comments}. How many {one ? 'the post has' : `the ${posts} have`} isn’t known.
+      </>
+    );
+  }
+  if (set.comments === set.exist && !unknown) {
+    return (
+      <>
+        This set has {set.comments === 1 ? 'the' : 'all'} {comments} under {posts}.
+      </>
+    );
+  }
+  return (
+    <>
+      This set has {comments}. The {posts} with comments {one ? 'has' : 'have'} {unknown ? 'at least ' : ''}
+      {formatNumber(set.exist)} in all.
+    </>
+  );
 }
 
 export function CommentSetPage({
@@ -98,15 +136,22 @@ export function CommentSetPage({
           {set.extraRequests > 0 ? ` It took ${countWords(set.extraRequests, 'request')} more than planned.` : ''}
         </p>
         <p className="mt-2 text-[14px] text-ink">
-          This set has <strong>{formatNumber(set.comments)}</strong> of {set.existOpen ? 'at least ' : ''}
-          {countWords(set.exist, 'comment')} under {countWords(listed.filter((p) => p.state !== 'none').length, 'post')}. These are the commenters under these
-          posts, not people in general.
+          <SetSize set={set} listed={listed} />
+          {set.comments > 0 ? ' These are the commenters under these posts, not people in general.' : ''}
         </p>
         {judged || set.questions.length > 0 ? <HowToRead set={set} /> : null}
+        <div className="mt-3">
+          <ExportButton of="comments" id={set.id} />
+        </div>
       </header>
 
       <Warnings warnings={gap ? [gap] : []} selectionId={set.selectionId} />
 
+      {set.status === 'incomplete' ? (
+        <Callout tone="warn" title={set.run?.status === 'cancelled' ? 'This fetch was cancelled' : 'This fetch didn’t finish'}>
+          {set.run?.error ?? 'What was read is here.'} Fetching again makes a new set.
+        </Callout>
+      ) : null}
       {running ? (
         <Callout title="Still being fetched">
           The numbers grow as comments arrive.{' '}
@@ -126,11 +171,6 @@ export function CommentSetPage({
       ) : null}
       {!running && !judging ? <JudgeCard set={set} onAsked={onAsked} /> : null}
       {!running && !judging ? <AddQuestionCard set={set} onAsked={onAsked} /> : null}
-      {set.status === 'incomplete' ? (
-        <Callout tone="warn" title={set.run?.status === 'cancelled' ? 'This fetch was cancelled' : 'This fetch didn’t finish'}>
-          {set.run?.error ?? 'What was read is here.'} Fetching again makes a new set.
-        </Callout>
-      ) : null}
       {leftOut + cut > 0 ? (
         <Callout tone="warn" title="The limit for the whole fetch was reached">
           {leftOut > 0 ? `${countWords(leftOut, 'post was', 'posts were')} left out. ` : ''}
@@ -153,7 +193,7 @@ export function CommentSetPage({
             Show all posts
           </button>
         </p>
-      ) : listed.length > 1 || isFinding(find) ? (
+      ) : (listed.length > 1 && set.comments > 0) || isFinding(find) ? (
         <FindBar find={find} judged={judged} questions={set.questions} onFind={onFind} />
       ) : null}
       {find.post !== null && found.length === 0 ? <p className="text-[13px] text-muted">The post of this link isn’t in this set.</p> : null}

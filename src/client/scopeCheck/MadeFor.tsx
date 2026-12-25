@@ -26,17 +26,22 @@ export function MadeForView({ selectionId, question, ready }: { selectionId: str
   );
 }
 
+/** On a selection made because a digest's check found that the filter left out posts (#148). */
+export const MADE_FOR_CRITERIA = 'Made with lower thresholds, because a check found that the filter left out posts that its criteria ask for.';
+
 export function MadeFor({ selectionId, ready }: { selectionId: string; ready: boolean }) {
-  const [question, setQuestion] = useState<string | null>(null);
+  const [madeFor, setMadeFor] = useState<{ question: string; about?: 'criteria' } | null>(null);
   useEffect(() => {
     let over = false;
     scopeApi.madeFor(selectionId).then(
-      (r) => !over && setQuestion(r.madeFor?.question ?? null),
+      (r) => !over && setMadeFor(r.madeFor),
       () => {},
     );
     return () => {
       over = true;
     };
   }, [selectionId]);
-  return question === null ? null : <MadeForView selectionId={selectionId} question={question} ready={ready} />;
+  if (madeFor === null) return null;
+  if (madeFor.about === 'criteria') return <p className="text-[13px] break-words text-muted">{MADE_FOR_CRITERIA}</p>;
+  return <MadeForView selectionId={selectionId} question={madeFor.question} ready={ready} />;
 }

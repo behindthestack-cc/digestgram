@@ -54,6 +54,14 @@ describe('a formula sign after a semicolon or a tab inside a text', () => {
     expect(neutralised('a; =1')).toBe("a; '=1");
   });
 
+  /** A stranger's comment is exported too, and one of nothing but tabs mustn't hold up the server. */
+  it('takes no longer than its length for a text full of tabs', () => {
+    const before = process.cpuUsage();
+    expect(neutralised('x' + '\t'.repeat(50_000) + 'x')).toHaveLength(50_002);
+    const { user } = process.cpuUsage(before);
+    expect(user / 1000).toBeLessThan(500);
+  });
+
   it.each(["a;b", "semi; 'quoted'", "1;2", "a - b; c"])('leaves %j as it is', (cell) => {
     expect(neutralised(cell)).toBe(cell);
     expect(unmarked(cell)).toBe(cell);

@@ -3,7 +3,9 @@
 import React from 'react';
 import { Download } from 'lucide-react';
 
-export function ExportButton({ of, id }: { of: 'analyses' | 'digests'; id: string }) {
+const LABEL = { analyses: 'Export all findings (ZIP)', digests: 'Export (ZIP)', comments: 'Export the whole set (ZIP)' };
+
+export function ExportButton({ of, id }: { of: 'analyses' | 'digests' | 'comments'; id: string }) {
   return (
     <a
       className="inline-flex items-center gap-2 rounded-md border border-rule bg-card px-2.5 py-1.5 text-[13px] font-medium text-ink transition-colors hover:bg-[#f3f0e9]"
@@ -11,7 +13,7 @@ export function ExportButton({ of, id }: { of: 'analyses' | 'digests'; id: strin
       download
     >
       <Download className="h-3.5 w-3.5" />
-      {of === 'analyses' ? 'Export all findings (ZIP)' : 'Export (ZIP)'}
+      {LABEL[of]}
     </a>
   );
 }

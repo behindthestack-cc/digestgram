@@ -87,6 +87,9 @@ jev:
 # The scope check, which measures whether a selection holds the posts a question is about.
 # Its stronger model reads in full the posts Jev is unsure about; a check costs at most 0.03 USD.
 scopeCheck:
+  # It starts by itself once a question is written, and beside every question and digest. false: only
+  # by its button. Also under Settings in the app, which wins, and for each project.
+  automatic: true
   secondReader: true
   readerModel: deepseek/deepseek-v4.1-flash-1214
   readerEffort: low
@@ -164,7 +167,7 @@ llm:
   # The planner's lookup may use web search
   plannerWebSearch: true
 
-# Questions asked of a selection
+# How the posts of a selection are read, for a question and for a digest
 analysis:
   # Every post is read in parts of about this many characters, one request each. A post is never
   # cut; a longer one gets a part of its own. A part has at most 100 posts, or 60 for a digest.

@@ -1,5 +1,6 @@
 // Shared domain types (server + client). No runtime imports here.
 
+import type { ProjectScopeSettings } from './scopeSettings.js';
 import type { DigestLength } from './digestLength.js';
 import type { CommentCount, Reactions } from './postCounts.js';
 import type { ThresholdOrigin } from './selectionThresholds.js';
@@ -57,6 +58,8 @@ export interface PublicConfig {
     minSignal: number;
     maxPostsPerRequest: number;
   };
+  /** The second model of the scope check. */
+  scopeCheck: { readerModel: string };
   /** The thresholds of a new selection, and where each comes from; `jev` holds the walk's. */
   selection: {
     relevanceThreshold: number;
@@ -284,6 +287,8 @@ export interface ProjectSettings {
   digestLength?: DigestLength;
   /** The project's own instructions for the digest. Absent is the app's, which may be improved. */
   digestInstructions?: string;
+  /** The scope check's own values of this project (#148). */
+  scopeCheck?: ProjectScopeSettings;
 }
 
 // ---------------------------------------------------------------- runs
@@ -348,6 +353,8 @@ export interface WalkTopicStats {
 export interface RunStats {
   /** The scope check that a run of that kind made. */
   scopeCheckId?: Id;
+  /** Of a scope check of a selection's criteria (#148). */
+  scopeCheckAbout?: 'criteria';
   funnel: RunFunnel;
   cost: RunCost;
   depthReached: number;
@@ -366,8 +373,11 @@ export interface RunStats {
   reading?: { posts: number; postsRead: number; parts: number; partsFailed: number; findings: number; note?: string };
   /** A job that only writes a question's answer again: it reads no post. */
   writingOnly?: boolean;
-  /** How far a fetch of comments got: its posts, those it is done with, the comments it has, and the posts they are under. */
-  comments?: { posts: number; done: number; read: number; postsWithComments: number };
+  /**
+   * How far a fetch of comments got: its posts, those it is done with, the comments it has, and the posts they are under.
+   * `requests`: how often it asked Telegram, for the numbers of comments too; absent on runs stored before it was counted.
+   */
+  comments?: { posts: number; done: number; read: number; postsWithComments: number; requests?: number };
   /** How far Jev is with comments: those to ask about, those asked, and those of them without an answer. */
   judging?: { comments: number; done: number; without: number };
   /** What “Run now” runs on the selection; absent for the digest (#114). */

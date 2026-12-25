@@ -215,7 +215,7 @@ describe('when the post can be read in two ways, nothing is marked', () => {
 describe('what a request is given of a finding with a wrong day', () => {
   const quote = 'The dock workers began their strike on 22 December.';
   const given = (values: string[], translation: string, of = quote) =>
-    checkedForRequest(values.map((value) => ({ value })), translation, { quote: of, verified: true, text: of, date: posted('2026-12-28T10:00:00Z') });
+    checkedForRequest(values.map((value) => ({ value })), translation, { quote: of, verified: true, source: { text: of, date: posted('2026-12-28T10:00:00Z') } });
 
   it('has the post’s words wherever the day was written, in digits or in words', () => {
     const { values, translation } = given(
@@ -237,6 +237,32 @@ describe('what a request is given of a finding with a wrong day', () => {
 
   it('is what it was where no day is wrong', () => {
     const values = [{ value: '2026-12-22 (22 December)' }];
-    expect(checkedForRequest(values, 'On 22 December 2026', { quote, verified: true, text: quote, date: posted('2026-12-28T10:00:00Z') })).toEqual({ values, translation: 'On 22 December 2026' });
+    expect(checkedForRequest(values, 'On 22 December 2026', { quote, verified: true, source: { text: quote, date: posted('2026-12-28T10:00:00Z') } })).toEqual({ values, translation: 'On 22 December 2026' });
+  });
+});
+
+describe('a day in a comment', () => {
+  /** A comment of 10 February 2026 with this sentence, under or in answer to what is given. */
+  const comment = (value: string, sentence: string, under: { text: string; at: string }[]) =>
+    checkDay({ value, quote: sentence, text: sentence, date: posted('2026-02-10T10:00:00Z'), under: under.map(({ text, at }) => ({ text, date: posted(at) })) });
+  const post = { text: 'The harbour wall broke.', at: '2024-10-06T10:00:00Z' };
+
+  it('is compared with the comment and the day it was written', () => {
+    expect(comment('2019-10-05 (5 October)', 'I was there on 5 October.', [post])!.long).toBe(
+      'The day doesn’t fit the comment: it says 5 October without a year. Around the day of the comment that is 5 October 2025 or 5 October 2026.',
+    );
+    expect(comment('2025-10-05 (5 October)', 'I was there on 5 October.', [post])).toBeNull();
+    expect(comment('2026-02-09 (yesterday)', 'It broke yesterday.', [post])).toBeNull();
+  });
+
+  it('can be one around the day of the post it stands under, however much later it was written', () => {
+    expect(comment('2024-10-05 (5 October)', 'I was there on 5 October.', [post])).toBeNull();
+    expect(comment('2024-10-05', 'I was there on 5 October.', [post])).toBeNull();
+    expect(comment('2024-12-25 (۵ دی)', 'من هم ۵ دی آنجا بودم', [{ ...post, at: '2024-12-27T10:00:00Z' }])).toBeNull();
+  });
+
+  it('can be of a year that only the post or the comment it answers names', () => {
+    expect(comment('2018-10-05 (5 October)', 'It was on 5 October.', [{ ...post, text: 'The storm of 2018.' }])).toBeNull();
+    expect(comment('2018-10-05 (5 October)', 'Yes, on 5 October.', [post, { text: 'That was in 2018, wasn’t it?', at: '2026-02-09T10:00:00Z' }])).toBeNull();
   });
 });

@@ -4,7 +4,7 @@
  * and all. A field that isn't listed here makes the comparison fail; never record again for one.
  *
  * GET /api/status isn't recorded, because it tells about the keys and the Telegram login of the machine.
- * Since 0.5.0 its `config` has gained `selection.from` and, in `llm`, `proofreadModel`, `readerModel`,
+ * Since 0.5.0 its `config` has gained `selection.from`, `scopeCheck` and, in `llm`, `proofreadModel`, `readerModel`,
  * `reconcilerModel`, `readerReasoningEffort` and `reconcilerReasoningEffort`.
  */
 

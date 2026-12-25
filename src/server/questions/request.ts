@@ -50,6 +50,8 @@ const request = z.strictObject({
   language: z
     .enum(['auto', ...(Object.keys(LANGUAGES) as LanguageCode[])], { error: 'Choose a language of the list.' })
     .optional(),
+  /** Read the comments of this set too (#125); with `onlyPosts`, only the posts that have some of them. */
+  comments: z.strictObject({ set: z.string().max(100), onlyPosts: z.boolean().optional() }).optional(),
   /** Read only the posts a result cites (#113). */
   only: z.strictObject({ kind: z.enum(['analysis', 'digest', 'repeat']), id: z.string().max(100) }).optional(),
   /** The editable part of the instructions; the fixed part is added by the code. */
@@ -72,6 +74,8 @@ const request = z.strictObject({
     .max(MAX_PART_CHARS, `The part size is a whole number between 1 and ${MAX_PART_CHARS.toLocaleString('en-US')} characters.`)
     .optional(),
   basedOn: z.union([z.strictObject({ prompt: z.string() }), z.strictObject({ analysis: z.string() })]).optional(),
+  /** False switches the scope check off for this one question (#148); it is kept nowhere else. */
+  scopeCheck: z.boolean().optional(),
 });
 
 export type QuestionRequest = z.infer<typeof request>;

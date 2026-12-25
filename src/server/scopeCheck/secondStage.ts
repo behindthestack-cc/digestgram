@@ -51,6 +51,14 @@ const READER_OFF = [0.6, 1.35] as const;
  */
 export const READER_FALSE_YES: (readonly [number, number])[] = [[0, 47], [1, 54], [4, 42], [5, 49], [7, 37], [7, 25], [10, 16]];
 /**
+ * The reader's “yes” to posts that are relevant, by band, from the same measurement: [found, relevant].
+ * Of the posts Jev doubts it finds fewer. Where the groups have nothing to do with Jev's answer that
+ * cancels in the share; but where Jev's own answer made the groups, as in a check of a selection's
+ * criteria (#148), all the doubted ones are on one side, and what is missed there would make the
+ * selection look better than it is.
+ */
+const READER_FINDS: readonly (readonly [number, number])[] = [[0, 0], [1, 1], [3, 7], [4, 5], [10, 12], [10, 12], [14, 15]];
+/**
  * Beside what is common to all its answers the reader is wrong about single posts by chance, and in a
  * small group that doesn't even out: a count of its “yes” is off by about the root of this share of it.
  * It finds about three in four of the matching posts, which gives (1 - 0.75) / 0.75.
@@ -291,13 +299,23 @@ interface ReaderError {
   /** Its rate of wrong “yes” by band, and the part of it that this collection has. */
   falsely: number[];
   part: number;
+  /** How many matching posts there are for each it finds, by band, beside what `off` says of all (see READER_FINDS). */
+  missed: number[];
   /** Whether its “yes” says anything, and whether it denies all that Jev is sure of (see LOOKS_THAT_TELL). */
   tells: boolean;
   denies: boolean;
 }
 
+const NONE_MISSED = BANDS.map(() => 1);
+/** A part of what the reader misses in each band beside the clearest one, from none to all, drawn as unsure as so few posts leave it. */
+function missedBy(random: Random): number[] {
+  const finds = READER_FINDS.map(([found, of]) => random.beta(found + 0.5, of - found + 0.5));
+  const part = random.uniform();
+  return finds.map((f) => 1 + part * Math.max(0, finds.at(-1)! / Math.max(0.1, f) - 1));
+}
+
 /** One collection that could have given what was seen. */
-function simulate(group: StageGroup, { off, falsely, part, tells, denies }: ReaderError, random: Random): Simulated {
+function simulate(group: StageGroup, { off, falsely, part, missed, tells, denies }: ReaderError, random: Random): Simulated {
   const rest = spread(group, random);
   let count = 0;
   let least = 0;
@@ -310,7 +328,7 @@ function simulate(group: StageGroup, { off, falsely, part, tells, denies }: Read
     // A band that nobody read may be anything; under 0.15 the measurement says that it holds little.
     const [a, b] = h < 2 || (h === 6 && band.read > 0) ? [PRIOR_POSTS[h]! * PRIOR[h]!, PRIOR_POSTS[h]! * (1 - PRIOR[h]!)] : band.read > 0 ? [0.5, 0.5] : [1, 1];
     const matching = band.confirmed + random.binomial(all - band.read, random.beta(band.confirmed + a, band.read - band.confirmed + b));
-    count += denies && h === 6 ? all : off * matching;
+    count += denies && h === 6 ? all : off * missed[h]! * matching;
     // Where nothing was confirmed there may be nothing.
     const found = band.confirmed > 0 ? matching : 0;
     least += off * found;
@@ -347,12 +365,13 @@ const at = (values: Float64Array, p: number): number => values[Math.min(values.l
 /**
  * `again`: an earlier check of the same question drew other or fewer posts, so this one is another look
  * (see AGAIN_TAIL). A complete first stage, or any other first look, leaves it out.
+ * `byJev`: Jev's own answers made the groups (see READER_FINDS).
  */
-export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits: ScopeLimits, draws = DRAWS, known?: KnownPosts, again = false): StageEstimate {
+export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits: ScopeLimits, draws = DRAWS, known?: KnownPosts, { again = false, byJev = false } = {}): StageEstimate {
   const groups = [selected, leftOut];
   const measured = groups.every((g) => g.posts === 0 || g.bands.reduce((n, b) => n + b.answered, 0) * 2 >= g.asked);
   const nothingRead = groups.every((g) => g.bands.every((b) => b.read === 0));
-  const { ranges, share, total } = simulated(selected, leftOut, nothingRead, draws, again ? AGAIN_TAIL : TAIL);
+  const { ranges, share, total } = simulated(selected, leftOut, nothingRead, draws, again ? AGAIN_TAIL : TAIL, byJev);
   const [a, sampled] = groups.map((g, i): GroupEstimate => {
     const point = pointOf(g, nothingRead);
     // By the measured shares it can lie a little outside what Jev's own answers allow.
@@ -382,7 +401,7 @@ interface Ranges {
   total: Range;
 }
 
-function simulated(selected: StageGroup, leftOut: StageGroup, nothingRead: boolean, draws: number, tail: number): Ranges {
+function simulated(selected: StageGroup, leftOut: StageGroup, nothingRead: boolean, draws: number, tail: number, byJev: boolean): Ranges {
   const random = randoms(SEED);
   const counts: { low: number[]; high: number[] }[] = [{ low: [], high: [] }, { low: [], high: [] }];
   const shares = { low: [] as number[], high: [] as number[] };
@@ -396,9 +415,10 @@ function simulated(selected: StageGroup, leftOut: StageGroup, nothingRead: boole
     const off = READER_OFF[0] + random.uniform() * (READER_OFF[1] - READER_OFF[0]);
     const part = random.uniform();
     const falsely = READER_FALSE_YES.map(([wrong, of]) => random.beta(wrong + 0.5, of - wrong + 0.5));
+    const missed = byJev ? missedBy(random) : NONE_MISSED;
     const drawn = [selected, leftOut].map((group, i) => {
       // A group that was read not at all has no mistake of the reader in it.
-      const one = nothingRead ? simulateUnread(group, i === 0, random) : simulate(group, { off: group.bands.some((b) => b.read > 0) ? off : 1, falsely, part, tells, denies }, random);
+      const one = nothingRead ? simulateUnread(group, i === 0, random) : simulate(group, { off: group.bands.some((b) => b.read > 0) ? off : 1, falsely, part, missed, tells, denies }, random);
       const counted = Math.round(Math.min(group.posts, one.least));
       const range = { low: Math.round(Math.min(group.posts, one.fewer)), high: Math.round(Math.min(group.posts, one.count + one.refused)) };
       counts[i]!.low.push(range.low);
