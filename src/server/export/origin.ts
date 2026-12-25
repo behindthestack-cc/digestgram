@@ -55,7 +55,7 @@ export function originSection(a: AnalysisView, findings: FindingView[]): Block[]
     { h: 2, text: originColumnName(a.columns) },
     ...(origins.hidden ? [{ p: NOT_TOLD_WORDS }] : []),
     ...(origins.uneven ? noticeBlocks(unevenTime(origins.sharedTime ?? null)) : []),
-    ...noticeBlocks(unevenSize(origins.names.map((name, place) => ({ name: isolated(name), posts: origins.asked[place]!.posts })))),
+    ...noticeBlocks(unevenSize(origins.names.map((name, place) => ({ name, posts: origins.asked[place]!.posts })))),
     ...(origins.sharedTime === null ? [{ p: SHARED_TIME_UNKNOWN }] : []),
     { facts: origins.names.map((name, place): [string, string] => [isolated(name), originRowWords(origins, findings, place)]) },
     ...(origins.none ? [{ p: noneWords(origins.none) }] : []),

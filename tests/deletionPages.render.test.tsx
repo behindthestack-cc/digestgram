@@ -62,12 +62,12 @@ describe('the dialog', () => {
     const one = body(deletion({ builtOn: [made('selection', 'sel_9')], mergedInto: [merged], refreshes: 1, tookOver: 1 }));
     expect(one).toContain('1 selection was made from it. It stays, and will say that it was deleted:');
     expect(one).toContain('1 merged collection was made from it. It stays whole, and will say that it was deleted:');
-    expect(one).toContain('1 refresh of it stays, and its line goes on. It keeps this one’s name and says that it was deleted.');
+    expect(one).toContain('1 refresh of it stays. What changed between the two can’t be shown any more.');
     expect(one).toContain('1 analysis took findings over from its questions. It keeps them, with their quotes.');
     const more = body(deletion({ builtOn: [made('selection', 'sel_9'), made('analysis', 'a'), made('analysis', 'b')], mergedInto: [merged, { ...merged, id: 'col_8' }], refreshes: 2, tookOver: 2 }));
     expect(more).toContain('1 selection and 2 questions were made from it. They stay, and will say that it was deleted:');
     expect(more).toContain('2 merged collections were made from it. They stay whole');
-    expect(more).toContain('2 refreshes of it stay, and their line goes on. They keep this one’s name and say that it was deleted.');
+    expect(more).toContain('2 refreshes of it stay. What changed between it and them can’t be shown any more.');
     expect(more).toContain('2 analyses took findings over from its questions. They keep them, with their quotes.');
     const none = body(deletion());
     expect(none).not.toMatch(/refresh|took findings|made from it/);
@@ -76,18 +76,18 @@ describe('the dialog', () => {
   it('says which written answers to what changed go, and which stay without their earlier analysis', () => {
     const one = body(deletion({ changeAnswers: 1, comparedWith: 1 }));
     expect(one).toContain('1 written answer to what changed is deleted too.');
-    expect(one).toContain('1 written answer to what changed was compared with its questions. It stays, and says that the earlier one was deleted.');
+    expect(one).toContain('1 written answer to what changed compares a newer analysis with one of its questions. It stays, and says that the earlier one was deleted.');
     const more = body(deletion({ kind: 'analysis', selections: [], digests: [], changeAnswers: 2, comparedWith: 2 }));
     expect(more).toContain('2 written answers to what changed are deleted too.');
-    expect(more).toContain('2 written answers to what changed were compared with it. They stay, and say that the earlier one was deleted.');
+    expect(more).toContain('2 written answers to what changed compare newer analyses with it. They stay, and say that the earlier one was deleted.');
     expect(body(deletion())).not.toContain('what changed');
   });
 
   it('says the same of a question and of a selection that a refresh continued', () => {
     const question = body(deletion({ kind: 'analysis', selections: [], digests: [], refreshes: 1, tookOver: 1 }));
-    expect(question).toContain('1 refresh of it stays in its line.');
+    expect(question).toContain('1 refresh of it stays.');
     expect(question).toContain('1 analysis took findings over from it. It keeps them, with their quotes.');
-    expect(body(deletion({ kind: 'selection', refreshes: 2 }))).toContain('2 refreshes of it stay in their line.');
+    expect(body(deletion({ kind: 'selection', refreshes: 2 }))).toContain('2 refreshes of it stay.');
   });
 
   it('counts one post as one', () => {

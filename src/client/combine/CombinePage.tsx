@@ -246,7 +246,8 @@ export function CombineForm({ preview: p, group, projectId }: { preview: Combine
         )}
       </Card>
 
-      <NoticeBox notice={unevenSize(p.sides.map((side, i) => ({ name: shown[i]!, posts: side.kept })))} />
+      {/* The other ways give posts of one side, or posts that both have: no side is larger there. */}
+      {picked === 'either' ? <NoticeBox notice={unevenSize(p.sides.map((side, i) => ({ name: shown[i]!, posts: side.kept })))} /> : null}
       {picked ? (
         <NoticeBox
           notice={nearlySame(picked, p.sizes[picked], [

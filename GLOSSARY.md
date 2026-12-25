@@ -145,7 +145,7 @@ What one collection, selection or analysis and its refreshes make together, the 
 _Avoid_: history, version chain
 
 **What changed**:
-The comparison of two collections of a line. A post is **new** (published after the earlier reading of its channel, and only the later one has it), **edited** (both have it and its text differs), **no longer returned by Telegram** (published before the earlier reading, in the time and channel both covered, and only the earlier one has it), **unchanged** or not comparable. It also says which channels were read both times. The earlier reading is always the first side. Comments aren't compared one by one.
+The comparison of two collections of a line. A post is **new** (published after the earlier reading of its channel, and only the later one has it), **edited** (both have it and its text differs), **no longer returned by Telegram** (published before the earlier reading, in the time and channel both covered, and only the earlier one has it), **unchanged** or not comparable. It also says which channels were read both times. The earlier reading always stands first. Comments aren't compared one by one.
 _Avoid_: diff, deleted post (the app can't know why Telegram no longer returns it)
 
 **Covered**:
@@ -165,7 +165,7 @@ Said of a finding on one side only, although its words were in the post both tim
 _Avoid_: false news, lost finding
 
 **Change answer**:
-The written answer to what changed, made in one request from the stored findings of two analyses, with the app's numbers for before and now under each statement. It is kept beside the analysis' answer, also after the earlier analysis is deleted.
+The written answer to what changed, made from the stored findings of two analyses without reading a post again, with the app's numbers for before and now under each statement. It is kept beside the analysis' answer, also after the earlier analysis is deleted.
 _Avoid_: delta report, changelog
 
 **Taken-over finding**:

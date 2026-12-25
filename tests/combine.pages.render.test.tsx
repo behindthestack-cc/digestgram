@@ -59,6 +59,15 @@ describe('the page where two are combined', () => {
     }
   });
 
+  it('warns of a far larger side where the posts of both are put together, and not where the result has one origin or both', () => {
+    const sides: CombinePreview['sides'] = [{ ...side('a', 'fuel'), kept: 441 }, side('b', 'ships')];
+    const form = (sizes: Partial<CombinePreview['sizes']>) => text(renderToStaticMarkup(<CombineForm preview={{ ...preview, sides, sizes: { ...preview.sizes, ...sizes } }} />));
+    expect(form({})).toContain('“\u2068fuel\u2069” has 441 posts and “\u2068ships\u2069” 40: more than 10 times as many.');
+    // The first way that holds a post is picked.
+    expect(form({ either: 0, both: 20 })).not.toContain('times as many');
+    expect(form({ either: 0 })).not.toContain('times as many');
+  });
+
   it('offers only the group it was opened with', () => {
     const group = text(renderToStaticMarkup(<CombineForm preview={preview} group="no_answer" />));
     expect(group).toContain('Without an answer in at least one');
@@ -177,12 +186,12 @@ describe('the pages around a combined selection', () => {
   it('warn that it is nearly one of its originals, before it is made and on its page, and name the far larger one (#165)', () => {
     const near: CombinePreview = { ...preview, sides: [{ ...side('a', 'fuel'), kept: 61 }, { ...side('b', 'ships'), kept: 6 }] };
     const form = text(renderToStaticMarkup(<CombineForm preview={near} projectId="pro_1" />));
-    expect(form.split('Nearly the same as “fuel”')).toHaveLength(2);
+    expect(form.split('Nearly the same as “\u2068fuel\u2069”')).toHaveLength(2);
     expect(form.split('One is far larger than the other')).toHaveLength(2);
     expect(renderToStaticMarkup(<CombineForm preview={near} projectId="pro_1" />)).toContain('href="#/project/pro_1"');
     const made = { ...selection(combination('either', record('a', 'fuel', true), { ...record('b', 'ships', true), kept: 1 })), stages: { read: 40, droppedByPrefilter: 0, withoutAnswer: 0, droppedByJev: 36, kept: 4 } };
     const page = renderToStaticMarkup(<SelectionView selection={made} />);
-    expect(text(page)).toContain('Nearly the same as “fuel”');
+    expect(text(page)).toContain('Nearly the same as “\u2068fuel\u2069”');
     expect(page).toContain('href="#/selection/a"');
     const gone = { ...made, combination: combination('either', record('a', 'fuel', false), { ...record('b', 'ships', true), kept: 1 }) };
     expect(text(renderToStaticMarkup(<SelectionView selection={gone} />))).not.toContain('Nearly the same');

@@ -9,7 +9,7 @@ with its sources.
 
 Suppose you report on a port town where a new ferry line is planned. The channels and posts are invented.
 
-1. **Collect.** You name a channel or two, such as *Harbour Desk*, and say what interests you. Digestgram goes on to the channels that Telegram calls similar and keeps every post of the time you ask for. This is a **collection**, and it never changes.
+1. **Collect.** You name a channel or two, such as *Harbour Desk*, and say what interests you. Digestgram goes on to the channels that Telegram calls similar and keeps their posts of the time you ask for, up to a number per channel. This is a **collection**, and it never changes.
 2. **Select.** A model judges which posts are about the ferry; you say what counts and how strict to be. The result is a **selection**. You see what was left out, and can make another beside it without collecting again.
 3. **Ask.** “What do people expect the ferry to change?” Models read every selected post and give a table, each row with a quote from its post, and a short written answer above it.
 4. **Check.** Code looks for each quote in its post and marks what isn't there. Read the post before you rely on a row: a translation, a date or a “not” can be wrong.
@@ -262,9 +262,10 @@ behind what you rely on.
 ### Merging and combining
 
 **Merge collections**, on a project's page, puts two or more of its collections into a new one, such as two
-weeks of the same channels or two towns: each post once, with the later reading of it. **Combine**, on a
-selection's page or on Compare, makes a selection from two others: what either kept, both, or one and not
-the other. Two selections of different collections merge these first. Neither asks a model; a selection
+weeks of the same channels or two towns: each post once, with the later reading of it. **Combine with
+another selection**, on a selection's page, makes a selection from two: what either kept, both, or one and
+not the other. On Compare, each group of posts can become a selection too. Where the two are of different
+collections, those are merged first. Neither merging nor combining asks a model; a selection
 made with criteria from a merged collection asks Jev only about posts it has no stored answer for. The
 originals stay as they are and can be deleted. A combination can't tell what nobody asked: a post that one
 side's collection never had was judged by nobody there, and a post Jev didn't answer doesn't count as kept.
@@ -278,8 +279,8 @@ stops you.
 In a merged collection and a combined selection each post has an **origin**: the collection that had it, or
 the side that kept it, under a short name you choose. Code works it out, not a model. A post of several
 origins counts under each. Origins differ in size, so compare **shares, not counts**: the app shows the
-share of an origin's posts from 20 posts on. A text that both posted is kept once, and the app counts what
-that took from each side.
+share of an origin's posts from 20 posts on. When a selection of a merged collection drops repeated texts,
+the app counts how many posts that took from each part.
 
 A question tells the models where each post came from, so that the answer can compare the origins. With
 **Don’t tell the models the origins** no request of the question names or counts them; channel names are
@@ -306,16 +307,19 @@ posts, outside the time or in a channel that wasn't read is **not comparable**, 
 returned” doesn't mean deleted: it may be hidden, and the app can't know why. Comments aren't compared one by
 one.
 
-A repeated analysis says near its top how many findings are new, with a link to **What is new**, which shows
-the posts read, channels and shares before and now without a model. A new finding that repeats a known one is
-told as repeated by the same channel, or as a further source from another. It also says for each finding whether it is **known**, **new**, **gone**, **read
-differently** or can't be compared, and why; code decides this. A model reads a post differently each time,
-so a finding on one side only, of words that stood in the post both times, is read differently and never
-news. A finding that is only kept now, or outside the new window, is not news from Telegram. A changed number
-in an edited post is news; where the post was edited and the finding stayed, read both versions. A second
-fetch of comments can bring other comments, so findings of comments often can't be compared. You can ask for
-a written answer to what changed: it costs one request, reads no post again and stands beside the answer.
-The export lists the findings that are only in the earlier analysis in `only-before.csv`.
+A repeated analysis says near its top how many findings are new, with a link to **What is new**: the
+posts read, channels and shares before and now. The table says of each finding whether it is **known**,
+**new**, **gone**, **read differently** or can't be compared, and why. Code decides all of this, not a
+model. A model reads a post differently each time, so a finding on one side only, of words that stood in
+the post both times, is read differently and never news. A finding that is only kept now, or outside the
+new window, is not news from Telegram. A changed number in an edited post is news; where the post was
+edited and the finding stayed, read both versions. A second fetch of comments can bring other comments,
+so findings of comments often can't be compared. The export lists the findings that are only in the
+earlier analysis in `only-before.csv`.
+
+You can ask for a written answer to what changed. You see its price first; it reads no post again and
+stands beside the answer. It can say that a new finding repeats a known one, from the same channel or
+from another.
 
 ## Requirements
 

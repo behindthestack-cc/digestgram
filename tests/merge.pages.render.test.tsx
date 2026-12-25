@@ -25,7 +25,7 @@ const preview: MergePreview = {
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 describe('the merge page', () => {
-  const show = (p: MergePreview) => text(renderToStaticMarkup(<Seen preview={p} collections={[]} names={{}} onName={() => {}} />));
+  const show = (p: MergePreview) => text(renderToStaticMarkup(<Seen preview={p} projectId="pro_1" collections={[]} names={{}} onName={() => {}} />));
 
   it('shows the overlap, warns of uneven time with what to try, and says what becomes of comments and incomplete parts', () => {
     const page = show(preview);

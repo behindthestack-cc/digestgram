@@ -66,9 +66,7 @@ function Continued({ list }: { list: Deletion['list'] }) {
       {refreshes ? (
         <p>
           {one ? '1 refresh of it stays' : `${formatNumber(refreshes)} refreshes of it stay`}
-          {kind === 'collection'
-            ? `, and ${one ? 'its' : 'their'} line goes on. ${one ? 'It keeps this one’s name and says' : 'They keep this one’s name and say'} that it was deleted.`
-            : ` in ${one ? 'its' : 'their'} line.`}
+          .{kind === 'collection' ? ` What changed between ${one ? 'the two' : 'it and them'} can’t be shown any more.` : ''}
         </p>
       ) : null}
       {tookOver ? (
@@ -82,8 +80,8 @@ function Continued({ list }: { list: Deletion['list'] }) {
       ) : null}
       {comparedWith ? (
         <p>
-          {comparedWith === 1 ? '1 written answer to what changed was' : `${formatNumber(comparedWith)} written answers to what changed were`} compared with{' '}
-          {kind === 'analysis' ? 'it' : 'its questions'}. {comparedWith === 1 ? 'It stays, and says' : 'They stay, and say'} that the earlier one was deleted.
+          {comparedWith === 1 ? '1 written answer to what changed compares a newer analysis' : `${formatNumber(comparedWith)} written answers to what changed compare newer analyses`} with{' '}
+          {kind === 'analysis' ? 'it' : comparedWith === 1 ? 'one of its questions' : 'its questions'}. {comparedWith === 1 ? 'It stays, and says' : 'They stay, and say'} that the earlier one was deleted.
         </p>
       ) : null}
     </>

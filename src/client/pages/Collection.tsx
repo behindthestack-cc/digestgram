@@ -155,7 +155,7 @@ export function CollectionView({
           <p className="text-[13px] text-muted">
             {merged
               ? 'A merged collection holds the channels and posts of its parts. It never changes, and the parts stay as they are.'
-              : 'A collection is what one walk read: its channels and every post there, whether it was kept or not. It never changes.'}{' '}
+              : 'A collection is the channels that were read and every post there, whether it was kept or not. It never changes.'}{' '}
             Selections are filterings of it.
             {c.runId ? (
               <>
