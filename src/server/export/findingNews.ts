@@ -19,7 +19,10 @@ import {
   markWords,
   newsHeadline,
   NO_FINDING_NAMED,
+  numbersLine,
+  NUMBERS_NOTE,
   readAgainWords,
+  readDaysWords,
   SAME_RULE,
   takenOutWords,
   UNCHECKED,
@@ -69,6 +72,8 @@ export function newsNote({ view }: News): Block[] {
       : [
           ...(view.readAgain.length ? [{ p: readAgainWords(view.readAgain) }] : []),
           { p: newsHeadline(view.counts) },
+          ...view.numbers!.map((n) => ({ p: numbersLine(n, view.comments) })),
+          { p: NUMBERS_NOTE, quiet: true as const },
           { p: `${SAME_RULE} ${GROUP_RULES} ${EDITED_SENTENCE} ${KEPT_SENTENCE} ${DIFFERENTLY_SENTENCE}${view.comments ? ` ${COMMENTS_SENTENCE}` : ''}` },
           { list: view.counts.map(countLine) },
           { p: 'The mark of every finding is in findings.csv; only-before.csv lists those of the earlier analysis that have no counterpart here, with their group.', quiet: true as const },
@@ -88,7 +93,7 @@ export function changeAnswerBlocks(answers: ChangeAnswerView[], language: string
   const dirOf = (text: string) => modelTextDirection(text, language);
   return answers.flatMap((a): Block[] => [
     { h: 2, text: 'What changed since the earlier analysis' },
-    { p: `Written ${at(a.writtenAt)} by ${a.model}, comparing the analysis of ${at(a.since.createdAt)} on “${a.since.collection}”${a.sinceDeleted ? ', which was deleted since' : ''} with this one. The numbers are the app’s.`, quiet: true as const },
+    { p: `Written ${at(a.writtenAt)} by ${a.model}, comparing the analysis of ${at(a.since.createdAt)} on “${a.since.collection}”${a.sinceDeleted ? ', which was deleted since' : ''} with this one. ${readDaysWords(a)} The numbers are the app’s.`, quiet: true as const },
     ...(a.excludedSince > 0 ? [{ p: excludedSinceWords(a.excludedSince) }] : []),
     ...(a.left ? [{ p: leftOutWords(a.left), quiet: true as const }] : []),
     ...(a.unchecked ? [{ p: UNCHECKED, quiet: true as const }] : []),

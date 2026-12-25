@@ -5,10 +5,12 @@ import { getDb, type Row } from '../sqlite.js';
 import { compareCollections } from '../changes/compare.js';
 import { loadSide, type LoadedSide } from '../changes/load.js';
 import { collectionCalled } from '../combined/sides.js';
+import { collectionRow, readAtOf } from '../combine/read.js';
 import { keyOf } from '../db/combined.js';
 import { stageOf } from '../db/postPages.js';
 import { lineBefore } from '../db/refreshLine.js';
-import { analysisView, findingsOf, isAtRest } from '../db/questions.js';
+import { analysisView, evidenceOf, findingsOf, isAtRest } from '../db/questions.js';
+import { sideNumbers } from './request.js';
 import { NAMES } from '../refresh/takeover.js';
 import type { ReaderPost } from '../readers/split.js';
 import { postsRead } from '../questions/origins.js';
@@ -75,6 +77,9 @@ function load(id: Id, view = analysisView(id)!): Loaded {
   return { view, read: postsRead(id, snapshot), snapshot, selectionId, findings: findingsOf(id) };
 }
 
+/** How many posts and channels of a side were read, for the request and for the page. */
+export const amountsOf = ({ view, read }: Loaded): { postsRead: number; channels: number } => ({ postsRead: view.postsRead, channels: new Set(read.map((p) => p.channelTgId)).size });
+
 /** The findings of one side, each at its post or comment. */
 function itemsOf({ view, findings }: Loaded, { keys }: Posts): NewsFinding[] {
   const lists = view.columns.flatMap((c, i) => (c.type === 'list' ? [i] : []));
@@ -140,6 +145,9 @@ export interface News {
 
 export type NewsResult = { ok: true; news: News | null } | { ok: false; error: string; status: number };
 
+/** The day on which reading its posts from Telegram ended, of a merged one the last of its parts: as what changed in the posts shows it. */
+export const readOn = (collectionId: Id): string => readAtOf(collectionRow(collectionId)!).readAt.slice(0, 10);
+
 /** Null where the analysis has no line, or is still being read. */
 export async function newsOf(analysisId: Id, since?: Id): Promise<NewsResult> {
   const view = analysisView(analysisId);
@@ -149,7 +157,7 @@ export async function newsOf(analysisId: Id, since?: Id): Promise<NewsResult> {
   const of = getDb().prepare('SELECT a.created_at, s.collection_id FROM analyses a JOIN selections s ON s.id = a.selection_id WHERE a.id = ?');
   const named = (id: Id): NewsAnalysis => {
     const row = of.get(id) as Row;
-    return { id, createdAt: row.created_at as string, collection: collectionCalled(row.collection_id as Id) };
+    return { id, createdAt: row.created_at as string, collection: collectionCalled(row.collection_id as Id), readOn: readOn(row.collection_id as Id) };
   };
   const choices = ids.map(named);
   const chosen = since === undefined ? choices[0]! : choices.find((c) => c.id === since);
@@ -157,7 +165,7 @@ export async function newsOf(analysisId: Id, since?: Id): Promise<NewsResult> {
 
   const now = load(analysisId, view);
   const before = load(chosen.id);
-  const base = { choices, since: chosen, columns: before.view.columns, ...(before.view.origins ? { origins: before.view.origins.names } : {}), comments: Boolean(now.snapshot.comments || before.snapshot.comments) };
+  const base = { choices, since: chosen, columns: before.view.columns, ...(before.view.origins ? { origins: before.view.origins.names } : {}), comments: Boolean(now.snapshot.comments || before.snapshot.comments), ...(before.view.collectionId === now.view.collectionId ? { oneReading: true as const } : {}) };
   const differs = differing(ASKED, before.snapshot, now.snapshot);
   const none = (why: string): NewsResult => ({
     ok: true,
@@ -181,11 +189,16 @@ export async function newsOf(analysisId: Id, since?: Id): Promise<NewsResult> {
   const paired = new Set(Object.values(nowMarks).flatMap((m) => m.same ?? []));
   const only = before.findings.flatMap((finding) => (paired.has(finding.number) ? [] : [{ finding, group: marks.before.get(finding.number)!.group }]));
 
+  // Of the findings that the written answer is made of: the verified ones that aren't excluded.
+  const numbers = (['before', 'now'] as const).map((when) => {
+    const of = when === 'now' ? now : before;
+    return sideNumbers(when, amountsOf(of), evidenceOf(of.view.id));
+  });
   const counts = NEWS_GROUPS.map((group): NewsCounts => {
     const of = (items: NewsFinding[], side: Map<number, { group: NewsGroup }>) => items.filter((f) => side.get(f.number)!.group === group);
     const [a, b] = [of(items.before, marks.before), of(items.now, marks.now)];
     return { group, now: b.length, before: a.length, excludedNow: b.filter((f) => f.excluded).length, excludedBefore: a.filter((f) => f.excluded).length };
   }).filter((c) => c.now + c.before > 0);
 
-  return { ok: true, news: { now, before, earlierMarks: marks.before, view: { ...base, notCompared: null, readAgain, counts, marks: nowMarks, only } } };
+  return { ok: true, news: { now, before, earlierMarks: marks.before, view: { ...base, notCompared: null, numbers, readAgain, counts, marks: nowMarks, only } } };
 }

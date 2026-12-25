@@ -2,7 +2,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { NewsSection, Written } from '../src/client/findingNews/NewsSection.js';
 import type { News } from '../src/client/findingNews/useNews.js';
-import { countedWords, markWords, newsHeadline, notAskedAlike, notWritten, type NewsGroup, type NewsView } from '../src/shared/findingNews.js';
+import { NewsLine } from '../src/client/findingNews/NewsLine.js';
+import { Findings } from '../src/client/questions/Findings.js';
+import { readDaysWords, countedWords, markWords, newsHeadline, notAskedAlike, notWritten, type NewsGroup, type NewsView } from '../src/shared/findingNews.js';
 import { addressWith, addressWithNews } from '../src/client/questions/useFindingView.js';
 import { NO_FILTER, NO_SORT } from '../src/shared/findingFilter.js';
 import { changeAnswerBlocks } from '../src/server/export/findingNews.js';
@@ -32,6 +34,47 @@ const page = (news: Partial<News>) =>
   renderToStaticMarkup(<NewsSection analysisId="a" language="English" news={{ news: view(), answers: [], runs: null, price: { costUsd: 0.01, costHighUsd: 0.03, used: { new: 0, gone: 1 } }, writing: false, error: null, onSince() {}, onWrite() {}, ...news }} />);
 
 describe('what is new, on the page', () => {
+  const counts = [{ group: 'new_post' as const, now: 2, before: 0, excludedNow: 0, excludedBefore: 0 }];
+  const line = (news: NewsView | null) => renderToStaticMarkup(<NewsLine view={news} sectionId="what-is-new" />);
+
+  it('says near the top what is new, with a way to the section, or why nothing is compared', () => {
+    expect(line(view({ counts }))).toContain('Since the earlier analysis: 2 new findings.');
+    expect(line(view({ counts }))).toMatch(/<button[^>]*>Go to “What is new”<\/button>/);
+    expect(line(view())).toContain('Nothing is new or gone in what could be compared.');
+    expect(line(view({ notCompared: 'Nothing is compared: the two didn’t ask the same.', counts: [] }))).toContain('didn’t ask the same');
+    expect(line(null)).toBe('');
+    expect(page({})).toContain('id="what-is-new"');
+  });
+
+  it('has what a finding is since the earlier one right after its quote', () => {
+    const columns = ['Actor', 'Place'].map((name) => ({ name, description: '', type: 'text' as const, values: [] }));
+    const html = renderToStaticMarkup(<Findings columns={columns} findings={[finding(1, 'the gate')]} marks={{ 1: { words: 'known' } }} />);
+    const heads = [...html.matchAll(/<th[^>]*>(.*?)<\/th>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, ''));
+    expect(heads).toEqual(['Quote', 'Since the earlier one', 'Actor', 'Place', 'Post']);
+    expect(html.indexOf('>known<')).toBeLessThan(html.lastIndexOf('>Actor</bdi>'));
+  });
+
+  it('shows the lines of numbers, with what they count', () => {
+    const numbers = (['before', 'now'] as const).map((origin) => ({ origin, postsRead: 40, channels: 3, postsWithFindings: 8, channelsWithFindings: 2, findings: 9, share: '20 %' }));
+    const html = page({ news: view({ numbers }) });
+    expect(html).toContain('Before: 40 posts read, 3 channels, 8 posts with a finding (20 %).');
+    expect(html).toContain('verified findings that aren’t excluded');
+    expect(html).toContain('the model’s reading alone');
+  });
+
+  it('names the days of reading above the written answer, each once', () => {
+    const at = (readOn: string) => ({ ...since, readOn });
+    const words = (a: string, b: string) => readDaysWords({ since: at(a), now: at(b) });
+    expect(words('2026-03-01', '2026-03-08')).toBe('Reading their posts from Telegram ended on 2026-03-01 and 2026-03-08.');
+    expect(words('2026-03-08', '2026-03-08')).toBe('Reading their posts from Telegram ended on 2026-03-08 for both, each in a reading of its own.');
+  });
+
+  it('offers to write it again once there is an answer about the chosen earlier one', () => {
+    const answer = { since, now: { ...since, id: 'a' }, writtenAt: since.createdAt, findingsAt: since.createdAt, model: 'm', costUsd: 0, counts: [], sinceDeleted: false, excludedSince: 0, sections: [] };
+    expect(page({ answers: [answer] })).toContain('Write it again');
+    expect(page({ answers: [{ ...answer, since: { ...since, id: 'other' } }] })).toContain('Write what changed');
+  });
+
   it('shows the numbers, the gone ones apart with why, and the price of writing it', () => {
     const html = page({});
     expect(html).toContain('the model read this post differently');
@@ -66,6 +109,8 @@ describe('what is new, on the page', () => {
   it('counts comments apart from posts', () => {
     const none = { findings: 0, posts: 0, channels: 0 };
     expect(countedWords({ before: { findings: 1, posts: 1, channels: 1 }, now: { ...none, comments: { comments: 3, underPosts: 2 } } })).toBe('before: 1 finding, 1 post, 1 channel · now: 3 comments under 2 posts');
+    expect(countedWords({ before: none, now: { findings: 1, posts: 1, channels: 1 } })).toBe('before: none · now: 1 finding, 1 post, 1 channel');
+    expect(countedWords({ before: { findings: 1, posts: 1, channels: 1 }, now: none })).toBe('before: 1 finding, 1 post, 1 channel · now: none');
   });
 
   it('keeps the filter of what is new in the address, beside the other filters and those of a second table', () => {
