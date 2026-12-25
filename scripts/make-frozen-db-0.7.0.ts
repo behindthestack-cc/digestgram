@@ -198,11 +198,11 @@ const SAID = [
       });
       return { model: 'invented/jev', usage, answers: Object.fromEntries(said) };
     }
-    if (failing.jev && state.posts.some((p) => p.text === P[failing.jev!]!.text)) throw new Error('An invented fault.');
+    if (failing.jev && state.posts.some((p: { text: string }) => p.text === P[failing.jev!]!.text)) throw new Error('An invented fault.');
     const answers: Record<string, unknown> = {};
     for (const name of Object.keys(questions)) {
       const [what, id] = name.split('_') as [string, string];
-      const text = state.posts.find((p) => p.id === id)!.text;
+      const text = state.posts.find((p: { id: string; text: string }) => p.id === id)!.text;
       const jev = Object.values(P).find((p) => p.text === text)!.jev!;
       if (jev === 'refuse') answers[name] = { type: 'refusal' };
       else if (what === 'rel') answers[name] = { type: 'noul', noul: jev[0] };
