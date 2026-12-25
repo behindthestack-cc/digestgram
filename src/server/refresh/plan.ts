@@ -12,7 +12,7 @@ import { digestCheckUsd } from '../scopeCheck/ofCriteria.js';
 import { defaultsFor } from '../selections/source.js';
 import { requestSettings } from '../selections/question.js';
 import { parseAnalysisSnapshot, parseQuestionSnapshot, type SelectionSnapshot } from '../snapshot.js';
-import { fromFindingsOf } from '../../shared/madeFrom.js';
+import { combinationOf, fromFindingsOf } from '../../shared/madeFrom.js';
 import { RULE_KEYS } from '../../shared/prefilterSettings.js';
 import type { Assumed, Cost, PlanAnalysis, PlanLine, PlanSelection, RefreshChoice, RefreshOf, RefreshPreview } from '../../shared/refresh.js';
 import { settingsOfSnapshot, type SelectionSettings } from '../../shared/selectionSettings.js';
@@ -50,8 +50,7 @@ function analysisOf(a: OldAnalysis): PlanAnalysis | null {
 /** Why a selection has no criteria that could be applied again; null when it has. */
 function whyNot(snapshot: SelectionSnapshot | null): string | null {
   if (fromFindingsOf(snapshot)) return 'It holds posts chosen from findings, so there are no criteria to apply again.';
-  const from = valueOf(snapshot?.startedFrom);
-  return from !== null && typeof from === 'object' ? 'It was combined from other selections, so there are no criteria to apply again. Combine the refreshed ones by hand.' : null;
+  return combinationOf(snapshot) ? 'It was combined from other selections, so there are no criteria to apply again. Combine the refreshed ones by hand.' : null;
 }
 
 /** The settings of a selection that aren't recorded, with what `used` has in their place. */
