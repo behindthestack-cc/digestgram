@@ -8,6 +8,7 @@ import { refreshesMadeOf, refreshOf } from '../db/refreshLine.js';
 import { brokenWalk, cancelRefresh, drive, goOn, readRefresh, stateOf, type Refresh } from '../refresh/chain.js';
 import { planRefresh } from '../refresh/plan.js';
 import type { CollectionLine, RefreshView } from '../../shared/refresh.js';
+import { getProject } from '../projects.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
@@ -23,6 +24,7 @@ function view(refresh: Refresh): RefreshView {
   return {
     id: refresh.id,
     projectId: refresh.projectId,
+    projectName: getProject(refresh.projectId)?.name,
     of: { ...refresh.plan.of, there: db.collectionStatus(refresh.plan.of.id) !== null },
     choice: refresh.plan.choice,
     state: stateOf(refresh),

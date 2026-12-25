@@ -125,6 +125,8 @@ export interface RefreshStepView {
 export interface RefreshView {
   id: Id;
   projectId: Id;
+  /** Absent where the project is gone. */
+  projectName?: string;
   of: RefreshOf;
   state: RefreshState;
   choice: RefreshChoice;

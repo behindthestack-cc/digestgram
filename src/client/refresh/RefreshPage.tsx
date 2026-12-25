@@ -68,7 +68,7 @@ export function RefreshState({ view, error, onGoOn, onCancel }: {
       <header>
         <p className="text-[11.5px] font-semibold tracking-wider text-muted uppercase">
           <a className="hover:text-accent" href={`#/project/${view.projectId}`}>
-            project
+            {view.projectName || 'project'}
           </a>{' '}
           · refresh
         </p>
