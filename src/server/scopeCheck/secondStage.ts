@@ -34,23 +34,29 @@ const PRIOR_POSTS = [3, 3, 0.5, 0.5, 0.5, 0.5, 0.5];
 const PRIOR = MEASURED.map(([yes, all]) => (yes + 0.5) / (all + 1));
 /**
  * The reader against the strong model, from the same measurement: it says "yes" 24 to 58% too often
- * and misses 8 to 41%. So what it would count may be this many times too high or too low.
+ * and misses 8 to 41%. So what it would count may be this many times too high or too low. The two
+ * lists read by a person (#151) lie inside: 1.14 and 0.99 matching posts for each “yes”.
  */
 const READER_OFF = [0.6, 1.35] as const;
 /**
  * How often the reader is wrong, by band of Jev's probability, from three measurements added up (#151):
  * the stored one on Persian and Russian posts with projects' own criteria, 10 posts per request, against
- * a strong model (docs/research/unclear-posts.md); 56 posts of one question; and 100 posts of the check
- * of one selection's criteria, these two read by one person. A post drawn for a cell of many counts for
- * as many, so some counts aren't whole.
+ * a strong model (docs/research/unclear-posts.md); 62 posts of one question; and 100 posts of the check
+ * of one selection's criteria, these two read by one person. The counts aren't whole, because a post
+ * that person was unsure of counts half on each side, and each of the 100 for as many as it was drawn from.
  *
  * `READER_FALSE_YES`: [posts it called matching that don't match, posts that don't match].
  * `READER_MISSES`: [matching posts it said “no” to, matching posts].
  *
- * The three differ by more than chance, so each simulated collection draws one factor for how this
- * question's rates lie to these, the same for both groups and all bands: log-normal, around
- * `level` with the spread `spread`. Uncertain all the same: three measurements say little about how
- * much questions differ, one person is no truth, and the clear bands rest on few posts.
+ * A wrong “yes” doesn't cancel in the share as `READER_OFF` does, for the posts that don't match are
+ * spread over the groups otherwise than those that do. So it is taken out of what was confirmed, of a
+ * group as a whole: what one band leaves over is weighed against what another takes away.
+ *
+ * Each simulated collection draws one factor for how this question's rates lie to these, the same for
+ * both groups and all bands: log-normal, around `level`, which is that of the two lists read by the
+ * person, with the spread `spread`. The three differ by no more than chance alone would make them, but
+ * three can't show that all questions are alike: the spread is an assumed one of 1.5 times, and how
+ * unsure the level is. One person is no truth either, and the clear bands rest on few posts.
  */
 export const READER_FALSE_YES: (readonly [number, number])[] = [[0, 66], [1, 72.5], [4.8, 64.5], [5.8, 66.6], [8.2, 58.4], [13.2, 43.3], [12, 23]];
 export const READER_MISSES: (readonly [number, number])[] = [[0, 0], [0.5, 2.5], [5.7, 9.5], [2.8, 9.4], [6.4, 24.6], [4.4, 23.7], [2, 20]];
@@ -396,7 +402,7 @@ const at = (values: Float64Array, p: number): number => values[Math.min(values.l
 /**
  * `again`: an earlier check of the same question drew other or fewer posts, so this one is another look
  * (see AGAIN_TAIL). A complete first stage, or any other first look, leaves it out.
- * `byJev`: Jev's own answers made the groups (see READER_FINDS).
+ * `byJev`: Jev's own answers made the groups (see `missedBy`).
  * `shareFrom`: the lower end of the share without the posts a person dismissed, under which it doesn't go (#167).
  */
 export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits: ScopeLimits, draws = DRAWS, known?: KnownPosts, { again = false, byJev = false, shareFrom = 0 } = {}): StageEstimate {

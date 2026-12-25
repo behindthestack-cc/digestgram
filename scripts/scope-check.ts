@@ -57,6 +57,7 @@ const seeds = Number(values.seeds ?? 500);
 const firstSeed = Number(values['first-seed'] ?? 1);
 /** Replays from another first seed keep their own files. */
 const fromSeed = firstSeed === 1 ? '' : `.from${firstSeed}`;
+const partFile = (part: number) => out(`replay${fromSeed}.${part}.json`);
 const q = values.question === '2' ? 'q2' : 'q1';
 const STEPS = ['plan', 'words', 'jev', 'read', 'criteria', 'blind', 'score', 'replay', 'recount', 'larger', 'report'];
 if (values.help || !step || !STEPS.includes(step) || !values.plan || !values.out || !(maxUsd > 0) || !(seeds > 0) || !(firstSeed > 0)) {
@@ -279,7 +280,7 @@ if (step === 'plan') {
     const checks = out(`replay-seeds${fromSeed}.${part}.jsonl`);
     fs.writeFileSync(checks, '');
     const write = (line: Line) => fs.appendFileSync(checks, `${JSON.stringify(line)}\n`);
-    fs.writeFileSync(out(`replay.${part}.json`), JSON.stringify(await runReplay(inputs, a.q1, a.q2, a.p, { seeds, firstSeed, main, log, write }, part, of)));
+    fs.writeFileSync(partFile(part!), JSON.stringify(await runReplay(inputs, a.q1, a.q2, a.p, { seeds, firstSeed, main, log, write }, part, of)));
   } else {
     // The replays are many and independent: several processes of this script share them.
     const jobs = Math.max(1, Number(values.jobs ?? 3));
@@ -294,11 +295,11 @@ if (step === 'plan') {
       children.forEach((child) => child.kill());
       throw err;
     });
-    const parts = Array.from({ length: jobs }, (_, i) => JSON.parse(fs.readFileSync(out(`replay.${i}.json`), 'utf8')));
+    const parts = Array.from({ length: jobs }, (_, i) => JSON.parse(fs.readFileSync(partFile(i), 'utf8')));
     // Lines of an earlier start with more parts would be counted again.
     for (const file of checkFiles()) if (Number(file.split('.').at(-2)) >= jobs) fs.rmSync(out(file));
     fs.writeFileSync(out(`replay${fromSeed}.json`), JSON.stringify(merged(parts, seeds), null, 1));
-    parts.forEach((_, i) => fs.rmSync(out(`replay.${i}.json`)));
+    parts.forEach((_, i) => fs.rmSync(partFile(i)));
     console.log(`Replayed; ${out(`replay${fromSeed}.json`)}`);
   }
 } else if (step === 'larger') {

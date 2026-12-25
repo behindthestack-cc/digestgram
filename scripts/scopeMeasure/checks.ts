@@ -14,7 +14,8 @@ import type { Truth, Unread, Way } from './world.js';
 export interface Given {
   selected: StageGroup;
   leftOut: StageGroup;
-  known: KnownPosts;
+  /** Left out where the check asked every left-out post: then nothing is known that the sample didn’t hold. */
+  known?: KnownPosts;
   again: boolean;
 }
 
@@ -102,7 +103,9 @@ export function perturbedOf(label: string, lines: Line[]) {
   return { label, checks: first.size, oneFewerSelected: percent(differs('one fewer selected'), first.size), oneMoreLeftOut: percent(differs('one more left out'), first.size) };
 }
 
-const estimated = ({ selected, leftOut, known, again }: Given): Seen => estimateStages(selected, leftOut, DEFAULT_LIMITS, undefined, known, { again });
+// Lines written before #151 keep what is known also where every left-out post was asked: not for the estimate.
+const estimated = ({ selected, leftOut, known, again }: Given): Seen =>
+  estimateStages(selected, leftOut, DEFAULT_LIMITS, undefined, leftOut.asked < leftOut.posts ? known : undefined, { again });
 const rowKey = (l: Pick<Line, 'selection' | 'unread' | 'way' | 'target'>) => JSON.stringify([l.selection, l.unread, l.way, l.target]);
 
 /**

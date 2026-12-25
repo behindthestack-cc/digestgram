@@ -287,6 +287,8 @@ reads some of the posts that Jev is unsure about. From this, code works out how 
 you have and how many were left out. No model decides on the result. A digest's check asks Jev and searches
 nothing: it uses the answers Jev gave when the selection was made.
 
+**Expect it to leave questions open.** A check says which of these results are still possible, and often two or more are; with a rare subject it can't tell without you, and reading the left-out posts it shows helps most. On one real question with four selections, one clear result came in 8 of 100 checks of the largest and in none of the smaller ones.
+
 | Result | What it means |
 |---|---|
 | The question fits | The selection holds at least 80% of the posts that matter. It says so only if the whole range does. |
@@ -305,9 +307,10 @@ judged by hand. The answers are kept with the check and used by a later check of
 press an answer again to take it back.
 
 **What a result can't tell you.** The numbers are estimates, so look at the range and not only at the
-number in front of it. A large selection with only a few posts that matter is the hardest case. A post
-that Jev is almost sure doesn't matter (under 5% likely) can be missed by the check: it counts as not
-matching unless the second model finds it, so there can be more than a range says. The second model is
+number in front of it. A large selection with only a few posts that matter is the hardest case. If posts
+that matter get under 5% from Jev, the check misses them, and its range is then too favourable for the
+selection, in up to about a third of the checks. This should be rare: none of the 156 such posts read by
+hand mattered, and none of the 201 a strong model read. The second model is
 often wrong about a single post. The check knows only posts the walk collected, never comments, and it
 can't tell whether your question is a good one. Words of one language are sometimes not suggested when
 that language is only a very small share of the posts, so add names and local words yourself. How the

@@ -3,7 +3,7 @@
  * topic, question or post text goes in, only counts and shares.
  */
 import type { ScopeResult } from '../../src/shared/scopeCheck.js';
-import { BANDS, bandOf, MEASURED, READER_FALSE_YES } from '../../src/server/scopeCheck/secondStage.js';
+import { BANDS, bandOf, MEASURED, READER_FACTOR, READER_FALSE_YES } from '../../src/server/scopeCheck/secondStage.js';
 import type { Prices } from './asking.js';
 import { LOW_FOUND, type BlindScore, type Hand } from './blind.js';
 import type { CriteriaResult } from './criteria.js';
@@ -230,11 +230,12 @@ export function report(input: ReportInput): string {
   say('## The second model’s numbers');
   say(
     table(
-      ['Jev from', 'Read', 'Said yes', 'Measured before: relevant', 'Counted with: wrong "yes" of those that don’t match'],
+      ['Jev from', 'Read', 'Said yes', 'Measured before: relevant', 'Wrong "yes" of those that don’t match, three measurements'],
       reader.bands.map((b, h) => [BANDS[h]!, b.read, b.read ? `${b.yes} (${pct(b.yes / b.read)})` : '–', `${MEASURED[h]![0]} of ${MEASURED[h]![1]}`, `${READER_FALSE_YES[h]![0]} of ${READER_FALSE_YES[h]![1]}`]),
     ),
   );
   say(
+    `The app counts with ${READER_FACTOR.falseYes.level} times these rates of a wrong "yes", more or less: how much is drawn anew for each simulated collection, because questions may differ.`,
     `Billed for ${reader.posts} readings: ${reader.billed.toFixed(4)} USD, estimated ${reader.expected.toFixed(4)} USD. That is ${reader.factor === null ? 'unknown' : reader.factor.toFixed(1)} times the listed price (the app counts 3.4), ${reader.outputPerPost === null ? 'unknown' : Math.round(reader.outputPerPost)} output tokens a post (the app counts 150).`,
     'These full readings have no stronger judge, so they can’t show the reader’s wrong "yes" or misses (`READER_FALSE_YES`, the factor 0.6 to 1.35). They show the shares by band, which `MEASURED` may be compared with, and the price.',
   );

@@ -55,6 +55,22 @@ describe('the range of the second stage', () => {
     expect(share!.low).toBeLessThan(counted - 0.15);
   });
 
+  it('takes one yes under 0.05 for the post it was said of, not for its whole band', () => {
+    // 1,015 selected posts, most of them off the subject, and a share that is far from good.
+    const selected = (low: number) => group(1015, [200, 40, 20, 12, 10, 8, 10], [10, 30, 20, 12, 10, 8, 10], [low, 0, 2, 3, 5, 5, 9]);
+    const leftOut = (low: number) => group(4457, [1080, 60, 25, 15, 10, 5, 5], [10, 30, 25, 15, 10, 5, 5], [low, 0, 2, 3, 5, 3, 4]);
+    const none = estimate(selected(0), leftOut(0));
+    const among = { selected: estimate(selected(1), leftOut(0)), leftOut: estimate(selected(0), leftOut(1)) };
+    // It stands for about 70 selected posts at the upper ends alone, and for 400 left-out ones.
+    expect(among.selected.selected.low).toBeLessThanOrEqual(none.selected.low + 2);
+    expect(among.selected.selected.high).toBeGreaterThan(none.selected.high + 50);
+    expect(among.selected.share!.low).toBeLessThan(none.share!.low + 0.02);
+    expect(among.selected.results).toEqual(expect.arrayContaining(none.results));
+    expect(among.leftOut.leftOut.low).toBeLessThanOrEqual(none.leftOut.low + 2);
+    expect(among.leftOut.share!.high).toBeGreaterThan(none.share!.high - 0.02);
+    expect(among.leftOut.share!.low).toBeLessThan(none.share!.low - 0.05);
+  });
+
   it('knows that the reader is wrong by chance, also where every post was asked and read', () => {
     const all = (posts: number, yes: number) => group(posts, [0, 0, 0, 0, 0, posts, 0], [0, 0, 0, 0, 0, posts, 0], [0, 0, 0, 0, 0, yes, 0]);
     const { share } = estimate(all(100, 60), all(60, 30));

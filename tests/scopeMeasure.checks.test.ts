@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { lowYesOf, perturbedOf, reread, rowOf, type Line } from '../scripts/scopeMeasure/checks.js';
 import type { ReplayReport } from '../scripts/scopeMeasure/run.js';
+import { estimateStages } from '../src/server/scopeCheck/secondStage.js';
+import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
 
 const group = { posts: 100, asked: 40, refused: 0, bands: [0, 1, 2, 3, 4, 5, 6].map(() => ({ answered: 5, read: 5, confirmed: 2 })) };
 const given = { selected: group, leftOut: group, known: { matching: 0, surely: 0, found: 0, foundMatching: 0, foundOpen: 0, rest: { answered: 35, matching: 0, refused: 0 } }, again: false };
@@ -34,5 +36,14 @@ describe('the tables from the stored checks', () => {
     const anew = reread(report, lines, () => got('fits'), (l) => l.low);
     expect(anew.rows[0]!.results).toEqual({ fits: 100 });
     expect(anew.rows[0]!.larger!.results).toEqual({ other: 50, fits: 50 });
+  });
+
+  it('estimates a check that asked every left-out post without what is known beside the sample, as the app does', () => {
+    const all = { ...group, posts: group.asked };
+    const known = { ...given.known, matching: 30, surely: 30, found: 30, foundMatching: 30 };
+    const report: ReplayReport = { seeds: 1, rows: [{ label: 'a', way: 'real', target: null, unread: 'drawn', truth, truthShare: 0.8, ...rowOf([line(1)], false) }], unreached: [], perturbed: [], lowYes: [], first: [] };
+    const anew = reread(report, [line(1, { given: { ...given, leftOut: all, known } })]);
+    const app = estimateStages(group, all, DEFAULT_LIMITS, undefined, undefined, { again: false });
+    expect(anew.lowYes[0]).toMatchObject({ low: app.share!.low, high: app.share!.high });
   });
 });
