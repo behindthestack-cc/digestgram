@@ -188,7 +188,7 @@ describe('the estimate with a second reader, over made-up collections', () => {
   });
 
   /**
-   * The real try on the owner's collection, read by hand: “fits” is right. One “yes” among 43 left-out
+   * The real try on the owner's collection, its posts judged by a third model (Claude Opus 5.6): “fits” is right. One “yes” among 43 left-out
    * posts read is not “the selection misses something”. With the rates measured in #151 the second
    * model's “yes” may be wrong often enough among the few selected ones that the lower end of the share
    * stands just under 80%: the check is no longer sure, and still never calls the selection poor.

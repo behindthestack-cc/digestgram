@@ -138,7 +138,7 @@ function checkFiles(): string[] {
   return fs.readdirSync(values.out!).filter((file) => name.test(file)).sort();
 }
 
-/** A person's list, with the numbers that still have no verdict; null before the step "blind". */
+/** A list for the judge (`blind.ts`), with the numbers that still have no verdict; null before the step "blind". */
 function filledIn<K>(folder: string, entriesOf: (key: K) => { number: number }[]) {
   const [key, text] = ['key.json', 'verdicts.txt'].map((f) => out(path.join(folder, f))) as [string, string];
   if (!fs.existsSync(key) || !fs.existsSync(text)) return null;
@@ -149,7 +149,7 @@ function filledIn<K>(folder: string, entriesOf: (key: K) => { number: number }[]
 const blind = () => filledIn<KeyEntry[]>('blind', (key) => key);
 const blindLow = () => filledIn<LowList>('blind-low', (list) => list.entries);
 
-/** The person's matches under 0.05; null until both lists are judged. */
+/** The judge's matches under 0.05; null until both lists are judged. */
 function handed(): Hand | null {
   const [of, low] = [blind(), blindLow()];
   return of && low && of.open.length + low.open.length === 0 ? handOfBand(low.list, low.verdicts, of.list, of.verdicts) : null;
@@ -169,7 +169,7 @@ function blindScore(): BlindScore | null {
 }
 
 const drawUnderLow = () => lowDraw(answeredProbabilities('q1'), verdicts('q1'), randomOf('q1'), groupOf('q1'));
-/** The rule of STEPS-151.md for the band under 0.05: a "yes" of the second model, or more than 2 of the person. */
+/** The rule of STEPS-151.md for the band under 0.05: a "yes" of the second model, or more than 2 of the judge. */
 const asksForMore = (hand: Hand | null) => (hand !== null && hand.matches.length > 2) || drawUnderLow().some((g) => g.yes > 0);
 
 /** Every post from 0.05 up is read, so nothing there is guessed. */
@@ -233,7 +233,7 @@ if (step === 'plan') {
 } else if (step === 'read' && values['more-low']) {
   complete();
   const hand = judged();
-  if (!asksForMore(hand)) console.log(`No "yes" in the draw and ${hand.matches.length} matches by hand: nothing more is read.`);
+  if (!asksForMore(hand)) console.log(`No "yes" in the draw and ${hand.matches.length} matches by the judge: nothing more is read.`);
   else {
     const price = (await askPrices(store)).reader;
     let list = planned('q1', true)?.ids as number[] | undefined;
@@ -268,7 +268,7 @@ if (step === 'plan') {
 } else if (step === 'score') {
   console.log(JSON.stringify(blindScore(), null, 1));
   const hand = judged();
-  console.log(`Under 0.05 by hand: ${hand.matches.length} match, ${hand.unsure} unsure. ${asksForMore(hand) ? 'Run "read --more-low".' : 'Nothing more to read there.'}`);
+  console.log(`Under 0.05 by the judge: ${hand.matches.length} match, ${hand.unsure} unsure. ${asksForMore(hand) ? 'Run "read --more-low".' : 'Nothing more to read there.'}`);
 } else if (step === 'replay') {
   complete();
   allRead('q1');

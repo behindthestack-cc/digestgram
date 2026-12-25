@@ -18,7 +18,7 @@ export const RULES = `- A wrong "fits" (true share under 80 %) in more than 5 of
 - The price for 1,000 readings off by more than a third from the estimate: the factor for what is billed is changed.
 - Too many "not sure" changes nothing.
 - The selection with few matching posts (2,073), by the Orchestrator's two limits, at each true share and not on average: the true share in the range in at least 90 of 100, a wrong "fits" in at most 5 of 100. If one fails, the range gets wider for this case before the release, also when the first real try then says "fits or may miss some".
-- The band under 0.05: no "yes" of the second model in the random draw and at most 2 matches in the person's list of found posts: the limits are read without this band, the person's matches counted as matching. Else those matches count in the replay, 100 further posts of the band are read, and both results are named, with and without the band. "Unsure" counts as no.`;
+- The band under 0.05: no "yes" of the second model in the random draw and at most 2 matches in the judge's list of found posts: the limits are read without this band, the judge's matches counted as matching. Else those matches count in the replay, 100 further posts of the band are read, and both results are named, with and without the band. "Unsure" counts as no.`;
 
 export interface ReportInput {
   replay: ReplayReport;
@@ -34,7 +34,7 @@ export interface ReportInput {
   probabilities: Probabilities;
   verdicts: Matching;
   blind: BlindScore | null;
-  /** The band under 0.05: the second model's random draws by group, the person's list and what was read after it. */
+  /** The band under 0.05: the second model's random draws by group, the judge's list and what was read after it. */
   low: { draw: LowGroup[]; hand: Hand | null; moreRead: number };
   criteria: CriteriaResult | null;
 }
@@ -94,15 +94,15 @@ function band(input: ReportInput, say: (...lines: string[]) => void) {
     `${count(of('posts'))} posts of the collection stand under 0.05. Of those drawn at random the second model read ${of('drawn')} and said "yes" to ${of('yes')} (by the selection of ${input.main} posts: ${draw.map((g) => `${g.group} ${g.yes} of ${g.drawn}`).join(', ')}).` +
       (moreRead ? ` ${moreRead} of them were read later, because the rule for this band asked for more.` : ''),
   );
-  if (!hand) say('The person’s list of this band isn’t judged yet.');
+  if (!hand) say('The judge’s list of this band isn’t judged yet.');
   else {
     say(
       (3 * hand.foundInBand > of('posts')
-        ? `The search words together stand in ${count(hand.foundInBand)} posts of the band, so many that what they find is close to a random draw of it and no aimed search. A person`
-        : `A word search found ${count(hand.foundInBand)} posts of the band. A person`) +
+        ? `The search words together stand in ${count(hand.foundInBand)} posts of the band, so many that what they find is close to a random draw of it and no aimed search. The judge`
+        : `A word search found ${count(hand.foundInBand)} posts of the band. The judge`) +
         ` judged ${hand.listedFound} of them, mixed with posts it didn’t find, and ${hand.matches.length} posts of the band match by that reading (the blind 60 included), ${hand.unsure} were unsure and count as no.` +
         (hand.foundInBand > LOW_FOUND ? ` Of the found ones that were judged ${hand.countedFound} match, which scaled to every hit would be ${hand.scaledFound}.` : ''),
-      'A person’s match and the second model’s are two kinds of truth: in the replay such a post is "yes" for the model only if the model really said so. Else no check can see it, and it counts in the true number alone.',
+      'The judge’s match and the second model’s are two kinds of truth: in the replay such a post is "yes" for the model only if the model really said so. Else no check can see it, and it counts in the true number alone.',
     );
   }
   const main = input.replay.rows.find((r) => r.label === input.main && r.way === 'real' && r.unread === 'drawn');
@@ -147,10 +147,10 @@ export function report(input: ReportInput): string {
       : `**Not yet: the rules written down before the paid run are broken in ${verdict.failures.length} ${verdict.failures.length === 1 ? 'place' : 'places'}, listed at the end.**`,
   );
   say(
-    `Measured for spec #68 on one stored collection of ${count(input.posts.main)} posts past the prefilter and one of ${count(input.posts.small)}, with one question each. **The truth here is what the same two models say when they are asked about many more posts** (Jev about every one, the second model about every one from 0.05 up), not what a person says: nobody has read ${count(input.posts.main)} posts. Jev gave no answer for ${input.posts.refused} and ${input.posts.refusedSmall} of them, which count as not matching. So this says whether the check’s samples tell what asking everything would tell. It can’t say what both models miss.`,
+    `Measured for spec #68 on one stored collection of ${count(input.posts.main)} posts past the prefilter and one of ${count(input.posts.small)}, with one question each. **The truth here is what the same two models say when they are asked about many more posts** (Jev about every one, the second model about every one from 0.05 up), not what a person says. No human has judged any post here: where a “judge” is named below, it is a third, stronger model (Claude Opus 5.6) that didn’t know what the other two had said, so what all of them get wrong stays unseen. Nobody has read ${count(input.posts.main)} posts. Jev gave no answer for ${input.posts.refused} and ${input.posts.refusedSmall} of them, which count as not matching. So this says whether the check’s samples tell what asking everything would tell. It can’t say what both models miss.`,
   );
   say(
-    'The check was replayed with the app’s own draw, sizes, search, order of reading and estimate, with other seeds each time, from the stored answers. The second model read every post from 0.05 up, so nothing there is guessed. Under 0.05 it read a random draw: the main numbers ("with the band") take as many unread ones for matching as of those drawn in their group and count what a person found there; those "without the band" do neither and count only what the second model itself said "yes" to.',
+    'The check was replayed with the app’s own draw, sizes, search, order of reading and estimate, with other seeds each time, from the stored answers. The second model read every post from 0.05 up, so nothing there is guessed. Under 0.05 it read a random draw: the main numbers ("with the band") take as many unread ones for matching as of those drawn in their group and count what the judge found there; those "without the band" do neither and count only what the second model itself said "yes" to.',
     'Three things differ from a real check. The search words were asked for once and not for each check. The reading stops at the limit of the cost as the app’s does, with what the paid requests were billed, but its requests are taken to end in the order they started in. And an answer that is there never fails.',
   );
   band(input, say);
@@ -204,16 +204,16 @@ export function report(input: ReportInput): string {
     ),
   );
 
-  say('## Against a person');
+  say('## Against a third model');
   if (!input.blind) say('Not judged yet.');
   else {
     say(
-      `One reader judged ${input.blind.rows.reduce((n, r) => n + r.judged, 0)} posts blind, up to 15 from each of four bands of Jev’s probability. That is one person and few posts. In the shares an unsure one counts half.`,
+      `The judge (a model, not a human) read ${input.blind.rows.reduce((n, r) => n + r.judged, 0)} posts blind, up to 15 from each of four bands of Jev’s probability. That is one judge and few posts. In the shares an unsure one counts half.`,
       table(
-        ['Jev’s probability', 'Posts in the collection', 'Judged', 'Person: yes / unsure', 'Jev (from 0.5) agrees', 'Second model agrees', 'Share: person / Jev / second model'],
+        ['Jev’s probability', 'Posts in the collection', 'Judged', 'Judge: yes / unsure', 'Jev (from 0.5) agrees', 'Second model agrees', 'Share: judge / Jev / second model'],
         input.blind.rows.map((r) => [r.band, count(r.of), r.judged, `${r.yes} / ${r.unsure}`, `${r.jevAgrees} of ${r.sure}`, `${r.readerAgrees} of ${r.readerJudged}`, `${pct(r.person)} / ${pct(r.jev)} / ${pct(r.reader)}`]),
       ),
-      `Weighted by the size of the bands, the matching posts of the collection would be ${input.blind.person} by the person, ${input.blind.jev} by Jev alone and ${input.blind.reader} by the second model (Jev’s answer where it read none).`,
+      `Weighted by the size of the bands, the matching posts of the collection would be ${input.blind.person} by the judge, ${input.blind.jev} by Jev alone and ${input.blind.reader} by the second model (Jev’s answer where it read none).`,
     );
   }
 

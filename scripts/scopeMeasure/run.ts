@@ -63,9 +63,9 @@ export interface Answered {
   /** The posts under 0.05 that were drawn at random, and the group each post's share is counted in. */
   random: Set<number>;
   groupOf: GroupOf;
-  /** What a person says matches under 0.05. The truth counts them; the replay answers only as the model did. */
+  /** What the judge says matches under 0.05 (`blind.ts`: a model, not a human). The truth counts them; the replay answers only as the model did. */
   hand: Set<number>;
-  /** The draw or the person found more than the rule allows: the made shares are also worked out without the band. */
+  /** The draw or the judge found more than the rule allows: the made shares are also worked out without the band. */
   extra: boolean;
   jevUsdPerPost: number;
   wordsUsd: number;
@@ -93,7 +93,7 @@ const keptOf = (posts: Selection['posts']) => new Set(posts.filter((p) => p.jev?
 /** What the second model says, or would, in each made world: the replay answers from these. */
 const worldsOf = (a: Answered, unread: Unread): Matching[] =>
   Array.from({ length: unread === 'drawn' ? WORLDS : 1 }, (_, w) => fullAnswers(a.probabilities, a.verdicts, w + 1, unread, a.random, a.groupOf, a.hand));
-/** The truth: with the band also what the person found there, which the model may never have said. */
+/** The truth: with the band also what the judge found there, which the model may never have said. */
 const trueOf = (a: Answered, model: Matching, unread: Unread): Matching => (unread === 'drawn' ? new Map([...model, ...[...a.hand].map((id) => [id, true] as const)]) : model);
 
 /** The larger samples after a first check, while the app offers one and isn't sure. */

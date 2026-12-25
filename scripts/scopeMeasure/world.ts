@@ -1,6 +1,6 @@
 /**
  * What the measurement asks and what it takes for the truth, from stored answers alone: which posts
- * the second model reads, the posts a person judges blind, what "full knowledge" says matches, and
+ * the second model reads, the posts a judge reads blind, what "full knowledge" says matches, and
  * selections with another share made from the same posts. Posts are ids; no text is here.
  */
 import { createHash } from 'node:crypto';
@@ -98,7 +98,7 @@ export const couldMatch = (g: LowGroup): number => groupEstimate(g.drawn + g.unr
 /**
  * What the second model says when every post is known: its reading, and where there is none Jev's
  * answer from 0.05 up. `world` picks which unread posts under 0.05 match, the same for every check of
- * it. `byHand`: posts a person found there, which the model says "yes" to only if it really did.
+ * it. `byHand`: posts the judge found there (`blind.ts`: a model, not a human), which the model says "yes" to only if it really did.
  */
 export function fullAnswers(probabilities: Probabilities, verdicts: Matching, world: number, unread: Unread, random: { has(id: number): boolean }, groupOf: GroupOf, byHand: { has(id: number): boolean } = new Set<number>()): Matching {
   const rates = new Map(lowDraw(probabilities, verdicts, random, groupOf).map((g) => [g.group, g.drawn ? g.yes / g.drawn : 0]));

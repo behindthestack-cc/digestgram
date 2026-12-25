@@ -67,7 +67,7 @@ describe('the truth', () => {
     expect(found).toBeLessThan(10);
     expect(ids(60, 40).some((i) => drawn.get(i))).toBe(false);
     expect(fullAnswers(probabilities, all, 1, 'drawn', random, group)).toEqual(drawn);
-    // What only a person found the model never says, however the world falls.
+    // What only the judge found the model never says, however the world falls.
     const byHand = fullAnswers(probabilities, all, 1, 'drawn', random, group, new Set([0, ...ids(20, 30)]));
     expect(ids(0, 50).filter((i) => byHand.get(i))).toEqual([0, ...ids(10, 10)]);
     expect(lowDraw(probabilities, all, random, group)).toEqual([

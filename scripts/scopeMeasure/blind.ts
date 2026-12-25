@@ -1,6 +1,8 @@
 /**
- * The posts a person judges without knowing what either model said: a file with number, channel and
- * text and nothing else, the key in another, and the table once the verdicts are filled in.
+ * The posts a third reader judges without knowing what either model said: a file with number, channel and
+ * text and nothing else, the key in another, and the table once the verdicts are filled in. In the
+ * measurement of #151 that judge was a stronger model (Claude Opus 5.6), not a human: where a name here
+ * says `person` or `hand`, the judge is meant.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,12 +48,12 @@ export interface BlindBandRow {
   judged: number;
   yes: number;
   unsure: number;
-  /** Of the judged ones the person was sure of, those each model agrees about. */
+  /** Of the judged ones the judge was sure of, those each model agrees about. */
   sure: number;
   jevAgrees: number;
   readerJudged: number;
   readerAgrees: number;
-  /** The share of "yes" among them by each, an unsure one counted half for the person. */
+  /** The share of "yes" among them by each, an unsure one counted half for the judge. */
   person: number;
   jev: number;
   reader: number;
@@ -138,7 +140,7 @@ export function writeBlindLow(dir: string, list: LowList, byId: Map<number, Grou
 }
 
 export interface Hand {
-  /** The posts of the band the person says match, of both lists. */
+  /** The posts of the band the judge says match, of both lists. */
   matches: number[];
   /** "Unsure" counts as no match. */
   unsure: number;

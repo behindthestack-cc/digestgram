@@ -7,7 +7,7 @@ import type { GroupablePost } from '../src/server/db/scopeChecks.js';
 
 const post = (postId: number) => [postId, { postId, channel: 'Harbour news', text: `Statement ${postId}` } as GroupablePost] as const;
 
-describe('the posts a person judges blind', () => {
+describe('the posts a judge reads blind', () => {
   it('shows number, channel and text and nothing else, keeps the key apart and never writes over verdicts', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blind-'));
     const probabilities = new Map([[41, 0.91], [42, 0.01]]);
@@ -37,7 +37,7 @@ describe('the posts a person judges blind', () => {
   });
 });
 
-describe('a list that a person filled in', () => {
+describe('a list that the judge filled in', () => {
   it('names the numbers that have no verdict to read, a mistyped one too', () => {
     expect(unjudged([{ number: 1 }, { number: 2 }, { number: 3 }, { number: 4 }], parseVerdicts('1 yes\n2 ?\n3 ye\n'))).toEqual([2, 3, 4]);
   });
@@ -69,7 +69,7 @@ describe('the list of posts under 0.05 that the word search found', () => {
     expect(questionWords('What do they say about the harbour wall?', ['wall', 'quay'])).toEqual(['What', 'they', 'say', 'about', 'the', 'harbour', 'wall', 'quay']);
   });
 
-  it('counts the person’s matches of the band, scales them to all hits and names the unsure ones', () => {
+  it('counts the judge’s matches of the band, scales them to all hits and names the unsure ones', () => {
     const entries: LowEntry[] = [...ids(1, 120).map((n) => ({ number: n, postId: n, found: true })), { number: 121, postId: 900, found: false }];
     const verdicts = parseVerdicts('1 yes\n2 yes\n3 unsure\n121 yes');
     const blind: KeyEntry[] = [
