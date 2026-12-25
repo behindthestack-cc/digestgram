@@ -186,6 +186,13 @@ describe('the list of prompts', () => {
   });
 });
 
+describe('a copy of a prompt about comments', () => {
+  it('is about comments too, so that the form treats both alike', async () => {
+    expect((await saved({ name: 'My reactions', copyOf: 'reaction' })).needsComments).toBe(true);
+    expect((await saved({ name: 'My timeline', copyOf: 'timeline' })).needsComments).toBeUndefined();
+  });
+});
+
 describe('a supplied prompt’s own instructions for the answer', () => {
   it('reach the request that writes, from the form and by “Write the answer again”', async () => {
     const { selectionId } = await walked();

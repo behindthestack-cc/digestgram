@@ -36,8 +36,16 @@ export function costLabel({ estimate, current, failed }: EstimateShown): string 
   return costWords(estimate.costUsd, estimate.costHighUsd);
 }
 
-function sizeWords({ posts, parts, seconds }: QuestionEstimate): string {
-  return `${countWords(posts, 'post', 'posts')} in ${countWords(parts, 'part', 'parts')}, then the written answer, ${timeWords(seconds)}.`;
+function sizeWords({ posts, parts, seconds, comments }: QuestionEstimate): string {
+  const under = comments && comments.posts < posts ? ` under ${formatNumber(comments.posts)} of them` : '';
+  const size = comments ? `${countWords(posts, 'post')} with ${countWords(comments.read, 'comment')}${under},` : countWords(posts, 'post');
+  return `${size} in ${countWords(parts, 'part')}, then the written answer, ${timeWords(seconds)}.`;
+}
+
+/** What the comments add, seen from what the same question costs without them. */
+function withoutNote({ without }: QuestionEstimate): string {
+  if (!without || without.costUsd === null || without.costHighUsd === null) return '';
+  return ` Without the comments: ${usdRange(without.costUsd, without.costHighUsd)}.`;
 }
 
 /** What the cost rests on that nobody can know before, or why there is none. */
@@ -70,6 +78,7 @@ export function EstimateStart({
         <p className={`text-[13px] text-ink transition-opacity ${current ? '' : 'opacity-50'}`}>
           {sizeWords(estimate)}
           {costNote(estimate)}
+          {withoutNote(estimate)}
         </p>
       ) : null}
       {failed ? <p className="text-[13px] break-words text-bad">The cost couldn’t be worked out: {failed}</p> : null}

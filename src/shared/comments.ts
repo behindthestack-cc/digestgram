@@ -207,6 +207,8 @@ export interface CommentEstimate {
   comments: number;
   /** Some posts have no number of comments yet, so it can only be at most this much. */
   atMost: boolean;
+  /** Posts whose channel has no public name, so that no comment of them can be read; absent when there are none. */
+  unnamed?: number;
 }
 
 /** A post of a selection that can be chosen for a fetch. */

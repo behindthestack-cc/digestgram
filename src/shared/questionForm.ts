@@ -3,6 +3,7 @@
 
 import type { PromptEntry, PromptRef } from './prompts.js';
 import type { Column } from './questions.js';
+import type { CommentWay } from './comments.js';
 import type { OnlyRequest, ResultKind } from './madeFrom.js';
 
 export const MAX_INSTRUCTIONS = 8000;
@@ -32,6 +33,8 @@ export interface QuestionBody {
   partChars?: number;
   /** Read only the posts a result cites (#113). */
   only?: OnlyRequest;
+  /** Read the comments of this set of the selection too (#125). */
+  comments?: { set: string; onlyPosts?: boolean };
   /** The prompt the form was filled from, or the earlier analysis whose prompt it keeps. */
   basedOn?: BasedOn;
   /** False switches the scope check off for this one question (#148). */
@@ -69,6 +72,20 @@ export interface QuestionFormData {
   after?: QuestionAfter;
   /** The supplied and the saved prompts, to choose from. */
   prompts?: PromptEntry[];
+  /** The finished comment sets of the selection that have comments, the latest first (#125); absent when there are none. */
+  commentSets?: FormCommentSet[];
+}
+
+export interface FormCommentSet {
+  id: string;
+  createdAt: string;
+  way: CommentWay;
+  comments: number;
+  /** The posts it has comments of. */
+  posts: number;
+  /** Those Jev could judge against their post (commenters' with text, under a post with text), and of them without judgement. */
+  judgeable?: number;
+  unjudged?: number;
 }
 
 export interface QuestionFrom {
@@ -86,6 +103,9 @@ export interface QuestionFrom {
   analysis?: string;
   /** The question for the posts of the check a selection was made for, where the user changed it (#149). */
   postQuestion?: string;
+  /** The comment set it read (#125), and whether only the posts with these comments; absent where every post had some. */
+  commentSet?: string;
+  onlyCommented?: boolean;
 }
 
 /** The low and the high end of an expected cost; null when a price isn't known. */
@@ -113,6 +133,11 @@ export interface QuestionEstimate {
   /** A trial of this question made the range closer. */
   fromTrial: boolean;
   seconds: number;
+  /** Where comments are read too (#125): how many, under how many posts, and the cost without them. */
+  comments?: { read: number; posts: number };
+  /** With a chosen set: of the posts that would be read, those with comments of it, which the form can read alone. */
+  commented?: { posts: number; of: number };
+  without?: { costUsd: number | null; costHighUsd: number | null };
   /** A trial of the drawn posts: the readers alone, without a written answer (#110). */
   trial?: { posts: number; costUsd: number | null; costHighUsd: number | null };
 }

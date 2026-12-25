@@ -33,7 +33,11 @@ export function requestsOfSet(setId: Id, asking?: Asking): (CommentRequest & { p
   );
 }
 
-const commentsOf = (request: CommentRequest) => new Set([...request.index.values()].map((v) => v.msgId)).size;
+/** The comments of one request, each named so that no other post's comment has the same name. */
+const commentsOf = (request: CommentRequest & { postId: number }) => [...new Set([...request.index.values()].map((v) => `${request.postId}/${v.msgId}`))];
+
+/** How many comments these requests ask about. One with questions of the user stands in two of them. */
+export const commentsIn = (requests: (CommentRequest & { postId: number })[]) => new Set(requests.flatMap(commentsOf)).size;
 
 export type StartResult = { ok: true; runId: Id } | { ok: false; error: string; status?: number };
 
@@ -102,14 +106,18 @@ export function addQuestion(setId: Id, draft: QuestionDraft): StartResult {
 
 /**
  * Asks about what has no answer and ends the run. The answers of each request are stored as they
- * come, so a cancel or a stopped server keeps them. A request that fails leaves its comments without
+ * come, so a cancel or a stopped server keeps them. A request that fails leaves what it asked without
  * an answer.
  */
 export async function judgeInto(ledger: RunLedger, setId: Id, only?: string[]): Promise<void> {
   const requests = requestsOfSet(setId, { only });
   if (requests.length === 0) return ledger.done(null);
   const { model } = getConfig().jev;
-  const progress = { comments: requests.reduce((n, r) => n + commentsOf(r), 0), done: 0, without: 0 };
+  const progress = { comments: commentsIn(requests), done: 0, without: 0 };
+  // A comment is done when every request it stands in is back, and without an answer when one of them brought none.
+  const waiting = new Map<string, number>();
+  for (const comment of requests.flatMap(commentsOf)) waiting.set(comment, (waiting.get(comment) ?? 0) + 1);
+  const unanswered = new Set<string>();
   ledger.phase('judge');
   ledger.commentsJudged({ ...progress }, model);
   ledger.checkpoint();
@@ -126,12 +134,17 @@ export async function judgeInto(ledger: RunLedger, setId: Id, only?: string[]): 
       answeredRequests++;
     } catch (err) {
       reason = failureWords(err);
-      ledger.event('jev', 'warn', `Jev request ${i + 1}/${requests.length} failed: ${reason}. Its comments are without an answer.`);
+      ledger.event('jev', 'warn', `Jev request ${i + 1}/${requests.length} failed: ${reason}. What it asked is without an answer.`);
     }
     const read = parseCommentAnswers(answers, request);
     saveAnswers(setId, request.postId, read, model, COMMENTS_WORDING);
-    progress.done += commentsOf(request);
-    progress.without += new Set(read.filter((a) => !a.answer).map((a) => a.msgId)).size;
+    for (const a of read) if (!a.answer) unanswered.add(`${request.postId}/${a.msgId}`);
+    for (const comment of commentsOf(request)) {
+      waiting.set(comment, waiting.get(comment)! - 1);
+      if (waiting.get(comment) !== 0) continue;
+      progress.done++;
+      if (unanswered.has(comment)) progress.without++;
+    }
     ledger.commentsJudged({ ...progress }, model);
     ledger.checkpoint();
   });

@@ -180,3 +180,6 @@ export function exampleHeading(examples: Pick<ScopeExample, 'second'>[]): { titl
   }
   return { title: 'Left out, and they seem to match', note: 'A second model says some of these match. No model is reliable about a single post, so look for yourself.' };
 }
+
+/** Beside a result. The check's page is reached from many questions, so this holds for each of them (#125). */
+export const ABOUT_ALL_POSTS = 'This is about all posts of the selection, also where a question reads only those with comments.';

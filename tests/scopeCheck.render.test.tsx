@@ -151,3 +151,22 @@ describe('the page of a check of a selection’s criteria', () => {
     expect(details(view([], { ...criteria, status: 'failed', error: 'no key' }))).not.toContain('Check again');
   });
 });
+
+describe('a question of only the posts with comments', () => {
+  const SENTENCE = 'This is about all posts of the selection, also where a question reads only those with comments.';
+  const onCard = (check: ScopeCheckView, matches = true) =>
+    renderToStaticMarkup(<ScopeCheckCard check={check} matches={matches} cancelling={false} onCancel={() => {}} onlyCommented />);
+
+  it('is told on the form that the check is about all posts, once and beside a result', () => {
+    expect(onCard(view(['fits'])).split(SENTENCE)).toHaveLength(2);
+    expect(card(view(['fits']))).not.toContain(SENTENCE);
+    expect(onCard(view([], { status: 'failed', error: 'x' }))).not.toContain(SENTENCE);
+    expect(onCard(view(['fits']), false)).not.toContain(SENTENCE);
+  });
+
+  it('is told the same on the check’s page, which many questions can lead to and so says it of any', () => {
+    expect(details(view(['fits'])).split(SENTENCE)).toHaveLength(2);
+    expect(details(view([], { status: 'failed', error: 'x' }))).not.toContain(SENTENCE);
+    expect(onCard(view(['fits']))).toContain('href="#/scope-check/chk_1"');
+  });
+});

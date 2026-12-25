@@ -115,7 +115,7 @@ describe('a question that starts', () => {
     const forget = () => getDb().prepare('DELETE FROM checks_of_runs WHERE run_id = ?').run(runId);
     forget();
     const before = checks().length;
-    (await import('../src/server/scopeCheck/attach.js')).checkForRun(runId, selectionId, { question: 'Who speaks of the net?', columns: [], cited: false, off: false });
+    (await import('../src/server/scopeCheck/attach.js')).checkForRun(runId, selectionId, { question: 'Who speaks of the net?', columns: [], cited: false, off: false, aboutComments: false });
     forget(); // as the deletion of its analysis does
     await new Promise((r) => setTimeout(r, 100));
     expect(checks()).toHaveLength(before);

@@ -42,6 +42,15 @@ describe('above a result', () => {
     expect(out).toContain('href="#/scope-check/chk_1"');
   });
 
+  it('says that the check is about all posts beside a result of only the commented ones', () => {
+    for (const results of [['fits'], ['other']] as ScopeResult[][]) {
+      const linked: LinkedCheck = { known: true, why: null, check: check(results) };
+      const out = renderToStaticMarkup(<ResultCheckView of="analyses" linked={linked} onlyCommented />);
+      expect(out.split('This is about all posts of the selection')).toHaveLength(2);
+      expect(html(linked)).not.toContain('This is about all posts');
+    }
+  });
+
   it('says in one quiet sentence why there is none, and nothing for an old result', () => {
     expect(html({ why: 'The check is switched off in the app.' })).toContain('The check is switched off in the app.');
     expect(html({ check: check(['fits'], { status: 'failed', error: 'No credit.' }) })).toContain('The check failed: No credit.');

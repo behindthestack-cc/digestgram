@@ -59,6 +59,14 @@ function chosenOnes(id: Id, others: Id[]): Pick<DeletionList, 'chosenFromFinding
   return others.length > 0 && others.every(isChosen) ? { onlyChosenStay: true } : {};
 }
 
+/** The trials that read a comment set, and so hold quotes of its comments. */
+const trialsOfSet = (setId: Id): { id: string; run_id: string }[] =>
+  getDb().prepare("SELECT id, run_id FROM trials WHERE json_extract(snapshot, '$.comments.setId') = ?").all(setId) as { id: string; run_id: string }[];
+
+/** The comment set that an analysis read, or null. */
+const setOfAnalysis = (id: Id): Id | null =>
+  ((getDb().prepare("SELECT json_extract(snapshot, '$.comments.setId') AS set_id FROM analyses WHERE id = ?").get(id) as Row | undefined)?.set_id as Id | null) ?? null;
+
 /** A question's analysis with its findings and its runs' records; those written from it stay. */
 function goesWithAnalysis(id: Id): DeletionList | null {
   const d = getDb();
@@ -72,9 +80,12 @@ function goesWithAnalysis(id: Id): DeletionList | null {
     .get(id) as { question: string; findings: number; written: number } | undefined;
   if (!own) return null;
   const runs = d.prepare('SELECT id, kind, created_at FROM runs WHERE analysis_id = ? ORDER BY created_at, id').all(id) as Row[];
+  const setId = setOfAnalysis(id);
+  const trials = setId === null ? 0 : trialsOfSet(setId).length;
   return {
     kind: 'analysis',
     id,
+    ...(trials > 0 ? { trials } : {}),
     name: own.question,
     selections: [],
     digests: [],
@@ -152,7 +163,17 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
        FROM analyses a WHERE a.kind = 'question' AND a.selection_id IN (${marks(ids)}) ORDER BY a.created_at, a.id`,
     )
     .all(...ids) as { id: string; question: string; findings: number }[];
-  const trials = count(`SELECT count(*) AS n FROM trials WHERE selection_id IN (${marks(ids)})`, ...ids);
+  const trials =
+    kind === 'comment_set' ? trialsOfSet(id).length : count(`SELECT count(*) AS n FROM trials WHERE selection_id IN (${marks(ids)})`, ...ids);
+  const quotedBy =
+    kind === 'comment_set'
+      ? (d
+          .prepare(
+            `SELECT a.id, COALESCE(json_extract(a.snapshot, '$.question.recorded'), '') AS question FROM analyses a
+             WHERE a.kind = 'question' AND json_extract(a.snapshot, '$.comments.setId') = ? ORDER BY a.created_at, a.id`,
+          )
+          .all(id) as { id: string; question: string }[])
+      : [];
   const scopeChecks = count(`SELECT count(*) AS n FROM scope_checks WHERE selection_id IN (${marks(ids)})`, ...ids);
   return {
     kind,
@@ -167,6 +188,7 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
     ...(commentSets.length > 0 ? { commentSets: commentSets.map((c) => ({ id: c.id, createdAt: c.created_at, comments: Number(c.comments) })) } : {}),
     ...(trials > 0 ? { trials } : {}),
     ...(scopeChecks > 0 ? { scopeChecks } : {}),
+    ...(quotedBy.length > 0 ? { quotedBy: quotedBy.map((a) => ({ id: a.id, question: a.question })) } : {}),
     otherSelections: others.length,
     posts,
     runs: runs.map((r) => ({ id: r.id, kind: r.kind, createdAt: r.created_at })),
@@ -181,11 +203,23 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
 function jobUsing(list: DeletionList): UsingJob | null {
   if (list.kind === 'project') return null;
   if (list.kind === 'comment_set') {
-    const fetching = getDb().prepare("SELECT id, kind FROM runs WHERE status = 'running' AND comment_set_id = ?").get(list.id) as Row | undefined;
+    const fetching = getDb()
+      .prepare(
+        `SELECT r.id, r.kind FROM runs r WHERE r.status = 'running' AND (r.comment_set_id = ?1
+           OR r.analysis_id IN (SELECT a.id FROM analyses a WHERE json_extract(a.snapshot, '$.comments.setId') = ?1)
+           OR r.id IN (SELECT t.run_id FROM trials t WHERE json_extract(t.snapshot, '$.comments.setId') = ?1))`,
+      )
+      .get(list.id) as Row | undefined;
     return fetching ? { runId: fetching.id as string, kind: fetching.kind as UsingJob['kind'] } : null;
   }
   if (list.kind === 'analysis') {
-    const job = getDb().prepare("SELECT id, kind FROM runs WHERE status = 'running' AND analysis_id = ? ORDER BY created_at, id LIMIT 1").get(list.id) as Row | undefined;
+    const job = getDb()
+      .prepare(
+        `SELECT id, kind FROM runs WHERE status = 'running' AND (analysis_id = ?1 OR id IN (SELECT t.run_id FROM trials t
+           WHERE json_extract(t.snapshot, '$.comments.setId') = (SELECT json_extract(a.snapshot, '$.comments.setId') FROM analyses a WHERE a.id = ?1)))
+         ORDER BY created_at, id LIMIT 1`,
+      )
+      .get(list.id) as Row | undefined;
     return job ? { runId: job.id as string, kind: job.kind as UsingJob['kind'] } : null;
   }
   const ids = list.selections.map((s) => s.id);
@@ -214,8 +248,12 @@ function removeListed(list: DeletionList): void {
   const d = getDb();
   const ids = list.selections.map((s) => s.id);
   const run = (sql: string, ...params: string[]) => d.prepare(sql).run(...params);
+  const forgetTrials = (setId: Id | null) => {
+    if (setId !== null) run("DELETE FROM trials WHERE json_extract(snapshot, '$.comments.setId') = ?", setId);
+  };
   if (list.kind === 'analysis') {
     forgetChecksOfRuns({ analysisId: list.id });
+    forgetTrials(setOfAnalysis(list.id));
     run('UPDATE runs SET analysis_id = NULL WHERE analysis_id = ?', list.id);
     run('DELETE FROM analyses WHERE id = ?', list.id);
     return;
@@ -226,7 +264,10 @@ function removeListed(list: DeletionList): void {
   run(`UPDATE runs SET selection_id = NULL WHERE selection_id IN (${marks(ids)})`, ...ids);
   const digests = list.digests.map((g) => g.id);
   run(`DELETE FROM digests WHERE id IN (${marks(digests)})`, ...digests);
-  if (list.kind === 'comment_set') run('DELETE FROM comment_sets WHERE id = ?', list.id);
+  if (list.kind === 'comment_set') {
+    forgetTrials(list.id);
+    run('DELETE FROM comment_sets WHERE id = ?', list.id);
+  }
   // The verdicts, analyses and comment sets of a selection, and the posts and channels of a collection, go with their row.
   run(`DELETE FROM selections WHERE id IN (${marks(ids)})`, ...ids);
   if (list.kind === 'collection') {
@@ -235,6 +276,15 @@ function removeListed(list: DeletionList): void {
   }
   // A commenter of whom no comment is left is forgotten; its number isn't given again.
   if (list.commentSets) run('DELETE FROM commenters WHERE NOT EXISTS (SELECT 1 FROM comments m WHERE m.commenter_id = commenters.id)');
+}
+
+/** Whether words of comments go with it: a set, or an analysis or trial that quotes one, also one deleted before. */
+function holdsComments(kind: DeletableKind, id: Id): boolean {
+  if (kind === 'analysis') return setOfAnalysis(id) !== null;
+  if (kind === 'comment_set') return true;
+  const gone = `(SELECT s.id FROM selections s WHERE ${SELECTIONS[kind].replace('?', '?1')})`;
+  const quoting = (table: string) => `SELECT 1 FROM ${table} WHERE selection_id IN ${gone} AND json_extract(snapshot, '$.comments.setId') IS NOT NULL`;
+  return getDb().prepare(`SELECT 1 FROM comment_sets WHERE selection_id IN ${gone} UNION ALL ${quoting('analyses')} UNION ALL ${quoting('trials')} LIMIT 1`).get(id) !== undefined;
 }
 
 /** Moves the write-ahead log into the file and empties it, so deleted comment texts don't stay in it. */
@@ -253,6 +303,7 @@ export type DeleteResult =
  * nothing is.
  */
 export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteResult {
+  const hadComments = holdsComments(kind, id);
   const result = inTransaction((): DeleteResult => {
     const now = deletionOf(kind, id);
     if (!now) return { ok: false, reason: 'gone' };
@@ -262,8 +313,10 @@ export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteRe
     else removeListed(now.list);
     return { ok: true, deleted: now.list };
   });
-  // A project's deletion has forgotten what it held itself.
-  if (result.ok && result.deleted.commentSets) emptyLog();
+  if (result.ok && hadComments) {
+    emptyLog();
+    forgetDays();
+  }
   if (result.ok && kind !== 'project') {
     forgetSelections(result.deleted.selections.map((s) => s.id));
     if (kind === 'collection') forgetCollection(id);
@@ -274,13 +327,7 @@ export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteRe
 /** Deletes a project with everything in it. Whether a job is running in it is asked before, with `jobGoingIn`. */
 export function deleteProject(id: Id): void {
   const idsOf = (sql: string) => (getDb().prepare(sql).all(id) as Row[]).map((r) => r.id as string);
-  const hadComments =
-    getDb()
-      .prepare(
-        `SELECT 1 FROM comment_sets cs JOIN selections s ON s.id = cs.selection_id
-         JOIN collections c ON c.id = s.collection_id WHERE c.project_id = ? LIMIT 1`,
-      )
-      .get(id) !== undefined;
+  const hadComments = holdsComments('project', id);
   const { collections, selections } = inTransaction(() => {
     const collections = idsOf('SELECT id FROM collections WHERE project_id = ?');
     const selections = idsOf('SELECT s.id FROM selections s JOIN collections c ON c.id = s.collection_id WHERE c.project_id = ?');

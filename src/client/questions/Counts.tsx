@@ -4,8 +4,21 @@ import React from 'react';
 import { Card, CardHeader, formatDay, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
 import type { UnifiedName } from '../../shared/answers';
-import { countableFindings, countFindings, countNames, type Count } from '../../shared/findingCounts';
-import type { Column, FindingView } from '../../shared/questions';
+import { countableFindings, countFindings, countNames, type Count, type Countable } from '../../shared/findingCounts';
+import {
+  commentFindings,
+  countCommentColumns,
+  countCommentDays,
+  countCommentNames,
+  postFindings,
+  tallyComments,
+  type CommentCount,
+  type CountableComment,
+} from '../../shared/commentFindingCounts';
+import type { AnalysisComments, Column, FindingView } from '../../shared/questions';
+import { hasShares, sidesSentence } from '../../shared/analysisWords';
+import type { SideCounts } from '../../shared/commentSide';
+import { SHARE_IS_A_HINT } from '../../shared/commentReliability';
 
 /** Posts and channels are named only where they aren't the number of findings. */
 function words({ findings, posts, channels }: Partial<Count> & { findings: number }): string {
@@ -41,46 +54,150 @@ function Rows({ title, rows }: { title: string; rows: { key: string; label: stri
 /** How many names are shown before the rest is folded away. */
 const SHOWN_NAMES = 10;
 
-const nameRows = (values: ({ value: string } & Count)[]) => values.map((v) => ({ key: v.value, label: v.value, count: words(v) }));
-
-export function Counts({ columns, findings, names = [] }: { columns: Column[]; findings: FindingView[]; names?: UnifiedName[] }) {
+export function Counts({
+  columns,
+  findings,
+  names = [],
+  withComments,
+  comments: asked,
+}: {
+  columns: Column[];
+  findings: FindingView[];
+  names?: UnifiedName[];
+  /** Comments were read too: then it is said also where none of them, or none of the posts, gave a finding. */
+  withComments?: boolean;
+  /** Of a question that read comments: which were read and where they stand. */
+  comments?: AnalysisComments;
+}) {
   const countable = countableFindings(findings);
-  if (countable.length === 0) return null;
-  const counts = countFindings(countable, columns);
-  const perName = countNames(countable, columns, names);
+  const sides = asked && asked.read > 0 ? asked.sides : undefined;
+  if (countable.length === 0 && !sides) return null;
+  const judged = sides !== undefined && sides.none < asked!.read;
+  const comments = withComments ?? findings.some((f) => f.comment);
+  const ofComments = commentFindings(countable);
+  const all = tallyComments(ofComments);
+  const posts = postFindings(countable);
   return (
     <Card>
-      <CardHeader title="Counts" subtitle="Counted from the verified findings, not by a model." />
+      <CardHeader
+        title="Counts"
+        subtitle={
+          judged
+            ? 'Counted from the verified findings, but for how the comments stand to their posts: that is counted from all that were read.'
+            : 'Counted from the verified findings, not by a model.'
+        }
+      />
       <div className="space-y-4 p-5">
-        {counts.columns.length > 0 ? (
-          <div className="grid gap-5 sm:grid-cols-2">
-            {counts.columns.map((c) => (
-              <Rows key={c.name} title={c.name} rows={c.values.map((v) => ({ key: v.value, label: v.value, count: words(v) }))} />
-            ))}
-          </div>
+        {posts.length > 0 ? (
+          <>
+            {comments ? <h3 className="font-semibold">In posts</h3> : null}
+            <PostCounts columns={columns} findings={posts} names={names} />
+          </>
+        ) : withComments ? (
+          <h3 className="font-semibold">In posts: no verified finding</h3>
         ) : null}
-        {perName.map((c) => (
-          <div key={c.name}>
-            <Rows title={`${c.name}, spellings put together by the model`} rows={nameRows(c.values.slice(0, SHOWN_NAMES))} />
-            {c.values.length > SHOWN_NAMES ? (
-              <details className="mt-1">
-                <summary className="cursor-pointer text-[13px] text-accent">{formatNumber(c.values.length - SHOWN_NAMES)} more names</summary>
-                <Rows title={c.name} rows={nameRows(c.values.slice(SHOWN_NAMES))} />
-              </details>
-            ) : null}
-          </div>
-        ))}
-        <details>
-          <summary className="cursor-pointer text-[13px] text-accent">By channel and by day</summary>
-          <div className="mt-3 grid gap-5 sm:grid-cols-2">
-            <Rows title="Channel" rows={counts.channels.map((c) => ({ key: c.channelId, label: c.channel, count: words(c) }))} />
-            <Rows
-              title="Day (UTC)"
-              rows={counts.days.map((d) => ({ key: d.day, label: formatDay(Date.parse(`${d.day}T12:00:00Z`) / 1000), count: words(d) }))}
-            />
-          </div>
-        </details>
+        {ofComments.length > 0 ? (
+          <h3 className="font-semibold">In comments: {countWords(all.comments, 'comment')} under {countWords(all.posts, 'post')} with a verified finding</h3>
+        ) : withComments ? (
+          <h3 className="font-semibold">In comments: no verified finding</h3>
+        ) : null}
+        {sides ? <Sides comments={asked!} sides={sides} judged={judged} /> : null}
+        {ofComments.length > 0 ? <CommentCounts columns={columns} findings={ofComments} names={names} of={all.comments} /> : null}
       </div>
     </Card>
+  );
+}
+
+function PostCounts({ columns, findings, names }: { columns: Column[]; findings: Countable[]; names: UnifiedName[] }) {
+  const counts = countFindings(findings, columns);
+  const perName = countNames(findings, columns, names);
+  return (
+    <>
+      <ColumnCounts columns={counts.columns} words={words} />
+      <NameRows names={perName} words={words} />
+      <details>
+        <summary className="cursor-pointer text-[13px] text-accent">By channel and by day</summary>
+        <div className="mt-3 grid gap-5 sm:grid-cols-2">
+          <Rows title="Channel" rows={counts.channels.map((c) => ({ key: c.channelId, label: c.channel, count: words(c) }))} />
+          <Rows title="Day (UTC)" rows={counts.days.map((d) => ({ key: d.day, label: dayWords(d.day), count: words(d) }))} />
+        </div>
+      </details>
+    </>
+  );
+}
+
+/** For and against the posts, of all comments that were read, with how to read it once. */
+function Sides({ comments, sides, judged }: { comments: AnalysisComments; sides: SideCounts; judged: boolean }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-[14px] text-ink">{sidesSentence(sides, comments.read)}</p>
+      <p className="text-[12.5px] text-muted">
+        {hasShares(sides) ? `${SHARE_IS_A_HINT} ` : ''}
+        {comments.deleted || !judged ? null : (
+          <a className="text-accent underline" href={`#/comments/${comments.setId}`}>
+            How to read these numbers
+          </a>
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** What commenters said, counted in comments and the posts they stand under: no channel said it. */
+function CommentCounts({ columns, findings, names, of }: { columns: Column[]; findings: CountableComment[]; names: UnifiedName[]; of: number }) {
+  const days = countCommentDays(findings);
+  const perColumn = countCommentColumns(findings, columns);
+  const perName = countCommentNames(findings, columns, names);
+  // A comment with two findings can have two values, and counts under each.
+  const twice = [...perColumn, ...perName].some((c) => c.values.reduce((n, v) => n + v.comments, 0) > of);
+  return (
+    <>
+      <ColumnCounts columns={perColumn} words={commentWords} />
+      <NameRows names={perName} words={commentWords} />
+      {twice ? <p className="text-[12.5px] text-muted">A comment with two findings can count twice.</p> : null}
+      {days.length > 0 ? (
+        <details>
+          <summary className="cursor-pointer text-[13px] text-accent">Comments by day</summary>
+          <div className="mt-3 grid gap-5 sm:grid-cols-2">
+            <Rows title="Day (UTC)" rows={days.map((d) => ({ key: d.day, label: dayWords(d.day), count: commentWords(d) }))} />
+          </div>
+        </details>
+      ) : null}
+    </>
+  );
+}
+
+const commentWords = ({ comments, posts }: CommentCount): string =>
+  comments === 0 ? countWords(0, 'comment') : `${countWords(comments, 'comment')} · ${countWords(posts, 'post')}`;
+
+const dayWords = (day: string): string => formatDay(Date.parse(`${day}T12:00:00Z`) / 1000);
+
+function ColumnCounts<C>({ columns, words }: { columns: { name: string; values: ({ value: string } & C)[] }[]; words: (count: C) => string }) {
+  if (columns.length === 0) return null;
+  return (
+    <div className="grid gap-5 sm:grid-cols-2">
+      {columns.map((c) => (
+        <Rows key={c.name} title={c.name} rows={c.values.map((v) => ({ key: v.value, label: v.value, count: words(v) }))} />
+      ))}
+    </div>
+  );
+}
+
+function NameRows<C>({ names, words }: { names: { name: string; values: ({ value: string } & C)[] }[]; words: (count: C) => string }) {
+  const rows = (values: ({ value: string } & C)[]) => values.map((v) => ({ key: v.value, label: v.value, count: words(v) }));
+  return (
+    <>
+      {names.map((c) => (
+        <div key={c.name}>
+          <Rows title={`${c.name}, spellings put together by the model`} rows={rows(c.values.slice(0, SHOWN_NAMES))} />
+          {c.values.length > SHOWN_NAMES ? (
+            <details className="mt-1">
+              <summary className="cursor-pointer text-[13px] text-accent">{formatNumber(c.values.length - SHOWN_NAMES)} more names</summary>
+              <Rows title={c.name} rows={rows(c.values.slice(SHOWN_NAMES))} />
+            </details>
+          ) : null}
+        </div>
+      ))}
+    </>
   );
 }

@@ -17,7 +17,7 @@ import { fromFindingsOf, sourceSelectionId, type MadeFromIt } from '../../shared
 import { madeFromResult, resultExists } from './madeFrom.js';
 import { compareSnapshots, type FieldComparison } from '../../shared/snapshotCompare.js';
 import { reconstructed, type CollectionSnapshot, type SelectionSnapshot, type Value } from '../snapshot.js';
-import { getDb, json, type Row } from '../sqlite.js';
+import { BLANKS, getDb, json, type Row } from '../sqlite.js';
 import { collectionSnapshot, listChannels } from './collections.js';
 import { brokeOff } from './parts.js';
 import { madeBy } from './runs.js';
@@ -172,9 +172,6 @@ const digestsOfSelection = (selectionId: Id): DigestRef[] =>
 
 const PROJECT_OF_COLLECTION = `SELECT c.id, c.status, c.created_at, c.name, c.project_id, p.name AS project_name
   FROM collections c LEFT JOIN projects p ON p.id = c.project_id WHERE c.id = ?`;
-
-/** What the prefilter takes for blank, which is JavaScript's `trim`; SQLite's own takes off spaces only. */
-const BLANKS = '\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
 
 function judgedByJev({ id, stages }: SelectionSummary): number {
   return jevWasOff(selectionSnapshot(id)) ? 0 : stages.droppedByJev + stages.kept;

@@ -13,11 +13,35 @@ manual steps.
 - A **scope check** on the form of a question: before you ask, Jev is asked about random samples of the selected and the left-out posts, and the app says how many posts that matter the selection has and how many it left out ([#145](https://github.com/behindthestack-cc/digestgram/issues/145)).
 - The scope check also **searches** the left-out posts for words that a model suggests or you write, asks Jev about those that hold one, and shows the best of them; a rare subject that a random sample misses is found this way ([#146](https://github.com/behindthestack-cc/digestgram/issues/146)).
 - After Jev, a **second model** reads the posts of the scope check that Jev is unsure about, within the same 0.03 USD, so that posts Jev misses are counted and its wrong yes answers are taken out; where it can't be asked, the check says so and its ranges are wider ([#147](https://github.com/behindthestack-cc/digestgram/issues/147)).
-- A day in a finding that doesn't fit its post is marked, also in analyses made before, and doesn't reach a written answer ([#150](https://github.com/behindthestack-cc/digestgram/issues/150)).
+- A day in a finding that doesn't fit its post, or for a finding from a comment the comment, is marked, also in analyses made before, and doesn't reach a written answer ([#150](https://github.com/behindthestack-cc/digestgram/issues/150)).
 - Next to the result of a scope check stands **one way out** that opens the right form, filled in: lower thresholds, a wider or a narrower selection, or a new collection; nothing is asked, made or saved by opening it ([#149](https://github.com/behindthestack-cc/digestgram/issues/149)).
 - The scope check **starts by itself**: a few seconds after a question is written, beside every question and beside every digest, where it checks whether the filter kept what the selection’s criteria ask for. It never holds anything up, the method note always says what it found or why there is none, and it can be switched off for one question, for a project and for the app. A project can set the borders of the results, the sizes of the samples and its own search words ([#148](https://github.com/behindthestack-cc/digestgram/issues/148)).
 
 **What an existing install sees:** the check is **on**. It makes model requests nobody asked for by hand, at most 0.03 USD each; `scopeCheck.automatic: false` in `config.yaml`, or the switch under Settings, stops that.
+
+## [0.7.0] - 2026-12-25
+
+Spec: [#69](https://github.com/behindthestack-cc/digestgram/issues/69), the comments under the posts.
+
+**What an existing install sees:**
+
+- **The first start converts your database** to version 4, once, and saves a backup next to it first. You don't run a command and no old row changes. Older versions can't open the database afterwards. "Going back to the version before" in the README has the steps, also the ones back to 0.6.0, which delete nothing.
+- **New settings**, none of which you have to set: `comments.perPost` (100), `comments.total` (5,000) and `comments.hostileFrom` (0.5).
+- **Nothing has to be edited.** Your `config.yaml`, `.env`, Telegram session and stored digests work as they are.
+- **What costs money:** nothing until you fetch comments or ask about them. Jev judges the comments of a fetch and the questions you add to a set; asking a question that reads comments costs the readers and the answer as any question does, and more the more comments there are. The cost is shown first. A fetch without an OpenRouter key is free.
+
+### Added
+
+- **Fetch the comments** under the kept posts of a selection, spread over each thread, the newest or those with the most reactions, with limits per post and in all. A commenter is a number within one collection; no name is stored. See "Comments" in the README, which also says what that does and doesn't protect.
+- Jev says of each comment whether it is for or against its post and whether it is hostile. Each post shows the shares, with the comments behind each number.
+- **Your own questions** about every comment, yes/no or a choice from a list, when you fetch or later.
+- Filters and an order over the posts of a comment set, examples beside the numbers, and all posts and each channel put together.
+- A question can **read the comments** of a selection, also only the posts that have them; a supplied prompt, "Reaction in the comments". Its answer counts comments, and the side of a comment towards its post comes from Jev.
+- **Export** of a comment set as one ZIP: the posts with their counts and shares, the comments with their texts, and a method note.
+
+### Fixed
+
+- When a column of a question held short sentences, such as arguments, an answer could show different ones as the same single word, as if they were spellings of one name. Now only columns that hold names are put together like that.
 
 ## [0.6.0] - 2026-12-24
 
@@ -175,7 +199,8 @@ Spec: [#32](https://github.com/behindthestack-cc/digestgram/issues/32), semantic
 
 Initial prototype.
 
-[Unreleased]: https://github.com/behindthestack-cc/digestgram/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/behindthestack-cc/digestgram/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.3.1...v0.4.0

@@ -5,6 +5,7 @@
 import * as db from '../db.js';
 import { checkRecord } from '../db/scopeChecks.js';
 import { insertRunCheck, keepNote, setRunCheck, wantsCheck } from '../db/runChecks.js';
+import { NONE_FOR_COMMENTS } from '../../shared/checkWords.js';
 import { errorMessage } from '../util.js';
 import type { Column } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
@@ -26,6 +27,8 @@ export interface Asked {
   cited: boolean;
   /** Switched off for this one question. */
   off: boolean;
+  /** The prompt it is based on needs comments. */
+  aboutComments: boolean;
 }
 
 /** Has `link` find or start the check of a run: whatever goes wrong with it is said there, and only there. */
@@ -39,7 +42,7 @@ export function beside(runId: Id, link: () => Promise<void>): void {
 
 export const checkForRun = (runId: Id, selectionId: Id, asked: Asked): void => beside(runId, () => link(runId, selectionId, asked));
 
-async function link(runId: Id, selectionId: Id, { question, columns, cited, off }: Asked): Promise<void> {
+async function link(runId: Id, selectionId: Id, { question, columns, cited, off, aboutComments }: Asked): Promise<void> {
   const project = db.getProject(db.selectionRecord(selectionId)!.projectId)!;
   const none = (why: string) => setRunCheck(runId, { why });
   if (cited) return none(CITED);
@@ -51,6 +54,8 @@ async function link(runId: Id, selectionId: Id, { question, columns, cited, off 
   const by = switchedOff(project);
   if (by) return none(OFF[by]);
   if (has) return use(runId, has.id);
+  // Only by hand: the check looks at the posts, which such a question isn't about.
+  if (aboutComments) return none(NONE_FOR_COMMENTS);
   const [prices] = await Promise.all([scopePrices(selectionId), warm(selectionId)]);
   if (!wantsCheck(runId)) return;
   const started = startScopeCheck(selectionId, request, ...prices, true);

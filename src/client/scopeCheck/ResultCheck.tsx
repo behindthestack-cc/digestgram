@@ -5,7 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { Callout } from '../ui';
-import { numbersSentence, resultSentence } from '../../shared/scopeCheckWords';
+import { ABOUT_ALL_POSTS, numbersSentence, resultSentence } from '../../shared/scopeCheckWords';
 import { scopeWarning } from '../../shared/warnings';
 import { costSentence, OWN_WRITER } from '../../shared/checkWords';
 import type { LinkedCheck } from '../../shared/linkedCheck';
@@ -21,7 +21,7 @@ const linkTo = (id: string) => (
 
 type Of = 'analyses' | 'digests';
 
-export function ResultCheckView({ of, linked: { known, check, why, ownWriter } }: { of: Of; linked: LinkedCheck }) {
+export function ResultCheckView({ of, linked: { known, check, why, ownWriter }, onlyCommented }: { of: Of; linked: LinkedCheck; onlyCommented?: boolean }) {
   if (!known) return null;
   if (why) return <p className="text-[13px] text-muted">No scope check was made. {why}</p>;
   if (!check || check.status === 'running') {
@@ -45,6 +45,7 @@ export function ResultCheckView({ of, linked: { known, check, why, ownWriter } }
     return (
       <Callout tone="warn" title={warning.title}>
         {ownWriter ? <p className="mb-1">{OWN_WRITER}</p> : null}
+        {onlyCommented ? <p className="mb-1">{ABOUT_ALL_POSTS}</p> : null}
         <p className="break-words">
           <TriangleAlert className="mr-1 inline h-4 w-4" aria-hidden />
           {warning.unusual} {numbers}
@@ -58,12 +59,13 @@ export function ResultCheckView({ of, linked: { known, check, why, ownWriter } }
   return (
     <p className="text-[13px] break-words text-muted">
       {resultSentence(check.measurement, check.about)} {numbers} {ownWriter ? `${OWN_WRITER} ` : ''}
+      {onlyCommented ? `${ABOUT_ALL_POSTS} ` : ''}
       {costSentence(check.costUsd)} {linkTo(check.id)}
     </p>
   );
 }
 
-export function ResultCheck({ of, id }: { of: Of; id: string }) {
+export function ResultCheck({ of, id, onlyCommented }: { of: Of; id: string; onlyCommented?: boolean }) {
   const [linked, setLinked] = useState<LinkedCheck | null>(null);
   const running = linked !== null && linked.known && !linked.why && (!linked.check || linked.check.status === 'running');
   useEffect(() => {
@@ -85,5 +87,5 @@ export function ResultCheck({ of, id }: { of: Of; id: string }) {
     const timer = setInterval(() => scopeApi.linked(of, id).then(setLinked, () => {}), POLL_MS);
     return () => clearInterval(timer);
   }, [running, of, id]);
-  return linked ? <ResultCheckView of={of} linked={linked} /> : null;
+  return linked ? <ResultCheckView of={of} linked={linked} onlyCommented={onlyCommented} /> : null;
 }

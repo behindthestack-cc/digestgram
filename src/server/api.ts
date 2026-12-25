@@ -3,6 +3,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { registerAnalyses } from './api/analyses.js';
 import { registerCollections } from './api/collections.js';
+import { registerCommentExport } from './api/commentExport.js';
 import { registerCommentFinding } from './api/commentFinding.js';
 import { registerCommentJudging } from './api/commentJudging.js';
 import { registerComments } from './api/comments.js';
@@ -39,6 +40,11 @@ export function buildApp(): FastifyInstance {
   routesOf.set(app, routes);
   app.addHook('onRoute', (route) => {
     for (const method of [route.method].flat()) routes.push({ method, url: route.url });
+  });
+
+  // Answers hold people's comments, and a copy on the browser's disk would outlast their deletion.
+  app.addHook('onRequest', async (req, reply) => {
+    if (req.url.startsWith('/api/')) reply.header('cache-control', 'no-store');
   });
 
   // A bodyless POST is legitimate here ("start run", "cancel", "verify", "logout"). Fastify's
@@ -80,6 +86,7 @@ export function buildApp(): FastifyInstance {
   registerDeletion(app);
   registerComments(app);
   registerCommentFinding(app);
+  registerCommentExport(app);
   registerCommentJudging(app);
   registerNames(app);
   registerSecretsMask(app);

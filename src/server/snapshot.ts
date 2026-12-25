@@ -120,8 +120,7 @@ export const selectionV2 = selectionV1.extend({
  * read once when the digest was started (#89). Together with the collection's and the selection's
  * snapshot and the stored posts it rebuilds what the writer was asked. There is no version 1.
  *
- * Released with 0.5.0 and frozen: digests keep writing it until #105, which adds its own variant to
- * version 3.
+ * Released with 0.5.0 and frozen. Digests write `digestV3` since 0.6.0.
  */
 export const analysisV2 = z.strictObject({
   version: z.literal(2),
@@ -239,7 +238,57 @@ export const analysisV3 = z.strictObject({
   }),
 });
 
-export type QuestionSnapshot = z.infer<typeof analysisV3>;
+/**
+ * Version 4 of an analysis's snapshot, of a question that reads comments too (#125): everything of
+ * version 3, and which comment set it read and how. A question without comments goes on writing
+ * version 3. The comments of the set and these limits rebuild its requests.
+ */
+export const analysisV4 = analysisV3.extend({
+  version: z.literal(4),
+  comments: z.strictObject({
+    setId: z.string(),
+    /** When the set was fetched, and how its comments were chosen. */
+    fetchedAt: z.string(),
+    way: z.enum(['spread', 'newest', 'most']),
+    share: z.number().nullable(),
+    posts: z.enum(['all', 'most', 'marked']),
+    perPost: z.number(),
+    total: z.number(),
+    /**
+     * Of the posts that are asked: the comments of the set with words, which are read, those without,
+     * how many comments these posts have (`existOpen`: some number isn't known, so at least that many)
+     * and how many posts have comments that are read.
+     */
+    read: z.number(),
+    withoutWords: z.number(),
+    exist: z.number(),
+    existOpen: z.boolean(),
+    postsWithComments: z.number(),
+    /**
+     * The side of every comment that is read towards its post, by the post's id: one letter for each, in
+     * the order they were written (shared/commentSide.ts). Kept here, so that an analysis counts them
+     * again although Jev is asked anew or the set is deleted. Absent before it was recorded.
+     */
+    sidesByPost: z.record(z.string(), z.string()).optional(),
+    /**
+     * Only of a question that reads just the posts with these comments: which posts, and of how many.
+     * Absent where every post has some, so that the choice changes nothing.
+     */
+    only: z.strictObject({ posts: z.array(z.number()), of: z.number() }).optional(),
+    /** The limits of the entries and of a part (readers/limits.ts). */
+    entryComments: z.number(),
+    entryCommentChars: z.number(),
+    partComments: z.number(),
+    /** COMMENT_READER_WORDING and COMMENT_RECONCILER_WORDING. */
+    wording: z.number(),
+    reconcilerWording: z.number(),
+  }),
+});
+
+export type CommentsAsked = z.infer<typeof analysisV4>['comments'];
+
+/** The snapshot of a question, of version 3 or 4. */
+export type QuestionSnapshot = Omit<z.infer<typeof analysisV3>, 'version'> & { version: 3 | 4; comments?: CommentsAsked };
 
 /**
  * Version 3 of the snapshot of a digest (#105): every selected post is read in parts, and the writer
@@ -292,8 +341,10 @@ export type DigestSnapshot = z.infer<typeof digestV3>;
 
 /** Throws when the document is not a snapshot of a question. */
 export function parseQuestionSnapshot(json: string): QuestionSnapshot {
-  return analysisV3.parse(JSON.parse(json));
+  return anyQuestion.parse(JSON.parse(json));
 }
+
+const anyQuestion = z.discriminatedUnion('version', [analysisV3, analysisV4]);
 
 const anyDigest = z.discriminatedUnion('version', [analysisV2, digestV3]);
 

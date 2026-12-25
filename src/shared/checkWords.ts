@@ -2,7 +2,7 @@
 
 import { formatNumber, formatUsd } from './format.js';
 import { utcTime } from './snapshotWords.js';
-import { numbersSentence, rareSentence, readingSentence, resultSentence, wideSentence } from './scopeCheckWords.js';
+import { numbersSentence, rareSentence, readingSentence, resultSentence, wideSentence, ABOUT_ALL_POSTS } from './scopeCheckWords.js';
 import type { CheckNote, LinkedCheck } from './linkedCheck.js';
 import type { GroupView, ScopeLimits } from './scopeCheck.js';
 
@@ -30,10 +30,16 @@ export const costSentence = (costUsd: number): string => `The check cost ${forma
 /** What a check without a result was paid; nothing when nothing was. */
 const paid = ({ costUsd }: CheckNote): string[] => (costUsd > 0 ? [costSentence(costUsd)] : []);
 
+/** Why a question that needs comments gets no check by itself: held against the posts it would seem not to fit. */
+export const NONE_FOR_COMMENTS = 'This question is about the comments, and a check looks only at the posts, so none starts by itself.';
+
+/** Whether a question left posts out because they have no comments; its check is about all of them. */
+export const readsOnlyCommented = ({ posts, onlyCommented }: { posts: number; onlyCommented?: number }): boolean => onlyCommented !== undefined && posts < onlyCommented;
+
 export const OWN_WRITER = 'This check is about the selection’s criteria, not about the instructions you gave the writer.';
 
 /** The paragraph of the method note; the question as the check asked it is part of it. */
-export function noteParagraph({ known, check, why, ownWriter }: LinkedCheck): string[] {
+export function noteParagraph({ known, check, why, ownWriter }: LinkedCheck, onlyCommented = false): string[] {
   if (!known) return [NO_VERSION];
   if (why) return [`No check was made. ${why}`];
   if (!check || check.status === 'running') return [STILL_RUNNING];
@@ -41,6 +47,7 @@ export function noteParagraph({ known, check, why, ownWriter }: LinkedCheck): st
   if (check.status === 'failed') return [`The check failed: ${check.error ?? 'no reason was recorded.'}`, ...paid(check)];
   return [
     ...foundSentences(check),
+    ...(onlyCommented ? [ABOUT_ALL_POSTS] : []),
     judgedSentence(check),
     ...[readingSentence(check.reading)].filter((s) => s !== null),
     ...(check.measurement.state === 'measured' ? [bordersSentence(check.limits)] : []),

@@ -10,6 +10,7 @@ import { AUTO_CHECK_PAUSE_MS } from '../../shared/scopeSettings';
 import type { CheckSwitch } from '../../shared/linkedCheck';
 import type { Column } from '../../shared/questions';
 import type { ScopeCheckView, ScopeEstimate } from '../../shared/scopeCheck';
+import { NONE_FOR_COMMENTS } from '../../shared/checkWords';
 import { ScopeCheckCard } from './ScopeCheckCard';
 import { scopeApi, type CheckBody } from './api';
 import { costWords } from './words';
@@ -74,8 +75,10 @@ export function ScopeCheckSection({
   postQuestion,
   suggesting = false,
   cited = false,
+  aboutComments = false,
   on = true,
   onToggle = () => {},
+  onlyCommented,
 }: {
   selectionId: string;
   question: string;
@@ -86,9 +89,13 @@ export function ScopeCheckSection({
   suggesting?: boolean;
   /** The question reads only cited posts: it gets no check. */
   cited?: boolean;
+  /** The prompt needs comments: the check starts by hand only. */
+  aboutComments?: boolean;
   /** The tick box for this one question. */
   on?: boolean;
   onToggle?: (on: boolean) => void;
+  /** The question reads only the posts with the chosen comments. */
+  onlyCommented?: boolean;
 }) {
   const body: CheckBody = { question, columns, ...(postQuestion ? { postQuestion } : {}) };
   const key = JSON.stringify(body);
@@ -101,7 +108,7 @@ export function ScopeCheckSection({
   useEffect(() => {
     scopeApi.switch(selectionId).then(setSwitches, () => {});
   }, [selectionId]);
-  const automatic = on && switches?.automatic === true;
+  const automatic = on && !aboutComments && switches?.automatic === true;
   const automaticRef = useRef(automatic);
   automaticRef.current = automatic;
   const asker = useRef<ReturnType<typeof latestOnly<string, Found>> | null>(null);
@@ -194,8 +201,8 @@ export function ScopeCheckSection({
   const offer = !(matches && (running || (check?.status === 'done' && check.measurement.state === 'measured')));
   return (
     <div className="space-y-2" data-scope-check>
-      {switches.automatic ? <CheckBox on={on} onToggle={toggle} /> : null}
-      {check ? <ScopeCheckCard check={check} matches={matches} cancelling={cancelling} onCancel={cancel} /> : null}
+      {!switches.automatic ? null : aboutComments ? <p className="text-[12.5px] text-muted">{NONE_FOR_COMMENTS}</p> : <CheckBox on={on} onToggle={toggle} />}
+      {check ? <ScopeCheckCard check={check} matches={matches} cancelling={cancelling} onCancel={cancel} onlyCommented={onlyCommented} /> : null}
       {running ? <p className="text-[12.5px] text-muted">{TIME_WORDS}</p> : null}
       {offer && found ? <StartButton estimate={current ? found.estimate : null} atMost={automatic ? undefined : switches.limitUsd} again={check !== null} busy={busy} onStart={() => void start()} /> : null}
       {error ? <p className="text-[12.5px] break-words text-muted">{error}</p> : null}

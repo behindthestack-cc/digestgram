@@ -44,4 +44,6 @@ export interface TrialView {
   /** The posts that weren't read, by why. While it runs, only those of parts that failed. */
   unread: { posts: number; why: string }[];
   costUsd: number;
+  /** Where comments are read too: how many so far. */
+  comments?: { read: number };
 }

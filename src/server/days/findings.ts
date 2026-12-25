@@ -1,17 +1,25 @@
 // The check of days as it is applied to stored findings (#150), each time they are read.
 
 import { fullDays, hasFullDay, type DayMark } from '../../shared/dayMark.js';
-import type { FieldValue } from '../../shared/questions.js';
-import { checkDay, inPostsWords, withoutDay, type Checked, type Fault } from './check.js';
+import type { FieldValue, UnverifiedReason } from '../../shared/questions.js';
+import { checkDay, inPostsWords, withoutDay, type Beside, type Checked, type Fault } from './check.js';
 import { forgetTexts } from './words.js';
 
+/** What a finding's days are compared with (see `Checked`); null where its text isn't known. */
+export type DaysSource = Pick<Checked, 'text' | 'date' | 'under'> | null;
+
+/** `comment` is null for one that is deleted, and undefined for a finding of the post. */
+export function daysSource(reason: UnverifiedReason | null, post: Beside | null | undefined, comment?: Beside | null, answered?: Beside | null): DaysSource {
+  // What is said of a comment that the reader wasn't given is from no text.
+  if (!post || comment === null || reason === 'no_such_comment') return null;
+  return comment ? { ...comment, under: answered ? [post, answered] : [post] } : post;
+}
+
 interface Of {
+  source: DaysSource;
   quote: string;
   /** A quote that isn't in the post says nothing about what the post says. */
   verified: boolean;
-  /** The post's text and date; both null where the reader named no post. */
-  text: string | null;
-  date: number | null;
 }
 
 /**
@@ -27,7 +35,7 @@ export function forgetDays(): void {
 }
 
 function checkOnce(of: Checked): Fault | null {
-  const key = JSON.stringify([of.value, of.date, of.quote, of.text]);
+  const key = JSON.stringify([of.value, of.date, of.quote, of.text, of.under]);
   let fault = known.get(key);
   if (fault === undefined) {
     fault = checkDay(of);
@@ -37,10 +45,10 @@ function checkOnce(of: Checked): Fault | null {
   return fault;
 }
 
-export function dayMarks(values: FieldValue[], { quote, verified, text, date }: Of): DayMark[] {
-  if (text === null || date === null) return [];
+export function dayMarks(values: FieldValue[], { source, quote, verified }: Of): DayMark[] {
+  if (source === null) return [];
   return values.flatMap(({ value }, column) => {
-    const fault = hasFullDay(value) ? checkOnce({ value, quote: verified ? quote : '', text, date }) : null;
+    const fault = hasFullDay(value) ? checkOnce({ ...source, value, quote: verified ? quote : '' }) : null;
     return fault ? [{ column, ...fault }] : [];
   });
 }

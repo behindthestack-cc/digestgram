@@ -49,7 +49,7 @@ export function PromptChoice({
     <div className="space-y-3">
       <div>
         <p className="mb-2 text-[13px] font-medium text-ink">Start from</p>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2">
           {card(null, 'My own question', null)}
           {supplied.map((p) => card(p.id, p.name, p.description))}
         </div>
