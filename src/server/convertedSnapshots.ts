@@ -13,7 +13,7 @@ import {
 import type { Seed } from '../shared/types.js';
 
 /**
- * The snapshots of the runs that releases up to 0.3.1 stored (see conversions.ts). What a run or
+ * The snapshots of the runs that releases up to 0.3.1 stored (see conversionTo1.ts). What a run or
  * its digest stored is recorded, what can be worked out is reconstructed, the rest is unknown.
  * The project counts as the run's own only if it was not changed since before the run started.
  * The config file as it is now says nothing about an old run, and neither does the clock: nothing

@@ -56,11 +56,11 @@ export const SCHEMA = `
   );
   CREATE INDEX digests_project_idx ON digests(project_id, created_at DESC);
 
-  -- What a run's walk read, of its project.
+  -- What a run's walk read, or what a merge put together from other collections (collection_parts).
   CREATE TABLE collections (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    -- 'finished' or 'incomplete'.
+    -- 'being_made', 'finished' or 'incomplete' (PART_STATUSES in parts.ts).
     status TEXT,
     snapshot TEXT,
     created_at TEXT NOT NULL,
@@ -120,7 +120,7 @@ export const SCHEMA = `
   CREATE TABLE selections (
     id TEXT PRIMARY KEY,
     collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
-    -- 'finished' or 'incomplete'.
+    -- 'being_made', 'finished' or 'incomplete' (PART_STATUSES in parts.ts).
     status TEXT,
     snapshot TEXT,
     created_at TEXT NOT NULL,
@@ -131,6 +131,7 @@ export const SCHEMA = `
   );
   CREATE INDEX selections_collection_idx ON selections(collection_id);
 
+  -- The verdicts on each post. One that was never judged has no row.
   CREATE TABLE selection_posts (
     selection_id TEXT NOT NULL REFERENCES selections(id) ON DELETE CASCADE,
     post_id INTEGER NOT NULL REFERENCES collection_posts(id) ON DELETE CASCADE,

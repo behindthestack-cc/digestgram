@@ -523,7 +523,7 @@ const parts: Part[] = [collections, selections, analyses, states, snapshots];
 const brokenBefore = new WeakMap<DatabaseSync, Set<string>>();
 
 /** The tables of version 0. Frozen: later shapes are made by conversions. */
-export const VERSION_0_SCHEMA = `
+const VERSION_0_SCHEMA = `
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
