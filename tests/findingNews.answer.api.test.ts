@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { call, llm, madeOf, refresh } from './helpers/refreshApp.js';
+import { app, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
+import { unzip } from './helpers/unzip.js';
 import { ask, ended, forget, message, readers, remove, report, telegram, walk } from './helpers/refreshWorld.js';
 import type { ChangeAnswerView } from '../src/shared/findingNews.js';
 
@@ -111,5 +112,21 @@ describe('the written answer to what changed', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('Nothing is new or gone');
     expect(sent).toEqual([]);
+  });
+});
+
+describe('the export of a repeated analysis', () => {
+  it('has the mark in the table, the gone ones in a second one, and the note says which two were compared', async () => {
+    const { second } = await chain(changes);
+    await writeIt(second);
+    const zip = await app.inject({ method: 'GET', url: `/api/analyses/${second}/export` });
+    expect(zip.statusCode).toBe(200);
+    const files = unzip(zip.rawPayload);
+    expect(files['findings.csv']).toContain('compared with the earlier analysis');
+    expect(files['findings.csv']).toContain('new, from a new post');
+    expect(files['only-before.csv']).toContain('gone, because its post is no longer returned by Telegram');
+    expect(files['method.md']).toContain('Compared with the analysis of');
+    expect(files['method.md']).toContain('gone, because its post is no longer returned by Telegram: 0 now, 1 before');
+    expect(files['answer.md']).toContain('What changed since the earlier analysis');
   });
 });

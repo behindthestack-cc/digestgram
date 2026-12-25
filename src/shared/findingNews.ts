@@ -2,6 +2,7 @@
 // which two findings are the same, and the words for both.
 
 import { normalise } from './normalise.js';
+import { countWords } from './words.js';
 import type { Column, FindingView } from './questions.js';
 
 export const NEWS_GROUPS = [
@@ -228,3 +229,25 @@ export const leftOutWords = (l: LeftOut): string =>
   `Left out, because the request has a size limit: ${l.new} of ${l.ofNew} new and ${l.gone} of ${l.ofGone} gone findings. The same share of each side is left out, those of the oldest posts first.`;
 
 export const NO_POST_READ = 'One request writes it from the stored findings of both analyses. No post is read again. A check of new findings against known ones, a few small requests, is part of the price.';
+
+// ---------------------------------------------------------------- the rules, in words
+
+export const SAME_RULE = `Two findings are the same where they are of the same post (channel and number) or comment, have the same values in the columns with a fixed list, and their quotes overlap: one holds the other, or ${SHARED_WORDS * 100} % of the words of the longer one are in the other. Free text columns don’t count. Each finding is matched once, the closest first, excluded ones among themselves.`;
+
+export const GROUP_RULES =
+  'Code, not a model, put every finding of both analyses into one group. A post that is “no longer returned by Telegram” was in time and channels that both readings covered; the app can’t know why. A comment is matched by its post and its number under it, never by who wrote it.';
+
+export const markWords = (m: NewsMark): string => (m.excludedBefore ? `${NEWS_WORDS[m.group]}; excluded before` : NEWS_WORDS[m.group]);
+
+export const countLine = (c: NewsCounts): string => {
+  const excluded = excludedWords(c);
+  return `${NEWS_WORDS[c.group]}: ${c.now} now, ${c.before} before${excluded ? ` (${excluded})` : ''}`;
+};
+
+/** “before: 2 findings, 2 posts, 1 channel · now: …” */
+export const countedWords = ({ before, now }: ChangeStatement['counts']): string => {
+  const of = (c: Counted) => `${countWords(c.findings, 'finding')}, ${countWords(c.posts, 'post')}, ${countWords(c.channels, 'channel')}`;
+  return `before: ${of(before)} · now: ${of(now)}`;
+};
+
+export const DIGEST_NOT_COMPARED = 'Digests aren’t compared, because they have no findings of their own. What changed in the posts is.';

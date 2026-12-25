@@ -53,6 +53,9 @@ import { readsOnlyCommented } from '../../shared/checkWords.js';
 import { at, isolated, originBlocks } from './note.js';
 import { originCell, originNote, originSection, statementOrigins } from './origin.js';
 import { originColumnName } from '../../shared/origin.js';
+import { changeAnswerBlocks, NEWS_HEADER, newsCell, newsNote, onlyEarlierCsv } from './findingNews.js';
+import type { News } from '../findingNews/compare.js';
+import type { ChangeAnswerView } from '../../shared/findingNews.js';
 
 const NOT_VERIFIED: Record<UnverifiedReason, string> = {
   not_in_post: 'the quote isn’t in the post',
@@ -69,7 +72,9 @@ const yes = (v: boolean) => (v ? 'yes' : 'no');
 const takenCells = (t: { fromName: string; readAt: string } | undefined) => (t ? [t.fromName, isoDate(Date.parse(t.readAt) / 1000)] : ['', '']);
 
 /** The columns of the page in their order, then everything a finding says beside them. */
-export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
+export function findingsCsv(a: AnalysisView, findings: FindingView[], news: News | null = null): string {
+  // Only for a repeated analysis, so that the files of the others stay as they were.
+  const compared = news && !news.view.differs.length ? news : null;
   // Only a question that read comments says it: the files of the others stay as they were.
   const saidIn = <T>(cells: T[]): T[] => (a.comments ? cells : []);
   const origin = a.origins?.names;
@@ -86,7 +91,7 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
   // Only where some were read for an earlier analysis (#161).
   const taken = a.takenOver ? takenPosts(a.id) : null;
   return csv([
-    [...header, ...(days ? [markName(findings)] : []), ...(taken ? ['taken over from', 'read on (UTC)'] : [])],
+    [...header, ...(days ? [markName(findings)] : []), ...(taken ? ['taken over from', 'read on (UTC)'] : []), ...(compared ? [NEWS_HEADER] : [])],
     ...findings.map((f) => [
       String(f.number),
       f.quote,
@@ -113,6 +118,7 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
       beside(f, (column, v) => names.find((n) => n.column === column && n.value === v.value)?.shownAs),
       ...(days ? [(f.dayMarks ?? []).map((m) => `${a.columns[m.column]!.name}: ${m.long}`).join('\n')] : []),
       ...(taken ? takenCells(f.postId === null ? undefined : taken.get(f.postId)) : []),
+      ...(compared ? [newsCell(compared, f.number)] : []),
     ]),
   ]);
 }
@@ -281,7 +287,7 @@ const HOW_IT_WORKS =
   'Models called readers read the posts in parts and noted findings, each with a quote. Code, not a model, then looked for every quote in its post and marked a finding as unverified where it isn’t there.';
 const HOW_IT_WAS_ANSWERED = 'The reconciler, a model too, wrote the answer from the findings alone, without unverified and excluded ones.';
 
-export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] {
+export function questionNote(a: AnalysisView, findings: FindingView[], news: News | null = null): Block[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(a.id));
   const unread = unreadOf(a);
   const from: Block[] = [
@@ -316,6 +322,7 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
         ]
       : []),
     ...findingBlocks(a, findings),
+    ...(news ? newsNote(news) : []),
     ...originNote(a),
     ...settingsBlocks(a, snapshot),
     ...checkBlocks(checkOfAnalysis(a.id), 'question', readsOnlyCommented(a)),
@@ -323,12 +330,18 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
   ];
 }
 
-export function questionFiles(a: AnalysisView, findings: FindingView[], run: { status: string; error?: string | null } | null) {
-  const answer = answerBlocks(a, findings, run);
-  const note = questionNote(a, findings);
+export function questionFiles(
+  a: AnalysisView,
+  findings: FindingView[],
+  run: { status: string; error?: string | null } | null,
+  { news = null, changes = [] }: { news?: News | null; changes?: ChangeAnswerView[] } = {},
+) {
+  const answer = [...answerBlocks(a, findings, run), ...changeAnswerBlocks(changes)];
+  const note = questionNote(a, findings, news);
   const whole = [...answer, ...note];
   return {
-    'findings.csv': findingsCsv(a, findings),
+    'findings.csv': findingsCsv(a, findings, news),
+    ...(news && !news.view.differs.length ? { 'only-before.csv': onlyEarlierCsv(news) } : {}),
     'answer.md': toMarkdown(whole),
     'answer.html': htmlPage(a.question, whole),
     // The answer's own HTML carries the note at its end: a second HTML file would repeat it.
