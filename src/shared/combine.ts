@@ -3,6 +3,7 @@
 import type { Value } from '../server/snapshot.js';
 import { countWords } from './words.js';
 import type { FromFindings } from './madeFrom.js';
+import { fromChangesWords, type FromChanges } from './changes.js';
 import { valueOf } from './snapshotValue.js';
 import type { Id } from './types.js';
 
@@ -52,6 +53,7 @@ export type SideMadeBy =
       jevModel: Value<string>;
     }
   | { kind: 'findings'; from: FromFindings }
+  | { kind: 'changes'; from: FromChanges }
   | { kind: 'combined'; combination: Combination };
 
 /** Whether Jev was off for a side: every post its prefilter kept has a score of 1.00 that nobody gave. */
@@ -204,6 +206,7 @@ export const JEV_WAS_OFF = 'Jev was off: every post that passed the prefilter wa
 /** What one side was made by, in sentences. */
 function madeByWords(by: SideMadeBy): string {
   if (by.kind === 'findings') return `Chosen from ${countWords(by.from.findings, 'finding')} of the question “${by.from.question}”.`;
+  if (by.kind === 'changes') return fromChangesWords(by.from);
   if (by.kind === 'combined') return `Combined itself: ${formula(by.combination)}. ${by.combination.sides.map(sideWords).join(' ')}`;
   return [
     `Topic: ${ended(said(by.topicStatement, (t) => t))}`,

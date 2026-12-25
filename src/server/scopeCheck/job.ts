@@ -17,7 +17,7 @@ import { costOfRequests, roughTokens, type Price } from '../selections/estimate.
 import { appVersion } from '../version.js';
 import { mapPool } from '../util.js';
 import { COMBINED_NO_CHECK } from '../../shared/combine.js';
-import { combinationOf, fromFindingsOf } from '../../shared/madeFrom.js';
+import { changesOf, combinationOf, fromFindingsOf } from '../../shared/madeFrom.js';
 import { type ScopeEstimate, type ScopeGroup, type ScopeLimits } from '../../shared/scopeCheck.js';
 import { MAX_MATCHES } from '../../shared/scopeSearch.js';
 import { MAX_DRAW } from '../../shared/trials.js';
@@ -53,6 +53,7 @@ export function unfit(selectionId: Id): Refusal | null {
   const snapshot = db.selectionSnapshot(selectionId);
   if (fromFindingsOf(snapshot)) return refuse(BY_HAND);
   if (combinationOf(snapshot)) return refuse(COMBINED_NO_CHECK);
+  if (changesOf(snapshot)) return refuse('The check isn’t possible for a group of a comparison: it has no criteria of its own to check.');
   return null;
 }
 

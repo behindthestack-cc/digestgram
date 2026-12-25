@@ -13,7 +13,7 @@ import { forgetSelectionCounts } from './postPages.js';
 import { forgetSearchTexts } from './postSearch.js';
 import { chosenFromSelections, combinedFromSelections, madeFromResult } from './madeFrom.js';
 import { selectionSnapshot } from './selections.js';
-import { combinationOf, fromFindingsOf, hasNoCriteria, type MadeFromIt } from '../../shared/madeFrom.js';
+import { changesOf, combinationOf, fromFindingsOf, hasNoCriteria, type MadeFromIt } from '../../shared/madeFrom.js';
 
 const forgetters: ((collectionId: Id) => void)[] = [];
 
@@ -54,13 +54,14 @@ const SELECTIONS: Record<Exclude<DeletableKind, 'analysis'>, string> = {
 const builtOn = (later: MadeFromIt[]) => (later.length > 0 ? { builtOn: later } : {});
 
 /** Whether the selection, or all that stay without it, have no criteria: chosen from findings (#113) or combined (#160). */
-function chosenOnes(id: Id, others: Id[]): Pick<DeletionList, 'chosenFromFindings' | 'combinedSelection' | 'onlyChosenStay' | 'someCombinedStay'> {
+function chosenOnes(id: Id, others: Id[]): Pick<DeletionList, 'chosenFromFindings' | 'combinedSelection' | 'comparisonGroup' | 'onlyChosenStay' | 'someCombinedStay'> {
   const own = selectionSnapshot(id);
   if (fromFindingsOf(own)) return { chosenFromFindings: true };
   if (combinationOf(own)) return { combinedSelection: true };
+  if (changesOf(own)) return { comparisonGroup: true };
   const rest = others.map(selectionSnapshot);
   if (rest.length === 0 || !rest.every(hasNoCriteria)) return {};
-  return { onlyChosenStay: true, ...(rest.some((s) => combinationOf(s)) ? { someCombinedStay: true } : {}) };
+  return { onlyChosenStay: true, ...(rest.some((s) => combinationOf(s) ?? changesOf(s)) ? { someCombinedStay: true } : {}) };
 }
 
 /** The later selections that stay and were made from these: chosen from their findings, or combined from them. */

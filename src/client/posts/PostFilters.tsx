@@ -7,6 +7,7 @@ import {
   CHOSEN_STAGE_WORDS,
   COMBINED_STAGE_WORDS,
   type Unjudged,
+  CHANGES_STAGE_WORDS,
   COMPARE_GROUPS,
   GROUP_COUNT_KEY,
   POST_STAGES,
@@ -92,7 +93,7 @@ export function PostFilters({
             <option value="">all posts ({formatNumber(stages.read)})</option>
             {(chosen ? (['kept', 'dropped_jev'] as const) : POST_STAGES).map((s) => (
               <option key={s} value={s}>
-                {chosen ? (chosen === 'combined' ? COMBINED_STAGE_WORDS : CHOSEN_STAGE_WORDS)[s as 'kept'] : STAGE_WORDS[s]} ({formatNumber(stages[STAGE_COUNT_KEY[s]])})
+                {chosen ? (chosen === 'combined' ? COMBINED_STAGE_WORDS : chosen === 'changes' ? CHANGES_STAGE_WORDS : CHOSEN_STAGE_WORDS)[s as 'kept'] : STAGE_WORDS[s]} ({formatNumber(stages[STAGE_COUNT_KEY[s]])})
               </option>
             ))}
           </Select>

@@ -22,8 +22,11 @@ export const CHOSEN_STAGE_WORDS = { kept: 'Chosen from findings', dropped_jev: '
 /** The two groups of a combined selection (#160): nothing judged the posts again. */
 export const COMBINED_STAGE_WORDS = { kept: 'In the combination', dropped_jev: 'Not in the combination' } as const;
 
-/** A selection whose posts were not judged: chosen from findings (#113) or combined (#160). */
-export type Unjudged = boolean | 'combined';
+/** The two groups of a selection made of a group of two collections compared (#163). */
+export const CHANGES_STAGE_WORDS = { kept: 'In the group', dropped_jev: 'Not in the group' } as const;
+
+/** A selection whose posts were not judged: chosen from findings (#113), combined (#160) or a group of a comparison (#163). */
+export type Unjudged = boolean | 'combined' | 'changes';
 
 /** The page size of a list, and the most one request may ask for. */
 export const DEFAULT_PAGE_SIZE = 50;
@@ -152,4 +155,4 @@ export interface PostPage {
 }
 
 /** What a list of posts is of: a selection, two selections of one collection, or a collection without verdicts. */
-export type PostScope = { selectionId: Id } | { compare: [Id, Id] } | { collectionId: Id };
+export type PostScope = { selectionId: Id } | { compare: [Id, Id] } | { collectionId: Id; /** Only these of its posts, by row: a group of two collections compared (#163). */ only?: number[] };

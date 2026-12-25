@@ -1,5 +1,6 @@
 // The page of a selection: one filtering of a collection.
 
+import { FromChangesCard } from '../changes/FromChangesCard';
 import React, { useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Callout, Card, CardHeader, Spinner, formatNumber, formatUsd } from '../ui';
@@ -57,7 +58,8 @@ export function SelectionView({
   const madeFrom = sourceSelectionId(s.snapshot);
   const found = s.fromFindings;
   const combined = s.combination;
-  const unjudged = combined ? ('combined' as const) : Boolean(found);
+  const changes = s.fromChanges;
+  const unjudged = combined ? ('combined' as const) : changes ? ('changes' as const) : Boolean(found);
   const made = s.status !== 'being_made';
   // Without a kept post there would be no digest.
   const newFirst = s.digests.length > 0 || s.stages.kept === 0;
@@ -82,6 +84,15 @@ export function SelectionView({
           <div className="mt-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {combined ? (
               <SideForms combination={combined} />
+            ) : changes ? (
+              <p className="text-[12.5px] text-muted">
+                These posts are a group of a comparison, so there are no thresholds or criteria to change.{' '}
+                {changes.deleted.earlier || changes.deleted.later ? null : (
+                  <a className="text-accent underline" href={`#/changes/${changes.earlier.id}/${changes.later.id}`}>
+                    Open the comparison
+                  </a>
+                )}
+              </p>
             ) : found ? (
               <p className="text-[12.5px] text-muted">
                 These posts were chosen from findings, so there are no thresholds or criteria to change.{' '}
@@ -192,12 +203,12 @@ export function SelectionView({
         </Card>
       ) : null}
       <Questions of="selections" id={s.id} />
-      {combined ? <CombinedCard combination={combined} /> : found ? <FromFindingsCard from={found} /> : <SelectionFacts snapshot={s.snapshot} />}
+      {combined ? <CombinedCard combination={combined} /> : changes ? <FromChangesCard from={changes} /> : found ? <FromFindingsCard from={found} /> : <SelectionFacts snapshot={s.snapshot} />}
       <Card>
         <CardHeader title="About this selection" />
         <div className="space-y-3 px-5 py-4">
           <p className="text-[13px] text-muted">
-            {combined ? 'It was combined from two selections and holds posts of' : found ? 'It holds posts of' : 'A selection is one filtering of a collection: the posts that met its criteria. It filters'}{' '}
+            {combined ? 'It was combined from two selections and holds posts of' : found || changes ? 'It holds posts of' : 'A selection is one filtering of a collection: the posts that met its criteria. It filters'}{' '}
             <a className="text-accent underline" href={`#/collection/${s.collection.id}`}>
               {s.collection.name ? (
                 <>

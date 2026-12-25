@@ -3,7 +3,7 @@
 import React from 'react';
 import { Card, formatNumber } from '../ui';
 import { CHOSEN_STAGE_WORDS, STAGE_WORDS } from '../posts/PostFilters';
-import { COMBINED_STAGE_WORDS, POST_STAGES, STAGE_COUNT_KEY, type PostStage, type StageCounts, type Unjudged } from '../../shared/postPages';
+import { CHANGES_STAGE_WORDS, COMBINED_STAGE_WORDS, POST_STAGES, STAGE_COUNT_KEY, type PostStage, type StageCounts, type Unjudged } from '../../shared/postPages';
 
 const HELP: Record<PostStage, string> = {
   dropped_prefilter: 'Fixed rules (too short, adverts, repeats) before Jev saw it.',
@@ -14,7 +14,7 @@ const HELP: Record<PostStage, string> = {
 
 export function StageCountsCard({ stages, chosen = false }: { stages: StageCounts; /** Nothing judged the posts (#113, #160). */ chosen?: Unjudged }) {
   if (chosen) {
-    const words = chosen === 'combined' ? COMBINED_STAGE_WORDS : CHOSEN_STAGE_WORDS;
+    const words = chosen === 'combined' ? COMBINED_STAGE_WORDS : chosen === 'changes' ? CHANGES_STAGE_WORDS : CHOSEN_STAGE_WORDS;
     return (
       <Card>
         <dl className="grid grid-cols-3 gap-x-4 px-5 py-3.5">

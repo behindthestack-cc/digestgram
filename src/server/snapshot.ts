@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { fromChanges } from './snapshotChanges.js';
 import { combinationSchema } from './snapshotCombined.js';
 
 /**
@@ -389,7 +390,7 @@ export const selectionV3 = selectionV2.extend({
  */
 export const selectionV4 = selectionV3.extend({
   version: z.literal(4),
-  startedFrom: value(z.union([z.string(), fromFindings, combinationSchema(value, fromFindings)]).nullable()),
+  startedFrom: value(z.union([z.string(), fromFindings, combinationSchema(value, fromFindings), fromChanges]).nullable()),
 });
 export type SelectionV4 = z.infer<typeof selectionV4>;
 
