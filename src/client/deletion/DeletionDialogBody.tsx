@@ -57,9 +57,9 @@ function BuiltOn({ items }: { items?: MadeFromIt[] }) {
   );
 }
 
-/** The refreshes of it and the analyses that took its findings over stay (#161). */
+/** The refreshes of it and the analyses that took its findings over stay (#161); of written answers, some go (#164). */
 function Continued({ list }: { list: Deletion['list'] }) {
-  const { refreshes, tookOver, kind } = list;
+  const { refreshes, tookOver, changeAnswers, comparedWith, kind } = list;
   const one = refreshes === 1;
   return (
     <>
@@ -75,6 +75,15 @@ function Continued({ list }: { list: Deletion['list'] }) {
         <p>
           {tookOver === 1 ? '1 analysis' : `${formatNumber(tookOver)} analyses`} took findings over from {kind === 'analysis' ? 'it' : 'its questions'}.{' '}
           {tookOver === 1 ? 'It keeps' : 'They keep'} them, with their quotes.
+        </p>
+      ) : null}
+      {changeAnswers ? (
+        <p>{changeAnswers === 1 ? '1 written answer to what changed is' : `${formatNumber(changeAnswers)} written answers to what changed are`} deleted too.</p>
+      ) : null}
+      {comparedWith ? (
+        <p>
+          {comparedWith === 1 ? '1 written answer to what changed was' : `${formatNumber(comparedWith)} written answers to what changed were`} compared with{' '}
+          {kind === 'analysis' ? 'it' : 'its questions'}. {comparedWith === 1 ? 'It stays, and says' : 'They stay, and say'} that the earlier one was deleted.
         </p>
       ) : null}
     </>

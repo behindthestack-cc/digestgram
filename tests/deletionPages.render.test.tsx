@@ -73,6 +73,16 @@ describe('the dialog', () => {
     expect(none).not.toMatch(/refresh|took findings|made from it/);
   });
 
+  it('says which written answers to what changed go, and which stay without their earlier analysis', () => {
+    const one = body(deletion({ changeAnswers: 1, comparedWith: 1 }));
+    expect(one).toContain('1 written answer to what changed is deleted too.');
+    expect(one).toContain('1 written answer to what changed was compared with its questions. It stays, and says that the earlier one was deleted.');
+    const more = body(deletion({ kind: 'analysis', selections: [], digests: [], changeAnswers: 2, comparedWith: 2 }));
+    expect(more).toContain('2 written answers to what changed are deleted too.');
+    expect(more).toContain('2 written answers to what changed were compared with it. They stay, and say that the earlier one was deleted.');
+    expect(body(deletion())).not.toContain('what changed');
+  });
+
   it('says the same of a question and of a selection that a refresh continued', () => {
     const question = body(deletion({ kind: 'analysis', selections: [], digests: [], refreshes: 1, tookOver: 1 }));
     expect(question).toContain('1 refresh of it stays in its line.');

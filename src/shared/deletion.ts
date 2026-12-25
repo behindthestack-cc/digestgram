@@ -34,6 +34,10 @@ export interface DeletionList {
   refreshes?: number;
   /** How many analyses that stay took findings over from what goes (#161). */
   tookOver?: number;
+  /** How many written answers to what changed go with the analyses that are deleted (#164). */
+  changeAnswers?: number;
+  /** How many of analyses that stay were compared with one that goes; they stay. */
+  comparedWith?: number;
   /** Merged collections that were made from what goes and stay (#159). */
   mergedInto?: MadeMerged[];
   /** Later selections and questions that were made from what goes and stay (#113). */

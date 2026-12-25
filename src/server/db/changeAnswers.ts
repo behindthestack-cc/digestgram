@@ -35,3 +35,16 @@ export function changeRuns(analysisId: Id): ChangeRuns | null {
     costUsd: rows.reduce((sum, r) => sum + Number(r.cost ?? 0), 0),
   };
 }
+
+/**
+ * How many answers there are to read, one for each pair of analyses, that go with these analyses, and
+ * how many of others that stay were compared with one of these.
+ */
+export function answersOfAndSince(analysisIds: Id[]): { of: number; since: number } {
+  const gone = 'SELECT value FROM json_each(?1)';
+  const count = (where: string) =>
+    Number(
+      (getDb().prepare(`SELECT count(*) AS n FROM (SELECT 1 FROM change_answers WHERE ${where} GROUP BY analysis_id, since_id)`).get(JSON.stringify(analysisIds)) as Row).n,
+    );
+  return { of: count(`analysis_id IN (${gone})`), since: count(`since_id IN (${gone}) AND analysis_id NOT IN (${gone})`) };
+}
