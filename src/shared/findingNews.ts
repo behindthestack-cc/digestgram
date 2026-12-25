@@ -101,19 +101,21 @@ function closeness(a: Read, b: Read): number {
  */
 export function matchFindings<T extends Matchable>(before: T[], now: T[]): [T, T][] {
   const keyOf = (f: T) => `${f.place}\n${f.fixed}`;
-  const earlier = new Map<string, { f: T; read: Read }[]>();
+  const earlier = new Map<string, { f: T; read?: Read }[]>();
   for (const f of before) {
     const key = keyOf(f);
     if (!earlier.has(key)) earlier.set(key, []);
-    earlier.get(key)!.push({ f, read: read(f.quote) });
+    earlier.get(key)!.push({ f });
   }
   const candidates: { a: T; b: T; sameState: boolean; score: number }[] = [];
   for (const b of now) {
     const own = earlier.get(keyOf(b));
     if (!own) continue;
-    const quote = read(b.quote);
-    for (const { f: a, read: was } of own) {
-      const score = closeness(was, quote);
+    let quote: Read | undefined;
+    for (const was of own) {
+      const a = was.f;
+      // Word for word the same needs no reading, and most are.
+      const score = a.quote === b.quote ? 3 : closeness((was.read ??= read(a.quote)), (quote ??= read(b.quote)));
       if (score > 0) candidates.push({ a, b, sameState: a.excluded === b.excluded, score });
     }
   }

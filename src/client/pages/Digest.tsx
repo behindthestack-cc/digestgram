@@ -18,6 +18,8 @@ import { QuestionBox } from '../questions/QuestionBox';
 import { Warnings } from '../warnings/Warnings';
 import { useIncompleteInput } from '../warnings/useIncompleteInput';
 
+import { DigestChanges } from '../findingNews/DigestChanges';
+
 export function DigestPage({ id }: { id: string }) {
   const [digest, setDigest] = useState<Digest | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -142,6 +144,8 @@ export function DigestPage({ id }: { id: string }) {
 
       {/* The key: which warnings were closed is read when it is mounted, and the selection is known only later. */}
       <Warnings key={madeFrom?.selection.id} warnings={gap ? [gap] : []} selectionId={madeFrom?.selection.id} />
+
+      <DigestChanges digestId={digest.id} />
 
       <UnreadNote note={m.note} />
       <ResultCheck of="digests" id={digest.id} />

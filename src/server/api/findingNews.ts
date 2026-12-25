@@ -1,6 +1,8 @@
 // The route that says what is new in the findings of a repeated analysis (#164).
 
 import type { FastifyInstance } from 'fastify';
+import { nearestBefore } from '../db/refreshLine.js';
+import { getDb, type Row } from '../sqlite.js';
 import { changeCost, startChangeAnswer, storedChangeAnswers } from '../findingNews/answer.js';
 import { newsOf } from '../findingNews/compare.js';
 import type { Id } from '../../shared/types.js';
@@ -27,5 +29,17 @@ export function registerFindingNews(app: FastifyInstance): void {
     const started = await startChangeAnswer((req.params as { id: Id }).id, typeof since === 'string' ? since : undefined);
     if (!started.ok) return fail(reply, started.error, started.status);
     return reply.code(202).send({ runId: started.runId });
+  });
+
+  /** Where a digest of a refreshed collection leads instead: what changed in the posts. */
+  app.get('/api/digests/:id/changes', async (req, reply) => {
+    const { id } = req.params as { id: Id };
+    const row = getDb()
+      .prepare('SELECT s.collection_id FROM digests g JOIN analyses a ON a.id = g.analysis_id JOIN selections s ON s.id = a.selection_id WHERE g.id = ?')
+      .get(id) as Row | undefined;
+    if (!row) return fail(reply, 'Digest not found.', 404);
+    const now = row.collection_id as Id;
+    const before = nearestBefore('collection', now);
+    return reply.send({ changes: before ? { before, now } : null });
   });
 }

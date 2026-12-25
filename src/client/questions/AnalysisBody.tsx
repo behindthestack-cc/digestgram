@@ -20,6 +20,9 @@ import { AnswerCard, MissingAnswer } from './Answer';
 import { OriginTable } from './OriginTable';
 import { TakenOverNote } from '../refresh/TakenOverNote';
 import { Counts } from './Counts';
+import { NewsSection } from '../findingNews/NewsSection';
+import { NewsFilter, newsColumn } from '../findingNews/NewsFilter';
+import { useNews } from '../findingNews/useNews';
 import { RunLog } from '../runs/RunLog';
 import { costWords, expectedUsd } from './EstimateStart';
 import { countWords } from '../../shared/words';
@@ -46,6 +49,7 @@ import { unverifiedWarning, type Warning } from '../../shared/warnings';
 import { Warnings } from '../warnings/Warnings';
 import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { AnalysisView, FindingView } from '../../shared/questions';
+import type { NewsGroup, NewsView } from '../../shared/findingNews';
 import type { RunEvent, RunSummary } from '../../shared/types';
 
 export function AnalysisBody({
@@ -111,6 +115,7 @@ export function AnalysisBody({
   /** Beside another analysis: narrow, so cards. */
   stacked?: boolean;
 }) {
+  const news = useNews(a);
   const running = a.status === 'running';
   const writingNow = running && (run?.phase === 'reconcile' || run?.stats.writingOnly === true);
   const takenBack = a.takenBackSince ?? 0;
@@ -281,6 +286,8 @@ export function AnalysisBody({
 
       {daysMarked > 0 ? <Callout tone="warn">{dayMarkSentence(findings, a.answer?.daysChecked === true)}</Callout> : null}
 
+      {news ? <NewsSection analysisId={a.id} news={news} /> : null}
+
       <OriginTable analysis={a} findings={findings} />
 
       <Counts columns={a.columns} findings={findings} names={a.answer?.names} withComments={!!a.comments} comments={a.comments} />
@@ -290,6 +297,7 @@ export function AnalysisBody({
           analysis={a}
           findings={findings}
           focus={focus}
+          news={news?.news && !news.news.differs.length ? news.news : undefined}
           view={view}
           onExclude={onExclude}
           onInclude={onInclude}
@@ -325,7 +333,9 @@ function Table({
   onChoose,
   stacked,
   idPrefix,
+  news,
 }: {
+  news?: NewsView;
   choosing: boolean;
   /** Undefined while the findings can still change. */
   onChoose?: (request: ChoiceRequest) => void;
@@ -341,12 +351,15 @@ function Table({
   const view: FindingViewState = fromAddress ?? { filter: NO_FILTER, sort: NO_SORT, onChange: () => {} };
   const { filter, sort } = view;
   const names = a.answer?.names;
+  const [group, setGroup] = useState<NewsGroup | ''>('');
+  // A linked finding is shown, whatever was filtered before.
+  useEffect(() => setGroup(''), [focus]);
   // The filter is made anew at every render; what it says is what has to be computed again.
   const asked = JSON.stringify([filter, sort]);
-  const { shown, facets } = useMemo(
-    () => ({ shown: sortFindings(filterFindings(findings, filter, a.columns, names), sort), facets: facetsOf(findings, filter, a.columns, names) }),
-    [findings, asked, a.columns, names],
-  );
+  const { shown, facets } = useMemo(() => {
+    const among = news && group ? findings.filter((f) => news.marks[f.number]?.group === group) : findings;
+    return { shown: sortFindings(filterFindings(among, filter, a.columns, names), sort), facets: facetsOf(among, filter, a.columns, names) };
+  }, [findings, asked, a.columns, names, news, group]);
   const [columnView, setColumnView] = useState(() => readColumnView(a.id));
   const [open, setOpen] = useState<number | null>(null);
   /** The findings excluded together a moment ago, to take back. */
@@ -360,13 +373,14 @@ function Table({
       else next.delete(id);
       return next;
     });
-  const filtered = isFiltered(filter);
+  const filtered = isFiltered(filter) || Boolean(news && group);
   // The server refuses it while a job runs: numbers move while posts are read, and an answer being written has its findings already.
   const changeable = a.status !== 'running';
   const excludable = filtered && changeable ? shown.filter((f) => !f.excluded) : [];
   const opened = open === null ? undefined : findings.find((f) => f.number === open);
   return (
     <div className="space-y-3">
+      {news ? <NewsFilter view={news} value={group} onChange={setGroup} /> : null}
       <FindingFilters
         columns={a.columns}
         origins={a.origins?.names}
@@ -387,7 +401,7 @@ function Table({
               <span className="text-ink">
                 {formatNumber(shown.length)} of {countWords(findings.length, 'finding')}
               </span>
-              <button type="button" className="cursor-pointer text-accent underline" onClick={() => view.onChange(NO_FILTER, sort)}>
+              <button type="button" className="cursor-pointer text-accent underline" onClick={() => (setGroup(''), view.onChange(NO_FILTER, sort))}>
                 Clear filters
               </button>
               {excludable.length > 0 ? (
@@ -426,13 +440,14 @@ function Table({
       {shown.length > 0 ? (
         <Findings
           // A new filter or order starts at the top again.
-          key={asked}
+          key={`${asked}${group}`}
           columns={a.columns}
           origins={a.origins?.names}
           withComments={!!a.comments}
           shownColumns={columnsShown(a.columns.length, columnView)}
           findings={shown}
           names={names}
+          marks={news ? newsColumn(news) : undefined}
           focus={focus}
           stacked={stacked}
           idPrefix={idPrefix}

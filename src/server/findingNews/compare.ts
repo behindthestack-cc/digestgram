@@ -128,18 +128,16 @@ export interface News {
 
 export type NewsResult = { ok: true; news: News | null } | { ok: false; error: string; status: number };
 
-const analysisNamed = (v: AnalysisView, name: string): NewsAnalysis => ({ id: v.id, createdAt: v.createdAt, collection: name });
-
 /** Null where the analysis has no line, or one of the two is still being worked on. */
 export async function newsOf(analysisId: Id, since?: Id): Promise<NewsResult> {
   const view = analysisView(analysisId);
   if (!view) return { ok: false, error: 'Analysis not found.', status: 404 };
   const ids = earlierOf(analysisId);
   if (ids.length === 0 || view.status === 'running') return { ok: true, news: null };
-  const names = getDb().prepare('SELECT c.id FROM analyses a JOIN selections s ON s.id = a.selection_id JOIN collections c ON c.id = s.collection_id WHERE a.id = ?');
-  const named = (id: Id) => {
-    const v = analysisView(id)!;
-    return analysisNamed(v, collectionCalled((names.get(id) as Row).id as Id));
+  const of = getDb().prepare('SELECT a.created_at, s.collection_id FROM analyses a JOIN selections s ON s.id = a.selection_id WHERE a.id = ?');
+  const named = (id: Id): NewsAnalysis => {
+    const row = of.get(id) as Row;
+    return { id, createdAt: row.created_at as string, collection: collectionCalled(row.collection_id as Id) };
   };
   const choices = ids.map(named);
   const chosen = since === undefined ? choices[0]! : choices.find((c) => c.id === since);

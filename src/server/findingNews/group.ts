@@ -32,7 +32,17 @@ export interface Mark {
 
 export const placeOf = (post: string | null, comment: number | null): string | null => (post === null || comment === null ? post : `${post}#${comment}`);
 
-const stands = (quote: string, text: string | undefined): boolean => text !== undefined && normalise(text).includes(normalise(quote).trim());
+/** Whether a quote stands in a text. A post's text is read once, however many findings it has. */
+function standing() {
+  const read = new Map<string, string>();
+  return (quote: string, text: string | undefined): boolean => {
+    if (text === undefined) return false;
+    if (text.includes(quote)) return true;
+    let as = read.get(text);
+    if (as === undefined) read.set(text, (as = normalise(text)));
+    return as.includes(normalise(quote).trim());
+  };
+}
 
 export function groupFindings(
   before: NewsFinding[],
@@ -41,6 +51,7 @@ export function groupFindings(
   fates: ReadonlyMap<string, Fate>,
 ): { before: Map<number, Mark>; now: Map<number, Mark> } {
   const marks = { before: new Map<number, Mark>(), now: new Map<number, Mark>() };
+  const stands = standing();
   for (const [a, b] of matchFindings(before, now)) {
     marks.before.set(a.number, { group: 'known', same: b.number });
     marks.now.set(b.number, { group: 'known', same: a.number });

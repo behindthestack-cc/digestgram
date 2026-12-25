@@ -92,3 +92,15 @@ describe('what is new in the findings', () => {
     expect(readers.texts).toEqual([]);
   });
 });
+
+describe('a refreshed digest', () => {
+  it('leads to what changed in the posts', async () => {
+    const first = await walk(undefined, 'digest');
+    const view = await refresh(first.collectionId);
+    const digest = madeOf(view, 'digest');
+    const got = await call<{ changes: { before: string; now: string } }>('GET', `/api/digests/${digest}/changes`);
+    expect(got.body.changes).toEqual({ before: first.collectionId, now: madeOf(view, 'collection') });
+    const old = await call<{ changes: unknown }>('GET', `/api/digests/${first.run.digestId}/changes`);
+    expect(old.body.changes).toBeNull();
+  });
+});
