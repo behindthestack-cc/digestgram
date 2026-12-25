@@ -10,6 +10,7 @@ manual steps.
 
 ### Added
 
+- **Merged collections**: two or more collections of a project can be put together into a new one, after seeing what they share; each post is in it once and keeps which parts had it, the originals stay as they are, and Jev's stored answers are used again ([#159](https://github.com/behindthestack-cc/digestgram/issues/159)).
 - A **scope check** on the form of a question: before you ask, Jev is asked about random samples of the selected and the left-out posts, and the app says how many posts that matter the selection has and how many it left out ([#145](https://github.com/behindthestack-cc/digestgram/issues/145)).
 - The scope check also **searches** the left-out posts for words that a model suggests or you write, asks Jev about those that hold one, and shows the best of them; a rare subject that a random sample misses is found this way ([#146](https://github.com/behindthestack-cc/digestgram/issues/146)).
 - After Jev, a **second model** reads the posts of the scope check that Jev is unsure about, within the same 0.03 USD, so that posts Jev misses are counted and its wrong yes answers are taken out; where it can't be asked, the check says so and its ranges are wider ([#147](https://github.com/behindthestack-cc/digestgram/issues/147)).
