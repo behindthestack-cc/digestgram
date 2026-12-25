@@ -17,7 +17,8 @@ fs.writeFileSync(
 );
 
 export interface ScopeAsk {
-  kind: 'jev' | 'chat';
+  /** `chat`: for search words; `reader`: the stronger model. */
+  kind: 'jev' | 'chat' | 'reader';
   /** The question for the posts of a Jev request of a check; '' of another request. */
   question: string;
   posts: string[];
@@ -75,7 +76,7 @@ export async function scopeApp(): Promise<ScopeApp> {
   const secrets = await import('../../src/server/secrets.js');
   secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockResolvedValue({
-    chat: ['test/reader', 'test/reconciler'].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.1, completionPrice: 0.4, description: '' })),
+    chat: ['test/reader', 'test/reconciler', 'deepseek/deepseek-v4.1-flash-1214'].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.1, completionPrice: 0.4, description: '' })),
     decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: 0.02, completionPrice: 0, description: '' }],
   });
 
@@ -114,6 +115,12 @@ export async function scopeApp(): Promise<ScopeApp> {
   });
   vi.spyOn(llm, 'chat').mockImplementation(async (opts: any) => {
     // The readers of a question find nothing here; only the requests for search words are a check's.
+    if (String(opts.system).includes('a first filter was not sure about')) {
+      gate.asks.push({ kind: 'reader', question: '', posts: [] });
+      await held;
+      const verdicts = Object.fromEntries((JSON.parse(opts.user) as { id: string; text: string }[]).map((p) => [p.id, p.text.includes('[match]')]));
+      return { text: JSON.stringify(verdicts), usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.0001 }, model: opts.model } as never;
+    }
     const words = String(opts.system).includes('search words');
     if (words) {
       gate.asks.push({ kind: 'chat', question: '', posts: [] });
@@ -136,7 +143,7 @@ export async function scopeApp(): Promise<ScopeApp> {
     secrets,
     call,
     async walked(mix = {}, settings = {}) {
-      setWorld(world({ kept: 30, matching: 26, dropped: 40, missed: 2, ...mix }));
+      setWorld(world({ kept: 70, matching: 66, dropped: 40, missed: 2, ...mix }));
       const project = db.createProject({
         name: `Harbour ${++projects}`,
         brief: { description: 'd', answers: [], keywords: [], topicStatement: 'harbour life', coverage: ['walls'], sections: ['What happened'], sourceNote: '', filterRules: [] },

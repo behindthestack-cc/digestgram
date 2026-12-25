@@ -23,4 +23,6 @@ export interface CheckSwitch {
   jevOff: boolean;
   /** Why this selection gets no check; null when it can. */
   skipped: string | null;
+  /** The most a check of this project may cost. */
+  limitUsd: number;
 }

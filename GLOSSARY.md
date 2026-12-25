@@ -84,6 +84,10 @@ _Avoid_: coverage check (coverage is the brief's list of topics), validation, br
 The words and parts of words a scope check looks for in all posts of the collection, suggested by the cheap reader model or written by the user. Left-out posts that hold one are the check's **matches by search**; they are counted apart from the random sample.
 _Avoid_: keywords (those find a project's channels)
 
+**Second model**:
+The chat model that reads, after Jev, a random draw of the posts of a scope check by how sure Jev was, so that Jev's misses and wrong answers are allowed for. It is often wrong about a single post; what it counts is used, not what it says of one.
+_Avoid_: stronger model, confirmed (nothing it says is certain), reader (those of an analysis)
+
 **Question for the posts**:
 The one yes-or-no sentence a scope check asks about each post, made from the analysis's question and what its columns ask for. The user can change it.
 _Avoid_: selection criteria (those filter a selection)
@@ -93,7 +97,7 @@ Said of a post that passed the prefilter and that the selection didn't keep, als
 _Avoid_: rejected, dropped (that is the prefilter's)
 
 **Matching**:
-Said of a post that helps to answer the question of a scope check: Jev's probability is at least one half.
+Said of a post that helps to answer the question of a scope check: the second model says so, or, where it didn't read the post, Jev's probability is at least one half.
 _Avoid_: relevant (that is said of a post and the selection criteria)
 
 **Digest**:

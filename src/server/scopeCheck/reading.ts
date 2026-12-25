@@ -1,0 +1,240 @@
+// The second stage of a scope check (#147): the stronger model reads a random draw of each band of
+// Jev's probability, within what is left of the check's 0.03 USD. What it says is stored beside Jev's
+// answer on the post. Without it the check ends with what Jev said.
+
+import { hash } from 'node:crypto';
+import { getConfig } from '../config.js';
+import { checkPosts, checkRecord, saveReader, saveReading, type CheckRecord, type GroupablePost, type PostRow } from '../db/scopeChecks.js';
+import { readerPrompt, readPosts, type ReaderOutcome, type ReaderPost, type ReaderQuestion, type ReaderSettings } from '../pipeline/secondReader.js';
+import type { RunLedger } from '../pipeline/runLedger.js';
+import { roughTokens, type Price } from '../selections/estimate.js';
+import { chunk, mapPool } from '../util.js';
+import { countWords } from '../../shared/words.js';
+import { CHECK_LIMIT_USD } from '../../shared/scopeCheck.js';
+import { readerQuestion } from './question.js';
+import { BANDS, bandOf, isUnclear, planReading, type StageGroup } from './secondStage.js';
+
+/**
+ * What a request's answer and its thinking take for each post. At effort low as measured: 16,392
+ * output tokens for 110 posts in 11 requests (the real try of #147, deepseek-v4.1-flash-1214), about
+ * 150 a post. No other effort was measured, so each counts as four times as dear.
+ */
+const OUTPUT_TOKENS_PER_POST = 150;
+const UNMEASURED_OUTPUT_TOKENS = 600;
+/**
+ * What such a request is billed over what the model's listed price says: the list names the cheapest
+ * provider, and most requests go to dearer ones. The same try was billed 0.0084 USD where the listed
+ * price of 0.02 and 0.10 USD per million tokens gives 0.0025.
+ */
+const BILLED_OVER_LISTED = 3.4;
+/** The estimate of a price is kept this far under what is left. */
+const SAFETY = 0.9;
+/** How many posts are read when the price of the model isn't known. */
+export const UNPRICED_POSTS = 30;
+
+export interface StoredReading {
+  planned: number;
+  limited: boolean;
+  costKnown: boolean;
+  note: 'off' | 'failed' | null;
+}
+
+/** The model that reads and how, `own` being a project's model; null when none does. */
+export function readerSettings(own?: string): ReaderSettings | null {
+  const cfg = getConfig().scopeCheck;
+  const model = (own || cfg.readerModel).trim();
+  if (!cfg.secondReader || model === '') return null;
+  return { model, effort: cfg.readerEffort, postsPerRequest: cfg.postsPerRequest, concurrency: Math.max(1, getConfig().llm.maxConcurrency) };
+}
+
+const usdOf = (inputTokens: number, posts: number, price: Price, effort: ReaderSettings['effort']): number => {
+  const output = effort === 'low' || effort === 'minimal' || effort === 'none' ? OUTPUT_TOKENS_PER_POST : UNMEASURED_OUTPUT_TOKENS;
+  return (BILLED_OVER_LISTED * (inputTokens * price.prompt + posts * output * price.completion)) / 1_000_000;
+};
+
+/** What reading these posts is expected to cost. */
+export function readingUsd(posts: Pick<GroupablePost, 'channel' | 'text'>[], postQuestion: string, price: Price, postsPerRequest: number, effort: ReaderSettings['effort']): number {
+  const overhead = roughTokens(readerPrompt([], readerQuestion(postQuestion)).system);
+  const tokens = posts.reduce((n, p) => n + roughTokens(readerPrompt([{ key: '', ...p }], readerQuestion(postQuestion)).user), 0);
+  const input = tokens + overhead * Math.ceil(posts.length / postsPerRequest);
+  return usdOf(input, posts.length, price, effort);
+}
+
+/** What is left of a check's limit for the reading; a sample the user asked for still keeps the third. */
+export const readingBudget = (spentUsd: number, limited: boolean, limitUsd: number = CHECK_LIMIT_USD): number =>
+  Math.max(0, limitUsd - spentUsd, limited ? 0 : limitUsd / 3);
+
+/** A group as the estimate sees it: the sample's answers by band of Jev's probability, and the reader's. */
+export function stageGroup(rows: PostRow[], group: 'selected' | 'left_out', posts: number, asked: number): StageGroup {
+  const sample = rows.filter((r) => r.stratum === group && r.place !== null);
+  const bands = BANDS.map(() => ({ answered: 0, read: 0, confirmed: 0 }));
+  for (const row of sample) {
+    if (row.probability === null) continue;
+    const band = bands[bandOf(row.probability)]!;
+    band.answered++;
+    if (row.reader !== null) band.read++;
+    if (row.reader === true) band.confirmed++;
+  }
+  return { posts, asked, refused: sample.filter((r) => r.failure === 'jev_refusal').length, bands };
+}
+
+/** A random order that the seed gives again. */
+const readingKey = (seed: number, postId: number) => hash('sha256', `${seed}:read:${postId}`);
+
+/** A check as far as the choice of what to read depends on it. */
+export interface Readable {
+  seed: number;
+  postQuestion: string;
+  groups: { selected: number; leftOut: number };
+  selectedSize: number;
+  leftOutSize: number;
+}
+
+export interface Choice {
+  /**
+   * The chosen posts in the order they are read in: from every group and band in turn, so that a
+   * reading that stops at the limit has read them evenly and each request is mixed.
+   */
+  rows: PostRow[];
+  limited: boolean;
+}
+
+/** The posts to read, fixed before the first request. `rows` hold the sample in the order of the draw. */
+export function choosePosts(
+  check: Readable,
+  rows: PostRow[],
+  byId: Map<number, Pick<GroupablePost, 'channel' | 'text'>>,
+  { budgetUsd, price, perRequest, effort }: { budgetUsd: number; price: Price | null; perRequest: number; effort: ReaderSettings['effort'] },
+): Choice {
+  const groups = [
+    stageGroup(rows, 'selected', check.groups.selected, check.selectedSize),
+    stageGroup(rows, 'left_out', check.groups.leftOut, check.leftOutSize),
+  ] as const;
+  const known = groups.map((g) => g.bands.map((b) => b.read));
+  // The first of a band in the order of the draw are a random draw of it.
+  const open = (['selected', 'left_out'] as const).map((group) =>
+    BANDS.map((_, h) => rows.filter((r) => r.stratum === group && r.place !== null && r.probability !== null && r.reader === null && bandOf(r.probability) === h)),
+  );
+  const cost = (list: PostRow[]) => readingUsd(list.map((r) => byId.get(r.postId)!), check.postQuestion, price!, perRequest, effort);
+  const draw = (posts: number) => {
+    const plan = planReading(groups[0], groups[1], posts, known);
+    return open.flatMap((bands, g) => bands.flatMap((list, h) => list.slice(0, plan[g]![h]! - known[g]![h]!)));
+  };
+  const full = draw(Number.MAX_SAFE_INTEGER);
+  let count = full.length;
+  if (!price) count = Math.min(count, UNPRICED_POSTS);
+  else if (count > 0 && cost(full) > budgetUsd * SAFETY) {
+    count = Math.floor((count * budgetUsd * SAFETY) / cost(full));
+    while (count > 0 && cost(draw(count)) > budgetUsd * SAFETY) count = Math.floor(count * 0.9);
+  }
+  const chosen = count === full.length ? full : draw(count);
+  // The left-out matches of the search that are unclear, when there is room after the samples.
+  const order = (a: PostRow, b: PostRow) => (readingKey(check.seed, a.postId) < readingKey(check.seed, b.postId) ? -1 : 1);
+  const searched = rows.filter((r) => r.place === null && r.reader === null && r.probability !== null && isUnclear(bandOf(r.probability))).sort(order);
+  let extra = price ? searched.length : Math.max(0, Math.min(searched.length, UNPRICED_POSTS - chosen.length));
+  while (price && extra > 0 && cost([...chosen, ...searched.slice(0, extra)]) > budgetUsd * SAFETY) extra = Math.floor(extra * 0.8);
+  return { rows: [...inTurns(chosen, order), ...searched.slice(0, extra)], limited: chosen.length < full.length };
+}
+
+/** One of each group and band, then the next of each, and so on. */
+function inTurns(rows: PostRow[], order: (a: PostRow, b: PostRow) => number): PostRow[] {
+  const taken = new Map<string, number>();
+  const turn = new Map(
+    rows.map((r) => {
+      const cell = `${r.stratum} ${bandOf(r.probability!)}`;
+      const n = taken.get(cell) ?? 0;
+      taken.set(cell, n + 1);
+      return [r.postId, n];
+    }),
+  );
+  return [...rows].sort((a, b) => turn.get(a.postId)! - turn.get(b.postId)! || order(a, b));
+}
+
+export interface Asking {
+  question: ReaderQuestion;
+  settings: ReaderSettings;
+  /** No request starts when it could take what these requests cost over this. */
+  budgetUsd: number;
+  cancelled: () => boolean;
+  onRequest: (outcome: ReaderOutcome, request: number, of: number) => void;
+}
+
+/**
+ * Asks about the posts, and after each request compares what was really charged with what is left.
+ * The first request goes alone: nothing is charged before it, so nothing says what one costs.
+ */
+export async function askReader(posts: ReaderPost[], { question, settings, budgetUsd, cancelled, onRequest }: Asking): Promise<{ answered: number; stopped: boolean }> {
+  const batches = chunk(posts, settings.postsPerRequest);
+  let spent = 0;
+  let underWay = 0;
+  let dearest = 0;
+  let answered = 0;
+  let stopped = false;
+  const ask = async (batch: ReaderPost[], i: number) => {
+    if (cancelled()) return;
+    stopped ||= budgetUsd <= 0 || spent + (underWay + 1) * dearest > budgetUsd;
+    if (stopped) return;
+    underWay++;
+    const outcome = await readPosts(batch, question, { ...settings, concurrency: 1 });
+    underWay--;
+    spent += outcome.usage.costUsd;
+    dearest = Math.max(dearest, outcome.usage.costUsd);
+    answered += outcome.verdicts.size;
+    onRequest(outcome, i + 1, batches.length);
+  };
+  if (batches.length > 0) await ask(batches[0]!, 0);
+  await mapPool(batches.slice(1), settings.concurrency, (batch, i) => ask(batch, i + 1));
+  return { answered, stopped };
+}
+
+/** About how many posts the reading of a check may hold, at the price of an average post of it. */
+export function readingPosts(check: CheckRecord, price: Price | null, settings: ReaderSettings | null, limitUsd: number): number {
+  if (!settings) return 0;
+  const reading = check.reading ? (JSON.parse(check.reading) as StoredReading) : null;
+  if (!price) return UNPRICED_POSTS;
+  // A third of the limit is what a larger sample has at the least; an average post of 600 characters.
+  const perPost = usdOf(300, 1, price, settings.effort);
+  return Math.max(reading?.planned ?? 0, Math.floor((readingBudget(0, false, limitUsd) * SAFETY) / perPost));
+}
+
+export interface ReadingJob {
+  checkId: string;
+  posts: GroupablePost[];
+  price: Price | null;
+  /** What the check cost so far, and whether the app chose its sizes. */
+  spentUsd: number;
+  limited: boolean;
+  /** The most it may cost, and the stronger model; null when none reads. */
+  limitUsd: number;
+  settings: ReaderSettings | null;
+}
+
+export async function readUnclear(ledger: RunLedger, job: ReadingJob): Promise<void> {
+  const { checkId, price, settings, limitUsd } = job;
+  const check = checkRecord(checkId);
+  if (!check) return;
+  if (!settings) return saveReading(checkId, { planned: 0, limited: false, costKnown: true, note: 'off' } satisfies StoredReading);
+  const byId = new Map(job.posts.map((p) => [p.postId, p]));
+  const budgetUsd = readingBudget(job.spentUsd, job.limited, limitUsd);
+  const choice = choosePosts(check, checkPosts(checkId), byId, { budgetUsd, price, perRequest: settings.postsPerRequest, effort: settings.effort });
+  const stored: StoredReading = { planned: choice.rows.length, limited: choice.limited, costKnown: price !== null, note: null };
+  saveReading(checkId, stored);
+  if (choice.rows.length === 0) return;
+  const posts: ReaderPost[] = choice.rows.map((r) => ({ key: String(r.postId), channel: byId.get(r.postId)!.channel, text: byId.get(r.postId)!.text }));
+  ledger.event('log', 'info', `A second model reads ${countWords(posts.length, 'post')}.`);
+  const { answered, stopped } = await askReader(posts, {
+    question: readerQuestion(check.postQuestion),
+    settings,
+    budgetUsd,
+    cancelled: ledger.cancelRequested,
+    onRequest: (outcome, i, of) => {
+      ledger.chargeChat(1, outcome.usage);
+      saveReader(checkId, new Map([...outcome.verdicts].map(([key, verdict]) => [Number(key), verdict])));
+      const failed = outcome.requests[0]?.error;
+      if (failed) ledger.event('jev', 'warn', `Request ${i}/${of} of the second model failed: ${failed}.`);
+      ledger.checkpoint();
+    },
+  });
+  if (stopped) ledger.event('jev', 'warn', `The second model stopped reading before the check cost more than ${limitUsd} USD.`);
+  if (stopped || answered === 0) saveReading(checkId, { ...stored, limited: stored.limited || stopped, note: !stopped && answered === 0 ? 'failed' : null } satisfies StoredReading);
+}

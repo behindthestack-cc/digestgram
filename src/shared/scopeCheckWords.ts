@@ -2,7 +2,8 @@
 
 import { formatNumber } from './format.js';
 import { countWords } from './words.js';
-import { CHECK_LIMIT_USD, type GroupView, type ScopeCheckView, type ScopeMeasurement, type ScopeResult } from './scopeCheck.js';
+import { CHECK_LIMIT_USD, type GroupView, type ScopeCheckView, type ScopeMeasurement, type ScopeReading, type ScopeResult } from './scopeCheck.js';
+import type { ScopeExample } from './scopeSearch.js';
 
 const HEADLINES: Record<ScopeResult, string> = {
   fits: 'The question fits this selection.',
@@ -39,7 +40,7 @@ export function resultSentence(m: ScopeMeasurement): string {
     ].filter(({ group }) => group.posts > 0);
     const keptNone = !m.results.includes('fits') && !m.results.includes('may_miss');
     const still = groups.filter(({ group }) => group.high > 0).map(({ group, what }) => `up to ${formatNumber(group.high)} among the ${what} posts`);
-    return `Jev found no post that matters: ${groups.map(({ group, what }) => found(group, what)).join(' and ')}. There can still be ${still.join(' and ')}. ${keptNone ? 'So either the collection has too little on this, or the selection misses them.' : options}`;
+    return `${m.read ? 'No post that matters was found' : 'Jev found no post that matters'}: ${groups.map(({ group, what }) => found(group, what)).join(' and ')}. There can still be ${still.join(' and ')}. ${keptNone ? 'So either the collection has too little on this, or the selection misses them.' : options}`;
   }
   if (!m.share) return options;
   const from = percentFrom(m.share.low);
@@ -83,7 +84,8 @@ export function numbersSentence(m: ScopeMeasurement): string | null {
     return `At least ${countWords(known, 'post that matters was', 'posts that matter were')} left out${range}; ${kept}.`;
   }
   if (leftOut.matching === 0 && leftOut.high > 0) {
-    return `Jev found none among ${countWords(leftOut.answered, 'left-out post')}. There can still be up to ${formatNumber(leftOut.high)}; ${kept}.`;
+    const none = m.read ? `None of the ${formatNumber(leftOut.answered)} left-out posts asked was found to match` : `Jev found none among ${countWords(leftOut.answered, 'left-out post')}`;
+    return `${none}. There can still be up to ${formatNumber(leftOut.high)}; ${kept}.`;
   }
   const one = leftOut.low === 1 && leftOut.high === 1;
   const words = `${about(leftOut)} ${one ? 'post that matters was' : 'posts that matter were'} left out${between(leftOut)}; ${kept}.`;
@@ -122,3 +124,37 @@ export const notSampledWords = ({ notSampled }: Pick<ScopeCheckView, 'notSampled
     ? 'Every post of the collection could be drawn.'
     : `${countWords(notSampled.total, 'post was', 'posts were')} not sampled: ${parts.join(', ')}.`;
 };
+
+const underWords = ({ underPosts, underRead }: ScopeReading): string => {
+  if (underPosts === 0) return '';
+  const posts = `${formatNumber(underPosts)} sampled posts that Jev called under 5% likely`;
+  return underRead > 0 ? `Of the ${posts}, it looked at ${formatNumber(underRead)}.` : `Nobody looked at the ${posts}.`;
+};
+
+/** What the second model did (#147); null where there is nothing to say yet. */
+export function readingSentence(reading: ScopeReading | null): string | null {
+  if (!reading) return null;
+  if (reading.note === 'off') return 'No second model reads after Jev here (it is switched off), so the ranges are wide.';
+  if (reading.note === 'failed') return 'The second model couldn’t be asked, so the numbers rest on Jev’s answers alone and the ranges are wide.';
+  if (reading.read === 0) return null;
+  const unanswered = reading.planned - reading.read;
+  return [
+    `A second model read ${formatNumber(reading.read)} of the sampled posts. The counts are what it says match: it is often wrong about a single post, and a count can be a third too high or too low.`,
+    reading.limited && reading.costKnown ? `It read fewer than it would have, to keep the check under ${CHECK_LIMIT_USD} USD.` : '',
+    reading.costKnown ? '' : 'Its price isn’t known, so it read only a few, and the cost shown may be too low.',
+    unanswered > 0 && !reading.limited ? `${countWords(unanswered, 'post')} it was to read got no answer.` : '',
+    underWords(reading),
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** What stands above the left-out posts that are shown: whose word it is that they match. */
+export function exampleHeading(examples: Pick<ScopeExample, 'second'>[]): { title: string; note: string | null } {
+  const second = examples.filter((e) => e.second).length;
+  if (second === 0) return { title: 'Left out, and Jev says these match', note: 'It can be wrong about a single post, so look for yourself.' };
+  if (second === examples.length) {
+    return { title: 'Left out, and a second model says these match', note: 'It is often wrong about a single post, so look for yourself.' };
+  }
+  return { title: 'Left out, and they seem to match', note: 'A second model says some of these match. No model is reliable about a single post, so look for yourself.' };
+}

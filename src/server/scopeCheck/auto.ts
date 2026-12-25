@@ -19,7 +19,7 @@ export interface Auto {
 
 const none = (state: Auto['state']): { ok: true; auto: Auto } => ({ ok: true, auto: { state, checkId: null } });
 
-export function startByItself(selectionId: Id, request: CheckRequest, prices: [Price | null, Price | null]): { ok: true; auto: Auto } | Refusal {
+export function startByItself(selectionId: Id, request: CheckRequest, prices: [Price | null, Price | null, Price | null]): { ok: true; auto: Auto } | Refusal {
   const selection = db.selectionRecord(selectionId);
   if (!selection) return { ok: false, error: 'Selection not found.', status: 404 };
   const project = db.getProject(selection.projectId);

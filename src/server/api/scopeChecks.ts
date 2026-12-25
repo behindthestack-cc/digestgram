@@ -4,15 +4,18 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import type { CheckSwitch } from '../../shared/linkedCheck.js';
-import { askedPosts, checkRecord } from '../db/scopeChecks.js';
+import { askedPosts, checkRecord, type CheckRecord } from '../db/scopeChecks.js';
+import type { Price } from '../selections/estimate.js';
 import { checkOfAnalysis, checkOfDigest } from '../scopeCheck/linked.js';
-import { scopePrices as prices } from '../scopeCheck/prices.js';
+import { scopePrices } from '../scopeCheck/prices.js';
 import { startByItself } from '../scopeCheck/auto.js';
 import { appScopeSettings, saveAppScopeSettings, switchedOff } from '../scopeCheck/switches.js';
 import { warm } from '../scopeCheck/facts.js';
 import { costOfLarger, estimateScopeCheck, findCheck, startScopeCheck, unfit, type Refusal } from '../scopeCheck/job.js';
 import { countsOf, scopeView } from '../scopeCheck/view.js';
-import { largerSample } from '../scopeCheck/estimate.js';
+import { largerSample } from '../scopeCheck/larger.js';
+import { readingPosts } from '../scopeCheck/reading.js';
+import { scopeValues } from '../scopeCheck/values.js';
 import { parseCheck } from '../scopeCheck/request.js';
 import { isMatch, MATCHES_FROM, SCOPE_PAGE_SIZE, type ScopeCheckView, type ScopeGroup } from '../../shared/scopeCheck.js';
 import type { Id } from '../../shared/types.js';
@@ -20,14 +23,26 @@ import { fail } from './shared.js';
 
 const refused = (reply: FastifyReply, r: Refusal) => fail(reply, r.error, r.status);
 
+/** A finished check never changes, and simulating its larger sample takes a moment: worked out once. */
+const offers = new Map<string, ReturnType<typeof largerSample>>();
+
+function offerFor(check: CheckRecord, price: Price | null): ReturnType<typeof largerSample> {
+  const { reader, limitUsd } = scopeValues(db.selectionRecord(check.selectionId)!.projectId);
+  const budget = readingPosts(check, price, reader, limitUsd);
+  const key = `${check.id}:${budget}`;
+  if (!offers.has(key)) offers.set(key, largerSample(countsOf(check), check.limits, budget));
+  return offers.get(key)!;
+}
+
 /** With the larger sample that would probably decide it, when it is done and undecided. */
 async function withLarger(view: Omit<ScopeCheckView, 'larger'>): Promise<ScopeCheckView> {
   if (view.status !== 'done' || view.measurement.results.length === 1) return { ...view, larger: null };
   const check = checkRecord(view.id)!;
-  const offer = largerSample(countsOf(check), check.limits);
+  const all = await scopePrices(view.selectionId);
+  const offer = offerFor(check, all[2]);
   // Nothing larger is there when every post was asked already.
   if (!offer || (offer.selected <= check.selectedSize && offer.leftOut <= check.leftOutSize)) return { ...view, larger: null };
-  return { ...view, larger: { ...offer, costUsd: costOfLarger(check, offer, ...(await prices())) } };
+  return { ...view, larger: { ...offer, costUsd: costOfLarger(check, offer, ...all) } };
 }
 
 export function registerScopeChecks(app: FastifyInstance): void {
@@ -45,14 +60,14 @@ export function registerScopeChecks(app: FastifyInstance): void {
     const project = selection && db.getProject(selection.projectId);
     if (!project) return fail(reply, 'Selection not found.', 404);
     const made = unfit(id);
-    return reply.send({ automatic: switchedOff(project) === null, jevOff: !getConfig().jev.enabled, skipped: made?.error ?? null } satisfies CheckSwitch);
+    return reply.send({ automatic: switchedOff(project) === null, jevOff: !getConfig().jev.enabled, skipped: made?.error ?? null, limitUsd: scopeValues(selection.projectId).limitUsd } satisfies CheckSwitch);
   });
 
   app.post('/api/selections/:id/scope-checks', async (req, reply) => {
     const parsed = parseCheck(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
     await warm((req.params as { id: Id }).id);
-    const started = startScopeCheck((req.params as { id: Id }).id, parsed.request, ...(await prices()));
+    const started = startScopeCheck((req.params as { id: Id }).id, parsed.request, ...(await scopePrices((req.params as { id: Id }).id)));
     if (!started.ok) return refused(reply, started);
     return reply.code(started.existing ? 200 : 202).send({ runId: started.runId, checkId: started.checkId });
   });
@@ -61,7 +76,7 @@ export function registerScopeChecks(app: FastifyInstance): void {
     const parsed = parseCheck(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
     await warm((req.params as { id: Id }).id);
-    const made = startByItself((req.params as { id: Id }).id, parsed.request, await prices());
+    const made = startByItself((req.params as { id: Id }).id, parsed.request, await scopePrices((req.params as { id: Id }).id));
     return made.ok ? reply.send(made.auto) : refused(reply, made);
   });
 
@@ -69,7 +84,7 @@ export function registerScopeChecks(app: FastifyInstance): void {
     const parsed = parseCheck(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
     await warm((req.params as { id: Id }).id);
-    const made = estimateScopeCheck((req.params as { id: Id }).id, parsed.request, ...(await prices()));
+    const made = estimateScopeCheck((req.params as { id: Id }).id, parsed.request, ...(await scopePrices((req.params as { id: Id }).id)));
     if (!made.ok) return refused(reply, made);
     return reply.send({ estimate: made.estimate });
   });
@@ -97,12 +112,12 @@ export function registerScopeChecks(app: FastifyInstance): void {
     if (!checkRecord(id)) return fail(reply, 'This check isn’t kept any more.', 404);
     const q = req.query as { group?: string; match?: string; page?: string };
     const group = (['selected', 'left_out'] as ScopeGroup[]).find((g) => g === q.group);
-    const match = (['yes', 'no', 'none'] as const).find((m) => m === q.match);
+    const match = (['yes', 'no', 'none', 'differ'] as const).find((m) => m === q.match);
     const page = Math.max(1, Math.floor(Number(q.page ?? 1)) || 1);
     const found = askedPosts(id, { group, match }, MATCHES_FROM, SCOPE_PAGE_SIZE, (page - 1) * SCOPE_PAGE_SIZE);
     return reply.send({
       total: found.total,
-      posts: found.posts.map(({ stratum, failure: _, ...p }) => ({ ...p, group: stratum, matches: p.probability === null ? null : isMatch(p.probability) })),
+      posts: found.posts.map(({ stratum, failure: _, ...p }) => ({ ...p, group: stratum, matches: p.reader ?? (p.probability === null ? null : isMatch(p.probability)) })),
     });
   });
 }

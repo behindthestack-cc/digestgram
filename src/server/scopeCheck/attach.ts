@@ -49,7 +49,7 @@ function link(runId: Id, selectionId: Id, { question, columns, cited, off }: Ask
   const check = has.find((c) => c.status === 'done' || c.status === 'running') ?? has[0];
   if (check) return use(runId, check.id);
   insertRunCheck(runId, {});
-  void Promise.all([scopePrices(), warm(selectionId)])
+  void Promise.all([scopePrices(selectionId), warm(selectionId)])
     .then(([prices]) => {
       // The run can be gone by now, with its selection or its project.
       if (!db.getRun(runId)) return;

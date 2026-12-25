@@ -4,10 +4,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Scale } from 'lucide-react';
 import { api } from '../api';
-import { Button, formatUsd } from '../ui';
+import { Button, Callout, formatNumber, formatUsd } from '../ui';
 import { latestOnly } from '../selection/latestOnly';
 import { AUTO_CHECK_PAUSE_MS } from '../../shared/scopeSettings';
-import { CHECK_LIMIT_USD } from '../../shared/scopeCheck';
 import type { CheckSwitch } from '../../shared/linkedCheck';
 import type { Column } from '../../shared/questions';
 import type { ScopeCheckView, ScopeEstimate } from '../../shared/scopeCheck';
@@ -29,19 +28,33 @@ interface Found {
   estimate: ScopeEstimate | null;
 }
 
-export function StartButton({ estimate, again, busy, quiet, onStart }: { estimate: ScopeEstimate | null; again: boolean; busy: boolean; quiet?: boolean; onStart: () => void }) {
+export function StartButton({
+  estimate,
+  again,
+  busy,
+  atMost,
+  onStart,
+}: {
+  estimate: ScopeEstimate | null;
+  again: boolean;
+  busy: boolean;
+  /** Instead of the estimate, which costs time: the check's limit, where it doesn't start by itself. */
+  atMost?: number;
+  onStart: () => void;
+}) {
   return (
     <div className="space-y-1">
       <Button type="button" className="max-w-full text-left whitespace-normal!" loading={busy} icon={<Scale className="h-4 w-4" />} onClick={onStart}>
-        {again ? 'Check this question' : 'Check whether this question fits the selection'} · {quiet ? MOST_WORDS : costWords(estimate)}
+        {again ? 'Check this question' : 'Check whether this question fits the selection'} · {atMost === undefined ? costWords(estimate) : `at most ${formatUsd(atMost)}`}
       </Button>
+      {estimate?.readsUpTo ? (
+        <p className="text-[12.5px] text-muted">A second model then reads up to {formatNumber(estimate.readsUpTo)} of them.</p>
+      ) : null}
       {estimate?.blocked ? <p className="text-[12.5px] text-warn">{estimate.blocked}</p> : null}
     </div>
   );
 }
 
-/** Without an estimate, which costs time: where the check doesn't start by itself. */
-const MOST_WORDS = `at most ${formatUsd(CHECK_LIMIT_USD)}`;
 export const TIME_WORDS = 'A check usually takes about a minute. Your question can be asked without waiting for it.';
 export const CITED_WORDS = 'No scope check: this question reads only the posts the result cites, whatever the selection left out.';
 
@@ -184,7 +197,7 @@ export function ScopeCheckSection({
       {switches.automatic ? <CheckBox on={on} onToggle={onToggle} /> : null}
       {check ? <ScopeCheckCard check={check} matches={matches} cancelling={cancelling} onCancel={cancel} /> : null}
       {running ? <p className="text-[12.5px] text-muted">{TIME_WORDS}</p> : null}
-      {offer && found ? <StartButton estimate={current ? found.estimate : null} quiet={!automatic} again={check !== null} busy={busy} onStart={() => void start()} /> : null}
+      {offer && found ? <StartButton estimate={current ? found.estimate : null} atMost={automatic ? undefined : switches.limitUsd} again={check !== null} busy={busy} onStart={() => void start()} /> : null}
       {error ? <p className="text-[12.5px] break-words text-muted">{error}</p> : null}
     </div>
   );

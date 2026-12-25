@@ -128,7 +128,7 @@ describe('what the form is told about the check', () => {
 
   it('says that it starts by itself, or that it is switched off', async () => {
     const { selectionId } = await t.walked();
-    expect(await told(selectionId)).toEqual({ automatic: true, jevOff: false, skipped: null });
+    expect(await told(selectionId)).toEqual({ automatic: true, jevOff: false, limitUsd: 0.03, skipped: null });
     const off = await t.walked({}, { scopeCheck: { automatic: false } });
     expect(await told(off.selectionId)).toMatchObject({ automatic: false });
   });
@@ -153,5 +153,23 @@ describe('a project’s own values', () => {
     const res = await t.call('PATCH', `/api/projects/${projectId}`, { settings: { ...settings, scopeCheck: { fitsShare: 0.4 } } });
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('above');
+  });
+});
+
+describe('a project’s stronger model and limit', () => {
+  it('are what its checks read with and stop at', async () => {
+    const { selectionId } = await t.walked({}, { scopeCheck: { readerModel: 'test/reader', limitUsd: 0.01 } });
+    await t.call('POST', `/api/selections/${selectionId}/scope-checks/auto`, { question: 'Who speaks of the wall?', columns: [] });
+    await t.settled();
+    const { check } = (await t.call('POST', `/api/selections/${selectionId}/scope-checks/find`, { question: 'Who speaks of the wall?', columns: [] })).body;
+    expect(check.reading.model).toBe('test/reader');
+    expect((await t.call('GET', `/api/selections/${selectionId}/scope-check-switch`)).body.limitUsd).toBe(0.01);
+  });
+
+  it('stops reading at the project’s limit, not the app’s', async () => {
+    const { selectionId } = await t.walked({}, { scopeCheck: { limitUsd: 0.000001 } });
+    await t.call('POST', `/api/selections/${selectionId}/scope-checks/auto`, { question: 'Who speaks of the pier?', columns: [] });
+    await t.settled();
+    expect(t.gate.asks.filter((a) => a.kind === 'reader')).toEqual([]);
   });
 });

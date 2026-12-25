@@ -15,7 +15,7 @@ function view(results: ScopeResult[], extra: Partial<ScopeCheckView> = {}, m: Pa
     id: 'chk_1', runId: 'run_1', selectionId: 'sel_1', status: 'done', error: null, question: 'Who speaks about the wall?', columns: [],
     postQuestion: 'Would this post help to answer the question “Who speaks about the wall?”?', ownQuestion: false, seed: 7, model: 'jev-x', wording: 1,
     limits: { fitsShare: 0.8, mayMissShare: 0.5, tooLittle: 20 }, costUsd: 0.012, createdAt: '2026-12-24T10:00:00Z',
-    notSampled: { total: 12, nearDuplicates: 8, noText: 1, other: 3 }, smaller: false, asked: 1200, answered: 1200, larger: null, search: null, examples: [],
+    notSampled: { total: 12, nearDuplicates: 8, noText: 1, other: 3 }, smaller: false, asked: 1200, answered: 1200, larger: null, search: null, examples: [], reading: null,
     measurement: { state: 'measured', selected: group(360, 300, 180, 200, 230), leftOut: group(5000, 1200, 50, 160, 260), share: { low: 0.44, high: 0.59, point: 0.5 }, results, ...m },
     ...extra,
   };
@@ -93,7 +93,7 @@ describe('the details page', () => {
 });
 
 describe('the search on the pages (#146)', () => {
-  const example = (n: number) => ({ postId: n, channel: `Channel ${n}`, date: 1_766_000_000, url: `https://t.me/c/${n}`, probability: 0.9, parts: [{ text: 'وصلت ', mark: false }, { text: 'كشتي', mark: true }, { text: ' <b>', mark: false }], cutBefore: true, cutAfter: false });
+  const example = (n: number) => ({ postId: n, channel: `Channel ${n}`, date: 1_766_000_000, url: `https://t.me/c/${n}`, probability: 0.9, second: false, parts: [{ text: 'وصلت ', mark: false }, { text: 'كشتي', mark: true }, { text: ' <b>', mark: false }], cutBefore: true, cutAfter: false });
   const search = {
     words: [
       { word: 'kestrel', suggested: true, selected: 0, leftOut: 6, dropped: 1, tooCommon: false },
@@ -124,7 +124,7 @@ describe('the search on the pages (#146)', () => {
   it('says “at least” in the group where the search knows of more than the sample gives', () => {
     const leftOut = { ...group(5500, 1200, 0, 6, 12), known: 6, missed: false };
     const html = details(view(['other'], { search, examples: [] }, { leftOut })).replace(/<!-- -->/g, '');
-    expect(html).toContain('0 of them matched. Posts that matter: at least 6 (between 6 and 12).');
+    expect(html).toContain('Jev says 0 of them match. Posts that matter: at least 6 (between 6 and 12).');
   });
 
   it('says in one sentence why there was no search', () => {

@@ -105,10 +105,18 @@ const schema = z.object({
       requestTimeoutMs: num(60000),
     })
     .prefault({}),
-  /** The scope check. `automatic`: it starts by itself (#148); the Settings page wins over this. */
+  /**
+   * The scope check. `automatic`: it starts by itself (#148); the Settings page wins over this. Its
+   * second reader is the stronger model that reads the posts Jev is unsure about (#147).
+   */
   scopeCheck: z
     .object({
       automatic: z.boolean().default(true),
+      secondReader: z.coerce.boolean().default(true),
+      /** Measured choice: docs/research/unclear-posts.md. */
+      readerModel: z.string().default('deepseek/deepseek-v4.1-flash-1214'),
+      readerEffort: z.enum(['none', 'minimal', 'low', 'medium', 'high']).nullable().default('low'),
+      postsPerRequest: z.coerce.number().int('scopeCheck.postsPerRequest is a whole number').min(1, 'scopeCheck.postsPerRequest is at least 1').default(10),
     })
     .prefault({}),
   /**
