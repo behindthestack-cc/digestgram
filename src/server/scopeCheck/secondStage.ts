@@ -58,8 +58,8 @@ const READER_OFF = [0.6, 1.35] as const;
  * both groups and all bands: log-normal, around `level`, which is that of the two lists of the third
  * model, with the spread `spread`. The three differ by no more than chance alone would make them, but
  * three can't show that all questions are alike: the spread is an assumed one of 1.5 times, and how
- * unsure the level is. A model that judges is no truth either: what all of them get wrong stays unseen. The clear bands rest
- * on few posts.
+ * unsure the level is. A model that judges is no truth either: what all of them get wrong stays unseen.
+ * The clear bands rest on few posts.
  */
 export const READER_FALSE_YES: (readonly [number, number])[] = [[0, 66], [1, 72.5], [4.8, 64.5], [5.8, 66.6], [8.2, 58.4], [13.2, 43.3], [12, 23]];
 export const READER_MISSES: (readonly [number, number])[] = [[0, 0], [0.5, 2.5], [5.7, 9.5], [2.8, 9.4], [6.4, 24.6], [4.4, 23.7], [2, 20]];
