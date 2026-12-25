@@ -7,6 +7,7 @@ import { Button, Card, CardHeader } from '../ui';
 import { costWords } from './words';
 import { formatUsd } from '../../shared/format';
 import type { SelectionPrefill } from '../../shared/wayOut';
+import { modelTextDirection } from '../../shared/textDirection';
 
 const TITLES: Record<SelectionPrefill['way'], string> = {
   thresholds: 'What the selection keeps, from the scope check',
@@ -43,7 +44,7 @@ export function FromCheckView({
             <p className="font-medium text-ink">{prefill.way === 'narrower' ? 'The criteria are now' : 'Added to the criteria'}</p>
             <ul className="list-disc pl-5">
               {added.map((line, i) => (
-                <li key={i} dir="auto">
+                <li key={i} dir={modelTextDirection(line)}>
                   {line}
                 </li>
               ))}

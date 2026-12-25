@@ -7,6 +7,7 @@ import type { DigestSummary } from '../../shared/types';
 import { countWords } from '../../shared/words';
 import { digestDeletionWords } from '../digests/deletionWords';
 import { lengthLabel } from '../../shared/digestLength';
+import { modelTextDirection } from '../../shared/textDirection';
 
 export function LibraryPage() {
   const [digests, setDigests] = useState<DigestSummary[] | null>(null);
@@ -53,11 +54,12 @@ export function LibraryPage() {
                   <p className="text-[11.5px] font-semibold tracking-wider text-accent uppercase">{d.projectName}</p>
                   <a
                     href={`#/digest/${d.id}`}
+                    dir={modelTextDirection(d.title)}
                     className="mt-0.5 block font-serif text-[19px] leading-snug font-medium text-ink hover:text-accent"
                   >
                     {d.title}
                   </a>
-                  <p className="mt-1.5 line-clamp-2 text-[13.5px] text-muted">{d.summary}</p>
+                  <p dir={modelTextDirection(d.summary)} className="mt-1.5 line-clamp-2 text-[13.5px] text-muted">{d.summary}</p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <Pill>{formatDateTime(d.createdAt)}</Pill>
                     {d.length ? <Pill>{lengthLabel(d.length)}</Pill> : null}

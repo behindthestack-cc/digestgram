@@ -9,6 +9,7 @@ import { countWords } from '../../shared/words';
 import { DayMarkLong } from './DayMarkText';
 import type { AnalysisView, CommentWriter, FindingPost, FindingView } from '../../shared/questions';
 import { COMMENTS_DELETED } from '../../shared/analysisWords';
+import { modelTextDirection } from '../../shared/textDirection';
 
 const TEXT = 'rounded-md border border-rule bg-[#faf8f4] p-3 text-[14px] break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]';
 
@@ -150,7 +151,7 @@ export function PostBody({
             {[...groups.map((g) => ({ ...g, kind: 'Group' })), ...statements.map((s) => ({ ...s, kind: 'Statement' }))].map((x) => (
               <li key={x.id} className="break-words [overflow-wrap:anywhere]">
                 <span className="text-muted">{x.kind}: </span>
-                <button type="button" dir="auto" className="cursor-pointer text-start text-accent underline" onClick={() => onGo(x.id)}>
+                <button type="button" dir={modelTextDirection(x.text, a.language)} className="cursor-pointer text-start text-accent underline" onClick={() => onGo(x.id)}>
                   {x.text}
                 </button>
               </li>

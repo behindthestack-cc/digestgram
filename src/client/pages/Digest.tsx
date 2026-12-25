@@ -17,6 +17,7 @@ import { MadeFromItList } from '../madeFrom/MadeFromIt';
 import { QuestionBox } from '../questions/QuestionBox';
 import { Warnings } from '../warnings/Warnings';
 import { useIncompleteInput } from '../warnings/useIncompleteInput';
+import { modelTextDirection } from '../../shared/textDirection';
 
 export function DigestPage({ id }: { id: string }) {
   const [digest, setDigest] = useState<Digest | null>(null);
@@ -102,7 +103,9 @@ export function DigestPage({ id }: { id: string }) {
           >
             <ArrowLeft className="h-3.5 w-3.5" /> all digests
           </button>
-          <h1 className="font-serif text-[26px] leading-tight font-medium text-ink">{digest.title}</h1>
+          <h1 dir={modelTextDirection(digest.title)} className="font-serif text-[26px] leading-tight font-medium text-ink">
+            {digest.title}
+          </h1>
           <p className="mt-1 text-[13px] text-muted">
             {digest.projectName} · {formatDateTime(digest.createdAt)}
             {digest.length ? ` · ${digest.length} digest` : ''}

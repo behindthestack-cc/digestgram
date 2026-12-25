@@ -11,6 +11,7 @@ import { answerGroups, channelsOf, COUNTED_EXPLANATION, ofOnePerson, saidByWords
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import { OriginLines } from './OriginLines';
 import type { RunSummary } from '../../shared/types';
+import { modelTextDirection } from '../../shared/textDirection';
 
 /** More numbers than this are folded away. */
 const SHOWN_REFERENCES = 12;
@@ -67,12 +68,12 @@ export function AnswerCard({ analysis: a, idPrefix = '', dated = false, findings
         {answer.sections.map((section, i) => (
           <section key={i} className="space-y-2">
             {section.title ? (
-              <h3 dir="auto" className="font-semibold">
+              <h3 dir={modelTextDirection(section.title, a.language)} className="font-semibold">
                 {section.title}
               </h3>
             ) : null}
             {section.statements.map((s, j) => (
-              <div key={j} dir="auto" id={`${idPrefix}statement-${i}-${j}`}>
+              <div key={j} dir={modelTextDirection(s.text, a.language)} id={`${idPrefix}statement-${i}-${j}`}>
                 {s.text} <References analysisId={a.id} findings={s.findings} />
                 {markOf(s) ? <Pill tone={warns(s) ? 'warn' : 'neutral'}>{markOf(s)}</Pill> : null}
                 {s.said ? <SaidBy words={saidByWords(s)!} onePerson={statementOfOnePerson(s.said.comments)} /> : null}
@@ -91,13 +92,13 @@ export function AnswerCard({ analysis: a, idPrefix = '', dated = false, findings
             <ul className="mt-2 space-y-3">
               {groups.map((g, i) => (
                 <li key={i} id={`${idPrefix}group-${answer.groups.indexOf(g)}`}>
-                  <p dir="auto">{g.text}</p>
+                  <p dir={modelTextDirection(g.text, a.language)}>{g.text}</p>
                   {g.values?.length ? (
                     <p className="text-[13px] text-muted">
                       {g.values.map((v, k) => (
                         <React.Fragment key={v.column}>
                           {k > 0 ? ' · ' : ''}
-                          {v.column}: <bdi>{v.values.join(', ')}</bdi>
+                          {v.column}: <bdi dir={modelTextDirection(v.values.join(', '), a.language)}>{v.values.join(', ')}</bdi>
                         </React.Fragment>
                       ))}
                     </p>

@@ -1,5 +1,6 @@
 import { countWords } from '../../shared/words.js';
 import { isRightToLeft, rtlLanguageOf } from './direction.js';
+import { modelTextDirection } from '../../shared/textDirection.js';
 import type { DigestBlock, DigestDoc, DigestMeta } from '../../shared/types.js';
 
 /**
@@ -22,6 +23,8 @@ export interface RenderInput {
   doc: DigestDoc;
   meta: DigestMeta;
   sources: Map<string, SourceInfo>;
+  /** The language the digest was asked for, where it is known. */
+  language?: string;
 }
 
 export function escapeHtml(text: string): string {
@@ -119,16 +122,19 @@ const CHECKED_QUOTE_STYLE = `
   figure.quote blockquote { overflow-wrap: anywhere; }
   @media print { figure.quote details::details-content { content-visibility: visible; } }`;
 
-function blockHtml(block: DigestBlock, sources: Map<string, SourceInfo>, used: Set<string>, rtl: boolean): string {
+/** The attribute a model's text needs; none where the page's own direction is right. */
+type DirOf = (text: string) => string;
+
+function blockHtml(block: DigestBlock, sources: Map<string, SourceInfo>, used: Set<string>, rtl: boolean, dirOf: DirOf): string {
   switch (block.type) {
     case 'paragraph':
-      return `<p>${inline(block.text)}</p>`;
+      return `<p${dirOf(block.text)}>${inline(block.text)}</p>`;
     case 'bullets':
-      return `<ul>${block.items.map((item) => `<li>${inline(item)}</li>`).join('')}</ul>`;
+      return `<ul>${block.items.map((item) => `<li${dirOf(item)}>${inline(item)}</li>`).join('')}</ul>`;
     case 'numbered':
-      return `<ol>${block.items.map((item) => `<li>${inline(item)}</li>`).join('')}</ol>`;
+      return `<ol>${block.items.map((item) => `<li${dirOf(item)}>${inline(item)}</li>`).join('')}</ol>`;
     case 'callout':
-      return `<aside class="callout">${block.title ? `<p class="callout-title">${inline(block.title)}</p>` : ''}<p>${inline(block.text)}</p></aside>`;
+      return `<aside class="callout">${block.title ? `<p class="callout-title"${dirOf(block.title)}>${inline(block.title)}</p>` : ''}<p${dirOf(block.text)}>${inline(block.text)}</p></aside>`;
     case 'quote': {
       const source = block.postId ? sources.get(block.postId) : undefined;
       if (block.postId) used.add(block.postId);
@@ -163,18 +169,23 @@ export function renderDigestHtml(input: RenderInput): string {
   const ltr = language ? ' dir="ltr"' : '';
   const ownDirection = (html: string): string => (language ? `<bdi>${html}</bdi>` : html);
 
+  const dirOf: DirOf = (text) => {
+    const direction = modelTextDirection(text, input.language);
+    return direction === (language ? 'rtl' : 'ltr') ? '' : ` dir="${direction}"`;
+  };
+
   const sectionsHtml = doc.sections
     .map((section, i) => {
       const id = slug(section.id || section.heading, i);
-      const blocks = section.blocks.map((b) => blockHtml(b, sources, used, language !== null)).join('\n');
-      return `<section id="${escapeHtml(id)}">\n<h2>${inline(section.heading)}</h2>\n${blocks}\n</section>`;
+      const blocks = section.blocks.map((b) => blockHtml(b, sources, used, language !== null, dirOf)).join('\n');
+      return `<section id="${escapeHtml(id)}">\n<h2${dirOf(section.heading)}>${inline(section.heading)}</h2>\n${blocks}\n</section>`;
     })
     .join('\n');
 
   const toc = doc.sections
     .map((section, i) => {
       const id = slug(section.id || section.heading, i);
-      return `<li><a href="#${escapeHtml(id)}">${inline(section.heading)}</a></li>`;
+      return `<li${dirOf(section.heading)}><a href="#${escapeHtml(id)}">${inline(section.heading)}</a></li>`;
     })
     .join('');
 
@@ -189,7 +200,7 @@ export function renderDigestHtml(input: RenderInput): string {
           const source = sources.get(n.postId);
           if (!source) return '';
           return `<li><a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${channelName(source.channel)}</a>
-            <span class="why">${inline(n.why)}</span>
+            <span class="why"${dirOf(n.why)}>${inline(n.why)}</span>
             <span class="meta"${ltr}>${formatDate(source.date)}${source.views ? ` · ${source.views.toLocaleString('en-US')} views` : ''}</span></li>`;
         })
         .join('')}</ol>\n</section>`
@@ -212,7 +223,7 @@ export function renderDigestHtml(input: RenderInput): string {
     : '';
 
   const themes = doc.themes.length
-    ? `<ul class="themes">${doc.themes.map((t) => `<li>${inline(t)}</li>`).join('')}</ul>`
+    ? `<ul class="themes">${doc.themes.map((t) => `<li${dirOf(t)}>${inline(t)}</li>`).join('')}</ul>`
     : '';
 
   const models = [meta.models.writer, meta.models.filter, meta.models.reader, meta.models.jev].filter(Boolean).join(' · ');
@@ -306,8 +317,8 @@ export function renderDigestHtml(input: RenderInput): string {
 <article class="page">
   <header class="masthead">
     <p class="kicker">${escapeHtml(meta.projectName)} · digestgram</p>
-    <h1>${inline(doc.title)}</h1>
-    ${doc.subtitle ? `<p class="subtitle">${inline(doc.subtitle)}</p>` : ''}
+    <h1${dirOf(doc.title)}>${inline(doc.title)}</h1>
+    ${doc.subtitle ? `<p class="subtitle"${dirOf(doc.subtitle)}>${inline(doc.subtitle)}</p>` : ''}
     <div class="dateline">
       <span${ltr}>${escapeHtml(meta.windowFrom)} → ${escapeHtml(meta.windowTo)}</span>
       <span${ltr}>${countWords(meta.channelsCount, 'channel')}</span>
@@ -316,7 +327,7 @@ export function renderDigestHtml(input: RenderInput): string {
     </div>
   </header>
 
-  <div class="summary"><p>${inline(doc.summary)}</p></div>
+  <div class="summary"><p${dirOf(doc.summary)}>${inline(doc.summary)}</p></div>
   ${themes}
   <nav class="toc"><ol>${toc}</ol></nav>
 

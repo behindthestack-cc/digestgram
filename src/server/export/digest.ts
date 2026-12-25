@@ -201,7 +201,7 @@ function standalone(digest: Digest, posts: Set<string>, note: Block[]): string {
       return label === shortenUrl(href) ? href : `${label} (${href})`;
     })
     .replace(/<details>/g, '<details open>')
-    .replace('</style>', () => `${EXPORT_STYLE}\n  p, li, h1, h2, h3, blockquote, dd { unicode-bidi: plaintext; text-align: start; }\n</style>`)
+    .replace('</style>', () => `${EXPORT_STYLE}\n  blockquote, dd, .excerpt, ol.notable li, ol.sources li, figure.quote p, #method-note p, #method-note li { unicode-bidi: plaintext; text-align: start; }\n</style>`)
     .replace('</header>', () => `</header>\n${toHtml(unreadBlocks(digest))}`)
     .replace('\n</article>', () => `\n<section id="method-note">\n${toHtml(note)}\n</section>\n</article>`);
 }

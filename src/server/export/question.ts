@@ -53,6 +53,7 @@ import { readsOnlyCommented } from '../../shared/checkWords.js';
 import { at, isolated, originBlocks } from './note.js';
 import { originCell, originNote, originSection, statementOrigins } from './origin.js';
 import { originColumnName } from '../../shared/origin.js';
+import { modelTextDirection } from '../../shared/textDirection.js';
 
 const NOT_VERIFIED: Record<UnverifiedReason, string> = {
   not_in_post: 'the quote isn’t in the post',
@@ -138,6 +139,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
   if (writtenBeforeDays(answer, findings)) blocks.push({ p: ANSWER_BEFORE_DAYS });
   if (answer.model === null) return [...blocks, { p: emptyAnswerSentence(a) }];
   const named = new Set<number>();
+  const dirOf = (text: string) => modelTextDirection(text, a.language);
   const statement = (s: Statement): Text => {
     s.findings.forEach((n) => named.add(n));
     const mark = markOf(s);
@@ -154,8 +156,8 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
   const uncompared = uncomparedSentence(answer);
   if (uncompared) blocks.push({ p: uncompared, quiet: true });
   for (const section of answer.sections) {
-    if (section.title) blocks.push({ h: 2, text: section.title });
-    for (const s of section.statements) blocks.push({ p: statement(s) }, ...statementOrigins(a, findings, s.findings));
+    if (section.title) blocks.push({ h: 2, text: section.title, dir: dirOf(section.title) });
+    for (const s of section.statements) blocks.push({ p: statement(s), dir: dirOf(s.text) }, ...statementOrigins(a, findings, s.findings));
   }
   if (answer.sections.some((section) => section.statements.some(warns))) blocks.push({ p: MARKED_EXPLANATION, quiet: true });
   if (answer.sections.some((section) => section.statements.some((s) => s.counted))) blocks.push({ p: COUNTED_EXPLANATION, quiet: true });
@@ -163,6 +165,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
   if (groups.length > 0) {
     blocks.push({ h: 2, text: 'Findings that say the same' });
     blocks.push({
+      dirs: groups.map((g) => dirOf(g.text)),
       list: groups.map((g): Text => {
         g.findings.forEach((n) => named.add(n));
         // With its values, as on the page: a quote often doesn't say who speaks.
@@ -180,7 +183,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
     blocks.push({ h: 2, text: 'The findings it names' });
     for (const f of cited) {
       blocks.push({ h: 3, text: `Finding ${f.number}`, id: `finding-${f.number}` }, { quote: f.quote });
-      if (f.translation && f.translation !== f.quote && f.translation !== f.readerQuote) blocks.push({ p: ['Translation: ', f.translation] });
+      if (f.translation && f.translation !== f.quote && f.translation !== f.readerQuote) blocks.push({ p: ['Translation: ', { text: f.translation, dir: dirOf(f.translation) }] });
       for (const m of f.dayMarks ?? []) blocks.push({ p: `${a.columns[m.column]!.name}: ${m.long}` });
       blocks.push({
         p: [

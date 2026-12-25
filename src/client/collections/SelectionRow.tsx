@@ -12,6 +12,7 @@ import type { DigestRef, SelectionSummary } from '../../shared/collections';
 import { formula } from '../../shared/combine';
 import { countWords } from '../../shared/words';
 import { lengthLabel } from '../../shared/digestLength';
+import { modelTextDirection } from '../../shared/textDirection';
 
 export function digestCost(d: DigestRef): string {
   if (d.costUsd !== null) return `writing cost ${formatUsd(d.costUsd)}`;
@@ -24,7 +25,7 @@ export function DigestRow({ digest }: { digest: DigestRef }) {
       <a href={`#/digest/${digest.id}`} className="flex items-start gap-2 py-1.5 text-[13px] hover:text-accent">
         <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" />
         <span className="min-w-0">
-          <span className="break-words text-ink" dir="auto">
+          <span className="break-words text-ink" dir={modelTextDirection(digest.title)}>
             {digest.title}
           </span>
           <span className="block text-[12px] text-muted">
