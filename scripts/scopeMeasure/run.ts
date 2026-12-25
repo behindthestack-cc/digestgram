@@ -1,0 +1,209 @@
+/** Step "replay": the app's check many times over every selection, answered from the stored answers. */
+import { DEFAULT_LIMITS, type ScopeResult } from '../../src/shared/scopeCheck.js';
+import { withKept, type Inputs, type Selection } from './inputs.js';
+import { measured, replayCheck, type ReplayInput, type Step } from './replay.js';
+import type { Prices } from './asking.js';
+import { tally, type NamedRow, type Row, type Seen } from './summary.js';
+import { chance, fullAnswers, truthOf, variant, type Matching, type Probabilities, type Truth, type Unread, type Way } from './world.js';
+
+/** How many of the unread posts under 0.15 match differs between these many made worlds. */
+const WORLDS = 5;
+/** A share is made several times, with another set of posts, so that one lucky choice doesn't decide. */
+const VARIANTS = 10;
+export const SHARES = [0.25, 0.5, 0.7, 0.8, 0.9, 0.95];
+const LARGER_AT_MOST = 8;
+
+export interface ReplayRow extends NamedRow {
+  /** 'real': the selection as it is. The others are made from the same answers. */
+  way: 'real' | Way;
+  target: number | null;
+  unread: Unread;
+  truth: { selected: number; leftOut: number; share: number | null; result: ScopeResult };
+  /** The user who takes the larger sample until the app is sure; only for some rows. */
+  larger: (Row & { offered: number; samples: number }) | null;
+}
+
+export interface Perturbed {
+  checks: number;
+  /** Per hundred: the result changes with one "yes" fewer among the selected, or one more among the left out. */
+  oneFewerSelected: number;
+  oneMoreLeftOut: number;
+}
+
+export interface ReplayReport {
+  seeds: number;
+  rows: ReplayRow[];
+  /** Shares that couldn't be made, by selection. */
+  unreached: { label: string; way: Way; target: number }[];
+  perturbed: (Perturbed & { label: string })[];
+  /** The check with the seed of the first real one. */
+  first: { label: string; measurement: Step['measurement']; truth: Truth }[];
+}
+
+export interface Answered {
+  probabilities: Probabilities;
+  verdicts: Matching;
+  words: string[];
+  jevUsdPerPost: number;
+  wordsUsd: number;
+}
+
+function inputFor(a: Answered, prices: Prices, question: string, collectionId: string, posts: Selection['posts'], matching: Matching): ReplayInput {
+  return {
+    posts,
+    collectionId,
+    question,
+    columns: [],
+    limits: DEFAULT_LIMITS,
+    words: a.words,
+    prices,
+    charged: { words: a.wordsUsd, jev: (n) => n * a.jevUsdPerPost },
+    probability: (id) => a.probabilities.get(id) ?? null,
+    verdict: (id) => matching.get(id)!,
+  };
+}
+
+const keptOf = (posts: Selection['posts']) => new Set(posts.filter((p) => p.jev?.keep === true).map((p) => p.postId));
+
+/** The first check, and after it the larger samples while the app offers one and isn't sure. */
+function takeLarger(input: ReplayInput, seed: number, first: Step): { last: Step; samples: number } {
+  let last = first;
+  let samples = 0;
+  while (last.larger && samples < LARGER_AT_MOST) {
+    last = replayCheck(input, seed, last.larger, last, { offer: true });
+    samples++;
+  }
+  return { last, samples };
+}
+
+/** The result with one reading changed, as far as there is one to change. */
+function flipped(step: Step, stratum: 'selected' | 'left_out', from: boolean): Seen {
+  const at = step.rows.findIndex((r) => r.stratum === stratum && r.reader === from);
+  if (at < 0) return step.measurement;
+  const rows = step.rows.map((r, i) => (i === at ? { ...r, reader: !from } : r));
+  const groups = { selected: step.measurement.selected.posts, leftOut: step.measurement.leftOut.posts };
+  return measured(DEFAULT_LIMITS, groups, step, rows, step.found, step.again).measurement;
+}
+
+export interface RunOptions {
+  seeds: number;
+  /** The selection that gets the rows by share in every way, its own paragraph and the changed readings. */
+  main: string;
+  log?: (text: string) => void;
+}
+
+const empty = (seeds: number): ReplayReport => ({ seeds, rows: [], unreached: [], perturbed: [], first: [] });
+
+/** The parts of the replays put together, in the order of the whole. */
+export const merged = (parts: { at: number; report: ReplayReport }[][], seeds: number): ReplayReport =>
+  parts
+    .flat()
+    .sort((a, b) => a.at - b.at)
+    .reduce((all, { report }) => {
+      all.rows.push(...report.rows);
+      all.unreached.push(...report.unreached);
+      all.perturbed.push(...report.perturbed);
+      all.first.push(...report.first);
+      return all;
+    }, empty(seeds));
+
+/**
+ * The replays as tasks of their own, so that several processes can share them: `part` of `of` takes
+ * every `of`th one.
+ */
+export function runReplay(inputs: Inputs, q1: Answered, q2: Answered, prices: Prices, options: RunOptions, part = 0, of = 1): { at: number; report: ReplayReport }[] {
+  const tasks: ((out: ReplayReport) => void)[] = [];
+  const cases = [
+    ...inputs.selections.map((s) => ({ ...s, answers: q1, question: inputs.plan.question.question, collectionId: inputs.collectionId, ids: [...inputs.past.keys()], made: true })),
+    { label: inputs.small.label, posts: inputs.small.posts, answers: q2, question: inputs.plan.question2.question, collectionId: inputs.small.collectionId, ids: [...inputs.small.past.keys()], made: false },
+  ];
+  for (const c of cases) {
+    const kept = keptOf(c.posts);
+    const worlds = (unread: Unread) => Array.from({ length: unread === 'drawn' ? WORLDS : 1 }, (_, w) => fullAnswers(c.answers.probabilities, c.answers.verdicts, w + 1, unread));
+    const input = (posts: Selection['posts'], matching: Matching) => inputFor(c.answers, prices, c.question, c.collectionId, posts, matching);
+
+    for (const unread of ['drawn', 'none'] as const) {
+      tasks.push((out) => asItIs(out, unread));
+    }
+    function asItIs(out: ReplayReport, unread: Unread) {
+      const matchings = worlds(unread);
+      const truths = matchings.map((m) => truthOf(kept, c.ids, m, DEFAULT_LIMITS));
+      const first = tally();
+      const last = tally();
+      let offered = 0;
+      let samples = 0;
+      const changed = { checks: 0, oneFewerSelected: 0, oneMoreLeftOut: 0 };
+      for (let seed = 1; seed <= options.seeds; seed++) {
+        const w = seed % matchings.length;
+        const step = replayCheck(input(c.posts, matchings[w]!), seed, undefined, undefined, { offer: unread === 'drawn' });
+        first.add(step.measurement, truths[w]!);
+        if (unread === 'drawn') {
+          if (step.larger) offered++;
+          const taken = takeLarger(input(c.posts, matchings[w]!), seed, step);
+          samples += taken.samples;
+          last.add(taken.last.measurement, truths[w]!);
+        }
+        if (unread === 'drawn' && c.label === options.main) {
+          changed.checks++;
+          const same = (m: Seen) => JSON.stringify(m.results) === JSON.stringify(step.measurement.results);
+          changed.oneFewerSelected += Number(!same(flipped(step, 'selected', true)));
+          changed.oneMoreLeftOut += Number(!same(flipped(step, 'left_out', false)));
+        }
+      }
+      const t = truths[0]!;
+      out.rows.push({
+        label: c.label,
+        way: 'real',
+        target: null,
+        unread,
+        truth: t,
+        truthShare: t.share,
+        ...first.row(),
+        larger: unread === 'drawn' ? { ...last.row(), offered: (100 * offered) / options.seeds, samples: samples / options.seeds } : null,
+      });
+      if (changed.checks) {
+        const per = (n: number) => Math.round((1000 * n) / changed.checks) / 10;
+        out.perturbed.push({ label: c.label, checks: changed.checks, oneFewerSelected: per(changed.oneFewerSelected), oneMoreLeftOut: per(changed.oneMoreLeftOut) });
+      }
+      options.log?.(`${c.label}: as it is (${unread}), done`);
+    }
+    if (!c.made) continue;
+
+    const matching = fullAnswers(c.answers.probabilities, c.answers.verdicts, 1, 'drawn');
+    tasks.push((out) => {
+      const seed = inputs.plan.question.seed;
+      out.first.push({ label: c.label, measurement: replayCheck(input(c.posts, matching), seed).measurement, truth: truthOf(kept, c.ids, matching, DEFAULT_LIMITS) });
+    });
+
+    const from = { posts: c.ids, kept, matching, probabilities: c.answers.probabilities };
+    const ways: Way[] = c.label === options.main ? ['move', 'move_low', 'leave'] : ['move'];
+    for (const way of ways) {
+      for (const target of SHARES) {
+        tasks.push((out) => {
+          const variants = Array.from({ length: VARIANTS }, (_, v) => {
+            const made = variant(from, target, v + 1 + Math.floor(1000 * chance('target', target)), way);
+            if (!made) return null;
+            const here = new Set(made.posts);
+            const posts = withKept(c.posts.filter((p) => here.has(p.postId) || !c.answers.probabilities.has(p.postId)), made.kept);
+            return { posts, truth: truthOf(made.kept, made.posts, matching, DEFAULT_LIMITS) };
+          });
+          if (variants[0] === null) return void out.unreached.push({ label: c.label, way, target });
+          const count = tally();
+          for (let seed = 1; seed <= options.seeds; seed++) {
+            const v = variants[seed % VARIANTS]!;
+            count.add(replayCheck(input(v.posts, matching), seed).measurement, v.truth);
+          }
+          const t = variants[0]!.truth;
+          out.rows.push({ label: c.label, way, target, unread: 'drawn', truth: t, truthShare: t.share, ...count.row(), larger: null });
+          options.log?.(`${c.label}: ${way} ${target}, done`);
+        });
+      }
+    }
+  }
+  return tasks.flatMap((task, at) => {
+    if (at % of !== part) return [];
+    const report = empty(options.seeds);
+    task(report);
+    return [{ at, report }];
+  });
+}

@@ -28,7 +28,7 @@ const CLEAR_DRAW = [10, 30, 0, 0, 0, 0, 20];
  * on Persian and Russian posts with the projects' own criteria (docs/research/unclear-posts.md). Only
  * a weak prior, worth half a post and under 0.15 three, so that a band read a little doesn't blow up its upper end.
  */
-const MEASURED: readonly (readonly [number, number])[] = [[0, 201], [2, 73], [7, 49], [5, 54], [12, 52], [19, 50], [132, 177]];
+export const MEASURED: readonly (readonly [number, number])[] = [[0, 201], [2, 73], [7, 49], [5, 54], [12, 52], [19, 50], [132, 177]];
 const PRIOR_POSTS = [3, 3, 0.5, 0.5, 0.5, 0.5, 0.5];
 const PRIOR = MEASURED.map(([yes, all]) => (yes + 0.5) / (all + 1));
 /**

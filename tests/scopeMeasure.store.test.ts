@@ -8,7 +8,7 @@ const file = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'measure-')),
 
 /** Requests of one post each that the gateway charges `usd` for. */
 const requests = (ids: number[], usd: number, asked: number[][] = []) => ({
-  step: 'jev',
+  step: 'jev' as const,
   items: ids,
   size: 1,
   estimate: () => usd,

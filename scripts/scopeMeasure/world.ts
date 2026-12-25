@@ -23,14 +23,14 @@ export const UNCLEAR_TO = 0.8;
 const CLEAR_DRAW = 60;
 
 /** The posts the second model is to read: every unclear one, a draw of the clear ones and the blind ones. */
-export function toRead(probabilities: Probabilities, read: { has(id: number): boolean }, blind: number[], seed: number): number[] {
+export function toRead(probabilities: Probabilities, read: { has(id: number): boolean }, blind: number[], seed: number, others = CLEAR_DRAW): number[] {
   const open = [...probabilities].filter(([id]) => !read.has(id));
   const unclear = open.filter(([, p]) => p >= UNCLEAR_FROM && p < UNCLEAR_TO).map(([id]) => id);
   const clear = (from: number, to: number) => shuffled(open.filter(([, p]) => p >= from && p < to).map(([id]) => id), seed, 'clear');
-  const high = clear(UNCLEAR_TO, 2).slice(0, CLEAR_DRAW / 3);
+  const high = clear(UNCLEAR_TO, 2).slice(0, Math.floor(others / 3));
   // Under 0.05 and from 0.05 up share the rest.
   const [under, above] = [clear(0, 0.05), clear(0.05, UNCLEAR_FROM)];
-  const rest = CLEAR_DRAW - high.length;
+  const rest = others - high.length;
   const fromAbove = above.slice(0, Math.max(Math.ceil(rest / 2), rest - under.length));
   const drawn = [...unclear, ...high, ...fromAbove, ...under.slice(0, rest - fromAbove.length)];
   const have = new Set(drawn);

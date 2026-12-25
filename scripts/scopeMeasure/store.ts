@@ -13,7 +13,7 @@ export type Step = 'jev' | 'read';
 export interface Line {
   t: 'reserve' | 'done' | 'note';
   id?: string;
-  step?: Step | 'words' | 'prices';
+  step?: Step | 'words' | 'prices' | 'plan-read';
   q?: string;
   usd?: number;
   answers?: { id: number; value: number | boolean | null }[];

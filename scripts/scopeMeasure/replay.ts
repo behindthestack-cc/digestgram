@@ -52,6 +52,9 @@ export interface Step {
     share: { low: number; high: number; point: number | null } | null;
     results: ScopeResult[];
   };
+  /** The left-out posts the search found, and whether this was another look: what the estimate takes besides the rows. */
+  found: number[];
+  again: boolean;
   /** The larger sample the app offers for this one; null when it offers none. */
   larger: { selected: number; leftOut: number; all: boolean } | null;
 }
@@ -125,14 +128,38 @@ export function replayCheck(input: ReplayInput, seed: number, size?: { selected:
     for (const row of rows) if (chosen.has(row.postId)) row.reader = searchedRead.get(row.postId) ?? input.verdict(row.postId);
   }
 
+  // Another look after a smaller one.
+  const again = before !== undefined && before.measurement.state === 'measured' && (before.selectedSize < selectedSize || before.leftOutSize < leftOutSize);
+  const foundIds = [...new Set(found.flat())];
+  const { counts, measurement } = measured(input.limits, check.groups, { selectedSize, leftOutSize }, rows, foundIds, again, options.draws);
+
+  let larger: Step['larger'] = null;
+  if (options.offer && measurement.results.length > 1) {
+    const read = rows.filter((r) => r.reader !== null).length;
+    const budget = readingPosts({ reading: JSON.stringify({ planned: read }) } as never, input.prices.reader);
+    const offer = largerSample(counts, input.limits, budget);
+    if (offer && (offer.selected > selectedSize || offer.leftOut > leftOutSize)) larger = offer;
+  }
+  return { rows, selectedSize, leftOutSize, found: foundIds, again, measurement, larger };
+}
+
+/** What the app shows of these answers: `scopeCheck/view.ts` without the database. */
+export function measured(
+  limits: ScopeLimits,
+  groups: { selected: number; leftOut: number },
+  size: { selectedSize: number; leftOutSize: number },
+  rows: PostRow[],
+  found: number[],
+  again: boolean,
+  draws = DRAWS,
+) {
   const counts = {
-    selected: stageGroup(rows, 'selected', check.groups.selected, selectedSize),
-    leftOut: stageGroup(rows, 'left_out', check.groups.leftOut, leftOutSize),
-    known: knownPosts(rows, [...new Set(found.flat())]),
-    // Another look after a smaller one, or one with another draw.
-    again: before !== undefined && before.measurement.state === 'measured' && (before.selectedSize < selectedSize || before.leftOutSize < leftOutSize),
+    selected: stageGroup(rows, 'selected', groups.selected, size.selectedSize),
+    leftOut: stageGroup(rows, 'left_out', groups.leftOut, size.leftOutSize),
+    known: knownPosts(rows, found),
+    again,
   };
-  const m = estimateStages(counts.selected, counts.leftOut, input.limits, options.draws ?? DRAWS, counts.known, counts.again);
+  const m = estimateStages(counts.selected, counts.leftOut, limits, draws, counts.known, again);
   const sampleOf = (group: 'selected' | 'left_out') => {
     const list = rows.filter((r) => r.stratum === group && r.place !== null);
     const answered = list.filter((r) => r.probability !== null);
@@ -147,12 +174,5 @@ export function replayCheck(input: ReplayInput, seed: number, size?: { selected:
     results: m.results,
   };
 
-  let larger: Step['larger'] = null;
-  if (options.offer && m.results.length > 1) {
-    const read = rows.filter((r) => r.reader !== null).length;
-    const budget = readingPosts({ reading: JSON.stringify({ planned: read }) } as never, input.prices.reader);
-    const offer = largerSample(counts, input.limits, budget);
-    if (offer && (offer.selected > selectedSize || offer.leftOut > leftOutSize)) larger = offer;
-  }
-  return { rows, selectedSize, leftOutSize, measurement, larger };
+  return { counts, measurement };
 }
