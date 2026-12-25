@@ -6,6 +6,7 @@ import type { ChannelRecord, Id } from './types.js';
 import type { StageCounts } from './postPages.js';
 import type { FromFindings, MadeFromIt } from './madeFrom.js';
 import type { FieldComparison } from './snapshotCompare.js';
+import type { MadeMerged, MergedInfo } from './merge.js';
 
 /** `being_made` while it is written; `incomplete` when the making ended before everything was in it. */
 export type PartState = 'being_made' | 'finished' | 'incomplete';
@@ -49,6 +50,8 @@ export interface CollectionSummary {
   id: Id;
   /** Given by the user; null for the made name, which is its date and window. */
   name: string | null;
+  /** The short names of the parts of a merged collection (#159). */
+  mergedOf?: string[];
   status: PartState;
   createdAt: string;
   runId: Id | null;
@@ -84,12 +87,16 @@ export interface CollectionDetail extends CollectionSummary {
   snapshot: CollectionSnapshot | null;
   counts: CollectionCounts;
   channels: ChannelRecord[];
+  /** What a merged collection was made from (#159). */
+  merged?: MergedInfo;
+  /** The merged collections that were made from this one. */
+  mergedInto?: MadeMerged[];
 }
 
 export interface SelectionDetail extends SelectionSummary {
   projectId: Id;
   projectName: string;
-  collection: { id: Id; name: string | null; status: PartState; createdAt: string; window: CollectionSnapshot['window'] | null };
+  collection: { id: Id; name: string | null; mergedOf?: string[]; status: PartState; createdAt: string; window: CollectionSnapshot['window'] | null };
   snapshot: SelectionSnapshot | null;
   /** The snapshot names the selection this one was made from, and that one was deleted. */
   madeFromDeleted: boolean;

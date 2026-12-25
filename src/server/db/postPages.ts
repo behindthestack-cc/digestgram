@@ -24,6 +24,7 @@ import type { CommentCount, Reactions } from '../../shared/postCounts.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 import { getDb, json, type Row } from '../sqlite.js';
 import { selectionStatus } from './parts.js';
+import { isMerged, originsOfPosts } from './merged.js';
 import { foundPosts, prepareSearch } from './postSearch.js';
 import { postUrl } from './posts.js';
 import { selectionRecord } from './selections.js';
@@ -305,8 +306,14 @@ export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: C
   const titles = channelTitles(scope);
   const page = rows.slice(0, limit);
   const last = rows.length > limit ? page[page.length - 1] : undefined;
+  const collectionId = collectionOf(scope);
+  const origins = isMerged(collectionId) ? originsOfPosts(collectionId, page.map((r) => Number(r.id))) : null;
   return {
-    posts: page.map((r) => toPost(r, titles)),
+    posts: page.map((r) => {
+      const post = toPost(r, titles);
+      const origin = origins?.get(Number(r.id));
+      return origin ? { ...post, origins: origin.names, ...(origin.edited ? { edited: true as const } : {}) } : post;
+    }),
     next: last ? `${last.date}_${last.id}` : null,
     ...postCounts(scope, filter, found, tallied),
   };

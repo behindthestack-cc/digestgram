@@ -7,6 +7,7 @@ import { forgetDays } from '../days/findings.js';
 import { getDb, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
 import { madeBy, WALK_SELECTION } from './runs.js';
+import { madeFromCollection } from './merged.js';
 import { forgetSelectionCounts } from './postPages.js';
 import { forgetSearchTexts } from './postSearch.js';
 import { chosenFromSelections, madeFromResult } from './madeFrom.js';
@@ -162,12 +163,14 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
           .all(id) as { id: string; question: string }[])
       : [];
   const scopeChecks = count(`SELECT count(*) AS n FROM scope_checks WHERE selection_id IN (${marks(ids)})`, ...ids);
+  const mergedInto = kind === 'collection' ? madeFromCollection(id) : [];
   return {
     kind,
     id,
     // In a collection or a project the chosen selections go along.
     ...(kind === 'selection' ? { ...builtOn(chosenFromSelections(ids)), ...chosenOnes(id, others.map((s) => s.id as string)) } : {}),
     name: (own.name as string | null) ?? null,
+    ...(mergedInto.length > 0 ? { mergedInto } : {}),
     ...(kind === 'project' ? { collections: count('SELECT count(*) AS n FROM collections WHERE project_id = ?', id) } : {}),
     selections,
     digests: digests.map((g) => ({ id: g.id, title: g.title })),
@@ -208,6 +211,16 @@ function jobUsing(list: DeletionList): UsingJob | null {
       )
       .get(list.id) as Row | undefined;
     return job ? { runId: job.id as string, kind: job.kind as UsingJob['kind'] } : null;
+  }
+  // A merge reads its collections for as long as it runs.
+  if (list.kind === 'collection') {
+    const merging = getDb()
+      .prepare(
+        `SELECT id, kind FROM runs WHERE status = 'running' AND kind = 'merge'
+           AND EXISTS (SELECT 1 FROM json_each(stats_json, '$.merge.sources') WHERE value = ?) ORDER BY created_at, id LIMIT 1`,
+      )
+      .get(list.id) as Row | undefined;
+    if (merging) return { runId: merging.id as string, kind: 'merge' };
   }
   const ids = list.selections.map((s) => s.id);
   const collection = list.kind === 'collection' ? 'collection_id = ? OR ' : '';

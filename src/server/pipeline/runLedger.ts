@@ -53,6 +53,7 @@ const PHASE_LABEL: Record<RunPhase, string> = {
   comments: 'Fetching comments',
   judge: 'Judging comments with Jev',
   reconcile: 'Writing the answer',
+  merge: 'Merging the collections',
   done: 'Done',
   failed: 'Failed',
   cancelled: 'Cancelled',
@@ -76,6 +77,8 @@ const END_EVENT: Record<
     message: (stats, _error, kind) =>
       kind === 'selection' || (kind === 'walk' && stats.thenRun)
         ? `Selection ready: ${stats.funnel.postsAfterJev} of ${stats.funnel.postsFetched} posts kept`
+        : kind === 'merge'
+        ? `Collections merged: ${countWords(stats.merge!.posts ?? 0, 'post')} from ${countWords(stats.merge!.channels ?? 0, 'channel')}`
         : kind === 'question' && !stats.reading
           ? 'The answer is written'
           : kind === 'question' || kind === 'trial'
@@ -186,6 +189,9 @@ export interface RunLedger {
   unread(note: string): void;
   /** Sets `funnel.postsInDigest`, `postsInFull` and `postsAsGist`. */
   writerSelection(full: number, gists: number, length?: DigestLength): void;
+
+  /** What a merge made. Sets `stats.merge`. */
+  merged(posts: number, channels: number): void;
 
   /** The counts of a job that made a selection: the posts it read, those past the prefilter, and those it kept. */
   selectionMade(counts: { read: number; afterPrefilter: number; kept: number }): void;
@@ -305,6 +311,10 @@ export function openRunLedger(runId: Id): RunLedger {
     },
     judgedAtLastLevel(node, gate) {
       saveChannel(node, { status: 'fetched', score: gate.score, stats: gate.stats });
+    },
+
+    merged(posts, channels) {
+      stats.merge = { ...stats.merge!, posts, channels };
     },
 
     levelStarted(depth) {

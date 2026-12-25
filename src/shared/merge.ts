@@ -1,0 +1,84 @@
+// Merging collections of one project into a new one: what the pages ask and are told (#159).
+
+import type { PartState } from './collections.js';
+import type { Id } from './types.js';
+
+/** The longest short name a part can have. */
+export const MAX_SHORT_NAME = 40;
+
+/**
+ * Two collections are warned about when the time all of them cover is less than this share of the
+ * time that any of them covers: a comparison of them would be lopsided.
+ */
+export const MIN_SHARED_TIME = 0.8;
+
+/** One collection that is to be merged, as the overlap shows it. */
+export interface MergePartOverview {
+  id: Id;
+  /** The name the collection goes by. */
+  name: string;
+  /** A short name to start with, different from the others'. */
+  shortName: string;
+  status: PartState;
+  posts: number;
+  channels: number;
+  /** The time it covers in unix seconds; `from` is null when the window wasn't recorded. */
+  from: number | null;
+  to: number;
+  commentSets: number;
+}
+
+export interface Overlap {
+  total: number;
+  /** In two or more of them. */
+  inSeveral: number;
+  inAll: number;
+}
+
+export interface MergePreview {
+  parts: MergePartOverview[];
+  posts: Overlap;
+  channels: Overlap;
+  /** The share of the time any part covers that all cover; null when a window is unknown. */
+  sharedTime: number | null;
+  /** Under `MIN_SHARED_TIME`. */
+  uneven: boolean;
+  /** Merged collections that were made of exactly these, with their names. */
+  sameParts: { id: Id; names: string[] }[];
+}
+
+/** A part of a merged collection, as its page shows it. */
+export interface MergedPart {
+  sourceId: Id;
+  name: string;
+  shortName: string;
+  status: PartState;
+  /** The source collection is still there. */
+  exists: boolean;
+  posts: number;
+  channels: number;
+  from: number | null;
+  to: number;
+  /** Comment sets of the source and of what it was made from, that are still there. */
+  commentSets: number;
+  /** The short names of the parts of a part that was itself merged. */
+  inside: string[];
+}
+
+export interface MergedInfo {
+  parts: MergedPart[];
+  postsInSeveral: number;
+  editedPosts: number;
+  sharedTime: number | null;
+  uneven: boolean;
+}
+
+/** A collection that was made from one, as its page lists it. */
+export interface MadeMerged {
+  id: Id;
+  /** The short names of its parts. */
+  names: string[];
+}
+
+/** The name of a merged collection that the user didn't name. */
+export const mergedName = (names: string[]): string => `Merged: ${names.join(' + ')}`;
