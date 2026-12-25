@@ -24,6 +24,8 @@ import { countWords } from '../../shared/words';
 import {
   commentsSentence,
   COMMENTS_DELETED,
+  MISSING_PARTS_GONE,
+  NOT_COUNTABLE,
   countSentence,
   estimatedWords,
   excludedSinceSentence,
@@ -106,6 +108,8 @@ export function AnalysisBody({
   const running = a.status === 'running';
   const writingNow = running && (run?.phase === 'reconcile' || run?.stats.writingOnly === true);
   const takenBack = a.takenBackSince ?? 0;
+  // Those who wrote the comments can't be counted once they are deleted, so no answer is written anew.
+  const uncountable = !!a.comments?.deleted && findings.some((f) => f.comment);
   const idPrefix = stacked ? `${a.id}-` : '';
   // While it reads, the share is of a part of the posts only.
   const manyUnverified = running ? null : unverifiedWarning(a);
@@ -234,17 +238,29 @@ export function AnalysisBody({
         <Callout tone="warn">
           {a.excludedSince > 0 ? <p className="mb-2">{excludedSinceSentence(a.excludedSince)}</p> : null}
           {takenBack > 0 ? <p className="mb-2">{takenBackSentence(takenBack)}</p> : null}
-          <Button size="sm" onClick={onRewrite} loading={rewriting}>
-            Write the answer again
-          </Button>
-          <span className="ms-2 text-[12.5px]">
-            A new analysis; this one stays as it is. No post is read again
-            {rewriteCost === undefined ? '' : `; ${answerCostWords(rewriteCost)}`}.
-          </span>
+          {uncountable ? (
+            <p>{NOT_COUNTABLE}</p>
+          ) : (
+            <>
+              <Button size="sm" onClick={onRewrite} loading={rewriting}>
+                Write the answer again
+              </Button>
+              <span className="ms-2 text-[12.5px]">
+                A new analysis; this one stays as it is. No post is read again
+                {rewriteCost === undefined ? '' : `; ${answerCostWords(rewriteCost)}`}.
+              </span>
+            </>
+          )}
         </Callout>
       ) : null}
 
-      {a.answer ? <AnswerCard analysis={a} idPrefix={idPrefix} dated={findings.some(isDated)} /> : running || a.postsRead === 0 ? null : <MissingAnswer run={run} writing={writing} onWrite={onWrite} />}
+      {a.answer ? <AnswerCard analysis={a} idPrefix={idPrefix} dated={findings.some(isDated)} /> : running || a.postsRead === 0 ? null : uncountable ? (
+        <Callout tone="warn" title="The answer isn’t written">
+          {NOT_COUNTABLE}
+        </Callout>
+      ) : (
+        <MissingAnswer run={run} writing={writing} onWrite={onWrite} />
+      )}
 
       {manyUnverified ? (
         <Warnings warnings={[manyUnverified]} />
@@ -449,7 +465,8 @@ function Unread({
       {running ? null : (
         <div className="mt-2 space-y-2">
           <p>{UNREAD_CONSEQUENCE}</p>
-          {a.readerRefused ? (
+          {a.comments?.deleted ? <p>{MISSING_PARTS_GONE}</p> : null}
+          {a.readerRefused && !a.comments?.deleted ? (
             <p className="break-words [overflow-wrap:anywhere]">
               To use another reader model than <span className="font-mono">{a.reader}</span>, choose “Ask again with changes” above: the form is
               filled in, and the model is under “More”.
@@ -462,12 +479,16 @@ function Unread({
               changes” above.
             </p>
           ) : null}
-          <Button variant={a.readerRefused ? 'secondary' : 'primary'} size="sm" onClick={onRead} loading={busy} icon={<BookOpen className="h-3.5 w-3.5" />}>
-            Read the missing parts{cost === undefined ? '' : ` · ${costWords(cost?.costUsd ?? null, cost?.costHighUsd ?? null)}`}
-          </Button>
-          <p className="text-[12.5px]">
-            Only these posts are asked about, then the answer is written{a.answer ? ' again' : ''} from all findings, whose numbers can change.
-          </p>
+          {a.comments?.deleted ? null : (
+            <>
+              <Button variant={a.readerRefused ? 'secondary' : 'primary'} size="sm" onClick={onRead} loading={busy} icon={<BookOpen className="h-3.5 w-3.5" />}>
+                Read the missing parts{cost === undefined ? '' : ` · ${costWords(cost?.costUsd ?? null, cost?.costHighUsd ?? null)}`}
+              </Button>
+              <p className="text-[12.5px]">
+                Only these posts are asked about, then the answer is written{a.answer ? ' again' : ''} from all findings, whose numbers can change.
+              </p>
+            </>
+          )}
         </div>
       )}
     </Callout>

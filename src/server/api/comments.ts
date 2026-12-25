@@ -1,5 +1,6 @@
 // The routes of the comments: starting a fetch for a selection, and reading what was fetched.
 
+import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { getConfig } from '../config.js';
@@ -97,7 +98,13 @@ export function registerComments(app: FastifyInstance): void {
     const found = commentSetView((req.params as { id: Id }).id);
     if (!found) return fail(reply, 'Comment set not found.', 404);
     const { languages, ...set } = found;
-    return reply.send({ set: { ...set, reliability: reliabilityIn(languages) } });
+    // The set's page asks every two seconds while a run goes, and most answers hold nothing new: the
+    // browser keeps the last one and is told that it still stands.
+    const body = JSON.stringify({ set: { ...set, reliability: reliabilityIn(languages) } });
+    const tag = `W/"${createHash('sha256').update(body).digest('base64url')}"`;
+    reply.header('etag', tag).header('cache-control', 'no-cache');
+    if (req.headers['if-none-match'] === tag) return reply.code(304).send();
+    return reply.type('application/json; charset=utf-8').send(body);
   });
 
   app.get('/api/comments/:id/posts/:postId', async (req, reply) => {

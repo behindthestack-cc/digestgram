@@ -51,6 +51,26 @@ export function CommentsPage({ id }: { id: string }) {
   return <CommentSetPage set={set} gap={gap} onAsked={load} find={find} onFind={onFind} />;
 }
 
+/** How many comments the set holds, of how many its posts have. */
+function SetSize({ set, listed }: { set: CommentSetView; listed: CommentSetView['posts'] }) {
+  const posts = countWords(listed.filter((p) => p.state !== 'none').length, 'post');
+  if (set.exist === 0 && !set.existOpen) return <>None of these posts has a comment.</>;
+  if (set.comments === set.exist && !set.existOpen) {
+    return (
+      <>
+        This set has {set.comments === 1 ? 'the' : 'all'} <strong>{formatNumber(set.comments)}</strong> {set.comments === 1 ? 'comment' : 'comments'} under {posts}.
+      </>
+    );
+  }
+  return (
+    <>
+      This set has <strong>{formatNumber(set.comments)}</strong> {set.comments === 1 ? 'comment' : 'comments'}. The {posts} with comments{' '}
+      {listed.filter((p) => p.state !== 'none').length === 1 ? 'has' : 'have'} {set.existOpen ? 'at least ' : ''}
+      {formatNumber(set.exist)} in all.
+    </>
+  );
+}
+
 export function CommentSetPage({
   set,
   gap = null,
@@ -98,15 +118,18 @@ export function CommentSetPage({
           {set.extraRequests > 0 ? ` It took ${countWords(set.extraRequests, 'request')} more than planned.` : ''}
         </p>
         <p className="mt-2 text-[14px] text-ink">
-          This set has <strong>{formatNumber(set.comments)}</strong> of {set.existOpen ? 'at least ' : ''}
-          {countWords(set.exist, 'comment')} under {countWords(listed.filter((p) => p.state !== 'none').length, 'post')}. These are the commenters under these
-          posts, not people in general.
+          <SetSize set={set} listed={listed} /> These are the commenters under these posts, not people in general.
         </p>
         {judged || set.questions.length > 0 ? <HowToRead set={set} /> : null}
       </header>
 
       <Warnings warnings={gap ? [gap] : []} selectionId={set.selectionId} />
 
+      {set.status === 'incomplete' ? (
+        <Callout tone="warn" title={set.run?.status === 'cancelled' ? 'This fetch was cancelled' : 'This fetch didn’t finish'}>
+          {set.run?.error ?? 'What was read is here.'} Fetching again makes a new set.
+        </Callout>
+      ) : null}
       {running ? (
         <Callout title="Still being fetched">
           The numbers grow as comments arrive.{' '}
@@ -126,11 +149,6 @@ export function CommentSetPage({
       ) : null}
       {!running && !judging ? <JudgeCard set={set} onAsked={onAsked} /> : null}
       {!running && !judging ? <AddQuestionCard set={set} onAsked={onAsked} /> : null}
-      {set.status === 'incomplete' ? (
-        <Callout tone="warn" title={set.run?.status === 'cancelled' ? 'This fetch was cancelled' : 'This fetch didn’t finish'}>
-          {set.run?.error ?? 'What was read is here.'} Fetching again makes a new set.
-        </Callout>
-      ) : null}
       {leftOut + cut > 0 ? (
         <Callout tone="warn" title="The limit for the whole fetch was reached">
           {leftOut > 0 ? `${countWords(leftOut, 'post was', 'posts were')} left out. ` : ''}
@@ -153,7 +171,7 @@ export function CommentSetPage({
             Show all posts
           </button>
         </p>
-      ) : listed.length > 1 || isFinding(find) ? (
+      ) : (listed.length > 1 && set.comments > 0) || isFinding(find) ? (
         <FindBar find={find} judged={judged} questions={set.questions} onFind={onFind} />
       ) : null}
       {find.post !== null && found.length === 0 ? <p className="text-[13px] text-muted">The post of this link isn’t in this set.</p> : null}

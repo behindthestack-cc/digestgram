@@ -19,7 +19,7 @@ interface PostTakes {
 }
 
 /** What each post takes that would be read, and what comes before: the channels to find and the numbers to ask for. */
-function takes(kept: PostToRead[], choice: CommentChoice): { read: PostTakes[]; before: number; posts: number; atMost: boolean } {
+function takes(kept: PostToRead[], choice: CommentChoice): { read: PostTakes[]; before: number; posts: number; atMost: boolean; unnamed: number } {
   const byId = new Map(kept.map((p) => [p.postId, p]));
   const posts = planned(kept, choice).map((p) => ({ ...p, post: byId.get(p.postId)! }));
   const asked = posts.filter((p) => p.state === 'not_reached');
@@ -46,7 +46,7 @@ function takes(kept: PostToRead[], choice: CommentChoice): { read: PostTakes[]; 
     count = Math.min(posts.length, choice.most!);
     read = read.sort((a, b) => b.requests - a.requests || b.comments - a.comments).slice(0, count);
   }
-  return { read, before: channels.size + unknown.length, posts: count, atMost };
+  return { read, before: channels.size + unknown.length, posts: count, atMost, unnamed: asked.length - readable.length };
 }
 
 /**
@@ -61,7 +61,7 @@ function atMostOf(postIds: number[], { choose, perPost, share, total }: CommentC
 }
 
 export function estimate(kept: PostToRead[], choice: CommentChoice, perSecond: number): CommentEstimate {
-  const { read, before, posts, atMost } = takes(kept, choice);
+  const { read, before, posts, atMost, unnamed } = takes(kept, choice);
   const requests = before + read.reduce((sum, p) => sum + p.requests, 0);
   return {
     posts,
@@ -69,6 +69,7 @@ export function estimate(kept: PostToRead[], choice: CommentChoice, perSecond: n
     seconds: Math.ceil(requests / Math.max(0.1, perSecond)),
     comments: Math.min(choice.total, read.reduce((sum, p) => sum + p.comments, 0)),
     atMost,
+    ...(unnamed > 0 ? { unnamed } : {}),
   };
 }
 

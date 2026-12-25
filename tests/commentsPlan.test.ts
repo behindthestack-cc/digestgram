@@ -118,6 +118,12 @@ describe('the estimate where numbers of comments are missing', () => {
     }
   });
 
+  it('says how many posts no comment can be read of, as their channel has no public name', () => {
+    const posts = [post(1, 40), { ...post(2, 12), username: null }, post(3, 0)];
+    expect(estimate(posts, choice(), 1)).toMatchObject({ comments: 40, unnamed: 1 });
+    expect(estimate([posts[0]!], choice(), 1).unnamed).toBeUndefined();
+  });
+
   it('takes the limit for the whole fetch into account: only so many posts can be long ones', () => {
     const posts = Array.from({ length: 3000 }, (_, i) => post(i, null));
     // The channel, a number for each, fifty posts of 100 comments in five blocks, and one page for each other.

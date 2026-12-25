@@ -73,15 +73,20 @@ export function commentsSentence(c: AnalysisComments): string {
   if (!c.existOpen && missing === 0 && c.read + c.withoutWords === c.exist) {
     return `Comments read too: ${formatNumber(c.read)} under ${countWords(c.postsWithComments, 'post')}, all that these posts have${c.withoutWords > 0 ? ` but for ${formatNumber(c.withoutWords)} without words` : ''}.`;
   }
+  const read = c.read === 0 ? 'none,' : `${formatNumber(c.read)} under ${countWords(c.postsWithComments, 'post')},`;
   return [
-    `Comments read too: ${formatNumber(c.read)} under ${countWords(c.postsWithComments, 'post')}, of ${c.existOpen ? 'at least ' : ''}${formatNumber(c.exist)} that these posts have:`,
+    `Comments read too: ${read} of ${c.existOpen ? 'at least ' : ''}${formatNumber(c.exist)} that these posts have:`,
     `${FETCHED_WORDS[c.posts]}${WAY_WORDS[c.way]}${share}, at most ${formatNumber(c.perPost)} a post and ${formatNumber(c.total)} in all.`,
-    missing > 0 ? `${formatNumber(missing)} more ${missing === 1 ? 'was' : 'were'} chosen and not read.` : '',
+    missing > 0 ? `${formatNumber(missing)}${c.read > 0 ? ' more' : ''} ${missing === 1 ? 'was' : 'were'} chosen and not read.` : '',
     c.withoutWords > 0 ? `${formatNumber(c.withoutWords)} more ${c.withoutWords === 1 ? 'has' : 'have'} no words and ${c.withoutWords === 1 ? 'wasn’t' : 'weren’t'} asked about.` : '',
   ]
     .filter(Boolean)
     .join(' ');
 }
+
+/** Why two things can't be done once the comments are gone (#125): the server refuses with these words, and the page says them beforehand. */
+export const MISSING_PARTS_GONE = 'The comments of this analysis were deleted, so its missing parts can’t be read. Ask the question again.';
+export const NOT_COUNTABLE = 'The comments were deleted, so those who wrote them can’t be counted and the answer can’t be written anew.';
 
 export const COMMENTS_DELETED = 'The comments were deleted. The quotes stay; what stood around them is gone.';
 
