@@ -34,13 +34,16 @@ export const world = (): World => ({
 export const seen = { readers: [] as string[][], digestReaders: [] as string[][] };
 export const broken: { at: 'reader' | 'reconciler' | 'writer' | 'jev' | 'digest-reader' | null; during: ((what: string) => void | Promise<void>) | null } = { at: null, during: null };
 
-beforeAll(async () => {
+const fakes: { chat?: Pipeline['llm']['chat']; decide?: Pipeline['llm']['decide'] } = {};
+
+async function load() {
   ({ db, llm } = await loadPipeline());
   app = (await import('../../src/server/api.js')).buildApp();
   (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   tg = await import('../../src/server/telegram.js');
-  const chat = vi.mocked(llm.chat).getMockImplementation()!;
-  const decide = vi.mocked(llm.decide).getMockImplementation()!;
+  // The fakes themselves outlive a restart, so they are wrapped once.
+  const chat = (fakes.chat ??= vi.mocked(llm.chat).getMockImplementation()!);
+  const decide = (fakes.decide ??= vi.mocked(llm.decide).getMockImplementation()!);
   vi.mocked(llm.decide).mockImplementation(async (opts) => {
     await broken.during?.('jev');
     if (broken.at === 'jev') throw new Error('Jev broke on purpose');
@@ -76,7 +79,17 @@ beforeAll(async () => {
     chat: ['test/reader', 'test/reconciler', 'test/writer', 'test/filter'].map(price),
     decisions: [price('typesafe/jev-1.14')],
   }) as never);
-});
+}
+beforeAll(load);
+
+/** The server as it starts again after being stopped: the same database, nothing in memory. */
+export async function restart() {
+  db.getDb().close();
+  await app.close();
+  vi.resetModules();
+  await load();
+  (await import('../../src/server/pipeline/runLedger.js')).failInterruptedRuns();
+}
 
 beforeEach(() => {
   setWorld(world());

@@ -1,45 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { setWorld } from './fixtures/bubble.js';
-import { app, asked, broken, call, db, llm, madeOf, post, refresh, seen, settled, tg, walked, world } from './helpers/refreshApp.js';
+import { asked, broken, call, llm, post, refresh, seen, settled, tg, walked, world } from './helpers/refreshApp.js';
+import { investigation, jevTexts, NEW } from './helpers/refreshInvestigation.js';
 import type { RefreshPreview, RefreshView } from '../src/shared/refresh.js';
 
 /** A failure, a cancel and a stopped server in each kind of step, then going on (#161). */
-
-const NEW = 'A third crane was set up on the quay this week to unload the grain ships.';
-
-/** A walk, a selection of the walk's one, a question and a digest of it, to be refreshed. */
-async function investigation() {
-  const first = await walked();
-  const started = await call<{ runId: string; selectionId: string }>('POST', `/api/selections/${first.selectionId}/selections`, {
-    criteria: { coverage: ['the quay', 'the gate'] },
-    name: 'With the gate',
-  });
-  expect(started.status, JSON.stringify(started.body)).toBe(202);
-  await ended(started.body.runId);
-  await asked(started.body.selectionId);
-  const digest = await call<{ runId: string }>('POST', `/api/selections/${started.body.selectionId}/digests`, {});
-  expect(digest.status, JSON.stringify(digest.body)).toBe(202);
-  await ended(digest.body.runId);
-  // One post is new and one is gone, so that every step has something to ask and costs no more than before.
-  const next = world();
-  next.posts.beta = [post(NEW)];
-  setWorld(next);
-  seen.readers = [];
-  seen.digestReaders = [];
-  vi.mocked(llm.decide).mockClear();
-  return first;
-}
-
-async function ended(runId: string) {
-  for (let i = 0; i < 400; i++) {
-    const run = db.getRun(runId)!;
-    if (run.status !== 'running') return expect(run.status, run.error ?? '').toBe('done');
-    await new Promise((r) => setTimeout(r, 25));
-  }
-}
-
-/** The texts Jev was asked about. */
-const jevTexts = () => vi.mocked(llm.decide).mock.calls.flatMap(([o]) => (o as unknown as { state: { posts: { text: string }[] } }).state.posts.map((p) => p.text));
 
 const goOn = async (view: RefreshView, body: object = {}) => {
   const res = await call('POST', `/api/refreshes/${view.id}/go-on`, body);
@@ -148,29 +113,5 @@ describe('a refresh that stops', () => {
 
   it('refuses a collection that is not there', async () => {
     expect((await call<RefreshPreview>('POST', '/api/collections/col_none/refresh/preview', {})).status).toBe(404);
-    expect(app).toBeDefined();
-  });
-  // Last: it closes the database that the tests before it use.
-  it('after a restart of the server starts nothing by itself, says where it stopped and goes on', async () => {
-    const first = await investigation();
-    let release = () => {};
-    broken.during = (what) => (what === 'reader' ? new Promise<void>((r) => (release = r)) : undefined);
-    const started = await call<{ refreshId: string }>('POST', `/api/collections/${first.collectionId}/refresh`, {});
-    while (seen.readers.length === 0) await new Promise((r) => setTimeout(r, 20));
-    expect((await call('POST', `/api/collections/${first.collectionId}/refresh`, {})).status).toBe(409);
-
-    // The server as it starts again: the same database, nothing in memory.
-    db.getDb().close();
-    vi.resetModules();
-    const again = (await import('../src/server/api.js')).buildApp();
-    (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
-    (await import('../src/server/pipeline/runLedger.js')).failInterruptedRuns();
-    const view = (await again.inject({ method: 'GET', url: `/api/refreshes/${started.body.refreshId}` })).json<RefreshView>();
-    expect(view.state).toBe('stopped');
-    expect(failedAt(view)).toMatchObject({ kind: 'question', state: 'failed', error: expect.stringContaining('server stopped') });
-    const reopened = await import('../src/server/db.js');
-    expect(reopened.postsInReadingOrder(madeOf(view, 'collection'))).toHaveLength(3);
-    release();
-    await again.close();
-  });
+      });
 });

@@ -5,12 +5,13 @@ import type { RefreshPreview } from '../src/shared/refresh.js';
 
 /** Comments, the window from the end of the old one, and a post that Telegram no longer returns (#161). */
 
-const fetches = { blocks: 0, fail: false };
+const fetches = { blocks: 0, fail: false, during: null as (() => Promise<void>) | null };
 vi.mock('../src/server/comments/mtproto.js', () => ({
   mtprotoComments: () => ({
     findChannel: async (username: string) => ({ tgId: username === 'alpha' ? '1' : '2' }),
     readBlock: async (_channel: unknown, _postId: number, { limit }: { limit: number }) => {
       fetches.blocks++;
+      await fetches.during?.();
       if (fetches.fail) {
         const { CommentsError } = await import('../src/server/comments/port.js');
         throw new CommentsError('login');
@@ -48,6 +49,23 @@ describe('refreshing', () => {
     const view = await settled(stopped.id);
     expect(view.state, JSON.stringify(view.steps)).toBe('done');
     expect(view.steps.at(-1)!.result).toMatchObject({ kind: 'commentSet' });
+  });
+
+  it('can be cancelled while comments are fetched, and goes on', async () => {
+    const first = await walked();
+    const started = await call<{ runId: string }>('POST', `/api/selections/${first.selectionId}/comments`, {});
+    await ended(started.body.runId);
+    fetches.during = async () => {
+      fetches.during = null;
+      const line = await call<{ refreshes: { id: string }[] }>('GET', `/api/collections/${first.collectionId}/line`);
+      await call('POST', `/api/refreshes/${line.body.refreshes[0]!.id}/cancel`);
+    };
+    const stopped = await refresh(first.collectionId, { comments: [first.selectionId] });
+    expect(stopped.state, JSON.stringify(stopped.steps)).toBe('stopped');
+    expect(stopped.steps.at(-1)).toMatchObject({ kind: 'comments', state: 'cancelled' });
+    await call('POST', `/api/refreshes/${stopped.id}/go-on`);
+    const view = await settled(stopped.id);
+    expect(view.state, JSON.stringify(view.steps)).toBe('done');
   });
 
   it('reads from the end of the old window where that was chosen', async () => {
