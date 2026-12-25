@@ -13,7 +13,8 @@ import { isIn, madeName, type CombineOperation } from '../../shared/combine.js';
 import type { Id } from '../../shared/types.js';
 import { shortened } from '../../shared/words.js';
 import { targetOf } from './preview.js';
-import { combinationRecord, keptKeys, snapshotOf } from './record.js';
+import { combinationRecord, keptKeys } from './record.js';
+import { unaskedSnapshot } from '../selections/unasked.js';
 import type { SideRow } from './sides.js';
 
 const MADE_NAME_CHARS = 120;
@@ -83,7 +84,7 @@ async function combine(ledger: RunLedger, runId: Id, request: CombineRequest): P
     collectionId,
     sides: [a.id, b.id],
     operation: request.operation,
-    snapshot: snapshotOf(combination),
+    snapshot: unaskedSnapshot(combination),
     name: request.name ?? own,
     madeName: own,
     posts,

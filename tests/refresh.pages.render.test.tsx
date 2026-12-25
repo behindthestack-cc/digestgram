@@ -96,7 +96,7 @@ const step = (number: number, state: RefreshStepView['state'], change: Partial<R
   number, kind: 'question', label: `Question “Number ${number}”`, state, runId: null, result: null, error: null, price: null, notes: [], ...change,
 });
 const page = (state: State, steps: RefreshStepView[], there = true) => {
-  const view: RefreshView = { id: 'ref_1', projectId: 'prj_1', of: { id: 'col_1', name: null, createdAt: '2026-11-02T10:00:00.000Z', there }, state, choice: preview.choice, steps, createdAt: '2026-11-20T10:00:00.000Z' };
+  const view: RefreshView = { id: 'ref_1', projectId: 'prj_1', projectName: 'Harbour', of: { id: 'col_1', name: null, createdAt: '2026-11-02T10:00:00.000Z', there }, state, choice: preview.choice, steps, createdAt: '2026-11-20T10:00:00.000Z' };
   return renderToStaticMarkup(<RefreshState view={view} error={null} onGoOn={nothing} onCancel={nothing} />);
 };
 const walkStep = step(1, 'done', { kind: 'walk', label: 'Walk', runId: 'run_1', result: { kind: 'collection', id: 'col_2' } });
@@ -133,6 +133,8 @@ describe('the page of a refresh', () => {
   it('that is done leads to the new collection, and names an old one that is gone without a link', () => {
     const html = page('done', [walkStep], false);
     expect(html).toContain('Open the new collection');
+    // The way back says the project's name, as the other pages do.
+    expect(html).toMatch(/href="#\/project\/prj_1"[^>]*>Harbour</);
     expect(text(html)).toContain('since deleted');
     expect(html).not.toContain('href="#/collection/col_1"');
     expect(buttons(html)).toEqual([]);

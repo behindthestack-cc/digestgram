@@ -106,12 +106,15 @@ const schema = z.object({
     })
     .prefault({}),
   /**
-   * The scope check. `automatic`: it starts by itself (#148); the Settings page wins over this. Its
+   * The scope check. `automatic`: it starts by itself (#148, a digest’s
+   * only with `automaticDigest`); the Settings page wins over this. Its
    * `secondReader` is the second model, which reads the posts Jev is unsure about (#147).
    */
   scopeCheck: z
     .object({
       automatic: z.boolean().default(true),
+      /** A digest’s check too; left out, it is as `DIGEST_CHECK_STARTS_BY_ITSELF` says. */
+      automaticDigest: z.boolean().optional(),
       secondReader: z.coerce.boolean().default(true),
       /** Measured choice: docs/research/unclear-posts.md. */
       readerModel: z.string().default('deepseek/deepseek-v4.1-flash-1214'),

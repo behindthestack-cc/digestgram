@@ -53,12 +53,20 @@ _Avoid_: time window (it is never part of the brief), period
 ### The dataset
 
 **Collection**:
-The channels a walk reached and every post it read there, kept or not, frozen as they were read. One collection can have many selections.
+The channels a walk reached and every post it read there, kept or not, frozen as they were read. A merge of collections makes one too, and a refresh. One collection can have many selections.
 _Avoid_: dataset (alone, it is ambiguous with a selection), crawl, corpus
 
 **Merged collection**:
 A collection made from two or more collections of one project, its parts, and not by a walk. It holds each post once, with the later reading of it, and remembers which parts had it. The parts stay as they are, and can be deleted without changing it.
 _Avoid_: combined collection, union, combined selection (that is made of selections)
+
+**Part**:
+One of the collections a merged collection was made from. A post can be in several parts and is held once.
+_Avoid_: side (that is a selection in a combined selection), reading part
+
+**Short name**:
+The name under which a part or a side stands beside posts, findings and counts. The user types it, the app suggests it, and no two of one merge or combination are alike.
+_Avoid_: label, alias
 
 **Walk topic**:
 The broad topic that decides which channels a walk explores: a topic statement and coverage, without filter rules. It shapes the collection, not which of its posts are used. A project has one of its own only where it asks Jev something else than the brief does; otherwise the criteria are used for both.
@@ -81,7 +89,7 @@ One prompt run on one selection, with its result. A selection can have many anal
 _Avoid_: query, report
 
 **Scope check**:
-A measurement of whether a question fits a selection, made before the analysis: random samples of the selected and the left-out posts are asked the question for the posts, and code estimates how many matching posts each group has, with a range. It looks at posts, never at their comments. It changes nothing and holds nothing up.
+A measurement of whether a question fits a selection, made before the analysis: random samples of the selected and the left-out posts are asked the question for the posts, and code estimates how many matching posts each group has, with a range. It looks at posts, never at their comments. A question's check starts by itself unless switched off. A digest's check is of its selection's criteria, asked as the question, and waits for a button unless the user says otherwise. No check changes anything or holds anything up.
 _Avoid_: coverage check (coverage is the brief's list of topics), validation, brief check (that one reads the brief, not the posts)
 
 **Search words**:
@@ -103,6 +111,26 @@ _Avoid_: rejected, dropped (that is the prefilter's)
 **Matching**:
 Said of a post that helps to answer the question of a scope check: the second model says so, or, where it didn't read the post, Jev's probability is at least one half.
 _Avoid_: relevant (that is said of a post and the selection criteria)
+
+**Judged by hand**:
+Said of a left-out post of a scope check that a person has called **matters** or **doesn't matter**. The answer takes the place of the second model's, for this check and later ones of the same question; the result is worked out again and no model is asked.
+_Avoid_: confirmed (nothing a model said is)
+
+**Result** (of a scope check):
+One of **fits**, **may miss some**, **made for something else** and **too little**, decided by code from the ranges. **Not sure** is said where the range covers more than one; with three or more left the check says that it **can't tell**, and gives no share; **not measured** where too few posts got an answer.
+_Avoid_: verdict (that is Jev's or a digest's filter's), score
+
+**Way out**:
+The one button beside a result that opens a filled-in form: lower thresholds, a wider or narrower selection, or a new collection. Opening it asks, makes and saves nothing.
+_Avoid_: fix, repair
+
+**Unclear**:
+Said of a post about which Jev's probability is neither clearly yes nor clearly no, so that the second model reads it.
+_Avoid_: unsure (that is the check's result and a stance of a comment)
+
+**Marked day**:
+A full day in a column that code compared with the post, or comment, it is from and found not to fit. The day stays as the model wrote it; it doesn't reach a written answer. An unmarked day isn't confirmed.
+_Avoid_: wrong date, corrected date
 
 **Digest**:
 A kind of analysis that sums up a selection as a readable document with its sources. It is one kind among several, not the purpose of a project.
@@ -137,7 +165,7 @@ What one collection, selection or analysis and its refreshes make together, the 
 _Avoid_: history, version chain
 
 **What changed**:
-The comparison of two collections of a line: which posts are new, edited (the text differs), no longer returned by Telegram or unchanged, and which channels were read both times. The earlier reading is always the first side. Comments aren't compared one by one.
+The comparison of two collections of a line. A post is **new** (published after the earlier reading of its channel, and only the later one has it), **edited** (both have it and its text differs), **no longer returned by Telegram** (published before the earlier reading, in the time and channel both covered, and only the earlier one has it), **unchanged** or not comparable. It also says which channels were read both times. The earlier reading always stands first. Comments aren't compared one by one.
 _Avoid_: diff, deleted post (the app can't know why Telegram no longer returns it)
 
 **Covered**:
@@ -147,6 +175,18 @@ _Avoid_: searched, complete
 **Not comparable**:
 A post that only one of two readings has, where the other couldn't have seen it or nobody knows. It is counted with its reason and is never a change.
 _Avoid_: missing, unknown post
+
+**What is new**:
+Said of a repeated analysis: every finding of it and of an earlier one of its line in one group, decided by code. **Known** (the same finding: same post or comment, same fixed values, overlapping quotes), **known, its post edited since**, **new** (from a new or edited post, or one kept only now), **gone** (its post outside the window, not kept, no longer returned, or edited), **read differently**, or **can't be compared**. In an edited post two findings aren't the same where a number in one quote stands nowhere in the other version of the text: the old one is gone and the new one new. Two analyses with another question, other columns or another language aren't compared.
+_Avoid_: deleted finding, changed finding
+
+**Read differently**:
+Said of a finding on one side only, although its words were in the post both times and the post was read twice. A model reads otherwise each time, so it is never new or gone.
+_Avoid_: false news, lost finding
+
+**Change answer**:
+The written answer to what changed, made from the stored findings of two analyses without reading a post again, with the app's numbers for before and now under each statement. It is kept beside the analysis' answer, also after the earlier analysis is deleted.
+_Avoid_: delta report, changelog
 
 **Taken-over finding**:
 A finding of a refreshed analysis that was copied from the analysis before it, because the post's text and what the reader is asked are unchanged. It says from which analysis it comes and when the post was read.
@@ -192,9 +232,9 @@ _Avoid_: true finding, confirmed (the code checks the words, not the claim)
 One post in full with some of its comments, as a reader is given it. A post whose comments don't fit in one entry has several; it is counted once and is read only when all of them were.
 _Avoid_: chunk, piece
 
-**Part**:
-One piece of a selection that one request to a reader reads: whole posts or entries, up to a number of characters. Failed or unread parts can be read again.
-_Avoid_: batch, chunk
+**Reading part**:
+One piece of a selection that one request to a reader reads: whole posts or entries, up to a number of characters. Failed or unread ones can be read again. Where the pages speak of a question's or a digest's reading, they call it a part.
+_Avoid_: batch, chunk, part (alone, outside a reading: that is a collection in a merged one)
 
 **Digest length**:
 Short, medium or long: what decides a digest's words, how many posts the writer gets in full and how much it may write. The project keeps the last choice.

@@ -5,6 +5,7 @@ import type { CombinationView } from './combine.js';
 import type { DigestLength } from './digestLength.js';
 import type { CollectionSnapshot, SelectionSnapshot } from '../server/snapshot.js';
 import type { ChannelRecord, Id } from './types.js';
+import type { Seed } from './seeds.js';
 import type { StageCounts } from './postPages.js';
 import type { FromFindings, MadeFromIt } from './madeFrom.js';
 import type { FieldComparison } from './snapshotCompare.js';
@@ -69,6 +70,8 @@ export interface CollectionSummary {
   channelCount: number;
   /** When its window began, and how long it was. */
   window: CollectionSnapshot['window'] | null;
+  /** The seed channels its walk began with, of a merged one those of its walks (#165); absent when unknown. */
+  seeds?: Seed[];
   selections: SelectionSummary[];
 }
 

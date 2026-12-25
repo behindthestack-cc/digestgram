@@ -1,13 +1,14 @@
 // A trial (#110): the readers and checks of a full run on 20 drawn posts, and no written answer.
 // It is a run of its own kind and no analysis.
 
-import { mixingOf } from './origins.js';
+import { mixingOf, withFindingOrigins } from './origins.js';
 import { createTrialRun, readIn, saveTrialPiece, trialPosts, trialRecord } from '../db/trials.js';
 import * as db from '../db.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { askedComments, type ReaderPost } from '../readers/split.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
+import { originsOfSelection } from '../db/combined.js';
 import { withDayMarks } from '../db/questions.js';
 import { daysSource } from '../days/findings.js';
 import { appVersion } from '../version.js';
@@ -116,6 +117,8 @@ export function trialView(id: Id): TrialView | null {
   const notRead = new Set(unreadEntries);
   const read = drawn.filter((id) => !notRead.has(id));
   const found = new Set(rows.map((r) => r.postId));
+  const silent = read.filter((p) => !found.has(p)).map((p) => posts.get(p)!);
+  const silentOrigins = snapshot.origins && originsOfSelection(trial.selectionId, silent.map((p) => p.postId));
   const unread = new Map<string, Set<number>>();
   for (const part of trial.parts.filter((p) => (running ? p.state === 'failed' : p.state !== 'read'))) {
     const why = part.error ?? (run.status === 'cancelled' ? 'The trial was cancelled before their turn came.' : run.error ?? 'Their turn didn’t come.');
@@ -134,8 +137,9 @@ export function trialView(id: Id): TrialView | null {
     postsRead: read.length,
     postsWithFindings: read.filter((p) => found.has(p)).length,
     columns: valueOf(snapshot.columns) ?? [],
-    findings,
-    silent: read.filter((p) => !found.has(p)).map((p) => posts.get(p)!),
+    ...(snapshot.origins ? { origins: snapshot.origins.names } : {}),
+    findings: withFindingOrigins(trial.selectionId, snapshot, findings),
+    silent: silentOrigins ? silent.map((p) => ({ ...p, origins: silentOrigins.get(p.postId)?.names ?? [] })) : silent,
     unread: [...unread].map(([why, of]) => ({ why, posts: of.size })),
     costUsd: run.stats.cost.totalUsd,
     ...(snapshot.comments ? { comments: { read: trial.parts.reduce((n, p) => n + (p.comments?.read ?? 0), 0) } } : {}),

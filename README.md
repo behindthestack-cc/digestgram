@@ -1,18 +1,20 @@
 # Digestgram
 
-Builds LLM-written digests of Telegram channel "bubbles" by walking Telegram's own
-similar-channels graph, filtering aggressively at every step, and storing the result as a
-rich HTML document you can reopen any time. You can also ask any question of the same posts and
-get a table of what they say, with a written answer on top of it, and fetch the comments under them to
-see how people react.
+Digestgram reads what Telegram channels post about a subject and helps you find out what they say, with
+every claim tied to the post it comes from. It runs on your own computer, reads with your own Telegram
+account and asks models that you pay for through OpenRouter. It also writes digests: a readable summary
+with its sources.
 
-```
-seeds ──▶ walk similar channels ──▶ deterministic prefilter ──▶ Jev classifier
-              ▲                            │                        │
-              └──── expansion gate ◀───────┴────────────────────────┘
-                                                                    ▼
-                                        readers ──▶ writer model ──▶ HTML digest (SQLite)
-```
+## A piece of research, from start to finish
+
+Suppose you report on a port town where a new ferry line is planned. The channels and posts are invented.
+
+1. **Collect.** You name a channel or two, such as *Harbour Desk*, and say what interests you. Digestgram goes on to the channels that Telegram calls similar and keeps their posts of the time you ask for, up to a number per channel. This is a **collection**, and it never changes.
+2. **Select.** A model judges which posts are about the ferry; you say what counts and how strict to be. The result is a **selection**. You see what was left out, and can make another beside it without collecting again.
+3. **Ask.** “What do people expect the ferry to change?” Models read every selected post and give a table, each row with a quote from its post, and a short written answer above it.
+4. **Check.** Code looks for each quote in its post and marks what isn't there. Read the post before you rely on a row: a translation, a date or a “not” can be wrong.
+5. **Combine.** You collected the port town and, later, the town across the water. **Change seed channels** on the project’s page, collect again and put the two together: every post says which of the two it came from. What share of each says the ferry comes too late?
+6. **Repeat.** A month later, **Refresh** collects anew and repeats your selections and questions. The app shows which posts are new or changed, and which findings are.
 
 ## Why?
 
@@ -84,7 +86,7 @@ run ──▶ collection                every channel and every post the walk re
                                           Compare shows what differs between 1 and 2
 ```
 
-- A **collection** is what one walk read, kept or not.
+- A **collection** is the posts that one walk read, kept or not, or that a merge or a refresh put together (see below).
 - A **selection** is one filtering of a collection: the posts that met its topic, coverage, filter rules and thresholds.
 - A **digest** is written from one selection.
 
@@ -153,6 +155,7 @@ Jev's answers are stored, so asking the same question about the same post costs 
 | Free | Costs model calls |
 |---|---|
 | Reading posts and comments, searching, filtering the list, comparing, exporting, deleting | A walk: Jev judges every post that passes the prefilter |
+| Merging, combining, seeing what changed | **Refresh**: what it walks, reads and writes anew (the price is shown first), and **Write what changed** |
 | Moving a threshold, in the preview and in a new selection | A new topic, coverage, filter rules or model: Jev is asked about every post that passed the prefilter (unless that question was asked before) |
 | Stricter prefilter rules that let no new post through | Prefilter rules that let posts through that Jev has no answer for (see below) |
 | | **Ask again**: only the posts without an answer |
@@ -160,6 +163,7 @@ Jev's answers are stored, so asking the same question about the same post costs 
 | | **Fetch comments**: Jev judges every comment with text (without a key the fetch is free) |
 | | **Ask a question**, its trial, **Suggest columns** and **Write the answer again** |
 | | **Add a question** to a comment set: Jev is asked it about every comment |
+| | **The scope check**, which starts by itself beside a question, and on a digest’s page by its button: at most 0.03 USD each |
 
 A question costs the readers and then the answer's requests, which group, check and write; a follow-up costs
 the same again, and a trial reads 20 posts only. The range the form shows for a question is wide on purpose, and
@@ -205,6 +209,10 @@ ask your own, such as who says what about something, or what happened and when. 
 a list of values), or let the app **Suggest columns** from your question, usually for less than a cent (it
 sends your question and the selection's criteria, no posts). Values of a list are shown as you typed them,
 whatever the language of the answer.
+
+**Does the question fit?** A selection holds what its criteria asked for. Ask it about something else
+and most of what was written may be missing, so the app checks this for you (see **The scope check**
+below).
 
 **Try it first.** A trial reads 20 random posts of the selection and shows the rows they give, without a
 written answer, usually for less than a cent. Change the question or a column and try again before you pay
@@ -254,6 +262,162 @@ translation can be wrong, a date can be converted wrongly, a "not" can get lost,
 twice, a topic can be left out, and the language named above a quote is guessed by code. Read the posts
 behind what you rely on.
 
+## The scope check
+
+A few seconds after you write a question, the app starts a **scope check**: does the selection hold the
+posts your question is about? It takes about a minute, and you don't have to wait for it.
+
+**A digest's check waits for you.** On a digest's page, a button with its price starts it. It reads some
+of the kept and left-out posts and says roughly how many that matter the filter left out; often it can
+only give a wide range. There is one check for one selection, shown by every digest of it, and digests
+written before have the button too. A digest that **Run now** writes waits for it as well. Until you press
+it, the method note of the digest says that no check was made; afterwards it says what the check found.
+
+**What it costs.** Usually about a cent, and at most 0.03 USD for one check (a project can set another
+limit). A larger sample, which only you can start, may cost more: its button says how much. A check runs once
+per question and selection, and what it cost is shown with its result. A question's check spends this by
+itself, so you may want to switch it off.
+
+**How to switch it off.** For one question: untick **Check whether the question fits** on the form. For a
+project: in the project's settings, under **Scope check**. For everything: under **Settings**, or
+`scopeCheck.automatic: false` in `config/config.yaml` (the switch in the app wins over the file). With
+the automatic start off, there is still a button to check by hand. The same two places in the app, or
+`scopeCheck.automaticDigest: true`, make a digest's check start by itself too, but only while the checks of
+questions do.
+
+**How it looks.** It asks Jev about a random sample of the posts the selection kept and of those Jev
+left out, and searches the left-out ones for words that match your question. A **second model** then
+reads some of the posts that Jev is unsure about. From this, code works out how many posts that matter
+you have and how many were left out. No model decides on the result. A digest's check doesn't ask Jev again
+and searches nothing: it uses the answers Jev gave when the selection was made.
+
+**Expect it to leave questions open.** A check says which of these results are still possible, and often
+two or more are; with a rare subject it can't tell without you, and reading the left-out posts it shows
+helps most. On one real question with four selections, one clear result came in 8 of 100 checks of the
+largest and in none of the smaller ones.
+
+| Result | What it means |
+|---|---|
+| The question fits | The selection holds at least 80% of the posts that matter. It says so only if the whole range does. |
+| May miss some | It holds 50% to 80% of them. |
+| Made for something else | It holds less than half. |
+| Too little in the collection | There are fewer than 20 posts that matter in everything that was walked. A filter won't help; another walk might. |
+| Not sure | The range covers two of these, and it says which. Where three or more are left it says that it can't tell, gives no share and shows the left-out posts the second model calls matching, for you to judge. It offers a larger sample where one could settle it. |
+
+Beside a bad result stands one way out: lower thresholds, a wider or narrower selection, or a new
+collection. It opens a filled-in form; opening it asks and costs nothing. Nothing is changed for you.
+
+**You can help where it isn't sure.** Beside each left-out post that the second model calls matching
+stand **Matters** and **Doesn't matter**. Judging asks no model and costs nothing: the result is worked
+out again at once from your answers, some or all of them, and the method note says how many posts were
+judged by hand. The answers are kept with the check and used by a later check of the same question;
+press an answer again to take it back. The result allows for about one wrong answer in twenty, which is
+an assumption; leave a post open when you are unsure.
+
+Judging helps, but it is no cure. On three selections that held less than half of the posts that matter,
+the check alone almost never ruled out "The question fits". With all the listed posts judged (4 to 6), it
+ruled it out in 68 to 95 of 100 checks (less often if you are stricter than the second model), and still
+named one clear result in only 7 to 12. The answers in that measurement were made up from the models' own
+answers: no human has judged any list.
+
+**What a result can't tell you.** The numbers are estimates, so look at the range and not only at the
+number in front of it. A large selection with only a few posts that matter is the hardest case. If
+posts that matter get under 5% from Jev, the check misses them, and its range is then too favourable
+for the selection, in up to about a third of the checks, and in more than half where every post of such
+a selection was asked. Judging the listed posts doesn't repair this: if you are stricter than the
+second model about what matters, the range can be too favourable in up to about 6 of 10 such checks.
+This should be rare: two stronger models found no matching post among those they read there (156 and
+201). No human has checked it. The second model is often wrong about a single post. The check knows
+only posts the walk collected, never comments, and it can't tell whether your question is a good one.
+Words of one language are sometimes not suggested when that language is only a very small share of the
+posts, so add names and local words yourself. How the check did on real posts is in
+[the measurement](docs/research/scope-check.md).
+
+**What it skips.** A selection you chose by hand from findings. A question that reads comments gets no
+check by itself, and a question of only the posts a result cites gets none at all. Where only the posts
+with comments are read, the check is still about all posts of the selection.
+
+**What is kept.** The check, its answers per post and its cost are stored in the database beside the
+question or digest, never inside its stored result, and they go when you delete the selection. The
+method note in an export always says what the check found, or why there is none.
+
+**Settings.** `scopeCheck` in `config/config.yaml`: `automatic`, `automaticDigest`, `secondReader`
+(false: no second model, with wider ranges), `readerModel`, `readerEffort`, `postsPerRequest`. A project
+can also set its own borders between the results, sizes of the samples (300 selected and 1,200 left-out
+posts), limit of cost, second model and search words that always count.
+
+## Combining, origins, refreshing and what changed
+
+### Merging and combining
+
+To study two sides of one subject, keep them in one project, because only collections of one project can be merged:
+
+1. Give the project the channels of one side and press **Run now**.
+2. Under **Seed channels**, choose **Change seed channels**, take out the first side’s, add the other side’s and save. This changes what **Run now** and new collections start from. What was collected stays, a refresh keeps the channels its collection began with, and the brief and the walk topic stay as they are.
+3. Press **Run now** again.
+4. **Merge collections**, give each part a short name such as the side’s, and then press **Make a selection** on the merged collection’s page.
+5. **Ask a question** of it: every post carries its origin, and the answer can compare the sides.
+
+**Merge collections**, on a project's page, puts two or more of its collections into a new one, such as two
+weeks of the same channels or two towns: each post once, with the later reading of it. **Combine with
+another selection**, on a selection's page, makes a selection from two: what either kept, both, or one and
+not the other. On Compare, each group of posts can become a selection too. Where the two are of different
+collections, those are merged first. Neither merging nor combining asks a model; a selection
+made with criteria from a merged collection asks Jev only about posts it has no stored answer for. The
+originals stay as they are and can be deleted. A combination can't tell what nobody asked: a post that one
+side's collection never had was judged by nobody there, and a post Jev didn't answer doesn't count as kept.
+
+The app warns where the two cover clearly different times, where one holds more than ten times the posts
+of the other, where a combination is nearly its original and where one of them is incomplete. It never
+stops you.
+
+### Where a post came from
+
+In a merged collection and a combined selection each post has an **origin**: the collection that had it, or
+the side that kept it, under a short name you choose. Code works it out, not a model. A post of several
+origins counts under each. Origins differ in size, so compare **shares, not counts**: the app shows the
+share of an origin's posts from 20 posts on. When a selection of a merged collection drops repeated texts,
+the app counts how many posts that took from each part.
+
+A question tells the models where each post came from, so that the answer can compare the origins. With
+**Don’t tell the models the origins** no request of the question names or counts them; channel names are
+still sent, so a model may still guess. A digest of a combined selection names both sides to its writer.
+
+### Refreshing
+
+**Refresh**, on a collection's page, does it again as a new collection: the walk from the same seed
+channels, which may reach other channels, or a reading of the same channels only. Then it repeats the
+selections, questions and digests you tick, with their recorded settings. You see each step's time and
+price first. The old collection stays as it was.
+
+What is already known isn't paid for again: Jev is asked about new and edited posts, and a question reads
+only those, taking over the findings of unchanged posts. Its written answer is made anew, and a digest is
+written anew in full. Comments are fetched again only if you tick it. A selection that was combined, chosen
+from findings or made of a comparison is not repeated. With the same channels, one without a public name
+can't be asked for, and its posts are missing.
+
+### What changed
+
+For a collection and its refresh the app lists what is **new**, **edited** (the text differs),
+**no longer returned by Telegram** and unchanged. It costs nothing. A post that only fell under the limit of
+posts, outside the time or in a channel that wasn't read is **not comparable**, never a change. “No longer
+returned” doesn't mean deleted: it may be hidden, and the app can't know why. Comments aren't compared one by
+one.
+
+A repeated analysis says near its top how many findings are new, with a link to **What is new**: the
+posts read, channels and shares before and now. The table says of each finding whether it is **known**,
+**new**, **gone**, **read differently** or can't be compared, and why. Code decides all of this, not a
+model. A model reads a post differently each time, so a finding on one side only, of words that stood in
+the post both times, is read differently and never news. A finding that is only kept now, or outside the
+new window, is not news from Telegram. A changed number in an edited post is news; where the post was
+edited and the finding stayed, read both versions. A second fetch of comments can bring other comments,
+so findings of comments often can't be compared. The export lists the findings that are only in the
+earlier analysis in `only-before.csv`.
+
+You can ask for a written answer to what changed. You see its price first; it reads no post again and
+stands beside the answer. It can say that a new finding repeats a known one, from the same channel or
+from another.
+
 ## Requirements
 
 - Node.js 22+ (developed on 26)
@@ -281,6 +445,14 @@ For development: `npm run dev` (API, with reload) and `npm run dev:client` (Vite
 proxying `/api`).
 
 ## The four stages
+
+```
+seeds ──▶ walk similar channels ──▶ deterministic prefilter ──▶ Jev classifier
+              ▲                            │                        │
+              └──── expansion gate ◀───────┴────────────────────────┘
+                                                                    ▼
+                                        readers ──▶ writer model ──▶ HTML digest (SQLite)
+```
 
 | # | Stage | Model | What it does |
 |---|-------|-------|--------------|
@@ -326,6 +498,8 @@ Notable knobs:
 - `crawl.lookbackHours` — the lookback new projects start with; 168 hours (7 days).
 - `comments.perPost` / `comments.total` — how many comments a fetch reads at most per post (100) and in all (5,000), unless the form says otherwise.
 - `comments.hostileFrom` — from which of Jev’s probabilities on a comment counts as hostile or hateful (0.5); a set keeps the value it was fetched with
+
+- `scopeCheck.*` — the scope check (see **The scope check**)
 
 The four efforts can be changed at runtime on the **Settings** page. The app stores the change in
 SQLite and it wins over `config/config.yaml`, so the file (comments included) is never rewritten;
@@ -419,16 +593,16 @@ With Docker, get the new version the same way, build the image (`docker build -t
 
 ### The first start after updating
 
-Coming from an older version, the first start of the new version **converts your database**. You don't run a command and you don't change your config. The console says what happens (from 0.6.x the first line says `from version 3 to 4`, from 0.5.x `from version 2 to 4`, from 0.4.x `from version 1 to 4`, from 0.3.x or older `from version 0 to 4`):
+Coming from an older version, the first start of the new version **converts your database**. You don't run a command and you don't change your config. The console says what happens (from 0.8.x the first line says `from version 5 to 6`, from 0.7.x `from version 4 to 6`, from 0.6.x `from version 3 to 6`, from 0.5.x `from version 2 to 6`, from 0.4.x `from version 1 to 6`, from 0.3.x or older `from version 0 to 6`):
 
 ```
-Converting the database at /path/to/data/digestgram.sqlite from version 3 to 4.
-  backup     : /path/to/data/digestgram.v3-20260101T120000Z.backup.sqlite
+Converting the database at /path/to/data/digestgram.sqlite from version 5 to 6.
+  backup     : /path/to/data/digestgram.v5-20260101T120000Z.backup.sqlite
   to go back : ...
-Converted the database to version 4.
+Converted the database to version 6.
 ```
 
-Version 4 adds what comments store: comment sets, comments, commenters and your own questions about them. From 0.6.x no old row changes. From 0.5.x or older it also stores what questions need (version 3: parts, findings, answers and saved prompts). From 0.4.x or older it also stores what selections need (version 2: the numbers of comments and reactions of new posts, the walk's thresholds, names and more). From 0.3.x or older, the conversion also splits each stored run into what it read, how it was filtered and the digest (see [`GLOSSARY.md`](GLOSSARY.md): collection, selection, analysis). Your pages and digests look as before. **After it, the older version can't open the database any more**: it stops at the start with a message.
+Version 6 adds what combining, refreshing and what changed store, and version 5 what the scope check stores: the checks with the posts they asked, and what a selection was made for. From 0.7.x or 0.8.x no old row changes. Version 4 adds what comments store: comment sets, comments, commenters and your own questions about them. From 0.6.x no old row changes either. From 0.5.x or older it also stores what questions need (version 3: parts, findings, answers and saved prompts). From 0.4.x or older it also stores what selections need (version 2: the numbers of comments and reactions of new posts, the walk's thresholds, names and more). From 0.3.x or older, the conversion also splits each stored run into what it read, how it was filtered and the digest (see [`GLOSSARY.md`](GLOSSARY.md): collection, selection, analysis). Your pages and digests look as before. **After it, the older version can't open the database any more**: it stops at the start with a message.
 
 Before changing anything, the app copies the database to the **backup** file, next to the database, with the same file permissions. It can hold your API keys, so keep it as private as the database. The conversion is all or nothing: it checks that every channel, post, verdict and digest arrived, and if anything fails your database stays as it was.
 
@@ -447,15 +621,15 @@ A run that was still running when the server stopped is shown as failed at the n
 
 The way back is the backup: the database as it was before the update. What you did after the update (new projects, runs, selections, digests) isn't in it. That stays in the converted database, which these steps move into a folder of its own. Nothing is deleted, so you can also go forward again.
 
-The backup's name says which version you came from: `digestgram.v3-…` is from 0.6.x, `digestgram.v2-…` from 0.5.x, `digestgram.v1-…` from 0.4.x, `digestgram.v0-…` from 0.3.x or older. Below, `<old>` is `v0.6.0` for a `v3` backup, `v0.5.0` for a `v2` backup, `v0.4.0` for a `v1` backup and `v0.3.1` for a `v0` backup.
+The backup's name says which version you came from: `digestgram.v5-…` is from 0.8.x, `digestgram.v4-…` is from 0.7.x, `digestgram.v3-…` is from 0.6.x, `digestgram.v2-…` from 0.5.x, `digestgram.v1-…` from 0.4.x, `digestgram.v0-…` from 0.3.x or older. Below, `<old>` is `v0.8.0` for a `v5` backup, `v0.7.0` for a `v4` backup, `v0.6.0` for a `v3` backup, `v0.5.0` for a `v2` backup, `v0.4.0` for a `v1` backup and `v0.3.1` for a `v0` backup.
 
 1. Stop Digestgram, and close anything else that has the database open.
-2. Find the backup in the `data/` folder. Its name is in the `backup` line of the console: `digestgram.v3-<date>.backup.sqlite`. If there are several, take the one from your last update.
+2. Find the backup in the `data/` folder. Its name is in the `backup` line of the console, such as `digestgram.v5-<date>.backup.sqlite`. If there are several, take the one from your last update.
 3. Move the converted database aside and copy the backup into its place. Put the name of your backup in the second line:
 
    ```bash
    cd data
-   backup=digestgram.v3-<date>.backup.sqlite
+   backup=digestgram.v5-<date>.backup.sqlite
    aside=converted
    ls "$backup" && mkdir "$aside" && mv digestgram.sqlite* "$aside"/ && cp -p "$backup" digestgram.sqlite
    cd ..
@@ -484,7 +658,7 @@ If you set `storage.dbPath` in `config/config.yaml`, the database, the backup an
 
 ```bash
 docker run --rm -v <data>:/app/data -w /app/data <image> sh -c '
-  backup=digestgram.v3-<date>.backup.sqlite
+  backup=digestgram.v5-<date>.backup.sqlite
   aside=converted
   ls "$backup" && mkdir "$aside" && mv digestgram.sqlite* "$aside"/ && cp -p "$backup" digestgram.sqlite
 '
@@ -517,7 +691,7 @@ Everything lives in `data/` (or where `storage.dbPath` and `storage.sessionPath`
 
 ```
 data/
-  digestgram.sqlite                          projects, runs, collections, selections, digests, comments, and keys entered in the wizard
+  digestgram.sqlite                          projects, runs, collections, selections, digests, comments, scope checks, and keys entered in the wizard
   digestgram.sqlite-wal, digestgram.sqlite-shm   SQLite's working files; they belong to the database
   digestgram.v<n>-<date>.backup.sqlite          the database as it was before a conversion
   telegram.session                           your Telegram login
@@ -566,7 +740,7 @@ npx tsx scripts/writer-ab.ts --db <copy.sqlite> [--run <id>] [--models a,b] [--o
 ```
 config/config.yaml        all tunables
 src/server/
-  api.ts                  the HTTP API's front (Fastify); the routes are in api/, one file per part (projects, runs, collections, selections, compare, deletion, digests, questions, planner, setup)
+  api.ts                  the HTTP API's front (Fastify); the routes are in api/, one file per part (projects, runs, collections, selections, compare, merge, combine, refresh, changes, findingNews, deletion, digests, questions, planner, setup)
   db.ts                   the database module's front; the queries are in db/, one file per part
   config.ts, secrets.ts   YAML + env, secret resolution
   sqlite.ts               the SQLite connection: getDb and the read-only one for the scripts
@@ -575,8 +749,13 @@ src/server/
   projects.ts             the project: the one schema for create and patch, reads and deletion (ADR 0001)
   selections/             making a selection from another one: the preview, the cost estimate, reused answers, the prefilter replayed over a collection, the job
   analyses/               writing a digest from a selection, as a job
+  combine/, combined/     merging collections; a selection from two others
+  refresh/                repeating a collection with its selections, questions and digests
+  changes/, findingNews/  what changed between two collections and what is new in the findings
+  scopeCheck/             whether a question fits its selection, before it is asked
   readers/                going through every post of a selection in parts, whatever for: the split, the limits, the requests side by side, finding a quote in its post
   questions/              asking a question of a selection: what the readers are told, checking their answer into findings, the job, the requests rebuilt from the snapshot
+  scopeCheck/             the scope check: the draw, the search, the second model's reading, the estimate, the result and the way out; ADR 0006
   comments/               fetching the comments under a selection’s posts (a port of its own, which joins nothing) and Jev’s judgement of them
   export/                 the ZIP of a result: CSV, Markdown, HTML and the method note
   version.ts              appVersion(): package.json's version; startupLine(host, port)
@@ -593,6 +772,7 @@ src/server/
   pipeline/
     prefilter.ts          stage 1
     jev.ts                stage 2
+    secondReader.ts       the scope check's second model: several posts in one request, a yes or no for each
     digestTask.ts         stage 3: what a digest’s reader is asked, and what code makes of its answer
     expansionGate.ts      the expansion gate: judgeLevel decides which channels get expanded
     digestCorpus.ts       digest corpus selection: selectDigestCorpus, behind a filter port and a reporter

@@ -7,6 +7,7 @@ import type { CheckSwitch } from '../../shared/linkedCheck.js';
 import { askedPosts, checkRecord, type CheckRecord } from '../db/scopeChecks.js';
 import type { Price } from '../selections/estimate.js';
 import { checkOfAnalysis, checkOfDigest } from '../scopeCheck/linked.js';
+import { buttonOfDigest, startForDigest } from '../scopeCheck/ofCriteria.js';
 import { scopePrices } from '../scopeCheck/prices.js';
 import { startByItself } from '../scopeCheck/auto.js';
 import { appScopeSettings, saveAppScopeSettings, switchedOff } from '../scopeCheck/switches.js';
@@ -14,12 +15,14 @@ import { warm } from '../scopeCheck/facts.js';
 import { costOfLarger, estimateScopeCheck, findCheck, startScopeCheck, unfit, type Refusal } from '../scopeCheck/job.js';
 import { countsOf, scopeView } from '../scopeCheck/view.js';
 import { largerSample } from '../scopeCheck/larger.js';
+import { staysOpen } from '../scopeCheck/settle.js';
 import { readingPosts } from '../scopeCheck/reading.js';
 import { scopeValues } from '../scopeCheck/values.js';
 import { parseCheck } from '../scopeCheck/request.js';
 import { isMatch, MATCHES_FROM, SCOPE_PAGE_SIZE, type ScopeCheckView, type ScopeGroup } from '../../shared/scopeCheck.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
+import { registerScopeJudged } from './scopeJudged.js';
 
 const refused = (reply: FastifyReply, r: Refusal) => fail(reply, r.error, r.status);
 
@@ -34,25 +37,48 @@ function offerFor(check: CheckRecord, price: Price | null): ReturnType<typeof la
   return offers.get(key)!;
 }
 
-/** With the larger sample that would probably decide it, when it is done and undecided. */
+/** A finished check never changes: worked out once. */
+const open = new Map<string, boolean>();
+function openFor(check: CheckRecord): boolean {
+  const key = `${check.id}:`;
+  if (!open.has(key)) {
+    const { selected, leftOut } = countsOf(check);
+    open.set(key, staysOpen(selected, leftOut, check.limits, check.about === 'criteria'));
+  }
+  return open.get(key)!;
+}
+
+/** Both rest on the counts of the check, which a person's answer changes (#167). */
+const forgetOffers = (checkId: Id): void => {
+  for (const kept of [offers, open]) for (const key of kept.keys()) if (key.startsWith(`${checkId}:`)) kept.delete(key);
+};
+
+/** With the larger sample that would probably decide it, when it is done and undecided, or that the second model's mistakes keep it open. */
 async function withLarger(view: Omit<ScopeCheckView, 'larger'>): Promise<ScopeCheckView> {
-  // A check of criteria has every post already.
-  if (view.status !== 'done' || view.about === 'criteria' || view.measurement.results.length === 1) return { ...view, larger: null };
+  const { results, read = 0 } = view.measurement;
+  if (view.status !== 'done' || results.length < 2) return { ...view, larger: null };
   const check = checkRecord(view.id)!;
-  const all = await scopePrices(view.selectionId);
-  const offer = await offerFor(check, all[2]);
-  // Nothing larger is there when every post was asked already.
-  if (!offer || (offer.selected <= check.selectedSize && offer.leftOut <= check.leftOutSize)) return { ...view, larger: null };
-  return { ...view, larger: { ...offer, costUsd: costOfLarger(check, offer, ...all) } };
+  // A check of criteria has every post already.
+  if (check.about !== 'criteria') {
+    const all = await scopePrices(view.selectionId);
+    const offer = await offerFor(check, all[2]);
+    // Nothing larger is there when every post was asked already.
+    if (offer && (offer.selected > check.selectedSize || offer.leftOut > check.leftOutSize)) {
+      return { ...view, larger: { ...offer, costUsd: costOfLarger(check, offer, ...all) } };
+    }
+  }
+  return { ...view, larger: null, moreWontSettle: read > 0 && openFor(check) };
 }
 
 export function registerScopeChecks(app: FastifyInstance): void {
+  registerScopeJudged(app, { forget: forgetOffers, withLarger });
   app.get('/api/scope-check/settings', async (_req, reply) => reply.send(appScopeSettings()));
 
   app.post('/api/scope-check/settings', async (req, reply) => {
-    const automatic = (req.body as { automatic?: unknown } | null)?.automatic;
-    if (automatic !== null && typeof automatic !== 'boolean') return fail(reply, 'Say whether the check starts by itself.');
-    return reply.send(saveAppScopeSettings(automatic));
+    const body = (req.body ?? {}) as { automatic?: unknown; automaticDigest?: unknown };
+    const said = [body.automatic, body.automaticDigest].filter((v) => v !== undefined);
+    if (said.length === 0 || said.some((v) => v !== null && typeof v !== 'boolean')) return fail(reply, 'Say whether the check starts by itself.');
+    return reply.send(saveAppScopeSettings(body as { automatic?: boolean | null; automaticDigest?: boolean | null }));
   });
 
   app.get('/api/selections/:id/scope-check-switch', async (req, reply) => {
@@ -103,7 +129,14 @@ export function registerScopeChecks(app: FastifyInstance): void {
   });
 
   app.get('/api/analyses/:id/scope-check', async (req, reply) => reply.send(checkOfAnalysis((req.params as { id: Id }).id)));
-  app.get('/api/digests/:id/scope-check', async (req, reply) => reply.send(checkOfDigest((req.params as { id: Id }).id)));
+  app.get('/api/digests/:id/scope-check', async (req, reply) => {
+    const { id } = req.params as { id: Id };
+    return reply.send({ ...checkOfDigest(id), ...buttonOfDigest(id) });
+  });
+  app.post('/api/digests/:id/scope-check', async (req, reply) => {
+    const started = await startForDigest((req.params as { id: Id }).id);
+    return started.ok ? reply.code(202).send({ checkId: started.checkId }) : refused(reply, started);
+  });
 
   app.get('/api/scope-checks/:id', async (req, reply) => {
     const view = scopeView((req.params as { id: Id }).id);
@@ -121,7 +154,7 @@ export function registerScopeChecks(app: FastifyInstance): void {
     const found = askedPosts(id, { group, match }, MATCHES_FROM, SCOPE_PAGE_SIZE, (page - 1) * SCOPE_PAGE_SIZE);
     return reply.send({
       total: found.total,
-      posts: found.posts.map(({ stratum, failure: _, ...p }) => ({ ...p, group: stratum, matches: p.reader ?? (p.probability === null ? null : isMatch(p.probability)) })),
+      posts: found.posts.map(({ stratum, failure: _, ...p }) => ({ ...p, group: stratum, matches: p.judged ?? p.reader ?? (p.probability === null ? null : isMatch(p.probability)) })),
     });
   });
 }

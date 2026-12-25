@@ -4,6 +4,7 @@
 import { withSidesOfCombined } from './scopeOrigins.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
+import { carryJudged } from './scopeJudged.js';
 import { postUrl } from './posts.js';
 import type { NotSampled, ScopeGroup, ScopeLimits, ScopeStatus } from '../../shared/scopeCheck.js';
 import type { Column } from '../../shared/questions.js';
@@ -77,7 +78,7 @@ export interface CheckRecord {
   pairKey: string;
   /** The search words and what they found, as scopeCheck/search.ts stores them. */
   search: string | null;
-  /** The stronger model of the check, '' when none reads. */
+  /** The second model of the check, '' when none reads. */
   readerModel: string;
   /** What it was to read, as scopeCheck/reading.ts stores it. */
   reading: string | null;
@@ -140,8 +141,10 @@ export interface PostRow {
   place: number | null;
   probability: number | null;
   failure: string | null;
-  /** What the stronger model says of it (#147); null when it didn't read it. */
+  /** What the second model says of it (#147); null when it didn't read it. */
   reader: boolean | null;
+  /** What a person says of it (#167); it takes the model's place. */
+  judged?: boolean | null;
 }
 
 export function checkPosts(checkId: Id): PostRow[] {
@@ -153,6 +156,7 @@ export function checkPosts(checkId: Id): PostRow[] {
     probability: r.probability === null ? null : Number(r.probability),
     failure: (r.failure as string | null) ?? null,
     reader: r.reader === null ? null : r.reader === 1,
+    judged: r.judged === null ? null : r.judged === 1,
   }));
 }
 
@@ -187,6 +191,7 @@ export function createCheckRun(job: {
     );
     const insert = d.prepare('INSERT INTO scope_check_posts (check_id, post_id, stratum, place, probability, failure, reader) VALUES (?, ?, ?, ?, ?, ?, ?)');
     for (const p of job.posts) insert.run(checkId, p.postId, p.stratum, p.place, p.probability, p.failure, p.reader === null ? null : Number(p.reader));
+    carryJudged(checkId);
   });
   return { runId, checkId };
 }
@@ -197,6 +202,7 @@ export function addMatchPosts(checkId: Id, posts: Pick<PostRow, 'postId' | 'prob
     if (checkRecord(checkId)?.status !== 'running') return;
     const insert = getDb().prepare("INSERT OR IGNORE INTO scope_check_posts (check_id, post_id, stratum, place, probability, failure, reader) VALUES (?, ?, 'left_out', NULL, ?, ?, ?)");
     for (const p of posts) insert.run(checkId, p.postId, p.probability, p.failure, p.reader === null ? null : Number(p.reader));
+    carryJudged(checkId);
   });
 }
 
@@ -218,7 +224,7 @@ export function saveResult(checkId: Id, result: unknown): void {
   getDb().prepare("UPDATE scope_checks SET result_json = ? WHERE id = ? AND status = 'running'").run(JSON.stringify(result), checkId);
 }
 
-/** What the stronger model was to read, and what it says of a post, while the check runs (#147). */
+/** What the second model was to read, and what it says of a post, while the check runs (#147). */
 export function saveReading(checkId: Id, reading: unknown): void {
   getDb().prepare("UPDATE scope_checks SET reading_json = ? WHERE id = ? AND status = 'running'").run(JSON.stringify(reading), checkId);
 }
@@ -260,7 +266,7 @@ export function answersOfPair(selectionId: Id, pairKey: string): Map<number, num
 }
 
 /**
- * What the stronger model said in earlier checks of this pair, by post: of the same model only. Those
+ * What the second model said in earlier checks of this pair, by post: of the same model only. Those
  * it read of a random draw apart from those it read because the search found them (#146): the latter
  * match more often than the others of their band.
  */
@@ -289,10 +295,11 @@ export interface AskedPostRow {
   text: string;
   url: string | null;
   reader: boolean | null;
+  judged: boolean | null;
 }
 
-/** Whether a post matches: what the stronger model says where it read it, else Jev's answer (one parameter: the threshold). */
-const MATCHING = 'COALESCE(v.reader, v.probability >= ?)';
+/** Whether a post matches: what a person says, else the second model where it read it, else Jev's answer (one parameter: the threshold). */
+const MATCHING = 'COALESCE(v.judged, v.reader, v.probability >= ?)';
 
 /** The posts of a check, most probable first and those without an answer last. */
 export function askedPosts(
@@ -318,7 +325,7 @@ export function askedPosts(
   const total = Number((getDb().prepare(`SELECT count(*) AS n ${from}`).get(...params) as Row).n);
   const rows = getDb()
     .prepare(
-      `SELECT v.post_id, v.stratum, v.probability, v.failure, v.reader, p.date, p.text, p.msg_id, p.channel_tg_id, c.title, c.username
+      `SELECT v.post_id, v.stratum, v.probability, v.failure, v.reader, v.judged, p.date, p.text, p.msg_id, p.channel_tg_id, c.title, c.username
        ${from} ORDER BY ${filter.confirmedFirst ? "(v.stratum = 'left_out' AND v.reader IS 1) DESC, " : ''}v.probability DESC NULLS LAST, v.post_id LIMIT ? OFFSET ?`,
     )
     .all(...params, limit, offset) as Row[];
@@ -334,6 +341,7 @@ export function askedPosts(
       text: r.text as string,
       url: postUrl(r.username as string | null, r.channel_tg_id as string, Number(r.msg_id)),
       reader: r.reader === null ? null : r.reader === 1,
+      judged: r.judged === null ? null : r.judged === 1,
     })),
   };
 }

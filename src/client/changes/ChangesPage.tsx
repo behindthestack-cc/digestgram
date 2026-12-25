@@ -12,6 +12,8 @@ import { ChannelsCard } from './ChannelsCard';
 import { SelectionsSection } from './SelectionsSection';
 import { GONE_WORDS, NOT_COMPARABLE, REASON_TITLE, REASON_WORDS, groupTitle, notComparableCount, type Changes, type SelectionChoices, type SideName } from '../../shared/changes';
 import { countWords } from '../../shared/words';
+import { NoticeBox } from '../warnings/NoticeBox';
+import { incompleteChanges } from '../../shared/combineWarnings';
 
 type Open = { group: string; pair: [string, string] | null; count: number };
 
@@ -102,11 +104,9 @@ export function ChangesView({ data, line }: { data: { changes: Changes; selectio
         </div>
       </Card>
 
-      {[c.earlier, c.later].some((s) => s.incomplete) ? (
-        <Callout tone="warn" title={`${c.earlier.incomplete && c.later.incomplete ? 'Both collections are' : `The ${c.earlier.incomplete ? 'earlier' : 'later'} collection is`} incomplete`}>
-          Posts of channels that weren’t read aren’t counted as missing or new.
-        </Callout>
-      ) : null}
+      {incompleteChanges(c.earlier, c.later, c.projectId).map((notice) => (
+        <NoticeBox key={notice.title} notice={notice} />
+      ))}
 
       <Card>
         <CardHeader title="Posts" subtitle="Edited means that the text differs: views, comments and reactions grow with time and say nothing." />

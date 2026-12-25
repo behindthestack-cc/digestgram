@@ -72,6 +72,15 @@ describe('what is seen before', () => {
     expect(preview.sides.map((s: any) => s.shortName)).toEqual(['north', 'south']);
     expect(w.db.getDb().prepare('SELECT count(*) AS n FROM collections WHERE project_id = ?').get(project)).toEqual({ n: 2 });
   });
+
+  it('starts a side that was combined itself with how it was made, unless the user named it (#165)', async () => {
+    const a = three();
+    const made = await w.combine(a.fuel, a.ships, 'either', { names: ['fuel in the northern harbour', 'ships'] });
+    const shortNames = async (first: string, second: string) => (await w.preview(first, second)).preview.sides.map((s: any) => s.shortName);
+    expect(await shortNames(made.id, a.prices)).toEqual(['fuel in the northern harbour or ships', 'prices']);
+    const named = await w.combine(a.fuel, a.prices, 'first_not_second', { names: ['fuel', 'prices'], name: 'Fuel “without what it costs at the northern quay”' });
+    expect(await shortNames(named.id, a.ships)).toEqual(['Fuel “without what it costs at the…”', 'ships']);
+  });
 });
 
 describe('the groups of the compare page', () => {
@@ -93,6 +102,32 @@ describe('the groups of the compare page', () => {
       expect((await detail(made.id)).combination.operation, group).toBe(group);
       expect(made.collectionId).toBe(collection);
     }
+  });
+});
+
+describe('a collection that was made while combining', () => {
+  const runOf = async (project: string, collectionId: string) =>
+    (await w.call('GET', `/api/projects/${project}/collections`)).body.collections.find((c: { id: string }) => c.id === collectionId).runId;
+
+  it('links the run that made it, also after another combination went into it (#165)', async () => {
+    const project = w.project();
+    const a = w.collection(project, { posts: posts('1', 1, 2) });
+    const b = w.collection(project, { posts: posts('2', 1) });
+    const first = w.select(a, 'fuel', { kept: ['1:1'] });
+    const second = w.select(b, 'ships', { kept: ['2:1'] });
+    const made = await w.combine(first, second, 'either');
+    expect(await runOf(project, made.collectionId)).toBe(made.runId);
+
+    const again = await w.combine(second, first, 'either');
+    expect(again.collectionId).toBe(made.collectionId);
+    expect(await runOf(project, made.collectionId)).toBe(made.runId);
+    // A combination inside one collection writes into it and made nothing: the walk stays its run.
+    const walk = await runOf(project, a);
+    const other = w.select(a, 'prices', { kept: ['1:2'] });
+    const inside = await w.combine(first, other, 'either');
+    expect(inside.collectionId).toBe(a);
+    expect(await runOf(project, a)).toBe(walk);
+    expect(walk).not.toBe(inside.runId);
   });
 });
 

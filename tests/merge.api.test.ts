@@ -84,7 +84,7 @@ describe('the overlap seen before merging', () => {
     const project = w.project();
     const ids = ['n'.repeat(60), 'N'.repeat(60), 'n\u200b'.repeat(60), '🇩🇪'.repeat(60)].map((name) => w.collection(project, { posts: posts('1', 1), name }));
     const names = (await preview(project, ids)).body.preview.parts.map((p: any) => p.shortName);
-    expect(names).toEqual(['n'.repeat(40), `${'N'.repeat(38)} 2`, `${'n'.repeat(38)} 3`, '🇩🇪'.repeat(40)]);
+    expect(names).toEqual([`${'n'.repeat(39)}…`, `${'N'.repeat(37)}… 2`, `${'n'.repeat(37)}… 3`, `${'🇩🇪'.repeat(39)}…`]);
     expect((await start(project, ids.map((id, i) => ({ id, name: names[i] })))).status).toBe(202);
   });
 

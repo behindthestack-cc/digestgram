@@ -7,12 +7,11 @@ import { commentSetsOfSelection, commentSetView } from '../db/comments.js';
 import { lineBefore } from '../db/refreshLine.js';
 import { selectionRecord, selectionSnapshot } from '../db/selections.js';
 import { sideRow } from '../combined/sides.js';
-import { recordedContext } from '../selections/question.js';
 import { compareSnapshots } from '../../shared/snapshotCompare.js';
 import { hasNoCriteria } from '../../shared/madeFrom.js';
 import { addReactions } from '../../shared/commentNumbers.js';
 import { askedWords } from '../../shared/commentSetWords.js';
-import { KEPT_GROUPS, type CommentsSide, type ComparedPick, type KeptGroup, type SelectionChanges, type SelectionChoices } from '../../shared/changes.js';
+import { askedOf, KEPT_GROUPS, QUESTION_FIELDS, recordedText, type Asked, type CommentsSide, type ComparedPick, type KeptGroup, type SelectionChanges, type SelectionChoices } from '../../shared/changes.js';
 import type { Id } from '../../shared/types.js';
 import type { Compared } from './compare.js';
 import { getDb, type Row } from '../sqlite.js';
@@ -43,11 +42,8 @@ export function selectionChoices(compared: Compared): SelectionChoices {
 export const areOf = (compared: Compared, first: Id, second: Id): boolean =>
   selectionRecord(first)?.collectionId === compared.earlier.row.id && selectionRecord(second)?.collectionId === compared.later.row.id;
 
-/** Whether the app can tell that both asked the same question (selections/question.ts). */
-export function askedTheSame(first: Id, second: Id): boolean {
-  const [a, b] = [first, second].map((id) => recordedContext(selectionSnapshot(id)));
-  return a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b);
-}
+/** What the two asked, as far as their snapshots say. */
+export const askedBy = (first: Id, second: Id): Asked => askedOf(selectionSnapshot(first), selectionSnapshot(second));
 
 export interface KeptPosts {
   /** Rows: of the later collection for `now-`, of the earlier one for `lost-`. */
@@ -100,15 +96,27 @@ function commentsOf(selectionId: Id): CommentsSide | null {
   };
 }
 
-/** What differs between the settings of the two; nothing where one has no criteria to compare. */
+const OF_QUESTION = new Set<string>(QUESTION_FIELDS);
+
+/**
+ * What differs between the settings of the two; nothing where one has no criteria to compare. A value of
+ * the question that not both recorded is listed as not known, whatever stands in for it.
+ */
 function differences(first: Id, second: Id, same: boolean): SelectionChanges['differs'] {
   const [a, b] = [selectionSnapshot(first), selectionSnapshot(second)];
   if (hasNoCriteria(a) || hasNoCriteria(b)) return [];
-  return compareSnapshots(a, b).filter((f) => f.status === 'different' || (!same && f.status === 'unknown'));
+  return compareSnapshots(a, b)
+    .map((f) => {
+      if (same || !OF_QUESTION.has(f.key)) return f;
+      const key = f.key as (typeof QUESTION_FIELDS)[number];
+      return recordedText(a, key) === undefined || recordedText(b, key) === undefined ? { ...f, status: 'unknown' as const } : f;
+    })
+    .filter((f) => f.status === 'different' || (!same && f.status === 'unknown'));
 }
 
 export async function selectionChanges(compared: Compared, first: Id, second: Id): Promise<SelectionChanges> {
-  const same = askedTheSame(first, second);
+  const asked = askedBy(first, second);
+  const same = asked === 'same';
   const kept = keptPosts(compared, first, second);
   await setImmediate();
   const comments: SelectionChanges['comments'] = [commentsOf(first), commentsOf(second)];
@@ -116,6 +124,7 @@ export async function selectionChanges(compared: Compared, first: Id, second: Id
     first: pick(first),
     second: pick(second),
     sameQuestion: same,
+    asked,
     differs: differences(first, second, same),
     keptFirst: kept.keptFirst,
     keptSecond: kept.keptSecond,

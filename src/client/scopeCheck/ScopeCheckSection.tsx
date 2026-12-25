@@ -13,7 +13,7 @@ import type { ScopeCheckView, ScopeEstimate } from '../../shared/scopeCheck';
 import { NONE_FOR_COMMENTS } from '../../shared/checkWords';
 import { ScopeCheckCard } from './ScopeCheckCard';
 import { scopeApi, type CheckBody } from './api';
-import { costWords } from './words';
+import { costWords, wantsAgain } from './words';
 
 const PAUSE = 500;
 const POLL_MS = 1000;
@@ -197,12 +197,12 @@ export function ScopeCheckSection({
     // Nobody waits any more for what it would still ask.
     if (!to && running && matches) cancel();
   };
-  // A finished check for this question needs no button; a failed or cancelled one is tried again.
-  const offer = !(matches && (running || (check?.status === 'done' && check.measurement.state === 'measured')));
+  // A finished check for this question needs no button; one that failed or that no second model read is tried again.
+  const offer = !(matches && check && !wantsAgain(check));
   return (
     <div className="space-y-2" data-scope-check>
       {!switches.automatic ? null : aboutComments ? <p className="text-[12.5px] text-muted">{NONE_FOR_COMMENTS}</p> : <CheckBox on={on} onToggle={toggle} />}
-      {check ? <ScopeCheckCard check={check} matches={matches} cancelling={cancelling} onCancel={cancel} onlyCommented={onlyCommented} /> : null}
+      {check ? <ScopeCheckCard check={check} matches={matches} cancelling={cancelling} onCancel={cancel} onlyCommented={onlyCommented} onJudged={(judged) => setFound((f) => (f && f.check?.id === judged.id ? { ...f, check: judged } : f))} /> : null}
       {running ? <p className="text-[12.5px] text-muted">{TIME_WORDS}</p> : null}
       {offer && found ? <StartButton estimate={current ? found.estimate : null} atMost={automatic ? undefined : switches.limitUsd} again={check !== null} busy={busy} onStart={() => void start()} /> : null}
       {error ? <p className="text-[12.5px] break-words text-muted">{error}</p> : null}

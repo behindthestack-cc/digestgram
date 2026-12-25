@@ -6,6 +6,8 @@ import { navigate } from '../App';
 import { selectionName, collectionName, PART_STATE_WORDS } from '../names';
 import { Button, Callout, Card, CardHeader, Input, Select, Spinner, formatNumber } from '../ui';
 import { SharedTime } from '../merge/words';
+import { NoticeBox } from '../warnings/NoticeBox';
+import { nearlySame, unevenSize } from '../../shared/combineWarnings';
 import { SizesPicture } from './SizesPicture';
 import { combineApi } from './api';
 import { EMPTY_RESULT, EXAMPLE, OPERATIONS, operationSentence, type CombineOperation } from '../../shared/combine';
@@ -21,7 +23,7 @@ const addressOf = (first: string, second?: string, group?: CombineOperation): st
   ['combine', first, second, group].filter(Boolean).join('/');
 
 export function CombinePage({ first, second, group }: { first: string; second?: string; group?: CombineOperation }) {
-  const [start, setStart] = useState<{ projectId: string; name: string; collections: CollectionSummary[] } | null>(null);
+  const [start, setStart] = useState<{ projectId: string; projectName: string; name: string; collections: CollectionSummary[] } | null>(null);
   const [preview, setPreview] = useState<{ of: string; preview: CombinePreview } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,7 +35,7 @@ export function CombinePage({ first, second, group }: { first: string; second?: 
       .selection(first)
       .then(async ({ selection }) => {
         const { collections } = await api.projectCollections(selection.projectId);
-        if (!over) setStart({ projectId: selection.projectId, name: selectionName(selection), collections });
+        if (!over) setStart({ projectId: selection.projectId, projectName: selection.projectName, name: selectionName(selection), collections });
       })
       .catch((err) => !over && setError(loadFailure(err)));
     return () => {
@@ -65,7 +67,7 @@ export function CombinePage({ first, second, group }: { first: string; second?: 
       <header>
         <p className="text-[11.5px] font-semibold tracking-wider text-muted uppercase">
           <a className="hover:text-accent" href={`#/project/${start.projectId}`}>
-            project
+            {start.projectName || 'project'}
           </a>{' '}
           ·{' '}
           <a className="hover:text-accent" href={`#/selection/${first}`}>
@@ -117,13 +119,13 @@ export function CombinePage({ first, second, group }: { first: string; second?: 
       {!second || error ? null : preview?.of !== key ? (
         <Spinner />
       ) : (
-        <CombineForm key={key} preview={preview.preview} group={group} />
+        <CombineForm key={key} preview={preview.preview} group={group} projectId={start.projectId} />
       )}
     </div>
   );
 }
 
-export function CombineForm({ preview: p, group }: { preview: CombinePreview; group?: CombineOperation }) {
+export function CombineForm({ preview: p, group, projectId }: { preview: CombinePreview; group?: CombineOperation; projectId?: string }) {
   const [a, b] = p.sides;
   const choices: CombineOperation[] = group ? [group] : [...OPERATIONS];
   const [picked, setPicked] = useState<CombineOperation | null>(() => choices.find((o) => p.sizes[o] > 0) ?? null);
@@ -203,7 +205,7 @@ export function CombineForm({ preview: p, group }: { preview: CombinePreview; gr
             ) : (
               <p>A merged collection of exactly these two exists already. It is used and nothing is merged again.</p>
             )}
-            {p.merge.held ? null : <SharedTime sharedTime={p.merge.sharedTime} uneven={p.merge.uneven} />}
+            {p.merge.held ? null : <SharedTime sharedTime={p.merge.sharedTime} uneven={p.merge.uneven} projectId={projectId} />}
           </div>
         </Card>
       ) : null}
@@ -244,6 +246,16 @@ export function CombineForm({ preview: p, group }: { preview: CombinePreview; gr
         )}
       </Card>
 
+      {/* The other ways give posts of one side, or posts that both have: no side is larger there. */}
+      {picked === 'either' ? <NoticeBox notice={unevenSize(p.sides.map((side, i) => ({ name: shown[i]!, posts: side.kept })))} /> : null}
+      {picked ? (
+        <NoticeBox
+          notice={nearlySame(picked, p.sizes[picked], [
+            { id: a.id, name: shown[0], kept: a.kept, exists: true },
+            { id: b.id, name: shown[1], kept: b.kept, exists: true },
+          ])}
+        />
+      ) : null}
       <Notes preview={p} names={shown} />
       {commentSets > 0 ? (
         <p className="text-[13px] text-muted">

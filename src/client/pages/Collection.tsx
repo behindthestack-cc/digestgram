@@ -9,6 +9,7 @@ import { RefreshBox } from '../refresh/CollectionLine';
 import { DeleteButton } from '../deletion/DeleteButton';
 import { navigate } from '../App';
 import { CollectionFacts } from '../collections/CollectionFacts';
+import { SeedLine } from '../seeds/SeedLine';
 import { ChannelList } from '../collections/ChannelList';
 import { SelectionRow } from '../collections/SelectionRow';
 import { PostList } from '../posts/PostList';
@@ -68,6 +69,7 @@ export function CollectionView({
         ) : c.name ? (
           <p className="mt-0.5 text-[12.5px] text-muted">Read {madeCollectionName(c)}</p>
         ) : null}
+        <SeedLine seeds={c.seeds} />
       </header>
 
       <RefreshBox collectionId={c.id} beingMade={c.status === 'being_made'} />
@@ -90,7 +92,7 @@ export function CollectionView({
           </div>
         </Card>
       ) : null}
-      {merged ? <MadeFrom merged={merged} /> : null}
+      {merged ? <MadeFrom merged={merged} projectId={c.projectId} /> : null}
 
       {merged ? null : (
       <Card>
@@ -155,7 +157,7 @@ export function CollectionView({
           <p className="text-[13px] text-muted">
             {merged
               ? 'A merged collection holds the channels and posts of its parts. It never changes, and the parts stay as they are.'
-              : 'A collection is what one walk read: its channels and every post there, whether it was kept or not. It never changes.'}{' '}
+              : 'A collection is the channels that were read and every post there, whether it was kept or not. It never changes.'}{' '}
             Selections are filterings of it.
             {c.runId ? (
               <>

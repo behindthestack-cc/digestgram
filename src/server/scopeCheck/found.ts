@@ -38,11 +38,13 @@ export function foundPosts(check: Pick<CheckRecord, 'id' | 'groups'>): FoundPost
     const each = drawn.length > 0 ? Math.max(1, posts / drawn.length) : 1;
     const factor = perRead(drawn);
     return rows
-      .filter((r) => r.reader ?? isMatch(r.probability!))
+      .filter((r) => r.judged ?? r.reader ?? isMatch(r.probability!))
       .map((r): FoundPost => {
         if (r.place === null) return { postId: r.postId, group, how: 'search', stands: 1 };
         const of = factor.get(bandOf(r.probability!));
-        return { postId: r.postId, group, how: 'draw', stands: of === undefined ? each : r.reader ? each * of : 0 };
+        // A post a person says matters that no model read stands for itself alone (#167).
+        const own = r.reader === null && r.judged ? 1 : 0;
+        return { postId: r.postId, group, how: 'draw', stands: of === undefined ? each : (r.judged ?? r.reader) ? (r.reader === null ? own : each * of) : 0 };
       });
   });
 }

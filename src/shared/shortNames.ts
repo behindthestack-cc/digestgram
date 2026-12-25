@@ -3,6 +3,7 @@
 
 import { MAX_SHORT_NAME } from './merge.js';
 import { inOneLine, plain, UNSEEN } from './commentQuestions.js';
+import type { Combination } from './combine.js';
 
 const SOMETHING_TO_SEE = /[^\p{C}\p{Z}]/u;
 
@@ -27,14 +28,61 @@ export function shortNamesProblem(names: string[], of: 'part' | 'selection' | 'c
   return null;
 }
 
-/** Short names to start with, made of these: cut to length, and numbered where two would look the same. */
+const CLOSERS: Record<string, string> = { '“': '”', '„': '“”', '«': '»', '(': ')' };
+
+/** The signs that close what this text leaves open, the innermost first. */
+function closing(characters: string[]): string[] {
+  const open: string[] = [];
+  for (const c of characters) {
+    if (open.at(-1)?.includes(c)) open.pop();
+    else if (CLOSERS[c]) open.push(CLOSERS[c]);
+    else if (c === '"') open.push(c);
+  }
+  return open.reverse().map((closers) => closers[0]!);
+}
+
+/** What a cut name must not end with: a dash, a comma or an opening quotation mark leads to what is gone. */
+const DANGLING = /[\s\p{Pd}\p{Ps}\p{Pi}"+&,;:،؛·…]+$/u;
+
+/** A name in so many characters at most: as it is, or its first whole words with “…”. A word is cut only where little would be left. */
+function shortened(name: string, room: number): string {
+  const characters = seen(name);
+  if (characters.length <= room) return name;
+  for (let length = room - 1; ; length--) {
+    const space = characters.slice(0, length + 1).findLastIndex((c) => /\s/.test(c));
+    const words = characters.slice(0, space >= length / 2 ? space : length).join('').replace(DANGLING, '');
+    const made = `${words}…${closing(seen(words)).join('')}`;
+    if (seen(made).length <= room || length <= 1) return made;
+  }
+}
+
+/** The short name of a combined selection that nobody named: how it was made, with a part of both short names. */
+export function shortCombination({ operation, sides }: Combination): string {
+  const [first, second] = sides.map((s) => s.shortName) as [string, string];
+  const [before, between, a, b] = {
+    either: ['', ' or ', first, second],
+    both: ['', ' and ', first, second],
+    first_not_second: ['', ', not ', first, second],
+    only_first: ['', ', not ', first, second],
+    only_second: ['', ', not ', second, first],
+    no_answer: ['no answer in ', ' or ', first, second],
+    neither: ['neither ', ' nor ', first, second],
+  }[operation] as [string, string, string, string];
+  const room = MAX_SHORT_NAME - before.length - between.length;
+  const half = Math.floor(room / 2);
+  // What one doesn't need is the other's.
+  const roomBeside = (other: string) => Math.max(half, room - seen(other).length);
+  return `${before}${shortened(a, roomBeside(b))}${between}${shortened(b, roomBeside(a))}`;
+}
+
+/** Short names to start with, made of these: in whole words, and numbered where two would look the same. */
 export function suggestedShortNames(names: string[]): string[] {
   const taken = new Set<string>();
   return names.map((name, i) => {
-    const characters = seen(tidyShortName(name) || `Collection ${i + 1}`);
+    const whole = tidyShortName(name) || `Collection ${i + 1}`;
     for (let n = 1; ; n++) {
       const suffix = n === 1 ? '' : ` ${n}`;
-      const made = characters.slice(0, MAX_SHORT_NAME - suffix.length).join('').trim() + suffix;
+      const made = shortened(whole, MAX_SHORT_NAME - suffix.length) + suffix;
       if (taken.has(plain(made))) continue;
       taken.add(plain(made));
       return made;

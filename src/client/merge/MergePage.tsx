@@ -12,6 +12,9 @@ import { countWords } from '../../shared/words';
 import type { CollectionSummary } from '../../shared/collections';
 import { mergeApi } from './api';
 import { SharedTime, coversWords } from './words';
+import { SeedLine } from '../seeds/SeedLine';
+import { NoticeBox } from '../warnings/NoticeBox';
+import { unevenSize } from '../../shared/combineWarnings';
 
 export function MergePage({ projectId }: { projectId: string }) {
   const [collections, setCollections] = useState<CollectionSummary[] | null>(null);
@@ -101,6 +104,7 @@ export function MergePage({ projectId }: { projectId: string }) {
                   <span className="block text-[12.5px] text-muted">
                     {countWords(c.posts, 'post')} · {countWords(c.channelCount, 'channel')}
                   </span>
+                  <SeedLine seeds={c.seeds} />
                 </span>
               </label>
             ))}
@@ -116,6 +120,7 @@ export function MergePage({ projectId }: { projectId: string }) {
         <Seen
           preview={preview}
           collections={collections}
+          projectId={projectId}
           names={names}
           onName={(id, name) => setNames({ ...names, [id]: name })}
         />
@@ -147,9 +152,11 @@ function OverlapWords({ what, overlap: o, parts }: { what: string; overlap: Over
 export function Seen({
   preview: p,
   collections,
+  projectId,
   names,
   onName,
 }: {
+  projectId?: string;
   preview: MergePreview;
   collections: CollectionSummary[];
   names: Record<string, string>;
@@ -177,7 +184,8 @@ export function Seen({
         <div className="space-y-3 p-5">
           <OverlapWords what="posts" overlap={p.posts} parts={p.parts.length} />
           <OverlapWords what="channels" overlap={p.channels} parts={p.parts.length} />
-          <SharedTime sharedTime={p.sharedTime} uneven={p.uneven} />
+          <SharedTime sharedTime={p.sharedTime} uneven={p.uneven} projectId={projectId} />
+          <NoticeBox notice={unevenSize(p.parts.map((x) => ({ name: names[x.id] || x.shortName, posts: x.posts })))} />
         </div>
       </Card>
 

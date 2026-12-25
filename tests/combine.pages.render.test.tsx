@@ -20,11 +20,10 @@ import type { CombinePreview } from '../src/shared/combinePreview.js';
 
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const side = (id: string, shortName: string) => ({
-  id, name: `The ${shortName} selection`, shortName, collection: { id: `col_${id}`, name: `walk ${shortName}` }, posts: 100, kept: 40, unanswered: 0, incomplete: false, commentSets: 0,
+  id, name: `The ${shortName} selection`, shortName, collection: { id: `col_${id}`, name: `walk ${shortName}` }, kept: 40, unanswered: 0, incomplete: false, commentSets: 0,
 });
 const preview: CombinePreview = {
   sides: [{ ...side('a', 'fuel'), unanswered: 3, incomplete: true }, { ...side('b', 'ships'), commentSets: 1 }],
-  sameCollection: false,
   merge: { needed: true, held: false, shortNames: ['north', 'south'], uneven: true, sharedTime: 0.4 },
   sizes: { either: 61, both: 0, first_not_second: 40, only_first: 0, only_second: 0, no_answer: 3, neither: 0 },
   overlap: { onlyFirst: 40, both: 0, onlySecond: 21 },
@@ -59,6 +58,15 @@ describe('the page where two are combined', () => {
     }
   });
 
+  it('warns of a far larger side where the posts of both are put together, and not where the result has one origin or both', () => {
+    const sides: CombinePreview['sides'] = [{ ...side('a', 'fuel'), kept: 441 }, side('b', 'ships')];
+    const form = (sizes: Partial<CombinePreview['sizes']>) => text(renderToStaticMarkup(<CombineForm preview={{ ...preview, sides, sizes: { ...preview.sizes, ...sizes } }} />));
+    expect(form({})).toContain('“\u2068fuel\u2069” has 441 posts and “\u2068ships\u2069” 40: more than 10 times as many.');
+    // The first way that holds a post is picked.
+    expect(form({ either: 0, both: 20 })).not.toContain('times as many');
+    expect(form({ either: 0 })).not.toContain('times as many');
+  });
+
   it('offers only the group it was opened with', () => {
     const group = text(renderToStaticMarkup(<CombineForm preview={preview} group="no_answer" />));
     expect(group).toContain('Without an answer in at least one');
@@ -79,6 +87,11 @@ const record = (id: string, shortName: string, exists: boolean) => ({
     jevModel: { origin: 'recorded' as const, recorded: 'jev' },
   },
 });
+
+const fromChanges = {
+  kind: 'changes' as const, group: 'new', posts: 2,
+  earlier: { id: 'col_1', name: 'March walk', readAt: '2026-03-01T08:00:00.000Z' }, later: { id: 'col_2', name: 'April walk', readAt: '2026-04-01T08:00:00.000Z' },
+};
 
 describe('what a combined selection says of itself', () => {
   const c: CombinationView = { operation: 'first_not_second', sides: [record('a', 'fuel', true), record('b', 'ships', false)] };
@@ -166,9 +179,26 @@ describe('the pages around a combined selection', () => {
     const said = 'The combining is finished, but a selection it was made of was incomplete';
     const c = selection(combination('either', { ...record('a', 'fuel', true), incomplete: true }, record('b', 'ships', true)));
     for (const page of [<SelectionView selection={c} />, <SelectionRow selection={c} />]) expect(text(renderToStaticMarkup(page))).toContain(said);
-    expect(incompleteWarning(c, 'finished')!.unusual).toBe('It was made from a selection where one of those it was combined from was incomplete.');
+    expect(incompleteWarning(c, 'finished')!.unusual).toBe('It was made from a combined selection, and one of the two it was combined from was incomplete.');
+    expect(incompleteWarning(c, 'incomplete')!.unusual).toBe(
+      'It was made from a selection where the walk that read the posts didn’t finish. It is a combined one, and one of the two it was combined from was incomplete.',
+    );
     const whole = selection(combination('either', record('a', 'fuel', true), record('b', 'ships', true)));
     expect(text(renderToStaticMarkup(<SelectionRow selection={whole} />))).not.toContain('incomplete');
+  });
+
+  it('warn that it is nearly one of its originals, before it is made and on its page, and name the far larger one (#165)', () => {
+    const near: CombinePreview = { ...preview, sides: [{ ...side('a', 'fuel'), kept: 61 }, { ...side('b', 'ships'), kept: 6 }] };
+    const form = text(renderToStaticMarkup(<CombineForm preview={near} projectId="pro_1" />));
+    expect(form.split('Nearly the same as “\u2068fuel\u2069”')).toHaveLength(2);
+    expect(form.split('One is far larger than the other')).toHaveLength(2);
+    expect(renderToStaticMarkup(<CombineForm preview={near} projectId="pro_1" />)).toContain('href="#/project/pro_1"');
+    const made = { ...selection(combination('either', record('a', 'fuel', true), { ...record('b', 'ships', true), kept: 1 })), stages: { read: 40, droppedByPrefilter: 0, withoutAnswer: 0, droppedByJev: 36, kept: 4 } };
+    const page = renderToStaticMarkup(<SelectionView selection={made} />);
+    expect(text(page)).toContain('Nearly the same as “\u2068fuel\u2069”');
+    expect(page).toContain('href="#/selection/a"');
+    const gone = { ...made, combination: combination('either', record('a', 'fuel', false), { ...record('b', 'ships', true), kept: 1 }) };
+    expect(text(renderToStaticMarkup(<SelectionView selection={gone} />))).not.toContain('Nearly the same');
   });
 
   it('offer the form of a side that has criteria, and the page of one that has none', () => {
@@ -190,6 +220,15 @@ describe('the pages around a combined selection', () => {
     expect(page(null, combined)).toContain('The second selection was combined from two others, so there');
     expect(page(combined, fromFindings)).toContain('The first selection was combined from two others and the second was chosen from findings, so there');
     expect(page(combined, combined)).toContain('Both selections were combined from two others, so there');
+    expect(page(null, fromChanges)).toContain('The second selection was made from a comparison of two collections, so there');
+  });
+
+  it('say of a group of a comparison that nothing filtered or judged it (#163)', () => {
+    const { combination: _, ...own } = selection(combination('either', record('a', 'fuel', true), chosen));
+    const page = text(renderToStaticMarkup(<SelectionView selection={{ ...own, fromChanges: { ...fromChanges, deleted: { earlier: false, later: false } }, costUsd: 0 }} />));
+    expect(page).toContain('No model was asked; it cost nothing.');
+    expect(page).not.toContain('Jev cost');
+    expect(page).not.toContain('A filter can miss relevant posts');
   });
 
   it('say on the page of a run that ended after its merge that the merged collection is kept', () => {

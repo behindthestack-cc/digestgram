@@ -42,6 +42,8 @@ import { formatNumber, formatUsd } from '../../shared/format.js';
 import { valueText } from '../../shared/snapshotWords.js';
 import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote.js';
 import { countWords } from '../../shared/words.js';
+import type { LinkedCheck } from '../../shared/linkedCheck.js';
+import { scopeWarning } from '../../shared/warnings.js';
 import type { Statement } from '../../shared/answers.js';
 import type { AnalysisState, AnalysisView, FindingView, UnverifiedReason } from '../../shared/questions.js';
 import { csv, CSV_RULE, isoDate } from './csv.js';
@@ -53,6 +55,9 @@ import { readsOnlyCommented } from '../../shared/checkWords.js';
 import { at, isolated, originBlocks } from './note.js';
 import { originCell, originNote, originSection, statementOrigins } from './origin.js';
 import { originColumnName } from '../../shared/origin.js';
+import { changeAnswerBlocks, NEWS_HEADER, newsCell, newsNote, onlyEarlierCsv } from './findingNews.js';
+import type { News } from '../findingNews/compare.js';
+import type { ChangeAnswerView } from '../../shared/findingNews.js';
 import { modelTextDirection } from '../../shared/textDirection.js';
 
 const NOT_VERIFIED: Record<UnverifiedReason, string> = {
@@ -70,7 +75,9 @@ const yes = (v: boolean) => (v ? 'yes' : 'no');
 const takenCells = (t: { fromName: string; readAt: string } | undefined) => (t ? [t.fromName, isoDate(Date.parse(t.readAt) / 1000)] : ['', '']);
 
 /** The columns of the page in their order, then everything a finding says beside them. */
-export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
+export function findingsCsv(a: AnalysisView, findings: FindingView[], news: News | null = null): string {
+  // Only for a repeated analysis, so that the files of the others stay as they were.
+  const compared = news && !news.view.notCompared ? news : null;
   // Only a question that read comments says it: the files of the others stay as they were.
   const saidIn = <T>(cells: T[]): T[] => (a.comments ? cells : []);
   const origin = a.origins?.names;
@@ -87,7 +94,7 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
   // Only where some were read for an earlier analysis (#161).
   const taken = a.takenOver ? takenPosts(a.id) : null;
   return csv([
-    [...header, ...(days ? [markName(findings)] : []), ...(taken ? ['taken over from', 'read on (UTC)'] : [])],
+    [...header, ...(days ? [markName(findings)] : []), ...(compared ? [NEWS_HEADER] : []), ...(taken ? ['taken over from', 'read on (UTC)'] : [])],
     ...findings.map((f) => [
       String(f.number),
       f.quote,
@@ -113,6 +120,7 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
       // Spellings that the answer takes for the same.
       beside(f, (column, v) => names.find((n) => n.column === column && n.value === v.value)?.shownAs),
       ...(days ? [(f.dayMarks ?? []).map((m) => `${a.columns[m.column]!.name}: ${m.long}`).join('\n')] : []),
+      ...(compared ? [newsCell(compared, f.number)] : []),
       ...(taken ? takenCells(f.postId === null ? undefined : taken.get(f.postId)) : []),
     ]),
   ]);
@@ -285,7 +293,7 @@ const HOW_IT_WORKS =
   'Models called readers read the posts in parts and noted findings, each with a quote. Code, not a model, then looked for every quote in its post and marked a finding as unverified where it isn’t there.';
 const HOW_IT_WAS_ANSWERED = 'The reconciler, a model too, wrote the answer from the findings alone, without unverified and excluded ones.';
 
-export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] {
+export function questionNote(a: AnalysisView, findings: FindingView[], check: LinkedCheck, news: News | null = null): Block[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(a.id));
   const unread = unreadOf(a);
   const from: Block[] = [
@@ -320,19 +328,34 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
         ]
       : []),
     ...findingBlocks(a, findings),
+    ...(news ? newsNote(news) : []),
     ...originNote(a),
     ...settingsBlocks(a, snapshot),
-    ...checkBlocks(checkOfAnalysis(a.id), 'question', readsOnlyCommented(a)),
+    ...checkBlocks(check, 'question', readsOnlyCommented(a)),
     ...originBlocks(a.selectionId),
   ];
 }
 
-export function questionFiles(a: AnalysisView, findings: FindingView[], run: { status: string; error?: string | null } | null) {
-  const answer = answerBlocks(a, findings, run);
-  const note = questionNote(a, findings);
+/** Where the page warns above the answer about its check, the files say it under their title: the note with the numbers is far below. */
+function warningBlocks({ check }: LinkedCheck): Block[] {
+  const warning = check && scopeWarning(check);
+  return warning ? [{ p: `${warning.unusual} The method note below has the numbers.` }] : [];
+}
+
+export function questionFiles(
+  a: AnalysisView,
+  findings: FindingView[],
+  run: { status: string; error?: string | null } | null,
+  { news = null, changes = [] }: { news?: News | null; changes?: ChangeAnswerView[] } = {},
+) {
+  const check = checkOfAnalysis(a.id);
+  const [title, ...rest] = answerBlocks(a, findings, run);
+  const answer = [title!, ...warningBlocks(check), ...rest, ...changeAnswerBlocks(changes, a.language)];
+  const note = questionNote(a, findings, check, news);
   const whole = [...answer, ...note];
   return {
-    'findings.csv': findingsCsv(a, findings),
+    'findings.csv': findingsCsv(a, findings, news),
+    ...(news && !news.view.notCompared ? { 'only-before.csv': onlyEarlierCsv(news) } : {}),
     'answer.md': toMarkdown(whole),
     'answer.html': htmlPage(a.question, whole),
     // The answer's own HTML carries the note at its end: a second HTML file would repeat it.

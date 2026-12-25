@@ -81,13 +81,19 @@ export const readingBudget = (spentUsd: number, limited: boolean, limitUsd: numb
 /** A group as the estimate sees it: the sample's answers by band of Jev's probability, and the reader's. */
 export function stageGroup(rows: PostRow[], group: 'selected' | 'left_out', posts: number, asked: number): StageGroup {
   const sample = rows.filter((r) => r.stratum === group && r.place !== null);
-  const bands = BANDS.map(() => ({ answered: 0, read: 0, confirmed: 0 }));
+  const bands: StageGroup['bands'] = BANDS.map(() => ({ answered: 0, read: 0, confirmed: 0 }));
   for (const row of sample) {
     if (row.probability === null) continue;
     const band = bands[bandOf(row.probability)]!;
     band.answered++;
     if (row.reader !== null) band.read++;
     if (row.reader === true) band.confirmed++;
+    // A post a person judged that nobody read is in no band: it isn't drawn at random (#167).
+    if (row.reader !== null && row.judged != null) {
+      const judged = (band.judged ??= { of: 0, change: 0 });
+      judged.of += Number(row.reader);
+      judged.change += Number(row.judged) - Number(row.reader);
+    }
   }
   return { posts, asked, refused: sample.filter((r) => r.failure === 'jev_refusal').length, bands };
 }
@@ -193,12 +199,13 @@ export async function askReader(posts: ReaderPost[], { question, settings, budge
     underWay++;
     const outcome = await readPosts(batch, question, { ...settings, concurrency: 1 });
     underWay--;
-    // A request without an answer may have been paid all the same: it counts as the dearest one.
-    spent += outcome.usage.costUsd || (outcome.requests[0]?.error ? dearest : 0);
+    const request = outcome.requests[0];
+    // A request without an answer may have been paid all the same: it counts as the dearest one, unless it was refused.
+    spent += outcome.usage.costUsd || (request?.error && !request.unpaid ? dearest : 0);
     dearest = Math.max(dearest, outcome.usage.costUsd);
     answered += outcome.verdicts.size;
-    why = outcome.requests[0]?.why ?? why;
-    refused ||= outcome.requests[0]?.stopsAll === true;
+    why = request?.why ?? why;
+    refused ||= request?.stopsAll === true;
     onRequest(outcome, i + 1, batches.length);
   };
   if (batches.length > 0) await ask(batches[0]!, 0);
@@ -223,7 +230,7 @@ export interface ReadingJob {
   /** What the check cost so far, and whether the app chose its sizes. */
   spentUsd: number;
   limited: boolean;
-  /** The most it may cost, and the stronger model; null when none reads. */
+  /** The most it may cost, and the second model; null when none reads. */
   limitUsd: number;
   settings: ReaderSettings | null;
   /** What it is asked about each post; that of the check's question where not said. */

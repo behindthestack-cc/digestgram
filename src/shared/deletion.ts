@@ -30,6 +30,14 @@ export interface DeletionList {
   commentSets?: { id: Id; createdAt: string; comments: number }[];
   /** For an analysis: how many others were written from its findings. They stay. */
   writtenFromIt?: number;
+  /** How many refreshes of what is deleted stay, also one of a deleted refresh between the two (#161). */
+  refreshes?: number;
+  /** How many analyses that stay took findings over from what goes (#161). */
+  tookOver?: number;
+  /** How many written answers to what changed go with the analyses that are deleted (#164). */
+  changeAnswers?: number;
+  /** How many of analyses that stay were compared with one that goes; they stay. */
+  comparedWith?: number;
   /** Merged collections that were made from what goes and stay (#159). */
   mergedInto?: MadeMerged[];
   /** Later selections and questions that were made from what goes and stay (#113). */

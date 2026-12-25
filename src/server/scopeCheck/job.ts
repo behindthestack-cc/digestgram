@@ -31,7 +31,7 @@ import { postCost } from './postCost.js';
 import { buildCheckRequest, makePostQuestion, parseCheckAnswers, SCOPE_WORDING } from './question.js';
 import type { CheckRequest } from './request.js';
 import { jevLimit, sampleSizes } from './sizes.js';
-import { measurementOf } from './view.js';
+import { isMeasured, unjudgedMeasurement } from './view.js';
 import { readingBudget, readingUsd, readUnclear, UNPRICED_POSTS, type StoredReading } from './reading.js';
 import type { ReaderSettings } from '../pipeline/secondReader.js';
 import { scopeValues } from './values.js';
@@ -61,7 +61,7 @@ const blocker = (cfg: JevSettings): string | null => (!cfg.enabled ? JEV_OFF : !
 const input = (p: GroupablePost): JevInput => ({ key: String(p.postId), channel: p.channel, text: p.text });
 
 /** What the requests for a sample will cost, from the tokens of its real texts. */
-function costFunction(collectionId: Id, ordered: Record<SampledGroup, GroupablePost[]>, postQuestion: string, cfg: JevSettings, price: Price | null, settled: Pick<Set<number>, 'has'>) {
+export function costFunction(collectionId: Id, ordered: Record<SampledGroup, GroupablePost[]>, postQuestion: string, cfg: JevSettings, price: Price | null, settled: Pick<Set<number>, 'has'>) {
   const probe = buildCheckRequest([], postQuestion, cfg);
   const overhead = roughTokens(JSON.stringify(probe.state));
   /** Running sums of the tokens, the characters and the posts to ask, for the first n posts of a group. */
@@ -97,7 +97,7 @@ function costFunction(collectionId: Id, ordered: Record<SampledGroup, GroupableP
 }
 
 interface Planned {
-  /** The borders between the results, the most it may cost and the stronger model: the project's or the app's. */
+  /** The borders between the results, the most it may cost and the second model: the project's or the app's. */
   limits: ScopeLimits;
   limitUsd: number;
   reader: ReaderSettings | null;
@@ -121,7 +121,7 @@ interface Planned {
   lost: Map<number, string>;
   /** What the suggestion and the matches will cost at most; null without Jev's price. */
   searchUsd: number | null;
-  /** What the stronger model said of posts of this pair before (#147). */
+  /** What the second model said of posts of this pair before (#147). */
   read: ReturnType<typeof readerAnswersOfPair>;
   readerModel: string;
   readerPrice: Price | null;
@@ -144,7 +144,7 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatP
   const limited = request.selected === undefined && request.leftOut === undefined;
   // Other words for a measured check: its sample stays as it is, so that only new matches are asked.
   const otherWords = limited && (request.words !== undefined || request.commonToo !== undefined);
-  const base = earlier.find((c) => otherWords && c.status === 'done' && measurementOf(c).state === 'measured' && (request.seed ?? c.seed) === c.seed);
+  const base = earlier.find((c) => otherWords && c.status === 'done' && isMeasured(c) && (request.seed ?? c.seed) === c.seed);
   const seed = request.seed ?? (base ?? earlier[0])?.seed ?? (estimate ? facts.seed : randomInt(1, MAX_DRAW));
   const mixedDraw = (posts: GroupablePost[], group: SampledGroup) => mixByOrigin(drawOrder(posts, seed, group), (p) => p.origins);
   const ordered = { selected: mixedDraw(groups.selected, 'selected'), left_out: mixedDraw(groups.leftOut, 'left_out') };
@@ -203,10 +203,10 @@ function there(selectionId: Id, key: string, request: CheckRequest): CheckRecord
     checks.find(
       (c) =>
         sameWords(c, request) &&
-        // One whose stronger model couldn't be asked is made again; Jev's answers are there already.
+        // One whose second model couldn't be asked is made again; Jev's answers are there already.
         !(c.reading && (JSON.parse(c.reading) as StoredReading).note === 'failed' && reader()) &&
         c.status === 'done' &&
-        measurementOf(c).state === 'measured' &&
+        isMeasured(c) &&
         (request.seed === undefined || request.seed === c.seed) &&
         (request.selected === undefined || Math.min(request.selected, c.groups.selected) <= c.selectedSize) &&
         (request.leftOut === undefined || Math.min(request.leftOut, c.groups.leftOut) <= c.leftOutSize),
@@ -275,7 +275,7 @@ export function startScopeCheck(selectionId: Id, request: CheckRequest, price: P
 }
 
 /**
- * How many posts the stronger model reads at most and what that costs: it is known which only once
+ * How many posts the second model reads at most and what that costs: it is known which only once
  * Jev has answered, so as many as fit into what is left, and no more than the samples hold.
  */
 function readingAtMost(p: Planned, spentUsd: number): { posts: number; usd: number | null } {
@@ -330,7 +330,7 @@ export function costOfLarger(check: CheckRecord, size: { selected: number; leftO
 
 /** The check to show of these, the newest first: the running one, else the newest with a result, else the newest. */
 const toShow = (checks: CheckRecord[]): CheckRecord | null =>
-  checks.find((c) => c.status === 'running') ?? checks.find((c) => c.status === 'done' && measurementOf(c).state === 'measured') ?? checks[0] ?? null;
+  checks.find((c) => c.status === 'running') ?? checks.find((c) => c.status === 'done' && isMeasured(c)) ?? checks[0] ?? null;
 
 // A check of the selection's criteria is of a digest, never of a question however close.
 const ofQuestions = (selectionId: Id): CheckRecord[] => checksOf(selectionId).filter((c) => c.about === 'question' && stands(c));
@@ -439,7 +439,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
   const check = checkRecord(checkId);
   if (!check) return ledger.fail('The selection was deleted while it was checked.');
   await turn();
-  saveResult(checkId, measurementOf({ ...check, result: null }));
+  saveResult(checkId, unjudgedMeasurement(check));
   await turn();
   ledger.done(null);
 }

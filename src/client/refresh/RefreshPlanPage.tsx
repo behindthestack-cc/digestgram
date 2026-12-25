@@ -10,6 +10,8 @@ import { refreshApi } from './api';
 import { bySource, costWords, lineWords, totalTime } from './words';
 import { formatNumber } from '../../shared/format';
 import { countWords } from '../../shared/words';
+import { NoticeBox } from '../warnings/NoticeBox';
+import { incompleteOld } from '../../shared/combineWarnings';
 import type { RefreshChoice, RefreshPreview } from '../../shared/refresh';
 
 /** So many settings are listed at once; more are folded. */
@@ -110,6 +112,7 @@ export function RefreshPlan({ id, preview, choice, onChoice, busy, error, onStar
         </div>
       </Card>
 
+      {preview.incompleteOf ? <NoticeBox notice={incompleteOld('incomplete', preview.incompleteOf)} /> : null}
       {preview.missing.length > 0 ? (
         <Callout tone="warn" title="Not all of it can be repeated">
           {preview.missing.map((sentence, i) => (

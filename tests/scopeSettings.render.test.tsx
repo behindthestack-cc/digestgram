@@ -3,7 +3,8 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { ProjectScopeCard, settingsFrom, typedFrom } from '../src/client/settings/ProjectScope.js';
+import type { ProjectScopeSettings } from '../src/shared/scopeSettings.js';
+import { ProjectScopeCard, ScopeSwitches, settingsFrom, typedFrom } from '../src/client/settings/ProjectScope.js';
 
 describe('the scope check in a project’s settings', () => {
   const html = renderToStaticMarkup(<ProjectScopeCard own={{ fitsShare: 0.9 }} app={{ readerModel: 'test/reader' }} saving={false} onSave={async () => null} />);
@@ -16,6 +17,17 @@ describe('the scope check in a project’s settings', () => {
     expect(html).toContain('placeholder="test/reader"');
     expect(html.match(/aria-label="About /g)!.length).toBeGreaterThanOrEqual(8);
     expect(html).toContain('value="0.9"');
+  });
+
+  it('says what its switches can do as the app’s are set', () => {
+    const shown = (own: ProjectScopeSettings, app: Parameters<typeof ScopeSwitches>[0]['app']) => renderToStaticMarkup(<ScopeSwitches typed={typedFrom(own)} app={app} change={() => {}} />);
+    expect(shown({}, { automatic: true, automaticDigest: false })).toContain('As in the app’s Settings: it waits for its button');
+    expect(shown({}, { automatic: true, automaticDigest: true })).toContain('As in the app’s Settings: it starts by itself');
+    // A switch that does nothing isn’t shown.
+    const off = shown({ automaticDigest: true }, { automatic: false, automaticDigest: true });
+    expect(off).toContain('switched off under Settings');
+    expect(off).not.toMatch(/<input|<select/);
+    expect(shown({ automatic: false }, { automatic: true, automaticDigest: true })).not.toContain('<select');
   });
 
   it('saves only what was typed, and reads back what it saved', () => {

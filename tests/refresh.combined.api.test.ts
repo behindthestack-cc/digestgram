@@ -68,6 +68,30 @@ describe('a combined selection in a refreshed collection', () => {
     expect(verdicts.filter((v) => v.jev_json?.includes('combined'))).toEqual([]);
   });
 
+  it('names no two steps alike, also with one question asked of two selections and twice of one (#165)', async () => {
+    const m = await combinedInOne();
+    const question = { question: 'What is said about the harbour?', columns: [] };
+    const first = await ask(m.gateId, question);
+    await ask(m.gateId, question);
+    await ask(m.gateId, { question: 'Who speaks of the gate?', columns: [] });
+    const unnamed = rows<{ created_at: string }>('SELECT created_at FROM selections WHERE id = ?', m.selectionId)[0]!.created_at.slice(0, 10);
+    await ask(m.selectionId, question);
+
+    const plan = await preview(m.collectionId);
+    const questions = plan.lines.filter((l) => l.kind === 'question').map((l) => l.label);
+    expect(questions).toEqual([
+      `Question “${question.question}” on “Selection of ${unnamed}”`,
+      `Question “${question.question}” on “Gate” (1 of 2)`,
+      `Question “${question.question}” on “Gate” (2 of 2)`,
+      'Question “Who speaks of the gate?”',
+    ]);
+    const gate = plan.selections.find((s) => s.id === m.gateId)!;
+    expect(gate.analyses.map((a) => a.label)).toEqual([`${question.question} (1 of 2)`, `${question.question} (2 of 2)`, 'Who speaks of the gate?']);
+    // What is left out changes no name: the same step is called the same.
+    const less = await preview(m.collectionId, { ticked: [m.gateId, first] });
+    expect(less.lines.filter((l) => l.kind === 'question').map((l) => l.label)).toEqual([questions[1]]);
+  });
+
   it('can be combined again by hand from the refreshed ones', async () => {
     const m = await combinedInOne();
     const view = await refresh(m.collectionId);

@@ -10,15 +10,15 @@ import type { Conversion } from './conversions.js';
  *
  * It adds what a merged collection was made from (#159), what each side of a combined selection said
  * of its posts (#160), and lets a run be a merge or a combination, and it adds what a refresh needs
- * (#161), and how far a walk read each channel (#163). No old row changes.
+ * (#161), how far a walk read each channel (#163), and the written answers to what changed (#164).
+ * No old row changes.
  */
 
 const NEW_TABLES = `
   -- What a merged collection was made from, as a tree: the collections that were merged, and below
   -- one that was itself merged, its own parts, so that nothing of the first walks is lost.
   -- source_id has no foreign key, so that the source can be deleted; its name, state, snapshot and
-  -- time are kept here. place: where it stands among its siblings. read_at is when its walk ended;
-  -- read_from says where that time came from when nobody noted it.
+  -- time are kept here. place: where it stands among its siblings. read_at is when its walk ended.
   CREATE TABLE collection_parts (
     id INTEGER PRIMARY KEY,
     collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
@@ -30,7 +30,6 @@ const NEW_TABLES = `
     status TEXT NOT NULL CHECK (status IN ('finished', 'incomplete')),
     snapshot TEXT,
     read_at TEXT NOT NULL,
-    read_from TEXT,
     source_created_at TEXT NOT NULL
   );
   CREATE INDEX collection_parts_collection_idx ON collection_parts(collection_id);
@@ -190,6 +189,19 @@ function addReadings(d: DatabaseSync): void {
   `);
 }
 
+/** The written answers to what changed (#164). since_id has no foreign key: the answer stays when the older analysis is deleted. */
+function addChangeAnswers(d: DatabaseSync): void {
+  d.exec(`
+    CREATE TABLE change_answers (
+      id INTEGER PRIMARY KEY,
+      analysis_id TEXT NOT NULL REFERENCES analyses(id) ON DELETE CASCADE,
+      since_id TEXT NOT NULL,
+      answer TEXT NOT NULL
+    );
+    CREATE INDEX change_answers_analysis_idx ON change_answers(analysis_id);
+  `);
+}
+
 export const conversionCombine: Conversion = {
   apply(d) {
     remakeRuns(d);
@@ -197,5 +209,6 @@ export const conversionCombine: Conversion = {
     addCombinedSides(d);
     addRefresh(d);
     addReadings(d);
+    addChangeAnswers(d);
   },
 };

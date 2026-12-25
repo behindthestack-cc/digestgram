@@ -33,6 +33,12 @@ export const LIMITS = {
    * words say that it can be right.
    */
   trialAllShare: 0.95,
+  /** Under this share of the time that any part covers being covered by all, a comparison of them is lopsided (#159). */
+  sharedTimeShare: 0.8,
+  /** Over this many times the posts of another, one part or side is far larger (#165). */
+  sizeTimes: 10,
+  /** From this share of the posts of both being the same, a combination is nearly its original (#165). */
+  nearlySameShare: 0.95,
 } as const;
 
 export interface AnswerCounts {
@@ -199,9 +205,12 @@ export function scopeWarning({ status, about, measurement }: Pick<CheckNote, 'st
   if (status !== 'done' || results.length !== 1 || results[0] === 'fits') return null;
   return {
     kind: 'scope_bad',
-    title: about === 'criteria' ? 'The filter may not have kept what its criteria ask for' : 'The question doesn’t fit the selection well',
+    title: 'The scope check found a problem',
     unusual: resultSentence(measurement, about),
-    tryThis: 'Look at the check: it shows the posts that were left out and how to make a better selection.',
+    tryThis:
+      results[0] === 'too_little'
+        ? 'Look at the check: it shows what was found and how to collect new posts.'
+        : 'Look at the check: it shows the posts that were left out and how to make a better selection.',
   };
 }
 

@@ -1,6 +1,7 @@
 // What a project holds: runs that are going, its collections with their selections and digests, and every run.
 
 import React from 'react';
+import { SeedLine } from '../seeds/SeedLine';
 import { ArrowRight, RefreshCw } from 'lucide-react';
 import { Button, Card, CardHeader, Pill, formatDateTime, formatDuration, formatNumber, formatUsd } from '../ui';
 import { RunStatus } from '../pages/Project';
@@ -55,7 +56,7 @@ export function ProjectCollectionsView({
       <Card>
         <CardHeader
           title="Collections"
-          subtitle="A collection is what one walk read, or several of those merged. Each selection filters it; digests are written from a selection and questions asked of it."
+          subtitle="A collection is the posts of one reading of channels, or several of those merged. Each selection filters it; digests are written from a selection and questions asked of it."
           action={
             onRefresh ? (
               <Button size="sm" variant="ghost" onClick={onRefresh} icon={<RefreshCw className="h-3.5 w-3.5" />}>
@@ -86,6 +87,7 @@ export function ProjectCollectionsView({
                     <span className="block text-[12.5px] text-muted">
                       {countWords(c.posts, 'post')} · {countWords(c.channelCount, 'channel')} reached
                     </span>
+                    <SeedLine seeds={c.seeds} />
                   </span>
                   <ArrowRight className="h-4 w-4 shrink-0 text-muted" />
                 </a>

@@ -2,9 +2,10 @@
 // the analysis's page has them, and what the method note says of both.
 
 import { NO_ORIGIN, originColumnName, ownNumbers, type OriginsView } from '../../shared/origin.js';
-import { noneWords, NOT_TOLD_WORDS, originRowWords, placesAsked, QUIETER_WORDS, repeatLines, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS, statementWords } from '../../shared/originWords.js';
+import { noneWords, NOT_TOLD_WORDS, originRowWords, placesAsked, repeatLines, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS, statementWords } from '../../shared/originWords.js';
 import type { AnalysisView, FindingView } from '../../shared/questions.js';
 import { SHARED_TIME_UNKNOWN } from '../../shared/merge.js';
+import { unevenSize, unevenTime, type Notice } from '../../shared/combineWarnings.js';
 import { neutralised } from './csv.js';
 import { referencesOf, type Block, type Text } from './doc.js';
 import { isolated } from './note.js';
@@ -38,8 +39,8 @@ export function statementOrigins(a: AnalysisView, findings: FindingView[], cited
   ];
 }
 
-const unevenWords = ({ sharedTime }: OriginsView): string =>
-  `The parts cover different times: of the time that any of them covers, only ${Math.floor((sharedTime ?? 0) * 100)} % is covered by all. ${QUIETER_WORDS}`;
+/** A warning of the page as a paragraph; a file has no page to lead to. */
+const noticeBlocks = (notice: Notice | null): Block[] => (notice ? [{ p: `${notice.title}: ${notice.unusual} ${notice.meaning} ${notice.tryThis}` }] : []);
 
 const repeatBlocks = ({ names, repeats }: OriginsView): Block[] => {
   const lines = repeats ? repeatLines(names, repeats) : [];
@@ -53,7 +54,8 @@ export function originSection(a: AnalysisView, findings: FindingView[]): Block[]
   return [
     { h: 2, text: originColumnName(a.columns) },
     ...(origins.hidden ? [{ p: NOT_TOLD_WORDS }] : []),
-    ...(origins.uneven ? [{ p: unevenWords(origins) }] : []),
+    ...(origins.uneven ? noticeBlocks(unevenTime(origins.sharedTime ?? null)) : []),
+    ...noticeBlocks(unevenSize(origins.names.map((name, place) => ({ name, posts: origins.asked[place]!.posts })))),
     ...(origins.sharedTime === null ? [{ p: SHARED_TIME_UNKNOWN }] : []),
     { facts: origins.names.map((name, place): [string, string] => [isolated(name), originRowWords(origins, findings, place)]) },
     ...(origins.none ? [{ p: noneWords(origins.none) }] : []),
@@ -66,7 +68,7 @@ export function originNote(a: AnalysisView): Block[] {
   const { origins } = a;
   if (!origins) return [];
   const column = originColumnName(a.columns);
-  const what = origins.of === 'sides' ? 'the selections that were combined that kept it' : 'the merged collections that had it';
+  const what = origins.of === 'sides' ? 'the sides of the combination that kept it' : 'the parts of the merged collection that had it';
   return [
     { h: 3, text: 'The origin of each post' },
     {

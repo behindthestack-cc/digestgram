@@ -5,7 +5,7 @@ import { api, loadFailure } from '../api';
 import { Callout, Card, Pill, Spinner } from '../ui';
 import { PART_STATE_WORDS, selectionName } from '../names';
 import { quietGap } from '../warnings/ofSelection';
-import { combinationOf, hasNoCriteria, sourceSelectionId } from '../../shared/madeFrom';
+import { changesOf, combinationOf, hasNoCriteria, sourceSelectionId } from '../../shared/madeFrom';
 import { GroupsCard } from '../compare/GroupsCard';
 import { AskAgain } from '../selection/AskAgain';
 import { Differences } from '../compare/Differences';
@@ -46,7 +46,7 @@ const quiet = (s: ComparedSelection): number => (s.stages && quietGap({ ...s, st
 /** Which of the two asked nothing itself, and what it was made from. */
 function withoutCriteriaWords(c: Comparison): string {
   const [first, second] = [c.first, c.second].map((s) =>
-    hasNoCriteria(s.snapshot) ? (combinationOf(s.snapshot) ? 'combined from two others' : 'chosen from findings') : null,
+    !hasNoCriteria(s.snapshot) ? null : combinationOf(s.snapshot) ? 'combined from two others' : changesOf(s.snapshot) ? 'made from a comparison of two collections' : 'chosen from findings',
   );
   if (first && first === second) return `Both selections were ${first}`;
   if (first && second) return `The ${SIDES[0]} selection was ${first} and the ${SIDES[1]} was ${second}`;
@@ -54,7 +54,7 @@ function withoutCriteriaWords(c: Comparison): string {
 }
 
 export function CompareView({ comparison: c }: { comparison: Comparison }) {
-  // One chosen from findings (#113) or combined (#160) has only its posts to compare.
+  // One chosen from findings (#113), combined (#160) or made of a comparison (#163) has only its posts to compare.
   const chosen = [c.first, c.second].filter((s) => hasNoCriteria(s.snapshot));
   // The cards at the top say which is which, with its date; below them the short name is enough.
   const names: [string, string] = [selectionName(c.first), selectionName(c.second)];

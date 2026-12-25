@@ -24,9 +24,15 @@ import { FromFindingsCard } from '../collections/FromFindingsCard';
 import { jevWasOff } from '../../shared/verdicts';
 import { COMBINED_OF_INCOMPLETE, hasIncompleteSide } from '../../shared/combine';
 import { CombinedCard } from '../combine/CombinedCard';
+import { NoticeBox } from '../warnings/NoticeBox';
+import { nearlySame, type Original } from '../../shared/combineWarnings';
+import type { CombinationView } from '../../shared/combine';
 import { SnapshotValue } from '../SnapshotValue';
 import { fieldWords } from '../snapshotFields';
 import type { FieldComparison } from '../../shared/snapshotCompare';
+
+const sideOriginals = ({ sides }: CombinationView) =>
+  sides.map((s): Original => ({ id: s.id, name: s.shortName, kept: s.kept, exists: s.exists })) as [Original, Original];
 
 export function SelectionPage({ id }: { id: string }) {
   const [selection, setSelection] = useState<SelectionDetail | null>(null);
@@ -161,6 +167,7 @@ export function SelectionView({
       ) : null}
       <Warnings warnings={selectionWarnings(s, s.collection.status)} selectionId={s.id} projectId={s.projectId} />
       <QuietGap selection={s} />
+      {made && combined ? <NoticeBox notice={nearlySame(combined.operation, s.stages.kept, sideOriginals(combined))} /> : null}
       {jevWasOff(s.snapshot) ? (
         <Callout tone="warn" title="Jev was off">
           Every post that passed the prefilter was kept without being judged, so its scores of 1.00 say nothing.
@@ -187,6 +194,8 @@ export function SelectionView({
         subtitle={
           combined
             ? 'Every post of the collection, with what each of the two said of it under its short name.'
+            : changes
+              ? 'Every post of the collection: whether it is in the group of the comparison.'
             : found
             ? 'Every post of the collection: whether it was among the chosen findings.'
             : 'A filter can miss relevant posts: read what was dropped to see whether this one does. The two numbers after “jev” are relevance and signal (how much substance a post has), each from 0 to 1.'
@@ -268,7 +277,7 @@ export function SelectionView({
                 .
               </>
             ) : null}{' '}
-            {combined ? 'No model was asked for it.' : found ? NOTHING_ASKED : s.costUsd === null ? 'Its cost is unknown.' : `Jev cost ${formatUsd(s.costUsd)}.`}
+            {combined ? 'No model was asked for it.' : found || changes ? NOTHING_ASKED : s.costUsd === null ? 'Its cost is unknown.' : `Jev cost ${formatUsd(s.costUsd)}.`}
           </p>
           {s.changed?.length ? <Changed fields={s.changed} /> : null}
           <DeleteButton kind="selection" id={s.id} onDeleted={() => navigate(`collection/${s.collection.id}`)} />

@@ -376,6 +376,8 @@ export interface RunStats {
   reading?: { posts: number; postsRead: number; parts: number; partsFailed: number; findings: number; note?: string };
   /** A job that only writes a question's answer again: it reads no post. */
   writingOnly?: boolean;
+  /** A job that writes what changed since an earlier analysis (#164): no job of the analysis' own reading or answer. */
+  changeAnswer?: true;
   /**
    * How far a fetch of comments got: its posts, those it is done with, the comments it has, and the posts they are under.
    * `requests`: how often it asked Telegram, for the numbers of comments too; absent on runs stored before it was counted.

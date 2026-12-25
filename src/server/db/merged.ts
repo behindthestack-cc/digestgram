@@ -17,7 +17,6 @@ export interface StoredPart {
   status: PartState;
   snapshot: string | null;
   readAt: string;
-  readFrom: string | null;
   sourceCreatedAt: string;
 }
 
@@ -33,7 +32,6 @@ export function partsOf(collectionId: Id): StoredPart[] {
     status: r.status as PartState,
     snapshot: (r.snapshot as string | null) ?? null,
     readAt: r.read_at as string,
-    readFrom: (r.read_from as string | null) ?? null,
     sourceCreatedAt: r.source_created_at as string,
   }));
 }

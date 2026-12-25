@@ -302,6 +302,13 @@ export function answerCost(snapshot: QuestionSnapshot, findings: Evidence[], rea
   return { low: at('low'), high: at('high') };
 }
 
+/** What just these requests cost, at the low and the high end. */
+export function requestsCost(snapshot: QuestionSnapshot, requests: Request[], findings: number, price: Price | null): Range {
+  if (!price) return { low: null, high: null };
+  const at = (end: End) => costOf(answerSizesOf(requests, findings, snapshot, end).map((a) => a.size), price);
+  return { low: at('low'), high: at('high') };
+}
+
 export interface Prices {
   reader: Price | null;
   reconciler: Price | null;

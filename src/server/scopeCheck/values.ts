@@ -13,7 +13,7 @@ export interface ScopeValues {
   limits: ScopeLimits;
   /** The most a check may cost. */
   limitUsd: number;
-  /** The stronger model and how it reads; null when none does. */
+  /** The second model and how it reads; null when none does. */
   reader: ReaderSettings | null;
 }
 

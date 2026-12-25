@@ -95,7 +95,9 @@ describe('a digest', { timeout: 30_000 }, () => {
   });
 
   it('writes in the method note what was found, and that it isn’t about the writer’s own instructions', async () => {
-    const { selectionId } = await t.walked({}, { digestInstructions: 'Write it as a short letter.' });
+    // Everything the criteria ask for was kept, and every kept post matches: “fits” whatever the seed of the
+    // app's own draw picks to be read. With a few that don't, or a few left out, the seed decides.
+    const { selectionId } = await t.walked({ matching: 70, missed: 0 }, { digestInstructions: 'Write it as a short letter.' });
     const id = await digest(selectionId);
     expect((await linked(id)).ownWriter).toBe(true);
     const res = await t.app.inject({ method: 'GET', url: `/api/digests/${id}/export` });
@@ -231,5 +233,20 @@ describe('the way out of a bad check of criteria', () => {
     expect(madeFor.about).toBe('criteria');
     const { form } = (await t.call('GET', `/api/selections/${made.body.selectionId}/question-form?made=1`)).body;
     expect(form.from).toBeFalsy();
+  });
+});
+
+describe('a check of criteria that isn’t sure', () => {
+  it('says that a larger sample wouldn’t settle it, and offers none', async () => {
+    // A quarter of what the criteria ask for was left out, near the border between two results. The app
+    // draws its sample with a seed of its own choosing: this case stays open with any of them.
+    const { selectionId } = await t.walked({ kept: 80, matching: 60, dropped: 160, missed: 20 });
+    await t.call('POST', `/api/selections/${selectionId}/digests`, {});
+    await t.settled();
+    const digestId = t.db.listRuns().find((r) => r.selectionId === selectionId && r.digestId)!.digestId!;
+    const { check } = await linked(digestId);
+    const view = (await t.call('GET', `/api/scope-checks/${check.id}`)).body.check;
+    expect(view.measurement.results.length).toBeGreaterThan(1);
+    expect(view).toMatchObject({ moreWontSettle: true, larger: null });
   });
 });
