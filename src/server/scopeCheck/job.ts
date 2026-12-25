@@ -16,7 +16,8 @@ import { openRouterKey } from '../secrets.js';
 import { costOfRequests, roughTokens, type Price } from '../selections/estimate.js';
 import { appVersion } from '../version.js';
 import { mapPool } from '../util.js';
-import { fromFindingsOf } from '../../shared/madeFrom.js';
+import { COMBINED_NO_CHECK } from '../../shared/combine.js';
+import { combinationOf, fromFindingsOf } from '../../shared/madeFrom.js';
 import { type ScopeEstimate, type ScopeGroup, type ScopeLimits } from '../../shared/scopeCheck.js';
 import { MAX_MATCHES } from '../../shared/scopeSearch.js';
 import { MAX_DRAW } from '../../shared/trials.js';
@@ -49,7 +50,9 @@ export function unfit(selectionId: Id): Refusal | null {
   const selection = db.selectionRecord(selectionId);
   if (!selection) return refuse('Selection not found.', 404);
   if (selection.status === 'being_made') return refuse('This selection is still being made. Try again when it is done.');
-  if (fromFindingsOf(db.selectionSnapshot(selectionId))) return refuse(BY_HAND);
+  const snapshot = db.selectionSnapshot(selectionId);
+  if (fromFindingsOf(snapshot)) return refuse(BY_HAND);
+  if (combinationOf(snapshot)) return refuse(COMBINED_NO_CHECK);
   return null;
 }
 

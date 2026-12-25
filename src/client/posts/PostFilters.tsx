@@ -5,6 +5,8 @@ import { Button, Field, Input, Select, formatNumber } from '../ui';
 import { reasonWords } from '../../shared/reasons';
 import {
   CHOSEN_STAGE_WORDS,
+  COMBINED_STAGE_WORDS,
+  type Unjudged,
   COMPARE_GROUPS,
   GROUP_COUNT_KEY,
   POST_STAGES,
@@ -57,8 +59,8 @@ export function PostFilters({
   chosen = false,
   onChange,
 }: {
-  /** Of a selection chosen from findings (#113). */
-  chosen?: boolean;
+  /** Of a selection chosen from findings (#113) or combined (#160). */
+  chosen?: Unjudged;
   filter: FilterState;
   counts: FilterCounts | null;
   names?: [string, string];
@@ -90,7 +92,7 @@ export function PostFilters({
             <option value="">all posts ({formatNumber(stages.read)})</option>
             {(chosen ? (['kept', 'dropped_jev'] as const) : POST_STAGES).map((s) => (
               <option key={s} value={s}>
-                {chosen ? CHOSEN_STAGE_WORDS[s as 'kept'] : STAGE_WORDS[s]} ({formatNumber(stages[STAGE_COUNT_KEY[s]])})
+                {chosen ? (chosen === 'combined' ? COMBINED_STAGE_WORDS : CHOSEN_STAGE_WORDS)[s as 'kept'] : STAGE_WORDS[s]} ({formatNumber(stages[STAGE_COUNT_KEY[s]])})
               </option>
             ))}
           </Select>

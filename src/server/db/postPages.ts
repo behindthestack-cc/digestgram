@@ -22,9 +22,11 @@ import { readQuery } from '../../shared/searchQuery.js';
 import { WITHOUT_ANSWER_REASONS } from '../../shared/verdicts.js';
 import type { CommentCount, Reactions } from '../../shared/postCounts.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
+import type { SideVerdict } from '../../shared/combine.js';
 import { getDb, json, type Row } from '../sqlite.js';
 import { selectionStatus } from './parts.js';
 import { isMerged, originsOfPosts } from './merged.js';
+import { originOfSides, sidesOfPosts } from './combined.js';
 import { foundPosts, prepareSearch } from './postSearch.js';
 import { postUrl } from './posts.js';
 import { selectionRecord } from './selections.js';
@@ -306,14 +308,9 @@ export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: C
   const titles = channelTitles(scope);
   const page = rows.slice(0, limit);
   const last = rows.length > limit ? page[page.length - 1] : undefined;
-  const collectionId = collectionOf(scope);
-  const origins = isMerged(collectionId) ? originsOfPosts(collectionId, page.map((r) => Number(r.id))) : null;
+  const originsFor = originsOfPage(scope, collectionOf(scope), page);
   return {
-    posts: page.map((r) => {
-      const post = toPost(r, titles);
-      const origin = origins?.get(Number(r.id));
-      return origin ? { ...post, origins: origin.names, ...(origin.edited ? { edited: true as const } : {}) } : post;
-    }),
+    posts: page.map((r) => ({ ...toPost(r, titles), ...originsFor(r) })),
     next: last ? `${last.date}_${last.id}` : null,
     ...postCounts(scope, filter, found, tallied),
   };
@@ -352,5 +349,26 @@ function toPost(r: Row, titles: ReturnType<typeof channelTitles>): PagePost {
           },
         }
       : {}),
+  };
+}
+
+/**
+ * What a post of a page carries of where it came from: in a combined selection (#160) the sides
+ * that kept it, with what each said of it, and the parts of its merged collection beside them; else
+ * the parts of a merged collection (#159).
+ */
+function originsOfPage(scope: PostScope, collectionId: Id, page: Row[]): (r: Row) => Partial<PagePost> {
+  const ids = page.map((r) => Number(r.id));
+  const sides = 'selectionId' in scope ? sidesOfPosts(scope.selectionId, ids) : new Map<number, SideVerdict[]>();
+  const parts = isMerged(collectionId) ? originsOfPosts(collectionId, ids) : null;
+  return (r) => {
+    const part = parts?.get(Number(r.id));
+    const said = sides.get(Number(r.id));
+    const own = said ? originOfSides(said) : part;
+    const extra = part?.edited || own?.edited ? { edited: true as const } : {};
+    if (!said) return part ? { origins: part.names, ...extra } : {};
+    // Only a post of the combination has origins; what each side said of it stands beside every post.
+    const kept = r.part === 'kept' ? own!.names : [];
+    return { ...(kept.length ? { origins: kept } : {}), sides: said, ...(part ? { parts: part.names } : {}), ...extra };
   };
 }

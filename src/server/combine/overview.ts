@@ -22,7 +22,7 @@ const commentSetsOf = (collectionIds: Id[]) =>
   );
 
 /** What a short name is made of: the user's name of it, or what it was merged or walked from; '' when nothing says so. */
-function calledBy(row: CollectionRow): string {
+export function calledBy(row: CollectionRow): string {
   const parts = mergedNames(row.id);
   const seeds = row.snapshot
     ? valueOf((JSON.parse(row.snapshot) as { seeds?: Parameters<typeof valueOf<{ title?: string }[]>>[0] }).seeds)

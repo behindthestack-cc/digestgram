@@ -1,5 +1,6 @@
 // Writing a digest from a selection: a job, and so a run. It walks nowhere and needs no Telegram.
 
+import { criteriaOfSelection } from '../combined/criteria.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { shapeDigest, windowEndOf, writeDigestFrom } from '../pipeline/digest.js';
@@ -58,11 +59,7 @@ export function shapeOfSelection(
   return shapeDigest({
     project,
     cfg: getConfig(),
-    criteria: {
-      topicStatement: valueOf(snapshot?.criteria.topicStatement),
-      coverage: valueOf(snapshot?.criteria.coverage),
-      filterRules: valueOf(snapshot?.criteria.filterRules),
-    },
+    criteria: criteriaOfSelection(snapshot),
     since: collection?.window.sinceUnix ?? unknown,
     windowEnd: windowEndOf(selection.collectionId),
     jev: snapshot ? jevModelOf(snapshot.jev) : unknown,

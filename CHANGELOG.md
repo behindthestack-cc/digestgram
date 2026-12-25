@@ -10,6 +10,7 @@ manual steps.
 
 ### Added
 
+- **Combined selections**: two selections, also of different collections, can be made into a new one that holds what either kept, what both kept, what one kept and the other didn't, or a group of the compare page; the sizes are seen before, each post keeps what both said of it, and it says what it was combined from after they are deleted ([#160](https://github.com/behindthestack-cc/digestgram/issues/160)).
 - **Merged collections**: two or more collections of a project can be put together into a new one, after seeing what they share; each post is in it once and keeps which parts had it, the originals stay as they are, and Jev's stored answers are used again ([#159](https://github.com/behindthestack-cc/digestgram/issues/159)).
 - A **scope check** on the form of a question: before you ask, Jev is asked about random samples of the selected and the left-out posts, and the app says how many posts that matter the selection has and how many it left out ([#145](https://github.com/behindthestack-cc/digestgram/issues/145)).
 - The scope check also **searches** the left-out posts for words that a model suggests or you write, asks Jev about those that hold one, and shows the best of them; a rare subject that a random sample misses is found this way ([#146](https://github.com/behindthestack-cc/digestgram/issues/146)).

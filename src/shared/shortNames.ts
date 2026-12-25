@@ -18,12 +18,12 @@ export function tidyShortName(typed: string): string {
   return SOMETHING_TO_SEE.test(name) ? name : '';
 }
 
-/** Why these tidied names can't be used; null when they can. */
-export function shortNamesProblem(names: string[]): string | null {
-  if (names.includes('')) return 'Give each part a short name.';
+/** Why these tidied names can't be used; null when they can. `of` is what they name. */
+export function shortNamesProblem(names: string[], of: 'part' | 'selection' | 'collection' = 'part'): string | null {
+  if (names.includes('')) return `Give each ${of} a short name.`;
   const long = names.find((n) => seen(n).length > MAX_SHORT_NAME);
   if (long) return `A short name can have at most ${MAX_SHORT_NAME} characters; “${seen(long).slice(0, 20).join('')}…” has ${seen(long).length}.`;
-  if (new Set(names.map(plain)).size < names.length) return 'Give each part a different short name; capitals don’t make them different.';
+  if (new Set(names.map(plain)).size < names.length) return `Give each ${of} a different short name; capitals don’t make them different.`;
   return null;
 }
 

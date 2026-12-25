@@ -19,6 +19,8 @@ export interface PostRowPost {
   reactions: Reactions;
   /** In a merged collection (#159): the parts that had it. */
   origins?: string[];
+  /** Of a combined selection of a merged collection (#160): the parts that had it. */
+  parts?: string[];
   /** Its text differs between parts. */
   edited?: boolean;
 }
@@ -65,7 +67,12 @@ export function PostRow({
         {post.edited ? <Pill tone="warn">edited</Pill> : null}
         {post.origins?.length ? (
           <span className="max-w-full min-w-0 break-words">
-            in <bdi>{post.origins.join(', ')}</bdi>
+            {post.parts ? 'from' : 'in'} <bdi>{post.origins.join(', ')}</bdi>
+          </span>
+        ) : null}
+        {post.parts?.length ? (
+          <span className="max-w-full min-w-0 break-words">
+            in the collection <bdi>{post.parts.join(', ')}</bdi>
           </span>
         ) : null}
         {pills}

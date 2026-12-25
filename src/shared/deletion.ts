@@ -36,6 +36,10 @@ export interface DeletionList {
   builtOn?: MadeFromIt[];
   /** Set for a selection chosen from findings, which holds no answers of Jev (#113). */
   chosenFromFindings?: true;
+  /** Set for a combined selection, which holds no answers of Jev of its own (#160). */
+  combinedSelection?: true;
+  /** Set when a selection that stays without it is combined: see `onlyChosenStay`. */
+  someCombinedStay?: true;
   /** Set when the selections that stay in the collection were all chosen from findings: none of them can be filtered again. */
   onlyChosenStay?: true;
   /**
@@ -72,6 +76,7 @@ const JOBS: Record<UsingJob['kind'], string> = {
   trial: 'A trial of a question',
   scope_check: 'A scope check',
   merge: 'A merge of collections',
+  combine: 'A combination of two selections',
 };
 
 /** Why nothing is deleted while this job runs, and what to do. */

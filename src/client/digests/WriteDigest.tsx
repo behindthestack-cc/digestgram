@@ -25,7 +25,8 @@ export function WriteDigestForm({ selection: s, primary, view }: { selection: Se
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const c = s.snapshot?.criteria;
-  const unknownCriteria = !c || c.topicStatement.origin === 'unknown' || c.coverage.origin === 'unknown';
+  // A combined selection has none of its own: the writer is told the operation and both sides'.
+  const unknownCriteria = !s.combination && (!c || c.topicStatement.origin === 'unknown' || c.coverage.origin === 'unknown');
 
   const write = async () => {
     setBusy(true);
@@ -53,6 +54,7 @@ export function WriteDigestForm({ selection: s, primary, view }: { selection: Se
         </Button>
       </div>
       <LengthWarning choice={choice} />
+      {s.combination ? <p className="text-[12.5px] text-muted">The writer is told how this selection was combined, with both sides’ criteria.</p> : null}
       <p className="text-[12.5px] text-muted">
         {s.stages.kept === 0
           ? 'It kept no post to write from: writing ends with “No posts survived filtering” and no digest, no model is asked, and it costs nothing.'

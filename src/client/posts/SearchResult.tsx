@@ -1,5 +1,6 @@
 // What a search found: how many posts, and what the selection, or the two compared, did with them.
 
+import type { Unjudged } from '../../shared/postPages';
 import React from 'react';
 import { formatNumber } from '../ui';
 import { reasonWords } from '../../shared/reasons';
@@ -11,7 +12,8 @@ export function matchingPosts({ total, counts: { matching } }: { total: number; 
   return (matching?.stages ?? matching?.groups)?.read ?? total;
 }
 
-function outcomeWords({ stages, groups }: PostOutcomes, chosen: boolean): string {
+function outcomeWords({ stages, groups }: PostOutcomes, chosen: Unjudged): string {
+  if (stages && chosen === 'combined') return `${formatNumber(stages.kept)} in the combination · ${formatNumber(stages.droppedByJev)} not in it`;
   if (stages && chosen) return `${formatNumber(stages.kept)} chosen from findings · ${formatNumber(stages.droppedByJev)} not among them`;
   const parts: [number, string][] = stages
     ? [
@@ -32,7 +34,7 @@ function outcomeWords({ stages, groups }: PostOutcomes, chosen: boolean): string
 }
 
 /** `total` is of the list below, `counts.matching` of all matching posts, `chosen` of a selection chosen from findings (#113). */
-export function SearchResult({ total, counts, chosen = false }: { total: number; counts: FilterCounts; chosen?: boolean }) {
+export function SearchResult({ total, counts, chosen = false }: { total: number; counts: FilterCounts; chosen?: Unjudged }) {
   const { matching } = counts;
   const found = matchingPosts({ total, counts });
   // Of two selections, a reason can be of either, so the reasons don't add up to the posts left out.

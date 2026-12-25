@@ -1,6 +1,7 @@
 // The files of a digest's export: its stored HTML made to stand alone, the same as Markdown, and the
 // method note, with the words and values of the digest's page.
 
+import { isCombinedTopic } from '../../shared/combine.js';
 import { madeFromOfDigest } from '../db/analyses.js';
 import { selectionDetail } from '../db/overview.js';
 import { sourcesOf } from '../pipeline/sources.js';
@@ -112,7 +113,9 @@ const languageName = (v: string) => (isLanguageCode(v) ? LANGUAGES[v].label : v 
 
 function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
   const selection = madeFrom ? selectionDetail(madeFrom.selection.id) : null;
-  const chosen = Boolean(selection?.fromFindings);
+  // Nothing but the two sides' criteria shaped what a combined selection holds (#160).
+  const combined = Boolean(selection?.combination) || isCombinedTopic(valueOf(madeFrom?.snapshot?.topicStatement) ?? '');
+  const chosen = Boolean(selection?.fromFindings) || combined;
   const { meta } = digest;
   const snapshot = madeFrom?.snapshot ?? null;
   const fromProject = valueOf(snapshot?.criteriaFromProject) ?? [];
@@ -154,8 +157,13 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
           ? []
           : ([
               ['Topic', valueText(snapshot.topicStatement)],
-              ['Coverage', valueText(snapshot.coverage, (v) => v)],
-              ['Filter rules', valueText(snapshot.filterRules, (v) => v)],
+              // A combined selection's topic holds both sides' own, and it has no lists beside them.
+              ...(combined
+                ? []
+                : [
+                    ['Coverage', valueText(snapshot.coverage, (v) => v)],
+                    ['Filter rules', valueText(snapshot.filterRules, (v) => v)],
+                  ]),
             ] as [string, string | string[]][])),
         ['Sections', valueText(snapshot.sections, (v) => v)],
         ['Source note', valueText(snapshot.sourceNote, (v) => v || 'none')],
