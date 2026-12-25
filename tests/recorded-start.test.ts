@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { conversions } from '../src/server/conversions.js';
 import { appVersion } from '../src/server/version.js';
 import { buildFrozenDb } from './helpers/frozenDb.js';
 import { freePort } from './helpers/serverProcess.js';
@@ -74,13 +75,12 @@ describe('the start of the server', () => {
     fs.renameSync(frozen.file, path.join(data, 'data', 'digestgram.sqlite'));
     const dir = '<data>/data';
     const db = `${dir}/digestgram.sqlite`;
-    // The one difference from what 0.4.0 printed at this start: the version it converts to is 3, not 1.
-    // From version 0 that is still one conversion, with one backup.
+    // Also over several versions it is one conversion, with one backup.
     const conversion = [
-      `Converting the database at ${db} from version 0 to 6.`,
+      `Converting the database at ${db} from version 0 to ${conversions.length}.`,
       `  backup     : ${dir}/digestgram.v0-<time>.backup.sqlite`,
       `  to go back : stop the app, move ${db} into another folder, together with ${db}-wal and ${db}-shm if they are there, copy the backup to ${db}, then start the older version.`,
-      'Converted the database to version 6.',
+      `Converted the database to version ${conversions.length}.`,
     ];
 
     const first = (await start(data)).replace(/\.v0-\d{8}T\d{6}Z\.backup\./, '.v0-<time>.backup.');

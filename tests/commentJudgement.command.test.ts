@@ -8,8 +8,9 @@ import { listModels } from '../src/server/llm.js';
 import { COMMENTS_WORDING } from '../src/server/comments/question.js';
 import { run } from '../scripts/commentJudgement/command.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
-import { buildFrozenDb, checksum, FROZEN_060_SQL } from './helpers/frozenDb.js';
+import { checksum } from './helpers/frozenDb.js';
 import { comments, configIn, POSTS, sampleFile, strongModel } from './helpers/commentSample.js';
+import { makeV0Database } from './helpers/v0Database.js';
 
 const gateway = fakeGateway();
 let root: string;
@@ -202,12 +203,10 @@ describe('the measurement of comments', () => {
 
   it('reads the key out of the app’s database, and never converts it', async () => {
     const t = setup();
-    const dir = path.join(root, 'of-0.6.0');
+    const dir = path.join(root, 'old-database');
     fs.mkdirSync(dir);
     const { database } = configIn(dir);
-    const frozen = buildFrozenDb(dir, FROZEN_060_SQL);
-    frozen.close();
-    fs.renameSync(frozen.file, database);
+    makeV0Database(database);
     const before = checksum(database);
     vi.resetModules();
     const { run: anew } = await import('../scripts/commentJudgement/command.js');

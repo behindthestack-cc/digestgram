@@ -36,17 +36,6 @@ export function storedEdges(d: DatabaseSync, runId: string): { from: string; to:
     .map((row) => ({ ...row }) as { from: string; to: string });
 }
 
-/** The posts of a run that its selection has a row for, by message number. */
-export function storedVerdictPosts(d: DatabaseSync, runId: string): number[] {
-  return d
-    .prepare(
-      `SELECT p.msg_id FROM selection_posts v JOIN collection_posts p ON p.id = v.post_id
-       WHERE v.selection_id = (SELECT selection_id FROM runs WHERE id = ?) ORDER BY p.msg_id`,
-    )
-    .all(runId)
-    .map((row) => row.msg_id as number);
-}
-
 /** The states of a run's collection and selection, in this order. */
 export function storedStates(d: DatabaseSync, runId: string): [string, string] {
   const row = d
@@ -86,26 +75,6 @@ export function storedAnalyses(d: DatabaseSync): StoredAnalysis[] {
     .prepare('SELECT id, selection_id AS selectionId, kind, status, created_at AS createdAt FROM analyses ORDER BY rowid')
     .all()
     .map((row) => ({ ...row }) as unknown as StoredAnalysis);
-}
-
-/** What each run and digest points at. */
-export function storedPointers(d: DatabaseSync): { runs: Record<string, string | null>; digests: Record<string, string | null> } {
-  const of = (table: string) =>
-    Object.fromEntries(
-      d.prepare(`SELECT id, analysis_id FROM ${table} ORDER BY id`).all().map((row) => [row.id as string, row.analysis_id as string | null]),
-    );
-  return { runs: of('runs'), digests: of('digests') };
-}
-
-/** Every digest with the columns it had before analyses, byte for byte comparable. */
-export function storedDigests(d: DatabaseSync): Record<string, unknown>[] {
-  return d
-    .prepare('SELECT * FROM digests ORDER BY id')
-    .all()
-    .map((row) => {
-      const { analysis_id: _analysis, ...rest } = row;
-      return rest;
-    });
 }
 
 /** The filter verdicts that each analysis holds, by message number. */
