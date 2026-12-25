@@ -58,6 +58,12 @@ describe('the reaction of the whole set', () => {
     expect(all).not.toContain('From 54 judged comments under 3 posts');
   });
 
+  it('says that the numbers count comments, and claims no silence about who wrote under two posts', () => {
+    const all = page();
+    expect(all).toContain('These numbers count comments, not people: one person can write several, also under more than one post.');
+    expect(all).not.toContain('the app doesn’t say so');
+  });
+
   it('compares the channels, with counts where there are too few', () => {
     const all = page();
     expect(all).toContain('Compare the 2 channels');
