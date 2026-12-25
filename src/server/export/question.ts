@@ -91,7 +91,7 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[], news: News
   // Only where some were read for an earlier analysis (#161).
   const taken = a.takenOver ? takenPosts(a.id) : null;
   return csv([
-    [...header, ...(days ? [markName(findings)] : []), ...(taken ? ['taken over from', 'read on (UTC)'] : []), ...(compared ? [NEWS_HEADER] : [])],
+    [...header, ...(days ? [markName(findings)] : []), ...(compared ? [NEWS_HEADER] : []), ...(taken ? ['taken over from', 'read on (UTC)'] : [])],
     ...findings.map((f) => [
       String(f.number),
       f.quote,
@@ -117,8 +117,8 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[], news: News
       // Spellings that the answer takes for the same.
       beside(f, (column, v) => names.find((n) => n.column === column && n.value === v.value)?.shownAs),
       ...(days ? [(f.dayMarks ?? []).map((m) => `${a.columns[m.column]!.name}: ${m.long}`).join('\n')] : []),
-      ...(taken ? takenCells(f.postId === null ? undefined : taken.get(f.postId)) : []),
       ...(compared ? [newsCell(compared, f.number)] : []),
+      ...(taken ? takenCells(f.postId === null ? undefined : taken.get(f.postId)) : []),
     ]),
   ]);
 }
