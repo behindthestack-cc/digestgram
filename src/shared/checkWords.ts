@@ -4,6 +4,7 @@ import { formatNumber, formatUsd } from './format.js';
 import { utcTime } from './snapshotWords.js';
 import { numbersSentence, rareSentence, readingSentence, resultSentence, wideSentence, ABOUT_ALL_POSTS } from './scopeCheckWords.js';
 import type { CheckNote, LinkedCheck } from './linkedCheck.js';
+import { judgedWords } from './scopeJudgeWords.js';
 import type { GroupView, ScopeLimits } from './scopeCheck.js';
 
 export const NOTE_HEADING = { question: 'Does the question fit the selection', criteria: 'Did the filter keep what its criteria ask for' };
@@ -51,6 +52,7 @@ export function noteParagraph({ known, check, why, ownWriter }: LinkedCheck, onl
   if (check.status === 'failed') return [`The check failed: ${check.error ?? 'no reason was recorded.'}`, ...paid(check)];
   return [
     ...foundSentences(check),
+    ...[judgedWords(check.measurement)].filter((s) => s !== null),
     ...(onlyCommented ? [ABOUT_ALL_POSTS] : []),
     judgedSentence(check),
     ...[readingSentence(check.reading, check.measurement.state)].filter((s) => s !== null),

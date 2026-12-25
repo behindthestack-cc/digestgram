@@ -30,7 +30,7 @@ import { postCost } from './postCost.js';
 import { buildCheckRequest, makePostQuestion, parseCheckAnswers, SCOPE_WORDING } from './question.js';
 import type { CheckRequest } from './request.js';
 import { jevLimit, sampleSizes } from './sizes.js';
-import { measurementOf } from './view.js';
+import { measurementOf, unjudgedMeasurement } from './view.js';
 import { readingBudget, readingUsd, readUnclear, UNPRICED_POSTS, type StoredReading } from './reading.js';
 import type { ReaderSettings } from '../pipeline/secondReader.js';
 import { scopeValues } from './values.js';
@@ -435,7 +435,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
   const check = checkRecord(checkId);
   if (!check) return ledger.fail('The selection was deleted while it was checked.');
   await turn();
-  saveResult(checkId, measurementOf({ ...check, result: null }));
+  saveResult(checkId, unjudgedMeasurement(check));
   await turn();
   ledger.done(null);
 }

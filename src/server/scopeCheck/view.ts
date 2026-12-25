@@ -9,10 +9,10 @@ import type { KnownPosts } from './estimate.js';
 import { examplesFor, knownPosts, matching, searchView, storedSearch } from './search.js';
 import { stageGroup, type StoredReading } from './reading.js';
 import { bandOf, estimateStages, type StageGroup } from './secondStage.js';
+import { judgedCount, toJudge } from './toJudge.js';
 
 /** The groups of a check as they are answered and read so far, and whether it is another look after an earlier check. */
-export function countsOf(check: CheckRecord): { selected: StageGroup; leftOut: StageGroup; known: KnownPosts; again: boolean } {
-  const rows = checkPosts(check.id);
+export function countsOf(check: CheckRecord, rows: PostRow[] = checkPosts(check.id)): { selected: StageGroup; leftOut: StageGroup; known: KnownPosts; again: boolean } {
   return {
     selected: stageGroup(rows, 'selected', check.groups.selected, check.selectedSize),
     leftOut: stageGroup(rows, 'left_out', check.groups.leftOut, check.leftOutSize),
@@ -29,9 +29,18 @@ function sampleOf(rows: PostRow[], group: 'selected' | 'left_out') {
 }
 
 export function measurementOf(check: CheckRecord, draws?: number): ScopeMeasurement {
-  if (check.result) return JSON.parse(check.result) as ScopeMeasurement;
-  const c = countsOf(check);
   const rows = checkPosts(check.id);
+  return measure(check, rows, judgedCount(rows), draws);
+}
+
+/** The result to store when a check ends: without the answers it may hold from an earlier check (#167). */
+export const unjudgedMeasurement = (check: CheckRecord): ScopeMeasurement =>
+  measure({ ...check, result: null }, checkPosts(check.id).map((r) => ({ ...r, judged: null })), 0);
+
+function measure(check: CheckRecord, rows: PostRow[], judged: number, draws?: number): ScopeMeasurement {
+  // The stored result is the one without a person's answers: with any, it is worked out from the posts (#167).
+  if (check.result && judged === 0) return JSON.parse(check.result) as ScopeMeasurement;
+  const c = countsOf(check, rows);
   const m = estimateStages(c.selected, c.leftOut, check.limits, draws, c.known, { again: c.again, byJev: check.about === 'criteria' });
   const a = m.selected.point;
   const b = m.leftOut.point;
@@ -44,6 +53,7 @@ export function measurementOf(check: CheckRecord, draws?: number): ScopeMeasurem
     leftOut: { posts: c.leftOut.posts, asked: c.leftOut.asked, ...sampleOf(rows, 'left_out'), ...m.leftOut, known: c.known.matching },
     share: m.share && { ...m.share, point },
     results: m.results,
+    ...(judged > 0 ? { judged } : {}),
   };
 }
 
@@ -64,6 +74,9 @@ function readingOf(check: CheckRecord, rows: PostRow[]): ScopeReading | null {
     underRead: under.filter((r) => r.reader !== null).length,
   };
 }
+
+/** What a person answered changes what the page shows: it is made anew. */
+export const forgetView = (id: Id): void => void finished.delete(id);
 
 /** While a check runs its numbers aren't shown, so they are worked out roughly and quickly. */
 const ROUGH_DRAWS = 200;
@@ -112,5 +125,6 @@ function buildView(id: Id, check: CheckRecord | null): Omit<ScopeCheckView, 'lar
     reading: readingOf(check, rows),
     search: searchView(check, rows),
     examples: check.status === 'done' ? examplesFor(check) : [],
+    ...(check.status === 'done' ? { toJudge: toJudge(check, rows) } : {}),
   };
 }

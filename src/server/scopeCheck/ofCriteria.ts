@@ -27,7 +27,7 @@ import { SCOPE_WORDING } from './question.js';
 import { readUnclear, type StoredReading } from './reading.js';
 import { digestStartsByItself, switchedOff } from './switches.js';
 import { scopeValues, type ScopeValues } from './values.js';
-import { measurementOf } from './view.js';
+import { unjudgedMeasurement } from './view.js';
 
 const UNKNOWN_CRITERIA = 'This selection doesn’t say by which criteria Jev judged it, so there is nothing to check it against.';
 const NOT_BY_ITSELF = 'A digest’s check is started by hand, and none was started.';
@@ -213,7 +213,7 @@ async function read(ledger: RunLedger, checkId: Id, posts: GroupablePost[], ques
   const check = checkRecord(checkId);
   if (!check) return ledger.fail('The selection was deleted while it was checked.');
   await turn();
-  saveResult(checkId, measurementOf({ ...check, result: null }));
+  saveResult(checkId, unjudgedMeasurement(check));
   await turn();
   ledger.done(null);
 }

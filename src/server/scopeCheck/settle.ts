@@ -12,7 +12,7 @@ function grown(g: StageGroup, size: number): StageGroup {
   const answered = g.bands.reduce((n, b) => n + b.answered, 0);
   const factor = answered === 0 ? 1 : Math.max(1, Math.min(g.posts, size) / answered);
   const times = (n: number) => Math.round(n * factor);
-  return { ...g, asked: Math.max(g.asked, Math.min(g.posts, size)), bands: g.bands.map((b) => ({ answered: times(b.answered), read: times(b.read), confirmed: times(b.confirmed) })) };
+  return { ...g, asked: Math.max(g.asked, Math.min(g.posts, size)), bands: g.bands.map((b) => ({ ...b, answered: times(b.answered), read: times(b.read), confirmed: times(b.confirmed) })) };
 }
 
 export function staysOpen(selected: StageGroup, leftOut: StageGroup, limits: ScopeLimits, size: { selected: number; leftOut: number }, known?: KnownPosts): boolean {

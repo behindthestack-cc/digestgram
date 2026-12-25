@@ -3,6 +3,7 @@
 
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
+import { carryJudged } from './scopeJudged.js';
 import { postUrl } from './posts.js';
 import type { NotSampled, ScopeGroup, ScopeLimits, ScopeStatus } from '../../shared/scopeCheck.js';
 import type { Column } from '../../shared/questions.js';
@@ -139,6 +140,8 @@ export interface PostRow {
   failure: string | null;
   /** What the stronger model says of it (#147); null when it didn't read it. */
   reader: boolean | null;
+  /** What a person says of it (#167); it takes the model's place. */
+  judged?: boolean | null;
 }
 
 export function checkPosts(checkId: Id): PostRow[] {
@@ -150,6 +153,7 @@ export function checkPosts(checkId: Id): PostRow[] {
     probability: r.probability === null ? null : Number(r.probability),
     failure: (r.failure as string | null) ?? null,
     reader: r.reader === null ? null : r.reader === 1,
+    judged: r.judged === null ? null : r.judged === 1,
   }));
 }
 
@@ -184,6 +188,7 @@ export function createCheckRun(job: {
     );
     const insert = d.prepare('INSERT INTO scope_check_posts (check_id, post_id, stratum, place, probability, failure, reader) VALUES (?, ?, ?, ?, ?, ?, ?)');
     for (const p of job.posts) insert.run(checkId, p.postId, p.stratum, p.place, p.probability, p.failure, p.reader === null ? null : Number(p.reader));
+    carryJudged(checkId);
   });
   return { runId, checkId };
 }
@@ -194,6 +199,7 @@ export function addMatchPosts(checkId: Id, posts: Pick<PostRow, 'postId' | 'prob
     if (checkRecord(checkId)?.status !== 'running') return;
     const insert = getDb().prepare("INSERT OR IGNORE INTO scope_check_posts (check_id, post_id, stratum, place, probability, failure, reader) VALUES (?, ?, 'left_out', NULL, ?, ?, ?)");
     for (const p of posts) insert.run(checkId, p.postId, p.probability, p.failure, p.reader === null ? null : Number(p.reader));
+    carryJudged(checkId);
   });
 }
 
@@ -286,10 +292,11 @@ export interface AskedPostRow {
   text: string;
   url: string | null;
   reader: boolean | null;
+  judged: boolean | null;
 }
 
-/** Whether a post matches: what the stronger model says where it read it, else Jev's answer (one parameter: the threshold). */
-const MATCHING = 'COALESCE(v.reader, v.probability >= ?)';
+/** Whether a post matches: what a person says, else the stronger model where it read it, else Jev's answer (one parameter: the threshold). */
+const MATCHING = 'COALESCE(v.judged, v.reader, v.probability >= ?)';
 
 /** The posts of a check, most probable first and those without an answer last. */
 export function askedPosts(
@@ -315,7 +322,7 @@ export function askedPosts(
   const total = Number((getDb().prepare(`SELECT count(*) AS n ${from}`).get(...params) as Row).n);
   const rows = getDb()
     .prepare(
-      `SELECT v.post_id, v.stratum, v.probability, v.failure, v.reader, p.date, p.text, p.msg_id, p.channel_tg_id, c.title, c.username
+      `SELECT v.post_id, v.stratum, v.probability, v.failure, v.reader, v.judged, p.date, p.text, p.msg_id, p.channel_tg_id, c.title, c.username
        ${from} ORDER BY ${filter.confirmedFirst ? "(v.stratum = 'left_out' AND v.reader IS 1) DESC, " : ''}v.probability DESC NULLS LAST, v.post_id LIMIT ? OFFSET ?`,
     )
     .all(...params, limit, offset) as Row[];
@@ -331,6 +338,7 @@ export function askedPosts(
       text: r.text as string,
       url: postUrl(r.username as string | null, r.channel_tg_id as string, Number(r.msg_id)),
       reader: r.reader === null ? null : r.reader === 1,
+      judged: r.judged === null ? null : r.judged === 1,
     })),
   };
 }

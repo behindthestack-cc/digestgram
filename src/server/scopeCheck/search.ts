@@ -216,7 +216,7 @@ export async function runSearch(ledger: RunLedger, checkId: Id, collectionId: Id
 }
 
 /** Whether a post is known to match: the reader says so, or Jev does and nobody read it (#147). */
-export const matching = (r: Pick<PostRow, 'probability' | 'reader'>): boolean => r.reader ?? (r.probability !== null && isMatch(r.probability));
+export const matching = (r: Pick<PostRow, 'probability' | 'reader' | 'judged'>): boolean => r.judged ?? r.reader ?? (r.probability !== null && isMatch(r.probability));
 
 /** What the range of the left-out posts takes from the posts that are known to match. */
 export function knownPosts(rows: PostRow[], found: number[]): KnownPosts {
@@ -226,18 +226,22 @@ export function knownPosts(rows: PostRow[], found: number[]): KnownPosts {
   const rest = leftOut.filter((r) => r.place !== null && !inSearch.has(r.postId));
   const answered = rest.filter((r) => r.probability !== null);
   const said = BANDS.map((): SaidBand => ({ read: 0, confirmed: 0, jevYes: 0 }));
+  // What a person says of a post stands for itself, and the rates of a model are for the other posts.
+  let matters = 0;
   for (const r of leftOut) {
+    matters += Number(r.judged === true);
     if (r.probability === null) continue;
     const band = said[bandOf(r.probability)]!;
-    if (r.reader === null) band.jevYes += Number(matching(r));
+    if (r.reader === null) band.jevYes += Number(r.judged == null && matching(r));
     else {
       band.read++;
       band.confirmed += Number(r.reader);
+      if (r.reader && r.judged != null) band.judged = (band.judged ?? 0) + 1;
     }
   }
   return {
     matching: known.length,
-    surely: surelyMatching(said),
+    surely: surelyMatching(said, matters),
     found: inSearch.size,
     foundMatching: known.filter((r) => inSearch.has(r.postId)).length,
     foundOpen: inSearch.size - leftOut.filter((r) => inSearch.has(r.postId) && r.probability !== null).length,
