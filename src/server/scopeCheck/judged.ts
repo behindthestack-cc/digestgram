@@ -1,8 +1,8 @@
 // How the estimate of a check takes what a person says of a left-out post (#167). The answer replaces
 // the second model's, in the band the post stands in, and the allowance for its wrong “yes” counts only
-// for the part of its “yes” that nobody judged: with all judged there is none. What it may have missed,
-// and chance in the sample, stay allowed for, and a slip or two of the person. Without an answer nothing here changes a number. Pure
-// numbers.
+// for the part of its “yes” that nobody judged: with all judged there is none. What it may have missed
+// and chance in the sample stay allowed for, and beside them a slip or two of the person. Without an
+// answer nothing here changes a number. Pure numbers.
 
 /** Of the posts the second model read in a band: what a person said of them. */
 export interface Judged {
@@ -68,9 +68,9 @@ export interface Answer {
 
 /** The slips of one simulated collection. */
 export interface Slips {
-  /** By band, and last for the posts in no band: the “Matters” taken as wrong, for the ends that say fewer. */
+  /** The “Matters” taken as wrong, by band and last those in no band: for the ends that say fewer posts match. */
   fewer: number[];
-  /** The same of the “Doesn’t matter”, for the ends that say more. */
+  /** The same of the “Doesn’t matter”, for the ends that say more posts match. */
   more: number[];
   /** How many “Matters” are left. */
   left: number;
@@ -84,9 +84,14 @@ function chosen(of: Answer[], n: number, bands: number, uniform: () => number): 
   return counts;
 }
 
+/** Each answer is a slip or not, by chance. As many as are slips then count against each of the two ends. */
 export function slipsOf(answers: Answer[], bands: number, uniform: () => number): Slips {
   const slips = answers.filter(() => uniform() < SLIP).length;
   const [yes, no] = [answers.filter((a) => a.matters), answers.filter((a) => !a.matters)];
   const taken = Math.min(slips, yes.length);
-  return { fewer: chosen(yes, taken, bands, uniform), more: chosen(no, Math.min(slips, no.length), bands, uniform), left: yes.length - taken };
+  return {
+    fewer: chosen(yes, taken, bands, uniform),
+    more: chosen(no, Math.min(slips, no.length), bands, uniform),
+    left: yes.length - taken,
+  };
 }

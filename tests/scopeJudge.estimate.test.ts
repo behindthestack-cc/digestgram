@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { KnownPosts } from '../src/server/scopeCheck/estimate.js';
+import type { Answer } from '../src/server/scopeCheck/judged.js';
 import { BANDS, estimateStages, randoms, surelyMatching, type SaidBand, type StageGroup } from '../src/server/scopeCheck/secondStage.js';
 import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
 
@@ -103,7 +105,7 @@ describe('the allowance for a person’s slips', () => {
   function table(seed: number) {
     const { uniform } = randoms(seed);
     const upTo = (n: number) => Math.floor(uniform() * (n + 1));
-    const answers: { matters: boolean; band: number | null }[] = [];
+    const answers: Answer[] = [];
     const made = (posts: number, judge: number) => {
       const bands = BANDS.map((_, h) => {
         const answered = h === 0 ? 100 + upTo(400) : upTo(40);
@@ -127,22 +129,50 @@ describe('the allowance for a person’s slips', () => {
     return { selected, leftOut, known, answers };
   }
 
-  it('only widens: no lower end higher, no upper end lower, no result lost', () => {
-    for (let seed = 1; seed <= 150; seed++) {
-      const { selected, leftOut, known, answers } = table(seed);
-      const without = estimateStages(selected, leftOut, DEFAULT_LIMITS, 300, known);
-      const allowed = estimateStages(selected, leftOut, DEFAULT_LIMITS, 300, known, { answers });
-      const at = `seed ${seed}`;
-      for (const of of ['selected', 'leftOut'] as const) {
-        expect(allowed[of].low, at).toBeLessThanOrEqual(without[of].low);
-        expect(allowed[of].high, at).toBeGreaterThanOrEqual(without[of].high);
-      }
-      expect(allowed.share!.low, at).toBeLessThanOrEqual(without.share!.low + 1e-12);
-      expect(allowed.share!.high, at).toBeGreaterThanOrEqual(without.share!.high - 1e-12);
-      expect(allowed.results, at).toEqual(expect.arrayContaining(without.results));
-      expect(estimateStages(selected, leftOut, DEFAULT_LIMITS, 300, known, { answers })).toEqual(allowed);
+  /** A made check in which every “yes” of the left-out sample is dismissed, and the search knows of more posts than the sample allows for. */
+  function dismissed(seed: number) {
+    const { uniform } = randoms(seed);
+    const upTo = (n: number) => Math.floor(uniform() * (n + 1));
+    const no = [0, 0, 1 + upTo(1), upTo(2), upTo(1)];
+    const answered = [500, 10, 10, 10, 10, 10, 10];
+    const selected = group(560, answered, BANDS.map(() => 10), [0, 0, 1, upTo(3), upTo(4), upTo(4), upTo(8)]);
+    const leftOut = group(560 + upTo(1500), answered, BANDS.map(() => 10), no, no.map((of) => (of ? { of, change: -of } : undefined)));
+    const found = 20 + upTo(60);
+    const known = { matching: found, surely: upTo(found), found, foundMatching: found, foundOpen: 0, rest: { answered: 560, matching: 0, refused: 0 } };
+    return { selected, leftOut, known, answers: no.flatMap((n, h) => Array<Answer>(n).fill({ matters: false, band: h })) };
+  }
+
+  /** The same check with the allowance and without it. */
+  function onlyWidens(seed: number, { selected, leftOut, known, answers }: { selected: StageGroup; leftOut: StageGroup; known?: KnownPosts; answers: Answer[] }) {
+    const without = estimateStages(selected, leftOut, DEFAULT_LIMITS, 300, known);
+    const allowed = estimateStages(selected, leftOut, DEFAULT_LIMITS, 300, known, { answers });
+    const at = `seed ${seed}`;
+    for (const of of ['selected', 'leftOut'] as const) {
+      expect(allowed[of].low, at).toBeLessThanOrEqual(without[of].low);
+      expect(allowed[of].high, at).toBeGreaterThanOrEqual(without[of].high);
     }
+    expect(allowed.leftOut.missed, at).toBe(without.leftOut.missed);
+    if (without.share) {
+      expect(allowed.share!.low, at).toBeLessThanOrEqual(without.share.low + 1e-12);
+      expect(allowed.share!.high, at).toBeGreaterThanOrEqual(without.share.high - 1e-12);
+    }
+    expect(allowed.results, at).toEqual(expect.arrayContaining(without.results));
+    expect(estimateStages(selected, leftOut, DEFAULT_LIMITS, 300, known, { answers }), at).toEqual(allowed);
+  }
+
+  it('only widens: no lower end higher, no upper end lower, no result lost', () => {
+    for (let seed = 1; seed <= 150; seed++) onlyWidens(seed, table(seed));
   }, 60_000);
+
+  it('only widens where the search knows of more posts than the sample allows for', () => {
+    for (let seed = 1; seed <= 60; seed++) onlyWidens(seed, dismissed(seed));
+  }, 60_000);
+
+  it('only widens where next to nothing matches: a collection that holds a post only by a slip says nothing of the share', () => {
+    const selected = group(74, [69, 0, 0, 0, 0, 0, 0], [7], []);
+    const leftOut = group(311, [180, 0, 6, 0, 0, 0, 0], [10, 0, 6], [0, 0, 4], [undefined, undefined, { of: 4, change: -4 }]);
+    onlyWidens(1, { selected, leftOut, answers: Array<Answer>(4).fill({ matters: false, band: 2 }) });
+  });
 
   it('keeps most of several “matters” certain, and not one beside twelve “doesn’t matter”', () => {
     const left = (yes: number, no: number) => {

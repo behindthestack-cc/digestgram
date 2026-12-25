@@ -172,6 +172,13 @@ describe('the search on the pages (#146)', () => {
     expect(card(found, false)).not.toContain('<mark');
   });
 
+  it('says of the matching posts whose word it is, also where a person answered (#167)', () => {
+    expect(details(found)).toContain('In all, the models say that ');
+    const judged = details({ ...found, measurement: { ...found.measurement, judged: 2 } });
+    expect(judged).toContain('In all, by the models and the answers given by hand, ');
+    expect(judged).not.toContain('the models say that');
+  });
+
   it('shows all examples on the details page and each word with its counts, whose it is and whether it is too common', () => {
     const html = details(found);
     expect(html.match(/<mark/g)).toHaveLength(4);

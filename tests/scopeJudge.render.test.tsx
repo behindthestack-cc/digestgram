@@ -104,7 +104,7 @@ for (const [name, show, about] of [
       expect(out).toContain('&lt;b&gt;');
       expect(out).toContain('href="https://t.me/c/1"');
       expect(out).not.toMatch(/% yes/);
-      expect(out).toContain('Some slips are allowed for; leave a post open when you are unsure. Press the chosen answer again to take it back.');
+      expect(out).toContain('A wrong answer now and then is allowed for; leave a post open when you are unsure. Press the chosen answer again to take it back.');
     });
   });
 }

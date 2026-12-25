@@ -225,6 +225,17 @@ describe('what a check says of its second model', () => {
     expect(numbersSentence(some)).toMatch(/^None of the 1,200 left-out posts asked was found to match\./);
   });
 
+  it('says of posts that a person rejected that they don’t matter, not that none was found (#167)', () => {
+    const few: [number, number, number] = [360, 300, 180];
+    const judged = (m: ScopeMeasurement): ScopeMeasurement => ({ ...m, read: 50, judged: 9 });
+    expect(numbersSentence(judged(measurement(few, [5000, 61, 0])))).toMatch(/^By the models and the answers given by hand, none of the 61 left-out posts asked matters\. There can still be up to [\d,]+; the selection has /);
+    expect(numbersSentence(judged(measurement([20, 20, 18], [40, 40, 0])))).toBe('By the models and the answers given by hand, no left-out post matters; the selection has 18 posts that matter.');
+    expect(numbersSentence(judged(measurement([20, 20, 0], [40, 40, 0])))).toBe('By the models and the answers given by hand, no post matters.');
+    expect(resultSentence(judged(measurement([74, 74, 0], [5500, 300, 0])))).toContain('By the models and the answers given by hand, no post asked matters: 0 among 74 selected posts and 0 among 300 left-out posts. There can still be up to 53 among the left-out posts.');
+    const m = measurement([74, 74, 2], [5500, 1200, 0]);
+    expect(rareSentence(judged({ ...m, leftOut: { ...m.leftOut, known: 6 } }))).toMatch(/^This subject is rare: by the models and the answers given by hand, the random sample of the left-out posts held none of it, and only the search found these 6\./);
+  });
+
   it('heads the missed posts with whose word it is, and never as confirmed', () => {
     const of = (...second: boolean[]) => exampleHeading(second.map((s) => ({ second: s })));
     expect(of(true, true).title).toBe('Left out, and a second model says these match');
