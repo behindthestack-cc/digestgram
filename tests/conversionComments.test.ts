@@ -81,17 +81,25 @@ describe('the conversion that brings the comments', () => {
     );
   });
 
-  it('takes what 0.6.0 stored of questions, trials and digests, with its backup named after version 3', () => {
+  it('takes what 0.6.0 stored of questions, trials, digests, prompts and names, with its backup named after version 3', () => {
     const file = frozen('stored-0.6.0', FROZEN_060_SQL);
     const count = (table: string) => look(file, (d) => Number(d.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n));
     expect(look(file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(3);
-    const stored = ['analyses', 'findings', 'trials', 'digests'].map(count);
+    const TABLES = ['analyses', 'findings', 'trials', 'digests', 'prompts', 'selections'];
+    const stored = TABLES.map(count);
     expect(stored.every((n) => n > 0)).toBe(true);
-    expect(look(file, (d) => d.prepare("SELECT count(*) AS n FROM analyses WHERE kind = 'question' AND answer IS NOT NULL").get()!.n)).toBe(2);
-    expect(look(file, (d) => d.prepare('SELECT count(*) AS n FROM findings WHERE excluded = 1').get()!.n)).toBe(1);
+    // One of each thing that a user of 0.6.0 can have.
+    for (const one of [
+      "analyses WHERE kind = 'question' AND json_extract(snapshot, '$.only') IS NOT NULL AND answer IS NOT NULL",
+      'findings WHERE excluded = 1',
+      "selections WHERE status = 'incomplete'",
+      "selections WHERE made_name IS NULL AND name = 'The shore in December'",
+      'collections WHERE name IS NOT NULL',
+    ]) expect(count(one), one).toBe(1);
+    expect(count("analyses WHERE kind = 'question' AND answer IS NOT NULL")).toBe(3);
     openUpToDate(file).close();
     expect(look(file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(4);
-    expect(['analyses', 'findings', 'trials', 'digests'].map(count)).toEqual(stored);
+    expect(TABLES.map(count)).toEqual(stored);
     const [backup] = fs.readdirSync(path.dirname(file)).filter((f) => f.includes('.backup'));
     expect(backup).toMatch(/\.v3-\d{8}T\d{6}Z\.backup\.sqlite$/);
   });

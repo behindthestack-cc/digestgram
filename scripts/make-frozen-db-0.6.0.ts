@@ -12,7 +12,9 @@
  * code, and do not make it again.
  *
  * One project with a walk, its selection, a digest, two questions with findings and a written answer,
- * one of which has a finding excluded by hand, and a trial of a question.
+ * one of which has a finding excluded by hand, a trial of a question, names given to the collection
+ * and the selection, a saved prompt, a selection made from findings, a question on the posts that an
+ * answer cites, and a selection that is incomplete because a request to Jev failed.
  */
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -129,6 +131,9 @@ const counts = (i: number) =>
 
 // ------------------------------------------------------------------ the invented Telegram and models
 
+/** The post whose request to Jev fails, while there is one. */
+const failing: { jev?: keyof typeof P } = {};
+
 const usage = { inputTokens: 700, outputTokens: 90, costUsd: 0.0002 };
 
 (globalThis as any).fake = {
@@ -166,6 +171,7 @@ const usage = { inputTokens: 700, outputTokens: 90, costUsd: 0.0002 };
   listModels: async () => ({ chat: ['invented/reader', 'invented/reconciler', 'invented/writer'].map((id) => ({ id, name: id, contextLength: 100000, promptPrice: 0.1, completionPrice: 0.4, description: '' })), decisions: [{ id: 'invented/jev', name: 'Invented', contextLength: 0, promptPrice: 0.1, completionPrice: 0, description: '' }] }),
   decide: async ({ state, questions }: { state: { posts: { id: string; text: string }[] }; questions: Record<string, unknown> }) => {
     clock += 2000;
+    if (failing.jev && state.posts.some((p) => p.text === P[failing.jev!]!.text)) throw new Error('An invented fault.');
     const answers: Record<string, unknown> = {};
     for (const name of Object.keys(questions)) {
       const [what, id] = name.split('_') as [string, string];
@@ -234,7 +240,7 @@ process.env.CONFIG_PATH = path.join(tmp, 'config.yaml');
 process.env.DOTENV_CONFIG_PATH = path.join(tmp, 'no.env');
 // No model is called: the key only has to be there.
 process.env.OPENROUTER_API_KEY = 'sk-or-invented-for-the-fixture';
-// 0.5.0's own config file: only the paths, the model names, the size of Jev's requests and the
+// 0.6.0's own config file: only the paths, the model names, the size of Jev's requests and the
 // filter stage differ. The prefilter and the thresholds are its own.
 let config = fs.readFileSync(path.join(process.cwd(), 'config', 'config.yaml'), 'utf8');
 for (const [from, to] of [
@@ -307,11 +313,25 @@ at('2026-12-04T11:00:00Z');
 await call('POST', `/api/analyses/${db.getRun(first.runId)!.analysisId!}/findings/exclude`, { numbers: [3], reason: 'Invented reason.' });
 const tried = await job('2026-12-05T09:00:00Z', `/api/selections/${selectionId}/trials`, { question: 'Which pools are named?', columns, draw: 1 });
 const digest = await job('2026-12-06T09:00:00Z', `/api/selections/${selectionId}/digests`, {});
+at('2026-12-07T09:00:00Z');
+await call('PATCH', `/api/collections/${db.getRun(walked.runId)!.collectionId!}`, { name: 'The first walk' });
+await call('PATCH', `/api/selections/${selectionId}`, { name: 'The shore in December' });
+await call('POST', '/api/prompts', { name: 'What was uncovered', fromAnalysis: db.getRun(first.runId)!.analysisId! });
+at('2026-12-07T10:00:00Z');
+await call('POST', `/api/analyses/${db.getRun(first.runId)!.analysisId!}/selection`, { ids: [1, 2], name: 'Two findings' });
+const followUp = await job('2026-12-07T11:00:00Z', `/api/selections/${selectionId}/analyses`, {
+  question: 'How far did the water draw back?',
+  only: { kind: 'analysis', id: db.getRun(first.runId)!.analysisId! },
+});
+failing.jev = 'en1';
+const incomplete = await job('2026-12-08T09:00:00Z', `/api/selections/${selectionId}/selections`, {
+  criteria: { topicStatement: 'Life in rock pools at low tide', coverage: ['Tides'], filterRules: [] },
+});
 await app.close();
 
 const source = db.getDb();
 console.table(
-  [walked, first, second, tried, digest].map(({ runId }) => {
+  [walked, first, second, tried, digest, followUp, incomplete].map(({ runId }) => {
     const row = source
       .prepare(
         `SELECT r.kind, r.status, c.status AS collection, s.status AS selection,

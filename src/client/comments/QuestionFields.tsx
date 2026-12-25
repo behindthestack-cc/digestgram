@@ -1,6 +1,5 @@
 // One question of the user as it is typed: its words, its kind and, for a choice, its options.
 
-import { UNMEASURED } from '../../shared/commentQuestions';
 import React from 'react';
 import { X } from 'lucide-react';
 import { Button, Field, GrowingTextarea, Input, Select } from '../ui';
@@ -41,7 +40,7 @@ export function notReady(questions: TypedQuestion[]): string | null {
 }
 
 // The export of a set says it too.
-export { UNMEASURED };
+export { UNMEASURED } from '../../shared/commentQuestions';
 
 export const EXAMPLES = 'For example “calls for violence” or “mentions personal experience”.';
 

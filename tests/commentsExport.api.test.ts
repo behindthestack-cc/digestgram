@@ -106,8 +106,17 @@ describe.each(WAYS)('the export of a comment set, with %s', (way) => {
         const tally = post.own.find((o) => o.id === q.id)!;
         const name = `question ${n + 1} “⁨${q.words}⁩”`;
         expect(row[`${name}, answered`]).toBe(str(tally.answered));
-        for (const value of q.values) expect(row[`${name} = “⁨${value.words}⁩”`]).toBe(str(tally.counts[value.key]!));
+        // Where nothing was answered there is nothing to count: empty, as with the sides.
+        const share = tally.answered < 20 ? null : shares(q.values.map((v) => tally.counts[v.key]!));
+        q.values.forEach((value, at) => {
+          const column = `${name} = “⁨${value.words}⁩”`;
+          expect(row[column]).toBe(tally.answered === 0 ? '' : str(tally.counts[value.key]!));
+          expect(row[`${column} (%)`]).toBe(share ? String(share[at]) : '');
+        });
+        expect(row[`${name}, no answer`]).toBe(str(tally.without));
       }
+      expect([row['judged for their stance'], row['judged for hostility']]).toEqual([str(stanceJudged), str(r.hostileOf)]);
+      expect([row['without an answer'], row['not asked yet']]).toEqual([str(r.without), str(r.open)]);
       const few = post.fewAccounts;
       expect([row['accounts that wrote most'], row['comments they wrote'], row['of comments by commenters']]).toEqual(
         few ? [String(few.top.length), String(few.wrote), String(few.of)] : ['', '', ''],
@@ -239,7 +248,8 @@ describe.each(WAYS)('the method note, with %s', (way) => {
     expect(text.includes('newest to the oldest')).toBe(false);
     expect(text).toContain('No comments: 1 post');
     expect(text).toContain('Closed or deleted since the walk: 1 post');
-    expect(text).toContain('it is judged without it');
+    expect(text).toContain('or without that one where it wasn’t read');
+    expect(text.match(/limit/g)?.length ?? 0, 'the limits are told once').toBeLessThanOrEqual(2);
   });
 
   it('says how they were judged and what the numbers can’t say', () => {
@@ -253,7 +263,8 @@ describe.each(WAYS)('the method note, with %s', (way) => {
     expect(text).toContain('not of one argument');
     expect(text).toContain('the commenters under these posts');
     expect(text).toContain('the numbers start again under each post');
-    expect(text).toContain('never adds people up over posts');
+    expect(text).toContain('add nobody up over posts');
+    expect(text).toContain('An empty cell in posts.csv is a number that can’t be given');
     expect(text).toContain('the whole set');
     expect(text).toContain(set.questions[0]!.words);
   });

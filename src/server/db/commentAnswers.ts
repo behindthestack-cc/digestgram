@@ -144,10 +144,15 @@ export function saveAnswers(setId: Id, postId: number, answers: ReadAnswer[], mo
   });
 }
 
-/** The models of Jev that answered about the comments of a set, each with the wording it was asked in. */
-export function askedWith(setId: Id): { model: string; wording: number }[] {
-  const rows = getDb().prepare('SELECT DISTINCT model, wording FROM comment_answers WHERE set_id = ? ORDER BY wording, model').all(setId) as Row[];
-  return rows.map((r) => ({ model: r.model as string, wording: Number(r.wording) }));
+/** The models of Jev that gave the answers of a set, each with the wording it was asked in. `own`: to a question of the user. */
+export function askedWith(setId: Id): { model: string; wording: number; own: boolean }[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT DISTINCT model, wording, question NOT IN ('stance', 'hostile') AS own FROM comment_answers
+       WHERE set_id = ? AND answer IS NOT NULL ORDER BY wording, model, own`,
+    )
+    .all(setId) as Row[];
+  return rows.map((r) => ({ model: r.model as string, wording: Number(r.wording), own: Boolean(r.own) }));
 }
 
 /** The ids of the comments of one post that stand behind one of its numbers. */

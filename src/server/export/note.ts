@@ -28,6 +28,12 @@ import type { Block } from './doc.js';
 /** A dated moment, always with its zone. */
 export const at = (iso: string): string => utcTime(Date.parse(iso) / 1000);
 
+/** A limit between 0 and 1, as a sentence says it. */
+export const percent = (limit: number): string => `${Math.round(limit * 100)} %`;
+
+/** A line of the app behind a text that may run from the right: as a piece of its own, or its first number would stand at its end. */
+export const isolated = (line: string): string => `\u2066${line}\u2069`;
+
 const fieldFacts = (fields: SnapshotField[]): Block => ({
   facts: fields.map(({ label, value, format }) => [label, valueText(value, format)]),
 });

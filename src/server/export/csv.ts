@@ -13,12 +13,13 @@ const NEGATIVE_NUMBER = /^-\d+(\.\d+)?$/;
 /**
  * The place in front of a formula sign that follows a semicolon or a tab inside a text: a spreadsheet
  * that takes one of them as its separator would start a cell there (#138). Apostrophes already in
- * front of the sign stay and get one more, so that taking it off is never ambiguous.
+ * front of the sign stay and get one more, so that taking it off is never ambiguous. It matches
+ * without a sign too and so takes every space once: else a comment of tabs alone would take minutes.
  */
-const INSIDE_A_TEXT = /([;\t][\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]*'*)(?=[=+\-@\uff1d\uff0b\uff0d\uff20])/gu;
+const INSIDE_A_TEXT = /([;\t][\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]*'*)([=+\-@\uff1d\uff0b\uff0d\uff20]?)/gu;
 
 export const neutralised = (cell: string): string => {
-  const inside = cell.replace(INSIDE_A_TEXT, "$1'");
+  const inside = cell.replace(INSIDE_A_TEXT, (all, before: string, sign: string) => (sign ? `${before}'${sign}` : all));
   return STARTS_A_FORMULA.test(cell) && !NEGATIVE_NUMBER.test(cell) ? `'${inside}` : inside;
 };
 
@@ -30,5 +31,8 @@ const field = (cell: string): string => {
   const value = neutralised(cell);
   return /[",\r\n]/.test(value) || value !== value.trim() ? `"${value.replaceAll('"', '""')}"` : value;
 };
+
+/** A moment as a cell has it, in UTC. */
+export const isoDate = (unix: number): string => new Date(unix * 1000).toISOString().replace('.000Z', 'Z');
 
 export const csv = (rows: string[][]): string => `\ufeff${rows.map((row) => `${row.map(field).join(',')}\r\n`).join('')}`;

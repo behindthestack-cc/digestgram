@@ -63,7 +63,7 @@ export const WAY_WORDS: Record<CommentWay, string> = {
   most: 'those with the most reactions or replies',
 };
 
-export const FETCHED_WORDS = { all: '', most: 'only from the posts with the most comments, ', marked: 'only from marked posts, ' } as const;
+const FETCHED_WORDS = { all: '', most: 'only from the posts with the most comments, ', marked: 'only from marked posts, ' } as const;
 
 /** Whether every comment the posts have is among those read, the wordless ones apart. */
 export const allThereAre = (c: AnalysisComments): boolean => !c.existOpen && c.chosen === c.read && c.read + c.withoutWords === c.exist;

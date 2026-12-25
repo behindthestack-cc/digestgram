@@ -454,15 +454,24 @@ describe('the export of a question that read comments', () => {
     expect(note).toContain('spread from the first to the last under each post, at most 1,000 a post and 1,000 in all, from every kept post.');
     expect(note).toContain('a stance with a confidence under 60 % counts as unsure');
     expect(note).toContain('a comment counts as hostile from 50 % on');
-    expect(note).toContain('it is judged without it');
+    expect(note).toContain('where that one wasn’t fetched, neither they nor Jev had it');
     expect(note).toContain('are no commenters');
-    expect(note).toContain('never adds people up over posts');
-    expect(note).toContain('No file here holds a number of a commenter.');
-    expect(note).toContain('not of one argument');
-    expect(note).toContain('counted by the app; the sentence above it is a model’s');
+    expect(note).toContain('add nobody up over posts');
+    expect(note).toContain('They give no commenter a number.');
+    expect(note).toContain('not to one argument');
+    expect(note).toContain('counted by the app; the statement itself is a model’s');
     expect(note).toContain('a comment, not known which');
     // Once each.
-    expect(note.match(/counted by the app; the sentence/g)).toHaveLength(1);
+    for (const once of [/counted by the app/g, /hint and not a result/g, /neither they nor Jev/g, /one argument/g]) expect(note.match(once), String(once)).toHaveLength(1);
+  });
+
+  it('says nothing of statements and sides where no answer was written and no comment was read', async () => {
+    const made = await commented();
+    models.instead = () => 'broken';
+    const { id } = await ask(made.selectionId, { comments: { set: made.setId } });
+    const note = (await exportOf(id))['method.md']!.replaceAll('\\', '');
+    expect(note).toContain('Comments read too: 0 under 0 posts');
+    expect(note).not.toMatch(/Behind a statement|stand to their posts|gave each side/);
   });
 
   it('still notes how the set was chosen when the set was deleted', async () => {

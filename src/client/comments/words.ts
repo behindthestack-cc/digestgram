@@ -92,7 +92,6 @@ export function leftWords(left: { why: LeftWhy }[]): string {
 /** The cost of asking Jev; it is a rough figure in every case. */
 export const costWords = (usd: number): string => (usd < 0.01 ? 'under $0.01' : `about ${formatUsd(usd)}`);
 
-
 /** How much of a post is here, and for "most reactions" from how many it was chosen. */
 export function countsWords({ read, total, pool, whole }: Pick<CommentPostView, 'read' | 'total' | 'pool' | 'whole'>): string | null {
   if (read === 0) return null;
