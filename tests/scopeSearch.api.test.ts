@@ -13,6 +13,9 @@ import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePos
  * asked about the left-out posts that hold one.
  */
 
+// A check now simulates its estimate and larger sample: on a busy machine that takes seconds.
+vi.setConfig({ testTimeout: 60_000 });
+
 fs.writeFileSync(
   process.env.CONFIG_PATH!,
   patchedConfig([

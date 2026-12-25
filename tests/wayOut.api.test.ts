@@ -9,6 +9,9 @@ import type { NewCollectionPrefill, SelectionPrefill, WayOut } from '../src/shar
 
 /** The way out of a bad result (#149), over the HTTP API with a fake model gateway. */
 
+// A check now simulates its estimate and larger sample: on a busy machine that takes seconds.
+vi.setConfig({ testTimeout: 60_000 });
+
 fs.writeFileSync(
   process.env.CONFIG_PATH!,
   patchedConfig([
