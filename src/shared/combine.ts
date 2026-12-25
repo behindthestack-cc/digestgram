@@ -75,7 +75,7 @@ export interface Combination {
 }
 
 /** A combination as the pages show it: whether each side is still there. */
-export type CombinationView = Combination & {
+export type CombinationView = Omit<Combination, 'sides'> & {
   sides: [CombinedSideRecord & SideNow, CombinedSideRecord & SideNow];
 };
 export interface SideNow {

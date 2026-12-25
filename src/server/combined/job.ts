@@ -82,9 +82,13 @@ async function combine(ledger: RunLedger, runId: Id, request: CombineRequest): P
     ledger.combined({ merged: !wasThere });
     await setImmediate();
     if (ledger.cancelRequested()) return ledger.cancelled();
-    const posts: [ReturnType<typeof sidePosts>, ReturnType<typeof sidePosts>] = [sidePosts(a.id), sidePosts(b.id)];
+    // In turns, so that the server goes on answering between them.
+    const first = sidePosts(a.id);
+    await setImmediate();
+    const posts: [typeof first, typeof first] = [first, sidePosts(b.id)];
     await setImmediate();
     const kept = keptKeys(collectionId, (key) => isIn(request.operation, posts[0].get(key)?.state ?? 'never', posts[1].get(key)?.state ?? 'never'));
+    await setImmediate();
     const combination = combinationRecord(request.operation, request.sides, request.names, posts, collectionId, kept);
     const own = madeName(combination);
     const made = await writeCombined({

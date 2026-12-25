@@ -5,7 +5,7 @@ import { api, loadFailure } from '../api';
 import { Callout, Card, Pill, Spinner } from '../ui';
 import { PART_STATE_WORDS, selectionName } from '../names';
 import { quietGap } from '../warnings/ofSelection';
-import { fromFindingsOf, sourceSelectionId } from '../../shared/madeFrom';
+import { hasNoCriteria, sourceSelectionId } from '../../shared/madeFrom';
 import { GroupsCard } from '../compare/GroupsCard';
 import { AskAgain } from '../selection/AskAgain';
 import { Differences } from '../compare/Differences';
@@ -45,7 +45,7 @@ const quiet = (s: ComparedSelection): number => (s.stages && quietGap({ ...s, st
 
 export function CompareView({ comparison: c }: { comparison: Comparison }) {
   // One chosen from findings has only its posts to compare (#113).
-  const chosen = [c.first, c.second].filter((s) => fromFindingsOf(s.snapshot));
+  const chosen = [c.first, c.second].filter((s) => hasNoCriteria(s.snapshot));
   // The cards at the top say which is which, with its date; below them the short name is enough.
   const names: [string, string] = [selectionName(c.first), selectionName(c.second)];
   const related = sourceSelectionId(c.second.snapshot) === c.first.id || sourceSelectionId(c.first.snapshot) === c.second.id;
@@ -111,14 +111,26 @@ export function CompareView({ comparison: c }: { comparison: Comparison }) {
           >
             Swap the two
           </a>
+          {c.first.status !== 'being_made' && c.second.status !== 'being_made' ? (
+            <a
+              className="ms-2 inline-flex rounded-md border border-rule bg-card px-2.5 py-1.5 text-[13px] font-medium text-ink hover:bg-[#f3f0e9]"
+              href={`#/combine/${c.first.id}/${c.second.id}`}
+            >
+              Combine the two
+            </a>
+          ) : null}
         </div>
       </Card>
 
-      <GroupsCard groups={c.groups} names={names} differencesBelow={chosen.length === 0} onShow={show} />
+      <GroupsCard
+        groups={c.groups}
+        names={names}
+        combine={c.first.status !== 'being_made' && c.second.status !== 'being_made' ? [c.first.id, c.second.id] : undefined}
+        differencesBelow={chosen.length === 0} onShow={show} />
 
       {chosen.length > 0 ? (
         <Callout tone="accent">
-          {chosen.length === 2 ? 'Both selections were' : `The ${chosen[0] === c.first ? SIDES[0] : SIDES[1]} selection was`} chosen from findings, so
+          {chosen.length === 2 ? 'Both selections were' : `The ${chosen[0] === c.first ? SIDES[0] : SIDES[1]} selection was`} chosen from findings or combined, so
           there are no criteria or thresholds to compare.
         </Callout>
       ) : null}

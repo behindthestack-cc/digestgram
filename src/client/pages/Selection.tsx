@@ -21,6 +21,8 @@ import type { SelectionDetail } from '../../shared/collections';
 import { NOTHING_ASKED, sourceSelectionId } from '../../shared/madeFrom';
 import { FromFindingsCard } from '../collections/FromFindingsCard';
 import { jevWasOff } from '../../shared/verdicts';
+import { hasIncompleteSide } from '../../shared/combine';
+import { CombinedCard } from '../combine/CombinedCard';
 import { SnapshotValue } from '../SnapshotValue';
 import { fieldWords } from '../snapshotFields';
 import type { FieldComparison } from '../../shared/snapshotCompare';
@@ -54,6 +56,8 @@ export function SelectionView({
 }) {
   const madeFrom = sourceSelectionId(s.snapshot);
   const found = s.fromFindings;
+  const combined = s.combination;
+  const unjudged = combined ? ('combined' as const) : Boolean(found);
   const made = s.status !== 'being_made';
   // Without a kept post there would be no digest.
   const newFirst = s.digests.length > 0 || s.stages.kept === 0;
@@ -76,7 +80,9 @@ export function SelectionView({
         </div>
         {made ? (
           <div className="mt-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {found ? (
+            {combined ? (
+              <SideForms combination={combined} />
+            ) : found ? (
               <p className="text-[12.5px] text-muted">
                 These posts were chosen from findings, so there are no thresholds or criteria to change.{' '}
                 {s.madeFromDeleted ? (
@@ -102,7 +108,7 @@ export function SelectionView({
                 <p className="mt-1 text-[12.5px] text-muted">Other thresholds are free; other criteria show their cost first.</p>
               </div>
             )}
-            <WriteDigest selection={s} primary={!newFirst} />
+            <WriteDigest selection={s} primary={!newFirst || Boolean(combined)} />
             <div>
               <a
                 href={`#/selection/${s.id}/ask`}
@@ -120,6 +126,15 @@ export function SelectionView({
                 Fetch comments
               </a>
               <p className="mt-1 text-[12.5px] text-muted">Comments under these posts, without names. Jev then judges them, which costs money.</p>
+            </div>
+            <div>
+              <a
+                href={`#/combine/${s.id}`}
+                className="inline-flex rounded-md border border-rule bg-card px-3.5 py-2 text-sm font-medium text-ink hover:bg-[#f3f0e9]"
+              >
+                Combine with another selection
+              </a>
+              <p className="mt-1 text-[12.5px] text-muted">A new selection from what this and another kept. It costs nothing.</p>
             </div>
           </div>
         ) : null}
@@ -141,13 +156,27 @@ export function SelectionView({
         </Callout>
       ) : null}
 
-      <StageCountsCard stages={s.stages} chosen={Boolean(found)} />
+      {combined && hasIncompleteSide(combined) ? (
+        <Callout tone="warn" title="Posts may be missing">
+          A selection that was combined was incomplete: its filtering didn’t run to its end.
+        </Callout>
+      ) : null}
+      {combined?.sides.some((x) => x.commentSets > 0) ? (
+        <p className="text-[13px] text-muted">
+          {combined.sides.filter((x) => x.commentSets > 0).map((x) => `“${x.shortName}”`).join(' and ')} {combined.sides.filter((x) => x.commentSets > 0).length === 1 ? 'has' : 'have'} comments
+          fetched for it. They aren’t carried over; fetch comments for this selection to have them here.
+        </p>
+      ) : null}
+
+      <StageCountsCard stages={s.stages} chosen={unjudged} />
       <PostList
         scope={{ selectionId: s.id }}
         title="Posts and verdicts"
-        chosen={Boolean(found)}
+        chosen={unjudged}
         subtitle={
-          found
+          combined
+            ? 'Every post of the collection, with what each of the two said of it under its short name.'
+            : found
             ? 'Every post of the collection: whether it was among the chosen findings.'
             : 'A filter can miss relevant posts: read what was dropped to see whether this one does. The two numbers after “jev” are relevance and signal (how much substance a post has), each from 0 to 1.'
         }
@@ -163,12 +192,12 @@ export function SelectionView({
         </Card>
       ) : null}
       <Questions of="selections" id={s.id} />
-      {found ? <FromFindingsCard from={found} /> : <SelectionFacts snapshot={s.snapshot} />}
+      {combined ? <CombinedCard combination={combined} /> : found ? <FromFindingsCard from={found} /> : <SelectionFacts snapshot={s.snapshot} />}
       <Card>
         <CardHeader title="About this selection" />
         <div className="space-y-3 px-5 py-4">
           <p className="text-[13px] text-muted">
-            {found ? 'It holds posts of' : 'A selection is one filtering of a collection: the posts that met its criteria. It filters'}{' '}
+            {combined ? 'It was combined from two selections and holds posts of' : found ? 'It holds posts of' : 'A selection is one filtering of a collection: the posts that met its criteria. It filters'}{' '}
             <a className="text-accent underline" href={`#/collection/${s.collection.id}`}>
               {s.collection.name ? (
                 <>
@@ -183,7 +212,7 @@ export function SelectionView({
               )}
             </a>
             .
-            {found ? (
+            {combined ? null : found ? (
               // What was deleted is said at the top.
               s.madeFromDeleted ? null : (
                 <>
@@ -228,13 +257,39 @@ export function SelectionView({
                 .
               </>
             ) : null}{' '}
-            {found ? NOTHING_ASKED : s.costUsd === null ? 'Its cost is unknown.' : `Jev cost ${formatUsd(s.costUsd)}.`}
+            {combined ? 'No model was asked for it.' : found ? NOTHING_ASKED : s.costUsd === null ? 'Its cost is unknown.' : `Jev cost ${formatUsd(s.costUsd)}.`}
           </p>
           {s.changed?.length ? <Changed fields={s.changed} /> : null}
           <DeleteButton kind="selection" id={s.id} onDeleted={() => navigate(`collection/${s.collection.id}`)} />
         </div>
       </Card>
     </div>
+  );
+}
+
+/** A combined selection has no criteria to change: those of its sides are, where they are still there. */
+function SideForms({ combination: c }: { combination: NonNullable<SelectionDetail['combination']> }) {
+  const there = c.sides.filter((s) => s.exists);
+  return (
+    <p className="text-[12.5px] text-muted">
+      Combined from two selections, so it has no criteria to change.{' '}
+      {there.length === 0 ? (
+        'Both were deleted.'
+      ) : (
+        <>
+          To change one side, make a new selection from{' '}
+          {there.map((s, i) => (
+            <React.Fragment key={s.id}>
+              {i > 0 ? ' or ' : ''}
+              <a className="text-accent underline break-words" href={`#/selection/${s.id}/new`}>
+                “<bdi>{s.shortName}</bdi>”
+              </a>
+            </React.Fragment>
+          ))}{' '}
+          and combine again.
+        </>
+      )}
+    </p>
   );
 }
 

@@ -1,8 +1,6 @@
 // Why two selections can't be combined (#160).
 
-import { COMBINE_OPERATIONS, EMPTY_RESULT, type CombineOperation, GROUP_OPERATIONS } from '../../shared/combine.js';
-import { sidePosts } from '../db/combined.js';
-import { sizesOf } from './sizes.js';
+import { EMPTY_RESULT, type CombineOperation, GROUP_OPERATIONS } from '../../shared/combine.js';
 import { sideRow, type SideRow } from './sides.js';
 import type { Id } from '../../shared/types.js';
 
@@ -22,11 +20,9 @@ export function sidesOf(first: Id, second: Id): Sides {
 }
 
 /** Why this choice can't be started on these sides; null when it can. */
-export function choiceProblem(operation: CombineOperation, [a, b]: [SideRow, SideRow]): string | null {
+export function choiceProblem(operation: CombineOperation, [a, b]: [SideRow, SideRow], sizes: Record<CombineOperation, number>): string | null {
   if ((GROUP_OPERATIONS as readonly string[]).includes(operation) && a.collectionId !== b.collectionId) {
     return 'The groups of the comparison are of two selections of one collection.';
   }
-  return sizesOf(sidePosts(a.id), sidePosts(b.id)).sizes[operation] === 0 ? EMPTY_RESULT : null;
+  return sizes[operation] === 0 ? EMPTY_RESULT : null;
 }
-
-export const isOperation = (o: string): o is CombineOperation => (COMBINE_OPERATIONS as readonly string[]).includes(o);

@@ -27,8 +27,9 @@ export const REASON_WORDS: Record<string, string> = {
   not_combined: 'Not in the combination',
 };
 
-/** The verdicts of a selection that was chosen from findings: no model judged anything. */
-export const isChosenReason = (reason: string | null | undefined): boolean => reason === 'from_findings' || reason === 'not_in_findings';
+/** The verdicts of a selection that was chosen from findings or combined: no model judged anything. */
+export const isUnjudgedReason = (reason: string | null | undefined): boolean =>
+  reason === 'from_findings' || reason === 'not_in_findings' || reason === 'combined' || reason === 'not_combined';
 
 /** A reason as a reader sees it. One that isn't listed is shown as it was stored. */
 export const reasonWords = (reason: string): string => REASON_WORDS[reason] ?? reason;

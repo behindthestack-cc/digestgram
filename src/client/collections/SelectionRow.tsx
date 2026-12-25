@@ -9,6 +9,7 @@ import { ResultName } from '../madeFrom/ResultName';
 import { PART_STATE_WORDS, selectionName } from '../names';
 import { quietGap } from '../warnings/ofSelection';
 import type { DigestRef, SelectionSummary } from '../../shared/collections';
+import { formula } from '../../shared/combine';
 import { countWords } from '../../shared/words';
 import { lengthLabel } from '../../shared/digestLength';
 
@@ -75,16 +76,21 @@ export function SelectionRow({
         <span className="block text-[12.5px] text-muted">
           kept {formatNumber(kept)} of {countWords(read, 'post')}
           {withoutAnswer > 0 ? ` · ${formatNumber(withoutAnswer)} without an answer${selection.status === 'being_made' ? ' so far' : ''}` : ''}
-          {selection.fromFindings ? '' : ` · ${selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}`}
+          {selection.fromFindings || selection.combination ? '' : ` · ${selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}`}
         </span>
       </a>
       {selection.fromFindings ? <ChosenFrom from={selection.fromFindings} /> : null}
+      {selection.combination ? (
+        <p className="mt-0.5 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
+          Combined: <bdi>{formula(selection.combination)}</bdi>
+        </p>
+      ) : null}
       {withoutAnswer > 0 && selection.status !== 'being_made' ? (
         <span className="mr-3 mt-1 inline-block text-[12.5px]">
           <AskAgain selectionId={selection.id} />
         </span>
       ) : null}
-      {offerNew && selection.status !== 'being_made' && !selection.fromFindings ? (
+      {offerNew && selection.status !== 'being_made' && !selection.fromFindings && !selection.combination ? (
         <a href={`#/selection/${selection.id}/new`} className="mt-1 inline-block text-[12.5px] text-accent underline">
           New selection from this one
         </a>

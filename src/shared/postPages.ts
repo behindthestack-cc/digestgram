@@ -19,6 +19,12 @@ export const STAGE_WORDS: Record<PostStage, string> = {
 /** The two groups of a selection chosen from findings (#113). */
 export const CHOSEN_STAGE_WORDS = { kept: 'Chosen from findings', dropped_jev: 'Not among the chosen findings' } as const;
 
+/** The two groups of a combined selection (#160): nothing judged the posts again. */
+export const COMBINED_STAGE_WORDS = { kept: 'In the combination', dropped_jev: 'Not in the combination' } as const;
+
+/** A selection whose posts were not judged: chosen from findings (#113) or combined (#160). */
+export type Unjudged = boolean | 'combined';
+
 /** The page size of a list, and the most one request may ask for. */
 export const DEFAULT_PAGE_SIZE = 50;
 export const MAX_PAGE_SIZE = 200;

@@ -35,9 +35,11 @@ export function registerCombine(app: FastifyInstance): void {
     const found = sidesOf(first, second);
     if (!found.ok) return fail(reply, found.error, found.status);
     const names = body.data.names.map(tidyShortName) as [string, string];
-    const why = shortNamesProblem(names) ?? choiceProblem(operation, found.sides);
-    if (why) return fail(reply, why);
+    const unusable = shortNamesProblem(names);
+    if (unusable) return fail(reply, unusable);
     const preview = combinePreview(...found.sides);
+    const why = choiceProblem(operation, found.sides, preview.sizes);
+    if (why) return fail(reply, why);
     const collectionNames = (body.data.collectionNames?.map(tidyShortName) ?? preview.merge?.shortNames ?? ['', '']) as [string, string];
     if (preview.merge?.needed) {
       const problem = shortNamesProblem(collectionNames);
