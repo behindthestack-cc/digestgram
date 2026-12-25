@@ -257,11 +257,11 @@ describe('the written answer on the page', () => {
     expect(page).toContain('id="finding-2"');
   });
 
-  it('shows the model’s text as text, in the direction of the answer’s language', () => {
+  it('shows the model’s text as text, in the direction of its letters where the answer isn’t in its language', () => {
     expect(page).toContain('&lt;img src=x onerror=alert(1)&gt; [here](https://evil.example) **now**');
     expect(page).not.toContain('<img');
     expect(page).not.toContain('href="https://evil.example');
-    expect(page).toMatch(/<div dir="ltr"[^>]*>(<[^>]+>)?دیوار لازم است/);
+    expect(page).toMatch(/<div dir="rtl"[^>]*>(<[^>]+>)?دیوار لازم است/);
   });
 
   it('marks what has no finding or had one taken out, and explains the marks once', () => {

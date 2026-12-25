@@ -289,8 +289,8 @@ describe('the export of an analysis', () => {
     expect(links.length).toBeGreaterThan(0);
     const posts = new Set(findings.map((f) => f.url));
     expect(links.filter((l) => !l.startsWith('#') && !posts.has(l))).toEqual([]);
-    // A translation is a model’s text: in the direction of the answer’s language (#162).
-    expect(html).toMatch(/Translation: <bdi dir="ltr">دیوار/);
+    // A translation is a model’s text, and this one isn’t in the answer’s language (#162).
+    expect(html).toMatch(/Translation: <bdi dir="rtl">دیوار/);
     const md = files['answer.md']!;
     expect(md).not.toMatch(/(^|[^\\])<(script|img)|(^|[^\\])\]\(http:\/\/evil/);
     expect(md).toContain('\\<script\\>');

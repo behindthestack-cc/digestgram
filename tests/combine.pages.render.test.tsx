@@ -7,6 +7,7 @@ import { CombineRun } from '../src/client/combine/CombineRun.js';
 import { CollectionView } from '../src/client/pages/Collection.js';
 import { CompareView } from '../src/client/pages/Compare.js';
 import { SelectionView } from '../src/client/pages/Selection.js';
+import { incompleteWarning } from '../src/shared/selectionWarnings.js';
 import { SelectionRow } from '../src/client/collections/SelectionRow.js';
 import { SideVerdicts } from '../src/client/combine/SideVerdicts.js';
 import { formula, holdsSentence, madeName, writerTopic, type Combination, type CombinationView, type CombineOperation } from '../src/shared/combine.js';
@@ -165,6 +166,7 @@ describe('the pages around a combined selection', () => {
     const said = 'The combining is finished, but a selection it was made of was incomplete';
     const c = selection(combination('either', { ...record('a', 'fuel', true), incomplete: true }, record('b', 'ships', true)));
     for (const page of [<SelectionView selection={c} />, <SelectionRow selection={c} />]) expect(text(renderToStaticMarkup(page))).toContain(said);
+    expect(incompleteWarning(c, 'finished')!.unusual).toBe('It was made from a selection where one of those it was combined from was incomplete.');
     const whole = selection(combination('either', record('a', 'fuel', true), record('b', 'ships', true)));
     expect(text(renderToStaticMarkup(<SelectionRow selection={whole} />))).not.toContain('incomplete');
   });

@@ -1,6 +1,6 @@
 import { countWords } from '../../shared/words.js';
 import { isRightToLeft, rtlLanguageOf } from './direction.js';
-import { modelTextDirection } from '../../shared/textDirection.js';
+import { modelTextDirection, type Direction } from '../../shared/textDirection.js';
 import type { DigestBlock, DigestDoc, DigestMeta } from '../../shared/types.js';
 
 /**
@@ -105,9 +105,9 @@ function formatMoney(value: number): string {
 const plain = (text: string): string => escapeHtml(text).replace(/\n/g, '<br />');
 
 /** The words and labels of the table of findings: the translation, with the original one tap away. */
-function checkedQuote(block: Extract<DigestBlock, { type: 'quote' }>): string {
+function checkedQuote(block: Extract<DigestBlock, { type: 'quote' }>, directionOf: (translation: string) => Direction): string {
   const originalIn = `Original${block.language ? ` in ${escapeHtml(block.language)}` : ''}`;
-  const quote = `<blockquote dir="auto">${plain(block.text)}</blockquote>`;
+  const quote = `<blockquote dir="${block.original === undefined ? 'auto' : directionOf(block.text)}">${plain(block.text)}</blockquote>`;
   if (block.original !== undefined) {
     return `<p class="quote-label">Translation</p>${quote}<details><summary>${originalIn}</summary><p class="original" dir="auto">${plain(block.original)}</p></details>`;
   }
@@ -123,9 +123,10 @@ const CHECKED_QUOTE_STYLE = `
   @media print { figure.quote details::details-content { content-visibility: visible; } }`;
 
 /** The attribute a model's text needs; none where the page's own direction is right. */
-type DirOf = (text: string) => string;
+const dirAttribute = (direction: Direction, rtl: boolean): string => (direction === (rtl ? 'rtl' : 'ltr') ? '' : ` dir="${direction}"`);
 
-function blockHtml(block: DigestBlock, sources: Map<string, SourceInfo>, used: Set<string>, rtl: boolean, dirOf: DirOf): string {
+function blockHtml(block: DigestBlock, sources: Map<string, SourceInfo>, used: Set<string>, rtl: boolean, directionOf: (text: string) => Direction): string {
+  const dirOf = (text: string) => dirAttribute(directionOf(text), rtl);
   switch (block.type) {
     case 'paragraph':
       return `<p${dirOf(block.text)}>${inline(block.text)}</p>`;
@@ -145,7 +146,7 @@ function blockHtml(block: DigestBlock, sources: Map<string, SourceInfo>, used: S
         : '<cite>Channel post</cite>';
       // A quote from before 0.6.0 is shown as it always was.
       if (block.start === undefined) return `<figure class="quote"><blockquote>${inline(block.text)}</blockquote>${attribution}</figure>`;
-      return `<figure class="quote">${checkedQuote(block)}${attribution}</figure>`;
+      return `<figure class="quote">${checkedQuote(block, directionOf)}${attribution}</figure>`;
     }
   }
 }
@@ -169,15 +170,13 @@ export function renderDigestHtml(input: RenderInput): string {
   const ltr = language ? ' dir="ltr"' : '';
   const ownDirection = (html: string): string => (language ? `<bdi>${html}</bdi>` : html);
 
-  const dirOf: DirOf = (text) => {
-    const direction = modelTextDirection(text, input.language);
-    return direction === (language ? 'rtl' : 'ltr') ? '' : ` dir="${direction}"`;
-  };
+  const directionOf = (text: string) => modelTextDirection(text, input.language);
+  const dirOf = (text: string) => dirAttribute(directionOf(text), language !== null);
 
   const sectionsHtml = doc.sections
     .map((section, i) => {
       const id = slug(section.id || section.heading, i);
-      const blocks = section.blocks.map((b) => blockHtml(b, sources, used, language !== null, dirOf)).join('\n');
+      const blocks = section.blocks.map((b) => blockHtml(b, sources, used, language !== null, directionOf)).join('\n');
       return `<section id="${escapeHtml(id)}">\n<h2${dirOf(section.heading)}>${inline(section.heading)}</h2>\n${blocks}\n</section>`;
     })
     .join('\n');

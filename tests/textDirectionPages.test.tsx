@@ -1,8 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { InlineList } from '../src/client/ui.js';
 import { AnalysisBody } from '../src/client/questions/AnalysisBody.js';
 import { toHtml, toMarkdown, type Block } from '../src/server/export/doc.js';
 import { renderDigestHtml } from '../src/server/pipeline/renderer.js';
+import { withDirections } from '../src/shared/storedDigest.js';
+import { modelTextDirection } from '../src/shared/textDirection.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 import type { DigestDoc, DigestMeta } from '../src/shared/types.js';
 
@@ -78,6 +81,46 @@ describe('a digest in HTML', () => {
     const persian = doc('Portside گزارش داد که اسکله بسته می‌ماند.');
     persian.sections[0]!.blocks = [{ type: 'paragraph', text: 'The pier stays closed, says Portside.' }];
     expect(renderDigestHtml({ doc: persian, meta, sources: new Map() })).toContain('<p dir="ltr">The pier stays closed');
+  });
+});
+
+describe('the themes beside a digest', () => {
+  it('stand each in its own direction', () => {
+    const html = renderToStaticMarkup(<InlineList items={[PERSIAN_NAME_FIRST, ENGLISH_NAME_FIRST]} dirOf={modelTextDirection} />);
+    expect(directions(html, PERSIAN_NAME_FIRST)).toEqual(['ltr']);
+    expect(directions(html, ENGLISH_NAME_FIRST)).toEqual(['rtl']);
+  });
+});
+
+describe('the stored page of a digest', () => {
+  const PERSIAN = 'اسکله شمالی بسته می‌ماند.';
+  const mixed = (main: string, other: string): DigestDoc => ({
+    ...doc(main),
+    themes: [main, other],
+    sections: [{ id: 'a', heading: main, blocks: [{ type: 'paragraph', text: other }, { type: 'quote', text: other, original: QUOTE, start: 0, end: 5, postId: '5:7' }, { type: 'numbered', items: [main, other] }] }],
+    notable: [{ postId: '5:7', why: other }],
+  });
+  const source = { url: 'https://t.me/harbour/7', channel: 'Harbour', username: 'harbour', date: 1_760_000_000, views: 3, text: QUOTE };
+  const render = (d: DigestDoc, language?: string) => renderDigestHtml({ doc: d, meta, sources: new Map([['5:7', source]]), language });
+  /** As it was stored before a text had a direction of its own. */
+  const before = (html: string) => html.replace(/<(h1|h2|p|li|span)( class="(?:subtitle|callout-title|why)")? dir="\w+">(?!depth|\d|a →)/g, '<$1$2>').replace(/(Translation<\/p><blockquote) dir="\w+"/g, '$1 dir="auto"');
+
+  it('is shown as one written today, and one written today as it is', () => {
+    for (const html of [render(mixed('The pier stays closed.', PERSIAN)), render(mixed(PERSIAN, 'The pier stays closed.')), render(doc(PERSIAN_NAME_FIRST), 'en')]) {
+      expect(withDirections(html)).toBe(html);
+      expect(withDirections(before(html))).toBe(html);
+    }
+    const html = render(mixed('The pier stays closed.', PERSIAN));
+    expect(before(html)).not.toBe(html);
+    expect(html).toContain(`<span class="why" dir="rtl">${PERSIAN}`);
+    expect(html).toContain(`<p class="quote-label">Translation</p><blockquote dir="rtl">${PERSIAN}`);
+  });
+
+  it('puts the texts of a Persian one from before pages ran from the right on their side', () => {
+    const old = withDirections(before(render(doc(ENGLISH_NAME_FIRST))).replace(' dir="rtl"', ''));
+    const written = [...old.matchAll(new RegExp(`<(?:h1|h2|p|li)([^>]*)>${ENGLISH_NAME_FIRST}`, 'g'))].map((m) => m[1]);
+    expect(written).toHaveLength(9);
+    expect(written.every((attributes) => attributes!.endsWith(' dir="rtl"'))).toBe(true);
   });
 });
 

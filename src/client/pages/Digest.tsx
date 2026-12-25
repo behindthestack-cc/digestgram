@@ -1,5 +1,5 @@
 import { ResultCheck } from '../scopeCheck/ResultCheck';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ExternalLink, Printer, Trash2, ArrowLeft } from 'lucide-react';
 import { api, loadFailure } from '../api';
 import { navigate } from '../App';
@@ -18,6 +18,7 @@ import { QuestionBox } from '../questions/QuestionBox';
 import { Warnings } from '../warnings/Warnings';
 import { useIncompleteInput } from '../warnings/useIncompleteInput';
 import { modelTextDirection } from '../../shared/textDirection';
+import { withDirections } from '../../shared/storedDigest';
 
 export function DigestPage({ id }: { id: string }) {
   const [digest, setDigest] = useState<Digest | null>(null);
@@ -63,12 +64,13 @@ export function DigestPage({ id }: { id: string }) {
   }, [id]);
 
   const gap = useIncompleteInput(madeFrom?.selection.id);
+  const html = useMemo(() => withDirections(digest?.html ?? ''), [digest]);
 
   if (error) return <Callout tone="bad">{error}</Callout>;
   if (!digest) return <Spinner />;
 
   const download = () => {
-    const blob = new Blob([digest.html], { type: 'text/html;charset=utf-8' });
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -155,7 +157,7 @@ export function DigestPage({ id }: { id: string }) {
             id="digest-frame"
             ref={frame}
             title={digest.title}
-            srcDoc={digest.html}
+            srcDoc={html}
             onLoad={follow}
             style={{ height: frameHeight }}
             className="block w-full border-0"
@@ -205,7 +207,7 @@ export function DigestPage({ id }: { id: string }) {
               {digest.doc.themes.length > 0 ? (
                 <div>
                   <SectionTitle>Themes</SectionTitle>
-                  <InlineList items={digest.doc.themes} />
+                  <InlineList items={digest.doc.themes} dirOf={modelTextDirection} />
                 </div>
               ) : null}
               <a className="block text-accent underline" href={`#/run/${digest.runId}`}>

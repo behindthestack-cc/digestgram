@@ -46,7 +46,7 @@ import type { Statement } from '../../shared/answers.js';
 import type { AnalysisState, AnalysisView, FindingView, UnverifiedReason } from '../../shared/questions.js';
 import { csv, CSV_RULE, isoDate } from './csv.js';
 import { commentBlocks, HOW_COMMENTS_WERE_READ } from './analysisComments.js';
-import { toMarkdown, htmlPage, type Block, type Inline, type Text } from './doc.js';
+import { toMarkdown, htmlPage, referencesOf, type Block, type Inline, type Text } from './doc.js';
 import { checkOfAnalysis } from '../scopeCheck/linked.js';
 import { checkBlocks } from './checkNote.js';
 import { readsOnlyCommented } from '../../shared/checkWords.js';
@@ -118,8 +118,6 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
   ]);
 }
 
-const referencesOf = (numbers: number[]): Inline[] => numbers.flatMap((n) => [' ', { href: `#finding-${n}`, text: `[${n}]` }]);
-
 /** The written answer as the page shows it, and the findings it names, so that their numbers lead somewhere. */
 function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: string; error?: string | null } | null): Block[] {
   const blocks: Block[] = [{ h: 1, text: a.question }];
@@ -169,10 +167,13 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
       list: groups.map((g): Text => {
         g.findings.forEach((n) => named.add(n));
         // With its values, as on the page: a quote often doesn't say who speaks.
-        const values = (g.values ?? []).map((v) => `${v.column}: ${v.values.join(', ')}`).join(' · ');
+        const values = (g.values ?? []).flatMap((v, i): Inline[] => {
+          const text = v.values.join(', ');
+          return [`${i > 0 ? ' · ' : ''}${v.column}: `, { text, dir: dirOf(text) }];
+        });
         const words = g.comments === undefined ? channelsOf(g) : isolated(channelsOf(g));
         const many = ofOnePerson(g) ? { bold: words } : words;
-        return [g.text, ...(values ? [` (${values})`] : []), ' — ', many, `${g.forwards > 0 ? ` · ${countWords(g.forwards, 'forwarded post')}` : ''} ·`, ...referencesOf(g.findings)];
+        return [g.text, ...(values.length > 0 ? [' (', ...values, ')'] : []), ' — ', many, `${g.forwards > 0 ? ` · ${countWords(g.forwards, 'forwarded post')}` : ''} ·`, ...referencesOf(g.findings)];
       }),
     });
     blocks.push({ p: GROUPS_HINT, quiet: true });

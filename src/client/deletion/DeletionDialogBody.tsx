@@ -9,6 +9,7 @@ import { NAME_CHARS } from '../madeFrom/ResultName';
 import { InUse } from './InUse';
 import type { Deletion } from '../../shared/deletion';
 import type { MadeFromIt } from '../../shared/madeFrom';
+import { modelTextDirection, type Direction } from '../../shared/textDirection';
 
 /** The heading of the dialog. A question can be long, and what will be deleted has to stay in sight. */
 export function DeletionTitle({ word, name }: { word: string; name?: string | null }) {
@@ -27,12 +28,12 @@ export function DeletionTitle({ word, name }: { word: string; name?: string | nu
   );
 }
 
-function Items({ items }: { items: { key: string; name: string; note?: string }[] }) {
+function Items({ items }: { items: { key: string; name: string; note?: string; dir?: Direction }[] }) {
   return (
     <ul className="mt-1 list-disc space-y-0.5 pl-5">
       {items.map((i) => (
         <li key={i.key} className="break-words">
-          <bdi>{i.name}</bdi>
+          <bdi dir={i.dir}>{i.name}</bdi>
           {i.note ? ` (${i.note})` : null}
         </li>
       ))}
@@ -156,7 +157,7 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
       {list.kind === 'comment_set' ? null : list.digests.length > 0 ? (
         <div>
           <p>These digests are deleted too:</p>
-          <Items items={list.digests.map((d) => ({ key: d.id, name: d.title }))} />
+          <Items items={list.digests.map((d) => ({ key: d.id, name: d.title, dir: modelTextDirection(d.title) }))} />
         </div>
       ) : (
         <p>There is no digest of it.</p>

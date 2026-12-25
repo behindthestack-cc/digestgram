@@ -10,6 +10,9 @@ import { escapeHtml } from '../pipeline/renderer.js';
 export type Inline = string | { text: string; dir: Direction } | { href: string; text: string } | { bold: Text } | { italic: Text } | { code: string };
 export type Text = string | Inline[];
 
+/** The numbers of findings, each a link to where the document has it. */
+export const referencesOf = (numbers: number[]): Inline[] => numbers.flatMap((n) => [' ', { href: `#finding-${n}`, text: `[${n}]` }]);
+
 export type Block =
   /** `id` is for a place that a link of the document goes to: what GitHub calls the same heading in Markdown. */
   | { h: 1 | 2 | 3 | 4; text: string; id?: string; dir?: Direction }

@@ -10,36 +10,9 @@ import type { WrittenAnswer } from '../../shared/answers';
 import { answerGroups, channelsOf, COUNTED_EXPLANATION, ofOnePerson, saidByWords, statementOfOnePerson, warns, emptyAnswerSentence, GROUPS_HINT, MARKED_EXPLANATION, markOf, missingAnswerReason, restsOnSentence, uncomparedSentence } from '../../shared/analysisWords';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import { OriginLines } from './OriginLines';
+import { References } from './References';
 import type { RunSummary } from '../../shared/types';
 import { modelTextDirection } from '../../shared/textDirection';
-
-/** More numbers than this are folded away. */
-const SHOWN_REFERENCES = 12;
-
-function References({ analysisId, findings }: { analysisId: string; findings: number[] }) {
-  const link = (n: number) => (
-    <a
-      key={n}
-      href={`#/analysis/${analysisId}/${n}`}
-      // The page goes to a finding when the address changes; the same number again doesn't change it.
-      onClick={() => document.getElementById(`finding-${n}`)?.scrollIntoView({ block: 'center' })}
-      aria-label={`Finding ${n}`}
-      className="me-1 inline-block text-[12px] text-accent underline tabular-nums"
-    >
-      [{n}]
-    </a>
-  );
-  if (findings.length <= SHOWN_REFERENCES) return <>{findings.map(link)}</>;
-  return (
-    <>
-      {findings.slice(0, SHOWN_REFERENCES).map(link)}
-      <details className="inline">
-        <summary className="inline cursor-pointer text-[12px] text-accent underline">and {formatNumber(findings.length - SHOWN_REFERENCES)} more</summary>{' '}
-        {findings.slice(SHOWN_REFERENCES).map(link)}
-      </details>
-    </>
-  );
-}
 
 /** How many say what a statement about comments rests on; of one person it is marked. In English also beneath a statement from the right. */
 const SaidBy = ({ words, onePerson }: { words: string; onePerson: boolean }) => {
@@ -77,7 +50,7 @@ export function AnswerCard({ analysis: a, idPrefix = '', dated = false, findings
                 {s.text} <References analysisId={a.id} findings={s.findings} />
                 {markOf(s) ? <Pill tone={warns(s) ? 'warn' : 'neutral'}>{markOf(s)}</Pill> : null}
                 {s.said ? <SaidBy words={saidByWords(s)!} onePerson={statementOfOnePerson(s.said.comments)} /> : null}
-                {a.origins ? <OriginLines origins={a.origins} findings={findings} cited={s.findings} /> : null}
+                {a.origins ? <OriginLines analysisId={a.id} origins={a.origins} findings={findings} cited={s.findings} /> : null}
               </div>
             ))}
           </section>

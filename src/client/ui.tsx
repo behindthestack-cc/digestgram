@@ -2,6 +2,7 @@ import React from 'react';
 import { ChevronDown, Info, Loader2 } from 'lucide-react';
 import { SectionTitle } from './SectionTitle';
 import { formatNumber, formatUsd } from '../shared/format';
+import type { Direction } from '../shared/textDirection';
 
 export { SectionTitle };
 
@@ -266,10 +267,13 @@ export function Pill({
  */
 export function InlineList({
   items,
+  dirOf,
   separator = '//',
   className,
 }: {
   items: string[];
+  /** The direction of an item that a model wrote. */
+  dirOf?: (item: string) => Direction;
   separator?: string;
   className?: string;
 }) {
@@ -282,7 +286,7 @@ export function InlineList({
               {separator}
             </span>
           ) : null}
-          <span>{item}</span>
+          <bdi dir={dirOf?.(item)}>{item}</bdi>
         </React.Fragment>
       ))}
     </p>

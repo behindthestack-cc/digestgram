@@ -102,6 +102,21 @@ describe('an answer on posts with origins', () => {
     expect(page([1, 2])).toContain('of 8 posts read · [2]');
     // All of the same origins: the lines say it already.
     expect(page([2])).not.toContain('read ·');
+    // Findings that don't count aren't named, and make no difference.
+    expect(page([1, 2, 4, 5])).toContain('of 8 posts read · [2] ');
+    expect(page([3, 4, 5])).not.toContain('read ·');
+  });
+
+  it('leads from there to every finding, also where there are many, and to those of comments (#162)', () => {
+    const many = Array.from({ length: 30 }, (_, i) => finding(i + 1, i + 1, '1', [i % 2], i > 27 ? { comment: { msgId: i, by: 'commenter', commenter: 7 } } as Partial<FindingView> : {}));
+    const one = { ...analysis, answer: { ...analysis.answer!, sections: [{ title: '', statements: [{ text: 'A.', findings: many.map((f) => f.number), takenOut: 0 }] }] } };
+    const html = renderToStaticMarkup(<AnswerCard analysis={one} findings={many} />);
+    const [, first, second] = html.split('<li>');
+    const linked = (line: string) => [...line.matchAll(/href="#\/analysis\/ana_1\/(\d+)"/g)].map((m) => Number(m[1]));
+    expect(linked(first!)).toEqual(many.filter((f) => f.number % 2 === 1).map((f) => f.number));
+    expect(linked(second!)).toEqual(many.filter((f) => f.number % 2 === 0).map((f) => f.number));
+    expect(first).toContain('and 3 more');
+    expect(html).not.toMatch(/commenter/i);
   });
 
   it('puts under each statement its numbers for each origin, of verified findings that aren’t excluded', () => {

@@ -47,7 +47,7 @@ export function incompleteWarning(s: Warned, collection: PartState): Warning | n
     // One that broke off after every post was judged lacks none.
     .filter((w) => w.kind !== 'broke_off' || s.stages.withoutAnswer > 0)
     .flatMap((w) => (w.kind === 'incomplete_collection' && s.collection?.incompleteParts?.length ? 'a part that was merged was incomplete' : (GAP_WORDS[w.kind] ?? [])));
-  if (s.combination && hasIncompleteSide(s.combination)) gaps.push('a selection that was combined was incomplete');
+  if (s.combination && hasIncompleteSide(s.combination)) gaps.push('one of those it was combined from was incomplete');
   if (gaps.length === 0) return null;
   return {
     kind: 'incomplete_input',
