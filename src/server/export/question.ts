@@ -34,7 +34,7 @@ import {
   UNREAD_CONSEQUENCE,
   unverifiedSentence,
 } from '../../shared/analysisWords.js';
-import { ANSWER_BEFORE_DAYS, holdsDays, isDayMarked, MARK_NAME, writtenBeforeDays } from '../../shared/dayMark.js';
+import { ANSWER_BEFORE_DAYS, holdsDays, isDayMarked, markName, writtenBeforeDays } from '../../shared/dayMark.js';
 import { sideWords } from '../../shared/commentSide.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
 import { valueText } from '../../shared/snapshotWords.js';
@@ -74,7 +74,7 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
   // Only where a column holds full days.
   const days = holdsDays(findings);
   return csv([
-    days ? [...header, MARK_NAME] : header,
+    days ? [...header, markName(findings)] : header,
     ...findings.map((f) => [
       String(f.number),
       f.quote,
@@ -253,7 +253,7 @@ function findingBlocks(a: AnalysisView, findings: FindingView[]): Block[] {
         ['Unverified', unverified.length > 0 ? unverified : '0'],
         [`Wording corrected (the ${a.comments ? 'words of the post or comment' : 'post’s words'} are shown for what the reader wrote)`, marked(findings.filter((f) => f.verified && f.readerQuote !== null))],
         ['Excluded by hand', marked(excluded)],
-        ...(holdsDays(findings) ? ([['Marked: a day doesn’t fit the post', marked(findings.filter(isDayMarked))]] as [string, string][]) : []),
+        ...(holdsDays(findings) ? ([[`Marked: a ${markName(findings)}`, marked(findings.filter(isDayMarked))]] as [string, string][]) : []),
         ...excluded.flatMap((f): [string, string][] => (f.excludedReason ? [[`Why #${f.number} was excluded`, f.excludedReason]] : [])),
       ],
     },

@@ -78,7 +78,8 @@ export function trialView(id: Id): TrialView | null {
   const rows = trial.parts.flatMap((p, i) => p.rows.map((row) => ({ ...row, part: i + 1 })));
   const findings: FindingView[] = rows.map((r, i) => {
     const post = r.postId === null ? undefined : posts.get(r.postId);
-    return withDayMarks(post?.text, {
+    const days = r.commentMsgId === undefined || !post ? { text: post?.text ?? null } : { text: comments.get(`${post.postId}:${r.commentMsgId}`)?.text ?? null, under: post.text };
+    return withDayMarks(days, {
       id: i + 1,
       number: i + 1,
       part: r.part,

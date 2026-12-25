@@ -12,6 +12,8 @@ interface Of {
   /** The post's text and date; both null where the reader named no post. */
   text: string | null;
   date: number | null;
+  /** Of a finding from a comment: the post's text. `text` and `date` are then the comment's. */
+  under?: string | null;
 }
 
 /**
@@ -27,7 +29,7 @@ export function forgetDays(): void {
 }
 
 function checkOnce(of: Checked): Fault | null {
-  const key = JSON.stringify([of.value, of.date, of.quote, of.text]);
+  const key = JSON.stringify([of.value, of.date, of.quote, of.text, of.under]);
   let fault = known.get(key);
   if (fault === undefined) {
     fault = checkDay(of);
@@ -37,10 +39,10 @@ function checkOnce(of: Checked): Fault | null {
   return fault;
 }
 
-export function dayMarks(values: FieldValue[], { quote, verified, text, date }: Of): DayMark[] {
+export function dayMarks(values: FieldValue[], { quote, verified, text, date, under }: Of): DayMark[] {
   if (text === null || date === null) return [];
   return values.flatMap(({ value }, column) => {
-    const fault = hasFullDay(value) ? checkOnce({ value, quote: verified ? quote : '', text, date }) : null;
+    const fault = hasFullDay(value) ? checkOnce({ value, quote: verified ? quote : '', text, date, ...(under == null ? {} : { under }) }) : null;
     return fault ? [{ column, ...fault }] : [];
   });
 }

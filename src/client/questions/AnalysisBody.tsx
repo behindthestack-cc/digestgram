@@ -272,7 +272,7 @@ export function AnalysisBody({
         <Callout tone="warn">{unverifiedSentence(a.unverified, !!a.comments)}</Callout>
       ) : null}
 
-      {daysMarked > 0 ? <Callout tone="warn">{dayMarkSentence(daysMarked, a.answer?.daysChecked === true)}</Callout> : null}
+      {daysMarked > 0 ? <Callout tone="warn">{dayMarkSentence(findings, a.answer?.daysChecked === true)}</Callout> : null}
 
       <Counts columns={a.columns} findings={findings} names={a.answer?.names} withComments={!!a.comments} comments={a.comments} />
 

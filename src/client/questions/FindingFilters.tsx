@@ -228,7 +228,7 @@ export function FindingFilters({
                 </Group>
                 {days || filter.day !== null ? (
                   <Group label="Days in the columns">
-                    <Chip label="doesn’t fit the post" count={facets.day.marked} on={filter.day === true} onClick={() => set({ day: filter.day === true ? null : true })} />
+                    <Chip label={facets.kinds ? 'doesn’t fit' : 'doesn’t fit the post'} count={facets.day.marked} on={filter.day === true} onClick={() => set({ day: filter.day === true ? null : true })} />
                     <Chip label="not marked" count={facets.day.unmarked} on={filter.day === false} onClick={() => set({ day: filter.day === false ? null : false })} />
                   </Group>
                 ) : null}

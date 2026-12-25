@@ -14,6 +14,11 @@ export interface Checked {
   /** The text the quote is from, and when it was written (unix seconds). */
   text: string;
   date: number;
+  /**
+   * Set for a finding from a comment (#125): the text of the post it stands under. The quote, text and
+   * date are then the comment's; the post can only explain a day, never be what it is compared with.
+   */
+  under?: string;
 }
 
 export type Fault = Omit<DayMark, 'column'>;
@@ -111,7 +116,11 @@ function yearElsewhere(claimed: string, text: string): boolean {
 function fits(claimed: string, said: Said, { days, year }: Meant, of: Checked): boolean {
   if (days.includes(claimed)) return true;
   if (year || !sameDate(claimed, said)) return false;
-  return placesOf(said, of).places.some((d) => d.weekday === weekdayOf(claimed)) || yearElsewhere(claimed, of.text);
+  return (
+    placesOf(said, of).places.some((d) => d.weekday === weekdayOf(claimed)) ||
+    yearElsewhere(claimed, of.text) ||
+    (of.under !== undefined && yearElsewhere(claimed, of.under))
+  );
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -124,19 +133,21 @@ const written = (iso: string, short = false): string => {
 
 const weekdayOf = (iso: string): number => new Date(dayNumber(iso) * MS_PER_DAY).getUTCDay();
 
-const LEAD = 'The day doesn’t fit the post: it says';
+/** What the day is compared with. */
+const sourceOf = (of: Checked): 'post' | 'comment' => (of.under === undefined ? 'post' : 'comment');
+const lead = (of: Checked): string => `The day doesn’t fit the ${sourceOf(of)}: it says`;
 
 /**
  * A weekday names the day in the post's own place, as the value does, so it has no tolerance: a
  * night that could make it another day ("شب جمعه") isn't read at all.
  */
-function weekdayFault(claimed: string, weekday: number | undefined, words: string): Fault | null {
+function weekdayFault(claimed: string, weekday: number | undefined, words: string, of: Checked): Fault | null {
   if (weekday === undefined || weekdayOf(claimed) === weekday) return null;
   const is = `${written(claimed)} is a ${WEEKDAYS[weekdayOf(claimed)]}`;
-  return { rule: 'weekday', words, expected: [], short: `${written(claimed, true)} is a ${WEEKDAYS[weekdayOf(claimed)]}`, long: `${LEAD} ${words}, and ${is}.` };
+  return { rule: 'weekday', words, expected: [], short: `${written(claimed, true)} is a ${WEEKDAYS[weekdayOf(claimed)]}`, long: `${lead(of)} ${words}, and ${is}.` };
 }
 
-function dayFault(claimed: string, said: Said, { days, year }: Meant, words: string, posted: string): Fault {
+function dayFault(claimed: string, said: Said, { days, year }: Meant, words: string, posted: string, of: Checked): Fault {
   const iranian = said.readings.every((r) => r.calendar === 'iranian');
   // The same day and month in another year is a year's fault; anything else was converted wrongly.
   const rule = iranian && (year || !sameDate(claimed, said)) ? 'converted' : 'year';
@@ -144,11 +155,11 @@ function dayFault(claimed: string, said: Said, { days, year }: Meant, words: str
   const all = days.map((d) => written(d)).join(' or ');
   const long =
     words === all
-      ? `${LEAD} ${words}.`
+      ? `${lead(of)} ${words}.`
       : year || rule === 'converted'
-        ? `${LEAD} ${words}, which is ${all}.`
-        : `${LEAD} ${words} without a year. Around the day of the post that is ${all}.`;
-  return { rule, words, expected: days, short: `${year ? 'the post says' : 'nearest to the post is'} ${written(nearest, true)}`, long };
+        ? `${lead(of)} ${words}, which is ${all}.`
+        : `${lead(of)} ${words} without a year. Around the day of the ${sourceOf(of)} that is ${all}.`;
+  return { rule, words, expected: days, short: `${year ? `the ${sourceOf(of)} says` : `nearest to the ${sourceOf(of)} is`} ${written(nearest, true)}`, long };
 }
 
 const unbracketed = (bracket: string) => bracket.slice(1, -1).trim();
@@ -205,28 +216,28 @@ export function checkDay(of: Checked): Fault | null {
     const bracket = postsWords(unbracketed(brackets[0]!), of);
     if (!bracket) return null;
     const { words, weekday, said } = bracket;
-    if (said.length === 0) return weekdayFault(claimed, weekday, words);
+    if (said.length === 0) return weekdayFault(claimed, weekday, words, of);
     const could = said.map((d) => meant(d, of, posted));
     const [first] = could;
     if (!first || could.some((c) => !c || c.days.length === 0)) return null;
-    if (could.some((c, i) => fits(claimed, said[i]!, c!, of))) return weekdayFault(claimed, weekday, words);
+    if (could.some((c, i) => fits(claimed, said[i]!, c!, of))) return weekdayFault(claimed, weekday, words, of);
     // Two ways of writing it that don't come to one day are two days: which one isn't known.
     const days = first.days.filter((d) => could.every((c) => c!.days.includes(d)));
-    return days.length > 0 ? dayFault(claimed, said[0]!, { days, year: could.some((c) => c!.year) }, words, posted) : null;
+    return days.length > 0 ? dayFault(claimed, said[0]!, { days, year: could.some((c) => c!.year) }, words, posted, of) : null;
   }
 
   const said = daysIn(of.quote);
   if (said.some((d) => d.unsure)) return null;
   const read = said.map((d) => ({ said: d, could: meant(d, of, posted), words: of.quote.slice(d.start, d.end) }));
   const fitting = read.find((r) => r.could && fits(claimed, r.said, r.could, of));
-  if (fitting) return weekdayFault(claimed, fitting.said.weekday, fitting.words);
+  if (fitting) return weekdayFault(claimed, fitting.said.weekday, fitting.words, of);
   const [first] = read;
   if (!first?.could || first.could.days.length === 0 || read.some((r) => !sameDays(r.said, first.said) || r.said.year !== first.said.year)) return null;
   // The model didn't say which words it means. Only the same date in another year must be them: "freed
   // a month after 5 May" gives a day that the quote doesn't name. A day around the post may also be the
   // anniversary of the one that is named with its year.
   if (!sameDate(claimed, first.said) || first.said.readings.some((r) => around(r, posted).includes(claimed))) return null;
-  return dayFault(claimed, first.said, first.could, first.words, posted);
+  return dayFault(claimed, first.said, first.could, first.words, posted, of);
 }
 
 /** A value with the post's words where the day was, for a request that mustn't have the day. */

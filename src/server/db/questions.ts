@@ -455,7 +455,7 @@ function commentsView(analysisId: Id, { comments }: QuestionSnapshot): Pick<Anal
 export function findingsOf(analysisId: Id): FindingView[] {
   const rows = getDb()
     .prepare(
-      `SELECT f.*, p.msg_id, p.date, p.text, p.channel_tg_id, c.title AS channel_title, c.username, cm.sender, cm.date AS comment_date
+      `SELECT f.*, p.msg_id, p.date, p.text, p.channel_tg_id, c.title AS channel_title, c.username, cm.sender, cm.date AS comment_date, cm.text AS comment_text
        FROM findings f
        JOIN analyses a ON a.id = f.analysis_id
        LEFT JOIN comments cm ON cm.set_id = json_extract(a.snapshot, '$.comments.setId') AND cm.post_id = f.post_id AND cm.msg_id = f.comment_msg_id
@@ -464,7 +464,7 @@ export function findingsOf(analysisId: Id): FindingView[] {
        WHERE f.analysis_id = ? ORDER BY f.part, f.position`,
     )
     .all(analysisId) as Row[];
-  return rows.map((r) => withDayMarks(r.text as string | null, {
+  return rows.map((r) => withDayMarks(sourceOfDays(r), {
     id: Number(r.id),
     number: Number(r.number),
     part: Number(r.part),
@@ -485,9 +485,18 @@ export function findingsOf(analysisId: Id): FindingView[] {
   }));
 }
 
-/** A finding with the marks of its days, where it has any; `text` is its post's. */
-export function withDayMarks(text: string | null | undefined, finding: FindingView): FindingView {
-  const marks = dayMarks(finding.values, { quote: finding.quote, verified: finding.verified, text: text ?? null, date: finding.date });
+/** What a finding's days are compared with: its post, or its comment, which its post can explain. */
+export interface DaysSource {
+  text: string | null;
+  under?: string | null;
+}
+
+const sourceOfDays = (r: Row): DaysSource =>
+  r.comment_msg_id === null ? { text: r.text as string | null } : { text: r.comment_text as string | null, under: r.text as string | null };
+
+/** A finding with the marks of its days, where it has any. */
+export function withDayMarks(source: DaysSource, finding: FindingView): FindingView {
+  const marks = dayMarks(finding.values, { ...source, quote: finding.quote, verified: finding.verified, date: finding.date });
   return marks.length > 0 ? { ...finding, dayMarks: marks } : finding;
 }
 
@@ -514,7 +523,7 @@ export function evidenceOf(analysisId: Id): Evidence[] {
   const rows = getDb()
     .prepare(
       `SELECT f.number, f.post_id, f.quote, f.reader_quote, f.translation, f.values_json, p.channel_tg_id, p.date, p.text, p.is_forward, c.title,
-         f.comment_msg_id, f.comment_side, cm.sender, cm.date AS comment_date, m.number AS commenter, json_extract(a.snapshot, '$.comments.setId') AS set_id
+         f.comment_msg_id, f.comment_side, cm.sender, cm.date AS comment_date, cm.text AS comment_text, m.number AS commenter, json_extract(a.snapshot, '$.comments.setId') AS set_id
        FROM findings f
        JOIN analyses a ON a.id = f.analysis_id
        LEFT JOIN comments cm ON cm.set_id = json_extract(a.snapshot, '$.comments.setId') AND cm.post_id = f.post_id AND cm.msg_id = f.comment_msg_id
@@ -543,7 +552,7 @@ export function evidenceOf(analysisId: Id): Evidence[] {
       json<Evidence['values']>(r.values_json, []),
       // The translation of a corrected quote is of what the reader wrote; the post's own words stand for themselves.
       r.reader_quote === null ? (r.translation as string) : '',
-      { quote: r.quote as string, verified: true, text: r.text as string, date: Number(r.date) },
+      { quote: r.quote as string, verified: true, date: Number(r.comment_date ?? r.date), ...sourceOfDays(r) },
     ),
     text: r.text as string,
     isForward: Boolean(r.is_forward),
