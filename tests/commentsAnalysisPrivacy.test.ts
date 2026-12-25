@@ -9,6 +9,7 @@ import { seedSelection } from './helpers/commentedSelection.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
 import { answersOf, captureOutput, leaks, type Looked } from './helpers/privacyOracle.js';
 import { unzip } from './helpers/unzip.js';
+import { makeZip } from '../src/server/export/zip.js';
 
 /** After an analysis, a trial and an export of comments, nobody's name, username or account number is anywhere (#119, #125). */
 
@@ -47,6 +48,9 @@ const gateway = fakeGateway();
 let output: ReturnType<typeof captureOutput>;
 let looked: Looked;
 let analysisId: string;
+let setId: string;
+/** The files of the comment set’s ZIP. */
+let setFiles: Record<string, string>;
 let onlyOf: number;
 /** What holds findings: the table's page, the list's answer and every file of the ZIP. */
 let tables: Record<string, string>;
@@ -60,7 +64,7 @@ beforeAll(async () => {
   const { selectionId } = await seedSelection(t.fake, [
     { username: 'harbour', tgId: '100', posts: [{ msgId: 1, comments: 150, thread: { size: 150 } }, { msgId: 2, comments: 8, thread: { size: 8 } }, { msgId: 3, comments: 'none' }] },
   ]);
-  const { setId } = await t.fetchComments(selectionId, { perPost: 500 });
+  ({ setId } = await t.fetchComments(selectionId, { perPost: 500 }));
   const columns = [{ name: 'who', description: '', type: 'text', values: [] }];
   const question = { question: 'What about the harbour?', columns, comments: { set: setId } };
   models.broken = 3;
@@ -90,13 +94,15 @@ beforeAll(async () => {
   onlyOf = onlyAnalysis.comments.onlyOf;
   const onlyPage = renderToStaticMarkup(createElement(AnalysisBody, { analysis: onlyAnalysis, findings: (await t.json('GET', `/api/analyses/${only.analysisId}/findings`)).body.findings }));
   tables = { page, list: JSON.stringify(list), ...unzip(zip) };
+  const setZip = (await t.app.inject({ method: 'GET', url: `/api/comments/${setId}/export` })).rawPayload;
+  setFiles = unzip(setZip);
   looked = {
     hidden: t.fake.hidden(),
     folder: t.tmp,
     database,
     answers: found.answers,
     output: output.text(),
-    also: { page, export: zip, 'page of only those posts': onlyPage, 'export of only those posts': onlyZip, 'requests to the models': JSON.stringify(models.calls), 'requests to the gateway': gateway.asked.map((r) => r.body).join('\n'), 'answers to every method': t.said.join('\n') },
+    also: { page, export: zip, 'page of only those posts': onlyPage, 'export of only those posts': onlyZip, 'export of the comment set': setZip, 'requests to the models': JSON.stringify(models.calls), 'requests to the gateway': gateway.asked.map((r) => r.body).join('\n'), 'answers to every method': t.said.join('\n') },
   };
 }, 120_000);
 afterAll(async () => {
@@ -141,6 +147,25 @@ describe('privacy after an analysis of comments', { timeout: 60_000 }, () => {
       if (!Array.isArray(body.posts)) expect(call.user).not.toMatch(/commenter \d/i);
     }
   });
+
+  it('has no commenter by the collection’s number in any file of either export', () => {
+    expect(Object.keys(setFiles).sort()).toEqual(['comments.csv', 'method.html', 'method.md', 'posts.csv']);
+    for (const [name, text] of [...Object.entries(setFiles), ...Object.entries(tables)]) expect(text.replaceAll('commenter 1 and ', ''), name).not.toMatch(/Commenter \d/);
+  });
+
+  it('would find a name in any file of the two exports', async () => {
+    const who = looked.hidden.find((w) => w.kind === 'person' && w.roles.has('sender'))!;
+    const analysisFiles = unzip((await t.app.inject({ method: 'GET', url: `/api/analyses/${analysisId}/export` })).rawPayload);
+    for (const files of [setFiles, analysisFiles]) {
+      for (const planted of Object.keys(files)) {
+        const zip = await makeZip(
+          Object.entries(files).map(([name, text]) => ({ name, data: Buffer.from(name === planted ? `${text} ${who.name}` : text) })),
+          new Date('2026-01-01T00:00:00Z'),
+        );
+        expect(leaks({ ...looked, also: { export: zip } }).map((l) => l.place), planted).toContain('export');
+      }
+    }
+  }, 60_000);
 
   it('would find a name in what an analysis stores and writes out', async () => {
     const who = looked.hidden.find((w) => w.kind === 'person' && w.roles.has('sender'))!;
