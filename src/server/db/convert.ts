@@ -76,7 +76,7 @@ function sameRows(a: StatementSync, b: StatementSync): boolean {
   return others.next().done === true;
 }
 
-export function runConversions(d: DatabaseSync, from: number): void {
+function runConversions(d: DatabaseSync, from: number): void {
   for (let version = from; version < currentVersion(); version++) {
     const conversion = conversions[version - OLDEST_VERSION]!;
     conversion.apply(d);

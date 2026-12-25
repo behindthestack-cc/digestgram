@@ -164,7 +164,11 @@ describe('a new install', () => {
   });
 
   it('says so when the disk is full', () => {
-    instead(FULL_DISK);
+    const exec = DatabaseSync.prototype.exec;
+    vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, text) {
+      if (text === 'BEGIN EXCLUSIVE') exec.call(this, 'PRAGMA max_page_count = 10');
+      exec.call(this, text);
+    });
     expect(refusal(() => openUpToDate(nowhere()))).toMatch(/Could not open the database.*database or disk is full/);
   });
 });

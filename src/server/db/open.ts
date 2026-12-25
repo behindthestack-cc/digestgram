@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { currentVersion, OLDEST_VERSION } from './conversions.js';
-import { convert, runConversions } from './convert.js';
+import { currentVersion } from './conversions.js';
+import { convert } from './convert.js';
 import { DatabaseRefusal, moveAside } from './refusal.js';
+import { SCHEMA } from './schema.js';
 import { BUSY_MS, inOneTransaction, isEmpty, isHeld, kindOf, release, takeSoleUse } from './transactions.js';
 
 /**
@@ -129,7 +130,9 @@ function convertWithSoleUse(d: DatabaseSync, file: string): void {
 function create(d: DatabaseSync): void {
   inOneTransaction(d, () => {
     // Another start may have created it while this one waited for the lock.
-    if (isEmpty(d)) runConversions(d, OLDEST_VERSION);
+    if (!isEmpty(d)) return;
+    d.exec(SCHEMA);
+    d.exec(`PRAGMA user_version = ${currentVersion()}`);
   });
 }
 

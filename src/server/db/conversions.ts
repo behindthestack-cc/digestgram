@@ -14,9 +14,8 @@ import type { DatabaseSync } from 'node:sqlite';
  * `OLDEST_VERSION` plus the length of the list. A conversion doesn't open, back up or commit:
  * `convert.ts` does that, and runs every missing one in one transaction, with foreign keys off.
  *
- * A new install runs the whole list on the empty tables of version 0, so it cannot differ in shape
- * from a converted database. An entry that a release has shipped stays as it is; what comes later is
- * a new entry.
+ * A new install runs none of them: it is made from the text in `schema.ts`, which a conversion has to
+ * change with it. An entry that a release has shipped stays as it is; what comes later is a new entry.
  */
 export interface Conversion {
   /** Change the shape and move the data. */

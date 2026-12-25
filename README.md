@@ -745,6 +745,7 @@ src/server/
   config.ts, secrets.ts   YAML + env, secret resolution
   sqlite.ts               the SQLite connection: getDb and the read-only one for the scripts
   db/open.ts, db/convert.ts  opening the database (version check, the refusals and their messages) and converting it (backup, all or nothing)
+  db/schema.ts            every table and index, what a new database is made from
   db/conversions.ts       the list of conversions, one for each database version; conversionTo*.ts, conversion*.ts and converted*.ts are them, each with its own check
   projects.ts             the project: the one schema for create and patch, reads and deletion (ADR 0001)
   selections/             making a selection from another one: the preview, the cost estimate, reused answers, the prefilter replayed over a collection, the job
