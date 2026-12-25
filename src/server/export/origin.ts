@@ -1,0 +1,59 @@
+// The origin of a post in an export (#162): its column in the tables, the numbers beside the answer as
+// the analysis's page has them, and what the method note says of both.
+
+import { originColumnName, type OriginsView } from '../../shared/origin.js';
+import { NOT_TOLD_WORDS, originRowWords, QUIETER_WORDS, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS, statementWords } from '../../shared/originWords.js';
+import type { AnalysisView, FindingView } from '../../shared/questions.js';
+import { neutralised } from './csv.js';
+import type { Block, Text } from './doc.js';
+import { isolated } from './note.js';
+
+/**
+ * Several origins in one cell, one per line, which no name holds. The cell as a whole is kept from
+ * being read as a formula like every other; here each later line is too, for a spreadsheet that splits.
+ */
+export const originCell = (names: string[]): string => names.map((name, i) => (i === 0 ? name : neutralised(name))).join('\n');
+
+export const CELL_RULE = 'A cell of several origins has one origin per line, so that a spreadsheet can split it at the line break.';
+
+/** Under a statement: a line for each origin; nothing for one of counts alone. */
+export function statementOrigins(a: AnalysisView, findings: FindingView[], cited: number[]): Block[] {
+  if (!a.origins || cited.length === 0) return [];
+  const numbers = new Set(cited);
+  const of = findings.filter((f) => numbers.has(f.number));
+  const origins = a.origins;
+  return [{ list: origins.names.map((name, place): Text => [isolated(name), `: ${statementWords(origins, of, place)}`]) }];
+}
+
+const unevenWords = ({ sharedTime }: OriginsView): string =>
+  `The parts cover different times: of the time that any of them covers, only ${Math.floor((sharedTime ?? 0) * 100)} % is covered by all. ${QUIETER_WORDS}`;
+
+/** The table beside the answer. */
+export function originSection(a: AnalysisView, findings: FindingView[]): Block[] {
+  const { origins } = a;
+  if (!origins) return [];
+  return [
+    { h: 2, text: originColumnName(a.columns) },
+    ...(origins.hidden ? [{ p: NOT_TOLD_WORDS }] : []),
+    ...(origins.uneven ? [{ p: unevenWords(origins) }] : []),
+    { facts: origins.names.map((name, place): [string, string] => [isolated(name), originRowWords(origins, findings, place)]) },
+    { p: `${SHARE_RULE_WORDS}${severalIn(origins) ? ` ${SEVERAL_WORDS}` : ''}`, quiet: true },
+  ];
+}
+
+export function originNote(a: AnalysisView): Block[] {
+  const { origins } = a;
+  if (!origins) return [];
+  const column = originColumnName(a.columns);
+  const what = origins.of === 'sides' ? 'the selections that were combined that kept it' : 'the merged collections that had it';
+  return [
+    { h: 3, text: 'The origin of each post' },
+    {
+      p: `The column “${column}” in findings.csv names for each finding ${what}; for a finding of a comment, those of the post it stands under. It was worked out by code, not by a model. ${CELL_RULE} ${
+        origins.hidden
+          ? 'The models were told nothing of the origins. Channel names were sent all the same.'
+          : 'The readers were told the origins of each post, and the writer the counts for each.'
+      }`,
+    },
+  ];
+}

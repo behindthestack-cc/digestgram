@@ -49,6 +49,8 @@ import { checkOfAnalysis } from '../scopeCheck/linked.js';
 import { checkBlocks } from './checkNote.js';
 import { readsOnlyCommented } from '../../shared/checkWords.js';
 import { at, isolated, originBlocks } from './note.js';
+import { originCell, originNote, originSection, statementOrigins } from './origin.js';
+import { originColumnName } from '../../shared/origin.js';
 
 const NOT_VERIFIED: Record<UnverifiedReason, string> = {
   not_in_post: 'the quote isn’t in the post',
@@ -66,7 +68,8 @@ const yes = (v: boolean) => (v ? 'yes' : 'no');
 export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
   // Only a question that read comments says it: the files of the others stay as they were.
   const saidIn = <T>(cells: T[]): T[] => (a.comments ? cells : []);
-  const header = ['number', 'quote', 'translation', ...a.columns.map((c) => c.name), 'channel', 'date (UTC)', 'link', ...saidIn(['said in', 'author of the comment', 'the comment: side towards the post']), 'verified', 'why not verified', 'wording corrected', 'what the reader wrote', 'excluded', 'why excluded', 'said, not in the list', 'same as'];
+  const origin = a.origins?.names;
+  const header = ['number', 'quote', 'translation', ...a.columns.map((c) => c.name), ...(origin ? [originColumnName(a.columns)] : []), 'channel', 'date (UTC)', 'link', ...saidIn(['said in', 'author of the comment', 'the comment: side towards the post']), 'verified', 'why not verified', 'wording corrected', 'what the reader wrote', 'excluded', 'why excluded', 'said, not in the list', 'same as'];
   const names = a.answer?.names ?? [];
   // What the table shows under a value, with its column.
   const beside = (f: FindingView, of: (column: string, value: FindingView['values'][number]) => string | undefined) =>
@@ -83,6 +86,7 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
       f.quote,
       f.translation,
       ...a.columns.map((_, i) => f.values[i]?.value ?? ''),
+      ...(origin ? [originCell((f.origins ?? []).map((place) => origin[place]!))] : []),
       f.channel ?? '',
       f.date === null ? '' : isoDate(f.date),
       f.url ?? '',
@@ -144,7 +148,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
   if (uncompared) blocks.push({ p: uncompared, quiet: true });
   for (const section of answer.sections) {
     if (section.title) blocks.push({ h: 2, text: section.title });
-    for (const s of section.statements) blocks.push({ p: statement(s) });
+    for (const s of section.statements) blocks.push({ p: statement(s) }, ...statementOrigins(a, findings, s.findings));
   }
   if (answer.sections.some((section) => section.statements.some(warns))) blocks.push({ p: MARKED_EXPLANATION, quiet: true });
   if (answer.sections.some((section) => section.statements.some((s) => s.counted))) blocks.push({ p: COUNTED_EXPLANATION, quiet: true });
@@ -163,6 +167,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
     });
     blocks.push({ p: GROUPS_HINT, quiet: true });
   }
+  blocks.push(...originSection(a, findings));
   const cited = findings.filter((f) => named.has(f.number));
   if (cited.length > 0) {
     blocks.push({ h: 2, text: 'The findings it names' });
@@ -303,6 +308,7 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
         ]
       : []),
     ...findingBlocks(a, findings),
+    ...originNote(a),
     ...settingsBlocks(a, snapshot),
     ...checkBlocks(checkOfAnalysis(a.id), 'question', readsOnlyCommented(a)),
     ...originBlocks(a.selectionId),
