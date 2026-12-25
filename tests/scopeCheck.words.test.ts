@@ -46,8 +46,8 @@ describe('the words of a check', () => {
   it('leads to the left-out posts the second model calls matching, only where it can’t tell and there are some', () => {
     const m = measurement([360, 300, 180], [5000, 1200, 50]);
     const open: ScopeMeasurement = { ...m, results: ['fits', 'may_miss', 'other'] };
-    expect(readThemWords(open, [{ second: true }, {}])).toBe('These left-out posts look as if they matter; read them yourself.');
-    expect(readThemWords(open, [{}])).toBeNull();
+    expect(readThemWords(open, [{ second: true }, { second: false }])).toBe('These left-out posts look as if they matter; read them yourself.');
+    expect(readThemWords(open, [{ second: false }])).toBeNull();
     expect(readThemWords(open, [])).toBeNull();
     expect(readThemWords({ ...open, results: ['may_miss', 'other'] }, [{ second: true }])).toBeNull();
   });
