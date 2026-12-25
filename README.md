@@ -129,7 +129,7 @@ The comments under a post show how people react to it, which can be the opposite
 - The line under a statement (how many comments, under how many posts) is counted by the app; the sentence above it is written by the model.
 - In the CSV, `a comment, not known which` under *said in* means that the reader named a comment it wasn’t given; such a finding is unverified.
 
-**6. Export.** The set’s page exports the whole set as one ZIP, however you have filtered it: `posts.csv` (a row per post with all counts and shares), `comments.csv` (a row per chosen comment with its text and what Jev said) and a method note. Commenters are numbered within one post only, so the files can’t say who wrote under several posts. A share is empty below 20 comments; the count stays. An empty cell isn’t a 0, and the column `not asked yet` counts the comments Jev hasn’t been asked about; the method note says what each column means. Texts are exported as written.
+**6. Export.** The set’s page exports the whole set as one ZIP, however you have filtered it: `posts.csv` (a row per post with all counts and shares), `comments.csv` (a row per chosen comment with its text and what Jev said) and a method note. Commenters are numbered within one post only, so the files don’t say who wrote under several posts. A share is empty below 20 comments; the count stays. An empty cell isn’t a 0, and the column `not asked yet` counts the comments Jev hasn’t been asked about; the method note says what each column means. Texts are exported as written.
 
 #### What is protected, and what isn’t
 
