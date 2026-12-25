@@ -331,7 +331,9 @@ export const readDaysWords = ({ since, now, oneReading }: Pick<ChangeAnswer, 'si
     ? ''
     : oneReading
       ? `Both are of posts read from Telegram once, on ${now.readOn}.`
-      : `Posts read from Telegram on ${since.readOn} and ${now.readOn}.`;
+      : since.readOn === now.readOn
+        ? `The posts of both were read from Telegram on ${now.readOn}, each in a reading of its own.`
+        : `Posts read from Telegram on ${since.readOn} and ${now.readOn}.`;
 
 export const NO_FINDING_NAMED = 'It names no finding. Don’t rely on it.';
 export const takenOutWords = (n: number): string => `${countWords(n, 'number that it wasn’t given was', 'numbers that it wasn’t given were')} taken out.`;

@@ -4,7 +4,7 @@ import { NewsSection, Written } from '../src/client/findingNews/NewsSection.js';
 import type { News } from '../src/client/findingNews/useNews.js';
 import { NewsLine } from '../src/client/findingNews/NewsLine.js';
 import { Findings } from '../src/client/questions/Findings.js';
-import { countedWords, markWords, newsHeadline, notAskedAlike, notWritten, type NewsGroup, type NewsView } from '../src/shared/findingNews.js';
+import { readDaysWords, countedWords, markWords, newsHeadline, notAskedAlike, notWritten, type NewsGroup, type NewsView } from '../src/shared/findingNews.js';
 import { addressWith, addressWithNews } from '../src/client/questions/useFindingView.js';
 import { NO_FILTER, NO_SORT } from '../src/shared/findingFilter.js';
 import { changeAnswerBlocks } from '../src/server/export/findingNews.js';
@@ -60,6 +60,13 @@ describe('what is new, on the page', () => {
     expect(html).toContain('Before: 40 posts read, 3 channels, 8 posts with a finding (20 %).');
     expect(html).toContain('verified findings that aren’t excluded');
     expect(html).toContain('the model’s reading alone');
+  });
+
+  it('names the days of reading above the written answer, each once', () => {
+    const at = (readOn: string) => ({ ...since, readOn });
+    const words = (a: string, b: string) => readDaysWords({ since: at(a), now: at(b) });
+    expect(words('2026-03-01', '2026-03-08')).toBe('Posts read from Telegram on 2026-03-01 and 2026-03-08.');
+    expect(words('2026-03-08', '2026-03-08')).toBe('The posts of both were read from Telegram on 2026-03-08, each in a reading of its own.');
   });
 
   it('offers to write it again once there is an answer about the chosen earlier one', () => {
