@@ -20,7 +20,7 @@ Spec: [#68](https://github.com/behindthestack-cc/digestgram/issues/68), the scop
 
 ### Added
 
-- The **scope check**: it says how many posts that matter a selection has and how many it left out, with ranges, and one of four results: the question fits, the selection may miss some, it was made for something else, or the collection has too little. Where the range covers more than one result it says that it isn't sure and offers a larger sample. See "The scope check" in the README, which also says what a result can't tell you ([#145](https://github.com/behindthestack-cc/digestgram/issues/145)).
+- The **scope check**: it says how many posts that matter a selection has and how many it left out, with ranges, and one of four results: the question fits, the selection may miss some, it was made for something else, or the collection has too little. Where the range covers more than one result it says that it isn't sure, or that it can't tell, and offers a larger sample where one could settle it. See "The scope check" in the README, which also says what a result can't tell you ([#145](https://github.com/behindthestack-cc/digestgram/issues/145)).
 - It **searches** the left-out posts for words that a model suggests or you write, so that a rare subject isn't missed ([#146](https://github.com/behindthestack-cc/digestgram/issues/146)).
 - A **second model** reads the posts that Jev is unsure about, within the same limit of cost ([#147](https://github.com/behindthestack-cc/digestgram/issues/147)).
 - Next to a bad result stands **one way out** that opens the right form, filled in: lower thresholds, a wider or narrower selection, or a new collection ([#149](https://github.com/behindthestack-cc/digestgram/issues/149)).

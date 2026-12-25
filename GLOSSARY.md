@@ -101,7 +101,7 @@ Said of a post that helps to answer the question of a scope check: the second mo
 _Avoid_: relevant (that is said of a post and the selection criteria)
 
 **Result** (of a scope check):
-One of **fits**, **may miss some**, **made for something else** and **too little**, decided by code from the ranges. **Not sure** is said where the range covers more than one; **not measured** where too few posts got an answer.
+One of **fits**, **may miss some**, **made for something else** and **too little**, decided by code from the ranges. **Not sure** is said where the range covers more than one; with three or more left the check says that it **can't tell**, and gives no share; **not measured** where too few posts got an answer.
 _Avoid_: verdict (that is Jev's or a digest's filter's), score
 
 **Way out**:

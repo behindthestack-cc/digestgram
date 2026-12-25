@@ -93,6 +93,32 @@ describe('a check that a larger sample wouldn’t settle', () => {
   });
 });
 
+describe('a check that can’t tell', () => {
+  const sentence = 'These left-out posts look as if they matter; read them yourself.';
+  const reading = { model: 'm', read: 40, planned: 40, note: null, limited: false, costKnown: true, underPosts: 0, underRead: 0 };
+  const post = { postId: 'p1', channel: 'Alpha', date: 1_700_000_000, url: null, parts: [{ text: 'An example.', mark: false }], cutBefore: false, cutAfter: false };
+  const nothing = { share: { low: 0, high: 1, point: null } };
+
+  for (const [name, show, about] of [
+    ['the form of a question', card, 'question'],
+    ['the page of a question’s check', details, 'question'],
+    ['the page of a digest’s check', details, 'criteria'],
+  ] as const) {
+    it(`gives no share on ${name}, and leads from the result to the posts`, () => {
+      const open = (examples: unknown[]) => show(view(['fits', 'may_miss', 'other'], { about, reading, examples: examples as never }, { ...nothing, read: 40 }));
+      const html = open([{ ...post, second: true }]);
+      expect(html).toContain('This check can’t tell whether');
+      expect(html).not.toMatch(/\d+% (and|of)|somewhere between/);
+      expect(html.indexOf(sentence)).toBeGreaterThan(html.indexOf('This check can’t tell'));
+      expect(html.indexOf(sentence)).toBeLessThan(html.indexOf('posts that matter were left out'));
+      expect(html).toContain('An example.');
+      expect(html).not.toContain('confirmed');
+      expect(open([])).not.toContain(sentence);
+      expect(open([post])).not.toContain(sentence);
+    });
+  }
+});
+
 describe('the button', () => {
   it('names the cost before anything is asked', () => {
     const html = renderToStaticMarkup(<StartButton estimate={{ costUsd: 0.012 } as never} again={false} busy={false} onStart={() => {}} />);

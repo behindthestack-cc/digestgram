@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, formatDay, formatDateTime, formatNumber, formatUsd, GrowingTextarea, Select, Spinner } from '../ui';
 import { countWords } from '../../shared/words';
-import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, SMALLER_WORDS, wideSentence, wontSettleWords } from '../../shared/scopeCheckWords';
+import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readThemWords, readingSentence, resultSentence, SMALLER_WORDS, wideSentence, wontSettleWords } from '../../shared/scopeCheckWords';
 import { MATCHES_FROM, SCOPE_PAGE_SIZE, type GroupView, type ScopeAskedPost, type ScopeCheckView, type ScopeGroup, type ScopePostPage } from '../../shared/scopeCheck';
 import { scopeApi } from './api';
 import { costWords, runningWords } from './words';
@@ -184,6 +184,7 @@ export function ScopeCheckDetails({
   const rare = done ? rareSentence(m) : null;
   const reading = done ? readingSentence(check.reading, m.state) : null;
   const heading = exampleHeading(check.examples);
+  const readThem = done ? readThemWords(m, check.examples) : null;
   const larger = check.larger;
   const ofCriteria = check.about === 'criteria';
   // This check's own words: another tab may have searched others since.
@@ -231,6 +232,7 @@ export function ScopeCheckDetails({
           ) : (
             <Callout tone="bad">{check.status === 'cancelled' ? 'The check was cancelled.' : (check.error ?? 'The check failed.')}</Callout>
           )}
+          {readThem ? <p className="text-[13.5px] text-ink">{readThem}</p> : null}
           {numbers ? <p className="text-[13.5px] text-ink">{numbers}</p> : null}
           {wide ? <p className="text-[13px] text-muted">{wide}</p> : null}
           {rare ? <p className="text-[13.5px] text-ink">{rare}</p> : null}

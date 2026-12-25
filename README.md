@@ -292,7 +292,7 @@ you have and how many were left out. No model decides on the result.
 | May miss some | It holds 50% to 80% of them. |
 | Made for something else | It holds less than half. |
 | Too little in the collection | There are fewer than 20 posts that matter in everything that was walked. A filter won't help; another walk might. |
-| Not sure | The range covers more than one of these. It says which, or that it can't tell, and offers a larger sample where one could settle it. |
+| Not sure | The range covers two of these, and it says which. Where three or more are left it says that it can't tell, gives no share and shows the left-out posts the second model calls matching, for you to read. It offers a larger sample where one could settle it. |
 
 Beside a bad result stands one way out: lower thresholds, a wider or narrower selection, or a new
 collection. It opens a filled-in form; opening it asks and costs nothing. Nothing is changed for you.
@@ -300,8 +300,8 @@ collection. It opens a filled-in form; opening it asks and costs nothing. Nothin
 **What a result can't tell you.** The numbers are estimates, so look at the range and not only at the
 number in front of it. A large selection with only a few posts that matter is the hardest case. Where
 the check can't tell which result it is, it says so.
-Posts Jev calls under 5% likely to matter count as not matching unless the second model finds one that
-does, so there can be more than a range says. The second model is often wrong about a single post. The
+A post that Jev is almost sure doesn't matter (under 5% likely) can be missed by the check: it counts as
+not matching unless the second model finds it, so there can be more than a range says. The second model is often wrong about a single post. The
 check knows only posts the walk collected, never comments, and it can't tell whether your question is
 a good one ([measurement](docs/research/scope-check.md)). Words of one language are sometimes not
 suggested when that language is only a very small share of the posts, so add names and local words

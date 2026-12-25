@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { measure } from '../src/server/scopeCheck/estimate.js';
 import { measurementOf } from '../src/server/scopeCheck/view.js';
-import { exampleHeading, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, wideSentence } from '../src/shared/scopeCheckWords.js';
+import { exampleHeading, numbersSentence, rangeMeans, rareSentence, readThemWords, readingSentence, resultSentence, wideSentence } from '../src/shared/scopeCheckWords.js';
 import { DEFAULT_LIMITS, type GroupView, type ScopeMeasurement, type ScopeReading } from '../src/shared/scopeCheck.js';
 
 /** What a check says (#145), from its numbers. */
@@ -24,15 +24,32 @@ describe('the words of a check', () => {
     expect(resultSentence(m)).not.toMatch(/not sure/i);
   });
 
-  it('says first that it can’t tell where fits, may miss and other are all possible, with no list of three', () => {
+  it('says only that it can’t tell where fits, may miss and other are all possible, with no share and no list', () => {
     const m = measurement([360, 300, 180], [5000, 1200, 50]);
-    const open: ScopeMeasurement = { ...m, share: { low: 0.37, high: 1, point: null }, results: ['fits', 'may_miss', 'other'] };
-    expect(resultSentence(open)).toBe('This check can’t tell whether the selection fits your question. It holds somewhere between 37% and 100% of the posts that matter.');
-    expect(resultSentence(open, 'criteria')).toBe('This check can’t tell whether the filter kept the posts that matter. It kept somewhere between 37% and 100% of them.');
+    // The widest there is: a range that says nothing is not shown as a result.
+    const open: ScopeMeasurement = { ...m, share: { low: 0, high: 1, point: null }, results: ['fits', 'may_miss', 'other'] };
+    expect(resultSentence(open)).toBe('This check can’t tell whether the selection fits your question.');
+    expect(resultSentence(open, 'criteria')).toBe('This check can’t tell whether the filter kept the posts that matter.');
+    expect(resultSentence({ ...open, share: { low: 0.37, high: 1, point: null } })).not.toContain('%');
     expect(resultSentence({ ...open, results: ['fits', 'may_miss', 'other', 'too_little'] })).toBe(
-      'This check can’t tell whether the selection fits your question. It holds somewhere between 37% and 100% of the posts that matter. The collection may also have too little on this.',
+      'This check can’t tell whether the selection fits your question. The collection may also have too little on this.',
     );
+    // Nor does a sentence about the range stand without one.
+    expect(wideSentence({ ...open, selected: { ...open.selected, low: 10, high: 40 } })).toBeNull();
     expect(resultSentence({ ...open, results: ['may_miss', 'other'] })).toContain('So either the selection may miss some posts that matter or it was made for something else.');
+    // Three without “fits”: it is known that posts are missing, or that there are few of them.
+    const poor: ScopeMeasurement = { ...open, results: ['may_miss', 'other', 'too_little'] };
+    expect(resultSentence(poor)).toBe('This check can’t tell which it is: the selection misses posts that matter, or the collection has too little on this.');
+    expect(resultSentence(poor, 'criteria')).toBe('This check can’t tell which it is: the filter left out posts that matter, or the collection has too few of them.');
+  });
+
+  it('leads to the left-out posts the second model calls matching, only where it can’t tell and there are some', () => {
+    const m = measurement([360, 300, 180], [5000, 1200, 50]);
+    const open: ScopeMeasurement = { ...m, results: ['fits', 'may_miss', 'other'] };
+    expect(readThemWords(open, [{ second: true }, {}])).toBe('These left-out posts look as if they matter; read them yourself.');
+    expect(readThemWords(open, [{}])).toBeNull();
+    expect(readThemWords(open, [])).toBeNull();
+    expect(readThemWords({ ...open, results: ['may_miss', 'other'] }, [{ second: true }])).toBeNull();
   });
 
   it('says what is sure when nothing was found anywhere', () => {
