@@ -53,12 +53,20 @@ _Avoid_: time window (it is never part of the brief), period
 ### The dataset
 
 **Collection**:
-The channels a walk reached and every post it read there, kept or not, frozen as they were read. One collection can have many selections.
+The channels a walk reached and every post it read there, kept or not, frozen as they were read. A merge of collections makes one too, and a refresh. One collection can have many selections.
 _Avoid_: dataset (alone, it is ambiguous with a selection), crawl, corpus
 
 **Merged collection**:
 A collection made from two or more collections of one project, its parts, and not by a walk. It holds each post once, with the later reading of it, and remembers which parts had it. The parts stay as they are, and can be deleted without changing it.
 _Avoid_: combined collection, union, combined selection (that is made of selections)
+
+**Part**:
+One of the collections a merged collection was made from. A post can be in several parts and is held once.
+_Avoid_: side (that is a selection in a combined selection), reading part
+
+**Short name**:
+The name under which a part or a side stands beside posts, findings and counts. The user types it, the app suggests it, and no two of one merge or combination are alike.
+_Avoid_: label, alias
 
 **Walk topic**:
 The broad topic that decides which channels a walk explores: a topic statement and coverage, without filter rules. It shapes the collection, not which of its posts are used. A project has one of its own only where it asks Jev something else than the brief does; otherwise the criteria are used for both.
@@ -137,7 +145,7 @@ What one collection, selection or analysis and its refreshes make together, the 
 _Avoid_: history, version chain
 
 **What changed**:
-The comparison of two collections of a line: which posts are new, edited (the text differs), no longer returned by Telegram or unchanged, and which channels were read both times. The earlier reading is always the first side. Comments aren't compared one by one.
+The comparison of two collections of a line. A post is **new** (published after the earlier reading of its channel, and only the later one has it), **edited** (both have it and its text differs), **no longer returned by Telegram** (published before the earlier reading, in the time and channel both covered, and only the earlier one has it), **unchanged** or not comparable. It also says which channels were read both times. The earlier reading is always the first side. Comments aren't compared one by one.
 _Avoid_: diff, deleted post (the app can't know why Telegram no longer returns it)
 
 **Covered**:
@@ -204,9 +212,9 @@ _Avoid_: true finding, confirmed (the code checks the words, not the claim)
 One post in full with some of its comments, as a reader is given it. A post whose comments don't fit in one entry has several; it is counted once and is read only when all of them were.
 _Avoid_: chunk, piece
 
-**Part**:
-One piece of a selection that one request to a reader reads: whole posts or entries, up to a number of characters. Failed or unread parts can be read again.
-_Avoid_: batch, chunk
+**Reading part**:
+One piece of a selection that one request to a reader reads: whole posts or entries, up to a number of characters. Failed or unread ones can be read again. Where the pages speak of a question's or a digest's reading, they call it a part.
+_Avoid_: batch, chunk, part (alone, outside a reading: that is a collection in a merged one)
 
 **Digest length**:
 Short, medium or long: what decides a digest's words, how many posts the writer gets in full and how much it may write. The project keeps the last choice.
