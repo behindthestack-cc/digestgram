@@ -237,8 +237,12 @@ describe('what an analysis says of how many posts were read, where only those wi
     expect(countSentence(a({ only, postsRead: 1, status: 'incomplete' }))).not.toContain('Asked of');
   });
 
-  it('counts one read post as one', () => {
-    expect(countSentence(a({ postsRead: 1, status: 'incomplete', postsWithFindings: 1 }))).toContain('The 1 post read gave findings');
+  // A post whose comments were read in part has findings and doesn't count as read.
+  it('never sets the posts that gave findings against those read in full', () => {
+    const cut = (patch: object) => countSentence(a({ status: 'incomplete', ...patch }));
+    expect(cut({ postsRead: 0, postsWithFindings: 1 })).toContain('1 of the 3 posts gave findings, in their own text or in a comment (2 findings); none was read in full.');
+    expect(cut({ postsRead: 1, postsWithFindings: 2 })).toContain('2 of the 3 posts gave findings, in their own text or in a comment (2 findings); 1 was read in full.');
+    expect(cut({ posts: 1, postsRead: 0, postsWithFindings: 1 })).toContain('The 1 post gave findings, in its own text or in a comment (2 findings); it wasn’t read in full.');
   });
 
   it('says in the line above the cited posts that only some of them were asked', () => {

@@ -44,7 +44,12 @@ export function SetReaction({ set }: { set: CommentSetView }) {
                   <p dir="auto" className="text-[13px] break-words text-ink [overflow-wrap:anywhere]">
                     {c.channelTitle}
                   </p>
-                  <ReactionLine reaction={c.reaction} posts={c.posts} own={c.own} questions={set.questions} />
+                  <ReactionLine
+                    reaction={c.reaction}
+                    posts={set.posts.filter((p) => p.channelId === c.channelId && p.reaction.judged > 0).length}
+                    own={c.own}
+                    questions={set.questions}
+                  />
                   {c.reaction.judged === 0 ? <p className="text-[12.5px] text-muted">{countWords(c.posts, 'post')}</p> : null}
                 </li>
               ))}

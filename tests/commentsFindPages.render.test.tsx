@@ -50,6 +50,14 @@ describe('the reaction of the whole set', () => {
     expect(all.match(/accounts wrote/g)).toHaveLength(2);
   });
 
+  it('counts under a channel the posts whose comments were judged', () => {
+    // Read, and nobody asked Jev about them.
+    const unjudged = post(4, Array.from({ length: 2 }, () => ({ sender: 'commenter' as const, text: true })));
+    const all = page({}, { posts: [...posts, unjudged] });
+    expect(all).toContain('From 54 judged comments under 2 posts');
+    expect(all).not.toContain('From 54 judged comments under 3 posts');
+  });
+
   it('compares the channels, with counts where there are too few', () => {
     const all = page();
     expect(all).toContain('Compare the 2 channels');

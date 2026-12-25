@@ -254,6 +254,10 @@ describe('how the comments stand to their posts', () => {
     );
     expect(sidesSentence({ ...none, oppose: 1 }, 1)).toContain('How the 1 comment that was read stands to its post');
   });
+
+  it('says that none was read where none was', () => {
+    expect(sidesSentence(none, 0)).toBe('No comment was read, so nothing says how many are for or against their posts.');
+  });
 });
 
 describe('the line beneath a statement in a script from the right', () => {
